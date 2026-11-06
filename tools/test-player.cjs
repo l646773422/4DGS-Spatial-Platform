@@ -63,7 +63,7 @@ const errors=[];
   assert.ok(imageDifference.meanAbsoluteError<.2,'Unexpected visual regression');
   // Preserve the original double-click/file-picker workflow as well as HTTP.
   await comparePage.goto('file:///'+path.join(root,'4D-Editing-Results.html').replaceAll('\\','/'));
-  await comparePage.setInputFiles('#fileInput',path.join(root,'ID01.ftc'));
+  await comparePage.setInputFiles('#fileInput',path.join(root,'ar/content/id01/model.ftc'));
   await comparePage.waitForFunction(()=>window.offlinePlayer?.state.ready||window.offlinePlayer?.state.error,{},{timeout:60000});
   assert.equal(await comparePage.evaluate(()=>offlinePlayer.state.error),null);
   await compare.close();assert.deepEqual(errors,[]);

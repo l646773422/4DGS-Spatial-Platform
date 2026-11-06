@@ -2,20 +2,22 @@ import {CubeRenderer,cameraView,lookAt,perspective} from './gl-renderer.js';
 import {estimateGroundHit} from './ground.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
+import {loadContentCatalog,selectCatalogItem} from './content.js';
 const $=id=>document.getElementById(id),canvas=$('camera');
-const BASE_ACTOR_HEIGHT=1.6;
 const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-actor-scale-v1',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-content-catalog-v1',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
-  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:BASE_ACTOR_HEIGHT,actorScale:1,yaw:0,quality:'mobile',actor:null,
+  content:null,baseHeight:1.6,height:1.6,actorScale:1,yaw:0,quality:'mobile',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
 const stabilizer=new PoseStabilizer('standard');state.stabilization=stabilizer.metrics;
-let renderer,actor,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
+let contentCatalog=null,renderer,actor,actorContentId=null,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
 let previousFrame=performance.now(),fpsTime=previousFrame,fpsFrames=0,lastHitCheck=0,lastDiagnostics=0;
 let pendingEngine=null,startupTimer,normalSince=0,resumeAfterGroundFit=false,previewLayout=null;
+const currentContent=()=>contentCatalog?.items.find(item=>item.id===state.content);
+const is4DGS=()=>currentContent()?.type==='4dgs';
 const event=(type,detail={})=>{
   state.events.push({time:new Date().toISOString(),type,...detail});if(state.events.length>100)state.events.shift();
 };
@@ -40,17 +42,17 @@ function showError(error){
   if(state.mode==='ar'){try{window.XR8?.stop();}catch{}state.mode='none';}
   const message=error?.message||String(error);state.error=message;state.phase='error';event('error',{message});
   setUICollapsed(false);
-  $('errorText').textContent=message;$('errorPanel').hidden=false;$('start').disabled=false;starting=false;
+  $('errorText').textContent=message;$('errorPanel').hidden=false;$('start').disabled=!contentCatalog;$('preview').disabled=!contentCatalog;starting=false;
   $('modeBadge').textContent='发生错误 · 查看诊断';updateDiagnostics();
 }
 function environment(){
+  $('start').disabled=false;
   if(!isSecureContext){
-    $('environment').textContent='当前是普通 HTTP。请先安装内网证书，再打开 HTTPS 地址使用 AR。';$('start').disabled=true;
+    $('environment').textContent='当前是普通 HTTP。AR 需要可信 HTTPS；桌面预览仍可使用。';$('start').disabled=true;
   }else if(!navigator.mediaDevices?.getUserMedia){
     $('environment').textContent='此浏览器无法访问相机，请使用新版 Safari 或 Chrome。';$('start').disabled=true;
   }else $('environment').textContent=mobile?'安全连接已就绪。开始后请允许相机和必要的运动访问。':'PC 可检查页面与桌面预览；地面和绕行追踪需在手机上测试。';
 }
-environment();
 function updateDiagnostics(){
   const summary={phase:state.phase,mode:state.mode,secureContext:isSecureContext,engine:state.engine,
     build:state.build,groundSource:'8th Wall 估计地面 Y=0（非系统平面检测）',groundOffsetMeters:state.groundOffset,
@@ -59,7 +61,7 @@ function updateDiagnostics(){
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
-    content:state.content,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:BASE_ACTOR_HEIGHT,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
+    content:state.content,contentType:currentContent()?.type,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:state.baseHeight,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
     estimatedCameraTravelMeters:+state.poseDistance.toFixed(3),returnMarks:state.returns.length,
     canvas:[canvas.width,canvas.height],userAgent:navigator.userAgent,error:state.error};
   $('diagnostics').textContent=JSON.stringify(summary,null,2);return summary;
@@ -71,7 +73,7 @@ function loadEngine(){
     const script=document.createElement('script'),timer=setTimeout(()=>reject(new Error('AR 引擎加载超时，请检查连接后重试。')),60000);
     const done=()=>{if(window.XR8){clearTimeout(timer);resolve(window.XR8);}};
     window.addEventListener('xrloaded',done,{once:true});
-    script.src='/ar/vendor/xr/xr.js';script.async=true;script.dataset.preloadChunks='slam';
+    script.src=new URL('./vendor/xr/xr.js',import.meta.url).href;script.async=true;script.dataset.preloadChunks='slam';
     script.onload=done;script.onerror=()=>{clearTimeout(timer);reject(new Error('无法加载本机的 8th Wall 引擎。'));};
     document.head.append(script);
   });return pendingEngine;
@@ -86,7 +88,7 @@ function updateHit(now){
   const estimate=estimateGroundHit(state.renderCamera?{...latestReality,...state.renderCamera}:latestReality,{height:state.groundOffset});
   state.groundReason=estimate.reason;
   const ready=state.renderReady;
-  candidate=ready?estimate.hit:null;$('place').disabled=!candidate||(state.content==='human'&&!actor?.metrics.ready);
+  candidate=ready?estimate.hit:null;$('place').disabled=!candidate||(is4DGS()&&!actor?.metrics.ready);
   $('trackingSummary').textContent=state.tracking==='NORMAL'?'空间追踪正常 · 地面为引擎估计值':'空间追踪受限 · 暂不可放置';
   if(candidate)setInstruction('确认圆环位置后放置。脚底高度不合适时，可用“贴地校准”调整。',true);
   else if(state.tracking!=='NORMAL')setInstruction('定位尚未稳定。对准有不规则纹理的地面，缓慢左右平移手机。');
@@ -114,17 +116,17 @@ function onReality(reality){
   state.frames++;fpsFrames++;
   if(now-fpsTime>1000){state.fps=+(fpsFrames*1000/(now-fpsTime)).toFixed(1);fpsFrames=0;fpsTime=now;$('fps').textContent=`${Math.round(state.fps)} FPS`;}
   if(state.anchor){
-    $('fitGround').disabled=!state.renderReady||(state.content==='human'&&!actor?.metrics.ready);
+    $('fitGround').disabled=!state.renderReady||(is4DGS()&&!actor?.metrics.ready);
     $('trackingSummary').textContent=state.renderReady?'空间追踪正常 · 已固定在估计地面':'空间定位恢复中 · 内容暂时隐藏';
     setInstruction(state.renderReady?(state.calibrating?'从侧面看脚底，悬空就下调，陷地就上调。':'已固定。脚底悬空可点“贴地校准”，也可收起界面观看。'):'追踪恢复或位姿跳变，内容暂时隐藏。请缓慢回看已扫描区域。',state.renderReady);
   }else updateHit(now);
   if(now-lastDiagnostics>1000){lastDiagnostics=now;updateDiagnostics();}
 }
 async function startAR(){
-  if(starting||state.mode==='ar')return;starting=true;$('start').disabled=true;$('errorPanel').hidden=true;
+  if(starting||state.mode==='ar'||!contentCatalog)return;starting=true;$('start').disabled=true;$('errorPanel').hidden=true;
   try{
     state.phase='loading';state.error=null;
-    if(!isSecureContext)throw new Error('需要可信 HTTPS。请从证书安装页完成设置后再打开 AR 地址。');
+    if(!isSecureContext)throw new Error('需要可信 HTTPS 才能开启相机和空间追踪。');
     // iOS sensor permission must be requested directly in the click handler,
     // before awaiting runtime/network work.
     const requests=[];
@@ -133,7 +135,7 @@ async function startAR(){
     }
     const permissions=await Promise.all(requests);
     if(permissions.some(p=>p!=='granted'))throw new Error('需要运动传感器权限才能进行空间追踪，请允许后重试。');
-    cancelAnimationFrame(previewFrame);actor?.dispose();actor=null;renderer?.dispose();renderer=null;
+    cancelAnimationFrame(previewFrame);disposeActor();renderer?.dispose();renderer=null;
     $('environment').textContent='正在从本机加载空间追踪引擎…';
     const XR8=await loadEngine();await XR8.loadChunk('slam');
     state.phase='requesting-camera';$('environment').textContent='正在打开后置相机，请允许网站和系统的相机访问。';
@@ -180,7 +182,7 @@ async function startAR(){
   }catch(error){showError(error);}
 }
 function place(){
-  if(state.mode!=='ar'||!state.renderReady||!candidate||(state.content==='human'&&!actor?.metrics.ready))return;
+  if(state.mode!=='ar'||!state.renderReady||!candidate||(is4DGS()&&!actor?.metrics.ready))return;
   state.anchor={...candidate.position};state.placementType=candidate.type;placementCamera=structuredClone(state.camera);
   state.phase='placed';candidate=null;$('place').disabled=true;$('place').hidden=true;$('fitGround').hidden=false;
   $('reset').disabled=false;$('markReturn').disabled=false;event('placed',{position:state.anchor,type:state.placementType,size:state.size});
@@ -192,47 +194,55 @@ function preview(){
   $('modeBadge').textContent='桌面预览 · 没有相机、地面检测或空间追踪';$('credit').hidden=false;
   $('uiToggle').hidden=false;$('minimalStatus').textContent='桌面预览 · 无空间追踪';$('minimalStatus').dataset.ready='false';previewLayout=null;
   $('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;
-  setInstruction('拖动检查人物或立方体的各个方向。真实落地与绕行请用手机 AR。');
+  setInstruction('拖动检查当前内容的各个方向。真实落地与绕行请用手机 AR。');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:false});
   if(!gl){showError(new Error('无法创建 WebGL2，请启用硬件加速。'));return;}
-  actor?.dispose();actor=null;renderer?.dispose();renderer=new CubeRenderer(gl);ensureActor();
+  disposeActor();renderer?.dispose();renderer=new CubeRenderer(gl);ensureActor();
   const tick=()=>{
     if(state.mode!=='preview')return;
-    const human=state.content==='human';
+    const show4DGS=is4DGS(),baseHeight=state.baseHeight;
     // Collapsing UI must not move the character or change the preview camera.
     if(!previewLayout||(!state.uiCollapsed&&(previewLayout.width!==innerWidth||previewLayout.height!==innerHeight))){
       previewLayout={top:$('assetStatus').getBoundingClientRect().bottom+20,bottom:$('controls').getBoundingClientRect().top-20,width:innerWidth,height:innerHeight};
     }
     const {top,bottom}=previewLayout;
-    const available=Math.max(.2,(bottom-top)/innerHeight),distance=human?Math.max(BASE_ACTOR_HEIGHT*2.6,BASE_ACTOR_HEIGHT*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
-    const eye=[Math.sin(previewYaw)*distance,human?BASE_ACTOR_HEIGHT*.7:.85,Math.cos(previewYaw)*distance];
-    const projection=perspective(canvas.width/canvas.height);if(human)projection[9]=2*((top+bottom)/2)/innerHeight-1;
-    renderScene(projection,lookAt(eye,[0,human?BASE_ACTOR_HEIGHT*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
+    const available=Math.max(.2,(bottom-top)/innerHeight),distance=show4DGS?Math.max(baseHeight*2.6,baseHeight*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
+    const eye=[Math.sin(previewYaw)*distance,show4DGS?baseHeight*.7:.85,Math.cos(previewYaw)*distance];
+    const projection=perspective(canvas.width/canvas.height);if(show4DGS)projection[9]=2*((top+bottom)/2)/innerHeight-1;
+    renderScene(projection,lookAt(eye,[0,show4DGS?baseHeight*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
     previewFrame=requestAnimationFrame(tick);
   };tick();event('preview');updateDiagnostics();
 }
+function disposeActor(){
+  actor?.dispose();actor=null;actorContentId=null;state.actor=null;
+}
 function ensureActor(){
-  if(state.content!=='human'||actor||!renderer)return;
+  const content=currentContent();
+  if(content?.type!=='4dgs'||!renderer)return;
+  if(actor&&actorContentId===content.id)return;
+  disposeActor();actorContentId=content.id;
   actor=new ActorPlayer(renderer.gl,message=>{$('assetStatus').textContent=message;});state.actor=actor.metrics;
-  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load();
+  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content);
 }
 function renderScene(projection,view,{anchor,hit=null,preview=false}){
-  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:state.content==='cube',groundGuide:state.calibrating});
-  if(state.content==='human'&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now());
+  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:currentContent()?.type==='cube',groundGuide:state.calibrating});
+  if(is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now());
   else actor?.suspend();
 }
 function contentChanged(){
   closeGroundFit();
-  $('content').value=state.content;$('cubeOptions').hidden=state.content!=='cube';$('humanOptions').hidden=state.content!=='human';
-  $('scaleControls').hidden=state.content!=='human';
-  $('assetStatus').hidden=state.content!=='human';$('playback').hidden=state.content!=='human';
+  if(!is4DGS()||actorContentId!==state.content)disposeActor();
+  state.baseHeight=currentContent()?.defaultHeight||1.6;setActorScale(1);previewLayout=null;
+  $('content').value=state.content;$('cubeOptions').hidden=currentContent()?.type!=='cube';$('humanOptions').hidden=!is4DGS();
+  $('scaleControls').hidden=!is4DGS();
+  $('assetStatus').hidden=!is4DGS();$('playback').hidden=!is4DGS();$('playback').textContent='暂停内容';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
 }
-$('content').onchange=e=>{state.content=e.target.value;contentChanged();};contentChanged();
+$('content').onchange=e=>{state.content=e.target.value;contentChanged();};
 function setActorScale(value){
   if(!Number.isFinite(value))return;
   state.actorScale=Math.round(Math.max(.1,Math.min(5,value))*100)/100;
-  state.height=+(BASE_ACTOR_HEIGHT*state.actorScale).toFixed(3);
+  state.height=+(state.baseHeight*state.actorScale).toFixed(3);
   $('actorScale').value=String(state.actorScale);
   $('scaleValue').textContent=`${state.actorScale.toFixed(2)}× · ${state.height.toFixed(2)} m`;
   $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，显示高度 ${state.height.toFixed(2)} 米`);
@@ -242,7 +252,7 @@ $('actorScale').onchange=()=>{event('actor-scale',{scale:state.actorScale,displa
 $('scaleReset').onclick=()=>{setActorScale(1);event('actor-scale-reset');updateDiagnostics();};
 setActorScale(1);
 $('yaw').oninput=e=>{state.yaw=Number(e.target.value);$('yawValue').textContent=`${state.yaw}°`;};
-$('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;$('playback').textContent=actor.playing?'暂停人物':'播放人物';};
+$('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;$('playback').textContent=actor.playing?'暂停内容':'播放内容';};
 $('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;resize();event('quality',{quality:state.quality});};
 $('stabilization').onchange=e=>{stabilizer.setMode(e.target.value);state.renderCamera=null;state.renderReady=false;event('stabilization',{mode:e.target.value});};
 $('uiToggle').onclick=()=>setUICollapsed(!state.uiCollapsed);
@@ -266,17 +276,17 @@ function closeGroundFit(){
   if(!state.calibrating)return;
   state.calibrating=false;$('groundFit').hidden=true;$('actorControls').hidden=false;$('fitGround').setAttribute('aria-expanded','false');
   if(resumeAfterGroundFit&&actor)actor.playing=true;
-  resumeAfterGroundFit=false;if(actor)$('playback').textContent=actor.playing?'暂停人物':'播放人物';
+  resumeAfterGroundFit=false;if(actor)$('playback').textContent=actor.playing?'暂停内容':'播放内容';
   actor?.suspend();event('ground-fit-closed',{meters:state.groundOffset});updateDiagnostics();
 }
 $('fitGround').onclick=()=>{
-  if(!state.anchor||!state.renderReady||(state.content==='human'&&!actor?.metrics.ready))return;
+  if(!state.anchor||!state.renderReady||(is4DGS()&&!actor?.metrics.ready))return;
   if(state.calibrating){closeGroundFit();return;}
   state.calibrating=true;state.groundCalibrations++;resumeAfterGroundFit=!!actor?.playing;
-  if(actor){actor.playing=false;if(state.content==='human')actor.seek(actor.config?.groundingTime??1);}
+  if(actor){actor.playing=false;if(is4DGS())actor.seek(actor.config?.groundingTime??1);}
   $('groundFit').hidden=false;$('actorControls').hidden=true;
   $('fitGround').setAttribute('aria-expanded','true');
-  $('groundFitHint').textContent=(state.content==='human'?'已暂停在双脚落地的参考动作。':'')+'请从侧面看'+(state.content==='human'?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
+  $('groundFitHint').textContent=(is4DGS()?'已暂停在双脚落地的参考动作。':'')+'请从侧面看'+(is4DGS()?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
   event('ground-fit-opened',{meters:state.groundOffset});updateDiagnostics();
 };
 $('groundFitDone').onclick=closeGroundFit;
@@ -296,8 +306,8 @@ $('detailsButton').onclick=()=>{$('details').hidden=!$('details').hidden;$('deta
 $('save').onclick=async()=>{
   const report={...updateDiagnostics(),sessionId:state.sessionId,startedAt:state.startedAt,events:state.events,returns:state.returns,createdAt:new Date().toISOString()};
   try{
-    const response=await fetch('/ar/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
-    if(!response.ok)throw new Error(`HTTP ${response.status}`);$('saveStatus').textContent='已保存到这台 PC 的 test-results/ar-reports。';
+    const response=await fetch(new URL('./report',import.meta.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);$('saveStatus').textContent='已保存到诊断服务。';
   }catch{
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');
     a.href=url;a.download='web-ar-test.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);$('saveStatus').textContent='已下载到当前设备。';
@@ -312,5 +322,16 @@ addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:S
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
 addEventListener('pagehide',()=>{actor?.dispose();if(state.mode==='ar')window.XR8?.stop();});
 document.addEventListener('visibilitychange',()=>{actor?.suspend();resetDisplayPose('visibility-change');if(state.mode!=='ar')return;if(document.hidden)window.XR8?.pause();else window.XR8?.resume();});
-window.arPrototype={state,startAR,preview,place,updateDiagnostics,get candidate(){return candidate;},get actor(){return actor;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
-updateDiagnostics();
+async function bootstrap(){
+  contentCatalog=await loadContentCatalog();
+  state.content=selectCatalogItem(contentCatalog,new URLSearchParams(location.search).get('content')).id;
+  const select=$('content');select.replaceChildren();
+  for(const item of contentCatalog.items){
+    const option=document.createElement('option');option.value=item.id;option.textContent=item.name;select.append(option);
+  }
+  select.disabled=false;$('preview').disabled=false;
+  contentChanged();environment();
+  window.arPrototype={state,startAR,preview,place,updateDiagnostics,get catalog(){return contentCatalog;},get candidate(){return candidate;},get actor(){return actor;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
+  updateDiagnostics();
+}
+bootstrap().catch(showError);

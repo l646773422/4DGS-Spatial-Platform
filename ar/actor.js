@@ -22,18 +22,26 @@ export class ActorPlayer{
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.time=0;this.last=null;this.disposed=false;
   this.controller=new AbortController();
  }
- async load(){
+ async load(content){
   try{
-   this.onProgress('正在读取人物素材…');
-   const options={signal:this.controller.signal};
-   const responses=await Promise.all([fetch('/ar/actor-config.json',options),fetch('/ID01.ftc',options)]);
-   for(const r of responses)if(!r.ok)throw new Error(`人物加载失败 HTTP ${r.status}`);
-   this.config=await responses[0].json();const buffer=await responses[1].arrayBuffer();
+   if(!content?.configUrl)throw new Error('当前内容缺少配置地址。');
+   this.content=content;this.metrics.contentId=content.id;
+   this.onProgress(`正在读取${content.name}配置…`);
+   const options={signal:this.controller.signal},configResponse=await fetch(content.configUrl,options);
+   if(!configResponse.ok)throw new Error(`内容配置加载失败 HTTP ${configResponse.status}`);
+   this.config=await configResponse.json();
+   if(typeof this.config.asset!=='string'||!this.config.asset)throw new Error('内容配置缺少模型地址。');
+   const assetUrl=new URL(this.config.asset,content.configUrl);
+   if(assetUrl.origin!==new URL(content.configUrl).origin)throw new Error('模型必须与内容配置来自同一站点。');
+   this.onProgress(`正在读取${content.name}素材…`);
+   const assetResponse=await fetch(assetUrl,options);
+   if(!assetResponse.ok)throw new Error(`模型加载失败 HTTP ${assetResponse.status}`);
+   const buffer=await assetResponse.arrayBuffer();
    if(this.disposed)return;
-   this.sequence=inspectFtcSequence(buffer);if(!this.sequence)throw new Error('人物素材缺少分段时间轴');
+   this.sequence=inspectFtcSequence(buffer);if(!this.sequence)throw new Error('模型素材缺少分段时间轴');
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
     onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active});},
-    onError:error=>this.fail(error),onProgress:(i,m)=>this.onProgress(`准备人物 ${i+1}/${this.sequence.segments.length} · ${Math.round(m.completed/m.total*100)}%`)});
+    onError:error=>this.fail(error),onProgress:(i,m)=>this.onProgress(`准备${content.name} ${i+1}/${this.sequence.segments.length} · ${Math.round(m.completed/m.total*100)}%`)});
    // Decode one clip at a time, releasing compressed copies after transfer.
    for(const s of this.sequence.segments){
     if(this.disposed)return;
@@ -41,11 +49,11 @@ export class ActorPlayer{
    }
    if(this.disposed)return;
    Object.assign(this.metrics,{ready:true,loading:false,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
-   this.onProgress('人物已就绪 · 10 秒循环');
+   this.onProgress(`${content.name}已就绪 · ${this.sequence.duration} 秒循环`);
   }catch(error){if(!this.disposed)this.fail(error);}
  }
  fail(error){
-  Object.assign(this.metrics,{ready:false,loading:false,error:error.message});this.onProgress(`人物未就绪：${error.message}`);
+  Object.assign(this.metrics,{ready:false,loading:false,error:error.message});this.onProgress(`内容未就绪：${error.message}`);
   this.resident?.dispose();this.resident=null;
  }
  draw(projection,view,anchor,height,yaw,now){
