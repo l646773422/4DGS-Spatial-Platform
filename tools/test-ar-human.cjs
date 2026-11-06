@@ -13,12 +13,12 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-  await page.goto(origin+'/ar/');await page.click('#preview');
+  await page.goto(origin+'/4dgs/?content=id01');await page.click('#preview');
   await page.waitForFunction(()=>arPrototype.state.actor?.ready||arPrototype.state.actor?.error,{},{timeout:60000});
   let metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.equal(metrics.error,null);assert.equal(metrics.ready,true);
   assert.equal(metrics.duration,10);assert.equal(await page.evaluate(()=>arPrototype.actor.resident.entries.length),5);
   const geometry=await page.evaluate(async()=>{
-   const {actorTransform,localCamera}=await import('/ar/actor.js');const {lookAt,multiply}=await import('/ar/gl-renderer.js');
+   const {actorTransform,localCamera}=await import('/4dgs/actor.js');const {lookAt,multiply}=await import('/4dgs/gl-renderer.js');
    const cfg=arPrototype.actor.config,anchor={x:2,y:.2,z:-3},m=actorTransform(cfg,anchor,1.6,.65),view=lookAt([1,1.5,3],[2,.8,-3]);
    const apply=(p,m)=>Array.from({length:3},(_,r)=>m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r]);
    const mv=multiply(view,m),camera=localCamera(m,view),pivot=apply(cfg.pivot,m),top=apply(cfg.pivot.map((x,k)=>x+cfg.sourceUp[k]*cfg.referenceHeight),m);
@@ -37,7 +37,7 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   // Independently check off-center projection and premultiplied camera blend
   // with a single known Gaussian, rather than comparing two copies of a shader.
   const projection=await page.evaluate(async()=>{
-   const {ARGaussianRenderer}=await import('/ar/gaussian-renderer.js');const {identity,perspective}=await import('/ar/gl-renderer.js');
+   const {ARGaussianRenderer}=await import('/4dgs/gaussian-renderer.js');const {identity,perspective}=await import('/4dgs/gl-renderer.js');
    const canvas=document.createElement('canvas');canvas.width=200;canvas.height=200;
    const gl=canvas.getContext('webgl2'),renderer=new ARGaussianRenderer(gl),f=v=>new Float32Array(v),p=perspective(1);p[8]=.3;p[9]=-.2;
    const r=renderer.prepareResident({mode:'ftgs',count:1,shSize:0,posOpa:f([0,0,-2,.8]),velGate:f([0,0,0,1]),quat:f([1,0,0,0]),scaleSigma:f([.025,.025,.025,1]),colorCenter:f([1,0,0,0]),shData:null});
@@ -81,10 +81,11 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   const paused=await page.evaluate(()=>arPrototype.state.actor.time);await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>arPrototype.state.actor.time),paused);
   await page.evaluate(()=>arPrototype.actor.time=9.95);await page.click('#playback');await page.waitForTimeout(400);
   assert.ok(await page.evaluate(()=>arPrototype.actor.time<1),'Ten-second loop wraps');
-  await page.locator('#content').selectOption('cube');const draws=await page.evaluate(()=>arPrototype.state.actor.drawnFrames);await page.waitForTimeout(150);
+  await page.locator('#content').selectOption('cube');await page.waitForTimeout(150);
   assert.equal(await page.locator('#scaleControls').isVisible(),false);
-  assert.equal(await page.evaluate(()=>arPrototype.state.actor.drawnFrames),draws,'Cube mode suspends human rendering');
-  await page.locator('#content').selectOption('human');await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>arPrototype.state.actor),null,'Cube mode releases the previous 4DGS content');
+  await page.locator('#content').selectOption('id01');await page.waitForFunction(()=>arPrototype.state.actor?.ready||arPrototype.state.actor?.error,{},{timeout:60000});
+  assert.equal(await page.evaluate(()=>arPrototype.state.actor.error),null);await page.setViewportSize({width:390,height:844});
   await page.locator('#actorScale').fill('0.65');await page.locator('#actorScale').dispatchEvent('input');await page.screenshot({path:path.join(root,'test-results/ar-human-mobile.png')});
   metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.deepEqual(errors,[]);
   const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,scaleSlider:{minimum:.1,maximum:5,reset:true,feetPivotPreserved:true,previewVisiblyScales:true},collapsibleUI:true,collapsePreservesCamera:true,geometry,projection,metrics,shots,errors};

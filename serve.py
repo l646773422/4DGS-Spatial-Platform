@@ -10,21 +10,33 @@ import ssl
 import threading
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 FILES = {
     "/": ("4D-Editing-Results.html", "text/html; charset=utf-8"),
     "/4D-Editing-Results.html": ("4D-Editing-Results.html", "text/html; charset=utf-8"),
-    "/ID01.ftc": ("ID01.ftc", "application/octet-stream"),
+    # Compatibility for the original standalone player and old LAN bookmarks.
+    "/ID01.ftc": ("ar/content/id01/model.ftc", "application/octet-stream"),
 }
-ASSET_HASH = hashlib.sha256((ROOT / "ID01.ftc").read_bytes()).hexdigest()
 AR_ROOT = (ROOT / "ar").resolve()
+AR_PREFIXES = ("/ar/", "/4dgs/")
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm",
     ".svg": "image/svg+xml", ".bin": "application/octet-stream", ".data": "application/octet-stream",
-    ".glb": "model/gltf-binary", ".tflite": "application/octet-stream", ".cer": "application/x-x509-ca-cert", ".crt": "application/x-x509-ca-cert",
+    ".ftc": "application/octet-stream", ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
+    ".cer": "application/x-x509-ca-cert", ".crt": "application/x-x509-ca-cert",
     ".mobileconfig": "application/x-apple-aspen-config", ".txt": "text/plain; charset=utf-8"}
+
+
+@lru_cache(maxsize=128)
+def file_sha256(path, mtime_ns, size):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -37,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file()
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/ar/report":
+        if urlsplit(self.path).path not in ("/report", "/ar/report", "/4dgs/report"):
             self.send_error(404)
             return
         origin = self.headers.get("Origin")
@@ -87,8 +99,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if path.startswith("/ar/"):
-            relative = path[len("/ar/"):]
+        if path in ("/ar", "/4dgs"):
+            self.send_response(308)
+            self.send_header("Location", path + "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        ar_prefix = next((prefix for prefix in AR_PREFIXES if path.startswith(prefix)), None)
+        if ar_prefix:
+            relative = path[len(ar_prefix):]
             if not relative or relative.endswith("/"):
                 relative += "index.html"
             source = (AR_ROOT / relative).resolve()
@@ -105,9 +124,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
-        size = source.stat().st_size
+        stat = source.stat()
+        size = stat.st_size
         is_asset = name.endswith(".ftc")
-        etag = '"' + ASSET_HASH + '"' if is_asset else None
+        etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"' if is_asset else None
         range_header = self.headers.get("Range") if is_asset else None
         if self.headers.get("If-Range") not in (None, etag):
             range_header = None
@@ -143,9 +163,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Cache-Control", "public, max-age=3600" if is_asset else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        if path == "/ar/setup/root-ca.crt":
+        if path.endswith("/setup/root-ca.crt"):
             self.send_header("Content-Disposition", 'attachment; filename="4DGS-LAN-Root.crt"')
-        if path.startswith("/ar/"):
+        if ar_prefix:
             self.send_header("Permissions-Policy", "camera=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)")
         if is_asset:
             self.send_header("Accept-Ranges", "bytes")

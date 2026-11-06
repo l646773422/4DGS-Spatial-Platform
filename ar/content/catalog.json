@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "defaultContent": "id01",
+  "items": [
+    {
+      "id": "id01",
+      "type": "4dgs",
+      "name": "4DGS 人物 · ID01",
+      "config": "./id01/config.json",
+      "defaultHeight": 1.6
+    },
+    {
+      "id": "cube",
+      "type": "cube",
+      "name": "测试立方体"
+    }
+  ]
+}
