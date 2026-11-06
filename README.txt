@@ -83,7 +83,12 @@ AR 启动时读取 ar/content/catalog.json，并按内容 ID 动态生成下拉�
 应用资源均按相对 URL 解析，可挂载到 /ar/、/4dgs/ 或独立域名根目录。serve.py 保留 /ar/ 和 /ID01.ftc 作为旧局域网入口的兼容别名。
 运行 python3 tools/package-ar.py 生成 dist/4dgs/。该目录是独立静态站点，默认不包含局域网证书安装页；release.json 记录内容版本、每个文件的大小和 SHA-256。
 打包会校验清单、模型哈希和固定版本 XR 引擎，缺文件或哈希不一致时拒绝发布。可用 --output、--version 和 --include-lan-setup 调整输出。
+标定的脚底基准、参考高度与坐标轴也会校验；坐标轴须为正交右手单位基底。
+清单与配置在加载时重新验证，模型 URL 带 SHA256 版本参数，避免换素材后误用旧模型缓存；正式静态托管的 HTML/JS 应允许重新验证或采用版本化更新。
+输出目录仅允许新目录、空目录或完整未改动的旧发布包。已有其他文件或手工修改时会拒绝覆盖，请选择新的输出目录。
 内容与路径检查：node tools/test-content-catalog.cjs；本地 HTTP 与模型 Range 检查：python3 tools/test-serve.py。
+发布保护检查：python tools/test-package-ar.py；先打包再运行 node tools/test-ar-release.cjs，验证实际发布包在根目录和 /4dgs/ 下的素材、Worker、XR 和 SLAM 加载。
+这项发布检查不开启真实相机，不能替代 iPhone / 安卓的定位、绕行和性能验证。审查记录见 docs/ADR-008-portable-release-review.md。
 
 排序检查：node tools/test-sort.cjs
 浏览器回归：node tools/test-player.cjs（使用这台机器的 bundled Playwright）。

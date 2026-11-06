@@ -28,6 +28,8 @@ def main():
     try:
         etags = set()
         for prefix in ("/ar", "/4dgs"):
+            status, headers, _ = request(port, prefix + "?content=cube")
+            assert status == 308 and headers["Location"] == prefix + "/?content=cube"
             status, headers, body = request(port, prefix + "/", "GET")
             assert status == 200 and b'src="./app.js"' in body and b'src="/ar/' not in body
             assert "camera=(self)" in headers.get("Permissions-Policy", "")

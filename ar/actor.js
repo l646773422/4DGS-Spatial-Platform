@@ -2,6 +2,7 @@ import {ResidentSequence,inspectFtcSequence} from './generated/ftc-core.js';
 import {ARGaussianRenderer} from './gaussian-renderer.js';
 import {multiply,modelMatrix} from './gl-renderer.js';
 import {inverse4} from './ground.js';
+import {validateActorConfig} from './content.js';
 
 export function actorTransform(config,anchor,height,yaw){
  const s=height/config.referenceHeight,basis=new Float32Array(16);
@@ -27,12 +28,15 @@ export class ActorPlayer{
    if(!content?.configUrl)throw new Error('当前内容缺少配置地址。');
    this.content=content;this.metrics.contentId=content.id;
    this.onProgress(`正在读取${content.name}配置…`);
-   const options={signal:this.controller.signal},configResponse=await fetch(content.configUrl,options);
+   const options={signal:this.controller.signal},configResponse=await fetch(content.configUrl,{...options,cache:'no-cache'});
    if(!configResponse.ok)throw new Error(`内容配置加载失败 HTTP ${configResponse.status}`);
-   this.config=await configResponse.json();
-   if(typeof this.config.asset!=='string'||!this.config.asset)throw new Error('内容配置缺少模型地址。');
+   this.config=validateActorConfig(await configResponse.json());
+   if(this.disposed)return;
    const assetUrl=new URL(this.config.asset,content.configUrl);
    if(assetUrl.origin!==new URL(content.configUrl).origin)throw new Error('模型必须与内容配置来自同一站点。');
+   // Keep immutable model caching without pairing new calibration with an old
+   // cached model when the publisher replaces model.ftc at the same path.
+   assetUrl.searchParams.set('v',this.config.sha256.toLowerCase());
    this.onProgress(`正在读取${content.name}素材…`);
    const assetResponse=await fetch(assetUrl,options);
    if(!assetResponse.ok)throw new Error(`模型加载失败 HTTP ${assetResponse.status}`);
