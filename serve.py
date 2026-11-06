@@ -81,7 +81,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_file(self, head=False):
-        path = unquote(urlsplit(self.path).path)
+        request_url = urlsplit(self.path)
+        path = unquote(request_url.path)
         if path == "/health":
             body = json.dumps({"service": "luca4d-lan", "status": "ok",
                 "httpsPort": getattr(self.server, "https_port", None),
@@ -101,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path in ("/ar", "/4dgs"):
             self.send_response(308)
-            self.send_header("Location", path + "/")
+            self.send_header("Location", path + "/" + ("?" + request_url.query if request_url.query else ""))
             self.send_header("Content-Length", "0")
             self.end_headers()
             return

@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -11,6 +12,33 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+
+
+def finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def validate_calibration(config, content_id):
+    if not isinstance(config, dict):
+        raise ValueError(f"Calibration must be an object: {content_id}")
+    if not finite_number(config.get("referenceHeight")) or config["referenceHeight"] <= 0:
+        raise ValueError(f"Invalid referenceHeight: {content_id}")
+    for name in ("pivot", "sourceRight", "sourceUp", "sourceFront"):
+        values = config.get(name)
+        if not isinstance(values, list) or len(values) != 3 or not all(map(finite_number, values)):
+            raise ValueError(f"Invalid {name}: {content_id}")
+    axes = [config[name] for name in ("sourceRight", "sourceUp", "sourceFront")]
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    for i in range(3):
+        for j in range(i, 3):
+            if abs(dot(axes[i], axes[j]) - (1 if i == j else 0)) > .001:
+                raise ValueError(f"Calibration axes must be orthonormal: {content_id}")
+    r, u, f = axes
+    cross = [r[1]*u[2]-r[2]*u[1], r[2]*u[0]-r[0]*u[2], r[0]*u[1]-r[1]*u[0]]
+    if dot(cross, f) < .999:
+        raise ValueError(f"Calibration axes must be right-handed: {content_id}")
+    if "groundingTime" in config and (not finite_number(config["groundingTime"]) or config["groundingTime"] < 0):
+        raise ValueError(f"Invalid groundingTime: {content_id}")
 
 
 def sha256(path):
@@ -48,10 +76,11 @@ def validate_catalog():
             raise ValueError(f"Invalid content type or name: {content_id}")
         if item["type"] != "4dgs":
             continue
-        if not isinstance(item.get("defaultHeight"), (int, float)) or item["defaultHeight"] <= 0:
+        if not finite_number(item.get("defaultHeight")) or item["defaultHeight"] <= 0:
             raise ValueError(f"Invalid defaultHeight: {content_id}")
         config_path = resolve_asset(catalog_path.parent, item.get("config"))
         config = json.loads(config_path.read_text(encoding="utf-8"))
+        validate_calibration(config, content_id)
         asset_path = resolve_asset(config_path.parent, config.get("asset"))
         actual_hash = sha256(asset_path)
         if config.get("sha256") != actual_hash:
@@ -75,6 +104,32 @@ def validate_engine():
 def validate_output(output):
     if output == ROOT or output in AR_ROOT.parents or output.is_relative_to(AR_ROOT):
         raise ValueError("Output must be separate from the source ar/ directory")
+    if not output.exists():
+        return
+    if not output.is_dir():
+        raise ValueError("Refusing to replace an existing file with a package")
+    if not any(output.iterdir()):
+        return
+    # Only replace an unchanged previous package. Never recursively erase an
+    # arbitrary source directory or additional user files chosen via --output.
+    try:
+        release = json.loads((output / "release.json").read_text(encoding="utf-8"))
+        if release.get("schemaVersion") != 1 or not isinstance(release.get("files"), list):
+            raise ValueError("Not a generated release")
+        expected = {"release.json"}
+        for entry in release["files"]:
+            name = entry["path"]
+            path = (output / name).resolve()
+            if not isinstance(name, str) or name in expected or not path.is_relative_to(output) or not path.is_file():
+                raise ValueError("Invalid release file")
+            if path.stat().st_size != entry["bytes"] or sha256(path) != entry["sha256"]:
+                raise ValueError("Release has been modified")
+            expected.add(name)
+        actual = {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()}
+        if actual != expected or any(path.is_symlink() for path in output.rglob("*")):
+            raise ValueError("Unlisted files or links in output")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ValueError("Refusing to overwrite a non-package or modified output; choose a new output directory") from error
 
 
 def package(output, include_lan_setup, requested_version):
