@@ -60,6 +60,14 @@ export class ActorPlayer{
   Object.assign(this.metrics,{time:+this.time.toFixed(3),segment:index,drawnFrames:this.renderer.drawnFrames,playing:this.playing,sortHz:this.renderer.sortHz});
  }
  suspend(){this.last=null;}
+ seek(time){
+  if(!this.metrics.ready||!Number.isFinite(time))return;
+  this.time=Math.max(0,Math.min(this.sequence.duration-.0001,time));this.last=null;
+  const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),local=this.time-this.sequence.segments[index].start;
+  // Calibration can jump within the same clip. Use its complete prewarmed
+  // order immediately so old temporal visibility cannot punch holes in it.
+  this.resident.activate(index,local);this.resident.request(local,this.camera,performance.now(),true);
+ }
  dispose(){
   this.disposed=true;this.controller.abort();this.resident?.dispose();this.renderer.dispose();
  }

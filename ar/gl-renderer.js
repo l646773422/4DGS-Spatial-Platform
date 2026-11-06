@@ -73,6 +73,7 @@ export class CubeRenderer{
       grid.push(i/5,0,-1,.18,.23,.22,i/5,0,1,.18,.23,.22,-1,0,i/5,.18,.23,.22,1,0,i/5,.18,.23,.22);
     }
     this.grid=this.mesh(grid);
+    this.fitGrid=this.mesh(grid.map((value,i)=>i%6>=3?[.7,.9,.5][i%6-3]:value));
   }
   mesh(data){
     const gl=this.gl,vao=gl.createVertexArray(),buffer=gl.createBuffer();
@@ -80,7 +81,7 @@ export class CubeRenderer{
     for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
     gl.bindVertexArray(null);return {vao,buffer,count:data.length/6};
   }
-  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true}={}){
+  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true,groundGuide=false}={}){
     const gl=this.gl;
     // The SDK camera background already occupies the color buffer in AR.
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -95,9 +96,13 @@ export class CubeRenderer{
       gl.bindVertexArray(mesh.vao);gl.drawArrays(mode,0,mesh.count);
     };
     if(preview)draw(this.grid,identity(),gl.LINES);
+    if(anchor&&groundGuide){
+      draw(this.fitGrid,modelMatrix(anchor,.5),gl.LINES,.8);
+      draw(this.reticle,modelMatrix(anchor,.45),gl.LINES,.95);
+    }
     if(anchor&&showCube)draw(this.cube,modelMatrix(anchor,size,yaw),gl.TRIANGLES);
     else if(hit)draw(this.reticle,modelMatrix(hit.position,Math.max(.15,size)),gl.LINES,.9);
     gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  dispose(){const gl=this.gl;for(const m of [this.cube,this.reticle,this.grid]){gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);}gl.deleteProgram(this.program);}
+  dispose(){const gl=this.gl;for(const m of [this.cube,this.reticle,this.grid,this.fitGrid]){gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);}gl.deleteProgram(this.program);}
 }

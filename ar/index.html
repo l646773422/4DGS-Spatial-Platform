@@ -26,11 +26,16 @@
 <section id="controls" hidden>
   <p id="trackingSummary">正在建立空间定位 · 地面为估计值</p>
   <div class="status"><i id="trackingDot"></i><span id="instruction">缓慢移动手机，让相机看到有纹理的地面。</span></div>
-  <div class="controlRow"><label id="cubeOptions">边长 <select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label><label id="humanOptions">显示高度 <select id="height"><option value="0.6">60 cm</option><option value="1">1 m</option><option value="1.6" selected>1.6 m</option><option value="1.8">1.8 m</option></select></label><button id="place" class="primary" disabled>放到估计地面</button></div>
-  <div class="actorRow"><button id="playback">暂停人物</button><label>朝向 <input id="yaw" type="range" min="-180" max="180" step="5" value="0"><output id="yawValue">0°</output></label></div>
+  <div class="controlRow"><label id="cubeOptions">边长 <select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label><label id="humanOptions">显示高度 <select id="height"><option value="0.6">60 cm</option><option value="1">1 m</option><option value="1.6" selected>1.6 m</option><option value="1.8">1.8 m</option></select></label><button id="place" class="primary" disabled>放到估计地面</button><button id="fitGround" class="primary" aria-controls="groundFit" aria-expanded="false" hidden>贴地校准</button></div>
+  <div class="actorRow" id="actorControls"><button id="playback">暂停人物</button><label>朝向 <input id="yaw" type="range" min="-180" max="180" step="5" value="0"><output id="yawValue">0°</output></label></div>
+  <section id="groundFit" hidden aria-label="贴地校准">
+    <p id="groundFitHint">请从侧面看脚底与真实地面，悬空就下调，陷地就上调。</p>
+    <label class="heightAdjust">放置高度 <output id="groundOffsetValue" aria-live="polite">0 cm</output><input id="groundOffset" type="range" min="-0.75" max="0.75" step="0.01" value="0" aria-label="手动调整放置高度"></label>
+    <div class="fitActions"><button id="groundDown">降低 1 cm</button><button id="groundUp">抬高 1 cm</button><button id="groundZero">归零</button><button id="groundFitDone" class="primary">完成</button></div>
+  </section>
   <div class="actions"><button id="reset" disabled>重新放置</button><button id="recenter">重扫定位</button><button id="markReturn" disabled>记录回到起点</button><button id="stop">退出</button></div>
 </section>
-<aside id="details" class="panel" hidden><h2>本次测试</h2><p>地面是 8th Wall 的估计，不是 ARCore 多平面检测。纯色地毯可铺有文字的打印纸增加纹理。人物高度为显示尺寸，脚底由素材估算。只记录位姿和性能，不记录相机图像。</p><label>画质 <select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label><label class="heightAdjust">地面高度微调 <output id="groundOffsetValue">0 cm</output><input id="groundOffset" type="range" min="-0.5" max="0.5" step="0.01" value="0" aria-label="手动微调估计地面高度"></label><pre id="diagnostics"></pre><button id="save">保存测试记录</button><span id="saveStatus" role="status"></span><a href="/ar/vendor/xr/LICENSE">8th Wall 引擎许可与版权</a></aside>
+<aside id="details" class="panel" hidden><h2>本次测试</h2><p>地面是 8th Wall 的估计，不是 ARCore 多平面检测。纯色地毯可铺有文字的打印纸增加纹理。人物高度为显示尺寸，脚底由素材估算。脚底悬空时，可在放置后使用“贴地校准”。只记录位姿和性能，不记录相机图像。</p><label>画质 <select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label><pre id="diagnostics"></pre><button id="save">保存测试记录</button><span id="saveStatus" role="status"></span><a href="/ar/vendor/xr/LICENSE">8th Wall 引擎许可与版权</a></aside>
 <footer id="credit">4DGS LAB <span>8th Wall XR Engine © 2026 Niantic Spatial, Inc.</span></footer>
 <script type="module" src="/ar/app.js"></script>
 </body></html>
