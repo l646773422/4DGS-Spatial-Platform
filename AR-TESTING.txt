@@ -1,4 +1,13 @@
 网页 AR 原型：4DGS 人物与立方体落地测试
+2026-11-06 稳像与观看界面更新
+- 最新用户反馈：校准等交互功能可用，但人物明显上下左右抖动，UI 会挡住人物。
+- 右上角“收起界面”隐藏面板、顶部选择、说明及页脚，只留追踪状态和“展开控制”。收起不改变相机视角、人物位置或渲染分辨率。
+- 诊断 → 稳像：标准 / 增强 / 关闭，默认标准；增强平滑更多、跟手会稍慢，可关闭做对比。
+- 显示位姿做速度自适应位置平滑和四元数插值，不修改 SDK 或世界锚点。追踪恢复正常 500 ms 后再显示。
+- 孤立异常位姿暂时隐藏，持续新位姿稳定后重新初始化，不跨很大的坐标跳变慢慢插值。
+- 稳像不等于修复底层 SLAM，低纹理导致的持续漂移仍可能发生；本轮用户不方便物理移动复测，先完成代码与自动检查。
+- PC 和安卓虚拟预览的收起/展开、稳像选择通过；未开启真实相机，不能据此判断稳像在真实绕行时改善多少。
+
 2026-11-06 人物接入
 - 默认内容为 4DGS 人物（ID01.ftc，五段共 10 秒）；顶部可切换“测试立方体”，或用 ?content=cube。
 - 人物开始后自动准备，等待“人物已就绪”；空间追踪正常且圆环贴地时才允许放置。
@@ -11,7 +20,7 @@
 - PC 真实素材预览、偏移主点投影、透明背景保留、切段循环、暂停、局部坐标深度排序一致性检查通过。
 - OPPO Find N5 / Adreno 830 真实素材预览约 60.1 FPS，内部尺寸 691×620，五段切换无 WebGL 错误。
 - 安卓真实相机与 SLAM 已启动，人物 63.3 MiB 纹理上传成功；本轮自动检查为静置 LIMITED，无锚点、无 AR 人物绘制。
-- 后续用户已完成定性绕行检查；校准版贴地效果仍待复测，不能用上述预览 / 空相机帧率宣称完成 AR 性能验收。iPhone 尚未真机验证。
+- 后续用户已完成定性绕行检查并确认校准交互可用；量化精度未测，稳像版本的真实绕行改善仍待复测。iPhone 尚未真机验证。
 
 2026-11-06 修正与现场结果
 - 已修正必须收到“平面类型命中”的错误限制。8th Wall 估计单个世界地面 Y=0，FEATURE_POINT 返回不再阻止放置。
@@ -63,6 +72,7 @@ Apple 官方说明：https://support.apple.com/en-us/102390
 3. 等空间追踪正常、出现估计地面圆环。它基于引擎的 Y=0 地面约定，不是系统识别出的真实平面；请自己确认圆环贴地。
 4. 等人物准备完成，点击“放到估计地面”。默认显示高度 1.6 m，狭小空间可先选 60 cm；可调整朝向。脚底悬空时点“贴地校准”，从侧面观察，降低到脚底贴地，再点完成。
 5. 围绕人物走一圈，观察动态播放、透明边缘、透视、人物内部遮挡顺序和脚底参照位置。可切换立方体做定位对照。
+   可点击右上角“收起界面”避免遮挡；再次点击“展开控制”恢复操作。
 6. 回到起点，目视比较与实体参照标记的偏差；“记录回到起点”保存相机估计，不等同于自动测出的锚点漂移。
 7. 点击右上角“诊断 → 保存测试记录”。JSON 存到 PC 的 test-results/ar-reports/，不上传相机图像。
 8. 检查重新放置、横竖屏、切后台与恢复。最后点“退出”。
@@ -98,9 +108,13 @@ node --use-system-ca tools/test-ar.cjs
 node tools/test-ar-placement.cjs
 node tools/test-ar-placement.cjs --human
 node tools/test-ar-human.cjs
+node tools/test-pose-stabilizer.cjs
 node tools/test-sort.cjs
 node tools/test-player.cjs
 ADB 自动化脚本只操作本任务页面；使用前需要 ADB forward 19223 到 chrome_devtools_remote。
 测试记录：test-results/ar-pc.json、ar-placement.json、ar-android.json。
 人物记录：test-results/ar-human-pc.json、ar-placement-human.json、ar-human-android.json。
 node tools/test-ar-human-adb.cjs 会重载任务页面并启动真实相机，用户正在手动测试时不要运行。
+node tools/test-ar-ui-adb.cjs 只在空闲任务页运行虚拟预览，不启用相机。
+node tools/sample-ar-pose.cjs 12 被动记录 12 秒的原始/显示位姿，不启动或停止相机，不改放置、不记录图像。
+稳像与 UI 输出：test-results/ar-pose-filter.json、ar-ui-android.json、ar-human-collapsed.png。
