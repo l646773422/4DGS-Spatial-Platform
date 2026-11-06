@@ -1,5 +1,9 @@
 4D Editing Results — Luca 4D offline player
 
+通用软件架构重设计（2026-11-06，讨论稿，尚未开工）
+模块边界、依赖规则、接口与资源生命周期、迁移及决策草案：docs/architecture/README.md
+目标为模块化单体与可替换适配器；仅供后续评审，不变更当前运行架构。
+
 后续演进构思（2026-11-06，讨论稿，尚未开工）
 总览、能力边界、桌面篮球/预建图路线与阶段门：docs/roadmap/README.md
 157 项候选事项（渲染、定位、架构、UI、工程、内容及长期方向）：docs/roadmap/BACKLOG.md
