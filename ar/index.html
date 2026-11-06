@@ -10,6 +10,7 @@
 <body>
 <canvas id="camera" aria-label="AR 相机或明确标注的桌面预览"></canvas>
 <header><a class="brand" href="/ar/">GROUND<span>SPATIAL TEST / 01</span></a><button id="detailsButton" aria-controls="details" aria-expanded="false">诊断 <span id="fps">—</span></button></header>
+<button id="uiToggle" aria-controls="controls" aria-expanded="true" hidden>收起界面</button><div id="minimalStatus" role="status">正在定位</div>
 <div class="mode" id="modeBadge">待开始 · 尚未开启相机</div>
 <div class="contentPicker"><label>内容 <select id="content"><option value="human">4DGS 人物</option><option value="cube">测试立方体</option></select></label><span id="assetStatus" role="status">开始后准备人物</span></div>
 <main id="welcome">
@@ -35,7 +36,7 @@
   </section>
   <div class="actions"><button id="reset" disabled>重新放置</button><button id="recenter">重扫定位</button><button id="markReturn" disabled>记录回到起点</button><button id="stop">退出</button></div>
 </section>
-<aside id="details" class="panel" hidden><h2>本次测试</h2><p>地面是 8th Wall 的估计，不是 ARCore 多平面检测。纯色地毯可铺有文字的打印纸增加纹理。人物高度为显示尺寸，脚底由素材估算。脚底悬空时，可在放置后使用“贴地校准”。只记录位姿和性能，不记录相机图像。</p><label>画质 <select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label><pre id="diagnostics"></pre><button id="save">保存测试记录</button><span id="saveStatus" role="status"></span><a href="/ar/vendor/xr/LICENSE">8th Wall 引擎许可与版权</a></aside>
+<aside id="details" class="panel" hidden><h2>本次测试</h2><p>地面是 8th Wall 的估计，不是 ARCore 多平面检测。纯色地毯可铺有文字的打印纸增加纹理。人物高度为显示尺寸，脚底由素材估算。脚底悬空时，可在放置后使用“贴地校准”。只记录位姿和性能，不记录相机图像。</p><div class="settingsRow"><label>画质 <select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label><label>稳像 <select id="stabilization"><option value="standard">标准</option><option value="strong">增强</option><option value="off">关闭</option></select></label></div><p>增强档更平稳，但跟手会稍慢。定位持续漂移时仍需重扫。</p><pre id="diagnostics"></pre><button id="save">保存测试记录</button><span id="saveStatus" role="status"></span><a href="/ar/vendor/xr/LICENSE">8th Wall 引擎许可与版权</a></aside>
 <footer id="credit">4DGS LAB <span>8th Wall XR Engine © 2026 Niantic Spatial, Inc.</span></footer>
 <script type="module" src="/ar/app.js"></script>
 </body></html>

@@ -4,12 +4,17 @@
 已接入 ID01.ftc 的真实 4DGS 动态人物，默认显示人物，保留“内容 → 测试立方体”。
 10 秒循环、暂停、显示高度 60 cm / 1 m / 1.6 m / 1.8 m 和朝向调整可用。
 PC 与 OPPO Find N5 的真实素材预览通过；安卓预览约 60 FPS（691×620 内部渲染），真实相机下人物已加载。
-安卓现场反馈：人物绕行基本可用，轻微抖动可接受，但脚底高于真实地面。iPhone 仍待测试。
+安卓现场反馈：校准等交互功能可用，但人物有明显上下左右抖动，控制面板会遮挡人物。iPhone 仍待测试。
+已增加右上角“收起界面 / 展开控制”，收起后仅保留小型追踪状态与展开按钮。
+诊断 → 稳像提供“标准 / 增强 / 关闭”；默认标准，增强更平稳但会增加跟手延迟。
+稳像仅处理显示位姿，不修改世界锚点；追踪恢复等待 500 ms，孤立的大幅位姿跳变会暂时隐藏。
+自动检查与安卓无相机预览交互通过，当前稳像版尚未完成真实移动 A/B 复测；持续定位漂移仍可能发生。
 人物与 8th Wall 相机共享 WebGL2，GPU 负责运动、时间透明度、投影、协方差、SH 和透明混合；Worker 负责解码和深度排序。
 显示高度由用户选择，素材没有真实米制标定；脚底为离线估算。
 放置后点“贴地校准”，人物切到落地参考动作并暂停；用 1 cm 按钮或滑条调低/抬高，再点“完成”。
 此为本次世界坐标中的手动高度校准，不会改变人物身高，也不会让人物跟随相机；重扫定位后高度校准归零。
-贴地校准的现场效果仍待复测，见 docs/ADR-006-ground-height-calibration.md。
+贴地校准交互已获用户确认可用，量化贴地精度未测；见 docs/ADR-006-ground-height-calibration.md。
+稳像和 UI 收起的实现与限制见 docs/ADR-007-pose-stabilization-and-view-mode.md。
 实现与验证边界见 docs/ADR-005-4dgs-ar-integration.md。
 
 立方体阶段记录
@@ -71,6 +76,9 @@ GPU 显示不再等待排序回复；极快视角变化时可短暂使用稍早�
 浏览器回归：node tools/test-player.cjs（使用这台机器的 bundled Playwright）。
 浏览器结果和对比截图位于 test-results/；架构取舍见 docs/ADR-001-mobile-rendering.md。
 AR 人物回归：node tools/test-ar-human.cjs；模拟追踪加真实人物：node tools/test-ar-placement.cjs --human。
+稳像算法检查：node tools/test-pose-stabilizer.cjs；其噪声改善数字来自合成输入，不代表真机改善比例。
+tools/test-ar-ui-adb.cjs 只运行虚拟预览检查安卓 UI，不开启真实相机，用户会话活跃时跳过。
+需要用户配合排查抖动时，先建立 ADB forward 19223，再运行 node tools/sample-ar-pose.cjs 12 被动采样原始/显示位姿。
 首次从 Git 克隆后运行 python tools/fetch-ar-engine.py 下载固定版本引擎，再运行 .\setup-https.ps1 生成本机证书。
 引擎二进制、证书私钥、设备安装文件和 test-results/ 不进入 Git；引擎许可和校验清单保留。
 

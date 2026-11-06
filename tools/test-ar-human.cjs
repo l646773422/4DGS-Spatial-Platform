@@ -1,6 +1,13 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('C:/Users/123/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const root=path.resolve(__dirname,'..'),origin='https://192.168.0.100:8443';
+// Locator screenshots include DOM overlays above the canvas. Read the actual
+// preview framebuffer after its draw instead, to compare only scene pixels.
+const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(async()=>{
+ const gl=document.querySelector('#camera').getContext('webgl2'),pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+ gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+ const digest=await crypto.subtle.digest('SHA-256',pixels);resolve(Array.from(new Uint8Array(digest)).join(','));
+})));
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try{
@@ -38,6 +45,16 @@ const root=path.resolve(__dirname,'..'),origin='https://192.168.0.100:8443';
   assert.ok(Math.abs(projection.centroid[0]-70)<1);assert.ok(Math.abs(projection.centroid[1]-120)<1);
   assert.deepEqual(projection.corner,[0,102,153,255],'Gaussian draw must preserve the camera background');assert.ok(projection.center[0]>100&&projection.center[1]>0&&projection.center[2]>0);assert.equal(projection.error,0);
   await page.click('#playback');
+  await page.evaluate(()=>arPrototype.actor.seek(1));await page.waitForTimeout(250);
+  const beforeCollapse=await canvasDigest(page);
+  const viewport=await page.evaluate(()=>[document.querySelector('#camera').width,document.querySelector('#camera').height]);
+  await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
+  assert.equal(await page.locator('#minimalStatus').isVisible(),true);assert.equal(await page.locator('#uiToggle').getAttribute('aria-expanded'),'false');
+  await page.waitForTimeout(150);const afterCollapse=await canvasDigest(page);
+  assert.equal(beforeCollapse,afterCollapse,'Hiding UI must not reframe or resize the paused character canvas');
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector('#camera').width,document.querySelector('#camera').height]),viewport);
+  await page.screenshot({path:path.join(root,'test-results/ar-human-collapsed.png')});
+  await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),true);
   const shots=[];
   for(const [time,yaw] of [[1,0],[3,Math.PI/2],[5,Math.PI],[7,Math.PI*1.5],[9.8,.2],[.03,.2]]){
    await page.evaluate(({time,yaw})=>{arPrototype.actor.time=time;arPrototype.previewYaw=yaw;}, {time,yaw});
@@ -52,7 +69,7 @@ const root=path.resolve(__dirname,'..'),origin='https://192.168.0.100:8443';
   await page.locator('#content').selectOption('human');await page.setViewportSize({width:390,height:844});
   await page.locator('#height').selectOption('1');await page.screenshot({path:path.join(root,'test-results/ar-human-mobile.png')});
   metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.deepEqual(errors,[]);
-  const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,geometry,projection,metrics,shots,errors};
+  const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,collapsibleUI:true,collapsePreservesCamera:true,geometry,projection,metrics,shots,errors};
   fs.writeFileSync(path.join(root,'test-results/ar-human-pc.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

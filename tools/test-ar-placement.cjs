@@ -37,8 +37,18 @@ const mock=`(()=>{
   await page.evaluate(()=>window.testX=.5);await page.waitForTimeout(150);
   assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),anchor,'Camera movement must not move the anchor');
   await page.click('#markReturn');assert.equal(await page.evaluate(()=>arPrototype.state.returns.length),1);
+  await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
+  const hiddenAnchor=await page.evaluate(()=>({...arPrototype.state.anchor}));
+  await page.waitForTimeout(120);assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),hiddenAnchor);
+  await page.click('#uiToggle');
   await page.evaluate(()=>window.testTracking='LIMITED');await page.waitForTimeout(150);
   assert.ok((await page.locator('#instruction').innerText()).includes('暂时隐藏'));
+  assert.equal(await page.evaluate(()=>arPrototype.state.renderReady),false);
+  await page.evaluate(()=>window.testTracking='NORMAL');await page.waitForTimeout(180);
+  assert.equal(await page.evaluate(()=>arPrototype.state.renderReady),false,'Recovery must wait for stable tracking');
+  await page.waitForFunction(()=>arPrototype.state.renderReady);
+  assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),hiddenAnchor,'Recovery must not rewrite the world anchor');
+  await page.evaluate(()=>window.testTracking='LIMITED');await page.waitForTimeout(120);
   await page.click('#reset');assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
   await page.waitForTimeout(150);assert.equal(await page.locator('#place').isDisabled(),true);
   await page.evaluate(()=>window.testTracking='NORMAL');await page.waitForFunction(()=>!document.querySelector('#place').disabled);
@@ -74,7 +84,7 @@ const mock=`(()=>{
   assert.deepEqual(errors,[]);
   if(human){await page.waitForFunction(()=>arPrototype.actor.metrics.drawnFrames>0);assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);}
   const report={result:'PASS',content:human?'human':'cube',provider:'synthetic test double',physicalTrackingValidated:false,featureOnlyResultDoesNotBlockEstimatedFloor:true,
-    estimatedFloorExplicitlyLabeled:true,fixedWorldAnchor:true,replacement:true,recenter:true,heightAdjustment:true,groundCalibration:{oneCmSteps:true,animationHeld:human?true:null,worldAnchorFixed:true,recenterClearsOffset:true},trackingLoss:true,returnMark:true,errors};
+    estimatedFloorExplicitlyLabeled:true,fixedWorldAnchor:true,replacement:true,recenter:true,heightAdjustment:true,collapsibleUI:true,trackingRecoveryGate:true,groundCalibration:{oneCmSteps:true,animationHeld:human?true:null,worldAnchorFixed:true,recenterClearsOffset:true},trackingLoss:true,returnMark:true,errors};
   fs.writeFileSync(path.join(root,'test-results/ar-placement'+(human?'-human':'')+'.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
