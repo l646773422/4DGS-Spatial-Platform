@@ -34,6 +34,12 @@ const mock=`(()=>{
   await page.waitForFunction(()=>!document.querySelector('#place').disabled);await page.click('#place');
   const anchor=await page.evaluate(()=>({...arPrototype.state.anchor}));assert.equal(anchor.y,0);assert.ok(anchor.z<0);
   assert.equal(await page.evaluate(()=>arPrototype.state.placementType),'ENGINE_ESTIMATED_GROUND');
+  if(human){
+   await page.locator('#actorScale').fill('5');await page.locator('#actorScale').dispatchEvent('input');
+   assert.equal(await page.evaluate(()=>arPrototype.state.height),8);
+   assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),anchor,'Scale changes must preserve the placed world anchor');
+   await page.click('#scaleReset');
+  }
   await page.evaluate(()=>window.testX=.5);await page.waitForTimeout(150);
   assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),anchor,'Camera movement must not move the anchor');
   await page.click('#markReturn');assert.equal(await page.evaluate(()=>arPrototype.state.returns.length),1);

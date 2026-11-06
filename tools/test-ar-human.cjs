@@ -23,10 +23,16 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
    const apply=(p,m)=>Array.from({length:3},(_,r)=>m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r]);
    const mv=multiply(view,m),camera=localCamera(m,view),pivot=apply(cfg.pivot,m),top=apply(cfg.pivot.map((x,k)=>x+cfg.sourceUp[k]*cfg.referenceHeight),m);
    const points=[[0,0,0],[.5,.2,1],[-.2,.5,.5]],depths=points.map(p=>({real:-apply(p,mv)[2],sort:-p.reduce((s,x,k)=>s+x*camera.back[k],0)}));
-   return {pivot,top,depths,scale:1.6/cfg.referenceHeight};
+   const scalePivots=[.1,1,5].map(factor=>({factor,pivot:apply(cfg.pivot,actorTransform(cfg,anchor,1.6*factor,.65)),
+    top:apply(cfg.pivot.map((x,k)=>x+cfg.sourceUp[k]*cfg.referenceHeight),actorTransform(cfg,anchor,1.6*factor,.65))}));
+   return {pivot,top,depths,scale:1.6/cfg.referenceHeight,scalePivots};
   });
   for(let k=0;k<3;k++)assert.ok(Math.abs(geometry.pivot[k]-[2,.2,-3][k])<1e-6);
   assert.ok(Math.abs(geometry.top[1]-geometry.pivot[1]-1.6)<1e-5);
+  for(const item of geometry.scalePivots){
+   for(let k=0;k<3;k++)assert.ok(Math.abs(item.pivot[k]-[2,.2,-3][k])<1e-5,'Scaling must preserve the foot pivot');
+   assert.ok(Math.abs(item.top[1]-item.pivot[1]-1.6*item.factor)<1e-5);
+  }
   for(let i=1;i<3;i++)assert.ok(Math.abs((geometry.depths[i].real-geometry.depths[0].real)-(geometry.depths[i].sort-geometry.depths[0].sort)*geometry.scale)<1e-5,'Local sort must agree with model-view depth');
   // Independently check off-center projection and premultiplied camera blend
   // with a single known Gaussian, rather than comparing two copies of a shader.
@@ -46,6 +52,17 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   assert.deepEqual(projection.corner,[0,102,153,255],'Gaussian draw must preserve the camera background');assert.ok(projection.center[0]>100&&projection.center[1]>0&&projection.center[2]>0);assert.equal(projection.error,0);
   await page.click('#playback');
   await page.evaluate(()=>arPrototype.actor.seek(1));await page.waitForTimeout(250);
+  assert.equal(await page.locator('#actorScale').getAttribute('max'),'5');
+  const beforeScale=await canvasDigest(page);
+  await page.locator('#actorScale').fill('2');await page.locator('#actorScale').dispatchEvent('input');await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(()=>arPrototype.state.height),3.2);
+  assert.notEqual(await canvasDigest(page),beforeScale,'Preview must visibly grow rather than automatically dolly away');
+  await page.locator('#actorScale').fill('5');await page.locator('#actorScale').dispatchEvent('input');await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),5);assert.equal(await page.evaluate(()=>arPrototype.state.height),8);
+  assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);
+  await page.locator('#actorScale').fill('0.1');await page.locator('#actorScale').dispatchEvent('input');
+  assert.equal(await page.evaluate(()=>arPrototype.state.height),.16);
+  await page.click('#scaleReset');await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),1);
   const beforeCollapse=await canvasDigest(page);
   const viewport=await page.evaluate(()=>[document.querySelector('#camera').width,document.querySelector('#camera').height]);
   await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
@@ -65,11 +82,12 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   await page.evaluate(()=>arPrototype.actor.time=9.95);await page.click('#playback');await page.waitForTimeout(400);
   assert.ok(await page.evaluate(()=>arPrototype.actor.time<1),'Ten-second loop wraps');
   await page.locator('#content').selectOption('cube');const draws=await page.evaluate(()=>arPrototype.state.actor.drawnFrames);await page.waitForTimeout(150);
+  assert.equal(await page.locator('#scaleControls').isVisible(),false);
   assert.equal(await page.evaluate(()=>arPrototype.state.actor.drawnFrames),draws,'Cube mode suspends human rendering');
   await page.locator('#content').selectOption('human');await page.setViewportSize({width:390,height:844});
-  await page.locator('#height').selectOption('1');await page.screenshot({path:path.join(root,'test-results/ar-human-mobile.png')});
+  await page.locator('#actorScale').fill('0.65');await page.locator('#actorScale').dispatchEvent('input');await page.screenshot({path:path.join(root,'test-results/ar-human-mobile.png')});
   metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.deepEqual(errors,[]);
-  const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,collapsibleUI:true,collapsePreservesCamera:true,geometry,projection,metrics,shots,errors};
+  const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,scaleSlider:{minimum:.1,maximum:5,reset:true,feetPivotPreserved:true,previewVisiblyScales:true},collapsibleUI:true,collapsePreservesCamera:true,geometry,projection,metrics,shots,errors};
   fs.writeFileSync(path.join(root,'test-results/ar-human-pc.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
