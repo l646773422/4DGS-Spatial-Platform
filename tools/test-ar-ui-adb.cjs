@@ -12,6 +12,10 @@ const origin='https://192.168.0.100:8443';
   await page.goto(origin+'/ar/');await page.click('#preview');
   await page.waitForFunction(()=>arPrototype.state.actor?.ready||arPrototype.state.actor?.error,{},{timeout:60000});
   assert.equal(await page.evaluate(()=>arPrototype.state.actor.error),null);
+  await page.locator('#actorScale').fill('5');await page.locator('#actorScale').dispatchEvent('input');
+  assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),5);assert.equal(await page.evaluate(()=>arPrototype.state.height),8);
+  await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);
+  await page.click('#scaleReset');assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),1);
   await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
   assert.equal(await page.locator('#uiToggle').getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('#minimalStatus').isVisible(),true);
@@ -23,7 +27,7 @@ const origin='https://192.168.0.100:8443';
    await page.locator('#stabilization').selectOption(mode);assert.equal(await page.evaluate(()=>arPrototype.state.stabilization.mode),mode);
   }
   assert.equal(collapsed.glError,0);assert.deepEqual(errors,[]);
-  const report={result:'PASS',device:'OPPO Find N5 / Android Chrome',cameraStarted:false,physicalTrackingValidated:false,collapseExpand:true,stabilizationSelector:true,collapsed,errors};
+  const report={result:'PASS',device:'OPPO Find N5 / Android Chrome',cameraStarted:false,physicalTrackingValidated:false,scaleSliderMax5:true,scaleReset:true,collapseExpand:true,stabilizationSelector:true,collapsed,errors};
   fs.writeFileSync('test-results/ar-ui-android.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{
   if(owned&&page?.url().startsWith(origin+'/ar/'))await page.goto(origin+'/ar/',{timeout:15000});

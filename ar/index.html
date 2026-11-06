@@ -27,7 +27,8 @@
 <section id="controls" hidden>
   <p id="trackingSummary">正在建立空间定位 · 地面为估计值</p>
   <div class="status"><i id="trackingDot"></i><span id="instruction">缓慢移动手机，让相机看到有纹理的地面。</span></div>
-  <div class="controlRow"><label id="cubeOptions">边长 <select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label><label id="humanOptions">显示高度 <select id="height"><option value="0.6">60 cm</option><option value="1">1 m</option><option value="1.6" selected>1.6 m</option><option value="1.8">1.8 m</option></select></label><button id="place" class="primary" disabled>放到估计地面</button><button id="fitGround" class="primary" aria-controls="groundFit" aria-expanded="false" hidden>贴地校准</button></div>
+  <div class="controlRow"><label id="cubeOptions">边长 <select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label><label id="humanOptions" for="actorScale">人物缩放 <output id="scaleValue" for="actorScale">1.00× · 1.60 m</output></label><button id="place" class="primary" disabled>放到估计地面</button><button id="fitGround" class="primary" aria-controls="groundFit" aria-expanded="false" hidden>贴地校准</button></div>
+  <div class="scaleRow" id="scaleControls"><span>0.1×</span><input id="actorScale" type="range" min="0.1" max="5" step="0.05" value="1" aria-label="人物缩放"><span>5×</span><button id="scaleReset" aria-label="恢复人物为一倍大小">恢复 1×</button></div>
   <div class="actorRow" id="actorControls"><button id="playback">暂停人物</button><label>朝向 <input id="yaw" type="range" min="-180" max="180" step="5" value="0"><output id="yawValue">0°</output></label></div>
   <section id="groundFit" hidden aria-label="贴地校准">
     <p id="groundFitHint">请从侧面看脚底与真实地面，悬空就下调，陷地就上调。</p>

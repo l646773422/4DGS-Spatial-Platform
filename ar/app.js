@@ -3,13 +3,14 @@ import {estimateGroundHit} from './ground.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
 const $=id=>document.getElementById(id),canvas=$('camera');
+const BASE_ACTOR_HEIGHT=1.6;
 const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-stable-view-v1',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-actor-scale-v1',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
-  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:1.6,yaw:0,quality:'mobile',actor:null,
+  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:BASE_ACTOR_HEIGHT,actorScale:1,yaw:0,quality:'mobile',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
 const stabilizer=new PoseStabilizer('standard');state.stabilization=stabilizer.metrics;
 let renderer,actor,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
@@ -58,7 +59,7 @@ function updateDiagnostics(){
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
-    content:state.content,cubeSizeMeters:state.size,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
+    content:state.content,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:BASE_ACTOR_HEIGHT,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
     estimatedCameraTravelMeters:+state.poseDistance.toFixed(3),returnMarks:state.returns.length,
     canvas:[canvas.width,canvas.height],userAgent:navigator.userAgent,error:state.error};
   $('diagnostics').textContent=JSON.stringify(summary,null,2);return summary;
@@ -203,10 +204,10 @@ function preview(){
       previewLayout={top:$('assetStatus').getBoundingClientRect().bottom+20,bottom:$('controls').getBoundingClientRect().top-20,width:innerWidth,height:innerHeight};
     }
     const {top,bottom}=previewLayout;
-    const available=Math.max(.2,(bottom-top)/innerHeight),distance=human?Math.max(state.height*2.6,state.height*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
-    const eye=[Math.sin(previewYaw)*distance,human?state.height*.7:.85,Math.cos(previewYaw)*distance];
+    const available=Math.max(.2,(bottom-top)/innerHeight),distance=human?Math.max(BASE_ACTOR_HEIGHT*2.6,BASE_ACTOR_HEIGHT*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
+    const eye=[Math.sin(previewYaw)*distance,human?BASE_ACTOR_HEIGHT*.7:.85,Math.cos(previewYaw)*distance];
     const projection=perspective(canvas.width/canvas.height);if(human)projection[9]=2*((top+bottom)/2)/innerHeight-1;
-    renderScene(projection,lookAt(eye,[0,human?state.height*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
+    renderScene(projection,lookAt(eye,[0,human?BASE_ACTOR_HEIGHT*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
     previewFrame=requestAnimationFrame(tick);
   };tick();event('preview');updateDiagnostics();
 }
@@ -223,11 +224,23 @@ function renderScene(projection,view,{anchor,hit=null,preview=false}){
 function contentChanged(){
   closeGroundFit();
   $('content').value=state.content;$('cubeOptions').hidden=state.content!=='cube';$('humanOptions').hidden=state.content!=='human';
+  $('scaleControls').hidden=state.content!=='human';
   $('assetStatus').hidden=state.content!=='human';$('playback').hidden=state.content!=='human';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
 }
 $('content').onchange=e=>{state.content=e.target.value;contentChanged();};contentChanged();
-$('height').onchange=e=>{state.height=Number(e.target.value);event('display-height',{meters:state.height});};
+function setActorScale(value){
+  if(!Number.isFinite(value))return;
+  state.actorScale=Math.round(Math.max(.1,Math.min(5,value))*100)/100;
+  state.height=+(BASE_ACTOR_HEIGHT*state.actorScale).toFixed(3);
+  $('actorScale').value=String(state.actorScale);
+  $('scaleValue').textContent=`${state.actorScale.toFixed(2)}× · ${state.height.toFixed(2)} m`;
+  $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，显示高度 ${state.height.toFixed(2)} 米`);
+}
+$('actorScale').oninput=e=>setActorScale(Number(e.target.value));
+$('actorScale').onchange=()=>{event('actor-scale',{scale:state.actorScale,displayHeightMeters:state.height});updateDiagnostics();};
+$('scaleReset').onclick=()=>{setActorScale(1);event('actor-scale-reset');updateDiagnostics();};
+setActorScale(1);
 $('yaw').oninput=e=>{state.yaw=Number(e.target.value);$('yawValue').textContent=`${state.yaw}°`;};
 $('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;$('playback').textContent=actor.playing?'暂停人物':'播放人物';};
 $('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;resize();event('quality',{quality:state.quality});};
