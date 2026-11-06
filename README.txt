@@ -1,6 +1,15 @@
 4D Editing Results — Luca 4D offline player
 
-网页 AR 立方体原型（2026-11-05）
+网页 AR 人物与立方体原型（2026-11-06）
+已接入 ID01.ftc 的真实 4DGS 动态人物，默认显示人物，保留“内容 → 测试立方体”。
+10 秒循环、暂停、显示高度 60 cm / 1 m / 1.6 m / 1.8 m 和朝向调整可用。
+PC 与 OPPO Find N5 的真实素材预览通过；安卓预览约 60 FPS（691×620 内部渲染），真实相机下人物已加载。
+本轮人物落地后的真实绕行与 iPhone 测试仍待现场验收；不将预览帧率当成 AR 绕行帧率。
+人物与 8th Wall 相机共享 WebGL2，GPU 负责运动、时间透明度、投影、协方差、SH 和透明混合；Worker 负责解码和深度排序。
+显示高度由用户选择，素材没有真实米制标定；脚底为离线估算，可用诊断中的地面高度微调。
+实现与验证边界见 docs/ADR-005-4dgs-ar-integration.md。
+
+立方体阶段记录
 2026-11-06 更新：修正地面放置条件，使用真实相机射线与引擎估计地面求交，新增重扫定位和高度微调。
 用户加打印纸纹理后已能定位和放置，接受作为第一步功能验证；靠近纸张的漂移仍是已知限制，见 ADR-004。
 AR：https://192.168.0.100:8443/ar/
@@ -8,7 +17,7 @@ AR：https://192.168.0.100:8443/ar/
 详细说明与测试边界：AR-TESTING.txt
 PC 和已连接的 OPPO Find N5 已完成 CA 信任；iPhone 首次使用需安装描述文件并开启完全信任。
 已验证安卓第一步定位与放置；近距离漂移和 iPhone 完整测试仍待后续检查。
-原型目前只放立方体，未接入 4DGS 人物。原播放器地址和功能保持原样。
+立方体对照入口：https://192.168.0.100:8443/ar/?content=cube 。原播放器地址和功能保持原样。
 start-lan.ps1 会自动使用已生成的 HTTPS 证书，同时启动 8765 和 8443。
 IP 变化或服务器证书过期时运行 setup-https.ps1 更新；私钥位于 .tls/，不会通过网页提供。
 
@@ -53,9 +62,14 @@ GPU 显示不再等待排序回复；极快视角变化时可短暂使用稍早�
 开发维护
 后台 Worker 可读源码在 src/worker.js，排序模块在 src/frame-sort.js。
 修改后运行 python tools/embed-worker.py，把 Worker 重新嵌入单文件 HTML。
+然后运行 python tools/build-ar-core.py，更新 ar/generated/ 的共享 Worker 与常驻片段调度器。
+更换人物素材时需重新校准 ar/actor-config.json；当前 ID01 可运行 node tools/calibrate-ar-asset.cjs 重现。
 排序检查：node tools/test-sort.cjs
 浏览器回归：node tools/test-player.cjs（使用这台机器的 bundled Playwright）。
 浏览器结果和对比截图位于 test-results/；架构取舍见 docs/ADR-001-mobile-rendering.md。
+AR 人物回归：node tools/test-ar-human.cjs；模拟追踪加真实人物：node tools/test-ar-placement.cjs --human。
+首次从 Git 克隆后运行 python tools/fetch-ar-engine.py 下载固定版本引擎，再运行 .\setup-https.ps1 生成本机证书。
+引擎二进制、证书私钥、设备安装文件和 test-results/ 不进入 Git；引擎许可和校验清单保留。
 
 原始离线使用方式
 

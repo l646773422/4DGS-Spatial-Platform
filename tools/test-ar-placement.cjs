@@ -26,7 +26,8 @@ const mock=`(()=>{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/ar/vendor/xr/xr.js',r=>r.fulfill({contentType:'text/javascript',body:mock}));
-  await page.goto('https://192.168.0.100:8443/ar/');await page.click('#start');
+  const human=process.argv.includes('--human');
+  await page.goto('https://192.168.0.100:8443/ar/?content='+ (human?'human':'cube'));await page.click('#start');
   await page.waitForFunction(()=>arPrototype.state.mode==='ar');
   // Actual 8th Wall often returns FEATURE_POINT only. The estimated floor
   // must still be placeable, without relabeling that point as a detected plane.
@@ -48,8 +49,9 @@ const mock=`(()=>{
   await page.locator('#detailsButton').click();await page.locator('#recenter').click();
   assert.equal(await page.evaluate(()=>window.testRecenters),1);assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
   assert.deepEqual(errors,[]);
-  const report={result:'PASS',provider:'synthetic test double',physicalTrackingValidated:false,featureOnlyResultDoesNotBlockEstimatedFloor:true,
+  if(human){await page.waitForFunction(()=>arPrototype.actor.metrics.drawnFrames>0);assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);}
+  const report={result:'PASS',content:human?'human':'cube',provider:'synthetic test double',physicalTrackingValidated:false,featureOnlyResultDoesNotBlockEstimatedFloor:true,
     estimatedFloorExplicitlyLabeled:true,fixedWorldAnchor:true,replacement:true,recenter:true,heightAdjustment:true,trackingLoss:true,returnMark:true,errors};
-  fs.writeFileSync(path.join(root,'test-results/ar-placement.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+  fs.writeFileSync(path.join(root,'test-results/ar-placement'+(human?'-human':'')+'.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,128 @@
+// FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
+import {multiply} from './gl-renderer.js';
+const vertex=`#version 300 es
+precision highp float;precision highp int;
+layout(location=0) in uint aId;
+uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
+uniform mat4 uModelView,uProjection;
+uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride;
+out vec2 vUV;out vec4 vColor;
+mat3 axes(vec4 q){
+ float w=q.x,x=q.y,y=q.z,z=q.w;
+ return mat3(1.-2.*(y*y+z*z),2.*(x*y+w*z),2.*(x*z-w*y),
+  2.*(x*y-w*z),1.-2.*(x*x+z*z),2.*(y*z+w*x),
+  2.*(x*z+w*y),2.*(y*z-w*x),1.-2.*(x*x+y*y));
+}
+float coefficient(int component){
+ int address=int(aId)*uSHStride+component/4;
+ return texelFetch(uFloatSH,ivec2(address%1024,address/1024),0)[component%4];
+}
+vec3 sh(int k){return vec3(coefficient(3*k),coefficient(3*k+1),coefficient(3*k+2));}
+vec3 shading(vec3 d){
+ float x=d.x,y=d.y,z=d.z;
+ vec3 c=.4886025119*(-sh(0)*y+sh(1)*z-sh(2)*x);
+ if(uSHCoeffs>=8)c+=1.0925484306*sh(3)*x*y-1.0925484306*sh(4)*y*z
+  +.3153915653*sh(5)*(2.*z*z-x*x-y*y)-1.0925484306*sh(6)*x*z+.5462742153*sh(7)*(x*x-y*y);
+ if(uSHCoeffs>=15)c+=-.5900435899*sh(8)*y*(3.*x*x-y*y)+2.8906114426*sh(9)*x*y*z
+  -.4570457995*sh(10)*y*(4.*z*z-x*x-y*y)+.3731763326*sh(11)*z*(2.*z*z-3.*x*x-3.*y*y)
+  -.4570457995*sh(12)*x*(4.*z*z-x*x-y*y)+1.4453057213*sh(13)*z*(x*x-y*y)
+  -.5900435899*sh(14)*x*(x*x-3.*y*y);
+ return c;
+}
+void main(){
+ vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
+ ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
+ vec4 po=texelFetch(uPosOpa,uv,0),vg=texelFetch(uVelGate,uv,0),ss=texelFetch(uScaleSigma,uv,0),cc=texelFetch(uColorCenter,uv,0);
+ float dt=uTime-cc.w,pulse=ss.w>0.?exp(-.5*(dt/ss.w)*(dt/ss.w)):(dt==0.?1.:0.);
+ float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));if(alpha<1./255.)return;
+ vec3 pos=po.xyz+vg.xyz*dt;vec4 p=uModelView*vec4(pos,1.);
+ vec4 clip=uProjection*p;if(p.z>=-.01||clip.w<=0.)return;
+ mat3 r=axes(texelFetch(uQuat,uv,0));
+ mat3 covarianceAxes=mat3(uModelView)*r*mat3(ss.x,0.,0.,0.,ss.y,0.,0.,0.,ss.z);
+ // Derivative of calibrated clip.xy/clip.w. This preserves off-center SDK
+ // principal points and unequal x/y focal lengths, in portrait and landscape.
+ vec3 rowX=vec3(uProjection[0][0],uProjection[1][0],uProjection[2][0]);
+ vec3 rowY=vec3(uProjection[0][1],uProjection[1][1],uProjection[2][1]);
+ vec3 rowW=vec3(uProjection[0][3],uProjection[1][3],uProjection[2][3]);
+ vec3 jx=(rowX-(clip.x/clip.w)*rowW)*(.5*uSize.x/clip.w);
+ vec3 jy=(rowY-(clip.y/clip.w)*rowW)*(.5*uSize.y/clip.w);
+ vec3 px=vec3(dot(jx,covarianceAxes[0]),dot(jx,covarianceAxes[1]),dot(jx,covarianceAxes[2]));
+ vec3 py=vec3(dot(jy,covarianceAxes[0]),dot(jy,covarianceAxes[1]),dot(jy,covarianceAxes[2]));
+ float a=dot(px,px)+.3,b=dot(px,py),c=dot(py,py)+.3;
+ float mid=(a+c)*.5,gap=length(vec2((a-c)*.5,b)),l1=mid+gap;
+ vec3 area=cross(px,py);float determinant=dot(area,area)+.3*(dot(px,px)+dot(py,py))+.09;
+ float l2=max(.3,determinant/l1);
+ vec2 basis=abs(b)>1e-6?normalize(vec2(b,l1-a)):(a>=c?vec2(1.,0.):vec2(0.,1.));
+ vec2 axis1=basis*sqrt(2.*l1),axis2=vec2(-basis.y,basis.x)*sqrt(2.*l2);
+ float support=sqrt(max(0.,log(255.*alpha)));
+ vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
+ vec2 offset=(corner.x*axis1+corner.y*axis2)/uSize*2.;
+ gl_Position=vec4(clip.xy/clip.w+offset,0.,1.);vUV=corner;
+ vec3 rgb=cc.rgb;if(uSHCoeffs>0)rgb+=shading(normalize(pos-uEye));
+ vColor=vec4(max(rgb,vec3(0.)),alpha);
+}`;
+const fragment=`#version 300 es
+precision highp float;in vec2 vUV;in vec4 vColor;out vec4 outColor;
+void main(){float a=exp(-dot(vUV,vUV))*vColor.a;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
+export class ARGaussianRenderer{
+ constructor(gl){
+  this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
+  this.program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+   const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
+   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);this.dispose();throw new Error(error);}
+   gl.attachShader(this.program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+ }
+ captureResident(){return null;}
+ useResident(resource){this.resource=resource;}
+ cloneResidentOrder(resource){
+  const gl=this.gl,r={...resource,index:gl.createBuffer(),vao:gl.createVertexArray(),active:0,orderCapacity:0};
+  gl.bindVertexArray(r.vao);gl.bindBuffer(gl.ARRAY_BUFFER,r.index);gl.enableVertexAttribArray(0);
+  gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,4,0);gl.vertexAttribDivisor(0,1);gl.bindVertexArray(null);return r;
+ }
+ prepareResident(m){
+  if(m.mode!=='ftgs')throw new Error('AR 人物需要 FTC / FTGS 素材');
+  const gl=this.gl,r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4)});
+  gl.activeTexture(gl.TEXTURE0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+  try{
+   for(const data of [m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,m.shData||new Float32Array(4)]){
+    const width=data.length===4?1:1024,height=data.length/4/width,texture=gl.createTexture();r.textures.push(texture);
+    gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,height,0,gl.RGBA,gl.FLOAT,data);this.gpuBytes+=data.byteLength;
+   }
+   const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`人物 GPU 上传失败 (${error})`);
+   return r;
+  }catch(error){this.releaseResidents([r]);throw error;}
+  finally{gl.bindTexture(gl.TEXTURE_2D,null);}
+ }
+ setResidentOrder(resource,order){
+  const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,resource.index);
+  if(resource.orderCapacity<order.byteLength){resource.orderCapacity=Math.max(4,resource.count*4,order.byteLength);gl.bufferData(gl.ARRAY_BUFFER,resource.orderCapacity,gl.DYNAMIC_DRAW);}
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,order);resource.active=order.length;
+ }
+ releaseResidents(resources){
+  const gl=this.gl;
+  for(const texture of new Set(resources.flatMap(r=>r.textures)))gl.deleteTexture(texture);
+  for(const r of resources){gl.deleteBuffer(r.index);gl.deleteVertexArray(r.vao);}
+ }
+ draw(projection,view,model,eye,time){
+  const gl=this.gl,r=this.resource;if(!r?.active)return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+  gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.RASTERIZER_DISCARD);
+  gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(this.program);const u=this.uniforms;
+  for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'][i]],i);}
+  gl.uniformMatrix4fv(u.uModelView,false,multiply(view,model));gl.uniformMatrix4fv(u.uProjection,false,projection);
+  gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,gl.drawingBufferWidth,gl.drawingBufferHeight);gl.uniform1f(u.uTime,time);
+  gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
+  gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
+  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
+ }
+ dispose(){if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
+}

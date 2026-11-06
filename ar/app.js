@@ -1,13 +1,16 @@
 import {CubeRenderer,cameraView,lookAt,perspective} from './gl-renderer.js';
 import {estimateGroundHit} from './ground.js';
+import {ActorPlayer} from './actor.js';
 const $=id=>document.getElementById(id),canvas=$('camera');
 const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
   startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-ground-ray-v2',
-  groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0};
-let renderer,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.6;
+  groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
+  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:1.6,yaw:0,quality:'mobile',actor:null};
+state.build='2026-11-06-4dgs-ar-v1';
+let renderer,actor,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
 let previousFrame=performance.now(),fpsTime=previousFrame,fpsFrames=0,lastHitCheck=0,lastDiagnostics=0;
 let pendingEngine=null,startupTimer,normalSince=0;
 const event=(type,detail={})=>{
@@ -17,7 +20,8 @@ const setInstruction=(text,ready=false)=>{
   $('instruction').textContent=text;$('trackingDot').style.background=ready?'#c3ed9c':'#d6ad64';
 };
 function resize(){
-  const ratio=Math.min(devicePixelRatio||1,1.5),factor=Math.min(ratio,1920/Math.max(innerWidth,innerHeight));
+  const profile=state.quality==='fast'?{dpr:.8,side:960,pixels:650000}:state.quality==='high'?{dpr:2,side:2560,pixels:4000000}:{dpr:1,side:1440,pixels:1200000};
+  const ratio=Math.min(devicePixelRatio||1,profile.dpr),factor=Math.min(ratio,profile.side/Math.max(innerWidth,innerHeight),Math.sqrt(profile.pixels/(innerWidth*innerHeight)));
   canvas.width=Math.max(2,Math.round(innerWidth*factor));canvas.height=Math.max(2,Math.round(innerHeight*factor));
 }
 resize();addEventListener('resize',resize);
@@ -42,7 +46,7 @@ function updateDiagnostics(){
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
-    cubeSizeMeters:state.size,anchor:state.anchor,camera:state.camera,
+    content:state.content,cubeSizeMeters:state.size,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
     estimatedCameraTravelMeters:+state.poseDistance.toFixed(3),returnMarks:state.returns.length,
     canvas:[canvas.width,canvas.height],userAgent:navigator.userAgent,error:state.error};
   $('diagnostics').textContent=JSON.stringify(summary,null,2);return summary;
@@ -69,7 +73,7 @@ function updateHit(now){
   const estimate=estimateGroundHit(latestReality,{height:state.groundOffset});
   state.groundReason=estimate.reason;
   const ready=state.tracking==='NORMAL'&&state.normalForMs>=500;
-  candidate=ready?estimate.hit:null;$('place').disabled=!candidate;
+  candidate=ready?estimate.hit:null;$('place').disabled=!candidate||(state.content==='human'&&!actor?.metrics.ready);
   $('trackingSummary').textContent=state.tracking==='NORMAL'?'空间追踪正常 · 地面为引擎估计值':'空间追踪受限 · 暂不可放置';
   if(candidate)setInstruction('请确认圆环贴着真实地面，再放置。高度不对可在“诊断”中微调。',true);
   else if(state.tracking!=='NORMAL')setInstruction('定位尚未稳定。对准有不规则纹理的地面，缓慢左右平移手机。');
@@ -89,8 +93,8 @@ function onReality(reality){
   state.frames++;fpsFrames++;
   if(now-fpsTime>1000){state.fps=+(fpsFrames*1000/(now-fpsTime)).toFixed(1);fpsFrames=0;fpsTime=now;$('fps').textContent=`${Math.round(state.fps)} FPS`;}
   if(state.anchor){
-    $('trackingSummary').textContent=next==='NORMAL'?'空间追踪正常 · 已固定在估计地面':'空间追踪受限 · 立方体暂时隐藏';
-    setInstruction(next==='NORMAL'?'立方体已固定。拿着手机绕行，用真实地面标记检查漂移。':'追踪受限，立方体暂时隐藏。请缓慢回看已扫描区域。',next==='NORMAL');
+    $('trackingSummary').textContent=next==='NORMAL'?'空间追踪正常 · 已固定在估计地面':'空间追踪受限 · 内容暂时隐藏';
+    setInstruction(next==='NORMAL'?'已固定。拿着手机绕行，用真实地面标记检查漂移。':'追踪受限，内容暂时隐藏。请缓慢回看已扫描区域。',next==='NORMAL');
   }else updateHit(now);
   if(now-lastDiagnostics>1000){lastDiagnostics=now;updateDiagnostics();}
 }
@@ -107,7 +111,7 @@ async function startAR(){
     }
     const permissions=await Promise.all(requests);
     if(permissions.some(p=>p!=='granted'))throw new Error('需要运动传感器权限才能进行空间追踪，请允许后重试。');
-    cancelAnimationFrame(previewFrame);renderer?.dispose();renderer=null;
+    cancelAnimationFrame(previewFrame);actor?.dispose();actor=null;renderer?.dispose();renderer=null;
     $('environment').textContent='正在从本机加载空间追踪引擎…';
     const XR8=await loadEngine();await XR8.loadChunk('slam');
     state.phase='requesting-camera';$('environment').textContent='正在打开后置相机，请允许网站和系统的相机访问。';
@@ -123,10 +127,10 @@ async function startAR(){
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.XrController.pipelineModule(),
       {
-        name:'ground-cube-prototype',
+        name:'ground-4dgs-prototype',
         onStart:({GLctx})=>{
           clearTimeout(startupTimer);
-          renderer=new CubeRenderer(GLctx);state.mode='ar';state.phase='scanning';state.startedAt=new Date().toISOString();
+          renderer=new CubeRenderer(GLctx);ensureActor();state.mode='ar';state.phase='scanning';state.startedAt=new Date().toISOString();
           state.error=null;state.anchor=null;state.placementType=null;latestReality=null;firstPose=null;
           state.frames=0;state.fps=0;fpsFrames=0;fpsTime=performance.now();normalSince=0;
           XR8.XrController.updateCameraProjectionMatrix({origin:{x:0,y:1.5,z:0},facing:{x:0,y:0,z:0,w:1}});
@@ -136,10 +140,9 @@ async function startAR(){
         onCameraStatusChange:({status})=>{state.cameraStatus=status;event('camera',{status});if(status==='failed')showError(new Error('无法开启相机，请检查相机权限或是否被其他应用占用。'));},
         onUpdate:({processCpuResult})=>onReality(processCpuResult?.reality),
         onRender:()=>{
-          if(!renderer||!latestReality||state.tracking!=='NORMAL')return;
+          if(!renderer||!latestReality||state.tracking!=='NORMAL'){actor?.suspend();return;}
           const view=cameraView(latestReality.position,latestReality.rotation);
-          renderer.draw(new Float32Array(latestReality.intrinsics),view,{anchor:state.anchor,
-            hit:state.tracking==='NORMAL'?candidate:null,size:state.size});
+          renderScene(new Float32Array(latestReality.intrinsics),view,{anchor:state.anchor,hit:candidate});
         },
         onException:error=>showError(error),
         onPaused:()=>event('paused'),onResume:()=>event('resumed'),
@@ -152,7 +155,7 @@ async function startAR(){
   }catch(error){showError(error);}
 }
 function place(){
-  if(state.mode!=='ar'||state.tracking!=='NORMAL'||!candidate)return;
+  if(state.mode!=='ar'||state.tracking!=='NORMAL'||!candidate||(state.content==='human'&&!actor?.metrics.ready))return;
   state.anchor={...candidate.position};state.placementType=candidate.type;placementCamera=structuredClone(state.camera);
   state.phase='placed';candidate=null;$('place').disabled=true;$('place').textContent='已固定';
   $('reset').disabled=false;$('markReturn').disabled=false;event('placed',{position:state.anchor,type:state.placementType,size:state.size});
@@ -163,17 +166,41 @@ function preview(){
   $('trackingSummary').textContent='桌面预览 · 不含真实空间追踪';$('recenter').disabled=true;
   $('modeBadge').textContent='桌面预览 · 没有相机、地面检测或空间追踪';$('credit').hidden=false;
   $('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;
-  setInstruction('仅检查立方体渲染。拖动旋转，真实落地与绕行请用手机 AR。');
+  setInstruction('拖动检查人物或立方体的各个方向。真实落地与绕行请用手机 AR。');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:false});
   if(!gl){showError(new Error('无法创建 WebGL2，请启用硬件加速。'));return;}
-  renderer?.dispose();renderer=new CubeRenderer(gl);
+  actor?.dispose();actor=null;renderer?.dispose();renderer=new CubeRenderer(gl);ensureActor();
   const tick=()=>{
     if(state.mode!=='preview')return;
-    const eye=[Math.sin(previewYaw)*1.5,.85,Math.cos(previewYaw)*1.5];
-    renderer.draw(perspective(canvas.width/canvas.height),lookAt(eye,[0,.15,0]),{anchor:{x:0,y:0,z:0},size:state.size,preview:true});
+    const human=state.content==='human';
+    const top=$('assetStatus').getBoundingClientRect().bottom+20,bottom=$('controls').getBoundingClientRect().top-20;
+    const available=Math.max(.2,(bottom-top)/innerHeight),distance=human?Math.max(state.height*2.6,state.height*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
+    const eye=[Math.sin(previewYaw)*distance,human?state.height*.7:.85,Math.cos(previewYaw)*distance];
+    const projection=perspective(canvas.width/canvas.height);if(human)projection[9]=2*((top+bottom)/2)/innerHeight-1;
+    renderScene(projection,lookAt(eye,[0,human?state.height*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
     previewFrame=requestAnimationFrame(tick);
   };tick();event('preview');updateDiagnostics();
 }
+function ensureActor(){
+  if(state.content!=='human'||actor||!renderer)return;
+  actor=new ActorPlayer(renderer.gl,message=>{$('assetStatus').textContent=message;});state.actor=actor.metrics;
+  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load();
+}
+function renderScene(projection,view,{anchor,hit=null,preview=false}){
+  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:state.content==='cube'});
+  if(state.content==='human'&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now());
+  else actor?.suspend();
+}
+function contentChanged(){
+  $('content').value=state.content;$('cubeOptions').hidden=state.content!=='cube';$('humanOptions').hidden=state.content!=='human';
+  $('assetStatus').hidden=state.content!=='human';$('playback').hidden=state.content!=='human';
+  ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
+}
+$('content').onchange=e=>{state.content=e.target.value;contentChanged();};contentChanged();
+$('height').onchange=e=>{state.height=Number(e.target.value);event('display-height',{meters:state.height});};
+$('yaw').oninput=e=>{state.yaw=Number(e.target.value);$('yawValue').textContent=`${state.yaw}°`;};
+$('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;$('playback').textContent=actor.playing?'暂停人物':'播放人物';};
+$('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;resize();event('quality',{quality:state.quality});};
 $('start').onclick=startAR;$('preview').onclick=preview;$('place').onclick=place;
 $('retry').onclick=()=>location.reload();$('stop').onclick=()=>{if(state.mode==='ar')window.XR8?.stop();location.reload();};
 function resetPlacement(){state.anchor=null;candidate=null;state.phase='scanning';placementCamera=null;$('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;$('place').textContent='放到估计地面';}
@@ -213,6 +240,8 @@ canvas.addEventListener('pointermove',e=>{if(drag!==undefined&&state.mode==='pre
 canvas.addEventListener('pointerup',()=>{drag=undefined;});
 addEventListener('error',e=>{event('window-error',{message:e.message});});
 addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:String(e.reason)});});
-document.addEventListener('visibilitychange',()=>{if(state.mode!=='ar')return;if(document.hidden)window.XR8?.pause();else window.XR8?.resume();});
-window.arPrototype={state,startAR,preview,place,updateDiagnostics,get candidate(){return candidate;}};
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
+addEventListener('pagehide',()=>{actor?.dispose();if(state.mode==='ar')window.XR8?.stop();});
+document.addEventListener('visibilitychange',()=>{actor?.suspend();if(state.mode!=='ar')return;if(document.hidden)window.XR8?.pause();else window.XR8?.resume();});
+window.arPrototype={state,startAR,preview,place,updateDiagnostics,get candidate(){return candidate;},get actor(){return actor;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
 updateDiagnostics();

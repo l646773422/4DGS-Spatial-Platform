@@ -80,7 +80,7 @@ export class CubeRenderer{
     for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
     gl.bindVertexArray(null);return {vao,buffer,count:data.length/6};
   }
-  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0}={}){
+  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true}={}){
     const gl=this.gl;
     // The SDK camera background already occupies the color buffer in AR.
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -95,7 +95,7 @@ export class CubeRenderer{
       gl.bindVertexArray(mesh.vao);gl.drawArrays(mode,0,mesh.count);
     };
     if(preview)draw(this.grid,identity(),gl.LINES);
-    if(anchor)draw(this.cube,modelMatrix(anchor,size,yaw),gl.TRIANGLES);
+    if(anchor&&showCube)draw(this.cube,modelMatrix(anchor,size,yaw),gl.TRIANGLES);
     else if(hit)draw(this.reticle,modelMatrix(hit.position,Math.max(.15,size)),gl.LINES,.9);
     gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
   }
