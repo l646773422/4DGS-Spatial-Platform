@@ -1,0 +1,40 @@
+{
+  "asset": "/ID01.ftc",
+  "sha256": "79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5",
+  "sourceUp": [
+    0,
+    0,
+    1
+  ],
+  "sourceRight": [
+    -1,
+    0,
+    0
+  ],
+  "sourceFront": [
+    0,
+    1,
+    0
+  ],
+  "pivot": [
+    0.2536655715602985,
+    -0.21871248562359186,
+    0.056242517386320245
+  ],
+  "referenceHeight": 1.3586168644403842,
+  "bounds": [
+    [
+      -0.5984570326793733,
+      1.3753803758239547
+    ],
+    [
+      -0.6490764602279044,
+      0.17591377458480018
+    ],
+    [
+      0.042668290230334985,
+      1.4148593818267046
+    ]
+  ],
+  "calibration": "Z-up inferred from the supplied viewer and visually checked. Median 0.5% visible-center floor across 50 sampled poses; 99.5% top. Display height is user-selected, not captured metric scale."
+}

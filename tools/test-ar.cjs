@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
  try{
   const context=await browser.newContext({viewport:{width:1280,height:800}}),page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-  await page.goto('https://192.168.0.100:8443/ar/');
+  await page.goto('https://192.168.0.100:8443/ar/?content=cube');
   await page.waitForFunction(()=>!!window.arPrototype);
   assert.equal(await page.evaluate(()=>isSecureContext),true);
   await page.click('#preview');await page.waitForTimeout(500);

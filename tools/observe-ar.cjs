@@ -15,7 +15,7 @@ const {chromium}=require('C:/Users/123/.cache/codex-runtimes/codex-primary-runti
     const s=arPrototype.state;return {time:new Date().toISOString(),build:s.build,phase:s.phase,tracking:s.tracking,reason:s.reason,
      fps:s.fps,frames:s.frames,normalForMs:s.normalForMs,rawHitTypes:s.rawHitTypes,rawHitCount:s.rawHitCount,
      groundReason:s.groundReason,groundOffset:s.groundOffset,placementType:s.placementType,recenters:s.recenters,
-     candidate:arPrototype.candidate,anchor:s.anchor,camera:s.camera,error:s.error,canPlace:!document.querySelector('#place').disabled};
+     content:s.content,actor:s.actor,candidate:arPrototype.candidate,anchor:s.anchor,camera:s.camera,error:s.error,canPlace:!document.querySelector('#place').disabled};
    });}catch(error){
     if(/Execution context was destroyed|closed|navigation/i.test(error.message)){endReason='navigation-or-tab-closed';break;}
     throw error;
