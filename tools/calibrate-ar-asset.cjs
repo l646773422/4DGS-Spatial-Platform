@@ -24,7 +24,7 @@ vm.runInContext(source.slice(0,source.indexOf('modules["worker"] = '))+'\nglobal
  const bounds=axes.map(v=>[Math.min(...v.map(x=>x[0])),Math.max(...v.map(x=>x[2]))]);
  const pivot=[median(axes[0].map(x=>x[1])),median(axes[1].map(x=>x[1])),median(floors)];
  const config={asset:'/ID01.ftc',sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
-  sourceUp:[0,0,1],sourceRight:[-1,0,0],sourceFront:[0,1,0],pivot,referenceHeight:bounds[2][1]-pivot[2],bounds,
+  sourceUp:[0,0,1],sourceRight:[-1,0,0],sourceFront:[0,1,0],pivot,referenceHeight:bounds[2][1]-pivot[2],groundingTime:1,bounds,
   calibration:'Z-up inferred from the supplied viewer and visually checked. Median 0.5% visible-center floor across 50 sampled poses; 99.5% top. Display height is user-selected, not captured metric scale.'};
  fs.writeFileSync('ar/actor-config.json',JSON.stringify(config,null,2)+'\n');console.log(config);
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -43,15 +43,38 @@ const mock=`(()=>{
   await page.waitForTimeout(150);assert.equal(await page.locator('#place').isDisabled(),true);
   await page.evaluate(()=>window.testTracking='NORMAL');await page.waitForFunction(()=>!document.querySelector('#place').disabled);
   await page.click('#place');assert.equal(await page.evaluate(()=>arPrototype.state.placementType),'ENGINE_ESTIMATED_GROUND');
-  await page.locator('#detailsButton').click();
+  const beforeFit=await page.evaluate(()=>({...arPrototype.state.anchor}));
+  await page.locator('#fitGround').click();
+  assert.equal(await page.locator('#groundFit').isVisible(),true);
+  if(human){
+   assert.equal(await page.evaluate(()=>arPrototype.actor.playing),false);
+   assert.equal(await page.evaluate(()=>arPrototype.actor.time),1,'Calibration selects a grounded reference pose');
+   const time=await page.evaluate(()=>arPrototype.actor.time);await page.waitForTimeout(120);
+   assert.equal(await page.evaluate(()=>arPrototype.actor.time),time,'Calibration holds the animation pose');
+  }
+  await page.click('#groundDown');assert.equal(await page.evaluate(()=>arPrototype.state.anchor.y),-.01);
+  const lowered=await page.evaluate(()=>({...arPrototype.state.anchor}));assert.equal(lowered.x,beforeFit.x);assert.equal(lowered.z,beforeFit.z);
+  await page.evaluate(()=>window.testX=1);await page.waitForTimeout(120);
+  assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),lowered,'Calibrated anchor stays fixed when camera moves');
+  await page.click('#groundUp');assert.equal(await page.evaluate(()=>arPrototype.state.anchor.y),0);
   await page.locator('#groundOffset').fill('0.1');await page.locator('#groundOffset').dispatchEvent('input');
   assert.equal(await page.evaluate(()=>arPrototype.state.anchor.y),.1);
-  await page.locator('#detailsButton').click();await page.locator('#recenter').click();
+  await page.screenshot({path:path.join(root,'test-results/ar-ground-fit'+(human?'-human':'')+'.png')});
+  await page.click('#groundFitDone');assert.equal(await page.locator('#groundFit').isVisible(),false);
+  if(human)assert.equal(await page.evaluate(()=>arPrototype.actor.playing),true);
+  if(human){
+   await page.click('#playback');await page.click('#fitGround');await page.click('#groundFitDone');
+   assert.equal(await page.evaluate(()=>arPrototype.actor.playing),false,'Manual pause is preserved after calibration');
+   await page.click('#playback');
+  }
+  await page.locator('#recenter').click();
   assert.equal(await page.evaluate(()=>window.testRecenters),1);assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
+  assert.equal(await page.evaluate(()=>arPrototype.state.placementType),null);
+  assert.equal(await page.evaluate(()=>arPrototype.state.groundOffset),0,'Recenter must discard the old origin height correction');
   assert.deepEqual(errors,[]);
   if(human){await page.waitForFunction(()=>arPrototype.actor.metrics.drawnFrames>0);assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);}
   const report={result:'PASS',content:human?'human':'cube',provider:'synthetic test double',physicalTrackingValidated:false,featureOnlyResultDoesNotBlockEstimatedFloor:true,
-    estimatedFloorExplicitlyLabeled:true,fixedWorldAnchor:true,replacement:true,recenter:true,heightAdjustment:true,trackingLoss:true,returnMark:true,errors};
+    estimatedFloorExplicitlyLabeled:true,fixedWorldAnchor:true,replacement:true,recenter:true,heightAdjustment:true,groundCalibration:{oneCmSteps:true,animationHeld:human?true:null,worldAnchorFixed:true,recenterClearsOffset:true},trackingLoss:true,returnMark:true,errors};
   fs.writeFileSync(path.join(root,'test-results/ar-placement'+(human?'-human':'')+'.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

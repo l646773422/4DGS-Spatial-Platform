@@ -8,11 +8,12 @@ const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraSta
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
   startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-ground-ray-v2',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
-  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:1.6,yaw:0,quality:'mobile',actor:null};
-state.build='2026-11-06-4dgs-ar-v1';
+  content:new URLSearchParams(location.search).get('content')==='cube'?'cube':'human',height:1.6,yaw:0,quality:'mobile',actor:null,
+  calibrating:false,groundCalibrations:0};
+state.build='2026-11-06-ground-fit-v2';
 let renderer,actor,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
 let previousFrame=performance.now(),fpsTime=previousFrame,fpsFrames=0,lastHitCheck=0,lastDiagnostics=0;
-let pendingEngine=null,startupTimer,normalSince=0;
+let pendingEngine=null,startupTimer,normalSince=0,resumeAfterGroundFit=false;
 const event=(type,detail={})=>{
   state.events.push({time:new Date().toISOString(),type,...detail});if(state.events.length>100)state.events.shift();
 };
@@ -43,6 +44,7 @@ environment();
 function updateDiagnostics(){
   const summary={phase:state.phase,mode:state.mode,secureContext:isSecureContext,engine:state.engine,
     build:state.build,groundSource:'8th Wall 估计地面 Y=0（非系统平面检测）',groundOffsetMeters:state.groundOffset,
+    manualGroundCalibrations:state.groundCalibrations,calibrating:state.calibrating,
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
@@ -75,7 +77,7 @@ function updateHit(now){
   const ready=state.tracking==='NORMAL'&&state.normalForMs>=500;
   candidate=ready?estimate.hit:null;$('place').disabled=!candidate||(state.content==='human'&&!actor?.metrics.ready);
   $('trackingSummary').textContent=state.tracking==='NORMAL'?'空间追踪正常 · 地面为引擎估计值':'空间追踪受限 · 暂不可放置';
-  if(candidate)setInstruction('请确认圆环贴着真实地面，再放置。高度不对可在“诊断”中微调。',true);
+  if(candidate)setInstruction('确认圆环位置后放置。脚底高度不合适时，可用“贴地校准”调整。',true);
   else if(state.tracking!=='NORMAL')setInstruction('定位尚未稳定。对准有不规则纹理的地面，缓慢左右平移手机。');
   else if(!ready)setInstruction('空间定位刚恢复，正在等待稳定…');
   else if(['look-down','too-far'].includes(estimate.reason))setInstruction('请把镜头稍向下对准近处地面，避免只拍远处或水平方向。');
@@ -93,8 +95,9 @@ function onReality(reality){
   state.frames++;fpsFrames++;
   if(now-fpsTime>1000){state.fps=+(fpsFrames*1000/(now-fpsTime)).toFixed(1);fpsFrames=0;fpsTime=now;$('fps').textContent=`${Math.round(state.fps)} FPS`;}
   if(state.anchor){
+    $('fitGround').disabled=next!=='NORMAL'||(state.content==='human'&&!actor?.metrics.ready);
     $('trackingSummary').textContent=next==='NORMAL'?'空间追踪正常 · 已固定在估计地面':'空间追踪受限 · 内容暂时隐藏';
-    setInstruction(next==='NORMAL'?'已固定。拿着手机绕行，用真实地面标记检查漂移。':'追踪受限，内容暂时隐藏。请缓慢回看已扫描区域。',next==='NORMAL');
+    setInstruction(next==='NORMAL'?(state.calibrating?'从侧面看脚底，悬空就下调，陷地就上调。':'已固定。脚底悬空可点“贴地校准”，再绕行观察。'):'追踪受限，内容暂时隐藏。请缓慢回看已扫描区域。',next==='NORMAL');
   }else updateHit(now);
   if(now-lastDiagnostics>1000){lastDiagnostics=now;updateDiagnostics();}
 }
@@ -157,7 +160,7 @@ async function startAR(){
 function place(){
   if(state.mode!=='ar'||state.tracking!=='NORMAL'||!candidate||(state.content==='human'&&!actor?.metrics.ready))return;
   state.anchor={...candidate.position};state.placementType=candidate.type;placementCamera=structuredClone(state.camera);
-  state.phase='placed';candidate=null;$('place').disabled=true;$('place').textContent='已固定';
+  state.phase='placed';candidate=null;$('place').disabled=true;$('place').hidden=true;$('fitGround').hidden=false;
   $('reset').disabled=false;$('markReturn').disabled=false;event('placed',{position:state.anchor,type:state.placementType,size:state.size});
   updateDiagnostics();
 }
@@ -187,11 +190,12 @@ function ensureActor(){
   actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load();
 }
 function renderScene(projection,view,{anchor,hit=null,preview=false}){
-  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:state.content==='cube'});
+  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:state.content==='cube',groundGuide:state.calibrating});
   if(state.content==='human'&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now());
   else actor?.suspend();
 }
 function contentChanged(){
+  closeGroundFit();
   $('content').value=state.content;$('cubeOptions').hidden=state.content!=='cube';$('humanOptions').hidden=state.content!=='human';
   $('assetStatus').hidden=state.content!=='human';$('playback').hidden=state.content!=='human';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
@@ -203,18 +207,42 @@ $('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;$('play
 $('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;resize();event('quality',{quality:state.quality});};
 $('start').onclick=startAR;$('preview').onclick=preview;$('place').onclick=place;
 $('retry').onclick=()=>location.reload();$('stop').onclick=()=>{if(state.mode==='ar')window.XR8?.stop();location.reload();};
-function resetPlacement(){state.anchor=null;candidate=null;state.phase='scanning';placementCamera=null;$('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;$('place').textContent='放到估计地面';}
+function resetPlacement(){closeGroundFit();state.anchor=null;state.placementType=null;candidate=null;state.phase='scanning';placementCamera=null;$('place').hidden=false;$('fitGround').hidden=true;$('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;$('place').textContent='放到估计地面';}
 $('reset').onclick=()=>{resetPlacement();event('reset-placement');};
 $('recenter').onclick=()=>{
   if(state.mode!=='ar')return;
-  resetPlacement();normalSince=0;state.normalForMs=0;state.tracking='LIMITED';latestReality=null;firstPose=null;
+  resetPlacement();setGroundOffset(0);normalSince=0;state.normalForMs=0;state.tracking='LIMITED';latestReality=null;firstPose=null;
   window.XR8.XrController.recenter();state.recenters++;event('recenter');setInstruction('已重新开始定位。对准有纹理的地面，缓慢左右平移手机。');updateDiagnostics();
 };
-$('groundOffset').oninput=e=>{
-  state.groundOffset=Number(e.target.value);$('groundOffsetValue').textContent=`${Math.round(state.groundOffset*100)} cm`;
+function setGroundOffset(value){
+  state.groundOffset=Math.round(Math.max(-.75,Math.min(.75,value))*100)/100;
+  $('groundOffset').value=String(state.groundOffset);$('groundOffsetValue').textContent=`${state.groundOffset>0?'+':''}${Math.round(state.groundOffset*100)} cm`;
   if(state.anchor)state.anchor.y=state.groundOffset;candidate=null;lastHitCheck=0;
-};
+}
+$('groundOffset').oninput=e=>setGroundOffset(Number(e.target.value));
 $('groundOffset').onchange=()=>{event('ground-height-adjusted',{meters:state.groundOffset});updateDiagnostics();};
+function closeGroundFit(){
+  if(!state.calibrating)return;
+  state.calibrating=false;$('groundFit').hidden=true;$('actorControls').hidden=false;$('fitGround').setAttribute('aria-expanded','false');
+  if(resumeAfterGroundFit&&actor)actor.playing=true;
+  resumeAfterGroundFit=false;if(actor)$('playback').textContent=actor.playing?'暂停人物':'播放人物';
+  actor?.suspend();event('ground-fit-closed',{meters:state.groundOffset});updateDiagnostics();
+}
+$('fitGround').onclick=()=>{
+  if(!state.anchor||state.tracking!=='NORMAL'||(state.content==='human'&&!actor?.metrics.ready))return;
+  if(state.calibrating){closeGroundFit();return;}
+  state.calibrating=true;state.groundCalibrations++;resumeAfterGroundFit=!!actor?.playing;
+  if(actor){actor.playing=false;if(state.content==='human')actor.seek(actor.config?.groundingTime??1);}
+  $('groundFit').hidden=false;$('actorControls').hidden=true;
+  $('fitGround').setAttribute('aria-expanded','true');
+  $('groundFitHint').textContent=(state.content==='human'?'已暂停在双脚落地的参考动作。':'')+'请从侧面看'+(state.content==='human'?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
+  event('ground-fit-opened',{meters:state.groundOffset});updateDiagnostics();
+};
+$('groundFitDone').onclick=closeGroundFit;
+for(const [id,delta] of [['groundDown',-.01],['groundUp',.01]])$(id).onclick=()=>{
+  setGroundOffset(state.groundOffset+delta);event('ground-height-adjusted',{meters:state.groundOffset});updateDiagnostics();
+};
+$('groundZero').onclick=()=>{setGroundOffset(0);event('ground-height-reset');updateDiagnostics();};
 $('size').onchange=e=>{state.size=Number(e.target.value);event('size',{meters:state.size});};
 $('markReturn').onclick=()=>{
   if(!state.camera||!placementCamera)return;
