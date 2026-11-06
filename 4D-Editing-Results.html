@@ -1,0 +1,2092 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<title>4D Editing Results · Luca 4D</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080a0e;color:#f3f4f7;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{position:relative}canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;cursor:grab}canvas:active{cursor:grabbing}header{position:absolute;top:max(22px,env(safe-area-inset-top));left:28px;right:28px;display:flex;justify-content:space-between;align-items:start;pointer-events:none;text-shadow:0 1px 12px #000}header button{pointer-events:auto}small{font-size:10px;letter-spacing:2px;color:#aab1bd}small span{font-size:8px;color:#a9e9d4;border:1px solid #365d50;border-radius:5px;padding:3px 5px;margin-left:8px}h1{font-size:22px;font-weight:550;letter-spacing:-.5px;margin:9px 0}button{border:1px solid #ffffff29;background:#1b202bd9;color:inherit;padding:9px 13px;border-radius:8px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}button:hover{background:#303a4b}button:focus-visible,input:focus-visible{outline:2px solid #a9e9d4;outline-offset:3px}button:disabled{opacity:.45;cursor:wait}#helpButton{border-radius:50%;width:34px;height:34px;padding:0}footer{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(800px,calc(100% - 40px));padding:12px 16px;border:1px solid #ffffff1c;background:#10141cde;backdrop-filter:blur(12px);border-radius:14px}#timeline{width:100%;accent-color:#a9e9d4;height:16px;margin:0 0 8px;cursor:pointer}.controls{display:flex;align-items:center;gap:10px}output{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#c5ccd6}.spacer{flex:1}#status{font-size:10px;color:#a1aab8}#help{position:absolute;top:98px;right:28px;max-width:calc(100% - 40px);width:390px;padding:20px;border:1px solid #ffffff26;background:#10141cf2;border-radius:12px;font-size:12px;line-height:1.9}#help p{color:#b7bfcc;margin-bottom:0}#loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;padding:24px;min-width:280px;max-width:90%;background:#10141cf2;border:1px solid #ffffff25;border-radius:14px}#loading strong{font-size:15px}#loading p{font-size:12px;color:#abb5c4;overflow-wrap:anywhere}progress{accent-color:#a9e9d4;width:100%;height:5px}#retry{margin-top:10px}[hidden]{display:none!important}@media(max-width:600px){header{left:18px;right:18px}h1{font-size:18px}footer{width:calc(100% - 24px);padding:10px;bottom:max(12px,env(safe-area-inset-bottom))}.controls{gap:6px}button{padding:8px;font-size:10px}output{font-size:10px}#status{display:none}#help{right:12px;top:90px}}
+</style>
+<style>
+.quality-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.quality-row label{display:flex;align-items:center;gap:7px;font-size:11px;color:#b7bfcc}select{color:#edf5f2;background:#202a2c;border:1px solid #a9e9d44a;border-radius:7px;padding:6px;font:inherit;max-width:155px}#perf{padding:4px 0;border:0;background:none;font-size:10px;font-variant-numeric:tabular-nums;color:#a9e9d4;text-align:right}#diagnostics{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.7 ui-monospace,monospace;color:#a9e9d4}#help{max-height:calc(100% - 230px);overflow:auto}canvas{overscroll-behavior:none}#fullscreen:disabled{cursor:default}@media(max-width:600px){.quality-row label{font-size:10px;gap:4px}select{max-width:125px;padding:7px 4px}#perf{font-size:9px}.controls button{min-height:36px}.controls{gap:5px}#help{max-height:calc(100% - 240px)}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Interactive 4D video. Drag to orbit, right-drag to pan, scroll to zoom."></canvas>
+<header><div><small>LUCA 4D <span>OFFLINE</span></small><h1>4D Editing Results</h1></div><button id="helpButton" aria-controls="help" aria-expanded="false" title="Controls">?</button></header>
+<div id="loading" role="status" aria-live="polite"><strong id="loadTitle">Open ID01.ftc</strong><p id="loadDetail">Choose the FTC file from this folder, or drag it here.<br>请选择同目录中的 FTC 文件，或将其拖入窗口。</p><button id="openFile">Choose ID01.ftc / 选择文件</button><input id="fileInput" type="file" accept=".ftc" hidden><progress id="progress" max="1" value="0" hidden></progress><button id="retry" hidden>Reload</button></div>
+<aside id="help" hidden>
+<strong>Explore in 6DoF / 自由视角</strong>
+<p>Drag: orbit · Right-drag / Shift-drag: pan<br>Scroll: dolly · Alt-drag: look around<br>W / S: forward / back · A / D: left / right<br>Q / E: down / up · Z / C: roll<br>Space: play / pause · R: reset · F: fullscreen</p>
+<p>Touch: one finger to orbit; two fingers to pan, pinch and roll.</p>
+<p>拖动旋转；右键或 Shift 拖动平移；滚轮前后移动。<br>WASD 移动，Q/E 升降，Z/C 滚转，R 复位。<br>触屏：单指旋转，双指平移、缩放及旋转。</p>
+<p>画质 Auto 会按设备和帧率调整分辨率；Mobile 为固定手机档，Fast 降低分辨率，High 提高分辨率。所有档位保留完整模型与 SH 着色。</p>
+<pre id="diagnostics">Waiting for playback…</pre><button id="downloadDiagnostics">下载测试信息 / Save diagnostics</button>
+</aside>
+<footer>
+<div class="quality-row"><label for="quality">画质<select id="quality" aria-label="Rendering quality"><option value="auto">Auto / 自动</option><option value="mobile">Mobile / 手机</option><option value="fast">Fast / 流畅</option><option value="high">High / 高清</option></select></label><button id="perf" title="Show performance details / 显示性能信息" aria-controls="help">Preparing GPU…</button></div>
+<input id="timeline" type="range" min="0" max="10" step="0.01" value="0" aria-label="Video timeline" disabled>
+<div class="controls"><button id="play" disabled>Play</button><output id="time">00:00 / 00:10</output><span id="status">Preparing</span><div class="spacer"></div><button id="reset" title="Reset camera (R)">Reset view</button><button id="fullscreen" title="Fullscreen (F)">Fullscreen</button></div>
+</footer>
+<script>const SCENE = {"title": "4D Editing Results", "camera": {"fov": 50, "target": [0, 0, 0.55], "roll": -80.08262194601987, "position": [-0.35187401485842085, 2.574948588296601, 0.47368194645591427], "up": [0.0, 0.0, 1.0]}, "scale": [1, 1, 1], "background": [0, 0, 0]};
+const ASSET_BYTES = 23470898;
+const ASSET_NAME = "ID01.ftc";
+const ASSET_SHA256 = "79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5";
+const OFFLINE_WORKER_URL = URL.createObjectURL(new Blob(["const modules = {};\nmodules[\"decompress\"] = (() => {\n// Browser decode for FTZ1 (gzip+shuffle) and FTC1 (chunk-quant+gzip).\n// No WASM / CUDA. Output is always FTP2 for parseModel().\n\nconst FTZ = [70, 84, 90, 49]; // FTZ1\nconst FTC = [70, 84, 67, 49]; // FTC1\nconst FTP = [70, 84, 80, 50]; // FTP2\nconst CHUNK = 256;\nconst SH_C0 = 0.28209479177387814;\nconst FTP_FIELDS = [\n  'means', 'scales', 'quats', 'opacities', 'sh_0', 'sh_n',\n  'times', 'durations', 'velocity_model', 'marginal_gates',\n];\n\nfunction isCompressed(buffer) {\n  const bytes = new Uint8Array(buffer);\n  return FTZ.every((v, i) => bytes[i] === v) || FTC.every((v, i) => bytes[i] === v);\n}\n\nfunction magicIs(buffer, magic) {\n  const bytes = new Uint8Array(buffer);\n  return magic.every((v, i) => bytes[i] === v);\n}\n\nfunction halfToFloat(bits) {\n  const sign = bits & 0x8000 ? -1 : 1;\n  const exponent = (bits >>> 10) & 31, fraction = bits & 1023;\n  if (exponent === 31) return fraction ? NaN : sign * Infinity;\n  return sign * (exponent ? (1 + fraction / 1024) * 2 ** (exponent - 15) : fraction * 2 ** -24);\n}\n\nasync function gunzip(bytes, expectedSize) {\n  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));\n  if (expectedSize == null) {\n    return new Uint8Array(await new Response(stream).arrayBuffer());\n  }\n  const reader = stream.getReader();\n  const result = new Uint8Array(expectedSize);\n  let offset = 0;\n  try {\n    while (true) {\n      const {value, done} = await reader.read();\n      if (done) break;\n      if (offset + value.length > expectedSize) throw new Error('gzip output exceeds declared size');\n      result.set(value, offset);\n      offset += value.length;\n    }\n  } catch (error) {\n    await reader.cancel().catch(() => {});\n    throw new Error(`gzip data is invalid: ${error.message}`);\n  } finally {\n    reader.releaseLock();\n  }\n  if (offset !== expectedSize) throw new Error('Truncated gzip block');\n  return result;\n}\n\nfunction unshuffle(raw, width) {\n  const n = raw.length / width;\n  const out = new Uint8Array(raw.length);\n  for (let lane = 0; lane < width; lane++) {\n    for (let i = 0; i < n; i++) out[i * width + lane] = raw[lane * n + i];\n  }\n  return out;\n}\n\nfunction unpackCodes(data, bits, n) {\n  const c = bits.length;\n  const codes = new Uint32Array(n * c);\n  let bitPos = 0;\n  for (let i = 0; i < n; i++) {\n    for (let ch = 0; ch < c; ch++) {\n      let v = 0;\n      const width = bits[ch];\n      for (let b = 0; b < width; b++) {\n        if (data[bitPos >> 3] & (1 << (bitPos & 7))) v |= 1 << b;\n        bitPos++;\n      }\n      codes[i * c + ch] = v;\n    }\n  }\n  return codes;\n}\n\nfunction chunkDequant(payload, bits, n, channels) {\n  const nChunks = Math.ceil(n / CHUNK);\n  const metaBytes = nChunks * channels * 2 * 2;\n  const meta = new Uint16Array(payload.buffer, payload.byteOffset, metaBytes / 2);\n  const codes = unpackCodes(payload.subarray(metaBytes), bits, n);\n  const out = new Float32Array(n * channels);\n  for (let i = 0; i < n; i++) {\n    const chunk = (i / CHUNK) | 0;\n    for (let ch = 0; ch < channels; ch++) {\n      const base = (chunk * channels + ch) * 2;\n      const lo = halfToFloat(meta[base]);\n      const hi = halfToFloat(meta[base + 1]);\n      const levels = (1 << bits[ch]) - 1;\n      out[i * channels + ch] = lo + (hi - lo) * (codes[i * channels + ch] / levels);\n    }\n  }\n  return out;\n}\n\nfunction unpackQuats(payload, n, codeBits = 10) {\n  const others = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]];\n  const levels = (1 << codeBits) - 1;\n  const view = new DataView(payload.buffer, payload.byteOffset, n * 4);\n  const out = new Float32Array(n * 4);\n  for (let i = 0; i < n; i++) {\n    const v = view.getUint32(i * 4, true);\n    const largest = v & 3;\n    const c0 = (v >>> 2) & levels;\n    const c1 = (v >>> (2 + codeBits)) & levels;\n    const c2 = (v >>> (2 + 2 * codeBits)) & levels;\n    const s0 = (c0 / levels - 0.5) * Math.SQRT2;\n    const s1 = (c1 / levels - 0.5) * Math.SQRT2;\n    const s2 = (c2 / levels - 0.5) * Math.SQRT2;\n    const o = others[largest];\n    out[i * 4 + o[0]] = s0;\n    out[i * 4 + o[1]] = s1;\n    out[i * 4 + o[2]] = s2;\n    out[i * 4 + largest] = Math.sqrt(Math.max(0, 1 - (s0 * s0 + s1 * s1 + s2 * s2)));\n  }\n  return out;\n}\n\nfunction logit(p) {\n  return Math.log(p) - Math.log1p(-p);\n}\n\nfunction asFlat(arr, n, channels) {\n  if (arr.length === n * channels) return arr;\n  if (arr.length === n && channels === 1) return arr;\n  throw new Error(`Bad field length ${arr.length}, expected ${n * channels}`);\n}\n\nfunction ftcToFtp2(arrays, header) {\n  const n = header.count | 0;\n  const deg = header.shDegree | 0;\n  const bands = (deg + 1) * (deg + 1) - 1;\n  const means = asFlat(arrays.means, n, 3);\n  const scales = asFlat(arrays.scales, n, 3);\n  const quats = asFlat(arrays.quats, n, 4);\n  const opacities = asFlat(arrays.opacities, n, 1);\n  const sh0 = asFlat(arrays.sh_0, n, 3);\n  let shn = arrays.sh_n;\n  if (!shn) shn = new Float32Array(n * bands * 3);\n  else shn = asFlat(shn, n, Math.max(bands, 0) * 3 || shn.length / n);\n  // Pad / trim to declared SH degree\n  if (shn.length !== n * bands * 3) {\n    const fixed = new Float32Array(n * bands * 3);\n    fixed.set(shn.subarray(0, Math.min(shn.length, fixed.length)));\n    shn = fixed;\n  }\n  const times = asFlat(arrays.times, n, 1);\n  const durations = asFlat(arrays.durations, n, 1);\n  const velocity = asFlat(arrays.velocity_model, n, 3);\n  const gates = asFlat(arrays.marginal_gates, n, 1);\n\n  const fields = {\n    means, scales, quats, opacities,\n    sh_0: sh0, sh_n: shn, times, durations,\n    velocity_model: velocity, marginal_gates: gates,\n  };\n  const model = {\n    version: 1,\n    count: n,\n    shDegree: deg,\n    maxDuration: header.maxDurationInf ? null : header.maxDuration,\n    fields: FTP_FIELDS.map(name => ({name, length: fields[name].length})),\n  };\n  const encoded = new TextEncoder().encode(JSON.stringify(model));\n  const metaLen = Math.ceil(encoded.length / 4) * 4;\n  let payload = 0;\n  for (const name of FTP_FIELDS) payload += fields[name].length * 4;\n  const out = new ArrayBuffer(8 + metaLen + payload);\n  const bytes = new Uint8Array(out);\n  bytes.set(FTP);\n  new DataView(out).setUint32(4, metaLen, true);\n  bytes.fill(32, 8, 8 + metaLen);\n  bytes.set(encoded, 8);\n  let offset = 8 + metaLen;\n  for (const name of FTP_FIELDS) {\n    bytes.set(new Uint8Array(fields[name].buffer, fields[name].byteOffset, fields[name].byteLength), offset);\n    offset += fields[name].byteLength;\n  }\n  return out;\n}\n\nasync function decompressFTC(buffer, onProgress = () => {}) {\n  const view = new DataView(buffer);\n  const hlen = view.getUint32(4, true);\n  if (!hlen || hlen % 4 || hlen > 1048576 || hlen > buffer.byteLength - 8) {\n    throw new Error('Invalid FTC1 header size');\n  }\n  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, hlen)));\n  if (header.version !== 1 || header.codec !== 'ftc1-chunk-gzip') {\n    throw new Error('Unsupported FTC1');\n  }\n  const n = header.count;\n  let offset = 8 + hlen;\n  const arrays = {};\n  const blocks = header.blocks;\n  for (let bi = 0; bi < blocks.length; bi++) {\n    const block = blocks[bi];\n    onProgress({completed: bi, total: blocks.length, field: block.name});\n    const comp = new Uint8Array(buffer, offset, block.compressedBytes);\n    offset += block.compressedBytes;\n    const raw = await gunzip(comp, block.rawBytes);\n    if (block.kind === 'chunk') {\n      const vals = chunkDequant(raw, block.bits, n, block.channels);\n      if (block.space === 'sigmoid') {\n        const out = new Float32Array(n);\n        for (let i = 0; i < n; i++) {\n          const p = Math.min(1 - 1e-6, Math.max(1e-6, vals[i]));\n          out[i] = logit(p);\n        }\n        arrays.opacities = out;\n      } else if (block.space === 'rgb') {\n        const out = new Float32Array(n * 3);\n        for (let i = 0; i < n * 3; i++) out[i] = (vals[i] - 0.5) / SH_C0;\n        arrays.sh_0 = out;\n      } else if (block.space === 'gate') {\n        const out = new Float32Array(n);\n        for (let i = 0; i < n; i++) {\n          const p = Math.min(1 - 1e-7, Math.max(1e-7, vals[i]));\n          out[i] = logit(p) / 20;\n        }\n        arrays.marginal_gates = out;\n      } else {\n        arrays[block.name] = vals;\n      }\n    } else if (block.kind === 'quat') {\n      arrays.quats = unpackQuats(raw, n, block.codeBits != null ? block.codeBits : 10);\n    } else if (block.kind === 'f16') {\n      const un = unshuffle(raw, 2);\n      const u16 = new Uint16Array(un.buffer, un.byteOffset, un.byteLength / 2);\n      const out = new Float32Array(u16.length);\n      for (let i = 0; i < u16.length; i++) out[i] = halfToFloat(u16[i]);\n      arrays.sh_n = out;\n    } else {\n      throw new Error(block.kind);\n    }\n  }\n  onProgress({completed: blocks.length, total: blocks.length, field: 'done'});\n  return ftcToFtp2(arrays, header);\n}\n\nasync function decompressFTZ(buffer, onProgress = () => {}) {\n  if (buffer.byteLength < 8) throw new Error('Truncated FTZ header');\n  const size = new DataView(buffer).getUint32(4, true);\n  if (!size || size % 4 || size > 1048576 || size > buffer.byteLength - 8) throw new Error('Invalid FTZ header size');\n  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size)));\n  const {model, blocks, decodedBytes} = header;\n  if (header.version !== 1 || header.codec !== 'gzip-byte-shuffle' || !Number.isSafeInteger(decodedBytes) ||\n      decodedBytes <= 0 || decodedBytes > 2 * 1024 ** 3 || !Array.isArray(blocks) ||\n      !Array.isArray(model?.fields) || blocks.length !== model.fields.length || blocks.length !== 10) {\n    throw new Error('Unsupported FTZ metadata');\n  }\n  let modelJSON = JSON.stringify(model);\n  let encoded = new TextEncoder().encode(modelJSON);\n  const metadata = new Uint8Array(Math.ceil(encoded.length / 4) * 4);\n  metadata.fill(32); metadata.set(encoded);\n  let expectedPayload = 0, compressedBytes = 0;\n  const names = new Set();\n  for (let i = 0; i < blocks.length; i++) {\n    const block = blocks[i], field = model.fields[i];\n    const width = block.dtype === 'float32' ? 4 : block.dtype === 'float16' ? 2 : 0;\n    if (!width || !Number.isSafeInteger(field.length) || field.length < 0 ||\n        block.name !== field.name || names.has(field.name) ||\n        block.rawBytes !== field.length * width || !Number.isSafeInteger(block.compressedBytes) || block.compressedBytes < 20) {\n      throw new Error('Invalid FTZ block metadata');\n    }\n    names.add(field.name);\n    expectedPayload += field.length * 4;\n    compressedBytes += block.compressedBytes;\n  }\n  if (expectedPayload > decodedBytes || decodedBytes - expectedPayload > 1048584 ||\n      compressedBytes !== buffer.byteLength - 8 - size) throw new Error('Invalid or truncated FTZ payload');\n  const result = new ArrayBuffer(8 + metadata.length + expectedPayload);\n  const bytes = new Uint8Array(result);\n  bytes.set(FTP);\n  new DataView(result).setUint32(4, metadata.length, true);\n  bytes.set(metadata, 8);\n  let inputOffset = 8 + size, outputOffset = 8 + metadata.length;\n  for (let i = 0; i < blocks.length; i++) {\n    const block = blocks[i], count = model.fields[i].length;\n    const shuffled = await gunzip(new Uint8Array(buffer, inputOffset, block.compressedBytes), block.rawBytes);\n    if (block.dtype === 'float32') {\n      for (let lane = 0; lane < 4; lane++) {\n        const sourceOffset = lane * count;\n        for (let j = 0; j < count; j++) bytes[outputOffset + j * 4 + lane] = shuffled[sourceOffset + j];\n      }\n    } else {\n      const floats = new Float32Array(result, outputOffset, count);\n      for (let j = 0; j < count; j++) floats[j] = halfToFloat(shuffled[j] | (shuffled[count + j] << 8));\n    }\n    inputOffset += block.compressedBytes;\n    outputOffset += count * 4;\n    onProgress({completed: i + 1, total: blocks.length, field: block.name});\n  }\n  return result;\n}\n\nasync function decompressModel(buffer, onProgress = () => {}) {\n  if (magicIs(buffer, FTC)) {\n    if (typeof DecompressionStream === 'undefined') {\n      throw new Error('This browser lacks native gzip decompression. Update the browser.');\n    }\n    return decompressFTC(buffer, onProgress);\n  }\n  if (magicIs(buffer, FTZ)) {\n    if (typeof DecompressionStream === 'undefined') {\n      throw new Error('This browser lacks native gzip decompression. Update the browser or use the uncompressed --pt input.');\n    }\n    return decompressFTZ(buffer, onProgress);\n  }\n  return buffer; // already FTP2\n}\n\n// FTC1 sequence extension: first clip uses the normal FTC blocks; subsequent\n// complete FTC1 clips are appended. Offsets are relative to the first payload.\nfunction inspectFtcSequence(buffer) {\n  if (buffer.byteLength < 8) return null;\n  const view = new DataView(buffer);\n  if (view.getUint32(0, true) !== 0x31435446) return null;\n  const size = view.getUint32(4, true);\n  if (!size || size % 4 || size > 1048576 || size > buffer.byteLength - 8) throw new Error('Invalid FTC header');\n  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size)));\n  if (!header.sequence) return null;\n  const sequence = header.sequence;\n  if (sequence.version !== 1 || !Array.isArray(sequence.segments) || sequence.segments.length < 2 || sequence.segments.length > 64) throw new Error('Invalid FTC sequence');\n  const base = 8 + size;\n  const firstLength = header.blocks.reduce((sum, block) => sum + block.compressedBytes, 0);\n  let nextByte = 0, nextTime = 0;\n  const segments = sequence.segments.map((part, index) => {\n    const {offset, length, start, duration} = part;\n    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset !== nextByte || length <= 0 || length > buffer.byteLength - base - offset ||\n        !Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0 || Math.abs(start - nextTime) > 1e-6) throw new Error('Invalid FTC segment bounds');\n    if (index === 0 ? length !== firstLength : (length < 8 || view.getUint32(base + offset, true) !== 0x31435446)) throw new Error('Invalid FTC segment payload');\n    nextByte += length; nextTime = start + duration;\n    return {start, duration, byteStart:index === 0 ? 0 : base + offset, byteEnd:base + offset + length};\n  });\n  if (base + nextByte !== buffer.byteLength || Math.abs(nextTime - sequence.duration) > 1e-6 || !Number.isFinite(sequence.duration)) throw new Error('Truncated FTC sequence');\n  return {segments, duration:nextTime};\n}\n\nreturn {isCompressed,decompressModel,inspectFtcSequence};\n})();\nmodules[\"frustum\"] = (() => {\n// Conservative bounds for the FT vertex shader's projected Gaussian quad.\n// No temporal-opacity culling: an order must survive playback, seeks and loops.\nfunction makeFTFrustum(camera) {\n  const { right, up, back, eye, viewportWidth: w, viewportHeight: h, fov } = camera;\n  if (!right || !up || !back || !eye || !(w > 0 && h > 0 && fov > 0 && fov < 179)) return null;\n  const ty = Math.tan(fov * Math.PI / 360), tx = ty * w / h;\n  const focal = h / (2 * ty);\n  // Shader adds .3 pixel covariance. Four pixels contain its entire quad.\n  const px = tx + 4 / focal, py = ty + 4 / focal;\n  const planes = [];\n  for (const [axis, slope, support] of [[right, px, Math.hypot(1, 1.3*tx)], [up, py, Math.hypot(1, 1.3*ty)]]) {\n    for (const sign of [-1, 1]) {\n      const normal = axis.map((v,k) => sign*v - back[k]*slope);\n      planes.push([...normal, -normal.reduce((s,v,k) => s + v*eye[k], 0), support]);\n    }\n  }\n  const normal = back.map(v => -v);\n  // Shader rejects a Gaussian by center depth, independent of its size.\n  planes.push([...normal, -normal.reduce((s,v,k) => s + v*eye[k], 0) - camera.near, 0]);\n  return planes;\n}\n\nfunction buildFTSpatialIndex(points, radii, scale, timeRange, blockSize = 128) {\n  if (!radii || radii.length !== points.length/10 || !timeRange || timeRange.length !== 2\n      || !timeRange.every(Number.isFinite) || timeRange[1] < timeRange[0]) return null;\n  const count = radii.length, blocks = Math.ceil(count/blockSize);\n  // Bounds contain center trajectories over the FULL segment, not just the\n  // requested sort time. Separate maximum radius handles screen-space support.\n  const bounds = new Float64Array(blocks*7);\n  const maxScale = Math.max(...scale.map(Math.abs));\n  for (let block=0; block<blocks; block++) {\n    const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];\n    let radius=0;\n    for (let i=block*blockSize; i<Math.min(count,(block+1)*blockSize); i++) {\n      const d=i*10;\n      for (let k=0;k<3;k++) {\n        const a=(points[d+k]+points[d+3+k]*(timeRange[0]-points[d+6]))*scale[k];\n        const b=(points[d+k]+points[d+3+k]*(timeRange[1]-points[d+6]))*scale[k];\n        lo[k]=Math.min(lo[k],a,b); hi[k]=Math.max(hi[k],a,b);\n      }\n      radius=Math.max(radius,radii[i]*maxScale);\n    }\n    bounds.set([...lo,...hi,radius],block*7);\n  }\n  return { bounds, blockSize, blocks, radii, maxScale, timeRange:[...timeRange], scale:[...scale] };\n}\n\nfunction ftBlockVisible(index, block, planes) {\n  const o=block*7, b=index.bounds;\n  for (let p=0;p<planes.length;p++) {\n    const plane=planes[p], nx=plane[0],ny=plane[1],nz=plane[2],c=plane[3],support=plane[4];\n    const distance=nx*b[o+(nx>=0?3:0)]+ny*b[o+(ny>=0?4:1)]+nz*b[o+(nz>=0?5:2)]+c;\n    if (distance+b[o+6]*support < -1e-5) return false;\n  }\n  return true;\n}\n\nfunction ftPointVisible(points, i, index, planes) {\n  const d=i*10, s=index.scale, t=index.timeRange;\n  const a=t[0]-points[d+6], b=t[1]-points[d+6];\n  const ax=(points[d]+points[d+3]*a)*s[0], bx=(points[d]+points[d+3]*b)*s[0];\n  const ay=(points[d+1]+points[d+4]*a)*s[1], by=(points[d+1]+points[d+4]*b)*s[1];\n  const az=(points[d+2]+points[d+5]*a)*s[2], bz=(points[d+2]+points[d+5]*b)*s[2];\n  const radius=index.radii[i]*index.maxScale;\n  for (let p=0;p<planes.length;p++) {\n    const plane=planes[p], nx=plane[0],ny=plane[1],nz=plane[2],c=plane[3],support=plane[4];\n    const distance=Math.max(nx*ax+ny*ay+nz*az,nx*bx+ny*by+nz*bz)+c;\n    if (distance+radius*support < -1e-5) return false;\n  }\n  return true;\n}\n\nreturn {makeFTFrustum,buildFTSpatialIndex,ftBlockVisible,ftPointVisible};\n})();\nmodules[\"decoder\"] = (() => {\nconst { makeFTFrustum, ftBlockVisible } = modules[\"frustum\"];\n// FTP2 carries raw float32 FreeTimeGS++ parameters extracted from .pt.\nfunction parseModel(buffer) {\n  return new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength)).join(',') === '70,84,80,50'\n    ? parseFTPlus(buffer) : parsePLY(buffer);\n}\n\nconst sigmoid = x => x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x));\n\nfunction temporalWeight(dt, sigma, gate) {\n  const pulse = sigma > 0 ? Math.exp(-.5 * (dt / sigma) ** 2) : (dt === 0 ? 1 : 0);\n  return gate + (1 - gate) * pulse;\n}\n\nfunction parseFTPlus(buffer) {\n  if (buffer.byteLength < 8) throw new Error('Truncated FTP2 header');\n  const view = new DataView(buffer);\n  const headerSize = view.getUint32(4, true);\n  if (headerSize % 4 || headerSize > buffer.byteLength - 8) throw new Error('Invalid FTP2 header size');\n  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, headerSize)));\n  const { count, shDegree, maxDuration } = header;\n  if (header.version !== 1 || !Number.isSafeInteger(count) || count <= 0 ||\n      ![0, 1, 2, 3].includes(shDegree) || !(maxDuration === null || Number.isFinite(maxDuration) && maxDuration > 0)) {\n    throw new Error('Unsupported FTP2 metadata');\n  }\n  const bands = (shDegree + 1) ** 2 - 1;\n  const sizes = {means: 3, scales: 3, quats: 4, opacities: 1, sh_0: 3,\n    sh_n: bands * 3, times: 1, durations: 1, velocity_model: 3, marginal_gates: 1};\n  const raw = {};\n  let offset = 8 + headerSize;\n  if (!Array.isArray(header.fields) || header.fields.length !== Object.keys(sizes).length) throw new Error('Invalid FTP2 fields');\n  for (const {name, length} of header.fields) {\n    if (!Object.hasOwn(sizes, name) || Object.hasOwn(raw, name) || length !== count * sizes[name] || offset + length * 4 > buffer.byteLength) {\n      throw new Error(`Invalid or truncated FTP2 field: ${name}`);\n    }\n    raw[name] = new Float32Array(buffer, offset, length);\n    offset += length * 4;\n  }\n  if (offset !== buffer.byteLength) throw new Error('Unexpected trailing FTP2 data');\n  const texHeight = Math.ceil(count / 1024);\n  const tex = () => new Float32Array(1024 * texHeight * 4);\n  const posOpa = tex(), velGate = tex(), quat = tex(), scaleSigma = tex(), colorCenter = tex();\n  // Coefficient-major RGB, packed consecutively in RGBA texels per Gaussian.\n  const shStride = Math.ceil(bands * 3 / 4);\n  const shData = bands ? new Float32Array(1024 * Math.ceil(count * shStride / 1024) * 4) : null;\n  const points = new Float32Array(count * 10);\n  const radii = new Float32Array(count);\n  for (let i = 0; i < count; i++) {\n    const p = i * 3, o = i * 4, d = i * 10;\n    const alpha = sigmoid(raw.opacities[i]);\n    const gate = sigmoid(20 * raw.marginal_gates[i]);\n    const sigma = maxDuration === null ? Math.exp(raw.durations[i]) : maxDuration / 6 * sigmoid(raw.durations[i]);\n    const center = raw.times[i];\n    for (let k = 0; k < 3; k++) {\n      posOpa[o+k] = points[d+k] = raw.means[p+k];\n      velGate[o+k] = points[d+3+k] = raw.velocity_model[p+k];\n      // Constant per-model work belongs in loading, not four times per splat/frame.\n      scaleSigma[o+k] = Math.exp(raw.scales[p+k]);\n      // Keep unclamped DC until higher-order SH has been added.\n      colorCenter[o+k] = .5 + .28209479177387814 * raw.sh_0[p+k];\n    }\n    const qLength = Math.max(1e-6, Math.hypot(...raw.quats.subarray(o, o+4)));\n    for (let k=0;k<4;k++) quat[o+k] = raw.quats[o+k] / qLength;\n    posOpa[o+3] = points[d+8] = alpha;\n    velGate[o+3] = points[d+9] = gate;\n    scaleSigma[o+3] = points[d+7] = sigma;\n    colorCenter[o+3] = points[d+6] = center;\n    // The shader draws a square enclosing the opacity-dependent ellipse.\n    // Its largest possible screen-axis support is 2*sqrt(log(255*alpha))*sigma.\n    radii[i] = 2*Math.sqrt(Math.max(0,Math.log(255*alpha)))\n      * Math.exp(Math.max(raw.scales[p],raw.scales[p+1],raw.scales[p+2])) * 1.000001;\n    if (shData) shData.set(raw.sh_n.subarray(i*bands*3, (i+1)*bands*3), i*shStride*4);\n  }\n  return {mode: 'ftgs', count, points, radii, posOpa, velGate, quat, scaleSigma,\n    colorCenter, shData, shSize: bands * 3, texHeight};\n}\n\nfunction sortFTDepth(points, camera, time, scale = [1, 1, 1], visibilityWindow = 0, spatialIndex = null, stats = {}) {\n  const n = points.length / 10;\n  // Fail open if playback ever leaves the indexed interval or scale changes.\n  if (spatialIndex && (time<spatialIndex.timeRange[0] || time>spatialIndex.timeRange[1]\n      || scale.some((v,k)=>v!==spatialIndex.scale[k]))) spatialIndex=null;\n  const planes=spatialIndex ? makeFTFrustum(camera) : null;\n  stats.blocksRejected=0; stats.pointsRejected=0; stats.pointsTested=0;\n  const depths = new Float32Array(n), ids = new Uint32Array(n);\n  let count = 0, near = Infinity, far = -Infinity;\n  for (let i = 0; i < n; i++) {\n    if (planes && i % spatialIndex.blockSize === 0 && !ftBlockVisible(spatialIndex, Math.floor(i/spatialIndex.blockSize), planes)) {\n      const skip=Math.min(spatialIndex.blockSize,n-i);\n      stats.blocksRejected++; stats.pointsRejected+=skip;\n      i+=skip-1;\n      continue;\n    }\n    const d = i * 10, dt = time - points[d+6];\n    // FT windows can last only milliseconds. Async orders may outlive that\n    // window, a seek, or a loop wrap: keep all potentially visible FT points\n    // and let the shader evaluate opacity at the actual display time.\n    if (points[d+8] < 1 / 255) continue;\n    // Boundary blocks stay intact. Per-point plane tests cost more than the\n    // small additional reduction on multi-million-point models.\n    let depth = 0;\n    for (let k = 0; k < 3; k++) depth += camera.back[k] * (camera.eye[k] - (points[d+k] + points[d+3+k] * dt) * scale[k]);\n    const moving = points[d+3] !== 0 || points[d+4] !== 0 || points[d+5] !== 0;\n    if (!Number.isFinite(depth) || (depth <= camera.near && !moving)) continue;\n    ids[count] = i;\n    depths[count++] = depth;\n    near = Math.min(near, depth);\n    far = Math.max(far, depth);\n  }\n  const histogram = new Uint32Array(65536), bucket = new Uint16Array(count), order = new Uint32Array(count);\n  const factor = 65535 / Math.max(1e-6, far - near);\n  for (let i = 0; i < count; i++) {\n    const b = Math.min(65535, Math.max(0, Math.floor((depths[i] - near) * factor)));\n    bucket[i] = b;\n    histogram[b]++;\n  }\n  let sum = 0;\n  for (let b = 65535; b >= 0; b--) {\n    const size = histogram[b];\n    histogram[b] = sum;\n    sum += size;\n  }\n  for (let i = 0; i < count; i++) order[histogram[bucket[i]]++] = ids[i];\n  return order;\n}\n\n// Independent decoder for the published compressed dynamic PLY layout.\nfunction parsePLY(buffer) {\n  const bytes = new Uint8Array(buffer);\n  const marker = new TextEncoder().encode('end_header\\n');\n  let offset = -1;\n  outer: for (let i = 0; i < Math.min(bytes.length, 65536) - marker.length + 1; i++) {\n    for (let j = 0; j < marker.length; j++) if (bytes[i + j] !== marker[j]) continue outer;\n    offset = i + marker.length;\n    break;\n  }\n  if (offset < 0) throw new Error('Missing PLY header');\n  const header = new TextDecoder().decode(bytes.subarray(0, offset));\n  if (!header.startsWith('ply\\n') || !header.includes('format binary_little_endian 1.0')) throw new Error('Unsupported PLY encoding');\n  const elements = [];\n  for (const line of header.split('\\n')) {\n    const p = line.trim().split(/\\s+/);\n    if (p[0] === 'element') elements.push({ name: p[1], count: Number(p[2]), props: [] });\n    else if (p[0] === 'property') elements.at(-1).props.push({ type: p[1], name: p[2] });\n  }\n  const chunk = elements[0];\n  const vertex = elements[1];\n  const sh = elements[2];\n  const names = ['packed_position', 'packed_rotation', 'packed_scale', 'packed_color', 'packed_motion', 'packed_time'];\n  if (\n    chunk?.name !== 'chunk' ||\n    chunk.props.length !== 28 ||\n    chunk.props.some(p => p.type !== 'float') ||\n    vertex?.name !== 'vertex' ||\n    vertex.props.length !== 6 ||\n    vertex.props.some((p, i) => p.type !== 'uint' || p.name !== names[i])\n  ) throw new Error('Unsupported compressed dynamic PLY layout');\n  const shSize = sh?.props.length || 0;\n  if (\n    sh &&\n    (sh.name !== 'sh' ||\n      sh.count !== vertex.count ||\n      ![9, 24, 45].includes(shSize) ||\n      sh.props.some(p => p.type !== 'uchar'))\n  ) throw new Error('Unsupported SH layout');\n  const expected = offset + chunk.count * 112 + vertex.count * 24 + vertex.count * shSize;\n  if (expected !== buffer.byteLength) throw new Error(`Truncated PLY: expected ${expected} bytes, received ${buffer.byteLength}`);\n  const view = new DataView(buffer);\n  const chunks = new Float32Array(chunk.count * 28);\n  for (let i = 0; i < chunks.length; i++) chunks[i] = view.getFloat32(offset + i * 4, true);\n  offset += chunks.byteLength;\n  const count = vertex.count;\n  const packed = new Uint32Array(count * 4);\n  const dynamic = new Uint32Array(count * 2);\n  // xyz, motion xyz, time center, time sigma, alpha; retained by sorting worker.\n  const points = new Float32Array(count * 9);\n  for (let i = 0; i < count; i++) {\n    const c = (i >>> 8) * 28;\n    const v = offset + i * 24;\n    const d = i * 9;\n    for (let j = 0; j < 4; j++) packed[i * 4 + j] = view.getUint32(v + j * 4, true);\n    const pos = packed[i * 4];\n    const motion = view.getUint32(v + 16, true);\n    const time = view.getUint32(v + 20, true);\n    dynamic[i * 2] = motion;\n    dynamic[i * 2 + 1] = time;\n    const fractions = [(pos >>> 21) / 2047, ((pos >>> 11) & 1023) / 1023, (pos & 2047) / 2047];\n    const mf = [(motion >>> 21) / 2047, ((motion >>> 11) & 1023) / 1023, (motion & 2047) / 2047];\n    for (let k = 0; k < 3; k++) {\n      points[d + k] = chunks[c + k] + (chunks[c + 3 + k] - chunks[c + k]) * fractions[k];\n      points[d + 3 + k] = chunks[c + 18 + k] + (chunks[c + 21 + k] - chunks[c + 18 + k]) * mf[k];\n    }\n    // packed_time: high 11 bits = log sigma, middle 10 bits = time center.\n    points[d + 6] = chunks[c + 26] + (chunks[c + 27] - chunks[c + 26]) * ((time >>> 11) & 1023) / 1023;\n    points[d + 7] = Math.exp(chunks[c + 24] + (chunks[c + 25] - chunks[c + 24]) * (time >>> 21) / 2047);\n    points[d + 8] = (packed[i * 4 + 3] & 255) / 255;\n  }\n  let shData = null;\n  if (shSize) {\n    const stride = Math.ceil(shSize / 16) * 16;\n    shData = new Uint8Array(count * stride);\n    const source = new Uint8Array(buffer, offset + count * 24, count * shSize);\n    for (let i = 0; i < count; i++) shData.set(source.subarray(i * shSize, (i + 1) * shSize), i * stride);\n  }\n  return { count, chunks, packed, dynamic, points, shData, shSize };\n}\n\nfunction sortDepth(points, camera, time, scale = [1, 1, 1], visibilityWindow = 0) {\n  const n = points.length / 9;\n  const depths = new Float32Array(n);\n  const ids = new Uint32Array(n);\n  let count = 0;\n  let near = Infinity;\n  let far = -Infinity;\n  for (let i = 0; i < n; i++) {\n    const d = i * 9;\n    const center = points[d + 6];\n    const dt = time - center;\n    const sigma = points[d + 7];\n    // The GPU renders at a newer time than this asynchronous sort. Retain\n    // anything visible in that interval; the shader applies exact lifetime.\n    const visibilityDt = Math.max(0, Math.abs(dt) - visibilityWindow);\n    const temporal = center <= -10 ? 1 : Math.exp(-.5 * (visibilityDt / sigma) ** 2);\n    const opacity = points[d + 8] * temporal;\n    if (temporal < .05 || opacity < 1 / 255) continue;\n    const moving = center > -5 ? dt : 0;\n    let depth = 0;\n    for (let k = 0; k < 3; k++) depth += camera.back[k] * (camera.eye[k] - (points[d + k] + points[d + 3 + k] * moving) * scale[k]);\n    if (!Number.isFinite(depth) || depth < camera.near) continue;\n    depths[count] = depth;\n    ids[count] = i;\n    count++;\n    near = Math.min(near, depth);\n    far = Math.max(far, depth);\n  }\n  const bins = 65536;\n  const histogram = new Uint32Array(bins);\n  const bucket = new Uint16Array(count);\n  const result = new Uint32Array(count);\n  const factor = (bins - 1) / Math.max(1e-6, far - near);\n  for (let i = 0; i < count; i++) {\n    const b = Math.min(bins - 1, Math.max(0, Math.floor((depths[i] - near) * factor)));\n    bucket[i] = b;\n    histogram[b]++;\n  }\n  let sum = 0;\n  for (let b = bins - 1; b >= 0; b--) {\n    const size = histogram[b];\n    histogram[b] = sum;\n    sum += size;\n  }\n  for (let i = 0; i < count; i++) result[histogram[bucket[i]]++] = ids[i];\n  return result;\n}\n\nreturn {parseModel,sigmoid,temporalWeight,parseFTPlus,sortFTDepth,parsePLY,sortDepth};\n})();\n// Inserted into worker.js by tools/embed-worker.py. Rendering and visibility\n// evaluation stay on the GPU; only the transparent draw order crosses threads.\nmodules[\"frame-sort\"] = (() => {\n// Exact float32 radix order, including negative world-space depths. Three\n// 11-bit passes need 2,048 histogram slots instead of 65,536; scratch is reused.\nfunction sortPositiveDepths(ids, depths, count=ids.length, scratch={}) {\n  if (!scratch.a || scratch.a.length<count) {\n    scratch.a=new Uint32Array(count); scratch.b=new Uint32Array(count);\n  }\n  const hist=scratch.hist ||= new Uint32Array(2048);\n  const bits=new Uint32Array(depths.buffer,depths.byteOffset,count);\n  let a=scratch.a,b=scratch.b;\n  for(let i=0;i<count;i++)a[i]=i;\n  const key=i=>{const v=bits[i];return v&0x80000000?v:(~v^0x80000000)>>>0;};\n  for(const shift of [0,11,22]) {\n    hist.fill(0);\n    for(let i=0;i<count;i++)hist[(key(a[i])>>>shift)&2047]++;\n    let sum=0;\n    for(let i=0;i<2048;i++){const n=hist[i];hist[i]=sum;sum+=n;}\n    for(let i=0;i<count;i++){const id=a[i];b[hist[(key(id)>>>shift)&2047]++]=id;}\n    [a,b]=[b,a];\n  }\n  const order=new Uint32Array(count),z=new Float32Array(count);\n  for(let i=0;i<count;i++){order[i]=ids[a[i]];z[i]=depths[a[i]];}\n  return {ids:order,depths:z};\n}\n\nclass FTFrameSorter {\n  constructor(points,camera,scale,index,timeRange,visibilityWindow=0) {\n    this.points=points;this.scale=scale;this.timeRange=timeRange;\n    this.window=Math.max(0,visibilityWindow);\n    const n=points.length/10,statics=[],moving=[],low=[],high=[];\n    for(let id=0;id<n;id++) {\n      const d=id*10,alpha=points[d+8];\n      if(alpha<1/255)continue;\n      if(points[d+3]===0&&points[d+4]===0&&points[d+5]===0)statics.push(id);\n      else {\n        const gate=points[d+9],threshold=(1/255/alpha-gate)/(1-gate);\n        const half=gate*alpha>=1/255?Infinity:points[d+7]*Math.sqrt(Math.max(0,-2*Math.log(threshold)));\n        moving.push(id);\n        low.push(points[d+6]-half-this.window-1e-6);\n        high.push(points[d+6]+half+this.window+1e-6);\n      }\n    }\n    this.staticIds=Uint32Array.from(statics);this.ids=Uint32Array.from(moving);\n    this.low=Float64Array.from(low);this.high=Float64Array.from(high);\n    this.origin=new Float64Array(moving.length);this.rate=new Float64Array(moving.length);\n    this.workIds=new Uint32Array(moving.length);this.workZ=new Float32Array(moving.length);\n    this.staticZ=new Float32Array(statics.length);this.scratch={};this.staticScratch={};\n    this.stats={blocksRejected:0,pointsRejected:0,cameraBuilds:0};\n    this.makeTimeBins();this.updateCamera(camera);\n  }\n\n  updateCamera(camera) {\n    // Translation adds the same constant to every depth. Pan, dolly, roll,\n    // resize and quality changes therefore do not rebuild depth projections.\n    const back=camera.back;\n    if(this.back&&back.every((v,k)=>v===this.back[k]))return;\n    this.back=[...back];this.stats.cameraBuilds++;\n    const p=this.points,s=this.scale;\n    for(let j=0;j<this.staticIds.length;j++) {\n      const d=this.staticIds[j]*10;\n      this.staticZ[j]=-(back[0]*p[d]*s[0]+back[1]*p[d+1]*s[1]+back[2]*p[d+2]*s[2]);\n    }\n    this.fixed=sortPositiveDepths(this.staticIds,this.staticZ,this.staticIds.length,this.staticScratch);\n    for(let j=0;j<this.ids.length;j++) {\n      const d=this.ids[j]*10,t=p[d+6];\n      let origin=0,rate=0;\n      for(let k=0;k<3;k++) {\n        origin-=back[k]*(p[d+k]-p[d+3+k]*t)*s[k];\n        rate-=back[k]*p[d+3+k]*s[k];\n      }\n      this.origin[j]=origin;this.rate[j]=rate;\n    }\n  }\n\n  makeTimeBins() {\n    const t=this.timeRange;\n    if(!t||!t.every(Number.isFinite)||!(t[1]>t[0]))return;\n    const count=Math.min(256,Math.max(1,Math.ceil((t[1]-t[0])*100)));\n    const factor=count/(t[1]-t[0]),counts=new Uint32Array(count),persistent=[];\n    const interval=i=>[Math.max(0,Math.floor((this.low[i]-t[0])*factor)),Math.min(count-1,Math.floor((this.high[i]-t[0])*factor))];\n    let total=0;\n    for(let i=0;i<this.ids.length;i++) {\n      const [a,b]=interval(i);if(b<a)continue;\n      if(b-a+1>count/2){persistent.push(i);continue;}\n      total+=b-a+1;if(total>4_000_000)return;\n      for(let j=a;j<=b;j++)counts[j]++;\n    }\n    const offsets=new Uint32Array(count+1);\n    for(let j=0;j<count;j++)offsets[j+1]=offsets[j]+counts[j];\n    const cursor=offsets.slice(),ids=new Uint32Array(total);\n    for(let i=0;i<this.ids.length;i++) {\n      const [a,b]=interval(i);if(b<a||b-a+1>count/2)continue;\n      for(let j=a;j<=b;j++)ids[cursor[j]++]=i;\n    }\n    this.bins={offsets,ids,factor,count,persistent:Uint32Array.from(persistent)};\n  }\n\n  sort(time,full=false) {\n    const started=performance.now();let candidates=null;\n    if(!full&&this.bins&&time>=this.timeRange[0]&&time<=this.timeRange[1]) {\n      const b=Math.min(this.bins.count-1,Math.floor((time-this.timeRange[0])*this.bins.factor));\n      candidates=this.bins.ids.subarray(this.bins.offsets[b],this.bins.offsets[b+1]);\n    }\n    const persistent=candidates?this.bins.persistent:null;\n    const total=candidates?candidates.length+persistent.length:this.ids.length;\n    let count=0;\n    for(let j=0;j<total;j++) {\n      const i=candidates?(j<persistent.length?persistent[j]:candidates[j-persistent.length]):j;\n      if(!full&&(time<this.low[i]||time>this.high[i]))continue;\n      const id=this.ids[i],d=id*10,p=this.points;\n      if(!full) {\n        // Keep points that can become visible before the next asynchronous\n        // order arrives; the shader evaluates the exact current-time opacity.\n        const dt=Math.max(0,Math.abs(time-p[d+6])-this.window),sigma=p[d+7],gate=p[d+9];\n        const pulse=sigma>0?Math.exp(-.5*(dt/sigma)**2):(dt===0?1:0);\n        if(p[d+8]*(gate+(1-gate)*pulse)<1/255)continue;\n      }\n      const z=this.origin[i]+this.rate[i]*time;\n      if(!Number.isFinite(z))continue;\n      this.workIds[count]=id;this.workZ[count++]=z;\n    }\n    const scanned=performance.now();\n    const moving=sortPositiveDepths(this.workIds,this.workZ,count,this.scratch),fixed=this.fixed;\n    const sorted=performance.now(),order=new Uint32Array(fixed.ids.length+count);\n    let a=0,b=0,o=0;\n    while(a<fixed.ids.length&&b<count)order[o++]=fixed.depths[a]>=moving.depths[b]?fixed.ids[a++]:moving.ids[b++];\n    order.set(fixed.ids.subarray(a),o);o+=fixed.ids.length-a;order.set(moving.ids.subarray(b),o);\n    Object.assign(this.stats,{staticCached:fixed.ids.length,dynamicCandidates:total,dynamicVisible:count,\n      dynamicScanMs:scanned-started,dynamicSortMs:sorted-scanned,mergeMs:performance.now()-sorted});\n    return order;\n  }\n}\nreturn {sortPositiveDepths,FTFrameSorter};\n})();\n\nmodules[\"worker\"] = (() => {\nconst { decompressModel } = modules[\"decompress\"];\nconst { parseModel, sortDepth } = modules[\"decoder\"];\nconst { buildFTSpatialIndex } = modules[\"frustum\"];\nconst { FTFrameSorter } = modules[\"frame-sort\"];\nlet model = null;\nlet generation = 0;\nonmessage = async ({ data: m }) => {\n  try {\n    if (m.type === 'load') {\n      generation = m.generation;\n      model = null;\n      const buffer = await decompressModel(m.buffer, progress => {\n        if (generation === m.generation) postMessage({type: 'decompressing', generation, ...progress});\n      });\n      // A newer segment/seek can supersede this load while gzip is running.\n      if (generation !== m.generation) return;\n      model = parseModel(buffer);\n      if (model.mode === 'ftgs') {\n        const { count, posOpa, velGate, quat, scaleSigma, colorCenter, shData, shSize, texHeight } = model;\n        const arrays = [posOpa.buffer, velGate.buffer, quat.buffer, scaleSigma.buffer, colorCenter.buffer];\n        if (shData) arrays.push(shData.buffer);\n        postMessage({\n          type: 'loaded',\n          mode: 'ftgs',\n          generation,\n          count,\n          posOpa,\n          velGate,\n          quat,\n          scaleSigma,\n          colorCenter,\n          shData,\n          shSize,\n          texHeight,\n        }, arrays);\n        model.posOpa = model.velGate = model.quat = model.scaleSigma = model.colorCenter = model.shData = null;\n      } else {\n        const { count, chunks, packed, dynamic, shData, shSize } = model;\n        const arrays = [chunks.buffer, packed.buffer, dynamic.buffer];\n        if (shData) arrays.push(shData.buffer);\n        postMessage({ type: 'loaded', mode: 'ply', generation, count, chunks, packed, dynamic, shData, shSize }, arrays);\n        model.chunks = model.packed = model.dynamic = model.shData = null;\n      }\n    } else if (m.type === 'sort' && model && m.generation === generation) {\n      const begin = performance.now();\n      let stats={};\n      let order;\n      if(model.mode==='ftgs') {\n        const key=JSON.stringify([m.scale,m.timeRange,m.visibilityWindow||0]);\n        if(model.frameSortKey!==key) {\n          model.frameSorter=new FTFrameSorter(model.points,m.camera,m.scale,null,m.timeRange,m.visibilityWindow||0);\n          model.frameSortKey=key;\n        }\n        model.frameSorter.updateCamera(m.camera);\n        order=model.frameSorter.sort(m.time,!!m.full);\n        stats=model.frameSorter.stats;\n      } else order=sortDepth(model.points,m.camera,m.time,m.scale,m.visibilityWindow||0);\n      postMessage({ type: 'sorted', generation, order, camera:m.camera, stats, time: m.time, ms: performance.now() - begin, serial: m.serial }, [order.buffer]);\n    }\n  } catch (error) {\n    postMessage({ type: 'error', generation: m.generation, message: error.message });\n  }\n};\n\nreturn {};\n})();\n"], {type:"text/javascript"}));
+const modules = {};
+modules["fsr-shaders"] = (() => {
+// WebGL FSR port: Hajime-san/web-fsr, goingdigital; AMD FidelityFX. See vendor/sr/NOTICE.txt.
+// Fix integer EASU pixel origin, flat-colour divisions and RCAS left neighbour.
+const easu = `/*
+  Original:https://www.shadertoy.com/view/stXSWB
+  by goingdigital
+*/
+
+uniform vec2 iResolution;
+uniform sampler2D iChannel0;
+out vec4 fragColor;
+
+/* EASU stage
+*
+* This takes a reduced resolution source, and scales it up while preserving detail.
+*
+* Updates:
+*   stretch definition fixed. Thanks nehon for the bug report!
+*/
+
+vec3 FsrEasuCF(vec2 p) {
+    return texture(iChannel0,p).rgb;
+}
+
+/**** EASU ****/
+void FsrEasuCon(
+    out vec4 con0,
+    out vec4 con1,
+    out vec4 con2,
+    out vec4 con3,
+    // This the rendered image resolution being upscaled
+    vec2 inputViewportInPixels,
+    // This is the resolution of the resource containing the input image (useful for dynamic resolution)
+    vec2 inputSizeInPixels,
+    // This is the display resolution which the input image gets upscaled to
+    vec2 outputSizeInPixels
+)
+{
+    // Output integer position to a pixel position in viewport.
+    con0 = vec4(
+        inputViewportInPixels.x/outputSizeInPixels.x,
+        inputViewportInPixels.y/outputSizeInPixels.y,
+        .5*inputViewportInPixels.x/outputSizeInPixels.x-.5,
+        .5*inputViewportInPixels.y/outputSizeInPixels.y-.5
+    );
+    // Viewport pixel position to normalized image space.
+    // This is used to get upper-left of 'F' tap.
+    con1 = vec4(1,1,1,-1)/inputSizeInPixels.xyxy;
+    // Centers of gather4, first offset from upper-left of 'F'.
+    //      +---+---+
+    //      |   |   |
+    //      +--(0)--+
+    //      | b | c |
+    //  +---F---+---+---+
+    //  | e | f | g | h |
+    //  +--(1)--+--(2)--+
+    //  | i | j | k | l |
+    //  +---+---+---+---+
+    //      | n | o |
+    //      +--(3)--+
+    //      |   |   |
+    //      +---+---+
+    // These are from (0) instead of 'F'.
+    con2 = vec4(-1,2,1,2)/inputSizeInPixels.xyxy;
+    con3 = vec4(0,4,0,0)/inputSizeInPixels.xyxy;
+}
+
+// Filtering for a given tap for the scalar.
+void FsrEasuTapF(
+    inout vec3 aC, // Accumulated color, with negative lobe.
+    inout float aW, // Accumulated weight.
+    vec2 off, // Pixel offset from resolve position to tap.
+    vec2 dir, // Gradient direction.
+    vec2 len, // Length.
+    float lob, // Negative lobe strength.
+    float clp, // Clipping point.
+    vec3 c
+)
+{
+    // Tap color.
+    // Rotate offset by direction.
+    vec2 v = vec2(dot(off, dir), dot(off,vec2(-dir.y,dir.x)));
+    // Anisotropy.
+    v *= len;
+    // Compute distance^2.
+    float d2 = min(dot(v,v),clp);
+    // Limit to the window as at corner, 2 taps can easily be outside.
+    // Approximation of lancos2 without sin() or rcp(), or sqrt() to get x.
+    //  (25/16 * (2/5 * x^2 - 1)^2 - (25/16 - 1)) * (1/4 * x^2 - 1)^2
+    //  |_______________________________________|   |_______________|
+    //                   base                             window
+    // The general form of the 'base' is,
+    //  (a*(b*x^2-1)^2-(a-1))
+    // Where 'a=1/(2*b-b^2)' and 'b' moves around the negative lobe.
+    float wB = .4 * d2 - 1.;
+    float wA = lob * d2 -1.;
+    wB *= wB;
+    wA *= wA;
+    wB = 1.5625*wB-.5625;
+    float w=  wB * wA;
+    // Do weighted average.
+    aC += c*w;
+    aW += w;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------
+// Accumulate direction and length.
+void FsrEasuSetF(
+    inout vec2 dir,
+    inout float len,
+    float w,
+    float lA,float lB,float lC,float lD,float lE
+)
+{
+    // Direction is the '+' diff.
+    //    a
+    //  b c d
+    //    e
+    // Then takes magnitude from abs average of both sides of 'c'.
+    // Length converts gradient reversal to 0, smoothly to non-reversal at 1, shaped, then adding horz and vert terms.
+    float lenX = max(abs(lD - lC), abs(lC - lB));
+    float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = clamp(abs(dirX)/max(lenX,1e-6),0.,1.);
+    lenX *= lenX;
+    len += lenX * w;
+    // Repeat for the y axis.
+    float lenY = max(abs(lE - lC), abs(lC - lA));
+    float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = clamp(abs(dirY) / max(lenY,1e-6),0.,1.);
+    lenY *= lenY;
+    len += lenY * w;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------
+void FsrEasuF(
+    out vec3 pix,
+    vec2 ip, // Integer pixel position in output.
+    // Constants generated by FsrEasuCon().
+    vec4 con0, // xy = output to input scale, zw = first pixel offset correction
+    vec4 con1,
+    vec4 con2,
+    vec4 con3
+)
+{
+    //------------------------------------------------------------------------------------------------------------------------------
+    // Get position of 'f'.
+    vec2 pp = ip * con0.xy + con0.zw; // Corresponding input pixel/subpixel
+    vec2 fp = floor(pp);// fp = source nearest pixel
+    pp -= fp; // pp = source subpixel
+
+    //------------------------------------------------------------------------------------------------------------------------------
+    // 12-tap kernel.
+    //    b c
+    //  e f g h
+    //  i j k l
+    //    n o
+    // Gather 4 ordering.
+    //  a b
+    //  r g
+    vec2 p0 = fp * con1.xy + con1.zw;
+
+    // These are from p0 to avoid pulling two constants on pre-Navi hardware.
+    vec2 p1 = p0 + con2.xy;
+    vec2 p2 = p0 + con2.zw;
+    vec2 p3 = p0 + con3.xy;
+
+    // TextureGather is not available on WebGL2
+    vec4 off = vec4(-.5,.5,-.5,.5)*con1.xxyy;
+    // textureGather to texture offsets
+    // x=west y=east z=north w=south
+    vec3 bC = FsrEasuCF(p0 + off.xw); float bL = bC.g + 0.5 *(bC.r + bC.b);
+    vec3 cC = FsrEasuCF(p0 + off.yw); float cL = cC.g + 0.5 *(cC.r + cC.b);
+    vec3 iC = FsrEasuCF(p1 + off.xw); float iL = iC.g + 0.5 *(iC.r + iC.b);
+    vec3 jC = FsrEasuCF(p1 + off.yw); float jL = jC.g + 0.5 *(jC.r + jC.b);
+    vec3 fC = FsrEasuCF(p1 + off.yz); float fL = fC.g + 0.5 *(fC.r + fC.b);
+    vec3 eC = FsrEasuCF(p1 + off.xz); float eL = eC.g + 0.5 *(eC.r + eC.b);
+    vec3 kC = FsrEasuCF(p2 + off.xw); float kL = kC.g + 0.5 *(kC.r + kC.b);
+    vec3 lC = FsrEasuCF(p2 + off.yw); float lL = lC.g + 0.5 *(lC.r + lC.b);
+    vec3 hC = FsrEasuCF(p2 + off.yz); float hL = hC.g + 0.5 *(hC.r + hC.b);
+    vec3 gC = FsrEasuCF(p2 + off.xz); float gL = gC.g + 0.5 *(gC.r + gC.b);
+    vec3 oC = FsrEasuCF(p3 + off.yz); float oL = oC.g + 0.5 *(oC.r + oC.b);
+    vec3 nC = FsrEasuCF(p3 + off.xz); float nL = nC.g + 0.5 *(nC.r + nC.b);
+
+    //------------------------------------------------------------------------------------------------------------------------------
+    // Simplest multi-channel approximate luma possible (luma times 2, in 2 FMA/MAD).
+    // Accumulate for bilinear interpolation.
+    vec2 dir = vec2(0);
+    float len = 0.;
+
+    FsrEasuSetF(dir, len, (1.-pp.x)*(1.-pp.y), bL, eL, fL, gL, jL);
+    FsrEasuSetF(dir, len,    pp.x  *(1.-pp.y), cL, fL, gL, hL, kL);
+    FsrEasuSetF(dir, len, (1.-pp.x)*  pp.y  , fL, iL, jL, kL, nL);
+    FsrEasuSetF(dir, len,    pp.x  *  pp.y  , gL, jL, kL, lL, oL);
+
+    //------------------------------------------------------------------------------------------------------------------------------
+    // Normalize with approximation, and cleanup close to zero.
+    vec2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    bool zro = dirR < (1.0/32768.0);
+    dirR = inversesqrt(max(dirR,1e-10));
+    dirR = zro ? 1.0 : dirR;
+    dir.x = zro ? 1.0 : dir.x;
+    dir *= vec2(dirR);
+    // Transform from {0 to 2} to {0 to 1} range, and shape with square.
+    len = len * 0.5;
+    len *= len;
+    // Stretch kernel {1.0 vert|horz, to sqrt(2.0) on diagonal}.
+    float stretch = dot(dir,dir) / (max(abs(dir.x), abs(dir.y)));
+    // Anisotropic length after rotation,
+    //  x := 1.0 lerp to 'stretch' on edges
+    //  y := 1.0 lerp to 2x on edges
+    vec2 len2 = vec2(1. +(stretch-1.0)*len, 1. -.5 * len);
+    // Based on the amount of 'edge',
+    // the window shifts from +/-{sqrt(2.0) to slightly beyond 2.0}.
+    float lob = .5 - .29 * len;
+    // Set distance^2 clipping point to the end of the adjustable window.
+    float clp = 1./lob;
+
+    //------------------------------------------------------------------------------------------------------------------------------
+    // Accumulation mixed with min/max of 4 nearest.
+    //    b c
+    //  e f g h
+    //  i j k l
+    //    n o
+    vec3 min4 = min(min(fC,gC),min(jC,kC));
+    vec3 max4 = max(max(fC,gC),max(jC,kC));
+    // Accumulation.
+    vec3 aC = vec3(0);
+    float aW = 0.;
+    FsrEasuTapF(aC, aW, vec2( 0,-1)-pp, dir, len2, lob, clp, bC);
+    FsrEasuTapF(aC, aW, vec2( 1,-1)-pp, dir, len2, lob, clp, cC);
+    FsrEasuTapF(aC, aW, vec2(-1, 1)-pp, dir, len2, lob, clp, iC);
+    FsrEasuTapF(aC, aW, vec2( 0, 1)-pp, dir, len2, lob, clp, jC);
+    FsrEasuTapF(aC, aW, vec2( 0, 0)-pp, dir, len2, lob, clp, fC);
+    FsrEasuTapF(aC, aW, vec2(-1, 0)-pp, dir, len2, lob, clp, eC);
+    FsrEasuTapF(aC, aW, vec2( 1, 1)-pp, dir, len2, lob, clp, kC);
+    FsrEasuTapF(aC, aW, vec2( 2, 1)-pp, dir, len2, lob, clp, lC);
+    FsrEasuTapF(aC, aW, vec2( 2, 0)-pp, dir, len2, lob, clp, hC);
+    FsrEasuTapF(aC, aW, vec2( 1, 0)-pp, dir, len2, lob, clp, gC);
+    FsrEasuTapF(aC, aW, vec2( 1, 2)-pp, dir, len2, lob, clp, oC);
+    FsrEasuTapF(aC, aW, vec2( 0, 2)-pp, dir, len2, lob, clp, nC);
+    //------------------------------------------------------------------------------------------------------------------------------
+    // Normalize and dering.
+    pix=min(max4,max(min4,aC/aW));
+}
+
+void main()
+{
+    vec4 fragCoord = gl_FragCoord;
+    vec3 c;
+    vec4 con0,con1,con2,con3;
+
+    // "rendersize" refers to size of source image before upscaling.
+    vec2 rendersize = vec2(textureSize(iChannel0, 0));
+    FsrEasuCon(
+        con0, con1, con2, con3, rendersize, rendersize, iResolution
+    );
+    FsrEasuF(c, floor(fragCoord.xy), con0, con1, con2, con3);
+    fragColor = vec4(c.xyz, 1);
+}
+`;
+const rcas = `/*
+  Original:https://www.shadertoy.com/view/stXSWB
+  by goingdigital
+*/
+
+uniform vec2 iResolution;
+uniform float sharpness;
+uniform sampler2D iChannel0;
+// uniform sampler2D iChannel1;
+out vec4 fragColor;
+
+/*
+* FidelityFX Super Resolution scales up a low resolution
+* image, while adding fine detail.
+*
+* MIT Open License
+*
+* https://gpuopen.com/fsr
+*
+* Left: FSR processed
+* Right: Original texture, bilinear interpolation
+*
+* Mouse at top: Sharpness 0 stops (maximum)
+* Mouse at bottom: Sharpness 2 stops (minimum)
+*
+* It works in two passes-
+*   EASU upsamples the image with a clamped Lanczos kernel.
+*   RCAS sharpens the image at the target resolution.
+*
+* I needed to make a few changes to improve readability and
+* WebGL compatibility in an algorithm I don't fully understand.
+* Expect bugs.
+*
+* Shader not currently running for WebGL1 targets (eg. mobile Safari)
+*
+* There is kind of no point to using FSR in Shadertoy, as it renders buffers
+* at full target resolution. But this might be useful for WebGL based demos
+* running smaller-than-target render buffers.
+*
+* For sharpening with a full resolution render buffer,
+* FidelityFX CAS is a better option.
+* https://www.shadertoy.com/view/ftsXzM
+*
+* For readability and compatibility, these optimisations have been removed:
+*   * Fast approximate inverse and inversesqrt
+*   * textureGather fetches (not WebGL compatible)
+*   * Multiplying by reciprocal instead of division
+*
+* Apologies to AMD for the numerous slowdowns and errors I have introduced.
+*
+*/
+
+/***** RCAS *****/
+#define FSR_RCAS_LIMIT (0.25-(1.0/16.0))
+//#define FSR_RCAS_DENOISE
+
+// Input callback prototypes that need to be implemented by calling shader
+vec4 FsrRcasLoadF(vec2 p);
+//------------------------------------------------------------------------------------------------------------------------------
+void FsrRcasCon(
+    out float con,
+    // The scale is {0.0 := maximum, to N>0, where N is the number of stops (halving) of the reduction of sharpness}.
+    float sharpness
+){
+    // Transform from stops to linear value.
+    con = exp2(-sharpness);
+}
+
+vec3 FsrRcasF(
+    vec2 ip, // Integer pixel position in output.
+    float con
+)
+{
+    // Constant generated by RcasSetup().
+    // Algorithm uses minimal 3x3 pixel neighborhood.
+    //    b
+    //  d e f
+    //    h
+    vec2 sp = vec2(ip);
+    vec3 b = FsrRcasLoadF(sp + vec2( 0,-1)).rgb;
+    vec3 d = FsrRcasLoadF(sp + vec2(-1, 0)).rgb;
+    vec3 e = FsrRcasLoadF(sp).rgb;
+    vec3 f = FsrRcasLoadF(sp+vec2( 1, 0)).rgb;
+    vec3 h = FsrRcasLoadF(sp+vec2( 0, 1)).rgb;
+    // Luma times 2.
+    float bL = b.g + .5 * (b.b + b.r);
+    float dL = d.g + .5 * (d.b + d.r);
+    float eL = e.g + .5 * (e.b + e.r);
+    float fL = f.g + .5 * (f.b + f.r);
+    float hL = h.g + .5 * (h.b + h.r);
+    // Noise detection.
+    float nz = .25 * (bL + dL + fL + hL) - eL;
+    nz=clamp(
+        abs(nz)
+        /(
+            max(max(bL,dL),max(eL,max(fL,hL)))
+            -min(min(bL,dL),min(eL,min(fL,hL)))
+        ),
+        0., 1.
+    );
+    nz=1.-.5*nz;
+    // Min and max of ring.
+    vec3 mn4 = min(min(b,d), min(f,h));
+    vec3 mx4 = max(max(b,d), max(f,h));
+    // Immediate constants for peak range.
+    vec2 peakC = vec2(1., -4.);
+    // Limiters, these need to be high precision RCPs.
+    vec3 hitMin = mn4 / max(4. * mx4, vec3(1e-6));
+    vec3 hitMax = (peakC.x - mx4) / min(4.* mn4 + peakC.y, vec3(-1e-6));
+    vec3 lobeRGB = max(-hitMin, hitMax);
+    float lobe = max(
+        -FSR_RCAS_LIMIT,
+        min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.)
+    )*con;
+    // Apply noise removal.
+    #ifdef FSR_RCAS_DENOISE
+    lobe *= nz;
+    #endif
+    // Resolve, which needs the medium precision rcp approximation to avoid visible tonality changes.
+    return (lobe * (b + d + h + f) + e) / (4. * lobe + 1.);
+}
+
+
+vec4 FsrRcasLoadF(vec2 p) {
+    return texture(iChannel0,p/iResolution.xy);
+}
+
+void main()
+{
+    vec4 fragCoord = gl_FragCoord;
+    // Normalized pixel coordinates (from 0 to 1)
+    vec2 uv = fragCoord.xy/iResolution.xy;
+
+    // Set up constants
+    float con;
+    // float sharpness = 0.2;
+    // float division = 0.5+.3*sin(iTime*.3);
+    // if (iMouse.z > 0.) {
+    //     sharpness = 2.-2.*pow( iMouse.y / iResolution.y,.25);
+    //     division = iMouse.x / iResolution.x;
+    // }
+    FsrRcasCon(con,sharpness);
+
+    // Perform RCAS pass
+    vec3 col = FsrRcasF(fragCoord.xy, con);
+
+    // Source image
+    // vec2 uv1;
+
+    // Bilinear interpolation
+    // uv1 = fragCoord.xy/iResolution.xy;
+
+    // Nearest pixel
+    // uv1 = (floor(vec2(textureSize(iChannel1,0))*fragCoord.xy/iResolution.xy)+.5)/vec2(textureSize(iChannel1,0));
+
+    // vec3 col_orig = texture(iChannel1,uv1).xyz;
+
+    // Comparison tool
+    // if (fragCoord.x/iResolution.x > division) col = col_orig;
+    // if (abs(fragCoord.x/iResolution.x - division)<.005) col = vec3(0);
+
+    fragColor = vec4(col,1);
+}
+`;
+
+return {easu,rcas};
+})();
+modules["postprocess"] = (() => {
+const { easu, rcas } = modules["fsr-shaders"];
+const vertex = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+const header = `#version 300 es
+precision highp float;
+precision highp int;
+`;
+// FidelityFX CAS, no scaling: soft min/max over the 3x3 neighbourhood.
+const cas = `uniform sampler2D iChannel0;
+uniform vec2 iResolution;
+uniform float sharpness;
+out vec4 fragColor;
+vec3 at(ivec2 p){return texelFetch(iChannel0,clamp(p,ivec2(0),textureSize(iChannel0,0)-1),0).rgb;}
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy);
+ vec3 a=at(p+ivec2(-1,-1)),b=at(p+ivec2(0,-1)),c=at(p+ivec2(1,-1));
+ vec3 d=at(p+ivec2(-1,0)),e=at(p),f=at(p+ivec2(1,0));
+ vec3 g=at(p+ivec2(-1,1)),h=at(p+ivec2(0,1)),i=at(p+ivec2(1,1));
+ vec3 mn=min(min(min(d,e),min(f,b)),h),mx=max(max(max(d,e),max(f,b)),h);
+ mn+=min(mn,min(min(a,c),min(g,i)));mx+=max(mx,max(max(a,c),max(g,i)));
+ vec3 amp=sqrt(clamp(min(mn,2.-mx)/max(mx,vec3(1e-6)),0.,1.));
+ vec3 w=-amp/mix(8.,5.,sharpness);
+ vec3 result=clamp(((b+d+f+h)*w+e)/(1.+4.*w),0.,1.);
+ fragColor=vec4(mix(e,result,sharpness),1.);
+}`;
+const copy = `uniform sampler2D iChannel0; uniform vec2 iResolution; out vec4 fragColor;
+void main(){fragColor=vec4(texture(iChannel0,gl_FragCoord.xy/iResolution).rgb,1.);}`;
+
+class PostProcessor {
+ constructor(gl){
+  this.gl=gl;this.mode='off';this.strength=.5;this.compare=false;
+  this.vao=gl.createVertexArray();this.programs={};this.targets=[];
+ }
+ program(name){
+  if(this.programs[name])return this.programs[name];
+  const gl=this.gl, program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,header+({easu,rcas,cas,copy}[name])]]){
+   const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(s);gl.deleteShader(s);gl.deleteProgram(program);throw new Error(error);}
+   gl.attachShader(program,s);gl.deleteShader(s);
+  }
+  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+  return this.programs[name]={program,uniforms:Object.fromEntries(['iChannel0','iResolution','sharpness'].map(k=>[k,gl.getUniformLocation(program,k)]))};
+ }
+ target(index,w,h){
+  const gl=this.gl;
+  let t=this.targets[index];
+  if(!t)t=this.targets[index]={texture:gl.createTexture(),fbo:gl.createFramebuffer()};
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.texture);
+  if(t.w!==w||t.h!==h){
+   const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE);if(w>limit||h>limit)throw new Error('画面超过 GPU 纹理尺寸限制');
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+   for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+   for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.texture,0);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('无法创建超分渲染缓冲区');
+   t.w=w;t.h=h;
+  }
+  return t;
+ }
+ begin(w,h,ow,oh){
+  this.size=[w,h,ow,oh];
+  const active=this.mode!=='off'||w!==ow||h!==oh;
+  this.active=active;
+  const gl=this.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,active?this.target(0,w,h).fbo:null);
+  gl.viewport(0,0,w,h);gl.enable(gl.BLEND);
+ }
+ pass(name,texture,target,w,h){
+  const gl=this.gl,{program,uniforms:u}=this.program(name);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);
+  gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.uniform1i(u.iChannel0,0);gl.uniform2f(u.iResolution,w,h);
+  gl.uniform1f(u.sharpness,name==='rcas'?2.*(1.-this.strength):this.strength);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+ }
+ end(){
+  if(!this.active)return;
+  const gl=this.gl,[w,h,ow,oh]=this.size;
+  gl.disable(gl.BLEND);gl.bindVertexArray(this.vao);
+  try{
+   let texture=this.targets[0].texture;
+   const mode=this.compare?'off':this.mode;
+   if(mode==='fsr'){
+    const target=this.target(1,ow,oh);
+    this.pass('easu',texture,target.fbo,ow,oh);texture=target.texture;
+    this.pass(this.strength===0?'copy':'rcas',texture,null,ow,oh);
+   }else if(mode==='cas'){
+    if(w!==ow||h!==oh){const target=this.target(1,ow,oh);this.pass('copy',texture,target.fbo,ow,oh);texture=target.texture;}
+    this.pass('cas',texture,null,ow,oh);
+   }else this.pass('copy',texture,null,ow,oh);
+  }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.BLEND);gl.bindVertexArray(null);}
+ }
+ dispose(){const gl=this.gl;for(const t of this.targets){gl.deleteTexture(t.texture);gl.deleteFramebuffer(t.fbo);}for(const p of Object.values(this.programs))gl.deleteProgram(p.program);gl.deleteVertexArray(this.vao);}
+}
+
+return {PostProcessor};
+})();
+modules["renderer"] = (() => {
+const { PostProcessor } = modules["postprocess"];
+// LLW court coordinates, from the saved floor fit. Presentation only; no asset mutation.
+const court = {
+  origin: [-0.048256075, 0.561031438, 0.631571292],
+  u: [-0.1228457939, 0.015006535, -0.9923123071],
+  v: [0.9924087144, -0.0040046747, -0.1229182907],
+  n: [-0.0058184656, -0.999879376, -0.0144006587],
+  half: [2.90, 2.48],
+};
+// Scene-specific frames keep the original atlas compatible with older FTC files.
+const copyCourt = value => Object.fromEntries(Object.entries(value).map(([key, vector]) => [key, [...vector]]));
+const originalCourt = copyCourt(court);
+const alignedCourt = {"origin": [-0.22817800631735674, 0.5621530497017645, 0.6263904986677195], "u": [0.02886844634738739, 0.01422694472854922, -0.999481969235582], "v": [0.9995662850964263, -0.006231176120914145, 0.028782185179335812], "n": [-0.0058184656, -0.999879376, -0.0144006587], "half": [2.9, 2.48]};
+let artisticFloor = false;
+function configureCourt(aligned = false) {
+  artisticFloor = aligned;
+  Object.assign(court, copyCourt(aligned ? alignedCourt : originalCourt));
+  if (aligned) court.half = [3.25, 3.25];
+}
+const showcaseUniforms = `
+uniform bool uShowcase;
+uniform bool uTextureFloor;
+uniform bool uArtisticFloor;
+uniform bool uProtectFeet;
+uniform vec3 uCourtOrigin, uCourtU, uCourtV, uCourtN;
+uniform vec2 uCourtHalf;
+// Convex, asymmetric cut-stone outline. All painted court lines lie inside it.
+const vec2 outline[12]=vec2[12](
+  vec2(-3.05,-2.60),vec2(-2.70,-3.05),vec2(-.80,-3.18),
+  vec2(1.90,-3.02),vec2(3.05,-2.65),vec2(3.15,-.80),
+  vec2(3.02,1.90),vec2(2.85,3.12),vec2(.60,3.24),
+  vec2(-1.80,3.10),vec2(-3.12,2.70),vec2(-3.22,.50));
+float courtEdge(vec2 p){
+  if(!uArtisticFloor)return max(abs(p.x)-uCourtHalf.x,abs(p.y)-uCourtHalf.y);
+  float d=-100.;
+  for(int i=0;i<12;i++){
+    vec2 a=outline[i],e=outline[(i+1)%12]-a;
+    d=max(d,dot(p-a,normalize(vec2(e.y,-e.x))));
+  }
+  return d;
+}
+vec3 courtLocal(vec3 p) {
+  vec3 d=p-uCourtOrigin;
+  return vec3(dot(d,uCourtU),dot(d,uCourtV),dot(d,uCourtN));
+}
+`;
+function setCourtUniforms(gl, u, enabled) {
+  gl.uniform1i(u.uShowcase, enabled ? 1 : 0);
+  gl.uniform1i(u.uArtisticFloor, artisticFloor ? 1 : 0);
+  for (const [name, value] of [['uCourtOrigin',court.origin],['uCourtU',court.u],['uCourtV',court.v],['uCourtN',court.n]]) gl.uniform3fv(u[name],value);
+  gl.uniform2fv(u.uCourtHalf,court.half);
+}
+const courtUniformNames=['uArtisticFloor','uProtectFeet','uShowcase','uCourtOrigin','uCourtU','uCourtV','uCourtN','uCourtHalf'];
+
+const vs=`#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const fs=`#version 300 es
+precision highp float;
+uniform vec3 uEye,uRight,uUp,uBack;
+uniform vec2 uSize;
+uniform float uFocal;
+uniform sampler2D uFloorMap;
+uniform vec3 uBackground;
+${showcaseUniforms}
+out vec4 outColor;
+float roundedRect(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+void main(){
+  vec2 screen=(gl_FragCoord.xy-uSize*.5)/uFocal;
+  vec3 ray=normalize(uRight*screen.x+uUp*screen.y-uBack);
+  vec3 ro=courtLocal(uEye), rd=vec3(dot(ray,uCourtU),dot(ray,uCourtV),dot(ray,uCourtN));
+  vec2 uv=gl_FragCoord.xy/uSize;
+  vec3 color=mix(vec3(.89,.88,.855),vec3(.97,.96,.935),smoothstep(0.,1.,uv.y));
+  color-=.025*dot(uv-.5,uv-.5);
+  if(!uShowcase)color=uBackground;
+  // Soft studio contact shadow on a plane beneath the plinth.
+  if(uShowcase && abs(rd.z)>.00001){
+    float t=(-.24-ro.z)/rd.z;
+    if(t>0.){
+      vec2 p=(ro+t*rd).xy;
+      float d=uArtisticFloor?courtEdge(p-vec2(.12,-.08)):roundedRect(p-vec2(.12,-.08),uCourtHalf+vec2(.02),.1);
+      float shadow=.15*exp(-max(d,0.)*max(d,0.)/ .28);
+      color*=1.-shadow;
+    }
+  }
+  vec3 safe=vec3(rd.x>=0.?1.: -1.,rd.y>=0.?1.: -1.,rd.z>=0.?1.: -1.)*max(abs(rd),vec3(.000001));
+  vec3 lo=vec3(-uCourtHalf-vec2(.055),-.20),hi=vec3(uCourtHalf+vec2(.055),-.012);
+  vec3 a=(lo-ro)/safe,b=(hi-ro)/safe;
+  vec3 mn=min(a,b),mx=max(a,b);
+  float enter=max(max(mn.x,mn.y),mn.z),leave=min(min(mx.x,mx.y),mx.z);
+  if(uArtisticFloor){
+    // Clip the ray against an extruded polygon, including its actual side faces.
+    enter=min((-.20-ro.z)/safe.z,(-.012-ro.z)/safe.z);
+    leave=max((-.20-ro.z)/safe.z,(-.012-ro.z)/safe.z);
+    for(int i=0;i<12;i++){
+      vec2 a=outline[i],e=outline[(i+1)%12]-a;
+      vec2 normal=normalize(vec2(e.y,-e.x));
+      float distance=dot(normal,ro.xy-a)-.045,denom=dot(normal,rd.xy);
+      if(abs(denom)<.000001){if(distance>0.)leave=-1.;}
+      else if(denom>0.)leave=min(leave,-distance/denom);
+      else enter=max(enter,-distance/denom);
+    }
+  }
+  if(uShowcase && enter>0.&&leave>=enter){
+    vec3 p=ro+enter*rd;
+    bool top=abs(p.z-hi.z)<.0001;
+    if(top){
+      color=vec3(.24,.26,.25);
+      float d=uArtisticFloor?courtEdge(p.xy):roundedRect(p.xy,uCourtHalf,.025);
+      if(d<0.)color=vec3(.56,.51,.40); // neutral backing beneath the captured floor
+    }else{
+      float light=abs(p.x-hi.x)<.001||abs(p.x-lo.x)<.001?.86:1.12;
+      if(uArtisticFloor){
+        float closest=100.;
+        for(int i=0;i<12;i++){
+          vec2 a=outline[i],e=outline[(i+1)%12]-a,n=normalize(vec2(e.y,-e.x));
+          float d=abs(dot(p.xy-a,n)-.045);
+          if(d<closest){closest=d;light=.95+.18*dot(n,normalize(vec2(-.6,.8)));}
+        }
+      }
+      color=vec3(.19,.215,.205)*light;
+      if(p.z>-.047)color=vec3(.41,.44,.40)*light;
+      if(p.z<-.178)color*=.8;
+    }
+  }
+  // Exact ray intersection with the fitted floor, independent of the plinth.
+  if(uTextureFloor && abs(rd.z)>.00001){
+    float t=(.0007094886-ro.z)/rd.z;
+    vec2 p=(ro+t*rd).xy;
+    if(t>0. && courtEdge(p)<=0.){
+      color=texture(uFloorMap,p/(2.*uCourtHalf)+.5).rgb;
+      if(uArtisticFloor){
+        // A designed apron outside the painted court hides capture-boundary debris.
+        float apron=max(smoothstep(2.73,2.84,-p.y),smoothstep(2.98,3.10,p.y));
+        apron=max(apron,1.-smoothstep(-2.76,-2.60,p.x));
+        color=mix(color,vec3(.40,.42,.375),apron);
+      }
+    }
+  }
+  outColor=vec4(color,1.);
+}`;
+
+class CourtStage {
+  constructor(gl,link){
+    this.gl=gl;this.program=link(gl,vs,fs);this.vao=gl.createVertexArray();
+    this.u=Object.fromEntries([...courtUniformNames,'uTextureFloor','uFloorMap','uBackground','uEye','uRight','uUp','uBack','uSize','uFocal'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+    // A complete fallback texture keeps the sampler valid before the atlas loads.
+    this.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.texture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([143,130,102,255]));
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    this.textureReady=false;this.texturePromise=null;
+  }
+  loadTexture(url){
+    if(this.texturePromise && this.textureUrl===url)return this.texturePromise;
+    this.textureUrl=url;this.textureReady=false;
+    const generation=(this.textureGeneration || 0)+1;
+    this.textureGeneration=generation;
+    this.texturePromise=new Promise((resolve,reject)=>{
+      const image=new Image();
+      image.onload=()=>{
+        if(generation!==this.textureGeneration){resolve();return;}
+        const gl=this.gl;gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,this.texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+        if(ext)gl.texParameterf(gl.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+        this.textureReady=true;resolve();
+      };
+      image.onerror=()=>{if(generation===this.textureGeneration)this.texturePromise=null;reject(new Error(`地板贴图加载失败：${url}`));};
+      image.src=url;
+    });
+    return this.texturePromise;
+  }
+  draw(camera,w,h,showcase=true,textured=false,background=[0,0,0]){
+    const gl=this.gl,u=this.u;
+    gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.disable(gl.BLEND);
+    setCourtUniforms(gl,u,showcase);
+    gl.uniform1i(u.uTextureFloor,textured && this.textureReady?1:0);
+    gl.uniform3fv(u.uBackground,background);
+    gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.uniform1i(u.uFloorMap,7);
+    for(const [k,v] of [['uEye',camera.eye],['uRight',camera.right],['uUp',camera.up],['uBack',camera.back]])gl.uniform3fv(u[k],v);
+    gl.uniform2f(u.uSize,w,h);gl.uniform1f(u.uFocal,h/(2*Math.tan(camera.fov*Math.PI/360)));
+    gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.BLEND);
+  }
+}
+
+function showcaseCamera(){
+  const target=court.origin.map((x,i)=>x+court.n[i]*.18);
+  const distance=artisticFloor?1.08:1;
+  return {target,position:target.map((x,i)=>x+distance*(court.u[i]*7.6+court.v[i]*6.8+court.n[i]*7.5)),fov:39,roll:180};
+}
+function supportsShowcase(scene){
+  return /llw|original.people.floor|floor.support/i.test(`${scene?.id||''} ${scene?.title||''} ${scene?.sourcePath||''}`);
+}
+
+const vertex = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+layout(location=0) in uint aId;
+uniform usampler2D uPacked, uDynamic, uSH;
+uniform sampler2D uChunks;
+uniform vec3 uEye, uRight, uUp, uBack, uScale;
+uniform vec2 uSize;
+uniform float uTime, uFocal, uNear;
+uniform int uSHCoeffs, uSHStride;
+out vec2 vUV;
+out vec4 vColor;
+
+vec3 unpack3(uint b) {
+  return vec3(float(b >> 21u) / 2047., float((b >> 11u) & 1023u) / 1023., float(b & 2047u) / 2047.);
+}
+
+vec4 rotation(uint b) {
+  vec3 s = (vec3(float((b >> 20u) & 1023u), float((b >> 10u) & 1023u), float(b & 1023u)) / 1023. - .5) * sqrt(2.);
+  float m = sqrt(max(0., 1. - dot(s, s)));
+  uint k = b >> 30u;
+  if (k == 0u) return vec4(m, s);
+  if (k == 1u) return vec4(s.x, m, s.yz);
+  if (k == 2u) return vec4(s.xy, m, s.z);
+  return vec4(s, m);
+}
+
+mat3 axes(vec4 q) {
+  float w = q.x, x = q.y, y = q.z, z = q.w;
+  return mat3(
+    1. - 2. * (y * y + z * z), 2. * (x * y + w * z), 2. * (x * z - w * y),
+    2. * (x * y - w * z), 1. - 2. * (x * x + z * z), 2. * (y * z + w * x),
+    2. * (x * z + w * y), 2. * (y * z - w * x), 1. - 2. * (x * x + y * y)
+  );
+}
+
+float coefficient(int component) {
+  int address = int(aId % 1024u) * uSHStride + component / 16;
+  uvec4 word = texelFetch(uSH, ivec2(address, int(aId / 1024u)), 0);
+  uint value = word[(component % 16) / 4];
+  return float((value >> uint((component % 4) * 8)) & 255u) * (8. / 255.) - 4.;
+}
+
+vec3 sh(int k) {
+  return vec3(coefficient(k), coefficient(uSHCoeffs + k), coefficient(uSHCoeffs * 2 + k));
+}
+
+vec3 shading(vec3 d) {
+  float x = d.x, y = d.y, z = d.z;
+  vec3 c = .4886025119 * (-sh(0) * y + sh(1) * z - sh(2) * x);
+  if (uSHCoeffs >= 8) c += 1.0925484306 * sh(3) * x * y
+    - 1.0925484306 * sh(4) * y * z
+    + .3153915653 * sh(5) * (2. * z * z - x * x - y * y)
+    - 1.0925484306 * sh(6) * x * z
+    + .5462742153 * sh(7) * (x * x - y * y);
+  if (uSHCoeffs >= 15) c += -.5900435899 * sh(8) * y * (3. * x * x - y * y)
+    + 2.8906114426 * sh(9) * x * y * z
+    - .4570457995 * sh(10) * y * (4. * z * z - x * x - y * y)
+    + .3731763326 * sh(11) * z * (2. * z * z - 3. * x * x - 3. * y * y)
+    - .4570457995 * sh(12) * x * (4. * z * z - x * x - y * y)
+    + 1.4453057213 * sh(13) * z * (x * x - y * y)
+    - .5900435899 * sh(14) * x * (x * x - 3. * y * y);
+  return c;
+}
+
+void main() {
+  ivec2 uv = ivec2(int(aId % 1024u), int(aId / 1024u));
+  uint chunk = aId >> 8u;
+  ivec2 cuv = ivec2(int(chunk % 256u) * 7, int(chunk / 256u));
+  vec4 c0 = texelFetch(uChunks, cuv, 0);
+  vec4 c1 = texelFetch(uChunks, cuv + ivec2(1, 0), 0);
+  vec4 c2 = texelFetch(uChunks, cuv + ivec2(2, 0), 0);
+  vec4 c3 = texelFetch(uChunks, cuv + ivec2(3, 0), 0);
+  vec4 c4 = texelFetch(uChunks, cuv + ivec2(4, 0), 0);
+  vec4 c5 = texelFetch(uChunks, cuv + ivec2(5, 0), 0);
+  vec4 c6 = texelFetch(uChunks, cuv + ivec2(6, 0), 0);
+  uvec4 packed = texelFetch(uPacked, uv, 0);
+  uvec2 dynamic = texelFetch(uDynamic, uv, 0).xy;
+  // Lifecycle lanes differ from xyz: high 11 bits hold log sigma;
+  // middle 10 bits hold time center. Keep consistent with decoder.js.
+  vec3 lifecycle = unpack3(dynamic.y);
+  float center = mix(c6.z, c6.w, lifecycle.y);
+  float sigma = exp(mix(c6.x, c6.y, lifecycle.x));
+  float gate = lifecycle.z; // FreeTimeGS++ persistence gate packed in low 11 bits.
+  float dt = uTime - center;
+  vec4 color = vec4(float(packed.w >> 24u), float((packed.w >> 16u) & 255u), float((packed.w >> 8u) & 255u), float(packed.w & 255u)) / 255.;
+  color.rgb = mix(c3.xyz, vec3(c3.w, c4.xy), color.rgb);
+  float pulse = exp(-.5 * (dt / sigma) * (dt / sigma));
+  // FreeTimeGS++: phi = g + (1-g)*exp(...); sentinel center keeps full visibility.
+  float temporal = center <= -10. ? 1. : mix(pulse, 1., gate);
+  color.a *= temporal;
+  vec3 pos = mix(c0.xyz, vec3(c0.w, c1.xy), unpack3(packed.x));
+  if (center > -5.) pos += mix(vec3(c4.zw, c5.x), c5.yzw, unpack3(dynamic.x)) * dt;
+  pos *= uScale;
+  vec3 delta = pos - uEye;
+  vec3 p = vec3(dot(uRight, delta), dot(uUp, delta), -dot(uBack, delta));
+  vColor = color;
+  vUV = vec2(0.);
+  if (p.z <= uNear || temporal < .05 || color.a < 1. / 255.) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  vec3 scale = exp(mix(vec3(c1.zw, c2.x), c2.yzw, unpack3(packed.z)));
+  mat3 r = axes(rotation(packed.y));
+  vec3 jx = vec3(uFocal / p.z, 0., -uFocal * p.x / (p.z * p.z));
+  vec3 jy = vec3(0., uFocal / p.z, -uFocal * p.y / (p.z * p.z));
+  vec3 ax = r[0] * scale.x * uScale;
+  vec3 ay = r[1] * scale.y * uScale;
+  vec3 az = r[2] * scale.z * uScale;
+  vec3 vx = vec3(dot(uRight, ax), dot(uUp, ax), -dot(uBack, ax));
+  vec3 vy = vec3(dot(uRight, ay), dot(uUp, ay), -dot(uBack, ay));
+  vec3 vz = vec3(dot(uRight, az), dot(uUp, az), -dot(uBack, az));
+  vec3 px = vec3(dot(jx, vx), dot(jx, vy), dot(jx, vz));
+  vec3 py = vec3(dot(jy, vx), dot(jy, vy), dot(jy, vz));
+  // Reference projection uses twice the pixel focal length, then halves
+  // clip-space extents. Its covariance blur .3 therefore becomes .075 here.
+  float a = dot(px, px) + .075;
+  float b = dot(px, py);
+  float c = dot(py, py) + .075;
+  float mid = (a + c) * .5;
+  float gap = length(vec2((a - c) * .5, b));
+  float l1 = mid + gap;
+  float l2 = max(.025, mid - gap);
+  vec2 basis = abs(b) > 1e-6 ? normalize(vec2(b, l1 - a)) : (a >= c ? vec2(1., 0.) : vec2(0., 1.));
+  // Bound the projected footprint: near-plane/background outliers otherwise
+  // cover the whole screen even when their centers are far outside the view.
+  float radiusLimit = .5 * min(1024., min(uSize.x, uSize.y));
+  vec2 axis1 = basis * min(sqrt(2. * l1), radiusLimit);
+  vec2 axis2 = vec2(-basis.y, basis.x) * min(sqrt(2. * l2), radiusLimit);
+  vec2 corner = vec2((gl_VertexID & 1) == 0 ? -2. : 2., (gl_VertexID & 2) == 0 ? -2. : 2.);
+  vec2 screen = uFocal * p.xy / p.z + corner.x * axis1 + corner.y * axis2;
+  gl_Position = vec4(screen / uSize * 2., 0., 1.);
+  vUV = corner;
+  if (uSHCoeffs > 0) vColor.rgb = max(vec3(0.), color.rgb + shading(normalize(pos - uEye)));
+  // Clamp each splat before premultiplication, rather than clipping only
+  // the final framebuffer (which lets negative/HDR splats alter neighbours).
+  vColor = clamp(vColor, 0., 1.);
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+in vec2 vUV;
+in vec4 vColor;
+out vec4 outColor;
+void main() {
+  float r = dot(vUV, vUV);
+  if (r > 4.) discard;
+  float a = (exp(-r) - exp(-4.)) / (1. - exp(-4.)) * vColor.a;
+  if (a < 1. / 255.) discard;
+  outColor = vec4(vColor.rgb * a, a);
+}`;
+
+// Direct float FreeTimeGS++ path (no 4dv chunk quantization).
+const vertexFT = `#version 300 es
+precision highp float;
+precision highp int;
+${showcaseUniforms}
+flat out float vFloor;
+flat out float vHeight;
+flat out float vDepth;
+flat out float vProtectedFoot;
+layout(location=0) in uint aId;
+uniform sampler2D uPosOpa, uVelGate, uQuat, uScaleSigma, uColorCenter, uFloatSH;
+uniform int uSHCoeffs, uSHStride;
+uniform vec3 uEye, uRight, uUp, uBack, uScale;
+uniform vec2 uSize;
+uniform float uTime, uFocal, uNear;
+out vec2 vUV;
+out vec4 vColor;
+mat3 axes(vec4 q) {
+  float w = q.x, x = q.y, y = q.z, z = q.w;
+  return mat3(
+    1. - 2. * (y * y + z * z), 2. * (x * y + w * z), 2. * (x * z - w * y),
+    2. * (x * y - w * z), 1. - 2. * (x * x + z * z), 2. * (y * z + w * x),
+    2. * (x * z + w * y), 2. * (y * z - w * x), 1. - 2. * (x * x + y * y)
+  );
+}
+float coefficient(int component) {
+  int address = int(aId) * uSHStride + component / 4;
+  vec4 value = texelFetch(uFloatSH, ivec2(address % 1024, address / 1024), 0);
+  return value[component % 4];
+}
+vec3 sh(int k) {
+  return vec3(coefficient(3*k), coefficient(3*k+1), coefficient(3*k+2));
+}
+vec3 shading(vec3 d) {
+  float x = d.x, y = d.y, z = d.z;
+  vec3 c = .4886025119 * (-sh(0) * y + sh(1) * z - sh(2) * x);
+  if (uSHCoeffs >= 8) c += 1.0925484306 * sh(3) * x * y
+    - 1.0925484306 * sh(4) * y * z
+    + .3153915653 * sh(5) * (2. * z * z - x * x - y * y)
+    - 1.0925484306 * sh(6) * x * z
+    + .5462742153 * sh(7) * (x * x - y * y);
+  if (uSHCoeffs >= 15) c += -.5900435899 * sh(8) * y * (3. * x * x - y * y)
+    + 2.8906114426 * sh(9) * x * y * z
+    - .4570457995 * sh(10) * y * (4. * z * z - x * x - y * y)
+    + .3731763326 * sh(11) * z * (2. * z * z - 3. * x * x - 3. * y * y)
+    - .4570457995 * sh(12) * x * (4. * z * z - x * x - y * y)
+    + 1.4453057213 * sh(13) * z * (x * x - y * y)
+    - .5900435899 * sh(14) * x * (x * x - 3. * y * y);
+  return c;
+}
+
+void main() {
+  ivec2 uv = ivec2(int(aId % 1024u), int(aId / 1024u));
+  vec4 posOpa = texelFetch(uPosOpa, uv, 0);
+  vec4 velGate = texelFetch(uVelGate, uv, 0);
+  vec4 scaleSigma = texelFetch(uScaleSigma, uv, 0);
+  vec4 colorCenter = texelFetch(uColorCenter, uv, 0);
+  float center = colorCenter.w;
+  float sigma = scaleSigma.w;
+  float gate = clamp(velGate.w, 0., 1.);
+  float dt = uTime - center;
+  float pulse = sigma > 0. ? exp(-.5 * (dt / sigma) * (dt / sigma)) : (dt == 0. ? 1. : 0.);
+  float temporal = mix(pulse, 1., gate);
+  vec4 color = vec4(colorCenter.rgb, posOpa.w * temporal);
+  vec3 pos = posOpa.xyz + velGate.xyz * dt;
+  vFloor=0.;vHeight=0.;
+  vDepth=0.;
+  // Two-clip restoration: keep shoe splats straddling the fitted floor.
+  // A Gaussian's center-depth is not its surface depth; an opaque plane
+  // must not discard the entire shoe merely because its center is below it.
+  bool protectedFoot=false;
+  if(uProtectFeet){
+    vec3 footLocal=courtLocal(pos);
+    protectedFoot=footLocal.x> -1.5 && footLocal.x<.6
+      && abs(footLocal.y)<.8 && footLocal.z>-.08 && footLocal.z<.08;
+  }
+  vProtectedFoot=protectedFoot?1.:0.;
+  if(uShowcase){
+    vec3 local=courtLocal(pos);
+    vFloor=local.z<.10?1.:0.;vHeight=local.z;
+    // Keep object-protection regions in their original world frame when the slab rotates.
+    vec3 objectDelta=pos-vec3(-.048256075,.561031438,.631571292);
+    vec2 objectLocal=vec2(dot(objectDelta,vec3(-.1228457939,.015006535,-.9923123071)),dot(objectDelta,vec3(.9924087144,-.0040046747,-.1229182907)));
+    bool hoop=objectLocal.x < -1.57 && objectLocal.x > -2.88 && objectLocal.y>-.78 && objectLocal.y<.08;
+    bool interior=objectLocal.x> -2.57 && objectLocal.x<2.73 && abs(objectLocal.y)<2.18;
+    if(courtEdge(local.xy)>0. || (local.z<-.012 && !protectedFoot) || local.z>1.55 || (local.z>.10 && !hoop && !interior)){
+      gl_Position=vec4(2.,2.,2.,1.);vColor=vec4(0.);vUV=vec2(0.);return;
+    }
+  }
+  pos *= uScale;
+  vec3 delta = pos - uEye;
+  vec3 p = vec3(dot(uRight, delta), dot(uUp, delta), -dot(uBack, delta));
+  vDepth=p.z;
+  vColor = color;
+  vUV = vec2(0.);
+  if (p.z <= uNear || color.a < 1. / 255.) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  // Quaternion normalization and scale exp were done once in the decoder.
+  vec4 q = texelFetch(uQuat, uv, 0);
+  vec3 scale = scaleSigma.xyz;
+  mat3 r = axes(q);
+  // gsplat pinhole projection bounds the Jacobian outside the field of view.
+  vec2 ratio = clamp(p.xy / p.z, -1.3 * uSize / (2. * uFocal), 1.3 * uSize / (2. * uFocal));
+  vec3 jx = vec3(uFocal / p.z, 0., -uFocal * ratio.x / p.z);
+  vec3 jy = vec3(0., uFocal / p.z, -uFocal * ratio.y / p.z);
+  vec3 ax = r[0] * scale.x * uScale, ay = r[1] * scale.y * uScale, az = r[2] * scale.z * uScale;
+  vec3 vx = vec3(dot(uRight, ax), dot(uUp, ax), -dot(uBack, ax));
+  vec3 vy = vec3(dot(uRight, ay), dot(uUp, ay), -dot(uBack, ay));
+  vec3 vz = vec3(dot(uRight, az), dot(uUp, az), -dot(uBack, az));
+  vec3 px = vec3(dot(jx, vx), dot(jx, vy), dot(jx, vz));
+  vec3 py = vec3(dot(jy, vx), dot(jy, vy), dot(jy, vz));
+  float a = dot(px, px) + .3, b = dot(px, py), c = dot(py, py) + .3;
+  float mid = (a + c) * .5, gap = length(vec2((a - c) * .5, b));
+  // Stable minor eigenvalue for highly anisotropic checkpoint Gaussians.
+  vec3 area = cross(px, py);
+  float determinant = dot(area, area) + .3 * (dot(px, px) + dot(py, py)) + .09;
+  float l1 = mid + gap, l2 = max(.3, determinant / l1);
+  vec2 basis = abs(b) > 1e-6 ? normalize(vec2(b, l1 - a)) : (a >= c ? vec2(1., 0.) : vec2(0., 1.));
+  vec2 axis1 = basis * sqrt(2. * l1);
+  vec2 axis2 = vec2(-basis.y, basis.x) * sqrt(2. * l2);
+  float support = sqrt(max(0., log(255. * color.a)));
+  vec2 corner = vec2((gl_VertexID & 1) == 0 ? -support : support, (gl_VertexID & 2) == 0 ? -support : support);
+  vec2 screen = uFocal * p.xy / p.z + corner.x * axis1 + corner.y * axis2;
+  gl_Position = vec4(screen / uSize * 2., 0., 1.);
+  vUV = corner;
+  vec3 rgb = color.rgb;
+  if (uSHCoeffs > 0) rgb += shading(normalize(pos - uEye));
+  vColor = vec4(max(rgb, vec3(0.)), color.a);
+}`;
+
+const fragmentFT = `#version 300 es
+precision highp float;
+${showcaseUniforms}
+uniform vec3 uEye,uRight,uUp,uBack;
+uniform vec2 uSize;
+uniform float uFocal;
+flat in float vFloor;
+flat in float vHeight;
+flat in float vDepth;
+flat in float vProtectedFoot;
+in vec2 vUV;
+in vec4 vColor;
+out vec4 outColor;
+void main() {
+  if(uTextureFloor && vProtectedFoot<.5){
+    vec2 pixel=(gl_FragCoord.xy-uSize*.5)/uFocal;
+    vec3 ray=uRight*pixel.x+uUp*pixel.y-uBack;
+    float denom=dot(ray,uCourtN);
+    if(abs(denom)>.00001){
+      float depth=dot(uCourtOrigin+uCourtN*.0007094886-uEye,uCourtN)/denom;
+      vec3 hit=courtLocal(uEye+depth*ray);
+      // Conservative center-depth test for the one opaque planar surface.
+      // This is not a general mesh/splat intersection renderer.
+      if(depth>0. && courtEdge(hit.xy)<=0. && vDepth>depth+.003)discard;
+    }
+  }
+  if(uShowcase){
+    vec2 screen=(gl_FragCoord.xy-uSize*.5)/uFocal;
+    vec3 ray=uRight*screen.x+uUp*screen.y-uBack;
+    float denominator=dot(ray,uCourtN);
+    if(abs(denominator)<.00001)discard;
+    float t=dot(uCourtOrigin+uCourtN*(vFloor>.5?0.:vHeight)-uEye,uCourtN)/denominator;
+    vec3 p=courtLocal(uEye+t*ray);
+    if(t<=0. || courtEdge(p.xy)>0.)discard;
+  }
+  float alpha = min(.999, exp(-dot(vUV, vUV)) * vColor.a);
+  if (alpha < 1. / 255.) discard;
+  outColor = vec4(vColor.rgb * alpha, alpha);
+}`;
+
+function linkProgram(gl, vsSource, fsSource) {
+  const compile = (type, source) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const vs = compile(gl.VERTEX_SHADER, vsSource);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+  const p = gl.createProgram();
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+class GaussianRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', {
+      alpha: false,
+      depth: false,
+      stencil: false,
+      antialias: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('This browser cannot create a WebGL2 context. Try a recent Chrome, Edge, Firefox, or Safari with hardware acceleration enabled.');
+    this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.timerExtension = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.timerQueries = []; this.gpuMs = null; this.draws = 0;
+    this.post = new PostProcessor(gl);
+    this.programPly = linkProgram(gl, vertex, fragment);
+    this.programFt = linkProgram(gl, vertexFT, fragmentFT);
+    this.courtStage = new CourtStage(gl,linkProgram);
+    this.showcase = false;
+    this.textureFloor = false;
+    this.program = this.programPly;
+    this.mode = 'ply';
+    this.uniformsPly = Object.fromEntries(
+      ['uPacked', 'uDynamic', 'uSH', 'uChunks', 'uEye', 'uRight', 'uUp', 'uBack', 'uScale', 'uSize', 'uTime', 'uFocal', 'uNear', 'uSHCoeffs', 'uSHStride']
+        .map(k => [k, gl.getUniformLocation(this.programPly, k)])
+    );
+    this.uniformsFt = Object.fromEntries(
+      [...courtUniformNames, 'uTextureFloor', 'uPosOpa', 'uVelGate', 'uQuat', 'uScaleSigma', 'uColorCenter', 'uFloatSH', 'uSHCoeffs', 'uSHStride', 'uEye', 'uRight', 'uUp', 'uBack', 'uScale', 'uSize', 'uTime', 'uFocal', 'uNear']
+        .map(k => [k, gl.getUniformLocation(this.programFt, k)])
+    );
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    this.index = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.index);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 4, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.textures = [];
+    this.active = 0;
+    this.count = 0;
+  }
+
+  _makeTexture(internal, format, type, data, width, height, ArrayType) {
+    const gl = this.gl;
+    const components = format === gl.RG_INTEGER ? 2 : 4;
+    const padded = data.length === width * height * components ? data : (() => {
+      const out = new ArrayType(width * height * components);
+      out.set(data);
+      return out;
+    })();
+    if (width > this.maxTextureSize || height > this.maxTextureSize) {
+      throw new Error(`Model texture ${width}×${height} exceeds this GPU's texture limit`);
+    }
+    const t = gl.createTexture();
+    this.textures.push(t);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, format, type, padded);
+  }
+
+  upload(model) {
+    const gl = this.gl;
+    this.clear();
+    this.count = model.count;
+    this.mode = model.mode === 'ftgs' ? 'ftgs' : 'ply';
+    this.program = this.mode === 'ftgs' ? this.programFt : this.programPly;
+    if (this.mode === 'ftgs') {
+      const h = model.texHeight || Math.ceil(model.count / 1024);
+      this.shCoeffs = model.shSize / 3;
+      this.shStride = Math.ceil(model.shSize / 4);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.posOpa, 1024, h, Float32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.velGate, 1024, h, Float32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.quat, 1024, h, Float32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.scaleSigma, 1024, h, Float32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.colorCenter, 1024, h, Float32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.shData || new Float32Array(4), model.shData ? 1024 : 1, model.shData ? Math.ceil(model.count * this.shStride / 1024) : 1, Float32Array);
+    } else {
+      this.shCoeffs = model.shSize / 3;
+      this.shStride = Math.ceil(model.shSize / 16);
+      const h = Math.ceil(model.count / 1024);
+      this._makeTexture(gl.RGBA32UI, gl.RGBA_INTEGER, gl.UNSIGNED_INT, model.packed, 1024, h, Uint32Array);
+      this._makeTexture(gl.RG32UI, gl.RG_INTEGER, gl.UNSIGNED_INT, model.dynamic, 1024, h, Uint32Array);
+      this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.chunks, 1792, Math.ceil(model.chunks.length / 28 / 256), Float32Array);
+      this._makeTexture(
+        gl.RGBA32UI,
+        gl.RGBA_INTEGER,
+        gl.UNSIGNED_INT,
+        model.shData ? new Uint32Array(model.shData.buffer) : new Uint32Array(4),
+        model.shData ? 1024 * this.shStride : 1,
+        model.shData ? h : 1,
+        Uint32Array
+      );
+    }
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error(`GPU upload failed (${error}). Try Lite quality.`);
+  }
+
+  captureResident() {
+    return Object.fromEntries(['textures','index','vao','active','count','mode','program','shCoeffs','shStride','orderCapacity'].map(k=>[k,this[k]]));
+  }
+  useResident(resource) { Object.assign(this, resource); }
+  cloneResidentOrder(resource) {
+    const gl=this.gl, result={...resource, active:0, orderCapacity:0, index:gl.createBuffer(), vao:gl.createVertexArray()};
+    gl.bindVertexArray(result.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,result.index);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,4,0);
+    gl.vertexAttribDivisor(0,1);
+    return result;
+  }
+  prepareResident(model) {
+    const previous=this.captureResident();
+    const next=this.cloneResidentOrder({...previous,textures:[],count:0});
+    this.useResident(next);
+    try { this.upload(model); return this.captureResident(); }
+    catch(error) { this.releaseResidents([this.captureResident()]); throw error; }
+    finally { this.useResident(previous); }
+  }
+  setResidentOrder(resource, order) {
+    const gl=this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER,resource.index);
+    if (!resource.orderCapacity || resource.orderCapacity < order.byteLength) {
+      resource.orderCapacity = Math.max(4, resource.count * 4, order.byteLength);
+      gl.bufferData(gl.ARRAY_BUFFER,resource.orderCapacity,gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,order);
+    resource.active=order.length;
+  }
+  releaseResidents(resources) {
+    const gl=this.gl;
+    for(const texture of new Set(resources.flatMap(r=>r.textures)))gl.deleteTexture(texture);
+    for(const r of resources){gl.deleteBuffer(r.index);gl.deleteVertexArray(r.vao);}
+  }
+
+  setOrder(order) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.index);
+    gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW);
+    this.active = order.length;
+  }
+
+  clear() {
+    for (const t of this.textures) this.gl.deleteTexture(t);
+    this.textures = [];
+    this.active = 0;
+    this.count = 0;
+  }
+
+  draw(camera, time, scale, background = [0, 0, 0]) {
+    const gl = this.gl;
+    this.pollTimers();
+    let timer = null;
+    if (this.timerExtension && this.timerQueries.length < 4 && this.draws++ % 15 === 0) {
+      timer = gl.createQuery(); gl.beginQuery(this.timerExtension.TIME_ELAPSED_EXT, timer);
+    }
+    const c = this.canvas;
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const w = camera.viewportWidth || Math.max(2, Math.round(c.clientWidth * ratio));
+    const h = camera.viewportHeight || Math.max(2, Math.round(c.clientHeight * ratio));
+    const ow = camera.outputWidth || w, oh = camera.outputHeight || h;
+    if (c.width !== ow || c.height !== oh) { c.width = ow; c.height = oh; }
+    this.post.begin(w, h, ow, oh);
+    gl.clearColor(...background, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const showcase=this.showcase && this.mode==='ftgs' && scale.every(v=>v===1);
+    const textured=this.textureFloor && this.courtStage.textureReady && this.mode==='ftgs' && scale.every(v=>v===1);
+    if(showcase || textured)this.courtStage.draw(camera,w,h,showcase,textured,background);
+    if (!this.active) { this.post.end(); if(timer){gl.endQuery(this.timerExtension.TIME_ELAPSED_EXT);this.timerQueries.push(timer);} return; }
+    gl.useProgram(this.program);
+    gl.bindVertexArray(this.vao);
+    for (let i = 0; i < this.textures.length; i++) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
+    }
+    if (this.mode === 'ftgs') {
+      const u = this.uniformsFt;
+      setCourtUniforms(gl,u,showcase);
+      gl.uniform1i(u.uTextureFloor,textured?1:0);
+      gl.uniform1i(u.uProtectFeet,this.protectFeet?1:0);
+      for (const [k, unit] of [['uPosOpa', 0], ['uVelGate', 1], ['uQuat', 2], ['uScaleSigma', 3], ['uColorCenter', 4], ['uFloatSH', 5]]) gl.uniform1i(u[k], unit);
+      for (const [k, v] of [['uEye', camera.eye], ['uRight', camera.right], ['uUp', camera.up], ['uBack', camera.back], ['uScale', scale]]) gl.uniform3fv(u[k], v);
+      gl.uniform2f(u.uSize, w, h);
+      gl.uniform1f(u.uTime, time);
+      gl.uniform1f(u.uFocal, h / (2 * Math.tan(camera.fov * Math.PI / 360)));
+      gl.uniform1f(u.uNear, camera.near);
+      gl.uniform1i(u.uSHCoeffs, this.shCoeffs);
+      gl.uniform1i(u.uSHStride, this.shStride);
+    } else {
+      const u = this.uniformsPly;
+      for (const [k, unit] of [['uPacked', 0], ['uDynamic', 1], ['uChunks', 2], ['uSH', 3]]) gl.uniform1i(u[k], unit);
+      for (const [k, v] of [['uEye', camera.eye], ['uRight', camera.right], ['uUp', camera.up], ['uBack', camera.back], ['uScale', scale]]) gl.uniform3fv(u[k], v);
+      gl.uniform2f(u.uSize, w, h);
+      gl.uniform1f(u.uTime, time);
+      gl.uniform1f(u.uFocal, h / (2 * Math.tan(camera.fov * Math.PI / 360)));
+      gl.uniform1f(u.uNear, camera.near);
+      gl.uniform1i(u.uSHCoeffs, this.shCoeffs);
+      gl.uniform1i(u.uSHStride, this.shStride);
+    }
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.active);
+    this.post.end();
+    if(timer){gl.endQuery(this.timerExtension.TIME_ELAPSED_EXT);this.timerQueries.push(timer);}
+  }
+
+  pollTimers() {
+    if (!this.timerExtension || !this.timerQueries.length) return;
+    const gl=this.gl;
+    if (gl.getParameter(this.timerExtension.GPU_DISJOINT_EXT)) {
+      for (const q of this.timerQueries) gl.deleteQuery(q);
+      this.timerQueries=[];this.gpuMs=null;return;
+    }
+    while(this.timerQueries.length && gl.getQueryParameter(this.timerQueries[0],gl.QUERY_RESULT_AVAILABLE)) {
+      const q=this.timerQueries.shift(),ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;
+      this.gpuMs=this.gpuMs===null?ms:this.gpuMs*.7+ms*.3;gl.deleteQuery(q);
+    }
+  }
+}
+
+// Clips stay GPU-resident; only the active clip sorts continuously. At most
+// the next clip warms after interaction settles, never all five on each move.
+class ResidentSequence {
+  constructor(renderer, {generation, scale, camera, onSorted, onError, onProgress}) {
+    Object.assign(this, {renderer, generation, scale, camera, onSorted, onError, onProgress});
+    this.base = renderer.captureResident();
+    this.entries = [];
+    this.active = -1;
+    this.disposed = false;
+    this.serial = 0;
+  }
+  async prepare(buffer, duration) {
+    const index = this.entries.length;
+    const entry = {index, duration, worker:new Worker(OFFLINE_WORKER_URL), busy:false, lastRequest:-Infinity, completed:0, visibilityWindow:.15};
+    this.entries.push(entry);
+    await new Promise((resolve, reject) => {
+      entry.resolve = resolve; entry.reject = reject;
+      entry.worker.onerror = e => this.error(entry, new Error(e.message || 'Resident decoder failed'));
+      entry.worker.onmessage = ({data:m}) => {
+        if (this.disposed || m.generation !== this.generation) return;
+        try {
+          if (m.type === 'decompressing') this.onProgress(index, m);
+          else if (m.type === 'loaded') {
+            entry.live = this.renderer.prepareResident(m);
+            entry.warm = this.renderer.cloneResidentOrder(entry.live);
+            this.sortEntry(entry, 0, this.camera(), 'warm');
+          } else if (m.type === 'sorted') {
+            const purpose = entry.purpose;
+            entry.busy = false;
+            const resource = purpose === 'warm' ? entry.warm : entry.live;
+            this.renderer.setResidentOrder(resource, m.order);
+            const result = {resource, camera:m.camera, time:m.time, stats:m.stats, ms:m.ms,
+              roundTripMs:+(performance.now()-entry.lastRequest).toFixed(2),count:resource.count};
+            if (purpose === 'warm') {
+              entry.start = result;
+              entry.warmKey = this.depthKey(m.camera);
+              if (entry.resolve) {
+                entry.resolve(); entry.resolve = entry.reject = null;
+              }
+            } else {
+              entry.latest = result;
+              if (this.active === index && Math.abs(m.time-(entry.targetTime??m.time))<=entry.visibilityWindow) this.onSorted(result);
+            }
+            entry.completed++;
+          } else if (m.type === 'error') this.error(entry, new Error(m.message));
+        } catch (error) { this.error(entry, error); }
+      };
+      entry.worker.postMessage({type:'load', generation:this.generation, buffer}, [buffer]);
+    });
+  }
+  error(entry, error) {
+    if (this.disposed) return;
+    if (entry.reject) {entry.reject(error); entry.resolve = entry.reject = null;}
+    else this.onError(error);
+  }
+  sortEntry(entry, time, camera, purpose) {
+    if (this.disposed || entry.busy || !entry.live) return;
+    entry.busy = true; entry.purpose = purpose;entry.lastRequest=performance.now();
+    entry.worker.postMessage({type:'sort', generation:this.generation, serial:++this.serial,
+      camera, time, scale:this.scale, visibilityWindow:entry.visibilityWindow, full:purpose==='warm', timeRange:[0,entry.duration]});
+  }
+  depthKey(camera) { return camera.back.map(v=>v.toFixed(6)).join(','); }
+  activate(index, time) {
+    const entry = this.entries[index];
+    if (!entry?.start) throw new Error('Cannot play before all clips are prepared');
+    this.active = index;
+    // Zero-time orders are already on the GPU; no upload or worker round-trip.
+    const result = entry.latest && Math.abs(entry.latest.time-time)<.15 ? entry.latest : entry.start;
+    this.onSorted(result);
+  }
+  request(time, camera, now=performance.now(), force=false) {
+    const key = this.depthKey(camera);
+    const entry = this.entries[this.active];
+    if (!entry) return;
+    entry.targetTime=time;
+    const liveKey = `${time}:${key}`;
+    const interval=1000/(window.offlinePlayer?.quality?.sortHz||30);
+    if (!entry.busy && entry.liveKey !== liveKey && (force || now-entry.lastRequest>=interval-1)) {
+      entry.liveKey = liveKey;
+      this.sortEntry(entry, time, camera, 'live');
+    }
+    if(key!==this.lastDepthKey){this.lastDepthKey=key;this.lastViewChange=now;}
+    const other=this.entries[(this.active+1)%this.entries.length];
+    if (other && other!==entry && !other.busy && other.warmKey!==key && now-(this.lastViewChange||0)>180 && now-(this.lastWarm||0)>500) {
+      this.lastWarm=now;this.sortEntry(other,0,camera,'warm');
+    }
+  }
+  dispose() {
+    this.disposed = true;
+    for (const entry of this.entries) {
+      entry.worker.terminate();
+      entry.reject?.(new DOMException('Scene changed', 'AbortError'));
+      this.renderer.releaseResidents([entry.live, entry.warm].filter(Boolean));
+    }
+    this.renderer.useResident(this.base);
+    this.entries = [];
+  }
+}
+
+return {court,configureCourt,showcaseUniforms,setCourtUniforms,courtUniformNames,CourtStage,showcaseCamera,supportsShowcase,GaussianRenderer,ResidentSequence};
+})();
+modules["decompress"] = (() => {
+// Browser decode for FTZ1 (gzip+shuffle) and FTC1 (chunk-quant+gzip).
+// No WASM / CUDA. Output is always FTP2 for parseModel().
+
+const FTZ = [70, 84, 90, 49]; // FTZ1
+const FTC = [70, 84, 67, 49]; // FTC1
+const FTP = [70, 84, 80, 50]; // FTP2
+const CHUNK = 256;
+const SH_C0 = 0.28209479177387814;
+const FTP_FIELDS = [
+  'means', 'scales', 'quats', 'opacities', 'sh_0', 'sh_n',
+  'times', 'durations', 'velocity_model', 'marginal_gates',
+];
+
+function isCompressed(buffer) {
+  const bytes = new Uint8Array(buffer);
+  return FTZ.every((v, i) => bytes[i] === v) || FTC.every((v, i) => bytes[i] === v);
+}
+
+function magicIs(buffer, magic) {
+  const bytes = new Uint8Array(buffer);
+  return magic.every((v, i) => bytes[i] === v);
+}
+
+function halfToFloat(bits) {
+  const sign = bits & 0x8000 ? -1 : 1;
+  const exponent = (bits >>> 10) & 31, fraction = bits & 1023;
+  if (exponent === 31) return fraction ? NaN : sign * Infinity;
+  return sign * (exponent ? (1 + fraction / 1024) * 2 ** (exponent - 15) : fraction * 2 ** -24);
+}
+
+async function gunzip(bytes, expectedSize) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  if (expectedSize == null) {
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  const reader = stream.getReader();
+  const result = new Uint8Array(expectedSize);
+  let offset = 0;
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      if (offset + value.length > expectedSize) throw new Error('gzip output exceeds declared size');
+      result.set(value, offset);
+      offset += value.length;
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw new Error(`gzip data is invalid: ${error.message}`);
+  } finally {
+    reader.releaseLock();
+  }
+  if (offset !== expectedSize) throw new Error('Truncated gzip block');
+  return result;
+}
+
+function unshuffle(raw, width) {
+  const n = raw.length / width;
+  const out = new Uint8Array(raw.length);
+  for (let lane = 0; lane < width; lane++) {
+    for (let i = 0; i < n; i++) out[i * width + lane] = raw[lane * n + i];
+  }
+  return out;
+}
+
+function unpackCodes(data, bits, n) {
+  const c = bits.length;
+  const codes = new Uint32Array(n * c);
+  let bitPos = 0;
+  for (let i = 0; i < n; i++) {
+    for (let ch = 0; ch < c; ch++) {
+      let v = 0;
+      const width = bits[ch];
+      for (let b = 0; b < width; b++) {
+        if (data[bitPos >> 3] & (1 << (bitPos & 7))) v |= 1 << b;
+        bitPos++;
+      }
+      codes[i * c + ch] = v;
+    }
+  }
+  return codes;
+}
+
+function chunkDequant(payload, bits, n, channels) {
+  const nChunks = Math.ceil(n / CHUNK);
+  const metaBytes = nChunks * channels * 2 * 2;
+  const meta = new Uint16Array(payload.buffer, payload.byteOffset, metaBytes / 2);
+  const codes = unpackCodes(payload.subarray(metaBytes), bits, n);
+  const out = new Float32Array(n * channels);
+  for (let i = 0; i < n; i++) {
+    const chunk = (i / CHUNK) | 0;
+    for (let ch = 0; ch < channels; ch++) {
+      const base = (chunk * channels + ch) * 2;
+      const lo = halfToFloat(meta[base]);
+      const hi = halfToFloat(meta[base + 1]);
+      const levels = (1 << bits[ch]) - 1;
+      out[i * channels + ch] = lo + (hi - lo) * (codes[i * channels + ch] / levels);
+    }
+  }
+  return out;
+}
+
+function unpackQuats(payload, n, codeBits = 10) {
+  const others = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]];
+  const levels = (1 << codeBits) - 1;
+  const view = new DataView(payload.buffer, payload.byteOffset, n * 4);
+  const out = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = view.getUint32(i * 4, true);
+    const largest = v & 3;
+    const c0 = (v >>> 2) & levels;
+    const c1 = (v >>> (2 + codeBits)) & levels;
+    const c2 = (v >>> (2 + 2 * codeBits)) & levels;
+    const s0 = (c0 / levels - 0.5) * Math.SQRT2;
+    const s1 = (c1 / levels - 0.5) * Math.SQRT2;
+    const s2 = (c2 / levels - 0.5) * Math.SQRT2;
+    const o = others[largest];
+    out[i * 4 + o[0]] = s0;
+    out[i * 4 + o[1]] = s1;
+    out[i * 4 + o[2]] = s2;
+    out[i * 4 + largest] = Math.sqrt(Math.max(0, 1 - (s0 * s0 + s1 * s1 + s2 * s2)));
+  }
+  return out;
+}
+
+function logit(p) {
+  return Math.log(p) - Math.log1p(-p);
+}
+
+function asFlat(arr, n, channels) {
+  if (arr.length === n * channels) return arr;
+  if (arr.length === n && channels === 1) return arr;
+  throw new Error(`Bad field length ${arr.length}, expected ${n * channels}`);
+}
+
+function ftcToFtp2(arrays, header) {
+  const n = header.count | 0;
+  const deg = header.shDegree | 0;
+  const bands = (deg + 1) * (deg + 1) - 1;
+  const means = asFlat(arrays.means, n, 3);
+  const scales = asFlat(arrays.scales, n, 3);
+  const quats = asFlat(arrays.quats, n, 4);
+  const opacities = asFlat(arrays.opacities, n, 1);
+  const sh0 = asFlat(arrays.sh_0, n, 3);
+  let shn = arrays.sh_n;
+  if (!shn) shn = new Float32Array(n * bands * 3);
+  else shn = asFlat(shn, n, Math.max(bands, 0) * 3 || shn.length / n);
+  // Pad / trim to declared SH degree
+  if (shn.length !== n * bands * 3) {
+    const fixed = new Float32Array(n * bands * 3);
+    fixed.set(shn.subarray(0, Math.min(shn.length, fixed.length)));
+    shn = fixed;
+  }
+  const times = asFlat(arrays.times, n, 1);
+  const durations = asFlat(arrays.durations, n, 1);
+  const velocity = asFlat(arrays.velocity_model, n, 3);
+  const gates = asFlat(arrays.marginal_gates, n, 1);
+
+  const fields = {
+    means, scales, quats, opacities,
+    sh_0: sh0, sh_n: shn, times, durations,
+    velocity_model: velocity, marginal_gates: gates,
+  };
+  const model = {
+    version: 1,
+    count: n,
+    shDegree: deg,
+    maxDuration: header.maxDurationInf ? null : header.maxDuration,
+    fields: FTP_FIELDS.map(name => ({name, length: fields[name].length})),
+  };
+  const encoded = new TextEncoder().encode(JSON.stringify(model));
+  const metaLen = Math.ceil(encoded.length / 4) * 4;
+  let payload = 0;
+  for (const name of FTP_FIELDS) payload += fields[name].length * 4;
+  const out = new ArrayBuffer(8 + metaLen + payload);
+  const bytes = new Uint8Array(out);
+  bytes.set(FTP);
+  new DataView(out).setUint32(4, metaLen, true);
+  bytes.fill(32, 8, 8 + metaLen);
+  bytes.set(encoded, 8);
+  let offset = 8 + metaLen;
+  for (const name of FTP_FIELDS) {
+    bytes.set(new Uint8Array(fields[name].buffer, fields[name].byteOffset, fields[name].byteLength), offset);
+    offset += fields[name].byteLength;
+  }
+  return out;
+}
+
+async function decompressFTC(buffer, onProgress = () => {}) {
+  const view = new DataView(buffer);
+  const hlen = view.getUint32(4, true);
+  if (!hlen || hlen % 4 || hlen > 1048576 || hlen > buffer.byteLength - 8) {
+    throw new Error('Invalid FTC1 header size');
+  }
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, hlen)));
+  if (header.version !== 1 || header.codec !== 'ftc1-chunk-gzip') {
+    throw new Error('Unsupported FTC1');
+  }
+  const n = header.count;
+  let offset = 8 + hlen;
+  const arrays = {};
+  const blocks = header.blocks;
+  for (let bi = 0; bi < blocks.length; bi++) {
+    const block = blocks[bi];
+    onProgress({completed: bi, total: blocks.length, field: block.name});
+    const comp = new Uint8Array(buffer, offset, block.compressedBytes);
+    offset += block.compressedBytes;
+    const raw = await gunzip(comp, block.rawBytes);
+    if (block.kind === 'chunk') {
+      const vals = chunkDequant(raw, block.bits, n, block.channels);
+      if (block.space === 'sigmoid') {
+        const out = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const p = Math.min(1 - 1e-6, Math.max(1e-6, vals[i]));
+          out[i] = logit(p);
+        }
+        arrays.opacities = out;
+      } else if (block.space === 'rgb') {
+        const out = new Float32Array(n * 3);
+        for (let i = 0; i < n * 3; i++) out[i] = (vals[i] - 0.5) / SH_C0;
+        arrays.sh_0 = out;
+      } else if (block.space === 'gate') {
+        const out = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const p = Math.min(1 - 1e-7, Math.max(1e-7, vals[i]));
+          out[i] = logit(p) / 20;
+        }
+        arrays.marginal_gates = out;
+      } else {
+        arrays[block.name] = vals;
+      }
+    } else if (block.kind === 'quat') {
+      arrays.quats = unpackQuats(raw, n, block.codeBits != null ? block.codeBits : 10);
+    } else if (block.kind === 'f16') {
+      const un = unshuffle(raw, 2);
+      const u16 = new Uint16Array(un.buffer, un.byteOffset, un.byteLength / 2);
+      const out = new Float32Array(u16.length);
+      for (let i = 0; i < u16.length; i++) out[i] = halfToFloat(u16[i]);
+      arrays.sh_n = out;
+    } else {
+      throw new Error(block.kind);
+    }
+  }
+  onProgress({completed: blocks.length, total: blocks.length, field: 'done'});
+  return ftcToFtp2(arrays, header);
+}
+
+async function decompressFTZ(buffer, onProgress = () => {}) {
+  if (buffer.byteLength < 8) throw new Error('Truncated FTZ header');
+  const size = new DataView(buffer).getUint32(4, true);
+  if (!size || size % 4 || size > 1048576 || size > buffer.byteLength - 8) throw new Error('Invalid FTZ header size');
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size)));
+  const {model, blocks, decodedBytes} = header;
+  if (header.version !== 1 || header.codec !== 'gzip-byte-shuffle' || !Number.isSafeInteger(decodedBytes) ||
+      decodedBytes <= 0 || decodedBytes > 2 * 1024 ** 3 || !Array.isArray(blocks) ||
+      !Array.isArray(model?.fields) || blocks.length !== model.fields.length || blocks.length !== 10) {
+    throw new Error('Unsupported FTZ metadata');
+  }
+  let modelJSON = JSON.stringify(model);
+  let encoded = new TextEncoder().encode(modelJSON);
+  const metadata = new Uint8Array(Math.ceil(encoded.length / 4) * 4);
+  metadata.fill(32); metadata.set(encoded);
+  let expectedPayload = 0, compressedBytes = 0;
+  const names = new Set();
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], field = model.fields[i];
+    const width = block.dtype === 'float32' ? 4 : block.dtype === 'float16' ? 2 : 0;
+    if (!width || !Number.isSafeInteger(field.length) || field.length < 0 ||
+        block.name !== field.name || names.has(field.name) ||
+        block.rawBytes !== field.length * width || !Number.isSafeInteger(block.compressedBytes) || block.compressedBytes < 20) {
+      throw new Error('Invalid FTZ block metadata');
+    }
+    names.add(field.name);
+    expectedPayload += field.length * 4;
+    compressedBytes += block.compressedBytes;
+  }
+  if (expectedPayload > decodedBytes || decodedBytes - expectedPayload > 1048584 ||
+      compressedBytes !== buffer.byteLength - 8 - size) throw new Error('Invalid or truncated FTZ payload');
+  const result = new ArrayBuffer(8 + metadata.length + expectedPayload);
+  const bytes = new Uint8Array(result);
+  bytes.set(FTP);
+  new DataView(result).setUint32(4, metadata.length, true);
+  bytes.set(metadata, 8);
+  let inputOffset = 8 + size, outputOffset = 8 + metadata.length;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], count = model.fields[i].length;
+    const shuffled = await gunzip(new Uint8Array(buffer, inputOffset, block.compressedBytes), block.rawBytes);
+    if (block.dtype === 'float32') {
+      for (let lane = 0; lane < 4; lane++) {
+        const sourceOffset = lane * count;
+        for (let j = 0; j < count; j++) bytes[outputOffset + j * 4 + lane] = shuffled[sourceOffset + j];
+      }
+    } else {
+      const floats = new Float32Array(result, outputOffset, count);
+      for (let j = 0; j < count; j++) floats[j] = halfToFloat(shuffled[j] | (shuffled[count + j] << 8));
+    }
+    inputOffset += block.compressedBytes;
+    outputOffset += count * 4;
+    onProgress({completed: i + 1, total: blocks.length, field: block.name});
+  }
+  return result;
+}
+
+async function decompressModel(buffer, onProgress = () => {}) {
+  if (magicIs(buffer, FTC)) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('This browser lacks native gzip decompression. Update the browser.');
+    }
+    return decompressFTC(buffer, onProgress);
+  }
+  if (magicIs(buffer, FTZ)) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('This browser lacks native gzip decompression. Update the browser or use the uncompressed --pt input.');
+    }
+    return decompressFTZ(buffer, onProgress);
+  }
+  return buffer; // already FTP2
+}
+
+// FTC1 sequence extension: first clip uses the normal FTC blocks; subsequent
+// complete FTC1 clips are appended. Offsets are relative to the first payload.
+function inspectFtcSequence(buffer) {
+  if (buffer.byteLength < 8) return null;
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== 0x31435446) return null;
+  const size = view.getUint32(4, true);
+  if (!size || size % 4 || size > 1048576 || size > buffer.byteLength - 8) throw new Error('Invalid FTC header');
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size)));
+  if (!header.sequence) return null;
+  const sequence = header.sequence;
+  if (sequence.version !== 1 || !Array.isArray(sequence.segments) || sequence.segments.length < 2 || sequence.segments.length > 64) throw new Error('Invalid FTC sequence');
+  const base = 8 + size;
+  const firstLength = header.blocks.reduce((sum, block) => sum + block.compressedBytes, 0);
+  let nextByte = 0, nextTime = 0;
+  const segments = sequence.segments.map((part, index) => {
+    const {offset, length, start, duration} = part;
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset !== nextByte || length <= 0 || length > buffer.byteLength - base - offset ||
+        !Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0 || Math.abs(start - nextTime) > 1e-6) throw new Error('Invalid FTC segment bounds');
+    if (index === 0 ? length !== firstLength : (length < 8 || view.getUint32(base + offset, true) !== 0x31435446)) throw new Error('Invalid FTC segment payload');
+    nextByte += length; nextTime = start + duration;
+    return {start, duration, byteStart:index === 0 ? 0 : base + offset, byteEnd:base + offset + length};
+  });
+  if (base + nextByte !== buffer.byteLength || Math.abs(nextTime - sequence.duration) > 1e-6 || !Number.isFinite(sequence.duration)) throw new Error('Truncated FTC sequence');
+  return {segments, duration:nextTime};
+}
+
+return {isCompressed,decompressModel,inspectFtcSequence};
+})();
+// Runtime dependencies and metadata are inserted by export_offline_ftc.py.
+const { GaussianRenderer, ResidentSequence } = modules.renderer;
+const { inspectFtcSequence } = modules.decompress;
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const scale = SCENE.scale || [1, 1, 1];
+const state = {ready:false, playing:true, time:0, duration:0, segment:-1, frames:0, error:null};
+let renderer, resident, sequence, pose, snapshot, dirty = false, lastFrame = performance.now();
+let opening = false;
+const keys = new Set(), pointers = new Map();
+const movement = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyC']);
+const mobileDevice=matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const profiles={
+  mobile:{dpr:1,maxSide:1440,maxPixels:1_200_000,sortHz:30},
+  fast:{dpr:.8,maxSide:960,maxPixels:650_000,sortHz:24},
+  high:{dpr:2,maxSide:2560,maxPixels:4_000_000,sortHz:60},
+  desktop:{dpr:1.5,maxSide:2560,maxPixels:3_000_000,sortHz:60},
+};
+const quality={mode:'auto',scale:1,sortHz:mobileDevice?30:60,targetFPS:60};
+const metrics={fps:0,gpuMs:null,sortMs:0,sortRoundTripMs:0,width:0,height:0,quality:'auto',autoScale:1,
+  drawnFrames:0,longFrames:0,lastSortedCount:0,clip:0,workers:0,sortJobs:[],renderer:'WebGL2',timing:'warming up'};
+let viewRevision=0,cachedCamera=null,canvasSize={width:innerWidth,height:innerHeight};
+let lastDraw=-Infinity,statsStart=performance.now(),statsFrames=0,lastStatsFrame=0,lastQualityChange=0,lastTransport=-Infinity;
+function resizeCanvas(){
+  canvasSize={width:canvas.clientWidth||innerWidth,height:canvas.clientHeight||innerHeight};
+  viewRevision++;dirty=true;
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(resizeCanvas).observe(canvas);
+else addEventListener('resize',resizeCanvas);
+addEventListener('resize',resizeCanvas);
+function setQuality(mode){
+  quality.mode=profiles[mode]||mode==='auto'?mode:'auto';quality.scale=1;
+  quality.sortHz=(profiles[quality.mode]||profiles[mobileDevice?'mobile':'desktop']).sortHz;
+  $('quality').value=quality.mode;viewRevision++;dirty=true;lastQualityChange=performance.now();
+  try{localStorage.setItem('luca4d-quality',quality.mode);}catch{}
+}
+try{setQuality(new URLSearchParams(location.search).get('quality')||localStorage.getItem('luca4d-quality')||'auto');}
+catch{setQuality('auto');}
+$('quality').onchange=e=>setQuality(e.target.value);
+function updateMetrics(now){
+  if(now-statsStart<1000)return;
+  metrics.fps=+(statsFrames*1000/(now-statsStart)).toFixed(1);
+  metrics.gpuMs=renderer?.gpuMs==null?null:+renderer.gpuMs.toFixed(2);
+  const entries=resident?.entries||[],entry=entries[state.segment];
+  Object.assign(metrics,{sortMs:+(snapshot?.ms||0).toFixed(2),lastSortedCount:renderer?.active||0,
+    width:canvas.width,height:canvas.height,quality:quality.mode,autoScale:+quality.scale.toFixed(2),
+    drawnFrames:state.frames,clip:state.segment+1,workers:entries.length,
+    sortJobs:entries.map(e=>e.completed),sortRoundTripMs:entry?.latest?.roundTripMs||0,
+    timing:renderer?.timerExtension?'GPU timer query':'GPU timer unavailable'});
+  $('perf').textContent=`${state.playing?Math.round(metrics.fps)+' FPS':'Paused'} · ${metrics.width}×${metrics.height}`;
+  $('diagnostics').textContent=JSON.stringify({...metrics,secureContext:isSecureContext,mobileDevice},null,2);
+  // Auto uses display throughput and, when available, asynchronous GPU timing.
+  // Fixed profiles never change resolution underneath a device comparison.
+  if(quality.mode==='auto'&&state.playing&&statsFrames>0&&now-lastQualityChange>2500){
+    const slow=metrics.fps<43||(metrics.gpuMs!==null&&metrics.gpuMs>22);
+    const fast=metrics.fps>56&&(metrics.gpuMs===null||metrics.gpuMs<13);
+    if(slow&&quality.scale>.6){quality.scale=Math.max(.6,quality.scale-.1);lastQualityChange=now;viewRevision++;dirty=true;}
+    else if(fast&&quality.scale<1&&now-lastQualityChange>9000){quality.scale=Math.min(1,quality.scale+.05);lastQualityChange=now;viewRevision++;dirty=true;}
+  }
+  statsFrames=0;statsStart=now;
+}
+const dot = (a,b) => a.reduce((sum,v,i)=>sum+v*b[i],0);
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm = v => {const n=Math.hypot(...v);return v.map(x=>x/n);};
+function rotate(v,axis,angle) {
+  const c=Math.cos(angle), s=Math.sin(angle), d=dot(v,axis), k=cross(axis,v);
+  return v.map((x,i)=>x*c+k[i]*s+axis[i]*d*(1-c));
+}
+function reset() {
+  keys.clear();
+  const c=SCENE.camera, d=c.position.map((v,i)=>v-c.target[i]);
+  const distance=Math.hypot(...d), yaw=Math.atan2(d[0],d[2]), pitch=Math.asin(d[1]/distance);
+  const roll=(c.roll||0)*Math.PI/180;
+  const right=[Math.cos(yaw),0,-Math.sin(yaw)];
+  const up=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
+  pose={eye:[...c.position],back:norm(d),distance,fov:c.fov||50,
+    right:right.map((v,i)=>v*Math.cos(roll)+up[i]*Math.sin(roll)),
+    up:up.map((v,i)=>v*Math.cos(roll)-right[i]*Math.sin(roll))};
+  viewRevision++;dirty=true;
+}
+function camera() {
+  if(cachedCamera?.revision===viewRevision)return cachedCamera;
+  const profile=profiles[quality.mode]||profiles[mobileDevice?'mobile':'desktop'];
+  const cw=canvasSize.width,ch=canvasSize.height;
+  let ratio=Math.min(devicePixelRatio||1,profile.dpr)*quality.scale;
+  ratio=Math.min(ratio,profile.maxSide/Math.max(cw,ch),Math.sqrt(profile.maxPixels/(cw*ch)));
+  const width=Math.max(2,Math.round(cw*ratio)),height=Math.max(2,Math.round(ch*ratio));
+  return cachedCamera={revision:viewRevision,eye:[...pose.eye],right:[...pose.right],up:[...pose.up],back:[...pose.back],fov:pose.fov,
+    near:Math.max(.0001,pose.distance*.0001),viewportWidth:width,viewportHeight:height,outputWidth:width,outputHeight:height};
+}
+function turn(yaw,pitch,roll=0,orbit=true) {
+  if(!pose)return;
+  const pivot=pose.eye.map((v,i)=>v-pose.back[i]*pose.distance);
+  for(const [axis,angle] of [[pose.up,yaw],[pose.right,pitch],[pose.back,roll]]) {
+    if(!angle)continue;
+    for(const name of ['right','up','back'])pose[name]=rotate(pose[name],axis,angle);
+  }
+  // Re-orthonormalize after repeated free rotations.
+  pose.back=norm(pose.back);pose.right=norm(cross(pose.up,pose.back));pose.up=norm(cross(pose.back,pose.right));
+  if(orbit)pose.eye=pivot.map((v,i)=>v+pose.back[i]*pose.distance);
+  viewRevision++;dirty=true;
+}
+function translate(right,up,forward) {
+  pose.eye=pose.eye.map((v,i)=>v+pose.right[i]*right+pose.up[i]*up-pose.back[i]*forward);
+  viewRevision++;dirty=true;
+}
+function pan(dx,dy) {
+  const units=2*pose.distance*Math.tan(pose.fov*Math.PI/360)/canvas.clientHeight;
+  translate(-dx*units,dy*units,0);
+}
+function dolly(factor) {
+  const next=Math.max(.02,Math.min(1e4,pose.distance*factor));
+  translate(0,0,pose.distance-next);pose.distance=next;
+}
+function fail(error) {
+  state.error=error.message||String(error);state.ready=false;state.playing=false;
+  keys.clear();resident?.dispose();resident=null;
+  $('loading').hidden=false;$('loadTitle').textContent='Unable to play / 无法播放';
+  $('loadDetail').textContent=state.error;
+  $('progress').hidden=true;$('retry').hidden=false;
+  $('openFile').hidden=false;$('openFile').disabled=false;
+  $('status').textContent='Unavailable';$('play').disabled=true;$('timeline').disabled=true;
+}
+function setPlaying(value) {
+  state.playing=!!value;$('play').textContent=state.playing?'Pause':'Play';
+  $('play').setAttribute('aria-label',state.playing?'Pause video':'Play video');
+  lastFrame=performance.now();lastStatsFrame=0;
+  statsFrames=0;statsStart=lastFrame;dirty=true;
+}
+function segmentAt(time) {
+  let result=0;sequence.segments.forEach((p,i)=>{if(time>=p.start)result=i;});return result;
+}
+function seek(time) {
+  if(!state.ready)return;
+  state.time=Math.max(0,Math.min(state.duration-.00001,Number(time)));
+  state.segment=-1;activate();dirty=true;resident.request(state.time-sequence.segments[state.segment].start,camera(),performance.now(),true);
+  transport();
+}
+function activate() {
+  const index=segmentAt(state.time);
+  if(index!==state.segment) {
+    state.segment=index;resident.activate(index,state.time-sequence.segments[index].start);
+  }
+}
+const fmt = t => `${String(Math.floor(t/60)).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+function transport() {
+  $('timeline').value=state.time;$('time').textContent=`${fmt(state.time)} / ${fmt(state.duration)}`;
+}
+function tick(now) {
+  requestAnimationFrame(tick);
+  const elapsed=Math.max(0,(now-lastFrame)/1000),dt=Math.min(.05,elapsed);lastFrame=now;
+  if(!state.ready||document.hidden)return;
+  if(keys.size) {
+    const x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
+    const y=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'));
+    const z=Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
+    const step=pose.distance*.6*dt/Math.max(1,Math.hypot(x,y,z));
+    translate(x*step,y*step,z*step);
+    turn(0,0,(Number(keys.has('KeyC'))-Number(keys.has('KeyZ')))*dt,false);
+  }
+  if(state.playing)state.time=(state.time+elapsed)%state.duration;
+  activate();
+  const view=camera(),time=state.time-sequence.segments[state.segment].start;
+  resident.request(time,view,now);
+  if((dirty||state.playing)&&snapshot&&(now-lastDraw>=1000/quality.targetFPS-.5||!state.playing)) {
+    // The GPU uses the current pose and time, even when depth sorting is still
+    // running in a Worker. Temporal opacity and clipping are exact per frame.
+    try{renderer.draw(view,time,scale,SCENE.background||[0,0,0]);}
+    catch(error){fail(error);return;}
+    if(state.playing&&lastStatsFrame&&now-lastStatsFrame>50)metrics.longFrames++;
+    lastStatsFrame=now;lastDraw=now;dirty=false;state.frames++;statsFrames++;
+  }
+  if(now-lastTransport>100){transport();lastTransport=now;}
+  updateMetrics(now);
+}
+$('play').onclick=()=>setPlaying(!state.playing);
+$('timeline').oninput=e=>seek(e.target.value);
+$('reset').onclick=reset;
+$('retry').onclick=()=>location.reload();
+$('helpButton').onclick=()=>{
+  $('help').hidden=!$('help').hidden;
+  $('helpButton').setAttribute('aria-expanded',String(!$('help').hidden));
+};
+$('perf').onclick=()=>$('helpButton').click();
+$('downloadDiagnostics').onclick=()=>{
+  const report={...metrics,sortStats:snapshot?.stats,quality:{...quality},camera:pose?camera():null,
+    userAgent:navigator.userAgent,devicePixelRatio,secureContext:isSecureContext,
+    webgpuAvailable:!!navigator.gpu,assetBytes:ASSET_BYTES,date:new Date().toISOString()};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='4dgs-diagnostics.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+if(!document.documentElement.requestFullscreen){$('fullscreen').disabled=true;$('fullscreen').title='This browser does not support page fullscreen';}
+$('fullscreen').onclick=async()=>{
+  try {
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+  }catch(error){$('status').textContent='Fullscreen unavailable';}
+};
+document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{
+  if(!state.ready)return;
+  canvas.focus();canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.button===1});
+};
+canvas.onpointermove=e=>{
+  const old=pointers.get(e.pointerId);if(!old||!pose)return;
+  const before=[...pointers.values()].map(p=>({...p}));
+  const dx=e.clientX-old.x,dy=e.clientY-old.y;
+  pointers.set(e.pointerId,{...old,x:e.clientX,y:e.clientY});
+  if(pointers.size===1) {
+    if(old.pan||e.shiftKey)pan(dx,dy);
+    else turn(-dx*.005,-dy*.005,0,!e.altKey);
+  }else if(pointers.size===2) {
+    const after=[...pointers.values()];
+    pan((after[0].x+after[1].x-before[0].x-before[1].x)/2,(after[0].y+after[1].y-before[0].y-before[1].y)/2);
+    const a=[before[1].x-before[0].x,before[1].y-before[0].y],b=[after[1].x-after[0].x,after[1].y-after[0].y];
+    if(Math.hypot(...a)>4&&Math.hypot(...b)>4) {
+      dolly(Math.hypot(...a)/Math.hypot(...b));
+      turn(0,0,Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]),false);
+    }
+  }
+};
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>pointers.delete(e.pointerId));
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(pose)dolly(Math.exp(Math.max(-500,Math.min(500,e.deltaY))*.001));},{passive:false});
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.target.closest('input,select,textarea,button'))return;
+  if(movement.has(e.code)){e.preventDefault();if(state.ready)keys.add(e.code);}
+  else if(e.code==='Space'){e.preventDefault();if(state.ready&&!e.repeat)setPlaying(!state.playing);}
+  else if(e.code==='KeyR')reset();
+  else if(e.code==='KeyF'&&!e.repeat)$('fullscreen').click();
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{keys.clear();pointers.clear();});
+document.addEventListener('focusin',e=>{if(e.target!==canvas)keys.clear();});
+let resume=false;
+document.addEventListener('visibilitychange',()=>{
+  keys.clear();pointers.clear();
+  if(document.hidden){resume=state.playing;setPlaying(false);}
+  else if(resume){setPlaying(true);resume=false;}
+});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(new Error('Graphics context lost. Reload to restore playback. / 显卡上下文丢失，请重新加载。'));});
+window.offlinePlayer={state,quality,metrics,camera:()=>pose?camera():null,seek,setPlaying,setQuality,reset,
+  get renderer(){return renderer;},get resident(){return resident;}};
+async function openBuffer(buffer) {
+  try {
+    if(typeof Worker==='undefined'||typeof DecompressionStream==='undefined')throw new Error('Please open in a current Chrome, Edge, Firefox or Safari with WebGL2 enabled. / 请使用新版浏览器。');
+    if(buffer.byteLength!==ASSET_BYTES)throw new Error(`Please choose the bundled ${ASSET_NAME}. / 请选择压缩包中的 ${ASSET_NAME}。`);
+    if(globalThis.crypto?.subtle) {
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(digest!==ASSET_SHA256)throw new Error(`File does not match ${ASSET_NAME}. / 文件与视频不匹配。`);
+    }
+    reset();renderer ||= new GaussianRenderer(canvas);
+    state.error=null;state.time=0;state.segment=-1;snapshot=null;
+    sequence=inspectFtcSequence(buffer);
+    if(!sequence)throw new Error('Expected a multi-clip FTC sequence');
+    state.duration=sequence.duration;$('timeline').max=sequence.duration;
+    resident=new ResidentSequence(renderer,{
+      generation:1,scale,camera,
+      onSorted:result=>{renderer.useResident(result.resource);snapshot=result;dirty=true;},
+      onError:fail,
+      onProgress:(i,m)=>{
+        $('loadDetail').textContent=`Preparing clip ${i+1} / ${sequence.segments.length} · ${Math.round(m.completed/m.total*100)}%`;
+        $('progress').value=(i+m.completed/m.total)/sequence.segments.length;
+      },
+    });
+    for(const part of sequence.segments)await resident.prepare(buffer.slice(part.byteStart,part.byteEnd),part.duration);
+    resizeCanvas();state.ready=true;activate();$('loading').hidden=true;
+    $('play').disabled=false;$('timeline').disabled=false;
+    $('status').textContent='6DoF · Drag to explore';setPlaying(true);
+  }catch(error){fail(error);}
+}
+async function openSource(read) {
+  if(opening||state.ready)return;
+  opening=true;state.error=null;
+  $('openFile').disabled=true;$('openFile').hidden=true;
+  $('retry').hidden=true;$('progress').hidden=false;$('progress').value=0;
+  $('loadTitle').textContent='Opening 4D video…';$('loadDetail').textContent=`Reading ${ASSET_NAME}`;
+  try {await openBuffer(await read());}
+  catch(error){fail(error);}
+  finally {opening=false;}
+}
+$('openFile').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async e=>{
+  const file=e.target.files[0];
+  if(file)await openSource(()=>file.arrayBuffer());
+  e.target.value='';
+};
+document.addEventListener('dragover',e=>{e.preventDefault();});
+document.addEventListener('drop',e=>{
+  e.preventDefault();const file=e.dataTransfer.files[0];
+  if(file)openSource(()=>file.arrayBuffer());
+});
+// file:// cannot read neighbouring files without the user's selection.
+// HTTP hosting can load the same FTC automatically, using only this origin.
+if(/^https?:$/.test(location.protocol))openSource(async()=>{
+  const response=await fetch(new URL(encodeURIComponent(ASSET_NAME),location.href));
+  if(!response.ok)throw new Error(`Cannot load ${ASSET_NAME} (HTTP ${response.status}). Choose the file manually.`);
+  return response.arrayBuffer();
+});
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

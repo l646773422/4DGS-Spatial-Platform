@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>内网 HTTPS 安装 / 4DGS AR</title><link rel="stylesheet" href="/ar/setup/setup.css"></head><body><main>
+<p class="eyebrow">4DGS LAB / LOCAL HTTPS</p><h1>先信任这台 PC，<br>再进入网页 AR。</h1>
+<p>原型完全由这台电脑在内网提供。手机首次使用需要安装一次本项目的测试 CA，之后即可通过 HTTPS 开启相机。</p>
+<a id="openAR" class="primary" href="https://192.168.0.100:8443/ar/">证书已安装：打开 AR</a>
+<section><h2>iPhone / Safari</h2><ol><li>点击下方“下载 iPhone 描述文件”，允许下载。</li><li>打开“设置 → 通用 → VPN 与设备管理”，安装“4DGS 内网 AR 测试证书”。安装时如系统要求，请自行输入设备密码。</li><li>打开“设置 → 通用 → 关于本机 → 证书信任设置”，为“4DGS LAN Test Root CA”开启完全信任。</li><li>回到 Safari，点击上方“打开 AR”。地址栏应没有证书错误。</li></ol><a class="download" href="/ar/setup/ios.mobileconfig">下载 iPhone 描述文件</a></section>
+<section><h2>安卓 / Chrome</h2><ol><li>下载下方 CA 证书。</li><li>在系统设置搜索“安装证书”，选择“CA 证书”，安装刚下载的 4DGS-LAN-Root.crt。不同品牌的设置路径可能不同。</li><li>回到 Chrome 打开上方 HTTPS 地址，允许相机访问。</li></ol><a class="download" href="/ar/setup/root-ca.crt" download="4DGS-LAN-Root.crt">下载安卓 CA 证书</a></section>
+<section><h2>核对证书</h2><p>名称：4DGS LAN Test Root CA</p><p>SHA-256 指纹</p><code id="fingerprint">加载中…</code><p id="expiry"></p><p>只提供公有 CA 证书；签名私钥保留在 PC 的私有目录中。测试结束后可在手机的证书或描述文件设置中移除此证书。</p></section>
+<section><h2>明天的测试步骤</h2><ol><li>手机和这台 PC 连接同一个 Wi-Fi，PC 保持开机。</li><li>打开 AR，点击开始，缓慢扫过有纹理且光线充足的地面。</li><li>出现放置标记后，确认位置在地面上，放下立方体。</li><li>围绕它走一圈，回到起点，对照实体地面标记观察漂移。</li><li>点右上角“诊断 → 保存测试记录”，结果会保存到 PC。</li></ol><p>“桌面预览”只验证绘制，不代表地面追踪已通过。首版只放立方体，4DGS 人物尚未接入。</p></section>
+<a href="/">返回原 4DGS 播放器</a></main><script src="/ar/setup/setup.js"></script></body></html>

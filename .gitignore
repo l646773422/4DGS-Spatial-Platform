@@ -1,0 +1,15 @@
+.tls/
+__pycache__/
+tools/__pycache__/
+server*.log
+server*.pid
+server*-process.json
+test-results/
+ar/setup/root-ca.*
+ar/setup/root-ca-pem.crt
+ar/setup/ios.mobileconfig
+ar/setup/certificate.json
+ar/vendor/xr/*
+!ar/vendor/xr/manifest.json
+!ar/vendor/xr/LICENSE
+!ar/vendor/xr/PACKAGE-LICENSE
