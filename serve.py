@@ -1,17 +1,22 @@
-"""Small read-only LAN host for the standalone player (Python standard library)."""
+"""LAN host with validated FTC sharing in local storage or Tencent COS."""
 import argparse
 import hashlib
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import socket
 import ssl
+import shutil
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import unquote, urlsplit
+from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
+from upload_storage import LocalUploadStorage, StorageError, storage_from_environment
 
 ROOT = Path(__file__).resolve().parent
 FILES = {
@@ -22,6 +27,8 @@ FILES = {
 }
 AR_ROOT = (ROOT / "ar").resolve()
 AR_PREFIXES = ("/ar/", "/4dgs/")
+UPLOAD_ROOT = ROOT / "uploads"
+UPLOAD_SLOTS = threading.BoundedSemaphore(1)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm",
     ".svg": "image/svg+xml", ".bin": "application/octet-stream", ".data": "application/octet-stream",
@@ -39,16 +46,49 @@ def file_sha256(path, mtime_ns, size):
     return digest.hexdigest()
 
 
+def byte_range(size, header):
+    if not header:
+        return 0, size - 1
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
+    if not match or not any(match.groups()):
+        raise ValueError("Invalid byte range")
+    first, last = match.groups()
+    start, end = 0, size - 1
+    if first:
+        start = int(first)
+        end = min(int(last), end) if last else end
+    else:
+        if int(last) <= 0:
+            raise ValueError("Invalid byte range")
+        start = max(0, size - int(last))
+    if start > end or start >= size:
+        raise ValueError("Invalid byte range")
+    return start, end
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_HEAD(self):
-        self.send_file(head=True)
+        self.read_request(head=True)
 
     def do_GET(self):
-        self.send_file()
+        self.read_request()
+
+    def read_request(self, head=False):
+        try:
+            self.send_file(head)
+        except StorageError as error:
+            self.send_json(502, {"error": str(error)}, head)
+
+    @property
+    def upload_storage(self):
+        return getattr(self.server, "upload_storage", None) or LocalUploadStorage(UPLOAD_ROOT)
 
     def do_POST(self):
+        if urlsplit(self.path).path in ("/ar/api/uploads", "/4dgs/api/uploads"):
+            self.upload_ftc()
+            return
         if urlsplit(self.path).path not in ("/report", "/ar/report", "/4dgs/report"):
             self.send_error(404)
             return
@@ -80,13 +120,145 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_json(self, status, data, head=False):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def upload_error(self, status, message):
+        # An early rejection can leave an unread request body on this connection.
+        self.close_connection = True
+        self.send_json(status, {"error": message})
+
+    def upload_ftc(self):
+        protocol = "https" if getattr(self.server, "is_tls", False) else "http"
+        origin = self.headers.get("Origin")
+        if origin and origin != f"{protocol}://{self.headers.get('Host')}":
+            self.upload_error(403, "请从本站上传 FTC 文件。")
+            return
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream":
+            self.upload_error(415, "请以 FTC 二进制文件上传。")
+            return
+        filename = unquote(self.headers.get("X-File-Name", ""))
+        if (not filename.lower().endswith(".ftc") or not filename[:-4].strip() or len(filename) > 160
+                or any(c in filename for c in ("/", "\\", "\x00"))
+                or any(ord(c) < 32 for c in filename)):
+            self.upload_error(400, "请选择名称有效的 .ftc 文件。")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if self.headers.get("Transfer-Encoding") or not 8 < length <= MAX_UPLOAD_BYTES:
+            self.upload_error(413, "FTC 文件为空或超过 256 MiB。")
+            return
+        if not UPLOAD_SLOTS.acquire(blocking=False):
+            self.upload_error(503, "正在处理另一份素材，请稍后重试。")
+            return
+        temporary = None
+        streaming = self.headers.get('Accept') == 'application/x-ndjson'
+        stream_started, connected = False, True
+
+        def emit(event):
+            nonlocal stream_started, connected
+            if not streaming or not connected:
+                return
+            try:
+                if not stream_started:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+                    self.send_header('Transfer-Encoding', 'chunked')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Accel-Buffering', 'no')
+                    self.end_headers()
+                    stream_started = True
+                data = (json.dumps(event, ensure_ascii=False)+'\n').encode('utf-8')
+                self.wfile.write(f'{len(data):x}\r\n'.encode()+data+b'\r\n')
+                self.wfile.flush()
+            except (OSError, ConnectionError):
+                connected = False
+
+        def progress(stage, **values):
+            emit({'type':'progress', 'stage':stage, **values})
+
+        try:
+            self.connection.settimeout(120)
+            UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+            temporary = Path(tempfile.mkdtemp(prefix=".incoming-", dir=UPLOAD_ROOT))
+            model = temporary / "model.ftc"
+            digest, remaining = hashlib.sha256(), length
+            with model.open("wb") as stream:
+                while remaining:
+                    chunk = self.rfile.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        raise ValueError("文件上传中断，请重新上传。")
+                    stream.write(chunk)
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+            sha256 = digest.hexdigest()
+            content_id = "ftc-" + sha256[:32]
+            progress('upload',state='done',detail='文件已传送到校验服务')
+            progress('check',detail='正在检查内容库中是否已有这份文件…')
+            storage = self.upload_storage
+            item = storage.get_item(content_id)
+            duplicate = item is not None
+            progress('check',state='done',detail='已找到同一份文件' if duplicate else '新素材，开始校验')
+            if not duplicate:
+                progress('validate',detail='正在检查文件格式与分段信息…')
+                config = validate_and_calibrate(model, sha256, lambda completed,total: progress('validate',
+                    completed=completed,total=total,detail=f'校验与展示配置 {completed}/{total} 段'))
+                progress('validate',state='done',detail='文件校验与展示配置已完成')
+                item = {"id": content_id, "type": "4dgs", "name": filename[:-4].strip(),
+                        "config": f"../uploads/{content_id}/config.json", "defaultHeight": 1.6,
+                        "filename": filename, "bytes": length, "sha256": sha256,
+                        "duration": config["duration"], "segmentCount": config["segmentCount"], "storage": storage.kind}
+                progress('save',detail='正在连接云端存储…' if storage.kind=='cos' else '正在保存到内容库…')
+                storage.publish(temporary, item, config, lambda completed,total: progress('save',completed=completed,total=total,
+                    detail=f'已传送 {completed/1048576:.1f} / {total/1048576:.1f} MiB · 等待保存确认'))
+            else:
+                progress('validate',state='done',detail='复用已通过校验的素材')
+            progress('save',state='done',detail='共享内容已保存' if not duplicate else '复用内容库中的文件')
+            prefix = urlsplit(self.path).path.split("/api/")[0]
+            result = {"item": item, "duplicate": duplicate,
+                "shareUrl": f"{prefix}/?content={content_id}",
+                "downloadUrl": f"{prefix}/uploads/{content_id}/model.ftc"}
+            status, failure = (200 if duplicate else 201), None
+        except ValueError as error:
+            status, failure = 400, str(error)
+        except StorageError as error:
+            status, failure = 502, str(error)
+        except (OSError, TimeoutError):
+            status, failure = 500, "上传或保存失败，请检查服务器存储并重试。"
+        finally:
+            if temporary and temporary.exists():
+                shutil.rmtree(temporary)
+            UPLOAD_SLOTS.release()
+        if streaming and stream_started:
+            emit({'type':'error','error':failure,'status':status} if failure else {'type':'result',**result})
+            if connected:
+                try:
+                    self.wfile.write(b'0\r\n\r\n')
+                    self.wfile.flush()
+                except OSError:
+                    pass
+        elif failure:
+            self.upload_error(status, failure)
+        else:
+            self.send_json(status, result)
+
     def send_file(self, head=False):
         request_url = urlsplit(self.path)
         path = unquote(request_url.path)
         if path == "/health":
             body = json.dumps({"service": "luca4d-lan", "status": "ok",
                 "httpsPort": getattr(self.server, "https_port", None),
-                "tls": getattr(self.server, "is_tls", False)}).encode()
+                "tls": getattr(self.server, "is_tls", False), "storage": self.upload_storage.kind}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -109,6 +281,40 @@ class Handler(BaseHTTPRequestHandler):
         ar_prefix = next((prefix for prefix in AR_PREFIXES if path.startswith(prefix)), None)
         if ar_prefix:
             relative = path[len(ar_prefix):]
+            if relative == "api/uploads":
+                self.send_json(200, {"maxBytes": MAX_UPLOAD_BYTES, "format": "FTC1 sequence", "storage": self.upload_storage.kind}, head)
+                return
+            if relative == "content/catalog.json":
+                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
+                catalog["items"].extend(self.upload_storage.list_items())
+                self.send_json(200, catalog, head)
+                return
+            if relative.startswith("uploads/"):
+                match = re.fullmatch(r"uploads/(" + UPLOAD_ID + r")/(model\.ftc|config\.json)", relative)
+                if not match:
+                    self.send_error(404)
+                    return
+                storage = self.upload_storage
+                item = storage.get_item(match[1])
+                if item is None:
+                    self.send_error(404)
+                    return
+                if match[2] == "config.json":
+                    config = storage.get_config(match[1])
+                    if config is None:
+                        raise StorageError("内容配置缺失，请重新上传。")
+                    self.send_json(200, config, head)
+                    return
+                if storage.kind == "cos":
+                    self.serve_cos_model(storage, item, head)
+                    return
+                source = storage.model_path(match[1])
+                if source is None:
+                    self.send_error(404)
+                    return
+                name, mime = source.name, STATIC_TYPES[source.suffix]
+                self.serve_source(source, name, mime, path, ar_prefix, head)
+                return
             if not relative or relative.endswith("/"):
                 relative += "index.html"
             source = (AR_ROOT / relative).resolve()
@@ -125,6 +331,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+        self.serve_source(source, name, mime, path, ar_prefix, head)
+
+    def serve_source(self, source, name, mime, path, ar_prefix, head):
         stat = source.stat()
         size = stat.st_size
         is_asset = name.endswith(".ftc")
@@ -139,20 +348,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         start, end = 0, size - 1
         if range_header:
-            match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header)
             try:
-                if not match or not any(match.groups()):
-                    raise ValueError
-                first, last = match.groups()
-                if first:
-                    start = int(first)
-                    end = min(int(last), end) if last else end
-                else:
-                    if int(last) <= 0:
-                        raise ValueError
-                    start = max(0, size - int(last))
-                if start > end or start >= size:
-                    raise ValueError
+                start, end = byte_range(size, range_header)
             except ValueError:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size}")
@@ -188,6 +385,56 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
+    def serve_cos_model(self, storage, item, head):
+        size, etag = item["bytes"], '"' + item["sha256"] + '"'
+        range_header = self.headers.get("Range")
+        if self.headers.get("If-Range") not in (None, etag):
+            range_header = None
+        if self.headers.get("If-None-Match") == etag and not range_header:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
+        try:
+            start, end = byte_range(size, range_header)
+        except ValueError:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        def headers():
+            self.send_response(206 if range_header else 200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(end-start+1))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            if range_header:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+
+        if head:
+            headers()
+            return
+        # Fetch before sending HTTP headers so COS failures become a clear 502.
+        with storage.open_model(item["id"], f"bytes={start}-{end}" if range_header else None) as stream:
+            headers()
+            try:
+                remaining = end-start+1
+                while remaining:
+                    chunk = stream.read(min(256*1024, remaining))
+                    if not chunk:
+                        self.close_connection = True
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except Exception:
+                # Headers have been sent: close an incomplete response, never append JSON.
+                self.close_connection = True
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -198,12 +445,17 @@ if __name__ == "__main__":
     parser.add_argument("--key", type=Path)
     parser.add_argument("--keep-awake", action="store_true", help="Keep this Windows server process awake without keeping the display on")
     args = parser.parse_args()
+    try:
+        upload_storage = storage_from_environment(ROOT)
+    except ValueError as error:
+        parser.error(str(error))
     if args.keep_awake:
         import ctypes
         import os
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.upload_storage = upload_storage
     server.https_port = args.https_port
     secure_server = None
     if args.https_port:
@@ -213,11 +465,13 @@ if __name__ == "__main__":
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args.cert, args.key)
         secure_server = ThreadingHTTPServer((args.host, args.https_port), Handler)
+        secure_server.upload_storage = upload_storage
         secure_server.is_tls = True
         secure_server.https_port = args.https_port
         secure_server.socket = context.wrap_socket(secure_server.socket, server_side=True)
         threading.Thread(target=secure_server.serve_forever, daemon=True).start()
     print(f"4DGS LAN server: http://127.0.0.1:{args.port}/", flush=True)
+    print(f"Upload storage: {upload_storage.kind}", flush=True)
     for address in sorted(set(socket.gethostbyname_ex(socket.gethostname())[2])):
         if not address.startswith(("127.", "169.254.")):
             print(f"LAN: http://{address}:{args.port}/", flush=True)

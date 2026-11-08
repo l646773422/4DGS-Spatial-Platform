@@ -1,5 +1,37 @@
 4D Editing Results — Luca 4D offline player
 
+FTC 上传与共享（2026-11-08）
+运行 python3 serve.py，在 http://127.0.0.1:8765/ar/ 点击“上传 FTC”，或直接进入 /ar/upload/；原播放器顶部也有上传入口。
+选择 .ftc 后点击“上传并共享”。支持当前 AR 播放器使用的 FTC1 分段序列（2～64 段），每份最多 256 MiB；暂不接收单段 FTC、FTZ 或 FTP 文件。
+服务端检查 FTC1 魔数、JSON 头部、版本/编码、必需字段与量化长度、连续时间轴/分段边界，以及全部 gzip 块的长度与 CRC；解码总量限制为 512 MiB、200 万点，每段最多 100 万点。
+校验通过后根据相机信息与采样的可见点估算方向、展示高度与脚底，默认展示高度 1.6 m。这不是人工标定；可在 AR 中调整缩放、朝向和贴地高度。
+成功后自动加入内容下拉列表，其他用户刷新即可选择；页面也提供分享链接、复制链接和 FTC 下载。相同文件按 SHA-256 去重并复用分享链接。
+未配置 COS 时，上传内容保存在项目 uploads/<内容 ID>/，服务重启后保留；目录已从 Git 排除，请随服务器数据一起备份。只有校验完成的整份内容才会加入清单。
+同一服务的 /ar/ 和 /4dgs/ 共用内容库。所有能访问该服务的用户均可上传和使用；跨设备分享请使用服务器的局域网地址或已部署的域名，不要分享 127.0.0.1。
+这是 serve.py 的服务端功能。dist/4dgs/ 纯静态发布包不包含上传数据或上传后端，部署到纯静态托管不会提供上传能力；要在线共享，需部署新版 Python 服务，并配置 COS 或持久化 uploads/。手机 AR 仍需要可信 HTTPS。
+接口：GET /ar/api/uploads 返回上传能力；POST 同地址，以 application/octet-stream 发送文件，X-File-Name 为 URL 编码的原文件名；返回 item、shareUrl、downloadUrl。/4dgs/api/uploads 同样可用。
+回归：python3 tools/test-uploads.py；加上真实素材路径可验证该文件，例如 python3 tools/test-uploads.py /path/to/MengguDance.ftc。
+浏览器端到端：TEST_ORIGIN=http://127.0.0.1:8765 node tools/test-upload-ui.cjs /path/to/MengguDance.ftc；可通过 PLAYWRIGHT_MODULE 和 CHROME_EXECUTABLE 指定本机浏览器依赖。截图在 test-results/uploads/。
+
+加载与处理进度
+播放页分别显示“读取配置 / 下载素材 / 解码素材 / 准备画面”的进度条。下载按实际接收字节显示百分比与 MiB；解码按分段及数据块显示进度；显卡纹理上传与首次排序单独显示。就绪后自动收起，可展开查看各阶段结果。
+内容列表、运动权限、空间追踪引擎和相机启动也有阶段提示。无法确定总量时使用等待动画与已用时间，8 秒没有新进度时明确提示仍在等待当前步骤，不模拟百分比。
+上传页显示“传送文件 / 检查已有内容 / 校验与展示配置 / 保存到内容库”。传送与云端保存按实际读取字节报告，保存确认前仍显示进行中；校验报告已完成分段数。取消或失败时停留在对应步骤。
+POST 上传接口在 Accept: application/x-ndjson 时返回实时 progress 事件，最后一行为 result 或 error；开始流式响应后的业务失败由 error 事件携带状态。未指定该 Accept 时保留原 JSON 接口。反向代理应关闭此接口的响应缓冲，服务也会设置 X-Accel-Buffering: no。
+进度检查：node tools/test-load-progress.cjs；python3 tools/test-upload-progress.py；浏览器慢下载、等待、错误与手机布局：node tools/test-loading-ui.cjs（与上传 UI 测试相同的浏览器依赖环境变量）。截图在 test-results/loading/，相机与引擎进度通过模拟回调检查，不代表真机 AR 验收。
+
+腾讯云 COS 存储
+首次准备：python3 -m venv .venv，然后 .venv/bin/python -m pip install -r requirements.txt；Windows 使用 .venv\Scripts\python.exe。
+启动：.venv/bin/python serve.py。自动读取项目根目录的私有 .env，系统环境变量优先；不会把配置值发给浏览器。字段模板见 .env.example，.env 和 .venv 均已从 Git 排除。
+同时设置 COS_SECRET_ID、COS_SECRET_KEY、COS_BUCKET（包含 appid）和 COS_REGION 后，自动使用 COS；配置不完整时明确报错，不会悄悄退回本地。全部未配置时保留本地存储模式。
+COS_IMAGE_ENV_PREFIX 复用 shepherd_boy 的环境隔离规则；未设置时依次使用 APP_ENV、ENV、development。对象仅放在 4d-editing/<环境>/ftc/<内容 ID>/，不改动参考项目的图片目录、桶 ACL 或 CORS。
+每份内容包括 model.ftc、config.json、item.json。先保存模型和标定配置，最后写入 item.json 才加入共享列表。失败的中间文件不显示，重试会使用相同 SHA-256 路径完成保存。
+COS 模式从云端恢复共享清单和配置，本地只保留上传校验期间的临时文件；更换服务器或使用空 uploads/ 仍可读取相同环境的内容。已有本地素材不会自动迁移或删除，重新上传同一份文件即可存入 COS，原内容 ID 与分享路径保持一致。
+浏览器继续访问本站的分享和下载地址，由 Python 服务从 COS 流式读取（支持 Range、ETag），模型流量会经过后端；无需桶公开读权限或浏览器跨域配置。COS 保存不会让页面自动变成公网服务，仍需部署 Python 后端。
+密钥至少需要此前缀下的 cos:PutObject、cos:GetObject 及列举目录的 cos:GetBucket 权限。使用腾讯云官方 cos-python-sdk-v5，单次 PUT 适用于本项目 256 MiB 上传上限。
+官方接口说明：https://cloud.tencent.com/document/product/436/65820 、https://cloud.tencent.com/document/product/436/65821 、https://cloud.tencent.com/document/product/436/65823 。
+COS 存储回归：python3 tools/test-cos-storage.py，使用内存 SDK 替身验证保存失败重试、环境隔离、分页清单、空本地目录恢复与 HTTP Range，不读取真实凭据或写云端数据。
+
 通用软件架构重设计（2026-11-06，讨论稿，尚未开工）
 模块边界、依赖规则、接口与资源生命周期、迁移及决策草案：docs/architecture/README.md
 目标为模块化单体与可替换适配器；仅供后续评审，不变更当前运行架构。
@@ -51,7 +83,7 @@ iPhone 用 Safari、安卓用 Chrome，连接同一 Wi-Fi 后打开上面的地�
 启动：在本目录用 PowerShell 运行 .\start-lan.ps1
 停止：在本目录用 PowerShell 运行 .\stop-lan.ps1
 也可在前台运行 python serve.py，按 Ctrl+C 停止。
-服务端口 8765，只提供播放器、FTC 数据和 /health，不提供目录浏览或上传。
+服务端口 8765，提供播放器、FTC 数据、上传共享 API 和 /health，不提供目录浏览。
 
 画质选项
 Auto / 自动：手机从 DPR 1 开始，按帧率调整内部渲染分辨率。

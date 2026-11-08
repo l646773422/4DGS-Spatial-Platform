@@ -15,7 +15,7 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0" aria-label="Interactive 4D video. Drag to orbit, right-drag to pan, scroll to zoom."></canvas>
-<header><div><small>LUCA 4D <span>OFFLINE</span></small><h1>4D Editing Results</h1></div><button id="helpButton" aria-controls="help" aria-expanded="false" title="Controls">?</button></header>
+<header><div><small>LUCA 4D <span>OFFLINE</span></small><h1>4D Editing Results</h1><a id="uploadLink" href="./ar/upload/" style="pointer-events:auto;color:#a9e9d4;font-size:12px" hidden>上传 FTC · 共享内容库 ↗</a></div><button id="helpButton" aria-controls="help" aria-expanded="false" title="Controls">?</button></header>
 <div id="loading" role="status" aria-live="polite"><strong id="loadTitle">Open an FTC file</strong><p id="loadDetail">Choose an FTC file, or drag it here.<br>请选择 FTC 文件，或将其拖入窗口。</p><button id="openFile">Choose FTC / 选择文件</button><input id="fileInput" type="file" accept=".ftc" hidden><progress id="progress" max="1" value="0" hidden></progress><button id="retry" hidden>Reload</button></div>
 <aside id="help" hidden>
 <strong>Explore in 6DoF / 自由视角</strong>
@@ -1359,8 +1359,11 @@ class ResidentSequence {
         try {
           if (m.type === 'decompressing') this.onProgress(index, m);
           else if (m.type === 'loaded') {
+            this.onProgress(index, {type:'decoded'});
+            this.onProgress(index, {type:'preparing',stage:'upload'});
             entry.live = this.renderer.prepareResident(m);
             entry.warm = this.renderer.cloneResidentOrder(entry.live);
+            this.onProgress(index, {type:'preparing',stage:'sort'});
             this.sortEntry(entry, 0, this.camera(), 'warm');
           } else if (m.type === 'sorted') {
             const purpose = entry.purpose;
@@ -1373,6 +1376,7 @@ class ResidentSequence {
               entry.start = result;
               entry.warmKey = this.depthKey(m.camera);
               if (entry.resolve) {
+                this.onProgress(index, {type:'prepared'});
                 entry.resolve(); entry.resolve = entry.reject = null;
               }
             } else {
@@ -2049,6 +2053,10 @@ async function openBuffer(buffer) {
       onSorted:result=>{renderer.useResident(result.resource);snapshot=result;dirty=true;},
       onError:fail,
       onProgress:(i,m)=>{
+        if(m.type!=='decompressing'){
+          $('loadDetail').textContent=`Preparing clip ${i+1} / ${sequence.segments.length} · ${m.type==='decoded'?'Preparing GPU data':m.type==='prepared'?'Ready':m.stage==='upload'?'Uploading GPU textures':'Preparing first frame'}`;
+          return;
+        }
         $('loadDetail').textContent=`Preparing clip ${i+1} / ${sequence.segments.length} · ${Math.round(m.completed/m.total*100)}%`;
         $('progress').value=(i+m.completed/m.total)/sequence.segments.length;
       },
@@ -2070,6 +2078,7 @@ async function openSource(read) {
   finally {opening=false;}
 }
 $('openFile').onclick=()=>$('fileInput').click();
+$('uploadLink').hidden=!/^https?:$/.test(location.protocol);
 $('fileInput').onchange=async e=>{
   const file=e.target.files[0];
   if(file)await openSource(()=>file.arrayBuffer());
