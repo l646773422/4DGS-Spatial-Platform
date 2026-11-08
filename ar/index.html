@@ -6,19 +6,21 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
 <title>Ground / 4DGS 网页 AR</title>
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./load-progress.css">
 </head>
 <body>
 <canvas id="camera" aria-label="AR 相机或明确标注的桌面预览"></canvas>
 <header><a class="brand" href="./">GROUND<span>SPATIAL TEST / 01</span></a><button id="detailsButton" aria-controls="details" aria-expanded="false">诊断 <span id="fps">—</span></button></header>
 <button id="uiToggle" aria-controls="controls" aria-expanded="true" hidden>收起界面</button><div id="minimalStatus" role="status">正在定位</div>
 <div class="mode" id="modeBadge">待开始 · 尚未开启相机</div>
-<div class="contentPicker"><label>内容 <select id="content" disabled><option>正在读取内容清单…</option></select></label><span id="assetStatus" role="status">开始后准备所选内容</span></div>
+<div class="contentPicker"><label>内容 <select id="content" disabled><option>正在读取内容清单…</option></select></label><a class="uploadLink" href="./upload/">上传 FTC</a><span id="assetStatus" role="status">开始后准备所选内容</span><details id="assetLoad" class="loadProgress" hidden open><summary>素材加载进度</summary><div id="assetProgress"></div></details></div>
 <main id="welcome">
   <p class="eyebrow">让动态的 4DGS 内容，走进现实。</p>
   <h1>找到地面。<br>放下，再绕着看。</h1>
   <p class="intro">从内容清单选择 4DGS 素材，放在估计地面上，拿着手机绕行观看。也可切换立方体，对比定位是否稳定。</p>
   <div class="steps"><span>01 扫描地面</span><span>02 点击放置</span><span>03 绕行观察</span></div>
   <p id="environment" role="status">正在读取内容清单…</p>
+  <details id="startupLoad" class="loadProgress" open><summary>启动进度</summary><div id="startupProgress"></div></details>
   <button id="start" class="primary" disabled>开始 AR <span>↗</span></button>
   <button id="preview" class="secondary" disabled>桌面预览 · 不开启相机</button>
 </main>

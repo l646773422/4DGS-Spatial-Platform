@@ -3,7 +3,11 @@ import {estimateGroundHit} from './ground.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
 import {loadContentCatalog,selectCatalogItem} from './content.js';
+import {LoadProgress} from './load-progress.js';
 const $=id=>document.getElementById(id),canvas=$('camera');
+const assetSteps=[['config','读取配置'],['download','下载素材'],['decode','解码素材'],['render','准备画面']];
+const assetLoading=new LoadProgress($('assetProgress'),assetSteps);
+const startupLoading=new LoadProgress($('startupProgress'),[['catalog','读取内容列表']]);
 const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
@@ -41,6 +45,7 @@ function showError(error){
   clearTimeout(startupTimer);
   if(state.mode==='ar'){try{window.XR8?.stop();}catch{}state.mode='none';}
   const message=error?.message||String(error);state.error=message;state.phase='error';event('error',{message});
+  startupLoading.fail(message);
   setUICollapsed(false);
   $('errorText').textContent=message;$('errorPanel').hidden=false;$('start').disabled=!contentCatalog;$('preview').disabled=!contentCatalog;starting=false;
   $('modeBadge').textContent='发生错误 · 查看诊断';updateDiagnostics();
@@ -126,6 +131,8 @@ async function startAR(){
   if(starting||state.mode==='ar'||!contentCatalog)return;starting=true;$('start').disabled=true;$('errorPanel').hidden=true;
   try{
     state.phase='loading';state.error=null;
+    startupLoading.reset([['permissions','确认运动权限'],['engine','加载空间追踪引擎'],['camera','打开相机']]);$('startupLoad').open=true;
+    startupLoading.update('permissions',{detail:'请确认浏览器的运动访问权限…'});
     if(!isSecureContext)throw new Error('需要可信 HTTPS 才能开启相机和空间追踪。');
     // iOS sensor permission must be requested directly in the click handler,
     // before awaiting runtime/network work.
@@ -135,10 +142,14 @@ async function startAR(){
     }
     const permissions=await Promise.all(requests);
     if(permissions.some(p=>p!=='granted'))throw new Error('需要运动传感器权限才能进行空间追踪，请允许后重试。');
+    startupLoading.update('permissions',{state:'done',detail:'运动权限已确认'});
     cancelAnimationFrame(previewFrame);disposeActor();renderer?.dispose();renderer=null;
     $('environment').textContent='正在从本机加载空间追踪引擎…';
-    const XR8=await loadEngine();await XR8.loadChunk('slam');
+    startupLoading.update('engine',{detail:'正在加载引擎脚本…'});
+    const XR8=await loadEngine();startupLoading.update('engine',{detail:'正在加载空间定位模块…'});await XR8.loadChunk('slam');
+    startupLoading.update('engine',{state:'done',detail:'空间追踪引擎已就绪'});
     state.phase='requesting-camera';$('environment').textContent='正在打开后置相机，请允许网站和系统的相机访问。';
+    startupLoading.update('camera',{detail:'正在打开后置相机，请确认相机权限…'});
     startupTimer=setTimeout(()=>{
       if(state.mode!=='ar'){
         try{XR8.stop();}catch{}
@@ -154,6 +165,7 @@ async function startAR(){
         name:'ground-4dgs-prototype',
         onStart:({GLctx})=>{
           clearTimeout(startupTimer);
+          startupLoading.update('camera',{state:'done',detail:'相机已开启'});$('startupLoad').open=false;
           renderer=new CubeRenderer(GLctx);ensureActor();state.mode='ar';state.phase='scanning';state.startedAt=new Date().toISOString();
           state.error=null;state.anchor=null;state.placementType=null;latestReality=null;firstPose=null;
           state.frames=0;state.fps=0;fpsFrames=0;fpsTime=performance.now();normalSince=0;
@@ -203,7 +215,7 @@ function preview(){
     const show4DGS=is4DGS(),baseHeight=state.baseHeight;
     // Collapsing UI must not move the character or change the preview camera.
     if(!previewLayout||(!state.uiCollapsed&&(previewLayout.width!==innerWidth||previewLayout.height!==innerHeight))){
-      previewLayout={top:$('assetStatus').getBoundingClientRect().bottom+20,bottom:$('controls').getBoundingClientRect().top-20,width:innerWidth,height:innerHeight};
+      previewLayout={top:($('assetLoad').hidden?$('assetStatus'):$('assetLoad')).getBoundingClientRect().bottom+20,bottom:$('controls').getBoundingClientRect().top-20,width:innerWidth,height:innerHeight};
     }
     const {top,bottom}=previewLayout;
     const available=Math.max(.2,(bottom-top)/innerHeight),distance=show4DGS?Math.max(baseHeight*2.6,baseHeight*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
@@ -215,13 +227,20 @@ function preview(){
 }
 function disposeActor(){
   actor?.dispose();actor=null;actorContentId=null;state.actor=null;
+  assetLoading.reset(assetSteps);$('assetLoad').hidden=true;
 }
 function ensureActor(){
   const content=currentContent();
   if(content?.type!=='4dgs'||!renderer)return;
   if(actor&&actorContentId===content.id)return;
   disposeActor();actorContentId=content.id;
-  actor=new ActorPlayer(renderer.gl,message=>{$('assetStatus').textContent=message;});state.actor=actor.metrics;
+  $('assetLoad').hidden=false;$('assetLoad').open=true;
+  actor=new ActorPlayer(renderer.gl,progress=>{
+    $('assetStatus').textContent=progress.detail;
+    if(progress.stage==='error')assetLoading.fail(progress.detail);
+    else if(progress.stage==='ready'){$('assetLoad').open=false;previewLayout=null;}
+    else assetLoading.update(progress.stage,progress);
+  });state.actor=actor.metrics;
   actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content);
 }
 function renderScene(projection,view,{anchor,hit=null,preview=false}){
@@ -236,6 +255,7 @@ function contentChanged(){
   $('content').value=state.content;$('cubeOptions').hidden=currentContent()?.type!=='cube';$('humanOptions').hidden=!is4DGS();
   $('scaleControls').hidden=!is4DGS();
   $('assetStatus').hidden=!is4DGS();$('playback').hidden=!is4DGS();$('playback').textContent='暂停内容';
+  if(!actor)$('assetStatus').textContent='开始后准备所选内容';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
 }
 $('content').onchange=e=>{state.content=e.target.value;contentChanged();};
@@ -286,7 +306,7 @@ $('fitGround').onclick=()=>{
   if(actor){actor.playing=false;if(is4DGS())actor.seek(actor.config?.groundingTime??1);}
   $('groundFit').hidden=false;$('actorControls').hidden=true;
   $('fitGround').setAttribute('aria-expanded','true');
-  $('groundFitHint').textContent=(is4DGS()?'已暂停在双脚落地的参考动作。':'')+'请从侧面看'+(is4DGS()?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
+  $('groundFitHint').textContent=(is4DGS()?'已暂停在参考动作；上传素材的脚底位置为自动估算。':'')+'请从侧面看'+(is4DGS()?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
   event('ground-fit-opened',{meters:state.groundOffset});updateDiagnostics();
 };
 $('groundFitDone').onclick=closeGroundFit;
@@ -320,10 +340,13 @@ canvas.addEventListener('pointerup',()=>{drag=undefined;});
 addEventListener('error',e=>{event('window-error',{message:e.message});});
 addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:String(e.reason)});});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
-addEventListener('pagehide',()=>{actor?.dispose();if(state.mode==='ar')window.XR8?.stop();});
+addEventListener('pagehide',()=>{actor?.dispose();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
+$('assetLoad').addEventListener('toggle',()=>{previewLayout=null;});
 document.addEventListener('visibilitychange',()=>{actor?.suspend();resetDisplayPose('visibility-change');if(state.mode!=='ar')return;if(document.hidden)window.XR8?.pause();else window.XR8?.resume();});
 async function bootstrap(){
+  startupLoading.update('catalog',{detail:'正在连接内容服务，等待内容列表…'});
   contentCatalog=await loadContentCatalog();
+  startupLoading.update('catalog',{state:'done',detail:`已读取 ${contentCatalog.items.length} 项内容`});$('startupLoad').open=false;
   state.content=selectCatalogItem(contentCatalog,new URLSearchParams(location.search).get('content')).id;
   const select=$('content');select.replaceChildren();
   for(const item of contentCatalog.items){

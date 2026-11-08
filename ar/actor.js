@@ -3,6 +3,7 @@ import {ARGaussianRenderer} from './gaussian-renderer.js';
 import {multiply,modelMatrix} from './gl-renderer.js';
 import {inverse4} from './ground.js';
 import {validateActorConfig} from './content.js';
+import {readResponseBuffer,formatBytes} from './load-progress.js';
 
 export function actorTransform(config,anchor,height,yaw){
  const s=height/config.referenceHeight,basis=new Float32Array(16);
@@ -27,25 +28,29 @@ export class ActorPlayer{
   try{
    if(!content?.configUrl)throw new Error('当前内容缺少配置地址。');
    this.content=content;this.metrics.contentId=content.id;
-   this.onProgress(`正在读取${content.name}配置…`);
+   this.report('config',{detail:`正在读取${content.name}配置…`});
    const options={signal:this.controller.signal},configResponse=await fetch(content.configUrl,{...options,cache:'no-cache'});
    if(!configResponse.ok)throw new Error(`内容配置加载失败 HTTP ${configResponse.status}`);
    this.config=validateActorConfig(await configResponse.json());
    if(this.disposed)return;
+   this.report('config',{state:'done',detail:'模型地址与展示配置已读取'});
    const assetUrl=new URL(this.config.asset,content.configUrl);
    if(assetUrl.origin!==new URL(content.configUrl).origin)throw new Error('模型必须与内容配置来自同一站点。');
    // Keep immutable model caching without pairing new calibration with an old
    // cached model when the publisher replaces model.ftc at the same path.
    assetUrl.searchParams.set('v',this.config.sha256.toLowerCase());
-   this.onProgress(`正在读取${content.name}素材…`);
+   this.report('download',{detail:'正在连接素材服务，等待响应…'});
    const assetResponse=await fetch(assetUrl,options);
    if(!assetResponse.ok)throw new Error(`模型加载失败 HTTP ${assetResponse.status}`);
-   const buffer=await assetResponse.arrayBuffer();
+   const buffer=await readResponseBuffer(assetResponse,(received,total)=>this.report('download',{
+    completed:received,total,detail:received?`已下载 ${formatBytes(received)}${total?' / '+formatBytes(total):' · 总大小未知'}`:'已连接，等待素材数据…'}));
    if(this.disposed)return;
+   this.report('download',{state:'done',detail:`已下载 ${formatBytes(buffer.byteLength)}`});
    this.sequence=inspectFtcSequence(buffer);if(!this.sequence)throw new Error('模型素材缺少分段时间轴');
+   this.report('decode',{completed:0,total:this.sequence.segments.length,detail:'正在检查分段时间轴…'});
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
     onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active});},
-    onError:error=>this.fail(error),onProgress:(i,m)=>this.onProgress(`准备${content.name} ${i+1}/${this.sequence.segments.length} · ${Math.round(m.completed/m.total*100)}%`)});
+    onError:error=>this.fail(error),onProgress:(i,m)=>this.preparationProgress(i,m)});
    // Decode one clip at a time, releasing compressed copies after transfer.
    for(const s of this.sequence.segments){
     if(this.disposed)return;
@@ -53,11 +58,28 @@ export class ActorPlayer{
    }
    if(this.disposed)return;
    Object.assign(this.metrics,{ready:true,loading:false,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
-   this.onProgress(`${content.name}已就绪 · ${this.sequence.duration} 秒循环`);
+   this.report('ready',{state:'done',detail:`${content.name}已就绪 · ${this.sequence.duration} 秒循环`});
   }catch(error){if(!this.disposed)this.fail(error);}
  }
+ report(stage,progress){
+  if(this.disposed)return;
+  this.metrics.loadingStage=stage;this.metrics.loadProgress={stage,...progress};this.onProgress(this.metrics.loadProgress);
+ }
+ preparationProgress(index,message){
+  const total=this.sequence.segments.length,part=`第 ${index+1}/${total} 段`;
+  if(message.type==='decompressing'){
+   const fields={means:'空间位置',scales:'形状',velocity_model:'运动',times:'时间',durations:'持续时间',opacities:'透明度',sh_0:'颜色',sh_n:'光照',quats:'朝向',marginal_gates:'动作范围',done:'生成渲染数据'};
+   this.report('decode',{completed:index+message.completed/message.total,total,detail:`${part} · ${fields[message.field]||'解压数据'}（${message.completed}/${message.total}）`});
+  }else if(message.type==='decoded'){
+   this.report('decode',{state:index+1===total?'done':'active',completed:index+1,total,detail:`已解码 ${index+1}/${total} 段`});
+  }else if(message.type==='preparing'){
+   this.report('render',{completed:index,total,detail:`${part} · ${message.stage==='upload'?'正在上传显卡纹理':'正在准备首次排序'}`});
+  }else if(message.type==='prepared'){
+   this.report('render',{state:index+1===total?'done':'active',completed:index+1,total,detail:`画面准备 ${index+1}/${total} 段`});
+  }
+ }
  fail(error){
-  Object.assign(this.metrics,{ready:false,loading:false,error:error.message});this.onProgress(`内容未就绪：${error.message}`);
+  Object.assign(this.metrics,{ready:false,loading:false,error:error.message});this.report('error',{state:'error',detail:`内容未就绪：${error.message}`});
   this.resident?.dispose();this.resident=null;
  }
  draw(projection,view,anchor,height,yaw,now){

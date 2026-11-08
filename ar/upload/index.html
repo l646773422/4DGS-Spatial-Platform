@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><meta name="referrer" content="same-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<title>上传 FTC · GROUND</title>
+<link rel="stylesheet" href="./upload.css">
+<link rel="stylesheet" href="../load-progress.css">
+</head>
+<body>
+<main>
+  <a class="back" href="../">← 返回内容与 AR</a>
+  <p class="eyebrow">GROUND / CONTENT LIBRARY</p>
+  <h1>上传一段动态。</h1>
+  <p class="intro">把 FTC 素材加入共享内容库。上传成功后，其他用户可以从内容列表选择，也可以通过链接直接打开。</p>
+  <form id="uploadForm">
+    <label class="fileBox" for="file">选择 FTC 文件<input id="file" name="file" type="file" accept=".ftc" required aria-describedby="fileHint"><span id="fileInfo">支持当前播放器使用的 FTC1 分段文件</span></label>
+    <p id="fileHint">每份最多 256 MiB。服务端检查格式、分段时间轴和压缩数据，并估算展示方向与脚底。</p>
+    <p class="notice">上传后，所有能访问此服务的用户均可查看和使用。显示高度默认 1.6 m，脚底位置可在 AR 中校准。</p>
+    <button id="submit" type="submit" disabled>正在连接上传服务…</button>
+    <button id="cancel" type="button" hidden>取消上传</button>
+    <section id="uploadStages" class="loadProgress" aria-label="上传与保存进度" hidden><div id="uploadProgress"></div></section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="error" role="alert" hidden></p>
+  </form>
+  <section id="result" hidden aria-labelledby="resultTitle">
+    <p class="eyebrow">已加入共享内容库</p>
+    <h2 id="resultTitle"></h2><p id="metadata"></p>
+    <a id="open" class="primary" href="../">打开内容 / 预览与 AR ↗</a>
+    <label class="shareLabel" for="shareUrl">分享链接<input id="shareUrl" type="url" readonly></label>
+    <button id="copy" type="button">复制链接</button><a id="download">下载 FTC 文件</a>
+    <p id="copyStatus" role="status"></p>
+  </section>
+</main>
+<script type="module" src="./upload.js"></script>
+</body>
+</html>

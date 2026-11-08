@@ -14,3 +14,8 @@ ar/vendor/xr/*
 !ar/vendor/xr/LICENSE
 !ar/vendor/xr/PACKAGE-LICENSE
 dist/
+uploads/
+.env
+.env.*
+!.env.example
+.venv/

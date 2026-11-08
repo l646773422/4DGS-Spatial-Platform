@@ -372,8 +372,11 @@ class ResidentSequence {
         try {
           if (m.type === 'decompressing') this.onProgress(index, m);
           else if (m.type === 'loaded') {
+            this.onProgress(index, {type:'decoded'});
+            this.onProgress(index, {type:'preparing',stage:'upload'});
             entry.live = this.renderer.prepareResident(m);
             entry.warm = this.renderer.cloneResidentOrder(entry.live);
+            this.onProgress(index, {type:'preparing',stage:'sort'});
             this.sortEntry(entry, 0, this.camera(), 'warm');
           } else if (m.type === 'sorted') {
             const purpose = entry.purpose;
@@ -386,6 +389,7 @@ class ResidentSequence {
               entry.start = result;
               entry.warmKey = this.depthKey(m.camera);
               if (entry.resolve) {
+                this.onProgress(index, {type:'prepared'});
                 entry.resolve(); entry.resolve = entry.reject = null;
               }
             } else {
