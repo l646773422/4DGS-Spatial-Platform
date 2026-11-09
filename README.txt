@@ -146,6 +146,8 @@ GPU 显示不再等待排序回复；极快视角变化时可短暂使用稍早�
 然后运行 python tools/build-ar-core.py，更新 ar/generated/ 的共享 Worker 与常驻片段调度器。
 
 内容目录与独立发布
+内置 MengguDance：ar/content/menggu-dance/model.ftc（40.38 MiB，4 段、4 秒循环）。网页入口 /ar/?content=menggu-dance，也可在内容列表选择 MengguDance，再用桌面预览或手机 AR 放置。
+该内容使用独立 config.json，源竖直方向为 -Y，正面朝向已通过桌面预览检查；默认缩放 0.1×，脚底与展示高度为估算值，可在“调整”中微调。
 AR 启动时读取 ar/content/catalog.json，并按内容 ID 动态生成下拉选项；默认内容可用 ?content=id01 选择，旧 ?content=human 仍映射到默认 4DGS 内容。
 每份 4DGS 内容使用独立的 ar/content/<id>/ 目录。config.json 保存标定信息和相对模型地址，model.ftc 保存素材，catalog.json 中的 defaultHeight 控制默认展示高度。
 新增内容时，将模型和配置放入新目录，再在 catalog.json 增加唯一的 id、type=4dgs、name、config 和 defaultHeight；不需要修改渲染器或资源路径。
