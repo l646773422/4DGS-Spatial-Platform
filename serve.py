@@ -337,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         stat = source.stat()
         size = stat.st_size
         is_asset = name.endswith(".ftc")
-        etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"' if is_asset else None
+        etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"'
         range_header = self.headers.get("Range") if is_asset else None
         if self.headers.get("If-Range") not in (None, etag):
             range_header = None
@@ -365,9 +365,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", 'attachment; filename="4DGS-LAN-Root.crt"')
         if ar_prefix:
             self.send_header("Permissions-Policy", "camera=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)")
+        self.send_header("ETag", etag)
         if is_asset:
             self.send_header("Accept-Ranges", "bytes")
-            self.send_header("ETag", etag)
         if range_header:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()

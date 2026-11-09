@@ -1,6 +1,6 @@
 // Synthetic-provider tests verify UI/placement contracts, not real-world SLAM.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require('C:/Users/123/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..');
 const mock=`(()=>{
   let modules=[],timer;window.testTracking='NORMAL';window.testType='FEATURE_POINT';window.testX=0;window.testRotation={x:0,y:0,z:0,w:1};
@@ -21,14 +21,15 @@ const mock=`(()=>{
   dispatchEvent(new Event('xrloaded'));
 })();`;
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/ar/vendor/xr/xr.js',r=>r.fulfill({contentType:'text/javascript',body:mock}));
   const human=process.argv.includes('--human');
-  await page.goto('https://192.168.0.100:8443/ar/?content='+ (human?'human':'cube'));await page.click('#start');
+  await page.goto((process.env.TEST_ORIGIN||'http://127.0.0.1:8765')+'/ar/?content='+ (human?'human':'cube'));await page.click('#start');
   await page.waitForFunction(()=>arPrototype.state.mode==='ar');
+  await page.waitForFunction(()=>!document.querySelector('#selectSurface').disabled);await page.click('#selectSurface');
   // Actual 8th Wall often returns FEATURE_POINT only. The estimated floor
   // must still be placeable, without relabeling that point as a detected plane.
   await page.waitForFunction(()=>!document.querySelector('#place').disabled);await page.click('#place');
@@ -83,7 +84,7 @@ const mock=`(()=>{
    assert.equal(await page.evaluate(()=>arPrototype.actor.playing),false,'Manual pause is preserved after calibration');
    await page.click('#playback');
   }
-  await page.locator('#recenter').click();
+  await page.click('#detailsButton');await page.locator('#recenter').click();
   assert.equal(await page.evaluate(()=>window.testRecenters),1);assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
   assert.equal(await page.evaluate(()=>arPrototype.state.placementType),null);
   assert.equal(await page.evaluate(()=>arPrototype.state.groundOffset),0,'Recenter must discard the old origin height correction');

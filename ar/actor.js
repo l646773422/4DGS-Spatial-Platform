@@ -1,16 +1,16 @@
 import {ResidentSequence,inspectFtcSequence} from './generated/ftc-core.js';
 import {ARGaussianRenderer} from './gaussian-renderer.js';
-import {multiply,modelMatrix} from './gl-renderer.js';
+import {multiply} from './gl-renderer.js';
 import {inverse4} from './ground.js';
-import {validateActorConfig} from './content.js';
-import {readResponseBuffer,formatBytes} from './load-progress.js';
+import {AssetSource} from './asset-source.js';
+import {surfaceMatrix} from './surfaces.js';
 
-export function actorTransform(config,anchor,height,yaw){
+export function actorTransform(config,anchor,height,yaw,surface=null,alignment='surface'){
  const s=height/config.referenceHeight,basis=new Float32Array(16);
  for(let k=0;k<3;k++){basis[k*4]=config.sourceRight[k];basis[k*4+1]=config.sourceUp[k];basis[k*4+2]=config.sourceFront[k];}
  basis[15]=1;
  for(let r=0;r<3;r++)basis[12+r]=-config.pivot.reduce((sum,x,k)=>sum+basis[k*4+r]*x,0);
- return multiply(modelMatrix(anchor,s,yaw),basis);
+ return multiply(surfaceMatrix(anchor,s,yaw,surface,alignment),basis);
 }
 export function localCamera(model,view){
  const mv=multiply(view,model),inverse=inverse4(mv);
@@ -22,30 +22,16 @@ export class ActorPlayer{
   this.renderer=new ARGaussianRenderer(gl);this.onProgress=onProgress;
   this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null};
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.time=0;this.last=null;this.disposed=false;
-  this.controller=new AbortController();
  }
- async load(content){
+ async load(content,source=null){
   try{
    if(!content?.configUrl)throw new Error('当前内容缺少配置地址。');
    this.content=content;this.metrics.contentId=content.id;
-   this.report('config',{detail:`正在读取${content.name}配置…`});
-   const options={signal:this.controller.signal},configResponse=await fetch(content.configUrl,{...options,cache:'no-cache'});
-   if(!configResponse.ok)throw new Error(`内容配置加载失败 HTTP ${configResponse.status}`);
-   this.config=validateActorConfig(await configResponse.json());
+   this.source=source||new AssetSource(content);
+   this.unsubscribeSource=this.source.subscribe(progress=>this.report(progress.stage,progress));
+   const {config,buffer}=await this.source.promise;this.config=config;
+   this.unsubscribeSource();this.unsubscribeSource=null;this.source=null;
    if(this.disposed)return;
-   this.report('config',{state:'done',detail:'模型地址与展示配置已读取'});
-   const assetUrl=new URL(this.config.asset,content.configUrl);
-   if(assetUrl.origin!==new URL(content.configUrl).origin)throw new Error('模型必须与内容配置来自同一站点。');
-   // Keep immutable model caching without pairing new calibration with an old
-   // cached model when the publisher replaces model.ftc at the same path.
-   assetUrl.searchParams.set('v',this.config.sha256.toLowerCase());
-   this.report('download',{detail:'正在连接素材服务，等待响应…'});
-   const assetResponse=await fetch(assetUrl,options);
-   if(!assetResponse.ok)throw new Error(`模型加载失败 HTTP ${assetResponse.status}`);
-   const buffer=await readResponseBuffer(assetResponse,(received,total)=>this.report('download',{
-    completed:received,total,detail:received?`已下载 ${formatBytes(received)}${total?' / '+formatBytes(total):' · 总大小未知'}`:'已连接，等待素材数据…'}));
-   if(this.disposed)return;
-   this.report('download',{state:'done',detail:`已下载 ${formatBytes(buffer.byteLength)}`});
    this.sequence=inspectFtcSequence(buffer);if(!this.sequence)throw new Error('模型素材缺少分段时间轴');
    this.report('decode',{completed:0,total:this.sequence.segments.length,detail:'正在检查分段时间轴…'});
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
@@ -82,15 +68,15 @@ export class ActorPlayer{
   Object.assign(this.metrics,{ready:false,loading:false,error:error.message});this.report('error',{state:'error',detail:`内容未就绪：${error.message}`});
   this.resident?.dispose();this.resident=null;
  }
- draw(projection,view,anchor,height,yaw,now){
+ draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1){
   if(!this.metrics.ready||this.disposed)return;
   if(this.last!==null&&this.playing)this.time=(this.time+Math.min(.1,Math.max(0,(now-this.last)/1000)))%this.sequence.duration;
   this.last=now;
-  const model=actorTransform(this.config,anchor,height,yaw);this.camera=localCamera(model,view);
+  const model=actorTransform(this.config,anchor,height,yaw,surface,alignment);this.camera=localCamera(model,view);
   const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),segment=this.sequence.segments[index],local=this.time-segment.start;
   if(index!==this.resident.active)this.resident.activate(index,local);
   this.resident.request(local,this.camera,now);
-  this.renderer.draw(projection,view,model,this.camera.eye,local);
+  this.renderer.draw(projection,view,model,this.camera.eye,local,opacity);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),segment:index,drawnFrames:this.renderer.drawnFrames,playing:this.playing,sortHz:this.renderer.sortHz});
  }
  suspend(){this.last=null;}
@@ -103,6 +89,6 @@ export class ActorPlayer{
   this.resident.activate(index,local);this.resident.request(local,this.camera,performance.now(),true);
  }
  dispose(){
-  this.disposed=true;this.controller.abort();this.resident?.dispose();this.renderer.dispose();
+  this.disposed=true;this.unsubscribeSource?.();this.source?.abort();this.resident?.dispose();this.renderer.dispose();
  }
 }

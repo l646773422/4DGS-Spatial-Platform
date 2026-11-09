@@ -1,5 +1,6 @@
 import {CubeRenderer,cameraView,lookAt,perspective} from './gl-renderer.js';
-import {estimateGroundHit} from './ground.js';
+import {SurfacePlacement,surfaceKinds} from './surfaces.js';
+import {AssetSource} from './asset-source.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
 import {loadContentCatalog,selectCatalogItem} from './content.js';
@@ -12,14 +13,18 @@ const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(poin
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-06-content-catalog-v1',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-09-surface-placement-v1',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
   content:null,baseHeight:1.6,height:1.6,actorScale:1,yaw:0,quality:'mobile',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
 const stabilizer=new PoseStabilizer('standard');state.stabilization=stabilizer.metrics;
+const placement=new SurfacePlacement();
+Object.defineProperties(state,{anchor:{get:()=>placement.anchor,enumerable:true},placementType:{get:()=>placement.anchor?placement.plane?.source:null,enumerable:true}});
 let contentCatalog=null,renderer,actor,actorContentId=null,latestReality,candidate,firstPose,placementCamera,starting=false,previewFrame=0,previewYaw=.2;
 let previousFrame=performance.now(),fpsTime=previousFrame,fpsFrames=0,lastHitCheck=0,lastDiagnostics=0;
 let pendingEngine=null,startupTimer,normalSince=0,resumeAfterGroundFit=false,previewLayout=null;
+let pendingSource=null,unsubscribePending=null,engineWarmup=null;
+state.sessionStarts=0;state.surface=placement.snapshot();
 const currentContent=()=>contentCatalog?.items.find(item=>item.id===state.content);
 const is4DGS=()=>currentContent()?.type==='4dgs';
 const event=(type,detail={})=>{
@@ -46,11 +51,14 @@ function showError(error){
   if(state.mode==='ar'){try{window.XR8?.stop();}catch{}state.mode='none';}
   const message=error?.message||String(error);state.error=message;state.phase='error';event('error',{message});
   startupLoading.fail(message);
+  assetLoading.fail(message);
+  document.body.classList.remove('starting-ar');pendingSource?.abort();pendingSource=null;unsubscribePending?.();unsubscribePending=null;
   setUICollapsed(false);
   $('errorText').textContent=message;$('errorPanel').hidden=false;$('start').disabled=!contentCatalog;$('preview').disabled=!contentCatalog;starting=false;
   $('modeBadge').textContent='发生错误 · 查看诊断';updateDiagnostics();
 }
 function environment(){
+  if(state.mode==='ar'){$('start').disabled=false;$('start').textContent='继续 AR';$('environment').textContent='当前相机与空间定位保持开启，可直接继续。';return;}
   $('start').disabled=false;
   if(!isSecureContext){
     $('environment').textContent='当前是普通 HTTP。AR 需要可信 HTTPS；桌面预览仍可使用。';$('start').disabled=true;
@@ -60,7 +68,7 @@ function environment(){
 }
 function updateDiagnostics(){
   const summary={phase:state.phase,mode:state.mode,secureContext:isSecureContext,engine:state.engine,
-    build:state.build,groundSource:'8th Wall 估计地面 Y=0（非系统平面检测）',groundOffsetMeters:state.groundOffset,
+    build:state.build,surface:placement.snapshot(),sessionStarts:state.sessionStarts,groundSource:'地面为引擎估计，其他表面为手动对齐',groundOffsetMeters:state.groundOffset,
     manualGroundCalibrations:state.groundCalibrations,calibrating:state.calibrating,
     uiCollapsed:state.uiCollapsed,renderReady:state.renderReady,stabilization:state.stabilization,renderCamera:state.renderCamera,
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
@@ -83,24 +91,55 @@ function loadEngine(){
     document.head.append(script);
   });return pendingEngine;
 }
+function warmEngine(){
+ if(!engineWarmup)engineWarmup=loadEngine().then(async XR8=>{await XR8.loadChunk('slam');return XR8;}).catch(error=>{engineWarmup=null;pendingEngine=null;throw error;});
+ return engineWarmup;
+}
+function assetProgress(progress){
+ $('assetStatus').textContent=progress.detail;
+ if(progress.stage==='error')assetLoading.fail(progress.detail);
+ else if(progress.stage==='ready'){$('assetLoad').open=false;previewLayout=null;}
+ else assetLoading.update(progress.stage,progress);
+}
+function startAssetSource(){
+ const content=currentContent();if(content?.type!=='4dgs')return null;
+ if(pendingSource?.content.id===content.id)return pendingSource;
+ pendingSource?.abort();unsubscribePending?.();assetLoading.reset(assetSteps);
+ pendingSource=new AssetSource(content);$('assetLoad').hidden=false;$('assetLoad').open=false;
+ unsubscribePending=pendingSource.subscribe(assetProgress);return pendingSource;
+}
+const canInteract=()=>state.mode==='preview'||state.renderReady;
+const activeReality=()=>state.mode==='preview'?{position:{x:0,y:1,z:1},rotation:{x:-Math.sin(Math.PI/8),y:0,z:0,w:Math.cos(Math.PI/8)},intrinsics:perspective(1)}:
+ latestReality&&{...latestReality,...(state.renderCamera||{})};
+function syncSurfaceUI(){
+ const choosing=placement.phase==='choose',placed=placement.phase==='placed',manual=placement.kind!=='floor';
+ state.surface=placement.snapshot();$('surface').value=placement.kind;
+ $('selectSurface').hidden=!choosing;$('selectSurface').disabled=!canInteract()||!placement.plane||!candidate;
+ $('changeSurface').hidden=choosing;$('surfaceAlignment').hidden=!choosing||!manual;
+ $('objectAlignmentRow').hidden=!manual;$('objectAlignment').value=placement.alignment;
+ $('place').hidden=placement.phase!=='preview';$('place').disabled=placement.phase!=='preview'||!candidate||!canInteract()||(is4DGS()&&!actor?.metrics.ready);
+ $('fitGround').hidden=!placed;$('fitGround').disabled=!canInteract();$('reset').disabled=!placed;$('markReturn').disabled=!placed||state.mode!=='ar';
+ $('surfaceSource').textContent=(manual?(placement.plane?.reference==='FEATURE_POINT'?'特征点参考 · 手动对齐平面':'手动对齐 · 不是自动表面识别'):'引擎估计地面')+' · '+(choosing?'选好位置后锁定':placed?'已固定世界位置':'表面已锁定，点画面调整落点');
+ for(const [field,id,format] of [['distance','surfaceDistance',v=>v.toFixed(2)+' m'],['lift','surfaceLift',v=>Math.round(v*100)+' cm'],['tilt','surfaceTilt',v=>Math.round(v)+'°'],['heading','surfaceHeading',v=>Math.round(v)+'°']]){
+  $(id).value=String(placement.settings[field]);$(id+'Value').textContent=format(placement.settings[field]);
+ }
+}
+function chooseSurface(kind){
+ closeGroundFit();placement.reset(kind);setGroundOffset(0);candidate=null;placementCamera=null;
+ state.phase=state.mode==='preview'?'preview':'choosing-surface';
+ if(canInteract())placement.seed(activeReality());previewLayout=null;lastHitCheck=0;
+ if(is4DGS())setActorScale(kind==='floor'?1:.2);
+ $('surfaceAlignment').open=kind!=='floor';syncSurfaceUI();event('select-surface',{kind});
+}
 function updateHit(now){
-  if(state.anchor||now-lastHitCheck<100)return;lastHitCheck=now;
-  let hits=[];
-  try{
-    hits=window.XR8.XrController.hitTest(.5,.6,['FEATURE_POINT'])||[];
-  }catch(error){event('hit-test-error',{message:error.message});}
-  state.hitType=hits[0]?.type||null;state.rawHitTypes=[...new Set(hits.map(h=>h.type))];state.rawHitCount=hits.length;
-  const estimate=estimateGroundHit(state.renderCamera?{...latestReality,...state.renderCamera}:latestReality,{height:state.groundOffset});
-  state.groundReason=estimate.reason;
-  const ready=state.renderReady;
-  candidate=ready?estimate.hit:null;$('place').disabled=!candidate||(is4DGS()&&!actor?.metrics.ready);
-  $('trackingSummary').textContent=state.tracking==='NORMAL'?'空间追踪正常 · 地面为引擎估计值':'空间追踪受限 · 暂不可放置';
-  if(candidate)setInstruction('确认圆环位置后放置。脚底高度不合适时，可用“贴地校准”调整。',true);
-  else if(state.tracking!=='NORMAL')setInstruction('定位尚未稳定。对准有不规则纹理的地面，缓慢左右平移手机。');
-  else if(!ready)setInstruction('空间定位刚恢复，正在等待稳定…');
-  else if(['look-down','too-far'].includes(estimate.reason))setInstruction('请把镜头稍向下对准近处地面，避免只拍远处或水平方向。');
-  else if(estimate.reason==='camera-below-floor')setInstruction('估计地面高度异常，请对准有纹理的地面点击“重扫定位”。');
-  else setInstruction('当前射线无法落到估计地面，请调整朝向或点击“重扫定位”。');
+ if(placement.phase==='placed'||now-lastHitCheck<100)return;lastHitCheck=now;
+ if(!canInteract()){candidate=null;syncSurfaceUI();setInstruction('对准一块有纹理的区域，原地小幅左右平移即可，无需绕行。');return;}
+ const result=placement.phase==='preview'&&placement.target?{hit:{position:placement.previewPosition(),type:placement.plane.source},reason:null}:placement.aim(activeReality());
+ candidate=result.hit;state.groundReason=result.reason;state.hitType=candidate?.type||null;
+ $('trackingSummary').textContent=state.mode==='preview'?'交互预览 · 不含真实空间追踪':'定位已就绪 · '+surfaceKinds[placement.kind].name;
+ if(candidate)setInstruction(placement.phase==='choose'?(placement.kind==='floor'?'对准落点，点“锁定这个表面”。':'点击画面选位置，调节参考网格贴合表面，再锁定。'):'点击或拖动画面调整落点，确认预览后点“放在这里”。',true);
+ else setInstruction(placement.kind==='floor'?'请略向下对准近处有纹理的区域。':'尚未对齐表面，点击画面重新选择位置，或调整前后距离。');
+ syncSurfaceUI();
 }
 function onReality(reality){
   if(!reality?.position||!reality?.rotation||reality.intrinsics?.length!==16)return;
@@ -122,13 +161,14 @@ function onReality(reality){
   if(now-fpsTime>1000){state.fps=+(fpsFrames*1000/(now-fpsTime)).toFixed(1);fpsFrames=0;fpsTime=now;$('fps').textContent=`${Math.round(state.fps)} FPS`;}
   if(state.anchor){
     $('fitGround').disabled=!state.renderReady||(is4DGS()&&!actor?.metrics.ready);
-    $('trackingSummary').textContent=state.renderReady?'空间追踪正常 · 已固定在估计地面':'空间定位恢复中 · 内容暂时隐藏';
-    setInstruction(state.renderReady?(state.calibrating?'从侧面看脚底，悬空就下调，陷地就上调。':'已固定。脚底悬空可点“贴地校准”，也可收起界面观看。'):'追踪恢复或位姿跳变，内容暂时隐藏。请缓慢回看已扫描区域。',state.renderReady);
+    $('trackingSummary').textContent=state.renderReady?'定位正常 · 已固定在'+surfaceKinds[placement.kind].name:'空间定位恢复中 · 内容暂时隐藏';
+    setInstruction(state.renderReady?(state.calibrating?'调节贴面距离，让参考点贴合实际表面。':'内容已固定。可调整位置、重新选面，或收起界面观看。'):'追踪恢复中，内容暂时隐藏。请转回刚才的纹理区域，无需重新绕行。',state.renderReady);
   }else updateHit(now);
   if(now-lastDiagnostics>1000){lastDiagnostics=now;updateDiagnostics();}
 }
 async function startAR(){
-  if(starting||state.mode==='ar'||!contentCatalog)return;starting=true;$('start').disabled=true;$('errorPanel').hidden=true;
+  if(state.mode==='ar'){$('welcome').hidden=true;$('controls').hidden=false;state.menuOpen=false;$('uiToggle').hidden=false;return;}
+  if(starting||!contentCatalog)return;starting=true;$('start').disabled=true;$('errorPanel').hidden=true;
   try{
     state.phase='loading';state.error=null;
     startupLoading.reset([['permissions','确认运动权限'],['engine','加载空间追踪引擎'],['camera','打开相机']]);$('startupLoad').open=true;
@@ -140,13 +180,15 @@ async function startAR(){
     for(const type of [window.DeviceOrientationEvent,window.DeviceMotionEvent]){
       if(typeof type?.requestPermission==='function')requests.push(type.requestPermission());
     }
+    cancelAnimationFrame(previewFrame);disposeActor();renderer?.dispose();renderer=null;
+    document.body.classList.add('starting-ar');startAssetSource();
+    const engineReady=warmEngine();engineReady.catch(()=>{});
     const permissions=await Promise.all(requests);
     if(permissions.some(p=>p!=='granted'))throw new Error('需要运动传感器权限才能进行空间追踪，请允许后重试。');
     startupLoading.update('permissions',{state:'done',detail:'运动权限已确认'});
-    cancelAnimationFrame(previewFrame);disposeActor();renderer?.dispose();renderer=null;
     $('environment').textContent='正在从本机加载空间追踪引擎…';
     startupLoading.update('engine',{detail:'正在加载引擎脚本…'});
-    const XR8=await loadEngine();startupLoading.update('engine',{detail:'正在加载空间定位模块…'});await XR8.loadChunk('slam');
+    const XR8=await engineReady;
     startupLoading.update('engine',{state:'done',detail:'空间追踪引擎已就绪'});
     state.phase='requesting-camera';$('environment').textContent='正在打开后置相机，请允许网站和系统的相机访问。';
     startupLoading.update('camera',{detail:'正在打开后置相机，请确认相机权限…'});
@@ -166,12 +208,15 @@ async function startAR(){
         onStart:({GLctx})=>{
           clearTimeout(startupTimer);
           startupLoading.update('camera',{state:'done',detail:'相机已开启'});$('startupLoad').open=false;
-          renderer=new CubeRenderer(GLctx);ensureActor();state.mode='ar';state.phase='scanning';state.startedAt=new Date().toISOString();
-          state.error=null;state.anchor=null;state.placementType=null;latestReality=null;firstPose=null;
+          state.mode='ar';state.menuOpen=false;placement.reset();renderer=new CubeRenderer(GLctx);ensureActor();state.phase='scanning';state.startedAt=new Date().toISOString();state.sessionStarts++;
+          state.error=null;latestReality=null;firstPose=null;
           state.frames=0;state.fps=0;fpsFrames=0;fpsTime=performance.now();normalSince=0;
           resetDisplayPose('started');
           XR8.XrController.updateCameraProjectionMatrix({origin:{x:0,y:1.5,z:0},facing:{x:0,y:0,z:0,w:1}});
           $('welcome').hidden=true;$('controls').hidden=false;$('modeBadge').textContent='AR · 真实相机与空间追踪';
+          $('assetLoad').open=!!actor&&!actor.metrics.ready;
+          document.body.classList.remove('starting-ar');$('closeCamera').hidden=false;$('sessionHint').hidden=false;syncSurfaceUI();
+          $('preview').hidden=true;
           $('credit').hidden=false;event('started');starting=false;
           $('uiToggle').hidden=false;
         },
@@ -194,58 +239,61 @@ async function startAR(){
   }catch(error){showError(error);}
 }
 function place(){
-  if(state.mode!=='ar'||!state.renderReady||!candidate||(is4DGS()&&!actor?.metrics.ready))return;
-  state.anchor={...candidate.position};state.placementType=candidate.type;placementCamera=structuredClone(state.camera);
-  state.phase='placed';candidate=null;$('place').disabled=true;$('place').hidden=true;$('fitGround').hidden=false;
-  $('reset').disabled=false;$('markReturn').disabled=false;event('placed',{position:state.anchor,type:state.placementType,size:state.size});
+  if(!canInteract()||!candidate||(is4DGS()&&!actor?.metrics.ready)||!placement.confirm())return;
+  placementCamera=state.camera?structuredClone(state.camera):null;
+  state.phase='placed';candidate=null;syncSurfaceUI();event('placed',{position:state.anchor,type:state.placementType,size:state.size,surface:placement.snapshot()});
   updateDiagnostics();
 }
 function preview(){
+  if(state.mode==='ar'){startAR();return;}
   state.mode='preview';state.phase='preview';$('welcome').hidden=true;$('controls').hidden=false;
   $('trackingSummary').textContent='桌面预览 · 不含真实空间追踪';$('recenter').disabled=true;
   $('modeBadge').textContent='桌面预览 · 没有相机、地面检测或空间追踪';$('credit').hidden=false;
   $('uiToggle').hidden=false;$('minimalStatus').textContent='桌面预览 · 无空间追踪';$('minimalStatus').dataset.ready='false';previewLayout=null;
-  $('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;
+  placement.reset();placement.seed(activeReality());syncSurfaceUI();
   setInstruction('拖动检查当前内容的各个方向。真实落地与绕行请用手机 AR。');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:false});
   if(!gl){showError(new Error('无法创建 WebGL2，请启用硬件加速。'));return;}
   disposeActor();renderer?.dispose();renderer=new CubeRenderer(gl);ensureActor();
   const tick=()=>{
     if(state.mode!=='preview')return;
-    const show4DGS=is4DGS(),baseHeight=state.baseHeight;
+    updateHit(performance.now());
+    const show4DGS=is4DGS(),baseHeight=state.baseHeight*(placement.kind==='floor'?1:.25),origin=placement.plane?.origin||{x:0,y:0,z:0};
     // Collapsing UI must not move the character or change the preview camera.
     if(!previewLayout||(!state.uiCollapsed&&(previewLayout.width!==innerWidth||previewLayout.height!==innerHeight))){
       previewLayout={top:($('assetLoad').hidden?$('assetStatus'):$('assetLoad')).getBoundingClientRect().bottom+20,bottom:$('controls').getBoundingClientRect().top-20,width:innerWidth,height:innerHeight};
     }
     const {top,bottom}=previewLayout;
     const available=Math.max(.2,(bottom-top)/innerHeight),distance=show4DGS?Math.max(baseHeight*2.6,baseHeight*1.15/(2*Math.tan(24*Math.PI/180)*available)):1.5;
-    const eye=[Math.sin(previewYaw)*distance,show4DGS?baseHeight*.7:.85,Math.cos(previewYaw)*distance];
+    const eye=[origin.x+Math.sin(previewYaw)*distance,origin.y+(show4DGS?baseHeight*.7:.85),origin.z+Math.cos(previewYaw)*distance];
     const projection=perspective(canvas.width/canvas.height);if(show4DGS)projection[9]=2*((top+bottom)/2)/innerHeight-1;
-    renderScene(projection,lookAt(eye,[0,show4DGS?baseHeight*.5:.15,0]),{anchor:{x:0,y:0,z:0},preview:true});
+    renderScene(projection,lookAt(eye,[origin.x,origin.y+(show4DGS?baseHeight*.5:.15),origin.z]),{preview:true});
     previewFrame=requestAnimationFrame(tick);
   };tick();event('preview');updateDiagnostics();
 }
-function disposeActor(){
+function disposeActor(clearSource=true){
   actor?.dispose();actor=null;actorContentId=null;state.actor=null;
+  if(clearSource){pendingSource?.abort();pendingSource=null;unsubscribePending?.();unsubscribePending=null;}
   assetLoading.reset(assetSteps);$('assetLoad').hidden=true;
 }
 function ensureActor(){
   const content=currentContent();
   if(content?.type!=='4dgs'||!renderer)return;
   if(actor&&actorContentId===content.id)return;
-  disposeActor();actorContentId=content.id;
-  $('assetLoad').hidden=false;$('assetLoad').open=true;
-  actor=new ActorPlayer(renderer.gl,progress=>{
-    $('assetStatus').textContent=progress.detail;
-    if(progress.stage==='error')assetLoading.fail(progress.detail);
-    else if(progress.stage==='ready'){$('assetLoad').open=false;previewLayout=null;}
-    else assetLoading.update(progress.stage,progress);
-  });state.actor=actor.metrics;
-  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content);
+  const source=pendingSource?.content.id===content.id?pendingSource:null;
+  if(pendingSource&&!source){pendingSource.abort();pendingSource=null;}
+  disposeActor(false);actorContentId=content.id;
+  $('assetLoad').hidden=false;$('assetLoad').open=$('welcome').hidden;
+  unsubscribePending?.();unsubscribePending=null;pendingSource=null;
+  actor=new ActorPlayer(renderer.gl,assetProgress);state.actor=actor.metrics;
+  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content,source);
 }
-function renderScene(projection,view,{anchor,hit=null,preview=false}){
-  renderer.draw(projection,view,{anchor,hit,size:state.size,preview,showCube:currentContent()?.type==='cube',groundGuide:state.calibrating});
-  if(is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now());
+function renderScene(projection,view,{preview=false}={}){
+  const anchor=placement.anchor||placement.previewPosition(),ghost=!placement.anchor;
+  const show=state.mode!=='ar'||!state.menuOpen;
+  renderer.draw(projection,view,{anchor:show?anchor:null,hit:show?candidate:null,size:state.size,yaw:state.yaw*Math.PI/180,preview,
+   showCube:currentContent()?.type==='cube',groundGuide:state.calibrating,surface:placement.plane,alignment:placement.alignment,surfaceGuide:show&&placement.phase!=='placed',ghost});
+  if(show&&is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now(),placement.plane,placement.alignment,ghost?.55:1);
   else actor?.suspend();
 }
 function contentChanged(){
@@ -257,6 +305,8 @@ function contentChanged(){
   $('assetStatus').hidden=!is4DGS();$('playback').hidden=!is4DGS();$('playback').textContent='暂停内容';
   if(!actor)$('assetStatus').textContent='开始后准备所选内容';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
+  if(starting&&!renderer)startAssetSource();
+  if(placement.phase==='placed'){placement.move();state.phase='previewing-placement';}syncSurfaceUI();
 }
 $('content').onchange=e=>{state.content=e.target.value;contentChanged();};
 function setActorScale(value){
@@ -277,18 +327,36 @@ $('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.s
 $('stabilization').onchange=e=>{stabilizer.setMode(e.target.value);state.renderCamera=null;state.renderReady=false;event('stabilization',{mode:e.target.value});};
 $('uiToggle').onclick=()=>setUICollapsed(!state.uiCollapsed);
 $('start').onclick=startAR;$('preview').onclick=preview;$('place').onclick=place;
-$('retry').onclick=()=>location.reload();$('stop').onclick=()=>{if(state.mode==='ar')window.XR8?.stop();location.reload();};
-function resetPlacement(){closeGroundFit();state.anchor=null;state.placementType=null;candidate=null;state.phase='scanning';placementCamera=null;$('place').hidden=false;$('fitGround').hidden=true;$('place').disabled=true;$('reset').disabled=true;$('markReturn').disabled=true;$('place').textContent='放到估计地面';}
-$('reset').onclick=()=>{resetPlacement();event('reset-placement');};
+$('retry').onclick=()=>location.reload();
+$('stop').onclick=()=>{
+ closeGroundFit();setUICollapsed(false);state.menuOpen=true;$('welcome').hidden=false;$('controls').hidden=true;$('uiToggle').hidden=true;
+ $('sessionHint').hidden=state.mode!=='ar';$('closeCamera').hidden=state.mode!=='ar';environment();
+ if(state.mode==='preview'){cancelAnimationFrame(previewFrame);state.mode='none';disposeActor();renderer?.dispose();renderer=null;}
+ event('return-to-menu',{trackingKept:state.mode==='ar'});
+};
+$('closeCamera').onclick=()=>{
+ if(state.mode==='ar')window.XR8?.stop();state.mode='none';state.menuOpen=false;latestReality=null;state.camera=null;placement.reset();candidate=null;
+ disposeActor();renderer?.dispose();renderer=null;resetDisplayPose('camera-closed');
+ $('closeCamera').hidden=true;$('sessionHint').hidden=true;$('preview').hidden=false;$('start').innerHTML='开始 AR <span>↗</span>';$('modeBadge').textContent='待开始 · 相机已关闭';environment();syncSurfaceUI();event('camera-closed');
+};
+function resetPlacement(){closeGroundFit();placement.reset();candidate=null;state.phase='scanning';placementCamera=null;syncSurfaceUI();}
+$('reset').onclick=()=>{closeGroundFit();placement.move();state.phase='previewing-placement';candidate=placement.target?{position:placement.previewPosition(),type:placement.plane.source}:null;syncSurfaceUI();event('move-on-surface');};
+$('surface').onchange=e=>chooseSurface(e.target.value);
+$('changeSurface').onclick=()=>chooseSurface(placement.kind);
+$('selectSurface').onclick=()=>{if(!canInteract()||!candidate||!placement.lock())return;state.phase='previewing-placement';syncSurfaceUI();lastHitCheck=0;event('surface-locked',{surface:placement.snapshot()});};
+$('objectAlignment').onchange=e=>{placement.alignment=e.target.value;syncSurfaceUI();event('surface-alignment',{alignment:placement.alignment});};
+for(const [id,field] of [['surfaceDistance','distance'],['surfaceLift','lift'],['surfaceTilt','tilt'],['surfaceHeading','heading']])$(id).oninput=e=>{
+ placement.configure({[field]:Number(e.target.value)});lastHitCheck=0;candidate=null;syncSurfaceUI();
+};
 $('recenter').onclick=()=>{
   if(state.mode!=='ar')return;
   resetPlacement();setGroundOffset(0);resetDisplayPose('recenter');state.tracking='LIMITED';latestReality=null;firstPose=null;
-  window.XR8.XrController.recenter();state.recenters++;event('recenter');setInstruction('已重新开始定位。对准有纹理的地面，缓慢左右平移手机。');updateDiagnostics();
+  window.XR8.XrController.recenter();state.recenters++;event('recenter');setInstruction('已重扫。对准局部纹理，原地小幅左右平移手机。');updateDiagnostics();
 };
 function setGroundOffset(value){
   state.groundOffset=Math.round(Math.max(-.75,Math.min(.75,value))*100)/100;
   $('groundOffset').value=String(state.groundOffset);$('groundOffsetValue').textContent=`${state.groundOffset>0?'+':''}${Math.round(state.groundOffset*100)} cm`;
-  if(state.anchor)state.anchor.y=state.groundOffset;candidate=null;lastHitCheck=0;
+  placement.setOffset(state.groundOffset);candidate=null;lastHitCheck=0;
 }
 $('groundOffset').oninput=e=>setGroundOffset(Number(e.target.value));
 $('groundOffset').onchange=()=>{event('ground-height-adjusted',{meters:state.groundOffset});updateDiagnostics();};
@@ -300,13 +368,13 @@ function closeGroundFit(){
   actor?.suspend();event('ground-fit-closed',{meters:state.groundOffset});updateDiagnostics();
 }
 $('fitGround').onclick=()=>{
-  if(!state.anchor||!state.renderReady||(is4DGS()&&!actor?.metrics.ready))return;
+  if(!state.anchor||!canInteract()||(is4DGS()&&!actor?.metrics.ready))return;
   if(state.calibrating){closeGroundFit();return;}
   state.calibrating=true;state.groundCalibrations++;resumeAfterGroundFit=!!actor?.playing;
   if(actor){actor.playing=false;if(is4DGS())actor.seek(actor.config?.groundingTime??1);}
   $('groundFit').hidden=false;$('actorControls').hidden=true;
   $('fitGround').setAttribute('aria-expanded','true');
-  $('groundFitHint').textContent=(is4DGS()?'已暂停在参考动作；上传素材的脚底位置为自动估算。':'')+'请从侧面看'+(is4DGS()?'脚底':'立方体底部')+'与真实地面，悬空就下调，陷地就上调。参照网格会一起移动。';
+  $('groundFitHint').textContent=(is4DGS()?'已暂停在参考动作。':'')+'向内或向外微调接触点，使它贴合表面；朝向保持不变。';
   event('ground-fit-opened',{meters:state.groundOffset});updateDiagnostics();
 };
 $('groundFitDone').onclick=closeGroundFit;
@@ -334,13 +402,24 @@ $('save').onclick=async()=>{
   }
 };
 let drag;
-canvas.addEventListener('pointerdown',e=>{if(state.mode==='preview'){drag=e.clientX;canvas.setPointerCapture(e.pointerId);}});
-canvas.addEventListener('pointermove',e=>{if(drag!==undefined&&state.mode==='preview'){previewYaw+=(e.clientX-drag)*.01;drag=e.clientX;}});
-canvas.addEventListener('pointerup',()=>{drag=undefined;});
+function pointSurface(e){
+ if(state.mode!=='ar'||!canInteract()||placement.phase==='placed'||state.menuOpen)return;
+ const rect=canvas.getBoundingClientRect(),screen={x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};
+ if(placement.phase==='choose'&&placement.kind!=='floor'){
+  try{screen.referencePoint=window.XR8?.XrController.hitTest?.(screen.x,screen.y,['FEATURE_POINT'])?.[0]?.position||null;}
+  catch(error){event('surface-reference-unavailable',{message:error.message});}
+ }
+ if(placement.phase==='choose')placement.selectPoint(activeReality(),screen);
+ else placement.aim(activeReality(),screen);
+ candidate=placement.target?{position:placement.previewPosition(),type:placement.plane.source}:null;lastHitCheck=performance.now();syncSurfaceUI();
+}
+canvas.addEventListener('pointerdown',e=>{if(state.mode==='preview'){drag=e.clientX;canvas.setPointerCapture(e.pointerId);}else if(state.mode==='ar'){drag=e.pointerId;canvas.setPointerCapture(e.pointerId);pointSurface(e);}});
+canvas.addEventListener('pointermove',e=>{if(drag!==undefined&&state.mode==='preview'){previewYaw+=(e.clientX-drag)*.01;drag=e.clientX;}else if(state.mode==='ar'&&drag===e.pointerId&&placement.phase==='preview')pointSurface(e);});
+canvas.addEventListener('pointerup',()=>{drag=undefined;});canvas.addEventListener('pointercancel',()=>{drag=undefined;});
 addEventListener('error',e=>{event('window-error',{message:e.message});});
 addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:String(e.reason)});});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
-addEventListener('pagehide',()=>{actor?.dispose();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
+addEventListener('pagehide',()=>{actor?.dispose();pendingSource?.abort();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
 $('assetLoad').addEventListener('toggle',()=>{previewLayout=null;});
 document.addEventListener('visibilitychange',()=>{actor?.suspend();resetDisplayPose('visibility-change');if(state.mode!=='ar')return;if(document.hidden)window.XR8?.pause();else window.XR8?.resume();});
 async function bootstrap(){
@@ -354,7 +433,8 @@ async function bootstrap(){
   }
   select.disabled=false;$('preview').disabled=false;
   contentChanged();environment();
-  window.arPrototype={state,startAR,preview,place,updateDiagnostics,get catalog(){return contentCatalog;},get candidate(){return candidate;},get actor(){return actor;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
+  window.arPrototype={state,startAR,preview,place,updateDiagnostics,get catalog(){return contentCatalog;},get candidate(){return candidate;},get actor(){return actor;},get placement(){return placement;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
+  if(mobile&&isSecureContext)warmEngine().catch(()=>{});
   updateDiagnostics();
 }
 bootstrap().catch(showError);

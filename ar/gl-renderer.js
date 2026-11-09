@@ -1,4 +1,5 @@
 // Small shared-context WebGL2 renderer. No camera pixels are read back to JS.
+import {surfaceMatrix} from './surfaces.js';
 export const identity=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 export function multiply(a,b){
   const out=new Float32Array(16);
@@ -81,7 +82,7 @@ export class CubeRenderer{
     for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
     gl.bindVertexArray(null);return {vao,buffer,count:data.length/6};
   }
-  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true,groundGuide=false}={}){
+  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true,groundGuide=false,surface=null,alignment='surface',surfaceGuide=false,ghost=false}={}){
     const gl=this.gl;
     // The SDK camera background already occupies the color buffer in AR.
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -96,12 +97,13 @@ export class CubeRenderer{
       gl.bindVertexArray(mesh.vao);gl.drawArrays(mode,0,mesh.count);
     };
     if(preview)draw(this.grid,identity(),gl.LINES);
+    if(surface&&surfaceGuide)draw(this.fitGrid,surfaceMatrix(surface.origin,.5,0,surface),gl.LINES,.55);
     if(anchor&&groundGuide){
-      draw(this.fitGrid,modelMatrix(anchor,.5),gl.LINES,.8);
-      draw(this.reticle,modelMatrix(anchor,.45),gl.LINES,.95);
+      draw(this.fitGrid,surfaceMatrix(anchor,.5,0,surface),gl.LINES,.8);
+      draw(this.reticle,surfaceMatrix(anchor,.45,0,surface),gl.LINES,.95);
     }
-    if(anchor&&showCube)draw(this.cube,modelMatrix(anchor,size,yaw),gl.TRIANGLES);
-    else if(hit)draw(this.reticle,modelMatrix(hit.position,Math.max(.15,size)),gl.LINES,.9);
+    if(anchor&&showCube)draw(this.cube,surfaceMatrix(anchor,size,yaw,surface,alignment),gl.TRIANGLES,ghost?.45:1);
+    if(hit)draw(this.reticle,surfaceMatrix(hit.position,Math.max(.15,size),0,surface),gl.LINES,.9);
     gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
   }
   dispose(){const gl=this.gl;for(const m of [this.cube,this.reticle,this.grid,this.fitGrid]){gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);}gl.deleteProgram(this.program);}
