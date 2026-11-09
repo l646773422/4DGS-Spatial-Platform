@@ -3,13 +3,14 @@ const modules = {};
 const OFFLINE_WORKER_URL = new URL("./ftc-worker.js", import.meta.url);
 modules["decompress"] = (() => {
 // Browser decode for FTZ1 (gzip+shuffle) and FTC1 (chunk-quant+gzip).
-// No WASM / CUDA. Output is always FTP2 for parseModel().
+// No WASM / CUDA. The worker can pack FTC fields without an FTP2 copy.
 
 const FTZ = [70, 84, 90, 49]; // FTZ1
 const FTC = [70, 84, 67, 49]; // FTC1
 const FTP = [70, 84, 80, 50]; // FTP2
 const CHUNK = 256;
 const SH_C0 = 0.28209479177387814;
+let halfValues = null;
 const FTP_FIELDS = [
   'means', 'scales', 'quats', 'opacities', 'sh_0', 'sh_n',
   'times', 'durations', 'velocity_model', 'marginal_gates',
@@ -32,31 +33,42 @@ function halfToFloat(bits) {
   return sign * (exponent ? (1 + fraction / 1024) * 2 ** (exponent - 15) : fraction * 2 ** -24);
 }
 
-async function gunzip(bytes, expectedSize) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  if (expectedSize == null) {
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  }
-  const reader = stream.getReader();
-  const result = new Uint8Array(expectedSize);
-  let offset = 0;
+async function gunzip(bytes, expectedSize, onProgress = () => {}) {
+  // Avoid native Blob/Streams decompression in the camera process. Feed a
+  // bounded JS inflater in this Worker and release CPU between input batches.
+  const inflater = new modules.gzip.Inflate({windowBits: 31, chunkSize: 65536});
+  const result = expectedSize == null ? null : new Uint8Array(expectedSize), chunks = [];
+  let offset = 0, reportedAt = performance.now(), yieldedAt = reportedAt;
+  onProgress(0, expectedSize);
+  inflater.onData = value => {
+    if (offset + value.length > (expectedSize ?? 512 * 1048576)) throw new Error('gzip output exceeds declared size');
+    if (result) result.set(value, offset); else chunks.push(value);
+    offset += value.length;
+  };
   try {
-    while (true) {
-      const {value, done} = await reader.read();
-      if (done) break;
-      if (offset + value.length > expectedSize) throw new Error('gzip output exceeds declared size');
-      result.set(value, offset);
-      offset += value.length;
+    for (let start = 0; start < bytes.length; start += 8192) {
+      const end = Math.min(bytes.length, start + 8192);
+      inflater.push(bytes.subarray(start, end), end === bytes.length);
+      if (inflater.err) throw new Error(inflater.msg || 'Invalid gzip stream');
+      const now = performance.now();
+      if (now - reportedAt >= 100) {
+        onProgress(offset, expectedSize); reportedAt = now;
+      }
+      if (now - yieldedAt >= 4) {await yieldDecode(); yieldedAt = performance.now();}
     }
+    if (!inflater.ended) throw new Error('Truncated gzip block');
   } catch (error) {
-    await reader.cancel().catch(() => {});
     throw new Error(`gzip data is invalid: ${error.message}`);
-  } finally {
-    reader.releaseLock();
   }
-  if (offset !== expectedSize) throw new Error('Truncated gzip block');
-  return result;
+  if (expectedSize != null && offset !== expectedSize) throw new Error('Truncated gzip block');
+  onProgress(offset, expectedSize);
+  if (result) return result;
+  const output = new Uint8Array(offset);let cursor = 0;
+  for (const chunk of chunks) {output.set(chunk,cursor);cursor+=chunk.length;}
+  return output;
 }
+
+const yieldDecode = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function unshuffle(raw, width) {
   const n = raw.length / width;
@@ -69,17 +81,28 @@ function unshuffle(raw, width) {
 
 function unpackCodes(data, bits, n) {
   const c = bits.length;
+  if (!c || !bits.every(width => Number.isInteger(width) && width >= 1 && width <= 16)) {
+    throw new Error('Unsupported FTC quantization width');
+  }
+  const size = n * c, bytes = Math.ceil(n * bits.reduce((sum, width) => sum + width, 0) / 8);
+  if (data.length < bytes) throw new Error('Truncated FTC quantization codes');
+  // Common exports use byte-aligned 16-bit channels. Read them directly,
+  // without a per-bit loop or an additional multi-megabyte codes buffer.
+  if (bits.every(width => width === 16) && data.byteOffset % 2 === 0) {
+    return new Uint16Array(data.buffer, data.byteOffset, size);
+  }
+  if (bits.every(width => width === 8)) return data.subarray(0, size);
   const codes = new Uint32Array(n * c);
-  let bitPos = 0;
+  let offset = 0, pending = 0, available = 0;
   for (let i = 0; i < n; i++) {
     for (let ch = 0; ch < c; ch++) {
-      let v = 0;
       const width = bits[ch];
-      for (let b = 0; b < width; b++) {
-        if (data[bitPos >> 3] & (1 << (bitPos & 7))) v |= 1 << b;
-        bitPos++;
+      while (available < width) {
+        pending |= data[offset++] << available;
+        available += 8;
       }
-      codes[i * c + ch] = v;
+      codes[i * c + ch] = pending & ((1 << width) - 1);
+      pending >>>= width; available -= width;
     }
   }
   return codes;
@@ -91,14 +114,18 @@ function chunkDequant(payload, bits, n, channels) {
   const meta = new Uint16Array(payload.buffer, payload.byteOffset, metaBytes / 2);
   const codes = unpackCodes(payload.subarray(metaBytes), bits, n);
   const out = new Float32Array(n * channels);
-  for (let i = 0; i < n; i++) {
-    const chunk = (i / CHUNK) | 0;
+  for (let chunk = 0; chunk < nChunks; chunk++) {
+    const start = chunk * CHUNK, end = Math.min(n, start + CHUNK);
     for (let ch = 0; ch < channels; ch++) {
       const base = (chunk * channels + ch) * 2;
       const lo = halfToFloat(meta[base]);
       const hi = halfToFloat(meta[base + 1]);
       const levels = (1 << bits[ch]) - 1;
-      out[i * channels + ch] = lo + (hi - lo) * (codes[i * channels + ch] / levels);
+      // The same endpoints apply to all 256 points in a chunk.
+      for (let i = start; i < end; i++) {
+        const index = i * channels + ch;
+        out[index] = lo + (hi - lo) * (codes[index] / levels);
+      }
     }
   }
   return out;
@@ -137,7 +164,7 @@ function asFlat(arr, n, channels) {
   throw new Error(`Bad field length ${arr.length}, expected ${n * channels}`);
 }
 
-function ftcToFtp2(arrays, header) {
+function ftcFields(arrays, header) {
   const n = header.count | 0;
   const deg = header.shDegree | 0;
   const bands = (deg + 1) * (deg + 1) - 1;
@@ -172,6 +199,11 @@ function ftcToFtp2(arrays, header) {
     maxDuration: header.maxDurationInf ? null : header.maxDuration,
     fields: FTP_FIELDS.map(name => ({name, length: fields[name].length})),
   };
+  return {ftcFields: true, header: model, arrays: fields};
+}
+
+function ftcToFtp2(arrays, header) {
+  const {header: model, arrays: fields} = ftcFields(arrays, header);
   const encoded = new TextEncoder().encode(JSON.stringify(model));
   const metaLen = Math.ceil(encoded.length / 4) * 4;
   let payload = 0;
@@ -190,7 +222,7 @@ function ftcToFtp2(arrays, header) {
   return out;
 }
 
-async function decompressFTC(buffer, onProgress = () => {}) {
+async function decompressFTC(buffer, onProgress = () => {}, directFields = false) {
   const view = new DataView(buffer);
   const hlen = view.getUint32(4, true);
   if (!hlen || hlen % 4 || hlen > 1048576 || hlen > buffer.byteLength - 8) {
@@ -206,12 +238,16 @@ async function decompressFTC(buffer, onProgress = () => {}) {
   const blocks = header.blocks;
   for (let bi = 0; bi < blocks.length; bi++) {
     const block = blocks[bi];
-    onProgress({completed: bi, total: blocks.length, field: block.name});
+    const report = (phase, processed = 0, size = null) => onProgress({
+      completed: bi, total: blocks.length, field: block.name, phase, processed, size,
+    });
+    report('inflate', 0, block.rawBytes);
     const comp = new Uint8Array(buffer, offset, block.compressedBytes);
     offset += block.compressedBytes;
-    const raw = await gunzip(comp, block.rawBytes);
+    const raw = await gunzip(comp, block.rawBytes, (done, total) => report('inflate', done, total));
+    report('convert');
     if (block.kind === 'chunk') {
-      const vals = chunkDequant(raw, block.bits, n, block.channels);
+    const vals = chunkDequant(raw, block.bits, n, block.channels);
       if (block.space === 'sigmoid') {
         const out = new Float32Array(n);
         for (let i = 0; i < n; i++) {
@@ -236,16 +272,21 @@ async function decompressFTC(buffer, onProgress = () => {}) {
     } else if (block.kind === 'quat') {
       arrays.quats = unpackQuats(raw, n, block.codeBits != null ? block.codeBits : 10);
     } else if (block.kind === 'f16') {
-      const un = unshuffle(raw, 2);
-      const u16 = new Uint16Array(un.buffer, un.byteOffset, un.byteLength / 2);
-      const out = new Float32Array(u16.length);
-      for (let i = 0; i < u16.length; i++) out[i] = halfToFloat(u16[i]);
+      // Decode shuffled halves directly. Each half is exactly representable
+      // in Float32; a shared lookup also avoids millions of exponent calls.
+      if (!halfValues) halfValues = Float32Array.from({length: 65536}, (_, i) => halfToFloat(i));
+      const length = raw.byteLength / 2, out = new Float32Array(length);
+      for (let i = 0; i < length; i++) out[i] = halfValues[raw[i] | (raw[i + length] << 8)];
       arrays.sh_n = out;
     } else {
       throw new Error(block.kind);
     }
   }
-  onProgress({completed: blocks.length, total: blocks.length, field: 'done'});
+  if (directFields) {
+    onProgress({completed:blocks.length,total:blocks.length,field:'render',phase:'pack'});
+    return ftcFields(arrays, header);
+  }
+  onProgress({completed: blocks.length, total: blocks.length, field: 'done', phase: 'serialize'});
   return ftcToFtp2(arrays, header);
 }
 
@@ -305,17 +346,11 @@ async function decompressFTZ(buffer, onProgress = () => {}) {
   return result;
 }
 
-async function decompressModel(buffer, onProgress = () => {}) {
+async function decompressModel(buffer, onProgress = () => {}, directFields = false) {
   if (magicIs(buffer, FTC)) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser lacks native gzip decompression. Update the browser.');
-    }
-    return decompressFTC(buffer, onProgress);
+    return decompressFTC(buffer, onProgress, directFields);
   }
   if (magicIs(buffer, FTZ)) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser lacks native gzip decompression. Update the browser or use the uncompressed --pt input.');
-    }
     return decompressFTZ(buffer, onProgress);
   }
   return buffer; // already FTP2
@@ -367,29 +402,36 @@ class ResidentSequence {
     await new Promise((resolve, reject) => {
       entry.resolve = resolve; entry.reject = reject;
       entry.worker.onerror = e => this.error(entry, new Error(e.message || 'Resident decoder failed'));
-      entry.worker.onmessage = ({data:m}) => {
+      entry.worker.onmessage = async ({data:m}) => {
         if (this.disposed || m.generation !== this.generation) return;
         try {
           if (m.type === 'decompressing') this.onProgress(index, m);
           else if (m.type === 'loaded') {
-            this.onProgress(index, {type:'decoded'});
+            this.onProgress(index, {type:'decoded',timings:m.timings});
             this.onProgress(index, {type:'preparing',stage:'upload'});
-            entry.live = this.renderer.prepareResident(m);
+            const uploadStarted = performance.now();
+            const resource = await this.renderer.prepareResident(m, progress => {
+              if (!this.disposed) this.onProgress(index, {type:'preparing',stage:'upload',...progress});
+            });
+            if (this.disposed) {this.renderer.releaseResidents([resource]);return;}
+            entry.live = resource;
+            entry.uploadMs = +(performance.now()-uploadStarted).toFixed(2);
             entry.warm = this.renderer.cloneResidentOrder(entry.live);
             this.onProgress(index, {type:'preparing',stage:'sort'});
             this.sortEntry(entry, 0, this.camera(), 'warm');
           } else if (m.type === 'sorted') {
             const purpose = entry.purpose;
-            entry.busy = false;
             const resource = purpose === 'warm' ? entry.warm : entry.live;
-            this.renderer.setResidentOrder(resource, m.order);
+            await this.renderer.setResidentOrder(resource, m.order);
+            if (this.disposed) return;
+            entry.busy = false;
             const result = {resource, camera:m.camera, time:m.time, stats:m.stats, ms:m.ms,
               roundTripMs:+(performance.now()-entry.lastRequest).toFixed(2),count:resource.count};
             if (purpose === 'warm') {
               entry.start = result;
               entry.warmKey = this.depthKey(m.camera);
               if (entry.resolve) {
-                this.onProgress(index, {type:'prepared'});
+                this.onProgress(index, {type:'prepared',timings:{uploadMs:entry.uploadMs,firstSortMs:m.ms}});
                 entry.resolve(); entry.resolve = entry.reject = null;
               }
             } else {

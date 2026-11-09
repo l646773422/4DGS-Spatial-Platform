@@ -18,7 +18,7 @@ const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(poin
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-09-startup-observability-v6',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-09-worker-gzip-v8',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
   content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,quality:'mobile',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
@@ -34,6 +34,23 @@ let previewReality=null;
 let assetComplete=false,popupReturnFocus=null;
 let repositioning=false;
 let startupTicker=null,lastStartupUI=-Infinity;
+let loadTraceTimer=null;
+function startLoadTrace(){
+ if(new URLSearchParams(location.search).get('trace')!=='1')return;
+ let count=0,busy=false;
+ loadTraceTimer=setInterval(()=>{
+  const a=actor?.metrics;if(busy||!a)return;
+  if(count>=120){clearInterval(loadTraceTimer);return;}
+  const report={kind:'ar-load-trace-v1',sessionId:state.sessionId,build:state.build,at:new Date().toISOString(),
+   userAgent:navigator.userAgent,contentId:state.content,mode:state.mode,frames:state.frames,tracking:state.tracking,reason:state.reason,
+   actor:{loading:a.loading,ready:a.ready,error:a.error,stage:a.loadingStage,decoder:a.decoder,field:a.decodeField,phase:a.decodePhase,progress:a.loadProgress,
+    segments:a.segments?.map(s=>({totalMs:s.totalMs,codec:s.codec,directFields:s.directFields,avoidedCopyBytes:s.avoidedCopyBytes}))}};
+  busy=true;count++;
+  fetch(new URL('./report',import.meta.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)})
+   .catch(()=>{}).finally(()=>busy=false);
+  if(a.ready||a.error)clearInterval(loadTraceTimer);
+ },250);
+}
 state.sessionStarts=0;state.surface=placement.snapshot();
 const currentContent=()=>contentCatalog?.items.find(item=>item.id===state.content);
 const is4DGS=()=>currentContent()?.type==='4dgs';
@@ -586,7 +603,7 @@ canvas.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.prevent
 addEventListener('error',e=>{event('window-error',{message:e.message});});
 addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:String(e.reason)});});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
-addEventListener('pagehide',()=>{clearInterval(startupTicker);actor?.dispose();pendingSource?.abort();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
+addEventListener('pagehide',()=>{clearInterval(loadTraceTimer);clearInterval(startupTicker);actor?.dispose();pendingSource?.abort();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
 $('assetLoad').addEventListener('toggle',()=>{
  if($('assetLoad').open){closeFloating('assetLoad');popupReturnFocus=$('menuButton');}
  else if(assetComplete)$('assetLoad').hidden=true;
@@ -606,6 +623,7 @@ async function bootstrap(){
   contentChanged();environment();syncChrome();
   window.arPrototype={state,startAR,preview,place,updateDiagnostics,get startup(){return startupStatus.snapshot();},get catalog(){return contentCatalog;},get candidate(){return candidate;},get actor(){return actor;},get placement(){return placement;},get surfaces(){return discovery.planes;},get previewReality(){return previewReality;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
   if(mobile&&isSecureContext)warmEngine().catch(()=>{});
+  startLoadTrace();
   updateDiagnostics();
 }
 bootstrap().catch(showError);

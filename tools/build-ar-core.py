@@ -7,6 +7,7 @@ worker = (root / 'src/worker.js').read_text(encoding='utf-8')
 out = root / 'ar/generated'
 out.mkdir(exist_ok=True)
 (out / 'ftc-worker.js').write_text(worker, encoding='utf-8', newline='\n')
+(out / 'PAKO-LICENSE.txt').write_text('\n\n'.join((root / 'src/vendor' / name).read_text(encoding='utf-8').rstrip() for name in ['PAKO-LICENSE', 'PAKO-NOTICE.txt']) + '\n', encoding='utf-8', newline='\n')
 decompress = worker[worker.index('modules["decompress"] = '):worker.index('modules["frustum"] = ')]
 resident = html[html.index('class ResidentSequence {'):html.index('\nreturn {court,configureCourt')]
 resident = resident.replace('window.offlinePlayer?.quality?.sortHz||30', 'this.renderer.sortHz||30')
