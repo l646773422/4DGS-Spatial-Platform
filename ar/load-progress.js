@@ -1,6 +1,8 @@
+import {copyBytes,yieldToBrowser} from './task-scheduler.js';
 export const formatBytes = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
 
-export async function readResponseBuffer(response, onProgress = () => {}) {
+export async function readResponseBuffer(response, onProgress = () => {}, signal) {
+  signal?.throwIfAborted();
   const length = Number(response.headers.get('Content-Length'));
   const total = !response.headers.get('Content-Encoding') && Number.isSafeInteger(length) && length > 0 ? length : null;
   if (!response.body) {
@@ -10,16 +12,20 @@ export async function readResponseBuffer(response, onProgress = () => {}) {
   }
   const reader = response.body.getReader(), chunks = [];
   const target = total && total <= 256*1048576 ? new Uint8Array(total) : null;
-  let received = 0;
+  let received = 0, turnStarted = performance.now(), turnBytes = 0;
   onProgress(0, total);
   try {
     while (true) {
       const {done, value} = await reader.read();
       if (done) break;
       if(total && received+value.byteLength>total)throw new Error('素材传输大小与声明不一致，请重新加载。');
-      if(target)target.set(value,received);else chunks.push(value);
+      if(target)await copyBytes(value,target,received,signal);else chunks.push(value);
       received += value.byteLength;
       onProgress(received, total);
+      turnBytes += value.byteLength;
+      if(turnBytes>=1048576||performance.now()-turnStarted>=2){
+        await yieldToBrowser(signal);turnStarted=performance.now();turnBytes=0;
+      }
     }
     if (total && received !== total) throw new Error('素材传输未完成，请重新加载。');
   } catch (error) {
@@ -31,7 +37,13 @@ export async function readResponseBuffer(response, onProgress = () => {}) {
   if(target)return target.buffer;
   const result = new Uint8Array(received);
   let offset = 0;
-  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.byteLength; }
+  turnStarted=performance.now();turnBytes=0;
+  for (const chunk of chunks) {
+    await copyBytes(chunk,result,offset,signal);offset+=chunk.byteLength;turnBytes+=chunk.byteLength;
+    if(turnBytes>=1048576||performance.now()-turnStarted>=2){
+      await yieldToBrowser(signal);turnStarted=performance.now();turnBytes=0;
+    }
+  }
   return result.buffer;
 }
 

@@ -23,8 +23,12 @@ export class AssetSource{
    this.report('download',{detail:'正在连接素材服务，等待响应…'});
    const asset=await fetch(assetUrl,{...options,cache:'force-cache'});
    if(!asset.ok)throw new Error(`模型加载失败 HTTP ${asset.status}`);
-   const buffer=await readResponseBuffer(asset,(received,total)=>this.report('download',{completed:received,total,
-    detail:received?`已下载 ${formatBytes(received)}${total?' / '+formatBytes(total):' · 总大小未知'}`:'已连接，等待素材数据…'}));
+   let reported=-Infinity;
+   const buffer=await readResponseBuffer(asset,(received,total)=>{
+    const now=performance.now();if(now-reported<80&&received!==total)return;reported=now;
+    this.report('download',{completed:received,total,
+     detail:received?`已下载 ${formatBytes(received)}${total?' / '+formatBytes(total):' · 总大小未知'}`:'已连接，等待素材数据…'});
+   },this.controller.signal);
    this.report('download',{state:'done',detail:`素材已读取 ${formatBytes(buffer.byteLength)}`});
    return {config,buffer};
   }catch(error){

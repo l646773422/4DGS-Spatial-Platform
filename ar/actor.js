@@ -4,6 +4,7 @@ import {multiply} from './gl-renderer.js';
 import {inverse4} from './ground.js';
 import {AssetSource} from './asset-source.js';
 import {surfaceMatrix} from './surfaces.js';
+import {copyBufferRange} from './task-scheduler.js';
 
 export function actorTransform(config,anchor,height,yaw,surface=null,alignment='surface'){
  const s=height/config.referenceHeight,basis=new Float32Array(16);
@@ -20,8 +21,9 @@ export function localCamera(model,view){
 export class ActorPlayer{
  constructor(gl,onProgress=()=>{}){
   this.renderer=new ARGaussianRenderer(gl);this.onProgress=onProgress;
-  this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null};
+  this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[]};
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.time=0;this.last=null;this.disposed=false;
+  this.controller=new AbortController();
  }
  async load(content,source=null){
   try{
@@ -40,7 +42,9 @@ export class ActorPlayer{
    // Decode one clip at a time, releasing compressed copies after transfer.
    for(const s of this.sequence.segments){
     if(this.disposed)return;
-    await this.resident.prepare(buffer.slice(s.byteStart,s.byteEnd),s.duration);
+    const clip=await copyBufferRange(buffer,s.byteStart,s.byteEnd,this.controller.signal);
+    if(this.disposed)return;
+    await this.resident.prepare(clip,s.duration);
    }
    if(this.disposed)return;
    Object.assign(this.metrics,{ready:true,loading:false,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
@@ -49,18 +53,30 @@ export class ActorPlayer{
  }
  report(stage,progress){
   if(this.disposed)return;
-  this.metrics.loadingStage=stage;this.metrics.loadProgress={stage,...progress};this.onProgress(this.metrics.loadProgress);
+  this.metrics.loadingStage=stage;this.metrics.loadProgress={stage,...progress};
+  const now=performance.now(),important=stage!==this.reportedStage||progress.state&&progress.state!=='active';
+  clearTimeout(this.progressTimer);
+  const emit=()=>{if(this.disposed)return;this.reportedAt=performance.now();this.reportedStage=stage;this.onProgress(this.metrics.loadProgress);};
+  if(important||now-(this.reportedAt??-Infinity)>=80)emit();
+  else this.progressTimer=setTimeout(emit,80-(now-this.reportedAt));
  }
  preparationProgress(index,message){
   const total=this.sequence.segments.length,part=`第 ${index+1}/${total} 段`;
   if(message.type==='decompressing'){
    const fields={means:'空间位置',scales:'形状',velocity_model:'运动',times:'时间',durations:'持续时间',opacities:'透明度',sh_0:'颜色',sh_n:'光照',quats:'朝向',marginal_gates:'动作范围',done:'生成渲染数据'};
-   this.report('decode',{completed:index+message.completed/message.total,total,detail:`${part} · ${fields[message.field]||'解压数据'}（${message.completed}/${message.total}）`});
+   const phases={inflate:'解压',convert:'转换',serialize:'整理分段数据',pack:'构建渲染数据'};
+   const phase=phases[message.phase]||'解码',bytes=message.phase==='inflate'&&message.size>0?` · ${(message.processed/1048576).toFixed(1)} / ${(message.size/1048576).toFixed(1)} MiB`:'';
+   Object.assign(this.metrics,{decodeField:message.field,decodePhase:message.phase,decoder:message.codec||this.metrics.decoder});
+   this.report('decode',{completed:index+message.completed/message.total,total,
+    detail:`${part} · ${phase}${['serialize','pack'].includes(message.phase)?'':fields[message.field]||'数据'}${bytes}`});
   }else if(message.type==='decoded'){
+   this.metrics.segments[index]={...message.timings};
    this.report('decode',{state:index+1===total?'done':'active',completed:index+1,total,detail:`已解码 ${index+1}/${total} 段`});
   }else if(message.type==='preparing'){
-   this.report('render',{completed:index,total,detail:`${part} · ${message.stage==='upload'?'正在上传显卡纹理':'正在准备首次排序'}`});
+   const fraction=message.total>0?message.completed/message.total:0;
+   this.report('render',{completed:index,total,detail:`${part} · ${message.stage==='upload'?'上传画面数据':'准备首次排序'}${message.total>0?' '+Math.round(fraction*100)+'%':''}`});
   }else if(message.type==='prepared'){
+   Object.assign(this.metrics.segments[index],message.timings);
    this.report('render',{state:index+1===total?'done':'active',completed:index+1,total,detail:`画面准备 ${index+1}/${total} 段`});
   }
  }
@@ -89,6 +105,6 @@ export class ActorPlayer{
   this.resident.activate(index,local);this.resident.request(local,this.camera,performance.now(),true);
  }
  dispose(){
-  this.disposed=true;this.unsubscribeSource?.();this.source?.abort();this.resident?.dispose();this.renderer.dispose();
+  this.disposed=true;clearTimeout(this.progressTimer);this.controller.abort();this.unsubscribeSource?.();this.source?.abort();this.resident?.dispose();this.renderer.dispose();
  }
 }

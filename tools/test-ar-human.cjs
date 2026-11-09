@@ -43,8 +43,8 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
    const {ARGaussianRenderer}=await import('/4dgs/gaussian-renderer.js');const {identity,perspective}=await import('/4dgs/gl-renderer.js');
    const canvas=document.createElement('canvas');canvas.width=200;canvas.height=200;
    const gl=canvas.getContext('webgl2'),renderer=new ARGaussianRenderer(gl),f=v=>new Float32Array(v),p=perspective(1);p[8]=.3;p[9]=-.2;
-   const r=renderer.prepareResident({mode:'ftgs',count:1,shSize:0,posOpa:f([0,0,-2,.8]),velGate:f([0,0,0,1]),quat:f([1,0,0,0]),scaleSigma:f([.025,.025,.025,1]),colorCenter:f([1,0,0,0]),shData:null});
-   renderer.setResidentOrder(r,new Uint32Array([0]));renderer.useResident(r);gl.clearColor(0,.4,.6,1);gl.clear(gl.COLOR_BUFFER_BIT);
+   const r=await renderer.prepareResident({mode:'ftgs',count:1,shSize:0,posOpa:f([0,0,-2,.8]),velGate:f([0,0,0,1]),quat:f([1,0,0,0]),scaleSigma:f([.025,.025,.025,1]),colorCenter:f([1,0,0,0]),shData:null});
+   await renderer.setResidentOrder(r,new Uint32Array([0]));renderer.useResident(r);gl.clearColor(0,.4,.6,1);gl.clear(gl.COLOR_BUFFER_BIT);
    renderer.draw(p,identity(),identity(),[0,0,0],0);
    const pixels=new Uint8Array(200*200*4);gl.readPixels(0,0,200,200,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
    let weight=0,x=0,y=0;for(let j=0;j<200;j++)for(let i=0;i<200;i++){const w=pixels[(j*200+i)*4];weight+=w;x+=(i+.5)*w;y+=(j+.5)*w;}

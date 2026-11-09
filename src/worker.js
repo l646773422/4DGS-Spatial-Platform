@@ -1,13 +1,72 @@
 const modules = {};
+// BEGIN VENDORED GZIP
+/*
+(The MIT License)
+
+Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+pako inflate 2.2.0, unmodified upstream distribution.
+Source: https://github.com/nodeca/pako/tree/2.2.0
+Bundle: https://raw.githubusercontent.com/nodeca/pako/2.2.0/dist/pako_inflate.min.js
+SHA-256: bbcaa5e569e289b4904c7e12c45b6785bc41745977091d105086a6cbb0faf832
+Licenses: MIT AND Zlib. See PAKO-LICENSE for the MIT license.
+
+The bundled zlib-derived code includes this upstream notice:
+
+(C) 1995-2013 Jean-loup Gailly and Mark Adler
+(C) 2014-2017 Vitaly Puzrin and Andrey Tupitsin
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+*/
+modules["gzip"] = (() => {
+const exports = {}, module = {exports};
+/*! pako 2.2.0 https://github.com/nodeca/pako @license (MIT AND Zlib) */
+!function(e,t){"object"==typeof exports&&"undefined"!=typeof module?t(exports):"function"==typeof define&&define.amd?define(["exports"],t):t((e="undefined"!=typeof globalThis?globalThis:e||self).pako={})}(this,(function(e){"use strict";var t=(e,t,i,n)=>{let a=65535&e|0,r=e>>>16&65535|0,o=0;for(;0!==i;){o=i>2e3?2e3:i,i-=o;do{a=a+t[n++]|0,r=r+a|0}while(--o);a%=65521,r%=65521}return a|r<<16|0};const i=new Uint32Array((()=>{let e,t=[];for(var i=0;i<256;i++){e=i;for(var n=0;n<8;n++)e=1&e?3988292384^e>>>1:e>>>1;t[i]=e}return t})());var n=(e,t,n,a)=>{const r=i,o=a+n;e^=-1;for(let i=a;i<o;i++)e=e>>>8^r[255&(e^t[i])];return-1^e};const a=16209;var r=function(e,t){let i,n,r,o,s,l,d,f,h,c,u,w,b,m,k,_,g,p,v,x,y,E,R,A;const Z=e.state;i=e.next_in,R=e.input,n=i+(e.avail_in-5),r=e.next_out,A=e.output,o=r-(t-e.avail_out),s=r+(e.avail_out-257),l=Z.dmax,d=Z.wsize,f=Z.whave,h=Z.wnext,c=Z.window,u=Z.hold,w=Z.bits,b=Z.lencode,m=Z.distcode,k=(1<<Z.lenbits)-1,_=(1<<Z.distbits)-1;e:do{w<15&&(u+=R[i++]<<w,w+=8,u+=R[i++]<<w,w+=8),g=b[u&k];t:for(;;){if(p=g>>>24,u>>>=p,w-=p,p=g>>>16&255,0===p)A[r++]=65535&g;else{if(!(16&p)){if(0==(64&p)){g=b[(65535&g)+(u&(1<<p)-1)];continue t}if(32&p){Z.mode=16191;break e}e.msg="invalid literal/length code",Z.mode=a;break e}v=65535&g,p&=15,p&&(w<p&&(u+=R[i++]<<w,w+=8),v+=u&(1<<p)-1,u>>>=p,w-=p),w<15&&(u+=R[i++]<<w,w+=8,u+=R[i++]<<w,w+=8),g=m[u&_];i:for(;;){if(p=g>>>24,u>>>=p,w-=p,p=g>>>16&255,!(16&p)){if(0==(64&p)){g=m[(65535&g)+(u&(1<<p)-1)];continue i}e.msg="invalid distance code",Z.mode=a;break e}if(x=65535&g,p&=15,w<p&&(u+=R[i++]<<w,w+=8,w<p&&(u+=R[i++]<<w,w+=8)),x+=u&(1<<p)-1,x>l){e.msg="invalid distance too far back",Z.mode=a;break e}if(u>>>=p,w-=p,p=r-o,x>p){if(p=x-p,p>f&&Z.sane){e.msg="invalid distance too far back",Z.mode=a;break e}if(y=0,E=c,0===h){if(y+=d-p,p<v){v-=p;do{A[r++]=c[y++]}while(--p);y=r-x,E=A}}else if(h<p){if(y+=d+h-p,p-=h,p<v){v-=p;do{A[r++]=c[y++]}while(--p);if(y=0,h<v){p=h,v-=p;do{A[r++]=c[y++]}while(--p);y=r-x,E=A}}}else if(y+=h-p,p<v){v-=p;do{A[r++]=c[y++]}while(--p);y=r-x,E=A}for(;v>2;)A[r++]=E[y++],A[r++]=E[y++],A[r++]=E[y++],v-=3;v&&(A[r++]=E[y++],v>1&&(A[r++]=E[y++]))}else{y=r-x;do{A[r++]=A[y++],A[r++]=A[y++],A[r++]=A[y++],v-=3}while(v>2);v&&(A[r++]=A[y++],v>1&&(A[r++]=A[y++]))}break}}break}}while(i<n&&r<s);v=w>>3,i-=v,w-=v<<3,u&=(1<<w)-1,e.next_in=i,e.next_out=r,e.avail_in=i<n?n-i+5:5-(i-n),e.avail_out=r<s?s-r+257:257-(r-s),Z.hold=u,Z.bits=w};const o=15,s=new Uint16Array([3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258,0,0]),l=new Uint8Array([16,16,16,16,16,16,16,16,17,17,17,17,18,18,18,18,19,19,19,19,20,20,20,20,21,21,21,21,16,199,75]),d=new Uint16Array([1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577,0,0]),f=new Uint8Array([16,16,16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,64,64]);var h=(e,t,i,n,a,r,h,c)=>{const u=c.bits;let w,b,m,k,_,g,p=0,v=0,x=0,y=0,E=0,R=0,A=0,Z=0,S=0,T=0,O=null;const U=new Uint16Array(16),D=new Uint16Array(16);let B,I,N,C=null;for(p=0;p<=o;p++)U[p]=0;for(v=0;v<n;v++)U[t[i+v]]++;for(E=u,y=o;y>=1&&0===U[y];y--);if(E>y&&(E=y),0===y)return a[r++]=20971520,a[r++]=20971520,c.bits=1,0;for(x=1;x<y&&0===U[x];x++);for(E<x&&(E=x),Z=1,p=1;p<=o;p++)if(Z<<=1,Z-=U[p],Z<0)return-1;if(Z>0&&(0===e||1!==y))return-1;for(D[1]=0,p=1;p<o;p++)D[p+1]=D[p]+U[p];for(v=0;v<n;v++)0!==t[i+v]&&(h[D[t[i+v]]++]=v);if(0===e?(O=C=h,g=20):1===e?(O=s,C=l,g=257):(O=d,C=f,g=0),T=0,v=0,p=x,_=r,R=E,A=0,m=-1,S=1<<E,k=S-1,1===e&&S>852||2===e&&S>592)return 1;for(;;){B=p-A,h[v]+1<g?(I=0,N=h[v]):h[v]>=g?(I=C[h[v]-g],N=O[h[v]-g]):(I=96,N=0),w=1<<p-A,b=1<<R,x=b;do{b-=w,a[_+(T>>A)+b]=B<<24|I<<16|N|0}while(0!==b);for(w=1<<p-1;T&w;)w>>=1;if(0!==w?(T&=w-1,T+=w):T=0,v++,0==--U[p]){if(p===y)break;p=t[i+h[v]]}if(p>E&&(T&k)!==m){for(0===A&&(A=E),_+=x,R=p-A,Z=1<<R;R+A<y&&(Z-=U[R+A],!(Z<=0));)R++,Z<<=1;if(S+=1<<R,1===e&&S>852||2===e&&S>592)return 1;m=T&k,a[m]=E<<24|R<<16|_-r|0}}return 0!==T&&(a[_+T]=p-A<<24|64<<16|0),c.bits=E,0},c={Z_NO_FLUSH:0,Z_PARTIAL_FLUSH:1,Z_SYNC_FLUSH:2,Z_FULL_FLUSH:3,Z_FINISH:4,Z_BLOCK:5,Z_TREES:6,Z_OK:0,Z_STREAM_END:1,Z_NEED_DICT:2,Z_ERRNO:-1,Z_STREAM_ERROR:-2,Z_DATA_ERROR:-3,Z_MEM_ERROR:-4,Z_BUF_ERROR:-5,Z_NO_COMPRESSION:0,Z_BEST_SPEED:1,Z_BEST_COMPRESSION:9,Z_DEFAULT_COMPRESSION:-1,Z_FILTERED:1,Z_HUFFMAN_ONLY:2,Z_RLE:3,Z_FIXED:4,Z_DEFAULT_STRATEGY:0,Z_BINARY:0,Z_TEXT:1,Z_UNKNOWN:2,Z_DEFLATED:8};const{Z_FINISH:u,Z_BLOCK:w,Z_TREES:b,Z_OK:m,Z_STREAM_END:k,Z_NEED_DICT:_,Z_STREAM_ERROR:g,Z_DATA_ERROR:p,Z_MEM_ERROR:v,Z_BUF_ERROR:x,Z_DEFLATED:y}=c,E=16180,R=16190,A=16191,Z=16192,S=16194,T=16199,O=16200,U=16206,D=16209,B=e=>(e>>>24&255)+(e>>>8&65280)+((65280&e)<<8)+((255&e)<<24);function I(){this.strm=null,this.mode=0,this.last=!1,this.wrap=0,this.havedict=!1,this.flags=0,this.dmax=0,this.check=0,this.total=0,this.head=null,this.wbits=0,this.wsize=0,this.whave=0,this.wnext=0,this.window=null,this.hold=0,this.bits=0,this.length=0,this.offset=0,this.extra=0,this.lencode=null,this.distcode=null,this.lenbits=0,this.distbits=0,this.ncode=0,this.nlen=0,this.ndist=0,this.have=0,this.next=null,this.lens=new Uint16Array(320),this.work=new Uint16Array(288),this.lendyn=null,this.distdyn=null,this.sane=0,this.back=0,this.was=0}const N=e=>{if(!e)return 1;const t=e.state;return!t||t.strm!==e||t.mode<E||t.mode>16211?1:0},C=e=>{if(N(e))return g;const t=e.state;return e.total_in=e.total_out=t.total=0,e.msg="",t.wrap&&(e.adler=1&t.wrap),t.mode=E,t.last=0,t.havedict=0,t.flags=-1,t.dmax=32768,t.head=null,t.hold=0,t.bits=0,t.lencode=t.lendyn=new Int32Array(852),t.distcode=t.distdyn=new Int32Array(592),t.sane=1,t.back=-1,m},F=e=>{if(N(e))return g;const t=e.state;return t.wsize=0,t.whave=0,t.wnext=0,C(e)},z=(e,t)=>{let i;if(N(e))return g;const n=e.state;return t<0?(i=0,t=-t):(i=5+(t>>4),t<48&&(t&=15)),t&&(t<8||t>15)?g:(null!==n.window&&n.wbits!==t&&(n.window=null),n.wrap=i,n.wbits=t,F(e))},L=(e,t)=>{if(!e)return g;const i=new I;e.state=i,i.strm=e,i.window=null,i.mode=E;const n=z(e,t);return n!==m&&(e.state=null),n};let M,H,j=!0;const K=e=>{if(j){M=new Int32Array(512),H=new Int32Array(32);let t=0;for(;t<144;)e.lens[t++]=8;for(;t<256;)e.lens[t++]=9;for(;t<280;)e.lens[t++]=7;for(;t<288;)e.lens[t++]=8;for(h(1,e.lens,0,288,M,0,e.work,{bits:9}),t=0;t<32;)e.lens[t++]=5;h(2,e.lens,0,32,H,0,e.work,{bits:5}),j=!1}e.lencode=M,e.lenbits=9,e.distcode=H,e.distbits=5},P=(e,t,i,n)=>{let a;const r=e.state;return null===r.window&&(r.window=new Uint8Array(1<<r.wbits)),0===r.wsize&&(r.wsize=1<<r.wbits,r.wnext=0,r.whave=0),n>=r.wsize?(r.window.set(t.subarray(i-r.wsize,i),0),r.wnext=0,r.whave=r.wsize):(a=r.wsize-r.wnext,a>n&&(a=n),r.window.set(t.subarray(i-n,i-n+a),r.wnext),(n-=a)?(r.window.set(t.subarray(i-n,i),0),r.wnext=n,r.whave=r.wsize):(r.wnext+=a,r.wnext===r.wsize&&(r.wnext=0),r.whave<r.wsize&&(r.whave+=a))),0};var Y={inflateReset:F,inflateReset2:z,inflateResetKeep:C,inflateInit:e=>L(e,15),inflateInit2:L,inflate:(e,i)=>{let a,o,s,l,d,f,c,I,C,F,z,L,M,H,j,Y,G,X,W,q,J,Q,V=0;const $=new Uint8Array(4);let ee,te;const ie=new Uint8Array([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]);if(N(e)||!e.output||!e.input&&0!==e.avail_in)return g;a=e.state,a.mode===A&&(a.mode=Z),d=e.next_out,s=e.output,c=e.avail_out,l=e.next_in,o=e.input,f=e.avail_in,I=a.hold,C=a.bits,F=f,z=c,Q=m;e:for(;;)switch(a.mode){case E:if(0===a.wrap){a.mode=Z;break}for(;C<16;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(2&a.wrap&&35615===I){0===a.wbits&&(a.wbits=15),a.check=0,$[0]=255&I,$[1]=I>>>8&255,a.check=n(a.check,$,2,0),I=0,C=0,a.mode=16181;break}if(a.head&&(a.head.done=!1),!(1&a.wrap)||(((255&I)<<8)+(I>>8))%31){e.msg="incorrect header check",a.mode=D;break}if((15&I)!==y){e.msg="unknown compression method",a.mode=D;break}if(I>>>=4,C-=4,J=8+(15&I),0===a.wbits&&(a.wbits=J),J>15||J>a.wbits){e.msg="invalid window size",a.mode=D;break}a.dmax=1<<a.wbits,a.flags=0,e.adler=a.check=1,a.mode=512&I?16189:A,I=0,C=0;break;case 16181:for(;C<16;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(a.flags=I,(255&a.flags)!==y){e.msg="unknown compression method",a.mode=D;break}if(57344&a.flags){e.msg="unknown header flags set",a.mode=D;break}a.head&&(a.head.text=I>>8&1),512&a.flags&&4&a.wrap&&($[0]=255&I,$[1]=I>>>8&255,a.check=n(a.check,$,2,0)),I=0,C=0,a.mode=16182;case 16182:for(;C<32;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.head&&(a.head.time=I),512&a.flags&&4&a.wrap&&($[0]=255&I,$[1]=I>>>8&255,$[2]=I>>>16&255,$[3]=I>>>24&255,a.check=n(a.check,$,4,0)),I=0,C=0,a.mode=16183;case 16183:for(;C<16;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.head&&(a.head.xflags=255&I,a.head.os=I>>8),512&a.flags&&4&a.wrap&&($[0]=255&I,$[1]=I>>>8&255,a.check=n(a.check,$,2,0)),I=0,C=0,a.mode=16184;case 16184:if(1024&a.flags){for(;C<16;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.length=I,a.head&&(a.head.extra_len=I),512&a.flags&&4&a.wrap&&($[0]=255&I,$[1]=I>>>8&255,a.check=n(a.check,$,2,0)),I=0,C=0}else a.head&&(a.head.extra=null);a.mode=16185;case 16185:if(1024&a.flags&&(L=a.length,L>f&&(L=f),L&&(a.head&&(J=a.head.extra_len-a.length,a.head.extra||(a.head.extra=new Uint8Array(a.head.extra_len)),a.head.extra.set(o.subarray(l,l+L),J)),512&a.flags&&4&a.wrap&&(a.check=n(a.check,o,L,l)),f-=L,l+=L,a.length-=L),a.length))break e;a.length=0,a.mode=16186;case 16186:if(2048&a.flags){if(0===f)break e;L=0;do{J=o[l+L++],a.head&&J&&a.length<65536&&(a.head.name+=String.fromCharCode(J))}while(J&&L<f);if(512&a.flags&&4&a.wrap&&(a.check=n(a.check,o,L,l)),f-=L,l+=L,J)break e}else a.head&&(a.head.name=null);a.length=0,a.mode=16187;case 16187:if(4096&a.flags){if(0===f)break e;L=0;do{J=o[l+L++],a.head&&J&&a.length<65536&&(a.head.comment+=String.fromCharCode(J))}while(J&&L<f);if(512&a.flags&&4&a.wrap&&(a.check=n(a.check,o,L,l)),f-=L,l+=L,J)break e}else a.head&&(a.head.comment=null);a.mode=16188;case 16188:if(512&a.flags){for(;C<16;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(4&a.wrap&&I!==(65535&a.check)){e.msg="header crc mismatch",a.mode=D;break}I=0,C=0}a.head&&(a.head.hcrc=a.flags>>9&1,a.head.done=!0),e.adler=a.check=0,a.mode=A;break;case 16189:for(;C<32;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}e.adler=a.check=B(I),I=0,C=0,a.mode=R;case R:if(0===a.havedict)return e.next_out=d,e.avail_out=c,e.next_in=l,e.avail_in=f,a.hold=I,a.bits=C,_;e.adler=a.check=1,a.mode=A;case A:if(i===w||i===b)break e;case Z:if(a.last){I>>>=7&C,C-=7&C,a.mode=U;break}for(;C<3;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}switch(a.last=1&I,I>>>=1,C-=1,3&I){case 0:a.mode=16193;break;case 1:if(K(a),a.mode=T,i===b){I>>>=2,C-=2;break e}break;case 2:a.mode=16196;break;case 3:e.msg="invalid block type",a.mode=D}I>>>=2,C-=2;break;case 16193:for(I>>>=7&C,C-=7&C;C<32;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if((65535&I)!=(I>>>16^65535)){e.msg="invalid stored block lengths",a.mode=D;break}if(a.length=65535&I,I=0,C=0,a.mode=S,i===b)break e;case S:a.mode=16195;case 16195:if(L=a.length,L){if(L>f&&(L=f),L>c&&(L=c),0===L)break e;s.set(o.subarray(l,l+L),d),f-=L,l+=L,c-=L,d+=L,a.length-=L;break}a.mode=A;break;case 16196:for(;C<14;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(a.nlen=257+(31&I),I>>>=5,C-=5,a.ndist=1+(31&I),I>>>=5,C-=5,a.ncode=4+(15&I),I>>>=4,C-=4,a.nlen>286||a.ndist>30){e.msg="too many length or distance symbols",a.mode=D;break}a.have=0,a.mode=16197;case 16197:for(;a.have<a.ncode;){for(;C<3;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.lens[ie[a.have++]]=7&I,I>>>=3,C-=3}for(;a.have<19;)a.lens[ie[a.have++]]=0;if(a.lencode=a.lendyn,a.lenbits=7,ee={bits:a.lenbits},Q=h(0,a.lens,0,19,a.lencode,0,a.work,ee),a.lenbits=ee.bits,Q){e.msg="invalid code lengths set",a.mode=D;break}a.have=0,a.mode=16198;case 16198:for(;a.have<a.nlen+a.ndist;){for(;V=a.lencode[I&(1<<a.lenbits)-1],j=V>>>24,Y=V>>>16&255,G=65535&V,!(j<=C);){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(G<16)I>>>=j,C-=j,a.lens[a.have++]=G;else{if(16===G){for(te=j+2;C<te;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(I>>>=j,C-=j,0===a.have){e.msg="invalid bit length repeat",a.mode=D;break}J=a.lens[a.have-1],L=3+(3&I),I>>>=2,C-=2}else if(17===G){for(te=j+3;C<te;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}I>>>=j,C-=j,J=0,L=3+(7&I),I>>>=3,C-=3}else{for(te=j+7;C<te;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}I>>>=j,C-=j,J=0,L=11+(127&I),I>>>=7,C-=7}if(a.have+L>a.nlen+a.ndist){e.msg="invalid bit length repeat",a.mode=D;break}for(;L--;)a.lens[a.have++]=J}}if(a.mode===D)break;if(0===a.lens[256]){e.msg="invalid code -- missing end-of-block",a.mode=D;break}if(a.lenbits=9,ee={bits:a.lenbits},Q=h(1,a.lens,0,a.nlen,a.lencode,0,a.work,ee),a.lenbits=ee.bits,Q){e.msg="invalid literal/lengths set",a.mode=D;break}if(a.distbits=6,a.distcode=a.distdyn,ee={bits:a.distbits},Q=h(2,a.lens,a.nlen,a.ndist,a.distcode,0,a.work,ee),a.distbits=ee.bits,Q){e.msg="invalid distances set",a.mode=D;break}if(a.mode=T,i===b)break e;case T:a.mode=O;case O:if(f>=6&&c>=258){e.next_out=d,e.avail_out=c,e.next_in=l,e.avail_in=f,a.hold=I,a.bits=C,r(e,z),d=e.next_out,s=e.output,c=e.avail_out,l=e.next_in,o=e.input,f=e.avail_in,I=a.hold,C=a.bits,a.mode===A&&(a.back=-1);break}for(a.back=0;V=a.lencode[I&(1<<a.lenbits)-1],j=V>>>24,Y=V>>>16&255,G=65535&V,!(j<=C);){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(Y&&0==(240&Y)){for(X=j,W=Y,q=G;V=a.lencode[q+((I&(1<<X+W)-1)>>X)],j=V>>>24,Y=V>>>16&255,G=65535&V,!(X+j<=C);){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}I>>>=X,C-=X,a.back+=X}if(I>>>=j,C-=j,a.back+=j,a.length=G,0===Y){a.mode=16205;break}if(32&Y){a.back=-1,a.mode=A;break}if(64&Y){e.msg="invalid literal/length code",a.mode=D;break}a.extra=15&Y,a.mode=16201;case 16201:if(a.extra){for(te=a.extra;C<te;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.length+=I&(1<<a.extra)-1,I>>>=a.extra,C-=a.extra,a.back+=a.extra}a.was=a.length,a.mode=16202;case 16202:for(;V=a.distcode[I&(1<<a.distbits)-1],j=V>>>24,Y=V>>>16&255,G=65535&V,!(j<=C);){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(0==(240&Y)){for(X=j,W=Y,q=G;V=a.distcode[q+((I&(1<<X+W)-1)>>X)],j=V>>>24,Y=V>>>16&255,G=65535&V,!(X+j<=C);){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}I>>>=X,C-=X,a.back+=X}if(I>>>=j,C-=j,a.back+=j,64&Y){e.msg="invalid distance code",a.mode=D;break}a.offset=G,a.extra=15&Y,a.mode=16203;case 16203:if(a.extra){for(te=a.extra;C<te;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}a.offset+=I&(1<<a.extra)-1,I>>>=a.extra,C-=a.extra,a.back+=a.extra}if(a.offset>a.dmax){e.msg="invalid distance too far back",a.mode=D;break}a.mode=16204;case 16204:if(0===c)break e;if(L=z-c,a.offset>L){if(L=a.offset-L,L>a.whave&&a.sane){e.msg="invalid distance too far back",a.mode=D;break}L>a.wnext?(L-=a.wnext,M=a.wsize-L):M=a.wnext-L,L>a.length&&(L=a.length),H=a.window}else H=s,M=d-a.offset,L=a.length;L>c&&(L=c),c-=L,a.length-=L;do{s[d++]=H[M++]}while(--L);0===a.length&&(a.mode=O);break;case 16205:if(0===c)break e;s[d++]=a.length,c--,a.mode=O;break;case U:if(a.wrap){for(;C<32;){if(0===f)break e;f--,I|=o[l++]<<C,C+=8}if(z-=c,e.total_out+=z,a.total+=z,4&a.wrap&&z&&(e.adler=a.check=a.flags?n(a.check,s,z,d-z):t(a.check,s,z,d-z)),z=c,4&a.wrap&&(a.flags?I:B(I))!==a.check){e.msg="incorrect data check",a.mode=D;break}I=0,C=0}a.mode=16207;case 16207:if(a.wrap&&a.flags){for(;C<32;){if(0===f)break e;f--,I+=o[l++]<<C,C+=8}if(4&a.wrap&&I!==(4294967295&a.total)){e.msg="incorrect length check",a.mode=D;break}I=0,C=0}a.mode=16208;case 16208:Q=k;break e;case D:Q=p;break e;case 16210:return v;default:return g}return e.next_out=d,e.avail_out=c,e.next_in=l,e.avail_in=f,a.hold=I,a.bits=C,(a.wsize||z!==e.avail_out&&a.mode<D&&(a.mode<U||i!==u))&&P(e,e.output,e.next_out,z-e.avail_out),F-=e.avail_in,z-=e.avail_out,e.total_in+=F,e.total_out+=z,a.total+=z,4&a.wrap&&z&&(e.adler=a.check=a.flags?n(a.check,s,z,e.next_out-z):t(a.check,s,z,e.next_out-z)),e.data_type=a.bits+(a.last?64:0)+(a.mode===A?128:0)+(a.mode===T||a.mode===S?256:0),(0===F&&0===z||i===u)&&Q===m&&(Q=x),Q},inflateEnd:e=>{if(N(e))return g;let t=e.state;return t.window&&(t.window=null),e.state=null,m},inflateGetHeader:(e,t)=>{if(N(e))return g;const i=e.state;return 0==(2&i.wrap)?g:(i.head=t,t.done=!1,m)},inflateSetDictionary:(e,i)=>{const n=i.length;let a,r,o;return N(e)?g:(a=e.state,0!==a.wrap&&a.mode!==R?g:a.mode===R&&(r=1,r=t(r,i,n,0),r!==a.check)?p:(o=P(e,i,n,n),o?(a.mode=16210,v):(a.havedict=1,m)))},inflateInfo:"pako inflate (from Nodeca project)"};const G=(e,t)=>Object.prototype.hasOwnProperty.call(e,t);var X=function(e){const t=Array.prototype.slice.call(arguments,1);for(;t.length;){const i=t.shift();if(i){if("object"!=typeof i)throw new TypeError(i+"must be non-object");for(const t in i)G(i,t)&&(e[t]=i[t])}}return e},W=e=>{let t=0;for(let i=0,n=e.length;i<n;i++)t+=e[i].length;const i=new Uint8Array(t);for(let t=0,n=0,a=e.length;t<a;t++){let a=e[t];i.set(a,n),n+=a.length}return i};let q=!0;try{String.fromCharCode.apply(null,new Uint8Array(1))}catch(e){q=!1}const J=new Uint8Array(256);for(let e=0;e<256;e++)J[e]=e>=252?6:e>=248?5:e>=240?4:e>=224?3:e>=192?2:1;J[254]=J[255]=1;var Q=e=>{if("function"==typeof TextEncoder&&TextEncoder.prototype.encode)return(new TextEncoder).encode(e);let t,i,n,a,r,o=e.length,s=0;for(a=0;a<o;a++)i=e.charCodeAt(a),55296==(64512&i)&&a+1<o&&(n=e.charCodeAt(a+1),56320==(64512&n)&&(i=65536+(i-55296<<10)+(n-56320),a++)),s+=i<128?1:i<2048?2:i<65536?3:4;for(t=new Uint8Array(s),r=0,a=0;r<s;a++)i=e.charCodeAt(a),55296==(64512&i)&&a+1<o&&(n=e.charCodeAt(a+1),56320==(64512&n)&&(i=65536+(i-55296<<10)+(n-56320),a++)),i<128?t[r++]=i:i<2048?(t[r++]=192|i>>>6,t[r++]=128|63&i):i<65536?(t[r++]=224|i>>>12,t[r++]=128|i>>>6&63,t[r++]=128|63&i):(t[r++]=240|i>>>18,t[r++]=128|i>>>12&63,t[r++]=128|i>>>6&63,t[r++]=128|63&i);return t},V=(e,t)=>{const i=t||e.length;if("function"==typeof TextDecoder&&TextDecoder.prototype.decode)return(new TextDecoder).decode(e.subarray(0,t));let n,a;const r=new Array(2*i);for(a=0,n=0;n<i;){let t=e[n++];if(t<128){r[a++]=t;continue}let o=J[t];if(o>4)r[a++]=65533,n+=o-1;else{for(t&=2===o?31:3===o?15:7;o>1&&n<i;)t=t<<6|63&e[n++],o--;o>1?r[a++]=65533:t<65536?r[a++]=t:(t-=65536,r[a++]=55296|t>>10&1023,r[a++]=56320|1023&t)}}return((e,t)=>{if(t<65534&&e.subarray&&q)return String.fromCharCode.apply(null,e.length===t?e:e.subarray(0,t));let i="";for(let n=0;n<t;n++)i+=String.fromCharCode(e[n]);return i})(r,a)},$=(e,t)=>{(t=t||e.length)>e.length&&(t=e.length);let i=t-1;for(;i>=0&&128==(192&e[i]);)i--;return i<0||0===i?t:i+J[e[i]]>t?i:t},ee={2:"need dictionary",1:"stream end",0:"","-1":"file error","-2":"stream error","-3":"data error","-4":"insufficient memory","-5":"buffer error","-6":"incompatible version"};var te=function(){this.input=null,this.next_in=0,this.avail_in=0,this.total_in=0,this.output=null,this.next_out=0,this.avail_out=0,this.total_out=0,this.msg="",this.state=null,this.data_type=2,this.adler=0};var ie=function(){this.text=0,this.time=0,this.xflags=0,this.os=0,this.extra=null,this.extra_len=0,this.name="",this.comment="",this.hcrc=0,this.done=!1};const ne=Object.prototype.toString,{Z_NO_FLUSH:ae,Z_FINISH:re,Z_OK:oe,Z_STREAM_END:se,Z_NEED_DICT:le,Z_STREAM_ERROR:de,Z_DATA_ERROR:fe,Z_MEM_ERROR:he,Z_BUF_ERROR:ce}=c,ue={chunkSize:65536,windowBits:15,to:""};function we(e){this.options=X({},ue,e||{});const t=this.options;t.raw&&t.windowBits>=0&&t.windowBits<16&&(t.windowBits=-t.windowBits,0===t.windowBits&&(t.windowBits=-15)),!(t.windowBits>=0&&t.windowBits<16)||e&&e.windowBits||(t.windowBits+=32),t.windowBits>15&&t.windowBits<48&&0==(15&t.windowBits)&&(t.windowBits|=15),this.err=0,this.msg="",this.ended=!1,this.chunks=[],this.strm=new te,this.strm.avail_out=0;let i=Y.inflateInit2(this.strm,t.windowBits);if(i!==oe)throw new Error(ee[i]);if(this.header=new ie,Y.inflateGetHeader(this.strm,this.header),t.dictionary&&("string"==typeof t.dictionary?t.dictionary=Q(t.dictionary):"[object ArrayBuffer]"===ne.call(t.dictionary)&&(t.dictionary=new Uint8Array(t.dictionary)),t.raw&&(i=Y.inflateSetDictionary(this.strm,t.dictionary),i!==oe)))throw new Error(ee[i])}function be(e,t){const i=new we(t);if(i.push(e,!0),i.err)throw i.msg||ee[i.err];return i.result}we.prototype.push=function(e,t){const i=this.strm,n=this.options.chunkSize,a=this.options.dictionary;let r,o,s;if(this.ended)return!1;for(o=t===~~t?t:!0===t?re:ae,"[object ArrayBuffer]"===ne.call(e)?i.input=new Uint8Array(e):i.input=e,i.next_in=0,i.avail_in=i.input.length;;){for(0===i.avail_out&&(i.output=new Uint8Array(n),i.next_out=0,i.avail_out=n),r=Y.inflate(i,o),r===le&&a&&(r=Y.inflateSetDictionary(i,a),r===oe?r=Y.inflate(i,o):r===fe&&(r=le));i.avail_in>0&&r===se&&2&i.state.wrap&&0!==i.state.flags&&0!==i.input[i.next_in];)Y.inflateReset(i),r=Y.inflate(i,o);switch(r){case de:case fe:case le:case he:return this.onEnd(r),this.ended=!0,!1}if(s=i.avail_out,i.next_out&&(0===i.avail_out||r===se||o>0))if("string"===this.options.to){let e=$(i.output,i.next_out),t=i.next_out-e,a=V(i.output,e);i.next_out=t,i.avail_out=n-t,t&&i.output.set(i.output.subarray(e,e+t),0),this.onData(a)}else this.onData(i.output.length===i.next_out?i.output:i.output.subarray(0,i.next_out)),i.avail_out=0,i.next_out=0;if(r!==oe&&r!==ce||0!==s){if(r===se)return r=Y.inflateEnd(this.strm),this.onEnd(r),this.ended=!0,!0;if(0===i.avail_in){if(o===re)return r=Y.inflateEnd(this.strm),this.onEnd(r===oe?ce:r),this.ended=!0,!1;break}}}return!0},we.prototype.onData=function(e){this.chunks.push(e)},we.prototype.onEnd=function(e){e===oe&&("string"===this.options.to?this.result=this.chunks.join(""):this.result=W(this.chunks)),this.chunks=[],this.err=e,this.msg=this.strm.msg};var me=we,ke=be,_e=function(e,t){return(t=t||{}).raw=!0,be(e,t)},ge=be,pe=c,ve={Inflate:me,inflate:ke,inflateRaw:_e,ungzip:ge,constants:pe};e.Inflate=me,e.constants=pe,e.default=ve,e.inflate=ke,e.inflateRaw=_e,e.ungzip=ge,Object.defineProperty(e,"__esModule",{value:!0})}));
+return module.exports;
+})();
+// END VENDORED GZIP
 modules["decompress"] = (() => {
 // Browser decode for FTZ1 (gzip+shuffle) and FTC1 (chunk-quant+gzip).
-// No WASM / CUDA. Output is always FTP2 for parseModel().
+// No WASM / CUDA. The worker can pack FTC fields without an FTP2 copy.
 
 const FTZ = [70, 84, 90, 49]; // FTZ1
 const FTC = [70, 84, 67, 49]; // FTC1
 const FTP = [70, 84, 80, 50]; // FTP2
 const CHUNK = 256;
 const SH_C0 = 0.28209479177387814;
+let halfValues = null;
 const FTP_FIELDS = [
   'means', 'scales', 'quats', 'opacities', 'sh_0', 'sh_n',
   'times', 'durations', 'velocity_model', 'marginal_gates',
@@ -30,31 +89,42 @@ function halfToFloat(bits) {
   return sign * (exponent ? (1 + fraction / 1024) * 2 ** (exponent - 15) : fraction * 2 ** -24);
 }
 
-async function gunzip(bytes, expectedSize) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  if (expectedSize == null) {
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  }
-  const reader = stream.getReader();
-  const result = new Uint8Array(expectedSize);
-  let offset = 0;
+async function gunzip(bytes, expectedSize, onProgress = () => {}) {
+  // Avoid native Blob/Streams decompression in the camera process. Feed a
+  // bounded JS inflater in this Worker and release CPU between input batches.
+  const inflater = new modules.gzip.Inflate({windowBits: 31, chunkSize: 65536});
+  const result = expectedSize == null ? null : new Uint8Array(expectedSize), chunks = [];
+  let offset = 0, reportedAt = performance.now(), yieldedAt = reportedAt;
+  onProgress(0, expectedSize);
+  inflater.onData = value => {
+    if (offset + value.length > (expectedSize ?? 512 * 1048576)) throw new Error('gzip output exceeds declared size');
+    if (result) result.set(value, offset); else chunks.push(value);
+    offset += value.length;
+  };
   try {
-    while (true) {
-      const {value, done} = await reader.read();
-      if (done) break;
-      if (offset + value.length > expectedSize) throw new Error('gzip output exceeds declared size');
-      result.set(value, offset);
-      offset += value.length;
+    for (let start = 0; start < bytes.length; start += 8192) {
+      const end = Math.min(bytes.length, start + 8192);
+      inflater.push(bytes.subarray(start, end), end === bytes.length);
+      if (inflater.err) throw new Error(inflater.msg || 'Invalid gzip stream');
+      const now = performance.now();
+      if (now - reportedAt >= 100) {
+        onProgress(offset, expectedSize); reportedAt = now;
+      }
+      if (now - yieldedAt >= 4) {await yieldDecode(); yieldedAt = performance.now();}
     }
+    if (!inflater.ended) throw new Error('Truncated gzip block');
   } catch (error) {
-    await reader.cancel().catch(() => {});
     throw new Error(`gzip data is invalid: ${error.message}`);
-  } finally {
-    reader.releaseLock();
   }
-  if (offset !== expectedSize) throw new Error('Truncated gzip block');
-  return result;
+  if (expectedSize != null && offset !== expectedSize) throw new Error('Truncated gzip block');
+  onProgress(offset, expectedSize);
+  if (result) return result;
+  const output = new Uint8Array(offset);let cursor = 0;
+  for (const chunk of chunks) {output.set(chunk,cursor);cursor+=chunk.length;}
+  return output;
 }
+
+const yieldDecode = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function unshuffle(raw, width) {
   const n = raw.length / width;
@@ -67,17 +137,28 @@ function unshuffle(raw, width) {
 
 function unpackCodes(data, bits, n) {
   const c = bits.length;
+  if (!c || !bits.every(width => Number.isInteger(width) && width >= 1 && width <= 16)) {
+    throw new Error('Unsupported FTC quantization width');
+  }
+  const size = n * c, bytes = Math.ceil(n * bits.reduce((sum, width) => sum + width, 0) / 8);
+  if (data.length < bytes) throw new Error('Truncated FTC quantization codes');
+  // Common exports use byte-aligned 16-bit channels. Read them directly,
+  // without a per-bit loop or an additional multi-megabyte codes buffer.
+  if (bits.every(width => width === 16) && data.byteOffset % 2 === 0) {
+    return new Uint16Array(data.buffer, data.byteOffset, size);
+  }
+  if (bits.every(width => width === 8)) return data.subarray(0, size);
   const codes = new Uint32Array(n * c);
-  let bitPos = 0;
+  let offset = 0, pending = 0, available = 0;
   for (let i = 0; i < n; i++) {
     for (let ch = 0; ch < c; ch++) {
-      let v = 0;
       const width = bits[ch];
-      for (let b = 0; b < width; b++) {
-        if (data[bitPos >> 3] & (1 << (bitPos & 7))) v |= 1 << b;
-        bitPos++;
+      while (available < width) {
+        pending |= data[offset++] << available;
+        available += 8;
       }
-      codes[i * c + ch] = v;
+      codes[i * c + ch] = pending & ((1 << width) - 1);
+      pending >>>= width; available -= width;
     }
   }
   return codes;
@@ -89,14 +170,18 @@ function chunkDequant(payload, bits, n, channels) {
   const meta = new Uint16Array(payload.buffer, payload.byteOffset, metaBytes / 2);
   const codes = unpackCodes(payload.subarray(metaBytes), bits, n);
   const out = new Float32Array(n * channels);
-  for (let i = 0; i < n; i++) {
-    const chunk = (i / CHUNK) | 0;
+  for (let chunk = 0; chunk < nChunks; chunk++) {
+    const start = chunk * CHUNK, end = Math.min(n, start + CHUNK);
     for (let ch = 0; ch < channels; ch++) {
       const base = (chunk * channels + ch) * 2;
       const lo = halfToFloat(meta[base]);
       const hi = halfToFloat(meta[base + 1]);
       const levels = (1 << bits[ch]) - 1;
-      out[i * channels + ch] = lo + (hi - lo) * (codes[i * channels + ch] / levels);
+      // The same endpoints apply to all 256 points in a chunk.
+      for (let i = start; i < end; i++) {
+        const index = i * channels + ch;
+        out[index] = lo + (hi - lo) * (codes[index] / levels);
+      }
     }
   }
   return out;
@@ -135,7 +220,7 @@ function asFlat(arr, n, channels) {
   throw new Error(`Bad field length ${arr.length}, expected ${n * channels}`);
 }
 
-function ftcToFtp2(arrays, header) {
+function ftcFields(arrays, header) {
   const n = header.count | 0;
   const deg = header.shDegree | 0;
   const bands = (deg + 1) * (deg + 1) - 1;
@@ -170,6 +255,11 @@ function ftcToFtp2(arrays, header) {
     maxDuration: header.maxDurationInf ? null : header.maxDuration,
     fields: FTP_FIELDS.map(name => ({name, length: fields[name].length})),
   };
+  return {ftcFields: true, header: model, arrays: fields};
+}
+
+function ftcToFtp2(arrays, header) {
+  const {header: model, arrays: fields} = ftcFields(arrays, header);
   const encoded = new TextEncoder().encode(JSON.stringify(model));
   const metaLen = Math.ceil(encoded.length / 4) * 4;
   let payload = 0;
@@ -188,7 +278,7 @@ function ftcToFtp2(arrays, header) {
   return out;
 }
 
-async function decompressFTC(buffer, onProgress = () => {}) {
+async function decompressFTC(buffer, onProgress = () => {}, directFields = false) {
   const view = new DataView(buffer);
   const hlen = view.getUint32(4, true);
   if (!hlen || hlen % 4 || hlen > 1048576 || hlen > buffer.byteLength - 8) {
@@ -204,12 +294,16 @@ async function decompressFTC(buffer, onProgress = () => {}) {
   const blocks = header.blocks;
   for (let bi = 0; bi < blocks.length; bi++) {
     const block = blocks[bi];
-    onProgress({completed: bi, total: blocks.length, field: block.name});
+    const report = (phase, processed = 0, size = null) => onProgress({
+      completed: bi, total: blocks.length, field: block.name, phase, processed, size,
+    });
+    report('inflate', 0, block.rawBytes);
     const comp = new Uint8Array(buffer, offset, block.compressedBytes);
     offset += block.compressedBytes;
-    const raw = await gunzip(comp, block.rawBytes);
+    const raw = await gunzip(comp, block.rawBytes, (done, total) => report('inflate', done, total));
+    report('convert');
     if (block.kind === 'chunk') {
-      const vals = chunkDequant(raw, block.bits, n, block.channels);
+    const vals = chunkDequant(raw, block.bits, n, block.channels);
       if (block.space === 'sigmoid') {
         const out = new Float32Array(n);
         for (let i = 0; i < n; i++) {
@@ -234,16 +328,21 @@ async function decompressFTC(buffer, onProgress = () => {}) {
     } else if (block.kind === 'quat') {
       arrays.quats = unpackQuats(raw, n, block.codeBits != null ? block.codeBits : 10);
     } else if (block.kind === 'f16') {
-      const un = unshuffle(raw, 2);
-      const u16 = new Uint16Array(un.buffer, un.byteOffset, un.byteLength / 2);
-      const out = new Float32Array(u16.length);
-      for (let i = 0; i < u16.length; i++) out[i] = halfToFloat(u16[i]);
+      // Decode shuffled halves directly. Each half is exactly representable
+      // in Float32; a shared lookup also avoids millions of exponent calls.
+      if (!halfValues) halfValues = Float32Array.from({length: 65536}, (_, i) => halfToFloat(i));
+      const length = raw.byteLength / 2, out = new Float32Array(length);
+      for (let i = 0; i < length; i++) out[i] = halfValues[raw[i] | (raw[i + length] << 8)];
       arrays.sh_n = out;
     } else {
       throw new Error(block.kind);
     }
   }
-  onProgress({completed: blocks.length, total: blocks.length, field: 'done'});
+  if (directFields) {
+    onProgress({completed:blocks.length,total:blocks.length,field:'render',phase:'pack'});
+    return ftcFields(arrays, header);
+  }
+  onProgress({completed: blocks.length, total: blocks.length, field: 'done', phase: 'serialize'});
   return ftcToFtp2(arrays, header);
 }
 
@@ -303,17 +402,11 @@ async function decompressFTZ(buffer, onProgress = () => {}) {
   return result;
 }
 
-async function decompressModel(buffer, onProgress = () => {}) {
+async function decompressModel(buffer, onProgress = () => {}, directFields = false) {
   if (magicIs(buffer, FTC)) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser lacks native gzip decompression. Update the browser.');
-    }
-    return decompressFTC(buffer, onProgress);
+    return decompressFTC(buffer, onProgress, directFields);
   }
   if (magicIs(buffer, FTZ)) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser lacks native gzip decompression. Update the browser or use the uncompressed --pt input.');
-    }
     return decompressFTZ(buffer, onProgress);
   }
   return buffer; // already FTP2
@@ -463,6 +556,23 @@ function parseFTPlus(buffer) {
     offset += length * 4;
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected trailing FTP2 data');
+  const iterator = packFTFields(header, raw);
+  let next;
+  do {next = iterator.next();} while (!next.done);
+  return next.value;
+}
+
+function* packFTFields(header, raw) {
+  const {count, shDegree, maxDuration} = header;
+  if (header.version !== 1 || !Number.isSafeInteger(count) || count <= 0 ||
+      ![0, 1, 2, 3].includes(shDegree) || !(maxDuration === null || Number.isFinite(maxDuration) && maxDuration > 0)) {
+    throw new Error('Unsupported FTC render metadata');
+  }
+  const bands = (shDegree + 1) ** 2 - 1;
+  for (const [name, channels] of Object.entries({means:3,scales:3,quats:4,opacities:1,sh_0:3,
+    sh_n:bands*3,times:1,durations:1,velocity_model:3,marginal_gates:1})) {
+    if (!(raw[name] instanceof Float32Array) || raw[name].length !== count * channels) throw new Error(`Invalid FTC render field: ${name}`);
+  }
   const texHeight = Math.ceil(count / 1024);
   const tex = () => new Float32Array(1024 * texHeight * 4);
   const posOpa = tex(), velGate = tex(), quat = tex(), scaleSigma = tex(), colorCenter = tex();
@@ -472,6 +582,7 @@ function parseFTPlus(buffer) {
   const points = new Float32Array(count * 10);
   const radii = new Float32Array(count);
   for (let i = 0; i < count; i++) {
+    if (i && i % 8192 === 0) yield i;
     const p = i * 3, o = i * 4, d = i * 10;
     const alpha = sigmoid(raw.opacities[i]);
     const gate = sigmoid(20 * raw.marginal_gates[i]);
@@ -485,7 +596,7 @@ function parseFTPlus(buffer) {
       // Keep unclamped DC until higher-order SH has been added.
       colorCenter[o+k] = .5 + .28209479177387814 * raw.sh_0[p+k];
     }
-    const qLength = Math.max(1e-6, Math.hypot(...raw.quats.subarray(o, o+4)));
+    const qLength = Math.max(1e-6, Math.hypot(raw.quats[o],raw.quats[o+1],raw.quats[o+2],raw.quats[o+3]));
     for (let k=0;k<4;k++) quat[o+k] = raw.quats[o+k] / qLength;
     posOpa[o+3] = points[d+8] = alpha;
     velGate[o+3] = points[d+9] = gate;
@@ -495,10 +606,20 @@ function parseFTPlus(buffer) {
     // Its largest possible screen-axis support is 2*sqrt(log(255*alpha))*sigma.
     radii[i] = 2*Math.sqrt(Math.max(0,Math.log(255*alpha)))
       * Math.exp(Math.max(raw.scales[p],raw.scales[p+1],raw.scales[p+2])) * 1.000001;
-    if (shData) shData.set(raw.sh_n.subarray(i*bands*3, (i+1)*bands*3), i*shStride*4);
+    if (shData) for (let k = 0; k < bands * 3; k++) shData[i*shStride*4+k] = raw.sh_n[i*bands*3+k];
   }
   return {mode: 'ftgs', count, points, radii, posOpa, velGate, quat, scaleSigma,
     colorCenter, shData, shSize: bands * 3, texHeight};
+}
+
+async function parseFTCFields({header, arrays}, onProgress = () => {}) {
+  const iterator = packFTFields(header, arrays);let yieldedAt = performance.now();
+  while (true) {
+    const next = iterator.next();
+    if (next.done) {onProgress(header.count,header.count);return next.value;}
+    onProgress(next.value,header.count);
+    if (performance.now() - yieldedAt >= 4) {await new Promise(resolve => setTimeout(resolve,0));yieldedAt=performance.now();}
+  }
 }
 
 function sortFTDepth(points, camera, time, scale = [1, 1, 1], visibilityWindow = 0, spatialIndex = null, stats = {}) {
@@ -679,7 +800,7 @@ function sortDepth(points, camera, time, scale = [1, 1, 1], visibilityWindow = 0
   return result;
 }
 
-return {parseModel,sigmoid,temporalWeight,parseFTPlus,sortFTDepth,parsePLY,sortDepth};
+return {parseModel,parseFTCFields,sigmoid,temporalWeight,parseFTPlus,sortFTDepth,parsePLY,sortDepth};
 })();
 // Inserted into worker.js by tools/embed-worker.py. Rendering and visibility
 // evaluation stay on the GPU; only the transparent draw order crosses threads.
@@ -820,7 +941,7 @@ return {sortPositiveDepths,FTFrameSorter};
 
 modules["worker"] = (() => {
 const { decompressModel } = modules["decompress"];
-const { parseModel, sortDepth } = modules["decoder"];
+const { parseModel, parseFTCFields, sortDepth } = modules["decoder"];
 const { buildFTSpatialIndex } = modules["frustum"];
 const { FTFrameSorter } = modules["frame-sort"];
 let model = null;
@@ -830,12 +951,30 @@ onmessage = async ({ data: m }) => {
     if (m.type === 'load') {
       generation = m.generation;
       model = null;
+      const started = performance.now(), phases = [];
+      let lastPhase = null, phaseStarted = started, lastProgress = {completed: 0, total: 1};
+      const markPhase = (field, phase) => {
+        const key = `${field}:${phase}`, now = performance.now();
+        if (key === lastPhase) return;
+        if (lastPhase) phases.push({step: lastPhase, ms: +(now - phaseStarted).toFixed(2)});
+        lastPhase = key; phaseStarted = now;
+      };
       const buffer = await decompressModel(m.buffer, progress => {
-        if (generation === m.generation) postMessage({type: 'decompressing', generation, ...progress});
-      });
+        lastProgress = progress;
+        markPhase(progress.field, progress.phase || 'decode');
+        if (generation === m.generation) postMessage({type: 'decompressing', generation, codec:'pako-2.2.0', ...progress});
+      }, true);
       // A newer segment/seek can supersede this load while gzip is running.
       if (generation !== m.generation) return;
-      model = parseModel(buffer);
+      markPhase('render', 'pack');
+      postMessage({type: 'decompressing', generation, ...lastProgress, field: 'render', phase: 'pack'});
+      model = buffer.ftcFields ? await parseFTCFields(buffer,(processed,size)=>{
+        if(generation === m.generation)postMessage({type:'decompressing',generation,codec:'pako-2.2.0',...lastProgress,field:'render',phase:'pack',processed,size});
+      }) : parseModel(buffer);
+      if (generation !== m.generation) return;
+      markPhase('done', 'done');
+      const timings = {totalMs: +(performance.now() - started).toFixed(2), codec:'pako-2.2.0',directFields:!!buffer.ftcFields,
+        avoidedCopyBytes:buffer.ftcFields?Object.values(buffer.arrays).reduce((sum,a)=>sum+a.byteLength,0):0,phases};
       if (model.mode === 'ftgs') {
         const { count, posOpa, velGate, quat, scaleSigma, colorCenter, shData, shSize, texHeight } = model;
         const arrays = [posOpa.buffer, velGate.buffer, quat.buffer, scaleSigma.buffer, colorCenter.buffer];
@@ -843,6 +982,7 @@ onmessage = async ({ data: m }) => {
         postMessage({
           type: 'loaded',
           mode: 'ftgs',
+          timings,
           generation,
           count,
           posOpa,
@@ -859,7 +999,7 @@ onmessage = async ({ data: m }) => {
         const { count, chunks, packed, dynamic, shData, shSize } = model;
         const arrays = [chunks.buffer, packed.buffer, dynamic.buffer];
         if (shData) arrays.push(shData.buffer);
-        postMessage({ type: 'loaded', mode: 'ply', generation, count, chunks, packed, dynamic, shData, shSize }, arrays);
+        postMessage({ type: 'loaded', mode: 'ply', generation, timings, count, chunks, packed, dynamic, shData, shSize }, arrays);
         model.chunks = model.packed = model.dynamic = model.shData = null;
       }
     } else if (m.type === 'sort' && model && m.generation === generation) {

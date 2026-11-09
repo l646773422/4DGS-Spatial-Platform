@@ -1,5 +1,6 @@
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
+import {yieldToBrowser} from './task-scheduler.js';
 const vertex=`#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in uint aId;
@@ -67,6 +68,7 @@ void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;ou
 export class ARGaussianRenderer{
  constructor(gl){
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
+  this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
@@ -79,37 +81,82 @@ export class ARGaussianRenderer{
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
  cloneResidentOrder(resource){
-  const gl=this.gl,r={...resource,index:gl.createBuffer(),vao:gl.createVertexArray(),active:0,orderCapacity:0};
-  gl.bindVertexArray(r.vao);gl.bindBuffer(gl.ARRAY_BUFFER,r.index);gl.enableVertexAttribArray(0);
-  gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,4,0);gl.vertexAttribDivisor(0,1);gl.bindVertexArray(null);return r;
+  const gl=this.gl,r={...resource,index:gl.createBuffer(),vao:gl.createVertexArray(),stagingIndex:gl.createBuffer(),stagingVao:gl.createVertexArray(),active:0,orderCapacity:0,stagingCapacity:0,released:false};
+  for(const [vao,index] of [[r.vao,r.index],[r.stagingVao,r.stagingIndex]]){
+   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,index);gl.enableVertexAttribArray(0);
+   gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,4,0);gl.vertexAttribDivisor(0,1);
+  }
+  gl.bindVertexArray(null);return r;
  }
- prepareResident(m){
+ async prepareResident(m,onProgress=()=>{}){
   if(m.mode!=='ftgs')throw new Error('AR 人物需要 FTC / FTGS 素材');
-  const gl=this.gl,r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4)});
-  gl.activeTexture(gl.TEXTURE0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-  gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+  const gl=this.gl,signal=this.controller.signal;
+  signal.throwIfAborted();
+  const r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4)});
+  this.pending.add(r);
+  const data=[m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,m.shData||new Float32Array(4)];
+  const total=data.reduce((sum,d)=>sum+d.byteLength,0);
+  let field=0,row=0,completed=0;
   try{
-   for(const data of [m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,m.shData||new Float32Array(4)]){
-    const width=data.length===4?1:1024,height=data.length/4/width,texture=gl.createTexture();r.textures.push(texture);
-    gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,height,0,gl.RGBA,gl.FLOAT,data);this.gpuBytes+=data.byteLength;
+   while(field<data.length){
+    await yieldToBrowser(signal);
+    const began=performance.now();let bytes=0;
+    do{
+     const values=data[field],width=values.length===4?1:1024,height=values.length/4/width;
+     // The camera pipeline shares this context and can change unpack state
+     // between turns. Restore it for each batch; keep no GL binding over await.
+     gl.activeTexture(gl.TEXTURE0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
+     gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+     gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+     if(!r.textures[field]){
+      const texture=gl.createTexture();r.textures.push(texture);gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,width,height);
+      this.textureBytes.set(texture,values.byteLength);this.gpuBytes+=values.byteLength;
+     }else gl.bindTexture(gl.TEXTURE_2D,r.textures[field]);
+     const rows=Math.min(16,height-row),slice=values.subarray(row*width*4,(row+rows)*width*4);
+     gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,width,rows,gl.RGBA,gl.FLOAT,slice);
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     bytes+=slice.byteLength;completed+=slice.byteLength;row+=rows;
+     if(row===height){field++;row=0;}
+    }while(field<data.length&&bytes<1048576&&performance.now()-began<2);
+    onProgress({completed,total});
    }
    const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`人物 GPU 上传失败 (${error})`);
    return r;
   }catch(error){this.releaseResidents([r]);throw error;}
-  finally{gl.bindTexture(gl.TEXTURE_2D,null);}
+  finally{this.pending.delete(r);gl.bindTexture(gl.TEXTURE_2D,null);}
  }
- setResidentOrder(resource,order){
-  const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,resource.index);
-  if(resource.orderCapacity<order.byteLength){resource.orderCapacity=Math.max(4,resource.count*4,order.byteLength);gl.bufferData(gl.ARRAY_BUFFER,resource.orderCapacity,gl.DYNAMIC_DRAW);}
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,order);resource.active=order.length;
+ async setResidentOrder(resource,order){
+  const gl=this.gl,signal=this.controller.signal;let offset=0;
+  // Upload to a second index buffer. Rendering keeps the previous complete
+  // order until all slices arrive, so yielding cannot expose a partial order.
+  do{
+   await yieldToBrowser(signal);
+   if(resource.released)throw new DOMException('Scene changed','AbortError');
+   gl.bindBuffer(gl.ARRAY_BUFFER,resource.stagingIndex);
+   if(resource.stagingCapacity<Math.max(4,order.byteLength)){
+    resource.stagingCapacity=Math.max(4,resource.count*4,order.byteLength);gl.bufferData(gl.ARRAY_BUFFER,resource.stagingCapacity,gl.DYNAMIC_DRAW);
+   }
+   const began=performance.now();let bytes=0;
+   while(offset<order.length){
+    const next=Math.min(order.length,offset+65536),slice=order.subarray(offset,next);
+    gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,slice);offset=next;bytes+=slice.byteLength;
+    if(bytes>=1048576||performance.now()-began>=2)break;
+   }
+  }while(offset<order.length);
+  [resource.index,resource.stagingIndex]=[resource.stagingIndex,resource.index];
+  [resource.vao,resource.stagingVao]=[resource.stagingVao,resource.vao];
+  [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
+  resource.active=order.length;
  }
  releaseResidents(resources){
   const gl=this.gl;
-  for(const texture of new Set(resources.flatMap(r=>r.textures)))gl.deleteTexture(texture);
-  for(const r of resources){gl.deleteBuffer(r.index);gl.deleteVertexArray(r.vao);}
+  for(const texture of new Set(resources.flatMap(r=>r.textures))){
+   gl.deleteTexture(texture);this.gpuBytes-=this.textureBytes.get(texture)||0;this.textureBytes.delete(texture);
+  }
+  for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
  }
  draw(projection,view,model,eye,time,opacity=1){
   const gl=this.gl,r=this.resource;if(!r?.active)return;
@@ -125,5 +172,5 @@ export class ARGaussianRenderer{
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
  }
- dispose(){if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
+ dispose(){this.controller.abort();this.releaseResidents([...this.pending]);this.pending.clear();if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
 }
