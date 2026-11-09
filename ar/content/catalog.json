@@ -10,6 +10,13 @@
       "defaultHeight": 1.6
     },
     {
+      "id": "menggu-dance",
+      "type": "4dgs",
+      "name": "MengguDance",
+      "config": "./menggu-dance/config.json",
+      "defaultHeight": 1.6
+    },
+    {
       "id": "cube",
       "type": "cube",
       "name": "测试立方体"
