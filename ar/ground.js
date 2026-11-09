@@ -27,9 +27,15 @@ export function screenRay(projection,rotation,x=.5,y=.6){
   const t=[2*(qy*dz-qz*dy),2*(qz*dx-qx*dz),2*(qx*dy-qy*dx)];
   return {x:dx+qw*t[0]+qy*t[2]-qz*t[1],y:dy+qw*t[1]+qz*t[0]-qx*t[2],z:dz+qw*t[2]+qx*t[1]-qy*t[0]};
 }
+export function worldRay(reality,x=.5,y=.6){
+  if(!reality?.view)return screenRay(reality?.intrinsics,reality?.rotation,x,y);
+  const camera=inverse4(reality.view),ray=screenRay(reality.intrinsics,{x:0,y:0,z:0,w:1},x,y);
+  if(!camera||!ray)return null;
+  return Object.fromEntries(['x','y','z'].map((key,r)=>[key,camera[r]*ray.x+camera[4+r]*ray.y+camera[8+r]*ray.z]));
+}
 export function estimateGroundHit(reality,{height=0,x=.5,y=.6,maxDistance=6,minDistance=.15}={}){
   if(!reality?.position)return {hit:null,reason:'no-camera'};
-  const eye=reality.position,ray=screenRay(reality.intrinsics,reality.rotation,x,y);
+  const eye=reality.position,ray=worldRay(reality,x,y);
   if(!ray||![eye.x,eye.y,eye.z,height].every(Number.isFinite))return {hit:null,reason:'invalid-camera'};
   if(eye.y<=height+.05)return {hit:null,reason:'camera-below-floor'};
   if(ray.y>=-.03)return {hit:null,reason:'look-down'};

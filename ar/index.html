@@ -4,53 +4,106 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark"><meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
-<title>Ground / 4DGS 网页 AR</title>
-<link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./load-progress.css">
+<title>Ground · 4DGS AR</title>
+<link rel="stylesheet" href="./load-progress.css"><link rel="stylesheet" href="./style.css">
 </head>
-<body>
-<canvas id="camera" aria-label="AR 相机或明确标注的桌面预览"></canvas>
-<header><a class="brand" href="./">GROUND<span>SPATIAL TEST / 01</span></a><button id="detailsButton" aria-controls="details" aria-expanded="false">诊断 <span id="fps">—</span></button></header>
-<button id="uiToggle" aria-controls="controls" aria-expanded="true" hidden>收起界面</button><div id="minimalStatus" role="status">正在定位</div>
-<div class="mode" id="modeBadge">待开始 · 尚未开启相机</div>
-<div class="contentPicker"><label>内容 <select id="content" disabled><option>正在读取内容清单…</option></select></label><a class="uploadLink" href="./upload/">上传 FTC</a><span id="assetStatus" role="status">开始后准备所选内容</span><details id="assetLoad" class="loadProgress" hidden open><summary>素材加载进度</summary><div id="assetProgress"></div></details></div>
+<body data-screen="welcome">
+<svg class="svgDefs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
+  <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M5 3v4m0 4v10M12 3v10m0 4v4M19 3v3m0 4v11M2 7h6M9 17h6M16 6h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 17h16M12 3v10m-4-4 4 4 4-4M4 7v4M20 7v4M4 21h16"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+</defs></svg>
+<canvas id="camera" tabindex="0" aria-label="点击网格选面，在高亮平面上点击或滑动调整放置点，再确认放置。按 Enter 可选择画面中央偏下的网格。"></canvas>
+
+<header id="topbar">
+  <div class="contentPicker"><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><select id="content" aria-label="选择内容" disabled><option>正在读取内容…</option></select></div>
+  <button id="minimalStatus" data-ready="false" disabled aria-label="查看启动与定位状态" aria-controls="startupDetails" aria-expanded="false">未开启</button>
+  <button id="uiToggle" class="iconButton" aria-label="隐藏控制" title="隐藏控制" aria-controls="controls" aria-expanded="true" hidden><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+  <button id="menuButton" class="iconButton" aria-label="更多选项" title="更多选项" aria-controls="menuPanel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+</header>
+
+<details id="assetLoad" class="loadProgress" hidden><summary><span class="loadingDot" aria-hidden="true"></span><span id="assetLabel">准备内容</span><span class="progressChevron" aria-hidden="true">⌄</span></summary><div id="assetProgress"></div></details>
+<span id="assetStatus" class="srOnly" role="status">开始后准备所选内容</span>
+
 <main id="welcome">
-  <p class="eyebrow">让动态的 4DGS 内容，走进现实。</p>
-  <h1>选一个表面。<br>把内容放上去。</h1>
-  <p class="intro">对准一块有纹理的区域，原地小幅左右平移手机。定位就绪后即可选面、预览并放置，无需先走一圈。</p>
-  <div class="steps"><span>01 选面</span><span>02 预览</span><span>03 放置</span></div>
-  <p id="environment" role="status">正在读取内容清单…</p>
+  <p class="wordmark">GROUND <span>/ 4D</span></p>
+  <h1>放进现实。</h1>
+  <p class="intro">扫描空间，点选平面，把动态内容放在眼前。</p>
+  <p id="environment" role="status">正在读取内容…</p>
   <details id="startupLoad" class="loadProgress" open><summary>启动进度</summary><div id="startupProgress"></div></details>
-  <button id="start" class="primary" disabled>开始 AR <span>↗</span></button>
-  <button id="preview" class="secondary" disabled>桌面预览 · 不开启相机</button>
-  <button id="closeCamera" class="secondary" hidden>关闭相机</button><p id="sessionHint" class="intro" hidden>当前相机与定位保持开启，继续使用无需重扫。</p>
+  <button id="start" class="primary" disabled>开始 AR</button>
+  <button id="preview" class="secondary" disabled>桌面预览</button>
+  <p id="sessionHint" class="sessionHint" hidden>相机保持开启，可直接继续。</p>
 </main>
-<section id="errorPanel" class="panel" hidden role="alert"><strong>暂时无法开始</strong><p id="errorText"></p><button id="retry">重新加载</button></section>
-<section id="controls" hidden>
-  <p id="trackingSummary">正在建立空间定位 · 地面为估计值</p>
-  <div class="status"><i id="trackingDot"></i><span id="instruction">缓慢移动手机，让相机看到有纹理的地面。</span></div>
-  <section id="surfaceControls" aria-label="表面选择与对齐">
-    <div class="surfaceRow"><label>放置表面 <select id="surface"><option value="floor">地面</option><option value="table">桌面</option><option value="slope">斜面</option><option value="wall">墙面</option></select></label><button id="selectSurface" class="primary" disabled>锁定这个表面</button><button id="changeSurface" hidden>重新选面</button></div>
-    <p id="surfaceSource">地面来自引擎估计；其他表面需手动对齐。</p>
-    <details id="surfaceAlignment" hidden><summary>对齐参考网格</summary><div class="surfaceRanges">
-      <label>前后距离 <output id="surfaceDistanceValue">0.80 m</output><input id="surfaceDistance" type="range" min="0.2" max="4" step="0.01" value="0.8"></label>
-      <label>高低微调 <output id="surfaceLiftValue">0 cm</output><input id="surfaceLift" type="range" min="-1.5" max="1.5" step="0.01" value="0"></label>
-      <label>平面倾角 <output id="surfaceTiltValue">0°</output><input id="surfaceTilt" type="range" min="-180" max="180" step="1" value="0"></label>
-      <label>平面方向 <output id="surfaceHeadingValue">0°</output><input id="surfaceHeading" type="range" min="-180" max="180" step="1" value="0"></label>
-    </div><p>点一下画面可重新选位置；调节网格贴合实际表面后再锁定。网格范围为参考，不代表检测到桌边。</p></details>
-    <label id="objectAlignmentRow">内容方向 <select id="objectAlignment"><option value="surface">随表面方向</option><option value="upright">保持世界竖直</option></select></label>
-  </section>
-  <div class="controlRow"><label id="cubeOptions">边长 <select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label><label id="humanOptions" for="actorScale">内容缩放 <output id="scaleValue" for="actorScale">1.00× · 1.60 m</output></label><button id="place" class="primary" disabled>放在这里</button><button id="fitGround" class="primary" aria-controls="groundFit" aria-expanded="false" hidden>贴面校准</button></div>
-  <div class="scaleRow" id="scaleControls"><span>0.1×</span><input id="actorScale" type="range" min="0.1" max="5" step="0.05" value="1" aria-label="内容缩放"><span>5×</span><button id="scaleReset" aria-label="恢复人物为一倍大小">恢复 1×</button></div>
-  <div class="actorRow" id="actorControls"><button id="playback">暂停内容</button><label>朝向 <input id="yaw" type="range" min="-180" max="180" step="5" value="0"><output id="yawValue">0°</output></label></div>
-  <section id="groundFit" hidden aria-label="贴面校准">
-    <p id="groundFitHint">调整内容的接触点，让它贴合所选表面。</p>
-    <label class="heightAdjust">贴面距离 <output id="groundOffsetValue" aria-live="polite">0 cm</output><input id="groundOffset" type="range" min="-0.75" max="0.75" step="0.01" value="0" aria-label="手动调整贴面距离"></label>
-    <div class="fitActions"><button id="groundDown">向内 1 cm</button><button id="groundUp">向外 1 cm</button><button id="groundZero">归零</button><button id="groundFitDone" class="primary">完成</button></div>
-  </section>
-  <div class="actions"><button id="reset" disabled>调整位置</button><button id="markReturn" disabled>记录回到起点</button><button id="stop">返回内容</button></div>
+
+<section id="controls" class="actionDock" hidden aria-label="放置控制">
+  <p class="dockHint"><i id="trackingDot" aria-hidden="true"></i><span id="instruction" role="status">缓慢移动手机，扫描有纹理的区域</span><span id="startupElapsed" hidden></span></p>
+  <div class="dockActions">
+    <button id="reset" class="toolButton" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-move"/></svg><span>位置</span></button>
+    <details id="appearance" hidden>
+      <summary class="toolButton"><svg class="icon" aria-hidden="true"><use href="#i-adjust"/></svg><span>调整</span></summary>
+      <div class="popover" role="region" aria-label="内容调整">
+        <div class="panelHeading"><h2>调整</h2><button id="closeAppearance" class="iconButton" aria-label="关闭调整"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+        <label id="cubeOptions" class="settingRow">边长<select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label>
+        <div id="humanOptions" class="settingRow"><label for="actorScale">缩放</label><output id="scaleValue" for="actorScale">0.10× · 0.16 m</output></div>
+        <div class="scaleRow" id="scaleControls"><input id="actorScale" type="range" min="0.1" max="5" step="0.05" value="0.1" aria-label="内容缩放"><button id="scaleReset" aria-label="恢复默认 0.1 倍">恢复默认</button></div>
+        <div id="actorControls"><label class="rangeSetting">朝向 <output id="yawValue">0°</output><input id="yaw" type="range" min="-180" max="180" step="5" value="0"></label></div>
+        <label id="objectAlignmentRow" class="settingRow" hidden>内容方向<select id="objectAlignment"><option value="surface">随表面方向</option><option value="upright">保持世界竖直</option></select></label>
+        <button id="fitGround" class="calibrationToggle" aria-controls="groundFit" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg><span>贴面</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+        <section id="groundFit" class="calibrationSection" hidden aria-label="贴面校准">
+          <div class="panelHeading"><h2>贴面距离</h2><output id="groundOffsetValue" aria-live="polite">0 cm</output></div>
+          <p id="groundFitHint" class="helperText">微调接触点，让内容贴合表面。</p>
+          <input id="groundOffset" type="range" min="-0.75" max="0.75" step="0.01" value="0" aria-label="贴面距离">
+          <div class="fitActions"><button id="groundDown">−1 cm</button><button id="groundUp">+1 cm</button><button id="groundZero">归零</button><button id="groundFitDone" class="primary">完成</button></div>
+        </section>
+      </div>
+    </details>
+    <button id="playback" class="toolButton" data-playing="true" hidden><svg class="icon pauseIcon" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon playIcon" aria-hidden="true"><use href="#i-play"/></svg><span id="playbackLabel">暂停</span></button>
+    <button id="place" class="primary" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>确认放置</button>
+  </div>
 </section>
-<aside id="details" class="panel" hidden><h2>本次测试</h2><p>地面为引擎估计。桌面、斜面、墙面采用手动定义的世界平面，并非自动表面识别。换面、换内容与调整位置会复用当前定位；桌子移动后需要重新对齐。只记录位姿和性能，不记录相机图像。</p><div class="settingsRow"><label>画质 <select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label><label>稳像 <select id="stabilization"><option value="standard">标准</option><option value="strong">增强</option><option value="off">关闭</option></select></label></div><p>增强档更平稳，但跟手会稍慢。定位持续漂移时才使用重扫。</p><button id="recenter">定位异常：重扫</button><pre id="diagnostics"></pre><button id="save">保存测试记录</button><span id="saveStatus" role="status"></span><a href="./vendor/xr/LICENSE">8th Wall 引擎许可与版权</a></aside>
-<footer id="credit">4DGS LAB <span>8th Wall XR Engine © 2026 Niantic Spatial, Inc.</span></footer>
+
+<div id="panelScrim" hidden></div>
+<aside id="menuPanel" class="sheet" hidden role="dialog" aria-label="更多选项">
+  <div class="panelHeading"><h2>更多选项</h2><button id="closeMenu" class="iconButton" aria-label="关闭菜单"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <a class="menuRow" href="./upload/"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>上传 FTC</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></a>
+  <button id="loadHistory" class="menuRow" hidden><span>加载详情</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="startupHistory" class="menuRow" hidden><span>启动与定位</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="detailsButton" class="menuRow" aria-controls="details" aria-expanded="false"><span>诊断</span><span id="fps">—</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="stop" class="menuRow"><span>返回开始页</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="closeCamera" class="menuRow danger" hidden>关闭相机</button>
+  <p id="modeBadge" class="helperText">相机未开启</p>
+  <footer id="credit">8th Wall XR Engine © 2026 Niantic Spatial, Inc.<br>依据<a href="./vendor/xr/LICENSE">引擎许可</a>使用，含版权声明与免责声明。</footer>
+</aside>
+
+<aside id="startupDetails" class="sheet" hidden role="dialog" aria-label="启动与定位">
+  <div class="panelHeading"><h2>启动与定位</h2><button id="closeStartupDetails" class="iconButton" aria-label="关闭启动详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <p id="startupBlocker" class="startupBlocker" role="status"></p><p id="startupObservation" class="helperText"></p><p id="startupAdvice" class="helperText"></p>
+  <ol id="startupStages" class="startupStages" aria-label="启动阶段"></ol>
+  <dl class="startupTelemetry"><div><dt>引擎追踪状态</dt><dd id="startupTracking">尚未回调</dd></div><div><dt>有效位姿回调</dt><dd id="startupFrames">0</dd></div><div><dt>最近位姿</dt><dd id="startupLastPose">尚未收到</dd></div><div><dt>空间点 / 平面</dt><dd id="startupPoints">尚未收到</dd></div></dl>
+  <p class="helperText">部分阶段并行，耗时不能直接相加。初始化时引擎可能不返回空间点，不能据此判断失败原因。</p>
+  <button id="restartTracking" class="secondary" hidden>重新定位</button><button id="saveStartup" class="secondary">保存启动记录</button><span id="startupSaveStatus" class="helperText" role="status"></span>
+</aside>
+
+<aside id="details" class="sheet" hidden role="dialog" aria-label="诊断">
+  <div class="panelHeading"><h2>诊断</h2><button id="closeDetails" class="iconButton" aria-label="关闭诊断"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <label class="settingRow">画质<select id="quality"><option value="mobile">手机</option><option value="fast">流畅</option><option value="high">高清</option></select></label>
+  <label class="settingRow">稳像<select id="stabilization"><option value="standard">标准</option><option value="strong">增强</option><option value="off">关闭</option></select></label>
+  <p id="surfaceSource" class="helperText">尚未选择表面</p>
+  <p class="helperText">网格由空间点估算，边界与贴合精度可能有偏差。只记录位姿和性能，不记录相机图像。</p>
+  <button id="recenter" class="menuRow">定位异常：重扫</button><button id="markReturn" class="menuRow" disabled>记录回到起点</button>
+  <details class="rawDiagnostics"><summary>详细数据</summary><pre id="diagnostics"></pre></details>
+  <button id="save" class="secondary">保存测试记录</button><span id="saveStatus" class="helperText" role="status"></span>
+</aside>
+<section id="errorPanel" class="sheet errorPanel" hidden role="alert"><strong>暂时无法开始</strong><p id="errorText"></p><button id="retry" class="primary">重新加载</button></section>
 <script type="module" src="./app.js"></script>
 </body></html>

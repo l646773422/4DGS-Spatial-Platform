@@ -47,5 +47,13 @@ const assert=require('node:assert/strict');
  session.reset('table');session.seed(reality,{referencePoint:{x:100,y:1,z:1}});
  assert.equal(session.plane.reference,'MANUAL_DISTANCE','Unrelated or invalid feature points must not determine a surface');
  session.reset();assert.equal(session.anchor,null);assert.equal(session.plane,null);
+ for(const tilt of [0,30,90]){
+  const plane={id:'bounded',kind:'table',origin:{x:1,y:.6,z:-1},...surfaceFrame(tilt,25),halfWidth:.3,halfDepth:.2};
+  assert.ok(session.selectPlane(plane,plane.origin));
+  session.setTarget(Object.fromEntries(['x','y','z'].map((key,k)=>[key,plane.origin[key]+plane.right[k]*4-plane.front[k]*3+plane.normal[k]*2])));
+  for(const [k,key] of ['x','y','z'].entries())near(session.target[key],plane.origin[key]+plane.right[k]*.3-plane.front[k]*.2);
+  const final={...session.target};assert.ok(session.confirm());assert.deepEqual(session.anchor,final);
+  assert.equal(session.setTarget(plane.origin),false,'A confirmed anchor ignores point adjustments');
+ }
  console.log('Arbitrary surface frames, actor foot pivot, upright alignment, fixed anchors, normal offsets and reset: PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});
