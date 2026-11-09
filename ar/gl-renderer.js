@@ -41,8 +41,8 @@ export class CubeRenderer{
     const vs=`#version 300 es
       precision highp float;
       layout(location=0) in vec3 position;layout(location=1) in vec3 color;
-      uniform mat4 mvp;uniform float opacity;out vec4 vColor;
-      void main(){gl_Position=mvp*vec4(position,1.);vColor=vec4(color,opacity);}`;
+      uniform mat4 mvp;uniform float opacity;uniform vec3 tint;out vec4 vColor;
+      void main(){gl_Position=mvp*vec4(position,1.);vColor=vec4(color*tint,opacity);}`;
     const fs=`#version 300 es
       precision highp float;in vec4 vColor;out vec4 outColor;
       void main(){outColor=vec4(vColor.rgb*vColor.a,vColor.a);}`;
@@ -53,7 +53,7 @@ export class CubeRenderer{
       gl.attachShader(program,shader);gl.deleteShader(shader);
     }
     gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
-    this.program=program;this.mvp=gl.getUniformLocation(program,'mvp');this.opacity=gl.getUniformLocation(program,'opacity');
+    this.program=program;this.mvp=gl.getUniformLocation(program,'mvp');this.opacity=gl.getUniformLocation(program,'opacity');this.tint=gl.getUniformLocation(program,'tint');
     const faces=[
       {c:[.67,.9,.45],p:[[-.5,0,.5],[.5,0,.5],[.5,1,.5],[-.5,1,.5]]},
       {c:[.29,.55,.27],p:[[.5,0,-.5],[-.5,0,-.5],[-.5,1,-.5],[.5,1,-.5]]},
@@ -75,6 +75,8 @@ export class CubeRenderer{
     }
     this.grid=this.mesh(grid);
     this.fitGrid=this.mesh(grid.map((value,i)=>i%6>=3?[.7,.9,.5][i%6-3]:value));
+    this.planeFill=this.mesh([[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,-1],[1,0,1],[-1,0,1]].flatMap(p=>[...p,.6,.9,.65]));
+    this.planeEdge=this.mesh([[-1,0,-1],[1,0,-1],[1,0,-1],[1,0,1],[1,0,1],[-1,0,1],[-1,0,1],[-1,0,-1]].flatMap(p=>[...p,.7,1,.7]));
   }
   mesh(data){
     const gl=this.gl,vao=gl.createVertexArray(),buffer=gl.createBuffer();
@@ -82,7 +84,7 @@ export class CubeRenderer{
     for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
     gl.bindVertexArray(null);return {vao,buffer,count:data.length/6};
   }
-  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true,groundGuide=false,surface=null,alignment='surface',surfaceGuide=false,ghost=false}={}){
+  draw(projection,view,{anchor,hit,size=.3,preview=false,yaw=0,showCube=true,groundGuide=false,surface=null,alignment='surface',surfaceGuide=false,ghost=false,planes=[]}={}){
     const gl=this.gl;
     // The SDK camera background already occupies the color buffer in AR.
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -92,19 +94,31 @@ export class CubeRenderer{
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.program);
     const vp=multiply(projection,view);
-    const draw=(mesh,model,mode,opacity=1)=>{
+    const draw=(mesh,model,mode,opacity=1,tint=[1,1,1])=>{
       gl.uniformMatrix4fv(this.mvp,false,multiply(vp,model));gl.uniform1f(this.opacity,opacity);
+      gl.uniform3fv(this.tint,tint);
       gl.bindVertexArray(mesh.vao);gl.drawArrays(mode,0,mesh.count);
     };
     if(preview)draw(this.grid,identity(),gl.LINES);
-    if(surface&&surfaceGuide)draw(this.fitGrid,surfaceMatrix(surface.origin,.5,0,surface),gl.LINES,.55);
+    const drawPlane=(plane,selected)=>{
+      const model=surfaceMatrix(plane.origin,1,0,plane);
+      for(let k=0;k<3;k++){model[k]*=plane.halfWidth;model[8+k]*=plane.halfDepth;}
+      const tint=selected?[.2,.9,1.7]:[1,1,1];
+      gl.depthMask(false);draw(this.planeFill,model,gl.TRIANGLES,selected?.26:.045,tint);
+      draw(this.fitGrid,model,gl.LINES,selected?.85:.22,tint);draw(this.planeEdge,model,gl.LINES,selected?1:.4,tint);gl.depthMask(true);
+    };
+    for(const plane of planes)if(plane.id!==surface?.id)drawPlane(plane,false);
+    if(surface&&surfaceGuide)drawPlane(surface,true);
     if(anchor&&groundGuide){
       draw(this.fitGrid,surfaceMatrix(anchor,.5,0,surface),gl.LINES,.8);
       draw(this.reticle,surfaceMatrix(anchor,.45,0,surface),gl.LINES,.95);
     }
     if(anchor&&showCube)draw(this.cube,surfaceMatrix(anchor,size,yaw,surface,alignment),gl.TRIANGLES,ghost?.45:1);
-    if(hit)draw(this.reticle,surfaceMatrix(hit.position,Math.max(.15,size),0,surface),gl.LINES,.9);
+    if(hit){
+      draw(this.reticle,surfaceMatrix(hit.position,Math.max(.15,size),0,surface),gl.LINES,1,[.25,1,1.8]);
+      draw(this.planeFill,surfaceMatrix(hit.position,.018,0,surface),gl.TRIANGLES,1,[.25,1,1.8]);
+    }
     gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  dispose(){const gl=this.gl;for(const m of [this.cube,this.reticle,this.grid,this.fitGrid]){gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);}gl.deleteProgram(this.program);}
+  dispose(){const gl=this.gl;for(const m of [this.cube,this.reticle,this.grid,this.fitGrid,this.planeFill,this.planeEdge]){gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);}gl.deleteProgram(this.program);}
 }

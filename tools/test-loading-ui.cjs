@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {overflowAction}=require('./ar-test-helpers.cjs');
 const origin=process.env.TEST_ORIGIN||'http://127.0.0.1:8765';
 const content=process.env.TEST_CONTENT||'ftc-abc0a8b52927cf7a867906d97286e595';
 const output=path.resolve(__dirname,'../test-results/loading');fs.mkdirSync(output,{recursive:true});
@@ -24,6 +25,7 @@ const output=path.resolve(__dirname,'../test-results/loading');fs.mkdirSync(outp
    }).observe(document.querySelector('#assetProgress'),{subtree:true,attributes:true,attributeFilter:['data-state','value']});
   });
   await page.click('#preview');
+  await page.locator('#assetLoad summary').click();
   await page.waitForSelector('#assetProgress [data-stage=download][data-state=active]');
   await page.waitForFunction(()=>document.querySelector('#assetProgress [data-stage=download] small').textContent.includes('未收到新进度'),null,{timeout:15000});
   assert.equal(await page.locator('#assetProgress [data-stage=download] progress').getAttribute('value'),null);
@@ -46,7 +48,7 @@ const output=path.resolve(__dirname,'../test-results/loading');fs.mkdirSync(outp
   assert.ok(states.some(s=>s.stage==='decode'&&s.state==='active'&&Number(s.value)>0&&Number(s.value)<1));
   assert.ok(states.some(s=>s.stage==='render'&&s.state==='active'));
   await page.setViewportSize({width:1280,height:1000});
-  await page.locator('#assetLoad summary').click();
+  await overflowAction(page,'loadHistory');
   await page.screenshot({path:path.join(output,'all-stages-complete.png')});
   await page.selectOption('#content','cube');
   assert.equal(await page.locator('#assetLoad').isVisible(),false);

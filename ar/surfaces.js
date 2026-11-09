@@ -1,4 +1,4 @@
-import {screenRay,estimateGroundHit} from './ground.js';
+import {worldRay,estimateGroundHit} from './ground.js';
 
 export const surfaceKinds={floor:{name:'地面',tilt:0},table:{name:'桌面',tilt:0},slope:{name:'斜面',tilt:25},wall:{name:'墙面',tilt:90}};
 const dot=(a,b)=>a.reduce((sum,value,index)=>sum+value*b[index],0);
@@ -22,7 +22,7 @@ export function surfaceMatrix(position,scale=1,yaw=0,surface=null,alignment='sur
 
 export function intersectSurface(reality,surface,{x=.5,y=.6,minDistance=.1,maxDistance=6}={}){
  if(!reality?.position||!surface)return {hit:null,reason:'no-surface'};
- const ray=screenRay(reality.intrinsics,reality.rotation,x,y);
+ const ray=worldRay(reality,x,y);
  if(!ray)return {hit:null,reason:'invalid-camera'};
  const d=vector(ray),eye=vector(reality.position),origin=vector(surface.origin),denominator=dot(d,surface.normal);
  if(Math.abs(denominator)<.03)return {hit:null,reason:'parallel'};
@@ -42,7 +42,7 @@ export class SurfacePlacement{
  }
  seed(reality,{x=.5,y=.6,referencePoint=null}={}){
   if(this.phase!=='choose'||!reality?.position)return false;
-  const ray=screenRay(reality.intrinsics,reality.rotation,x,y);if(!ray)return false;
+  const ray=worldRay(reality,x,y);if(!ray)return false;
   this.capture={eye:{...reality.position},ray,heading:Math.atan2(-ray.x,-ray.z)*180/Math.PI};
   if(this.kind!=='floor'&&referencePoint){
    const values=vector(referencePoint);
@@ -87,10 +87,28 @@ export class SurfacePlacement{
   if(!this.plane)return {hit:null,reason:'no-surface'};
   if(this.phase==='choose'&&this.aimMode==='point')return {reason:null,hit:{position:{...this.target},type:this.plane.source,source:this.plane.source}};
   const result=intersectSurface(reality,this.plane,screen);
-  if(result.hit)this.target={...result.hit.position};
+  if(result.hit){
+   if(this.phase==='preview'){this.setTarget(result.hit.position);result.hit.position={...this.target};}
+   else this.target={...result.hit.position};
+  }
   return result;
  }
+ setTarget(position){
+  if(this.phase!=='preview'||!position||!vector(position).every(Number.isFinite))return false;
+  if(Number.isFinite(this.plane.halfWidth)&&Number.isFinite(this.plane.halfDepth)){
+   const delta=vector(position).map((v,k)=>v-vector(this.plane.origin)[k]);
+   const u=Math.max(-this.plane.halfWidth,Math.min(this.plane.halfWidth,dot(delta,this.plane.right)));
+   const v=Math.max(-this.plane.halfDepth,Math.min(this.plane.halfDepth,dot(delta,this.plane.front)));
+   this.target=point(vector(this.plane.origin).map((value,k)=>value+this.plane.right[k]*u+this.plane.front[k]*v));
+  }else this.target={...position};
+  return true;
+ }
  lock(){if(!this.plane||!this.target)return false;this.phase='preview';return true;}
+ selectPlane(plane,position){
+  if(!plane||!surfaceKinds[plane.kind]||!position||!vector(position).every(Number.isFinite))return false;
+  this.reset(plane.kind);this.plane=structuredClone(plane);this.aimMode='point';
+  this.phase='preview';return this.setTarget(position);
+ }
  confirm(){
   if(this.phase!=='preview'||!this.target)return false;
   this.baseAnchor={...this.target};this.phase='placed';this.setOffset(this.offset);return true;

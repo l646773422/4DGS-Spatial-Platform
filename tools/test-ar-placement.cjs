@@ -1,6 +1,7 @@
 // Synthetic-provider tests verify UI/placement contracts, not real-world SLAM.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {tapSurface,openDiagnostics,openCalibration}=require('./ar-test-helpers.cjs');
 const root=path.resolve(__dirname,'..');
 const mock=`(()=>{
   let modules=[],timer;window.testTracking='NORMAL';window.testType='FEATURE_POINT';window.testX=0;window.testRotation={x:0,y:0,z:0,w:1};
@@ -15,6 +16,7 @@ const mock=`(()=>{
         const f=1/Math.tan(48*Math.PI/360),a=canvas.width/canvas.height;
         const reality={position:{x:window.testX,y:1.5,z:0},rotation:{x:-Math.sin(Math.PI/8),y:0,z:0,w:Math.cos(Math.PI/8)},trackingStatus:window.testTracking,
           trackingReason:'',intrinsics:[f/a,0,0,0,0,f,0,0,0,0,-1.0002,-1,0,0,-.020002,0]};
+        window.testIntrinsics=reality.intrinsics;
         modules.forEach(m=>m.onUpdate?.({processCpuResult:{reality}}));modules.forEach(m=>m.onRender?.());
       },30);
     },stop:()=>clearInterval(timer),pause:()=>{},resume:()=>{}};
@@ -29,13 +31,15 @@ const mock=`(()=>{
   const human=process.argv.includes('--human');
   await page.goto((process.env.TEST_ORIGIN||'http://127.0.0.1:8765')+'/ar/?content='+ (human?'human':'cube'));await page.click('#start');
   await page.waitForFunction(()=>arPrototype.state.mode==='ar');
-  await page.waitForFunction(()=>!document.querySelector('#selectSurface').disabled);await page.click('#selectSurface');
+  await page.waitForFunction(()=>arPrototype.state.renderReady);await tapSurface(page,'floor');
   // Actual 8th Wall often returns FEATURE_POINT only. The estimated floor
   // must still be placeable, without relabeling that point as a detected plane.
   await page.waitForFunction(()=>!document.querySelector('#place').disabled);await page.click('#place');
   const anchor=await page.evaluate(()=>({...arPrototype.state.anchor}));assert.equal(anchor.y,0);assert.ok(anchor.z<0);
   assert.equal(await page.evaluate(()=>arPrototype.state.placementType),'ENGINE_ESTIMATED_GROUND');
   if(human){
+   assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),.1,'Ground placement also starts at 0.1x');
+   await page.click('#appearance summary');
    await page.locator('#actorScale').fill('5');await page.locator('#actorScale').dispatchEvent('input');
    assert.equal(await page.evaluate(()=>arPrototype.state.height),8);
    assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),anchor,'Scale changes must preserve the placed world anchor');
@@ -43,7 +47,7 @@ const mock=`(()=>{
   }
   await page.evaluate(()=>window.testX=.5);await page.waitForTimeout(150);
   assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),anchor,'Camera movement must not move the anchor');
-  await page.click('#markReturn');assert.equal(await page.evaluate(()=>arPrototype.state.returns.length),1);
+  await openDiagnostics(page);await page.click('#markReturn');assert.equal(await page.evaluate(()=>arPrototype.state.returns.length),1);await page.click('#closeDetails');
   await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
   const hiddenAnchor=await page.evaluate(()=>({...arPrototype.state.anchor}));
   await page.waitForTimeout(120);assert.deepEqual(await page.evaluate(()=>({...arPrototype.state.anchor})),hiddenAnchor);
@@ -58,10 +62,10 @@ const mock=`(()=>{
   await page.evaluate(()=>window.testTracking='LIMITED');await page.waitForTimeout(120);
   await page.click('#reset');assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
   await page.waitForTimeout(150);assert.equal(await page.locator('#place').isDisabled(),true);
-  await page.evaluate(()=>window.testTracking='NORMAL');await page.waitForFunction(()=>!document.querySelector('#place').disabled);
+  await page.evaluate(()=>window.testTracking='NORMAL');await page.waitForFunction(()=>arPrototype.state.renderReady);await tapSurface(page,'floor');await page.waitForFunction(()=>!document.querySelector('#place').disabled);
   await page.click('#place');assert.equal(await page.evaluate(()=>arPrototype.state.placementType),'ENGINE_ESTIMATED_GROUND');
   const beforeFit=await page.evaluate(()=>({...arPrototype.state.anchor}));
-  await page.locator('#fitGround').click();
+  await openCalibration(page);
   assert.equal(await page.locator('#groundFit').isVisible(),true);
   if(human){
    assert.equal(await page.evaluate(()=>arPrototype.actor.playing),false);
@@ -80,11 +84,11 @@ const mock=`(()=>{
   await page.click('#groundFitDone');assert.equal(await page.locator('#groundFit').isVisible(),false);
   if(human)assert.equal(await page.evaluate(()=>arPrototype.actor.playing),true);
   if(human){
-   await page.click('#playback');await page.click('#fitGround');await page.click('#groundFitDone');
+   await page.click('#playback');await openCalibration(page);await page.click('#groundFitDone');
    assert.equal(await page.evaluate(()=>arPrototype.actor.playing),false,'Manual pause is preserved after calibration');
    await page.click('#playback');
   }
-  await page.click('#detailsButton');await page.locator('#recenter').click();
+  await openDiagnostics(page);await page.locator('#recenter').click();
   assert.equal(await page.evaluate(()=>window.testRecenters),1);assert.equal(await page.evaluate(()=>arPrototype.state.anchor),null);
   assert.equal(await page.evaluate(()=>arPrototype.state.placementType),null);
   assert.equal(await page.evaluate(()=>arPrototype.state.groundOffset),0,'Recenter must discard the old origin height correction');

@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('C:/Users/123/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {tapSurface}=require('./ar-test-helpers.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://192.168.0.100:8443';
 // Locator screenshots include DOM overlays above the canvas. Read the actual
 // preview framebuffer after its draw instead, to compare only scene pixels.
@@ -17,6 +18,8 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   await page.waitForFunction(()=>arPrototype.state.actor?.ready||arPrototype.state.actor?.error,{},{timeout:60000});
   let metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.equal(metrics.error,null);assert.equal(metrics.ready,true);
   assert.equal(metrics.duration,10);assert.equal(await page.evaluate(()=>arPrototype.actor.resident.entries.length),5);
+  assert.equal(metrics.drawnFrames,0,'Choose the screen plane before displaying the character');
+  await tapSurface(page,'floor');await page.click('#place');await page.click('#appearance summary');
   const geometry=await page.evaluate(async()=>{
    const {actorTransform,localCamera}=await import('/4dgs/actor.js');const {lookAt,multiply}=await import('/4dgs/gl-renderer.js');
    const cfg=arPrototype.actor.config,anchor={x:2,y:.2,z:-3},m=actorTransform(cfg,anchor,1.6,.65),view=lookAt([1,1.5,3],[2,.8,-3]);
@@ -62,7 +65,7 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);
   await page.locator('#actorScale').fill('0.1');await page.locator('#actorScale').dispatchEvent('input');
   assert.equal(await page.evaluate(()=>arPrototype.state.height),.16);
-  await page.click('#scaleReset');await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),1);
+  await page.click('#scaleReset');await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>arPrototype.state.actorScale),.1);
   const beforeCollapse=await canvasDigest(page);
   const viewport=await page.evaluate(()=>[document.querySelector('#camera').width,document.querySelector('#camera').height]);
   await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),false);
@@ -85,7 +88,9 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   assert.equal(await page.locator('#scaleControls').isVisible(),false);
   assert.equal(await page.evaluate(()=>arPrototype.state.actor),null,'Cube mode releases the previous 4DGS content');
   await page.locator('#content').selectOption('id01');await page.waitForFunction(()=>arPrototype.state.actor?.ready||arPrototype.state.actor?.error,{},{timeout:60000});
-  assert.equal(await page.evaluate(()=>arPrototype.state.actor.error),null);await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>arPrototype.state.actor.error),null);await page.click('#place');
+  if(await page.locator('#appearance').getAttribute('open')===null)await page.click('#appearance summary');
+  await page.setViewportSize({width:390,height:844});
   await page.locator('#actorScale').fill('0.65');await page.locator('#actorScale').dispatchEvent('input');await page.screenshot({path:path.join(root,'test-results/ar-human-mobile.png')});
   metrics=await page.evaluate(()=>structuredClone(arPrototype.state.actor));assert.deepEqual(errors,[]);
   const report={result:'PASS',provider:'desktop WebGL2, real FTC asset',physicalTrackingValidated:false,scaleSlider:{minimum:.1,maximum:5,reset:true,feetPivotPreserved:true,previewVisiblyScales:true},collapsibleUI:true,collapsePreservesCamera:true,geometry,projection,metrics,shots,errors};
