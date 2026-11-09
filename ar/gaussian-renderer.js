@@ -62,8 +62,8 @@ void main(){
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;
 const fragment=`#version 300 es
-precision highp float;in vec2 vUV;in vec4 vColor;out vec4 outColor;
-void main(){float a=exp(-dot(vUV,vUV))*vColor.a;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
+precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
+void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
 export class ARGaussianRenderer{
  constructor(gl){
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
@@ -74,7 +74,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program));
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -111,7 +111,7 @@ export class ARGaussianRenderer{
   for(const texture of new Set(resources.flatMap(r=>r.textures)))gl.deleteTexture(texture);
   for(const r of resources){gl.deleteBuffer(r.index);gl.deleteVertexArray(r.vao);}
  }
- draw(projection,view,model,eye,time){
+ draw(projection,view,model,eye,time,opacity=1){
   const gl=this.gl,r=this.resource;if(!r?.active)return;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.RASTERIZER_DISCARD);
@@ -121,6 +121,7 @@ export class ARGaussianRenderer{
   gl.uniformMatrix4fv(u.uModelView,false,multiply(view,model));gl.uniformMatrix4fv(u.uProjection,false,projection);
   gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,gl.drawingBufferWidth,gl.drawingBufferHeight);gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
+  gl.uniform1f(u.uOpacity,opacity);
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
  }

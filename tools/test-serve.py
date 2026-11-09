@@ -38,6 +38,9 @@ def main():
             assert status == 200 and catalog["defaultContent"] == "id01"
             status, headers, _ = request(port, prefix + "/app.js")
             assert status == 200 and headers["Content-Type"].startswith("text/javascript")
+            assert headers.get("ETag")
+            status, _, body = request(port, prefix + "/app.js", "GET", {"If-None-Match": headers["ETag"]})
+            assert status == 304 and not body, "Unchanged runtime modules must revalidate without downloading again"
             status, headers, _ = request(port, prefix + "/content/id01/model.ftc")
             assert status == 200 and headers["Content-Type"] == "application/octet-stream"
             etags.add(headers["ETag"])

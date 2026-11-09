@@ -1,6 +1,6 @@
-const fs=require('node:fs'),assert=require('node:assert/strict');
+const path=require('node:path'),{pathToFileURL}=require('node:url'),assert=require('node:assert/strict');
 (async()=>{
- const load=async file=>import('data:text/javascript;base64,'+fs.readFileSync(file).toString('base64'));
+ const load=async file=>import(pathToFileURL(path.resolve(file)).href);
  const {estimateGroundHit}=await load('ar/ground.js');
  const {perspective,cameraView,multiply}=await load('ar/gl-renderer.js');
  for(const aspect of [.46,1,2.1])for(const x of [.2,.5,.8]){
