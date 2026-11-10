@@ -1,4 +1,5 @@
-// Yield past a paint opportunity and into a new task, including on Safari.
+// Prefer a paint opportunity, with a bounded new-task fallback. Immersive XR
+// browsers can suspend window.rAF while XRSession.rAF continues rendering.
 // A resolved Promise alone would keep running in the same microtask turn.
 export function yieldToBrowser(signal){
  signal?.throwIfAborted();
@@ -9,7 +10,8 @@ export function yieldToBrowser(signal){
   const abort=()=>{cleanup();reject(signal.reason);};
   signal?.addEventListener('abort',abort,{once:true});
   if(typeof requestAnimationFrame==='function'&&(typeof document==='undefined'||!document.hidden)){
-   frame=requestAnimationFrame(()=>{frame=null;timer=setTimeout(finish,0);});
+   timer=setTimeout(finish,50);
+   frame=requestAnimationFrame(()=>{frame=null;clearTimeout(timer);timer=setTimeout(finish,0);});
   }else timer=setTimeout(finish,0);
  });
 }

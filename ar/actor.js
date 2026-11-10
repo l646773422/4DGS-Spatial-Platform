@@ -133,7 +133,7 @@ export class ActorPlayer{
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }
- draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
+ prepareFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
   if(!this.metrics.ready||this.disposed)return;
   if(this.last!==null&&this.playing)this.time=(this.time+Math.min(.1,Math.max(0,(now-this.last)/1000)))%this.sequence.duration;
   this.last=now;
@@ -141,8 +141,17 @@ export class ActorPlayer{
   const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),segment=this.sequence.segments[index],local=this.time-segment.start;
   if(index!==this.resident.active)this.resident.activate(index,local);
   this.resident.request(local,this.camera,now);
-  this.renderer.draw(projection,view,model,this.camera.eye,local,opacity);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),segment:index,drawnFrames:this.renderer.drawnFrames,playing:this.playing,sortHz:this.renderer.sortHz});
+  return{model,local,time:this.time,opacity};
+ }
+ drawView(projection,view,frame,target=null){
+  if(!frame||!this.metrics.ready||this.disposed)return;
+  const eye=localCamera(frame.model,view).eye;
+  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target);
+  this.metrics.drawnFrames=this.renderer.drawnFrames;
+ }
+ draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
+  this.drawView(projection,view,this.prepareFrame(view,anchor,height,yaw,now,surface,alignment,opacity,orientation));
  }
  suspend(){this.last=null;}
  seek(time){

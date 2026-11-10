@@ -1,5 +1,18 @@
 4D Editing Results — Luca 4D offline player
 
+WebXR 4DGS MR 播放（2026-11-10）
+新入口 /ar/xr/（同样支持 /4dgs/xr/），接入真实 ID01 / MengguDance FTC。按住扳机/捏合可在真实平面上拖动落点，松开后锁定；普通悬停不改位置。拖动经过空间按钮不会误触；确认后双眼播放。支持大小、朝向、世界竖直/随平面、暂停、重新放置和换内容。确认后空间菜单自动收起，可用“展开菜单”恢复。
+共享 ar/spatial/ 提供会话/帧/空间/射线/平面契约、放置逻辑和图形适配。高斯每个显示帧更新一次时间和排序，左右眼分别使用各自投影、视口与 SH 视点；手机原 draw 入口保持兼容。渲染默认 75% XR 分辨率，保留完整素材精度和点数。
+无线验证可运行 powershell -ExecutionPolicy Bypass -File .\tools\open-xr-player-adb.ps1 -Wireless，或指定 -Device <IP:5555>；脚本使用仅监听本机的回环服务和 adb reverse，打开 http://localhost:18765/ar/xr/。PICO 休眠/换网后需唤醒重连；普通局域网 HTTP 不等同于 localhost 安全上下文。
+PICO 沉浸时可能暂停 window.requestAnimationFrame；通用任务让步现在优先等绘制机会，并以 50 ms 的新任务兜底，避免素材下载、复制和显卡上传永久等待。检查 tools/test-task-scheduler.cjs 包含该真实平台条件的回归。
+真实素材双眼/生命周期检查 tools/test-xr-player-ui.cjs，空间规则检查 tools/test-xr-placement.cjs；操作和代码边界见 ar/xr/README.txt，架构决策见 docs/ADR-009-webxr-4dgs-player.md。
+
+独立 WebXR 能力验证（2026-11-10）
+入口 /ar/xr-check/（同样支持 /4dgs/xr-check/），使用现有 HTTPS 服务。独立测试透视、真实平面网格、双眼 L/R 与近中远图形，以及手柄射线、扳机选面和 20 cm 立方体放置；不加载 4DGS 或 8th Wall。
+完整模式要求 local-floor 与 plane-detection；失败后可手动选择基础模式，两类结果分别记录。沉浸模式有空间状态面板和可用射线点击的确认、清除、保存退出按钮，不依赖 DOM Overlay。诊断区分 API 缺失、空平面、有平面但无位姿、双眼已绘制和人工视觉确认。
+USB 连接并允许调试后，运行 powershell -ExecutionPolicy Bypass -File .\tools\open-xr-check-adb.ps1，校验 HTTPS 服务、建立端口反向映射并打开 https://localhost:8443/ar/xr-check/。使用 PICO Browser；首次需信任现有项目 CA，证书文件为 ar/setup/root-ca.cer。页面使用现有 HTTPS 服务；脚本不依赖可能被其他工具占用的 HTTP 回环端口。
+保存记录复用 /ar/report，位于 test-results/ar-reports/；也可下载 JSON。检查 node tools/test-xr-check.cjs 和 node tools/test-xr-check-ui.cjs；自动 XR 测试使用真实 WebGL2 与模拟平台，不能代替头显透视、真实平面和立体感验收。操作说明与代码边界见 ar/xr-check/README.txt。
+
 本次打开本地 FTC 与手动转正（2026-11-10）
 /ar/、/4dgs/ 的开始页及“更多选项”增加“打开本地 FTC”。手机从“文件”选择已下载的 .ftc；选中后进入现有预览或 AR 的选面、选点、确认放置流程。相机已开启时替换内容无需重新启动相机或建图。仅保留当前页内的一份 File 及检查结果，不上传、不写入 localStorage / IndexedDB / CacheStorage，也不创建分享链接；刷新后需重新选择。切换到网络内容后，当前页内容列表仍可选回这份本地文件。
 本地读取在 Worker 内按段进行，主线程不先读完整文件；检查、解码与画面准备沿用紧凑进度和分批上传，相机/建图继续并行。在线内容列表失败或尚未返回时，也可选择本地文件。仅支持现有解码器的 FTC1、ftc1-chunk-gzip、256 点量化分块和 2–64 段时间轴；单文件最多 256 MiB、单段 100 万点、合计 200 万点及 512 MiB 字段原始数据。这些是分配前的格式/资源上限，不保证每台手机能承载上限素材。文件头检查不通过或取消选择不会替换已播放内容；本地解码恢复重新读取当前 File，不发起下载。
