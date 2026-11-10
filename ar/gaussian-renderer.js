@@ -75,7 +75,7 @@ export class ARGaussianRenderer{
    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);this.dispose();throw new Error(error);}
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
-  gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program));
+  gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
   this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}

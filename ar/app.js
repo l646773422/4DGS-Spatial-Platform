@@ -1,7 +1,9 @@
 import {CubeRenderer,cameraView,lookAt,perspective} from './gl-renderer.js';
 import {SurfacePlacement,surfaceKinds} from './surfaces.js';
 import {SurfaceDiscovery,pickSurface} from './surface-detection.js';
-import {AssetSource} from './asset-source.js';
+import {createContentSource} from './content-source.js';
+import {LocalAssetSource} from './local-source.js';
+import {wrapDegrees} from './model-orientation.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
 import {loadContentCatalog,selectCatalogItem} from './content.js';
@@ -9,6 +11,7 @@ import {LoadProgress} from './load-progress.js';
 import {StartupStatus,startupSteps} from './startup-status.js';
 const $=id=>document.getElementById(id),canvas=$('camera');
 const assetSteps=[['config','读取配置'],['download','下载素材'],['decode','解码素材'],['render','准备画面']];
+const localSteps=[['config','检查本地文件'],['download','读取文件'],['decode','解码素材'],['render','准备画面']];
 const assetLoading=new LoadProgress($('assetProgress'),assetSteps);
 const startupLoading=new LoadProgress($('startupProgress'),[['catalog','读取内容列表']]);
 const DEFAULT_ACTOR_SCALE=.1;
@@ -18,9 +21,9 @@ const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(poin
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-09-worker-gzip-v8',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-10-local-ftc-v10',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
-  content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,quality:'mobile',actor:null,
+  content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,pitch:0,roll:0,quality:'mobile',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
 const stabilizer=new PoseStabilizer('standard');state.stabilization=stabilizer.metrics;
 const placement=new SurfacePlacement();
@@ -35,10 +38,12 @@ let assetComplete=false,popupReturnFocus=null;
 let repositioning=false;
 let startupTicker=null,lastStartupUI=-Infinity;
 let loadTraceTimer=null;
+let localEntry=null,localCandidate=null,localPickSerial=0;
 function startLoadTrace(){
  if(new URLSearchParams(location.search).get('trace')!=='1')return;
  let count=0,busy=false;
  loadTraceTimer=setInterval(()=>{
+  if(currentContent()?.localFile){clearInterval(loadTraceTimer);return;}
   const a=actor?.metrics;if(busy||!a)return;
   if(count>=120){clearInterval(loadTraceTimer);return;}
   const report={kind:'ar-load-trace-v1',sessionId:state.sessionId,build:state.build,at:new Date().toISOString(),
@@ -54,6 +59,30 @@ function startLoadTrace(){
 state.sessionStarts=0;state.surface=placement.snapshot();
 const currentContent=()=>contentCatalog?.items.find(item=>item.id===state.content);
 const is4DGS=()=>currentContent()?.type==='4dgs';
+const currentAssetSteps=()=>currentContent()?.localFile?localSteps:assetSteps;
+const fallbackCatalog=()=>({schemaVersion:1,defaultContent:'cube',items:[{id:'cube',name:'测试立方体',type:'cube'}]});
+function populateContentPicker(){
+ const select=$('content');select.replaceChildren();
+ for(const item of contentCatalog.items){const option=document.createElement('option');option.value=item.id;option.textContent=item.localFile?`${item.name} · 本地`:item.name;select.append(option);}
+ select.value=state.content;select.disabled=false;
+}
+function localFileStatus(text){$('localFileStatus').textContent=text;$('localMenuStatus').textContent=text;}
+async function openLocalFile(file){
+ if(!file)return;
+ const serial=++localPickSerial;localCandidate?.abort();
+ const entry={id:`local-${state.sessionId}-${serial}`,name:file.name.replace(/\.ftc$/i,''),type:'4dgs',defaultHeight:1.6,localFile:file};
+ const source=new LocalAssetSource(entry);localCandidate=source;localFileStatus('正在检查本地文件…');
+ try{
+  await source.promise;if(serial!==localPickSerial)return;
+  entry.localMetadata=source.metadata;source.abort();localCandidate=null;localEntry=entry;
+  contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!item.localFile);contentCatalog.items.push(entry);
+  state.content=entry.id;populateContentPicker();closeFloating();contentChanged();environment();$('preview').disabled=false;
+  $('errorPanel').hidden=true;
+  localFileStatus(`${file.name} · ${(file.size/1048576).toFixed(1)} MiB · 仅本次使用。可在“调整 → 转正”修正方向。`);
+ }catch(error){if(serial===localPickSerial&&error.name!=='AbortError'){localCandidate=null;localFileStatus(`无法打开：${error.message}`);}}
+}
+$('openLocalFile').onclick=$('openLocalMenu').onclick=()=>$('localFileInput').click();
+$('localFileInput').onchange=e=>{const file=e.target.files[0];e.target.value='';openLocalFile(file);};
 const event=(type,detail={})=>{
   state.events.push({time:new Date().toISOString(),type,...detail});if(state.events.length>100)state.events.shift();
 };
@@ -144,6 +173,7 @@ function resize(){
 resize();addEventListener('resize',resize);
 function showError(error){
   clearTimeout(startupTimer);
+  actor?.dispose();
   if(state.mode==='ar'){try{window.XR8?.stop();}catch{}state.mode='none';}
   const message=error?.message||String(error);state.error=message;state.phase='error';event('error',{message});
   if(startupStatus.running){startupStatus.fail(message);clearInterval(startupTicker);startupTicker=null;renderStartupStatus(true);}
@@ -173,7 +203,7 @@ function updateDiagnostics(){
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
-    content:state.content,contentType:currentContent()?.type,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:state.baseHeight,displayHeightMeters:state.height,yawDegrees:state.yaw,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
+    content:state.content,contentType:currentContent()?.type,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:state.baseHeight,displayHeightMeters:state.height,yawDegrees:state.yaw,pitchDegrees:state.pitch,rollDegrees:state.roll,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
     estimatedCameraTravelMeters:+state.poseDistance.toFixed(3),returnMarks:state.returns.length,
     canvas:[canvas.width,canvas.height],userAgent:navigator.userAgent,error:state.error};
   $('diagnostics').textContent=JSON.stringify(summary,null,2);return summary;
@@ -196,24 +226,30 @@ function warmEngine(){
  return engineWarmup;
 }
 function assetProgress(progress){
+ if(progress.reset)assetLoading.reset(currentAssetSteps());
  if(startupStatus.running)startupStatus.content(progress);
+ $('retryAsset').hidden=progress.stage!=='error';
  $('assetStatus').textContent=progress.detail;
  if(progress.stage==='error'){
-  assetLoading.fail(progress.detail);$('assetLabel').textContent='内容加载失败';$('assetLoad').hidden=false;closeFloating('assetLoad');$('assetLoad').open=true;
+  if(progress.failedStage){
+   for(const [id,row] of assetLoading.rows)if(id!==progress.failedStage&&row.state==='active')assetLoading.update(id,{state:'pending',detail:'等待素材恢复后继续'});
+   assetLoading.update(progress.failedStage,{state:'error',detail:progress.detail});
+  }else assetLoading.fail(progress.detail);
+  $('assetLabel').textContent='内容加载失败';$('assetLoad').hidden=false;closeFloating('assetLoad');$('assetLoad').open=true;syncChrome();
  }else if(progress.stage==='ready'){
   assetComplete=true;$('assetLabel').textContent='加载完成';$('assetLoad').open=false;$('assetLoad').hidden=true;syncChrome();
  }else{
   assetComplete=false;$('assetLoad').hidden=false;assetLoading.update(progress.stage,progress);
-  const labels={config:'读取配置',download:'下载内容',decode:'解码内容',render:'准备画面'};
+  const labels={config:currentContent()?.localFile?'检查文件':'读取配置',download:currentContent()?.localFile?'读取文件':'下载内容',decode:'解码内容',render:'准备画面'};
   const fraction=progress.total>0&&Number.isFinite(progress.completed)?` ${Math.round(progress.completed/progress.total*100)}%`:'';
-  $('assetLabel').textContent=(labels[progress.stage]||'准备内容')+fraction;
+  $('assetLabel').textContent=progress.retrying?`正在重试 ${progress.retryAttempt}/${progress.retryMax}`:(labels[progress.stage]||'准备内容')+fraction;
  }
 }
-function startAssetSource(){
+function startAssetSource({fresh=false}={}){
  const content=currentContent();if(content?.type!=='4dgs')return null;
- if(pendingSource?.content.id===content.id)return pendingSource;
- pendingSource?.abort();unsubscribePending?.();assetLoading.reset(assetSteps);
- pendingSource=new AssetSource(content);$('assetLoad').hidden=false;$('assetLoad').open=false;
+ if(pendingSource?.content.id===content.id&&!fresh)return pendingSource;
+ pendingSource?.abort();unsubscribePending?.();assetLoading.reset(currentAssetSteps());
+ pendingSource=createContentSource(content,{fresh});$('assetLoad').hidden=false;$('assetLoad').open=false;$('retryAsset').hidden=true;
  unsubscribePending=pendingSource.subscribe(assetProgress);return pendingSource;
 }
 const canInteract=()=>state.mode==='preview'||state.renderReady;
@@ -401,7 +437,15 @@ function preview(){
 function disposeActor(clearSource=true){
   actor?.dispose();actor=null;actorContentId=null;state.actor=null;
   if(clearSource){pendingSource?.abort();pendingSource=null;unsubscribePending?.();unsubscribePending=null;}
-  assetComplete=false;assetLoading.reset(assetSteps);$('assetLoad').hidden=true;syncChrome();
+  assetComplete=false;assetLoading.reset(currentAssetSteps());$('assetLoad').hidden=true;$('retryAsset').hidden=true;syncChrome();
+}
+function retryAsset(){
+ if(!is4DGS()||actor?.metrics.loading)return;
+ const playback=actor?{time:actor.time,playing:actor.playing}:null;
+ closeFloating();disposeActor();
+ startAssetSource({fresh:true});ensureActor();
+ if(actor&&playback){actor.time=playback.time;actor.playing=playback.playing;}
+ syncSurfaceUI();event('content-retry',{content:state.content});
 }
 function ensureActor(){
   const content=currentContent();
@@ -413,7 +457,7 @@ function ensureActor(){
   $('assetLoad').hidden=false;$('assetLoad').open=false;
   unsubscribePending?.();unsubscribePending=null;pendingSource=null;
   actor=new ActorPlayer(renderer.gl,assetProgress);state.actor=actor.metrics;
-  actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content,source);
+  actor.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content,source);
 }
 function renderScene(projection,view,{preview=false}={}){
   const anchor=placement.anchor;
@@ -421,17 +465,19 @@ function renderScene(projection,view,{preview=false}={}){
   renderer.draw(projection,view,{anchor:show?anchor:null,hit:show?candidate:null,size:state.size,yaw:state.yaw*Math.PI/180,preview,
    showCube:currentContent()?.type==='cube',groundGuide:state.calibrating,surface:placement.plane,alignment:placement.alignment,
    planes:show&&placement.phase!=='placed'?discovery.planes:[],surfaceGuide:show&&placement.phase==='preview'});
-  if(show&&is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now(),placement.plane,placement.alignment);
+  if(show&&is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now(),placement.plane,placement.alignment,1,{pitch:state.pitch,roll:state.roll});
   else actor?.suspend();
 }
 function contentChanged(){
   repositioning=false;
+  setModelDirection({pitch:0,roll:0,yaw:0});$('modelDirection').open=false;
   if(startupStatus.running)startupStatus.set('content',is4DGS()?'pending':'done',is4DGS()?'等待新内容准备':'测试立方体无需下载素材');
   closeGroundFit();
   if(!is4DGS()||actorContentId!==state.content)disposeActor();
   state.baseHeight=currentContent()?.defaultHeight||1.6;setActorScale(DEFAULT_ACTOR_SCALE);previewLayout=null;
   $('content').value=state.content;$('cubeOptions').hidden=currentContent()?.type!=='cube';$('humanOptions').hidden=!is4DGS();
   $('scaleControls').hidden=!is4DGS();
+  $('modelDirection').hidden=!is4DGS();
   $('assetStatus').hidden=!is4DGS();playbackUI();
   if(!actor)$('assetStatus').textContent='开始后准备所选内容';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
@@ -445,19 +491,30 @@ function setActorScale(value){
   state.height=+(state.baseHeight*state.actorScale).toFixed(3);
   $('actorScale').value=String(state.actorScale);
   $('scaleValue').textContent=`${state.actorScale.toFixed(2)}× · ${state.height.toFixed(2)} m`;
-  $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，显示高度 ${state.height.toFixed(2)} 米`);
+  $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，${currentContent()?.localFile?'参考尺寸':'显示高度'} ${state.height.toFixed(2)} 米`);
 }
 $('actorScale').oninput=e=>setActorScale(Number(e.target.value));
 $('actorScale').onchange=()=>{event('actor-scale',{scale:state.actorScale,displayHeightMeters:state.height});updateDiagnostics();};
 $('scaleReset').onclick=()=>{setActorScale(DEFAULT_ACTOR_SCALE);event('actor-scale-reset');updateDiagnostics();};
 setActorScale(DEFAULT_ACTOR_SCALE);
 $('yaw').oninput=e=>{state.yaw=Number(e.target.value);$('yawValue').textContent=`${state.yaw}°`;};
+function setModelDirection(values){
+ for(const key of ['pitch','roll','yaw'])if(values[key]!==undefined){state[key]=wrapDegrees(values[key]);$(key).value=String(state[key]);$(key+'Value').textContent=`${state[key]}°`;}
+ actor?.suspend();
+}
+for(const key of ['pitch','roll'])$(key).oninput=e=>setModelDirection({[key]:Number(e.target.value)});
+$('pitchQuarter').onclick=()=>setModelDirection({pitch:state.pitch+90});
+$('rollQuarter').onclick=()=>setModelDirection({roll:state.roll+90});
+$('flipFacing').onclick=()=>setModelDirection({yaw:state.yaw+180});
+$('resetDirection').onclick=()=>setModelDirection({pitch:0,roll:0,yaw:0});
+$('modelDirection').addEventListener('toggle',()=>{$('appearance').querySelector('.popover').dataset.direction=String($('modelDirection').open);});
 $('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;playbackUI();};
-$('quality').onchange=e=>{state.quality=e.target.value;if(actor)actor.renderer.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;resize();event('quality',{quality:state.quality});};
+$('quality').onchange=e=>{state.quality=e.target.value;if(actor){actor.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;if(actor.renderer)actor.renderer.sortHz=actor.sortHz;}resize();event('quality',{quality:state.quality});};
 $('stabilization').onchange=e=>{stabilizer.setMode(e.target.value);state.renderCamera=null;state.renderReady=false;event('stabilization',{mode:e.target.value});};
 $('uiToggle').onclick=()=>setUICollapsed(!state.uiCollapsed);
 $('start').onclick=startAR;$('preview').onclick=preview;$('place').onclick=place;
 $('retry').onclick=()=>location.reload();
+$('retryAsset').onclick=retryAsset;
 $('stop').onclick=()=>{
  closeFloating();setUICollapsed(false);state.menuOpen=true;$('welcome').hidden=false;$('controls').hidden=true;$('uiToggle').hidden=true;
  $('sessionHint').hidden=state.mode!=='ar';$('closeCamera').hidden=state.mode!=='ar';environment();
@@ -603,7 +660,7 @@ canvas.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.prevent
 addEventListener('error',e=>{event('window-error',{message:e.message});});
 addEventListener('unhandledrejection',e=>{event('unhandled-rejection',{message:String(e.reason)});});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('GPU 上下文丢失，请重新加载。可先选择“流畅”画质再测试。'));});
-addEventListener('pagehide',()=>{clearInterval(loadTraceTimer);clearInterval(startupTicker);actor?.dispose();pendingSource?.abort();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
+addEventListener('pagehide',()=>{localPickSerial++;localCandidate?.abort();localEntry=null;clearInterval(loadTraceTimer);clearInterval(startupTicker);actor?.dispose();pendingSource?.abort();assetLoading.dispose();startupLoading.dispose();if(state.mode==='ar')window.XR8?.stop();});
 $('assetLoad').addEventListener('toggle',()=>{
  if($('assetLoad').open){closeFloating('assetLoad');popupReturnFocus=$('menuButton');}
  else if(assetComplete)$('assetLoad').hidden=true;
@@ -611,17 +668,19 @@ $('assetLoad').addEventListener('toggle',()=>{
 });
 document.addEventListener('visibilitychange',()=>{actor?.suspend();resetDisplayPose('visibility-change');if(state.mode!=='ar')return;if(document.hidden){startupStatus.pause();window.XR8?.pause();}else{startupStatus.resume();window.XR8?.resume();}renderStartupStatus(true);});
 async function bootstrap(){
-  startupLoading.update('catalog',{detail:'正在连接内容服务，等待内容列表…'});
-  contentCatalog=await loadContentCatalog();
-  startupLoading.update('catalog',{state:'done',detail:`已读取 ${contentCatalog.items.length} 项内容`});$('startupLoad').open=false;
-  state.content=selectCatalogItem(contentCatalog,new URLSearchParams(location.search).get('content')).id;
-  const select=$('content');select.replaceChildren();
-  for(const item of contentCatalog.items){
-    const option=document.createElement('option');option.value=item.id;option.textContent=item.name;select.append(option);
-  }
-  select.disabled=false;$('preview').disabled=false;
-  contentChanged();environment();syncChrome();
   window.arPrototype={state,startAR,preview,place,updateDiagnostics,get startup(){return startupStatus.snapshot();},get catalog(){return contentCatalog;},get candidate(){return candidate;},get actor(){return actor;},get placement(){return placement;},get surfaces(){return discovery.planes;},get previewReality(){return previewReality;},get previewYaw(){return previewYaw;},set previewYaw(v){previewYaw=v;}};
+  startupLoading.update('catalog',{detail:'正在连接内容服务，等待内容列表…'});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let catalog;
+  try{catalog=await loadContentCatalog((url,options)=>fetch(url,{...options,signal:controller.signal}));
+   startupLoading.update('catalog',{state:'done',detail:`已读取 ${catalog.items.length} 项内容`});
+  }catch(error){catalog=fallbackCatalog();state.catalogError=error.message;
+   startupLoading.update('catalog',{state:'error',detail:'在线内容列表暂不可用，仍可打开本地 FTC。'});
+  }finally{clearTimeout(timer);}
+  const selectedLocal=localEntry&&state.content===localEntry.id;
+  contentCatalog=catalog;if(localEntry)contentCatalog.items.push(localEntry);
+  state.content=selectedLocal?localEntry.id:selectCatalogItem(contentCatalog,new URLSearchParams(location.search).get('content')).id;
+  $('startupLoad').open=false;populateContentPicker();$('preview').disabled=false;
+  if(!selectedLocal)contentChanged();environment();syncChrome();
   if(mobile&&isSecureContext)warmEngine().catch(()=>{});
   startLoadTrace();
   updateDiagnostics();

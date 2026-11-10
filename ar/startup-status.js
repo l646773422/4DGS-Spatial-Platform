@@ -65,7 +65,8 @@ export class StartupStatus{
  content(progress){
   const labels={config:'读取配置',download:'下载素材',decode:'解码素材',render:'准备画面'};
   const fraction=progress.total>0&&Number.isFinite(progress.completed)?` ${Math.round(progress.completed/progress.total*100)}%`:'';
-  if(progress.stage==='ready')this.set('content','done',progress.detail||'内容已就绪');
+  if(progress.retrying)this.set('content','active',progress.detail);
+  else if(progress.stage==='ready')this.set('content','done',progress.detail||'内容已就绪');
   else if(progress.stage==='error')this.set('content','error',progress.detail);
   else this.set('content','active',(labels[progress.stage]||'准备内容')+fraction);
  }

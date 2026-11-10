@@ -31,7 +31,7 @@
   <button id="menuButton" class="iconButton" aria-label="更多选项" title="更多选项" aria-controls="menuPanel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
 </header>
 
-<details id="assetLoad" class="loadProgress" hidden><summary><span class="loadingDot" aria-hidden="true"></span><span id="assetLabel">准备内容</span><span class="progressChevron" aria-hidden="true">⌄</span></summary><div id="assetProgress"></div></details>
+<details id="assetLoad" class="loadProgress" hidden><summary><span class="loadingDot" aria-hidden="true"></span><span id="assetLabel">准备内容</span><span class="progressChevron" aria-hidden="true">⌄</span></summary><div id="assetProgress"></div><button id="retryAsset" class="primary" hidden>重试素材</button></details>
 <span id="assetStatus" class="srOnly" role="status">开始后准备所选内容</span>
 
 <main id="welcome">
@@ -42,6 +42,9 @@
   <details id="startupLoad" class="loadProgress" open><summary>启动进度</summary><div id="startupProgress"></div></details>
   <button id="start" class="primary" disabled>开始 AR</button>
   <button id="preview" class="secondary" disabled>桌面预览</button>
+  <button id="openLocalFile" class="secondary">打开本地 FTC</button>
+  <input id="localFileInput" class="srOnly" type="file" accept=".ftc,application/octet-stream" tabindex="-1" aria-label="选择本地 FTC 文件">
+  <p id="localFileStatus" class="helperText" role="status">仅本次使用，不上传、不保存。</p>
   <p id="sessionHint" class="sessionHint" hidden>相机保持开启，可直接继续。</p>
 </main>
 
@@ -56,7 +59,14 @@
         <label id="cubeOptions" class="settingRow">边长<select id="size"><option value="0.2">20 cm</option><option value="0.3" selected>30 cm</option><option value="0.5">50 cm</option></select></label>
         <div id="humanOptions" class="settingRow"><label for="actorScale">缩放</label><output id="scaleValue" for="actorScale">0.10× · 0.16 m</output></div>
         <div class="scaleRow" id="scaleControls"><input id="actorScale" type="range" min="0.1" max="5" step="0.05" value="0.1" aria-label="内容缩放"><button id="scaleReset" aria-label="恢复默认 0.1 倍">恢复默认</button></div>
-        <div id="actorControls"><label class="rangeSetting">朝向 <output id="yawValue">0°</output><input id="yaw" type="range" min="-180" max="180" step="5" value="0"></label></div>
+        <div id="actorControls"><label class="rangeSetting">朝向 <output id="yawValue">0°</output><input id="yaw" type="range" min="-180" max="180" step="5" value="0"></label>
+          <details id="modelDirection"><summary>转正</summary>
+            <div class="orientationActions"><button id="pitchQuarter">前转 90°</button><button id="rollQuarter">侧转 90°</button><button id="flipFacing">转身 180°</button></div>
+            <label class="rangeSetting">前后倾斜 <output id="pitchValue">0°</output><input id="pitch" type="range" min="-180" max="180" step="1" value="0"></label>
+            <label class="rangeSetting">左右倾斜 <output id="rollValue">0°</output><input id="roll" type="range" min="-180" max="180" step="1" value="0"></label>
+            <button id="resetDirection" class="secondary">恢复自动方向</button>
+          </details>
+        </div>
         <label id="objectAlignmentRow" class="settingRow" hidden>内容方向<select id="objectAlignment"><option value="surface">随表面方向</option><option value="upright">保持世界竖直</option></select></label>
         <button id="fitGround" class="calibrationToggle" aria-controls="groundFit" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg><span>贴面</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <section id="groundFit" class="calibrationSection" hidden aria-label="贴面校准">
@@ -75,6 +85,8 @@
 <div id="panelScrim" hidden></div>
 <aside id="menuPanel" class="sheet" hidden role="dialog" aria-label="更多选项">
   <div class="panelHeading"><h2>更多选项</h2><button id="closeMenu" class="iconButton" aria-label="关闭菜单"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <button id="openLocalMenu" class="menuRow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>打开本地 FTC</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <p id="localMenuStatus" class="helperText" role="status">仅本次使用，不上传、不保存。</p>
   <a class="menuRow" href="./upload/"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>上传 FTC</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></a>
   <button id="loadHistory" class="menuRow" hidden><span>加载详情</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <button id="startupHistory" class="menuRow" hidden><span>启动与定位</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
