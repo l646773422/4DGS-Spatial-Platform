@@ -13,7 +13,11 @@
 body{height:100dvh}
 #camera,#topbar,.actionDock,.sheet,#assetLoad,#panelScrim,#welcome{position:fixed}
 select,input[type=range]{min-height:44px}
-#assetLoad>summary{min-height:44px}
+#assetLoad>summary{min-height:44px}#retryAsset{margin:0 12px 12px;width:calc(100% - 24px);min-height:44px;font-size:12px}
+#modelDirection{border-top:1px solid var(--line);margin-top:8px}#modelDirection>summary{display:flex;align-items:center;min-height:44px;font-size:12px;color:var(--muted)}.orientationActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.orientationActions button{font-size:11px;padding:8px 4px}#resetDirection{width:100%;font-size:12px}#localFileStatus,#localMenuStatus{overflow-wrap:anywhere}#welcome>#openLocalFile{margin-top:8px}
+#modelDirection>summary::after{content:'展开';margin-left:auto;font-size:11px}#modelDirection[open]>summary::after{content:'完成'}
+.popover[data-direction=true] #humanOptions,.popover[data-direction=true] #scaleControls,.popover[data-direction=true] #objectAlignmentRow,.popover[data-direction=true] #fitGround{display:none!important}
+.popover[data-direction=true]{max-height:min(65dvh,430px)}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:600px){select,.contentPicker select{font-size:16px}}
 @media(min-width:700px){#topbar{right:auto;width:430px}.actionDock{max-width:420px}}

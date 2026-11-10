@@ -20,6 +20,12 @@ vendor = (root / 'src/vendor/pako-inflate-2.2.0.min.js').read_text(encoding='utf
 licenses = '\n\n'.join((root / 'src/vendor' / name).read_text(encoding='utf-8').rstrip() for name in ['PAKO-LICENSE', 'PAKO-NOTICE.txt'])
 gzip_module = '// BEGIN VENDORED GZIP\n/*\n' + licenses + '\n*/\nmodules["gzip"] = (() => {\nconst exports = {}, module = {exports};\n' + vendor + '\nreturn module.exports;\n})();\n// END VENDORED GZIP\n'
 source = source.replace('modules["decompress"] = ', gzip_module + 'modules["decompress"] = ', 1)
+local_start = source.find('// BEGIN FTC CALIBRATION')
+if local_start >= 0:
+    local_end = source.index('// END FTC CALIBRATION\n', local_start) + len('// END FTC CALIBRATION\n')
+    source = source[:local_start] + source[local_end:]
+local_module = '// BEGIN FTC CALIBRATION\n' + (root / 'src/ftc-calibration.js').read_text(encoding='utf-8').rstrip() + '\n// END FTC CALIBRATION\n'
+source = source.replace('modules["decompress"] = ', local_module + 'modules["decompress"] = ', 1)
 start = source.find('// Inserted into worker.js by tools/embed-worker.py.')
 if start < 0:
     start = source.index('modules["frame-sort"] = ')
