@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+(async()=>{
+ const load=p=>import(pathToFileURL(path.resolve(__dirname,'..',p)).href),{SpatialPlacement,surfaceFromPlane}=await load('ar/spatial/placement.js'),{identity}=await load('ar/spatial/math.js');
+ const matrix=identity();matrix[5]=matrix[10]=-1;const plane={id:'floor',spaceId:'a',matrix:Array.from(matrix),polygon:[[-2,0,-2],[2,0,-2],[2,0,2],[-2,0,2]],orientation:'Horizontal'};
+ const s=surfaceFromPlane(plane,[0,1,0]);assert.equal(s.normal[1],1);assert.equal(s.orientation,'horizontal');
+ const p=new SpatialPlacement();p.reset('a');const input={id:'right',spaceId:'a',ray:{origin:[.3,1,0],direction:[0,-1,0]}};
+ assert.equal(p.choose({...input,spaceId:'old'},[plane],[0,1,0]),false);assert.equal(p.choose(input,[plane],[0,1,0]),true);assert.equal(p.transform,null,'Selecting is not confirming');
+ input.ray.origin=[1,1,0];assert.deepEqual(p.pending.position,[.3,0,0],'Selected point is an immutable snapshot, not the live pointer');assert.equal(p.confirm(),true);const placed=p.transform.anchor;
+ p.height=.8;p.yaw=Math.PI/2;assert.deepEqual(p.transform.anchor,placed,'Size/yaw preserve foot placement');assert.equal(p.choose(input,[plane],[0,1,0]),false,'Locked placement rejects accidental selects');
+ p.reposition();assert.deepEqual(p.transform.anchor,placed);assert.equal(p.choose({...input,ray:{origin:[1,1,0],direction:[0,-1,0]}},[plane],[0,1,0]),true);p.cancel();assert.deepEqual(p.transform.anchor,placed,'Cancel restores old placement');
+ p.reposition();p.choose({...input,ray:{origin:[1,1,0],direction:[0,-1,0]}},[plane],[0,1,0]);p.confirm();assert.equal(p.transform.anchor.x,1);
+ p.reset('b');assert.equal(p.transform,null);assert.equal(p.confirm(),false);assert.equal(p.height,.8,'Space reset preserves user size but invalidates location');
+ p.reset('a');const held={id:'right',spaceId:'a',pressed:true,ray:{origin:[.2,1,0],direction:[0,-1,0]}};
+ assert.equal(p.beginDrag(held,[plane],[0,1,0]),true);assert.equal(p.confirm(),false,'Release before confirming');
+ assert.equal(p.beginDrag({...held,id:'other'},[plane],[0,1,0]),false,'Another source cannot capture an active drag');
+ p.drag({...held,id:'other',ray:{origin:[1.2,1,0],direction:[0,-1,0]}});assert.equal(p.pending.position[0],.2,'Other input cannot take over a held drag');
+ p.drag({...held,ray:{origin:[1.2,1,0],direction:[0,-1,0]}});assert.equal(p.pending.position[0],1.2);
+ p.endDrag({...held,pressed:false,ray:{origin:[1.4,1,0],direction:[0,-1,0]}});assert.equal(p.pending.position[0],1.4);
+ p.drag({...held,pressed:false,ray:{origin:[-.8,1,0],direction:[0,-1,0]}});assert.equal(p.pending.position[0],1.4,'Released pointer cannot move the locked point');assert.equal(p.confirm(),true);
+ console.log('PASS: spatial identity, PICO normal/direction normalization, select/confirm, source ownership, foot pivot, reposition/cancel and reference reset');
+})().catch(e=>{console.error(e);process.exitCode=1});

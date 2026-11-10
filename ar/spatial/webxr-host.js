@@ -1,0 +1,111 @@
+import {rayFromMatrix,distance} from './math.js';
+
+// Owns the session, reference space, raw XR objects and framebuffer lifetime.
+// Consumers receive plain frame snapshots; render targets stay in this family.
+export class WebXRSessionHost{
+ constructor(canvas,state,callbacks={},options={}){
+  if(typeof options.rendererFactory!=='function')throw new Error('A compatible graphics binding is required');
+  this.options=options;
+  this.pressedInputs=new Set();this.cancelledInputs=new Set();
+  this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();});
+ }
+ async start(mode='full'){
+  if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
+  const request={requiredFeatures:mode==='full'?['local-floor','plane-detection']:[],optionalFeatures:mode==='full'?['hand-tracking','dom-overlay']:['local-floor','plane-detection','hand-tracking','dom-overlay'],domOverlay:{root:document.getElementById('overlay')}};
+  const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});this.callbacks.change?.();
+  let session;
+  try{
+   // Invoked before the first await: retains the original button's user activation.
+   session=await navigator.xr.requestSession('immersive-ar',request);this.session=session;
+   session.addEventListener('end',()=>this.ended(session));
+   if(serial!==this.serial){await session.end();return;}
+   record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
+   record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
+   record.domOverlay=session.domOverlayState?.type||null;
+   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl)throw new Error('此浏览器无法创建 WebGL2 上下文。');
+   await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
+   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,framebufferScaleFactor:this.options.renderScale??1});
+   session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
+   try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
+   catch(error){if(mode==='full')throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
+   if(!this.owns(session,serial))return;
+   this.viewerSpace=await session.requestReferenceSpace('viewer');
+   if(!this.owns(session,serial))return;
+   this.spaceVersion=0;record.spaceId=`webxr-${serial}-0`;
+   this.reference.addEventListener('reset',()=>{if(this.session!==session)return;this.cancelInputs();record.spaceId=`webxr-${serial}-${++this.spaceVersion}`;this.state.event('space-reset',{spaceId:record.spaceId});this.callbacks.reset?.();});
+   session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
+   session.addEventListener('inputsourceschange',event=>{for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}this.state.event('inputs-changed',{count:session.inputSources.length});});
+   const eventInput=event=>{const input=this.input(event.frame,event.inputSource),viewer=event.frame.getPose(this.viewerSpace,this.reference);return{input,planes:this.planes(event.frame),viewer:viewer?Array.from(viewer.transform.matrix):null};};
+   session.addEventListener('selectstart',event=>{
+    if(this.phase!=='running'||event.frame.session!==this.session)return;
+    this.cancelledInputs.delete(event.inputSource);this.pressedInputs.add(event.inputSource);
+    try{const {input,planes,viewer}=eventInput(event);this.state.event('select-start',{sourceId:input.id,kind:input.kind});this.callbacks.press?.(input,planes,viewer);}catch(error){this.state.error('input-start',error);this.cancelInput(event.inputSource);}this.callbacks.change?.();
+   });
+   session.addEventListener('selectend',event=>{
+    if(this.phase!=='running'||event.frame.session!==this.session)return;this.pressedInputs.delete(event.inputSource);
+    try{const {input}=eventInput(event);this.state.event('select-end',{sourceId:input.id,kind:input.kind});this.callbacks.release?.(input);}catch(error){this.state.error('input-end',error);this.cancelledInputs.add(event.inputSource);this.cancelInput(event.inputSource);}this.callbacks.change?.();
+   });
+   session.addEventListener('select',event=>{
+    if(this.phase!=='running'||event.frame.session!==this.session||this.cancelledInputs.has(event.inputSource)||!Array.from(session.inputSources).includes(event.inputSource))return;
+    // Input-event frames disallow getViewerPose(); getPose(viewerSpace, ref)
+    // gives a valid same-event viewer transform without borrowing an old XRFrame.
+    try{const {input,planes,viewer}=eventInput(event);record.selects++;this.state.event('select',{sourceId:input.id,kind:input.kind,ray:!!input.ray});this.callbacks.select?.(input,planes,viewer);}
+    catch(error){this.state.error('input',error);}this.callbacks.change?.();
+   });
+   this.renderer=this.options.rendererFactory(this.gl);record.webgl={version:this.gl.getParameter(this.gl.VERSION),renderer:this.gl.getParameter(this.gl.RENDERER),alpha:this.gl.getContextAttributes()?.alpha};
+   this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;
+   this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
+   this.callbacks.ready?.(this.renderer.api??null);
+   const tick=(time,native)=>{
+    if(this.session!==session||this.phase!=='running')return;
+    try{
+     record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
+     const viewer=native.getViewerPose(this.reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
+     if(viewer&&session.visibilityState!=='hidden'){
+      const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
+      const planes=this.planes(native),inputs=Array.from(session.inputSources,source=>this.input(native,source));
+      const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs};
+      record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
+      const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
+      record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
+      record.inputs=inputs.map(({id,kind,handedness,targetRayMode,profiles,pressed,ray,grip,buttons})=>({id,kind,handedness,targetRayMode,profiles,pressed,ray:!!ray,grip:!!grip,buttons}));
+      const scene=this.callbacks.frame?.(frame);if(scene){record.lastRenderedViews=this.renderer.render(frame,scene,this.layer.framebuffer);record.renderedViews+=record.lastRenderedViews;}
+     }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
+     if(time-this.lastUi>250){this.lastUi=time;const sorted=[...this.intervals].sort((a,b)=>a-b);const median=sorted[Math.floor(sorted.length/2)];record.callbackHz=median>0?Math.round(1000/median):null;this.callbacks.change?.();}
+    }catch(error){this.state.error('frame',error);this.callbacks.change?.();this.stop();return;}
+    if(this.session===session&&this.phase==='running')session.requestAnimationFrame(tick);
+   };
+   session.requestAnimationFrame(tick);this.callbacks.change?.();
+  }catch(error){this.state.error('session-start',error);if(session&&this.session===session){try{await session.end();}catch(endError){this.state.error('session-end',endError);this.phase='stopping';this.callbacks.change?.();return;}if(this.session===session)this.ended(session);}else{this.phase='idle';this.state.end();this.callbacks.change?.();}}
+ }
+ owns(session,serial){return this.session===session&&this.serial===serial&&this.phase==='starting';}
+ planes(frame){
+  const record=this.state.current;let detected;
+  try{detected=frame.detectedPlanes;}catch(error){if(!this.planeError){this.planeError=true;this.state.event('plane-api-unavailable',{name:error.name,message:error.message});}}
+  record.planeApi=detected!=null;record.planeCount=detected?.size??0;record.planeCountMax=Math.max(record.planeCountMax,record.planeCount);const planes=[];
+  if(detected)for(const plane of detected){
+   if(!this.planeIds.has(plane))this.planeIds.set(plane,`plane-${++this.id}`);const pose=frame.getPose(plane.planeSpace,this.reference);if(!pose)continue;
+   const polygon=Array.from(plane.polygon||[],p=>[p.x,p.y,p.z]);if(polygon.length<3||polygon.length>2048||!polygon.flat().every(Number.isFinite))continue;
+   planes.push({id:this.planeIds.get(plane),spaceId:record.spaceId,matrix:Array.from(pose.transform.matrix),polygon,orientation:plane.orientation?.toLowerCase()??null,rawOrientation:plane.orientation??null,label:plane.semanticLabel||null,revision:plane.lastChangedTime??JSON.stringify(polygon)});
+  }
+  record.locatedPlanes=planes.length;record.planes=planes.slice(0,24).map(p=>({id:p.id,orientation:p.orientation,rawOrientation:p.rawOrientation,label:p.label,vertices:p.polygon.length,position:p.matrix.slice(12,15),normal:p.matrix.slice(4,7)}));return planes;
+ }
+ input(frame,source){
+  if(!this.inputIds.has(source))this.inputIds.set(source,`input-${++this.id}`);
+  const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,this.reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,this.reference):null;
+  return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100}))};
+ }
+ cancelInput(source){
+  if(this.pressedInputs.delete(source))this.cancelledInputs.add(source);
+  const id=this.inputIds.get(source);if(id)this.callbacks.cancel?.({id,spaceId:this.state.current?.spaceId});
+ }
+ cancelInputs(){for(const source of [...this.pressedInputs])this.cancelInput(source);}
+ async stop(){
+  if(this.phase==='idle'||this.phase==='stopping')return;this.serial++;this.phase='stopping';this.callbacks.change?.();
+  if(!this.session)return;const session=this.session;try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
+ }
+ ended(session){
+  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+ }
+}
