@@ -31,8 +31,11 @@ def main():
             status, headers, _ = request(port, prefix + "?content=cube")
             assert status == 308 and headers["Location"] == prefix + "/?content=cube"
             status, headers, body = request(port, prefix + "/", "GET")
-            assert status == 200 and b'src="./app.js"' in body and b'src="/ar/' not in body
+            assert status == 200 and b'src="./entry.js"' in body and b'src="/ar/' not in body
             assert "camera=(self)" in headers.get("Permissions-Policy", "")
+            for module in ("entry.js", "experience.js"):
+                status, headers, _ = request(port, prefix + "/" + module)
+                assert status == 200 and headers["Content-Type"].startswith("text/javascript")
             status, _, body = request(port, prefix + "/content/catalog.json", "GET")
             catalog = json.loads(body)
             assert status == 200 and catalog["defaultContent"] == "id01"

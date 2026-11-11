@@ -3,7 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'test-results/xr-check');fs.mkdirSync(out,{recursive:true});
 function mockXR(){
  const I=()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],T=(x,y,z)=>{const m=I();m[12]=x;m[13]=y;m[14]=z;return m;};
- window.fakeXR={requests:[],sessions:[],planes:[],denyPlane:false,denyAll:false,noPlaneApi:false,noFloor:false,delay:0,viewerX:0,lostPose:false};
+ window.fakeXR={requests:[],sessions:[],planes:[],denyPlane:false,denyAll:false,noPlaneApi:false,noFloor:false,delay:0,viewerX:0,lostPose:false,captureCalls:0,noCapture:false};
  const f=window.fakeXR,plane={planeSpace:{kind:'plane'},polygon:[{x:-2,y:0,z:-2},{x:2,y:0,z:-2},{x:2,y:0,z:2},{x:-2,y:0,z:2}],orientation:'horizontal',lastChangedTime:1,semanticLabel:'floor'};
  f.planes=[plane];const ray=T(-.3,1.1,-.2);ray[5]=ray[10]=Math.SQRT1_2;ray[6]=-Math.SQRT1_2;ray[9]=Math.SQRT1_2;
  const input={targetRayMode:'tracked-pointer',handedness:'right',targetRaySpace:{kind:'ray'},gripSpace:{kind:'grip'},gamepad:{buttons:[{pressed:false,value:0}]}};
@@ -19,7 +19,8 @@ function mockXR(){
   }
  }
  class Session extends EventTarget{
-  constructor(options){super();this.options=options;this.inputSources=[input];this.environmentBlendMode='alpha-blend';this.visibilityState='visible';this.enabledFeatures=[...options.requiredFeatures,...options.optionalFeatures.filter(v=>v!=='dom-overlay'&&!(f.noFloor&&v==='local-floor'))];this.ref=new EventTarget();this.ended=false;}
+  constructor(options){super();this.options=options;this.inputSources=[input];this.environmentBlendMode='alpha-blend';this.visibilityState='visible';this.enabledFeatures=[...options.requiredFeatures,...options.optionalFeatures.filter(v=>v!=='dom-overlay'&&!(f.noFloor&&v==='local-floor'))];this.ref=new EventTarget();this.ended=false;if(f.noCapture)this.initiateRoomCapture=undefined;}
+  initiateRoomCapture(){if(this.captureCalled)throw new DOMException('Already requested','InvalidStateError');this.captureCalled=true;f.captureCalls++;f.captureActivated=navigator.userActivation.isActive;return new Promise((resolve,reject)=>{f.captureResolve=resolve;f.captureReject=reject;});}
   async requestReferenceSpace(type){if(type==='local-floor'&&f.noFloor)throw new DOMException('No local-floor','NotSupportedError');return type==='viewer'?{kind:'viewer'}:this.ref;}
   updateRenderState(value){this.renderState=value;}
   requestAnimationFrame(callback){if(this.ended)return;this.timer=setTimeout(()=>{if(!this.ended)callback(performance.now(),new Frame(this,true));},20);}

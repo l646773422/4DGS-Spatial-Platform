@@ -37,7 +37,7 @@ if(-not $xrHealth){
 if($xrHealth.service -ne 'luca4d-lan'){throw 'Unexpected or unavailable loopback server. No existing process was stopped.'}
 & $xrAdb -s $xrTarget reverse "tcp:$Port" "tcp:$Port"
 if($LASTEXITCODE -ne 0){throw 'Could not establish adb reverse.'}
-$xrUrl="http://localhost:$Port/ar/xr/"
+$xrUrl="http://localhost:$Port/ar/"
 Write-Output "Device: $xrTarget"
 Write-Output "Player: $xrUrl"
 & $xrAdb -s $xrTarget shell am start -a android.intent.action.VIEW -d $xrUrl
