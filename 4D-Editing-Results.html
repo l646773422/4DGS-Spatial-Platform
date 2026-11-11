@@ -15,7 +15,7 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0" aria-label="Interactive 4D video. Drag to orbit, right-drag to pan, scroll to zoom."></canvas>
-<header><div><small>LUCA 4D <span>OFFLINE</span></small><h1>4D Editing Results</h1><a id="uploadLink" href="./ar/upload/" style="pointer-events:auto;color:#a9e9d4;font-size:12px" hidden>上传 FTC · 共享内容库 ↗</a></div><button id="helpButton" aria-controls="help" aria-expanded="false" title="Controls">?</button></header>
+<header><div><small>LUCA 4D <span>OFFLINE</span></small><h1>4D Editing Results</h1></div><button id="helpButton" aria-controls="help" aria-expanded="false" title="Controls">?</button></header>
 <div id="loading" role="status" aria-live="polite"><strong id="loadTitle">Open an FTC file</strong><p id="loadDetail">Choose an FTC file, or drag it here.<br>请选择 FTC 文件，或将其拖入窗口。</p><button id="openFile">Choose FTC / 选择文件</button><input id="fileInput" type="file" accept=".ftc" hidden><progress id="progress" max="1" value="0" hidden></progress><button id="retry" hidden>Reload</button></div>
 <aside id="help" hidden>
 <strong>Explore in 6DoF / 自由视角</strong>
@@ -2107,7 +2107,6 @@ async function openSource(read) {
   finally {opening=false;}
 }
 $('openFile').onclick=()=>$('fileInput').click();
-$('uploadLink').hidden=!/^https?:$/.test(location.protocol);
 $('fileInput').onchange=async e=>{
   const file=e.target.files[0];
   if(file)await openSource(()=>file.arrayBuffer());

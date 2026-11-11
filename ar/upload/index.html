@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark"><meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'">
-<title>上传 FTC · GROUND</title>
+<title>上传已暂停 · GROUND</title>
 <link rel="stylesheet" href="./upload.css">
 <link rel="stylesheet" href="../load-progress.css">
 </head>
@@ -12,10 +12,11 @@
 <main>
   <a class="back" href="../">← 返回内容与 AR</a>
   <p class="eyebrow">GROUND / CONTENT LIBRARY</p>
-  <h1>上传一段动态。</h1>
-  <p class="intro">把 FTC 素材加入共享内容库。上传成功后，其他用户可以从内容列表选择，也可以通过链接直接打开。</p>
-  <form id="uploadForm">
-    <label class="fileBox" for="file">选择 FTC 文件<input id="file" name="file" type="file" accept=".ftc" required aria-describedby="fileHint"><span id="fileInfo">支持当前播放器使用的 FTC1 分段文件</span></label>
+  <h1 id="pageTitle">上传已暂停。</h1>
+  <p id="pageIntro" class="intro">当前以本地 FTC 文件播放为主，可在普通 AR 页面选择设备上的文件。</p>
+  <section id="uploadPaused" aria-label="上传已暂停"><p id="disabledReason" class="notice" role="status">上传功能暂时关闭，请使用本地文件。</p><a class="primary" href="../?experience=ar">返回普通 AR，打开本地 FTC ↗</a></section>
+  <form id="uploadForm" hidden>
+    <label class="fileBox" for="file">选择 FTC 文件<input id="file" name="file" type="file" accept=".ftc" required disabled aria-describedby="fileHint"><span id="fileInfo">支持当前播放器使用的 FTC1 分段文件</span></label>
     <p id="fileHint">每份最多 256 MiB。服务端检查格式、分段时间轴和压缩数据，并估算展示方向与脚底。</p>
     <p class="notice">上传后，所有能访问此服务的用户均可查看和使用。显示高度默认 1.6 m，脚底位置可在 AR 中校准。</p>
     <button id="submit" type="submit" disabled>正在连接上传服务…</button>

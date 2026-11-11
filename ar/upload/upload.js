@@ -14,7 +14,7 @@ function error(message) {
   }
 }
 function controls() {
-  $('file').disabled = !!request;
+  $('file').disabled = !available || !!request;
   $('submit').disabled = !available || !!request || !$('file').files.length;
   $('submit').textContent = request ? '正在上传与校验…' : '上传并共享';
   $('cancel').hidden = !request;
@@ -30,7 +30,7 @@ $('file').addEventListener('change', () => {
 });
 $('uploadForm').addEventListener('submit', async event => {
   event.preventDefault();
-  if (request) return;
+  if (!available || request) return;
   error('');
   $('result').hidden = true;
   const file = $('file').files[0];
@@ -117,15 +117,22 @@ $('copy').onclick = async () => {
     $('copyStatus').textContent = '请复制上方已选中的链接。';
   }
 };
+function pauseUploads(message){
+  available=false;$('uploadForm').hidden=true;$('uploadPaused').hidden=false;$('file').disabled=$('submit').disabled=true;
+  document.title='上传已暂停 · GROUND';$('pageTitle').textContent='上传已暂停。';$('disabledReason').textContent=message;
+}
 try {
   const response = await fetch(endpoint, {cache: 'no-store'});
   if (!response.ok) throw new Error();
   const capability = await response.json();
+  if(capability.enabled!==true){pauseUploads('上传功能已暂停，请返回普通 AR 页面打开本地 FTC 文件。');}
+  else{
   if (!Number.isFinite(capability.maxBytes)) throw new Error();
   maxBytes = capability.maxBytes;
   available = true;
+  document.title='上传 FTC · GROUND';$('pageTitle').textContent='上传一段动态。';$('pageIntro').textContent='把 FTC 素材加入共享内容库。上传成功后，其他用户可以从内容列表选择，也可以通过链接直接打开。';$('uploadPaused').hidden=true;$('uploadForm').hidden=false;
   controls();
+  }
 } catch {
-  $('submit').textContent = '上传服务不可用';
-  error('当前站点未连接上传服务。请使用项目的 serve.py 服务打开此页面；纯静态托管不支持上传。');
+  pauseUploads('当前站点未开放上传，请返回普通 AR 页面打开本地 FTC 文件。');
 }

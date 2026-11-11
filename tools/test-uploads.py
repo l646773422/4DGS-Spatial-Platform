@@ -65,8 +65,9 @@ def request(port, path, method="GET", body=None, headers=None):
     return result
 
 
-def start():
+def start(*, uploads_enabled=True):
     server = serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)
+    server.uploads_enabled = uploads_enabled
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, server.server_address[1]
 
