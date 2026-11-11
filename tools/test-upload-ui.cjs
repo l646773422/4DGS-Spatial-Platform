@@ -18,6 +18,7 @@ fs.mkdirSync(output, {recursive: true});
     page.setDefaultTimeout(180000);
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + '/ar/upload/');
+    assert.equal(await page.evaluate(async()=>{const response=await fetch('../api/uploads');return (await response.json()).enabled;}),true,'Start serve.py with --enable-uploads for the optional upload UI regression');
     await page.waitForFunction(() => document.querySelector('#submit').textContent === '上传并共享');
     await page.locator('#file').setInputFiles({name: 'fake.ftc', mimeType: 'application/octet-stream', buffer: Buffer.from('not a real FTC file')});
     await page.click('#submit');

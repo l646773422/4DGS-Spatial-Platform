@@ -1,5 +1,11 @@
 4D Editing Results — Luca 4D offline player
 
+上传暂时停用（2026-11-11）
+AR 菜单与原独立播放器移除上传入口，直接打开 /ar/upload/ 或 /4dgs/upload/ 显示暂停说明，表单默认隐藏并禁止提交；普通 AR 原有“打开本地 FTC”继续在设备端读取文件。
+HTTP / HTTPS 上传接口默认关闭：GET /ar/api/uploads（及 /4dgs/api/uploads）返回 enabled=false，POST 返回 403，不读取、校验或保存上传内容。已有内容清单、配置、下载与分享链接继续可读。若之后决定恢复，可显式启动 serve.py --enable-uploads；旧上传页面只有在服务明确返回 enabled=true 后才显示表单。
+当前本地开发服务使用 --local-storage 维持原有本地内容库，启动时不读取 COS/dotenv 配置；无线 adb 的回环服务同样默认关闭上传。
+检查：python tools/test-uploads-paused.py、node tools/test-upload-paused-ui.cjs；覆盖两套地址、隐藏入口、程序化提交拦截、本地 FTC 选择与旧内容读取。保留的上传校验/进度/COS 测试通过显式开启的临时服务验证；可选旧上传 UI 测试需服务带 --enable-uploads。
+
 统一 AR / WebXR 入口（2026-11-11）
 手机和头显统一打开 /ar/ 或 /4dgs/。安全上下文中检查 navigator.xr.isSessionSupported('immersive-ar')：支持则自动转到当前 WebXR 页面，不支持则加载原普通 AR；仅存在 navigator.xr 或只支持 VR 不会进入透视播放器。不按设备名称或 User-Agent 分流。
 检测异常或 2 秒未返回时使用普通 AR，之后迟到的结果不再跳转。跳转保留内容等查询参数与 URL 片段，使用 replace 避免返回键重复进入分流页；自动检测不申请 XR 会话，进入 MR 和空间授权仍由用户点击触发。
@@ -57,7 +63,7 @@ AR 的引擎、相机、建图和素材准备并行进行，下载完成即开�
 
 手机紧凑界面（2026-11-09）
 AR 取景页顶部只保留内容选择、追踪状态和图标入口。选面时底部仅显示一行提示；选点时只显示“确认放置”，操作区约 88 px 高；放置后缩成约 62 px 的工具条，提供位置、调整和播放/暂停。移除独立“换面”入口，用“位置”回到平面上的落点选择。
-“调整”包含大小、朝向和贴面校准；点击“贴面”在同一面板内展开距离校准，完成或关闭时恢复此前的播放状态。点击空白处、关闭按钮或 Escape 可关闭调整；上传 FTC、加载详情、诊断、返回开始页和关闭相机收进“更多选项”。诊断数据与引擎署名/许可不占用常驻取景画面。
+“调整”包含大小、朝向和贴面校准；点击“贴面”在同一面板内展开距离校准，完成或关闭时恢复此前的播放状态。点击空白处、关闭按钮或 Escape 可关闭调整；打开本地 FTC、加载详情、诊断、返回开始页和关闭相机收进“更多选项”。诊断数据与引擎署名/许可不占用常驻取景画面。
 高斯内容在所有表面统一默认 0.1×，新内容、新会话及“恢复默认”同样使用 0.1×；1.6 m 展示基准的内容默认显示高度为 0.16 m。调整已放置内容的位置时保留用户设定的缩放。
 加载中仅显示小型进度入口，加载成功后自动消失，仍可从菜单回看；失败时展开具体步骤。手机控件保留至少 44 px 触控高度，布局兼容窄屏、横屏及顶部/底部安全区。手机表单字号为 16 px，保留浏览器缩放能力。
 UI 检查：node tools/test-compact-ui.cjs；覆盖 320×568、402×684、430×800、844×390 可视区、模拟安全区、按需面板、焦点/关闭行为和真实高斯渲染。截图与尺寸测量位于 test-results/compact-ui/；不代替 iPhone / 安卓真机验收。
@@ -77,7 +83,7 @@ UI 检查：node tools/test-compact-ui.cjs；覆盖 320×568、402×684、430×8
 自动检查使用合成空间点、模拟相机位姿与真实 FTC 解码、WebGL 绘制，验证蓝色选面高亮、点击与鼠标/触摸滑动调整落点、确认后才显示内容、四类平面、边界限制、法线偏移、固定锚点、会话及显卡复用、模型下载与引擎准备并行，以及上述三项状态修复；不代表手机上的平面拟合精度、定位精度或初始化耗时已实测。
 
 FTC 上传与共享（2026-11-08）
-运行 python3 serve.py，在 http://127.0.0.1:8765/ar/ 点击“上传 FTC”，或直接进入 /ar/upload/；原播放器顶部也有上传入口。
+此功能现默认停用，以下为保留实现及恢复说明。显式运行 python3 serve.py --enable-uploads 后，可直接进入 /ar/upload/；播放页不再展示上传入口。
 选择 .ftc 后点击“上传并共享”。支持当前 AR 播放器使用的 FTC1 分段序列（2～64 段），每份最多 256 MiB；暂不接收单段 FTC、FTZ 或 FTP 文件。
 服务端检查 FTC1 魔数、JSON 头部、版本/编码、必需字段与量化长度、连续时间轴/分段边界，以及全部 gzip 块的长度与 CRC；解码总量限制为 512 MiB、200 万点，每段最多 100 万点。
 校验通过后根据相机信息与采样的可见点估算方向、展示高度与脚底，默认展示高度 1.6 m。这不是人工标定；可在 AR 中调整缩放、朝向和贴地高度。
@@ -85,7 +91,7 @@ FTC 上传与共享（2026-11-08）
 未配置 COS 时，上传内容保存在项目 uploads/<内容 ID>/，服务重启后保留；目录已从 Git 排除，请随服务器数据一起备份。只有校验完成的整份内容才会加入清单。
 同一服务的 /ar/ 和 /4dgs/ 共用内容库。所有能访问该服务的用户均可上传和使用；跨设备分享请使用服务器的局域网地址或已部署的域名，不要分享 127.0.0.1。
 这是 serve.py 的服务端功能。dist/4dgs/ 纯静态发布包不包含上传数据或上传后端，部署到纯静态托管不会提供上传能力；要在线共享，需部署新版 Python 服务，并配置 COS 或持久化 uploads/。手机 AR 仍需要可信 HTTPS。
-接口：GET /ar/api/uploads 返回上传能力；POST 同地址，以 application/octet-stream 发送文件，X-File-Name 为 URL 编码的原文件名；返回 item、shareUrl、downloadUrl。/4dgs/api/uploads 同样可用。
+接口：GET /ar/api/uploads 返回 enabled 及上传能力；仅 enabled=true 时接受 POST，同地址以 application/octet-stream 发送文件，X-File-Name 为 URL 编码的原文件名，返回 item、shareUrl、downloadUrl。/4dgs/api/uploads 同样可用。
 回归：python3 tools/test-uploads.py；加上真实素材路径可验证该文件，例如 python3 tools/test-uploads.py /path/to/MengguDance.ftc。
 浏览器端到端：TEST_ORIGIN=http://127.0.0.1:8765 node tools/test-upload-ui.cjs /path/to/MengguDance.ftc；可通过 PLAYWRIGHT_MODULE 和 CHROME_EXECUTABLE 指定本机浏览器依赖。截图在 test-results/uploads/。
 

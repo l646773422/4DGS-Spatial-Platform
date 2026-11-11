@@ -85,6 +85,10 @@ class Handler(BaseHTTPRequestHandler):
     def upload_storage(self):
         return getattr(self.server, "upload_storage", None) or LocalUploadStorage(UPLOAD_ROOT)
 
+    @property
+    def uploads_enabled(self):
+        return getattr(self.server, "uploads_enabled", False)
+
     def do_POST(self):
         if urlsplit(self.path).path in ("/ar/api/uploads", "/4dgs/api/uploads"):
             self.upload_ftc()
@@ -137,6 +141,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(status, {"error": message})
 
     def upload_ftc(self):
+        if not self.uploads_enabled:
+            self.upload_error(403, "上传功能已暂停，请打开本地 FTC 文件。")
+            return
         protocol = "https" if getattr(self.server, "is_tls", False) else "http"
         origin = self.headers.get("Origin")
         if origin and origin != f"{protocol}://{self.headers.get('Host')}":
@@ -282,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
         if ar_prefix:
             relative = path[len(ar_prefix):]
             if relative == "api/uploads":
-                self.send_json(200, {"maxBytes": MAX_UPLOAD_BYTES, "format": "FTC1 sequence", "storage": self.upload_storage.kind}, head)
+                self.send_json(200, {"enabled": self.uploads_enabled, "maxBytes": MAX_UPLOAD_BYTES, "format": "FTC1 sequence", "storage": self.upload_storage.kind}, head)
                 return
             if relative == "content/catalog.json":
                 catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
@@ -444,9 +451,11 @@ if __name__ == "__main__":
     parser.add_argument("--cert", type=Path)
     parser.add_argument("--key", type=Path)
     parser.add_argument("--keep-awake", action="store_true", help="Keep this Windows server process awake without keeping the display on")
+    parser.add_argument("--enable-uploads", action="store_true", help="Explicitly re-enable paused FTC uploads")
+    parser.add_argument("--local-storage", action="store_true", help="Use the local content library without loading COS/dotenv configuration")
     args = parser.parse_args()
     try:
-        upload_storage = storage_from_environment(ROOT)
+        upload_storage = LocalUploadStorage(UPLOAD_ROOT) if args.local_storage else storage_from_environment(ROOT)
     except ValueError as error:
         parser.error(str(error))
     if args.keep_awake:
@@ -456,6 +465,7 @@ if __name__ == "__main__":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.upload_storage = upload_storage
+    server.uploads_enabled = args.enable_uploads
     server.https_port = args.https_port
     secure_server = None
     if args.https_port:
@@ -466,6 +476,7 @@ if __name__ == "__main__":
         context.load_cert_chain(args.cert, args.key)
         secure_server = ThreadingHTTPServer((args.host, args.https_port), Handler)
         secure_server.upload_storage = upload_storage
+        secure_server.uploads_enabled = args.enable_uploads
         secure_server.is_tls = True
         secure_server.https_port = args.https_port
         secure_server.socket = context.wrap_socket(secure_server.socket, server_side=True)
