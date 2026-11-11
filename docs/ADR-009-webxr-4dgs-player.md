@@ -6,11 +6,15 @@
 
 新增 `/ar/xr/` 播放入口，使用 WebXR immersive-ar + plane-detection + local-floor，复用现有 FTC/Actor/Worker 管线。WebGL2 两次绘制分别提交左右眼，使用运行时完整投影和每眼 viewport；默认 75% XR 目标分辨率，完整点数与数据精度保持。
 
+2026-11-11：`/ar/` 与 `/4dgs/` 作为统一入口，通过安全上下文中的 isSessionSupported('immersive-ar') 分流。支持时跳转同目录下 xr/ 并保留查询参数和片段，否则延迟导入原 app.js；异常或 2 秒超时按普通 AR 处理，迟到结果不触发导航。检测不调用 requestSession，也不加载原 AR 引擎后再判断。显式 XR 链接保留，experience=ar 与 XR 页面上的普通 AR 链接提供回退，不以 User-Agent 作为能力依据。
+
 从能力验证页提取同仓库最小空间适配层 `ar/spatial/`。WebXRSessionHost 持有 SDK 对象、帧循环、参考空间和目标；业务帧只有数值矩阵、空间身份、时间、平面边界和输入射线。Graphics binding 内部同步借用当帧 framebuffer，不将它保存进业务状态或跨 await 使用。
 
 SpatialPlacement 不依赖 DOM、追踪 SDK 或 GL，按空间身份校验射线与候选。手柄和手部选择使用同一流程。PICO 原始方向字符串保留并统一方向大小写；平面基底朝向在放置边界归一。默认人物世界竖直；选择面与落点后显式确认，之后保持固定变换。重新定位保留旧落点至确认替换，空间 reset 失效旧位置。
 
 交互区分 press / drag / release / select。按下捕获平面或面板控件，只有当前输入按住时拖动所选平面上的落点，松开后锁定；普通悬停不修改它。拖动经过按钮不触发按钮，固定落点标记与预览框共用同一快照。参考空间 reset、追踪丢失或输入移除会取消捕获，过期的 release/select 不得重新创建位置。
+
+v4 在 host 内封装 initiateRoomCapture，业务只发出扫描请求并读取普通状态。按每会话一次限制去重，等待时挂起内容与放置输入；请求返回后更新空间身份并清空旧落点，保留已准备素材。拒绝不主动丢弃原位置，过期完成不影响新会话。规范允许系统忽略请求，故 Promise 返回不标为建图成功；真实扫描是否打开与完成单独验收。PICO 5.15.7 / Browser 4.0.38 暴露该方法，但远程真实点击与真实手柄 select 均在已启用 plane-detection 的会话内报不支持，用户确认没有打开扫描。界面明确报告失败，后备路径为系统“设置 → 房间标定”。
 
 ActorPlayer 增加 prepareFrame 与 drawView。头部中心视图驱动一次内容时间和排序调度；左右眼各自计算 SH 观察位置，绘制同一份时间/模型快照。原 draw 方法委托到这两个方法，手机入口沿用现有调用。生成的解码器和排序实现没有修改。
 

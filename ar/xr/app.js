@@ -1,13 +1,14 @@
 import {loadContentCatalog} from '../content.js';
+import {experienceUrl} from '../experience.js';
 import {SessionDiagnostics} from '../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../spatial/webxr-host.js';
 import {SpatialPlacement} from '../spatial/placement.js';
 import {hitPanel,pickPlane} from '../spatial/math.js';
 import {panelMatrix} from '../spatial/webgl-scene.js';
 import {XRPlayerRenderer} from './player-renderer.js';
-import {getButtons,buttonEnabled,PANEL_WIDTH,PANEL_HEIGHT} from './controls.js';
+import {getButtons,buttonEnabled,roomCaptureMessage,roomCaptureButtonLabel,PANEL_WIDTH,PANEL_HEIGHT} from './controls.js';
 
-export const BUILD='2026-11-10-webxr-4dgs-v3';
+export const BUILD='2026-11-10-webxr-4dgs-v4';
 const $=id=>document.getElementById(id),diagnostics=new SessionDiagnostics(BUILD,'4dgs-webxr-player'),placement=new SpatialPlacement();
 const state={content:null,catalog:[],asset:{ready:false,loading:false},playing:true,showGrid:false,menuCollapsed:false,error:null},gestures=new Map();let media=null,saveAfterEnd=false,lastFrame=null;
 const readUi=()=>({...state,placement:placement.snapshot(),session:diagnostics.current});
@@ -35,6 +36,7 @@ function action(id){
  else if(id==='grid')state.showGrid=!state.showGrid;
  else if(id==='menu')state.menuCollapsed=!state.menuCollapsed;
  else if(id==='retry')loadSelected();
+ else if(id==='scan-room')host.captureRoom();
  else if(id==='save-exit'){saveAfterEnd=true;host.stop();}
  diagnostics.event('control',{id});update();
 }
@@ -46,7 +48,8 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   const panel=panelMatrix(frame.viewerMatrix),rays=[],hits=[];let hover=null;
   for(const input of frame.inputs){if(!input.ray)continue;const dragging=placement.dragSourceId===input.id;if(dragging)placement.drag(input);const result=aim(input,frame.planes,panel);if(!dragging)hover??=result.button;if(result.hit)hits.push(result.hit);rays.push({...input.ray,kind:input.kind,end:dragging?placement.pending?.position:result.ui?.position||result.hit?.position});}
   const markers=placement.phase==='preview'?[{planeId:placement.selected.id,matrix:placement.previewMatrix}]:placement.phase==='choose'?hits:[];
-  return{state:diagnostics.current,panel,rays,hits:markers,hover,transform:placement.transform,placementPhase:placement.phase,preview:placement.previewMatrix,height:placement.height,planesVisible:state.showGrid||placement.phase!=='placed'};
+  const scanning=diagnostics.current.roomCapture.busy;
+  return{state:diagnostics.current,panel,rays,hits:scanning?[]:markers,hover,transform:scanning?null:placement.transform,placementPhase:placement.phase,preview:scanning?null:placement.previewMatrix,height:placement.height,planesVisible:!scanning&&(state.showGrid||placement.phase!=='placed')};
  },
  press(input,planes,viewer){
   if(!viewer)return;const result=aim(input,planes,panelMatrix(viewer));
@@ -69,7 +72,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(result.ui){if(result.button)action(result.button);return;}
   if(placement.choose(input,planes,viewer.slice(12,15)))diagnostics.event('plane-selected',{id:placement.selected.id,sourceId:input.id,kind:input.kind});update();
  },
- reset(){gestures.clear();placement.reset(diagnostics.current.spaceId);diagnostics.event('placement-invalidated');update();},
+ reset(){gestures.clear();lastFrame=null;state.menuCollapsed=false;placement.reset(diagnostics.current.spaceId);diagnostics.event('placement-invalidated');update();},
  end(){gestures.clear();if(media)state.asset=media.read();media=null;lastFrame=null;state.menuCollapsed=false;placement.reset(null);if(saveAfterEnd){saveAfterEnd=false;save();}},
  change:update
 },{rendererFactory:gl=>new XRPlayerRenderer(gl,{readUi,onProgress:metrics=>{state.asset=metrics;if(metrics.error)state.menuCollapsed=false;update();}}),renderScale:.75});
@@ -79,6 +82,7 @@ function update(){
  if(media)state.asset=media.read();const r=diagnostics.current,a=state.asset,busy=host.phase!=='idle';
  $('start').disabled=busy||!diagnostics.available.ar||!state.content;$('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';$('quality').disabled=busy;
  $('content').disabled=!state.catalog.length;$('retry').disabled=!media||!a.error;
+ $('scan-room').hidden=host.phase!=='running';$('scan-room').disabled=!buttonEnabled('scan-room',readUi());$('scan-room').textContent=roomCaptureButtonLabel(r);$('roomCaptureStatus').textContent=roomCaptureMessage(r)+(r?.roomCapture?.requested?' 每次 MR 会话仅可请求一次；再次请求需结束后重新进入。':'');
  $('availability').textContent=state.error||(!diagnostics.available.secure?'需要安全上下文，请使用 HTTPS 或 adb 映射的 localhost。':!diagnostics.available.xr?'此浏览器未提供 WebXR。':!diagnostics.available.ar?'请在支持透视的头显浏览器中打开。':busy?(host.phase==='running'?'MR 运行中，可在头显内操作。':'正在申请或结束会话…'):'已检测到 WebXR 透视支持，可以进入。');
  badge('assetBadge',a.error?'加载失败':a.ready?'已就绪':a.loading?'准备中':'待加载',a.error?'bad':a.ready?'good':'warn');$('assetDetail').textContent=a.error||a.loadProgress?.detail||'进入 MR 后准备内容。';
  const p=a.loadProgress;$('progress').value=a.ready?1:p?.total>0?p.completed/p.total:0;
@@ -96,8 +100,9 @@ async function save(){
  catch(error){$('saveStatus').textContent=`保存失败：${error.message}`;}
 }
 $('start').onclick=()=>{host.options.renderScale=Number($('quality').value);host.start('full');};$('stop').onclick=$('overlayStop').onclick=()=>host.stop();$('content').onchange=()=>selectContent($('content').value);$('save').onclick=save;$('retry').onclick=loadSelected;$('overlay').addEventListener('beforexrselect',e=>e.preventDefault());
+$('scan-room').onclick=()=>action('scan-room');
 window.addEventListener('pagehide',()=>host.stop());window.addEventListener('error',e=>{diagnostics.error('window',e.error||e.message);update();});window.addEventListener('unhandledrejection',e=>{diagnostics.error('promise',e.reason);update();});
-window.xrPlayer={state,host,placement,action,get frame(){return lastFrame;},report:()=>({...diagnostics.report(),scene:placement.snapshot(),actor:state.asset})};$('build').textContent=BUILD;
+window.xrPlayer={state,host,placement,action,get frame(){return lastFrame;},report:()=>({...diagnostics.report(),scene:placement.snapshot(),actor:state.asset})};$('build').textContent=BUILD;$('ordinaryAr').href=experienceUrl(location.href,'ar');
 diagnostics.available.secure=isSecureContext;diagnostics.available.xr=!!navigator.xr;update();
 await Promise.allSettled([
  (async()=>{if(isSecureContext&&navigator.xr)diagnostics.available.ar=await navigator.xr.isSessionSupported('immersive-ar');})(),

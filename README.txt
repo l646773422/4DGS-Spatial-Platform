@@ -1,11 +1,18 @@
 4D Editing Results — Luca 4D offline player
 
+统一 AR / WebXR 入口（2026-11-11）
+手机和头显统一打开 /ar/ 或 /4dgs/。安全上下文中检查 navigator.xr.isSessionSupported('immersive-ar')：支持则自动转到当前 WebXR 页面，不支持则加载原普通 AR；仅存在 navigator.xr 或只支持 VR 不会进入透视播放器。不按设备名称或 User-Agent 分流。
+检测异常或 2 秒未返回时使用普通 AR，之后迟到的结果不再跳转。跳转保留内容等查询参数与 URL 片段，使用 replace 避免返回键重复进入分流页；自动检测不申请 XR 会话，进入 MR 和空间授权仍由用户点击触发。
+XR 页面可点“使用普通 AR”返回原体验，也可通过 /ar/?experience=ar 或 /4dgs/?experience=ar 手动固定普通 AR。/ar/xr/、/4dgs/xr/ 和能力验证页仍可直接打开。无线 adb 启动脚本现在也打开统一入口 http://localhost:18765/ar/。
+检查：node tools/test-experience.cjs、node tools/test-ar-entry-ui.cjs、python tools/test-serve.py，覆盖两种入口、能力与机型不一致、无 API、仅 VR、拒绝/异常/超时及迟到结果、参数保留、普通 AR 手动入口与实际选面放置流程。浏览器测试使用模拟能力/追踪与真实页面，不能代替头显真机验收。
+
 WebXR 4DGS MR 播放（2026-11-10）
 新入口 /ar/xr/（同样支持 /4dgs/xr/），接入真实 ID01 / MengguDance FTC。按住扳机/捏合可在真实平面上拖动落点，松开后锁定；普通悬停不改位置。拖动经过空间按钮不会误触；确认后双眼播放。支持大小、朝向、世界竖直/随平面、暂停、重新放置和换内容。确认后空间菜单自动收起，可用“展开菜单”恢复。
 共享 ar/spatial/ 提供会话/帧/空间/射线/平面契约、放置逻辑和图形适配。高斯每个显示帧更新一次时间和排序，左右眼分别使用各自投影、视口与 SH 视点；手机原 draw 入口保持兼容。渲染默认 75% XR 分辨率，保留完整素材精度和点数。
 无线验证可运行 powershell -ExecutionPolicy Bypass -File .\tools\open-xr-player-adb.ps1 -Wireless，或指定 -Device <IP:5555>；脚本使用仅监听本机的回环服务和 adb reverse，打开 http://localhost:18765/ar/xr/。PICO 休眠/换网后需唤醒重连；普通局域网 HTTP 不等同于 localhost 安全上下文。
 PICO 沉浸时可能暂停 window.requestAnimationFrame；通用任务让步现在优先等绘制机会，并以 50 ms 的新任务兜底，避免素材下载、复制和显卡上传永久等待。检查 tools/test-task-scheduler.cjs 包含该真实平台条件的回归。
 真实素材双眼/生命周期检查 tools/test-xr-player-ui.cjs，空间规则检查 tools/test-xr-placement.cjs；操作和代码边界见 ar/xr/README.txt，架构决策见 docs/ADR-009-webxr-4dgs-player.md。
+v4 增加“重新扫描房间”请求入口，记录请求中、返回与失败，正常返回后保留素材并要求重新放置。当前 PICO 5.15.7 / Browser 4.0.38 虽暴露接口，但真实浏览器点击被拒绝，需走系统“设置 → 房间标定”；不会将接口存在或 Promise 返回标成建图成功。生命周期检查 tools/test-xr-room-capture.cjs。
 
 独立 WebXR 能力验证（2026-11-10）
 入口 /ar/xr-check/（同样支持 /4dgs/xr-check/），使用现有 HTTPS 服务。独立测试透视、真实平面网格、双眼 L/R 与近中远图形，以及手柄射线、扳机选面和 20 cm 立方体放置；不加载 4DGS 或 8th Wall。

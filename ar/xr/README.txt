@@ -1,13 +1,15 @@
-4DGS WebXR MR 播放器 · 2026-11-10-webxr-4dgs-v3
+4DGS WebXR MR 播放器 · 2026-11-10-webxr-4dgs-v4
 
 入口
-/ar/xr/，同样支持 /4dgs/xr/。网页直接加载现有内容清单和 FTC，不需要安装应用或加载 8th Wall。
+统一打开 /ar/ 或 /4dgs/。入口检测 immersive-ar：支持则跳转本播放器，不支持、异常或检测超过 2 秒则使用原普通 AR。检测不请求 XR 会话；进入 MR 仍需点击启动并授权。不会按设备名称分流。
+可直接打开 /ar/xr/，同样支持 /4dgs/xr/；显式 XR 链接不反向自动跳转。网页直接加载现有内容清单和 FTC，不需要安装应用或加载 8th Wall。
+“使用普通 AR”保留当前查询参数和片段并添加 experience=ar，返回原入口；也可直接指定 /ar/?experience=ar，避免再次自动跳回 XR。
 初始默认 ID01；可用 ?content=menggu-dance 选择 MengguDance，也可在页面和空间面板内切换。
 
 无线 adb 与本机回环
 已连接 USB 时：powershell -ExecutionPolicy Bypass -File .\tools\open-xr-player-adb.ps1 -Wireless
 已知无线地址时：powershell -ExecutionPolicy Bypass -File .\tools\open-xr-player-adb.ps1 -Device 192.168.0.92:5555
-脚本检查/启动仅监听 127.0.0.1 的本地 Python 服务，建立 adb reverse 并打开 http://localhost:18765/ar/xr/。
+脚本检查/启动仅监听 127.0.0.1 的本地 Python 服务，建立 adb reverse 并打开统一入口 http://localhost:18765/ar/，由真实能力检测跳转。
 该回环地址在已测试的 PICO 4 Ultra OS 5.15.7 / PicoBrowser 4.0.38 中是安全上下文，无需修改证书库。直接使用电脑局域网 HTTP 地址不等价，局域网直连部署请继续使用可信 HTTPS。
 USB 线拔掉前须确认 IP:port 对应的 adb 设备为 device。头显进入休眠或改变网络后需唤醒并重连；端口反向映射可能需要重新建立。
 tools/serve-xr-player.py 使用原项目 Handler 的静态路由和诊断接口，仅使用本地内容库，启动不读取 COS/dotenv 配置。正式 COS 服务继续使用 serve.py。
@@ -21,6 +23,8 @@ tools/serve-xr-player.py 使用原项目 Handler 的静态路由和诊断接口�
 6. 可调大小、朝向、保持竖直/随平面、播放暂停、网格显隐、内容切换。“重新选面”保留原位置，确认新落点才替换；“取消移动”可返回。
 7. 结束会话释放模型、Worker 和 GPU 资源。参考空间 reset 清除旧落点并保留已准备素材与大小/朝向设置，要求重新放置。
 8. “保存并退出”及网页“保存运行记录”复用 /ar/report。此版无真实环境深度遮挡或跨会话位置恢复。
+9. 展开菜单后点“重新扫描房间”，请求系统的房间标定流程；网页也提供同名按钮。每个 MR 会话仅请求一次，再次请求需结束会话并重新进入。浏览器可以复用已有房间或忽略请求，界面仅报告“扫描请求已返回”，不将其视为扫描成功；未打开时可进入 PICO 系统“设置 → 房间标定”。
+10. 等待扫描请求期间暂停人物与放置输入。请求正常返回后清除旧落点、展开菜单，需重新选面确认；已准备的模型、大小及朝向保留。请求被拒绝且未发生参考空间 reset 时保留原落点。退出会话后，旧请求的返回不会影响新会话。
 
 实现边界
 ar/spatial/webxr-host.js 独占 WebXR 会话、参考空间、帧循环和实际 framebuffer；业务只接收普通帧、每眼视图、平面和输入快照。
@@ -34,13 +38,22 @@ ActorPlayer.draw 作为兼容入口复用 prepareFrame + drawView。未重写手
 能力验证页通过薄包装复用同一个 WebXR host 和基础图形后端，仍不引入高斯播放器。
 
 检查
+node tools/test-experience.cjs
+node tools/test-ar-entry-ui.cjs
 node tools/test-xr-placement.cjs
 node tools/test-xr-check.cjs
 node tools/test-xr-check-ui.cjs
 node tools/test-xr-player-ui.cjs
+node tools/test-xr-room-capture.cjs
 node tools/test-ar-human.cjs
 浏览器检查沿用 PLAYWRIGHT_MODULE / CHROME_EXECUTABLE / TEST_ORIGIN 配置。
 新的播放测试用模拟 WebXR + 真实 WebGL2 + 全部真实 ID01/MengguDance FTC 分段，验证 XR 目标与不同视口、每眼 SH 视点、时间一致性、显式放置、固定支点、暂停/循环、换素材与资源释放。
 真机观察脚本 tools/observe-xr-player-adb.cjs 仅连接显式任务页面，不注入 XR/位姿/输入模拟。需先转发对应的 weblayer_devtools_remote_<浏览器进程ID> 到本机 19644；--start 会结束旧任务会话并启动新播放器。
+--scan-room 会通过真实浏览器点击页面扫描按钮并观察结果；只在用户明确要求尝试系统扫描时使用，不自动完成或确认房间标定。
 真机记录写入 test-results/xr-player/pico-latest.json。模拟测试结果与真机性能结论分别保留。
 v3 已由 PICO 4 Ultra 用户确认“按住跟随、松开固定，正常”；确认记录见 test-results/xr-player/pico-trigger-drag-user-verified-v3.json。拖动经过按钮、不同输入争用与空间重置后的过期释放另有自动回归覆盖。
+
+v4 扫描接口检查
+PICO 4 Ultra OS 5.15.7 / PicoBrowser 4.0.38 实际暴露 initiateRoomCapture，完整会话 enabledFeatures 包含 plane-detection，仍收到 11 个平面。但通过真实浏览器按钮调用时抛出 InvalidStateError: Device does not support feature plane-detection，未成功拉起系统扫描。此结果只能证明该调用路径被浏览器拒绝，不能据此否定已验证的平面读取能力。
+远程点击与真实手柄 select 调用得到相同错误；用户确认没有进入扫描。按钮对此明确显示“扫描未能打开”，并提示结束 MR 后使用系统“设置 → 房间标定”。原始结果分别见 test-results/xr-player/pico-room-capture-cdp-v4.json、pico-room-capture-controller-v4.json。接口存在与能主动拉起扫描分别判断。
+接口依据：https://immersive-web.github.io/plane-detection/#plane-set

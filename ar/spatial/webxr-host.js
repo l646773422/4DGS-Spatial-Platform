@@ -23,6 +23,7 @@ export class WebXRSessionHost{
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
    record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
    record.domOverlay=session.domOverlayState?.type||null;
+   record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl)throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,framebufferScaleFactor:this.options.renderScale??1});
@@ -32,13 +33,13 @@ export class WebXRSessionHost{
    if(!this.owns(session,serial))return;
    this.viewerSpace=await session.requestReferenceSpace('viewer');
    if(!this.owns(session,serial))return;
-   this.spaceVersion=0;record.spaceId=`webxr-${serial}-0`;
-   this.reference.addEventListener('reset',()=>{if(this.session!==session)return;this.cancelInputs();record.spaceId=`webxr-${serial}-${++this.spaceVersion}`;this.state.event('space-reset',{spaceId:record.spaceId});this.callbacks.reset?.();});
+   this.sessionSerial=serial;this.spaceVersion=0;record.spaceId=`webxr-${serial}-0`;
+   this.reference.addEventListener('reset',()=>{if(this.session===session)this.invalidateSpace('reference-reset');});
    session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
    session.addEventListener('inputsourceschange',event=>{for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}this.state.event('inputs-changed',{count:session.inputSources.length});});
    const eventInput=event=>{const input=this.input(event.frame,event.inputSource),viewer=event.frame.getPose(this.viewerSpace,this.reference);return{input,planes:this.planes(event.frame),viewer:viewer?Array.from(viewer.transform.matrix):null};};
    session.addEventListener('selectstart',event=>{
-    if(this.phase!=='running'||event.frame.session!==this.session)return;
+    if(this.phase!=='running'||event.frame.session!==this.session||record.roomCapture.busy)return;
     this.cancelledInputs.delete(event.inputSource);this.pressedInputs.add(event.inputSource);
     try{const {input,planes,viewer}=eventInput(event);this.state.event('select-start',{sourceId:input.id,kind:input.kind});this.callbacks.press?.(input,planes,viewer);}catch(error){this.state.error('input-start',error);this.cancelInput(event.inputSource);}this.callbacks.change?.();
    });
@@ -47,7 +48,7 @@ export class WebXRSessionHost{
     try{const {input}=eventInput(event);this.state.event('select-end',{sourceId:input.id,kind:input.kind});this.callbacks.release?.(input);}catch(error){this.state.error('input-end',error);this.cancelledInputs.add(event.inputSource);this.cancelInput(event.inputSource);}this.callbacks.change?.();
    });
    session.addEventListener('select',event=>{
-    if(this.phase!=='running'||event.frame.session!==this.session||this.cancelledInputs.has(event.inputSource)||!Array.from(session.inputSources).includes(event.inputSource))return;
+    if(this.phase!=='running'||event.frame.session!==this.session||record.roomCapture.busy||this.cancelledInputs.has(event.inputSource)||!Array.from(session.inputSources).includes(event.inputSource))return;
     // Input-event frames disallow getViewerPose(); getPose(viewerSpace, ref)
     // gives a valid same-event viewer transform without borrowing an old XRFrame.
     try{const {input,planes,viewer}=eventInput(event);record.selects++;this.state.event('select',{sourceId:input.id,kind:input.kind,ray:!!input.ray});this.callbacks.select?.(input,planes,viewer);}
@@ -64,7 +65,7 @@ export class WebXRSessionHost{
      const viewer=native.getViewerPose(this.reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
-      const planes=this.planes(native),inputs=Array.from(session.inputSources,source=>this.input(native,source));
+      const planes=record.roomCapture.busy?[]:this.planes(native),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source));
       const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
@@ -78,6 +79,32 @@ export class WebXRSessionHost{
    };
    session.requestAnimationFrame(tick);this.callbacks.change?.();
   }catch(error){this.state.error('session-start',error);if(session&&this.session===session){try{await session.end();}catch(endError){this.state.error('session-end',endError);this.phase='stopping';this.callbacks.change?.();return;}if(this.session===session)this.ended(session);}else{this.phase='idle';this.state.end();this.callbacks.change?.();}}
+ }
+ invalidateSpace(reason){
+  const record=this.state.current;if(!this.session||!record)return;
+  this.cancelInputs();record.spaceId=`webxr-${this.sessionSerial}-${++this.spaceVersion}`;record.planes=[];record.planeCount=record.locatedPlanes=0;
+  this.state.event('space-reset',{spaceId:record.spaceId,reason});this.callbacks.reset?.();
+ }
+ async captureRoom(){
+  const session=this.session,record=this.state.current,capture=record?.roomCapture;
+  if(this.phase!=='running'||!capture?.available||capture.requested)return false;
+  Object.assign(capture,{requested:true,busy:true,status:'requesting',startedAt:new Date().toISOString()});
+  this.cancelInputs();this.renderer?.suspend?.();record.planes=[];record.planeCount=record.locatedPlanes=0;
+  this.state.event('room-capture-requested');this.callbacks.change?.();
+  try{
+   // Call synchronously in the original click/select task. A resolved promise
+   // may be a system no-op; it is not evidence of a completed room scan.
+   await session.initiateRoomCapture();
+   if(this.session!==session||this.phase!=='running')return false;
+   Object.assign(capture,{status:'returned',returnedAt:new Date().toISOString()});
+   this.invalidateSpace('room-capture-returned');this.state.event('room-capture-returned');return true;
+  }catch(error){
+   if(this.session!==session||this.phase!=='running')return false;
+   Object.assign(capture,{status:'error',error:{name:error.name,message:String(error.message).slice(0,300)}});this.state.error('room-capture',error);return false;
+  }finally{
+   capture.busy=false;
+   if(this.session===session){this.callbacks.change?.();}
+  }
  }
  owns(session,serial){return this.session===session&&this.serial===serial&&this.phase==='starting';}
  planes(frame){
@@ -106,6 +133,6 @@ export class WebXRSessionHost{
   if(!this.session)return;const session=this.session;try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
  }
  ended(session){
-  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }

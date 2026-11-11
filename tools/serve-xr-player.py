@@ -15,7 +15,7 @@ if __name__ == '__main__':
         parser.error('Use a TCP port between 1 and 65535')
     server = serve.ThreadingHTTPServer(('127.0.0.1', args.port), serve.Handler)
     server.upload_storage = serve.LocalUploadStorage(serve.UPLOAD_ROOT)
-    print(f'WebXR loopback: http://localhost:{args.port}/ar/xr/', flush=True)
+    print(f'AR / WebXR entry: http://localhost:{args.port}/ar/', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

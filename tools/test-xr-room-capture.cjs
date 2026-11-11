@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),{mockXR}=require('./test-xr-check-ui.cjs');
+const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE,args:['--use-angle=swiftshader','--enable-webgl']});
+ try{
+  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(mockXR);await page.goto(origin+'/ar/xr-check/');await page.waitForFunction(()=>window.xrProbe?.state.available.ar);
+  const start=async()=>{await page.click('#start');await page.waitForFunction(()=>xrProbe.host.phase==='running'&&xrProbe.state.current.locatedPlanes===1);};
+  const stop=async()=>{await page.evaluate(()=>xrProbe.host.stop());await page.waitForFunction(()=>xrProbe.host.phase==='idle');};
+  await start();await page.evaluate(()=>{fakeXR.session.select();window.beforeCaptureSpace=xrProbe.state.current.spaceId;fakeXR.session.press();void xrProbe.host.captureRoom();});
+  assert.equal(await page.evaluate(()=>fakeXR.captureCalls),1);assert.equal(await page.evaluate(()=>xrProbe.state.current.roomCapture.busy),true);assert.equal(await page.evaluate(()=>xrProbe.host.pressedInputs.size),0);
+  assert.equal(await page.evaluate(()=>xrProbe.host.captureRoom()),false);const selects=await page.evaluate(()=>xrProbe.state.current.selects);await page.evaluate(()=>fakeXR.session.select());assert.equal(await page.evaluate(()=>xrProbe.state.current.selects),selects);
+  await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>xrProbe.state.current.locatedPlanes),0);assert.deepEqual(await page.evaluate(()=>xrProbe.state.current.inputs),[]);
+  await page.evaluate(()=>fakeXR.captureResolve());await page.waitForFunction(()=>xrProbe.state.current.roomCapture.status==='returned'&&xrProbe.state.current.locatedPlanes===1);assert.notEqual(await page.evaluate(()=>xrProbe.state.current.spaceId),await page.evaluate(()=>beforeCaptureSpace));assert.equal(await page.evaluate(()=>xrProbe.state.current.placement),null);
+  await page.evaluate(()=>fakeXR.session.release(true));assert.equal(await page.evaluate(()=>xrProbe.state.current.placement),null,'Pre-capture trigger release cannot select in the new space');assert.equal(await page.evaluate(()=>xrProbe.host.captureRoom()),false);assert.equal(await page.evaluate(()=>fakeXR.captureCalls),1);await stop();
+  await start();await page.evaluate(()=>{fakeXR.session.select();window.preservedPlacement=structuredClone(xrProbe.state.current.placement);window.rejectedSpace=xrProbe.state.current.spaceId;void xrProbe.host.captureRoom();fakeXR.captureReject(new DOMException('Permission refused','NotAllowedError'));});
+  await page.waitForFunction(()=>xrProbe.state.current.roomCapture.status==='error');assert.deepEqual(await page.evaluate(()=>xrProbe.state.current.placement),await page.evaluate(()=>preservedPlacement),'Rejected request preserves valid placement');assert.equal(await page.evaluate(()=>xrProbe.state.current.spaceId),await page.evaluate(()=>rejectedSpace));assert.equal(await page.evaluate(()=>xrProbe.state.current.errors.at(-1).name),'NotAllowedError');await stop();
+  await start();await page.evaluate(()=>{void xrProbe.host.captureRoom();window.finishOldCapture=fakeXR.captureResolve;});await stop();await start();const newSpace=await page.evaluate(()=>xrProbe.state.current.spaceId);await page.evaluate(()=>finishOldCapture());await page.waitForTimeout(50);assert.equal(await page.evaluate(()=>xrProbe.state.current.spaceId),newSpace,'Old completion cannot reset a new session');assert.equal(await page.evaluate(()=>xrProbe.state.current.roomCapture.status),'idle');await stop();
+  await page.evaluate(()=>{fakeXR.noCapture=true;});await start();const calls=await page.evaluate(()=>fakeXR.captureCalls);assert.equal(await page.evaluate(()=>xrProbe.state.current.roomCapture.available),false);assert.equal(await page.evaluate(()=>xrProbe.host.captureRoom()),false);assert.equal(await page.evaluate(()=>fakeXR.captureCalls),calls);await stop();assert.deepEqual(errors,[]);
+  assert.equal(await page.evaluate(async()=>{const {roomCaptureButtonLabel}=await import('../xr/controls.js');return roomCaptureButtonLabel({roomCapture:{requested:true,status:'error'}});}),'扫描未能打开','Rejected requests must not show a success-like button label');
+  console.log('PASS: room-capture ownership, once per session, pending input suppression, resolved no-op, rejected preservation, stale release/completion and unsupported API');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
