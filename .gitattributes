@@ -1,0 +1,5 @@
+# The static object catalog and dependency manifest verify the original bytes.
+ar/content/objects/** -text whitespace=cr-at-eol
+ar/content/objects/**/physics.obj whitespace=cr-at-eol,-blank-at-eof
+ar/vendor/objects/** -text whitespace=cr-at-eol
+ar/vendor/objects/Rapier-LICENSE.txt -whitespace

@@ -29,7 +29,7 @@ function inspectUsage(){
    const page=await newPage({viewport:{width:402,height:684}});page.setDefaultTimeout(60000);
    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push({url:r.url(),method:r.method()}));
    await page.addInitScript(mockSurfaces);await page.addInitScript(inspectUsage);
-   await page.goto(origin+'/ar/?trace=1');await page.waitForFunction(()=>arPrototype.catalog);
+   await page.goto(origin+'/ar/?trace=1');await page.waitForFunction(()=>window.arPrototype?.catalog);
    await page.setInputFiles('#localFileInput',path.join(root,`ar/content/${id}/model.ftc`));
    await page.waitForFunction(()=>arPrototype.catalog.items.some(c=>c.id===arPrototype.state.content&&c.localFile));
    assert.equal(await page.locator('#start').isEnabled(),true,await page.locator('#environment').textContent());
@@ -71,7 +71,7 @@ function inspectUsage(){
    const usage=await page.evaluate(()=>localUsage);assert.equal(usage.mainLargeReads,0);assert.equal(usage.storageWrites,0);
    assert.equal(await page.evaluate(()=>testStarts),1);assert.equal(await page.evaluate(()=>testRecenters),0);
    assert.equal(await page.evaluate(()=>document.getElementById('camera').getContext('webgl2').getError()),0);
-   await page.reload();await page.waitForFunction(()=>arPrototype.catalog);
+   await page.reload();await page.waitForFunction(()=>window.arPrototype?.catalog);
    assert.equal(await page.evaluate(()=>arPrototype.catalog.items.some(c=>c.localFile)),false,'Reload forgets local files');await page.close();
   }
   // Deliberately remove Z-up metadata: the fallback loads it sideways, and
@@ -81,7 +81,7 @@ function inspectUsage(){
   const wrongUp=Buffer.from(fs.readFileSync(path.join(root,'ar/content/id01/model.ftc'))),headerSize=wrongUp.readUInt32LE(4);
   const header=JSON.parse(wrongUp.subarray(8,8+headerSize));header.camera={};const json=Buffer.from(JSON.stringify(header));assert.ok(json.length<=headerSize);
   wrongUp.fill(32,8,8+headerSize);json.copy(wrongUp,8);
-  await sideways.goto(origin+'/ar/?trace=1');await sideways.waitForFunction(()=>arPrototype.catalog);
+  await sideways.goto(origin+'/ar/?trace=1');await sideways.waitForFunction(()=>window.arPrototype?.catalog);
   await sideways.setInputFiles('#localFileInput',{name:'missing-direction.ftc',mimeType:'application/octet-stream',buffer:wrongUp});
   await sideways.waitForFunction(()=>arPrototype.state.content?.startsWith('local-'));await sideways.click('#start');
   await sideways.waitForFunction(()=>arPrototype.actor?.metrics.ready||arPrototype.actor?.metrics.error);
@@ -101,7 +101,8 @@ function inspectUsage(){
   // Local selection also works before a blocked online catalog completes.
   const offline=await newPage({viewport:{width:402,height:684}});await offline.addInitScript(mockSurfaces);
   await offline.route('**/content/catalog.json',r=>r.fulfill({status:503,body:'offline catalog'}));
-  await offline.goto(origin+'/ar/');await offline.setInputFiles('#localFileInput',path.join(root,'ar/content/id01/model.ftc'));
+  await offline.goto(origin+'/ar/');await offline.waitForFunction(()=>window.arPrototype);
+  await offline.setInputFiles('#localFileInput',path.join(root,'ar/content/id01/model.ftc'));
   await offline.waitForFunction(()=>arPrototype.state.content?.startsWith('local-'));await offline.click('#preview');
   await offline.waitForFunction(()=>arPrototype.actor?.metrics.ready||arPrototype.actor?.metrics.error);assert.equal(await offline.evaluate(()=>arPrototype.actor.metrics.error),null);await offline.close();
   const delayed=await newPage();await delayed.addInitScript(mockSurfaces);

@@ -83,7 +83,10 @@ export class SurfaceDiscovery{
    const unmatched=new Set(this.tracks);
    for(const fitted of fitSurfacePlanes(reality.worldPoints,reality.position)){
     if(fitted.kind==='floor'&&Math.abs(fitted.origin.y)<.08)continue;
-    const previous=[...unmatched].find(t=>dot(t.normal,fitted.normal)>.96&&Math.hypot(...sub(xyz(t.origin),xyz(fitted.origin)))<.6);
+    const previous=[...unmatched].find(t=>{
+     const delta=sub(xyz(t.origin),xyz(fitted.origin));
+     return dot(t.normal,fitted.normal)>.96&&Math.abs(dot(delta,t.normal))<.06&&Math.hypot(...delta)<.6;
+    });
     if(previous){unmatched.delete(previous);Object.assign(previous,fitted,{seen:previous.seen+1,updated:now});}
     else this.tracks.push({...fitted,id:'plane-'+(++this.serial),seen:1,updated:now});
    }

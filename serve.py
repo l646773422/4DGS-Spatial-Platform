@@ -33,6 +33,7 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
     ".css": "text/css; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm",
     ".svg": "image/svg+xml", ".bin": "application/octet-stream", ".data": "application/octet-stream",
     ".ftc": "application/octet-stream", ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
+    ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8", ".task": "application/octet-stream",
     ".cer": "application/x-x509-ca-cert", ".crt": "application/x-x509-ca-cert",
     ".mobileconfig": "application/x-apple-aspen-config", ".txt": "text/plain; charset=utf-8"}
 

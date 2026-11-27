@@ -1,9 +1,13 @@
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
-const vertex=`#version 300 es
+export const gaussianVertex=`#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in uint aId;
+#ifdef STATIC_INSTANCES
+layout(location=1) in uint aObject;
+uniform sampler2D uObjectPoses;
+#endif
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 uniform mat4 uModelView,uProjection;
 uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride;
@@ -33,13 +37,24 @@ vec3 shading(vec3 d){
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
- vec4 po=texelFetch(uPosOpa,uv,0),vg=texelFetch(uVelGate,uv,0),ss=texelFetch(uScaleSigma,uv,0),cc=texelFetch(uColorCenter,uv,0);
+ vec4 po=texelFetch(uPosOpa,uv,0),ss=texelFetch(uScaleSigma,uv,0),cc=texelFetch(uColorCenter,uv,0);
+#ifdef STATIC_INSTANCES
+ int obj=int(aObject);
+ mat4 modelView=mat4(texelFetch(uObjectPoses,ivec2(0,obj),0),texelFetch(uObjectPoses,ivec2(1,obj),0),texelFetch(uObjectPoses,ivec2(2,obj),0),texelFetch(uObjectPoses,ivec2(3,obj),0));
+ vec3 eye=texelFetch(uObjectPoses,ivec2(4,obj),0).xyz,pos=po.xyz;
+ float alpha=po.w;
+#else
+ vec4 vg=texelFetch(uVelGate,uv,0);
  float dt=uTime-cc.w,pulse=ss.w>0.?exp(-.5*(dt/ss.w)*(dt/ss.w)):(dt==0.?1.:0.);
- float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));if(alpha<1./255.)return;
- vec3 pos=po.xyz+vg.xyz*dt;vec4 p=uModelView*vec4(pos,1.);
+ float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));
+ vec3 pos=po.xyz+vg.xyz*dt,eye=uEye;
+ mat4 modelView=uModelView;
+#endif
+ if(alpha<1./255.)return;
+ vec4 p=modelView*vec4(pos,1.);
  vec4 clip=uProjection*p;if(p.z>=-.01||clip.w<=0.)return;
  mat3 r=axes(texelFetch(uQuat,uv,0));
- mat3 covarianceAxes=mat3(uModelView)*r*mat3(ss.x,0.,0.,0.,ss.y,0.,0.,0.,ss.z);
+ mat3 covarianceAxes=mat3(modelView)*r*mat3(ss.x,0.,0.,0.,ss.y,0.,0.,0.,ss.z);
  // Derivative of calibrated clip.xy/clip.w. This preserves off-center SDK
  // principal points and unequal x/y focal lengths, in portrait and landscape.
  vec3 rowX=vec3(uProjection[0][0],uProjection[1][0],uProjection[2][0]);
@@ -59,10 +74,10 @@ void main(){
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
  vec2 offset=(corner.x*axis1+corner.y*axis2)/uSize*2.;
  gl_Position=vec4(clip.xy/clip.w+offset,0.,1.);vUV=corner;
- vec3 rgb=cc.rgb;if(uSHCoeffs>0)rgb+=shading(normalize(pos-uEye));
+ vec3 rgb=cc.rgb;if(uSHCoeffs>0)rgb+=shading(normalize(pos-eye));
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;
-const fragment=`#version 300 es
+export const gaussianFragment=`#version 300 es
 precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
 export class ARGaussianRenderer{
@@ -70,7 +85,7 @@ export class ARGaussianRenderer{
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+  for(const [type,source] of [[gl.VERTEX_SHADER,gaussianVertex],[gl.FRAGMENT_SHADER,gaussianFragment]]){
    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);this.dispose();throw new Error(error);}
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
