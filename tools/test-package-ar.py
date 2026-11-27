@@ -19,6 +19,7 @@ def rejects(callback):
 
 
 def main():
+    package_ar.validate_objects()
     config = json.loads((ROOT / "ar/content/id01/config.json").read_text(encoding="utf-8"))
     package_ar.validate_calibration(config, "id01")
     for changes in ({"referenceHeight": 0}, {"pivot": [0, float("nan"), 0]},
@@ -48,7 +49,7 @@ def main():
         asset.write_text("manual edit", encoding="utf-8")
         rejects(lambda: package_ar.validate_output(target))
         assert asset.read_text(encoding="utf-8") == "manual edit"
-    print("Package overwrite boundaries and calibration validation: PASS")
+    print("Package overwrite boundaries, calibration and object dependency digests: PASS")
 
 
 if __name__ == "__main__":

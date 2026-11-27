@@ -5,7 +5,7 @@
 <meta name="color-scheme" content="dark"><meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
 <title>Ground · 4DGS AR</title>
-<link rel="stylesheet" href="./load-progress.css"><link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./load-progress.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/style.css">
 </head>
 <body data-screen="welcome">
 <svg class="svgDefs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -23,9 +23,11 @@
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
 </defs></svg>
 <canvas id="camera" tabindex="0" aria-label="点击网格选面，在高亮平面上点击或滑动调整放置点，再确认放置。按 Enter 可选择画面中央偏下的网格。"></canvas>
+<canvas id="objectOverlay" aria-hidden="true" hidden></canvas>
 
 <header id="topbar">
   <div class="contentPicker"><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><select id="content" aria-label="选择内容" disabled><option>正在读取内容…</option></select></div>
+  <label id="objectModeLabel" hidden><span class="srOnly">抓取方式</span><select id="objectGrabMode"><option value="screen">画面对准</option><option value="spatial">空间接触</option><option value="attach">手上吸附</option></select></label>
   <button id="minimalStatus" data-ready="false" disabled aria-label="查看启动与定位状态" aria-controls="startupDetails" aria-expanded="false">未开启</button>
   <button id="uiToggle" class="iconButton" aria-label="隐藏控制" title="隐藏控制" aria-controls="controls" aria-expanded="true" hidden><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
   <button id="menuButton" class="iconButton" aria-label="更多选项" title="更多选项" aria-controls="menuPanel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
@@ -82,13 +84,51 @@
   </div>
 </section>
 
+<section id="objectDock" class="actionDock" aria-label="物品控制" hidden>
+  <p class="dockHint"><i aria-hidden="true"></i><span id="objectHint" role="status">正在准备物品场景</span></p>
+  <div class="dockActions">
+    <button id="objectAdd" class="primary" aria-controls="objectPicker" disabled>添加物品</button>
+    <button id="objectConfirm" class="primary" hidden>放在这里</button>
+    <button id="objectCancel" class="toolButton" hidden>取消</button>
+    <button id="objectCalibrate" class="toolButton" disabled>标定手势</button>
+    <button id="objectSize" class="toolButton" aria-controls="objectSizePanel" aria-expanded="false" hidden>尺寸</button>
+    <button id="objectVirtualHand" class="toolButton" aria-pressed="true">虚拟手</button>
+  </div>
+  <div id="objectSizePanel" hidden>
+    <div class="objectSizeHeading"><label id="objectSizeName" for="objectSizeRange">物品尺寸</label><output id="objectSizeValue" for="objectSizeRange"></output></div>
+    <input id="objectSizeRange" type="range" min="0.5" max="15" step="0.5" value="10">
+  </div>
+  <p id="objectHandStatus" class="objectMetrics" aria-live="polite"></p>
+  <p id="objectMetrics" class="srOnly"></p>
+  <div id="objectProbeControls" hidden>
+    <p id="objectProbeCounts" class="objectMetrics"></p>
+    <div class="dockActions">
+      <label for="objectTrial" class="objectTrial">本次动作 <select id="objectTrial"><option value="air">隔空</option><option value="reach">够到</option></select></label>
+      <button id="objectResetProbe" class="toolButton">球回原位</button>
+      <button id="objectSaveProbe" class="toolButton">下载记录</button>
+    </div>
+  </div>
+</section>
+
 <div id="panelScrim" hidden></div>
+<aside id="objectPicker" class="sheet" hidden role="dialog" aria-label="添加物品">
+  <div class="panelHeading"><h2>添加物品</h2><button id="objectClosePicker" class="iconButton" aria-label="取消添加"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="settingRow"><label for="objectPreset">预置素材</label><select id="objectPreset"></select></div>
+  <button id="objectSelect" class="primary">使用此物品</button>
+  <div class="objectDemoActions"><button id="objectCup" class="secondary">测试杯</button><button id="objectBall" class="secondary">测试球</button><button id="objectBox" class="secondary">测试方块</button></div>
+</aside>
 <aside id="menuPanel" class="sheet" hidden role="dialog" aria-label="更多选项">
   <div class="panelHeading"><h2>更多选项</h2><button id="closeMenu" class="iconButton" aria-label="关闭菜单"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <button id="openLocalMenu" class="menuRow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>打开本地 FTC</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <p id="localMenuStatus" class="helperText" role="status">仅本次使用，不上传、不保存。</p>
   <button id="loadHistory" class="menuRow" hidden><span>加载详情</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <button id="startupHistory" class="menuRow" hidden><span>启动与定位</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="enterObjects" class="menuRow" hidden>物品 AR</button>
+  <button id="exitObjects" class="menuRow" hidden>返回播放 AR</button>
+  <button id="objectRetryHand" class="menuRow" hidden>重启手部识别</button>
+  <button id="objectRescan" class="menuRow" hidden>重新扫描</button>
+  <label id="objectHandRow" class="menuRow" hidden><input id="objectHandEnabled" type="checkbox" checked> 手部识别</label>
+  <label id="objectDebugRow" class="menuRow" hidden><input id="objectDebug" type="checkbox"> 显示碰撞体轮廓</label>
   <button id="detailsButton" class="menuRow" aria-controls="details" aria-expanded="false"><span>诊断</span><span id="fps">—</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <button id="stop" class="menuRow"><span>返回开始页</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <button id="closeCamera" class="menuRow danger" hidden>关闭相机</button>

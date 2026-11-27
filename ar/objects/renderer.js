@@ -1,0 +1,155 @@
+import {gaussianVertex,gaussianFragment} from '../gaussian-renderer.js';
+import {multiply} from '../spatial/math.js';
+import {poseMatrix} from './physics.js';
+import {handBones} from './hand-skeleton.js';
+
+const WIDTH=1024,MAX_INSTANCES=32,BUCKETS=4096;
+const channels=[['position','uPosOpa',4],['rotation','uQuat',4],['size','uScaleSigma',4],['color','uColorCenter',4],['sh','uFloatSH',48]];
+const gaussianScale=item=>item.asset.scale*(item.sizeScale??1);
+
+function modelMatrix(instance){
+  const {sourceRight,sourceUp,sourceFront,pivot}=instance.asset,s=gaussianScale(instance);
+  const offset=[sourceRight,sourceUp,sourceFront].map(axis=>-s*axis.reduce((sum,v,k)=>sum+v*pivot[k],0));
+  const local=new Float32Array([
+    s*sourceRight[0],s*sourceUp[0],s*sourceFront[0],0,s*sourceRight[1],s*sourceUp[1],s*sourceFront[1],0,
+    s*sourceRight[2],s*sourceUp[2],s*sourceFront[2],0,...offset,1
+  ]);
+  return multiply(poseMatrix(instance.body),local);
+}
+
+export class ObjectRenderer {
+  constructor(gl){
+    this.gl=gl;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
+    this.handPositions=new Float32Array(WIDTH*4);this.handSizes=new Float32Array(WIDTH*4);this.handColors=new Float32Array(WIDTH*4);
+    this.buckets=new Uint32Array(BUCKETS);
+    this.program=gl.createProgram();
+    for(const [kind,source] of [[gl.VERTEX_SHADER,gaussianVertex.replace('#version 300 es','#version 300 es\n#define STATIC_INSTANCES')],[gl.FRAGMENT_SHADER,gaussianFragment]]){
+      const shader=gl.createShader(kind);
+      gl.shaderSource(shader,source);gl.compileShader(shader);
+      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){
+        const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);gl.deleteProgram(this.program);throw new Error(error);
+      }
+      gl.attachShader(this.program,shader);gl.deleteShader(shader);
+    }
+    gl.linkProgram(this.program);
+    if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
+      const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
+    }
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHCoeffs','uSHStride','uOpacity']
+      .map(name=>[name,gl.getUniformLocation(this.program,name)]));
+    this.atlas=[];this.poses=gl.createTexture();
+    this.vao=gl.createVertexArray();this.order=gl.createBuffer();
+    gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
+    for(let i=0;i<2;i++){
+      gl.enableVertexAttribArray(i);gl.vertexAttribIPointer(i,1,gl.UNSIGNED_INT,8,i*4);gl.vertexAttribDivisor(i,1);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  upload(texture,width,height,data){
+    const gl=this.gl;
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,height,0,gl.RGBA,gl.FLOAT,data);
+  }
+
+  add(asset){
+    if(this.assets.has(asset))return;
+    const gl=this.gl,total=this.total+asset.gaussians.count,atlas=[];
+    gl.activeTexture(gl.TEXTURE0);
+    try{
+      for(const [field,,stride] of channels){
+        const height=Math.ceil(total*stride/(4*WIDTH)),data=new Float32Array(WIDTH*height*4);
+        if(field==='rotation')for(let i=0;i<WIDTH;i++)data[i*4]=1;
+        for(const [entry,start] of this.assets)data.set(entry.gaussians[field],start*stride);
+        data.set(asset.gaussians[field],this.total*stride);
+        const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
+        atlas.push(texture);this.upload(texture,WIDTH,height,data);
+      }
+      const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`高斯纹理上传失败 (${error})`);
+    }catch(error){
+      for(const texture of atlas)gl.deleteTexture(texture);
+      throw error;
+    }
+    for(const texture of this.atlas)gl.deleteTexture(texture);
+    this.assets.set(asset,this.total);this.total=total;this.atlas=atlas;
+  }
+
+  uploadHand({joints,color}){
+    let count=0;
+    const add=(p,r,rgb)=>{
+      this.handPositions.set([p[0],p[1],p[2],.96],count*4);
+      this.handSizes.set([r,r,r,0],count*4);this.handColors.set([rgb[0],rgb[1],rgb[2],0],count*4);count++;
+    };
+    for(const chain of handBones)for(let i=1;i<chain.length;i++){
+      const a=joints[chain[i-1]],b=joints[chain[i]],delta=b.map((v,k)=>v-a[k]);
+      const length=Math.hypot(...delta),parts=Math.min(32,Math.max(1,Math.ceil(length/.0028)));
+      for(let j=0;j<parts;j++)add(a.map((v,k)=>v+delta[k]*(j+.5)/parts),.0019,color);
+    }
+    for(let i=0;i<joints.length;i++)add(joints[i],i===8?.0042:.0027,i===8?[1,1,1]:color);
+    const gl=this.gl;gl.activeTexture(gl.TEXTURE0);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    for(const [index,data] of [[0,this.handPositions],[2,this.handSizes],[3,this.handColors]]){
+      gl.bindTexture(gl.TEXTURE_2D,this.atlas[index]);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,count,1,gl.RGBA,gl.FLOAT,data);
+    }
+    return count;
+  }
+
+  draw(projection,view,instances,hand=null){
+    if(!instances.length)return;
+    const gl=this.gl,u=this.uniforms;
+    const handCount=hand?this.uploadHand(hand):0;
+    const count=instances.reduce((sum,item)=>sum+item.asset.gaussians.count,handCount);
+    if(count>this.capacity){
+      this.capacity=count;this.depths=new Float32Array(count);this.entries=new Uint32Array(count*2);this.sorted=new Uint32Array(count*2);
+    }
+    const poseCount=instances.length+Number(handCount>0),poses=new Float32Array(poseCount*20);
+    let index=0,min=Infinity,max=-Infinity;
+    for(let k=0;k<poseCount;k++){
+      const item=instances[k],modelView=item?multiply(view,modelMatrix(item)):view,start=item?this.assets.get(item.asset):0;
+      const size=item?gaussianScale(item):1,eye=[0,4,8].map(i=>-(modelView[i]*modelView[12]+modelView[i+1]*modelView[13]+modelView[i+2]*modelView[14])/(size*size));
+      poses.set(modelView,k*20);poses.set(eye,k*20+16);
+      const {position,count}=item?.asset.gaussians??{position:this.handPositions,count:handCount};
+      for(let i=0;i<count;i++,index++){
+        const z=modelView[2]*position[4*i]+modelView[6]*position[4*i+1]+modelView[10]*position[4*i+2]+modelView[14];
+        this.depths[index]=z;min=Math.min(min,z);max=Math.max(max,z);
+        this.entries[index*2]=start+i;this.entries[index*2+1]=k;
+      }
+    }
+    const offsets=this.buckets;offsets.fill(0);
+    const bin=z=>Math.max(0,Math.min(BUCKETS-1,Math.floor((z-min)*(BUCKETS-1)/Math.max(1e-5,max-min))));
+    for(let i=0;i<count;i++)offsets[bin(this.depths[i])]++;
+    for(let i=0,next=0;i<BUCKETS;i++){const size=offsets[i];offsets[i]=next;next+=size;}
+    for(let i=0;i<count;i++){
+      const j=offsets[bin(this.depths[i])]++*2;this.sorted[j]=this.entries[i*2];this.sorted[j+1]=this.entries[i*2+1];
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
+    gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.program);
+    for(let i=0;i<channels.length;i++){
+      gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,this.atlas[i]);gl.uniform1i(u[channels[i][1]],i);
+    }
+    gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,5,poseCount,poses);
+    gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHCoeffs,15);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
+    gl.uniform2f(u.uSize,gl.drawingBufferWidth,gl.drawingBufferHeight);gl.uniformMatrix4fv(u.uProjection,false,projection);
+    gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
+    gl.bufferData(gl.ARRAY_BUFFER,this.sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);this.drawnFrames++;
+    gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
+  }
+
+  dispose(){
+    const gl=this.gl;
+    for(const texture of [...this.atlas,this.poses])gl.deleteTexture(texture);
+    gl.deleteBuffer(this.order);gl.deleteVertexArray(this.vao);gl.deleteProgram(this.program);
+  }
+}
+
+export {MAX_INSTANCES};

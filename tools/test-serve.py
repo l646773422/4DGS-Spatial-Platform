@@ -51,6 +51,14 @@ def main():
             assert status == 206 and len(body) == 1024 and headers["Content-Range"].startswith("bytes 0-1023/")
             status, _, _ = request(port, prefix + "/missing.js")
             assert status == 404
+            for asset, mime in (
+                ("content/objects/yes_hand/yes_hand.ply", "application/octet-stream"),
+                ("content/objects/yes_hand/yes_hand.obj", "text/plain"),
+                ("vendor/objects/hand_landmarker.task", "application/octet-stream"),
+                ("vendor/objects/wasm/vision_wasm_internal.wasm", "application/wasm"),
+            ):
+                status, headers, _ = request(port, f"{prefix}/{asset}")
+                assert status == 200 and headers["Content-Type"].startswith(mime), asset
         assert len(etags) == 1
         status, headers, _ = request(port, "/ID01.ftc")
         assert status == 200 and headers["ETag"] in etags

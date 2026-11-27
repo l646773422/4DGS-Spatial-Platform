@@ -1,0 +1,28 @@
+#objectOverlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+[data-objects=true] .contentPicker,[data-objects=true] #assetLoad,[data-objects=true] #controls,[data-objects=true] #openLocalMenu,[data-objects=true] #localMenuStatus{display:none!important}
+.ui-collapsed #objectDock,.ui-collapsed #objectModeLabel{display:none!important}
+#objectModeLabel{display:flex;min-height:44px;border:1px solid var(--line);border-radius:13px;background:var(--glass);color:var(--accent)}
+#objectGrabMode{width:110px;max-width:none;min-height:44px;font-size:16px;background:transparent;border:0;padding-inline:8px;color-scheme:dark}
+#objectDock .primary,#objectSelect{min-height:44px}
+#objectDock .dockActions{justify-content:flex-start}
+#objectDock .dockActions>button:not(.primary){flex:0 1 auto;font-size:12px}
+#objectDock .dockActions>.primary{flex:1;padding-inline:10px}
+#objectVirtualHand{margin-left:auto}
+#objectVirtualHand[aria-pressed=true]{color:var(--accent);background:#9ce9f016}
+#objectSizePanel{margin:6px 4px 2px;padding:8px 5px 0;border-top:1px solid var(--line)}
+.objectSizeHeading{display:flex;justify-content:space-between;gap:8px;color:var(--text);font-size:12px}
+#objectSizeValue{color:var(--accent);font-variant-numeric:tabular-nums}
+#objectSizeRange{margin:0;min-height:44px}
+#objectHint{font-size:13px;overflow-wrap:anywhere}
+#objectDock .dockHint{min-height:24px}
+#objectDock[data-status=paused] .dockHint{color:#f0d59e}
+#objectDock[data-status=paused] .dockHint i{background:#f0d59e}
+.objectMetrics{margin:4px 6px 7px;color:#b8cdd8;font-size:11px;text-align:center;font-variant-numeric:tabular-nums}
+#objectPicker .settingRow{min-height:48px}
+#objectSelect{width:100%;margin:8px 0}
+.objectDemoActions{display:flex;gap:8px}
+.objectDemoActions button{flex:1;min-height:44px;padding-inline:5px}
+#objectProbeControls{border-top:1px solid var(--line);margin-top:6px;padding-top:5px}
+#objectTrial,#objectPreset{font-size:16px;min-height:44px}
+.objectTrial{font-size:11px;white-space:nowrap}
+#objectTrial{max-width:90px}

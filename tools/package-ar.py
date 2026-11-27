@@ -101,6 +101,33 @@ def validate_engine():
             raise ValueError(f"XR engine integrity check failed: {entry['path']}")
 
 
+def validate_objects():
+    catalog_path = AR_ROOT / 'content/objects/catalog.json'
+    catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+    if catalog.get('schemaVersion') != 1 or not catalog.get('items'):
+        raise ValueError('Invalid static object catalog')
+    ids = set()
+    for item in catalog['items']:
+        content_id = item['id']
+        if not CONTENT_ID.fullmatch(content_id) or content_id in ids or not item['name']:
+            raise ValueError(f'Invalid static object ID or name: {content_id}')
+        ids.add(content_id)
+        validate_calibration({**item, 'referenceHeight': item['size']},content_id)
+        if not finite_number(item['scale']) or item['scale'] <= 0:
+            raise ValueError(f'Invalid scale: {content_id}')
+        for key in ('ply','obj','physics','collider'):
+            resource = item['resources'][key]
+            file = resolve_asset(catalog_path.parent, resource['path'])
+            if not file.is_relative_to(catalog_path.parent) or sha256(file) != resource['sha256']:
+                raise ValueError(f'Static object SHA-256 mismatch: {resource["path"]}')
+    vendor = AR_ROOT / 'vendor/objects'
+    manifest = json.loads((vendor / 'manifest.json').read_text(encoding='utf-8'))
+    for resource in manifest['files']:
+        file = resolve_asset(vendor, resource['path'])
+        if not file.is_relative_to(vendor) or sha256(file) != resource['sha256']:
+            raise ValueError(f'Static object dependency SHA-256 mismatch: {resource["path"]}')
+
+
 def validate_output(output):
     if output == ROOT or output in AR_ROOT.parents or output.is_relative_to(AR_ROOT):
         raise ValueError("Output must be separate from the source ar/ directory")
@@ -136,6 +163,7 @@ def package(output, include_lan_setup, requested_version):
     validate_output(output)
     catalog = validate_catalog()
     validate_engine()
+    validate_objects()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".package-ar-", dir=output.parent) as temporary:
         bundle = Path(temporary) / "bundle"
