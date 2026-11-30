@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>4DGS · 旧地图定位</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>旧地图定位</h1>
+      <a id="control-trial" href="../?experience=ar&amp;content=cube">8th Wall 对照</a>
+    </header>
+    <p id="guide">竖屏对准 case1 的显示器和桌沿。方块出现前请稳住手机。</p>
+    <div class="camera">
+      <video id="video" autoplay muted playsinline aria-hidden="true"></video>
+      <canvas id="view" aria-label="实时相机与桌面方块"></canvas>
+      <output id="status" role="status">正在准备 case1 地图</output>
+    </div>
+    <div class="actions">
+      <button id="start" type="button">开始相机</button>
+      <button id="stop" type="button" disabled>停止</button>
+      <button id="save" type="button" disabled>保存记录</button>
+    </div>
+    <dl>
+      <div class="result"><dt>本轮定位结果</dt><dd id="run-result" role="status">等待开始</dd></div>
+      <div><dt>相机首帧</dt><dd id="first-camera">—</dd></div>
+      <div><dt>首次地图位姿</dt><dd id="first-pose">—</dd></div>
+      <div><dt>方块首次出现</dt><dd id="first-draw">—</dd></div>
+    </dl>
+    <p class="note">计时从点击开始相机算起。回到页面后可以用同一张地图重新定位。</p>
+    <p id="saved-note" class="note" role="status"></p>
+  </main>
+</body>
+</html>
