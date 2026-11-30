@@ -170,6 +170,7 @@ def package(output, include_lan_setup, requested_version):
         ignore = lambda directory, names: {
             name for name in names
             if name.startswith(".") or name == "__pycache__" or (name == "setup" and not include_lan_setup)
+            or Path(directory) / name in {AR_ROOT / "relocalize", AR_ROOT / "vendor/web-slam"}
         }
         shutil.copytree(AR_ROOT, bundle, ignore=ignore)
         files = []

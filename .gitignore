@@ -13,6 +13,8 @@ ar/vendor/xr/*
 !ar/vendor/xr/manifest.json
 !ar/vendor/xr/LICENSE
 !ar/vendor/xr/PACKAGE-LICENSE
+ar/vendor/web-slam/
+ar/relocalize/maps/
 dist/
 uploads/
 .env

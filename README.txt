@@ -1,5 +1,15 @@
 4D Editing Results — Luca 4D offline player
 
+手机旧地图定位实验（case1）
+通过 HTTPS 打开 /ar/relocalize/ 或 /4dgs/relocalize/。点击“开始相机”，竖屏对准 case1 桌位的显示器与桌沿。定位成功时在地图原点绘制桌面方块。移开镜头后隐藏不再匹配的投影并继续尝试定位。方块来自旧地图，运行时不检测 AprilTag。
+页面分别记录点击到相机首帧、地图位姿、方块实际绘制的时间。点击“保存记录”下载 JSON。点“8th Wall 对照”打开测试立方体入口，从同一位置和方向开始，在启动详情里读取“首次定位就绪”。比较同一手机的结果，保留页面是否已预热及相机权限状态。地图实验只使用后摄和 web-slam；时间差由真机对照确定。
+对照试验可在两条地址中使用相同的 bench 参数分组。定位就绪或退出时，页面会把该轮启动摘要发到本机 /ar/report。比较“方块首次出现”和“首次定位就绪”，以每轮按下开始按钮为计时起点。每轮重新打开页面并从同一视角交替测试。
+web-slam 固定到本机仓库的提交。当前 submodule URL 为 D:/Projects/i3DV/web-slam。还原时在可访问该本地仓库的机器执行 git -c protocol.file.allow=always submodule update --init web-slam。取得远端地址后可更新 .gitmodules。
+在 web-slam 子模块中 npm ci 生成 OpenCV runtime。已有本地 web-slam 依赖时，可直接使用它。准备本机 case1 的命令如下。
+python tools/prepare-mobile-map.py --case-map D:/Projects/i3DV/web-slam/datasets/case1/build/map.json --opencv-dir D:/Projects/i3DV/web-slam/vendor
+预备脚本复制子模块的定位接口和 Worker，并复制 case1 地图、OpenCV.js 与许可证。地图和生成的运行时只供本机 HTTPS 服务，普通静态发布包排除实验入口及其本地数据。真实相机帧由设备内 Worker 处理，诊断记录只有尺寸、耗时及求解结果摘要。
+开发回归：设置 MAP_CAMERA_FIXTURE 为 case1 的 Y4M 虚拟摄像头素材路径，运行 node tools/test-mobile-map.cjs。虚拟摄像头使用有现场纹理的录像帧和真实 OpenCV 求解，适用于验证相机接线和显示时序。
+
 上传暂时停用（2026-11-11）
 AR 菜单与原独立播放器移除上传入口，直接打开 /ar/upload/ 或 /4dgs/upload/ 显示暂停说明，表单默认隐藏并禁止提交；普通 AR 原有“打开本地 FTC”继续在设备端读取文件。
 HTTP / HTTPS 上传接口默认关闭：GET /ar/api/uploads（及 /4dgs/api/uploads）返回 enabled=false，POST 返回 403，不读取、校验或保存上传内容。已有内容清单、配置、下载与分享链接继续可读。若之后决定恢复，可显式启动 serve.py --enable-uploads；旧上传页面只有在服务明确返回 enabled=true 后才显示表单。
