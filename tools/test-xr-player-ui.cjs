@@ -5,7 +5,7 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765',out=path.resolve(
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE,args:['--use-angle=swiftshader','--enable-webgl']}),errors=[],requests=[];
  try{
   const page=await browser.newPage({viewport:{width:1280,height:950},ignoreHTTPSErrors:true});page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));await page.addInitScript(mockXR);
-  await page.goto(origin+'/ar/xr/');await page.waitForFunction(()=>xrPlayer.state.content&&document.getElementById('start').disabled===false);await page.screenshot({path:path.join(out,'01-landing.png'),fullPage:true});
+  await page.goto(origin+'/ar/xr/player.html');await page.waitForFunction(()=>xrPlayer.state.content&&document.getElementById('start').disabled===false);await page.screenshot({path:path.join(out,'01-landing.png'),fullPage:true});
   await page.click('#start');await page.waitForFunction(()=>xrPlayer.state.asset.ready||xrPlayer.state.asset.error,null,{timeout:90000});assert.equal(await page.evaluate(()=>xrPlayer.state.asset.error),null);
   assert.equal(await page.evaluate(()=>xrPlayer.state.asset.eyeDraws),0,'No person before placement confirmation');
   fs.writeFileSync(path.join(out,'03-spatial-controls.png'),Buffer.from(await page.evaluate(()=>xrPlayer.host.renderer.hudCanvas.toDataURL().split(',')[1]),'base64'));
@@ -31,6 +31,26 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765',out=path.resolve(
   // Switching real FTC assets retains the world placement and user transform.
   await page.selectOption('#content','menggu-dance');await page.waitForFunction(()=>xrPlayer.state.asset.contentId==='menggu-dance'&&(xrPlayer.state.asset.ready||xrPlayer.state.asset.error),null,{timeout:90000});assert.equal(await page.evaluate(()=>xrPlayer.state.asset.error),null);assert.deepEqual(await page.evaluate(()=>xrPlayer.placement.placed.position),anchor);assert.equal(await page.evaluate(()=>xrPlayer.host.renderer.actor.resident.entries.length),4);assert.ok((await page.evaluate(()=>xrPlayer.state.asset.gpuTextureMiB))>110);
   await page.waitForFunction(()=>xrPlayer.state.asset.eyeDraws>4);assert.equal(await page.evaluate(()=>xrPlayer.host.gl.getError()),0);
+  // Isolate the animation layer and sweep both eye views through its edge.
+  await page.evaluate(async()=>{
+   if(xrPlayer.state.playing)await fakeXR.playerButton('play');
+   const renderer=xrPlayer.host.renderer;
+   window.overlayDraws=[renderer.drawLines,renderer.drawTexture];renderer.drawLines=renderer.drawTexture=()=>{};
+  });
+  const dancerPixels=async angle=>{
+   const frames=await page.evaluate(angle=>{fakeXR.viewerYaw=angle;return xrPlayer.report().current.frames;},angle);
+   await page.waitForFunction(frames=>xrPlayer.report().current.frames>=frames+3,frames);
+   return page.evaluate(()=>{
+    const {gl,framebuffer}=fakeXR.layer,pixels=new Uint8Array(1024*512*4),count=[0,0];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.readPixels(0,0,1024,512,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    for(let i=0;i<1024*512;i++)if(pixels[i*4+3])count[i%1024<500?0:1]++;
+    return count;
+   });
+  };
+  const visible=await dancerPixels(0);assert.ok(visible.every(n=>n>500),JSON.stringify(visible));
+  for(const angle of [-1.15,-1.4,-1.57,-2.8])assert.deepEqual(await dancerPixels(angle),[0,0],`Out of view at ${angle} radians`);
+  const returned=await dancerPixels(0);assert.ok(returned.every(n=>n>500),JSON.stringify(returned));
+  await page.evaluate(()=>{const renderer=xrPlayer.host.renderer;[renderer.drawLines,renderer.drawTexture]=overlayDraws;});
   // The visible spatial control requests once, suspends content and invalidates
   // placement on return, while retaining the prepared actor and GPU resources.
   await page.evaluate(async()=>{window.captureActor=xrPlayer.host.renderer.actor;window.captureSpace=xrPlayer.placement.spaceId;await fakeXR.playerButton('scan-room');});
@@ -46,6 +66,6 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765',out=path.resolve(
   await page.evaluate(()=>{window.oldActor=xrPlayer.host.renderer.actor;window.oldTexture=oldActor.resident.entries[0].live.textures[0];});await page.click('#stop');await page.waitForFunction(()=>xrPlayer.host.phase==='idle');assert.equal(await page.evaluate(()=>oldActor.disposed),true);assert.equal(await page.evaluate(()=>fakeXR.layer.gl.isTexture(oldTexture)),false,'Stop releases resident GPU textures');
   assert.deepEqual(errors,[]);assert.ok(requests.some(u=>u.includes('/model.ftc')));assert.ok(requests.every(u=>!u.includes('/vendor/xr/')&&!u.includes('xr-slam')));
   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({result:'PASS',runtime:'mock WebXR + real WebGL2',assets:['id01','menggu-dance'],trace,errors},null,2));
-  console.log('PASS: real ID01/Menggu FTC stereo, XR framebuffer/viewport, per-eye SH, held-trigger drag/release lock, captured UI gestures, room capture control/retained content, select+confirm, fixed pivot, pause/loop, content replacement, reference reset, GPU cleanup and no XR8');
+  console.log('PASS: real ID01/Menggu FTC stereo and dancer view exit/reentry, XR framebuffer/viewport, per-eye SH, placement, room capture, pause/loop and GPU cleanup');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

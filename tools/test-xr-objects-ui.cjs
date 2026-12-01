@@ -1,0 +1,335 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {mockXR}=require('./test-xr-check-ui.cjs');
+const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
+const screenshots=path.join(__dirname,'../test-results/xr-assets');
+
+function driveHands(){
+ const f=window.fakeXR;
+ const fingerNames=['index','middle','ring','pinky'];
+ const jointNames=['phalanx-proximal','phalanx-intermediate','phalanx-distal','tip'];
+ const finger=(joints,name,points)=>jointNames.forEach((part,i)=>{joints[`${name}-finger-${part}`]=points[i];});
+ f.hand=(p,closed)=>{
+  const a=(x,y,z=0)=>[p[0]+x,p[1]+y,p[2]+z],gap=closed?.006:.030;
+  const joints={'wrist':a(-.02,-.075,.01),'thumb-tip':a(-gap,0),'index-finger-tip':a(gap,0),
+   'thumb-metacarpal':a(-.04,-.045),'thumb-phalanx-proximal':a(-.037,-.025),'thumb-phalanx-distal':a(-.026,-.012)};
+  for(const [i,finger] of fingerNames.entries()){
+   for(const [k,part] of jointNames.entries()){
+    const name=`${finger}-finger-${part}`;joints[name]??=a(.007+i*.015,-.038+k*.013);
+   }
+  }
+  f.setHand(joints);
+ };
+ f.grasp=(p,closed,missing=null)=>{
+  const a=(x,y,z)=>[p[0]+x,p[1]+y,p[2]+z];
+  const joints=missing==='wrist'?{}:{wrist:a(0,-.053,.046)};
+  for(const [i,name] of fingerNames.entries()){
+   const x=(i-1.5)*.022;
+   const root=a(x,.033,.047);
+   const points=closed?[root,a(x,.040,.021),a(x,.026,.006),a(x,.003,.014)]:
+    [root,a(x,.059,.047),a(x,.077,.047),a(x,.092,.047)];
+   finger(joints,name,points);
+  }
+  if(missing==='ring')delete joints['ring-finger-tip'];
+  f.setHand(joints);
+ };
+ f.flick=(p,bent)=>{
+  const a=(x,y,z=0)=>[p[0]+x,p[1]+y,p[2]+z];
+  const joints={wrist:a(-.144,-.02,.028)};
+  for(const [i,name] of fingerNames.entries()){
+   const z=i*.019;
+   const points=i===0&&bent?[a(-.083,0),a(-.064,-.010),a(-.074,-.021),a(-.092,-.013)]:
+    [a(-.083,0,z),a(-.056,0,z),a(-.035,0,z),a(-.018,0,z)];
+   finger(joints,name,points);
+  }
+  f.setHand(joints);
+ };
+ f.addTable=()=>f.planes.push({planeSpace:{kind:'plane',matrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,.78,-1.25,1]},
+  polygon:[{x:-.8,y:0,z:-.45},{x:.8,y:0,z:-.45},{x:.8,y:0,z:.45},{x:-.8,y:0,z:.45}],orientation:'horizontal',lastChangedTime:2,semanticLabel:'table'});
+}
+
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}),errors=[];
+ const open=async(prefix)=>{
+  const page=await browser.newPage({viewport:{width:1000,height:840},ignoreHTTPSErrors:true});
+  page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(mockXR);await page.addInitScript(driveHands);
+  await page.goto(`${origin}/${prefix}/xr/`);await page.locator('#start-ar:enabled').waitFor();return page;
+ };
+ const drive=async(page,method,...args)=>{
+  const frame=await page.evaluate(({method,args})=>{fakeXR[method](...args);return xrObjects.report().session.current.frames;},{method,args});
+  await page.waitForFunction(frame=>xrObjects.report().session.current.frames>=frame+2,frame,{polling:25});
+ };
+ const pose=(page,p,closed)=>drive(page,'hand',p,closed);
+ const aimButton=async(page,id,label)=>{
+  await page.evaluate(async ({id,label})=>{
+   const {buttons,WIDTH,HEIGHT}=await import('./objects/panel.js');
+   const b=buttons(xrObjects.report().scene).find(b=>b.id===id);
+   if(!b)throw new Error(`Missing spatial button ${id}`);
+   if(!b.enabled||label&&!b.label.includes(label))throw new Error(`Unexpected spatial button ${b.label}`);
+   fakeXR.aimAt([.43+(b.x+b.w/2-.5)*WIDTH,1.66+(.5-b.y-b.h/2)*HEIGHT,-1.22]);
+  },{id,label});
+ };
+ const click=async(page,id,label)=>{
+  await aimButton(page,id,label);
+  await pose(page,[-.26,1.16,-.23],false);
+  if(id==='exit')await page.evaluate(()=>fakeXR.hand([-.26,1.16,-.23],true));
+  else await pose(page,[-.26,1.16,-.23],true);
+ };
+ const mode=async(page,id)=>{await click(page,'gestures');await click(page,id);await click(page,'back');};
+ const shootHud=async(page,name)=>{
+  await page.waitForTimeout(270);
+  const data=await page.evaluate(()=>xrAssets.host.renderer.hudCanvas.toDataURL().split(',')[1]);
+  fs.writeFileSync(path.join(screenshots,`${name}.png`),Buffer.from(data,'base64'));
+ };
+ try{
+  fs.mkdirSync(screenshots,{recursive:true});
+  const page=await open('ar'),requests=[];page.on('request',r=>requests.push(r.url()));
+  await page.evaluate(()=>fakeXR.addTable());await page.click('#start-ar');
+  await page.waitForFunction(()=>xrObjects.report().scene?.planes===2);
+  assert.deepEqual(await page.evaluate(()=>fakeXR.requests[0].required),['local-floor','hand-tracking']);
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.pending),null);
+  await page.evaluate(()=>{fakeXR.aimAt([-.2,.78,-1.23]);fakeXR.session.select();});
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.objects.length),0,'Controllers cannot operate the scene');
+  assert.equal(await page.evaluate(()=>xrAssets.report().scene.bones),false,'Debug bones start hidden');
+  await page.evaluate(()=>{
+   const objects=xrAssets.host.renderer.objects,draw=objects.draw.bind(objects);
+   window.debugHandDrawn=false;objects.draw=(p,v,items,hand,target)=>{debugHandDrawn=!!hand;return draw(p,v,items,hand,target);};
+   fakeXR.session.inputSources[0].handedness='left';
+  });
+  await aimButton(page,'add');await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  assert.equal(await page.evaluate(()=>xrAssets.report().scene.menu),'home','Left-hand pinch cannot open the asset library');
+  assert.equal(await page.evaluate(()=>xrAssets.report().scene.hands),0);
+  await page.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';});
+  await pose(page,[-.26,1.16,-.23],false);
+  assert.equal(await page.evaluate(()=>debugHandDrawn),false,'Tracking the right hand does not make debug bones visible');
+  await click(page,'gestures','手部调试');await click(page,'bones','显示右手骨架');
+  assert.equal(await page.evaluate(()=>debugHandDrawn),true,'Debug switch renders the right hand');
+  await page.evaluate(()=>{fakeXR.session.inputSources[0].handedness='left';});
+  await pose(page,[-.26,1.16,-.23],false);
+  assert.equal(await page.evaluate(()=>debugHandDrawn),false,'Left hand remains hidden with debug active');
+  await page.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';});
+  await click(page,'bones','隐藏右手骨架');await click(page,'back');
+  await page.evaluate(()=>{
+   window.draws=[];const gl=xrObjects.host.gl,original=gl.drawArraysInstanced.bind(gl);
+   gl.drawArraysInstanced=(...args)=>{
+    if(draws.length<20)draws.push({count:args[3],target:gl.getParameter(gl.FRAMEBUFFER_BINDING)===fakeXR.layer.framebuffer,viewport:Array.from(gl.getParameter(gl.VIEWPORT))});
+    original(...args);
+   };
+  });
+  await click(page,'add');
+  assert.deepEqual(await page.evaluate(()=>xrObjects.report().scene.options.map(item=>item.id)),['cup','ball','box','yes_hand','jake','kunkun','shiba','squirtle'].map(id=>`object:${id}`));
+  await click(page,'asset:object:ball');await page.waitForFunction(()=>xrObjects.report().scene.pending==='对照球');
+  await click(page,'cancel');assert.equal(await page.evaluate(()=>xrAssets.report().scene.pending),null);
+  await click(page,'add');
+  await page.evaluate(()=>fakeXR.aimAt([-.2,.78,-1.23]));
+  await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.objects.length),0,'The picker blocks placement behind it');
+  await click(page,'asset:object:cup');await page.waitForFunction(()=>xrObjects.report().scene.pending==='测试杯');
+  await page.evaluate(()=>fakeXR.aimAt([-.5,2,-1]));
+  await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  assert.match(await page.evaluate(()=>xrObjects.report().scene.hint),/出现圆环/);
+  await page.evaluate(()=>fakeXR.aimAt([-.2,.78,-1.23]));
+  await page.waitForFunction(()=>xrObjects.report().scene.aimedSurface==='桌面');
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.objects.length),0,'A pinch made before aiming does not place');
+  assert.match(await page.evaluate(()=>xrObjects.report().scene.hint),/瞄准圆环/);
+  await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  await page.waitForFunction(()=>xrObjects.report().scene.objects[0]?.name==='测试杯');
+  assert.match(await page.evaluate(()=>xrObjects.report().scene.hint),/已放置 测试杯/);
+  const first=await page.evaluate(()=>xrObjects.report().scene.objects[0]);
+  assert.ok(first.position.y>.80&&first.position.y<.85);
+  await click(page,'floor','地面高度');await click(page,'raise-floor','抬高 1 cm');
+  assert.ok(await page.evaluate(()=>Math.abs(xrAssets.report().scene.floors[0].y-.01)<.0001));
+  assert.ok(await page.evaluate(y=>Math.abs(xrAssets.report().scene.objects[0].position.y-y)<.004,first.position.y),'Floor offset leaves the table and its cup at their tracked height');
+  await click(page,'reset-floor','恢复默认');await click(page,'back');
+  await page.evaluate(()=>{fakeXR.unlocatedPlanes=true;});
+  await page.waitForFunction(()=>xrObjects.host.state.current.locatedPlanes===0);
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.planes),2,'Room colliders survive when planes leave the field of view');
+  await page.evaluate(()=>{fakeXR.unlocatedPlanes=false;});
+  const trace=await page.evaluate(()=>draws);
+  assert.ok(trace.some(d=>d.target&&d.viewport[2]===500)&&trace.some(d=>d.target&&d.viewport[0]===500&&d.viewport[2]===524));
+  await click(page,'bigger');
+  assert.ok((await page.evaluate(()=>xrObjects.report().scene.objects[0].size))>first.size*1.4);
+  await page.evaluate(()=>fakeXR.aimAt([-1,1,-1]));
+  const target=()=>page.evaluate(()=>{const p=xrObjects.report().scene.objects[0].position;return [p.x,p.y,p.z+.038];});
+  const close=await target(),viewer=[0,1.6,0],far=close.map((value,i)=>value*.75+viewer[i]*.25);
+  await page.evaluate(()=>{fakeXR.session.inputSources[0].handedness='left';});
+  await pose(page,close,false);await pose(page,close,true);
+  assert.equal(await page.evaluate(()=>xrAssets.report().scene.held),null,'Left hand cannot grab an object at contact distance');
+  await page.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';});
+  await pose(page,far,false);await pose(page,far,true);
+  assert.equal(await page.evaluate(()=>xrObjects.report().scene.held),null,'A distant pinch on the same sight line cannot grab in contact mode');
+  await pose(page,close,false);await pose(page,close,true);
+  await page.waitForFunction(()=>xrObjects.report().scene.held==='touch');
+  await page.evaluate(()=>fakeXR.setHand(null));await page.waitForFunction(()=>xrObjects.report().scene.held===null);
+  await pose(page,close,true);assert.equal(await page.evaluate(()=>xrObjects.report().scene.held),null,'Tracking recovery requires opening first');
+  await mode(page,'ray');
+  await page.evaluate(()=>{const p=xrObjects.report().scene.objects[0].position;fakeXR.aimAt(Object.values(p));});
+  await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  await page.waitForFunction(()=>xrObjects.report().scene.held==='ray');
+  await pose(page,[-.26,1.16,-.23],false);
+
+  await click(page,'add');await click(page,'asset:object:yes_hand');await page.waitForFunction(()=>xrObjects.report().scene.pending==='yes_hand');
+  await page.evaluate(()=>fakeXR.aimAt([.2,.78,-1.18]));
+  await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
+  await page.waitForFunction(()=>xrAssets.report().scene.objects[1]?.name==='yes_hand');
+  await mode(page,'attach');
+  await page.evaluate(()=>fakeXR.aimAt([-.8,1,-1]));
+  await pose(page,[-.15,1.14,-.70],false);await pose(page,[-.15,1.14,-.70],true);
+  await page.waitForFunction(()=>xrObjects.report().scene.held==='attach'&&xrObjects.report().scene.objects.length===2);
+  await pose(page,[-.08,1.18,-.72],true);await pose(page,[.07,1.20,-.76],false);
+  await page.waitForFunction(()=>{
+   const scene=xrObjects.report().scene,o=scene.objects[1];return !scene.held&&o.position.x>.12&&Math.hypot(...Object.values(o.velocity))>.25;
+  });
+  await page.waitForFunction(()=>{
+   const o=xrObjects.report().scene.objects[1];return o&&o.position.y>=0&&o.position.y<.91&&Math.hypot(...Object.values(o.velocity))<.12;
+  },undefined,{timeout:9000});
+  assert.equal(await page.evaluate(()=>xrObjects.host.gl.getError()),0);
+  assert.ok(requests.some(url=>url.includes('yes_hand.ply')));
+  assert.ok(requests.every(url=>!url.includes('.ftc')&&!url.includes('/vendor/xr/')&&!url.includes('hand_landmarker')));
+  await page.evaluate(()=>fakeXR.session.ref.dispatchEvent(new Event('reset')));
+  await page.waitForFunction(()=>xrObjects.report().scene.objects.length===0);
+  await click(page,'exit');await page.waitForFunction(()=>xrObjects.host.phase==='idle');
+  assert.equal(await page.evaluate(()=>xrObjects.host.renderer),null);await page.close();
+
+  const fallback=await open('ar');await fallback.evaluate(()=>{fakeXR.noPlaneApi=true;});
+  await fallback.click('#start-ar');await fallback.waitForFunction(()=>xrAssets.report().scene?.planes===1);
+  await click(fallback,'add');await click(fallback,'asset:object:cup');
+  await fallback.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
+  await fallback.evaluate(()=>fakeXR.aimAt([0,0,-1.4]));
+  await fallback.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='参考地面');
+  await pose(fallback,[-.26,1.16,-.23],false);await pose(fallback,[-.26,1.16,-.23],true);
+  await fallback.waitForFunction(()=>xrAssets.report().scene.objects[0]?.position.y<.08);
+  const referenceY=await fallback.evaluate(()=>xrAssets.report().scene.objects[0].position.y);
+  await click(fallback,'floor','地面高度');await click(fallback,'raise-floor','抬高 1 cm');await click(fallback,'raise-floor');
+  assert.equal(await fallback.evaluate(()=>xrAssets.report().scene.floorOffsetCm),2);
+  await fallback.waitForFunction(y=>Math.abs(xrAssets.report().scene.objects[0].position.y-y-.02)<.004,referenceY);
+  await click(fallback,'reset-floor','恢复默认');
+  await fallback.waitForFunction(y=>xrAssets.report().scene.floorOffsetCm===0&&Math.abs(xrAssets.report().scene.objects[0].position.y-y)<.004,referenceY);
+  await fallback.close();
+
+  const vr=await open('4dgs');await vr.evaluate(()=>{fakeXR.planes=[];});await vr.click('#start-vr');
+  await vr.waitForFunction(()=>xrObjects.report().scene?.planes===2);
+  assert.equal(await vr.evaluate(()=>fakeXR.requests[0].mode),'immersive-vr');
+  await click(vr,'add');await click(vr,'asset:object:cup');await vr.waitForFunction(()=>xrObjects.report().scene.pending==='测试杯');
+  await vr.evaluate(()=>fakeXR.aimAt([0,.75,-1.34]));
+  await pose(vr,[-.26,1.16,-.23],false);await pose(vr,[-.26,1.16,-.23],true);
+  assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0]?.position.y>.75));
+  const position=(page,i)=>page.evaluate(i=>Object.values(xrObjects.report().scene.objects[i].position),i);
+  await vr.evaluate(()=>fakeXR.aimAt([-1,1,-1]));
+  const cup=await position(vr,0),head=[0,1.6,0],distant=cup.map((v,i)=>head[i]+.75*(v-head[i]));
+  await drive(vr,'grasp',distant,false);await drive(vr,'grasp',distant,true);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'A closed hand in front of the cup cannot grasp it');
+  await vr.waitForTimeout(140);await drive(vr,'grasp',cup,true);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'Moving an already closed hand into the object cannot grasp');
+  await drive(vr,'grasp',cup,false);await drive(vr,'grasp',cup,true);
+  await vr.waitForFunction(()=>xrObjects.report().scene.held==='grasp');
+  const lifted=[cup[0],cup[1]+.19,cup[2]];
+  await drive(vr,'grasp',lifted,true);
+  await vr.waitForFunction(y=>xrObjects.report().scene.objects[0].position.y>y,cup[1]+.13);
+  await vr.waitForTimeout(170);await drive(vr,'grasp',lifted,false);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'Opening the hand releases the grip');
+  await vr.waitForFunction(y=>xrObjects.report().scene.objects[0].position.y<y,cup[1]+.035);
+  const settledCup=await position(vr,0);
+  await drive(vr,'grasp',settledCup,false);await drive(vr,'grasp',settledCup,true);
+  await vr.waitForFunction(()=>xrObjects.report().scene.held==='grasp');
+  await drive(vr,'grasp',[settledCup[0],settledCup[1]+.06,settledCup[2]],true);
+  await drive(vr,'grasp',settledCup,true,'wrist');
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'Losing the palm cancels a grip');
+  assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0].velocity.y<=.05),'Tracking loss cannot launch the cup');
+  await drive(vr,'grasp',settledCup,true);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'A closed hand cannot re-grasp on tracking recovery');
+  await vr.waitForFunction(y=>{const o=xrObjects.report().scene.objects[0];return o.position.y<y&&Math.abs(o.velocity.y)<.08;},cup[1]+.035);
+  const nextGrip=await position(vr,0);
+  await drive(vr,'grasp',nextGrip,false);await drive(vr,'grasp',nextGrip,true);
+  await vr.waitForFunction(()=>xrObjects.report().scene.held==='grasp');
+  await drive(vr,'grasp',[nextGrip[0],nextGrip[1]+.05,nextGrip[2]],true);
+  await drive(vr,'grasp',[nextGrip[0],nextGrip[1]+.10,nextGrip[2]],false,'ring');
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'A lost finger cancels a grip');
+  assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0].velocity.y<=.05),'Losing a finger does not turn hand opening into a throw');
+
+  await click(vr,'add');await click(vr,'asset:object:ball');await vr.waitForFunction(()=>xrObjects.report().scene.pending==='对照球');
+  await vr.evaluate(()=>fakeXR.aimAt([-.30,.75,-1.24]));
+  await pose(vr,[-.26,1.16,-.23],false);await pose(vr,[-.26,1.16,-.23],true);
+  await vr.waitForFunction(()=>xrObjects.report().scene.objects.length===2);
+  const ball=await position(vr,1);
+  await mode(vr,'ray');
+  await vr.evaluate(()=>fakeXR.setHand(null));await vr.waitForFunction(()=>xrAssets.report().scene.hands===0);
+  await drive(vr,'flick',ball,true);
+  await drive(vr,'flick',[ball[0]+.12,ball[1],ball[2]],true);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.flicks),0,'Sweeping with a bent index finger does not flick');
+  await drive(vr,'flick',ball,true);await drive(vr,'flick',ball,false);
+  await vr.waitForFunction(()=>xrObjects.report().scene.flicks===1);
+  assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[1].velocity.x>.25),'A fingertip strike moves the ball');
+  assert.equal(await vr.evaluate(()=>xrAssets.report().scene.hint),'弹击命中','Flick works in ray mode and confirms contact');
+  await drive(vr,'flick',ball,false);
+  assert.equal(await vr.evaluate(()=>xrObjects.report().scene.flicks),1,'An extended finger cannot repeat the impulse');
+  await vr.close();
+
+  const mixed=await open('ar'),mixedRequests=[];mixed.on('request',r=>mixedRequests.push(r.url()));
+  await mixed.setViewportSize({width:430,height:840});
+  await mixed.screenshot({path:path.join(screenshots,'01-entry.png'),fullPage:true});
+  await mixed.evaluate(()=>{fakeXR.noPlaneApi=true;});
+  await mixed.getByRole('button',{name:'进入透视场景'}).click();
+  await mixed.waitForFunction(()=>xrAssets.report().scene?.planes===1);
+  await pose(mixed,[-.26,1.16,-.23],false);await shootHud(mixed,'02-first-view');
+  await click(mixed,'add','放置数字资产');await click(mixed,'animations','播放动画');
+  await shootHud(mixed,'03-choose-animation');
+  assert.ok(mixedRequests.every(url=>!url.includes('model.ftc')),'Browsing the library must not download animations');
+  await click(mixed,'asset:motion:id01','ID01');
+  await mixed.waitForFunction(()=>xrAssets.report().scene.pending?.includes('ID01'),null,{timeout:90000});
+  await mixed.evaluate(()=>fakeXR.aimAt([-1.1,0,-2.3]));
+  await pose(mixed,[-.26,1.16,-.23],false);await pose(mixed,[-.26,1.16,-.23],true);
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions.length),0,'An animation waits for a detected plane in passthrough');
+  await shootHud(mixed,'04-no-plane');
+  await mixed.evaluate(()=>{fakeXR.noPlaneApi=false;});
+  await mixed.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='地面');
+  await shootHud(mixed,'05-place-animation');
+  assert.equal(await mixed.evaluate(async()=>{
+   const {panelCovers}=await import('./objects/panel.js');
+   const canvas=xrAssets.host.renderer.hudCanvas,clear=canvas.getContext('2d').getImageData(512,620,1,1).data[3]===0;
+   return clear&&!panelCovers(xrAssets.report().scene,.775);
+  }),true,'The lower placement view is transparent and does not intercept the ray');
+  await pose(mixed,[-.26,1.16,-.23],false);await pose(mixed,[-.26,1.16,-.23],true);
+  await mixed.waitForFunction(()=>xrAssets.report().scene.motions[0]?.draws>2);
+  await shootHud(mixed,'06-animation-controls');
+  const anchor=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].position);
+  await click(mixed,'floor','地面高度');await click(mixed,'raise-floor','抬高 1 cm');
+  assert.ok(await mixed.evaluate(y=>Math.abs(xrAssets.report().scene.motions[0].position.y-y-.01)<.0001,anchor.y));
+  await click(mixed,'reset-floor','恢复默认');await click(mixed,'back');
+  await click(mixed,'play','暂停动画');const stopped=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time);
+  await mixed.waitForTimeout(180);assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time),stopped);
+  await click(mixed,'move','重新摆放');await click(mixed,'cancel','取消放置');
+  assert.deepEqual(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].position),anchor);
+  await click(mixed,'play','继续播放');
+  await click(mixed,'add','放置数字资产');await click(mixed,'objects','可互动的物品');
+  await shootHud(mixed,'07-choose-object');
+  await click(mixed,'asset:object:cup','测试杯');await mixed.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
+  await mixed.evaluate(()=>fakeXR.aimAt([.06,0,-1.12]));
+  await mixed.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='地面');
+  await pose(mixed,[-.26,1.16,-.23],false);await pose(mixed,[-.26,1.16,-.23],true);
+  await mixed.waitForFunction(()=>xrAssets.report().scene.objects.length===1);
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions.length),1);
+  assert.equal(await mixed.evaluate(()=>xrAssets.host.gl.getError()),0);
+  await shootHud(mixed,'08-object-controls');
+  const mixedCup=await position(mixed,0),animationDraws=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].draws);
+  await mixed.evaluate(()=>fakeXR.aimAt([-1,1,-1]));
+  await drive(mixed,'grasp',mixedCup,false);await drive(mixed,'grasp',mixedCup,true);
+  await mixed.waitForFunction(()=>xrAssets.report().scene.held==='grasp');
+  await drive(mixed,'grasp',[mixedCup[0],mixedCup[1]+.15,mixedCup[2]],true);
+  await mixed.waitForFunction(y=>xrAssets.report().scene.objects[0].position.y>y,mixedCup[1]+.09);
+  assert.ok(await mixed.evaluate(before=>xrAssets.report().scene.motions[0].draws>before,animationDraws),'The animation keeps rendering while a physics object is held');
+  await drive(mixed,'grasp',[mixedCup[0],mixedCup[1]+.15,mixedCup[2]],false);
+  await click(mixed,'scene','场景资产');await shootHud(mixed,'09-scene-list');
+  await click(mixed,'focus:motion:1','ID01');await click(mixed,'remove','移除');await click(mixed,'back','保留');
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions.length),1);
+  await click(mixed,'remove','移除');await click(mixed,'confirm-remove','移除');
+  assert.equal(await mixed.evaluate(()=>xrAssets.host.renderer.motions.size),0,'Removing the animation releases its renderer');
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.objects.length),1,'Removing animation does not remove the object');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: new-user asset flow, real FTC and physics props together, plane gating, hand grabs/flicks, stereo, selective floor offset and reset');
+ }catch(error){
+  const pages=browser.contexts().flatMap(ctx=>ctx.pages());
+  for(const page of pages)console.error(await page.evaluate(()=>({scene:xrObjects.report().scene,errors:xrObjects.report().session.current?.errors})).catch(()=>null));
+  throw error;
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

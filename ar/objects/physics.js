@@ -242,13 +242,16 @@ export class ObjectPhysics {
   }
 
   flick(from,to,speed){
-    const delta=sub(to,from);
-    const cast=this.world.castShape(vec(from),quat(identity),vec(delta),new this.R.Ball(.008),0,1,false);
+    const delta=sub(to,from),{Ray,Ball,QueryFilterFlags}=this.R;
+    const cast=this.world.castShape(vec(from),quat(identity),vec(delta),new Ball(.008),0,1,false,QueryFilterFlags.ONLY_DYNAMIC);
     if(!cast)return false;
     const body=cast.collider.parent();
     if(!body?.isDynamic())return false;
     const center=vec(add(from,scale(delta,cast.time_of_impact)));
     const contact=cast.collider.projectPoint(center,false)?.point??center;
+    // The sweep radius may graze the supporting plane. Test the actual path to the contact for occlusion.
+    const path=new Ray(vec(from),vec(sub(xyz(contact),from)));
+    if(this.world.castRay(path,1,true,QueryFilterFlags.EXCLUDE_DYNAMIC))return false;
     body.applyImpulseAtPoint(vec(scale(unit(delta),body.mass()*Math.min(2.2,speed*.85))),contact,true);
     this.flickCount++;return true;
   }
@@ -261,10 +264,14 @@ export class ObjectPhysics {
     while(this.accumulator>=STEP){
       this.driveHeld();this.world.step();this.accumulator-=STEP;
     }
-    for(const item of this.instances.filter(item=>item.body.translation().y< -8)){
-      if(this.held?.item===item)this.release(false);
-      this.world.removeRigidBody(item.body);this.instances.splice(this.instances.indexOf(item),1);
-    }
+    for(const item of this.instances.filter(item=>item.body.translation().y< -8))this.remove(item);
+  }
+
+  remove(item){
+    const index=this.instances.indexOf(item);
+    if(index<0)return;
+    if(this.held?.item===item)this.release(false);
+    this.world.removeRigidBody(item.body);this.instances.splice(index,1);
   }
 
   driveHeld(){

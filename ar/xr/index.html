@@ -1,13 +1,26 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#152328"><title>4DGS · WebXR MR 播放器</title><link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"></head>
-<body><main>
- <header><a class="wordmark" href="./">4DGS<span> / </span>SPATIAL</a><span class="edition">WEBXR · ROOM-SCALE PLAYER</span></header>
- <section class="intro"><div><p class="eyebrow">02 — DYNAMIC CONTENT IN YOUR ROOM</p><h1>把动态人物，<br><em>放进真实空间。</em></h1><p class="lead">选择真实平面，确认落点。人物固定在房间里，支持双眼播放和走动绕看。</p></div><div class="diagram" aria-hidden="true"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="test-cube"><i></i><b></b><span>4DGS</span></div><small>ONE TIMELINE / TWO EYES</small></div></section>
- <section class="settings" aria-label="内容和画质"><label>播放内容<select id="content" disabled><option>正在读取内容库…</option></select></label><label>渲染分辨率<select id="quality"><option value="0.75">流畅 · 75%</option><option value="1">清晰 · 100%</option></select></label><a id="ordinaryAr" href="../?experience=ar">使用普通 AR ↗</a><a href="../xr-check/">打开能力验证页 ↗</a></section>
- <section class="launch"><div><p class="eyebrow">SESSION / MR 会话</p><p id="availability" role="status" aria-live="polite">正在检查浏览器…</p></div><div class="launch-actions"><button class="primary" id="start" disabled>进入 4DGS MR <span>↗</span></button><button id="scan-room" hidden disabled>重新扫描房间</button><button id="stop" hidden>结束会话</button></div><p class="launch-note">需要 WebXR 透视与真实平面权限。进入后可用手柄射线或手部射线操作空间面板。</p><p class="launch-note" id="roomCaptureStatus" role="status" aria-live="polite">进入 MR 后可请求重新扫描房间。</p></section>
- <section class="checks" aria-label="播放状态"><article><div class="card-head"><span class="number">01</span><span class="badge" id="assetBadge">待加载</span></div><h2>内容准备</h2><p id="assetDetail">进入 MR 后读取素材，解码和显卡准备有独立进度。</p><progress id="progress" max="1" value="0" aria-label="素材准备进度"></progress></article><article><div class="card-head"><span class="number">02</span><span class="badge" id="placementBadge">待选面</span></div><h2>空间放置</h2><p id="placementDetail">射线选择网格，调整落点，再确认放置。</p><span class="metric" id="planeCount">— <small>PLANES</small></span></article><article><div class="card-head"><span class="number">03</span><span class="badge" id="playBadge">待就绪</span></div><h2>播放时间</h2><p id="playDetail">左右眼共享同一个时间和人物变换。</p><span class="metric" id="time">0.00 <small>SECONDS</small></span></article><article><div class="card-head"><span class="number">04</span><span class="badge" id="eyesBadge">待进入</span></div><h2>双眼呈现</h2><p id="eyesDetail">使用运行时提供的左右眼投影、位姿和视口。</p><span class="metric" id="hz">— <small>XR Hz</small></span></article></section>
- <section class="instructions"><div><p class="eyebrow">IN HEADSET</p><h2>选面，然后绕着看</h2></div><ol><li><b>选择真实网格</b><span>对准地面、墙面或其他检测到的平面，按扳机选择。</span></li><li><b>确认人物落点</b><span>按住扳机可拖动，松开后锁定；普通悬停不会改变位置。素材就绪后，在空间面板点“确认放置”。</span></li><li><b>调整与播放</b><span>面板可调整大小、方向、对齐方式、播放状态和内容。</span></li><li><b>移动位置</b><span>点“重新选面”进入放置流程。人物原位置会保留至再次确认。</span></li></ol></section>
- <section class="diagnostics"><div class="section-head"><div><p class="eyebrow">PLAYBACK / 运行记录</p><h2>播放诊断</h2></div><div class="report-actions"><button id="save">保存运行记录</button><button id="retry" disabled>重试素材</button></div></div><p id="saveStatus" role="status" aria-live="polite">记录播放、排序、双眼和空间状态，不含透视图像。</p><dl id="facts"></dl><details><summary>查看事件与错误</summary><pre id="events">尚无事件</pre></details></section>
- <footer><span id="build"></span><span>FTC / WEBGL2 / WEBXR</span></footer>
-</main><canvas id="xrCanvas" hidden></canvas><div id="overlay"><span id="overlayStatus">4DGS MR</span><button id="overlayStop">结束并返回</button></div><script type="module" src="./app.js"></script></body></html>
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#152328"><title>数字资产场景 · WebXR</title>
+ <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./objects/landing.css">
+</head>
+<body>
+ <main>
+  <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a></header>
+  <section class="intro asset-intro"><div><h1>把数字资产放进场景</h1><p class="lead">在同一个场景里摆放可以播放的动画和可以拿起来的物品。</p></div></section>
+  <section class="launch" aria-label="进入场景">
+   <p id="status" role="status" aria-live="polite">正在检查头显…</p>
+   <div class="launch-actions"><button class="primary" id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>进入 VR 练习场</button><button id="stop" hidden>结束会话</button></div>
+   <p class="launch-note">透视使用头显检测到的平面。VR 练习场自带桌面和地面，随时可以试。</p>
+  </section>
+  <section class="asset-start" aria-label="首次操作">
+   <h2>进入后怎么放</h2>
+   <ol><li><b>选一件</b><span>指向「放置数字资产」，用右手拇指和食指捏一下。选动画或可互动的物品。</span></li>
+    <li><b>放下它</b><span>指向地面或桌面，看到圆环后再捏一下。动画会开始播放，物品可以伸手抓起。</span></li></ol>
+  </section>
+  <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
+ </main>
+ <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js"></script>
+</body>
+</html>
