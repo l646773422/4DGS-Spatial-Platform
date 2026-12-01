@@ -3,12 +3,16 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#152328"><title>数字资产场景 · WebXR</title>
- <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./objects/landing.css">
+ <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css">
 </head>
 <body>
  <main>
   <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a></header>
   <section class="intro asset-intro"><div><h1>把数字资产放进场景</h1><p class="lead">在同一个场景里摆放可以播放的动画和可以拿起来的物品。</p></div></section>
+  <section class="settings" aria-label="画质">
+   <label>模型画质<select id="modelQuality"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
+   <label>渲染分辨率<select id="quality"><option value="0.75">流畅 · 75%</option><option value="0.5">低 · 50%</option><option value="1">清晰 · 100%</option></select></label>
+  </section>
   <section class="launch" aria-label="进入场景">
    <p id="status" role="status" aria-live="polite">正在检查头显…</p>
    <div class="launch-actions"><button class="primary" id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>进入 VR 练习场</button><button id="stop" hidden>结束会话</button></div>
@@ -17,7 +21,7 @@
   <section class="asset-start" aria-label="首次操作">
    <h2>进入后怎么放</h2>
    <ol><li><b>选一件</b><span>指向「放置数字资产」，用右手拇指和食指捏一下。选动画或可互动的物品。</span></li>
-    <li><b>放下它</b><span>指向地面或桌面，看到圆环后再捏一下。动画会开始播放，物品可以伸手抓起。</span></li></ol>
+    <li><b>放下它</b><span>指向地面或桌面，看到圆环后再捏一下。用右手打响指，动画会显现并开始播放。再打一次，动画暂停并隐去。物品放好后可以伸手抓起。</span></li></ol>
   </section>
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
  </main>

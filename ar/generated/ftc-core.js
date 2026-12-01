@@ -587,7 +587,7 @@ class ResidentSequence {
     if (this.disposed || entry.busy || !entry.live) return;
     entry.busy = true; entry.purpose = purpose;entry.lastRequest=performance.now();
     entry.worker.postMessage({type:'sort', generation:this.generation, serial:++this.serial,
-      camera, time, scale:this.scale, visibilityWindow:entry.visibilityWindow, full:purpose==='warm', timeRange:[0,entry.duration]});
+      camera, time, scale:this.scale, visibilityWindow:entry.visibilityWindow+(this.trailSeconds||0), full:purpose==='warm', timeRange:[0,entry.duration]});
   }
   depthKey(camera) { return camera.back.map(v=>v.toFixed(6)).join(','); }
   activate(index, time) {

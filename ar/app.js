@@ -24,7 +24,7 @@ const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraSta
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
   startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-10-local-ftc-v10',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
-  content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,pitch:0,roll:0,quality:'mobile',actor:null,
+  content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,pitch:0,roll:0,quality:'mobile',modelQuality:'high',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
 const stabilizer=new PoseStabilizer('standard');state.stabilization=stabilizer.metrics;
 const placement=new SurfacePlacement();
@@ -497,8 +497,8 @@ function ensureActor(){
   disposeActor(false);actorContentId=content.id;
   $('assetLoad').hidden=false;$('assetLoad').open=false;
   unsubscribePending?.();unsubscribePending=null;pendingSource=null;
-  actor=new ActorPlayer(renderer.gl,assetProgress);state.actor=actor.metrics;
-  actor.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;actor.load(content,source);
+  actor=new ActorPlayer(renderer.gl,assetProgress,state.modelQuality);state.actor=actor.metrics;
+  actor.load(content,source);
 }
 function renderScene(projection,view,{preview=false}={}){
   const anchor=placement.anchor;
@@ -519,6 +519,7 @@ function contentChanged(){
   $('content').value=state.content;$('cubeOptions').hidden=currentContent()?.type!=='cube';$('humanOptions').hidden=!is4DGS();
   $('scaleControls').hidden=!is4DGS();
   $('modelDirection').hidden=!is4DGS();
+  $('modelQuality').disabled=!is4DGS();
   $('assetStatus').hidden=!is4DGS();playbackUI();
   if(!actor)$('assetStatus').textContent='开始后准备所选内容';
   ensureActor();actor?.suspend();lastHitCheck=0;event('content',{content:state.content});
@@ -550,7 +551,16 @@ $('flipFacing').onclick=()=>setModelDirection({yaw:state.yaw+180});
 $('resetDirection').onclick=()=>setModelDirection({pitch:0,roll:0,yaw:0});
 $('modelDirection').addEventListener('toggle',()=>{$('appearance').querySelector('.popover').dataset.direction=String($('modelDirection').open);});
 $('playback').onclick=()=>{if(!actor)return;actor.playing=!actor.playing;playbackUI();};
-$('quality').onchange=e=>{state.quality=e.target.value;if(actor){actor.sortHz=state.quality==='fast'?24:state.quality==='high'?60:30;if(actor.renderer)actor.renderer.sortHz=actor.sortHz;}resize();event('quality',{quality:state.quality});};
+$('quality').onchange=e=>{state.quality=e.target.value;resize();event('quality',{quality:state.quality});};
+$('modelQuality').onchange=e=>{
+ state.modelQuality=e.target.value;
+ if(actor){
+  const {time,playing}=actor;
+  disposeActor(false);ensureActor();
+  if(actor){actor.time=time;actor.playing=playing;}
+ }
+ event('model-quality',{quality:state.modelQuality});
+};
 $('stabilization').onchange=e=>{stabilizer.setMode(e.target.value);state.renderCamera=null;state.renderReady=false;event('stabilization',{mode:e.target.value});};
 $('uiToggle').onclick=()=>setUICollapsed(!state.uiCollapsed);
 $('start').onclick=startAR;$('preview').onclick=preview;$('place').onclick=place;

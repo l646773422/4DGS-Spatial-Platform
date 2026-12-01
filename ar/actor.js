@@ -8,6 +8,8 @@ import {surfaceMatrix} from './surfaces.js';
 import {copyBufferRange} from './task-scheduler.js';
 import {waitForRetry} from './load-retry.js';
 
+const sortRates = {low:20,medium:24,high:30};
+
 export function actorTransform(config,anchor,height,yaw,surface=null,alignment='surface',orientation={}){
  const s=height/config.referenceHeight,basis=new Float32Array(16);
  for(let k=0;k<3;k++){basis[k*4]=config.sourceRight[k];basis[k*4+1]=config.sourceUp[k];basis[k*4+2]=config.sourceFront[k];}
@@ -21,9 +23,11 @@ export function localCamera(model,view){
  return {back:back.map(x=>x/n),eye:[inverse[12],inverse[13],inverse[14]]};
 }
 export class ActorPlayer{
- constructor(gl,onProgress=()=>{}){
-  this.gl=gl;this.renderer=null;this.sortHz=30;this.onProgress=onProgress;
-  this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0};
+ constructor(gl,onProgress=()=>{},modelQuality='high'){
+  this.gl=gl;this.renderer=null;this.onProgress=onProgress;
+  this.modelQuality=Object.hasOwn(sortRates,modelQuality)?modelQuality:'high';
+  this.sortHz=sortRates[this.modelQuality];
+  this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0,modelQuality:this.modelQuality};
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.time=0;this.last=null;this.disposed=false;
   this.controller=new AbortController();
  }
@@ -69,14 +73,14 @@ export class ActorPlayer{
    if(!this.sequence)throw new Error('模型素材缺少分段时间轴');
    this.report('decode',{completed:0,total:this.sequence.segments.length,detail:'正在检查分段时间轴…'});
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
-    onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active});},
+    onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active,modelCount:r.count,shCoeffs:r.resource.shCoeffs});},
     preparationTimeoutMs:30000,onError:error=>this.runtimeError(error),onProgress:(i,m)=>this.preparationProgress(i,m)});
    // Decode one clip at a time, releasing compressed copies after transfer.
    for(const s of this.sequence.segments){
     if(this.disposed)return;
     const clip=file?file.slice(s.byteStart,s.byteEnd):await copyBufferRange(buffer,s.byteStart,s.byteEnd,this.attemptController.signal);
     if(this.disposed)return;
-    await this.resident.prepare(clip,s.duration,file?{calibrationBasis:config}:{});
+    await this.resident.prepare(clip,s.duration,{modelQuality:this.modelQuality,calibrationBasis:file?config:undefined});
    }
    if(this.disposed)return;
    if(file)Object.assign(this.config,finishFtcCalibration(this.calibrationFrames,this.config));
@@ -147,7 +151,9 @@ export class ActorPlayer{
  drawView(projection,view,frame,target=null){
   if(!frame||!this.metrics.ready||this.disposed)return;
   const eye=localCamera(frame.model,view).eye;
-  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target);
+  const reveal=frame.revealProgress<1?{progress:frame.revealProgress,up:this.config.sourceUp,
+   pivot:this.config.pivot,height:this.config.referenceHeight}:null;
+  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
  }
  draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){

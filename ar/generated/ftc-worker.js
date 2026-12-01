@@ -632,9 +632,9 @@ return {makeFTFrustum,buildFTSpatialIndex,ftBlockVisible,ftPointVisible};
 modules["decoder"] = (() => {
 const { makeFTFrustum, ftBlockVisible } = modules["frustum"];
 // FTP2 carries raw float32 FreeTimeGS++ parameters extracted from .pt.
-function parseModel(buffer) {
+function parseModel(buffer, modelQuality) {
   return new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength)).join(',') === '70,84,80,50'
-    ? parseFTPlus(buffer) : parsePLY(buffer);
+    ? parseFTPlus(buffer, modelQuality) : parsePLY(buffer);
 }
 
 const sigmoid = x => x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x));
@@ -644,7 +644,7 @@ function temporalWeight(dt, sigma, gate) {
   return gate + (1 - gate) * pulse;
 }
 
-function parseFTPlus(buffer) {
+function parseFTPlus(buffer, modelQuality) {
   if (buffer.byteLength < 8) throw new Error('Truncated FTP2 header');
   const view = new DataView(buffer);
   const headerSize = view.getUint32(4, true);
@@ -669,23 +669,33 @@ function parseFTPlus(buffer) {
     offset += length * 4;
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected trailing FTP2 data');
-  const iterator = packFTFields(header, raw);
+  const iterator = packFTFields(header, raw, modelQuality);
   let next;
   do {next = iterator.next();} while (!next.done);
   return next.value;
 }
 
-function* packFTFields(header, raw) {
-  const {count, shDegree, maxDuration} = header;
-  if (header.version !== 1 || !Number.isSafeInteger(count) || count <= 0 ||
+const modelProfiles = {
+  low: {keepPerGroup: 2, maxBands: 0},
+  medium: {keepPerGroup: 3, maxBands: 3},
+  high: {keepPerGroup: 4, maxBands: 15},
+};
+
+function* packFTFields(header, raw, modelQuality) {
+  const {count: sourceCount, shDegree, maxDuration} = header;
+  if (header.version !== 1 || !Number.isSafeInteger(sourceCount) || sourceCount <= 0 ||
       ![0, 1, 2, 3].includes(shDegree) || !(maxDuration === null || Number.isFinite(maxDuration) && maxDuration > 0)) {
     throw new Error('Unsupported FTC render metadata');
   }
-  const bands = (shDegree + 1) ** 2 - 1;
+  const sourceBands = (shDegree + 1) ** 2 - 1;
   for (const [name, channels] of Object.entries({means:3,scales:3,quats:4,opacities:1,sh_0:3,
-    sh_n:bands*3,times:1,durations:1,velocity_model:3,marginal_gates:1})) {
-    if (!(raw[name] instanceof Float32Array) || raw[name].length !== count * channels) throw new Error(`Invalid FTC render field: ${name}`);
+    sh_n:sourceBands*3,times:1,durations:1,velocity_model:3,marginal_gates:1})) {
+    if (!(raw[name] instanceof Float32Array) || raw[name].length !== sourceCount * channels) throw new Error(`Invalid FTC render field: ${name}`);
   }
+  const {keepPerGroup, maxBands} = Object.hasOwn(modelProfiles, modelQuality) ? modelProfiles[modelQuality] : modelProfiles.high;
+  const fullGroups = Math.floor(sourceCount / 4);
+  const count = fullGroups * keepPerGroup + sourceCount % 4;
+  const bands = Math.min(sourceBands, maxBands);
   const texHeight = Math.ceil(count / 1024);
   const tex = () => new Float32Array(1024 * texHeight * 4);
   const posOpa = tex(), velGate = tex(), quat = tex(), scaleSigma = tex(), colorCenter = tex();
@@ -694,9 +704,16 @@ function* packFTFields(header, raw) {
   const shData = bands ? new Float32Array(1024 * Math.ceil(count * shStride / 1024) * 4) : null;
   const points = new Float32Array(count * 10);
   const radii = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
+  let kept = 0;
+  for (let i = 0; i < sourceCount; i++) {
     if (i && i % 8192 === 0) yield i;
-    const p = i * 3, o = i * 4, d = i * 10;
+    // Rotate each group's selection deterministically so the tiers are nested
+    // and the lower tiers do not always drop the same position in a group.
+    if (keepPerGroup < 4 && i < fullGroups * 4) {
+      const rotation = Math.imul(i >>> 2, 0x9e3779b1) >>> 30;
+      if (((i + rotation) & 3) >= keepPerGroup) continue;
+    }
+    const p = i * 3, q = i * 4, o = kept * 4, d = kept * 10;
     const alpha = sigmoid(raw.opacities[i]);
     const gate = sigmoid(20 * raw.marginal_gates[i]);
     const sigma = maxDuration === null ? Math.exp(raw.durations[i]) : maxDuration / 6 * sigmoid(raw.durations[i]);
@@ -709,24 +726,25 @@ function* packFTFields(header, raw) {
       // Keep unclamped DC until higher-order SH has been added.
       colorCenter[o+k] = .5 + .28209479177387814 * raw.sh_0[p+k];
     }
-    const qLength = Math.max(1e-6, Math.hypot(raw.quats[o],raw.quats[o+1],raw.quats[o+2],raw.quats[o+3]));
-    for (let k=0;k<4;k++) quat[o+k] = raw.quats[o+k] / qLength;
+    const qLength = Math.max(1e-6, Math.hypot(raw.quats[q],raw.quats[q+1],raw.quats[q+2],raw.quats[q+3]));
+    for (let k=0;k<4;k++) quat[o+k] = raw.quats[q+k] / qLength;
     posOpa[o+3] = points[d+8] = alpha;
     velGate[o+3] = points[d+9] = gate;
     scaleSigma[o+3] = points[d+7] = sigma;
     colorCenter[o+3] = points[d+6] = center;
     // The shader draws a square enclosing the opacity-dependent ellipse.
     // Its largest possible screen-axis support is 2*sqrt(log(255*alpha))*sigma.
-    radii[i] = 2*Math.sqrt(Math.max(0,Math.log(255*alpha)))
+    radii[kept] = 2*Math.sqrt(Math.max(0,Math.log(255*alpha)))
       * Math.exp(Math.max(raw.scales[p],raw.scales[p+1],raw.scales[p+2])) * 1.000001;
-    if (shData) for (let k = 0; k < bands * 3; k++) shData[i*shStride*4+k] = raw.sh_n[i*bands*3+k];
+    if (shData) for (let k = 0; k < bands * 3; k++) shData[kept*shStride*4+k] = raw.sh_n[i*sourceBands*3+k];
+    kept++;
   }
   return {mode: 'ftgs', count, points, radii, posOpa, velGate, quat, scaleSigma,
     colorCenter, shData, shSize: bands * 3, texHeight};
 }
 
-async function parseFTCFields({header, arrays}, onProgress = () => {}) {
-  const iterator = packFTFields(header, arrays);let yieldedAt = performance.now();
+async function parseFTCFields({header, arrays}, onProgress = () => {}, modelQuality) {
+  const iterator = packFTFields(header, arrays, modelQuality);let yieldedAt = performance.now();
   while (true) {
     const next = iterator.next();
     if (next.done) {onProgress(header.count,header.count);return next.value;}
@@ -1092,12 +1110,19 @@ onmessage = async ({ data: m }) => {
       if (generation !== m.generation) return;
       markPhase('render', 'pack');
       postMessage({type: 'decompressing', generation, ...lastProgress, field: 'render', phase: 'pack'});
-      model = buffer.ftcFields ? await parseFTCFields(buffer,(processed,size)=>{
+      const pack = quality => buffer.ftcFields ? parseFTCFields(buffer,(processed,size)=>{
         if(generation === m.generation)postMessage({type:'decompressing',generation,codec:'pako-2.2.0',...lastProgress,field:'render',phase:'pack',processed,size});
-      }) : parseModel(buffer);
+      }, quality) : parseModel(buffer, quality);
+      let decoded = await pack(m.calibrationBasis ? 'high' : m.modelQuality);
       if (generation !== m.generation) return;
-      const calibration=m.calibrationBasis?await modules.calibration.sampleFtcCalibration(model,m.duration,m.calibrationBasis):null;
+      const calibration=m.calibrationBasis?await modules.calibration.sampleFtcCalibration(decoded,m.duration,m.calibrationBasis):null;
       if (generation !== m.generation) return;
+      if (m.calibrationBasis && ['low', 'medium'].includes(m.modelQuality)) {
+        decoded = null;
+        decoded = await pack(m.modelQuality);
+      }
+      if (generation !== m.generation) return;
+      model = decoded;
       markPhase('done', 'done');
       const timings = {totalMs: +(performance.now() - started).toFixed(2), codec:'pako-2.2.0',directFields:!!buffer.ftcFields,
         avoidedCopyBytes:buffer.ftcFields?Object.values(buffer.arrays).reduce((sum,a)=>sum+a.byteLength,0):0,phases};

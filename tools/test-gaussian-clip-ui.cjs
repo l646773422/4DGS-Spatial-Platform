@@ -18,7 +18,9 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     {pos:[.33,0,-.08],size:.024},
     {pos:[2.05/f,0,-2],size:.05},
     {pos:[0,0,-31],size:.5},
-    {pos:[0,0,.1],size:.025}
+    {pos:[0,0,.1],size:.025},
+    {pos:[0,-.2,-1],size:.025},
+    {pos:[0,.2,-1],size:.025}
    ];
    const packed=field=>{const data=new Float32Array(4096);for(const [i,s] of splats.entries())data.set(field(s),i*4);return data;};
    const r=await renderer.prepareResident({mode:'ftgs',count:splats.length,shSize:0,
@@ -26,15 +28,18 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     scaleSigma:packed(s=>[s.size,s.size,s.size,1]),colorCenter:packed(()=>[0,0,1,0]),shData:null});
    renderer.useResident(r);
    const pixels=new Uint8Array(canvas.width*canvas.height*4);
-   const draw=async indices=>{
+   const draw=async (indices,reveal=null)=>{
     await renderer.setResidentOrder(r,Uint32Array.from(indices));
-    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);renderer.draw(p,identity(),identity(),[0,0,0],0);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);renderer.draw(p,identity(),identity(),[0,0,0],0,1,null,reveal);
     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     let tinted=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i])tinted++;
     return {tinted,active:r.active,error:gl.getError()};
    };
+   const reveal={progress:.5,up:[0,1,0],pivot:[0,-.3,0],height:.6};
    const output={inside:await draw([0]),empty:await draw([]),tooNear:await draw([1]),offscreen:await draw([2]),
-    edge:await draw([3]),tooFar:await draw([4]),behind:await draw([5]),reentered:await draw([0])};
+    edge:await draw([3]),tooFar:await draw([4]),behind:await draw([5]),reentered:await draw([0]),
+    revealBottom:await draw([6],reveal),revealTop:await draw([7],reveal),
+    revealHidden:await draw([6,7],{...reveal,progress:0}),revealFull:await draw([6,7])};
    renderer.releaseResidents([r]);renderer.dispose();return output;
   });
   for(const [name,sample] of Object.entries(result))assert.equal(sample.error,0,name);
@@ -43,6 +48,9 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   assert.deepEqual(result.empty,{active:0,tinted:0,error:0},'A zero-element order must not reuse previous pixels');
   for(const name of ['tooNear','offscreen','tooFar','behind'])assert.equal(result[name].tinted,0,`${name}: ${JSON.stringify(result)}`);
   assert.ok(result.edge.tinted>0,'A splat intersecting the viewport edge remains visible');
-  console.log('PASS: actual WebGL2 pixels for sparse Gaussian orders, near/far, offscreen splats, true edge overlap and reentry');
+  assert.ok(result.revealBottom.tinted>0&&result.revealTop.tinted===0,'Halfway through reveal, the lower splat appears while the upper splat stays hidden');
+  assert.equal(result.revealHidden.tinted,0);
+  assert.ok(result.revealFull.tinted>result.revealBottom.tinted,'The ordinary draw restores both splats after a reveal draw');
+  console.log('PASS: actual WebGL2 pixels for clipping, sparse orders and a bottom-to-top reveal on calibrated height');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

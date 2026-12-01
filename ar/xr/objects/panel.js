@@ -37,7 +37,7 @@ export function buttons(ui){
  const bottom=row(.835,[['gestures',ui.objectCount?'手势':'手部调试'],...(ui.virtual?[]:[['floor','地面高度']]),['menu','收起菜单'],['exit','结束会话']]);
  const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`]]:[])]);
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
-  [['play',ui.playing?'暂停动画':'继续播放'],['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
+  [['play',ui.playing||ui.motionPhase==='revealing'?'暂停动画':'播放动画'],['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['smaller','缩小'],['bigger','放大'],['remove','移除']]:[];
  return [...main,...row(.51,current),...bottom];
 }
@@ -53,7 +53,7 @@ export function paintHud(ctx,canvas,ui,hover){
   const titles={home:'数字资产场景',library:'选择数字资产',scene:'场景里的资产',gestures:'物品手势',floor:'地面高度',remove:'移除资产'};
   text(placing(ui)?ui.loading?'准备资产':'摆放资产':titles[ui.menu],.091,'#eff6f7',52);
   if(ui.menu==='library'){
-   text(ui.tab==='motion'?'放在平面上后开始播放':'放下后可抓取、弹击和投掷',.173,'#9ae4e8',36);
+   text(ui.tab==='motion'?'放好后，右手打响指显现并播放':'放下后可抓取、弹击和投掷',.173,'#9ae4e8',36);
    if(!ui.options.length)text('这一类暂无可用资产',.49,'#becfd3',36);
   }else if(ui.menu==='scene'){
    text('选一件，返回主面板操作',.17,'#9ae4e8',36);
