@@ -6,24 +6,41 @@ import {WebXRSessionHost} from '../../spatial/webxr-host.js';
 import {XRObjectRenderer} from './renderer.js';
 import {XRObjectScene} from './scene.js';
 import {SnapTrace} from './snap-trace.js';
+import {EFFECTS,effectFor} from './effects.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v6','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v8','webxr-asset-scene');
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
+const snapMode=query.get('snap')==='quick'?'quick':'charge';
 $('snap-trace').hidden=!traceEnabled;
+
+for(const [direction,presets] of Object.entries(EFFECTS)){
+ const select=$(`${direction}-effect`),key=`4dgs-xr-${direction}-effect`;
+ for(const {id,label} of presets)select.add(new Option(label,id));
+ let preference;
+ try{preference=localStorage.getItem(key);}catch{}
+ select.value=effectFor(direction,query.get(direction)??preference).id;
+ select.onchange=()=>saveEffect(direction,select.value);
+}
+
+function saveEffect(direction,id){
+ $(`${direction}-effect`).value=id;
+ try{localStorage.setItem(`4dgs-xr-${direction}-effect`,id);}catch{}
+}
 
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
   if(traceEnabled){
-   trace=new SnapTrace($('trace-kind').value);
+   trace=new SnapTrace($('trace-kind').value,snapMode);
    $('trace-status').textContent='举起右手开始采样。退出场景后可保存。';
   }
   const cup=demoObject('cup'),cache=new Map([[cup.id,cup]]);
   api.install(cup);
-  scene=new XRObjectScene(engine,catalog,{virtual:diagnostics.current.sessionMode==='immersive-vr',media:api,preferred,exit:()=>queueMicrotask(()=>host.stop()),
+  scene=new XRObjectScene(engine,catalog,{virtual:diagnostics.current.sessionMode==='immersive-vr',media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
+   effects:{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async load(item,signal){
     const asset=cache.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
     signal.throwIfAborted();api.install(asset);cache.set(item.id,asset);return asset;
@@ -50,6 +67,7 @@ function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
  for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!support[mode];
  $('quality').disabled=$('modelQuality').disabled=busy;
+ $('entrance-effect').disabled=$('exit-effect').disabled=busy;
  if(traceEnabled){
   $('trace-kind').disabled=busy;
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;

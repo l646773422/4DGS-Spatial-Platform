@@ -1,6 +1,7 @@
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
+import {gaussianEffectShader} from './gaussian-effects.js';
 export const gaussianVertex=`#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in uint aId;
@@ -10,6 +11,8 @@ uniform sampler2D uObjectPoses;
 #else
 uniform float uRevealHeight;
 uniform vec3 uRevealUp,uRevealPivot;
+uniform float uAshProgress,uAshHeight;
+uniform vec3 uAshOrigin,uAshWind,uAshUp;
 #endif
 uniform float uRevealProgress;
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
@@ -47,6 +50,33 @@ float revealAlpha(float height){
  height=clamp(height,0.,1.);
  return smoothstep(height,height+.12,uRevealProgress*1.12);
 }
+#ifndef STATIC_INSTANCES
+uint splatHash(uint id){
+ id=(id^(id>>16u))*0x7feb352du;
+ id=(id^(id>>15u))*0x846ca68bu;
+ return id^(id>>16u);
+}
+void applyAsh(inout vec3 pos,inout vec3 scale,inout float alpha,out vec2 ashColor){
+ ashColor=vec2(0.);
+ uint hash=splatHash(aId);
+ vec4 seed=vec4(uvec4(hash,hash>>8u,hash>>16u,hash>>24u)&255u)/255.;
+ float distanceFromOrigin=length(pos-uAshOrigin)/uAshHeight;
+ // Stagger the radial front so nearby splats break apart at different times.
+ float arrival=.57*clamp((distanceFromOrigin+.08*(seed.x-.5))/1.45,0.,1.);
+ float age=uAshProgress-arrival;
+ if(age<=0.)return;
+ alpha*=1.-smoothstep(mix(.12,.23,seed.z),mix(.27,.42,seed.z),age);
+ if(alpha<1./255.)return;
+ float detached=smoothstep(0.,mix(.055,.1,seed.y),age);
+ float grainSize=uAshHeight*mix(.0017,.006,seed.y);
+ scale=mix(scale,min(scale*mix(.35,.8,seed.y),vec3(grainSize)),detached);
+ ashColor=vec2(detached,mix(.24,.66,seed.w));
+ vec3 scatter=cross(uAshUp,uAshWind)*mix(-.75,.75,seed.z);
+ vec3 drift=uAshWind*mix(.65,1.65,seed.y)+uAshUp*mix(.05,.75,seed.w)+scatter;
+ pos+=uAshHeight*age*(.5+2.*age)*detached*drift;
+}
+${gaussianEffectShader}
+#endif
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
@@ -67,6 +97,11 @@ void main(){
  float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));
  vec3 pos=po.xyz+vg.xyz*dt,eye=uEye;
  if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
+ vec2 ashColor=vec2(0.);
+ if(uAshProgress>0.&&alpha>=1./255.)applyAsh(pos,ss.xyz,alpha,ashColor);
+ vec4 effectTint=vec4(0.);
+ vec2 bowTurn=vec2(1.,0.);
+ if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn);
  mat4 modelView=uModelView;
 #endif
  if(alpha<1./255.)return;
@@ -75,6 +110,9 @@ void main(){
  if(p.z>=-.01||!(clip.w>0.)||abs(clip.z)>clip.w)return;
  vec2 center=clip.xy/clip.w;
  mat3 r=axes(texelFetch(uQuat,uv,0));
+#ifndef STATIC_INSTANCES
+ if(bowTurn.y!=0.)r=bowCovariance(r,bowTurn);
+#endif
  mat3 covarianceAxes=mat3(modelView)*r*mat3(ss.x,0.,0.,0.,ss.y,0.,0.,0.,ss.z);
  // Derivative of calibrated clip.xy/clip.w. This preserves off-center SDK
  // principal points and unequal x/y focal lengths, in portrait and landscape.
@@ -101,15 +139,23 @@ void main(){
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
  vec2 offset=(corner.x*axis1+corner.y*axis2)/uSize*2.;
  gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
- vec3 rgb=cc.rgb;if(uSHCoeffs>0)rgb+=shading(normalize(pos-eye));
+ vec3 rgb=cc.rgb;
+#ifdef STATIC_INSTANCES
+ if(uSHCoeffs>0)rgb+=shading(normalize(pos-eye));
+#else
+ if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.)rgb+=shading(normalize(pos-eye));
+ rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
+ rgb=mix(rgb,effectTint.rgb,effectTint.a);
+#endif
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;
 export const gaussianFragment=`#version 300 es
 precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
 export class ARGaussianRenderer{
- constructor(gl){
+ constructor(gl,sampleGeometry=null){
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
+  this.sampleGeometry=sampleGeometry;
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,gaussianVertex],[gl.FRAGMENT_SHADER,gaussianFragment]]){
@@ -118,7 +164,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -134,7 +180,7 @@ export class ARGaussianRenderer{
   if(m.mode!=='ftgs')throw new Error('AR 人物需要 FTC / FTGS 素材');
   const gl=this.gl,signal=this.controller.signal;
   signal.throwIfAborted();
-  const r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4)});
+  const r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4),sampledGeometry:this.sampleGeometry?.(m)});
   this.pending.add(r);
   const data=[m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,m.shData||new Float32Array(4)];
   const total=data.reduce((sum,d)=>sum+d.byteLength,0);
@@ -200,8 +246,14 @@ export class ARGaussianRenderer{
   }
   for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
  }
- draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null){
-  const gl=this.gl,r=this.resource;if(!r?.active)return;
+ draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null){
+  const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0;
+  if(!r?.active||ashProgress>=1)return;
+  const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=8?fx.mode:0;
+  const fxProgress=fx?.progress??0,fxExits=fxMode>=7;
+  // Keep the visible endpoints identical to the original Gaussian draw.
+  if(fxMode&&(fxExits?fxProgress>=1:fxProgress<=0))return;
+  const fxActive=fxMode!==0&&(fxExits?fxProgress>0:fxProgress<1);
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
   if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
@@ -217,6 +269,18 @@ export class ARGaussianRenderer{
   if(reveal){
    gl.uniform1f(u.uRevealHeight,reveal.height);
    gl.uniform3fv(u.uRevealUp,reveal.up);gl.uniform3fv(u.uRevealPivot,reveal.pivot);
+  }
+  gl.uniform1f(u.uAshProgress,ashProgress);
+  if(ashProgress>0){
+   gl.uniform1f(u.uAshHeight,ash.height);
+   gl.uniform3fv(u.uAshOrigin,ash.origin);gl.uniform3fv(u.uAshWind,ash.wind);gl.uniform3fv(u.uAshUp,ash.up);
+  }
+  gl.uniform1i(u.uFxMode,fxActive?fxMode:0);
+  if(fxActive){
+   gl.uniform1f(u.uFxProgress,fxProgress);gl.uniform1f(u.uFxHeight,fx.height);
+   gl.uniform3fv(u.uFxPivot,fx.pivot);gl.uniform3fv(u.uFxUp,fx.up);
+   gl.uniform3fv(u.uFxRight,fx.right);gl.uniform3fv(u.uFxFront,fx.front);
+   if(fxMode===7)gl.uniform1f(u.uFxParticleFraction,Math.min(1,6500/r.active));
   }
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);

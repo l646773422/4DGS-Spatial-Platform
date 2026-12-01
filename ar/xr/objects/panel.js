@@ -1,4 +1,5 @@
 import {MAX_FLOOR_OFFSET_CM} from './room.js';
+import {EFFECTS,effectFor} from './effects.js';
 
 export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
@@ -17,6 +18,8 @@ function listButtons(ui,prefix,start){
  return [...[0,3,6].flatMap((i,r)=>row(start+r*.128,cards.slice(i,i+3))),...row(.85,navigation)];
 }
 
+const previews=ui=>[['preview-entrance','预览入场',ui.count>0],['preview-exit','预览退场',ui.count>0]];
+
 export function buttons(ui){
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
@@ -24,6 +27,15 @@ export function buttons(ui){
   ...listButtons(ui,'asset',.375)
  ];
  if(ui.menu==='scene')return listButtons(ui,'focus',.25);
+ if(ui.menu==='effects'){
+  const chosen=ui.effects[ui.effectTab];
+  const cards=EFFECTS[ui.effectTab].map(effect=>[`effect:${effect.id}`,effect.label,true,chosen===effect.id]);
+  return [
+   ...row(.235,[['effects:entrance','入场效果',true,ui.effectTab==='entrance'],['effects:exit','退场效果',true,ui.effectTab==='exit']]),
+   ...[0,3,6].flatMap((i,r)=>row(.375+r*.128,cards.slice(i,i+3))),
+   ...row(.85,[...previews(ui),['back','返回']])
+  ];
+ }
  if(ui.menu==='gestures')return [
   ...row(.39,[['touch','伸手抓',true,ui.mode==='touch'],['ray','射线抓',true,ui.mode==='ray'],['attach','指尖吸附',true,ui.mode==='attach']]),
   ...row(.56,[['bones',ui.bones?'隐藏右手骨架':'显示右手骨架'],['back','返回']])
@@ -35,12 +47,11 @@ export function buttons(ui){
  if(ui.menu==='remove')return row(.5,[['back','保留'],['confirm-remove','移除',!!ui.removeName]]);
  if(placing(ui))return row(.294,[['cancel',ui.loading?'取消加载':'取消放置']]);
  const bottom=row(.835,[['gestures',ui.objectCount?'手势':'手部调试'],...(ui.virtual?[]:[['floor','地面高度']]),['menu','收起菜单'],['exit','结束会话']]);
- const displayLabel=['revealing','visible'].includes(ui.displayPhase)?'隐藏场景':'显示场景';
- const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`],['display',displayLabel]]:[])]);
+ const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`]]:[])]);
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
   [['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['smaller','缩小'],['bigger','放大'],['remove','移除']]:[];
- return [...main,...row(.51,current),...bottom];
+ return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置']]),...bottom];
 }
 
 export function paintHud(ctx,canvas,ui,hover){
@@ -51,13 +62,15 @@ export function paintHud(ctx,canvas,ui,hover){
   const text=(value,y,color,size)=>{
    ctx.font=`${size}px "Microsoft YaHei", sans-serif`;ctx.fillStyle=color;ctx.fillText(value,width*.04,height*y,width*.92);
   };
-  const titles={home:'数字资产场景',library:'选择数字资产',scene:'场景里的资产',gestures:'物品手势',floor:'地面高度',remove:'移除资产'};
+  const titles={home:'数字资产场景',library:'选择数字资产',scene:'场景里的资产',effects:'入场与退场',gestures:'物品手势',floor:'地面高度',remove:'移除资产'};
   text(placing(ui)?ui.loading?'准备资产':'摆放资产':titles[ui.menu],.091,'#eff6f7',52);
   if(ui.menu==='library'){
    text('右手打响指，显示或隐藏已放置的资产',.173,'#9ae4e8',36);
    if(!ui.options.length)text('这一类暂无可用资产',.49,'#becfd3',36);
   }else if(ui.menu==='scene'){
    text('选一件，返回主面板操作',.17,'#9ae4e8',36);
+  }else if(ui.menu==='effects'){
+   text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
   }else if(ui.menu==='gestures'){
    text('用右手捏合，就能操作菜单和摆放',.174,'#9ae4e8',36);
    const hints={touch:'够到物品后收拢手指抓起',ray:'指向物品，捏一下抓起',attach:'选中场景里的物品后，在空中捏合吸起'};

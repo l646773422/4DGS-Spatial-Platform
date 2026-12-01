@@ -1,13 +1,22 @@
 import {SpatialOverlayRenderer} from '../../spatial/webgl-scene.js';
 import {ObjectRenderer} from '../../objects/renderer.js';
 import {inverseRigid} from '../../spatial/math.js';
+import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
+import {effectProgress} from './effects.js';
+import {XRStageEffects} from './stage-effects.js';
+import {XRSnapChargeEffect} from './snap-charge-effect.js';
+import {XRHandGuide} from './hand-guide.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
  constructor(gl,modelQuality){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
-  try{this.objects=new ObjectRenderer(gl);}catch(error){super.dispose();throw error;}
-  this.motions=new Map();this.modelQuality=modelQuality;
+  try{
+   this.objects=new ObjectRenderer(gl);
+   this.snapCharge=new XRSnapChargeEffect(this);
+   this.handGuide=new XRHandGuide(this);
+  }catch(error){this.objects?.dispose();super.dispose();throw error;}
+  this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),readMotion:id=>this.motions.get(id)?.metrics};
@@ -16,7 +25,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  async loadMotion(content,signal,progress){
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
-  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality);
+  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry);
   this.motions.set(id,actor);
   const abort=()=>this.releaseMotion(id);
   signal.addEventListener('abort',abort,{once:true});
@@ -45,22 +54,35 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.motionFrames=[];
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
-  const {phase,progress}=scene.display,playing=phase==='visible';
+  const {phase,progress,transition}=scene.display,playing=phase==='visible';
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
+   if(transition?.id!=='ash')this.ashOrigins.delete(actor);
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
    if(progress===0)continue;
    const {anchor,height,yaw,surface}=motion.transform;
    const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright');
    if(animation){
-    animation.revealProgress=progress;
+    if(transition?.id==='ash'){
+     const {model,local,sampledGeometry}=animation,{sourceUp,referenceHeight}=actor.config;
+     let cached=this.ashOrigins.get(actor);
+     if(cached?.transition!==transition){
+      cached={transition,origin:estimateAshOrigin(sampledGeometry,local,actor.config)};
+      this.ashOrigins.set(actor,cached);
+     }
+     const scale=Math.hypot(model[0],model[1],model[2]);
+     const wind=[0,4,8].map(i=>(model[i]*.866-model[i+2]*.5)/scale);
+     animation.ash={progress:effectProgress(scene.display),origin:cached.origin,wind,up:sourceUp,height:referenceHeight};
+    }else if(transition?.mode)animation.fx={mode:transition.mode,progress:effectProgress(scene.display)};
+    else animation.revealProgress=progress;
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
  }
 
  renderContent(view,frame,scene,target){
+  this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
   const progress=scene.display.progress,instances=progress>0?scene.instances:[];
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress);
@@ -84,6 +106,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  }
 
  suspend(){for(const actor of this.motions.values())actor.suspend();}
+
+ renderOverlay(vp,frame,scene){this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback,frame.time);}
+
+ drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
  dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.objects?.dispose();super.dispose();}
 }

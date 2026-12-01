@@ -23,8 +23,9 @@ export function localCamera(model,view){
  return {back:back.map(x=>x/n),eye:[inverse[12],inverse[13],inverse[14]]};
 }
 export class ActorPlayer{
- constructor(gl,onProgress=()=>{},modelQuality='high'){
+ constructor(gl,onProgress=()=>{},modelQuality='high',sampleGeometry=null){
   this.gl=gl;this.renderer=null;this.onProgress=onProgress;
+  this.sampleGeometry=sampleGeometry;
   this.modelQuality=Object.hasOwn(sortRates,modelQuality)?modelQuality:'high';
   this.sortHz=sortRates[this.modelQuality];
   this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0,modelQuality:this.modelQuality};
@@ -38,7 +39,7 @@ export class ActorPlayer{
    if(pendingError)throw pendingError;
    if(!this.renderer||this.renderer.controller.signal.aborted){
     this.failureStage='render';
-    this.renderer=new ARGaussianRenderer(this.gl);this.renderer.sortHz=this.sortHz;
+    this.renderer=new ARGaussianRenderer(this.gl,this.sampleGeometry);this.renderer.sortHz=this.sortHz;
    }
    await this.prepare(content,source);return;
   }catch(error){
@@ -146,14 +147,16 @@ export class ActorPlayer{
   if(index!==this.resident.active)this.resident.activate(index,local);
   this.resident.request(local,this.camera,now);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),segment:index,drawnFrames:this.renderer.drawnFrames,playing:this.playing,sortHz:this.renderer.sortHz});
-  return{model,local,time:this.time,opacity};
+  return{model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry};
  }
  drawView(projection,view,frame,target=null){
   if(!frame||!this.metrics.ready||this.disposed)return;
   const eye=localCamera(frame.model,view).eye;
   const reveal=frame.revealProgress<1?{progress:frame.revealProgress,up:this.config.sourceUp,
    pivot:this.config.pivot,height:this.config.referenceHeight}:null;
-  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal);
+  const fx=frame.fx?{...frame.fx,pivot:this.config.pivot,up:this.config.sourceUp,right:this.config.sourceRight,
+   front:this.config.sourceFront,height:this.config.referenceHeight}:null;
+  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
  }
  draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
