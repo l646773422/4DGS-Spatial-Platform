@@ -29,9 +29,9 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     scaleSigma:packed(s=>[s.size,s.size,s.size,1]),colorCenter:packed(()=>[0,0,1,0]),shData:null});
    renderer.useResident(r);
    const pixels=new Uint8Array(canvas.width*canvas.height*4);
-   const draw=async (indices,reveal=null)=>{
+   const draw=async (indices,reveal=null,ash=null,fx=null)=>{
     await renderer.setResidentOrder(r,Uint32Array.from(indices));
-    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);renderer.draw(p,identity(),identity(),[0,0,0],0,1,null,reveal);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);renderer.draw(p,identity(),identity(),[0,0,0],0,1,null,reveal,ash,fx);
     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     let tinted=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i])tinted++;
     return {tinted,active:r.active,error:gl.getError()};
@@ -41,6 +41,32 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     edge:await draw([3]),tooFar:await draw([4]),behind:await draw([5]),reentered:await draw([0]),
     revealBottom:await draw([6],reveal),revealTop:await draw([7],reveal),
     revealHidden:await draw([6,7],{...reveal,progress:0}),revealFull:await draw([6,7])};
+   const ash={progress:.18,origin:[0,.2,-1],wind:[1,0,0],up:[0,1,0],height:.6};
+   async function drawAsh(index,effect){
+    const stats=await draw([index],null,effect);
+    let weight=0,x=0,red=0,blue=0;
+    for(let i=0;i<pixels.length;i+=4){
+     weight+=pixels[i+3];x+=pixels[i+3]*(i/4%canvas.width);red+=pixels[i];blue+=pixels[i+2];
+    }
+    return {...stats,x:weight?x/weight:null,red,blue};
+   }
+   output.ashTipBefore=await drawAsh(7,null);output.ashTip=await drawAsh(7,ash);
+   output.ashTorsoBefore=await drawAsh(6,null);output.ashTorso=await drawAsh(6,ash);
+   output.ashEnd=await drawAsh(6,{...ash,progress:1});
+   output.ashTipRestart=await drawAsh(7,{...ash,progress:0});
+   const fxBasis={pivot:[0,-.2,-1],up:[0,1,0],right:[1,0,0],front:[0,0,1],height:.4};
+   async function drawEffect(mode,progress){
+    const stats=await draw([6,7],null,null,{...fxBasis,mode,progress});
+    let hash=2166136261;
+    for(const byte of pixels)hash=Math.imul(hash^byte,16777619);
+    return {...stats,hash};
+   }
+   output.fxBase=await drawEffect(0,1);
+   for(let mode=1;mode<=8;mode++){
+    output[`fx${mode}Start`]=await drawEffect(mode,0);
+    output[`fx${mode}Middle`]=await drawEffect(mode,.45);
+    output[`fx${mode}End`]=await drawEffect(mode,1);
+   }
    renderer.releaseResidents([r]);renderer.dispose();
    const objects=new ObjectRenderer(gl);
    const asset={sourceRight:[1,0,0],sourceUp:[0,1,0],sourceFront:[0,0,1],pivot:[0,0,0],scale:1,
@@ -67,9 +93,21 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   assert.ok(result.revealBottom.tinted>0&&result.revealTop.tinted===0,'Halfway through reveal, the lower splat appears while the upper splat stays hidden');
   assert.equal(result.revealHidden.tinted,0);
   assert.ok(result.revealFull.tinted>result.revealBottom.tinted,'The ordinary draw restores both splats after a reveal draw');
+  assert.ok(result.ashTip.tinted>0&&result.ashTip.x>result.ashTipBefore.x+2,'The first ash grain moves with the wind');
+  assert.ok(Math.abs(result.ashTip.red-result.ashTip.blue)<4,'The released splat becomes gray');
+  assert.deepEqual(result.ashTorso,result.ashTorsoBefore,'The ash wave starts at the tip and has not reached the torso');
+  assert.equal(result.ashEnd.tinted,0);
+  assert.deepEqual(result.ashTipRestart,result.ashTipBefore,'An inactive ash effect restores the original pixels');
+  for(let mode=1;mode<=8;mode++){
+   const start=result[`fx${mode}Start`],middle=result[`fx${mode}Middle`],end=result[`fx${mode}End`];
+   const [hidden,visible]=mode<=6?[start,end]:[end,start];
+   assert.equal(hidden.tinted,0,`Effect ${mode} has an empty hidden endpoint`);
+   assert.equal(visible.hash,result.fxBase.hash,`Effect ${mode} preserves the original visible endpoint`);
+   assert.notEqual(middle.hash,result.fxBase.hash,`Effect ${mode} changes the picture mid-transition`);
+  }
   assert.deepEqual(result.staticHidden.tinted,[0,0]);
   assert.ok(result.staticPartial.tinted[0]>0&&result.staticPartial.tinted[1]===0,'A static prop also reveals from its lower edge');
   assert.ok(result.staticVisible.tinted.every(count=>count>0));
-  console.log('PASS: actual WebGL2 pixels for clipping, sparse orders and bottom-to-top reveal of static and dynamic Gaussians');
+  console.log('PASS: actual WebGL2 pixels for clipping, static/dynamic reveal, phased ash coloration, drift and disappearance');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

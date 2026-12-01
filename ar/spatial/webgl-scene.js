@@ -19,8 +19,8 @@ export class SpatialOverlayRenderer{
   try{
    this.lines=program(gl,`#version 300 es\nlayout(location=0) in vec3 position;uniform mat4 mvp;void main(){gl_Position=mvp*vec4(position,1.);}`,`#version 300 es\nprecision mediump float;uniform vec4 tint;out vec4 color;void main(){color=tint;}`);this.programs.push(this.lines);
    this.lu={mvp:gl.getUniformLocation(this.lines,'mvp'),tint:gl.getUniformLocation(this.lines,'tint')};
-   this.texProgram=program(gl,`#version 300 es\nlayout(location=0) in vec3 position;uniform mat4 mvp;out vec2 uv;void main(){uv=vec2(position.x+.5,.5-position.y);gl_Position=mvp*vec4(position,1.);}`,`#version 300 es\nprecision mediump float;uniform sampler2D image;in vec2 uv;out vec4 color;void main(){color=texture(image,uv);}`);this.programs.push(this.texProgram);
-   this.tu={mvp:gl.getUniformLocation(this.texProgram,'mvp'),image:gl.getUniformLocation(this.texProgram,'image')};
+   this.texProgram=program(gl,`#version 300 es\nlayout(location=0) in vec3 position;uniform mat4 mvp;out vec2 uv;void main(){uv=vec2(position.x+.5,.5-position.y);gl_Position=mvp*vec4(position,1.);}`,`#version 300 es\nprecision mediump float;uniform sampler2D image;uniform float opacity;in vec2 uv;out vec4 color;void main(){color=texture(image,uv);color.a*=opacity;}`);this.programs.push(this.texProgram);
+   this.tu={mvp:gl.getUniformLocation(this.texProgram,'mvp'),image:gl.getUniformLocation(this.texProgram,'image'),opacity:gl.getUniformLocation(this.texProgram,'opacity')};
    this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);gl.enableVertexAttribArray(0);
    const cube=[];for(let axis=0;axis<3;axis++)for(const a of [-.5,.5])for(const b of [-.5,.5]){const p=[a,b],one=[],two=[];for(let k=0,j=0;k<3;k++)if(k===axis){one.push(-.5);two.push(.5);}else{one.push(p[j]);two.push(p[j++]);}cube.push(...one,...two);}
    this.cube=this.buffer(cube);this.axes=this.buffer([0,0,0,.3,0,0,0,0,0,0,.3,0,0,0,0,0,0,.3]);
@@ -45,7 +45,13 @@ export class SpatialOverlayRenderer{
   for(const [id,b] of this.planes)if(!seen.has(id)){gl.deleteBuffer(b.handle);this.planes.delete(id);}
  }
  drawLines(mesh,vp,model,color){const gl=this.gl;gl.useProgram(this.lines);gl.uniformMatrix4fv(this.lu.mvp,false,multiply(vp,model));gl.uniform4fv(this.lu.tint,color);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.handle);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.LINES,0,mesh.count);}
- drawTexture(texture,vp,model){const gl=this.gl;gl.useProgram(this.texProgram);gl.uniformMatrix4fv(this.tu.mvp,false,multiply(vp,model));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.tu.image,0);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad.handle);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+ drawTexture(texture,vp,model,opacity=1){const gl=this.gl;gl.useProgram(this.texProgram);gl.uniformMatrix4fv(this.tu.mvp,false,multiply(vp,model));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.tu.image,0);gl.uniform1f(this.tu.opacity,opacity);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad.handle);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+ drawRay(vp,frame,ray){
+  const gl=this.gl,end=ray.end||ray.origin.map((v,k)=>v+ray.direction[k]*4);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.dynamic.handle);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...ray.origin,...end]),gl.DYNAMIC_DRAW);
+  this.drawLines(this.dynamic,vp,identity(),ray.kind==='hand'?GREEN:CYAN);
+ }
  clear(framebuffer){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
  render(frame,scene,framebuffer){
   const gl=this.gl;this.beforeRender?.(frame,scene);this.syncPlanes(frame.planes);this.updateHud(scene.state,scene.hover);this.clear(framebuffer);
@@ -65,8 +71,10 @@ export class SpatialOverlayRenderer{
    gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
    for(const h of scene.hits)if(h?.matrix)this.drawLines(this.ring,vp,h.matrix,AMBER);
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
-   for(const ray of scene.rays){const end=ray.end||ray.origin.map((v,k)=>v+ray.direction[k]*4);gl.bindBuffer(gl.ARRAY_BUFFER,this.dynamic.handle);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...ray.origin,...end]),gl.DYNAMIC_DRAW);this.drawLines(this.dynamic,vp,identity(),ray.kind==='hand'?GREEN:CYAN);}
+   this.renderOverlay?.(vp,frame,scene);
+   for(const ray of scene.rays)if(!ray.panelHit)this.drawRay(vp,frame,ray);
    this.drawTexture(this.hudTexture,vp,scaled(scene.panel,this.panelWidth,this.panelHeight,1));
+   for(const ray of scene.rays)if(ray.panelHit)this.drawRay(vp,frame,ray);
    if(this.eyeMarkers)this.drawTexture(this.eyeTextures[view.eye]||this.eyeTextures.none,vp,scaled(multiply(frame.viewerMatrix,translated(view.eye==='left'?-.2:.2,.32,-.8)),.23,.072,1));count++;
   }
   gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);return count;

@@ -20,12 +20,14 @@ function relativeJoint(point, wrist) {
 
 export class SnapTrace {
   #kind;
+  #mode;
   #startTime = null;
   #lastTime = -Infinity;
   samples = [];
 
-  constructor(kind) {
+  constructor(kind, mode = 'quick') {
     this.#kind = kind === 'other' ? 'other' : 'snap';
+    this.#mode = mode === 'charge' ? 'charge' : 'quick';
   }
 
   push(frame, detected) {
@@ -53,6 +55,7 @@ export class SnapTrace {
       type: 'xr-snap-trace',
       version: 1,
       kind: this.#kind,
+      mode: this.#mode,
       jointIndices: [...JOINT_INDICES],
       units: {time: 'ms', positions: 'wrist-relative mm'},
       samples: this.samples,

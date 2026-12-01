@@ -12,7 +12,7 @@ function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=ind
 }
 
 (async()=>{
- const {updateSnap}=await import('../ar/xr/objects/hand-interaction.js');
+ const {updateSnap,snapFeedback}=await import('../ar/xr/objects/hand-interaction.js');
  const opened={middle:release};
  const sideContact={middle:[.004,.062,.04],middleDistal:[-.004,.022,.025],thumbTip:[-.013,.028,.024]};
  const sideRelease={...opened,middleDistal:[-.01,-.001,.016],thumbTip:[-.036,.043,.045]};
@@ -43,5 +43,34 @@ function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=ind
   if(detected!==expected)failures.push({name,detected,expected});
  }
  assert.deepEqual(failures,[]);
- console.log(`PASS: ${cases.length} snap traces, including sparse contact, pad contact, index proximity, slow release and recoil`);
+ const charged=Array.from({length:25},(_,i)=>pose(i*20));
+ const soft={middle:[.004,.035,.031],thumbTip:[-.031,.055,.045]};
+ const replay=(frames,mode='charge')=>{
+  const state={snap:null,last:null};
+  return frames.map(sample=>{
+   const detected=updateSnap(state,sample,mode),feedback=snapFeedback(state,sample.time);
+   state.last=sample;return {detected,feedback};
+  });
+ };
+ const guided=replay([...charged,pose(520,soft),pose(560,soft)]);
+ assert.equal(guided[5].feedback,null,'Brief contact stays quiet');
+ assert.equal(guided[6].feedback?.phase,'charging');
+ assert.ok(guided[15].feedback?.progress>0&&guided[15].feedback?.progress<1);
+ assert.equal(guided[23].feedback?.phase,'ready');
+ assert.equal(guided[24].detected,false,'Holding a charged contact does not trigger it');
+ assert.equal(guided[25].detected,true,'A charged release accepts a clear but softer finger motion');
+ assert.equal(guided[25].feedback?.phase,'released');
+ assert.ok(guided[26].feedback?.progress>guided[25].feedback?.progress,'The release pulse advances');
+ assert.equal(replay([...charged,pose(520,soft)],'quick').at(-1).detected,false,'The same release requires charged confidence');
+ const guarded=[
+  ['very short contact',[pose(0),pose(20,opened)]],
+  ['release while charging',[...charged.slice(0,12),pose(240,opened)]],
+  ['thumb moves alone',[...charged,pose(520,{thumbTip:[-.052,.048,.055]})]],
+  ['ordinary index pinch',charged.map(sample=>pose(sample.time,touchingIndex))],
+  ['tracking loss after ready',[...charged,pose(500,{middle:null}),pose(520,opened)]],
+  ['stale tracked release',[...charged,pose(730,opened)]],
+  ['slow opening after ready',[...charged,...slowRelease.map(sample=>({...sample,time:sample.time+460}))]],
+ ];
+ for(const [name,frames] of guarded)assert.ok(replay(frames).every(sample=>!sample.detected),name);
+ console.log('PASS: quick snap regressions and guided contact, charge, ready, soft release, pulse and cancellation');
 })().catch(error=>{console.error(error);process.exitCode=1;});

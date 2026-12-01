@@ -45,13 +45,15 @@ function driveHands(){
   f.setHand(joints);
  };
  f.snap=(mode='snap')=>new Promise(resolve=>{
-  const a=([x,y,z])=>[x-.30,y+1.26,z-.30];
-  const index=mode==='relaxed-index'?[-.034,.064,.048]:[.026,.073,.020];
+  const a=([x,y,z])=>[x-.20,y+1.45,z-.55];
+  const index=mode.endsWith('relaxed-index')?[-.034,.064,.048]:[.026,.073,.020];
   const sample=(middle,thumb=[-.015,.047,.039])=>({wrist:a([-.01,-.07,0]),
    'thumb-tip':a(thumb),'index-finger-tip':a(index),
    'middle-finger-phalanx-proximal':a([0,.01,0]),'middle-finger-tip':middle&&a(middle)});
   const start=[.004,.044,.038],end=[-.004,-.012,.018];
-  const contact=sample(start),release=sample(end),frames=mode==='single-contact'?[contact]:[contact,contact];
+  const contact=sample(start),release=sample(end),phases=[];
+  const holdFrames=mode==='charge-early'?12:mode.startsWith('charge-')?25:mode==='single-contact'?1:2;
+  const frames=Array(holdFrames).fill(contact);
   if(mode==='open')frames.push(sample(start,[-.052,.048,.055]));
   else if(mode==='slow'){
    for(let i=1;i<=30;i++)frames.push(sample(start.map((v,j)=>v+(end[j]-v)*i/30)));
@@ -62,9 +64,11 @@ function driveHands(){
   frames.push(frames.at(-1));
   let time;
   f.beforeFrame=now=>{
+   const phase=window.xrAssets?.report().scene?.snapPhase;
+   if(phase&&phases.at(-1)!==phase)phases.push(phase);
    time=time===undefined?now:time+20;
    f.setHand(frames.shift());
-   if(!frames.length){delete f.beforeFrame;resolve();}
+   if(!frames.length){delete f.beforeFrame;resolve(phases);}
    return time;
   };
  });
@@ -115,7 +119,45 @@ function driveHands(){
   });
   await tracePage.click('#start-vr');
   await tracePage.waitForFunction(()=>xrAssets.report().scene?.planes>0);
-  await tracePage.evaluate(()=>fakeXR.snap('single-contact'));
+  await tracePage.evaluate(()=>{
+   const renderer=xrAssets.host.renderer,gl=renderer.gl,draw=renderer.drawRay;
+   window.aimedPanel=new Map();
+   renderer.drawRay=function(vp,frame,ray){
+    if(ray.panelHit!=='button'||this.lastHover!=='add')return draw.call(this,vp,frame,ray);
+    const [x,y,z]=ray.end,clip=row=>vp[row]*x+vp[row+4]*y+vp[row+8]*z+vp[row+12];
+    const [vx,vy,width,height]=gl.getParameter(gl.VIEWPORT),w=clip(3);
+    const px=Math.floor(vx+width*(.5+.5*clip(0)/w)),py=Math.floor(vy+height*(.5+.5*clip(1)/w));
+    const pixel=()=>{
+     const rgba=new Uint8Array(4);
+     gl.readPixels(px,py,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+     return Array.from(rgba);
+    };
+    const before=pixel();
+    draw.call(this,vp,frame,ray);
+    aimedPanel.set(vx,{before,after:pixel(),end:ray.end});
+    if(aimedPanel.size===2)delete this.drawRay;
+   };
+  });
+  await aimButton(tracePage,'add');
+  await pose(tracePage,[-.26,1.16,-.23],false);
+  await tracePage.waitForFunction(()=>aimedPanel.size===2);
+  for(const {before,after,end} of await tracePage.evaluate(()=>Array.from(aimedPanel.values()))){
+   assert.ok(Math.abs(end[2]+1.22)<.0001,'Ray terminates at the panel plane');
+   assert.equal(before[3],255,'The button is already drawn');
+   assert.ok(after[2]>225&&after[2]>before[2]+20,'The cursor is visible over the button in both eyes');
+  }
+  await tracePage.evaluate(()=>{
+   const renderer=xrAssets.host.renderer,draw=renderer.snapCharge.draw.bind(renderer.snapCharge);
+   window.snapVisuals=new Set();
+   renderer.snapCharge.draw=(vp,viewer,feedback,time)=>{
+    if(feedback)snapVisuals.add(feedback.phase);
+    return draw(vp,viewer,feedback,time);
+   };
+  });
+  assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-early')),['charging']);
+  assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-full')),['charging','ready','released']);
+  assert.deepEqual(await tracePage.evaluate(()=>[...snapVisuals]),['charging','ready','released']);
+  assert.equal(await tracePage.evaluate(()=>xrAssets.host.gl.getError()),0);
   await tracePage.click('#stop');
   await tracePage.locator('#save-trace:enabled').waitFor();
   assert.equal(reports.length,0,'Hand samples are sent only on explicit save');
@@ -124,11 +166,12 @@ function driveHands(){
   const [snapTraceReport]=reports;
   assert.equal(snapTraceReport.type,'xr-snap-trace');
   assert.equal(snapTraceReport.kind,'snap');
+  assert.equal(snapTraceReport.mode,'charge');
   assert.ok(snapTraceReport.samples.some(([,joints,detected])=>detected&&joints.slice(0,3).every(v=>v===0)));
   assert.deepEqual(snapTraceReport.jointIndices,[0,4,8,9,11,12]);
   await tracePage.close();
 
-  const page=await open('ar'),requests=[];page.on('request',r=>requests.push(r.url()));
+  const page=await open('ar','?snap=quick'),requests=[];page.on('request',r=>requests.push(r.url()));
   assert.equal(await page.locator('#snap-trace').isHidden(),true);
   await page.evaluate(()=>fakeXR.addTable());await page.click('#start-ar');
   await page.waitForFunction(()=>xrObjects.report().scene?.planes===2);
@@ -262,7 +305,7 @@ function driveHands(){
   await vr.evaluate(()=>fakeXR.aimAt([0,.75,-1.34]));
   await pose(vr,[-.26,1.16,-.23],false);await pose(vr,[-.26,1.16,-.23],true);
   assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0]?.position.y>.75));
-  await click(vr,'display','显示场景');
+  await click(vr,'preview-entrance','预览入场');
   await vr.waitForFunction(()=>xrAssets.report().scene.display.phase==='visible');
   const position=(page,i)=>page.evaluate(i=>Object.values(xrObjects.report().scene.objects[i].position),i);
   await vr.evaluate(()=>fakeXR.aimAt([-1,1,-1]));
@@ -326,6 +369,8 @@ function driveHands(){
   assert.deepEqual(await mixed.evaluate(()=>[fakeXR.layer.framebufferWidth,fakeXR.layer.framebufferHeight]),[512,256]);
   assert.equal(await mixed.locator('#modelQuality').isDisabled(),true);
   assert.equal(await mixed.locator('#quality').isDisabled(),true);
+  assert.equal(await mixed.locator('#entrance-effect option').count(),7);
+  assert.equal(await mixed.locator('#exit-effect option').count(),4);
   await mixed.evaluate(()=>{
    const objects=xrAssets.host.renderer.objects,draw=objects.draw.bind(objects);
    window.propDraws={count:0,progress:null};
@@ -377,7 +422,7 @@ function driveHands(){
   }
   await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='left';return fakeXR.snap();});
   assert.equal((await motion()).phase,'hidden','The scene only accepts the right hand');
-  await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';return fakeXR.snap('single-contact');});
+  assert.deepEqual(await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';return fakeXR.snap('charge-full');}),['charging','ready','released']);
   await mixed.waitForFunction(()=>{const [m]=xrAssets.report().scene.motions;return m.phase==='revealing'&&m.revealProgress>.25&&m.draws>0;});
   const revealing=await motion();
   assert.equal(revealing.time,0,'The reveal uses a frozen animation frame');
@@ -389,13 +434,19 @@ function driveHands(){
   await click(mixed,'back','返回');
   await mixed.waitForFunction(()=>{const [motion]=xrAssets.report().scene.motions;return motion.playing&&motion.time>0;});
   assert.equal((await motion()).revealProgress,1,'Playback starts after the reveal completes');
-  await mixed.evaluate(()=>fakeXR.snap('relaxed-index'));
+  await mixed.evaluate(()=>fakeXR.snap('charge-relaxed-index'));
   const snapPaused=await motion();
-  assert.equal(snapPaused.phase,'hiding','A second snap reverses the reveal');
-  assert.equal(snapPaused.playing,false,'The animation pauses as soon as the reverse reveal starts');
+  assert.equal(snapPaused.phase,'hiding','A second snap starts the exit');
+  assert.equal(snapPaused.playing,false,'The animation freezes as soon as the exit starts');
+  const ashStart=await mixed.evaluate(()=>{
+   const {ash,sampledGeometry}=xrAssets.host.renderer.motionFrames[0].animation;
+   return {origin:ash.origin,samples:sampledGeometry.length};
+  });
+  assert.ok(ashStart.origin.every(Number.isFinite)&&ashStart.samples>0,'The ash origin comes from the loaded actor geometry');
   await mixed.waitForFunction(()=>{const [m]=xrAssets.report().scene.motions;return m.phase==='hiding'&&m.revealProgress<.65;});
   assert.equal((await motion()).time,snapPaused.time);
-  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.display.progress===propDraws.progress),true,'Static assets use the same reverse reveal');
+  assert.deepEqual(await mixed.evaluate(()=>xrAssets.host.renderer.motionFrames[0].animation.ash.origin),ashStart.origin,'The ash origin stays fixed for the frozen pose');
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.display.progress===propDraws.progress),true,'Static assets exit on the same clock');
   await mixed.waitForFunction(()=>xrAssets.report().scene.motions[0].phase==='hidden');
   const hidden=await motion();
   const hiddenProps=await mixed.evaluate(()=>propDraws.count);
@@ -403,7 +454,7 @@ function driveHands(){
   await mixed.waitForTimeout(180);
   assert.equal((await motion()).draws,hidden.draws,'Hidden animations do not draw');
   assert.equal(await mixed.evaluate(()=>propDraws.count),hiddenProps,'Hidden static assets do not draw');
-  await mixed.evaluate(()=>fakeXR.snap());
+  await mixed.evaluate(()=>fakeXR.snap('charge-full'));
   const snapResumed=await motion();
   assert.equal(snapResumed.phase,'revealing','A third snap reveals the same pose again');
   assert.equal(snapResumed.time,snapPaused.time);
@@ -414,13 +465,23 @@ function driveHands(){
   await click(mixed,'floor','地面高度');await click(mixed,'raise-floor','抬高 1 cm');
   assert.ok(await mixed.evaluate(y=>Math.abs(xrAssets.report().scene.motions[0].position.y-y-.01)<.0001,anchor.y));
   await click(mixed,'reset-floor','恢复默认');await click(mixed,'back');
-  await click(mixed,'display','隐藏场景');const stopped=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time);
+  await click(mixed,'effects','特效设置');
+  await click(mixed,'effect:scan','全息扫描打印');
+  await click(mixed,'effects:exit','退场效果');
+  await click(mixed,'effect:fireflies','萤火升空');
+  assert.deepEqual(await mixed.evaluate(()=>xrAssets.report().scene.effects),{entrance:'scan',exit:'fireflies'});
+  await click(mixed,'preview-exit','预览退场');
+  await mixed.waitForFunction(()=>xrAssets.report().scene.display.transition?.id==='fireflies');
+  const stopped=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time);
   await mixed.waitForTimeout(180);assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time),stopped);
+  await click(mixed,'back','返回');
   await click(mixed,'scene','场景资产');await click(mixed,'focus:motion:1','ID01');
   await click(mixed,'move','重新摆放');await click(mixed,'cancel','取消放置');
   assert.deepEqual(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].position),anchor);
-  await click(mixed,'display','显示场景');
+  await click(mixed,'preview-entrance','预览入场');
+  await mixed.waitForFunction(()=>xrAssets.report().scene.display.transition?.id==='scan');
   await mixed.waitForFunction(()=>xrAssets.report().scene.motions[0].phase==='playing');
+  assert.equal(await mixed.evaluate(()=>localStorage.getItem('4dgs-xr-exit-effect')),'fireflies');
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions.length),1);
   assert.equal(await mixed.evaluate(()=>xrAssets.host.gl.getError()),0);
   await shootHud(mixed,'08-object-controls');
