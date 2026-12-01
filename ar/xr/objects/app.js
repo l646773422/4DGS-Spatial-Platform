@@ -7,7 +7,7 @@ import {XRObjectRenderer} from './renderer.js';
 import {XRObjectScene} from './scene.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v4','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v5','webxr-asset-scene');
 const support={ar:false,vr:false};
 let engine,scene,partialCatalog=false,ready=false;
 const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
@@ -33,11 +33,12 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){scene?.dispose();scene=null;},
  change:update
-},{rendererFactory:gl=>new XRObjectRenderer(gl),renderScale:.85});
+},{rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
  for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!support[mode];
+ $('quality').disabled=$('modelQuality').disabled=busy;
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
  const error=record?.errors.at(-1);
  $('status').textContent=host.phase==='running'?(scene?.handCount?'已进入场景。捏合右侧的「放置数字资产」开始。':'已进入场景。举起右手，等待手部追踪。'):
@@ -47,7 +48,10 @@ function update(){
     `选择一种方式进入。请开启头显的手部追踪。${partialCatalog?' 部分资产暂时不可用。':''}`;
 }
 
-for(const mode of ['ar','vr'])$(`start-${mode}`).onclick=()=>host.start('hands',`immersive-${mode}`);
+for(const mode of ['ar','vr'])$(`start-${mode}`).onclick=()=>{
+ host.options.renderScale=Number($('quality').value);
+ return host.start('hands',`immersive-${mode}`);
+};
 $('stop').onclick=()=>host.stop();
 addEventListener('pagehide',()=>host.stop());
 $('ordinaryAr').href=experienceUrl(location.href,'ar');

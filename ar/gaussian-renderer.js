@@ -7,6 +7,9 @@ layout(location=0) in uint aId;
 #ifdef STATIC_INSTANCES
 layout(location=1) in uint aObject;
 uniform sampler2D uObjectPoses;
+#else
+uniform float uRevealProgress,uRevealHeight;
+uniform vec3 uRevealUp,uRevealPivot;
 #endif
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 uniform mat4 uModelView,uProjection;
@@ -53,6 +56,10 @@ void main(){
  float dt=uTime-cc.w,pulse=ss.w>0.?exp(-.5*(dt/ss.w)*(dt/ss.w)):(dt==0.?1.:0.);
  float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));
  vec3 pos=po.xyz+vg.xyz*dt,eye=uEye;
+ if(uRevealProgress<1.){
+  float height=clamp(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight,0.,1.);
+  alpha*=smoothstep(height,height+.12,uRevealProgress*1.12);
+ }
  mat4 modelView=uModelView;
 #endif
  if(alpha<1./255.)return;
@@ -104,7 +111,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -186,7 +193,7 @@ export class ARGaussianRenderer{
   }
   for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
  }
- draw(projection,view,model,eye,time,opacity=1,target=null){
+ draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null){
   const gl=this.gl,r=this.resource;if(!r?.active)return;
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
@@ -199,6 +206,11 @@ export class ARGaussianRenderer{
   gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
   gl.uniform1f(u.uOpacity,opacity);
+  gl.uniform1f(u.uRevealProgress,reveal?.progress??1);
+  if(reveal){
+   gl.uniform1f(u.uRevealHeight,reveal.height);
+   gl.uniform3fv(u.uRevealUp,reveal.up);gl.uniform3fv(u.uRevealPivot,reveal.pivot);
+  }
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
  }

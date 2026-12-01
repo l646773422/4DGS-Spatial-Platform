@@ -4,10 +4,10 @@ import {inverseRigid} from '../../spatial/math.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
- constructor(gl){
+ constructor(gl,modelQuality){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
   try{this.objects=new ObjectRenderer(gl);}catch(error){super.dispose();throw error;}
-  this.motions=new Map();
+  this.motions=new Map();this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),readMotion:id=>this.motions.get(id)?.metrics};
@@ -16,7 +16,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  async loadMotion(content,signal,progress){
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
-  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress);
+  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality);
   this.motions.set(id,actor);
   const abort=()=>this.releaseMotion(id);
   signal.addEventListener('abort',abort,{once:true});
@@ -48,10 +48,15 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
-   actor.playing=motion.playing;
+   const playing=motion.phase==='playing';
+   if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
+   if(motion.revealProgress===0)continue;
    const {anchor,height,yaw,surface}=motion.transform;
    const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright');
-   if(animation)this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
+   if(animation){
+    animation.revealProgress=motion.revealProgress;
+    this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
+   }
   }
  }
 

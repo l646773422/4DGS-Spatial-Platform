@@ -19,7 +19,7 @@ function aim(input,planes,panel){
 }
 async function loadSelected(){
  if(!media||!state.content)return;state.asset={ready:false,loading:true};update();
- try{await media.load(state.content);}catch(error){diagnostics.error('content',error);state.asset={ready:false,error:error.message};}update();
+ try{await media.load(state.content,$('modelQuality').value);}catch(error){diagnostics.error('content',error);state.asset={ready:false,error:error.message};}update();
 }
 function selectContent(id){state.menuCollapsed=false;state.content=state.catalog.find(c=>c.id===id)||state.catalog[0];$('content').value=state.content?.id||'';diagnostics.event('content-selected',{id:state.content?.id});loadSelected();update();}
 function action(id){
@@ -80,7 +80,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
 function badge(id,text,tone=''){const e=$(id);e.textContent=text;e.dataset.tone=tone;}
 function update(){
  if(media)state.asset=media.read();const r=diagnostics.current,a=state.asset,busy=host.phase!=='idle';
- $('start').disabled=busy||!diagnostics.available.ar||!state.content;$('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';$('quality').disabled=busy;
+ $('start').disabled=busy||!diagnostics.available.ar||!state.content;$('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';$('quality').disabled=busy;$('modelQuality').disabled=busy;
  $('content').disabled=!state.catalog.length;$('retry').disabled=!media||!a.error;
  $('scan-room').hidden=host.phase!=='running';$('scan-room').disabled=!buttonEnabled('scan-room',readUi());$('scan-room').textContent=roomCaptureButtonLabel(r);$('roomCaptureStatus').textContent=roomCaptureMessage(r)+(r?.roomCapture?.requested?' 每次 MR 会话仅可请求一次；再次请求需结束后重新进入。':'');
  $('availability').textContent=state.error||(!diagnostics.available.secure?'需要安全上下文，请使用 HTTPS 或 adb 映射的 localhost。':!diagnostics.available.xr?'此浏览器未提供 WebXR。':!diagnostics.available.ar?'请在支持透视的头显浏览器中打开。':busy?(host.phase==='running'?'MR 运行中，可在头显内操作。':'正在申请或结束会话…'):'已检测到 WebXR 透视支持，可以进入。');

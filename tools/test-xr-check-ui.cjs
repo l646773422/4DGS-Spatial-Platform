@@ -34,7 +34,9 @@ function mockXR(){
   initiateRoomCapture(){if(this.captureCalled)throw new DOMException('Already requested','InvalidStateError');this.captureCalled=true;f.captureCalls++;f.captureActivated=navigator.userActivation.isActive;return new Promise((resolve,reject)=>{f.captureResolve=resolve;f.captureReject=reject;});}
   async requestReferenceSpace(type){if(type==='local-floor'&&f.noFloor)throw new DOMException('No local-floor','NotSupportedError');return type==='viewer'?{kind:'viewer'}:this.ref;}
   updateRenderState(value){this.renderState=value;}
-  requestAnimationFrame(callback){if(this.ended)return;this.timer=setTimeout(()=>{if(!this.ended)callback(performance.now(),new Frame(this,true));},20);}
+  requestAnimationFrame(callback){if(this.ended)return;this.timer=setTimeout(()=>{
+   if(!this.ended){const time=performance.now();callback(f.beforeFrame?.(time)??time,new Frame(this,true));}
+  },20);}
   async end(){this.ended=true;clearTimeout(this.timer);this.dispatchEvent(new Event('end'));}
   select(){const event=new Event('select');Object.defineProperties(event,{frame:{value:new Frame(this)},inputSource:{value:input}});this.dispatchEvent(event);}
   press(){input.gamepad.buttons[0].pressed=true;const event=new Event('selectstart');Object.defineProperties(event,{frame:{value:new Frame(this)},inputSource:{value:input}});this.dispatchEvent(event);}
@@ -43,8 +45,15 @@ function mockXR(){
  Object.defineProperty(navigator,'xr',{configurable:true,value:{isSessionSupported:async()=>true,async requestSession(mode,options){f.requests.push({mode,required:options.requiredFeatures,optional:options.optionalFeatures,activated:navigator.userActivation.isActive});if(f.delay)await new Promise(r=>setTimeout(r,f.delay));if(f.denyAll)throw new DOMException('User denied','NotAllowedError');if(f.denyPlane&&options.requiredFeatures.includes('plane-detection'))throw new DOMException('Plane detection unavailable','NotSupportedError');const s=new Session(options);f.sessions.push(s);f.session=s;return s;}}});
  WebGL2RenderingContext.prototype.makeXRCompatible=async function(){};
  window.XRWebGLLayer=class{
-  constructor(session,gl){this.gl=gl;this.framebufferWidth=1024;this.framebufferHeight=512;this.framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,512,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);const depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1024,512);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);f.layer=this;}
-  getViewport(view){return view.eye==='left'?{x:0,y:0,width:500,height:512}:{x:500,y:0,width:524,height:512};}
+  constructor(session,gl,options){
+   this.gl=gl;const scale=f.scaleFramebuffer?options.framebufferScaleFactor:1;
+   this.framebufferWidth=Math.round(1024*scale);this.framebufferHeight=Math.round(512*scale);
+   this.framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,this.framebufferWidth,this.framebufferHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);const depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,this.framebufferWidth,this.framebufferHeight);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);f.layer=this;
+  }
+  getViewport(view){
+   const left=Math.round(this.framebufferWidth*500/1024),height=this.framebufferHeight;
+   return view.eye==='left'?{x:0,y:0,width:left,height}:{x:left,y:0,width:this.framebufferWidth-left,height};
+  }
  };
 }
 module.exports={mockXR};

@@ -6,6 +6,9 @@ Update: the same host now also serves an isolated cube AR prototype over LAN TLS
 port 8443; the original player remains on port 8765. See ADR-003 for certificate
 trust, AR validation and the remaining physical-tracking acceptance work.
 
+The standalone player now has independent model and render quality settings.
+See [4DV viewer effects and quality](4dv-viewer-effects.md) for the current settings.
+
 ## Context
 
 The standalone export contains five two-second FTC clips. The user requires a

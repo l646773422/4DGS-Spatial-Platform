@@ -2,6 +2,8 @@ import {add,sub,scale,norm,unit} from '../../objects/hand-space.js';
 
 export const GRASP_CLOSED=.76,GRASP_OPEN=.87;
 const FINGER_BASES=[5,9,13,17];
+const SNAP_CONTACT=.38,SNAP_SEPARATION=.50,SNAP_MIN_SEPARATION_GAIN=.18,SNAP_MIN_CURL=.20;
+const SNAP_MIN_INDEX_GAP=.028,SNAP_TRACKING_GAP=100,SNAP_RELEASE_WINDOW=120;
 const mid=(a,b)=>scale(add(a,b),.5);
 const vec=([x,y,z])=>({x,y,z});
 const xyz=({x,y,z})=>[x,y,z];
@@ -85,4 +87,40 @@ export function updateFlick(physics,state,pose){
  }
  if(index.extension>=GRASP_OPEN)state.flick='waiting';
  return false;
+}
+
+export function updateSnap(state,pose){
+ const {joints,gap,time}=pose;
+ const prior=state.last;
+ const dt=time-prior?.time;
+ const wrist=joints?.[0],thumb=joints?.[4],middleBase=joints?.[9],middleTip=joints?.[12];
+ if(!Number.isFinite(time)||!Number.isFinite(gap)||gap<SNAP_MIN_INDEX_GAP||
+  (prior&&!(dt>0&&dt<=SNAP_TRACKING_GAP))||
+  ![wrist,thumb,middleBase,middleTip].every(point=>point?.length===3&&point.every(Number.isFinite))){
+  state.snap=null;return false;
+ }
+
+ const palmLength=norm(sub(middleBase,wrist));
+ const thumbDistance=norm(sub(middleTip,thumb));
+ const thumbGap=thumbDistance/palmLength;
+ const palmGap=norm(sub(middleTip,mid(wrist,middleBase)))/palmLength;
+ if(palmLength<.025||![palmLength,thumbGap,palmGap].every(Number.isFinite)){
+  state.snap=null;return false;
+ }
+
+ const previous=state.snap;
+ if(thumbGap<=SNAP_CONTACT&&thumbDistance<gap){
+  const phase=previous&&previous.time===prior?.time?'armed':'contact';
+  state.snap={phase,time,thumbGap,palmGap};
+  return false;
+ }
+
+ if(previous?.phase!=='armed'||time-previous.time>SNAP_RELEASE_WINDOW){
+  state.snap=null;return false;
+ }
+
+ const snapped=thumbGap>=SNAP_SEPARATION&&thumbGap-previous.thumbGap>=SNAP_MIN_SEPARATION_GAIN&&
+  previous.palmGap-palmGap>=SNAP_MIN_CURL;
+ if(snapped)state.snap=null;
+ return snapped;
 }

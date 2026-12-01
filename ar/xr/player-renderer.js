@@ -8,11 +8,11 @@ export class XRPlayerRenderer extends SpatialOverlayRenderer{
  constructor(gl,{readUi,onProgress=()=>{}}){
   super(gl,{hudHeight:1024,panelWidth:PANEL_WIDTH,panelHeight:PANEL_HEIGHT,eyeMarkers:false,paintHud:(ctx,c,state,hover)=>paintPlayerHud(ctx,c,readUi(),hover)});
   this.onProgress=onProgress;this.generation=0;this.playing=true;this.frameUpdates=0;this.eyeDraws=0;this.lastEyes=[];
-  this.api={load:content=>this.load(content),setPlaying:value=>{this.playing=!!value;if(this.actor)this.actor.playing=this.playing;},read:()=>this.readMetrics()};
+  this.api={load:(content,modelQuality)=>this.load(content,modelQuality),setPlaying:value=>{this.playing=!!value;if(this.actor)this.actor.playing=this.playing;},read:()=>this.readMetrics()};
  }
- async load(content){
+ async load(content,modelQuality){
   const generation=++this.generation;this.actor?.dispose();this.actor=null;this.actorFrame=null;this.frameUpdates=0;this.eyeDraws=0;this.lastEyes=[];this.content=content;
-  const actor=new ActorPlayer(this.gl,()=>{if(this.generation===generation)this.onProgress(this.readMetrics());});this.actor=actor;actor.playing=this.playing;
+  const actor=new ActorPlayer(this.gl,()=>{if(this.generation===generation)this.onProgress(this.readMetrics());},modelQuality);this.actor=actor;actor.playing=this.playing;
   this.onProgress(this.readMetrics());await actor.load(content);
   if(this.generation===generation)this.onProgress(this.readMetrics());
  }
