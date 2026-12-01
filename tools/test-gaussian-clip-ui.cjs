@@ -8,6 +8,7 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   const page=await browser.newPage({ignoreHTTPSErrors:true});await page.goto(`${origin}/ar/content/id01/config.json`);
   const result=await page.evaluate(async()=>{
    const {ARGaussianRenderer}=await import('/ar/gaussian-renderer.js');
+   const {ObjectRenderer}=await import('/ar/objects/renderer.js');
    const {identity}=await import('/ar/gl-renderer.js');
    const canvas=document.createElement('canvas');canvas.width=192;canvas.height=128;
    const gl=canvas.getContext('webgl2'),renderer=new ARGaussianRenderer(gl),near=.05,far=30,f=1.4;
@@ -40,7 +41,22 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     edge:await draw([3]),tooFar:await draw([4]),behind:await draw([5]),reentered:await draw([0]),
     revealBottom:await draw([6],reveal),revealTop:await draw([7],reveal),
     revealHidden:await draw([6,7],{...reveal,progress:0}),revealFull:await draw([6,7])};
-   renderer.releaseResidents([r]);renderer.dispose();return output;
+   renderer.releaseResidents([r]);renderer.dispose();
+   const objects=new ObjectRenderer(gl);
+   const asset={sourceRight:[1,0,0],sourceUp:[0,1,0],sourceFront:[0,0,1],pivot:[0,0,0],scale:1,
+    gaussians:{count:2,position:Float32Array.from([0,-.2,-1,.9,0,.2,-1,.9]),rotation:Float32Array.from([1,0,0,0,1,0,0,0]),
+     size:Float32Array.from([.025,.025,.025,0,.025,.025,.025,0]),color:Float32Array.from([0,0,1,0,0,0,1,0]),sh:new Float32Array(96)}};
+   objects.add(asset);
+   const body={translation:()=>({x:0,y:0,z:0}),rotation:()=>({x:0,y:0,z:0,w:1})};
+   function drawStatic(progress){
+    gl.clear(gl.COLOR_BUFFER_BIT);objects.draw(p,identity(),[{asset,body}],null,null,progress);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    const tinted=[0,0];
+    for(let i=0;i<pixels.length/4;i++)if(pixels[i*4+3])tinted[Number(i>=pixels.length/8)]++;
+    return {tinted,error:gl.getError()};
+   }
+   output.staticHidden=drawStatic(0);output.staticPartial=drawStatic(.5);output.staticVisible=drawStatic(1);
+   objects.dispose();return output;
   });
   for(const [name,sample] of Object.entries(result))assert.equal(sample.error,0,name);
   assert.ok(result.inside.tinted>0,JSON.stringify(result));
@@ -51,6 +67,9 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   assert.ok(result.revealBottom.tinted>0&&result.revealTop.tinted===0,'Halfway through reveal, the lower splat appears while the upper splat stays hidden');
   assert.equal(result.revealHidden.tinted,0);
   assert.ok(result.revealFull.tinted>result.revealBottom.tinted,'The ordinary draw restores both splats after a reveal draw');
-  console.log('PASS: actual WebGL2 pixels for clipping, sparse orders and a bottom-to-top reveal on calibrated height');
+  assert.deepEqual(result.staticHidden.tinted,[0,0]);
+  assert.ok(result.staticPartial.tinted[0]>0&&result.staticPartial.tinted[1]===0,'A static prop also reveals from its lower edge');
+  assert.ok(result.staticVisible.tinted.every(count=>count>0));
+  console.log('PASS: actual WebGL2 pixels for clipping, sparse orders and bottom-to-top reveal of static and dynamic Gaussians');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

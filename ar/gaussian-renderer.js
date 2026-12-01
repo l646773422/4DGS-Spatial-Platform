@@ -8,9 +8,10 @@ layout(location=0) in uint aId;
 layout(location=1) in uint aObject;
 uniform sampler2D uObjectPoses;
 #else
-uniform float uRevealProgress,uRevealHeight;
+uniform float uRevealHeight;
 uniform vec3 uRevealUp,uRevealPivot;
 #endif
+uniform float uRevealProgress;
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 uniform mat4 uModelView,uProjection;
 uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride;
@@ -42,6 +43,10 @@ bool outsideSide(float limit,float center,float w,vec3 row,vec3 rowW,mat3 axes,f
  vec3 plane=limit*rowW-sign(center)*row;
  return (abs(center)-limit)*w>support*length(plane*axes);
 }
+float revealAlpha(float height){
+ height=clamp(height,0.,1.);
+ return smoothstep(height,height+.12,uRevealProgress*1.12);
+}
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
@@ -49,17 +54,19 @@ void main(){
 #ifdef STATIC_INSTANCES
  int obj=int(aObject);
  mat4 modelView=mat4(texelFetch(uObjectPoses,ivec2(0,obj),0),texelFetch(uObjectPoses,ivec2(1,obj),0),texelFetch(uObjectPoses,ivec2(2,obj),0),texelFetch(uObjectPoses,ivec2(3,obj),0));
- vec3 eye=texelFetch(uObjectPoses,ivec2(4,obj),0).xyz,pos=po.xyz;
+ vec4 eyeData=texelFetch(uObjectPoses,ivec2(4,obj),0);
+ vec3 eye=eyeData.xyz,pos=po.xyz;
  float alpha=po.w;
+ if(uRevealProgress<1.&&eyeData.w>0.){
+  vec4 revealAxis=texelFetch(uObjectPoses,ivec2(5,obj),0);
+  alpha*=revealAlpha(dot(vec4(pos,1.),revealAxis));
+ }
 #else
  vec4 vg=texelFetch(uVelGate,uv,0);
  float dt=uTime-cc.w,pulse=ss.w>0.?exp(-.5*(dt/ss.w)*(dt/ss.w)):(dt==0.?1.:0.);
  float alpha=po.w*mix(pulse,1.,clamp(vg.w,0.,1.));
  vec3 pos=po.xyz+vg.xyz*dt,eye=uEye;
- if(uRevealProgress<1.){
-  float height=clamp(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight,0.,1.);
-  alpha*=smoothstep(height,height+.12,uRevealProgress*1.12);
- }
+ if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
  mat4 modelView=uModelView;
 #endif
  if(alpha<1./255.)return;

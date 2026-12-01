@@ -5,16 +5,22 @@ import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../../spatial/webxr-host.js';
 import {XRObjectRenderer} from './renderer.js';
 import {XRObjectScene} from './scene.js';
+import {SnapTrace} from './snap-trace.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v5','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v6','webxr-asset-scene');
 const support={ar:false,vr:false};
-let engine,scene,partialCatalog=false,ready=false;
+let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
-const preferred=new URLSearchParams(location.search).get('content');
+const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
+$('snap-trace').hidden=!traceEnabled;
 
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
+  if(traceEnabled){
+   trace=new SnapTrace($('trace-kind').value);
+   $('trace-status').textContent='举起右手开始采样。退出场景后可保存。';
+  }
   const cup=demoObject('cup'),cache=new Map([[cup.id,cup]]);
   api.install(cup);
   scene=new XRObjectScene(engine,catalog,{virtual:diagnostics.current.sessionMode==='immersive-vr',media:api,preferred,exit:()=>queueMicrotask(()=>host.stop()),
@@ -25,13 +31,18 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  },
  frame(frame){
   if(diagnostics.current.visibility==='visible-blurred'){
-   scene.suspend();return scene.frame({...frame,inputs:[]});
+   scene.suspend();frame={...frame,inputs:[]};
   }
-  return scene.frame(frame);
+  const result=scene.frame(frame);
+  trace?.push(frame,result.snapDetected);
+  return result;
  },
  hidden(){scene?.suspend();},
  reset(){scene?.reset(diagnostics.current.spaceId);},
- end(){scene?.dispose();scene=null;},
+ end(){
+  scene?.dispose();scene=null;
+  if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到右手，可以重新进入采样。';
+ },
  change:update
 },{rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
@@ -39,6 +50,10 @@ function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
  for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!support[mode];
  $('quality').disabled=$('modelQuality').disabled=busy;
+ if(traceEnabled){
+  $('trace-kind').disabled=busy;
+  $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;
+ }
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
  const error=record?.errors.at(-1);
  $('status').textContent=host.phase==='running'?(scene?.handCount?'已进入场景。捏合右侧的「放置数字资产」开始。':'已进入场景。举起右手，等待手部追踪。'):
@@ -53,6 +68,17 @@ for(const mode of ['ar','vr'])$(`start-${mode}`).onclick=()=>{
  return host.start('hands',`immersive-${mode}`);
 };
 $('stop').onclick=()=>host.stop();
+$('save-trace').onclick=async()=>{
+ if(!trace?.samples.length||savingTrace||host.phase!=='idle')return;
+ savingTrace=true;update();
+ try{
+  const response=await fetch(new URL('../../report',import.meta.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(trace.report())});
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  const {id}=await response.json();
+  $('trace-status').textContent=`已保存到电脑 · ${id}`;
+ }catch(error){$('trace-status').textContent=`保存失败，请重试 · ${error.message}`;}
+ finally{savingTrace=false;update();}
+};
 addEventListener('pagehide',()=>host.stop());
 $('ordinaryAr').href=experienceUrl(location.href,'ar');
 window.xrAssets=window.xrObjects={host,report:()=>({session:diagnostics.report(),preferred,catalog:catalog.map(({id,kind,name})=>({id,kind,name})),scene:scene?.report()})};

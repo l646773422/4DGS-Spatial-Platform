@@ -45,16 +45,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.motionFrames=[];
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
+  const {phase,progress}=scene.display,playing=phase==='visible';
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
-   const playing=motion.phase==='playing';
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
-   if(motion.revealProgress===0)continue;
+   if(progress===0)continue;
    const {anchor,height,yaw,surface}=motion.transform;
    const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright');
    if(animation){
-    animation.revealProgress=motion.revealProgress;
+    animation.revealProgress=progress;
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
@@ -62,10 +62,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  renderContent(view,frame,scene,target){
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
-  const drawProps=(instances,joints)=>this.objects.draw(view.projection,view.viewMatrix,instances,joints,target);
-  if(!this.motionFrames.length){drawProps(scene.instances,hand);return;}
+  const progress=scene.display.progress,instances=progress>0?scene.instances:[];
+  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress);
+  if(!this.motionFrames.length){drawProps(instances,hand);return;}
   const m=view.viewMatrix,depth=([x,y,z])=>m[2]*x+m[6]*y+m[10]*z+m[14];
-  const layers=[...this.motionFrames,...scene.instances.map(instance=>{
+  const layers=[...this.motionFrames,...instances.map(instance=>{
    const {x,y,z}=instance.body.translation();return {instance,position:[x,y,z]};
   })];
   if(hand)layers.push({hand,position:hand.joints[0]??hand.joints.find(Boolean)});

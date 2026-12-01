@@ -3,9 +3,19 @@ import {multiply} from '../spatial/math.js';
 import {poseMatrix} from './physics.js';
 import {handBones} from './hand-skeleton.js';
 
-const WIDTH=1024,MAX_INSTANCES=32,BUCKETS=4096;
+const WIDTH=1024,POSE_WIDTH=6,MAX_INSTANCES=32,BUCKETS=4096;
 const channels=[['position','uPosOpa',4],['rotation','uQuat',4],['size','uScaleSigma',4],['color','uColorCenter',4],['sh','uFloatSH',48]];
 const gaussianScale=item=>item.asset.scale*(item.sizeScale??1);
+
+function revealAxis({sourceUp:[x,y,z],gaussians:{position,count}}){
+  let bottom=Infinity,top=-Infinity;
+  for(let i=0;i<count*4;i+=4){
+    const height=position[i]*x+position[i+1]*y+position[i+2]*z;
+    bottom=Math.min(bottom,height);top=Math.max(top,height);
+  }
+  const height=Math.max(top-bottom,1e-6);
+  return [x/height,y/height,z/height,-bottom/height];
+}
 
 function modelMatrix(instance){
   const {sourceRight,sourceUp,sourceFront,pivot}=instance.asset,s=gaussianScale(instance);
@@ -35,7 +45,7 @@ export class ObjectRenderer {
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
       const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
     }
-    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHCoeffs','uSHStride','uOpacity']
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHCoeffs','uSHStride','uOpacity','uRevealProgress']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
     this.vao=gl.createVertexArray();this.order=gl.createBuffer();
@@ -64,7 +74,7 @@ export class ObjectRenderer {
       for(const [field,,stride] of channels){
         const height=Math.ceil(total*stride/(4*WIDTH)),data=new Float32Array(WIDTH*height*4);
         if(field==='rotation')for(let i=0;i<WIDTH;i++)data[i*4]=1;
-        for(const [entry,start] of this.assets)data.set(entry.gaussians[field],start*stride);
+        for(const [entry,{start}] of this.assets)data.set(entry.gaussians[field],start*stride);
         data.set(asset.gaussians[field],this.total*stride);
         const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
         atlas.push(texture);this.upload(texture,WIDTH,height,data);
@@ -75,7 +85,7 @@ export class ObjectRenderer {
       throw error;
     }
     for(const texture of this.atlas)gl.deleteTexture(texture);
-    this.assets.set(asset,this.total);this.total=total;this.atlas=atlas;
+    this.assets.set(asset,{start:this.total,reveal:revealAxis(asset)});this.total=total;this.atlas=atlas;
   }
 
   uploadHand({joints,color}){
@@ -103,7 +113,7 @@ export class ObjectRenderer {
     return count;
   }
 
-  draw(projection,view,instances,hand=null,target=null){
+  draw(projection,view,instances,hand=null,target=null,revealProgress=1){
     if(!instances.length&&(!hand||!this.atlas.length))return;
     const gl=this.gl,u=this.uniforms;
     const handCount=hand?this.uploadHand(hand):0;
@@ -111,12 +121,14 @@ export class ObjectRenderer {
     if(count>this.capacity){
       this.capacity=count;this.depths=new Float32Array(count);this.entries=new Uint32Array(count*2);this.sorted=new Uint32Array(count*2);
     }
-    const poseCount=instances.length+Number(handCount>0),poses=new Float32Array(poseCount*20);
+    const poseCount=instances.length+Number(handCount>0),poses=new Float32Array(poseCount*POSE_WIDTH*4);
     let index=0,min=Infinity,max=-Infinity;
     for(let k=0;k<poseCount;k++){
-      const item=instances[k],modelView=item?multiply(view,modelMatrix(item)):view,start=item?this.assets.get(item.asset):0;
+      const item=instances[k],modelView=item?multiply(view,modelMatrix(item)):view,entry=item&&this.assets.get(item.asset);
+      const start=entry?.start??0,offset=k*POSE_WIDTH*4;
       const size=item?gaussianScale(item):1,eye=[0,4,8].map(i=>-(modelView[i]*modelView[12]+modelView[i+1]*modelView[13]+modelView[i+2]*modelView[14])/(size*size));
-      poses.set(modelView,k*20);poses.set(eye,k*20+16);
+      poses.set(modelView,offset);poses.set(eye,offset+16);
+      if(entry){poses[offset+19]=1;poses.set(entry.reveal,offset+20);}
       const {position,count}=item?.asset.gaussians??{position:this.handPositions,count:handCount};
       for(let i=0;i<count;i++,index++){
         const z=modelView[2]*position[4*i]+modelView[6]*position[4*i+1]+modelView[10]*position[4*i+2]+modelView[14];
@@ -141,8 +153,9 @@ export class ObjectRenderer {
     for(let i=0;i<channels.length;i++){
       gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,this.atlas[i]);gl.uniform1i(u[channels[i][1]],i);
     }
-    gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,5,poseCount,poses);
+    gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,POSE_WIDTH,poseCount,poses);
     gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHCoeffs,15);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
+    gl.uniform1f(u.uRevealProgress,revealProgress);
     gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniformMatrix4fv(u.uProjection,false,projection);
     gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
     gl.bufferData(gl.ARRAY_BUFFER,this.sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
