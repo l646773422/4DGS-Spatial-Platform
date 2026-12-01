@@ -85,11 +85,13 @@ export class ObjectRenderer {
       this.handSizes.set([r,r,r,0],count*4);this.handColors.set([rgb[0],rgb[1],rgb[2],0],count*4);count++;
     };
     for(const chain of handBones)for(let i=1;i<chain.length;i++){
-      const a=joints[chain[i-1]],b=joints[chain[i]],delta=b.map((v,k)=>v-a[k]);
+      const a=joints[chain[i-1]],b=joints[chain[i]];
+      if(!a||!b)continue;
+      const delta=b.map((v,k)=>v-a[k]);
       const length=Math.hypot(...delta),parts=Math.min(32,Math.max(1,Math.ceil(length/.0028)));
       for(let j=0;j<parts;j++)add(a.map((v,k)=>v+delta[k]*(j+.5)/parts),.0019,color);
     }
-    for(let i=0;i<joints.length;i++)add(joints[i],i===8?.0042:.0027,i===8?[1,1,1]:color);
+    for(let i=0;i<joints.length;i++)if(joints[i])add(joints[i],i===8?.0042:.0027,i===8?[1,1,1]:color);
     const gl=this.gl;gl.activeTexture(gl.TEXTURE0);
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
@@ -101,8 +103,8 @@ export class ObjectRenderer {
     return count;
   }
 
-  draw(projection,view,instances,hand=null){
-    if(!instances.length)return;
+  draw(projection,view,instances,hand=null,target=null){
+    if(!instances.length&&(!hand||!this.atlas.length))return;
     const gl=this.gl,u=this.uniforms;
     const handCount=hand?this.uploadHand(hand):0;
     const count=instances.reduce((sum,item)=>sum+item.asset.gaussians.count,handCount);
@@ -129,8 +131,11 @@ export class ObjectRenderer {
     for(let i=0;i<count;i++){
       const j=offsets[bin(this.depths[i])]++*2;this.sorted[j]=this.entries[i*2];this.sorted[j+1]=this.entries[i*2+1];
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
-    gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
+    const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
+    if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}
+    else gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
     gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.program);
     for(let i=0;i<channels.length;i++){
@@ -138,7 +143,7 @@ export class ObjectRenderer {
     }
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,5,poseCount,poses);
     gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHCoeffs,15);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
-    gl.uniform2f(u.uSize,gl.drawingBufferWidth,gl.drawingBufferHeight);gl.uniformMatrix4fv(u.uProjection,false,projection);
+    gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniformMatrix4fv(u.uProjection,false,projection);
     gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
     gl.bufferData(gl.ARRAY_BUFFER,this.sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);this.drawnFrames++;

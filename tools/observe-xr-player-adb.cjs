@@ -5,17 +5,18 @@ const origin=process.env.XR_ORIGIN||'http://localhost:18765',endpoint=process.en
 (async()=>{
  const browser=await chromium.connectOverCDP(endpoint,{timeout:10000});
  try{
-  const context=browser.contexts()[0];let page=context.pages().find(p=>p.url().startsWith(origin+'/ar/xr/'))||context.pages().find(p=>p.url().startsWith(origin+'/ar/xr-check/'));
+  const pages=browser.contexts()[0].pages(),playerUrl=origin+'/ar/xr/player.html';
+  const page=pages.find(p=>p.url().startsWith(playerUrl))||pages.find(p=>p.url().startsWith(origin+'/ar/xr/'))||pages.find(p=>p.url().startsWith(origin+'/ar/xr-check/'));
   if(!page)throw new Error('No explicitly opened task XR page on the headset');
   if(process.argv.includes('--start')){
    if(page.url().includes('/xr-check/'))await page.evaluate(()=>window.xrProbe?.host.stop());
-   if(page.url().startsWith(origin+'/ar/xr/'))await page.evaluate(()=>window.xrPlayer?.host.stop());
-   await page.goto(origin+'/ar/xr/',{waitUntil:'domcontentloaded',timeout:15000});
+   if(page.url().startsWith(origin+'/ar/xr/'))await page.evaluate(()=>(window.xrPlayer??window.xrAssets)?.host.stop());
+   await page.goto(playerUrl,{waitUntil:'domcontentloaded',timeout:15000});
    await page.waitForFunction(()=>window.xrPlayer?.state.content&&!document.getElementById('start').disabled,null,{polling:100,timeout:15000});
    await page.evaluate(()=>document.getElementById('start').scrollIntoView({block:'center'}));
    const b=await page.locator('#start').boundingBox();await page.mouse.click(b.x+b.width/2,b.y+b.height/2);await page.waitForTimeout(2000);
   }
-  if(!page.url().startsWith(origin+'/ar/xr/'))throw new Error('4DGS MR page is not open yet; use --start');
+  if(!page.url().startsWith(playerUrl))throw new Error('4DGS MR diagnostic page is not open yet; use --start');
   if(process.argv.includes('--scan-room')){
    if(await page.locator('#scan-room').isDisabled())throw new Error('Room capture is unavailable or already requested in this MR session');
    await page.evaluate(()=>document.getElementById('scan-room').scrollIntoView({block:'center'}));

@@ -34,6 +34,11 @@ vec3 shading(vec3 d){
   -.5900435899*sh(14)*x*(x*x-3.*y*y);
  return c;
 }
+bool outsideSide(float limit,float center,float w,vec3 row,vec3 rowW,mat3 axes,float support){
+ if(abs(center)<=limit)return false;
+ vec3 plane=limit*rowW-sign(center)*row;
+ return (abs(center)-limit)*w>support*length(plane*axes);
+}
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
@@ -52,7 +57,9 @@ void main(){
 #endif
  if(alpha<1./255.)return;
  vec4 p=modelView*vec4(pos,1.);
- vec4 clip=uProjection*p;if(p.z>=-.01||clip.w<=0.)return;
+ vec4 clip=uProjection*p;
+ if(p.z>=-.01||!(clip.w>0.)||abs(clip.z)>clip.w)return;
+ vec2 center=clip.xy/clip.w;
  mat3 r=axes(texelFetch(uQuat,uv,0));
  mat3 covarianceAxes=mat3(modelView)*r*mat3(ss.x,0.,0.,0.,ss.y,0.,0.,0.,ss.z);
  // Derivative of calibrated clip.xy/clip.w. This preserves off-center SDK
@@ -60,8 +67,15 @@ void main(){
  vec3 rowX=vec3(uProjection[0][0],uProjection[1][0],uProjection[2][0]);
  vec3 rowY=vec3(uProjection[0][1],uProjection[1][1],uProjection[2][1]);
  vec3 rowW=vec3(uProjection[0][3],uProjection[1][3],uProjection[2][3]);
- vec3 jx=(rowX-(clip.x/clip.w)*rowW)*(.5*uSize.x/clip.w);
- vec3 jy=(rowY-(clip.y/clip.w)*rowW)*(.5*uSize.y/clip.w);
+ float support=sqrt(max(0.,log(255.*alpha)));
+ vec2 limit=1.+2.*sqrt(.6)*support/uSize;
+ // The 3D footprint can cross a side plane even when its center is outside.
+ if(outsideSide(limit.x,center.x,clip.w,rowX,rowW,covarianceAxes,sqrt(2.)*support)||
+    outsideSide(limit.y,center.y,clip.w,rowY,rowW,covarianceAxes,sqrt(2.)*support))return;
+ // Keep the perspective derivative bounded for partially visible splats.
+ vec2 jacobianCenter=clamp(center,vec2(-1.3),vec2(1.3));
+ vec3 jx=(rowX-jacobianCenter.x*rowW)*(.5*uSize.x/clip.w);
+ vec3 jy=(rowY-jacobianCenter.y*rowW)*(.5*uSize.y/clip.w);
  vec3 px=vec3(dot(jx,covarianceAxes[0]),dot(jx,covarianceAxes[1]),dot(jx,covarianceAxes[2]));
  vec3 py=vec3(dot(jy,covarianceAxes[0]),dot(jy,covarianceAxes[1]),dot(jy,covarianceAxes[2]));
  float a=dot(px,px)+.3,b=dot(px,py),c=dot(py,py)+.3;
@@ -70,10 +84,9 @@ void main(){
  float l2=max(.3,determinant/l1);
  vec2 basis=abs(b)>1e-6?normalize(vec2(b,l1-a)):(a>=c?vec2(1.,0.):vec2(0.,1.));
  vec2 axis1=basis*sqrt(2.*l1),axis2=vec2(-basis.y,basis.x)*sqrt(2.*l2);
- float support=sqrt(max(0.,log(255.*alpha)));
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
  vec2 offset=(corner.x*axis1+corner.y*axis2)/uSize*2.;
- gl_Position=vec4(clip.xy/clip.w+offset,0.,1.);vUV=corner;
+ gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
  vec3 rgb=cc.rgb;if(uSHCoeffs>0)rgb+=shading(normalize(pos-eye));
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;

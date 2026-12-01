@@ -1,10 +1,17 @@
-4DGS WebXR MR 播放器 · 2026-11-10-webxr-4dgs-v4
+WebXR 数字资产场景
 
 入口
-统一打开 /ar/ 或 /4dgs/。入口检测 immersive-ar：支持则跳转本播放器，不支持、异常或检测超过 2 秒则使用原普通 AR。检测不请求 XR 会话；进入 MR 仍需点击启动并授权。不会按设备名称分流。
-可直接打开 /ar/xr/，同样支持 /4dgs/xr/；显式 XR 链接不反向自动跳转。网页直接加载现有内容清单和 FTC，不需要安装应用或加载 8th Wall。
-“使用普通 AR”保留当前查询参数和片段并添加 experience=ar，返回原入口；也可直接指定 /ar/?experience=ar，避免再次自动跳回 XR。
-初始默认 ID01；可用 ?content=menggu-dance 选择 MengguDance，也可在页面和空间面板内切换。
+打开 /ar/xr/ 或 /4dgs/xr/ 进入统一场景。原 /xr/objects/ 链接会转到同一场景，并保留查询参数和片段。/ar/ 和 /4dgs/ 根据 immersive-ar 能力进入此场景或普通 AR。检测不请求 XR 会话。
+“普通 AR”链接保留查询参数和片段并加入 experience=ar。原 FTC 播放、质量调整和诊断入口位于 /ar/xr/player.html，保留其独立控制。
+场景需要 WebXR hand-tracking、local-floor 和 WebGL2。用右手指向菜单，捏合拇指与食指。骨架默认隐藏，可在“手部调试”或“手势”里打开。
+
+放置和使用资产
+1. 捏合“放置数字资产”，浏览“可互动的物品”和“播放动画”。点选一项，等加载结束后指向地面或桌面，看到圆环再捏一次。?content=menggu-dance 使选择器先打开动画分类，把该资产排在前面。
+2. 4DGS 动画在选定的水平面上固定、循环播放，可暂停、继续、重新摆放或移除。透视场景需要头显实际提供水平面。VR 练习场用练习地面和桌面。
+3. 静态 3DGS 使用既有 Mesh 派生碰撞体参与物理。透视场景使用头显提供的真实平面，缺少地面时使用头显参考地面。可以收拢手指直接抓，张开手放下或投掷。弯起食指再快速伸直碰到物品，面板会显示“弹击命中”。弹击可在各抓取模式下使用。“手势”菜单提供射线抓取、指尖吸附、骨架显示等选项。
+4. 两类资产可以同时放在一个场景。用“场景资产”选中已放的一项，再用主面板操作。
+5. node tools/test-xr-objects-ui.cjs 使用模拟 WebXR 手关节、真实 FTC、静态物品和真实 WebGL2 验证这套流程。PICO 上的手势和混合绘制仍需真机验收。
+6. 透视场景的“地面高度”可以每次抬高或降低 1 cm。地面网格、碰撞和摆放位置一起调整，地面上已有的资产随之移动。恢复默认可撤销偏移。重新进入场景或重置参考空间后使用头显报告的高度。
 
 无线 adb 与本机回环
 已连接 USB 时：powershell -ExecutionPolicy Bypass -File .\tools\open-xr-player-adb.ps1 -Wireless
@@ -14,7 +21,7 @@
 USB 线拔掉前须确认 IP:port 对应的 adb 设备为 device。头显进入休眠或改变网络后需唤醒并重连；端口反向映射可能需要重新建立。
 tools/serve-xr-player.py 使用原项目 Handler 的静态路由和诊断接口，仅使用本地内容库，启动不读取 COS/dotenv 配置。正式 COS 服务继续使用 serve.py。
 
-操作
+播放诊断操作
 1. 在进入前选择内容与渲染分辨率。默认 75%，只调整 XR 渲染目标分辨率，保留完整高斯与原始数据精度。
 2. 进入 MR 并允许真实平面与空间权限。素材下载、解码、GPU 准备与空间显示并行；素材未就绪仍可选面和微调落点。
 3. 射线指向真实网格，按住扳机/捏合可在所选平面上拖动落点，松开后锁定。普通悬停不改变位置；再次按住网格可重新拖动。拖动时捕获当前输入，经过空间按钮不会误触按钮；越出平面时保留最后有效落点。
@@ -44,6 +51,8 @@ node tools/test-xr-placement.cjs
 node tools/test-xr-check.cjs
 node tools/test-xr-check-ui.cjs
 node tools/test-xr-player-ui.cjs
+node tools/test-gaussian-clip-ui.cjs
+node tools/test-xr-flick.cjs
 node tools/test-xr-room-capture.cjs
 node tools/test-ar-human.cjs
 浏览器检查沿用 PLAYWRIGHT_MODULE / CHROME_EXECUTABLE / TEST_ORIGIN 配置。

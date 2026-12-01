@@ -1,0 +1,325 @@
+import {ObjectPhysics} from '../../objects/physics.js';
+import {add,sub,scale,norm,cross,unit} from '../../objects/hand-space.js';
+import {hitPanel,pickPlane,multiply,translated} from '../../spatial/math.js';
+import {surfaceFromPlane} from '../../spatial/placement.js';
+import {XRRoom,practicePlanes} from './room.js';
+import {buttons,panelCovers,WIDTH,HEIGHT,PAGE_SIZE} from './panel.js';
+import {measureFingers,graspExtension,graspContact,updateFlick,GRASP_CLOSED,GRASP_OPEN} from './hand-interaction.js';
+
+const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018;
+const xyz=([x,y,z])=>({x,y,z});
+const center=(a,b)=>scale(add(a,b),.5);
+const at=(ray,distance)=>add(ray.origin,scale(ray.direction,distance));
+const surfaceName=(plane,floor)=>plane.id==='reference-floor'?plane.label:plane.id==='practice-table'?'练习桌':
+ floor?'地面':['table','desk','platform'].includes(plane.label)?'桌面':'水平面';
+const key=(kind,id)=>`${kind}:${id}`;
+const kindOf=item=>item?.kind??'object';
+const nameOf=item=>kindOf(item)==='motion'?item.entry.name:item?.asset.name;
+
+function handPose(input,time,viewer){
+ const joints=input.joints;
+ if(input.kind!=='hand'||input.handedness!=='right'||!joints?.some(Boolean))return null;
+ const wrist=joints[0],tip=joints[8],pinch=joints[4]&&tip?center(joints[4],tip):null;
+ const motionPoint=wrist&&joints[9]?center(wrist,joints[9]):null;
+ let palmAxes=null;
+ if(motionPoint&&joints[5]&&joints[17]){
+  const x=unit(sub(joints[5],joints[17])),z=unit(cross(x,sub(joints[9],wrist)));
+  if(norm(z)>.5)palmAxes=[x,cross(z,x),z];
+ }
+ const proximal=joints[6]??joints[5],finger=tip&&proximal?unit(sub(tip,proximal)):null;
+ const fingers=measureFingers(joints);
+ return {joints,time,tip,pinch,motionPoint,axes:palmAxes??AXES,palmAxes,fingers,grasp:palmAxes?graspExtension(fingers):null,
+  viewDirection:pinch?unit(sub(pinch,viewer)):null,gap:pinch?norm(sub(joints[4],tip)):null,
+  ray:input.ray??(finger&&norm(finger)>.5?{origin:tip,direction:finger}:null)};
+}
+
+function resetGrasp(state){state.graspArmed=false;state.graspUntil=0;}
+
+export class XRObjectScene {
+ constructor(R,items,{load,media,preferred,exit,virtual}){
+  Object.assign(this,{R,items,load,media,preferred,exit,virtual});
+  this.mode='touch';this.bones=false;this.collapsed=false;this.tab=items.some(item=>item.kind==='motion'&&item.id===preferred)?'motion':'object';
+  this.motions=[];this.motionSerial=0;this.reset(null);
+ }
+
+ reset(spaceId){
+  const hadAssets=this.motions.length||this.physics?.instances.length;
+  this.cancelPlacement();this.clearMotions();
+  this.physics?.dispose();this.physics=new ObjectPhysics(this.R);this.room=new XRRoom(this.physics);
+  this.spaceId=spaceId;this.practice=null;this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
+  this.menu='home';this.page=0;this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
+  this.flickHitUntil=0;
+  this.status=hadAssets?'空间已重新定位，请重新放置资产':'';
+ }
+
+ async stage(item){
+  this.cancelPlacement();this.drop(false);this.status='';this.failed=null;
+  const controller=new AbortController();this.loading=controller;this.loadingItem=item;
+  try{
+   if(item.kind==='motion'){
+    const token=await this.media.loadMotion(item,controller.signal,p=>{if(this.loading===controller)this.loadStage=p.stage;});
+    if(controller.signal.aborted){this.media.releaseMotion(token);return;}
+    this.pending={entry:item,token,height:item.defaultHeight};
+   }else{
+    const asset=await this.load(item,controller.signal);
+    controller.signal.throwIfAborted();this.pending={entry:item,asset,size:1};
+   }
+  }catch(error){if(!controller.signal.aborted){this.status=`${item.name} 加载失败`;this.failed=item;}}
+  finally{if(this.loading===controller){this.loading=null;this.loadingItem=null;this.loadStage=null;}}
+ }
+
+ cancelPlacement(){
+  this.loading?.abort();this.loading=null;this.loadingItem=null;this.loadStage=null;
+  if(this.pending?.token&&!this.pending.moving)this.media.releaseMotion(this.pending.token);
+  this.pending=null;this.aimedSurface=null;this.confirmation=null;this.failed=null;
+ }
+
+ clearMotions(){for(const item of this.motions)this.media.releaseMotion(item.token);this.motions=[];}
+
+ get placed(){return [...this.motions,...this.physics.instances];}
+
+ get item(){const placed=this.placed;return placed.includes(this.selected)?this.selected:placed.at(-1);}
+
+ get options(){
+  if(this.menu==='library'){
+   const items=this.items.filter(item=>item.kind===this.tab);
+   if(this.tab==='motion'&&this.preferred){const i=items.findIndex(item=>item.id===this.preferred);if(i>0)items.unshift(...items.splice(i,1));}
+   return items.map(item=>({id:key(item.kind,item.id),name:item.name}));
+  }
+  if(this.menu==='scene'){
+   const items=this.placed,names=items.map(nameOf);
+   return items.map((item,i)=>({id:key(kindOf(item),item.id),name:`${names[i]} · ${kindOf(item)==='motion'?'动画':'物品'}${names.indexOf(names[i])!==names.lastIndexOf(names[i])?` ${item.id}`:''}`}));
+  }
+  return [];
+ }
+
+ get ui(){
+  const item=this.item,kind=item&&kindOf(item),pending=this.pending,asset=pending?pending.asset:item?.asset;
+  const size=asset?`${Math.round(asset.size*(pending?.size??item?.sizeScale??1)*100)} cm`:'';
+  const motionError=kind==='motion'&&this.media.readMotion(item.token)?.error;
+  const hint=!this.handCount?'举起右手，等待手部追踪':this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
+   this.held?(this.held.mode==='grasp'?'已握住 · 张开手放下或投掷':'松开捏合，放下或投掷'):
+   pending?(this.aimedSurface?'瞄准圆环，捏一下放置':this.eligiblePlanes?'指向地面或桌面，直到出现圆环':'尚未找到平面，慢慢看向地面'):
+   this.flickHitUntil?'弹击命中':
+   this.confirmation?`已放置 ${this.confirmation.name}`:!item?'指向「放置数字资产」，捏一下':
+   kind==='motion'?(motionError?'动画加载中断':item.playing?'动画正在播放':'动画已暂停'):
+   this.mode==='touch'?'伸手够到后握住，也可以用食指弹':this.mode==='ray'?'指向物品，捏一下抓起':'在空中捏合，吸起选中的物品');
+  const detail=this.loading?({download:'正在下载素材',config:'正在读取素材',decode:'正在解码动画',render:'正在准备画面'}[this.loadStage]||'完成后会显示放置提示'):
+   pending?`待放 ${pending.entry.name}${this.aimedSurface?` · ${this.aimedSurface}`:size?` · ${size}`:''}`:
+   this.failed?'可以重试，也可以选择其他资产':kind==='motion'?'在原地播放 · 使用面板控制':kind==='object'?
+   this.confirmation&&this.mode==='touch'?'右手握住，或用食指弹击':`物品 · ${size}`:'用右手拇指和食指捏合';
+  const options=this.options;
+  return {menu:this.menu,tab:this.tab,page:this.page,options:options.slice(this.page*PAGE_SIZE,(this.page+1)*PAGE_SIZE),pages:Math.ceil(options.length/PAGE_SIZE),
+   count:this.placed.length,objectCount:this.physics.instances.length,selected:nameOf(item),selectedId:item?key(kind,item.id):null,kind,playing:item?.playing,
+   removeName:this.placed.includes(this.removal)?nameOf(this.removal):null,
+   mode:this.mode,bones:this.bones,virtual:this.virtual,floorOffsetCm:this.room.floorOffsetCm,
+   collapsed:this.collapsed,pending:!!pending,loading:!!this.loading,
+   scalable:!!asset&&!this.loading,failed:!!this.failed,hint,detail};
+ }
+
+ action(button){
+  const {id}=button;if(!button.enabled)return;
+  this.status='';const item=this.item;
+  if(['touch','ray','attach'].includes(id)){this.drop(false);this.mode=id;}
+  if(id==='menu')this.collapsed=!this.collapsed;
+  if(id==='exit')this.exit();
+  if(id==='bones')this.bones=!this.bones;
+  if(id==='cancel')this.cancelPlacement();
+  if(id==='retry'&&this.failed)this.stage(this.failed);
+  if(id==='add'){this.menu='library';this.page=0;}
+  if(id==='scene'){this.menu='scene';this.page=0;}
+  if(id==='gestures')this.menu='gestures';
+  if(id==='floor'&&!this.virtual){this.confirmation=null;this.menu='floor';}
+  if(id==='raise-floor')this.adjustFloor(this.room.floorOffsetCm+1);
+  if(id==='lower-floor')this.adjustFloor(this.room.floorOffsetCm-1);
+  if(id==='reset-floor')this.adjustFloor(0);
+  if(id==='back'){this.menu='home';this.removal=null;}
+  if(id==='animations'||id==='objects'){this.tab=id==='animations'?'motion':'object';this.page=0;}
+  if(id==='next-page')this.page++;
+  if(id==='prev-page')this.page--;
+  if(id.startsWith('asset:')){
+   const entry=this.items.find(entry=>key(entry.kind,entry.id)===id.slice(6));
+   if(entry){this.menu='home';this.stage(entry);}
+  }
+  if(id.startsWith('focus:')){
+   this.selected=this.placed.find(item=>key(kindOf(item),item.id)===id.slice(6))??null;
+   this.menu='home';
+  }
+  if(id==='play'&&item?.kind==='motion')item.playing=!item.playing;
+  if(id==='move'&&item?.kind==='motion'){
+   this.cancelPlacement();this.pending={entry:item.entry,token:item.token,height:item.transform.height,moving:item};
+  }
+  if(id==='remove'&&item){this.menu='remove';this.removal=item;}
+  if(id==='confirm-remove'&&this.placed.includes(this.removal)){
+   this.drop(false);
+   const removal=this.removal;
+   if(removal.kind==='motion'){this.media.releaseMotion(removal.token);this.motions=this.motions.filter(motion=>motion!==removal);}
+   else this.physics.remove(removal);
+   this.selected=null;this.removal=null;this.menu='home';
+  }
+  if(id==='smaller'||id==='bigger'){
+   const old=this.pending?.size??item?.sizeScale,step=id==='bigger'?1:-1;
+   const size=SIZES[Math.max(0,Math.min(SIZES.length-1,SIZES.indexOf(old)+step))];
+   if(this.pending)this.pending.size=size;
+   else if(item){this.drop(false);this.physics.resize(item,size);}
+  }
+ }
+
+ drop(throwObject){this.physics.release(throwObject);this.held=null;}
+
+ suspend(){this.drop(false);this.hands.clear();this.handCount=0;this.physics.pause();}
+
+ adjustFloor(cm){
+  const delta=this.room.setFloorOffset(cm);
+  for(const motion of this.motions)if(motion.onFloor){
+   motion.transform.anchor.y+=delta;motion.transform.surface.origin.y+=delta;
+  }
+ }
+
+ pinch(id,pose,target,planes,viewer){
+  if(target.button){this.action(target.button);return;}
+  if(target.overPanel||this.menu!=='home'||this.loading||this.held)return;
+  if(this.pending){
+   if(!target.hit)return;
+   const {planeId,position}=target.hit,plane=planes.find(p=>p.id===planeId);
+   if(!plane)return;
+   const pending=this.pending,surface=surfaceFromPlane(plane,viewer);
+   if(pending.entry.kind==='motion'){
+    const transform={anchor:xyz(position),height:pending.height,yaw:Math.atan2(viewer[0]-position[0],viewer[2]-position[2]),surface};
+    const motion=pending.moving??{id:++this.motionSerial,kind:'motion',entry:pending.entry,token:pending.token,playing:true};
+    motion.transform=transform;motion.onFloor=this.room.surfaces.get(planeId)?.floor===true;
+    if(!pending.moving)this.motions.push(motion);
+    this.selected=motion;
+   }else{
+    if(this.physics.instances.length>=32){this.status='物品已满，请先移除一件';return;}
+    this.selected=this.physics.place(pending.asset,xyz(position),surface,pending.size);
+   }
+   this.confirmation={hit:target.hit,name:pending.entry.name,until:pose.time+1400};
+   this.pending=null;this.status='';return;
+  }
+  if(this.mode==='attach'){
+   const item=this.item;
+   if(item?.asset&&pose.motionPoint){
+    this.selected=this.physics.attach(pose,item,item.asset,item.sizeScale);
+    this.held={id,mode:'attach'};this.status='';
+   }
+   return;
+  }
+  if(target.contact)this.hold(id,this.mode,pose,target.contact);
+ }
+
+ hold(id,mode,pose,contact){
+  this.selected=contact.item;this.status='';
+  const distance=mode==='ray'?norm(sub(contact.hit,pose.ray.origin)):null;
+  this.held={id,mode,distance};
+  if(mode==='grasp')this.held.trackedFingers=pose.fingers.map(Boolean);
+  this.physics.grip(this.gripPose(pose),contact);
+ }
+
+ natural(id,state,pose){
+  const extension=pose.grasp;
+  if(extension===null){state.graspArmed=false;state.graspUntil=0;}
+  else if(extension>=GRASP_OPEN){state.graspArmed=true;state.graspUntil=0;}
+  else if(state.graspArmed&&extension<=GRASP_CLOSED){
+   state.graspArmed=false;state.graspUntil=pose.time+110;
+  }
+  if(extension!==null&&pose.time<state.graspUntil){
+   const contact=graspContact(this.physics,pose);
+   if(contact){this.hold(id,'grasp',pose,contact);resetGrasp(state);}
+  }
+ }
+
+ gripPose(pose){
+  if(this.held?.mode==='grasp')return pose.grasp===null?null:{...pose,pinch:pose.motionPoint};
+  if(this.held?.mode!=='ray')return pose.motionPoint?pose:null;
+  return pose.ray?{...pose,pinch:at(pose.ray,this.held.distance),motionPoint:null,axes:AXES}:null;
+ }
+
+ followHeld(pose){
+  const grasp=this.held.mode==='grasp',grip=this.gripPose(pose);
+  const lostFingers=grasp&&this.held.trackedFingers.some((tracked,i)=>tracked&&!pose.fingers[i]);
+  if(!grip||lostFingers||!grasp&&pose.gap===null){this.drop(false);return;}
+  if(grasp&&pose.grasp>=GRASP_OPEN){this.drop(true);return;}
+  this.physics.follow(grip);
+  if(!grasp&&pose.gap>.038)this.drop(true);
+ }
+
+ frame(frame){
+  if(frame.spaceId!==this.spaceId)this.reset(frame.spaceId);
+  this.practice??=practicePlanes(frame.viewerMatrix,this.virtual);
+  this.room.update(frame.planes);
+  const roomHasFloor=this.room.floors.some(({source})=>source.id!=='reference-floor');
+  if(roomHasFloor)this.room.remove('reference-floor');
+  const roomPlanes=this.room.update(this.practice.filter(p=>p.id!=='reference-floor'||!roomHasFloor));
+  const viewer=frame.viewerMatrix.slice(12,15);
+  const horizontal=roomPlanes.filter(p=>Math.abs(p.matrix[5])>.85&&p.matrix[13]<=Math.max(1.15,viewer[1]-.05));
+  const validPlanes=this.pending?.entry.kind==='motion'&&!this.virtual?horizontal.filter(p=>p.id!=='reference-floor'):horizontal;
+  this.eligiblePlanes=validPlanes.length;
+  const panel=multiply(frame.viewerMatrix,translated(.43,.06,-1.22));
+  const tracked=frame.inputs.flatMap(input=>{const pose=handPose(input,frame.time,viewer);return pose?[{id:input.id,pose}]:[];});
+  this.handCount=tracked.length;
+  if(this.confirmation&&frame.time>this.confirmation.until)this.confirmation=null;
+  if(frame.time>=this.flickHitUntil)this.flickHitUntil=0;
+  const active=new Set(tracked.map(input=>input.id));
+  for(const [id,state] of this.hands)if(!active.has(id)||frame.time-(state.last?.time??frame.time)>175){
+   if(this.held?.id===id)this.drop(false);this.hands.delete(id);
+  }
+  const rays=[],targets=[];let hover=null;
+  for(const {id,pose} of tracked){
+   if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',last:null});
+   const state=this.hands.get(id),ray=pose.ray;
+   const view=this.ui,ui=hitPanel(ray,panel,WIDTH,HEIGHT),button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
+   const overPanel=!!(ui&&(button||panelCovers(view,ui.v)));
+   const placing=this.pending&&this.menu==='home';
+   const hit=placing&&!overPanel?pickPlane(ray,validPlanes):null;
+   const canManipulate=!this.pending&&this.menu==='home'&&!this.loading;
+   const canGrab=canManipulate&&!overPanel;
+   const rayContact=canGrab&&ray&&this.mode==='ray'?this.physics.aim(ray.origin,ray.direction):null;
+   if(button&&this.held?.id!==id)hover??=button.id;
+   if(hit)targets.push(hit);
+   if(ray&&(overPanel||this.menu!=='home'||placing||this.mode==='ray'||!this.placed.length)&&this.held?.id!==id){
+    rays.push({...ray,kind:'hand',end:overPanel?ui.position:rayContact?.hit||hit?.position||at(ray,2)});
+   }
+   const pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
+   if(pose.gap===null)state.pinch='waiting';
+   else if(pose.gap>.038)state.pinch='ready';
+   else if(pinched)state.pinch='closed';
+   if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}
+   else{
+    if(pinched){
+     const contact=canGrab&&this.mode==='touch'&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):rayContact;
+     this.pinch(id,pose,{button,overPanel,hit,contact},validPlanes,viewer);
+    }
+    if(canGrab&&this.mode==='touch'&&!this.held)this.natural(id,state,pose);
+    else resetGrasp(state);
+    if(canManipulate&&!this.held&&!(pinched&&button)){
+     if(updateFlick(this.physics,state,pose)){state.flickUntil=pose.time+210;this.flickHitUntil=pose.time+850;}
+    }else state.flick='waiting';
+   }
+   state.last=pose;
+  }
+  this.physics.advance(frame.time);if(this.held&&!this.physics.held)this.held=null;
+  if(this.menu==='scene')this.page=Math.min(this.page,Math.max(0,Math.ceil(this.placed.length/PAGE_SIZE)-1));
+  const aiming=this.pending&&this.menu==='home';
+  const aimed=aiming&&validPlanes.find(p=>p.id===targets[0]?.planeId);
+  this.aimedSurface=aimed?surfaceName(aimed,this.room.surfaces.get(aimed.id)?.floor):null;
+  const plane=aimed||(aiming&&validPlanes.find(p=>p.id!=='reference-floor'));
+  const hits=aiming?targets:this.confirmation&&this.menu==='home'?[this.confirmation.hit]:[];
+  const practiceTable=this.virtual&&horizontal.find(p=>p.id==='practice-table');
+  const guides=this.menu==='floor'?this.room.floors.map(({plane})=>plane):[...new Set([practiceTable,plane].filter(Boolean))];
+  const hand=tracked.find(p=>p.id===this.held?.id)||tracked.find(p=>(this.hands.get(p.id)?.flickUntil??0)>frame.time)||tracked[0];
+  const joints=this.bones?hand?.pose.joints:null;
+  const handActive=!!hand&&(this.held?.id===hand.id||(this.hands.get(hand.id)?.flickUntil??0)>frame.time);
+  const showAnimationPreview=aimed&&this.pending.entry.kind==='motion';
+  return {panel,hover,rays,hits,state:this.ui,virtual:this.virtual,instances:this.physics.instances,motions:this.motions,joints,handActive,guides,
+   preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
+ }
+
+ report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,
+  floors:this.room.floors.map(({plane})=>({id:plane.id,y:plane.matrix[13]})),
+  ...this.ui,pending:this.pending?.entry.name??null,aimedSurface:this.aimedSurface,eligiblePlanes:this.eligiblePlanes,flicks:this.physics.flickCount,
+  motions:this.motions.map(({id,entry,playing,transform,token})=>({id,name:entry.name,playing,position:transform.anchor,time:this.media.readMotion(token)?.time??0,draws:this.media.readMotion(token)?.drawnFrames??0})),
+  objects:this.physics.instances.map(({id,asset,body,sizeScale})=>({id,name:asset.name,size:asset.size*sizeScale,position:body.translation(),velocity:body.linvel()}))};}
+
+ dispose(){this.cancelPlacement();this.clearMotions();this.physics.dispose();}
+}

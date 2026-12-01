@@ -1,0 +1,8 @@
+.asset-intro { grid-template-columns: 1fr; padding-block: 52px 32px; }
+.asset-intro h1 { margin-bottom: 10px; }
+.asset-start { padding-block: 22px 32px; border-bottom: 1px solid var(--line); }
+.asset-start h2 { margin-bottom: 16px; }
+.asset-start ol { max-width: 760px; }
+.asset-links { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-block: 16px 32px; }
+.asset-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; }
+@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } }

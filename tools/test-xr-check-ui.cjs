@@ -5,17 +5,28 @@ function mockXR(){
  const I=()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],T=(x,y,z)=>{const m=I();m[12]=x;m[13]=y;m[14]=z;return m;};
  window.fakeXR={requests:[],sessions:[],planes:[],denyPlane:false,denyAll:false,noPlaneApi:false,noFloor:false,delay:0,viewerX:0,lostPose:false,captureCalls:0,noCapture:false};
  const f=window.fakeXR,plane={planeSpace:{kind:'plane'},polygon:[{x:-2,y:0,z:-2},{x:2,y:0,z:-2},{x:2,y:0,z:2},{x:-2,y:0,z:2}],orientation:'horizontal',lastChangedTime:1,semanticLabel:'floor'};
+ const yaw=(angle,x,y,z)=>{const m=T(x,y,z),c=Math.cos(angle),s=Math.sin(angle);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
+ f.viewerYaw=0;
  f.planes=[plane];const ray=T(-.3,1.1,-.2);ray[5]=ray[10]=Math.SQRT1_2;ray[6]=-Math.SQRT1_2;ray[9]=Math.SQRT1_2;
  const input={targetRayMode:'tracked-pointer',handedness:'right',targetRaySpace:{kind:'ray'},gripSpace:{kind:'grip'},gamepad:{buttons:[{pressed:false,value:0}]}};
+ f.setHand=joints=>{input.hand=joints?new Map(Object.entries(joints)):undefined;};
  f.aimAt=target=>{const origin=ray.slice(12,15),delta=target.map((v,k)=>v-origin[k]),n=Math.hypot(...delta),back=delta.map(v=>-v/n),r=Math.hypot(back[0],back[2]),right=[back[2]/r,0,-back[0]/r],up=[back[1]*right[2]-back[2]*right[1],back[2]*right[0]-back[0]*right[2],back[0]*right[1]-back[1]*right[0]];ray.splice(0,3,...right);ray.splice(4,3,...up);ray.splice(8,3,...back);};
  f.pressPanel=(u,v)=>{f.aimAt([f.viewerX+.5+(u-.5)*.82,1.62+(.5-v)*.58,-1.6]);f.session.select();};
  class Frame{
   constructor(session,animation=false){this.session=session;this.animation=animation;}
   get detectedPlanes(){return f.noPlaneApi?undefined:new Set(f.planes);}
-  getPose(space){if(space.kind==='plane'&&f.unlocatedPlanes)return null;const matrix=space.matrix||(space.kind==='viewer'?T(f.viewerX,1.6,0):space.kind==='plane'?T(0,0,-1.5):space.kind==='ray'?ray:T(-.3,1.1,-.2));return{transform:{matrix}};}
+  getJointPose(space){return space?{transform:{matrix:T(...space)}}:null;}
+  getPose(space){if(space.kind==='plane'&&f.unlocatedPlanes)return null;const matrix=space.matrix||(space.kind==='viewer'?yaw(f.viewerYaw,f.viewerX,1.6,0):space.kind==='plane'?T(0,0,-1.5):space.kind==='ray'?ray:T(-.3,1.1,-.2));return{transform:{matrix}};}
   getViewerPose(){
-   if(!this.animation)throw new DOMException('getViewerPose requires an animation frame','InvalidStateError');if(f.lostPose)return null;const matrix=T(f.viewerX,1.6,0),fv=1/Math.tan(Math.PI/5);
-   return{emulatedPosition:false,transform:{matrix,position:{x:f.viewerX,y:1.6,z:0}},views:['left','right'].map((eye,k)=>{const x=f.viewerX+(k?.032:-.032),m=T(x,1.6,0),inv=T(-x,-1.6,0),projection=[fv,0,0,0,0,fv,0,0,k?-.04:.03,.01,-1.003,-1,0,0,-.10015,0];return{eye,projectionMatrix:projection,transform:{matrix:m,inverse:{matrix:inv}}};})};
+   if(!this.animation)throw new DOMException('getViewerPose requires an animation frame','InvalidStateError');if(f.lostPose)return null;
+   const angle=f.viewerYaw,c=Math.cos(angle),s=Math.sin(angle),matrix=yaw(angle,f.viewerX,1.6,0),fv=1/Math.tan(Math.PI/5);
+   const views=['left','right'].map((eye,k)=>{
+    const offset=k?.032:-.032,x=f.viewerX+c*offset,z=-s*offset;
+    const m=yaw(angle,x,1.6,z),inv=yaw(-angle,-c*x+s*z,-1.6,-s*x-c*z);
+    const projection=[fv,0,0,0,0,fv,0,0,k?-.04:.03,.01,-1.003,-1,0,0,-.10015,0];
+    return{eye,projectionMatrix:projection,transform:{matrix:m,inverse:{matrix:inv}}};
+   });
+   return{emulatedPosition:false,transform:{matrix,position:{x:f.viewerX,y:1.6,z:0}},views};
   }
  }
  class Session extends EventTarget{

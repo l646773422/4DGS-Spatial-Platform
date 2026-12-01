@@ -1,4 +1,5 @@
 import {rayFromMatrix,distance} from './math.js';
+import {readHandJoints} from './hand-joints.js';
 
 // Owns the session, reference space, raw XR objects and framebuffer lifetime.
 // Consumers receive plain frame snapshots; render targets stay in this family.
@@ -10,14 +11,20 @@ export class WebXRSessionHost{
   this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();});
  }
- async start(mode='full'){
+ async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
   const request={requiredFeatures:mode==='full'?['local-floor','plane-detection']:[],optionalFeatures:mode==='full'?['hand-tracking','dom-overlay']:['local-floor','plane-detection','hand-tracking','dom-overlay'],domOverlay:{root:document.getElementById('overlay')}};
-  const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});this.callbacks.change?.();
+  if(mode==='hands'){
+   request.requiredFeatures=['local-floor','hand-tracking'];
+   request.optionalFeatures=sessionMode==='immersive-ar'?['plane-detection']:[];
+   delete request.domOverlay;
+  }
+  const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});
+  record.sessionMode=sessionMode;this.callbacks.change?.();
   let session;
   try{
    // Invoked before the first await: retains the original button's user activation.
-   session=await navigator.xr.requestSession('immersive-ar',request);this.session=session;
+   session=await navigator.xr.requestSession(sessionMode,request);this.session=session;
    session.addEventListener('end',()=>this.ended(session));
    if(serial!==this.serial){await session.end();return;}
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
@@ -29,7 +36,7 @@ export class WebXRSessionHost{
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,framebufferScaleFactor:this.options.renderScale??1});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
-   catch(error){if(mode==='full')throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
+   catch(error){if(mode==='full'||mode==='hands')throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
    if(!this.owns(session,serial))return;
    this.viewerSpace=await session.requestReferenceSpace('viewer');
    if(!this.owns(session,serial))return;
@@ -65,7 +72,7 @@ export class WebXRSessionHost{
      const viewer=native.getViewerPose(this.reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
-      const planes=record.roomCapture.busy?[]:this.planes(native),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source));
+      const planes=record.roomCapture.busy?[]:this.planes(native),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,mode==='hands'));
       const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
@@ -118,10 +125,10 @@ export class WebXRSessionHost{
   }
   record.locatedPlanes=planes.length;record.planes=planes.slice(0,24).map(p=>({id:p.id,orientation:p.orientation,rawOrientation:p.rawOrientation,label:p.label,vertices:p.polygon.length,position:p.matrix.slice(12,15),normal:p.matrix.slice(4,7)}));return planes;
  }
- input(frame,source){
+ input(frame,source,includeJoints=false){
   if(!this.inputIds.has(source))this.inputIds.set(source,`input-${++this.id}`);
   const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,this.reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,this.reference):null;
-  return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100}))};
+  return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100})),...(includeJoints&&source.hand?{joints:readHandJoints(frame,source.hand,this.reference)}:{})};
  }
  cancelInput(source){
   if(this.pressedInputs.delete(source))this.cancelledInputs.add(source);
