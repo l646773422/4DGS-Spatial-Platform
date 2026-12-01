@@ -46,11 +46,12 @@ function driveHands(){
  };
  f.snap=(mode='snap')=>new Promise(resolve=>{
   const a=([x,y,z])=>[x-.30,y+1.26,z-.30];
+  const index=mode==='relaxed-index'?[-.034,.064,.048]:[.026,.073,.020];
   const sample=(middle,thumb=[-.015,.047,.039])=>({wrist:a([-.01,-.07,0]),
-   'thumb-tip':a(thumb),'index-finger-tip':a([.026,.073,.020]),
+   'thumb-tip':a(thumb),'index-finger-tip':a(index),
    'middle-finger-phalanx-proximal':a([0,.01,0]),'middle-finger-tip':middle&&a(middle)});
   const start=[.004,.044,.038],end=[-.004,-.012,.018];
-  const contact=sample(start),release=sample(end),frames=[contact,contact];
+  const contact=sample(start),release=sample(end),frames=mode==='single-contact'?[contact]:[contact,contact];
   if(mode==='open')frames.push(sample(start,[-.052,.048,.055]));
   else if(mode==='slow'){
    for(let i=1;i<=30;i++)frames.push(sample(start.map((v,j)=>v+(end[j]-v)*i/30)));
@@ -73,10 +74,10 @@ function driveHands(){
 
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}),errors=[];
- const open=async(prefix)=>{
+ const open=async(prefix,query='')=>{
   const page=await browser.newPage({viewport:{width:1000,height:840},ignoreHTTPSErrors:true});
   page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(mockXR);await page.addInitScript(driveHands);
-  await page.goto(`${origin}/${prefix}/xr/`);await page.locator('#start-ar:enabled').waitFor();return page;
+  await page.goto(`${origin}/${prefix}/xr/${query}`);await page.locator('#start-ar:enabled').waitFor();return page;
  };
  const drive=async(page,method,...args)=>{
   const frame=await page.evaluate(({method,args})=>{fakeXR[method](...args);return xrObjects.report().session.current.frames;},{method,args});
@@ -106,7 +107,29 @@ function driveHands(){
  };
  try{
   fs.mkdirSync(screenshots,{recursive:true});
+  const tracePage=await open('ar','?snapTrace=1'),reports=[];
+  assert.equal(await tracePage.locator('#snap-trace').isVisible(),true);
+  await tracePage.route('**/ar/report',async route=>{
+   reports.push(route.request().postDataJSON());
+   await route.fulfill({status:201,json:{saved:true,id:'snap-trace-test.json'}});
+  });
+  await tracePage.click('#start-vr');
+  await tracePage.waitForFunction(()=>xrAssets.report().scene?.planes>0);
+  await tracePage.evaluate(()=>fakeXR.snap('single-contact'));
+  await tracePage.click('#stop');
+  await tracePage.locator('#save-trace:enabled').waitFor();
+  assert.equal(reports.length,0,'Hand samples are sent only on explicit save');
+  await tracePage.click('#save-trace');
+  await tracePage.waitForFunction(()=>document.getElementById('trace-status').textContent.includes('已保存到电脑'));
+  const [snapTraceReport]=reports;
+  assert.equal(snapTraceReport.type,'xr-snap-trace');
+  assert.equal(snapTraceReport.kind,'snap');
+  assert.ok(snapTraceReport.samples.some(([,joints,detected])=>detected&&joints.slice(0,3).every(v=>v===0)));
+  assert.deepEqual(snapTraceReport.jointIndices,[0,4,8,9,11,12]);
+  await tracePage.close();
+
   const page=await open('ar'),requests=[];page.on('request',r=>requests.push(r.url()));
+  assert.equal(await page.locator('#snap-trace').isHidden(),true);
   await page.evaluate(()=>fakeXR.addTable());await page.click('#start-ar');
   await page.waitForFunction(()=>xrObjects.report().scene?.planes===2);
   assert.deepEqual(await page.evaluate(()=>fakeXR.requests[0].required),['local-floor','hand-tracking']);
@@ -116,7 +139,7 @@ function driveHands(){
   assert.equal(await page.evaluate(()=>xrAssets.report().scene.bones),false,'Debug bones start hidden');
   await page.evaluate(()=>{
    const objects=xrAssets.host.renderer.objects,draw=objects.draw.bind(objects);
-   window.debugHandDrawn=false;objects.draw=(p,v,items,hand,target)=>{debugHandDrawn=!!hand;return draw(p,v,items,hand,target);};
+   window.debugHandDrawn=false;objects.draw=(p,v,items,hand,target,progress)=>{debugHandDrawn=!!hand;return draw(p,v,items,hand,target,progress);};
    fakeXR.session.inputSources[0].handedness='left';
   });
   await aimButton(page,'add');await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
@@ -158,6 +181,8 @@ function driveHands(){
   await pose(page,[-.26,1.16,-.23],false);await pose(page,[-.26,1.16,-.23],true);
   await page.waitForFunction(()=>xrObjects.report().scene.objects[0]?.name==='测试杯');
   assert.match(await page.evaluate(()=>xrObjects.report().scene.hint),/已放置 测试杯/);
+  await page.evaluate(()=>fakeXR.snap('single-contact'));
+  await page.waitForFunction(()=>xrAssets.report().scene.display.phase==='visible');
   const first=await page.evaluate(()=>xrObjects.report().scene.objects[0]);
   assert.ok(first.position.y>.80&&first.position.y<.85);
   await click(page,'floor','地面高度');await click(page,'raise-floor','抬高 1 cm');
@@ -237,6 +262,8 @@ function driveHands(){
   await vr.evaluate(()=>fakeXR.aimAt([0,.75,-1.34]));
   await pose(vr,[-.26,1.16,-.23],false);await pose(vr,[-.26,1.16,-.23],true);
   assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0]?.position.y>.75));
+  await click(vr,'display','显示场景');
+  await vr.waitForFunction(()=>xrAssets.report().scene.display.phase==='visible');
   const position=(page,i)=>page.evaluate(i=>Object.values(xrObjects.report().scene.objects[i].position),i);
   await vr.evaluate(()=>fakeXR.aimAt([-1,1,-1]));
   const cup=await position(vr,0),head=[0,1.6,0],distant=cup.map((v,i)=>head[i]+.75*(v-head[i]));
@@ -299,6 +326,14 @@ function driveHands(){
   assert.deepEqual(await mixed.evaluate(()=>[fakeXR.layer.framebufferWidth,fakeXR.layer.framebufferHeight]),[512,256]);
   assert.equal(await mixed.locator('#modelQuality').isDisabled(),true);
   assert.equal(await mixed.locator('#quality').isDisabled(),true);
+  await mixed.evaluate(()=>{
+   const objects=xrAssets.host.renderer.objects,draw=objects.draw.bind(objects);
+   window.propDraws={count:0,progress:null};
+   objects.draw=(p,v,items,hand,target,progress)=>{
+    if(items.length){propDraws.count++;propDraws.progress=progress;}
+    return draw(p,v,items,hand,target,progress);
+   };
+  });
   await pose(mixed,[-.26,1.16,-.23],false);await shootHud(mixed,'02-first-view');
   await click(mixed,'add','放置数字资产');await click(mixed,'animations','播放动画');
   await shootHud(mixed,'03-choose-animation');
@@ -326,30 +361,48 @@ function driveHands(){
   assert.equal(placed.time,0);
   assert.equal(placed.draws,0,'The placed animation stays hidden until a snap');
   await shootHud(mixed,'06-animation-controls');
+  await click(mixed,'add','放置数字资产');await click(mixed,'objects','可互动的物品');
+  await shootHud(mixed,'07-choose-object');
+  await click(mixed,'asset:object:cup','测试杯');await mixed.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
+  await mixed.evaluate(()=>fakeXR.aimAt([.06,0,-1.12]));
+  await mixed.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='地面');
+  await pose(mixed,[-.26,1.16,-.23],false);await pose(mixed,[-.26,1.16,-.23],true);
+  await mixed.waitForFunction(()=>xrAssets.report().scene.objects.length===1);
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.selectedId),'object:1');
+  assert.equal(await mixed.evaluate(()=>propDraws.count),0,'Placed static assets are also hidden');
+  await click(mixed,'scene','场景资产');
   for(const mode of ['open','slow','interrupted']){
    await mixed.evaluate(mode=>fakeXR.snap(mode),mode);
    assert.equal((await motion()).phase,'hidden',`${mode} must leave the animation hidden`);
   }
   await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='left';return fakeXR.snap();});
   assert.equal((await motion()).phase,'hidden','The scene only accepts the right hand');
-  await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';return fakeXR.snap();});
+  await mixed.evaluate(()=>{fakeXR.session.inputSources[0].handedness='right';return fakeXR.snap('single-contact');});
   await mixed.waitForFunction(()=>{const [m]=xrAssets.report().scene.motions;return m.phase==='revealing'&&m.revealProgress>.25&&m.draws>0;});
   const revealing=await motion();
   assert.equal(revealing.time,0,'The reveal uses a frozen animation frame');
   assert.equal(revealing.playing,false);
+  assert.equal(await mixed.evaluate(()=>{
+   const {display,motions,menu}=xrAssets.report().scene;
+   return menu==='scene'&&display.progress===propDraws.progress&&display.progress===motions[0].revealProgress;
+  }),true,'Global snap works in the asset menu and both asset types share the same reveal progress');
+  await click(mixed,'back','返回');
   await mixed.waitForFunction(()=>{const [motion]=xrAssets.report().scene.motions;return motion.playing&&motion.time>0;});
   assert.equal((await motion()).revealProgress,1,'Playback starts after the reveal completes');
-  await mixed.evaluate(()=>fakeXR.snap());
+  await mixed.evaluate(()=>fakeXR.snap('relaxed-index'));
   const snapPaused=await motion();
   assert.equal(snapPaused.phase,'hiding','A second snap reverses the reveal');
   assert.equal(snapPaused.playing,false,'The animation pauses as soon as the reverse reveal starts');
   await mixed.waitForFunction(()=>{const [m]=xrAssets.report().scene.motions;return m.phase==='hiding'&&m.revealProgress<.65;});
   assert.equal((await motion()).time,snapPaused.time);
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.display.progress===propDraws.progress),true,'Static assets use the same reverse reveal');
   await mixed.waitForFunction(()=>xrAssets.report().scene.motions[0].phase==='hidden');
   const hidden=await motion();
+  const hiddenProps=await mixed.evaluate(()=>propDraws.count);
   assert.equal(hidden.revealProgress,0);
   await mixed.waitForTimeout(180);
   assert.equal((await motion()).draws,hidden.draws,'Hidden animations do not draw');
+  assert.equal(await mixed.evaluate(()=>propDraws.count),hiddenProps,'Hidden static assets do not draw');
   await mixed.evaluate(()=>fakeXR.snap());
   const snapResumed=await motion();
   assert.equal(snapResumed.phase,'revealing','A third snap reveals the same pose again');
@@ -361,19 +414,13 @@ function driveHands(){
   await click(mixed,'floor','地面高度');await click(mixed,'raise-floor','抬高 1 cm');
   assert.ok(await mixed.evaluate(y=>Math.abs(xrAssets.report().scene.motions[0].position.y-y-.01)<.0001,anchor.y));
   await click(mixed,'reset-floor','恢复默认');await click(mixed,'back');
-  await click(mixed,'play','暂停动画');const stopped=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time);
+  await click(mixed,'display','隐藏场景');const stopped=await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time);
   await mixed.waitForTimeout(180);assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].time),stopped);
+  await click(mixed,'scene','场景资产');await click(mixed,'focus:motion:1','ID01');
   await click(mixed,'move','重新摆放');await click(mixed,'cancel','取消放置');
   assert.deepEqual(await mixed.evaluate(()=>xrAssets.report().scene.motions[0].position),anchor);
-  await click(mixed,'play','播放动画');
+  await click(mixed,'display','显示场景');
   await mixed.waitForFunction(()=>xrAssets.report().scene.motions[0].phase==='playing');
-  await click(mixed,'add','放置数字资产');await click(mixed,'objects','可互动的物品');
-  await shootHud(mixed,'07-choose-object');
-  await click(mixed,'asset:object:cup','测试杯');await mixed.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
-  await mixed.evaluate(()=>fakeXR.aimAt([.06,0,-1.12]));
-  await mixed.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='地面');
-  await pose(mixed,[-.26,1.16,-.23],false);await pose(mixed,[-.26,1.16,-.23],true);
-  await mixed.waitForFunction(()=>xrAssets.report().scene.objects.length===1);
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.motions.length),1);
   assert.equal(await mixed.evaluate(()=>xrAssets.host.gl.getError()),0);
   await shootHud(mixed,'08-object-controls');
@@ -391,8 +438,9 @@ function driveHands(){
   await click(mixed,'remove','移除');await click(mixed,'confirm-remove','移除');
   assert.equal(await mixed.evaluate(()=>xrAssets.host.renderer.motions.size),0,'Removing the animation releases its renderer');
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.objects.length),1,'Removing animation does not remove the object');
+  await mixed.close();
   assert.deepEqual(errors,[]);
-  console.log('PASS: snap reveal, reverse reveal, frozen and resumed FTC time, model/render quality, hand grabs/flicks, stereo and scene lifecycle');
+  console.log('PASS: global 3DGS/4DGS reveal, FTC pause and resume, hand interaction, and explicit save of headset joint samples');
  }catch(error){
   const pages=browser.contexts().flatMap(ctx=>ctx.pages());
   for(const page of pages)console.error(await page.evaluate(()=>({scene:xrObjects.report().scene,errors:xrObjects.report().session.current?.errors})).catch(()=>null));

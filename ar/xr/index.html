@@ -18,10 +18,16 @@
    <div class="launch-actions"><button class="primary" id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>进入 VR 练习场</button><button id="stop" hidden>结束会话</button></div>
    <p class="launch-note">透视使用头显检测到的平面。VR 练习场自带桌面和地面，随时可以试。</p>
   </section>
+  <section class="asset-start" id="snap-trace" hidden>
+   <h2>响指采样</h2>
+   <p>选好样本类型后进入场景。举起右手立即做三次动作，每次间隔约一秒，然后退出并保存样本。</p>
+   <div class="settings"><label>样本类型<select id="trace-kind"><option value="snap">响指</option><option value="other">普通捏合或张手</option></select></label><button id="save-trace" disabled>保存样本到电脑</button></div>
+   <p id="trace-status" role="status" aria-live="polite">只记录右手关节和检测结果。</p>
+  </section>
   <section class="asset-start" aria-label="首次操作">
    <h2>进入后怎么放</h2>
    <ol><li><b>选一件</b><span>指向「放置数字资产」，用右手拇指和食指捏一下。选动画或可互动的物品。</span></li>
-    <li><b>放下它</b><span>指向地面或桌面，看到圆环后再捏一下。用右手打响指，动画会显现并开始播放。再打一次，动画暂停并隐去。物品放好后可以伸手抓起。</span></li></ol>
+    <li><b>放下它</b><span>指向地面或桌面，看到圆环后再捏一下。用右手打响指，显示全部已放置的资产，动画随后开始播放。再打一次，动画暂停，所有资产一起隐去。</span></li></ol>
   </section>
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
  </main>
