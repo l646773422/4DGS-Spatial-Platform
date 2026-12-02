@@ -6,6 +6,11 @@ function mockXR(){
  window.fakeXR={requests:[],sessions:[],planes:[],denyPlane:false,denyAll:false,noPlaneApi:false,noFloor:false,delay:0,viewerX:0,lostPose:false,captureCalls:0,noCapture:false};
  const f=window.fakeXR,plane={planeSpace:{kind:'plane'},polygon:[{x:-2,y:0,z:-2},{x:2,y:0,z:-2},{x:2,y:0,z:2},{x:-2,y:0,z:2}],orientation:'horizontal',lastChangedTime:1,semanticLabel:'floor'};
  const yaw=(angle,x,y,z)=>{const m=T(x,y,z),c=Math.cos(angle),s=Math.sin(angle);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
+ // The mocked anchor and floor are axis-aligned. Offset references translate all poses together.
+ const relative=(matrix,ref)=>{const m=[...matrix];for(const i of [12,13,14])m[i]-=(ref?.origin?.[i-12]??0)+(ref?.offset?.[i]??0);return m;};
+ window.XRRigidTransform??=class{constructor({x,y,z}){this.matrix=T(x,y,z);}};
+ const mockAnchor=(matrix,handle=crypto.randomUUID())=>({anchorSpace:{kind:'anchor',matrix},
+  async requestPersistentHandle(){localStorage.setItem('mock-anchor-'+handle,JSON.stringify(matrix));return handle;},delete(){}});
  f.viewerYaw=0;
  f.planes=[plane];const ray=T(-.3,1.1,-.2);ray[5]=ray[10]=Math.SQRT1_2;ray[6]=-Math.SQRT1_2;ray[9]=Math.SQRT1_2;
  const input={targetRayMode:'tracked-pointer',handedness:'right',targetRaySpace:{kind:'ray'},gripSpace:{kind:'grip'},gamepad:{buttons:[{pressed:false,value:0}]}};
@@ -15,24 +20,40 @@ function mockXR(){
  class Frame{
   constructor(session,animation=false){this.session=session;this.animation=animation;}
   get detectedPlanes(){return f.noPlaneApi?undefined:new Set(f.planes);}
-  getJointPose(space){return space?{transform:{matrix:T(...space)}}:null;}
-  getPose(space){if(space.kind==='plane'&&f.unlocatedPlanes)return null;const matrix=space.matrix||(space.kind==='viewer'?yaw(f.viewerYaw,f.viewerX,1.6,0):space.kind==='plane'?T(0,0,-1.5):space.kind==='ray'?ray:T(-.3,1.1,-.2));return{transform:{matrix}};}
-  getViewerPose(){
+  async createAnchor(transform,ref){
+   const matrix=Array.from(transform.matrix);
+   for(const i of [12,13,14])matrix[i]+=(ref?.origin?.[i-12]??0)+(ref?.offset?.[i]??0);
+   return mockAnchor(matrix);
+  }
+  getJointPose(space,ref){return space?{transform:{matrix:relative(T(...space),ref)}}:null;}
+  getPose(space,ref){if(space.kind==='plane'&&f.unlocatedPlanes||space.kind==='anchor'&&f.anchorLost)return null;const matrix=space.matrix||(space.kind==='viewer'?yaw(f.viewerYaw,f.viewerX,1.6,0):space.kind==='plane'?T(0,0,-1.5):space.kind==='ray'?ray:T(-.3,1.1,-.2));return{transform:{matrix:relative(matrix,ref)}};}
+  getViewerPose(ref){
    if(!this.animation)throw new DOMException('getViewerPose requires an animation frame','InvalidStateError');if(f.lostPose)return null;
-   const angle=f.viewerYaw,c=Math.cos(angle),s=Math.sin(angle),matrix=yaw(angle,f.viewerX,1.6,0),fv=1/Math.tan(Math.PI/5);
+   const angle=f.viewerYaw,c=Math.cos(angle),s=Math.sin(angle),matrix=relative(yaw(angle,f.viewerX,1.6,0),ref),fv=1/Math.tan(Math.PI/5);
    const views=['left','right'].map((eye,k)=>{
-    const offset=k?.032:-.032,x=f.viewerX+c*offset,z=-s*offset;
-    const m=yaw(angle,x,1.6,z),inv=yaw(-angle,-c*x+s*z,-1.6,-s*x-c*z);
+    const offset=k?.032:-.032,x=matrix[12]+c*offset,z=matrix[14]-s*offset;
+    const m=yaw(angle,x,matrix[13],z),inv=yaw(-angle,-c*x+s*z,-matrix[13],-s*x-c*z);
     const projection=[fv,0,0,0,0,fv,0,0,k?-.04:.03,.01,-1.003,-1,0,0,-.10015,0];
     return{eye,projectionMatrix:projection,transform:{matrix:m,inverse:{matrix:inv}}};
    });
-   return{emulatedPosition:false,transform:{matrix,position:{x:f.viewerX,y:1.6,z:0}},views};
+   return{emulatedPosition:false,transform:{matrix,position:{x:matrix[12],y:matrix[13],z:matrix[14]}},views};
   }
  }
  class Session extends EventTarget{
   constructor(options){super();this.options=options;this.inputSources=[input];this.environmentBlendMode='alpha-blend';this.visibilityState='visible';this.enabledFeatures=[...options.requiredFeatures,...options.optionalFeatures.filter(v=>v!=='dom-overlay'&&!(f.noFloor&&v==='local-floor'))];this.ref=new EventTarget();this.ended=false;if(f.noCapture)this.initiateRoomCapture=undefined;}
   initiateRoomCapture(){if(this.captureCalled)throw new DOMException('Already requested','InvalidStateError');this.captureCalled=true;f.captureCalls++;f.captureActivated=navigator.userActivation.isActive;return new Promise((resolve,reject)=>{f.captureResolve=resolve;f.captureReject=reject;});}
-  async requestReferenceSpace(type){if(type==='local-floor'&&f.noFloor)throw new DOMException('No local-floor','NotSupportedError');return type==='viewer'?{kind:'viewer'}:this.ref;}
+  async restorePersistentAnchor(handle){
+   const matrix=JSON.parse(localStorage.getItem('mock-anchor-'+handle));
+   if(!matrix)throw new Error('Missing anchor');
+   return mockAnchor(matrix,handle);
+  }
+  async deletePersistentAnchor(handle){localStorage.removeItem('mock-anchor-'+handle);}
+  async requestReferenceSpace(type){
+   if(type==='local-floor'&&f.noFloor)throw new DOMException('No local-floor','NotSupportedError');
+   this.ref.origin=f.localOrigin;
+   this.ref.getOffsetReferenceSpace=t=>({origin:this.ref.origin,offset:t.matrix});
+   return type==='viewer'?{kind:'viewer'}:this.ref;
+  }
   updateRenderState(value){this.renderState=value;}
   requestAnimationFrame(callback){if(this.ended)return;this.timer=setTimeout(()=>{
    if(!this.ended){const time=performance.now();callback(f.beforeFrame?.(time)??time,new Frame(this,true));}

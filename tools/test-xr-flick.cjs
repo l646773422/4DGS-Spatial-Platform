@@ -18,6 +18,8 @@ const assert=require('node:assert/strict');
  for(const blocked of [false,true]){
   const {physics,ball}=ballOnFloor(blocked);
   try{
+   const visible=physics.aim([-.22,ball.body.translation().y,-1],[1,0,0],true);
+   assert.equal(visible?.item??null,blocked?null:ball,'A performance ray stops at the first solid surface');
    assert.equal(physics.flick(from,to,1),!blocked);
    assert.equal(physics.flickCount,blocked?0:1);
    assert.ok(blocked?Math.abs(ball.body.linvel().x)<.01:ball.body.linvel().x>.25);

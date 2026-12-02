@@ -7,6 +7,7 @@ import {XRStageEffects} from './stage-effects.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRHandGuide} from './hand-guide.js';
 import {XRVirtualHands} from './virtual-hand.js';
+import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
@@ -54,7 +55,14 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
-  this.virtualHands.prepare(scene.virtualHand,scene.handInputs);
+  const waiting=scene.state.show&&scene.state.menu==='show'&&!scene.state.roomWait&&scene.display.phase==='hidden';
+  this.virtualHands.prepare(scene.virtualHand||waiting,scene.virtualHand&&!waiting?scene.handInputs:[]);
+  this.demoFeedback=null;
+  const hand=this.virtualHands.meshes.get('right');
+  if(waiting&&scene.state.guide&&hand){
+   this.demoFeedback=animateDemonstration(hand,frame.viewerMatrix,scene.state.guide);
+   this.virtualHands.active.push(hand);
+  }
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
   const {phase,progress,transition}=scene.display,playing=phase==='visible';
@@ -119,7 +127,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  suspend(){for(const actor of this.motions.values())actor.suspend();}
 
- renderOverlay(vp,frame,scene){this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback,frame.time);}
+ renderOverlay(vp,frame,scene){this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);}
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
