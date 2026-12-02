@@ -30,12 +30,12 @@ float coefficient(int component){
  return texelFetch(uFloatSH,ivec2(address%1024,address/1024),0)[component%4];
 }
 vec3 sh(int k){return vec3(coefficient(3*k),coefficient(3*k+1),coefficient(3*k+2));}
-vec3 shading(vec3 d){
+vec3 shading(vec3 d,int coeffs){
  float x=d.x,y=d.y,z=d.z;
  vec3 c=.4886025119*(-sh(0)*y+sh(1)*z-sh(2)*x);
- if(uSHCoeffs>=8)c+=1.0925484306*sh(3)*x*y-1.0925484306*sh(4)*y*z
+ if(coeffs>=8)c+=1.0925484306*sh(3)*x*y-1.0925484306*sh(4)*y*z
   +.3153915653*sh(5)*(2.*z*z-x*x-y*y)-1.0925484306*sh(6)*x*z+.5462742153*sh(7)*(x*x-y*y);
- if(uSHCoeffs>=15)c+=-.5900435899*sh(8)*y*(3.*x*x-y*y)+2.8906114426*sh(9)*x*y*z
+ if(coeffs>=15)c+=-.5900435899*sh(8)*y*(3.*x*x-y*y)+2.8906114426*sh(9)*x*y*z
   -.4570457995*sh(10)*y*(4.*z*z-x*x-y*y)+.3731763326*sh(11)*z*(2.*z*z-3.*x*x-3.*y*y)
   -.4570457995*sh(12)*x*(4.*z*z-x*x-y*y)+1.4453057213*sh(13)*z*(x*x-y*y)
   -.5900435899*sh(14)*x*(x*x-3.*y*y);
@@ -141,9 +141,10 @@ void main(){
  gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
  vec3 rgb=cc.rgb;
 #ifdef STATIC_INSTANCES
- if(uSHCoeffs>0)rgb+=shading(normalize(pos-eye));
+ int coeffs=int(abs(eyeData.w))-1;
+ if(coeffs>0)rgb+=shading(normalize(pos-eye),coeffs);
 #else
- if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.)rgb+=shading(normalize(pos-eye));
+ if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.)rgb+=shading(normalize(pos-eye),uSHCoeffs);
  rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
  rgb=mix(rgb,effectTint.rgb,effectTint.a);
 #endif
@@ -257,7 +258,8 @@ export class ARGaussianRenderer{
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
   if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
-  gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
+  if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.program);const u=this.uniforms;
   for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'][i]],i);}
@@ -283,7 +285,7 @@ export class ARGaussianRenderer{
    if(fxMode===7)gl.uniform1f(u.uFxParticleFraction,Math.min(1,6500/r.active));
   }
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
-  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
  }
  dispose(){this.controller.abort();this.releaseResidents([...this.pending]);this.pending.clear();if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
 }

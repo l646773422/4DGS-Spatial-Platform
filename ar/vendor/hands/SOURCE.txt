@@ -1,0 +1,8 @@
+WebXR Input Profiles generic-hand models
+
+Repository  https://github.com/immersive-web/webxr-input-profiles
+Revision    f4992299601614adbfefd398dc8e281556bb7444
+Directory   packages/assets/profiles/generic-hand
+License     MIT. See LICENSE.md from packages/assets in the same revision.
+
+The GLB files are unchanged. The viewer applies a skin-tone material.

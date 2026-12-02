@@ -24,7 +24,7 @@ function modelMatrix(instance){
     s*sourceRight[0],s*sourceUp[0],s*sourceFront[0],0,s*sourceRight[1],s*sourceUp[1],s*sourceFront[1],0,
     s*sourceRight[2],s*sourceUp[2],s*sourceFront[2],0,...offset,1
   ]);
-  return multiply(poseMatrix(instance.body),local);
+  return multiply(instance.fixedPose??poseMatrix(instance.body),local);
 }
 
 export class ObjectRenderer {
@@ -45,7 +45,7 @@ export class ObjectRenderer {
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
       const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
     }
-    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHCoeffs','uSHStride','uOpacity','uRevealProgress']
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHStride','uOpacity','uRevealProgress']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
     this.vao=gl.createVertexArray();this.order=gl.createBuffer();
@@ -128,7 +128,11 @@ export class ObjectRenderer {
       const start=entry?.start??0,offset=k*POSE_WIDTH*4;
       const size=item?gaussianScale(item):1,eye=[0,4,8].map(i=>-(modelView[i]*modelView[12]+modelView[i+1]*modelView[13]+modelView[i+2]*modelView[14])/(size*size));
       poses.set(modelView,offset);poses.set(eye,offset+16);
-      if(entry){poses[offset+19]=1;poses.set(entry.reveal,offset+20);}
+      if(entry){
+        // The sign controls reveal. The magnitude stores one plus the SH coefficient count.
+        poses[offset+19]=(item.reveal===false?-1:1)*(1+(item.asset.gaussians.shCoeffs??15));
+        if(item.reveal!==false)poses.set(entry.reveal,offset+20);
+      }
       const {position,count}=item?.asset.gaussians??{position:this.handPositions,count:handCount};
       for(let i=0;i<count;i++,index++){
         const z=modelView[2]*position[4*i]+modelView[6]*position[4*i+1]+modelView[10]*position[4*i+2]+modelView[14];
@@ -147,20 +151,21 @@ export class ObjectRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
     if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}
     else gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
+    if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
     gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.program);
     for(let i=0;i<channels.length;i++){
       gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,this.atlas[i]);gl.uniform1i(u[channels[i][1]],i);
     }
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,POSE_WIDTH,poseCount,poses);
-    gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHCoeffs,15);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
+    gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
     gl.uniform1f(u.uRevealProgress,revealProgress);
     gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniformMatrix4fv(u.uProjection,false,projection);
     gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
     gl.bufferData(gl.ARRAY_BUFFER,this.sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);this.drawnFrames++;
-    gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
   }
 
   dispose(){

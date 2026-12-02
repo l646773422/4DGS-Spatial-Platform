@@ -132,6 +132,16 @@ function driveHands(){
  };
  try{
   fs.mkdirSync(screenshots,{recursive:true});
+  if(process.argv.includes('--hand-only')){
+   await checkHand();
+   assert.deepEqual(errors,[]);
+   return;
+  }
+  if(process.argv.includes('--table-only')){
+   await checkTable();
+   assert.deepEqual(errors,[]);
+   return;
+  }
   const tracePage=await open('ar','?snapTrace=1'),reports=[];
   assert.equal(await tracePage.locator('#snap-trace').isVisible(),true);
   await tracePage.route('**/ar/report',async route=>{
@@ -552,6 +562,8 @@ function driveHands(){
   assert.equal(await mixed.evaluate(()=>xrAssets.host.renderer.motions.size),0,'Removing the animation releases its renderer');
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.objects.length),1,'Removing animation does not remove the object');
   await mixed.close();
+  await checkTable();
+  await checkHand();
   assert.deepEqual(errors,[]);
   console.log('PASS: global 3DGS/4DGS reveal, FTC pause and resume, hand interaction, and explicit save of headset joint samples');
  }catch(error){
@@ -559,4 +571,117 @@ function driveHands(){
   for(const page of pages)console.error(await page.evaluate(()=>({scene:xrObjects.report().scene,errors:xrObjects.report().session.current?.errors})).catch(()=>null));
   throw error;
  }finally{await browser.close();}
+
+ async function checkHand(){
+  const page=await open('ar');
+  await page.click('#start-ar');
+  await page.waitForFunction(()=>xrAssets.report().session.current.frames>1);
+  const read=()=>page.evaluate(()=>{
+   const {scene}=xrAssets.report(),hands=xrAssets.host.renderer.virtualHands;
+   return {enabled:scene.virtualHand,status:hands.status,active:hands.active.length};
+  });
+  assert.deepEqual(await read(),{enabled:false,status:'idle',active:0},'New sessions have no hand mesh or mask');
+  assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith('.glb'))),false);
+  await click(page,'gestures');await click(page,'virtual-hand','显示虚拟手');
+  await page.waitForFunction(()=>xrAssets.report().scene.virtualHandStatus==='ready');
+  await page.evaluate(async()=>{
+   const {XR_HAND_JOINTS}=await import('../spatial/hand-joints.js');
+   fakeXR.setHand(Object.fromEntries(XR_HAND_JOINTS.map((name,i)=>[name,[-.28+i*.002,1.2+i*.002,-.47]])));
+  });
+  await page.waitForFunction(()=>xrAssets.host.renderer.virtualHands.active.length===1);
+  await page.evaluate(()=>fakeXR.setHand(null));
+  await page.waitForFunction(()=>xrAssets.host.renderer.virtualHands.active.length===0);
+  await click(page,'virtual-hand','隐藏虚拟手');
+  await page.waitForFunction(()=>!xrAssets.report().scene.virtualHand);
+  assert.deepEqual(await read(),{enabled:false,status:'ready',active:0});
+  await page.close();
+  console.log('PASS: virtual hands are opt-in, load on demand, track the hand, and disappear on tracking loss or toggle off');
+ }
+
+ async function checkTable(){
+  const display=await open('ar');
+  const requests=[];
+  display.on('request',request=>requests.push(request.url()));
+  await display.evaluate(()=>{
+   fakeXR.noPlaneApi=true;fakeXR.scaleFramebuffer=true;
+   let time=0;fakeXR.beforeFrame=()=>time+=50;
+  });
+  await display.selectOption('#quality','0.5');
+  await display.evaluate(async ()=>{
+   await document.getElementById('start-ar').onclick();
+   const renderer=xrAssets.host.renderer,render=renderer.renderContent;
+   // The software GPU only needs the pair of frames read back below.
+   renderer.renderContent=function(view,frame,scene,target){
+    fakeXR.previewTable=scene.tablePreview?Array.from(scene.tablePreview.fixedPose):null;
+    if(!fakeXR.tablePixels||fakeXR.tablePixels.length===2)return;
+    render.call(this,view,frame,scene,target);
+    const gl=this.gl,{x,y,width,height}=target.viewport,rgba=new Uint8Array(4);
+    gl.readPixels(x+Math.floor(width/2),y+Math.floor(height*.1),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+    fakeXR.tablePixels.push(rgba[3]);
+   };
+  });
+  await display.waitForFunction(()=>xrAssets.report().session.current.frames>1);
+  assert.deepEqual(await display.evaluate(()=>xrAssets.report().scene.tables),[],'A new session starts without a table');
+  const resources=await display.evaluate(()=>performance.getEntriesByType('resource').map(entry=>entry.name));
+  assert.ok(![...requests,...resources].some(url=>url.includes('display-table.ply')),'Nothing downloads the table before selection');
+  await click(display,'add');await click(display,'asset:table:display-table','展示桌');
+  await display.waitForFunction(()=>xrAssets.report().scene.pending==='展示桌 + 5 件物品');
+  await display.evaluate(()=>fakeXR.aimAt([-.3,0,-1.75]));
+  await display.waitForFunction(()=>fakeXR.previewTable);
+  assert.deepEqual(await display.evaluate(()=>xrAssets.report().scene.objects),[],'Aiming only previews the table');
+  await display.evaluate(()=>fakeXR.aimAt([-.13,0,-1.75]));
+  await display.waitForFunction(()=>Math.abs(fakeXR.previewTable?.[12]+.13)<.005);
+  await pose(display,[-.26,1.16,-.23],false);await pose(display,[-.26,1.16,-.23],true);
+  await display.waitForFunction(()=>xrAssets.report().scene?.objects.length===5);
+  const [entry]=await display.evaluate(()=>xrAssets.report().scene.tables);
+  const table=entry.matrix;
+  assert.ok(entry.splats<15000&&Math.abs(table[12]+.13)<.005&&Math.abs(table[14]+1.75)<.005);
+  assert.equal(table[13],.75);
+  const afterPlacement=await display.evaluate(()=>xrAssets.report().session.current.frames);
+  await display.waitForFunction(frame=>xrAssets.report().session.current.frames>=frame+12,afterPlacement);
+  await display.waitForFunction(()=>xrAssets.report().scene.objects.every(({position,velocity})=>
+   position.y>.75&&Math.hypot(velocity.x,velocity.y,velocity.z)<.05),null,{timeout:5000});
+  const arranged=await display.evaluate(()=>xrAssets.report().scene);
+  assert.equal(arranged.display.phase,'visible');
+  assert.deepEqual(arranged.objects.map(item=>item.name).sort(),['Jake','Kunkun','Shiba','Squirtle','yes_hand']);
+  for(const {name,position,velocity} of arranged.objects){
+   assert.ok(Math.abs(position.x-table[12])<.32&&Math.abs(position.z-table[14])<.25&&position.y>table[13],`${name} rests on the tabletop`);
+   assert.ok(Math.hypot(velocity.x,velocity.y,velocity.z)<.05,`${name} settles on the fixed collider`);
+  }
+  await display.evaluate(()=>{fakeXR.viewerX=.22;fakeXR.viewerYaw=.15;});
+  await display.waitForFunction(()=>xrAssets.report().session.current.viewerPosition[0]===.22);
+  assert.deepEqual(await display.evaluate(()=>xrAssets.report().scene.tables[0].matrix),table,'Moving the head preserves the table pose');
+  await display.evaluate(()=>{fakeXR.viewerX=0;fakeXR.viewerYaw=0;});
+  await mode(display,'ray');
+  await display.waitForFunction(()=>xrAssets.report().scene.menu==='home');
+  const squirtle=arranged.objects.find(item=>item.name==='Squirtle').position;
+  await display.evaluate(p=>fakeXR.aimAt([p.x,p.y,p.z]),squirtle);
+  await pose(display,[-.26,1.16,-.23],false);await pose(display,[-.26,1.16,-.23],true);
+  await display.waitForFunction(()=>xrAssets.report().scene.held==='ray');
+  assert.equal(await display.evaluate(()=>xrAssets.report().scene.selected),'Squirtle');
+  await display.evaluate(p=>fakeXR.aimAt([p.x,p.y+.15,p.z]),squirtle);
+  await display.waitForFunction(p=>xrAssets.report().scene.objects.find(item=>item.name==='Squirtle').position.y>p.y+.07,squirtle,{timeout:5000});
+  await pose(display,[-.26,1.16,-.23],false);
+  await click(display,'floor');await click(display,'raise-floor');await click(display,'back');
+  await click(display,'preview-exit');
+  await display.waitForFunction(()=>xrAssets.report().scene.display.phase==='hidden');
+  assert.deepEqual(await display.evaluate(()=>xrAssets.report().scene.tables[0].matrix),table,'Floor adjustment and exit effects leave the table fixed');
+  await display.evaluate(()=>{fakeXR.tablePixels=[];});
+  await display.waitForFunction(()=>fakeXR.tablePixels.length===2);
+  const visibleTable=await display.evaluate(()=>fakeXR.tablePixels);
+  assert.ok(visibleTable.every(alpha=>alpha>0),'The PLY is visible in both eyes while the props are hidden');
+  await click(display,'add');await click(display,'asset:object:cup','测试杯');
+  await display.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
+  await display.evaluate(()=>fakeXR.aimAt([-.52,.01,-1.15]));
+  await display.waitForFunction(()=>xrAssets.report().scene.aimedSurface==='参考地面');
+  await pose(display,[-.26,1.16,-.23],false);await pose(display,[-.26,1.16,-.23],true);
+  await display.waitForFunction(()=>xrAssets.report().scene.objects.length===6);
+  await click(display,'scene');await click(display,'focus:table:1','展示桌');
+  await click(display,'remove','移除整套');await click(display,'confirm-remove','移除');
+  const final=await display.evaluate(()=>xrAssets.report().scene);
+  assert.deepEqual(final.tables,[]);
+  assert.deepEqual(final.objects.map(item=>item.name),['测试杯'],'Removing a preset leaves independent props');
+  await display.close();
+  console.log('PASS: lazy loading, manual preset placement, fixed collider, visible table after hide, and independent prop placement');
+ }
 })().catch(error=>{console.error(error);process.exitCode=1;});

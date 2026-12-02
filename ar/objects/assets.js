@@ -22,21 +22,24 @@ export async function loadCatalog(signal){
   return catalog.items;
 }
 
+async function readResource({path,sha256},parse,signal){
+  try{
+    const url=new URL(path,catalogUrl);url.searchParams.set('v',sha256);
+    const response=await fetch(url,{signal});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    const bytes=await response.arrayBuffer();
+    if(await digest(bytes)!==sha256)throw new Error('SHA-256 摘要不符');
+    signal?.throwIfAborted();
+    return parse(bytes);
+  }catch(error){if(signal?.aborted)throw signal.reason;throw new Error(`${path} · ${error.message}`);}
+}
+
+export function loadGaussianPly(resource,signal){return readResource(resource,readPly,signal);}
+
 export async function loadObject(item,signal){
-  async function read(name,parse){
-    const {path,sha256}=item.resources[name];
-    try{
-      const url=new URL(path,catalogUrl);url.searchParams.set('v',sha256);
-      const response=await fetch(url,{signal});
-      if(!response.ok)throw new Error(`HTTP ${response.status}`);
-      const bytes=await response.arrayBuffer();
-      if(await digest(bytes)!==sha256)throw new Error('SHA-256 摘要不符');
-      signal.throwIfAborted();
-      return parse(bytes);
-    }catch(error){if(signal.aborted)throw signal.reason;throw new Error(`${path} · ${error.message}`);}
-  }
+  const read=(name,parse)=>readResource(item.resources[name],parse,signal);
   const [gaussians,collider]=await Promise.all([
-    read('ply',readPly),
+    loadGaussianPly(item.resources.ply,signal),
     read('collider',bytes=>{
       const c=JSON.parse(new TextDecoder().decode(bytes));
       if(!Number.isFinite(c.mass)||c.mass<=0||!vector(c.com,3)||!vector(c.inertia,3)||c.inertia.some(v=>v<=0)||
@@ -84,7 +87,7 @@ export function demoObject(kind){
     if(y>halfHeight-.001)return [.61,.65,1,0];
     return Math.hypot(x,z)<r-.003?[.16,.16,.40,0]:[.34,.29+.20*y/halfHeight,.98,0];
   };
-  const gaussians={count,position:data(p=>[...p,.91]),rotation:data(()=>[1,0,0,0]),
+  const gaussians={count,shCoeffs:0,position:data(p=>[...p,.91]),rotation:data(()=>[1,0,0,0]),
     size:data(()=>[radius,radius,radius,0]),
     color:data(p=>cup?cupColor(p):ball?[.99,.43+.15*p[1]/r,.13,0]:[.112,.65+.16*p[1]/r,.84,0]),sh:new Float32Array(count*48)};
   const com=cup?[0,-.009,0]:[0,0,0],inertia=(cup?[.8,.85,.8]:[1,1,1].map(()=>ball?.4:2/3)).map(v=>v*mass*r*r);

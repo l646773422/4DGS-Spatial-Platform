@@ -6,6 +6,7 @@ import {effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRHandGuide} from './hand-guide.js';
+import {XRVirtualHands} from './virtual-hand.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
@@ -15,9 +16,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.objects=new ObjectRenderer(gl);
    this.snapCharge=new XRSnapChargeEffect(this);
    this.handGuide=new XRHandGuide(this);
+   this.virtualHands=new XRVirtualHands(gl);
   }catch(error){this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.modelQuality=modelQuality;
-  this.api={install:asset=>this.objects.add(asset),
+  this.api={install:asset=>this.objects.add(asset),virtualHandStatus:()=>this.virtualHands.status,
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),readMotion:id=>this.motions.get(id)?.metrics};
  }
@@ -52,6 +54,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
+  this.virtualHands.prepare(scene.virtualHand,scene.handInputs);
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
   const {phase,progress,transition}=scene.display,playing=phase==='visible';
@@ -81,14 +84,23 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   }
  }
 
+ renderOpaque(view){return this.virtualHands.draw(view);}
+
  renderContent(view,frame,scene,target){
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
-  const progress=scene.display.progress,instances=progress>0?scene.instances:[];
+  const progress=scene.display.progress,visibleProps=progress>0?scene.instances:[];
+  const instances=[...scene.tables,...visibleProps];
+  if(scene.tablePreview)instances.push(scene.tablePreview);
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress);
-  if(!this.motionFrames.length){drawProps(instances,hand);return;}
+  if(!this.motionFrames.length)drawProps(instances,hand);
+  else this.drawLayers(view,instances,hand,target,drawProps);
+ }
+
+ drawLayers(view,instances,hand,target,drawProps){
   const m=view.viewMatrix,depth=([x,y,z])=>m[2]*x+m[6]*y+m[10]*z+m[14];
   const layers=[...this.motionFrames,...instances.map(instance=>{
+   if(instance.fixedPose)return {instance,position:instance.fixedPose.slice(12,15)};
    const {x,y,z}=instance.body.translation();return {instance,position:[x,y,z]};
   })];
   if(hand)layers.push({hand,position:hand.joints[0]??hand.joints.find(Boolean)});
@@ -111,5 +123,5 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
- dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.objects?.dispose();super.dispose();}
+ dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
 }

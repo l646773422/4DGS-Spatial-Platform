@@ -18,7 +18,7 @@ function listButtons(ui,prefix,start){
  return [...[0,3,6].flatMap((i,r)=>row(start+r*.128,cards.slice(i,i+3))),...row(.85,navigation)];
 }
 
-const previews=ui=>[['preview-entrance','预览入场',ui.count>0],['preview-exit','预览退场',ui.count>0]];
+const previews=ui=>[['preview-entrance','预览入场',ui.revealable],['preview-exit','预览退场',ui.revealable]];
 
 export function buttons(ui){
  if(ui.presentation)return [];
@@ -39,7 +39,8 @@ export function buttons(ui){
  }
  if(ui.menu==='gestures')return [
   ...row(.39,[['touch','伸手抓',true,ui.mode==='touch'],['ray','射线抓',true,ui.mode==='ray'],['attach','指尖吸附',true,ui.mode==='attach']]),
-  ...row(.56,[['bones',ui.bones?'隐藏右手骨架':'显示右手骨架'],['back','返回']])
+  ...row(.56,[['virtual-hand',ui.virtualHand?'隐藏虚拟手':'显示虚拟手',true,ui.virtualHand],['bones',ui.bones?'隐藏右手骨架':'显示右手骨架']]),
+  ...row(.85,[['back','返回']])
  ];
  if(ui.menu==='floor')return [
   ...row(.39,[['lower-floor','降低 1 cm',ui.floorOffsetCm> -MAX_FLOOR_OFFSET_CM],['raise-floor','抬高 1 cm',ui.floorOffsetCm<MAX_FLOOR_OFFSET_CM,true]]),
@@ -51,7 +52,7 @@ export function buttons(ui){
  const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`]]:[])]);
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
   [['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
-  [['smaller','缩小'],['bigger','放大'],['remove','移除']]:[];
+  [['smaller','缩小'],['bigger','放大'],['remove','移除']]:ui.kind==='table'?[['remove','移除整套']]:[];
  return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],['presentation','演出模式']]),...bottom];
 }
 
@@ -78,6 +79,8 @@ export function paintHud(ctx,canvas,ui,hover){
    const hints={touch:'够到物品后收拢手指抓起',ray:'指向物品，捏一下抓起',attach:'选中场景里的物品后，在空中捏合吸起'};
    text(hints[ui.mode],.275,'#becfd3',35);
    text('弯起食指，再快速伸直碰到物品，就能弹开',.332,'#becfd3',30);
+   if(ui.virtualHandStatus==='loading'&&ui.virtualHand)text('正在加载虚拟手',.74,'#9ae4e8',32);
+   if(ui.virtualHandStatus==='error'&&ui.virtualHand)text('虚拟手加载失败，可关闭后重试',.74,'#f3df9f',32);
   }else if(ui.menu==='floor'){
    text('物品陷进地面时，逐次抬高一点',.174,'#9ae4e8',36);
    const cm=ui.floorOffsetCm;
