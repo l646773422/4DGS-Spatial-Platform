@@ -21,9 +21,9 @@ export function readPly(buffer){
   const opacity=fieldsAt(['opacity'])[0],rest=props.filter(name=>name.startsWith('f_rest_')).length;
   if(![0,9,24,45].includes(rest))throw new Error('PLY 球谐阶数不受支持');
   const sh=fieldsAt(Array.from({length:rest},(_,i)=>`f_rest_${i}`));
-  const model={count,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
-    size:new Float32Array(count*4),color:new Float32Array(count*4),sh:new Float32Array(count*48)};
   const coeffs=rest/3;
+  const model={count,shCoeffs:coeffs,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
+    size:new Float32Array(count*4),color:new Float32Array(count*4),sh:new Float32Array(count*48)};
   for(let i=0;i<count;i++){
     const row=start+i*stride,read=offset=>data.getFloat32(row+offset,true);
     const alpha=1/(1+Math.exp(-read(opacity)));

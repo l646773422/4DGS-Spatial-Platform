@@ -15,15 +15,22 @@ function raisedPlane(plane,meters){
  return {...plane,matrix};
 }
 
-export function practicePlanes(viewer,virtual){
+function practiceTablePose(viewer){
  const [x,,z]=viewer.slice(12,15),length=Math.hypot(viewer[8],viewer[10]);
  const [sin,cos]=length>.15?[viewer[8]/length,viewer[10]/length]:[0,1];
- const plane=(id,matrix,w,d,label)=>({id,matrix,revision:0,label,orientation:'horizontal',polygon:[[-w,0,-d],[w,0,-d],[w,0,d],[-w,0,d]]});
- const floor=plane('reference-floor',translated(x,0,z),5,5,virtual?'练习地面':'参考地面');
- if(!virtual)return [floor];
  const table=translated(x-1.35*sin,.75,z-1.35*cos);
  table[0]=cos;table[2]=-sin;table[8]=sin;table[10]=cos;
- return [floor,plane('practice-table',table,.55,.36,'练习桌')];
+ return table;
+}
+
+export function rectangularPlane(id,matrix,w,d,label){
+ return {id,matrix,revision:0,label,orientation:'horizontal',polygon:[[-w,0,-d],[w,0,-d],[w,0,d],[-w,0,d]]};
+}
+
+export function practicePlanes(viewer,virtual){
+ const [x,,z]=viewer.slice(12,15);
+ const floor=rectangularPlane('reference-floor',translated(x,0,z),5,5,virtual?'练习地面':'参考地面');
+ return virtual?[floor,rectangularPlane('practice-table',practiceTablePose(viewer),.55,.36,'练习桌')]:[floor];
 }
 
 const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);

@@ -33,7 +33,8 @@ export class WebXRSessionHost{
    record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl)throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
-   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,framebufferScaleFactor:this.options.renderScale??1});
+   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,
+    ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:this.options.renderScale??1});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
    catch(error){if(mode==='full'||mode==='hands')throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
@@ -128,7 +129,12 @@ export class WebXRSessionHost{
  input(frame,source,includeJoints=false){
   if(!this.inputIds.has(source))this.inputIds.set(source,`input-${++this.id}`);
   const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,this.reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,this.reference):null;
-  return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100})),...(includeJoints&&source.hand?{joints:readHandJoints(frame,source.hand,this.reference)}:{})};
+  let hand=null;
+  if(includeJoints&&source.hand){
+   const jointMatrices=this.options.trackHandMeshes?.()?[]:null;
+   hand={joints:readHandJoints(frame,source.hand,this.reference,jointMatrices),jointMatrices};
+  }
+  return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100})),...hand};
  }
  cancelInput(source){
   if(this.pressedInputs.delete(source))this.cancelledInputs.add(source);

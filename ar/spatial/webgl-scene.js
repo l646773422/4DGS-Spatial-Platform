@@ -3,7 +3,7 @@ import {identity,multiply,translated,scaled,planeLines} from './math.js';
 export const PANEL_WIDTH=.82,PANEL_HEIGHT=.58;
 export const panelMatrix=viewer=>multiply(viewer,translated(.5,.02,-1.6));
 const GREEN=[.34,.92,.65,.85],AMBER=[1,.74,.22,1],CYAN=[.24,.8,.95,1];
-function program(gl,vertex,fragment){
+export function program(gl,vertex,fragment){
  const p=gl.createProgram();
  try{
   for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
@@ -61,6 +61,8 @@ export class SpatialOverlayRenderer{
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){
    const v=view.viewport;if(!v||v.width<=0||v.height<=0)continue;gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+   const depthTest=this.renderOpaque?.(view)===true;
+   if(depthTest){gl.bindVertexArray(this.vao);gl.depthMask(false);}
    const vp=multiply(view.projection,view.viewMatrix);
    if(scene.planesVisible!==false)for(const p of frame.planes)this.drawLines(this.planes.get(p.id),vp,p.matrix,scene.hits.some(h=>h?.planeId===p.id)?AMBER:GREEN);
    if(this.testGeometry){
@@ -68,7 +70,7 @@ export class SpatialOverlayRenderer{
     if(scene.placement){this.drawLines(this.cube,vp,scaled(multiply(scene.placement,translated(0,.1,0)),.2),AMBER);this.drawLines(this.axes,vp,scene.placement,GREEN);}
    }
    if(scene.preview)this.drawLines(this.cube,vp,scaled(multiply(scene.preview,translated(0,scene.height/2,0)),scene.height*.35,scene.height,scene.height*.35),AMBER);
-   this.renderContent?.(view,frame,scene,{framebuffer,viewport:v});
+   this.renderContent?.(view,frame,scene,{framebuffer,viewport:v,depthTest});
    // Content renderers own their GL state. Restore the overlay's binding/state.
    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);
    gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);

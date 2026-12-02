@@ -7,6 +7,7 @@ import {XRObjectRenderer} from './renderer.js';
 import {XRObjectScene} from './scene.js';
 import {SnapTrace} from './snap-trace.js';
 import {EFFECTS,effectFor} from './effects.js';
+import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
 
 const $=id=>document.getElementById(id);
 const diagnostics=new SessionDiagnostics('webxr-assets-v8','webxr-asset-scene');
@@ -39,11 +40,25 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   }
   const cup=demoObject('cup'),cache=new Map([[cup.id,cup]]);
   api.install(cup);
+  async function getObject(item,signal){
+   const asset=cache.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
+   signal.throwIfAborted();cache.set(item.id,asset);return asset;
+  }
   scene=new XRObjectScene(engine,catalog,{virtual:diagnostics.current.sessionMode==='immersive-vr',media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
    effects:{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async load(item,signal){
-    const asset=cache.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
-    signal.throwIfAborted();api.install(asset);cache.set(item.id,asset);return asset;
+    const asset=await getObject(item,signal);
+    signal.throwIfAborted();api.install(asset);return asset;
+   },
+   async loadTable(signal){
+    const entries=catalog.filter(item=>item.kind==='object'&&Object.hasOwn(TABLE_SLOTS,item.id));
+    const [asset,...props]=await Promise.all([
+     cache.get(TABLE_ENTRY.id)??loadDisplayTable(signal),...entries.map(item=>getObject(item,signal))
+    ]);
+    signal.throwIfAborted();
+    for(const model of [...props,asset])api.install(model);
+    cache.set(TABLE_ENTRY.id,asset);
+    return {asset,props};
    }});
  },
  frame(frame){
@@ -61,7 +76,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到右手，可以重新进入采样。';
  },
  change:update
-},{rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+},{ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
@@ -105,7 +120,10 @@ update();
 await Promise.allSettled([
  (async()=>{const {default:R}=await import('../../vendor/objects/rapier.js');await R.init();engine=R;})(),
  (async()=>{if(isSecureContext&&navigator.xr)await Promise.allSettled(['ar','vr'].map(async mode=>{support[mode]=await navigator.xr.isSessionSupported(`immersive-${mode}`);}));})(),
- loadCatalog().then(items=>catalog.push(...items.map(item=>({...item,kind:'object'}))),()=>{partialCatalog=true;}),
+ loadCatalog().then(items=>{
+  catalog.push(...items.map(item=>({...item,kind:'object'})));
+  if(Object.keys(TABLE_SLOTS).every(id=>items.some(item=>item.id===id)))catalog.push(TABLE_ENTRY);
+ },()=>{partialCatalog=true;}),
  loadContentCatalog().then(({items})=>catalog.push(...items.filter(item=>item.type==='4dgs').map(item=>({...item,kind:'motion'}))),()=>{partialCatalog=true;})
 ]);
 Object.assign(diagnostics.available,{secure:isSecureContext,xr:!!navigator.xr,...support});

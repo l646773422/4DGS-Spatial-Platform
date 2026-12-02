@@ -10,6 +10,8 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
    const {ARGaussianRenderer}=await import('/ar/gaussian-renderer.js');
    const {ObjectRenderer}=await import('/ar/objects/renderer.js');
    const {identity}=await import('/ar/gl-renderer.js');
+   const {XRVirtualHands,loadHandProfile}=await import('/ar/xr/objects/virtual-hand.js');
+   const {multiply,inverseRigid}=await import('/ar/spatial/math.js');
    const canvas=document.createElement('canvas');canvas.width=192;canvas.height=128;
    const gl=canvas.getContext('webgl2'),renderer=new ARGaussianRenderer(gl),near=.05,far=30,f=1.4;
    const p=new Float32Array([f,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*near*far/(near-far),0]);
@@ -29,6 +31,27 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     scaleSigma:packed(s=>[s.size,s.size,s.size,1]),colorCenter:packed(()=>[0,0,1,0]),shData:null});
    renderer.useResident(r);
    const pixels=new Uint8Array(canvas.width*canvas.height*4);
+   const hands=new XRVirtualHands(gl);
+   hands.prepare(true,[]);
+   await hands.loading;
+   const profiles=Object.fromEntries(await Promise.all(['left','right'].map(async side=>[side,await loadHandProfile(side)])));
+   const viewport={x:0,y:0,width:canvas.width,height:canvas.height};
+   gl.viewport(0,0,viewport.width,viewport.height);
+   function sampleHand(point,y,draw,{side='right',enabled=true,tracked=true}={}){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.SCISSOR_TEST);gl.depthMask(true);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const {jointOrder,inverseBindings}=profiles[side],jointMatrices=[];
+    const [x,py,z]=point,sign=side==='right'?1:-1;
+    const model=new Float32Array([0,0,-1,0,0,1,0,0,1,0,0,0,x-.008,py-.025,z+sign*.034,1]);
+    for(const [i,joint] of jointOrder.entries())jointMatrices[joint]=multiply(model,inverseRigid(inverseBindings[i]));
+    if(!tracked)jointMatrices[0]=null;
+    hands.prepare(enabled,[{kind:'hand',handedness:side,jointMatrices}]);
+    const depthTest=hands.draw({projection:p,viewMatrix:identity(),matrix:identity()});
+    draw({framebuffer:null,viewport,depthTest});
+    const rgba=new Uint8Array(4);
+    gl.readPixels(96,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+    return {rgba:Array.from(rgba),depthTest,error:gl.getError()};
+   }
    const draw=async (indices,reveal=null,ash=null,fx=null)=>{
     await renderer.setResidentOrder(r,Uint32Array.from(indices));
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);renderer.draw(p,identity(),identity(),[0,0,0],0,1,null,reveal,ash,fx);
@@ -67,6 +90,13 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     output[`fx${mode}Middle`]=await drawEffect(mode,.45);
     output[`fx${mode}End`]=await drawEffect(mode,1);
    }
+   await renderer.setResidentOrder(r,Uint32Array.of(0));
+   const drawMotion=target=>renderer.draw(p,identity(),identity(),[0,0,0],0,1,target);
+   output.motionHandOnly=sampleHand([0,0,-.4],64,()=>{});
+   output.motionHandInFront=sampleHand([0,0,-.4],64,drawMotion);
+   output.motionHandBehind=sampleHand([0,0,-.8],64,drawMotion);
+   output.motionHandDisabled=sampleHand([0,0,-.4],64,drawMotion,{enabled:false});
+   output.motionHandLost=sampleHand([0,0,-.4],64,drawMotion,{tracked:false});
    renderer.releaseResidents([r]);renderer.dispose();
    const objects=new ObjectRenderer(gl);
    const asset={sourceRight:[1,0,0],sourceUp:[0,1,0],sourceFront:[0,0,1],pivot:[0,0,0],scale:1,
@@ -82,7 +112,13 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     return {tinted,error:gl.getError()};
    }
    output.staticHidden=drawStatic(0);output.staticPartial=drawStatic(.5);output.staticVisible=drawStatic(1);
-   objects.dispose();return output;
+   const drawObject=target=>objects.draw(p,identity(),[{asset,body}],null,target);
+   output.staticHandOnly=sampleHand([0,-.14,-.7],46,()=>{},{side:'left'});
+   output.staticHandInFront=sampleHand([0,-.14,-.7],46,drawObject,{side:'left'});
+   output.staticHandBehind=sampleHand([0,-.26,-1.3],46,drawObject,{side:'left'});
+   output.staticHandDisabled=sampleHand([0,-.14,-.7],46,drawObject,{enabled:false});
+   output.staticHandLost=sampleHand([0,-.14,-.7],46,drawObject,{tracked:false});
+   objects.dispose();hands.dispose();return output;
   });
   for(const [name,sample] of Object.entries(result))assert.equal(sample.error,0,name);
   assert.ok(result.inside.tinted>0,JSON.stringify(result));
@@ -108,6 +144,15 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   assert.deepEqual(result.staticHidden.tinted,[0,0]);
   assert.ok(result.staticPartial.tinted[0]>0&&result.staticPartial.tinted[1]===0,'A static prop also reveals from its lower edge');
   assert.ok(result.staticVisible.tinted.every(count=>count>0));
-  console.log('PASS: actual WebGL2 pixels for clipping, static/dynamic reveal, phased ash coloration, drift and disappearance');
+  for(const kind of ['static','motion']){
+   const hand=result[`${kind}HandOnly`],inFront=result[`${kind}HandInFront`],behind=result[`${kind}HandBehind`];
+   const disabled=result[`${kind}HandDisabled`],lost=result[`${kind}HandLost`];
+   assert.ok(hand.depthTest&&hand.rgba[3]===255&&hand.rgba[0]>hand.rgba[2],'The virtual hand is opaque and skin-toned');
+   assert.deepEqual(inFront,hand,`The hand occludes ${kind} splats farther away`);
+   assert.ok(behind.rgba[2]>behind.rgba[0],`${kind} splats occlude the part of the hand behind them`);
+   assert.ok(!disabled.depthTest&&disabled.rgba[2]>0,'Turning off the virtual hand disables its depth writes');
+   assert.deepEqual(lost,disabled,'Lost tracking leaves no stale hand or depth');
+  }
+  console.log('PASS: actual WebGL2 pixels for clipping, static/dynamic reveal, ash and virtual hand depth');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
