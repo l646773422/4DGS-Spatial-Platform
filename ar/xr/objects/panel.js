@@ -5,7 +5,7 @@ export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
 const placing=ui=>ui.menu==='home'&&(ui.pending||ui.loading);
 
-export function panelCovers(ui,v){return !ui.collapsed&&(!placing(ui)||v<=TASK_PANEL_HEIGHT);}
+export function panelCovers(ui,v){return !ui.presentation&&!ui.collapsed&&(!placing(ui)||v<=TASK_PANEL_HEIGHT);}
 
 const row=(y,items)=>items.map(([id,label,enabled=true,active=false],i)=>({id,label,enabled,active,
  x:.04+i*.92/items.length,y,w:.92/items.length-.012,h:.104}));
@@ -21,6 +21,7 @@ function listButtons(ui,prefix,start){
 const previews=ui=>[['preview-entrance','预览入场',ui.count>0],['preview-exit','预览退场',ui.count>0]];
 
 export function buttons(ui){
+ if(ui.presentation)return [];
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
   ...row(.235,[['objects','可互动的物品',true,ui.tab==='object'],['animations','播放动画',true,ui.tab==='motion']]),
@@ -51,12 +52,13 @@ export function buttons(ui){
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
   [['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['smaller','缩小'],['bigger','放大'],['remove','移除']]:[];
- return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置']]),...bottom];
+ return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],['presentation','演出模式']]),...bottom];
 }
 
 export function paintHud(ctx,canvas,ui,hover){
  const {width,height}=canvas;
  ctx.clearRect(0,0,width,height);
+ if(ui.presentation)return;
  if(!ui.collapsed){
   ctx.fillStyle='#15252f';ctx.fillRect(0,0,width,height*(placing(ui)?TASK_PANEL_HEIGHT:1));
   const text=(value,y,color,size)=>{
@@ -86,6 +88,7 @@ export function paintHud(ctx,canvas,ui,hover){
    text(ui.hint,.175,'#f3df9f',39);
    text(ui.detail,.24,'#9ae4e8',35);
    if(ui.selected&&!ui.pending&&!ui.loading)text(`选中 ${ui.selected}`,.30,'#becfd3',29);
+   if(!placing(ui))text('左手拇指与食指捏住约 1 秒，切换演出模式',.978,'#becfd3',27);
   }
  }
  for(const b of buttons(ui)){

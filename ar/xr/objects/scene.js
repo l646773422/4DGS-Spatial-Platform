@@ -6,10 +6,11 @@ import {XRRoom,practicePlanes} from './room.js';
 import {buttons,panelCovers,WIDTH,HEIGHT,PAGE_SIZE} from './panel.js';
 import {measureFingers,graspExtension,graspContact,updateFlick,updateSnap,snapFeedback,GRASP_CLOSED,GRASP_OPEN} from './hand-interaction.js';
 import {EFFECTS,effectFor} from './effects.js';
+import {updateMenuPinch} from './menu-gesture.js';
 
 const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018;
 const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',hiding:'场景正在退场'};
-const SNAP_HINTS={charging:'保持指腹贴合，等雾丝聚拢',ready:'金光已凝聚，弹开中指',released:'响指已触发'};
+const SNAP_HINTS={charging:'保持指腹贴合，等雾丝聚拢',ready:'金光已凝聚，松开拇指和中指',released:'响指已触发'};
 const xyz=([x,y,z])=>({x,y,z});
 const center=(a,b)=>scale(add(a,b),.5);
 const at=(ray,distance)=>add(ray.origin,scale(ray.direction,distance));
@@ -53,6 +54,7 @@ export class XRObjectScene {
   this.physics?.dispose();this.physics=new ObjectPhysics(this.R);this.room=new XRRoom(this.physics);
   this.spaceId=spaceId;this.practice=null;this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
   this.menu='home';this.page=0;this.effectTab='entrance';this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
+  this.presentation=false;this.menuPinch=null;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
   this.status=hadAssets?'空间已重新定位，请重新放置资产':'';
  }
@@ -124,7 +126,7 @@ export class XRObjectScene {
    objectCount:this.physics.instances.length,selected:nameOf(item),selectedId:item?key(kind,item.id):null,kind,playing:motionPhase==='playing',motionPhase,
    removeName:this.placed.includes(this.removal)?nameOf(this.removal):null,
    mode:this.mode,bones:this.bones,virtual:this.virtual,floorOffsetCm:this.room.floorOffsetCm,
-   collapsed:this.collapsed,pending:!!pending,loading:!!this.loading,
+   collapsed:this.collapsed,presentation:this.presentation,pending:!!pending,loading:!!this.loading,
    scalable:!!asset&&!this.loading,failed:!!this.failed,hint,detail};
  }
 
@@ -133,6 +135,7 @@ export class XRObjectScene {
   this.status='';const item=this.item;
   if(['touch','ray','attach'].includes(id)){this.drop(false);this.mode=id;}
   if(id==='menu')this.collapsed=!this.collapsed;
+  if(id==='presentation'){this.presentation=true;this.menuPinch=null;}
   if(id==='exit')this.exit();
   if(id==='bones')this.bones=!this.bones;
   if(id==='cancel')this.cancelPlacement();
@@ -186,7 +189,7 @@ export class XRObjectScene {
 
  drop(throwObject){this.physics.release(throwObject);this.held=null;}
 
- suspend(){this.drop(false);this.hands.clear();this.handCount=0;this.snapFeedback=null;this.revealTime=null;this.physics.pause();}
+ suspend(){this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapFeedback=null;this.revealTime=null;this.physics.pause();}
 
  resetDisplay(){this.display={phase:'hidden',progress:0,transition:null};this.revealTime=null;}
 
@@ -227,7 +230,7 @@ export class XRObjectScene {
 
  pinch(id,pose,target,planes,viewer){
   if(target.button){this.action(target.button);return;}
-  if(target.overPanel||this.menu!=='home'||this.loading||this.held)return;
+  if(target.overPanel||(!this.presentation&&this.menu!=='home')||this.loading||this.held)return;
   if(this.pending){
    if(!target.hit)return;
    const {planeId,position}=target.hit,plane=planes.find(p=>p.id===planeId);
@@ -307,6 +310,10 @@ export class XRObjectScene {
   const validPlanes=this.pending?.entry.kind==='motion'&&!this.virtual?horizontal.filter(p=>p.id!=='reference-floor'):horizontal;
   this.eligiblePlanes=validPlanes.length;
   const panel=multiply(frame.viewerMatrix,translated(.43,.06,-1.22));
+  const left=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='left');
+  const menuPinch=updateMenuPinch(this.menuPinch,left?.joints,frame.time);
+  if(menuPinch?.phase==='latched'&&this.menuPinch?.phase!=='latched')this.presentation=!this.presentation;
+  this.menuPinch=menuPinch;
   const tracked=frame.inputs.flatMap(input=>{const pose=handPose(input,frame.time,viewer);return pose?[{id:input.id,pose}]:[];});
   this.handCount=tracked.length;
   if(this.confirmation&&frame.time>this.confirmation.until)this.confirmation=null;
@@ -322,10 +329,12 @@ export class XRObjectScene {
    const {id,pose}=hand;
    if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',snap:null,last:null});
    const state=this.hands.get(id);
-   hand.pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
+   const pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
+   const snapReady=this.snapMode==='charge'&&state.snap?.phase==='ready';
+   hand.pinched=pinched&&!snapReady;
    if(pose.gap===null)state.pinch='waiting';
    else if(pose.gap>.038)state.pinch='ready';
-   else if(hand.pinched)state.pinch='closed';
+   else if(pinched)state.pinch='closed';
    if(this.snapMode==='charge'&&(hand.pinched||this.held?.id===id))state.snap=null;
    else if(updateSnap(state,pose,this.snapMode))snapDetected=true;
    hand.snapFeedback=snapFeedback(state,pose.time);
@@ -335,16 +344,17 @@ export class XRObjectScene {
   const rays=[],targets=[];let hover=null;
   for(const {id,pose,pinched,snapFeedback:snapCue} of tracked){
    const state=this.hands.get(id),ray=pose.ray;
-   const view=this.ui,ui=hitPanel(ray,panel,WIDTH,HEIGHT),button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
+   const view=this.ui,ui=this.presentation?null:hitPanel(ray,panel,WIDTH,HEIGHT);
+   const button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
    const overPanel=!!(ui&&(button||panelCovers(view,ui.v)));
-   const placing=this.pending&&this.menu==='home';
+   const placing=!this.presentation&&this.pending&&this.menu==='home';
    const hit=placing&&!overPanel?pickPlane(ray,validPlanes):null;
-   const canManipulate=this.display.phase==='visible'&&!this.pending&&this.menu==='home'&&!this.loading;
+   const canManipulate=this.display.phase==='visible'&&!this.pending&&(this.presentation||this.menu==='home')&&!this.loading;
    const canGrab=canManipulate&&!overPanel;
    const rayContact=canGrab&&ray&&this.mode==='ray'?this.physics.aim(ray.origin,ray.direction):null;
    if(button&&this.held?.id!==id)hover??=button.id;
    if(hit)targets.push(hit);
-   if(ray&&(overPanel||this.menu!=='home'||placing||this.mode==='ray'||!this.count)&&this.held?.id!==id){
+   if(!this.presentation&&ray&&(overPanel||this.menu!=='home'||placing||this.mode==='ray'||!this.count)&&this.held?.id!==id){
     const panelHit=overPanel?(button?.enabled?'button':'surface'):null;
     rays.push({...ray,kind:'hand',panelHit,end:panelHit?ui.position:rayContact?.hit||hit?.position||at(ray,2)});
    }
@@ -365,7 +375,7 @@ export class XRObjectScene {
   this.physics.advance(frame.time);if(this.held&&!this.physics.held)this.held=null;
   if(!this.count&&this.display.phase!=='hidden')this.resetDisplay();
   if(this.menu==='scene')this.page=Math.min(this.page,Math.max(0,Math.ceil(this.count/PAGE_SIZE)-1));
-  const aiming=this.pending&&this.menu==='home';
+  const aiming=!this.presentation&&this.pending&&this.menu==='home';
   const aimed=aiming&&validPlanes.find(p=>p.id===targets[0]?.planeId);
   this.aimedSurface=aimed?surfaceName(aimed,this.room.surfaces.get(aimed.id)?.floor):null;
   const plane=aimed||(aiming&&validPlanes.find(p=>p.id!=='reference-floor'));
@@ -376,9 +386,12 @@ export class XRObjectScene {
   const joints=this.bones?hand?.pose.joints:null;
   const handActive=!!hand&&(this.held?.id===hand.id||(this.hands.get(hand.id)?.flickUntil??0)>frame.time);
   const showAnimationPreview=aimed&&this.pending.entry.kind==='motion';
-  return {panel,hover,rays,hits,state:this.ui,virtual:this.virtual,instances:this.physics.instances,motions:this.motions,joints,handActive,guides,
-   display:{...this.display},snapDetected,snapFeedback:this.snapFeedback,
-   preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
+  const overlays=this.presentation?
+   {panel:null,hover:null,rays:[],hits:[],joints:null,guides:[],preview:null,height:0}:
+   {panel,hover,rays,hits,joints,guides,
+    preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
+  return {...overlays,state:this.ui,virtual:this.virtual,instances:this.physics.instances,motions:this.motions,handActive,
+   display:{...this.display},snapDetected,snapFeedback:this.snapFeedback};
  }
 
  report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,

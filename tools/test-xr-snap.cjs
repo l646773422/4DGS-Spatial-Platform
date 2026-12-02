@@ -3,11 +3,11 @@ const assert=require('node:assert/strict');
 const contact=[.004,.044,.038],release=[-.004,-.012,.018];
 const thumb=[-.015,.047,.039],index=[.026,.073,.020];
 
-function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=index,shift=0}={}){
+function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=index,shift=0,palmLengthScale=1}={}){
  const joints=[];
- joints[0]=[-.01,-.07,0];joints[4]=thumbTip;joints[8]=indexTip;
+ joints[0]=[-.01*palmLengthScale,.01-.08*palmLengthScale,0];joints[4]=thumbTip;joints[8]=indexTip;
  joints[9]=[0,.01,0];joints[11]=middleDistal;joints[12]=middle;
- const gap=Math.hypot(...indexTip.map((v,i)=>v-thumbTip[i]));
+ const gap=indexTip?Math.hypot(...indexTip.map((v,i)=>v-thumbTip[i])):null;
  return {time,gap,joints:joints.map(point=>point&&[point[0]+shift,point[1],point[2]])};
 }
 
@@ -43,7 +43,8 @@ function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=ind
   if(detected!==expected)failures.push({name,detected,expected});
  }
  assert.deepEqual(failures,[]);
- const charged=Array.from({length:25},(_,i)=>pose(i*20));
+ const hold=(options,length=38)=>Array.from({length},(_,i)=>pose(i*20,options));
+ const charged=hold();
  const soft={middle:[.004,.035,.031],thumbTip:[-.031,.055,.045]};
  const replay=(frames,mode='charge')=>{
   const state={snap:null,last:null};
@@ -52,25 +53,54 @@ function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=ind
    state.last=sample;return {detected,feedback};
   });
  };
- const guided=replay([...charged,pose(520,soft),pose(560,soft)]);
+ const guided=replay([...charged,pose(760,soft),pose(800,soft)]);
  assert.equal(guided[5].feedback,null,'Brief contact stays quiet');
  assert.equal(guided[6].feedback?.phase,'charging');
  assert.ok(guided[15].feedback?.progress>0&&guided[15].feedback?.progress<1);
- assert.equal(guided[23].feedback?.phase,'ready');
- assert.equal(guided[24].detected,false,'Holding a charged contact does not trigger it');
- assert.equal(guided[25].detected,true,'A charged release accepts a clear but softer finger motion');
- assert.equal(guided[25].feedback?.phase,'released');
- assert.ok(guided[26].feedback?.progress>guided[25].feedback?.progress,'The release pulse advances');
- assert.equal(replay([...charged,pose(520,soft)],'quick').at(-1).detected,false,'The same release requires charged confidence');
+ assert.equal(guided[35].feedback?.phase,'charging');
+ assert.equal(guided[36].feedback?.phase,'ready');
+ assert.equal(guided[36].feedback?.readyFor,0,'The mist burst starts when charge becomes ready');
+ assert.equal(guided[37].feedback?.readyFor,20,'The ready cue advances while holding');
+ assert.equal(guided[37].detected,false,'Holding a charged contact does not trigger it');
+ assert.equal(guided[38].detected,true,'A charged release accepts a small separation');
+ assert.equal(guided[38].feedback?.phase,'released');
+ assert.deepEqual(guided[38].feedback.position,guided[37].feedback.position);
+ assert.ok(guided[39].feedback?.progress>guided[38].feedback?.progress,'The release pulse advances');
+ assert.equal(replay([...charged,pose(760,soft)],'quick').at(-1).detected,false,'The same release requires charged confidence');
+ const nearOpen={thumbTip:[-.024,.044,.038]};
+ const outsideScaledContact={thumbTip:[-.018,.044,.038]};
+ const outsideMetreContact={...outsideScaledContact,palmLengthScale:1.3};
+ for(const [name,options] of [['28 mm open hand',nearOpen],['22 mm on typical palm',outsideScaledContact],
+  ['22 mm on a large palm',outsideMetreContact]]){
+  assert.ok(replay(hold(options)).every(({feedback,detected})=>!feedback&&!detected),name);
+ }
+ const drift=(start,options)=>hold(options).map((_,i)=>pose(start+i*20,options));
+ assert.ok(replay([...charged.slice(0,5),...drift(100,outsideScaledContact)]).every(({feedback})=>!feedback),
+  'Loose proximity before the cue resets contact');
+ assert.equal(replay([...charged.slice(0,10),...drift(200,nearOpen)]).at(-1).feedback,null,
+  'Drifting away during charge cancels the cue');
+ assert.equal(replay([...charged.slice(0,10),...drift(200,outsideScaledContact)]).at(-1).feedback?.phase,'ready',
+  'Small tracking drift after the cue keeps a deliberate charge');
+ const gentleThumb={thumbTip:[-.048,.047,.039]};
+ const releases=[
+  ['thumb moves alone',[...charged,pose(760,gentleThumb)]],
+  ['slow opening after ready',[...charged,...slowRelease.map(sample=>({...sample,time:sample.time+720}))]],
+  ['opening after holding for two seconds',[...hold(undefined,101),pose(2020,gentleThumb)]],
+  ['index touches thumb during opening',[...charged,pose(760,{...gentleThumb,indexTip:[-.047,.05,.04]})]],
+  ['index tracking drops during opening',[...charged,pose(760,{...gentleThumb,indexTip:null})]],
+  ['pad slides out of contact',[...hold(sideContact),pose(760,{...sideContact,thumbTip:[-.04,.028,.024]})]],
+ ];
+ for(const [name,frames] of releases)assert.equal(replay(frames).filter(sample=>sample.detected).length,1,name);
  const guarded=[
   ['very short contact',[pose(0),pose(20,opened)]],
-  ['release while charging',[...charged.slice(0,12),pose(240,opened)]],
-  ['thumb moves alone',[...charged,pose(520,{thumbTip:[-.052,.048,.055]})]],
-  ['ordinary index pinch',charged.map(sample=>pose(sample.time,touchingIndex))],
-  ['tracking loss after ready',[...charged,pose(500,{middle:null}),pose(520,opened)]],
-  ['stale tracked release',[...charged,pose(730,opened)]],
-  ['slow opening after ready',[...charged,...slowRelease.map(sample=>({...sample,time:sample.time+460}))]],
+  ['release just before ready',[...charged.slice(0,36),pose(720,opened)]],
+  ['jitter while ready',[...charged,pose(760,{thumbTip:[-.019,.048,.039]})]],
+  ['ordinary index pinch',hold(touchingIndex)],
+  ['index tracking missing throughout charge',hold({indexTip:null})],
+  ['tracking loss after ready',[...charged,pose(760,{middle:null}),pose(780,opened)]],
+  ['stale tracked release',[...charged,pose(900,opened)]],
+  ['optional distal tracking drops while still touching',[...hold(sideContact),pose(760,{...sideContact,middleDistal:null})]],
  ];
  for(const [name,frames] of guarded)assert.ok(replay(frames).every(sample=>!sample.detected),name);
- console.log('PASS: quick snap regressions and guided contact, charge, ready, soft release, pulse and cancellation');
+ console.log('PASS: quick snap regressions, timed charge, ready burst, gentle release, pinch guards and tracking loss');
 })().catch(error=>{console.error(error);process.exitCode=1;});
