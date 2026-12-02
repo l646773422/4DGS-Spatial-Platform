@@ -2,6 +2,7 @@ import {scaled} from '../../spatial/math.js';
 
 const TEXTURE_SIZE=128;
 const CHARGE_STEPS=16;
+const BURST_DURATION=460;
 const TAU=Math.PI*2;
 const COOL='157,205,240';
 const MIST='229,245,255';
@@ -45,6 +46,7 @@ function puff(context,x,y,length,width,angle,color,density){
 
 function paintCharge(context,progress){
  const density=.68+progress*.32;
+ const heat=progress**4;
  for(const wisp of wisps){
   const contraction=1-progress**(1+wisp.curl*.18)*.78;
   for(let step=1;step<=14;step++){
@@ -64,11 +66,13 @@ function paintCharge(context,progress){
    if(step%3===0){
     puff(context,x+Math.sin(tangent)*width,y-Math.cos(tangent)*width,
      width*1.5,width*.88,tangent-.32,COOL,opacity*.29);
+    puff(context,x*.86,y*.86,.041,.011,tangent,WARM_WHITE,opacity*heat*1.3);
    }
   }
  }
  const center=progress**2;
  puff(context,0,0,.22,.19,.35,COOL,center*.65);
+ puff(context,0,0,.17,.14,-.32,AMBER,heat*.86);
  puff(context,0,0,.105,.088,-.29,MIST,center*.86);
 }
 
@@ -80,14 +84,21 @@ function paintReady(context){
  puff(context,.01,-.018,.075,.067,.4,WARM_WHITE,1);
 }
 
-function paintReleaseMist(context){
+function paintBurst(context){
  for(const wisp of wisps){
-  const distance=wisp.reach*.47;
-  const x=Math.cos(wisp.angle)*distance,y=Math.sin(wisp.angle)*distance;
-  puff(context,x,y,.25,.19,wisp.angle+wisp.curl*.42,GOLD,wisp.density*.47);
-  puff(context,x*.46,y*.61,.21,.15,wisp.angle+wisp.curl*.55,AMBER,wisp.density*.35);
+  for(let step=1;step<=12;step++){
+   const along=step/13;
+   const angle=wisp.angle+wisp.curl*(.67-along);
+   const distance=wisp.reach*(.30+.62*along);
+   const x=Math.cos(angle)*distance,y=Math.sin(angle)*distance;
+   const tangent=angle-Math.atan(wisp.curl*distance);
+   const opacity=wisp.density*Math.sin(Math.PI*along);
+   const width=wisp.width*(.57+.43*Math.sin(step*1.3+wisp.angle)**2);
+   puff(context,x,y,width*1.55,width,tangent,COOL,opacity*.58);
+   puff(context,x*.87,y*.87,width*1.21,width*.84,tangent,AMBER,opacity*.78);
+   puff(context,x*.92,y*.92,width*.90,width*.42,tangent-.15,WARM_WHITE,opacity*.49);
+  }
  }
- puff(context,.035,-.02,.29,.23,-.5,AMBER,.51);
 }
 
 export class XRSnapChargeEffect {
@@ -96,7 +107,7 @@ export class XRSnapChargeEffect {
   this.charge=Array.from({length:CHARGE_STEPS+1},(_,step)=>
    texture(overlay,context=>paintCharge(context,step/CHARGE_STEPS)));
   this.ready=texture(overlay,paintReady);
-  this.releaseMist=texture(overlay,paintReleaseMist);
+  this.burst=texture(overlay,paintBurst);
  }
 
  draw(vp,viewerMatrix,feedback,time){
@@ -109,14 +120,22 @@ export class XRSnapChargeEffect {
   const draw=(image,size,opacity)=>this.overlay.drawTexture(image,vp,scaled(billboard,size,size,1),opacity);
 
   if(phase==='charging'){
-   draw(this.charge[Math.round(progress*CHARGE_STEPS)],.144-.019*progress,.66+.34*progress);
+   const tremor=(Math.max(0,progress-.73)/.27)**1.6;
+   const x=tremor*(.006*Math.sin(time*.114)+.002*Math.sin(time*.191));
+   const y=tremor*(.005*Math.cos(time*.137)+.002*Math.sin(time*.179));
+   for(let axis=0;axis<3;axis++)billboard[12+axis]+=x*viewerMatrix[axis]+y*viewerMatrix[4+axis];
+   const pulse=tremor*(.5+.5*Math.sin(time*.095));
+   draw(this.charge[Math.round(progress*CHARGE_STEPS)],.24-.054*progress+.021*pulse,.68+.32*progress);
   }else if(phase==='ready'){
+   const expansion=Math.min(1,feedback.readyFor/BURST_DURATION);
+   const energy=1-expansion;
+   if(energy>0)draw(this.burst,.102+.32*(1-energy**3),energy**1.44);
    const shimmer=.5+.5*Math.sin(time*TAU/910);
-   draw(this.ready,.117+.004*shimmer,.92+.08*shimmer);
+   draw(this.ready,.148+.005*shimmer+.103*energy**6,.92+.08*shimmer);
   }else if(phase==='released'&&progress<1){
    const remaining=1-progress;
-   draw(this.releaseMist,.072+.122*(1-remaining**2),remaining**1.5);
-   draw(this.ready,.119+.022*progress,remaining**4);
+   draw(this.burst,.088+.17*(1-remaining**2),.48*remaining**1.7);
+   draw(this.ready,.129+.02*progress,remaining**3);
   }
  }
 }

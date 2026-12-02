@@ -46,15 +46,17 @@ function driveHands(){
  };
  f.snap=(mode='snap')=>new Promise(resolve=>{
   const a=([x,y,z])=>[x-.20,y+1.45,z-.55];
-  const index=mode.endsWith('relaxed-index')?[-.034,.064,.048]:[.026,.073,.020];
+  const index=mode==='charge-gentle'?[-.043,.047,.039]:mode.endsWith('relaxed-index')?[-.034,.064,.048]:[.026,.073,.020];
   const sample=(middle,thumb=[-.015,.047,.039])=>({wrist:a([-.01,-.07,0]),
    'thumb-tip':a(thumb),'index-finger-tip':a(index),
    'middle-finger-phalanx-proximal':a([0,.01,0]),'middle-finger-tip':middle&&a(middle)});
-  const start=[.004,.044,.038],end=[-.004,-.012,.018];
+  const start=mode==='charge-near'?[.013,.044,.038]:[.004,.044,.038],end=[-.004,-.012,.018];
   const contact=sample(start),release=sample(end),phases=[];
-  const holdFrames=mode==='charge-early'?12:mode.startsWith('charge-')?25:mode==='single-contact'?1:2;
+  const holdFrames=mode==='charge-early'?12:mode.startsWith('charge-')?38:mode==='single-contact'?1:2;
   const frames=Array(holdFrames).fill(contact);
-  if(mode==='open')frames.push(sample(start,[-.052,.048,.055]));
+  if(mode==='charge-gentle'){
+   for(let i=1;i<=20;i++)frames.push(sample(start,[-.015-i*.002,.047,.039]));
+  }else if(mode==='open')frames.push(sample(start,[-.052,.048,.055]));
   else if(mode==='slow'){
    for(let i=1;i<=30;i++)frames.push(sample(start.map((v,j)=>v+(end[j]-v)*i/30)));
   }else{
@@ -69,6 +71,25 @@ function driveHands(){
    time=time===undefined?now:time+20;
    f.setHand(frames.shift());
    if(!frames.length){delete f.beforeFrame;resolve(phases);}
+   return time;
+  };
+ });
+ f.menuPinch=(...poses)=>new Promise(resolve=>{
+  const left={handedness:'left',targetRayMode:'tracked-pointer',targetRaySpace:{kind:'ray'},hand:new Map()};
+  f.session.inputSources.push(left);
+  const frames=poses.flatMap(([gap,count])=>Array(count).fill(gap));
+  let time;
+  f.beforeFrame=now=>{
+   time=time===undefined?now:time+20;
+   if(!frames.length){
+    f.session.inputSources.splice(f.session.inputSources.indexOf(left),1);
+    delete f.beforeFrame;resolve();
+   }else{
+    const gap=frames.shift();
+    left.hand=new Map(gap===null?[]:[
+     ['wrist',[-.37,1.25,-.35]],['thumb-tip',[-.37,1.32,-.36]],['index-finger-tip',[-.37+gap,1.32,-.36]],
+    ]);
+   }
    return time;
   };
  });
@@ -154,9 +175,36 @@ function driveHands(){
     return draw(vp,viewer,feedback,time);
    };
   });
+  assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-near')),[],'Fingers held close without contact show no charge effect');
   assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-early')),['charging']);
-  assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-full')),['charging','ready','released']);
+  assert.deepEqual(await tracePage.evaluate(()=>fakeXR.snap('charge-gentle')),['charging','ready','released']);
+  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.menu),'home','Gentle release close to the index finger does not pinch the pointed button');
   assert.deepEqual(await tracePage.evaluate(()=>[...snapVisuals]),['charging','ready','released']);
+  await tracePage.evaluate(()=>{
+   const renderer=xrAssets.host.renderer,render=renderer.render.bind(renderer),texture=renderer.drawTexture.bind(renderer);
+   window.showOverlays={hidden:false,clean:false,hudWhileHidden:0};
+   renderer.render=(frame,scene,fb)=>{
+    showOverlays.hidden=scene.state.presentation;
+    if(scene.state.presentation)showOverlays.clean=!scene.panel&&!scene.hover&&!scene.rays.length&&!scene.guides.length&&
+     !scene.hits.length&&!scene.preview&&!scene.joints;
+    return render(frame,scene,fb);
+   };
+   renderer.drawTexture=(image,...args)=>{
+    if(showOverlays.hidden&&image===renderer.hudTexture)showOverlays.hudWhileHidden++;
+    return texture(image,...args);
+   };
+  });
+  await click(tracePage,'presentation','演出模式');
+  assert.deepEqual(await tracePage.evaluate(()=>showOverlays),{hidden:true,clean:true,hudWhileHidden:0});
+  await pose(tracePage,[-.26,1.16,-.23],false);
+  await tracePage.evaluate(()=>fakeXR.aimAt([.43,1.728,-1.22]));
+  await pose(tracePage,[-.26,1.16,-.23],true);
+  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.menu),'home','Hidden panel positions cannot open menus');
+  await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,20],[null,3],[.012,48]));
+  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),true,'Brief pinches and tracking loss cannot toggle presentation');
+  await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,95]));
+  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),false,'Holding a left pinch restores the UI once');
+  assert.equal(await tracePage.evaluate(()=>showOverlays.hudWhileHidden),0);
   assert.equal(await tracePage.evaluate(()=>xrAssets.host.gl.getError()),0);
   await tracePage.click('#stop');
   await tracePage.locator('#save-trace:enabled').waitFor();
@@ -416,6 +464,8 @@ function driveHands(){
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.selectedId),'object:1');
   assert.equal(await mixed.evaluate(()=>propDraws.count),0,'Placed static assets are also hidden');
   await click(mixed,'scene','场景资产');
+  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,50]));
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),true,'Left pinch also hides the menu while browsing assets');
   for(const mode of ['open','slow','interrupted']){
    await mixed.evaluate(mode=>fakeXR.snap(mode),mode);
    assert.equal((await motion()).phase,'hidden',`${mode} must leave the animation hidden`);
@@ -428,13 +478,15 @@ function driveHands(){
   assert.equal(revealing.time,0,'The reveal uses a frozen animation frame');
   assert.equal(revealing.playing,false);
   assert.equal(await mixed.evaluate(()=>{
-   const {display,motions,menu}=xrAssets.report().scene;
-   return menu==='scene'&&display.progress===propDraws.progress&&display.progress===motions[0].revealProgress;
-  }),true,'Global snap works in the asset menu and both asset types share the same reveal progress');
+   const {display,motions,menu,presentation}=xrAssets.report().scene;
+   return presentation&&menu==='scene'&&display.progress===propDraws.progress&&display.progress===motions[0].revealProgress;
+  }),true,'Global snap works with the menu hidden and both asset types share the same reveal progress');
+  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,50]));
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),false,'Restoring the menu preserves the asset list');
   await click(mixed,'back','返回');
   await mixed.waitForFunction(()=>{const [motion]=xrAssets.report().scene.motions;return motion.playing&&motion.time>0;});
   assert.equal((await motion()).revealProgress,1,'Playback starts after the reveal completes');
-  await mixed.evaluate(()=>fakeXR.snap('charge-relaxed-index'));
+  await mixed.evaluate(()=>fakeXR.snap('charge-gentle'));
   const snapPaused=await motion();
   assert.equal(snapPaused.phase,'hiding','A second snap starts the exit');
   assert.equal(snapPaused.playing,false,'The animation freezes as soon as the exit starts');
