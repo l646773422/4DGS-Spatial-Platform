@@ -3,6 +3,37 @@ const assert=require('node:assert/strict');
 const contact=[.004,.044,.038],release=[-.004,-.012,.018];
 const thumb=[-.015,.047,.039],index=[.026,.073,.020];
 
+async function checkDemonstration(){
+ const {loadHandProfile}=await import('../ar/xr/objects/virtual-hand.js');
+ const {animateDemonstration}=await import('../ar/xr/objects/snap-demonstration.js');
+ const {snapDemonstration,GUIDE_DELAY}=await import('../ar/xr/objects/curtain.js');
+ const {point,identity,inverseRigid,distance}=await import('../ar/spatial/math.js');
+ const readFile=require('node:fs/promises').readFile,fetch=global.fetch;
+ let mesh;
+ try{
+  global.fetch=async url=>new Response(await readFile(url));
+  mesh=await loadHandProfile('right');
+ }finally{global.fetch=fetch;}
+ mesh.palette=new Float32Array(16*mesh.jointOrder.length);
+ const rest=mesh.inverseBindings.map(bind=>inverseRigid(bind).slice(12,15));
+ let initial,openGap,closedGap,releasedGap,maxError=0;
+ for(let elapsed=0;elapsed<=4650;elapsed+=10){
+  const guide=snapDemonstration(GUIDE_DELAY+elapsed);
+  animateDemonstration(mesh,identity(),guide);
+  const joints=[];
+  mesh.jointOrder.forEach((joint,i)=>{joints[joint]=point(mesh.palette.subarray(i*16,i*16+16),rest[i]);});
+  const lengths=joints.slice(1).map((p,i)=>distance(p,joints[[1,5,10,15,20].includes(i+1)?0:i]));
+  initial??=lengths;
+  lengths.forEach((l,i)=>{maxError=Math.max(maxError,Math.abs(l-initial[i]));});
+  const gap=distance(joints[4],joints[14]);
+  if(elapsed===0)openGap=gap;
+  if(guide.phase==='gold')closedGap=gap;
+  if(elapsed===3000)releasedGap=gap;
+ }
+ assert.ok(maxError<.0001,`Snap demonstration bone length changed by ${(maxError*1000).toFixed(2)} mm`);
+ assert.ok(closedGap<.012&&openGap>closedGap+.025&&releasedGap>closedGap+.025,'The thumb and middle finger meet and separate during the demonstration');
+}
+
 function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=index,shift=0,palmLengthScale=1}={}){
  const joints=[];
  joints[0]=[-.01*palmLengthScale,.01-.08*palmLengthScale,0];joints[4]=thumbTip;joints[8]=indexTip;
@@ -102,5 +133,6 @@ function pose(time,{middle=contact,middleDistal=null,thumbTip=thumb,indexTip=ind
   ['optional distal tracking drops while still touching',[...hold(sideContact),pose(760,{...sideContact,middleDistal:null})]],
  ];
  for(const [name,frames] of guarded)assert.ok(replay(frames).every(sample=>!sample.detected),name);
- console.log('PASS: quick snap regressions, timed charge, ready burst, gentle release, pinch guards and tracking loss');
+ await checkDemonstration();
+ console.log('PASS: snap recognition and full-cycle right-hand demonstration with fixed finger lengths');
 })().catch(error=>{console.error(error);process.exitCode=1;});

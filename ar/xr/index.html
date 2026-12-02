@@ -8,7 +8,7 @@
 <body>
  <main>
   <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a></header>
-  <section class="intro asset-intro"><div><h1>把数字资产放进场景</h1><p class="lead">自由摆放单件物品、动画，或一套摆好五件物品的展示桌。</p></div></section>
+  <section class="intro asset-intro"><div><h1>在房间里布置演出</h1><p class="lead">把人物和道具放在真实房间里。下次在同一房间打开，打个响指，它们就会在你摆好的位置入场。</p></div></section>
   <section class="settings" aria-label="画质">
    <label>模型画质<select id="modelQuality"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
    <label>渲染分辨率<select id="quality"><option value="0.75">流畅 · 75%</option><option value="0.5">低 · 50%</option><option value="1">清晰 · 100%</option></select></label>
@@ -17,8 +17,8 @@
   </section>
   <section class="launch" aria-label="进入场景">
    <p id="status" role="status" aria-live="polite">正在检查头显…</p>
-   <div class="launch-actions"><button class="primary" id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>进入 VR 练习场</button><button id="stop" hidden>结束会话</button></div>
-   <p class="launch-note">透视场景也可以使用头显检测到的平面。VR 练习场提供虚拟地面。</p>
+   <div class="launch-actions"><button class="primary" id="start-room" disabled>编辑标定房间</button><button id="start-show" disabled>加载并演出</button><button id="stop" hidden>结束会话</button></div>
+   <p class="launch-note" id="preset-summary">正在读取房间布局…</p>
   </section>
   <section class="asset-start" id="snap-trace" hidden>
    <h2>响指采样</h2>
@@ -27,11 +27,13 @@
    <p id="trace-status" role="status" aria-live="polite">只记录右手关节和检测结果。</p>
   </section>
   <section class="asset-start" aria-label="首次操作">
-   <h2>进入后怎么放</h2>
+   <h2>摆放与演出</h2>
    <ol><li><b>选资产</b><span>指向「放置数字资产」，用右手拇指和食指捏一下。可选单件物品、动画或「展示桌 + 5 件物品」。</span></li>
     <li><b>确认落点</b><span>展示桌放在地面上，单件资产可放在地面或桌面。指到目标位置，看到圆环后捏合确认。</span></li>
-    <li><b>开始演出</b><span>选择「演出模式」隐藏面板。左手拇指和食指张开，再捏住约 1 秒，可以切换面板显隐。</span></li></ol>
+    <li><b>精调并保存</b><span>在「场景资产」里选中一件，点「精调」调整大小和朝向。完成后点「保存场景」，也可以点「保存并演出」直接候场。</span></li>
+    <li><b>原位开演</b><span>下次在同一房间用同一头显浏览器打开本站，点「加载并演出」。看到「等待好戏开幕」后，用右手打响指。稍候会出现虚拟手示范。</span></li></ol>
   </section>
+  <div class="asset-links"><button id="start-new" hidden disabled>重新布置房间</button><button id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>VR 练习场</button><button id="start-practice-show" hidden disabled>播放练习场预设</button></div>
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
  </main>
  <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js"></script>

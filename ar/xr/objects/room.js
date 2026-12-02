@@ -1,8 +1,9 @@
 import {point,translated,insidePolygon} from '../../spatial/math.js';
 
 export const MAX_FLOOR_OFFSET_CM=20;
+export const isTable=plane=>['table','desk','platform'].includes(plane.label?.toLowerCase());
 
-function isFloor(plane){
+export function isFloor(plane){
  if(plane.id==='reference-floor')return true;
  const label=plane.label?.toLowerCase();
  if(Math.abs(plane.matrix[5])<=.85)return false;
@@ -15,12 +16,12 @@ function raisedPlane(plane,meters){
  return {...plane,matrix};
 }
 
-function practiceTablePose(viewer){
+export function entryFloorPose(viewer){
  const [x,,z]=viewer.slice(12,15),length=Math.hypot(viewer[8],viewer[10]);
  const [sin,cos]=length>.15?[viewer[8]/length,viewer[10]/length]:[0,1];
- const table=translated(x-1.35*sin,.75,z-1.35*cos);
- table[0]=cos;table[2]=-sin;table[8]=sin;table[10]=cos;
- return table;
+ const pose=translated(x,0,z);
+ pose[0]=cos;pose[2]=-sin;pose[8]=sin;pose[10]=cos;
+ return pose;
 }
 
 export function rectangularPlane(id,matrix,w,d,label){
@@ -30,7 +31,10 @@ export function rectangularPlane(id,matrix,w,d,label){
 export function practicePlanes(viewer,virtual){
  const [x,,z]=viewer.slice(12,15);
  const floor=rectangularPlane('reference-floor',translated(x,0,z),5,5,virtual?'练习地面':'参考地面');
- return virtual?[floor,rectangularPlane('practice-table',practiceTablePose(viewer),.55,.36,'练习桌')]:[floor];
+ if(!virtual)return [floor];
+ const table=entryFloorPose(viewer);
+ table.set(point(table,[0,.75,-1.35]),12);
+ return [floor,rectangularPlane('practice-table',table,.55,.36,'练习桌')];
 }
 
 const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
@@ -61,7 +65,9 @@ export class XRRoom {
   const {R,world}=this.physics;
   for(const plane of planes){
    const prior=this.surfaces.get(plane.id);
-   if(prior?.source.revision===plane.revision)continue;
+   // Tracking can refine a plane's pose without changing its polygon revision.
+   if(prior&&prior.source.revision===plane.revision&&
+    plane.matrix.every((v,i)=>Math.abs(v-prior.source.matrix[i])<.001))continue;
    const polygon=plane.polygon.filter((p,i,list)=>{
     const q=list[(i+1)%list.length];return Math.hypot(p[0]-q[0],p[2]-q[2])>1e-6;
    });

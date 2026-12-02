@@ -8,6 +8,8 @@ import {XRObjectScene} from './scene.js';
 import {SnapTrace} from './snap-trace.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
+import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
+import {isFloor} from './room.js';
 
 const $=id=>document.getElementById(id);
 const diagnostics=new SessionDiagnostics('webxr-assets-v8','webxr-asset-scene');
@@ -17,6 +19,19 @@ const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
 const snapMode=query.get('snap')==='quick'?'quick':'charge';
 $('snap-trace').hidden=!traceEnabled;
+let savedPreset=null,practicePreset=null,launchPreset=null,launchRoomHandle=null,presetError='',launchShow=false,launchRoom=false;
+function readPreset(){
+ savedPreset=null;practicePreset=null;presetError='';
+ try{
+  const raw=localStorage.getItem(ROOM_PRESET_KEY);
+  if(raw!==null)savedPreset=validatePreset(JSON.parse(raw),2);
+ }catch{presetError='无法读取房间布局，请重新编辑并保存。';}
+ try{
+  const raw=localStorage.getItem(PRESET_KEY);
+  if(raw!==null)practicePreset=validatePreset(JSON.parse(raw));
+ }catch{}
+}
+readPreset();
 
 for(const [direction,presets] of Object.entries(EFFECTS)){
  const select=$(`${direction}-effect`),key=`4dgs-xr-${direction}-effect`;
@@ -42,22 +57,43 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   api.install(cup);
   async function getObject(item,signal){
    const asset=cache.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
-   signal.throwIfAborted();cache.set(item.id,asset);return asset;
+   signal.throwIfAborted();api.install(asset);cache.set(item.id,asset);return asset;
   }
-  scene=new XRObjectScene(engine,catalog,{virtual:diagnostics.current.sessionMode==='immersive-vr',media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
-   effects:{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
-   async load(item,signal){
-    const asset=await getObject(item,signal);
-    signal.throwIfAborted();api.install(asset);return asset;
+  async function getTableAsset(signal){
+   const asset=cache.get(TABLE_ENTRY.id)??await loadDisplayTable(signal);
+   signal.throwIfAborted();api.install(asset);cache.set(TABLE_ENTRY.id,asset);return asset;
+  }
+  const virtual=diagnostics.current.sessionMode==='immersive-vr';
+  let expectedHandle=launchRoomHandle;
+  scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
+   preset:launchPreset,show:launchShow,anchored:launchRoom,
+   effects:launchPreset?.effects??{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
+   async savePreset(preset){
+    if(!launchRoom){
+     localStorage.setItem(PRESET_KEY,JSON.stringify(preset));practicePreset=preset;update();return preset;
+    }
+    const roomAnchor=host.roomAnchor;
+    const previous=expectedHandle;
+    const stored=await roomAnchor.save(handle=>{
+     readPreset();
+     if(expectedHandle!==savedPreset?.anchorHandle)throw new Error('房间布局已在其他页面替换，请重新进入');
+     const stored=validatePreset({...preset,version:2,anchorHandle:handle},2);
+     localStorage.setItem(ROOM_PRESET_KEY,JSON.stringify(stored));
+     expectedHandle=handle;savedPreset=stored;presetError='';
+     return stored;
+    });
+    if(previous&&previous!==stored.anchorHandle){
+     try{await roomAnchor.session.deletePersistentAnchor(previous);}catch{}
+    }
+    update();return stored;
    },
+   load:getObject,loadTableAsset:getTableAsset,
    async loadTable(signal){
     const entries=catalog.filter(item=>item.kind==='object'&&Object.hasOwn(TABLE_SLOTS,item.id));
     const [asset,...props]=await Promise.all([
-     cache.get(TABLE_ENTRY.id)??loadDisplayTable(signal),...entries.map(item=>getObject(item,signal))
+     getTableAsset(signal),...entries.map(item=>getObject(item,signal))
     ]);
     signal.throwIfAborted();
-    for(const model of [...props,asset])api.install(model);
-    cache.set(TABLE_ENTRY.id,asset);
     return {asset,props};
    }});
  },
@@ -76,11 +112,20 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到右手，可以重新进入采样。';
  },
  change:update
-},{ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+},{isRoomFloor:isFloor,ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
  for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!support[mode];
+ $('start-room').disabled=$('start-new').disabled=$('start-ar').disabled;
+ $('start-new').hidden=!savedPreset;
+ $('start-show').disabled=$('start-room').disabled||!savedPreset;
+ $('start-room').textContent=savedPreset?'继续编辑房间':'编辑标定房间';
+ $('start-practice-show').hidden=!practicePreset;
+ $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
+ $('preset-summary').textContent=presetError||(savedPreset?
+  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场`:
+  '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
  if(traceEnabled){
@@ -89,17 +134,33 @@ function update(){
  }
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
  const error=record?.errors.at(-1);
- $('status').textContent=host.phase==='running'?(scene?.handCount?'已进入场景。捏合右侧的「放置数字资产」开始。':'已进入场景。举起右手，等待手部追踪。'):
-  busy?'正在切换头显会话…':error?.name==='NotSupportedError'?'会话需要 WebXR 手部关节追踪和地面参考空间。请在头显系统中开启手部追踪后重试。':
+ $('status').textContent=host.phase==='running'?sessionStatus():
+  busy?(launchShow&&host.phase==='starting'?'正在准备演出…':'正在切换头显会话…'):error?.name==='NotSupportedError'?(launchRoom?'房间模式需要透视、平面检测、空间锚点和手部追踪。请检查头显设置及空间权限。':'会话需要 WebXR 手部关节追踪和地面参考空间。请在头显系统中开启手部追踪后重试。'):
    error?`会话未完成 · ${error.message}`:!isSecureContext?'请从可信 HTTPS 或头显本机回环地址打开。':
-   !ready?'正在准备物理引擎…':!engine?'物理引擎加载失败':!(support.ar||support.vr)?'当前浏览器未提供沉浸式 WebXR。':
+   !ready?'正在准备场景…':!engine?'场景加载失败，请刷新重试':!(support.ar||support.vr)?'当前浏览器未提供沉浸式 WebXR。':
     `选择一种方式进入。请开启头显的手部追踪。${partialCatalog?' 部分资产暂时不可用。':''}`;
 }
 
-for(const mode of ['ar','vr'])$(`start-${mode}`).onclick=()=>{
+function sessionStatus(){
+ if(scene?.roomWait)return scene.show?'请环视四周，正在找回舞台的位置。':scene.roomWait;
+ if(scene?.menu==='preset-error')return `场景加载失败 · ${scene.status}`;
+ if(scene?.menu==='preset-load')return scene.show?'正在准备演出':scene.status;
+ if(scene?.show)return scene.display.phase==='hidden'?'等待好戏开幕':'正在演出。';
+ return scene?.handCount?'已进入场景。捏合右侧面板进行编辑。':'已进入场景。举起右手，等待手部追踪。';
+}
+
+for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mode}`).onclick=()=>{
+ if(host.phase!=='idle'||$(`start-${mode}`).disabled)return;
+ launchRoom=['room','new','show'].includes(mode);
+ launchShow=mode==='show'||mode==='practice-show';
+ const practice=mode==='vr'||mode==='practice-show';
+ launchPreset=practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
+ launchRoomHandle=savedPreset?.anchorHandle;
+ host.options.roomHandle=launchPreset?.anchorHandle;
  host.options.renderScale=Number($('quality').value);
- return host.start('hands',`immersive-${mode}`);
+ return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
+addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
 $('stop').onclick=()=>host.stop();
 $('save-trace').onclick=async()=>{
  if(!trace?.samples.length||savingTrace||host.phase!=='idle')return;

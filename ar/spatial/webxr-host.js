@@ -1,5 +1,6 @@
 import {rayFromMatrix,distance} from './math.js';
 import {readHandJoints} from './hand-joints.js';
+import {RoomAnchor} from './room-anchor.js';
 
 // Owns the session, reference space, raw XR objects and framebuffer lifetime.
 // Consumers receive plain frame snapshots; render targets stay in this family.
@@ -14,10 +15,14 @@ export class WebXRSessionHost{
  async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
   const request={requiredFeatures:mode==='full'?['local-floor','plane-detection']:[],optionalFeatures:mode==='full'?['hand-tracking','dom-overlay']:['local-floor','plane-detection','hand-tracking','dom-overlay'],domOverlay:{root:document.getElementById('overlay')}};
-  if(mode==='hands'){
+  const hands=mode==='hands'||mode==='room';
+  if(hands){
    request.requiredFeatures=['local-floor','hand-tracking'];
    request.optionalFeatures=sessionMode==='immersive-ar'?['plane-detection']:[];
    delete request.domOverlay;
+  }
+  if(mode==='room'){
+   request.requiredFeatures.push('plane-detection','anchors');request.optionalFeatures=[];
   }
   const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});
   record.sessionMode=sessionMode;this.callbacks.change?.();
@@ -37,15 +42,24 @@ export class WebXRSessionHost{
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:this.options.renderScale??1});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
-   catch(error){if(mode==='full'||mode==='hands')throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
+   catch(error){if(mode==='full'||hands)throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
    if(!this.owns(session,serial))return;
    this.viewerSpace=await session.requestReferenceSpace('viewer');
    if(!this.owns(session,serial))return;
    this.sessionSerial=serial;this.spaceVersion=0;record.spaceId=`webxr-${serial}-0`;
-   this.reference.addEventListener('reset',()=>{if(this.session===session)this.invalidateSpace('reference-reset');});
+   if(mode==='room')this.roomAnchor=new RoomAnchor(session,this.options.roomHandle);
+   this.reference.addEventListener('reset',()=>{
+    if(this.session!==session)return;
+    if(this.roomAnchor){this.roomAnchor.base=null;this.callbacks.hidden?.();}
+    else this.invalidateSpace('reference-reset');
+   });
    session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
    session.addEventListener('inputsourceschange',event=>{for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}this.state.event('inputs-changed',{count:session.inputSources.length});});
-   const eventInput=event=>{const input=this.input(event.frame,event.inputSource),viewer=event.frame.getPose(this.viewerSpace,this.reference);return{input,planes:this.planes(event.frame),viewer:viewer?Array.from(viewer.transform.matrix):null};};
+   const eventInput=event=>{
+    const reference=this.roomAnchor?.offset??this.reference;
+    const input=this.input(event.frame,event.inputSource,false,reference),viewer=event.frame.getPose(this.viewerSpace,reference);
+    return {input,planes:this.planes(event.frame,reference),viewer:viewer?Array.from(viewer.transform.matrix):null};
+   };
    session.addEventListener('selectstart',event=>{
     if(this.phase!=='running'||event.frame.session!==this.session||record.roomCapture.busy)return;
     this.cancelledInputs.delete(event.inputSource);this.pressedInputs.add(event.inputSource);
@@ -70,11 +84,14 @@ export class WebXRSessionHost{
     if(this.session!==session||this.phase!=='running')return;
     try{
      record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
-     const viewer=native.getViewerPose(this.reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
+     const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>this.planes(native).find(this.options.isRoomFloor));
+     const reference=anchored??this.reference;
+     const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
-      const planes=record.roomCapture.busy?[]:this.planes(native),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,mode==='hands'));
-      const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs};
+      const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands,reference));
+      const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
+       roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
       record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
@@ -115,24 +132,24 @@ export class WebXRSessionHost{
   }
  }
  owns(session,serial){return this.session===session&&this.serial===serial&&this.phase==='starting';}
- planes(frame){
+ planes(frame,reference=this.reference){
   const record=this.state.current;let detected;
   try{detected=frame.detectedPlanes;}catch(error){if(!this.planeError){this.planeError=true;this.state.event('plane-api-unavailable',{name:error.name,message:error.message});}}
   record.planeApi=detected!=null;record.planeCount=detected?.size??0;record.planeCountMax=Math.max(record.planeCountMax,record.planeCount);const planes=[];
   if(detected)for(const plane of detected){
-   if(!this.planeIds.has(plane))this.planeIds.set(plane,`plane-${++this.id}`);const pose=frame.getPose(plane.planeSpace,this.reference);if(!pose)continue;
+   if(!this.planeIds.has(plane))this.planeIds.set(plane,`plane-${++this.id}`);const pose=frame.getPose(plane.planeSpace,reference);if(!pose)continue;
    const polygon=Array.from(plane.polygon||[],p=>[p.x,p.y,p.z]);if(polygon.length<3||polygon.length>2048||!polygon.flat().every(Number.isFinite))continue;
    planes.push({id:this.planeIds.get(plane),spaceId:record.spaceId,matrix:Array.from(pose.transform.matrix),polygon,orientation:plane.orientation?.toLowerCase()??null,rawOrientation:plane.orientation??null,label:plane.semanticLabel||null,revision:plane.lastChangedTime??JSON.stringify(polygon)});
   }
   record.locatedPlanes=planes.length;record.planes=planes.slice(0,24).map(p=>({id:p.id,orientation:p.orientation,rawOrientation:p.rawOrientation,label:p.label,vertices:p.polygon.length,position:p.matrix.slice(12,15),normal:p.matrix.slice(4,7)}));return planes;
  }
- input(frame,source,includeJoints=false){
+ input(frame,source,includeJoints=false,reference=this.reference){
   if(!this.inputIds.has(source))this.inputIds.set(source,`input-${++this.id}`);
-  const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,this.reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,this.reference):null;
+  const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,reference):null;
   let hand=null;
   if(includeJoints&&source.hand){
    const jointMatrices=this.options.trackHandMeshes?.()?[]:null;
-   hand={joints:readHandJoints(frame,source.hand,this.reference,jointMatrices),jointMatrices};
+   hand={joints:readHandJoints(frame,source.hand,reference,jointMatrices),jointMatrices};
   }
   return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100})),...hand};
  }
@@ -146,6 +163,7 @@ export class WebXRSessionHost{
   if(!this.session)return;const session=this.session;try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
  }
  ended(session){
+  if(this.session===session){this.roomAnchor?.dispose();this.roomAnchor=null;}
   if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }

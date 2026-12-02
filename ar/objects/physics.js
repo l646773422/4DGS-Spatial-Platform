@@ -124,6 +124,11 @@ export class ObjectPhysics {
     return this.spawn(asset,p,q,sizeScale);
   }
 
+  spawnAtPose(asset,matrix,sizeScale){
+    const axes=[0,4,8].map(i=>matrix.slice(i,i+3));
+    return this.spawn(asset,matrix.slice(12,15),axesRotation(axes),sizeScale);
+  }
+
   spawn(asset,p,q,sizeScale){
     const {R}=this;
     const description=R.RigidBodyDesc.dynamic().setTranslation(...p).setRotation(quat(q))
@@ -161,6 +166,19 @@ export class ObjectPhysics {
     body.recomputeMassPropertiesFromColliders();this.world.propagateModifiedBodyPositionsToColliders();
   }
 
+  bottomHeight({asset,body,sizeScale}){
+    const localUp=rotate(inverse(xyzw(body.rotation())),[0,1,0]);
+    return body.translation().y-supportDistance(asset,localUp)*sizeScale;
+  }
+
+  turn(item,radians){
+    const {body}=item;
+    const yaw=[0,Math.sin(radians/2),0,Math.cos(radians/2)];
+    body.setRotation(quat(qmul(yaw,xyzw(body.rotation()))),true);
+    body.setAngvel({x:0,y:0,z:0},true);
+    this.world.propagateModifiedBodyPositionsToColliders();
+  }
+
   attach(hand,item,asset,sizeScale){
     const p=hand.pinch;
     if(item){
@@ -195,9 +213,9 @@ export class ObjectPhysics {
     return nearest;
   }
 
-  aim(origin,direction){
+  aim(origin,direction,checkOcclusion=false){
     const ray=new this.R.Ray(vec(origin),vec(direction));
-    const hit=this.world.castRay(ray,6,true,this.R.QueryFilterFlags.ONLY_DYNAMIC);
+    const hit=this.world.castRay(ray,6,true,checkOcclusion?undefined:this.R.QueryFilterFlags.ONLY_DYNAMIC);
     if(!hit)return null;
     const body=hit.collider.parent();
     const item=this.instances.find(item=>item.body.handle===body?.handle);
