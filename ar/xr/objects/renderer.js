@@ -2,7 +2,7 @@ import {SpatialOverlayRenderer} from '../../spatial/webgl-scene.js';
 import {ObjectRenderer} from '../../objects/renderer.js';
 import {inverseRigid,multiply,translated,scaled} from '../../spatial/math.js';
 import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
-import {effectProgress} from './effects.js';
+import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRHandGuide} from './hand-guide.js';
@@ -10,6 +10,8 @@ import {XRVirtualHands} from './virtual-hand.js';
 import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
+
+const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
  constructor(gl,modelQuality){
@@ -84,7 +86,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
    if(progress===0)continue;
    const {anchor,height,yaw,surface}=motion.transform;
-   const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright');
+   const scan=motion.scanProgress??1;
+   const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright',transition?scan:1);
    if(animation){
     if(transition?.id==='ash'){
      const {model,local,sampledGeometry}=animation,{sourceUp,referenceHeight}=actor.config;
@@ -97,6 +100,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
      const wind=[0,4,8].map(i=>(model[i]*.866-model[i+2]*.5)/scale);
      animation.ash={progress:effectProgress(scene.display),origin:cached.origin,wind,up:sourceUp,height:referenceHeight};
     }else if(transition?.mode)animation.fx={mode:transition.mode,progress:effectProgress(scene.display)};
+    else if(!transition&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan};
     else animation.revealProgress=progress;
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }

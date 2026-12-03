@@ -13,7 +13,7 @@ import {isFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v13','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v14','webxr-asset-scene');
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
