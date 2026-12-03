@@ -105,21 +105,26 @@ function driveHands(){
    return time;
   };
  });
- f.palm=position=>{
+ f.palm=(side,position,up=true)=>{
+  let joints=null;
+  if(position){
+   const mirror=(side==='left'?1:-1)*(up?1:-1);
+   const at=(x,z)=>[position[0]+x*mirror,position[1],position[2]+z];
+   joints={wrist:position,'thumb-tip':at(-.067,-.032)};
+   for(const [i,name] of fingerNames.entries()){
+    const x=(i-1.5)*.022;
+    finger(joints,name,[at(x,-.052),at(x,-.075),at(x,-.091),at(x,-.108)]);
+   }
+  }
+  if(side==='right'){f.setHand(joints);return;}
   if(f.palmSource){
-   const index=f.session.inputSources.indexOf(f.palmSource);
-   if(index>=0)f.session.inputSources.splice(index,1);
+   f.session.inputSources.splice(f.session.inputSources.indexOf(f.palmSource),1);
    f.palmSource=null;
   }
-  if(!position)return;
-  const at=(x,y,z)=>[position[0]+x,position[1]+y,position[2]+z];
-  const joints={wrist:position,'thumb-tip':at(-.067,0,-.032)};
-  for(const [i,name] of fingerNames.entries()){
-   const x=(i-1.5)*.022;
-   finger(joints,name,[at(x,0,-.052),at(x,0,-.075),at(x,0,-.091),at(x,0,-.108)]);
+  if(joints){
+   f.palmSource={handedness:side,targetRayMode:'tracked-pointer',targetRaySpace:{kind:'ray'},hand:new Map(Object.entries(joints))};
+   f.session.inputSources.push(f.palmSource);
   }
-  f.palmSource={handedness:'left',targetRayMode:'tracked-pointer',targetRaySpace:{kind:'ray'},hand:new Map(Object.entries(joints))};
-  f.session.inputSources.push(f.palmSource);
  };
  f.addTable=()=>f.planes.push({planeSpace:{kind:'plane',matrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,.78,-1.25,1]},
   polygon:[{x:-.8,y:0,z:-.45},{x:.8,y:0,z:-.45},{x:.8,y:0,z:.45},{x:-.8,y:0,z:.45}],orientation:'horizontal',lastChangedTime:2,semanticLabel:'table'});
@@ -643,7 +648,12 @@ function driveHands(){
      fakeXR.openingPreview=scene.openingPreview?{matrix:[...scene.openingPreview.pose],scale:scene.openingPreview.scale}:null;
      fakeXR.panel=scene.panel&&[...scene.panel];fakeXR.rays=scene.rays;fakeXR.playbackRate=scene.playbackRate;
      fakeXR.performer=scene.motions[0]?.transform;
-     return renderFrame.call(this,frame,scene,target);
+     const result=renderFrame.call(this,frame,scene,target);
+     if(fakeXR.palmFrames&&fakeXR.performer){
+      const {anchor,height}=fakeXR.performer;
+      fakeXR.palmFrames.push({anchor,height,fx:this.motionFrames[0]?.animation.fx});
+     }
+     return result;
     };
     renderer.renderContent=function(view,frame,scene,target){
      const phase=scene.display.phase,n=count.get(phase)??0;
@@ -808,16 +818,52 @@ function driveHands(){
   await page.waitForFunction(before=>xrAssets.host.renderer.motions.values().next().value.playbackPosition<before,frozen);
   await page.waitForFunction(()=>!xrAssets.report().scene.performance.rewinding);
   assert.equal(await page.evaluate(()=>fakeXR.playbackRate),0,'Rewind returns to the chosen forward mode');
+  assert.equal((await read()).performance.size,'palm','The show defaults to palm dancer');
+  assert.equal(await page.evaluate(()=>fakeXR.performer.height),actor.height);
+  const palm=(...args)=>drive(page,'palm',...args);
+  const settle=onPalm=>page.waitForFunction(onPalm=>xrAssets.report().scene.performance.palm===onPalm&&
+   !xrAssets.host.renderer.motionFrames[0]?.animation.fx,onPalm);
+  const transfer=async(onPalm,...args)=>{
+   await page.evaluate(()=>{fakeXR.palmFrames=[];});
+   await palm(...args);await settle(onPalm);
+   return page.evaluate(()=>{const frames=fakeXR.palmFrames;delete fakeXR.palmFrames;return frames;});
+  };
+  const assertScan=(frames,source,destination,origin)=>{
+   const leaving=frames.filter(frame=>frame.height===source&&frame.fx);
+   const arriving=frames.filter(frame=>frame.height===destination&&frame.fx);
+   assert.ok(leaving.length>=2,'The dancer scans out before moving');
+   assert.ok(leaving.every(frame=>frame.fx.mode===1&&frame.anchor.x===origin.x&&frame.anchor.y===origin.y&&frame.anchor.z===origin.z));
+   assert.ok(leaving[0].fx.progress>leaving.at(-1).fx.progress,'The exit plays the scan in reverse');
+   assert.equal(arriving[0]?.fx.progress,0,'The dancer changes location at zero visibility');
+   assert.ok(arriving.at(-1).fx.progress>0&&arriving.every(frame=>frame.fx.mode===1),'The dancer prints into the new location');
+  };
+  const assertOnStage=async message=>{
+   await settle(false);
+   assert.equal((await read()).performance.palm,false,message);
+   assert.deepEqual(await page.evaluate(()=>fakeXR.performer.anchor),actor.position);
+  };
+  await palm('left',[.3,1.2,-.6]);
+  await assertOnStage('One open palm leaves the dancer on stage');
+  assertScan(await transfer(true,'right',[.384,1.2,-.6]),actor.height,.22,actor.position);
+  assert.equal((await read()).performance.palm,true,'Both open palms held together support the dancer');
+  const miniature=await page.evaluate(()=>fakeXR.performer);
+  assert.equal(miniature.height,.22);
+  assert.ok(Math.abs(miniature.anchor.x-.342)<.006,'The dancer stands between the two palms');
+  assertScan(await transfer(false,'right',[.53,1.2,-.6]),.22,actor.height,miniature.anchor);
+  await assertOnStage('Separating the palms returns the dancer to the stage');
+  await palm('right',[.384,1.2,-.6]);
+  await settle(true);
+  assert.equal((await read()).performance.palm,true);
+  await palm('right',[.384,1.2,-.6],false);
+  await assertOnStage('Turning one palm over returns the dancer to the stage');
+  await palm('right',[.384,1.2,-.6]);
+  await settle(true);
+  assert.equal((await read()).performance.palm,true);
+  await palm('left',null);
+  await assertOnStage('Losing tracking of either hand returns the dancer to the stage');
   await cue('performance:giant');
   assert.equal(await page.evaluate(()=>fakeXR.performer.height),actor.height*1.8);
   assert.deepEqual(await page.evaluate(()=>fakeXR.performer.anchor),actor.position,'Giant mode keeps the saved foot position');
-  await cue('performance:palm');
-  assert.equal(await page.evaluate(()=>fakeXR.performer.height),actor.height);
-  await page.evaluate(()=>fakeXR.palm([.3,1.2,-.6]));
-  await page.waitForFunction(()=>xrAssets.report().scene.performance.palm);
-  assert.equal(await page.evaluate(()=>fakeXR.performer.height),.22);
-  await page.evaluate(()=>fakeXR.palm(null));
-  await page.waitForFunction(()=>!xrAssets.report().scene.performance.palm);
   await cue('performance:stage');await cue('performance:normal');
   await shootHud(page,'show-performance');
   await cue('presentation');
@@ -852,6 +898,7 @@ function driveHands(){
   assert.equal(outro.motions[0].playing,false);
   await page.waitForFunction(()=>xrAssets.report().scene?.opening&&xrAssets.report().scene.displayPhase==='hidden');
   const replay=await read();
+  assert.equal(replay.performance.size,'palm','Returning to the opening re-enables palm dancer for the next show');
   assert.equal(await page.evaluate(()=>xrAssets.host.phase==='running'&&!fakeXR.session.ended),true,'The outro keeps the room session open');
   assert.deepEqual(replay.objects[0].position,prop.position,'Replay restores the saved prop placement');
   assert.equal(replay.motions[0].time,0,'Replay restarts the actor at frame zero');

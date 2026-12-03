@@ -11,7 +11,7 @@ import {TABLE_ID,TABLE_SLOTS,displayTablePose,tabletop,adjustTable} from './tabl
 import {MAX_PROPS,capturePreset,presetOpeningPose,restorePreset} from './scene-preset.js';
 import {OPENING_SCALE,openingPose,openingSize,plaquePose,snapDemonstration} from './curtain.js';
 import {aimSceneAsset} from './asset-target.js';
-import {PLAY_SPEED,DANCER_SIZE,REWIND_MS,openPalm,performanceTransform} from './performance.js';
+import {PLAY_SPEED,DANCER_SIZE,REWIND_MS,joinedPalms,performanceTransform} from './performance.js';
 
 const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018,HAND_PADDING=.02;
 const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',hiding:'场景正在退场'};
@@ -26,7 +26,8 @@ const kindOf=item=>item?.kind??'object';
 const nameOf=item=>item?.entry?.name??item?.asset.name;
 const kindLabels={motion:'动画',object:'物品',table:'成套'};
 const legacyMotionPhase=phase=>phase==='visible'?'playing':phase;
-const initialPerformance=()=>({time:'normal',size:'stage',rewind:0,motion:null,palm:null,palmAt:null});
+const PALM_SCAN_OUT_MS=420,PALM_SCAN_IN_MS=580;
+const initialPerformance=show=>({time:'normal',size:show?'palm':'stage',rewind:0,motion:null,palm:null,scanProgress:1});
 
 function handPose(input,time,viewer){
  const joints=input.joints;
@@ -64,7 +65,7 @@ export class XRObjectScene {
   this.menu=this.preset?'preset-load':'home';this.page=0;this.effectTab='entrance';this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
   this.nativePlanes=0;this.nativeRaised=0;
   this.presentation=false;this.menuPinch=null;this.snapHand=null;
-  this.performance=initialPerformance();this.aimedAsset=null;
+  this.performance=initialPerformance(this.show);this.aimedAsset=null;
   this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
   this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
@@ -193,23 +194,31 @@ export class XRObjectScene {
   if(id==='rewind'){if(!effect.rewind)effect.rewind=Math.min(REWIND_MS,this.playedTime*1000);return;}
   if(Object.hasOwn(PLAY_SPEED,id)){effect.time=id;effect.rewind=0;return;}
   if(!Object.hasOwn(DANCER_SIZE,id))return;
-  effect.size=id;effect.motion=(this.item?.kind==='motion'?this.item:this.motions[0]);effect.palm=null;effect.palmAt=null;
+  effect.size=id;effect.motion=(this.item?.kind==='motion'?this.item:this.motions[0]);effect.palm=null;effect.scanProgress=1;
  }
 
- updatePalm(joints,time){
+ updatePalm(left,right,elapsed){
   const effect=this.performance;
+  if(this.display.phase==='hidden'){effect.palm=null;effect.scanProgress=1;}
   if(effect.size!=='palm'||!this.canPerform)return;
-  const palm=!this.snapFeedback&&!this.menuPinch?.start?openPalm(joints):null;
-  if(palm){
-   effect.palm=effect.palm?add(effect.palm,scale(sub(palm,effect.palm),.38)):palm;
-   effect.palmAt=time;
-  }else if(time-effect.palmAt>160)effect.palm=null;
+  const palm=!this.snapFeedback&&!this.menuPinch?.start?joinedPalms(left?.joints,right?.joints):null;
+  if(!!palm!==!!effect.palm){
+   // Keep the source anchored until the reverse scan has fully hidden it.
+   effect.scanProgress=Math.max(0,effect.scanProgress-elapsed/PALM_SCAN_OUT_MS);
+   if(effect.scanProgress===0)effect.palm=palm;
+  }else{
+   effect.scanProgress=Math.min(1,effect.scanProgress+elapsed/PALM_SCAN_IN_MS);
+   if(palm)effect.palm=add(effect.palm,scale(sub(palm,effect.palm),.38));
+  }
+ }
+
+ get performanceMotion(){
+  return this.motions.includes(this.performance.motion)?this.performance.motion:this.motions[0];
  }
 
  performancePose(motion,viewer){
   const {size,palm}=this.performance;
-  const target=this.motions.includes(this.performance.motion)?this.performance.motion:this.motions[0];
-  return motion===target?performanceTransform(motion.transform,size,palm,viewer):motion.transform;
+  return motion===this.performanceMotion?performanceTransform(motion.transform,size,palm,viewer):motion.transform;
  }
 
  tuning(item){
@@ -376,14 +385,15 @@ export class XRObjectScene {
 
  suspend(){
   this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapHand=null;this.snapFeedback=null;
-  this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.performance.palmAt=null;this.physics.pause();
+  this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.physics.pause();
+  this.performance.scanProgress=1;
  }
 
  resetDisplay(){this.display={phase:'hidden',progress:0,transition:null};this.revealTime=null;}
 
  resetShow(){
   this.showEnding=false;this.presentation=false;this.menuPinch=null;this.selected=null;
-  this.waitSince=null;this.guide=null;this.performance=initialPerformance();this.physics.pause();
+  this.waitSince=null;this.guide=null;this.performance=initialPerformance(this.show);this.physics.pause();
   const rest={x:0,y:0,z:0};
   for(const {body,position,rotation} of this.showProps){
    body.setTranslation(position,false);body.setRotation(rotation,false);
@@ -414,13 +424,14 @@ export class XRObjectScene {
   this.revealTime=time;
   if(this.display.phase==='visible')this.performance.rewind=Math.max(0,this.performance.rewind-elapsed);
   const display=this.display,revealing=display.phase==='revealing';
-  if(!display.transition)return;
+  if(!display.transition)return elapsed;
   const step=elapsed/display.transition.duration;
   const end=revealing?1:0;
   if(Math.abs(end-display.progress)<=step+1e-9){
    display.progress=end;display.phase=revealing?'visible':'hidden';display.transition=null;
    if(!revealing&&this.showEnding)this.resetShow();
   }else display.progress+=revealing?step:-step;
+  return elapsed;
  }
 
  get openingOpacity(){
@@ -552,7 +563,7 @@ export class XRObjectScene {
    this.entryPose=this.anchored?identity():entryFloorPose(frame.viewerMatrix);
    if(this.preset)this.loadPreset();
   }
-  this.advanceDisplay(frame.time);
+  const elapsed=this.advanceDisplay(frame.time);
   this.practice??=this.anchored?[]:practicePlanes(frame.viewerMatrix,this.virtual);
   this.room.update(frame.planes);
   const roomHasFloor=this.room.floors.some(({source})=>source.id!=='reference-floor');
@@ -581,7 +592,8 @@ export class XRObjectScene {
    if(this.show)this.presentation=true;
   }
   const performing=showReady&&this.display.phase==='visible';
-  this.updatePalm(left?.joints,frame.time);
+  const right=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='right');
+  this.updatePalm(left,right,elapsed);
   const opacity=this.openingOpacity;
   const panelSize=opacity?openingSize(this.showOpeningScale):null;
   const [panelWidth,panelHeight]=panelSize??[WIDTH,HEIGHT];
@@ -675,7 +687,9 @@ export class XRObjectScene {
    {panel:opacity?panel:null,hover:null,rays:[],hits:[],joints:null,guides:[],preview:null,height:0}:
    {panel,hover,rays,hits,joints,guides:this.show||presetBusy?[]:guides,
     preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
-  const motions=this.performance.size==='stage'?this.motions:this.motions.map(motion=>({...motion,transform:this.performancePose(motion,viewer)}));
+  const {size,palm,scanProgress}=this.performance,performer=this.performanceMotion;
+  const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
+   {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
   return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
    display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback};
  }

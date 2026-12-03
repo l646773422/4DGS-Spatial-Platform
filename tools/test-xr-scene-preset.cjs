@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
  const editor=make(),scenes=[editor];
  try{
   frame(editor);
+  assert.equal(editor.ui.performance.size,'stage','The editor starts at the saved stage size');
   const matrix=translated(-2,.75,2);
   const prop=editor.physics.spawn(ball,[-1.9,.79,2.1],[0,.6,0,.8],1.5);
   editor.tables.push({kind:'table',id:1,entry:TABLE_ENTRY,asset:cup,fixedPose:matrix,props:[prop]});
@@ -45,6 +46,7 @@ const assert=require('node:assert/strict');
    assert.equal(loading.panelSize[0],1.96*(layout.opening?.scale??1));
    await flush();
    const ready=frame(loadingShow);
+   assert.equal(ready.state.performance.size,'palm','The show starts with palm dancer enabled');
    assert.deepEqual(Array.from(loading.panel),Array.from(ready.panel),'The plaque stays in the same place after loading');
   }
   // Reopen at a different location facing 90 degrees left of the author's heading.

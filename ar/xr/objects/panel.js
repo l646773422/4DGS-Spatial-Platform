@@ -125,7 +125,7 @@ export function paintHud(ctx,canvas,ui,hover){
    text(ui.displayPhase==='hidden'?cue:'再次打响指，回到开场',.205,'#9ae4e8',36);
    if(ui.canPerform){
     text('4DGS 播放',.29,'#becfd3',29);text('主角尺寸',.53,'#becfd3',29);
-    if(ui.performance.size==='palm')text(ui.performance.palm?'合拢左手可让舞者回到舞台':'摊开左手，掌心向上',.705,'#f3df9f',29);
+    if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.705,'#f3df9f',29);
    }
   }else if(ui.menu==='opening'){
    const {custom,placing,scale}=ui.openingConfig;
@@ -143,7 +143,7 @@ export function paintHud(ctx,canvas,ui,hover){
    if(ui.effectTab==='performance'){
     text(ui.canPerform?'右手捏合按钮，预览演中特效':ui.hasMotion?'先显现人物，再预览演中特效':'放置 4DGS 动画后可预览演中特效',.17,'#9ae4e8',35);
     text('4DGS 播放',.405,'#becfd3',29);text('主角尺寸',.635,'#becfd3',29);
-    if(ui.performance.size==='palm'&&!ui.performance.palm)text('摊开左手，掌心向上',.803,'#f3df9f',27);
+    if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.803,'#f3df9f',27);
    }else text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
   }else if(ui.menu==='gestures'){
    text('用右手捏合，就能操作菜单和摆放',.174,'#9ae4e8',36);
