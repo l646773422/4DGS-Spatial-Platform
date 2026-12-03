@@ -16,6 +16,7 @@ import {SNAP_VACUUM_MS,createSnapImpact,snapImpactState,applySnapShockwave} from
 import {portalFromSurface,quickDemoPortals,stepPortals,clearPortalSensors} from './portals.js';
 import {LENS_SOURCES,computeLensPose} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
+import {stageLightState} from './stage-lighting.js';
 
 const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018,HAND_PADDING=.02;
 const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',statue:'雕像待机中 · 打一次响指直接苏醒',awakening:'色彩冲击波正在唤醒舞者',hiding:'场景正在退场'};
@@ -54,8 +55,8 @@ function handPose(input,time,viewer){
 function resetGrasp(state){state.graspArmed=false;state.graspUntil=0;}
 
 export class XRObjectScene {
- constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},lensSource='hand',lensStyle='core'}){
-  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange});
+ constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},stageLight=false,onStageLightChange=()=>{},lensSource='hand',lensStyle='core'}){
+  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange,stageLight:!!stageLight,onStageLightChange});
   this.effects={entrance:effectFor('entrance',effects.entrance).id,exit:effectFor('exit',effects.exit).id};
   this.defaultLens=initialLens(lensSource,lensStyle);
   this.mode='touch';this.bones=false;this.virtualHand=false;this.collapsed=false;this.tab=items.some(item=>item.kind==='motion'&&item.id===preferred)?'motion':'object';
@@ -74,7 +75,7 @@ export class XRObjectScene {
   this.performance=initialPerformance(this.show);this.aimedAsset=null;
   this.lens={...this.defaultLens};this.lensState={ring:null};this.activeLens=null;
   this.portals={a:null,b:null};this.pendingPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
-  this.snapImpact=null;this.awakenOrigin=null;this.lastViewerMatrix=identity();
+  this.snapImpact=null;this.awakenOrigin=null;this.lastSnapTime=-Infinity;this.lastViewerMatrix=identity();
   this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
   this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
@@ -299,6 +300,7 @@ export class XRObjectScene {
    tuning:this.menu==='tune'&&item?this.tuning(item):null,guide:this.guide,hasMotion:this.motions.length>0,canPerform:this.canPerform,
    canRewind:this.canPerform&&this.playedTime>0,
    statueHold:this.statueHold,
+   stageLight:this.stageLight,
    lens:{source:this.lens.source,style:this.lens.style,active:!!this.activeLens},
    portals:{a:!!this.portals.a,b:!!this.portals.b,linked:!!(this.portals.a&&this.portals.b),placing:this.pendingPortal},
    performance:{time:this.performance.time,size:this.performance.size,rewinding:this.performance.rewind>0,palm:!!this.performance.palm},
@@ -348,7 +350,9 @@ export class XRObjectScene {
   }
   if(id==='effects')this.menu='effects';
   if(['effects:entrance','effects:exit','effects:performance','effects:lens'].includes(id))this.effectTab=id.slice(8);
-  if(id==='performance:statue'){
+  if(id==='performance:stage-light'){
+   this.stageLight=!this.stageLight;this.onStageLightChange(this.stageLight);
+  }else if(id==='performance:statue'){
    this.statueHold=!this.statueHold;this.onStatueChange(this.statueHold);
    if(this.statueHold&&this.motions.length>0&&(this.display.phase==='hidden'||this.display.phase==='visible')){
     this.display={phase:'statue',progress:1,transition:null};
@@ -714,6 +718,7 @@ export class XRObjectScene {
   const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady),!presetBusy&&!waitingForCue&&!this.showEnding&&!this.lensState.ring);
   this.audio?.updateSnapCharge(this.snapFeedback);
   if(snapDetected){
+   this.lastSnapTime=frame.time;
    const snapOrigin=this.snapFeedback?.position??this.snapHand?.snap?.position??left?.joints?.[4]??null;
    if(this.display.phase==='statue'){
     this.awakenStatue(snapOrigin,frame.time,viewer);
@@ -854,9 +859,10 @@ export class XRObjectScene {
   this.activeLens=this.canUseLens?computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState}):null;
   if(!this.canUseLens)this.lensState.ring=null;
   const visiblePortals=this.show&&!this.display.progress?{a:null,b:null}:this.portals;
+  const stageLight=stageLightState(this.stageLight,frame.time,this.lastSnapTime,this.display.progress);
   return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
    display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,
-   snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,portalPreview,lens:this.activeLens};
+   snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,portalPreview,lens:this.activeLens,stageLight};
  }
 
  report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,

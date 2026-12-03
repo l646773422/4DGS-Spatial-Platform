@@ -175,6 +175,7 @@ void main(){
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #else
  if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),uSHCoeffs);
+ if(uStageLight>0.&&ashColor.x<1.)rgb=applyStageLighting(rgb,pos,eye);
  rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
  rgb=mix(rgb,effectTint.rgb,effectTint.a);
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
@@ -196,7 +197,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -278,7 +279,7 @@ export class ARGaussianRenderer{
   }
   for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
  }
- draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null,lens=null){
+ draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null,lens=null,stage=null){
   const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0;
   if(!r?.active||ashProgress>=1)return;
   const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=10?fx.mode:0;
@@ -318,6 +319,17 @@ export class ARGaussianRenderer{
    gl.uniform1f(u.uFxClock,fx.clock??0);gl.uniform1f(u.uFxPull,fx.pull??0);
    gl.uniform3fv(u.uFxOrigin,fx.origin??fx.pivot);
    if(fxMode===7)gl.uniform1f(u.uFxParticleFraction,Math.min(1,6500/r.active));
+  }
+  const stageStrength=stage?.strength>0?stage.strength:0;
+  gl.uniform1f(u.uStageLight,stageStrength);
+  if(stageStrength>0){
+   gl.uniform1f(u.uStageClock,stage.clock??0);
+   gl.uniform1f(u.uStagePulse,stage.pulse??0);
+   if(!fxActive){
+    gl.uniform1f(u.uFxHeight,stage.height);
+    gl.uniform3fv(u.uFxPivot,stage.pivot);gl.uniform3fv(u.uFxUp,stage.up);
+    gl.uniform3fv(u.uFxRight,stage.right);gl.uniform3fv(u.uFxFront,stage.front);
+   }
   }
   gl.uniform1i(u.uLensMode,lensMode);
   if(viewLens){
