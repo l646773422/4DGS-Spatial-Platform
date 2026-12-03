@@ -1,9 +1,9 @@
-import {gaussianVertex,gaussianFragment} from '../gaussian-renderer.js';
+import {gaussianVertex,gaussianFragment,viewSpaceLens} from '../gaussian-renderer.js';
 import {multiply} from '../spatial/math.js';
 import {poseMatrix} from './physics.js';
 import {handBones} from './hand-skeleton.js';
 
-const WIDTH=1024,POSE_WIDTH=6,MAX_INSTANCES=32,BUCKETS=4096;
+const WIDTH=1024,POSE_WIDTH=8,MAX_INSTANCES=32,BUCKETS=4096;
 const channels=[['position','uPosOpa',4],['rotation','uQuat',4],['size','uScaleSigma',4],['color','uColorCenter',4],['sh','uFloatSH',48]];
 const gaussianScale=item=>item.asset.scale*(item.sizeScale??1);
 
@@ -45,7 +45,7 @@ export class ObjectRenderer {
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
       const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
     }
-    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHStride','uOpacity','uRevealProgress']
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uProjection','uSize','uSHStride','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
     this.vao=gl.createVertexArray();this.order=gl.createBuffer();
@@ -113,7 +113,7 @@ export class ObjectRenderer {
     return count;
   }
 
-  draw(projection,view,instances,hand=null,target=null,revealProgress=1){
+  draw(projection,view,instances,hand=null,target=null,revealProgress=1,lens=null){
     if(!instances.length&&(!hand||!this.atlas.length))return;
     const gl=this.gl,u=this.uniforms;
     const handCount=hand?this.uploadHand(hand):0;
@@ -132,6 +132,22 @@ export class ObjectRenderer {
         // The sign controls reveal. The magnitude stores one plus the SH coefficient count.
         poses[offset+19]=(item.reveal===false?-1:1)*(1+(item.asset.gaussians.shCoeffs??15));
         if(item.reveal!==false)poses.set(entry.reveal,offset+20);
+        const clip=item.portalClip;
+        if(clip){
+          const [cx,cy,cz]=clip.center,[nx,ny,nz]=clip.normal;
+          const vx=view[0]*cx+view[4]*cy+view[8]*cz+view[12];
+          const vy=view[1]*cx+view[5]*cy+view[9]*cz+view[13];
+          const vz=view[2]*cx+view[6]*cy+view[10]*cz+view[14];
+          const vnx=view[0]*nx+view[4]*ny+view[8]*nz;
+          const vny=view[1]*nx+view[5]*ny+view[9]*nz;
+          const vnz=view[2]*nx+view[6]*ny+view[10]*nz;
+          const len=Math.hypot(vnx,vny,vnz)||1;
+          const ux=vnx/len,uy=vny/len,uz=vnz/len;
+          poses.set([ux,uy,uz,-(ux*vx+uy*vy+uz*vz)],offset+24);
+          poses.set([...(clip.color??[.25,.92,1.25]),clip.width??.022],offset+28);
+        }else{
+          poses[offset+27]=1;
+        }
       }
       const {position,count}=item?.asset.gaussians??{position:this.handPositions,count:handCount};
       for(let i=0;i<count;i++,index++){
@@ -161,6 +177,14 @@ export class ObjectRenderer {
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,POSE_WIDTH,poseCount,poses);
     gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
     gl.uniform1f(u.uRevealProgress,revealProgress);
+    const viewLens=viewSpaceLens(view,lens);
+    gl.uniform1i(u.uLensMode,viewLens?.mode??0);
+    if(viewLens){
+      gl.uniform3fv(u.uLensCenter,viewLens.center);
+      gl.uniform3fv(u.uLensNormal,viewLens.normal);
+      gl.uniform1f(u.uLensRadius,viewLens.radius);
+      gl.uniform1f(u.uLensClock,viewLens.clock);
+    }
     gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniformMatrix4fv(u.uProjection,false,projection);
     gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
     gl.bufferData(gl.ARRAY_BUFFER,this.sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);

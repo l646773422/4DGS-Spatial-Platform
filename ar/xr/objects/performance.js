@@ -29,5 +29,5 @@ export function performanceTransform(transform,size,palm,viewer){
  if(size==='giant')return {...transform,height:transform.height*1.8};
  if(size!=='palm'||!palm)return transform;
  const [x,y,z]=palm;
- return {...transform,anchor:{x,y,z},height:.22,yaw:Math.atan2(viewer[0]-x,viewer[2]-z)};
+ return {...transform,anchor:{x,y,z},height:.15,yaw:Math.atan2(viewer[0]-x,viewer[2]-z)};
 }

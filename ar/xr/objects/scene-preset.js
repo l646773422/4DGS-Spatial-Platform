@@ -4,6 +4,7 @@ import {surfaceFromPlane} from '../../spatial/placement.js';
 import {surfaceMatrix} from '../../surfaces.js';
 import {TABLE_ENTRY,tabletop} from './table.js';
 import {OPENING_SCALE,openingPose} from './curtain.js';
+import {serializePortals,restorePortals} from './portals.js';
 
 export const PRESET_KEY='4dgs-xr-vr-scene';
 export const ROOM_PRESET_KEY='4dgs-xr-anchored-room';
@@ -11,15 +12,20 @@ export const MAX_PROPS=32;
 const yawOf=m=>Math.atan2(m[8],m[10]);
 const positive=n=>Number.isFinite(n)&&n>0;
 const assetId=id=>typeof id==='string'&&id.length>0;
+const vec3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+const validPortal=p=>p&&vec3(p.center)&&vec3(p.normal)&&vec3(p.right)&&vec3(p.up)&&positive(p.radius);
+const validPortals=portals=>portals===undefined||(typeof portals==='object'&&portals!==null&&
+ (portals.a===undefined||validPortal(portals.a))&&(portals.b===undefined||validPortal(portals.b)));
 const pose=m=>Array.isArray(m)&&m.length===16&&m.every(Number.isFinite)&&
  m[3]===0&&m[7]===0&&m[11]===0&&m[15]===1&&
  [0,4,8].every(i=>Math.abs(Math.hypot(m[i],m[i+1],m[i+2])-1)<.001);
 
 export function validatePreset(preset,expectedVersion=1){
- const {version,tables,objects,motions,effects,opening}=preset??{};
+ const {version,tables,objects,motions,effects,opening,portals,statueHold}=preset??{};
  if(version!==expectedVersion||(version===2&&!assetId(preset.anchorHandle))||![tables,objects,motions].every(Array.isArray)||!effects||
   tables.length+objects.length>MAX_PROPS||tables.length+objects.length+motions.length===0||
   (opening!==undefined&&(!pose(opening?.pose)||!Number.isFinite(opening.scale)||opening.scale<OPENING_SCALE[0]||opening.scale>OPENING_SCALE[1]))||
+  (statueHold!==undefined&&typeof statueHold!=='boolean')||!validPortals(portals)||
   !tables.every(pose)||(preset.tableScales!==undefined&&(!Array.isArray(preset.tableScales)||preset.tableScales.length!==tables.length||!preset.tableScales.every(positive)))||!objects.every(p=>p&&assetId(p.asset)&&pose(p.pose)&&positive(p.size)&&
    (p.table===null||Number.isInteger(p.table)&&p.table>=0&&p.table<tables.length))||
   !motions.every(m=>m&&assetId(m.asset)&&pose(m.pose)&&positive(m.height)&&Number.isFinite(m.yaw))){
@@ -33,8 +39,9 @@ export function capturePreset(scene){
  const local=matrix=>Array.from(multiply(inverse,matrix));
  const owners=new Map();
  const opening=scene.openingLayout;
+ const portals=serializePortals(scene.portals,inverse);
  scene.tables.forEach((table,index)=>table.props.forEach(prop=>owners.set(prop,index)));
- return validatePreset({version:1,effects:{...scene.effects},...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
+ return validatePreset({version:1,effects:{...scene.effects},...(portals?{portals}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
   tables:scene.tables.map(table=>local(table.fixedPose)),
   tableScales:scene.tables.map(table=>table.sizeScale??1),
   objects:scene.physics.instances.map(item=>({asset:item.asset.id,size:item.sizeScale,
@@ -99,6 +106,7 @@ export async function restorePreset(scene,preset,signal){
   }
   scene.tables=tables;
   scene.motions=motions;
+  scene.portals=restorePortals(preset.portals,origin);
   scene.openingLayout=preset.opening?{pose:multiply(origin,preset.opening.pose),scale:preset.opening.scale}:null;
  }catch(error){
   for(const motion of motions)scene.media.releaseMotion(motion.token);

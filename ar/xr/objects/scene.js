@@ -12,22 +12,27 @@ import {MAX_PROPS,capturePreset,presetOpeningPose,restorePreset} from './scene-p
 import {OPENING_SCALE,openingPose,openingSize,plaquePose,snapDemonstration} from './curtain.js';
 import {aimSceneAsset} from './asset-target.js';
 import {PLAY_SPEED,DANCER_SIZE,REWIND_MS,joinedPalms,performanceTransform} from './performance.js';
+import {SNAP_VACUUM_MS,createSnapImpact,snapImpactState,applySnapShockwave} from './snap-impact-effect.js';
+import {portalFromSurface,quickDemoPortals,stepPortals,clearPortalSensors} from './portals.js';
+import {LENS_SOURCES,computeLensPose} from './xray-lens.js';
+import {LENS_MODES} from '../../gaussian-effects.js';
 
 const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018,HAND_PADDING=.02;
-const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',hiding:'场景正在退场'};
+const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',statue:'雕像待机中 · 打一次响指直接苏醒',awakening:'色彩冲击波正在唤醒舞者',hiding:'场景正在退场'};
 const SNAP_HINTS={charging:'保持指腹贴合，等雾丝聚拢',ready:'金光已凝聚，松开拇指和中指',released:'响指已触发'};
 const xyz=([x,y,z])=>({x,y,z});
 const center=(a,b)=>scale(add(a,b),.5);
 const at=(ray,distance)=>add(ray.origin,scale(ray.direction,distance));
 const surfaceName=(plane,floor)=>plane.id==='reference-floor'?plane.label:plane.id==='practice-table'?'练习桌':
- plane.id.startsWith(`${TABLE_ID}-`)?'展示桌':floor?'地面':isTable(plane)?'桌面':'水平面';
+ plane.id.startsWith(`${TABLE_ID}-`)?'展示桌':floor?'地面':isTable(plane)?'桌面':plane.orientation==='vertical'?'墙面':'水平面';
 const key=(kind,id)=>`${kind}:${id}`;
 const kindOf=item=>item?.kind??'object';
 const nameOf=item=>item?.entry?.name??item?.asset.name;
 const kindLabels={motion:'动画',object:'物品',table:'成套'};
-const legacyMotionPhase=phase=>phase==='visible'?'playing':phase;
-const PALM_SCAN_OUT_MS=420,PALM_SCAN_IN_MS=580;
+const legacyMotionPhase=phase=>phase==='visible'||phase==='awakening'?'playing':phase;
+const PALM_SCAN_OUT_MS=420,PALM_SCAN_IN_MS=580,AWAKEN_DURATION_MS=1050;
 const initialPerformance=show=>({time:'normal',size:show?'palm':'stage',rewind:0,motion:null,palm:null,scanProgress:1});
+const initialLens=(source='hand',style='core')=>({source:Object.hasOwn(LENS_SOURCES,source)?source:'hand',style:Object.hasOwn(LENS_MODES,style)?style:'core'});
 
 function handPose(input,time,viewer){
  const joints=input.joints;
@@ -49,9 +54,10 @@ function handPose(input,time,viewer){
 function resetGrasp(state){state.graspArmed=false;state.graspUntil=0;}
 
 export class XRObjectScene {
- constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset}){
-  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset});
+ constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},lensSource='hand',lensStyle='core'}){
+  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange});
   this.effects={entrance:effectFor('entrance',effects.entrance).id,exit:effectFor('exit',effects.exit).id};
+  this.defaultLens=initialLens(lensSource,lensStyle);
   this.mode='touch';this.bones=false;this.virtualHand=false;this.collapsed=false;this.tab=items.some(item=>item.kind==='motion'&&item.id===preferred)?'motion':'object';
   this.motions=[];this.tables=[];this.motionSerial=0;this.tableSerial=0;this.reset(null);
  }
@@ -66,6 +72,9 @@ export class XRObjectScene {
   this.nativePlanes=0;this.nativeRaised=0;
   this.presentation=false;this.menuPinch=null;this.snapHand=null;
   this.performance=initialPerformance(this.show);this.aimedAsset=null;
+  this.lens={...this.defaultLens};this.lensState={ring:null};this.activeLens=null;
+  this.portals={a:null,b:null};this.pendingPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
+  this.snapImpact=null;this.awakenOrigin=null;this.lastViewerMatrix=identity();
   this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
   this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
@@ -182,7 +191,8 @@ export class XRObjectScene {
   this.openingLayout={pose:plaquePose(x,y+height,z,yaw+turn),scale};
  }
 
- get canPerform(){return this.display.phase==='visible'&&this.motions.length>0;}
+ get canPerform(){return (this.display.phase==='visible'||this.display.phase==='awakening')&&this.motions.length>0;}
+ get canUseLens(){return this.display.phase!=='hidden'&&(this.motions.length>0||this.physics.instances.length>0||this.tables.length>0);}
 
  get playedTime(){return Math.max(0,...this.motions.map(motion=>this.media.readMotion(motion.token)?.playbackPosition??0));}
 
@@ -288,6 +298,9 @@ export class XRObjectScene {
    nativePlanes:this.nativePlanes,nativeRaised:this.nativeRaised,
    tuning:this.menu==='tune'&&item?this.tuning(item):null,guide:this.guide,hasMotion:this.motions.length>0,canPerform:this.canPerform,
    canRewind:this.canPerform&&this.playedTime>0,
+   statueHold:this.statueHold,
+   lens:{source:this.lens.source,style:this.lens.style,active:!!this.activeLens},
+   portals:{a:!!this.portals.a,b:!!this.portals.b,linked:!!(this.portals.a&&this.portals.b),placing:this.pendingPortal},
    performance:{time:this.performance.time,size:this.performance.size,rewinding:this.performance.rewind>0,palm:!!this.performance.palm},
    canEditOpening:this.canEditOpening,openingConfig:{custom:!!this.openingLayout,placing:this.placingOpening,scale:this.openingLayout?.scale??1},
    scalable:!!asset&&!this.loading,failed:!!this.failed,hint,detail};
@@ -334,8 +347,37 @@ export class XRObjectScene {
    if(['turn-left','turn-right','size-up','size-down'].includes(id))this.tune(this.selected,id);
   }
   if(id==='effects')this.menu='effects';
-  if(['effects:entrance','effects:exit','effects:performance'].includes(id))this.effectTab=id.slice(8);
-  if(id.startsWith('performance:'))this.setPerformance(id.slice(12));
+  if(['effects:entrance','effects:exit','effects:performance','effects:lens'].includes(id))this.effectTab=id.slice(8);
+  if(id==='performance:statue'){
+   this.statueHold=!this.statueHold;this.onStatueChange(this.statueHold);
+   if(this.statueHold&&this.motions.length>0&&(this.display.phase==='hidden'||this.display.phase==='visible')){
+    this.display={phase:'statue',progress:1,transition:null};
+   }else if(!this.statueHold&&this.display.phase==='statue'){
+    this.display={phase:this.show?'hidden':'visible',progress:this.show?0:1,transition:null};
+   }
+  }
+  else if(id.startsWith('performance:'))this.setPerformance(id.slice(12));
+  if(id==='awaken'&&this.display.phase==='statue')this.awakenStatue(null,this.revealTime??0);
+  if(id==='lens:cycle'){
+   const order=['off','hand','sweep'];
+   this.lens.source=order[(order.indexOf(this.lens.source)+1)%order.length];
+   this.audio?.playLensToggle(this.lens.source!=='off');
+  }else if(id.startsWith('lens:style:')){
+   const style=id.slice(11);
+   if(Object.hasOwn(LENS_MODES,style))this.lens.style=style;
+  }else if(id.startsWith('lens:')){
+   const source=id.slice(5);
+   if(Object.hasOwn(LENS_SOURCES,source)){this.lens.source=source;this.audio?.playLensToggle(source!=='off');}
+  }
+  if(id==='portals'){this.pendingPortal=null;this.menu='portals';}
+  if(id==='portal:place-a'){this.cancelPlacement();this.pendingPortal=this.pendingPortal==='a'?null:'a';}
+  if(id==='portal:place-b'){this.cancelPlacement();this.pendingPortal=this.pendingPortal==='b'?null:'b';}
+  if(id==='portal:demo'){
+   const floorY=this.room.floors[0]?.plane.matrix[13]??0;
+   this.portals=quickDemoPortals(this.lastViewerMatrix,floorY,this.tables[0]??null);
+   this.pendingPortal=null;this.status='蓝橙双传送门已就绪，丢个物品试试';
+  }
+  if(id==='portal:clear'){this.portals={a:null,b:null};this.pendingPortal=null;clearPortalSensors(this.physics);this.status='已清除传送门';}
   if(id.startsWith('effect:')){
    const chosen=EFFECTS[this.effectTab].find(effect=>effect.id===id.slice(7));
    if(chosen){this.effects[this.effectTab]=chosen.id;this.onEffectChange(this.effectTab,chosen.id);}
@@ -346,7 +388,7 @@ export class XRObjectScene {
   if(id==='raise-floor')this.adjustFloor(this.room.floorOffsetCm+1);
   if(id==='lower-floor')this.adjustFloor(this.room.floorOffsetCm-1);
   if(id==='reset-floor')this.adjustFloor(0);
-  if(id==='back'){this.menu='home';this.removal=null;this.placingOpening=false;}
+  if(id==='back'){this.menu='home';this.removal=null;this.placingOpening=false;this.pendingPortal=null;}
   if(id==='animations'||id==='objects'){this.tab=id==='animations'?'motion':'object';this.page=0;}
   if(id==='next-page')this.page++;
   if(id==='prev-page')this.page--;
@@ -386,14 +428,54 @@ export class XRObjectScene {
  suspend(){
   this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapHand=null;this.snapFeedback=null;
   this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.physics.pause();
-  this.performance.scanProgress=1;
+  this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState.ring=null;this.audio?.stopCharge(true);
  }
 
- resetDisplay(){this.display={phase:'hidden',progress:0,transition:null};this.revealTime=null;}
+ resetDisplay(){
+  this.revealTime=null;this.awakenOrigin=null;
+  if(this.statueHold&&this.motions.length>0){
+   this.display={phase:'statue',progress:1,transition:null};
+  }else{
+   this.display={phase:'hidden',progress:0,transition:null};
+  }
+ }
+
+ impactTarget(viewer){
+  const motion=this.motions[0];
+  if(motion){
+   const {anchor,height}=this.performancePose(motion,viewer);
+   return {target:[anchor.x,anchor.y+height*.54,anchor.z],floorY:anchor.y};
+  }
+  const prop=this.physics.instances[0];
+  if(prop){
+   const p=prop.body.translation();
+   return {target:[p.x,p.y,p.z],floorY:this.room.floors[0]?.plane.matrix[13]??Math.max(0,p.y-.5)};
+  }
+  const v=viewer??this.lastViewerMatrix.slice(12,15);
+  return {target:[v[0],v[1]-.1,v[2]-1.4],floorY:this.room.floors[0]?.plane.matrix[13]??0};
+ }
+
+ triggerSnapImpact(kind,origin,time,viewer){
+  const {target,floorY}=this.impactTarget(viewer);
+  const from=origin??this.snapFeedback?.position??this.snapHand?.snap?.position??null;
+  this.snapImpact=createSnapImpact({origin:from,target,floorY,kind,time:time??this.revealTime??0});
+  this.audio?.playSnapImpact({origin:this.snapImpact.origin,target,kind});
+  return this.snapImpact;
+ }
+
+ awakenStatue(origin,time,viewer){
+  if(this.display.phase!=='statue')return;
+  const impact=this.triggerSnapImpact('awaken',origin,time,viewer);
+  this.awakenOrigin=impact.origin;
+  this.display={phase:'awakening',progress:0,transition:{direction:'awaken',id:'colorwave',label:'色彩冲击波',mode:10,duration:AWAKEN_DURATION_MS}};
+  this.status='';
+ }
 
  resetShow(){
   this.showEnding=false;this.presentation=false;this.menuPinch=null;this.selected=null;
   this.waitSince=null;this.guide=null;this.performance=initialPerformance(this.show);this.physics.pause();
+  this.snapImpact=null;this.awakenOrigin=null;
+  clearPortalSensors(this.physics);
   const rest={x:0,y:0,z:0};
   for(const {body,position,rotation} of this.showProps){
    body.setTranslation(position,false);body.setRotation(rotation,false);
@@ -401,6 +483,7 @@ export class XRObjectScene {
   }
   this.physics.world.propagateModifiedBodyPositionsToColliders();
   for(const {token} of this.motions)this.media.restartMotion?.(token);
+  this.resetDisplay();
  }
 
  startDisplay(direction,progress=direction==='entrance'?0:1){
@@ -410,11 +493,18 @@ export class XRObjectScene {
   this.status='';this.drop(false);this.flickHitUntil=0;
  }
 
- toggleDisplay(){
+ toggleDisplay(origin=null,time=null,viewer=null){
   if(!this.revealable)return;
-  if(!this.display.transition){this.startDisplay(this.display.phase==='visible'?'exit':'entrance');return;}
+  if(this.display.phase==='statue'){this.awakenStatue(origin,time,viewer);return;}
+  if(!this.display.transition){
+   const direction=this.display.phase==='visible'?'exit':'entrance';
+   this.startDisplay(direction);
+   this.triggerSnapImpact(direction==='entrance'?'summon':'exit',origin,time,viewer);
+   return;
+  }
   this.status='';
-  const hiding=this.display.phase==='revealing';
+  const hiding=this.display.phase==='revealing'||this.display.phase==='awakening';
+  if(this.display.phase==='awakening'){this.startDisplay('exit',1);this.triggerSnapImpact('exit',origin,time,viewer);return;}
   this.display.phase=hiding?'hiding':'revealing';
   if(hiding){this.drop(false);this.flickHitUntil=0;}
  }
@@ -422,13 +512,32 @@ export class XRObjectScene {
  advanceDisplay(time){
   const elapsed=Math.min(100,Math.max(0,time-(this.revealTime??time)));
   this.revealTime=time;
-  if(this.display.phase==='visible')this.performance.rewind=Math.max(0,this.performance.rewind-elapsed);
-  const display=this.display,revealing=display.phase==='revealing';
+  if(this.display.phase==='visible'||this.display.phase==='awakening')this.performance.rewind=Math.max(0,this.performance.rewind-elapsed);
+  if(this.snapImpact){
+   const state=snapImpactState(this.snapImpact,time);
+   if(!state)this.snapImpact=null;
+   else if(!this.snapImpact.impulseApplied&&state.elapsed>=SNAP_VACUUM_MS){
+    this.snapImpact.impulseApplied=true;
+    if(this.display.phase!=='hidden'&&this.display.phase!=='hiding'){
+     applySnapShockwave(this.physics,this.snapImpact.target);
+    }
+   }
+  }
+  const display=this.display;
   if(!display.transition)return elapsed;
+  if(display.phase==='awakening'){
+   const step=elapsed/display.transition.duration;
+   if(display.progress+step>=1-1e-9){
+    display.progress=1;display.phase='visible';display.transition=null;
+   }else display.progress+=step;
+   return elapsed;
+  }
+  const revealing=display.phase==='revealing';
   const step=elapsed/display.transition.duration;
   const end=revealing?1:0;
   if(Math.abs(end-display.progress)<=step+1e-9){
-   display.progress=end;display.phase=revealing?'visible':'hidden';display.transition=null;
+   display.progress=end;
+   display.phase=revealing?'visible':'hidden';display.transition=null;
    if(!revealing&&this.showEnding)this.resetShow();
   }else display.progress+=revealing?step:-step;
   return elapsed;
@@ -438,7 +547,8 @@ export class XRObjectScene {
   if(!this.show)return 0;
   if(this.roomWait||this.menu==='preset-load'||this.menu==='preset-error')return 1;
   if(this.menu!=='show'||this.showEnding)return 0;
-  if(this.display.phase==='hidden')return 1;
+  if(this.display.phase==='hidden'||this.display.phase==='statue')return 1;
+  if(this.display.phase==='awakening')return Math.max(0,1-this.display.progress/.22);
   return this.display.phase==='revealing'?Math.max(0,1-this.display.progress/.18):0;
  }
 
@@ -453,6 +563,12 @@ export class XRObjectScene {
   if(target.button){this.action(target.button);return;}
   if(target.overPanel||this.loading||this.held)return;
   if(target.opening){this.openingLayout=target.opening;this.placingOpening=false;this.status='已摆放开场牌';return;}
+  if(target.portal){
+   this.portals[target.portal.id]=target.portal;
+   this.status=`已放置${target.portal.id==='a'?'蓝色传送门 A':'橙色传送门 B'}`;
+   this.pendingPortal=target.portal.id==='a'&&!this.portals.b?'b':null;
+   return;
+  }
   if(this.show){
    if(target.contact)this.hold(id,target.grabMode,pose,target.contact);
    return;
@@ -476,7 +592,9 @@ export class XRObjectScene {
     if(this.physics.instances.length+this.tables.length>=MAX_PROPS){this.status='物品已满，请先移除一件';return;}
     this.selected=this.physics.place(pending.asset,xyz(position),surface,pending.size);
    }
-   if(this.virtual||this.anchored)this.display={phase:'visible',progress:1,transition:null};
+   if(this.virtual||this.anchored){
+    this.display=pending.entry.kind==='motion'&&this.statueHold?{phase:'statue',progress:1,transition:null}:{phase:'visible',progress:1,transition:null};
+   }
    this.confirmation={hit:target.hit,name:pending.entry.name,until:pose.time+1400};
    this.pending=null;this.status='';return;
   }
@@ -520,12 +638,18 @@ export class XRObjectScene {
  }
 
  followHeld(pose){
-  const grasp=this.held.mode==='grasp',grip=this.gripPose(pose);
+  const grasp=this.held.mode==='grasp';
+  // Check release BEFORE pushing the opening/decelerated frame into physics samples.
+  if(grasp&&pose.grasp!==null&&pose.grasp>=GRASP_OPEN){this.drop(true);return;}
+  if(!grasp&&pose.gap!==null&&pose.gap>.038){this.drop(true);return;}
+  const grip=this.gripPose(pose);
   const lostFingers=grasp&&this.held.trackedFingers.some((tracked,i)=>tracked&&!pose.fingers[i]);
-  if(!grip||lostFingers||!grasp&&pose.gap===null){this.drop(false);return;}
-  if(grasp&&pose.grasp>=GRASP_OPEN){this.drop(true);return;}
+  if(!grip||lostFingers||(!grasp&&pose.gap===null)){
+   const swing=this.physics.held?norm(this.physics.releaseVelocity().v):0;
+   this.drop(swing>=.32);
+   return;
+  }
   this.physics.follow(grip);
-  if(!grasp&&pose.gap>.038)this.drop(true);
  }
 
  updateLeftHand(input,time,canSnap,canToggleMenu){
@@ -570,6 +694,8 @@ export class XRObjectScene {
   if(roomHasFloor)this.room.remove('reference-floor');
   const roomPlanes=this.room.update(this.practice.filter(p=>p.id!=='reference-floor'||!roomHasFloor));
   const viewer=frame.viewerMatrix.slice(12,15);
+  this.lastViewerMatrix=frame.viewerMatrix;
+  this.audio?.updateListener(frame.viewerMatrix);
   const horizontal=roomPlanes.filter(p=>Math.abs(p.matrix[5])>.85&&p.label?.toLowerCase()!=='ceiling'&&
    (isTable(p)||p.matrix[13]<=Math.max(1.15,viewer[1]-.05)));
   const nativeIds=new Set(frame.planes.map(p=>p.id));
@@ -578,20 +704,32 @@ export class XRObjectScene {
   const pendingKind=this.pending?.entry.kind;
   const validPlanes=pendingKind==='table'?horizontal.filter(p=>this.room.surfaces.get(p.id)?.floor):
    pendingKind==='motion'&&!this.virtual?horizontal.filter(p=>p.id!=='reference-floor'):horizontal;
+  const portalPlanes=this.pendingPortal?roomPlanes.filter(p=>p.label?.toLowerCase()!=='ceiling'):[];
   this.eligiblePlanes=validPlanes.length;
   const left=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='left');
   const presetBusy=this.menu==='preset-load'||this.menu==='preset-error';
   const showReady=this.show&&this.menu==='show'&&!this.showEnding;
-  const waitingForCue=showReady&&this.display.phase==='hidden';
+  const waitingForCue=showReady&&(this.display.phase==='hidden'||this.display.phase==='statue');
   // A snap that hides the scene drops held props before applying any throw velocity.
-  const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady),!presetBusy&&!waitingForCue&&!this.showEnding);
+  const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady),!presetBusy&&!waitingForCue&&!this.showEnding&&!this.lensState.ring);
+  this.audio?.updateSnapCharge(this.snapFeedback);
   if(snapDetected){
-   if(waitingForCue)this.startDisplay('entrance');
-   else if(showReady){this.showEnding=true;this.startDisplay('exit',this.display.progress);}
-   else if(!this.show)this.toggleDisplay();
+   const snapOrigin=this.snapFeedback?.position??this.snapHand?.snap?.position??left?.joints?.[4]??null;
+   if(this.display.phase==='statue'){
+    this.awakenStatue(snapOrigin,frame.time,viewer);
+   }else if(waitingForCue){
+    this.startDisplay('entrance');
+    this.triggerSnapImpact('summon',snapOrigin,frame.time,viewer);
+   }else if(showReady){
+    this.showEnding=true;
+    this.startDisplay('exit',this.display.progress);
+    this.triggerSnapImpact('exit',snapOrigin,frame.time,viewer);
+   }else if(!this.show){
+    this.toggleDisplay(snapOrigin,frame.time,viewer);
+   }
    if(this.show)this.presentation=true;
   }
-  const performing=showReady&&this.display.phase==='visible';
+  const performing=showReady&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue');
   const right=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='right');
   this.updatePalm(left,right,elapsed);
   const opacity=this.openingOpacity;
@@ -605,15 +743,20 @@ export class XRObjectScene {
   if(frame.time>=this.flickHitUntil)this.flickHitUntil=0;
   const active=new Set(tracked.map(input=>input.id));
   for(const [id,state] of this.hands)if(!active.has(id)||frame.time-(state.last?.time??frame.time)>175){
-   if(this.held?.id===id)this.drop(false);this.hands.delete(id);
+   if(this.held?.id===id){
+    const swing=this.physics.held?norm(this.physics.releaseVelocity().v):0;
+    this.drop(swing>=.32);
+   }
+   this.hands.delete(id);
   }
-  if(waitingForCue&&this.display.phase==='hidden'&&!this.snapFeedback){
+  if(waitingForCue&&(this.display.phase==='hidden'||this.display.phase==='statue')&&!this.snapFeedback){
    this.waitSince??=frame.time;
    this.guide=snapDemonstration(frame.time-this.waitSince,this.snapMode==='quick');
   }else{this.waitSince=null;this.guide=null;}
   const editingOpening=!this.presentation&&this.menu==='opening';
   const floors=editingOpening&&this.placingOpening?this.room.floors.map(({plane})=>plane):[];
   let openingPreview=editingOpening?{pose:this.openingAnchor(frame.viewerMatrix),scale:this.openingLayout?.scale??1}:null;
+  let portalPreview=null;
   const rays=[],targets=[];let hover=null;this.aimedAsset=null;
   for(const {id,pose} of tracked){
    if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',last:null});
@@ -626,13 +769,23 @@ export class XRObjectScene {
    const button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
    const overPanel=!!(ui&&(button||panelCovers(view,ui.v)));
    const placing=!this.presentation&&this.pending&&this.menu==='home';
-   const hit=overPanel?null:placing?pickPlane(ray,validPlanes):floors.length?pickPlane(ray,floors):null;
+   const placingPortal=!this.presentation&&!!this.pendingPortal&&this.menu==='portals';
+   const hit=overPanel?null:placing?pickPlane(ray,validPlanes):placingPortal?pickPlane(ray,portalPlanes):floors.length?pickPlane(ray,floors):null;
    const opening=hit&&editingOpening?this.moveOpening(hit,viewer):null;
    if(opening)openingPreview=opening;
-   const canManipulate=performing||(!this.show&&this.display.phase==='visible'&&!this.pending&&(this.presentation||this.menu==='home')&&!this.loading);
+   let portal=null;
+   if(placingPortal&&hit){
+    const hitPlane=portalPlanes.find(p=>p.id===hit.planeId);
+    if(hitPlane){
+     const surface=surfaceFromPlane(hitPlane,viewer);
+     portal=portalFromSurface(this.pendingPortal,hit.position,surface,viewer);
+     portalPreview=portal;
+    }
+   }
+   const canManipulate=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.menu==='home')&&!this.loading);
    const canGrab=canManipulate&&!overPanel;
    const touch=performing||this.mode==='touch';
-   const canSelect=!this.show&&!this.presentation&&this.display.phase==='visible'&&!this.pending&&!this.loading&&
+   const canSelect=!this.show&&!this.presentation&&(this.display.phase==='visible'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&!this.loading&&
     (this.menu==='home'?this.mode!=='attach':['scene','tune'].includes(this.menu));
    const prop=ray&&!overPanel&&(canSelect||canGrab&&(performing||this.mode==='ray'))?this.physics.aim(ray.origin,ray.direction,performing):null;
    const asset=canSelect&&ray&&!overPanel?((this.mode==='ray'&&prop)||
@@ -655,7 +808,7 @@ export class XRObjectScene {
     if(pinched&&!this.held){
      const near=canGrab&&touch&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):null;
      const contact=near??rayContact;
-     this.pinch(id,pose,{button,overPanel,hit,opening,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
+     this.pinch(id,pose,{button,overPanel,hit,opening,portal,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
     }
     if(canManipulate&&!this.held&&!panelPinch){
      if(updateFlick(this.physics,state,pose)){state.flickUntil=pose.time+210;this.flickHitUntil=pose.time+850;}
@@ -663,7 +816,15 @@ export class XRObjectScene {
    }
    state.last=pose;
   }
-  if(!this.show||performing)this.physics.advance(frame.time);
+  if(!this.show||performing){
+   this.physics.advance(frame.time);
+   const warps=stepPortals(this.physics,this.portals,frame.time,this.portalPrevious);
+   if(warps.length){
+    const last=warps.at(-1);
+    this.lastWarp={asset:last.item.asset.name,from:last.from,to:last.to,time:last.time};
+    this.audio?.playPortalWarp(last.exitPos,last.to);
+   }
+  }
   if(this.menu==='tune'&&!this.placed.includes(this.selected)){this.selected=null;this.menu='home';}
   if(this.held&&!this.physics.held)this.held=null;
   if(!this.revealable&&this.display.phase!=='hidden')this.resetDisplay();
@@ -690,14 +851,21 @@ export class XRObjectScene {
   const {size,palm,scanProgress}=this.performance,performer=this.performanceMotion;
   const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
    {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
+  this.activeLens=this.canUseLens?computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState}):null;
+  if(!this.canUseLens)this.lensState.ring=null;
+  const visiblePortals=this.show&&!this.display.progress?{a:null,b:null}:this.portals;
   return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
-   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback};
+   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,
+   snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,portalPreview,lens:this.activeLens};
  }
 
  report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,
   tables:this.tables.map(table=>({id:table.id,matrix:Array.from(table.fixedPose),splats:table.asset.gaussians.count})),
   floors:this.room.floors.map(({plane})=>({id:plane.id,y:plane.matrix[13]})),
   ...this.ui,display:{...this.display},pending:this.pending?.entry.name??null,aimedSurface:this.aimedSurface,eligiblePlanes:this.eligiblePlanes,flicks:this.physics.flickCount,
+  snapImpactStage:this.snapImpact?snapImpactState(this.snapImpact,this.revealTime??this.snapImpact.startTime)?.stage??null:null,
+  portalDetails:{a:this.portals.a?{center:this.portals.a.center,normal:this.portals.a.normal}:null,b:this.portals.b?{center:this.portals.b.center,normal:this.portals.b.normal}:null},
+  lastWarp:this.lastWarp,
   motions:this.motions.map(({id,entry,transform,token})=>{
    const metrics=this.media.readMotion(token),phase=legacyMotionPhase(this.display.phase);
    return {id,name:entry.name,playing:phase==='playing'&&this.playbackRate!==0,phase,revealProgress:this.display.progress,position:transform.anchor,
@@ -705,5 +873,5 @@ export class XRObjectScene {
   }),
   objects:this.physics.instances.map(({id,asset,body,sizeScale})=>({id,name:asset.name,size:asset.size*sizeScale,position:body.translation(),velocity:body.linvel()}))};}
 
- dispose(){this.disposed=true;this.restoreController?.abort();this.cancelPlacement();this.clearMotions();this.physics.dispose();}
+ dispose(){this.disposed=true;this.restoreController?.abort();this.cancelPlacement();this.clearMotions();this.audio?.stopCharge(true);this.physics.dispose();}
 }

@@ -1,7 +1,20 @@
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
-import {gaussianEffectShader} from './gaussian-effects.js';
+import {gaussianEffectShader,xrayLensShader} from './gaussian-effects.js';
+
+export function viewSpaceLens(view,lens){
+ if(!lens||!(lens.mode>=1&&lens.mode<=3)||!(lens.radius>0))return null;
+ const [cx,cy,cz]=lens.center,[nx,ny,nz]=lens.normal;
+ const vx=view[0]*cx+view[4]*cy+view[8]*cz+view[12];
+ const vy=view[1]*cx+view[5]*cy+view[9]*cz+view[13];
+ const vz=view[2]*cx+view[6]*cy+view[10]*cz+view[14];
+ const vnx=view[0]*nx+view[4]*ny+view[8]*nz;
+ const vny=view[1]*nx+view[5]*ny+view[9]*nz;
+ const vnz=view[2]*nx+view[6]*ny+view[10]*nz;
+ const len=Math.hypot(vnx,vny,vnz)||1;
+ return {mode:lens.mode,center:[vx,vy,vz],normal:[vnx/len,vny/len,vnz/len],radius:lens.radius,clock:lens.clock??0};
+}
 export const gaussianVertex=`#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in uint aId;
@@ -50,12 +63,8 @@ float revealAlpha(float height){
  height=clamp(height,0.,1.);
  return smoothstep(height,height+.12,uRevealProgress*1.12);
 }
+${xrayLensShader}
 #ifndef STATIC_INSTANCES
-uint splatHash(uint id){
- id=(id^(id>>16u))*0x7feb352du;
- id=(id^(id>>15u))*0x846ca68bu;
- return id^(id>>16u);
-}
 void applyAsh(inout vec3 pos,inout vec3 scale,inout float alpha,out vec2 ashColor){
  ashColor=vec2(0.);
  uint hash=splatHash(aId);
@@ -101,11 +110,31 @@ void main(){
  if(uAshProgress>0.&&alpha>=1./255.)applyAsh(pos,ss.xyz,alpha,ashColor);
  vec4 effectTint=vec4(0.);
  vec2 bowTurn=vec2(1.,0.);
- if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn);
+ if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
  mat4 modelView=uModelView;
 #endif
  if(alpha<1./255.)return;
  vec4 p=modelView*vec4(pos,1.);
+ vec4 lensTint=vec4(0.);
+#ifdef STATIC_INSTANCES
+ if(eyeData.w!=0.){
+  vec4 clipPlane=texelFetch(uObjectPoses,ivec2(6,obj),0);
+  float clipDist=dot(p.xyz,clipPlane.xyz)+clipPlane.w;
+  if(clipDist<0.)return;
+  vec4 clipStyle=texelFetch(uObjectPoses,ivec2(7,obj),0);
+  if(clipStyle.w>0.&&clipDist<clipStyle.w){
+   float seam=1.-smoothstep(0.,clipStyle.w,clipDist);
+   lensTint=vec4(clipStyle.rgb,seam*.88);
+  }
+  if(uLensMode>0){
+   vec4 xrayTint=vec4(0.);
+   applyXRayLensView(p.xyz,ss.xyz,alpha,xrayTint,max(1e-5,length(modelView[0].xyz)));
+   if(xrayTint.a>0.)lensTint=vec4(mix(lensTint.rgb,xrayTint.rgb,xrayTint.a),max(lensTint.a,xrayTint.a));
+  }
+ }
+#else
+ if(uLensMode>0)applyXRayLensView(p.xyz,ss.xyz,alpha,lensTint,max(1e-5,length(modelView[0].xyz)));
+#endif
  vec4 clip=uProjection*p;
  if(p.z>=-.01||!(clip.w>0.)||abs(clip.z)>clip.w)return;
  vec2 center=clip.xy/clip.w;
@@ -142,11 +171,13 @@ void main(){
  vec3 rgb=cc.rgb;
 #ifdef STATIC_INSTANCES
  int coeffs=int(abs(eyeData.w))-1;
- if(coeffs>0)rgb+=shading(normalize(pos-eye),coeffs);
+ if(coeffs>0&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),coeffs);
+ rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #else
- if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.)rgb+=shading(normalize(pos-eye),uSHCoeffs);
+ if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),uSHCoeffs);
  rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
  rgb=mix(rgb,effectTint.rgb,effectTint.a);
+ rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #endif
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;
@@ -165,7 +196,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -247,14 +278,16 @@ export class ARGaussianRenderer{
   }
   for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
  }
- draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null){
+ draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null,lens=null){
   const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0;
   if(!r?.active||ashProgress>=1)return;
-  const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=8?fx.mode:0;
-  const fxProgress=fx?.progress??0,fxExits=fxMode>=7;
+  const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=10?fx.mode:0;
+  const fxProgress=fx?.progress??0,fxExits=fxMode===7||fxMode===8,fxSteady=fxMode===9,fxAwaken=fxMode===10;
   // Keep the visible endpoints identical to the original Gaussian draw.
-  if(fxMode&&(fxExits?fxProgress>=1:fxProgress<=0))return;
-  const fxActive=fxMode!==0&&(fxExits?fxProgress>0:fxProgress<1);
+  if(fxMode&&!fxSteady&&!fxAwaken&&(fxExits?fxProgress>=1:fxProgress<=0))return;
+  const fxActive=fxMode!==0&&(fxSteady||(fxAwaken?fxProgress<1:(fxExits?fxProgress>0:fxProgress<1)));
+  const viewLens=viewSpaceLens(view,lens);
+  const lensMode=viewLens?.mode??0;
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
   if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
@@ -282,7 +315,16 @@ export class ARGaussianRenderer{
    gl.uniform1f(u.uFxProgress,fxProgress);gl.uniform1f(u.uFxHeight,fx.height);
    gl.uniform3fv(u.uFxPivot,fx.pivot);gl.uniform3fv(u.uFxUp,fx.up);
    gl.uniform3fv(u.uFxRight,fx.right);gl.uniform3fv(u.uFxFront,fx.front);
+   gl.uniform1f(u.uFxClock,fx.clock??0);gl.uniform1f(u.uFxPull,fx.pull??0);
+   gl.uniform3fv(u.uFxOrigin,fx.origin??fx.pivot);
    if(fxMode===7)gl.uniform1f(u.uFxParticleFraction,Math.min(1,6500/r.active));
+  }
+  gl.uniform1i(u.uLensMode,lensMode);
+  if(viewLens){
+   gl.uniform3fv(u.uLensCenter,viewLens.center);
+   gl.uniform3fv(u.uLensNormal,viewLens.normal);
+   gl.uniform1f(u.uLensRadius,viewLens.radius);
+   gl.uniform1f(u.uLensClock,viewLens.clock);
   }
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);

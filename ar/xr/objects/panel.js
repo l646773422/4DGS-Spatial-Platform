@@ -2,12 +2,14 @@ import {MAX_FLOOR_OFFSET_CM} from './room.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {OPENING_SCALE,curtainButtons,paintCurtain} from './curtain.js';
 import {PLAY_SPEED,DANCER_SIZE} from './performance.js';
+import {LENS_SOURCES} from './xray-lens.js';
+import {LENS_MODES} from '../../gaussian-effects.js';
 
 export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
 const placing=ui=>ui.menu==='home'&&(ui.pending||ui.loading);
 const compact=ui=>placing(ui)||['preset-load','preset-error','show'].includes(ui.menu);
-const compactHeight=ui=>ui.menu==='show'&&ui.canPerform ? .856 : TASK_PANEL_HEIGHT;
+const compactHeight=ui=>ui.menu==='show'&&(ui.canPerform||ui.displayPhase==='statue') ? .96 : TASK_PANEL_HEIGHT;
 
 export function panelCovers(ui,v){
  return !ui.presentation&&!ui.collapsed&&(ui.opening?v>=.2825&&v<=.7175:!compact(ui)||v<=compactHeight(ui));
@@ -35,7 +37,16 @@ function performanceButtons(ui,timeRow,sizeRow){
 }
 
 const effectTabs=ui=>row(.235,[['effects:entrance','入场效果',true,ui.effectTab==='entrance'],
- ['effects:exit','退场效果',true,ui.effectTab==='exit'],['effects:performance','演中特效',true,ui.effectTab==='performance']]);
+ ['effects:exit','退场效果',true,ui.effectTab==='exit'],['effects:performance','演中特效',true,ui.effectTab==='performance'],
+ ['effects:lens','透视镜',true,ui.effectTab==='lens']]);
+
+function lensButtons(ui,sourceRow,styleRow){
+ const lens=ui.lens??{source:'hand',style:'core'},enabled=ui.count>0;
+ return [
+  ...row(sourceRow,Object.entries(LENS_SOURCES).map(([id,label])=>[`lens:${id}`,label,enabled,lens.source===id])),
+  ...row(styleRow,Object.values(LENS_MODES).map(({id,label})=>[`lens:style:${id}`,label,enabled,lens.style===id])),
+ ];
+}
 
 export function buttons(ui){
  if(ui.opening)return curtainButtons(ui);
@@ -43,9 +54,15 @@ export function buttons(ui){
  if(ui.presentation)return [];
  if(ui.menu==='preset-error')return row(.294,[['retry-preset','重试加载'],...(ui.show?[]:[['new-scene','新建空场景']]),['exit','结束会话']]);
  if(ui.menu==='preset-load')return row(.294,[['exit','结束会话']]);
- if(ui.menu==='show')return ui.canPerform?
-  [...performanceButtons(ui,.32,.56),...row(.74,[['presentation','返回演出'],['exit','结束会话']])]:
-  row(.294,[['presentation','返回演出'],['exit','结束会话']]);
+ if(ui.menu==='show'){
+  const lensLabel=`透视镜·${LENS_SOURCES[ui.lens?.source??'hand']}`;
+  return ui.canPerform?
+   [...performanceButtons(ui,.30,.50),
+    ...row(.67,[['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
+     ['portal:demo',ui.portals?.linked?'重置双门':'一键双门']]),
+    ...row(.82,[['presentation','返回演出'],['exit','结束会话']])]:
+   row(.294,[['presentation','返回演出'],['exit','结束会话']]);
+ }
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
   ...row(.235,[['objects','可互动的物品',true,ui.tab==='object'],['animations','播放动画',true,ui.tab==='motion']]),
@@ -69,12 +86,22 @@ export function buttons(ui){
  }
  if(ui.menu==='effects'){
   if(ui.effectTab==='performance')return [...effectTabs(ui),...performanceButtons(ui,.435,.665),...row(.85,[['back','返回']])];
+  if(ui.effectTab==='lens')return [...effectTabs(ui),...lensButtons(ui,.415,.62),...row(.85,[['back','返回']])];
   const chosen=ui.effects[ui.effectTab];
   const cards=EFFECTS[ui.effectTab].map(effect=>[`effect:${effect.id}`,effect.label,true,chosen===effect.id]);
   return [
    ...effectTabs(ui),
    ...[0,3,6].flatMap((i,r)=>row(.375+r*.128,cards.slice(i,i+3))),
    ...row(.85,[...previews(ui),['back','返回']])
+  ];
+ }
+ if(ui.menu==='portals'){
+  const p=ui.portals??{};
+  return [
+   ...row(.38,[['portal:place-a',p.placing==='a'?'取消放蓝门 A':p.a?'重放蓝门 A':'放置蓝门 A',true,p.placing==='a'||p.a],
+    ['portal:place-b',p.placing==='b'?'取消放橙门 B':p.b?'重放橙门 B':'放置橙门 B',true,p.placing==='b'||p.b]]),
+   ...row(.56,[['portal:demo','一键双门演示',true,!!p.linked],['portal:clear','清除传送门',!!(p.a||p.b)]]),
+   ...row(.835,[['back','返回']])
   ];
  }
  if(ui.menu==='gestures')return [
@@ -96,7 +123,7 @@ export function buttons(ui){
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
   [['tune','精调'],['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['tune','精调'],['smaller','缩小'],['bigger','放大'],['remove','移除']]:ui.kind==='table'?[['tune','精调'],['remove','移除整套']]:[];
- return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],...(ui.canEditOpening?[['opening','开场牌']]:[]),
+ return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],['portals','传送门',true,!!ui.portals?.linked],...(ui.canEditOpening?[['opening','开场牌']]:[]),
   ['presentation',ui.virtual||ui.anchored?'隐藏面板':'演出模式']]),...bottom];
 }
 
@@ -115,18 +142,26 @@ export function paintHud(ctx,canvas,ui,hover){
   const text=(value,y,color,size)=>{
    ctx.font=`${size}px "Microsoft YaHei", sans-serif`;ctx.fillStyle=color;ctx.fillText(value,width*.04,height*y,width*.92);
   };
-  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',opening:'悬浮开场牌',effects:'入场与退场',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
-   tune:`精调 · ${ui.selected}`,'preset-load':'正在加载场景','preset-error':'场景加载失败',show:ui.canPerform?'演中特效':'演出中'};
+  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',opening:'悬浮开场牌',effects:'入场与演出特效',portals:'双端空间传送门',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
+   tune:`精调 · ${ui.selected}`,'preset-load':'正在加载场景','preset-error':'场景加载失败',show:ui.displayPhase==='statue'?'雕像静默中':ui.canPerform?'演中特效':'演出中'};
   text(placing(ui)?ui.loading?'准备资产':'摆放资产':titles[ui.menu],.091,'#eff6f7',52);
   if(ui.menu==='preset-load'||ui.menu==='preset-error'){
    text(ui.presetStatus,.205,'#f3df9f',36);
   }else if(ui.menu==='show'){
    const cue=ui.snapMode==='quick'?'用左手打一个响指，开始演出':'左手拇指和中指贴合，等金光亮起后松开';
-   text(ui.displayPhase==='hidden'?cue:'再次打响指，回到开场',.205,'#9ae4e8',36);
+   const showText=ui.displayPhase==='hidden'?cue:ui.displayPhase==='statue'?'雕像已就位 · 打一次响指直接苏醒':'再次打响指，回到待机';
+   text(showText,.205,'#9ae4e8',36);
    if(ui.canPerform){
-    text('4DGS 播放',.29,'#becfd3',29);text('主角尺寸',.53,'#becfd3',29);
-    if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.705,'#f3df9f',29);
+    text('4DGS 播放',.275,'#becfd3',27);text('主角尺寸',.475,'#becfd3',27);
+    if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.645,'#f3df9f',26);
    }
+  }else if(ui.menu==='portals'){
+   const p=ui.portals??{};
+   const msg=p.placing?`指向任意地面、桌面或墙面，捏合放置${p.placing==='a'?'蓝门 A':'橙门 B'}`:
+    p.linked?'蓝橙双门已连通！把 3DGS 物品丢进任一传送门试试':
+    p.a||p.b?'已放好一扇门，再放另一扇即可连通':'放置蓝门 A 和橙门 B，物品进出将保留动量跃迁';
+   text(msg,.19,'#9ae4e8',34);
+   if(ui.presetStatus)text(ui.presetStatus,.28,'#f3df9f',30);
   }else if(ui.menu==='opening'){
    const {custom,placing,scale}=ui.openingConfig;
    text(placing?'指向地面，看到预览后捏合确认':`${custom?'自定义位置':'自动放在舞台上方'} · 大小 ${Math.round(scale*100)}%`,.176,'#9ae4e8',36);
@@ -144,6 +179,9 @@ export function paintHud(ctx,canvas,ui,hover){
     text(ui.canPerform?'右手捏合按钮，预览演中特效':ui.hasMotion?'先显现人物，再预览演中特效':'放置 4DGS 动画后可预览演中特效',.17,'#9ae4e8',35);
     text('4DGS 播放',.405,'#becfd3',29);text('主角尺寸',.635,'#becfd3',29);
     if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.803,'#f3df9f',27);
+   }else if(ui.effectTab==='lens'){
+    text(ui.count>0?'双手拇指与食指合拢成圆环，透过指环观察 4DGS 与 3DGS 物品':'放置动画或 3DGS 物品后可启用魔术透视镜',.17,'#9ae4e8',32);
+    text('透视镜模式',.385,'#becfd3',28);text('解构视图样式',.59,'#becfd3',28);
    }else text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
   }else if(ui.menu==='gestures'){
    text('用右手捏合，就能操作菜单和摆放',.174,'#9ae4e8',36);
@@ -164,7 +202,7 @@ export function paintHud(ctx,canvas,ui,hover){
    text(ui.hint,.175,'#f3df9f',39);
    text(ui.detail,.24,'#9ae4e8',35);
    if(ui.selected&&!ui.pending&&!ui.loading)text(`选中 ${ui.selected}`,.30,'#becfd3',29);
-   if(!placing(ui))text('左手拇指与食指捏住约 1 秒，切换面板显隐',.978,'#becfd3',27);
+   if(!placing(ui))text('左手拇指与食指捏住约 2 秒，切换面板显隐',.978,'#becfd3',27);
   }
  }
  for(const b of buttons(ui)){

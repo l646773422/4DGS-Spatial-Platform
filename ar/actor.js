@@ -22,6 +22,14 @@ export function localCamera(model,view){
  const back=[mv[2],mv[6],mv[10]],n=Math.hypot(...back);
  return {back:back.map(x=>x/n),eye:[inverse[12],inverse[13],inverse[14]]};
 }
+function localPoint(inv,[x,y,z]){
+ return [inv[0]*x+inv[4]*y+inv[8]*z+inv[12],inv[1]*x+inv[5]*y+inv[9]*z+inv[13],inv[2]*x+inv[6]*y+inv[10]*z+inv[14]];
+}
+function localDirection(inv,[x,y,z]){
+ const dx=inv[0]*x+inv[4]*y+inv[8]*z,dy=inv[1]*x+inv[5]*y+inv[9]*z,dz=inv[2]*x+inv[6]*y+inv[10]*z;
+ const length=Math.hypot(dx,dy,dz)||1;
+ return [dx/length,dy/length,dz/length];
+}
 export class ActorPlayer{
  constructor(gl,onProgress=()=>{},modelQuality='high',sampleGeometry=null){
   this.gl=gl;this.renderer=null;this.onProgress=onProgress;
@@ -159,9 +167,12 @@ export class ActorPlayer{
   const eye=localCamera(frame.model,view).eye;
   const reveal=frame.revealProgress<1?{progress:frame.revealProgress,up:this.config.sourceUp,
    pivot:this.config.pivot,height:this.config.referenceHeight}:null;
+  let invModel=null;
+  const inv=()=>invModel??(invModel=inverse4(frame.model));
   const fx=frame.fx?{...frame.fx,pivot:this.config.pivot,up:this.config.sourceUp,right:this.config.sourceRight,
-   front:this.config.sourceFront,height:this.config.referenceHeight}:null;
-  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx);
+   front:this.config.sourceFront,height:this.config.referenceHeight,
+   origin:frame.fx.worldOrigin?localPoint(inv(),frame.fx.worldOrigin):frame.fx.origin}:null;
+  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,frame.lens??null);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
  }
  draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){

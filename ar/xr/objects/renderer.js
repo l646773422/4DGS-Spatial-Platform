@@ -5,11 +5,15 @@ import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
 import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
+import {XRPortalRenderer} from './portal-renderer.js';
+import {XRLensOverlay} from './xray-lens.js';
 import {XRHandGuide} from './hand-guide.js';
 import {XRVirtualHands} from './virtual-hand.js';
 import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
+import {FX_MODE_STATUE,FX_MODE_AWAKEN} from '../../gaussian-effects.js';
+import {portalRenderInstances} from './portals.js';
 
 const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
 
@@ -19,6 +23,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   try{
    this.objects=new ObjectRenderer(gl);
    this.snapCharge=new XRSnapChargeEffect(this);
+   this.portals=new XRPortalRenderer(this);
+   this.lensOverlay=new XRLensOverlay(this);
    this.handGuide=new XRHandGuide(this);
    this.virtualHands=new XRVirtualHands(gl);
   }catch(error){this.objects?.dispose();super.dispose();throw error;}
@@ -65,7 +71,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    paintOpening(canvas.getContext('2d'),{opening:true,presentation:true});
    this.previewTexture=this.texture(canvas);
   }
-  const waiting=scene.state.opening&&scene.state.menu==='show'&&!scene.state.roomWait&&scene.display.phase==='hidden';
+  const waiting=scene.state.opening&&scene.state.menu==='show'&&!scene.state.roomWait&&(scene.display.phase==='hidden'||scene.display.phase==='statue');
   this.virtualHands.prepare(scene.virtualHand||waiting,scene.virtualHand&&!waiting?scene.handInputs:[]);
   this.demoFeedback=null;
   const hand=this.virtualHands.meshes.get('left');
@@ -77,19 +83,26 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   }
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
-  const {phase,progress,transition}=scene.display,playing=phase==='visible'&&scene.playbackRate!==0;
+  const {phase,progress,transition}=scene.display;
+  const playing=(phase==='visible'||phase==='awakening')&&scene.playbackRate!==0;
+  const clock=(frame.time??0)/1000;
+  const chargePull=scene.snapFeedback?.phase==='charging'?scene.snapFeedback.progress:scene.snapFeedback?.phase==='ready'?1:0;
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
    actor.playbackRate=scene.playbackRate??1;
    if(transition?.id!=='ash')this.ashOrigins.delete(actor);
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
-   if(progress===0)continue;
+   if(progress===0&&phase!=='statue'&&phase!=='awakening')continue;
    const {anchor,height,yaw,surface}=motion.transform;
    const scan=motion.scanProgress??1;
    const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright',transition?scan:1);
    if(animation){
-    if(transition?.id==='ash'){
+    if(phase==='statue'){
+     animation.fx={mode:FX_MODE_STATUE,progress:1,clock,pull:chargePull,worldOrigin:scene.snapFeedback?.position??[anchor.x,anchor.y+height*.6,anchor.z]};
+    }else if(phase==='awakening'){
+     animation.fx={mode:FX_MODE_AWAKEN,progress,clock,worldOrigin:scene.awakenOrigin??[anchor.x,anchor.y+height*.55,anchor.z]};
+    }else if(transition?.id==='ash'){
      const {model,local,sampledGeometry}=animation,{sourceUp,referenceHeight}=actor.config;
      let cached=this.ashOrigins.get(actor);
      if(cached?.transition!==transition){
@@ -99,9 +112,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
      const scale=Math.hypot(model[0],model[1],model[2]);
      const wind=[0,4,8].map(i=>(model[i]*.866-model[i+2]*.5)/scale);
      animation.ash={progress:effectProgress(scene.display),origin:cached.origin,wind,up:sourceUp,height:referenceHeight};
-    }else if(transition?.mode)animation.fx={mode:transition.mode,progress:effectProgress(scene.display)};
-    else if(!transition&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan};
+    }else if(transition?.mode)animation.fx={mode:transition.mode,progress:effectProgress(scene.display),clock};
+    else if(!transition&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan,clock};
     else animation.revealProgress=progress;
+    if(scene.lens?.mode>0)animation.lens=scene.lens;
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
@@ -110,14 +124,26 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  renderOpaque(view){return this.virtualHands.draw(view);}
 
  renderContent(view,frame,scene,target){
+  const vp=multiply(view.projection,view.viewMatrix);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
+  this.portals.draw(vp,scene.portals,scene.portalPreview,frame.time);
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
-  const progress=scene.display.progress,visibleProps=progress>0?scene.instances:[];
+  const progress=scene.display.phase==='statue'||scene.display.phase==='awakening'?1:scene.display.progress;
+  const visibleProps=progress>0?portalRenderInstances(scene.instances,scene.portals):[];
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
-  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress);
+  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else this.drawLayers(view,instances,hand,target,drawProps);
+  if(scene.lens?.mode>0){
+   const gl=this.gl,v=view.viewport;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
+   gl.viewport(v.x,v.y,v.width,v.height);
+   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);
+   gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+   if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+   this.lensOverlay.draw(vp,scene.lens);
+  }
  }
 
  drawLayers(view,instances,hand,target,drawProps){

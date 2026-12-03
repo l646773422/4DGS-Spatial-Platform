@@ -208,7 +208,8 @@ export class ObjectPhysics {
     for(const item of this.instances)for(const collider of item.colliders){
       const result=collider.projectPoint(vec(p),false);
       if(!result)continue;
-      const hit=xyz(result.point),distance=result.isInside?0:norm(sub(hit,p));
+      const rawHit=xyz(result.point),hit=rawHit.every(Number.isFinite)?rawHit:[...p];
+      const distance=result.isInside?0:norm(sub(hit,p));
       if(distance<=maxDistance+this.handPadding&&(!nearest||distance<nearest.distance))nearest={item,hit,distance};
     }
     return nearest;
@@ -240,7 +241,7 @@ export class ObjectPhysics {
   follow(hand){
     const held=this.held,rotation=axesRotation(hand.axes),p=add(hand.pinch,rotate(rotation,held.handOffset));
     held.target={p,q:qmul(rotation,held.rotation),time:hand.time};
-    held.samples=held.samples.filter(sample=>hand.time-sample.time<=145);
+    held.samples=held.samples.filter(sample=>hand.time-sample.time<=180);
     held.samples.push(hand.motionPoint?{...held.target,p:hand.motionPoint}:held.target);
   }
 
@@ -257,13 +258,53 @@ export class ObjectPhysics {
   }
 
   releaseVelocity(){
-    const {item,local,samples}=this.held,body=item.body,first=samples[0],last=samples.at(-1);
-    const seconds=(last.time-first.time)/1000;
-    if(seconds<.05)return {v:[0,0,0],w:[0,0,0]};
-    const q=xyzw(body.rotation()),w=limit(angularVelocity(first.q,last.q,seconds),18);
+    const {item,local,samples}=this.held,body=item.body;
+    if(!samples||samples.length<2){
+      const current=xyz(body.linvel());
+      return norm(current)>=.25?{v:limit(current,4.8),w:limit(xyz(body.angvel()),18)}:{v:[0,0,0],w:[0,0,0]};
+    }
+    const first=samples[0],last=samples.at(-1);
+    const totalSeconds=(last.time-first.time)/1000;
+    const vWindow=totalSeconds>=.02?scale(sub(last.p,first.p),1/totalSeconds):[0,0,0];
+
+    // Peak-momentum estimator over the last ~95 ms so hand deceleration/recoil as fingers open
+    // never cancels a throw into a vertical drop.
+    let vPeak=[0,0,0],peakSpeed=0;
+    for(let j=samples.length-1;j>=1;j--){
+      if(last.time-samples[j].time>95)break;
+      for(let i=j-1;i>=0;i--){
+        const dtMs=samples[j].time-samples[i].time;
+        if(dtMs<22)continue;
+        if(dtMs>115)break;
+        const cand=scale(sub(samples[j].p,samples[i].p),1000/dtMs);
+        const speed=norm(cand);
+        if(speed>peakSpeed&&speed<=6.5){peakSpeed=speed;vPeak=cand;}
+      }
+    }
+    const windowSpeed=norm(vWindow);
+    if(peakSpeed<.10&&windowSpeed<.10)return {v:[0,0,0],w:[0,0,0]};
+
+    let vBase;
+    if(peakSpeed>0&&peakSpeed>windowSpeed*1.12){
+      const aligned=windowSpeed>.05&&dot(vPeak,vWindow)/(peakSpeed*windowSpeed)>.55;
+      vBase=aligned?add(scale(vPeak,.78),scale(vWindow,.22)):vPeak;
+    }else if(peakSpeed>0&&windowSpeed>0){
+      vBase=add(scale(vPeak,.55),scale(vWindow,.45));
+    }else{
+      vBase=peakSpeed>=windowSpeed?vPeak:vWindow;
+    }
+
+    const q=xyzw(body.rotation());
+    const w=totalSeconds>=.025?limit(angularVelocity(first.q,last.q,totalSeconds),18):[0,0,0];
     const arm=sub(add(xyz(body.translation()),rotate(q,local)),xyz(body.worldCom()));
-    const v=limit(sub(scale(sub(last.p,first.p),1/seconds),cross(w,arm)),3.5);
-    return {v:norm(v)<.12?[0,0,0]:v,w:norm(w)<.7?[0,0,0]:w};
+    // Cap lever-arm velocity subtraction so noisy release-frame wrist twist cannot cancel forward throw.
+    const rawSpinV=cross(w,arm);
+    const spinV=limit(rawSpinV,norm(vBase)*.25);
+    let v=sub(vBase,spinV);
+    const speed=norm(v);
+    if(speed>=.28)v=scale(v,1.16);
+    v=limit(v,4.8);
+    return {v:norm(v)<.10?[0,0,0]:v,w:norm(w)<.7?[0,0,0]:w};
   }
 
   flick(from,to,speed){
