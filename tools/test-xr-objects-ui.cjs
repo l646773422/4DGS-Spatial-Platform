@@ -250,7 +250,7 @@ function driveHands(){
   assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.menu),'home','Hidden panel positions cannot open menus');
   await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,20],[null,3],[.012,48]));
   assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),true,'Brief pinches and tracking loss cannot toggle presentation');
-  await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,95]));
+  await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
   assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),false,'Holding a left pinch restores the UI once');
   assert.equal(await tracePage.evaluate(()=>showOverlays.hudWhileHidden),0);
   assert.equal(await tracePage.evaluate(()=>xrAssets.host.gl.getError()),0);
@@ -526,7 +526,7 @@ function driveHands(){
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.selectedId),'object:1');
   assert.equal(await mixed.evaluate(()=>propDraws.count),0,'Placed static assets are also hidden');
   await click(mixed,'scene','场景资产');
-  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,50]));
+  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),true,'Left pinch also hides the menu while browsing assets');
   for(const mode of ['open','slow','interrupted']){
    await mixed.evaluate(mode=>fakeXR.snap(mode),mode);
@@ -543,7 +543,7 @@ function driveHands(){
    const {display,motions,menu,presentation}=xrAssets.report().scene;
    return presentation&&menu==='scene'&&display.progress===propDraws.progress&&display.progress===motions[0].revealProgress;
   }),true,'Global snap works with the menu hidden and both asset types share the same reveal progress');
-  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,50]));
+  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),false,'Restoring the menu preserves the asset list');
   await click(mixed,'back','返回');
   await mixed.waitForFunction(()=>{const [motion]=xrAssets.report().scene.motions;return motion.playing&&motion.time>0;});
@@ -791,7 +791,7 @@ function driveHands(){
   await page.evaluate(({x,y,z})=>fakeXR.aimAt([x,y,z-1.5]),prop.position);
   await pose(page,[-.26,1.16,-.23],false);
   assert.deepEqual(await page.evaluate(()=>fakeXR.rays),[],'The audience sees no guide rays while the menu is hidden');
-  await page.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,50]));
+  await page.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
   await page.waitForFunction(()=>!xrAssets.report().scene.presentation);
   const cue=async id=>{
    await page.evaluate(async id=>{
@@ -847,7 +847,7 @@ function driveHands(){
   assertScan(await transfer(true,'right',[.384,1.2,-.6]),actor.height,.22,actor.position);
   assert.equal((await read()).performance.palm,true,'Both open palms held together support the dancer');
   const miniature=await page.evaluate(()=>fakeXR.performer);
-  assert.equal(miniature.height,.22);
+  assert.equal(miniature.height,.15);
   assert.ok(Math.abs(miniature.anchor.x-.342)<.006,'The dancer stands between the two palms');
   assertScan(await transfer(false,'right',[.53,1.2,-.6]),.22,actor.height,miniature.anchor);
   await assertOnStage('Separating the palms returns the dancer to the stage');

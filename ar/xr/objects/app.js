@@ -11,15 +11,18 @@ import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
 import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
 import {isFloor} from './room.js';
 import {paintOpening} from './curtain.js';
+import {ShowAudio} from './show-audio.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v14','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v16','webxr-asset-scene');
+const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
 const snapMode=query.get('snap')==='quick'?'quick':'charge';
+const lensSource=query.get('lens')??'hand',lensStyle=query.get('lensStyle')??'core';
 $('snap-trace').hidden=!traceEnabled;
 let savedPreset=null,practicePreset=null,launchPreset=null,launchRoomHandle=null,presetError='',launchShow=false,launchRoom=false;
 function readPreset(){
@@ -68,7 +71,9 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   const virtual=diagnostics.current.sessionMode==='immersive-vr';
   let expectedHandle=launchRoomHandle;
   scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
-   preset:launchPreset,show:launchShow,anchored:launchRoom,
+   preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
+   statueHold:false,
+   lensSource,lensStyle,
    effects:launchPreset?.effects??{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async savePreset(preset){
     if(!launchRoom){
@@ -163,6 +168,7 @@ function sessionStatus(){
 
 for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mode}`).onclick=()=>{
  if(host.phase!=='idle'||$(`start-${mode}`).disabled)return;
+ showAudio.unlock();
  launchRoom=['room','new','show'].includes(mode);
  launchShow=mode==='show'||mode==='practice-show';
  const practice=mode==='vr'||mode==='practice-show';

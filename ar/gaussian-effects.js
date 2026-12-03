@@ -9,14 +9,97 @@ const letterRows = [
  '00100 0 11110 0 01110 0 11110'
 ].map(row=>Number.parseInt(row.replaceAll(' ',''),2)+'u').join(',');
 
-export const gaussianEffectShader=`
-uniform int uFxMode;
-uniform float uFxProgress,uFxHeight,uFxParticleFraction;
-uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront;
+export const FX_MODE_STATUE = 9;
+export const FX_MODE_AWAKEN = 10;
+
+export const LENS_MODES = {
+ core: { id: 'core', label: '高斯核拆解', code: 1 },
+ depth: { id: 'depth', label: '光谱深度', code: 2 },
+ grid: { id: 'grid', label: '赛博点阵', code: 3 },
+};
+
+// Shared across both dynamic 4DGS actors and static 3DGS objects so the X-Ray Lens dissects everything.
+export const xrayLensShader = `
+uniform int uLensMode;
+uniform vec3 uLensCenter,uLensNormal;
+uniform float uLensRadius,uLensClock;
+
+uint splatHash(uint id){
+ id=(id^(id>>16u))*0x7feb352du;
+ id=(id^(id>>15u))*0x846ca68bu;
+ return id^(id>>16u);
+}
 
 vec4 effectSeed(uint hash){
  return vec4(uvec4(hash,hash>>8u,hash>>16u,hash>>24u)&255u)/255.;
 }
+
+vec3 spectralPalette(float v){
+ v=clamp(v,0.,1.);
+ vec3 c0=vec3(.14,.16,.58),c1=vec3(.08,.86,1.12),c2=vec3(.24,.96,.52),c3=vec3(1.22,.84,.22);
+ if(v<.33)return mix(c0,c1,v/.33);
+ if(v<.66)return mix(c1,c2,(v-.33)/.33);
+ return mix(c2,c3,(v-.66)/.34);
+}
+
+void applyXRayLensView(inout vec3 viewPos,inout vec3 scale,inout float alpha,out vec4 lensTint,float modelScale){
+ lensTint=vec4(0.);
+ if(uLensMode<=0||uLensRadius<=1e-4)return;
+ float denom=dot(viewPos,uLensNormal);
+ float radial=1e6;
+ if(abs(denom)>1e-5){
+  float hitT=dot(uLensCenter,uLensNormal)/denom;
+  if(hitT>0.&&hitT<=1.14){
+   radial=length(viewPos*hitT-uLensCenter)/uLensRadius;
+  }
+ }
+ float directRadial=length(viewPos-uLensCenter)/uLensRadius;
+ radial=min(radial,directRadial);
+ if(radial>1.09)return;
+ float inside=1.-smoothstep(.84,.98,radial);
+ float rim=1.-smoothstep(0.,.09,abs(radial-.95));
+ if(inside>0.){
+  vec4 seed=effectSeed(splatHash(aId));
+  if(uLensMode==1){
+   // Mode 1: Anisotropic 3D Gaussian kernel dissection.
+   float maxS=max(scale.x,max(scale.y,scale.z));
+   float minS=max(1e-5,min(scale.x,min(scale.y,scale.z)));
+   float aniso=clamp((maxS/minS-1.)*.22,0.,1.);
+   vec3 floorScale=vec3(uLensRadius*.009/modelScale);
+   scale=mix(scale,max(scale*.26,floorScale),inside);
+   alpha=min(1.,alpha*mix(1.,1.25,inside));
+   vec3 kernelTint=mix(vec3(.22,.88,1.18),vec3(1.16,.54,1.08),aniso);
+   lensTint=vec4(kernelTint,inside*.46);
+  }else if(uLensMode==2){
+   // Mode 2: Spectral depth & contour scan.
+   float depth=clamp(length(viewPos)/max(length(uLensCenter)*1.85,uLensRadius*4.5),0.,1.);
+   float contour=smoothstep(.72,.96,sin(52.*depth-4.5*uLensClock));
+   scale=mix(scale,scale*.40,inside);
+   vec3 thermal=spectralPalette(1.-depth)+vec3(.28,.35,.42)*contour;
+   lensTint=vec4(thermal,inside*.90);
+  }else if(uLensMode==3){
+   // Mode 3: Cyber micro-voxel pulse grid in view space.
+   float pitch=max(1e-4,uLensRadius*.09);
+   vec3 snapped=round((viewPos-uLensCenter)/pitch)*pitch+uLensCenter;
+   viewPos=mix(viewPos,snapped,inside*.72);
+   scale=mix(scale,vec3(uLensRadius*.016/modelScale),inside);
+   float pulse=.5+.5*sin(18.*radial-6.5*uLensClock+seed.x*3.14);
+   vec3 cyber=mix(vec3(.12,.92,1.25),vec3(1.22,.28,.96),pulse);
+   lensTint=vec4(cyber,inside*.86);
+  }
+ }
+ if(rim>0.){
+  vec3 rimColor=uLensMode==2?vec3(1.25,.88,.34):uLensMode==3?vec3(1.18,.42,1.22):vec3(.32,.98,1.32);
+  lensTint=vec4(mix(lensTint.rgb,rimColor,clamp(rim*1.2,0.,1.)),max(lensTint.a,rim*.88));
+  alpha=min(1.,alpha+rim*.2);
+ }
+}
+`;
+
+export const gaussianEffectShader=`
+uniform int uFxMode;
+uniform float uFxProgress,uFxHeight,uFxParticleFraction,uFxClock,uFxPull;
+uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront,uFxOrigin;
 
 void scanEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,float t,vec4 seed){
  float line=mix(-.14,1.17,t);
@@ -134,7 +217,55 @@ vec2 bowEffect(inout vec3 p,inout float alpha,float t){
  return turn;
 }
 
-void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4 tint,out vec2 bowTurn){
+vec3 marbleTone(vec3 baseRgb,float y,vec4 seed){
+ float luma=clamp(dot(baseRgb,vec3(.299,.587,.114)),0.,1.);
+ float vein=.5+.5*sin(14.*y+6.2831853*seed.y);
+ vec3 stone=mix(vec3(.26,.30,.36),vec3(.96,.94,.89),pow(max(luma,1e-4),.76));
+ stone+=vec3(.08,.07,.04)*smoothstep(.65,1.,y)+vec3(.12,.09,.03)*vein*smoothstep(.72,.98,luma);
+ return stone;
+}
+
+void statueEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,vec3 baseRgb,vec3 originP,vec4 seed){
+ vec3 stone=marbleTone(baseRgb,p.y,seed);
+ float shimmer=.5+.5*sin(2.4*uFxClock+6.2831853*seed.w);
+ // ~3.5% ambient motes breathe gently around the statue and lean toward the charging hand.
+ if(seed.x>.965){
+  float orbit=uFxClock*(.9+.8*seed.y)+6.2831853*seed.z;
+  vec3 drift=vec3(cos(orbit),.42*sin(orbit*1.3),sin(orbit))*(.032+.045*seed.w);
+  vec3 toHand=originP-p;
+  float dist=length(toHand);
+  vec3 pullDir=dist>1e-4?toHand/dist:vec3(0.,1.,0.);
+  p+=drift+pullDir*(uFxPull*(.11+.18*seed.w));
+  scale=min(scale,vec3(uFxHeight*mix(.0024,.0062,seed.w)));
+  alpha*=mix(.45,.88,shimmer);
+  vec3 moteColor=mix(vec3(.78,.92,1.18),vec3(1.26,.98,.46),clamp(uFxPull*1.2+.25*seed.y,0.,1.));
+  tint=vec4(moteColor,.95);
+  return;
+ }
+ // Subtle golden rim glow builds across the marble during snap anticipation.
+ vec3 charged=mix(stone,vec3(1.12,.92,.58),uFxPull*.22*(.4+.6*shimmer));
+ tint=vec4(charged,.94);
+}
+
+void awakenEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,float t,vec3 baseRgb,vec3 originP,vec4 seed){
+ float dist=length(p-originP);
+ float front=mix(-.08,1.95,t);
+ float edge=front-dist-.045*(seed.x-.5);
+ float stoneMask=1.-smoothstep(-.055,.065,edge);
+ float ring=1.-smoothstep(0.,.105,abs(edge));
+ vec3 stone=marbleTone(baseRgb,p.y,seed);
+ if(ring>.01){
+  vec3 dir=dist>1e-4?(p-originP)/dist:vec3(0.,1.,0.);
+  p+=dir*(.032*ring*(.45+.55*seed.y));
+  scale*=1.+.28*ring;
+ }
+ vec3 glow=mix(vec3(.32,.96,1.32),vec3(1.36,.95,.38),seed.z);
+ float totalAlpha=clamp(max(stoneMask*.94,ring*.96),0.,1.);
+ vec3 color=ring>stoneMask*.6?mix(stone,glow,clamp(ring*1.25,0.,1.)):stone;
+ tint=vec4(color,totalAlpha);
+}
+
+void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4 tint,out vec2 bowTurn,vec3 baseRgb){
  mat3 basis=mat3(uFxRight,uFxUp,uFxFront);
  float t=uFxProgress;
  vec3 local=(pos-uFxPivot)*basis/uFxHeight;
@@ -148,6 +279,7 @@ void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4
   blockEffect(p,scale,alpha,tint,t);
  }else{
   vec4 seed=effectSeed(splatHash(aId));
+  vec3 originP=(uFxOrigin-uFxPivot)*basis/uFxHeight;
   switch(uFxMode){
    case 1:scanEffect(p,scale,alpha,tint,t,seed);break;
    case 2:stardustEffect(p,scale,alpha,tint,t,seed);break;
@@ -155,6 +287,8 @@ void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4
    case 4:waterEffect(p,scale,alpha,tint,t,seed);break;
    case 5:latticeEffect(p,scale,alpha,tint,t,seed);break;
    case 7:fireflyEffect(p,scale,alpha,tint,t,seed);break;
+   case 9:statueEffect(p,scale,alpha,tint,baseRgb,originP,seed);break;
+   case 10:awakenEffect(p,scale,alpha,tint,t,baseRgb,originP,seed);break;
   }
  }
  if(uFxMode<7){
