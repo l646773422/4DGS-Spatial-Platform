@@ -1,19 +1,19 @@
 import {inverseRigid,multiply,point,scaled,translated} from '../../spatial/math.js';
 import {add,sub,scale,unit} from '../../objects/hand-space.js';
 
-const curl=[0,0,-1];
-// Joint angles in degrees for the bundled right-hand mesh. The thumb opposes
+const curl=[0,0,1];
+// Joint angles in degrees for the bundled left-hand mesh. The thumb opposes
 // the middle finger while the other fingers stay curled through the snap.
 const fingers=[
- {first:1,axis:[0,1,0],open:[8,0,0],contact:[68,13,16],release:[30,5,0]},
+ {first:1,axis:[0,-1,0],open:[8,0,0],contact:[68,13,16],release:[30,5,0]},
  {first:6,axis:curl,open:[12,22,12]},
- {first:11,axis:unit([.23,0,-1]),open:[14,14,8],contact:[56,58,40],release:[79,90,55]},
+ {first:11,axis:unit([.23,0,1]),open:[14,14,8],contact:[56,58,40],release:[79,90,55]},
  {first:16,axis:curl,open:[44,49,29]},
  {first:21,axis:curl,open:[49,50,32]}
 ];
-const palmBasis=new Float32Array([0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,0,1]);
+const palmBasis=new Float32Array([0,0,1,0,0,-1,0,0,1,0,0,0,0,0,0,1]);
 const mount=translated(0,-.225,-1.03);
-mount[0]=mount[10]=Math.cos(.54);mount[8]=Math.sin(.54);mount[2]=-mount[8];
+mount[0]=mount[10]=Math.cos(.54);mount[8]=-Math.sin(.54);mount[2]=-mount[8];
 const palm=scaled(multiply(mount,palmBasis),1.24);
 const ease=t=>t*t*(3-2*t);
 

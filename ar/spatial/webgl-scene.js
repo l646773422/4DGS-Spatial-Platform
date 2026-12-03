@@ -78,7 +78,10 @@ export class SpatialOverlayRenderer{
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
    this.renderOverlay?.(vp,frame,scene);
    for(const ray of scene.rays)if(!ray.panelHit)this.drawRay(vp,frame,ray);
-   if(scene.panel)this.drawTexture(this.hudTexture,vp,scaled(scene.panel,this.panelWidth,this.panelHeight,1));
+   if(scene.panel){
+    const [width,height]=scene.panelSize??[this.panelWidth,this.panelHeight];
+    this.drawTexture(this.hudTexture,vp,scaled(scene.panel,width,height,1),scene.panelOpacity);
+   }
    for(const ray of scene.rays)if(ray.panelHit)this.drawRay(vp,frame,ray);
    if(this.eyeMarkers)this.drawTexture(this.eyeTextures[view.eye]||this.eyeTextures.none,vp,scaled(multiply(frame.viewerMatrix,translated(view.eye==='left'?-.2:.2,.32,-.8)),.23,.072,1));count++;
   }

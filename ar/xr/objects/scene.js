@@ -8,10 +8,12 @@ import {measureFingers,graspExtension,graspContact,updateFlick,updateSnap,snapFe
 import {EFFECTS,effectFor} from './effects.js';
 import {updateMenuPinch} from './menu-gesture.js';
 import {TABLE_ID,TABLE_SLOTS,displayTablePose,tabletop,adjustTable} from './table.js';
-import {MAX_PROPS,capturePreset,restorePreset} from './scene-preset.js';
-import {snapDemonstration} from './curtain.js';
+import {MAX_PROPS,capturePreset,presetOpeningPose,restorePreset} from './scene-preset.js';
+import {OPENING_SCALE,openingPose,openingSize,plaquePose,snapDemonstration} from './curtain.js';
+import {aimSceneAsset} from './asset-target.js';
+import {PLAY_SPEED,DANCER_SIZE,REWIND_MS,openPalm,performanceTransform} from './performance.js';
 
-const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018;
+const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018,HAND_PADDING=.02;
 const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',hiding:'场景正在退场'};
 const SNAP_HINTS={charging:'保持指腹贴合，等雾丝聚拢',ready:'金光已凝聚，松开拇指和中指',released:'响指已触发'};
 const xyz=([x,y,z])=>({x,y,z});
@@ -24,6 +26,7 @@ const kindOf=item=>item?.kind??'object';
 const nameOf=item=>item?.entry?.name??item?.asset.name;
 const kindLabels={motion:'动画',object:'物品',table:'成套'};
 const legacyMotionPhase=phase=>phase==='visible'?'playing':phase;
+const initialPerformance=()=>({time:'normal',size:'stage',rewind:0,motion:null,palm:null,palmAt:null});
 
 function handPose(input,time,viewer){
  const joints=input.joints;
@@ -56,12 +59,14 @@ export class XRObjectScene {
   const hadAssets=this.motions.length||this.tables.length||this.physics?.instances.length;
   this.restoreController?.abort();this.restoreController=null;this.entryPose=null;
   this.cancelPlacement();this.clearMotions();
-  this.physics?.dispose();this.physics=new ObjectPhysics(this.R);this.room=new XRRoom(this.physics);
+  this.physics?.dispose();this.physics=new ObjectPhysics(this.R,{handPadding:HAND_PADDING});this.room=new XRRoom(this.physics);
   this.spaceId=spaceId;this.practice=null;this.tables=[];this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
   this.menu=this.preset?'preset-load':'home';this.page=0;this.effectTab='entrance';this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
   this.nativePlanes=0;this.nativeRaised=0;
-  this.presentation=false;this.menuPinch=null;
-  this.fine=true;this.waitSince=null;this.guide=null;
+  this.presentation=false;this.menuPinch=null;this.snapHand=null;
+  this.performance=initialPerformance();this.aimedAsset=null;
+  this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
+  this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
   this.status=hadAssets?'空间已重新定位，请重新放置资产':'';
  }
@@ -72,8 +77,9 @@ export class XRObjectScene {
   try{
    await restorePreset(this,this.preset,controller.signal);
    controller.signal.throwIfAborted();
-   this.hands.clear();this.snapFeedback=null;
+   this.hands.clear();this.snapHand=null;this.snapFeedback=null;
    if(this.show){
+    this.showProps=this.physics.instances.map(({body})=>({body,position:body.translation(),rotation:body.rotation()}));
     this.menu='show';this.resetDisplay();
    }else{
     this.menu='home';this.display={phase:'visible',progress:1,transition:null};
@@ -146,6 +152,66 @@ export class XRObjectScene {
 
  get item(){const placed=this.placed;return placed.includes(this.selected)?this.selected:placed.at(-1);}
 
+ get canEditOpening(){return !this.show&&(this.anchored||this.virtual);}
+
+ openingAnchor(viewerMatrix){
+  return this.openingLayout?.pose??(this.opening??=this.show&&this.preset&&this.entryPose?
+   presetOpeningPose(this.preset,this.entryPose,viewerMatrix):openingPose(this.motions[0]?.transform,this.tables[0]?.fixedPose,
+    this.physics.instances[0]?.body.translation(),viewerMatrix));
+ }
+
+ get showOpeningScale(){return this.openingLayout?.scale??this.preset?.opening?.scale??1;}
+
+ moveOpening(hit,viewer){
+  const [x,floor,z]=hit.position;
+  const y=Math.max(floor+.5,(this.openingLayout?.pose??this.opening)[13]);
+  return {pose:plaquePose(x,y,z,Math.atan2(viewer[0]-x,viewer[2]-z)),scale:this.openingLayout?.scale??1};
+ }
+
+ adjustOpening(id){
+  if(id==='opening:place'){this.placingOpening=!this.placingOpening;return;}
+  if(id==='opening:auto'){this.openingLayout=null;this.opening=null;this.placingOpening=false;return;}
+  const matrix=this.openingLayout?.pose??this.opening;
+  if(!matrix)return;
+  const [x,y,z]=matrix.slice(12,15),yaw=Math.atan2(matrix[8],matrix[10]);
+  const height=id==='opening:up' ? .1 : id==='opening:down' ? -.1 : 0;
+  const turn=(id==='opening:left'?-15:id==='opening:right'?15:0)*Math.PI/180;
+  const zoom=id==='opening:bigger' ? .1 : id==='opening:smaller' ? -.1 : 0;
+  const scale=Math.max(OPENING_SCALE[0],Math.min(OPENING_SCALE[1],Math.round(((this.openingLayout?.scale??1)+zoom)*10)/10));
+  this.openingLayout={pose:plaquePose(x,y+height,z,yaw+turn),scale};
+ }
+
+ get canPerform(){return this.display.phase==='visible'&&this.motions.length>0;}
+
+ get playedTime(){return Math.max(0,...this.motions.map(motion=>this.media.readMotion(motion.token)?.playbackPosition??0));}
+
+ get playbackRate(){return this.performance.rewind>0?-1:PLAY_SPEED[this.performance.time].rate;}
+
+ setPerformance(id){
+  if(!this.canPerform)return;
+  const effect=this.performance;
+  if(id==='rewind'){if(!effect.rewind)effect.rewind=Math.min(REWIND_MS,this.playedTime*1000);return;}
+  if(Object.hasOwn(PLAY_SPEED,id)){effect.time=id;effect.rewind=0;return;}
+  if(!Object.hasOwn(DANCER_SIZE,id))return;
+  effect.size=id;effect.motion=(this.item?.kind==='motion'?this.item:this.motions[0]);effect.palm=null;effect.palmAt=null;
+ }
+
+ updatePalm(joints,time){
+  const effect=this.performance;
+  if(effect.size!=='palm'||!this.canPerform)return;
+  const palm=!this.snapFeedback&&!this.menuPinch?.start?openPalm(joints):null;
+  if(palm){
+   effect.palm=effect.palm?add(effect.palm,scale(sub(palm,effect.palm),.38)):palm;
+   effect.palmAt=time;
+  }else if(time-effect.palmAt>160)effect.palm=null;
+ }
+
+ performancePose(motion,viewer){
+  const {size,palm}=this.performance;
+  const target=this.motions.includes(this.performance.motion)?this.performance.motion:this.motions[0];
+  return motion===target?performanceTransform(motion.transform,size,palm,viewer):motion.transform;
+ }
+
  tuning(item){
   const motion=item.kind==='motion',table=item.kind==='table';
   const base=motion?item.entry.defaultHeight:(table?0.75:item.asset.size);
@@ -191,27 +257,30 @@ export class XRObjectScene {
   const snapPhase=this.snapFeedback?.phase??null;
   const motionPhase=kind==='motion'?legacyMotionPhase(displayPhase):null;
   const motionError=kind==='motion'&&this.media.readMotion(item.token)?.error;
-  const hint=!this.handCount?'举起右手，等待手部追踪':SNAP_HINTS[snapPhase]||this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
+  const hint=SNAP_HINTS[snapPhase]||(!this.handCount?'举起右手，等待手部追踪':this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
    this.held?(this.held.mode==='grasp'?'已握住 · 张开手放下或投掷':'松开捏合，放下或投掷'):
    pending?(this.aimedSurface?'瞄准圆环，捏一下放置':pending.entry.kind==='table'?'指向地面预览展示桌':this.eligiblePlanes?'指向地面或桌面，直到出现圆环':'尚未找到平面，慢慢看向地面'):
    this.flickHitUntil?'弹击命中':
-   this.confirmation?`已放置 ${this.confirmation.name}`:!item?'指向「放置数字资产」，捏一下':
+   this.confirmation?`已放置 ${this.confirmation.name}`:this.aimedAsset?`捏合选中 ${this.aimedAsset}`:!item?'指向「放置数字资产」，捏一下':
    motionError?'动画加载中断':DISPLAY_HINTS[displayPhase]??(kind==='motion'?'动画正在播放':
-   this.mode==='touch'?'伸手够到后握住，也可以用食指弹':this.mode==='ray'?'指向物品，捏一下抓起':'在空中捏合，吸起选中的物品'));
+   this.mode==='touch'?'伸手够到后握住，也可以用食指弹':this.mode==='ray'?'近处握住，远处指向后捏合':'在空中捏合，吸起选中的物品')));
   const detail=this.loading?({download:'正在下载素材',config:'正在读取素材',decode:'正在解码动画',render:'正在准备画面'}[this.loadStage]||'完成后会显示放置提示'):
    pending?`待放 ${pending.entry.name}${this.aimedSurface?` · ${this.aimedSurface}`:size?` · ${size}`:''}`:
    this.failed?'可以重试，也可以选择其他资产':
    this.confirmation&&kind==='object'&&displayPhase==='visible'&&this.mode==='touch'?'右手握住，或用食指弹击':
-   this.count?`${size?`${size} · `:''}右手打响指，或用入场、退场按钮`:'用右手拇指和食指捏合';
+   this.count?`${size?`${size} · `:''}左手打响指，或用入场、退场按钮`:'用右手拇指和食指捏合';
   const options=this.options;
   return {menu:this.menu,tab:this.tab,page:this.page,options:options.slice(this.page*PAGE_SIZE,(this.page+1)*PAGE_SIZE),pages:Math.ceil(options.length/PAGE_SIZE),
-   count:this.count,revealable:this.revealable,displayPhase,snapMode:this.snapMode,snapPhase,snapProgress:this.snapFeedback?.progress??0,effectTab:this.effectTab,effects:{...this.effects},
-   objectCount:this.physics.instances.length,selected:nameOf(item),selectedId:item?key(kind,item.id):null,kind,playing:motionPhase==='playing',motionPhase,
+   count:this.count,revealable:this.revealable,displayPhase,opening:this.openingOpacity>0,snapMode:this.snapMode,snapPhase,snapProgress:this.snapFeedback?.progress??0,effectTab:this.effectTab,effects:{...this.effects},
+   objectCount:this.physics.instances.length,selected:nameOf(item),selectedId:item?key(kind,item.id):null,kind,playing:motionPhase==='playing'&&this.playbackRate!==0,motionPhase,
    removeName:this.placed.includes(this.removal)?nameOf(this.removal):null,
    mode:this.mode,bones:this.bones,virtualHand:this.virtualHand,virtualHandStatus:this.media.virtualHandStatus?.(),virtual:this.virtual,floorOffsetCm:this.room.floorOffsetCm,
    anchored:this.anchored,roomWait:this.roomWait,saving:this.saving,collapsed:this.collapsed,presentation:this.presentation,show:this.show,presetStatus:this.status,pending:!!pending,loading:!!this.loading,
    nativePlanes:this.nativePlanes,nativeRaised:this.nativeRaised,
-   tuning:this.menu==='tune'&&item?this.tuning(item):null,guide:this.guide,
+   tuning:this.menu==='tune'&&item?this.tuning(item):null,guide:this.guide,hasMotion:this.motions.length>0,canPerform:this.canPerform,
+   canRewind:this.canPerform&&this.playedTime>0,
+   performance:{time:this.performance.time,size:this.performance.size,rewinding:this.performance.rewind>0,palm:!!this.performance.palm},
+   canEditOpening:this.canEditOpening,openingConfig:{custom:!!this.openingLayout,placing:this.placingOpening,scale:this.openingLayout?.scale??1},
    scalable:!!asset&&!this.loading,failed:!!this.failed,hint,detail};
  }
 
@@ -248,13 +317,16 @@ export class XRObjectScene {
   if(id==='retry'&&this.failed)this.stage(this.failed);
   if(id==='add'){this.menu='library';this.page=0;}
   if(id==='scene'){this.menu='scene';this.page=0;}
+  if(id==='opening'&&this.canEditOpening){this.menu='opening';this.opening=null;this.placingOpening=false;}
+  if(id.startsWith('opening:')&&this.menu==='opening')this.adjustOpening(id);
   if(id==='tune'&&item&&!this.show){this.menu='tune';this.selected=item;}
   if(this.menu==='tune'&&this.placed.includes(this.selected)&&!this.show){
    if(id==='fine'||id==='coarse')this.fine=id==='fine';
    if(['turn-left','turn-right','size-up','size-down'].includes(id))this.tune(this.selected,id);
   }
   if(id==='effects')this.menu='effects';
-  if(id==='effects:entrance'||id==='effects:exit')this.effectTab=id.slice(8);
+  if(['effects:entrance','effects:exit','effects:performance'].includes(id))this.effectTab=id.slice(8);
+  if(id.startsWith('performance:'))this.setPerformance(id.slice(12));
   if(id.startsWith('effect:')){
    const chosen=EFFECTS[this.effectTab].find(effect=>effect.id===id.slice(7));
    if(chosen){this.effects[this.effectTab]=chosen.id;this.onEffectChange(this.effectTab,chosen.id);}
@@ -265,7 +337,7 @@ export class XRObjectScene {
   if(id==='raise-floor')this.adjustFloor(this.room.floorOffsetCm+1);
   if(id==='lower-floor')this.adjustFloor(this.room.floorOffsetCm-1);
   if(id==='reset-floor')this.adjustFloor(0);
-  if(id==='back'){this.menu='home';this.removal=null;}
+  if(id==='back'){this.menu='home';this.removal=null;this.placingOpening=false;}
   if(id==='animations'||id==='objects'){this.tab=id==='animations'?'motion':'object';this.page=0;}
   if(id==='next-page')this.page++;
   if(id==='prev-page')this.page--;
@@ -302,14 +374,29 @@ export class XRObjectScene {
 
  drop(throwObject){this.physics.release(throwObject);this.held=null;}
 
- suspend(){this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapFeedback=null;this.revealTime=null;this.waitSince=null;this.guide=null;this.physics.pause();}
+ suspend(){
+  this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapHand=null;this.snapFeedback=null;
+  this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.performance.palmAt=null;this.physics.pause();
+ }
 
  resetDisplay(){this.display={phase:'hidden',progress:0,transition:null};this.revealTime=null;}
 
- startDisplay(direction){
+ resetShow(){
+  this.showEnding=false;this.presentation=false;this.menuPinch=null;this.selected=null;
+  this.waitSince=null;this.guide=null;this.performance=initialPerformance();this.physics.pause();
+  const rest={x:0,y:0,z:0};
+  for(const {body,position,rotation} of this.showProps){
+   body.setTranslation(position,false);body.setRotation(rotation,false);
+   body.setLinvel(rest,false);body.setAngvel(rest,false);body.sleep();
+  }
+  this.physics.world.propagateModifiedBodyPositionsToColliders();
+  for(const {token} of this.motions)this.media.restartMotion?.(token);
+ }
+
+ startDisplay(direction,progress=direction==='entrance'?0:1){
   if(!this.revealable)return;
   const entering=direction==='entrance';
-  this.display={phase:entering?'revealing':'hiding',progress:entering?0:1,transition:{...effectFor(direction,this.effects[direction])}};
+  this.display={phase:entering?'revealing':'hiding',progress,transition:{...effectFor(direction,this.effects[direction])}};
   this.status='';this.drop(false);this.flickHitUntil=0;
  }
 
@@ -325,13 +412,23 @@ export class XRObjectScene {
  advanceDisplay(time){
   const elapsed=Math.min(100,Math.max(0,time-(this.revealTime??time)));
   this.revealTime=time;
+  if(this.display.phase==='visible')this.performance.rewind=Math.max(0,this.performance.rewind-elapsed);
   const display=this.display,revealing=display.phase==='revealing';
   if(!display.transition)return;
   const step=elapsed/display.transition.duration;
   const end=revealing?1:0;
   if(Math.abs(end-display.progress)<=step+1e-9){
    display.progress=end;display.phase=revealing?'visible':'hidden';display.transition=null;
+   if(!revealing&&this.showEnding)this.resetShow();
   }else display.progress+=revealing?step:-step;
+ }
+
+ get openingOpacity(){
+  if(!this.show)return 0;
+  if(this.roomWait||this.menu==='preset-load'||this.menu==='preset-error')return 1;
+  if(this.menu!=='show'||this.showEnding)return 0;
+  if(this.display.phase==='hidden')return 1;
+  return this.display.phase==='revealing'?Math.max(0,1-this.display.progress/.18):0;
  }
 
  adjustFloor(cm){
@@ -344,10 +441,12 @@ export class XRObjectScene {
  pinch(id,pose,target,planes,viewer){
   if(target.button){this.action(target.button);return;}
   if(target.overPanel||this.loading||this.held)return;
+  if(target.opening){this.openingLayout=target.opening;this.placingOpening=false;this.status='已摆放开场牌';return;}
   if(this.show){
    if(target.contact)this.hold(id,target.grabMode,pose,target.contact);
    return;
   }
+  if(target.asset&&!target.contact){this.selected=target.asset.item;this.status='';return;}
   if(!this.presentation&&this.menu!=='home')return;
   if(this.pending){
    if(!target.hit)return;
@@ -379,7 +478,7 @@ export class XRObjectScene {
    }
    return;
   }
-  if(target.contact)this.hold(id,this.mode,pose,target.contact);
+  if(target.contact)this.hold(id,target.grabMode,pose,target.contact);
  }
 
  hold(id,mode,pose,contact){
@@ -418,12 +517,34 @@ export class XRObjectScene {
   if(!grasp&&pose.gap>.038)this.drop(true);
  }
 
+ updateLeftHand(input,time,canSnap,canToggleMenu){
+  const joints=input?.joints,thumb=joints?.[4],index=joints?.[8];
+  if(!input&&this.snapMode!=='charge')this.snapHand=null;
+  if(input&&(!this.snapHand||(this.snapMode!=='charge'&&this.snapHand.id!==input.id)))this.snapHand={id:input.id,snap:null,last:null};
+  const state=this.snapHand;
+  let detected=false;
+  if(state){
+   if(input)state.id=input.id;
+   const pose={joints,time,gap:thumb&&index?norm(sub(thumb,index)):null};
+   if(canSnap)detected=updateSnap(state,pose,this.snapMode);
+   else if(state.snap?.phase!=='released')state.snap=null;
+   state.last=pose;
+  }
+  this.snapFeedback=state?snapFeedback(state,time):null;
+  const menuPinch=detected||this.snapFeedback?null:updateMenuPinch(this.menuPinch,joints,time);
+  if(canToggleMenu&&menuPinch?.phase==='latched'&&this.menuPinch?.phase!=='latched')this.presentation=!this.presentation;
+  this.menuPinch=menuPinch;
+  return detected;
+ }
+
  frame(frame){
   if(frame.spaceId!==this.spaceId)this.reset(frame.spaceId);
   this.roomWait=frame.roomWait;
   if(this.roomWait){
    this.suspend();
-   return {state:this.ui,panel:multiply(frame.viewerMatrix,translated(0,0,-1.22)),guides:[],hits:[],rays:[],motions:[],instances:[],tables:[],handInputs:[],
+   const distance=this.show?2.35*this.showOpeningScale:1.22;
+   return {state:this.ui,panel:multiply(frame.viewerMatrix,translated(0,0,-distance)),panelSize:this.show?openingSize(this.showOpeningScale):null,
+    guides:[],hits:[],rays:[],motions:[],instances:[],tables:[],handInputs:[],
     display:{phase:'hidden',progress:0,transition:null}};
   }
   if((this.anchored||this.virtual)&&!this.entryPose){
@@ -447,15 +568,25 @@ export class XRObjectScene {
   const validPlanes=pendingKind==='table'?horizontal.filter(p=>this.room.surfaces.get(p.id)?.floor):
    pendingKind==='motion'&&!this.virtual?horizontal.filter(p=>p.id!=='reference-floor'):horizontal;
   this.eligiblePlanes=validPlanes.length;
-  const beforeShow=this.show&&this.display.phase==='hidden';
-  const panel=multiply(frame.viewerMatrix,translated(beforeShow?0:.43,beforeShow?-.035:.06,-1.22));
   const left=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='left');
-  const menuPinch=updateMenuPinch(this.menuPinch,left?.joints,frame.time);
   const presetBusy=this.menu==='preset-load'||this.menu==='preset-error';
-  const waitingForCue=this.show&&this.menu==='show'&&this.display.phase==='hidden';
-  const performing=this.show&&this.menu==='show'&&this.display.phase==='visible';
-  if(!presetBusy&&!waitingForCue&&menuPinch?.phase==='latched'&&this.menuPinch?.phase!=='latched')this.presentation=!this.presentation;
-  this.menuPinch=menuPinch;
+  const showReady=this.show&&this.menu==='show'&&!this.showEnding;
+  const waitingForCue=showReady&&this.display.phase==='hidden';
+  // A snap that hides the scene drops held props before applying any throw velocity.
+  const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady),!presetBusy&&!waitingForCue&&!this.showEnding);
+  if(snapDetected){
+   if(waitingForCue)this.startDisplay('entrance');
+   else if(showReady){this.showEnding=true;this.startDisplay('exit',this.display.progress);}
+   else if(!this.show)this.toggleDisplay();
+   if(this.show)this.presentation=true;
+  }
+  const performing=showReady&&this.display.phase==='visible';
+  this.updatePalm(left?.joints,frame.time);
+  const opacity=this.openingOpacity;
+  const panelSize=opacity?openingSize(this.showOpeningScale):null;
+  const [panelWidth,panelHeight]=panelSize??[WIDTH,HEIGHT];
+  const panel=opacity?multiply(this.openingAnchor(frame.viewerMatrix),translated(0,.025*Math.sin(frame.time/850)+.12*(1-opacity),0)):
+   multiply(frame.viewerMatrix,translated(.43,.06,-1.22));
   const tracked=frame.inputs.flatMap(input=>{const pose=handPose(input,frame.time,viewer);return pose?[{id:input.id,pose}]:[];});
   this.handCount=tracked.length;
   if(this.confirmation&&frame.time>this.confirmation.until)this.confirmation=null;
@@ -464,63 +595,57 @@ export class XRObjectScene {
   for(const [id,state] of this.hands)if(!active.has(id)||frame.time-(state.last?.time??frame.time)>175){
    if(this.held?.id===id)this.drop(false);this.hands.delete(id);
   }
-  // Detect a snap before following a held object so hiding can release it without throwing.
-  let snapDetected=false;
-  this.snapFeedback=null;
-  for(const hand of tracked){
-   const {id,pose}=hand;
-   if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',snap:null,last:null});
-   const state=this.hands.get(id);
-   const pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
-   const snapReady=this.snapMode==='charge'&&state.snap?.phase==='ready';
-   hand.pinched=pinched&&!snapReady;
-   if(pose.gap===null)state.pinch='waiting';
-   else if(pose.gap>.038)state.pinch='ready';
-   else if(pinched)state.pinch='closed';
-   if(!presetBusy&&(!this.show||waitingForCue)){
-    if(this.snapMode==='charge'&&(hand.pinched||this.held?.id===id))state.snap=null;
-    else if(updateSnap(state,pose,this.snapMode))snapDetected=true;
-   }
-   hand.snapFeedback=snapFeedback(state,pose.time);
-   this.snapFeedback??=hand.snapFeedback;
-  }
-  if(snapDetected&&!tracked.some(hand=>hand.pinched)){
-   if(this.show){this.startDisplay('entrance');this.presentation=true;}
-   else this.toggleDisplay();
-  }
   if(waitingForCue&&this.display.phase==='hidden'&&!this.snapFeedback){
    this.waitSince??=frame.time;
    this.guide=snapDemonstration(frame.time-this.waitSince,this.snapMode==='quick');
   }else{this.waitSince=null;this.guide=null;}
-  const rays=[],targets=[];let hover=null;
-  for(const {id,pose,pinched,snapFeedback:snapCue} of tracked){
+  const editingOpening=!this.presentation&&this.menu==='opening';
+  const floors=editingOpening&&this.placingOpening?this.room.floors.map(({plane})=>plane):[];
+  let openingPreview=editingOpening?{pose:this.openingAnchor(frame.viewerMatrix),scale:this.openingLayout?.scale??1}:null;
+  const rays=[],targets=[];let hover=null;this.aimedAsset=null;
+  for(const {id,pose} of tracked){
+   if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',last:null});
    const state=this.hands.get(id),ray=pose.ray;
-   const view=this.ui,ui=this.presentation?null:hitPanel(ray,panel,WIDTH,HEIGHT);
+   const pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
+   if(pose.gap===null)state.pinch='waiting';
+   else if(pose.gap>.038)state.pinch='ready';
+   else if(pinched)state.pinch='closed';
+   const view=this.ui,ui=this.presentation?null:hitPanel(ray,panel,panelWidth,panelHeight);
    const button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
    const overPanel=!!(ui&&(button||panelCovers(view,ui.v)));
    const placing=!this.presentation&&this.pending&&this.menu==='home';
-   const hit=placing&&!overPanel?pickPlane(ray,validPlanes):null;
+   const hit=overPanel?null:placing?pickPlane(ray,validPlanes):floors.length?pickPlane(ray,floors):null;
+   const opening=hit&&editingOpening?this.moveOpening(hit,viewer):null;
+   if(opening)openingPreview=opening;
    const canManipulate=performing||(!this.show&&this.display.phase==='visible'&&!this.pending&&(this.presentation||this.menu==='home')&&!this.loading);
    const canGrab=canManipulate&&!overPanel;
    const touch=performing||this.mode==='touch';
-   const rayContact=canGrab&&ray&&(performing||this.mode==='ray')?this.physics.aim(ray.origin,ray.direction,performing):null;
+   const canSelect=!this.show&&!this.presentation&&this.display.phase==='visible'&&!this.pending&&!this.loading&&
+    (this.menu==='home'?this.mode!=='attach':['scene','tune'].includes(this.menu));
+   const prop=ray&&!overPanel&&(canSelect||canGrab&&(performing||this.mode==='ray'))?this.physics.aim(ray.origin,ray.direction,performing):null;
+   const asset=canSelect&&ray&&!overPanel?((this.mode==='ray'&&prop)||
+    aimSceneAsset(ray,prop,this.motions,this.tables,motion=>this.performancePose(motion,viewer))):null;
+   const rayContact=canGrab&&(performing||this.mode==='ray')?prop:null;
+   if(asset&&!this.held)this.aimedAsset=nameOf(asset.item);
    if(button&&this.held?.id!==id)hover??=button.id;
    if(hit)targets.push(hit);
-   if(performing&&rayContact&&!this.held){
-    rays.push({...ray,kind:'hand',end:rayContact.hit});
-   }else if(!this.presentation&&ray&&(overPanel||!this.show&&(this.menu!=='home'||placing||this.mode==='ray'||!this.count))&&this.held?.id!==id){
-    const panelHit=overPanel?(button?.enabled?'button':'surface'):null;
-    rays.push({...ray,kind:'hand',panelHit,end:panelHit?ui.position:rayContact?.hit||hit?.position||at(ray,2)});
+   if(!this.presentation&&ray&&(!waitingForCue||overPanel)){
+    const panelHit=overPanel&&this.held?.id!==id?(button?.enabled?'button':'surface'):null;
+    const assetHit=!panelHit&&!this.held&&(asset??rayContact);
+    rays.push({...ray,kind:'hand',panelHit,assetHit:!!assetHit,editing:!this.show,
+     end:panelHit?ui.position:assetHit?.hit??hit?.position??at(ray,this.held?.distance??2)});
    }
    if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}
    else{
-    if(pinched){
-     const near=canGrab&&touch&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):null;
-     this.pinch(id,pose,{button,overPanel,hit,contact:near??rayContact,grabMode:near?'touch':'ray'},validPlanes,viewer);
-    }
-    if(canGrab&&touch&&!this.held&&!snapCue)this.natural(id,state,pose);
+    const panelPinch=pinched&&overPanel;
+    if(canManipulate&&(performing||this.mode!=='attach')&&!panelPinch&&!this.held)this.natural(id,state,pose);
     else resetGrasp(state);
-    if(canManipulate&&!this.held&&!snapCue&&!(pinched&&button)){
+    if(pinched&&!this.held){
+     const near=canGrab&&touch&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):null;
+     const contact=near??rayContact;
+     this.pinch(id,pose,{button,overPanel,hit,opening,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
+    }
+    if(canManipulate&&!this.held&&!panelPinch){
      if(updateFlick(this.physics,state,pose)){state.flickUntil=pose.time+210;this.flickHitUntil=pose.time+850;}
     }else state.flick='waiting';
    }
@@ -535,7 +660,7 @@ export class XRObjectScene {
   const aimed=aiming&&validPlanes.find(p=>p.id===targets[0]?.planeId);
   this.aimedSurface=aimed?surfaceName(aimed,this.room.surfaces.get(aimed.id)?.floor):null;
   const plane=aimed||(aiming&&validPlanes.find(p=>p.id!=='reference-floor'));
-  const hits=aiming?targets:this.confirmation&&this.menu==='home'?[this.confirmation.hit]:[];
+  const hits=aiming||editingOpening?targets:this.confirmation&&this.menu==='home'?[this.confirmation.hit]:[];
   const practiceTable=this.virtual&&horizontal.find(p=>p.id==='practice-table');
   const guides=this.anchored?roomPlanes.filter(p=>this.room.surfaces.get(p.id)?.floor||p.orientation==='vertical'):
    this.menu==='room'?frame.planes:
@@ -547,11 +672,12 @@ export class XRObjectScene {
   const tablePreview=aimed&&this.pending.entry.kind==='table'?
    {asset:this.pending.asset,fixedPose:displayTablePose(targets[0].position,viewer),reveal:false}:null;
   const overlays=this.presentation?
-   {panel:null,hover:null,rays:performing?rays:[],hits:[],joints:null,guides:[],preview:null,height:0}:
+   {panel:opacity?panel:null,hover:null,rays:[],hits:[],joints:null,guides:[],preview:null,height:0}:
    {panel,hover,rays,hits,joints,guides:this.show||presetBusy?[]:guides,
     preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
-  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions:this.motions,handActive,handInputs:frame.inputs,
-   display:{...this.display},snapDetected,snapFeedback:this.snapFeedback};
+  const motions=this.performance.size==='stage'?this.motions:this.motions.map(motion=>({...motion,transform:this.performancePose(motion,viewer)}));
+  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
+   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback};
  }
 
  report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,
@@ -560,7 +686,7 @@ export class XRObjectScene {
   ...this.ui,display:{...this.display},pending:this.pending?.entry.name??null,aimedSurface:this.aimedSurface,eligiblePlanes:this.eligiblePlanes,flicks:this.physics.flickCount,
   motions:this.motions.map(({id,entry,transform,token})=>{
    const metrics=this.media.readMotion(token),phase=legacyMotionPhase(this.display.phase);
-   return {id,name:entry.name,playing:phase==='playing',phase,revealProgress:this.display.progress,position:transform.anchor,
+   return {id,name:entry.name,playing:phase==='playing'&&this.playbackRate!==0,phase,revealProgress:this.display.progress,position:transform.anchor,
     height:transform.height,yaw:transform.yaw,time:metrics?.time??0,draws:metrics?.drawnFrames??0,modelQuality:metrics?.modelQuality};
   }),
   objects:this.physics.instances.map(({id,asset,body,sizeScale})=>({id,name:asset.name,size:asset.size*sizeScale,position:body.translation(),velocity:body.linvel()}))};}

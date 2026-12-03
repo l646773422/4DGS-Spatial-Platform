@@ -5,4 +5,6 @@
 .asset-start ol { max-width: 760px; }
 .asset-links { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-block: 16px 32px; }
 .asset-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; }
+#launch-plaque:not([hidden]) { display: block; width: 100%; max-width: 640px; height: auto; margin-inline: auto; }
+#status[data-on-plaque] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } }

@@ -47,7 +47,7 @@ export class XRHandGuide {
   this.cursor=overlay.texture(cursorTexture());
  }
 
- draw(vp,viewerMatrix,{origin,end,panelHit}){
+ draw(vp,viewerMatrix,{origin,end,panelHit,assetHit,editing}){
   const segment=sub(end,origin),length=norm(segment);
   if(length<.001)return;
   const midpoint=add(origin,scale(segment,.5)),along=scale(segment,1/length);
@@ -57,14 +57,15 @@ export class XRHandGuide {
   if(norm(across)<.01)across=cross(along,viewerMatrix.slice(0,3));
   if(norm(across)<.01)across=cross(along,viewerMatrix.slice(4,7));
   const beam=identity();
-  beam.set(scale(unit(across),panelHit ? .019 : .016),0);
+  const width=editing?(panelHit||assetHit ? .031 : .026):(panelHit ? .024 : .019);
+  beam.set(scale(unit(across),width),0);
   beam.set(segment,4);
   beam.set(midpoint,12);
-  this.overlay.drawTexture(this.beam,vp,beam,panelHit ? .88 : .57);
+  this.overlay.drawTexture(this.beam,vp,beam,panelHit||assetHit ? .94 : editing ? .76 : .64);
 
   const cursor=new Float32Array(viewerMatrix);
   cursor.set(end,12);
-  const size=panelHit==='button' ? .026 : panelHit ? .020 : .015;
-  this.overlay.drawTexture(this.cursor,vp,scaled(cursor,size,size,1),panelHit ? 1 : .66);
+  const size=panelHit==='button'||assetHit ? .034 : panelHit||editing ? .026 : .019;
+  this.overlay.drawTexture(this.cursor,vp,scaled(cursor,size,size,1),panelHit||assetHit ? 1 : .72);
  }
 }
