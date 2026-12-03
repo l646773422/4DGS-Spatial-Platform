@@ -1,0 +1,178 @@
+import {scaled} from '../../spatial/math.js';
+import {surfaceMatrix} from '../../surfaces.js';
+
+export const DUST_COUNT = 48;
+export const STAGE_PULSE_MS = 1350;
+
+const TAU = Math.PI * 2;
+const FLOOR_CLEARANCE = 0.004;
+
+function fract(x) { return x - Math.floor(x); }
+function hash(i, salt) { return fract(Math.sin(i * 127.1 + salt * 311.7) * 43758.5453123); }
+
+export function stageLightState(enabled, time, lastSnapTime = -Infinity, displayProgress = 1) {
+ if (!enabled || !(displayProgress > 0)) return {enabled: false, strength: 0, clock: 0, pulse: 0};
+ const clock = (time ?? 0) / 1000;
+ const sinceSnap = (time ?? 0) - (lastSnapTime ?? -Infinity);
+ const pulse = sinceSnap >= 0 && sinceSnap < STAGE_PULSE_MS
+  ? Math.exp(-sinceSnap / 420) * (1 - sinceSnap / STAGE_PULSE_MS)
+  : 0;
+ return {enabled: true, strength: Math.max(0, Math.min(1, displayProgress)), clock, pulse};
+}
+
+// Deterministic ambient volumetric dust motes orbiting within ~2 m around the dancer,
+// swirling gently with playback and surging outward when a snap wave hits.
+export function sampleAmbientDust(anchor, height, clock, pulse = 0, playing = true, count = DUST_COUNT) {
+ const motes = [];
+ const volumeScale = Math.max(0.22, height / 1.55);
+ const lightAngle = clock * 0.48;
+ const swirlRate = playing ? 1 : 0.35;
+ for (let i = 0; i < count; i++) {
+  const s0 = hash(i, 1), s1 = hash(i, 2), s2 = hash(i, 3), s3 = hash(i, 4);
+  const baseRadius = (0.26 + Math.sqrt(s0) * 0.92) * volumeScale;
+  const gustRadius = pulse * (0.28 + s1 * 0.34) * volumeScale;
+  const r = baseRadius + gustRadius;
+  const speed = (0.14 + s2 * 0.24) * (i % 2 === 0 ? 1 : -1) * swirlRate;
+  const theta = s1 * TAU + clock * speed + pulse * (0.45 + s3 * 0.4);
+  const floatY = ((s3 + clock * (0.028 + s0 * 0.032) * swirlRate) % 1) * height * 1.18 + 0.04 * height;
+  const bobY = Math.sin(clock * (0.9 + s2 * 1.1) + s1 * TAU) * 0.045 * volumeScale + pulse * 0.12 * volumeScale * s2;
+  const x = anchor.x + Math.cos(theta) * r;
+  const y = anchor.y + floatY + bobY;
+  const z = anchor.z + Math.sin(theta) * r;
+
+  // Color follows which half of the slowly rotating dual-color stage spotlight the mote drifts through.
+  const litSide = Math.cos(theta - lightAngle);
+  const tone = litSide >= 0 ? 'warm' : 'cool';
+  const twinkle = 0.45 + 0.55 * Math.sin(clock * (1.6 + s0 * 2.2) + s2 * TAU);
+  const size = (0.015 + s3 * s3 * 0.028) * Math.max(0.45, Math.min(1.15, volumeScale));
+  const opacity = (0.24 + 0.42 * twinkle) * (1 + pulse * 0.55);
+  motes.push({pos: [x, y, z], size, opacity: Math.min(0.95, opacity), tone});
+ }
+ return motes;
+}
+
+function makeTexture(overlay, size, paint) {
+ const canvas = document.createElement('canvas');
+ canvas.width = canvas.height = size;
+ const ctx = canvas.getContext('2d');
+ ctx.translate(size / 2, size / 2);
+ ctx.scale(size / 2, size / 2);
+ paint(ctx);
+ return overlay.texture(canvas);
+}
+
+function paintBokeh(ctx, inner, mid, outer) {
+ const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+ g.addColorStop(0, inner);
+ g.addColorStop(0.32, mid);
+ g.addColorStop(0.70, outer);
+ g.addColorStop(1, 'rgba(0,0,0,0)');
+ ctx.fillStyle = g;
+ ctx.fillRect(-1, -1, 2, 2);
+}
+
+function paintShadow(ctx) {
+ const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+ g.addColorStop(0, 'rgba(6, 10, 18, 0.42)');
+ g.addColorStop(0.48, 'rgba(6, 10, 18, 0.22)');
+ g.addColorStop(0.82, 'rgba(6, 10, 18, 0.05)');
+ g.addColorStop(1, 'rgba(6, 10, 18, 0)');
+ ctx.fillStyle = g;
+ ctx.fillRect(-1, -1, 2, 2);
+}
+
+function paintDualFloorPool(ctx) {
+ // Left cool cyan pool & right warm gold pool smoothly blended across the floor.
+ const left = ctx.createRadialGradient(-0.34, 0, 0, -0.34, 0, 0.68);
+ left.addColorStop(0, 'rgba(46, 206, 255, 0.42)');
+ left.addColorStop(0.55, 'rgba(34, 152, 232, 0.16)');
+ left.addColorStop(1, 'rgba(0, 0, 0, 0)');
+ ctx.fillStyle = left;
+ ctx.fillRect(-1, -1, 2, 2);
+
+ const right = ctx.createRadialGradient(0.34, 0, 0, 0.34, 0, 0.68);
+ right.addColorStop(0, 'rgba(255, 188, 76, 0.42)');
+ right.addColorStop(0.55, 'rgba(242, 136, 46, 0.16)');
+ right.addColorStop(1, 'rgba(0, 0, 0, 0)');
+ ctx.fillStyle = right;
+ ctx.fillRect(-1, -1, 2, 2);
+}
+
+function floorQuad({anchor, surface}, diameter, rotation = 0) {
+ const matrix = surfaceMatrix(anchor, 1, rotation, surface);
+ for (let axis = 0; axis < 3; axis++) {
+  const normal = matrix[4 + axis];
+  matrix[axis] *= diameter;
+  matrix[4 + axis] = -diameter * matrix[8 + axis];
+  matrix[8 + axis] = normal;
+  matrix[12 + axis] += normal * FLOOR_CLEARANCE;
+ }
+ return matrix;
+}
+
+function billboard(viewer, pos, size) {
+ const m = new Float32Array(viewer);
+ m[12] = pos[0]; m[13] = pos[1]; m[14] = pos[2];
+ return scaled(m, size, size, 1);
+}
+
+export class XRStageLighting {
+ constructor(overlay) {
+  this.overlay = overlay;
+  this.textures = null;
+ }
+
+ ensureTextures() {
+  if (this.textures) return this.textures;
+  this.textures = {
+   shadow: makeTexture(this.overlay, 128, paintShadow),
+   pool: makeTexture(this.overlay, 128, paintDualFloorPool),
+   coolDust: makeTexture(this.overlay, 64, ctx => paintBokeh(ctx, 'rgba(210,250,255,0.95)', 'rgba(84,218,255,0.52)', 'rgba(38,142,240,0.12)')),
+   warmDust: makeTexture(this.overlay, 64, ctx => paintBokeh(ctx, 'rgba(255,246,214,0.95)', 'rgba(255,194,88,0.52)', 'rgba(245,128,36,0.12)')),
+  };
+  return this.textures;
+ }
+
+ drawFloor(vp, motions, lightState) {
+  if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return;
+  const tex = this.ensureTextures();
+  const gl = this.overlay.gl;
+  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
+  const rot = lightState.clock * 0.48;
+  gl.depthMask(false);
+  try {
+   for (const {transform} of motions) {
+    // Contact grounding shadow right beneath the dancer's feet.
+    this.overlay.drawTexture(tex.shadow, vp, floorQuad(transform, transform.height * 0.56, transform.yaw), lightState.strength * 0.85);
+    // Subtle orbiting dual-color stage bounce pool on the real floor.
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    const poolAlpha = lightState.strength * (0.42 + lightState.pulse * 0.28);
+    this.overlay.drawTexture(tex.pool, vp, floorQuad(transform, transform.height * 1.18, transform.yaw + rot), poolAlpha);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+   }
+  } finally {
+   gl.depthMask(depthWrite);
+  }
+ }
+
+ drawDust(vp, viewerMatrix, motions, lightState, playing = true) {
+  if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return;
+  const tex = this.ensureTextures();
+  const gl = this.overlay.gl;
+  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
+  gl.depthMask(false);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  try {
+   for (const {transform} of motions) {
+    const motes = sampleAmbientDust(transform.anchor, transform.height, lightState.clock, lightState.pulse, playing);
+    for (const mote of motes) {
+     const texture = mote.tone === 'warm' ? tex.warmDust : tex.coolDust;
+     this.overlay.drawTexture(texture, vp, billboard(viewerMatrix, mote.pos, mote.size), mote.opacity * lightState.strength);
+    }
+   }
+  } finally {
+   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+   gl.depthMask(depthWrite);
+  }
+ }
+}

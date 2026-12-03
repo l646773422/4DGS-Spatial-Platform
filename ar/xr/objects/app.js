@@ -14,7 +14,7 @@ import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v16','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v17','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -51,6 +51,19 @@ function saveEffect(direction,id){
  $(`${direction}-effect`).value=id;
  try{localStorage.setItem(`4dgs-xr-${direction}-effect`,id);}catch{}
 }
+const stageLightSelect=$('stage-light');
+const STAGE_LIGHT_KEY='4dgs-xr-stage-light';
+if(stageLightSelect){
+ let storedLight=null;
+ try{storedLight=localStorage.getItem(STAGE_LIGHT_KEY);}catch{}
+ const initial=query.get('stageLight')==='1'?'on':query.get('stageLight')==='0'?'off':storedLight==='on'?'on':'off';
+ stageLightSelect.value=initial;
+ stageLightSelect.onchange=()=>saveStageLight(stageLightSelect.value==='on');
+}
+function saveStageLight(enabled){
+ if(stageLightSelect)stageLightSelect.value=enabled?'on':'off';
+ try{localStorage.setItem(STAGE_LIGHT_KEY,enabled?'on':'off');}catch{}
+}
 
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
@@ -73,6 +86,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
    preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
    statueHold:false,
+   stageLight:stageLightSelect?stageLightSelect.value==='on':(launchPreset?.stageLight??false),onStageLightChange:saveStageLight,
    lensSource,lensStyle,
    effects:launchPreset?.effects??{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async savePreset(preset){
@@ -135,6 +149,7 @@ function update(){
   '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
+ if(stageLightSelect)stageLightSelect.disabled=busy;
  if(traceEnabled){
   $('trace-kind').disabled=busy;
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;

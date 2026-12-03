@@ -172,7 +172,9 @@ export class ActorPlayer{
   const fx=frame.fx?{...frame.fx,pivot:this.config.pivot,up:this.config.sourceUp,right:this.config.sourceRight,
    front:this.config.sourceFront,height:this.config.referenceHeight,
    origin:frame.fx.worldOrigin?localPoint(inv(),frame.fx.worldOrigin):frame.fx.origin}:null;
-  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,frame.lens??null);
+  const stage=frame.stageLight?.strength>0?{...frame.stageLight,pivot:this.config.pivot,up:this.config.sourceUp,
+   right:this.config.sourceRight,front:this.config.sourceFront,height:this.config.referenceHeight}:null;
+  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,frame.lens??null,stage);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
  }
  draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){

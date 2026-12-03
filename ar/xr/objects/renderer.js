@@ -4,6 +4,7 @@ import {inverseRigid,multiply,translated,scaled} from '../../spatial/math.js';
 import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
 import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
+import {XRStageLighting} from './stage-lighting.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRPortalRenderer} from './portal-renderer.js';
 import {XRLensOverlay} from './xray-lens.js';
@@ -28,7 +29,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.handGuide=new XRHandGuide(this);
    this.virtualHands=new XRVirtualHands(gl);
   }catch(error){this.objects?.dispose();super.dispose();throw error;}
-  this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.modelQuality=modelQuality;
+  this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),virtualHandStatus:()=>this.virtualHands.status,
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
@@ -116,6 +117,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     else if(!transition&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan,clock};
     else animation.revealProgress=progress;
     if(scene.lens?.mode>0)animation.lens=scene.lens;
+    if(scene.stageLight?.enabled)animation.stageLight=scene.stageLight;
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
@@ -125,6 +127,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  renderContent(view,frame,scene,target){
   const vp=multiply(view.projection,view.viewMatrix);
+  this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
   this.portals.draw(vp,scene.portals,scene.portalPreview,frame.time);
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
@@ -135,14 +138,19 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else this.drawLayers(view,instances,hand,target,drawProps);
-  if(scene.lens?.mode>0){
+  const drawDust=scene.stageLight?.enabled&&scene.motions.length>0;
+  if(drawDust||scene.lens?.mode>0){
    const gl=this.gl,v=view.viewport;
    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
    gl.viewport(v.x,v.y,v.width,v.height);
    gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
    if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
-   this.lensOverlay.draw(vp,scene.lens);
+   if(drawDust){
+    const playing=(scene.display.phase==='visible'||scene.display.phase==='awakening')&&scene.playbackRate!==0;
+    this.stageLighting.drawDust(vp,frame.viewerMatrix,scene.motions,scene.stageLight,playing);
+   }
+   if(scene.lens?.mode>0)this.lensOverlay.draw(vp,scene.lens);
   }
  }
 

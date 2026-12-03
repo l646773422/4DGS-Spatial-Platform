@@ -100,6 +100,41 @@ export const gaussianEffectShader=`
 uniform int uFxMode;
 uniform float uFxProgress,uFxHeight,uFxParticleFraction,uFxClock,uFxPull;
 uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront,uFxOrigin;
+uniform float uStageLight,uStageClock,uStagePulse;
+
+vec3 applyStageLighting(vec3 rgb,vec3 pos,vec3 eye){
+ if(uStageLight<=0.)return rgb;
+ mat3 basis=mat3(uFxRight,uFxUp,uFxFront);
+ vec3 local=(pos-uFxPivot)*basis/max(uFxHeight,1e-4);
+ vec2 radialXZ=local.xz;
+ float rLen=length(radialXZ);
+ vec3 pseudoNormal=rLen>1e-4?normalize(vec3(radialXZ.x/rLen,.14*(local.y-.45),radialXZ.y/rLen)):vec3(0.,1.,0.);
+ vec3 toEye=(eye-pos)*basis;
+ float eyeLen=length(toEye);
+ vec3 viewLocal=eyeLen>1e-4?toEye/eyeLen:vec3(0.,0.,1.);
+ float ndotv=clamp(dot(pseudoNormal,viewLocal),0.,1.);
+ float rim=pow(max(1.-ndotv,1e-4),2.15);
+
+ // Slowly orbiting dual-color theatrical spotlights: cool cyan (left) & warm gold (right).
+ float angle=uStageClock*.48;
+ vec3 dirCool=normalize(vec3(-cos(angle),.34,-sin(angle)));
+ vec3 dirWarm=normalize(vec3(cos(angle),.28,sin(angle)));
+ vec3 coolColor=vec3(.24,.84,1.22);
+ vec3 warmColor=vec3(1.22,.78,.34);
+ float wCool=smoothstep(-.28,.86,dot(pseudoNormal,dirCool));
+ float wWarm=smoothstep(-.28,.86,dot(pseudoNormal,dirWarm));
+ vec3 keyLight=wCool*coolColor+wWarm*warmColor;
+
+ float surge=1.+uStagePulse*.65;
+ // Subtle directional color-temperature drift + crisp contour rim highlight.
+ vec3 wash=rgb*mix(vec3(1.),.88+.24*keyLight,uStageLight*.42);
+ vec3 rimGlow=keyLight*(rim*.46*surge*uStageLight);
+ // Soft upward floor bounce light tying the lower hem & feet to the stage pool.
+ float low=1.-smoothstep(0.,.46,clamp(local.y,0.,1.));
+ vec3 bounceColor=mix(coolColor,warmColor,.5+.5*sin(angle));
+ vec3 bounce=bounceColor*(low*.14*surge*uStageLight);
+ return wash+rimGlow+bounce;
+}
 
 void scanEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,float t,vec4 seed){
  float line=mix(-.14,1.17,t);

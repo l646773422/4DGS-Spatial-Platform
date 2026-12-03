@@ -305,12 +305,70 @@ async function testTwoHandLensAndMenuHold() {
  assert.equal(state.phase, 'latched');
 }
 
+async function testStageLightingAndDust() {
+ const [
+  {default: R}, {XRObjectScene}, {demoObject}, {translated},
+  {stageLightState, sampleAmbientDust, DUST_COUNT},
+  {gaussianVertex}, {buttons}
+ ] = await Promise.all([
+  import('../ar/vendor/objects/rapier.js'),
+  import('../ar/xr/objects/scene.js'),
+  import('../ar/objects/assets.js'),
+  import('../ar/spatial/math.js'),
+  import('../ar/xr/objects/stage-lighting.js'),
+  import('../ar/gaussian-renderer.js'),
+  import('../ar/xr/objects/panel.js'),
+ ]);
+ await R.init();
+
+ // Verify dynamic rim & bounce shader uniforms/function exist in 4DGS vertex shader.
+ for (const token of ['uStageLight', 'uStageClock', 'uStagePulse', 'vec3 applyStageLighting(']) {
+  assert.ok(gaussianVertex.includes(token), `Vertex shader missing ${token}`);
+ }
+
+ // Verify stageLightState toggle & snap surge decay.
+ assert.equal(stageLightState(false, 1000, 900, 1).enabled, false);
+ const active = stageLightState(true, 1000, 900, 1);
+ assert.equal(active.enabled, true);
+ assert.ok(active.pulse > 0.5 && active.pulse <= 1, `Expected strong snap surge at +100ms, got ${active.pulse}`);
+ assert.equal(stageLightState(true, 5000, 900, 1).pulse, 0, 'Snap surge decays cleanly back to 0');
+
+ // Verify ambient dust motes include both cool cyan & warm gold tones and expand outward on snap gust.
+ const calm = sampleAmbientDust({x: 0, y: 0, z: -1.5}, 1.6, 2.0, 0, true);
+ const gust = sampleAmbientDust({x: 0, y: 0, z: -1.5}, 1.6, 2.0, 0.9, true);
+ assert.equal(calm.length, DUST_COUNT);
+ assert.ok(calm.some(m => m.tone === 'cool') && calm.some(m => m.tone === 'warm'), 'Dust reflects both cool and warm stage lights');
+ const avgRadius = list => list.reduce((s, m) => s + Math.hypot(m.pos[0], m.pos[2] + 1.5), 0) / list.length;
+ assert.ok(avgRadius(gust) > avgRadius(calm) + 0.15, 'Snap pulse swirls dust motes outward');
+
+ // Verify live toggle in XRObjectScene and spatial panel button.
+ const scene = new XRObjectScene(R, [], {virtual: true, media: {}});
+ const viewerMatrix = translated(0, 1.6, 0);
+ try {
+  scene.frame({time: 0, viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  scene.physics.spawn(demoObject('ball'), [0, 1, -1.2], [0, 0, 0, 1], 1);
+  scene.display = {phase: 'visible', progress: 1, transition: null};
+  assert.equal(scene.stageLight, false);
+  scene.action({id: 'performance:stage-light', enabled: true});
+  assert.equal(scene.stageLight, true, 'Panel button toggles stageLight ON');
+  const frameOn = scene.frame({time: 500, viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.equal(frameOn.stageLight.enabled, true);
+  scene.menu = 'effects'; scene.effectTab = 'performance';
+  assert.ok(buttons(scene.ui).some(b => b.id === 'performance:stage-light'), 'Performance tab exposes stage light toggle');
+  scene.action({id: 'performance:stage-light', enabled: true});
+  assert.equal(scene.stageLight, false, 'Panel button toggles stageLight OFF');
+ } finally {
+  scene.dispose();
+ }
+}
+
 (async () => {
  await testDefaultDirectSnapFlow();
  await testSeamlessDualClonePortals();
  await testPinchThrowNoVerticalDrop();
  await testTwoHandLensAndMenuHold();
- console.log('PASS: direct snap flow, seamless half-in/half-out dual-clone portals, pinch-throw peak velocity, two-hand circle lens, and 1800ms menu hold');
+ await testStageLightingAndDust();
+ console.log('PASS: direct snap flow, seamless half-in/half-out dual-clone portals, pinch-throw peak velocity, two-hand circle lens, dynamic stage lighting & dust, and 1800ms menu hold');
 })().catch(error => {
  console.error(error);
  process.exit(1);

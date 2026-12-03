@@ -58,7 +58,8 @@ export function buttons(ui){
   const lensLabel=`透视镜·${LENS_SOURCES[ui.lens?.source??'hand']}`;
   return ui.canPerform?
    [...performanceButtons(ui,.30,.50),
-    ...row(.67,[['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
+    ...row(.67,[['performance:stage-light',`舞台布光·${ui.stageLight?'开':'关'}`,true,!!ui.stageLight],
+     ['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
      ['portal:demo',ui.portals?.linked?'重置双门':'一键双门']]),
     ...row(.82,[['presentation','返回演出'],['exit','结束会话']])]:
    row(.294,[['presentation','返回演出'],['exit','结束会话']]);
@@ -85,7 +86,9 @@ export function buttons(ui){
    ...row(.835,[['scene','选择其他资产'],['back','完成调整',true,true]])];
  }
  if(ui.menu==='effects'){
-  if(ui.effectTab==='performance')return [...effectTabs(ui),...performanceButtons(ui,.435,.665),...row(.85,[['back','返回']])];
+  if(ui.effectTab==='performance')return [...effectTabs(ui),...performanceButtons(ui,.385,.545),
+   ...row(.70,[['performance:stage-light',`动态舞台布光·${ui.stageLight?'开':'关'}`,true,!!ui.stageLight]]),
+   ...row(.85,[['back','返回']])];
   if(ui.effectTab==='lens')return [...effectTabs(ui),...lensButtons(ui,.415,.62),...row(.85,[['back','返回']])];
   const chosen=ui.effects[ui.effectTab];
   const cards=EFFECTS[ui.effectTab].map(effect=>[`effect:${effect.id}`,effect.label,true,chosen===effect.id]);
@@ -177,8 +180,7 @@ export function paintHud(ctx,canvas,ui,hover){
   }else if(ui.menu==='effects'){
    if(ui.effectTab==='performance'){
     text(ui.canPerform?'右手捏合按钮，预览演中特效':ui.hasMotion?'先显现人物，再预览演中特效':'放置 4DGS 动画后可预览演中特效',.17,'#9ae4e8',35);
-    text('4DGS 播放',.405,'#becfd3',29);text('主角尺寸',.635,'#becfd3',29);
-    if(ui.performance.size==='palm')text(ui.performance.palm?'分开双手，舞者回到舞台':'双手摊开，掌心向上并拢',.803,'#f3df9f',27);
+    text('4DGS 播放',.36,'#becfd3',27);text('主角尺寸',.52,'#becfd3',27);
    }else if(ui.effectTab==='lens'){
     text(ui.count>0?'双手拇指与食指合拢成圆环，透过指环观察 4DGS 与 3DGS 物品':'放置动画或 3DGS 物品后可启用魔术透视镜',.17,'#9ae4e8',32);
     text('透视镜模式',.385,'#becfd3',28);text('解构视图样式',.59,'#becfd3',28);
