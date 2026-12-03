@@ -10,9 +10,11 @@ import {EFFECTS,effectFor} from './effects.js';
 import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
 import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
 import {isFloor} from './room.js';
+import {paintOpening} from './curtain.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v8','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v13','webxr-asset-scene');
+$('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
@@ -51,7 +53,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
   if(traceEnabled){
    trace=new SnapTrace($('trace-kind').value,snapMode);
-   $('trace-status').textContent='举起右手开始采样。退出场景后可保存。';
+   $('trace-status').textContent='举起左手开始采样。退出场景后可保存。';
   }
   const cup=demoObject('cup'),cache=new Map([[cup.id,cup]]);
   api.install(cup);
@@ -109,7 +111,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){
   scene?.dispose();scene=null;
-  if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到右手，可以重新进入采样。';
+  if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
 },{isRoomFloor:isFloor,ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
@@ -124,7 +126,7 @@ function update(){
  $('start-practice-show').hidden=!practicePreset;
  $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
  $('preset-summary').textContent=presetError||(savedPreset?
-  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场`:
+  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场 · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
   '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
@@ -134,17 +136,27 @@ function update(){
  }
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
  const error=record?.errors.at(-1);
- $('status').textContent=host.phase==='running'?sessionStatus():
-  busy?(launchShow&&host.phase==='starting'?'正在准备演出…':'正在切换头显会话…'):error?.name==='NotSupportedError'?(launchRoom?'房间模式需要透视、平面检测、空间锚点和手部追踪。请检查头显设置及空间权限。':'会话需要 WebXR 手部关节追踪和地面参考空间。请在头显系统中开启手部追踪后重试。'):
+ const status=$('status'),plaque=$('launch-plaque');
+ let showLoading=launchShow&&host.phase==='starting';
+ status.textContent=host.phase==='running'?sessionStatus():
+  busy?(showLoading?'等等演员就位':'正在切换头显会话…'):error?.name==='NotSupportedError'?(launchRoom?'房间模式需要透视、平面检测、空间锚点和手部追踪。请检查头显设置及空间权限。':'会话需要 WebXR 手部关节追踪和地面参考空间。请在头显系统中开启手部追踪后重试。'):
    error?`会话未完成 · ${error.message}`:!isSecureContext?'请从可信 HTTPS 或头显本机回环地址打开。':
    !ready?'正在准备场景…':!engine?'场景加载失败，请刷新重试':!(support.ar||support.vr)?'当前浏览器未提供沉浸式 WebXR。':
     `选择一种方式进入。请开启头显的手部追踪。${partialCatalog?' 部分资产暂时不可用。':''}`;
+ if(showLoading&&plaque.hidden){
+  const ctx=plaque.getContext('2d');
+  if(ctx){
+   ctx.clearRect(0,0,plaque.width,plaque.height);ctx.save();ctx.translate(0,-80);
+   paintOpening(ctx,{menu:'preset-load',presentation:true});ctx.restore();
+  }else showLoading=false;
+ }
+ plaque.hidden=!showLoading;status.toggleAttribute('data-on-plaque',showLoading);
 }
 
 function sessionStatus(){
- if(scene?.roomWait)return scene.show?'请环视四周，正在找回舞台的位置。':scene.roomWait;
+ if(scene?.roomWait)return scene.show?'等等演员就位':scene.roomWait;
  if(scene?.menu==='preset-error')return `场景加载失败 · ${scene.status}`;
- if(scene?.menu==='preset-load')return scene.show?'正在准备演出':scene.status;
+ if(scene?.menu==='preset-load')return scene.show?'等等演员就位':scene.status;
  if(scene?.show)return scene.display.phase==='hidden'?'等待好戏开幕':'正在演出。';
  return scene?.handCount?'已进入场景。捏合右侧面板进行编辑。':'已进入场景。举起右手，等待手部追踪。';
 }

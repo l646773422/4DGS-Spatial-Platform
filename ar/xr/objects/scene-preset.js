@@ -3,6 +3,7 @@ import {inverseRigid,multiply} from '../../spatial/math.js';
 import {surfaceFromPlane} from '../../spatial/placement.js';
 import {surfaceMatrix} from '../../surfaces.js';
 import {TABLE_ENTRY,tabletop} from './table.js';
+import {OPENING_SCALE,openingPose} from './curtain.js';
 
 export const PRESET_KEY='4dgs-xr-vr-scene';
 export const ROOM_PRESET_KEY='4dgs-xr-anchored-room';
@@ -15,9 +16,10 @@ const pose=m=>Array.isArray(m)&&m.length===16&&m.every(Number.isFinite)&&
  [0,4,8].every(i=>Math.abs(Math.hypot(m[i],m[i+1],m[i+2])-1)<.001);
 
 export function validatePreset(preset,expectedVersion=1){
- const {version,tables,objects,motions,effects}=preset??{};
+ const {version,tables,objects,motions,effects,opening}=preset??{};
  if(version!==expectedVersion||(version===2&&!assetId(preset.anchorHandle))||![tables,objects,motions].every(Array.isArray)||!effects||
   tables.length+objects.length>MAX_PROPS||tables.length+objects.length+motions.length===0||
+  (opening!==undefined&&(!pose(opening?.pose)||!Number.isFinite(opening.scale)||opening.scale<OPENING_SCALE[0]||opening.scale>OPENING_SCALE[1]))||
   !tables.every(pose)||(preset.tableScales!==undefined&&(!Array.isArray(preset.tableScales)||preset.tableScales.length!==tables.length||!preset.tableScales.every(positive)))||!objects.every(p=>p&&assetId(p.asset)&&pose(p.pose)&&positive(p.size)&&
    (p.table===null||Number.isInteger(p.table)&&p.table>=0&&p.table<tables.length))||
   !motions.every(m=>m&&assetId(m.asset)&&pose(m.pose)&&positive(m.height)&&Number.isFinite(m.yaw))){
@@ -30,8 +32,9 @@ export function capturePreset(scene){
  const inverse=inverseRigid(scene.entryPose);
  const local=matrix=>Array.from(multiply(inverse,matrix));
  const owners=new Map();
+ const opening=scene.openingLayout;
  scene.tables.forEach((table,index)=>table.props.forEach(prop=>owners.set(prop,index)));
- return validatePreset({version:1,effects:{...scene.effects},
+ return validatePreset({version:1,effects:{...scene.effects},...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
   tables:scene.tables.map(table=>local(table.fixedPose)),
   tableScales:scene.tables.map(table=>table.sizeScale??1),
   objects:scene.physics.instances.map(item=>({asset:item.asset.id,size:item.sizeScale,
@@ -40,6 +43,14 @@ export function capturePreset(scene){
    asset:entry.id,pose:local(surfaceMatrix(anchor,1,0,surface)),height,yaw:yaw-yawOf(scene.entryPose),onFloor
   }))
  });
+}
+
+export function presetOpeningPose(preset,origin,viewer){
+ if(preset.opening)return multiply(origin,preset.opening.pose);
+ const saved=preset.motions[0],table=preset.tables[0],prop=preset.objects[0];
+ const position=matrix=>{const [x,y,z]=multiply(origin,matrix).slice(12,15);return {x,y,z};};
+ const actor=saved?{anchor:position(saved.pose),height:saved.height,yaw:saved.yaw+yawOf(origin)}:null;
+ return openingPose(actor,table&&multiply(origin,table),prop&&position(prop.pose),viewer);
 }
 
 // Load into an empty scene. Publish the layout together once every asset is ready.
@@ -88,6 +99,7 @@ export async function restorePreset(scene,preset,signal){
   }
   scene.tables=tables;
   scene.motions=motions;
+  scene.openingLayout=preset.opening?{pose:multiply(origin,preset.opening.pose),scale:preset.opening.scale}:null;
  }catch(error){
   for(const motion of motions)scene.media.releaseMotion(motion.token);
   if(!signal.aborted){

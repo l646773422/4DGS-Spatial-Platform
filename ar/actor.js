@@ -29,7 +29,7 @@ export class ActorPlayer{
   this.modelQuality=Object.hasOwn(sortRates,modelQuality)?modelQuality:'high';
   this.sortHz=sortRates[this.modelQuality];
   this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0,modelQuality:this.modelQuality};
-  this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.time=0;this.last=null;this.disposed=false;
+  this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.playbackRate=1;this.playbackPosition=0;this.time=0;this.last=null;this.disposed=false;
   this.controller=new AbortController();
  }
  async load(content,source=null,pendingError=null){
@@ -86,7 +86,7 @@ export class ActorPlayer{
    if(this.disposed)return;
    if(file)Object.assign(this.config,finishFtcCalibration(this.calibrationFrames,this.config));
    Object.assign(this.metrics,{ready:true,loading:false,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
-   this.time%=this.sequence.duration;this.last=null;
+   this.time%=this.sequence.duration;this.playbackPosition=this.time;this.last=null;
    this.report('ready',{state:'done',detail:`${content.name}已就绪 · ${this.sequence.duration} 秒循环`});
  }
  report(stage,progress){
@@ -140,13 +140,18 @@ export class ActorPlayer{
  }
  prepareFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
   if(!this.metrics.ready||this.disposed)return;
-  if(this.last!==null&&this.playing)this.time=(this.time+Math.min(.1,Math.max(0,(now-this.last)/1000)))%this.sequence.duration;
+  if(this.last!==null&&this.playing){
+   const elapsed=Math.min(.1,Math.max(0,(now-this.last)/1000));
+   this.playbackPosition=Math.max(0,this.playbackPosition+elapsed*this.playbackRate);
+   this.time=this.playbackPosition%this.sequence.duration;
+  }
   this.last=now;
   const model=actorTransform(this.config,anchor,height,yaw,surface,alignment,orientation);this.camera=localCamera(model,view);
   const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),segment=this.sequence.segments[index],local=this.time-segment.start;
   if(index!==this.resident.active)this.resident.activate(index,local);
   this.resident.request(local,this.camera,now);
-  Object.assign(this.metrics,{time:+this.time.toFixed(3),segment:index,drawnFrames:this.renderer.drawnFrames,playing:this.playing,sortHz:this.renderer.sortHz});
+  Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index,drawnFrames:this.renderer.drawnFrames,
+   playing:this.playing,sortHz:this.renderer.sortHz});
   return{model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry};
  }
  drawView(projection,view,frame,target=null){
@@ -165,8 +170,9 @@ export class ActorPlayer{
  suspend(){this.last=null;}
  seek(time){
   if(!this.metrics.ready||!Number.isFinite(time))return;
-  this.time=Math.max(0,Math.min(this.sequence.duration-.0001,time));this.last=null;
+  this.time=Math.max(0,Math.min(this.sequence.duration-.0001,time));this.playbackPosition=this.time;this.last=null;
   const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),local=this.time-this.sequence.segments[index].start;
+  Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index});
   // Calibration can jump within the same clip. Use its complete prewarmed
   // order immediately so old temporal visibility cannot punch holes in it.
   this.resident.activate(index,local);this.resident.request(local,this.camera,performance.now(),true);

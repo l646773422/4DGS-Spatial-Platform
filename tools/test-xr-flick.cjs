@@ -6,13 +6,24 @@ const assert=require('node:assert/strict');
   import('../ar/xr/objects/room.js'),import('../ar/spatial/math.js'),import('../ar/xr/objects/hand-interaction.js')
  ]);
  await R.init();
- function ballOnFloor(blocked){
-  const physics=new ObjectPhysics(R),room=new XRRoom(physics);
+ function ballOnFloor(blocked,handPadding=0){
+  const physics=new ObjectPhysics(R,{handPadding}),room=new XRRoom(physics);
   room.update(practicePlanes(translated(0,1.6,0),false));
   if(blocked)physics.world.createCollider(R.ColliderDesc.cuboid(.006,.12,.12).setTranslation(-.07,.10,-1));
   const ball=physics.spawn(demoObject('ball'),[0,.045,-1],[0,0,0,1],1);
   for(let time=0;time<700;time+=16.7)physics.advance(time);
   return {physics,ball};
+ }
+
+ for(const [padding,blocked] of [[0,false],[.02,false],[.02,true]]){
+  const {physics,ball}=ballOnFloor(blocked,padding);
+  try{
+   const {x,y,z}=ball.body.translation(),edge=z+ball.asset.primitive.radius+.012;
+   assert.equal(physics.aim([-.22,y,edge],[1,0,0],true)?.item??null,padding&&!blocked?ball:null,
+    'The XR tolerance catches a near miss and respects the wall');
+   assert.equal(physics.contact([x,y,edge],0)?.item??null,padding?ball:null);
+   assert.ok(Math.abs(physics.bottomHeight(ball))<.004,'Hand padding leaves physical floor contact in place');
+  }finally{physics.dispose();}
  }
  const from=[-.14,.011,-1],to=[.02,.004,-1];
  for(const blocked of [false,true]){

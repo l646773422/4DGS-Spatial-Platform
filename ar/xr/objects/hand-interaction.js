@@ -5,8 +5,10 @@ const FINGER_BASES=[5,9,13,17];
 const SNAP_CLOSE_CONTACT=.30,SNAP_CONTACT=.42,SNAP_INDEX_MARGIN=.04,SNAP_PINCH_GAP=.024;
 const SNAP_SEPARATION=.47,SNAP_MIN_SEPARATION_GAIN=.17,SNAP_MIN_CURL=.15,SNAP_MIN_SPEED=1.6;
 const SNAP_TRACKING_GAP=120,SNAP_RELEASE_WINDOW=150,SNAP_LOCKOUT=150;
-const CHARGE_FEEDBACK_DELAY=120,CHARGE_READY_DELAY=720,CHARGE_RELEASE_FLASH=260;
-const CHARGE_CONTACT=.25,CHARGE_CONTACT_METRES=.021,CHARGE_HOLD_CONTACT=.29,CHARGE_HOLD_METRES=.023;
+export const SNAP_CHARGE_MS=1440;
+const CHARGE_FEEDBACK_DELAY=120,CHARGE_RELEASE_FLASH=260;
+const CHARGE_CONTACT=.25,CHARGE_CONTACT_METRES=.021,CHARGE_HOLD_CONTACT=.32,CHARGE_HOLD_METRES=.026;
+const CHARGE_TRACKING_GRACE=320,CHARGE_READY_GRACE=600;
 const CHARGE_MIN_OPEN_GAP=.29,CHARGE_RELEASE_CLEARANCE=.10;
 const mid=(a,b)=>scale(add(a,b),.5);
 const vec=([x,y,z])=>({x,y,z});
@@ -41,7 +43,7 @@ export function graspContact(physics,pose){
  const radius=Math.min(.012,Math.max(.007,width*.15));
  const contacts=new Map();
  const probe=(region,a,b,size)=>{
-  const [p,q,shape]=capsule(R,a,b,size);
+  const [p,q,shape]=capsule(R,a,b,size+physics.handPadding);
   world.intersectionsWithShape(p,q,shape,collider=>{
    const body=collider.parent(),contact=collider.contactShape(shape,p,q,0);
    if(!body||!contact)return true;
@@ -94,6 +96,7 @@ export function updateFlick(physics,state,pose){
 }
 
 const validJoint=point=>point?.length===3&&point.every(Number.isFinite);
+const chargeGrace=snap=>snap.phase==='ready'?CHARGE_READY_GRACE:CHARGE_TRACKING_GRACE;
 
 function closestOnSegment(point,start,end){
  const segment=sub(end,start),offset=sub(point,start);
@@ -108,24 +111,27 @@ export function updateSnap(state,pose,mode='quick'){
  const {joints,gap,time}=pose,prior=state.last,dt=time-prior?.time;
  const charge=mode==='charge';
  const wrist=joints?.[0],thumb=joints?.[4],middleBase=joints?.[9],middleTip=joints?.[12];
- if(!Number.isFinite(time)||(!charge&&!Number.isFinite(gap))||(prior&&!(Number.isFinite(dt)&&dt>0))||
-  ![wrist,thumb,middleBase,middleTip].every(validJoint)){
+ if(charge&&dt===0)return false;
+ if(!Number.isFinite(time)||(prior&&!(Number.isFinite(dt)&&dt>0))){
   state.snap=null;return false;
  }
-
- const palmAxis=sub(middleBase,wrist),palmLength=norm(palmAxis);
- if(!Number.isFinite(palmLength)||palmLength<.025){state.snap=null;return false;}
-
- if(dt>SNAP_TRACKING_GAP)state.snap=null;
+ if(!charge&&dt>SNAP_TRACKING_GAP)state.snap=null;
  const previous=state.snap;
  const lockout=charge?CHARGE_RELEASE_FLASH:SNAP_LOCKOUT;
  if(previous?.phase==='released'&&time-previous.time<lockout)return false;
+ if((!charge&&!Number.isFinite(gap))||!validJoint(thumb)||!validJoint(middleTip))return missedSnap(state,time,charge);
+
+ // Keep the established hand scale when the wrist or finger base is occluded.
+ const palmAxis=validJoint(wrist)&&validJoint(middleBase)?sub(middleBase,wrist):null;
+ const established=charge&&(previous?.phase==='charging'||previous?.phase==='ready')&&time-previous.time<=chargeGrace(previous);
+ const palmLength=established?previous.palmLength:palmAxis?norm(palmAxis):null;
+ if(!Number.isFinite(palmLength)||palmLength<.025)return missedSnap(state,time,charge);
 
  const distal=joints[11],tipGap=norm(sub(middleTip,thumb))/palmLength;
  const closest=validJoint(distal)?closestOnSegment(thumb,distal,middleTip):null;
  const segmentGap=closest?closest.distance/palmLength:null;
  const thumbGap=segmentGap??tipGap,indexGap=gap/palmLength;
- if(!Number.isFinite(tipGap)||!Number.isFinite(thumbGap)){state.snap=null;return false;}
+ if(!Number.isFinite(tipGap)||!Number.isFinite(thumbGap))return missedSnap(state,time,charge);
  if(charge){
   const position=mid(thumb,closest?.point??middleTip);
   return updateSnapCharge(state,{time,tipGap,segmentGap,position},thumbGap,indexGap,gap,palmLength);
@@ -163,29 +169,40 @@ function snapRelease(contact,sample){
  return {releaseGap,separation,curl};
 }
 
+function missedSnap(state,time,charge){
+ const snap=state.snap;
+ if(charge&&(snap?.phase==='charging'||snap?.phase==='ready')&&time-snap.time<=chargeGrace(snap))snap.interrupted=true;
+ else state.snap=null;
+ return false;
+}
+
 function updateSnapCharge(state,{time,position,tipGap,segmentGap},thumbGap,indexGap,gap,palmLength){
  const previous=state.snap;
- if(previous?.phase==='ready'&&time-previous.time<=SNAP_TRACKING_GAP){
+ const delta=time-previous?.time;
+ if(previous?.phase==='ready'&&delta<=CHARGE_READY_GRACE){
   const open=segmentGap!==null&&previous.segmentOpenGap!==null?
    segmentGap>=previous.segmentOpenGap:tipGap>=previous.tipOpenGap;
   state.snap=open?{phase:'released',time,position:previous.position}:{...previous,time,position};
   return open;
  }
 
- const holding=Number.isFinite(previous?.contactSince)&&time-previous.time<=SNAP_TRACKING_GAP;
+ const holding=Number.isFinite(previous?.elapsed)&&delta<=(previous.phase==='charging'?CHARGE_TRACKING_GRACE:SNAP_TRACKING_GAP);
  const charging=holding&&previous.phase==='charging';
  const limit=charging?CHARGE_HOLD_CONTACT:CHARGE_CONTACT;
  const limitMetres=charging?CHARGE_HOLD_METRES:CHARGE_CONTACT_METRES;
- if(!Number.isFinite(gap)||gap<SNAP_PINCH_GAP||thumbGap>limit||thumbGap*palmLength>limitMetres||
-  thumbGap+SNAP_INDEX_MARGIN>indexGap){state.snap=null;return false;}
- const contactSince=holding?previous.contactSince:time,elapsed=time-contactSince;
- if(elapsed>=CHARGE_READY_DELAY){
+ const middleGap=thumbGap*palmLength;
+ const minIndexGap=charging ? .018 : middleGap<=.016 ? .021 : SNAP_PINCH_GAP;
+ const margin=charging ? .015 : SNAP_INDEX_MARGIN;
+ const indexClear=Number.isFinite(gap)?gap>=minIndexGap&&thumbGap+margin<=indexGap:charging;
+ if(!indexClear||thumbGap>limit||middleGap>limitMetres)return missedSnap(state,time,true);
+ const elapsed=holding?previous.elapsed+(previous.interrupted||delta>SNAP_TRACKING_GAP?0:delta):0;
+ if(elapsed>=SNAP_CHARGE_MS){
   const openGap=contactGap=>Math.max(CHARGE_MIN_OPEN_GAP,contactGap+CHARGE_RELEASE_CLEARANCE);
-  state.snap={phase:'ready',time,readySince:time,position,tipOpenGap:openGap(tipGap),
+  state.snap={phase:'ready',time,readySince:time,position,palmLength,tipOpenGap:openGap(tipGap),
    segmentOpenGap:segmentGap===null?null:openGap(segmentGap)};
  }else{
   const phase=elapsed>=CHARGE_FEEDBACK_DELAY?'charging':'candidate';
-  state.snap={phase,time,contactSince,position};
+  state.snap={phase,time,elapsed,position,palmLength};
  }
  return false;
 }
@@ -197,9 +214,9 @@ export function snapFeedback(state,time){
  if(snap.phase==='released'&&snap.position&&elapsed<CHARGE_RELEASE_FLASH){
   return {phase:'released',progress:elapsed/CHARGE_RELEASE_FLASH,position:snap.position};
  }
- if(elapsed>SNAP_TRACKING_GAP)return null;
+ if(elapsed>chargeGrace(snap))return null;
  if(snap.phase==='charging'){
-  const progress=(snap.time-snap.contactSince-CHARGE_FEEDBACK_DELAY)/(CHARGE_READY_DELAY-CHARGE_FEEDBACK_DELAY);
+  const progress=(snap.elapsed-CHARGE_FEEDBACK_DELAY)/(SNAP_CHARGE_MS-CHARGE_FEEDBACK_DELAY);
   return {phase:'charging',progress,position:snap.position};
  }
  if(snap.phase==='ready')return {phase:'ready',progress:1,position:snap.position,readyFor:time-snap.readySince};

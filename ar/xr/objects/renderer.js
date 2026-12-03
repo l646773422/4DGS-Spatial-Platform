@@ -1,6 +1,6 @@
 import {SpatialOverlayRenderer} from '../../spatial/webgl-scene.js';
 import {ObjectRenderer} from '../../objects/renderer.js';
-import {inverseRigid} from '../../spatial/math.js';
+import {inverseRigid,multiply,translated,scaled} from '../../spatial/math.js';
 import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
 import {effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
@@ -9,6 +9,7 @@ import {XRHandGuide} from './hand-guide.js';
 import {XRVirtualHands} from './virtual-hand.js';
 import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
+import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
  constructor(gl,modelQuality){
@@ -22,7 +23,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),virtualHandStatus:()=>this.virtualHands.status,
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
-   releaseMotion:id=>this.releaseMotion(id),readMotion:id=>this.motions.get(id)?.metrics};
+   releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
  }
 
  async loadMotion(content,signal,progress){
@@ -45,6 +46,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  render(frame,scene,framebuffer){
   this.virtual=scene.virtual;
+  const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
+  if(this.openingHud!==openingHud){this.openingHud=openingHud;this.lastHud=null;}
   return super.render({...frame,planes:scene.guides},scene,framebuffer);
  }
 
@@ -55,20 +58,28 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
-  const waiting=scene.state.show&&scene.state.menu==='show'&&!scene.state.roomWait&&scene.display.phase==='hidden';
+  if(scene.openingPreview&&!this.previewTexture){
+   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=800;
+   paintOpening(canvas.getContext('2d'),{opening:true,presentation:true});
+   this.previewTexture=this.texture(canvas);
+  }
+  const waiting=scene.state.opening&&scene.state.menu==='show'&&!scene.state.roomWait&&scene.display.phase==='hidden';
   this.virtualHands.prepare(scene.virtualHand||waiting,scene.virtualHand&&!waiting?scene.handInputs:[]);
   this.demoFeedback=null;
-  const hand=this.virtualHands.meshes.get('right');
+  const hand=this.virtualHands.meshes.get('left');
   if(waiting&&scene.state.guide&&hand){
-   this.demoFeedback=animateDemonstration(hand,frame.viewerMatrix,scene.state.guide);
+   const scale=scene.panelSize[0]/OPENING_SIZE[0];
+   const guideOrigin=multiply(scene.panel,translated(0,.225-.505*scale,1.24));
+   this.demoFeedback=animateDemonstration(hand,guideOrigin,scene.state.guide);
    this.virtualHands.active.push(hand);
   }
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
-  const {phase,progress,transition}=scene.display,playing=phase==='visible';
+  const {phase,progress,transition}=scene.display,playing=phase==='visible'&&scene.playbackRate!==0;
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
+   actor.playbackRate=scene.playbackRate??1;
    if(transition?.id!=='ash')this.ashOrigins.delete(actor);
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
    if(progress===0)continue;
@@ -127,7 +138,13 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  suspend(){for(const actor of this.motions.values())actor.suspend();}
 
- renderOverlay(vp,frame,scene){this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);}
+ renderOverlay(vp,frame,scene){
+  if(scene.openingPreview){
+   const {pose,scale}=scene.openingPreview,[width,height]=openingSize(scale);
+   this.drawTexture(this.previewTexture,vp,scaled(pose,width,height,1),.85);
+  }
+  this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);
+ }
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 

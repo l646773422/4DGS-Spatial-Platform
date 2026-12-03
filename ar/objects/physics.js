@@ -61,8 +61,9 @@ function massProperties(asset,sizeScale){
 }
 
 export class ObjectPhysics {
-  constructor(R){
+  constructor(R,{handPadding=0}={}){
     this.R=R;this.world=new R.World({x:0,y:-9.81,z:0});this.world.timestep=STEP;
+    this.handPadding=handPadding;this.aimProbe=handPadding>0?new R.Ball(handPadding):null;
     this.world.maxCcdSubsteps=3;this.instances=[];this.planes=[];this.surfacesById=new Map();
     this.serial=0;this.held=null;this.accumulator=0;this.flickCount=0;
   }
@@ -208,7 +209,7 @@ export class ObjectPhysics {
       const result=collider.projectPoint(vec(p),false);
       if(!result)continue;
       const hit=xyz(result.point),distance=result.isInside?0:norm(sub(hit,p));
-      if(distance<=maxDistance&&(!nearest||distance<nearest.distance))nearest={item,hit,distance};
+      if(distance<=maxDistance+this.handPadding&&(!nearest||distance<nearest.distance))nearest={item,hit,distance};
     }
     return nearest;
   }
@@ -216,10 +217,16 @@ export class ObjectPhysics {
   aim(origin,direction,checkOcclusion=false){
     const ray=new this.R.Ray(vec(origin),vec(direction));
     const hit=this.world.castRay(ray,6,true,checkOcclusion?undefined:this.R.QueryFilterFlags.ONLY_DYNAMIC);
-    if(!hit)return null;
-    const body=hit.collider.parent();
-    const item=this.instances.find(item=>item.body.handle===body?.handle);
-    return item?{item,hit:add(origin,scale(direction,hit.timeOfImpact)),distance:0}:null;
+    const body=hit?.collider.parent();
+    const exact=this.instances.find(item=>item.body.handle===body?.handle);
+    if(exact)return {item:exact,hit:add(origin,scale(direction,hit.timeOfImpact)),distance:0,rayDistance:hit.timeOfImpact};
+    const reach=hit?hit.timeOfImpact-this.handPadding:6;
+    if(!this.aimProbe||reach<=0)return null;
+    const nearby=this.world.castShape(vec(origin),quat(identity),vec(direction),this.aimProbe,0,reach,true,this.R.QueryFilterFlags.ONLY_DYNAMIC);
+    if(!nearby)return null;
+    const target=nearby.collider.parent();
+    const item=this.instances.find(item=>item.body.handle===target?.handle);
+    return item?{item,hit:add(origin,scale(direction,nearby.time_of_impact)),distance:0,rayDistance:nearby.time_of_impact}:null;
   }
 
   grip(hand,contact){

@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#152328"><title>数字资产场景 · WebXR</title>
- <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css">
+ <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css?v=11">
 </head>
 <body>
  <main>
@@ -17,25 +17,28 @@
   </section>
   <section class="launch" aria-label="进入场景">
    <p id="status" role="status" aria-live="polite">正在检查头显…</p>
+   <canvas id="launch-plaque" width="1024" height="640" aria-hidden="true" hidden></canvas>
    <div class="launch-actions"><button class="primary" id="start-room" disabled>编辑标定房间</button><button id="start-show" disabled>加载并演出</button><button id="stop" hidden>结束会话</button></div>
    <p class="launch-note" id="preset-summary">正在读取房间布局…</p>
   </section>
   <section class="asset-start" id="snap-trace" hidden>
    <h2>响指采样</h2>
-   <p>选好样本类型后进入场景。举起右手立即做三次动作，每次间隔约一秒，然后退出并保存样本。</p>
+   <p>选好样本类型后进入场景。举起左手做三次动作，每次间隔约一秒，然后退出并保存样本。</p>
    <div class="settings"><label>样本类型<select id="trace-kind"><option value="snap">响指</option><option value="other">普通捏合或张手</option></select></label><button id="save-trace" disabled>保存样本到电脑</button></div>
-   <p id="trace-status" role="status" aria-live="polite">只记录右手关节和检测结果。</p>
+   <p id="trace-status" role="status" aria-live="polite">只记录左手关节和检测结果。</p>
   </section>
   <section class="asset-start" aria-label="首次操作">
    <h2>摆放与演出</h2>
    <ol><li><b>选资产</b><span>指向「放置数字资产」，用右手拇指和食指捏一下。可选单件物品、动画或「展示桌 + 5 件物品」。</span></li>
     <li><b>确认落点</b><span>展示桌放在地面上，单件资产可放在地面或桌面。指到目标位置，看到圆环后捏合确认。</span></li>
     <li><b>精调并保存</b><span>在「场景资产」里选中一件，点「精调」调整大小和朝向。完成后点「保存场景」，也可以点「保存并演出」直接候场。</span></li>
-    <li><b>原位开演</b><span>下次在同一房间用同一头显浏览器打开本站，点「加载并演出」。看到「等待好戏开幕」后，用右手打响指。稍候会出现虚拟手示范。</span></li></ol>
+    <li><b>配置开场牌</b><span>在房间编辑面板里点「开场牌」。在场景里预览，调整位置、高度、朝向和大小后点「保存场景」。</span></li>
+    <li><b>原位开演</b><span>在同一房间点「加载并演出」，看向舞台上方的悬浮开场牌。用左手拇指和中指贴合，等金光亮起后松开。再次打响指，回到开场。</span></li></ol>
   </section>
   <div class="asset-links"><button id="start-new" hidden disabled>重新布置房间</button><button id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>VR 练习场</button><button id="start-practice-show" hidden disabled>播放练习场预设</button></div>
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
+  <small class="launch-note" id="xr-build"></small>
  </main>
- <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js"></script>
+ <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=13"></script>
 </body>
 </html>

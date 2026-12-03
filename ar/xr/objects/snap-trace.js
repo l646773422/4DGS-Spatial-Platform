@@ -1,6 +1,6 @@
 const JOINT_INDICES = [0, 4, 8, 9, 11, 12];
 const MAX_DURATION_MS = 9000;
-const MAX_FRAMES = 480;
+const MAX_FRAMES = 580; // Keep the JSON report within the server's 64 KiB limit.
 const MAX_JOINT_OFFSET_MM = 1000;
 
 function isPoint(point) {
@@ -37,7 +37,7 @@ export class SnapTrace {
     this.#lastTime = time;
 
     const joints = frame.inputs.find(input =>
-      input?.kind === 'hand' && input.handedness === 'right' && isPoint(input.joints?.[0])
+      input?.kind === 'hand' && input.handedness === 'left' && isPoint(input.joints?.[0])
     )?.joints;
     if (this.#startTime === null) {
       if (!joints) return;
@@ -56,6 +56,7 @@ export class SnapTrace {
       version: 1,
       kind: this.#kind,
       mode: this.#mode,
+      handedness: 'left',
       jointIndices: [...JOINT_INDICES],
       units: {time: 'ms', positions: 'wrist-relative mm'},
       samples: this.samples,

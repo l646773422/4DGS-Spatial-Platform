@@ -1,13 +1,17 @@
 import {MAX_FLOOR_OFFSET_CM} from './room.js';
 import {EFFECTS,effectFor} from './effects.js';
-import {hasCurtain,curtainButtons,paintCurtain} from './curtain.js';
+import {OPENING_SCALE,curtainButtons,paintCurtain} from './curtain.js';
+import {PLAY_SPEED,DANCER_SIZE} from './performance.js';
 
 export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
 const placing=ui=>ui.menu==='home'&&(ui.pending||ui.loading);
 const compact=ui=>placing(ui)||['preset-load','preset-error','show'].includes(ui.menu);
+const compactHeight=ui=>ui.menu==='show'&&ui.canPerform ? .856 : TASK_PANEL_HEIGHT;
 
-export function panelCovers(ui,v){return !ui.presentation&&!ui.collapsed&&(hasCurtain(ui)?v>=.05&&v<=.5625:!compact(ui)||v<=TASK_PANEL_HEIGHT);}
+export function panelCovers(ui,v){
+ return !ui.presentation&&!ui.collapsed&&(ui.opening?v>=.2825&&v<=.7175:!compact(ui)||v<=compactHeight(ui));
+}
 
 const row=(y,items)=>items.map(([id,label,enabled=true,active=false],i)=>({id,label,enabled,active,
  x:.04+i*.92/items.length,y,w:.92/items.length-.012,h:.104}));
@@ -22,18 +26,40 @@ function listButtons(ui,prefix,start){
 
 const previews=ui=>[['preview-entrance','预览入场',ui.revealable],['preview-exit','预览退场',ui.revealable]];
 
+function performanceButtons(ui,timeRow,sizeRow){
+ const {time,size,rewinding}=ui.performance;
+ return [...row(timeRow,[...Object.entries(PLAY_SPEED).map(([id,{label}])=>[
+  `performance:${id}`,label,ui.canPerform,!rewinding&&time===id
+ ]),['performance:rewind',rewinding?'回溯中':'回溯 3 秒',ui.canRewind&&!rewinding,rewinding]]),
+ ...row(sizeRow,Object.entries(DANCER_SIZE).map(([id,label])=>[`performance:${id}`,label,ui.canPerform,size===id]))];
+}
+
+const effectTabs=ui=>row(.235,[['effects:entrance','入场效果',true,ui.effectTab==='entrance'],
+ ['effects:exit','退场效果',true,ui.effectTab==='exit'],['effects:performance','演中特效',true,ui.effectTab==='performance']]);
+
 export function buttons(ui){
- if(hasCurtain(ui))return curtainButtons(ui);
+ if(ui.opening)return curtainButtons(ui);
  if(ui.roomWait)return [];
  if(ui.presentation)return [];
  if(ui.menu==='preset-error')return row(.294,[['retry-preset','重试加载'],...(ui.show?[]:[['new-scene','新建空场景']]),['exit','结束会话']]);
- if(ui.menu==='preset-load'||ui.menu==='show')return row(.294,[['exit','结束会话']]);
+ if(ui.menu==='preset-load')return row(.294,[['exit','结束会话']]);
+ if(ui.menu==='show')return ui.canPerform?
+  [...performanceButtons(ui,.32,.56),...row(.74,[['presentation','返回演出'],['exit','结束会话']])]:
+  row(.294,[['presentation','返回演出'],['exit','结束会话']]);
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
   ...row(.235,[['objects','可互动的物品',true,ui.tab==='object'],['animations','播放动画',true,ui.tab==='motion']]),
   ...listButtons(ui,'asset',.375)
  ];
  if(ui.menu==='scene')return listButtons(ui,'focus',.25);
+ if(ui.menu==='opening'){
+  const {custom,placing,scale}=ui.openingConfig;
+  return [...row(.31,[['opening:place',placing?'取消摆放':'重新摆放',true,placing],['opening:auto','恢复自动',custom]]),
+   ...row(.47,[['opening:down','降低 10 cm',!placing],['opening:up','升高 10 cm',!placing],
+    ['opening:left','左转 15°',!placing],['opening:right','右转 15°',!placing]]),
+   ...row(.63,[['opening:smaller','缩小 10%',!placing&&scale>OPENING_SCALE[0]],['opening:bigger','放大 10%',!placing&&scale<OPENING_SCALE[1]]]),
+   ...row(.835,[['back','返回'],['save-preset',ui.saving?'正在保存':'保存场景',ui.count>0&&!ui.saving&&!placing]])];
+ }
  if(ui.menu==='tune'&&ui.tuning){
   const {fine,scale}=ui.tuning;
   return [...row(.275,[['fine','微调',true,fine],['coarse','大步调整',true,!fine]]),
@@ -42,10 +68,11 @@ export function buttons(ui){
    ...row(.835,[['scene','选择其他资产'],['back','完成调整',true,true]])];
  }
  if(ui.menu==='effects'){
+  if(ui.effectTab==='performance')return [...effectTabs(ui),...performanceButtons(ui,.435,.665),...row(.85,[['back','返回']])];
   const chosen=ui.effects[ui.effectTab];
   const cards=EFFECTS[ui.effectTab].map(effect=>[`effect:${effect.id}`,effect.label,true,chosen===effect.id]);
   return [
-   ...row(.235,[['effects:entrance','入场效果',true,ui.effectTab==='entrance'],['effects:exit','退场效果',true,ui.effectTab==='exit']]),
+   ...effectTabs(ui),
    ...[0,3,6].flatMap((i,r)=>row(.375+r*.128,cards.slice(i,i+3))),
    ...row(.85,[...previews(ui),['back','返回']])
   ];
@@ -69,13 +96,14 @@ export function buttons(ui){
  const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
   [['tune','精调'],['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['tune','精调'],['smaller','缩小'],['bigger','放大'],['remove','移除']]:ui.kind==='table'?[['tune','精调'],['remove','移除整套']]:[];
- return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],['presentation',ui.virtual||ui.anchored?'隐藏面板':'演出模式']]),...bottom];
+ return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],...(ui.canEditOpening?[['opening','开场牌']]:[]),
+  ['presentation',ui.virtual||ui.anchored?'隐藏面板':'演出模式']]),...bottom];
 }
 
 export function paintHud(ctx,canvas,ui,hover){
  const {width,height}=canvas;
  ctx.clearRect(0,0,width,height);
- if(hasCurtain(ui)){paintCurtain(ctx,canvas,ui,hover);return;}
+ if(ui.opening){paintCurtain(ctx,canvas,ui,hover);return;}
  if(ui.roomWait){
   ctx.fillStyle='#15252f';ctx.fillRect(0,0,width,height*.23);
   ctx.fillStyle='#eff6f7';ctx.font='40px "Microsoft YaHei", sans-serif';
@@ -83,20 +111,28 @@ export function paintHud(ctx,canvas,ui,hover){
  }
  if(ui.presentation)return;
  if(!ui.collapsed){
-  ctx.fillStyle='#15252f';ctx.fillRect(0,0,width,height*(compact(ui)?TASK_PANEL_HEIGHT:1));
+  ctx.fillStyle='#15252f';ctx.fillRect(0,0,width,height*(compact(ui)?compactHeight(ui):1));
   const text=(value,y,color,size)=>{
    ctx.font=`${size}px "Microsoft YaHei", sans-serif`;ctx.fillStyle=color;ctx.fillText(value,width*.04,height*y,width*.92);
   };
-  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',effects:'入场与退场',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
-   tune:`精调 · ${ui.selected}`,'preset-load':'正在加载场景','preset-error':'场景加载失败',show:ui.displayPhase==='hidden'?'等待右手响指':'演出中'};
+  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',opening:'悬浮开场牌',effects:'入场与退场',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
+   tune:`精调 · ${ui.selected}`,'preset-load':'正在加载场景','preset-error':'场景加载失败',show:ui.canPerform?'演中特效':'演出中'};
   text(placing(ui)?ui.loading?'准备资产':'摆放资产':titles[ui.menu],.091,'#eff6f7',52);
   if(ui.menu==='preset-load'||ui.menu==='preset-error'){
    text(ui.presetStatus,.205,'#f3df9f',36);
   }else if(ui.menu==='show'){
-   const cue=ui.snapMode==='quick'?'用右手打一个响指，开始演出':'右手拇指和中指贴合，等金光亮起后松开';
-   text(ui.displayPhase==='hidden'?cue:'左手捏住约 1 秒可隐藏面板',.205,'#9ae4e8',36);
+   const cue=ui.snapMode==='quick'?'用左手打一个响指，开始演出':'左手拇指和中指贴合，等金光亮起后松开';
+   text(ui.displayPhase==='hidden'?cue:'再次打响指，回到开场',.205,'#9ae4e8',36);
+   if(ui.canPerform){
+    text('4DGS 播放',.29,'#becfd3',29);text('主角尺寸',.53,'#becfd3',29);
+    if(ui.performance.size==='palm')text(ui.performance.palm?'合拢左手可让舞者回到舞台':'摊开左手，掌心向上',.705,'#f3df9f',29);
+   }
+  }else if(ui.menu==='opening'){
+   const {custom,placing,scale}=ui.openingConfig;
+   text(placing?'指向地面，看到预览后捏合确认':`${custom?'自定义位置':'自动放在舞台上方'} · 大小 ${Math.round(scale*100)}%`,.176,'#9ae4e8',36);
+   if(ui.presetStatus)text(ui.presetStatus,.245,'#f3df9f',28);
   }else if(ui.menu==='library'){
-   text('右手打响指，显示或隐藏已放置的资产',.173,'#9ae4e8',36);
+   text('左手打响指，显示或隐藏已放置的资产',.173,'#9ae4e8',36);
    if(!ui.options.length)text('这一类暂无可用资产',.49,'#becfd3',36);
   }else if(ui.menu==='tune'&&ui.tuning){
    const {scale,cm,degrees}=ui.tuning;
@@ -104,10 +140,14 @@ export function paintHud(ctx,canvas,ui,hover){
   }else if(ui.menu==='scene'){
    text('选中资产后，点「精调」调整大小和朝向',.17,'#9ae4e8',36);
   }else if(ui.menu==='effects'){
-   text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
+   if(ui.effectTab==='performance'){
+    text(ui.canPerform?'右手捏合按钮，预览演中特效':ui.hasMotion?'先显现人物，再预览演中特效':'放置 4DGS 动画后可预览演中特效',.17,'#9ae4e8',35);
+    text('4DGS 播放',.405,'#becfd3',29);text('主角尺寸',.635,'#becfd3',29);
+    if(ui.performance.size==='palm'&&!ui.performance.palm)text('摊开左手，掌心向上',.803,'#f3df9f',27);
+   }else text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
   }else if(ui.menu==='gestures'){
    text('用右手捏合，就能操作菜单和摆放',.174,'#9ae4e8',36);
-   const hints={touch:'够到物品后收拢手指抓起',ray:'指向物品，捏一下抓起',attach:'选中场景里的物品后，在空中捏合吸起'};
+   const hints={touch:'够到物品后收拢手指抓起',ray:'近处握住，远处指向后捏合',attach:'选中场景里的物品后，在空中捏合吸起'};
    text(hints[ui.mode],.275,'#becfd3',35);
    text('弯起食指，再快速伸直碰到物品，就能弹开',.332,'#becfd3',30);
    if(ui.virtualHandStatus==='loading'&&ui.virtualHand)text('正在加载虚拟手',.74,'#9ae4e8',32);
