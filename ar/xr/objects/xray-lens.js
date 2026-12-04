@@ -12,6 +12,12 @@ export const LENS_RADIUS_MAX = 0.175;
 export const LENS_RADIUS_SWEEP = 0.24;
 export const LENS_BRIDGE_MAX = 0.088;
 export const LENS_TRACKING_GRACE_MS = 180;
+export const LENS_OPEN_MS = 320;
+export const LENS_CLOSE_MS = 260;
+
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const easeOutCubic = t => 1 - (1 - t) ** 3;
+const easeInOutQuad = t => t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
 
 const mid = (a, b) => scale(add(a, b), 0.5);
 const valid = p => p?.length === 3 && p.every(Number.isFinite);
@@ -77,18 +83,17 @@ function sweepAnchor({motions, instances, tables, viewer}) {
  return {center: [viewer[0], viewer[1] - 0.15, viewer[2] - 1.2], span: 1.2};
 }
 
-// Compute active world-space lens pose for the X-Ray Splat Lens (supports both 4DGS actors & static 3DGS props).
-export function computeLensPose({source, style, leftHand, rightHand, viewerMatrix, motions, instances, tables, time, held, snapActive, state}) {
- const hasTarget = (motions?.length ?? 0) > 0 || (instances?.length ?? 0) > 0 || (tables?.length ?? 0) > 0;
- if (!source || source === 'off' || !hasTarget) {
-  if (state) state.ring = null;
-  return null;
- }
+// Compute active world-space lens pose with smooth iris-open / iris-close transitions
+// (supports both 4DGS actors & static 3DGS props).
+export function computeLensPose({source, style, leftHand, rightHand, viewerMatrix, motions, instances, tables, time, elapsed = 16, held, snapActive, state, enabled = true}) {
+ const hasTarget = enabled && ((motions?.length ?? 0) > 0 || (instances?.length ?? 0) > 0 || (tables?.length ?? 0) > 0);
  const modeInfo = LENS_MODES[style] ?? LENS_MODES.core;
  const clock = (time ?? 0) / 1000;
  const viewer = viewerMatrix ? viewerMatrix.slice(12, 15) : [0, 1.6, 0];
+ const dt = Math.max(1, Math.min(100, Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 16));
 
- if (source === 'hand') {
+ let targetRing = null;
+ if (hasTarget && source === 'hand') {
   const raw = !held && !snapActive ? twoHandLensRing(leftHand?.joints, rightHand?.joints, viewer) : null;
   if (raw) {
    const prev = state?.ring;
@@ -96,18 +101,14 @@ export function computeLensPose({source, style, leftHand, rightHand, viewerMatri
    const smoothRadius = prev ? prev.radius + (raw.radius - prev.radius) * 0.38 : raw.radius;
    const smoothNormal = prev ? unit(add(scale(prev.normal, 0.55), scale(raw.normal, 0.45))) : raw.normal;
    const {right, up, normal} = basisFromNormal(smoothNormal);
-   const ring = {center: smoothCenter, normal, right, up, radius: smoothRadius, time};
-   if (state) state.ring = ring;
-   return {mode: modeInfo.code, style: modeInfo.id, ...ring, clock};
+   targetRing = {center: smoothCenter, normal, right, up, radius: smoothRadius, time};
+   if (state) state.ring = targetRing;
+  } else if (state?.ring && !held && !snapActive && time - state.ring.time <= LENS_TRACKING_GRACE_MS) {
+   targetRing = state.ring;
+  } else if (state) {
+   state.ring = null;
   }
-  if (state?.ring && !held && !snapActive && time - state.ring.time <= LENS_TRACKING_GRACE_MS) {
-   return {mode: modeInfo.code, style: modeInfo.id, ...state.ring, clock};
-  }
-  if (state) state.ring = null;
-  return null;
- }
-
- if (source === 'sweep') {
+ } else if (hasTarget && source === 'sweep') {
   const {center: targetCenter, span} = sweepAnchor({motions, instances, tables, viewer});
   const toViewer = sub(viewer, targetCenter);
   const dist = Math.max(0.4, norm(toViewer));
@@ -121,10 +122,44 @@ export function computeLensPose({source, style, leftHand, rightHand, viewerMatri
    add(scale(right, sweepX), scale(up, sweepY))
   );
   const radius = Math.max(0.11, Math.min(LENS_RADIUS_SWEEP, span * 0.18));
-  return {mode: modeInfo.code, style: modeInfo.id, center, normal, right, up, radius, clock};
+  targetRing = {center, normal, right, up, radius, time};
+ } else if (state) {
+  state.ring = null;
  }
 
- return null;
+ // Stateless call fallback (unit helpers without state object).
+ if (!state) {
+  return targetRing ? {mode: modeInfo.code, style: modeInfo.id, ...targetRing, clock, open: 1, opacity: 1} : null;
+ }
+
+ const prevOpen = state.open ?? 0;
+ let nextOpen = prevOpen;
+ if (targetRing) {
+  state.lastPose = {...targetRing, mode: modeInfo.code, style: modeInfo.id};
+  // Start opening smoothly (ensure tiny visible seed on the very first activation frame).
+  nextOpen = clamp01(Math.max(prevOpen === 0 ? 0.08 : prevOpen, prevOpen + dt / LENS_OPEN_MS));
+ } else {
+  nextOpen = clamp01(prevOpen - dt / LENS_CLOSE_MS);
+  if (nextOpen <= 0) state.lastPose = null;
+ }
+ state.open = nextOpen;
+
+ if (nextOpen <= 0 || !state.lastPose) return null;
+ const pose = targetRing ? {...targetRing, mode: modeInfo.code, style: modeInfo.id} : state.lastPose;
+ const opening = !!targetRing;
+ const eased = opening ? easeOutCubic(nextOpen) : easeInOutQuad(nextOpen);
+ // Smooth iris aperture expansion/contraction: radius scales cleanly 14% -> 100% with slight overshoot glow.
+ const radiusScale = 0.14 + 0.86 * eased;
+ const opacity = clamp01(eased * 1.15);
+ return {
+  ...pose,
+  radius: pose.radius * radiusScale,
+  baseRadius: pose.radius,
+  open: nextOpen,
+  opacity,
+  spinBoost: (1 - eased) * (opening ? 1.8 : -1.4),
+  clock,
+ };
 }
 
 export function lensMatrix(lens, spin = 0) {
@@ -202,10 +237,12 @@ export class XRLensOverlay {
   if (!this.textures[style]) this.textures[style] = makeTexture(this.overlay, RETICLES[style] ?? RETICLES.core);
   const gl = this.overlay.gl;
   const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
+  const spin = lens.clock * 0.45 + (lens.spinBoost ?? 0);
+  const alpha = 0.94 * (lens.opacity ?? 1);
   gl.depthMask(false);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
   try {
-   this.overlay.drawTexture(this.textures[style], vp, lensMatrix(lens, lens.clock * 0.45), 0.94);
+   this.overlay.drawTexture(this.textures[style], vp, lensMatrix(lens, spin), alpha);
   } finally {
    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
    gl.depthMask(depthWrite);

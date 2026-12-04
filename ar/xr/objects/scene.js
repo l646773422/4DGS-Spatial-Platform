@@ -6,14 +6,14 @@ import {XRRoom,entryFloorPose,isTable,practicePlanes} from './room.js';
 import {buttons,panelCovers,WIDTH,HEIGHT,PAGE_SIZE} from './panel.js';
 import {measureFingers,graspExtension,graspContact,updateFlick,updateSnap,snapFeedback,GRASP_CLOSED,GRASP_OPEN} from './hand-interaction.js';
 import {EFFECTS,effectFor} from './effects.js';
-import {updateMenuPinch} from './menu-gesture.js';
+import {updatePalmMenu} from './menu-gesture.js';
 import {TABLE_ID,TABLE_SLOTS,displayTablePose,tabletop,adjustTable} from './table.js';
 import {MAX_PROPS,capturePreset,presetOpeningPose,restorePreset} from './scene-preset.js';
 import {OPENING_SCALE,openingPose,openingSize,plaquePose,snapDemonstration} from './curtain.js';
 import {aimSceneAsset} from './asset-target.js';
 import {PLAY_SPEED,DANCER_SIZE,REWIND_MS,joinedPalms,performanceTransform} from './performance.js';
 import {SNAP_VACUUM_MS,createSnapImpact,snapImpactState,applySnapShockwave} from './snap-impact-effect.js';
-import {portalFromSurface,quickDemoPortals,stepPortals,clearPortalSensors} from './portals.js';
+import {portalFromSurface,portalFloating,quickDemoPortals,stepPortals,clearPortalSensors,nearPortal,aimPortal,startPortalGrab,followPortalGrab,advancePortalTransitions} from './portals.js';
 import {LENS_SOURCES,computeLensPose} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
 import {stageLightState} from './stage-lighting.js';
@@ -71,10 +71,10 @@ export class XRObjectScene {
   this.spaceId=spaceId;this.practice=null;this.tables=[];this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
   this.menu=this.preset?'preset-load':'home';this.page=0;this.effectTab='entrance';this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
   this.nativePlanes=0;this.nativeRaised=0;
-  this.presentation=false;this.menuPinch=null;this.snapHand=null;
+  this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;
   this.performance=initialPerformance(this.show);this.aimedAsset=null;
-  this.lens={...this.defaultLens};this.lensState={ring:null};this.activeLens=null;
-  this.portals={a:null,b:null};this.pendingPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
+  this.lens={...this.defaultLens};this.lensState={ring:null,open:0,lastPose:null};this.activeLens=null;
+  this.portals={a:null,b:null};this.exitingPortals=[];this.pendingPortal=null;this.heldPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
   this.snapImpact=null;this.awakenOrigin=null;this.lastSnapTime=-Infinity;this.lastViewerMatrix=identity();
   this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
   this.openingLayout=null;this.placingOpening=false;
@@ -278,6 +278,7 @@ export class XRObjectScene {
   const motionPhase=kind==='motion'?legacyMotionPhase(displayPhase):null;
   const motionError=kind==='motion'&&this.media.readMotion(item.token)?.error;
   const hint=SNAP_HINTS[snapPhase]||(!this.handCount?'举起右手，等待手部追踪':this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
+   this.heldPortal?'已抓住传送门 · 移动和转动手腕调整倾角，松开固定':
    this.held?(this.held.mode==='grasp'?'已握住 · 张开手放下或投掷':'松开捏合，放下或投掷'):
    pending?(this.aimedSurface?'瞄准圆环，捏一下放置':pending.entry.kind==='table'?'指向地面预览展示桌':this.eligiblePlanes?'指向地面或桌面，直到出现圆环':'尚未找到平面，慢慢看向地面'):
    this.flickHitUntil?'弹击命中':
@@ -378,10 +379,14 @@ export class XRObjectScene {
   if(id==='portal:place-b'){this.cancelPlacement();this.pendingPortal=this.pendingPortal==='b'?null:'b';}
   if(id==='portal:demo'){
    const floorY=this.room.floors[0]?.plane.matrix[13]??0;
+   for(const pid of ['a','b'])if(this.portals[pid])this.exitingPortals.push({...this.portals[pid],reveal:this.portals[pid].reveal??1});
    this.portals=quickDemoPortals(this.lastViewerMatrix,floorY,this.tables[0]??null);
-   this.pendingPortal=null;this.status='蓝橙双传送门已就绪，丢个物品试试';
+   this.pendingPortal=null;this.heldPortal=null;this.status='蓝橙双传送门已就绪，丢个物品试试';
   }
-  if(id==='portal:clear'){this.portals={a:null,b:null};this.pendingPortal=null;clearPortalSensors(this.physics);this.status='已清除传送门';}
+  if(id==='portal:clear'){
+   for(const pid of ['a','b'])if(this.portals[pid])this.exitingPortals.push({...this.portals[pid],reveal:this.portals[pid].reveal??1});
+   this.portals={a:null,b:null};this.pendingPortal=null;this.heldPortal=null;clearPortalSensors(this.physics);this.status='已清除传送门';
+  }
   if(id.startsWith('effect:')){
    const chosen=EFFECTS[this.effectTab].find(effect=>effect.id===id.slice(7));
    if(chosen){this.effects[this.effectTab]=chosen.id;this.onEffectChange(this.effectTab,chosen.id);}
@@ -430,9 +435,9 @@ export class XRObjectScene {
  drop(throwObject){this.physics.release(throwObject);this.held=null;}
 
  suspend(){
-  this.drop(false);this.hands.clear();this.handCount=0;this.menuPinch=null;this.snapHand=null;this.snapFeedback=null;
+  this.drop(false);this.heldPortal=null;this.hands.clear();this.handCount=0;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.snapFeedback=null;
   this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.physics.pause();
-  this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState.ring=null;this.audio?.stopCharge(true);
+  this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState={ring:null,open:0,lastPose:null};this.audio?.stopCharge(true);
  }
 
  resetDisplay(){
@@ -476,7 +481,7 @@ export class XRObjectScene {
  }
 
  resetShow(){
-  this.showEnding=false;this.presentation=false;this.menuPinch=null;this.selected=null;
+  this.showEnding=false;this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.selected=null;
   this.waitSince=null;this.guide=null;this.performance=initialPerformance(this.show);this.physics.pause();
   this.snapImpact=null;this.awakenOrigin=null;
   clearPortalSensors(this.physics);
@@ -565,12 +570,20 @@ export class XRObjectScene {
 
  pinch(id,pose,target,planes,viewer){
   if(target.button){this.action(target.button);return;}
-  if(target.overPanel||this.loading||this.held)return;
+  if(target.overPanel||this.loading||this.held||this.heldPortal)return;
   if(target.opening){this.openingLayout=target.opening;this.placingOpening=false;this.status='已摆放开场牌';return;}
   if(target.portal){
-   this.portals[target.portal.id]=target.portal;
-   this.status=`已放置${target.portal.id==='a'?'蓝色传送门 A':'橙色传送门 B'}`;
+   const previous=this.portals[target.portal.id];
+   if(previous)this.exitingPortals.push({...previous,reveal:previous.reveal??1});
+   this.portals[target.portal.id]={...target.portal,reveal:0};
+   this.status=`已放置${target.portal.id==='a'?'蓝色传送门 A':'橙色传送门 B'} · 可随时捏住拖动与旋转`;
    this.pendingPortal=target.portal.id==='a'&&!this.portals.b?'b':null;
+   return;
+  }
+  if(target.portalGrab){
+   const {portal,mode,distance}=target.portalGrab;
+   this.heldPortal={id,...startPortalGrab(portal,pose,mode,distance)};
+   this.status='';
    return;
   }
   if(this.show){
@@ -656,7 +669,7 @@ export class XRObjectScene {
   this.physics.follow(grip);
  }
 
- updateLeftHand(input,time,canSnap,canToggleMenu){
+ updateLeftHand(input,time,canSnap){
   const joints=input?.joints,thumb=joints?.[4],index=joints?.[8];
   if(!input&&this.snapMode!=='charge')this.snapHand=null;
   if(input&&(!this.snapHand||(this.snapMode!=='charge'&&this.snapHand.id!==input.id)))this.snapHand={id:input.id,snap:null,last:null};
@@ -670,9 +683,7 @@ export class XRObjectScene {
    state.last=pose;
   }
   this.snapFeedback=state?snapFeedback(state,time):null;
-  const menuPinch=detected||this.snapFeedback?null:updateMenuPinch(this.menuPinch,joints,time);
-  if(canToggleMenu&&menuPinch?.phase==='latched'&&this.menuPinch?.phase!=='latched')this.presentation=!this.presentation;
-  this.menuPinch=menuPinch;
+  this.menuPinch=null;
   return detected;
  }
 
@@ -715,7 +726,7 @@ export class XRObjectScene {
   const showReady=this.show&&this.menu==='show'&&!this.showEnding;
   const waitingForCue=showReady&&(this.display.phase==='hidden'||this.display.phase==='statue');
   // A snap that hides the scene drops held props before applying any throw velocity.
-  const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady),!presetBusy&&!waitingForCue&&!this.showEnding&&!this.lensState.ring);
+  const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&(!this.show||showReady));
   this.audio?.updateSnapCharge(this.snapFeedback);
   if(snapDetected){
    this.lastSnapTime=frame.time;
@@ -737,6 +748,14 @@ export class XRObjectScene {
   const performing=showReady&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue');
   const right=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='right');
   this.updatePalm(left,right,elapsed);
+  const canToggleMenu=!presetBusy&&!waitingForCue&&!this.showEnding&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!this.held&&!this.heldPortal;
+  const palmMenuStep=updatePalmMenu(this.palmMenu,{leftJoints:left?.joints,rightJoints:right?.joints,viewerMatrix:frame.viewerMatrix,time:frame.time,elapsed,allowed:canToggleMenu});
+  this.palmMenu=palmMenuStep.state;
+  if(palmMenuStep.toggled){
+   this.presentation=!this.presentation;
+   this.audio?.playLensToggle(!this.presentation);
+  }
+  const palmMenuUi=palmMenuStep.ui;
   const opacity=this.openingOpacity;
   const panelSize=opacity?openingSize(this.showOpeningScale):null;
   const [panelWidth,panelHeight]=panelSize??[WIDTH,HEIGHT];
@@ -752,6 +771,7 @@ export class XRObjectScene {
     const swing=this.physics.held?norm(this.physics.releaseVelocity().v):0;
     this.drop(swing>=.32);
    }
+   if(this.heldPortal?.id===id)this.heldPortal=null;
    this.hands.delete(id);
   }
   if(waitingForCue&&(this.display.phase==='hidden'||this.display.phase==='statue')&&!this.snapFeedback){
@@ -761,15 +781,17 @@ export class XRObjectScene {
   const editingOpening=!this.presentation&&this.menu==='opening';
   const floors=editingOpening&&this.placingOpening?this.room.floors.map(({plane})=>plane):[];
   let openingPreview=editingOpening?{pose:this.openingAnchor(frame.viewerMatrix),scale:this.openingLayout?.scale??1}:null;
-  let portalPreview=null;
+  let portalPreview=null,aimedPortalId=null;
   const rays=[],targets=[];let hover=null;this.aimedAsset=null;
   for(const {id,pose} of tracked){
-   if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',graspArmed:false,graspUntil:0,flick:'waiting',last:null});
+   if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',pinchPulseAt:-Infinity,graspArmed:false,graspUntil:0,flick:'waiting',last:null});
    const state=this.hands.get(id),ray=pose.ray;
    const pinched=state.pinch==='ready'&&pose.gap!==null&&pose.gap<.024;
    if(pose.gap===null)state.pinch='waiting';
    else if(pose.gap>.038)state.pinch='ready';
-   else if(pinched)state.pinch='closed';
+   else if(pinched){state.pinch='closed';state.pinchPulseAt=frame.time;}
+   const pinchClose=pose.gap===null?0:Math.max(0,Math.min(1,(.058-pose.gap)/(.058-.024)));
+   const pinchPulse=Math.max(0,Math.min(1,1-(frame.time-(state.pinchPulseAt??-Infinity))/280));
    const view=this.ui,ui=this.presentation?null:hitPanel(ray,panel,panelWidth,panelHeight);
    const button=ui&&buttons(view).find(b=>ui.u>=b.x&&ui.u<=b.x+b.w&&ui.v>=b.y&&ui.v<=b.y+b.h);
    const overPanel=!!(ui&&(button||panelCovers(view,ui.v)));
@@ -779,16 +801,24 @@ export class XRObjectScene {
    const opening=hit&&editingOpening?this.moveOpening(hit,viewer):null;
    if(opening)openingPreview=opening;
    let portal=null;
-   if(placingPortal&&hit){
-    const hitPlane=portalPlanes.find(p=>p.id===hit.planeId);
-    if(hitPlane){
-     const surface=surfaceFromPlane(hitPlane,viewer);
-     portal=portalFromSurface(this.pendingPortal,hit.position,surface,viewer);
+   if(placingPortal&&!overPanel&&ray){
+    if(hit){
+     const hitPlane=portalPlanes.find(p=>p.id===hit.planeId);
+     if(hitPlane){
+      const surface=surfaceFromPlane(hitPlane,viewer);
+      portal=portalFromSurface(this.pendingPortal,hit.position,surface,viewer);
+      portalPreview=portal;
+     }
+    }else{
+     // Allow placing a portal freely at any oblique 3D angle in mid-air!
+     portal=portalFloating(this.pendingPortal,ray,pose.palmAxes,viewer);
      portalPreview=portal;
     }
    }
    const canManipulate=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.menu==='home')&&!this.loading);
    const canGrab=canManipulate&&!overPanel;
+   const canGrabPortal=!overPanel&&!this.pending&&!this.pendingPortal&&!this.loading&&!this.held&&
+    (this.portals.a||this.portals.b)&&(canManipulate||this.menu==='portals');
    const touch=performing||this.mode==='touch';
    const canSelect=!this.show&&!this.presentation&&(this.display.phase==='visible'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&!this.loading&&
     (this.menu==='home'?this.mode!=='attach':['scene','tune'].includes(this.menu));
@@ -796,26 +826,39 @@ export class XRObjectScene {
    const asset=canSelect&&ray&&!overPanel?((this.mode==='ray'&&prop)||
     aimSceneAsset(ray,prop,this.motions,this.tables,motion=>this.performancePose(motion,viewer))):null;
    const rayContact=canGrab&&(performing||this.mode==='ray')?prop:null;
-   if(asset&&!this.held)this.aimedAsset=nameOf(asset.item);
-   if(button&&this.held?.id!==id)hover??=button.id;
+   const nearPortalHit=canGrabPortal&&pose.pinch?nearPortal(pose.pinch,this.portals):null;
+   const rayPortalHit=canGrabPortal&&ray?aimPortal(ray,this.portals):null;
+   if(rayPortalHit&&!this.heldPortal)aimedPortalId??=rayPortalHit.portal.id;
+   if(asset&&!this.held&&!this.heldPortal)this.aimedAsset=nameOf(asset.item);
+   if(button&&this.held?.id!==id&&this.heldPortal?.id!==id)hover??=button.id;
    if(hit)targets.push(hit);
    if(!this.presentation&&ray&&(!waitingForCue||overPanel)){
-    const panelHit=overPanel&&this.held?.id!==id?(button?.enabled?'button':'surface'):null;
-    const assetHit=!panelHit&&!this.held&&(asset??rayContact);
-    rays.push({...ray,kind:'hand',panelHit,assetHit:!!assetHit,editing:!this.show,
-     end:panelHit?ui.position:assetHit?.hit??hit?.position??at(ray,this.held?.distance??2)});
+    const panelHit=overPanel&&this.held?.id!==id&&this.heldPortal?.id!==id?(button?.enabled?'button':'surface'):null;
+    const assetHit=!panelHit&&!this.held&&!this.heldPortal&&(asset??rayContact);
+    const portalHit=!panelHit&&!assetHit&&(this.heldPortal?.id===id?{hit:this.portals[this.heldPortal.portalId]?.center}:rayPortalHit);
+    rays.push({...ray,kind:'hand',panelHit,assetHit:!!assetHit,portalHit:!!portalHit,editing:!this.show,
+     pinched:state.pinch==='closed',pinchClose,pinchPulse,
+     end:panelHit?ui.position:portalHit?.hit??assetHit?.hit??hit?.position??(portal?portal.center:at(ray,this.held?.distance??this.heldPortal?.distance??2))});
    }
-   if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}
+   if(this.heldPortal?.id===id){
+    const activePortal=this.portals[this.heldPortal.portalId];
+    if(!activePortal||pose.gap===null||pose.gap>.038)this.heldPortal=null;
+    else followPortalGrab(this.heldPortal,activePortal,pose);
+    resetGrasp(state);state.flick='waiting';
+   }else if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}
    else{
     const panelPinch=pinched&&overPanel;
-    if(canManipulate&&(performing||this.mode!=='attach')&&!panelPinch&&!this.held)this.natural(id,state,pose);
+    if(canManipulate&&(performing||this.mode!=='attach')&&!panelPinch&&!this.held&&!this.heldPortal)this.natural(id,state,pose);
     else resetGrasp(state);
-    if(pinched&&!this.held){
+    if(pinched&&!this.held&&!this.heldPortal){
      const near=canGrab&&touch&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):null;
      const contact=near??rayContact;
-     this.pinch(id,pose,{button,overPanel,hit,opening,portal,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
+     // Prefer grabbing a nearby 3DGS prop over a portal; otherwise allow near-touch or ray grabbing a portal!
+     const portalGrab=!contact&&canGrabPortal?(nearPortalHit?{portal:nearPortalHit.portal,mode:'touch',distance:nearPortalHit.distance}:
+      rayPortalHit?{portal:rayPortalHit.portal,mode:'ray',distance:rayPortalHit.distance}:null):null;
+     this.pinch(id,pose,{button,overPanel,hit,opening,portal,portalGrab,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
     }
-    if(canManipulate&&!this.held&&!panelPinch){
+    if(canManipulate&&!this.held&&!this.heldPortal&&!panelPinch){
      if(updateFlick(this.physics,state,pose)){state.flickUntil=pose.time+210;this.flickHitUntil=pose.time+850;}
     }else state.flick='waiting';
    }
@@ -853,16 +896,18 @@ export class XRObjectScene {
    {panel:opacity?panel:null,hover:null,rays:[],hits:[],joints:null,guides:[],preview:null,height:0}:
    {panel,hover,rays,hits,joints,guides:this.show||presetBusy?[]:guides,
     preview:showAnimationPreview?translated(...targets[0].position):null,height:showAnimationPreview?this.pending.height:0};
+  advancePortalTransitions(this.portals,this.exitingPortals,elapsed);
   const {size,palm,scanProgress}=this.performance,performer=this.performanceMotion;
   const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
    {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
-  this.activeLens=this.canUseLens?computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState}):null;
-  if(!this.canUseLens)this.lensState.ring=null;
-  const visiblePortals=this.show&&!this.display.progress?{a:null,b:null}:this.portals;
+  this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens});
+  const portalGlobalReveal=this.display.phase==='statue'||this.display.phase==='awakening'?1:this.display.progress;
+  const visiblePortals=this.show&&!(portalGlobalReveal>0)?{a:null,b:null}:this.portals;
   const stageLight=stageLightState(this.stageLight,frame.time,this.lastSnapTime,this.display.progress);
+  const portalHighlight={held:this.heldPortal?.portalId??null,aimed:aimedPortalId};
   return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
-   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,
-   snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,portalPreview,lens:this.activeLens,stageLight};
+   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,palmMenu:palmMenuUi,
+   snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,exitingPortals:this.exitingPortals,portalGlobalReveal,portalPreview,portalHighlight,lens:this.activeLens,stageLight};
  }
 
  report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,

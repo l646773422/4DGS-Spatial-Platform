@@ -14,7 +14,7 @@ import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v17','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v21','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -65,21 +65,23 @@ function saveStageLight(enabled){
  try{localStorage.setItem(STAGE_LIGHT_KEY,enabled?'on':'off');}catch{}
 }
 
+const decodedAssets=new Map();
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
   if(traceEnabled){
    trace=new SnapTrace($('trace-kind').value,snapMode);
    $('trace-status').textContent='举起左手开始采样。退出场景后可保存。';
   }
-  const cup=demoObject('cup'),cache=new Map([[cup.id,cup]]);
+  const cup=decodedAssets.get('cup')??demoObject('cup');
+  decodedAssets.set('cup',cup);
   api.install(cup);
   async function getObject(item,signal){
-   const asset=cache.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
-   signal.throwIfAborted();api.install(asset);cache.set(item.id,asset);return asset;
+   const asset=decodedAssets.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
+   signal.throwIfAborted();decodedAssets.set(item.id,asset);api.install(asset);return asset;
   }
   async function getTableAsset(signal){
-   const asset=cache.get(TABLE_ENTRY.id)??await loadDisplayTable(signal);
-   signal.throwIfAborted();api.install(asset);cache.set(TABLE_ENTRY.id,asset);return asset;
+   const asset=decodedAssets.get(TABLE_ENTRY.id)??await loadDisplayTable(signal);
+   signal.throwIfAborted();decodedAssets.set(TABLE_ENTRY.id,asset);api.install(asset);return asset;
   }
   const virtual=diagnostics.current.sessionMode==='immersive-vr';
   let expectedHandle=launchRoomHandle;

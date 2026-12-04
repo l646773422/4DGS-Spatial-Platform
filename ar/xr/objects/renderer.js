@@ -6,6 +6,7 @@ import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
 import {XRStageLighting} from './stage-lighting.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
+import {XRPalmMenuButton} from './palm-menu-button.js';
 import {XRPortalRenderer} from './portal-renderer.js';
 import {XRLensOverlay} from './xray-lens.js';
 import {XRHandGuide} from './hand-guide.js';
@@ -24,6 +25,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   try{
    this.objects=new ObjectRenderer(gl);
    this.snapCharge=new XRSnapChargeEffect(this);
+   this.palmMenuButton=new XRPalmMenuButton(this);
    this.portals=new XRPortalRenderer(this);
    this.lensOverlay=new XRLensOverlay(this);
    this.handGuide=new XRHandGuide(this);
@@ -129,7 +131,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const vp=multiply(view.projection,view.viewMatrix);
   this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
-  this.portals.draw(vp,scene.portals,scene.portalPreview,frame.time);
+  this.portals.draw(vp,frame.viewerMatrix,scene.portals,scene.portalPreview,frame.time,scene.portalHighlight,scene.exitingPortals,scene.portalGlobalReveal??1);
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
   const progress=scene.display.phase==='statue'||scene.display.phase==='awakening'?1:scene.display.progress;
   const visibleProps=progress>0?portalRenderInstances(scene.instances,scene.portals):[];
@@ -182,6 +184,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.drawTexture(this.previewTexture,vp,scaled(pose,width,height,1),.85);
   }
   this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);
+  this.palmMenuButton.draw(vp,frame.viewerMatrix,scene.palmMenu,scene.state.presentation);
  }
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}

@@ -1,12 +1,13 @@
 import {validateActorConfig} from './content.js';
 import {readResponseBuffer,formatBytes} from './load-progress.js';
 import {LoadFailure,waitForRetry} from './load-retry.js';
+import {readCachedBytes,writeCachedBytes} from './asset-cache.js';
 
 // Download without a GL context so model transfer can overlap camera startup.
 export class AssetSource{
- constructor(content,{fetchImpl=fetch,attempts=3,delays=[1000,2000],timeoutMs=30000,cache='force-cache'}={}){
+ constructor(content,{fetchImpl=fetch,attempts=3,delays=[1000,2000],timeoutMs=30000,cache='force-cache',persistentCache=fetchImpl===fetch}={}){
   this.content=content;this.controller=new AbortController();this.listeners=new Set();this.progress=new Map();
-  Object.assign(this,{fetchImpl,attempts,delays,timeoutMs,cache});
+  Object.assign(this,{fetchImpl,attempts,delays,timeoutMs,cache,persistentCache});
   this.promise=this.read();this.promise.catch(()=>{});
  }
  subscribe(listener){this.listeners.add(listener);for(const event of this.progress.values())listener(event);return()=>this.listeners.delete(listener);}
@@ -66,6 +67,16 @@ export class AssetSource{
    const assetUrl=new URL(config.asset,content.configUrl);
    if(assetUrl.origin!==new URL(content.configUrl).origin)throw new LoadFailure('模型必须与内容配置来自同一站点。',{stage:'config'});
    assetUrl.searchParams.set('v',config.sha256.toLowerCase());
+   const cacheKey=assetUrl.href;
+   if(this.persistentCache&&cache!=='reload'){
+    const cached=await readCachedBytes(cacheKey);
+    this.controller.signal.throwIfAborted();
+    if(cached&&cached.byteLength>0){
+     this.report('download',{state:'done',completed:cached.byteLength,total:cached.byteLength,
+      detail:`已从本地缓存读取 ${formatBytes(cached.byteLength)}`});
+     return {config,buffer:cached};
+    }
+   }
    this.report('download',{detail:'正在连接素材服务，等待响应…'});
    let reported=-Infinity;
    const buffer=await this.request(assetUrl,'download',cache,(asset,signal,arm)=>readResponseBuffer(asset,(received,total)=>{
@@ -74,6 +85,7 @@ export class AssetSource{
     this.report('download',{completed:received,total,
      detail:received?`已下载 ${formatBytes(received)}${total?' / '+formatBytes(total):' · 总大小未知'}`:'已连接，等待素材数据…'});
    },signal));
+   if(this.persistentCache)writeCachedBytes(cacheKey,buffer,'application/octet-stream');
    this.report('download',{state:'done',detail:`素材已读取 ${formatBytes(buffer.byteLength)}`});
    return {config,buffer};
  }

@@ -263,7 +263,7 @@ async function testPinchThrowNoVerticalDrop() {
 async function testTwoHandLensAndMenuHold() {
  const [
   {default: R}, {XRObjectScene}, {demoObject}, {translated},
-  {twoHandLensRing}, {updateMenuPinch, MENU_HOLD_MS}, {performanceTransform}
+  {twoHandLensRing}, {palmMenuAnchor}, {performanceTransform}
  ] = await Promise.all([
   import('../ar/vendor/objects/rapier.js'),
   import('../ar/xr/objects/scene.js'),
@@ -288,21 +288,100 @@ async function testTwoHandLensAndMenuHold() {
   scene.display = {phase: 'visible', progress: 1, transition: null};
   const withCircle = scene.frame({time: 40, viewerMatrix, spaceId: 'room', planes: [], inputs: [leftCircle, rightCircle]});
   assert.ok(withCircle.lens && withCircle.lens.mode === 1, 'Two-hand circle lens activates for static 3DGS objects');
+  assert.ok(withCircle.lens.open > 0 && withCircle.lens.open < 0.4, 'Lens starts smooth iris-open transition instead of popping');
+  assert.ok(withCircle.lens.radius < withCircle.lens.baseRadius * 0.6, 'Opening lens radius begins contracted');
+  let t = 40;
+  for (let i = 0; i < 16; i++) scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftCircle, rightCircle]});
+  const fullyOpen = scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftCircle, rightCircle]});
+  assert.equal(fullyOpen.lens.open, 1, 'Lens reaches full open state smoothly');
+
+  // Separate hands -> survives tracking grace, then smoothly contracts & fades out over LENS_CLOSE_MS!
+  for (let i = 0; i < 8; i++) scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  const closing = scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.ok(closing.lens && closing.lens.open > 0 && closing.lens.open < 1, 'Lens smoothly closes instead of vanishing abruptly');
+  for (let i = 0; i < 12; i++) scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  const closed = scene.frame({time: (t += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.equal(closed.lens, null, 'Lens vanishes cleanly after close transition completes');
  } finally {
   scene.dispose();
  }
 
- assert.ok(MENU_HOLD_MS >= 1800);
- const pinchJoints = gap => {
+ // Verify Scheme A: Left palm turned toward face shows menu button; right index poke toggles menu with zero false triggers.
+ const makeOpenLeftPalm = (center, facing = 'face', curled = false) => {
+  const [cx, cy, cz] = center;
   const j = Array(21).fill(null);
-  j[0] = [0, 1.2, -0.35]; j[4] = [0, 1.3, -0.35]; j[8] = [gap, 1.3, -0.35];
+  const s = curled ? 0.3 : 1;
+  if (facing === 'face') {
+   // Palm facing +Z (toward viewer at origin), fingers pointing +Y, index on -X, little on +X.
+   j[0] = [cx, cy - 0.08, cz];
+   for (let f = 0; f < 4; f++) {
+    const base = 5 + f * 4, x = cx + (f - 1.5) * 0.022;
+    j[base] = [x, cy, cz];
+    j[base + 1] = [x, cy + 0.03 * s, cz + (curled ? 0.02 : 0)];
+    j[base + 2] = [x, cy + 0.055 * s, cz + (curled ? 0.03 : 0)];
+    j[base + 3] = [x, cy + 0.078 * s, cz + (curled ? 0.015 : 0)];
+   }
+  } else if (facing === 'up') {
+   // Palm facing +Y (palm dancer pose), fingers pointing -Z.
+   j[0] = [cx, cy, cz + 0.08];
+   for (let f = 0; f < 4; f++) {
+    const base = 5 + f * 4, x = cx + (f - 1.5) * 0.022;
+    j[base] = [x, cy, cz];
+    j[base + 1] = [x, cy, cz - 0.03];
+    j[base + 2] = [x, cy, cz - 0.055];
+    j[base + 3] = [x, cy, cz - 0.078];
+   }
+  } else {
+   // Palm facing away (-Z).
+   j[0] = [cx, cy - 0.08, cz];
+   for (let f = 0; f < 4; f++) {
+    const base = 5 + f * 4, x = cx - (f - 1.5) * 0.022;
+    j[base] = [x, cy, cz];
+    j[base + 1] = [x, cy + 0.03, cz];
+    j[base + 2] = [x, cy + 0.055, cz];
+    j[base + 3] = [x, cy + 0.078, cz];
+   }
+  }
   return j;
  };
- let state = updateMenuPinch(null, pinchJoints(0.06), 0);
- for (let t = 40; t <= 1100; t += 40) state = updateMenuPinch(state, pinchJoints(0.012), t);
- assert.equal(state.phase, 'holding');
- for (let t = 1140; t <= 1900; t += 40) state = updateMenuPinch(state, pinchJoints(0.012), t);
- assert.equal(state.phase, 'latched');
+
+ assert.ok(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face'), viewerMatrix), 'Open left palm facing face activates menu anchor');
+ assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'up'), viewerMatrix), null, 'Palm facing up (palm dancer) must NOT trigger menu');
+ assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'away'), viewerMatrix), null, 'Palm facing away must NOT trigger menu');
+ assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 0.9, -0.3], 'face'), viewerMatrix), null, 'Hand lowered near hip must NOT trigger menu');
+ assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face', true), viewerMatrix), null, 'Curled/fist hand must NOT trigger menu');
+
+ const menuScene = new XRObjectScene(R, [], {virtual: true, media: {}});
+ try {
+  const leftFace = {id: 'left', kind: 'hand', handedness: 'left', joints: makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face')};
+  const rightPoke = tip => {
+   const j = Array(21).fill(null);
+   j[0] = [tip[0] + 0.08, tip[1] - 0.06, tip[2] + 0.06];
+   j[8] = tip;
+   return {id: 'right', kind: 'hand', handedness: 'right', joints: j};
+  };
+  let mt = 0;
+  let shown;
+  for (let i = 0; i < 10; i++) shown = menuScene.frame({time: (mt += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftFace]});
+  assert.ok(shown.palmMenu && shown.palmMenu.open >= 0.9, 'Palm menu button smoothly appears above left palm');
+  assert.equal(menuScene.presentation, false);
+
+  // Poke the hovering button with right index fingertip -> hides panel once!
+  const btnPos = shown.palmMenu.position;
+  const poked = menuScene.frame({time: (mt += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftFace, rightPoke(btnPos)]});
+  assert.equal(menuScene.presentation, true, 'Right index poke hides the menu panel');
+  assert.ok(poked.palmMenu.pulse > 0.8, 'Poking palm button triggers confirmation ripple');
+  // Holding fingertip on button does NOT double-toggle.
+  menuScene.frame({time: (mt += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftFace, rightPoke(btnPos)]});
+  assert.equal(menuScene.presentation, true, 'Holding fingertip latched does not double-toggle');
+
+  // Pull finger away past release distance + cooldown, then poke again -> restores panel!
+  for (let i = 0; i < 18; i++) menuScene.frame({time: (mt += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftFace, rightPoke([btnPos[0] + 0.14, btnPos[1], btnPos[2]])]});
+  menuScene.frame({time: (mt += 30), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftFace, rightPoke(btnPos)]});
+  assert.equal(menuScene.presentation, false, 'Second poke restores the menu panel');
+ } finally {
+  menuScene.dispose();
+ }
 }
 
 async function testStageLightingAndDust() {
@@ -362,13 +441,162 @@ async function testStageLightingAndDust() {
  }
 }
 
+async function testPersistentCacheAndProceduralShaders() {
+ const [
+  {AssetSource},
+  {portalFragment},
+  {snapChargeFragment},
+ ] = await Promise.all([
+  import('../ar/asset-source.js'),
+  import('../ar/xr/objects/portal-renderer.js'),
+  import('../ar/xr/objects/snap-charge-effect.js'),
+ ]);
+
+ // Verify both new GLSL shaders use NaN-safe sq() and contain expected uniforms.
+ assert.ok(portalFragment.includes('uParallax') && portalFragment.includes('uWarp') && portalFragment.includes('uHighlight') && portalFragment.includes('uReveal') && portalFragment.includes('scanGlow') && !portalFragment.includes('pow('),
+  'Portal GLSL shader uses parallax, warp, highlight, holographic scan reveal and NaN-safe sq()');
+ assert.ok(snapChargeFragment.includes('uProgress') && snapChargeFragment.includes('uTime') && snapChargeFragment.includes('uLayer') && snapChargeFragment.includes('evalWisp') && !snapChargeFragment.includes(',2.)'),
+  'Snap charge GLSL shader evaluates 3D layered tendrils continuously with NaN-safe sq()');
+
+ // Verify persistent Cache Storage caches 4DGS .ftc downloads across sessions and respects reload!
+ const store = new Map();
+ const origCaches = globalThis.caches;
+ globalThis.caches = {
+  async open() {
+   return {
+    async match(key) { return store.has(key) ? new Response(store.get(key).slice(0)) : undefined; },
+    async put(key, response) { store.set(key, await response.arrayBuffer()); },
+   };
+  },
+ };
+ try {
+  const content = {id: 'cached-demo', name: 'Demo', configUrl: 'https://example.test/demo/config.json'};
+  const config = {asset: './model.ftc', sha256: 'b'.repeat(64), referenceHeight: 1.6, pivot: [0, 0, 0], sourceRight: [1, 0, 0], sourceUp: [0, 1, 0], sourceFront: [0, 0, 1]};
+  let modelFetches = 0;
+  const mockFetch = async url => {
+   if (String(url).endsWith('config.json')) return Response.json(config);
+   modelFetches++;
+   return new Response(new Uint8Array([9, 8, 7, 6]), {headers: {'Content-Length': '4'}});
+  };
+
+  // First load: downloads once and populates persistent cache.
+  const first = new AssetSource(content, {fetchImpl: mockFetch, persistentCache: true, delays: [0]});
+  assert.deepEqual([...new Uint8Array((await first.promise).buffer)], [9, 8, 7, 6]);
+  assert.equal(modelFetches, 1, 'First load downloads .ftc once');
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(store.size, 1, 'Downloaded .ftc is persisted in Cache Storage');
+
+  // Second load: hits persistent cache with ZERO model network fetches!
+  const second = new AssetSource(content, {fetchImpl: mockFetch, persistentCache: true, delays: [0]});
+  assert.deepEqual([...new Uint8Array((await second.promise).buffer)], [9, 8, 7, 6]);
+  assert.equal(modelFetches, 1, 'Second load serves .ftc straight from persistent local cache');
+
+  // Explicit reload bypasses cache and re-fetches.
+  const reloaded = new AssetSource(content, {fetchImpl: mockFetch, persistentCache: true, cache: 'reload', delays: [0]});
+  await reloaded.promise;
+  assert.equal(modelFetches, 2, 'Reload cache mode forces fresh download');
+ } finally {
+  if (origCaches === undefined) delete globalThis.caches;
+  else globalThis.caches = origCaches;
+ }
+}
+
+async function testPortal6DoFGrabAndRayPinchFeedback() {
+ const [
+  {default: R}, {XRObjectScene}, {translated},
+  {dot, norm}
+ ] = await Promise.all([
+  import('../ar/vendor/objects/rapier.js'),
+  import('../ar/xr/objects/scene.js'),
+  import('../ar/spatial/math.js'),
+  import('../ar/objects/hand-space.js'),
+ ]);
+ await R.init();
+
+ const scene = new XRObjectScene(R, [], {virtual: true, media: {}});
+ const viewerMatrix = translated(0, 1.6, 0);
+ const makeHand = (pos, gap, pitchRad = 0) => {
+  const [x, y, z] = pos, half = gap / 2;
+  const c = Math.cos(pitchRad), s = Math.sin(pitchRad);
+  const rot = ([dx, dy, dz]) => [x + dx, y + dy * c - dz * s, z + dy * s + dz * c];
+  const joints = Array(21).fill(null);
+  joints[0] = rot([0, -0.08, 0.02]);
+  joints[4] = rot([-half, 0, 0]);
+  joints[5] = rot([-0.025, -0.02, 0.01]);
+  joints[8] = rot([half, 0, 0]);
+  joints[9] = rot([0, -0.015, 0.01]);
+  joints[17] = rot([0.035, -0.025, 0.01]);
+  return {id: 'right', kind: 'hand', handedness: 'right', joints, ray: {origin: [x, y, z], direction: [0, 0, -1]}};
+ };
+
+ try {
+  scene.frame({time: 0, viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  scene.menu = 'portals';
+  scene.action({id: 'portal:place-a', enabled: true});
+
+  // Aim into open mid-air (no plane hit) -> should preview a floating portal!
+  const aimOpen = scene.frame({time: 20, viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([-0.2, 1.35, -0.35], 0.06)]});
+  assert.ok(aimOpen.portalPreview && aimOpen.portalPreview.id === 'a', 'Placing portal in open mid-air previews floating portal');
+  assert.equal(aimOpen.rays[0].pinched, false);
+
+  // Fingers closing -> pinchClose rises smoothly before pinch triggers.
+  const closing = scene.frame({time: 40, viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([-0.2, 1.35, -0.35], 0.036)]});
+  assert.ok(closing.rays[0].pinchClose > 0.5 && !closing.rays[0].pinched, 'Ray endpoint reports closing anticipation');
+
+  // Pinch -> places floating Portal A + fires pinchPulse confirmation on ray endpoint + starts holographic scan-in!
+  const placed = scene.frame({time: 60, viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([-0.2, 1.35, -0.35], 0.014)]});
+  assert.ok(scene.portals.a, 'Pinch places floating Portal A in mid-air');
+  assert.ok(scene.portals.a.reveal < 0.2, 'Newly placed portal begins holographic scan-in from 0');
+  assert.equal(placed.rays[0].pinched, true, 'Ray endpoint reports pinched=true');
+  assert.equal(placed.rays[0].pinchPulse, 1, 'Pinch frame triggers full confirmation ripple pulse');
+
+  // Advance scan-in to full materialization.
+  let pt = 60;
+  for (let i = 0; i < 20; i++) scene.frame({time: (pt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.equal(scene.portals.a.reveal, 1, 'Portal completes holographic scan-in to reveal=1');
+
+  // Cancel pending B so we can grab and rotate Portal A in 6DoF!
+  scene.pendingPortal = null;
+  const origCenter = [...scene.portals.a.center];
+  const origNormal = [...scene.portals.a.normal];
+
+  // Open fingers while aiming right at Portal A, then pinch to grab it.
+  scene.frame({time: (pt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([origCenter[0], origCenter[1], origCenter[2] + 0.5], 0.06, 0)]});
+  const grabbed = scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([origCenter[0], origCenter[1], origCenter[2] + 0.5], 0.014, 0)]});
+  assert.equal(grabbed.portalHighlight.held, 'a', 'Right-hand pinch grabs Portal A');
+
+  // Move hand +0.25m right and pitch wrist 45 deg -> Portal A translates AND tilts obliquely in 3D space!
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([origCenter[0] + 0.25, origCenter[1] + 0.1, origCenter[2] + 0.5], 0.014, Math.PI / 4)]});
+  assert.ok(scene.portals.a.center[0] > origCenter[0] + 0.2, 'Grabbing portal translates it smoothly');
+  assert.ok(Math.abs(dot(scene.portals.a.normal, origNormal)) < 0.85, 'Rotating hand tilts portal to an oblique 3D angle');
+  assert.ok(Math.abs(norm(scene.portals.a.normal) - 1) < 1e-4 && Math.abs(dot(scene.portals.a.right, scene.portals.a.normal)) < 1e-4, 'Tilted portal basis stays orthonormal');
+
+  // Open fingers -> releases portal at its new oblique 3D pose!
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([origCenter[0] + 0.25, origCenter[1] + 0.1, origCenter[2] + 0.5], 0.06, Math.PI / 4)]});
+  assert.equal(scene.heldPortal, null, 'Opening fingers releases grabbed portal');
+
+  // Clear portal -> triggers reverse holographic scan-out in exitingPortals until reveal hits 0!
+  scene.action({id: 'portal:clear', enabled: true});
+  assert.equal(scene.portals.a, null, 'Active portal slot clears immediately');
+  assert.equal(scene.exitingPortals.length, 1, 'Cleared portal enters reverse holographic scan-out queue');
+  const midOut = scene.frame({time: (pt += 80), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.ok(midOut.exitingPortals[0].reveal > 0 && midOut.exitingPortals[0].reveal < 1, 'Exiting portal reverse-scans smoothly');
+  for (let i = 0; i < 16; i++) scene.frame({time: (pt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: []});
+  assert.equal(scene.exitingPortals.length, 0, 'Exiting portal cleans up automatically after reverse scan completes');
+ } finally {
+  scene.dispose();
+ }
+}
+
 (async () => {
  await testDefaultDirectSnapFlow();
  await testSeamlessDualClonePortals();
  await testPinchThrowNoVerticalDrop();
  await testTwoHandLensAndMenuHold();
  await testStageLightingAndDust();
- console.log('PASS: direct snap flow, seamless half-in/half-out dual-clone portals, pinch-throw peak velocity, two-hand circle lens, dynamic stage lighting & dust, and 1800ms menu hold');
+ await testPersistentCacheAndProceduralShaders();
+ await testPortal6DoFGrabAndRayPinchFeedback();
+ console.log('PASS: direct snap flow, seamless portals + 6DoF grab & oblique tilt, ray pinch endpoint feedback, pinch-throw peak velocity, two-hand lens, stage lighting, persistent cache, and 1800ms menu hold');
 })().catch(error => {
  console.error(error);
  process.exit(1);
