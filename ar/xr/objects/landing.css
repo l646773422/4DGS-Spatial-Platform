@@ -1,5 +1,8 @@
 .asset-intro { grid-template-columns: 1fr; padding-block: 52px 32px; }
 .asset-intro h1 { margin-bottom: 10px; }
+.header-probe { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid #96a997; border-radius: 4px; background: #182226; color: #e6ef90; font: 600 13px "Segoe UI","Microsoft YaHei",sans-serif; text-decoration: none; white-space: nowrap; transition: background .15s; }
+.header-probe:hover { background: #26383e; }
+.header-probe span { font-family: Consolas, monospace; }
 .asset-start { padding-block: 22px 32px; border-bottom: 1px solid var(--line); }
 .asset-start h2 { margin-bottom: 16px; }
 .asset-start ol { max-width: 760px; }
@@ -7,4 +10,4 @@
 .asset-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; }
 #launch-plaque:not([hidden]) { display: block; width: 100%; max-width: 640px; height: auto; margin-inline: auto; }
 #status[data-on-plaque] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } }
+@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } }

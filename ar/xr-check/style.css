@@ -4,3 +4,12 @@ button{font:600 14px "Segoe UI","Microsoft YaHei",sans-serif;min-height:46px;pad
 @media(max-width:900px){main{padding:0 24px}.checks{grid-template-columns:1fr 1fr}.checks article:nth-child(3){border-left:0}.checks article:nth-child(n+3){border-top:1px solid var(--line)}.launch{grid-template-columns:1fr}.intro{gap:10px}.instructions{grid-template-columns:1fr}.edition{max-width:180px;text-align:right}.section-head{align-items:flex-start}}
 @media(max-width:560px){main{padding:0 18px}header{min-height:75px}.wordmark{font-size:15px}.edition{font-size:9px;max-width:120px}.intro{grid-template-columns:1fr;padding:35px 0 28px}.diagram{display:none}h1{font-size:31px}.launch{padding:22px 18px}.launch-actions{align-items:stretch;flex-direction:column}.checks{margin-top:20px}.checks article{padding:18px 13px;min-height:248px}.card-head{gap:3px}.badge{font-size:9px;letter-spacing:0}.checks h2{font-size:18px}.checks p{font-size:12px}.confirm{font-size:11px;padding:8px}ol{grid-template-columns:1fr;gap:18px}.instructions{padding:30px 0;gap:15px}.section-head{flex-direction:column;gap:12px}dl{grid-template-columns:95px 1fr}footer{flex-direction:column;gap:8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.header-meta{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:flex-end}
+.back-link{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;border:1px solid #b7c1b8;border-radius:4px;padding:0 12px;white-space:nowrap}
+.back-link:hover{background:#e2e8db}
+.space-pro-section{margin-top:34px}
+.space-pro-head .eyebrow{margin-bottom:8px}
+.space-pro-head h2{margin:0 0 14px;font-size:22px}
+.space-pro-section .checks{margin-top:0}
+.space-pro-section .metric{font-size:24px;overflow-wrap:anywhere}
+@media(max-width:560px){.header-meta{gap:8px}.back-link{min-height:36px;padding:0 9px;font-size:11px}.space-pro-section .metric{font-size:19px}}
