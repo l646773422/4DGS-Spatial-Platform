@@ -14,7 +14,7 @@ import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v21','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v23','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};

@@ -345,8 +345,9 @@ async function testTwoHandLensAndMenuHold() {
   return j;
  };
 
- assert.ok(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face'), viewerMatrix), 'Open left palm facing face activates menu anchor');
+ assert.ok(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face'), viewerMatrix), 'Upright vertical left palm facing face activates menu anchor');
  assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'up'), viewerMatrix), null, 'Palm facing up (palm dancer) must NOT trigger menu');
+ assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.25, -0.35], 'up'), viewerMatrix), null, 'Flat horizontal palm held below eyes (looking down at palm) must NOT trigger menu');
  assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'away'), viewerMatrix), null, 'Palm facing away must NOT trigger menu');
  assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 0.9, -0.3], 'face'), viewerMatrix), null, 'Hand lowered near hip must NOT trigger menu');
  assert.equal(palmMenuAnchor(makeOpenLeftPalm([-0.15, 1.52, -0.42], 'face', true), viewerMatrix), null, 'Curled/fist hand must NOT trigger menu');
