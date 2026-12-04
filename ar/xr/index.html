@@ -3,11 +3,11 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#152328"><title>数字资产场景 · WebXR</title>
- <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css?v=11">
+ <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css?v=12">
 </head>
 <body>
  <main>
-  <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a></header>
+  <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a><a class="header-probe" id="space-pro-check" href="../xr-check/">PICO Space Pro 专项诊断 <span>↗</span></a></header>
   <section class="intro asset-intro"><div><h1>在房间里布置演出</h1><p class="lead">把人物和道具放在真实房间里。下次在同一房间打开，打个响指，它们就会在你摆好的位置入场。</p></div></section>
   <section class="settings" aria-label="画质">
    <label>模型画质<select id="modelQuality"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
@@ -37,7 +37,7 @@
     <li><b>原位开演</b><span>在同一房间点「加载并演出」，看向舞台上方的悬浮开场牌。用左手拇指和中指贴合，等金光亮起后松开。再次打响指，回到开场。</span></li></ol>
   </section>
   <div class="asset-links"><button id="start-new" hidden disabled>重新布置房间</button><button id="start-ar" disabled>进入透视场景</button><button id="start-vr" disabled>VR 练习场</button><button id="start-practice-show" hidden disabled>播放练习场预设</button></div>
-  <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力</a></nav>
+  <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力 · Space Pro</a></nav>
   <small class="launch-note" id="xr-build"></small>
  </main>
  <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=23"></script>

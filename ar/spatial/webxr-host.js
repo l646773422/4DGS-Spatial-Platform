@@ -1,6 +1,7 @@
 import {rayFromMatrix,distance} from './math.js';
 import {readHandJoints} from './hand-joints.js';
 import {RoomAnchor} from './room-anchor.js';
+import {SpaceProProbe,PROBE_OPTIONAL_FEATURES,PROBE_DEPTH_SENSING} from './space-pro-probe.js';
 
 // Owns the session, reference space, raw XR objects and framebuffer lifetime.
 // Consumers receive plain frame snapshots; render targets stay in this family.
@@ -24,6 +25,10 @@ export class WebXRSessionHost{
   if(mode==='room'){
    request.requiredFeatures.push('plane-detection','anchors');request.optionalFeatures=[];
   }
+  if(this.options.probeDiagnostics&&!hands){
+   for(const feature of PROBE_OPTIONAL_FEATURES)if(!request.optionalFeatures.includes(feature))request.optionalFeatures.push(feature);
+   request.depthSensing=PROBE_DEPTH_SENSING;
+  }
   const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});
   record.sessionMode=sessionMode;this.callbacks.change?.();
   let session;
@@ -41,6 +46,7 @@ export class WebXRSessionHost{
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:this.options.renderScale??1});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
+   if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,this.options.renderScale??1,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
    catch(error){if(mode==='full'||hands)throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
    if(!this.owns(session,serial))return;
@@ -53,7 +59,7 @@ export class WebXRSessionHost{
     if(this.roomAnchor){this.roomAnchor.base=null;this.callbacks.hidden?.();}
     else this.invalidateSpace('reference-reset');
    });
-   session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
+   session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.probe?.onVisibility(record.visibility);this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
    session.addEventListener('inputsourceschange',event=>{for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}this.state.event('inputs-changed',{count:session.inputSources.length});});
    const eventInput=event=>{
     const reference=this.roomAnchor?.offset??this.reference;
@@ -89,7 +95,8 @@ export class WebXRSessionHost{
      const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
-      const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands,reference));
+      const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
+      this.probe?.sample(native,reference,this.layer,views,planes,inputs);
       const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
        roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
@@ -148,7 +155,7 @@ export class WebXRSessionHost{
   const pose=source.targetRaySpace?frame.getPose(source.targetRaySpace,reference):null,grip=source.gripSpace?frame.getPose(source.gripSpace,reference):null;
   let hand=null;
   if(includeJoints&&source.hand){
-   const jointMatrices=this.options.trackHandMeshes?.()?[]:null;
+   const jointMatrices=(this.options.trackHandMeshes?.()||!!this.probe)?[]:null;
    hand={joints:readHandJoints(frame,source.hand,reference,jointMatrices),jointMatrices};
   }
   return{id:this.inputIds.get(source),spaceId:this.state.current.spaceId,kind:source.hand?'hand':source.targetRayMode==='tracked-pointer'?'controller':source.targetRayMode,handedness:source.handedness,targetRayMode:source.targetRayMode,profiles:Array.from(source.profiles||[]),pressed:this.pressedInputs.has(source),ray:pose?rayFromMatrix(pose.transform.matrix):null,grip:grip?Array.from(grip.transform.matrix):null,buttons:Array.from(source.gamepad?.buttons||[],b=>({pressed:b.pressed,value:Math.round(b.value*100)/100})),...hand};
@@ -163,7 +170,7 @@ export class WebXRSessionHost{
   if(!this.session)return;const session=this.session;try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
  }
  ended(session){
-  if(this.session===session){this.roomAnchor?.dispose();this.roomAnchor=null;}
+  if(this.session===session){this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;}
   if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }

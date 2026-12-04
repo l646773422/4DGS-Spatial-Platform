@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151c20">
-  <title>WebXR 能力验证 · PICO 4 Ultra</title>
+  <title>WebXR 能力验证 · PICO 4 Ultra / Space Pro</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main>
-    <header><a class="wordmark" href="./">XR<span> / </span>FIELD TEST</a><span class="edition">PICO 4 ULTRA · WEB ONLY</span></header>
+    <header><a class="wordmark" href="./">XR<span> / </span>FIELD TEST</a><div class="header-meta"><a class="back-link" href="../xr/">← 返回主场景</a><span class="edition">PICO 4 ULTRA / SPACE PRO · WEB ONLY</span></div></header>
     <section class="intro">
-      <div><p class="eyebrow">01 — DEVICE CAPABILITY PROBE</p><h1>先看见真实空间。<br><em>再验证每一种能力。</em></h1><p class="lead">独立测试透视、真实平面、双眼视图和手柄射线。使用轻量测试图形。</p></div>
+      <div><p class="eyebrow">01 — DEVICE CAPABILITY PROBE</p><h1>先看见真实空间。<br><em>再验证每一种能力。</em></h1><p class="lead">独立测试透视、真实平面、双眼视图、手柄/手部射线，以及 PICO Space Pro（PICO OS 6）专项的 4K 渲染目标、持久化锚点、眼手射线与语义感知。</p></div>
       <div class="diagram" aria-hidden="true"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="test-cube"><i></i><b></b><span>6 DoF</span></div><span class="axis axis-x">X</span><span class="axis axis-y">Y</span><span class="axis axis-z">Z</span><small>WORLD SPACE / METRES</small></div>
     </section>
     <section class="launch" aria-labelledby="launchTitle">
@@ -23,9 +23,21 @@
       <article><div class="card-head"><span class="number">01</span><span class="badge" id="arBadge">待测试</span></div><h2>透视背景</h2><p id="arDetail">进入 immersive-ar 后，在头显内确认能看见真实房间。</p><button class="confirm" id="confirmPassthrough" disabled>我已看见真实环境</button></article>
       <article><div class="card-head"><span class="number">02</span><span class="badge" id="planeBadge">待测试</span></div><h2>真实平面</h2><p id="planeDetail">只显示浏览器返回的平面轮廓与网格。</p><span class="metric" id="planeCount">— <small>PLANES</small></span></article>
       <article><div class="card-head"><span class="number">03</span><span class="badge" id="stereoBadge">待测试</span></div><h2>双眼视图</h2><p id="stereoDetail">左眼显示 L，右眼显示 R。轮流闭眼，检查图形的深度与位置。</p><button class="confirm" id="confirmStereo" disabled>我已确认双眼正确</button></article>
-      <article><div class="card-head"><span class="number">04</span><span class="badge" id="inputBadge">待测试</span></div><h2>手柄射线</h2><p id="inputDetail">手柄指向真实网格，扳机放置 20 cm 线框立方体。</p><span class="metric" id="inputCount">— <small>INPUTS</small></span></article>
+      <article><div class="card-head"><span class="number">04</span><span class="badge" id="inputBadge">待测试</span></div><h2>手柄 / 手部射线</h2><p id="inputDetail">手柄或裸手指向真实网格，按扳机或捏合放置 20 cm 线框立方体。</p><span class="metric" id="inputCount">— <small>INPUTS</small></span></article>
     </section>
-    <section class="instructions" aria-labelledby="stepsTitle"><div><p class="eyebrow">IN HEADSET</p><h2 id="stepsTitle">四步完成现场验证</h2></div><ol><li><b>进入 MR</b><span>允许空间追踪权限。环顾房间，等待平面出现。</span></li><li><b>检查双眼</b><span>轮流闭眼看 L / R；观察近、中、远三个测试图形。</span></li><li><b>选面放置</b><span>指向网格，扳机放置。换一个平面再点一次可重新放置。</span></li><li><b>走动绕看</b><span>检查立方体是否固定。右侧面板可确认结果、保存并退出。</span></li></ol></section>
+    <section class="space-pro-section" aria-labelledby="spaceProTitle">
+      <div class="space-pro-head">
+        <p class="eyebrow">02 — PICO SPACE PRO / OS 6 SPECIAL</p>
+        <h2 id="spaceProTitle">PICO Space Pro 专项诊断</h2>
+      </div>
+      <div class="checks" aria-label="PICO Space Pro 专项能力检查">
+        <article><div class="card-head"><span class="number">05</span><span class="badge" id="displayBadge">待测试</span></div><h2>4K 显示与帧率</h2><p id="displayDetail">检查默认 WebXR 帧缓冲、单眼视口、原生缩放系数与刷新率列表。</p><span class="metric" id="displayMetric">— <small>FB / HZ</small></span></article>
+        <article><div class="card-head"><span class="number">06</span><span class="badge" id="anchorBadge">待测试</span></div><h2>持久化空间锚点</h2><p id="anchorDetail">进入后自动执行一次创建 → 持久化 → 恢复 → 清理闭环，验证房间模式依赖。</p><span class="metric" id="anchorMetric">— <small>ANCHORS</small></span></article>
+        <article><div class="card-head"><span class="number">07</span><span class="badge" id="handBadge">待测试</span></div><h2>手部骨骼与眼手射线</h2><p id="handDetail">统计 25 关节追踪、射线与食指夹角（排查眼手接管）、掌长及系统失焦次数。</p><span class="metric" id="handMetric">— <small>JOINTS</small></span></article>
+        <article><div class="card-head"><span class="number">08</span><span class="badge" id="envBadge">待测试</span></div><h2>语义平面与新感知</h2><p id="envDetail">检查平面 semanticLabel、mesh-detection、depth-sensing 与 hit-test 开放情况。</p><span class="metric" id="envMetric">— <small>SENSORS</small></span></article>
+      </div>
+    </section>
+    <section class="instructions" aria-labelledby="stepsTitle"><div><p class="eyebrow">IN HEADSET</p><h2 id="stepsTitle">四步完成现场验证</h2></div><ol><li><b>进入 MR</b><span>允许空间追踪权限。环顾房间，等待平面出现并完成锚点自检。</span></li><li><b>检查双眼与 4K 帧率</b><span>轮流闭眼看 L / R；观察近、中、远图形清晰度与实时 Hz。</span></li><li><b>裸手 / 手柄交互</b><span>分别举起左右手、做捏合与左掌朝向人脸动作，观察射线偏角与系统失焦。</span></li><li><b>保存诊断报告</b><span>右侧面板点“保存并退出”，将完整 Space Pro 报告传回电脑分析。</span></li></ol></section>
     <section class="diagnostics" aria-labelledby="diagnosticsTitle"><div class="section-head"><div><p class="eyebrow">OBSERVATIONS / 实际观测</p><h2 id="diagnosticsTitle">测试记录</h2></div><div class="report-actions"><button id="save">保存到本机服务</button><button id="download">下载 JSON</button></div></div><p id="saveStatus" role="status" aria-live="polite">手动保存能力、位姿摘要和事件，不含透视图像。</p><dl id="facts"></dl><details><summary>查看事件与错误</summary><pre id="events">尚无事件</pre></details></section>
     <footer><span id="build"></span><span>HTTPS / WEBGL2 / WEBXR</span></footer>
   </main>
