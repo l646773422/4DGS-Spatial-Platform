@@ -69,23 +69,24 @@ export async function restorePreset(scene,preset,signal){
   return entry;
  };
  try{
-  if(preset.tables.length){
-   scene.status='正在加载展示桌';
-   const asset=await scene.loadTableAsset(signal);
+  const tableTask=preset.tables.length?scene.loadTableAsset(signal).then(asset=>{
    signal.throwIfAborted();
    for(const [index,matrix] of preset.tables.entries()){
     const sizeScale=preset.tableScales?.[index]??1;
     const id=++scene.tableSerial,fixedPose=multiply(origin,matrix),plane=tabletop(id,fixedPose,sizeScale);
     tables.push({id,kind:'table',entry:TABLE_ENTRY,asset,fixedPose,sizeScale,planeId:plane.id,props:[],reveal:scene.show});
    }
-  }
-  for(const id of new Set(preset.objects.map(p=>p.asset))){
+  }):Promise.resolve();
+
+  const uniqueObjectIds=[...new Set(preset.objects.map(p=>p.asset))];
+  const objectTasks=uniqueObjectIds.map(async id=>{
    const entry=entryFor('object',id);
-   scene.status=`正在加载 ${entry.name}`;
-   assets.set(id,await scene.load(entry,signal));
+   const loaded=await scene.load(entry,signal);
    signal.throwIfAborted();
-  }
-  for(const saved of preset.motions){
+   assets.set(id,loaded);
+  });
+
+  const motionTasks=preset.motions.map(async saved=>{
    const entry=entryFor('motion',saved.asset);
    scene.status=`正在加载 ${entry.name}`;
    const matrix=multiply(origin,saved.pose);
@@ -94,9 +95,16 @@ export async function restorePreset(scene,preset,signal){
    const token=await scene.media.loadMotion(entry,signal,progress=>{
     if(!signal.aborted&&progress.detail)scene.status=`${entry.name} · ${progress.detail}`;
    });
-   motions.push({id:++scene.motionSerial,kind:'motion',entry,transform,token,onFloor:saved.onFloor});
+   const motion={id:++scene.motionSerial,kind:'motion',entry,transform,token,onFloor:saved.onFloor};
+   motions.push(motion);
    signal.throwIfAborted();
-  }
+   return motion;
+  });
+
+  if(preset.tables.length)scene.status='正在加载展示桌';
+  else if(uniqueObjectIds.length)scene.status=`正在加载 ${entryFor('object',uniqueObjectIds[0]).name}`;
+  const [,,...loadedMotions]=await Promise.all([tableTask,Promise.all(objectTasks),...motionTasks]);
+  signal.throwIfAborted();
   for(const table of tables)scene.room.update([tabletop(table.id,table.fixedPose,table.sizeScale)]);
   for(const saved of preset.objects){
    const prop=scene.physics.spawnAtPose(assets.get(saved.asset),multiply(origin,saved.pose),saved.size);
@@ -105,7 +113,7 @@ export async function restorePreset(scene,preset,signal){
    if(saved.table!==null)tables[saved.table].props.push(prop);
   }
   scene.tables=tables;
-  scene.motions=motions;
+  scene.motions=loadedMotions;
   scene.portals=restorePortals(preset.portals,origin);
   scene.openingLayout=preset.opening?{pose:multiply(origin,preset.opening.pose),scale:preset.opening.scale}:null;
  }catch(error){

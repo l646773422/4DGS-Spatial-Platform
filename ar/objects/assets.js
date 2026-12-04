@@ -1,4 +1,5 @@
 import {readPly,readObj} from './ply.js';
+import {readCachedBytes,writeCachedBytes} from '../asset-cache.js';
 
 const catalogUrl=new URL('../content/objects/catalog.json',import.meta.url);
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -25,11 +26,15 @@ export async function loadCatalog(signal){
 async function readResource({path,sha256},parse,signal){
   try{
     const url=new URL(path,catalogUrl);url.searchParams.set('v',sha256);
-    const response=await fetch(url,{signal});
+    const cached=await readCachedBytes(url.href);
+    signal?.throwIfAborted();
+    if(cached&&cached.byteLength>0)return parse(cached);
+    const response=await fetch(url,{signal,cache:'force-cache'});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     const bytes=await response.arrayBuffer();
     if(await digest(bytes)!==sha256)throw new Error('SHA-256 摘要不符');
     signal?.throwIfAborted();
+    writeCachedBytes(url.href,bytes);
     return parse(bytes);
   }catch(error){if(signal?.aborted)throw signal.reason;throw new Error(`${path} · ${error.message}`);}
 }

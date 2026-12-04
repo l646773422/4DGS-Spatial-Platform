@@ -160,9 +160,9 @@ export function paintHud(ctx,canvas,ui,hover){
    }
   }else if(ui.menu==='portals'){
    const p=ui.portals??{};
-   const msg=p.placing?`指向任意地面、桌面或墙面，捏合放置${p.placing==='a'?'蓝门 A':'橙门 B'}`:
-    p.linked?'蓝橙双门已连通！把 3DGS 物品丢进任一传送门试试':
-    p.a||p.b?'已放好一扇门，再放另一扇即可连通':'放置蓝门 A 和橙门 B，物品进出将保留动量跃迁';
+   const msg=p.placing?`指向平面或空中任意位置，捏合放置${p.placing==='a'?'蓝门 A':'橙门 B'}`:
+    p.linked?'蓝橙双门已连通！可直接捏住传送门拖动或转腕旋转倾角':
+    p.a||p.b?'已放好一扇门，再放另一扇即可连通（可捏住拖动旋转）':'放置蓝门 A 和橙门 B，支持斜放空中并随时手抓旋转';
    text(msg,.19,'#9ae4e8',34);
    if(ui.presetStatus)text(ui.presetStatus,.28,'#f3df9f',30);
   }else if(ui.menu==='opening'){
@@ -204,7 +204,7 @@ export function paintHud(ctx,canvas,ui,hover){
    text(ui.hint,.175,'#f3df9f',39);
    text(ui.detail,.24,'#9ae4e8',35);
    if(ui.selected&&!ui.pending&&!ui.loading)text(`选中 ${ui.selected}`,.30,'#becfd3',29);
-   if(!placing(ui))text('左手拇指与食指捏住约 2 秒，切换面板显隐',.978,'#becfd3',27);
+   if(!placing(ui))text('翻开左手心朝向自己，右手食指轻戳掌心按钮切换面板',.978,'#becfd3',26);
   }
  }
  for(const b of buttons(ui)){

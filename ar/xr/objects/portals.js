@@ -6,6 +6,8 @@ export const PORTAL_RADIUS = 0.24;
 export const PORTAL_COOLDOWN_MS = 280;
 export const PORTAL_MIN_EXIT_SPEED = 1.65;
 export const PORTAL_MAX_EXIT_SPEED = 5.8;
+export const PORTAL_SCAN_IN_MS = 640;
+export const PORTAL_SCAN_OUT_MS = 520;
 
 const SEAM_COLORS = {
  a: [0.28, 0.94, 1.28],
@@ -52,7 +54,132 @@ export function portalFromSurface(id, position, surface, viewer = [0, 1.6, 0], r
  const hint = Math.abs(normal[1]) < 0.75 ? [0, 1, 0] : (surface?.front ?? [0, 0, -1]);
  const {right, up, normal: n} = buildBasis(normal, hint);
  const center = add(pos, scale(n, 0.008));
- return {id, center, normal: n, right, up, radius, lastWarp: -Infinity};
+ return {id, center, normal: n, right, up, radius, lastWarp: -Infinity, reveal: 0};
+}
+
+// Place a portal freely in mid-air at any oblique 3D angle (follows hand tilt or faces viewer).
+export function portalFloating(id, ray, handAxes = null, viewer = [0, 1.6, 0], distance = 1.05, radius = PORTAL_RADIUS) {
+ const center = add(ray.origin, scale(ray.direction, distance));
+ const toViewer = sub(viewer, center);
+ const fallbackNormal = norm(toViewer) > 1e-4 ? unit(toViewer) : scale(ray.direction, -1);
+ let normal = fallbackNormal;
+ let hint = [0, 1, 0];
+ if (handAxes?.[1] && handAxes?.[2]) {
+  // Use palm normal slightly blended so tilting the hand immediately tilts the mid-air portal.
+  normal = unit(handAxes[2]);
+  if (dot(normal, fallbackNormal) < 0) normal = scale(normal, -1);
+  hint = handAxes[1];
+ }
+ const {right, up, normal: n} = buildBasis(normal, hint);
+ return {id, center, normal: n, right, up, radius, lastWarp: -Infinity, reveal: 0};
+}
+
+// Advance holographic scan-in for active portals and reverse scan-out for cleared/exiting portals.
+export function advancePortalTransitions(portals, exitingPortals, elapsed) {
+ const dt = Math.max(0, Math.min(100, elapsed ?? 0));
+ for (const id of ['a', 'b']) {
+  const p = portals?.[id];
+  if (!p) continue;
+  const cur = p.reveal ?? 1;
+  if (cur < 1) p.reveal = Math.min(1, cur + dt / PORTAL_SCAN_IN_MS);
+ }
+ if (Array.isArray(exitingPortals) && exitingPortals.length) {
+  for (let i = exitingPortals.length - 1; i >= 0; i--) {
+   const p = exitingPortals[i];
+   p.reveal = Math.max(0, (p.reveal ?? 1) - dt / PORTAL_SCAN_OUT_MS);
+   if (p.reveal <= 0) exitingPortals.splice(i, 1);
+  }
+ }
+}
+
+export function nearPortal(point, portals, padding = 0.085) {
+ if (!point || !portals) return null;
+ let best = null;
+ for (const id of ['a', 'b']) {
+  const portal = portals[id];
+  if (!portal) continue;
+  const rel = sub(point, portal.center);
+  const d = Math.abs(dot(rel, portal.normal));
+  const radial = Math.hypot(dot(rel, portal.right), dot(rel, portal.up));
+  if (d <= 0.14 && radial <= portal.radius + padding) {
+   const dist = Math.hypot(d, Math.max(0, radial - portal.radius));
+   if (!best || dist < best.distance) best = {portal, distance: dist, hit: [...point]};
+  }
+ }
+ return best;
+}
+
+export function aimPortal(ray, portals, maxDistance = 5.0) {
+ if (!ray || !portals) return null;
+ let best = null;
+ for (const id of ['a', 'b']) {
+  const portal = portals[id];
+  if (!portal) continue;
+  const denom = dot(ray.direction, portal.normal);
+  if (Math.abs(denom) < 1e-4) continue;
+  const t = dot(sub(portal.center, ray.origin), portal.normal) / denom;
+  if (t <= 0.05 || t > maxDistance) continue;
+  const hit = add(ray.origin, scale(ray.direction, t));
+  const rel = sub(hit, portal.center);
+  const radial = Math.hypot(dot(rel, portal.right), dot(rel, portal.up));
+  if (radial <= portal.radius * 1.14 && (!best || t < best.distance)) {
+   best = {portal, distance: t, hit};
+  }
+ }
+ return best;
+}
+
+function rotateByFrameDelta(v, axes0, axes1) {
+ const c0 = dot(axes0[0], v), c1 = dot(axes0[1], v), c2 = dot(axes0[2], v);
+ return add(add(scale(axes1[0], c0), scale(axes1[1], c1)), scale(axes1[2], c2));
+}
+
+export function startPortalGrab(portal, pose, mode, distance = null) {
+ const handPos = pose.motionPoint ?? pose.pinch ?? pose.ray?.origin;
+ const axes = pose.palmAxes ?? pose.axes;
+ const rayEnd = mode === 'ray' && pose.ray && distance !== null ? add(pose.ray.origin, scale(pose.ray.direction, distance)) : null;
+ return {
+  portalId: portal.id,
+  mode,
+  distance: distance ?? 1.0,
+  handPos0: [...handPos],
+  axes0: axes.map(a => [...a]),
+  center0: [...portal.center],
+  right0: [...portal.right],
+  up0: [...portal.up],
+  normal0: [...portal.normal],
+  offset0: sub(portal.center, rayEnd ?? handPos),
+ };
+}
+
+export function followPortalGrab(grab, portal, pose) {
+ if (!grab || !portal || !pose) return false;
+ const axes = pose.palmAxes ?? pose.axes;
+ const handPos = pose.motionPoint ?? pose.pinch ?? pose.ray?.origin;
+ if (!handPos || !axes) return false;
+
+ // Exact 6DoF 3D rotation delta R = axes * axes0^T (zero gimbal lock, supports arbitrary oblique tilt).
+ const rotRight = rotateByFrameDelta(grab.right0, grab.axes0, axes);
+ const rotUp = rotateByFrameDelta(grab.up0, grab.axes0, axes);
+ const rotNormal = rotateByFrameDelta(grab.normal0, grab.axes0, axes);
+ const n = unit(rotNormal);
+ const r = unit(sub(rotRight, scale(n, dot(rotRight, n))));
+ const u = unit(cross(n, r));
+
+ const rotOffset = rotateByFrameDelta(grab.offset0, grab.axes0, axes);
+ let nextCenter;
+ if (grab.mode === 'ray' && pose.ray) {
+  const anchor = add(pose.ray.origin, scale(pose.ray.direction, grab.distance));
+  nextCenter = add(anchor, rotOffset);
+ } else {
+  nextCenter = add(handPos, rotOffset);
+ }
+
+ portal.center = nextCenter;
+ portal.right = r;
+ portal.up = dot(u, rotUp) < 0 ? scale(u, -1) : u;
+ portal.normal = n;
+ return true;
 }
 
 export function quickDemoPortals(viewerMatrix, floorY = 0, table = null) {
@@ -211,7 +338,7 @@ export function restorePortals(saved, origin) {
  for (const id of ['a', 'b']) {
   const p = saved[id];
   if (!p) continue;
-  portals[id] = {id, center: xformPt(p.center), normal: xformDir(p.normal), right: xformDir(p.right), up: xformDir(p.up), radius: p.radius ?? PORTAL_RADIUS, lastWarp: -Infinity};
+  portals[id] = {id, center: xformPt(p.center), normal: xformDir(p.normal), right: xformDir(p.right), up: xformDir(p.up), radius: p.radius ?? PORTAL_RADIUS, lastWarp: -Infinity, reveal: 1};
  }
  return portals;
 }

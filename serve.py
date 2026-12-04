@@ -345,6 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         stat = source.stat()
         size = stat.st_size
         is_asset = name.endswith(".ftc")
+        is_versioned_asset = bool(re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", urlsplit(self.path).query)) and source.suffix.lower() in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm")
         etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"'
         range_header = self.headers.get("Range") if is_asset else None
         if self.headers.get("If-Range") not in (None, etag):
@@ -367,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(206 if range_header else 200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Cache-Control", "public, max-age=3600" if is_asset else "no-cache")
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable" if is_versioned_asset else "public, max-age=3600" if is_asset else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         if path.endswith("/setup/root-ca.crt"):
             self.send_header("Content-Disposition", 'attachment; filename="4DGS-LAN-Root.crt"')
