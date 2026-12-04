@@ -3,9 +3,9 @@ import {distance} from '../../spatial/math.js';
 import {graspExtension,measureFingers} from './hand-interaction.js';
 
 export const MENU_HOLD_MS=1800;
-export const PALM_BUTTON_RADIUS=.036;
-export const PALM_POKE_DISTANCE=.048;
-export const PALM_RELEASE_DISTANCE=.068;
+export const PALM_BUTTON_RADIUS=.010;
+export const PALM_POKE_DISTANCE=.034;
+export const PALM_RELEASE_DISTANCE=.052;
 export const PALM_MENU_COOLDOWN_MS=450;
 export const PALM_MENU_OPEN_MS=200;
 export const PALM_MENU_CLOSE_MS=180;
@@ -38,10 +38,18 @@ export function palmMenuAnchor(leftJoints,viewerMatrix){
  const ext=graspExtension(measureFingers(leftJoints));
  if(ext!==null&&ext<.72)return null;
 
+ const palmAxis=sub(middle,wrist);
+ if(norm(palmAxis)<1e-4)return null;
+ const palmUp=unit(palmAxis);
+ // Hand must be raised upright so fingers point upward (rejects flat palms & hanging hands).
+ if(palmUp[1]<.40)return null;
+
  const across=sub(index,little);
- const rawNormal=cross(sub(middle,wrist),across);
+ const rawNormal=cross(palmAxis,across);
  if(norm(rawNormal)<1e-5)return null;
  const normal=unit(rawNormal);
+ // Palm plane must be upright (within ~40 deg of vertical; rejects flat horizontal palm-up poses).
+ if(Math.abs(normal[1])>.64)return null;
  const palmCenter=add(scale(wrist,.38),scale(add(index,little),.31));
 
  const viewer=viewerMatrix.slice(12,15);
@@ -49,16 +57,16 @@ export function palmMenuAnchor(leftJoints,viewerMatrix){
  const dist=norm(toViewer);
  if(dist<.16||dist>.75)return null;
  const toViewerDir=scale(toViewer,1/dist);
- // Palm must face toward the viewer's eyes (rejects palms-up for palm dancer & side/down resting hands).
- if(dot(normal,toViewerDir)<.62)return null;
+ // Palm must face toward the viewer's eyes.
+ if(dot(normal,toViewerDir)<.60)return null;
 
  // Hand must be raised inside the user's forward field of view.
  const forward=unit([-viewerMatrix[8],-viewerMatrix[9],-viewerMatrix[10]]);
  const fromViewerDir=scale(toViewerDir,-1);
- if(dot(fromViewerDir,forward)<.48)return null;
+ if(dot(fromViewerDir,forward)<.50)return null;
 
- // Hover button slightly above the open left palm so the right index fingertip pokes it naturally.
- const position=add(palmCenter,scale(normal,.038));
+ // Hover compact button snugly above the upright open left palm.
+ const position=add(palmCenter,scale(normal,.024));
  return {position,normal,palmCenter};
 }
 
