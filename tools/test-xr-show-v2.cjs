@@ -504,11 +504,12 @@ async function testPersistentCacheAndProceduralShaders() {
 
 async function testPortal6DoFGrabAndRayPinchFeedback() {
  const [
-  {default: R}, {XRObjectScene}, {translated},
-  {dot, norm}
+  {default: R}, {XRObjectScene}, {demoObject}, {translated},
+  {dot, norm, sub, unit}
  ] = await Promise.all([
   import('../ar/vendor/objects/rapier.js'),
   import('../ar/xr/objects/scene.js'),
+  import('../ar/objects/assets.js'),
   import('../ar/spatial/math.js'),
   import('../ar/objects/hand-space.js'),
  ]);
@@ -516,7 +517,7 @@ async function testPortal6DoFGrabAndRayPinchFeedback() {
 
  const scene = new XRObjectScene(R, [], {virtual: true, media: {}});
  const viewerMatrix = translated(0, 1.6, 0);
- const makeHand = (pos, gap, pitchRad = 0) => {
+ const makeHand = (pos, gap, pitchRad = 0, rayTarget = null) => {
   const [x, y, z] = pos, half = gap / 2;
   const c = Math.cos(pitchRad), s = Math.sin(pitchRad);
   const rot = ([dx, dy, dz]) => [x + dx, y + dy * c - dz * s, z + dy * s + dz * c];
@@ -527,7 +528,8 @@ async function testPortal6DoFGrabAndRayPinchFeedback() {
   joints[8] = rot([half, 0, 0]);
   joints[9] = rot([0, -0.015, 0.01]);
   joints[17] = rot([0.035, -0.025, 0.01]);
-  return {id: 'right', kind: 'hand', handedness: 'right', joints, ray: {origin: [x, y, z], direction: [0, 0, -1]}};
+  const direction = rayTarget ? unit(sub(rayTarget, [x, y, z])) : [0, 0, -1];
+  return {id: 'right', kind: 'hand', handedness: 'right', joints, ray: {origin: [x, y, z], direction}};
  };
 
  try {
@@ -575,6 +577,58 @@ async function testPortal6DoFGrabAndRayPinchFeedback() {
   // Open fingers -> releases portal at its new oblique 3D pose!
   scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([origCenter[0] + 0.25, origCenter[1] + 0.1, origCenter[2] + 0.5], 0.06, Math.PI / 4)]});
   assert.equal(scene.heldPortal, null, 'Opening fingers releases grabbed portal');
+
+  // Verify Bug 3 fix: home + touch mode disables distant ray portal control while keeping near-touch;
+  // ray mode enables distant portal control; show and presentation lock portals completely (near and ray).
+  scene.physics.spawn(demoObject('ball'), [-2, 0.5, -3], [0, 0, 0, 1], 1);
+  const curCenter = [...scene.portals.a.center];
+  const curNormal = [...scene.portals.a.normal];
+  // Aim from left side (x=-0.35) so the ray hits Portal A without crossing the right-side HUD panel.
+  const farOrigin = [-0.35, curCenter[1], curCenter[2] + 0.5];
+  scene.display = {phase: 'visible', progress: 1, transition: null};
+  scene.menu = 'home';
+  scene.mode = 'touch';
+  const farAim = scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.06, 0, curCenter)]});
+  assert.equal(farAim.portalHighlight.aimed, null, 'Home touch mode does not aim portals from afar');
+  assert.equal(farAim.rays[0].portalHit, false, 'Home touch ray does not highlight portals from afar');
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.014, 0, curCenter)]});
+  assert.equal(scene.heldPortal, null, 'Home touch mode blocks distant ray portal grab');
+
+  // Near-touch grab still works in home + touch edit mode.
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.06, 0)]});
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.014, 0)]});
+  assert.equal(scene.heldPortal?.portalId, 'a', 'Home touch mode still allows near-touch portal grab during editing');
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.06, 0)]});
+  assert.equal(scene.heldPortal, null);
+
+  // Explicit ray mode allows distant portal grab during editing; toggling presentation drops heldPortal immediately.
+  scene.mode = 'ray';
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.06, 0, curCenter)]});
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.014, 0, curCenter)]});
+  assert.equal(scene.heldPortal?.portalId, 'a', 'Ray edit mode allows distant portal grab');
+  scene.action({id: 'presentation', enabled: true});
+  assert.equal(scene.heldPortal, null, 'Entering presentation releases held portal immediately');
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.06, 0)]});
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.014, 0)]});
+  assert.equal(scene.heldPortal, null, 'Presentation mode blocks near-touch portal grab');
+
+  // Show mode locks portals even if show menu is open (presentation=false).
+  scene.presentation = false;
+  scene.show = true;
+  scene.menu = 'show';
+  scene.display = {phase: 'visible', progress: 1, transition: null};
+  const showAim = scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.06, 0, curCenter)]});
+  assert.equal(showAim.portalHighlight.aimed, null, 'Show mode does not highlight portals');
+  assert.equal(showAim.rays[0].portalHit, false);
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand(farOrigin, 0.014, 0, curCenter)]});
+  assert.equal(scene.heldPortal, null, 'Show mode blocks distant ray portal grab');
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.06, 0)]});
+  scene.frame({time: (pt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [makeHand([curCenter[0], curCenter[1], curCenter[2] + 0.06], 0.014, 0)]});
+  assert.equal(scene.heldPortal, null, 'Show mode blocks near-touch portal grab');
+  assert.deepEqual(scene.portals.a.center, curCenter, 'Locked portal center does not move in show mode');
+  assert.deepEqual(scene.portals.a.normal, curNormal, 'Locked portal normal does not tilt in show mode');
+  scene.show = false;
+  scene.menu = 'portals';
 
   // Clear portal -> triggers reverse holographic scan-out in exitingPortals until reveal hits 0!
   scene.action({id: 'portal:clear', enabled: true});

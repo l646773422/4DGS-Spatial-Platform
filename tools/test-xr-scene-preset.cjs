@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 
 (async()=>{
- const [{default:R},{XRObjectScene},{capturePreset,validatePreset},{demoObject},{TABLE_ENTRY},{translated},{buttons}]=await Promise.all([
+ const [{default:R},{XRObjectScene},{capturePreset,validatePreset,liftCorruptedFloorPreset},{demoObject},{TABLE_ENTRY},{translated},{isFloor,findRoomFloor,rectangularPlane},{buttons}]=await Promise.all([
   import('../ar/vendor/objects/rapier.js'),import('../ar/xr/objects/scene.js'),import('../ar/xr/objects/scene-preset.js'),
-  import('../ar/objects/assets.js'),import('../ar/xr/objects/table.js'),import('../ar/spatial/math.js'),import('../ar/xr/objects/panel.js')
+  import('../ar/objects/assets.js'),import('../ar/xr/objects/table.js'),import('../ar/spatial/math.js'),import('../ar/xr/objects/room.js'),import('../ar/xr/objects/panel.js')
  ]);
  await R.init();
  const cup=demoObject('cup'),ball=demoObject('ball'),entries=[cup,ball].map(({id,name})=>({id,name,kind:'object'}));
@@ -120,6 +120,58 @@ const assert=require('node:assert/strict');
   await assert.rejects(fresh.save(()=>{throw Error('Storage full');}),/Storage full/);
   assert.deepEqual(deleted,['floor-anchor']);assert.equal(fresh.handle,null);
   assert.equal(await fresh.save(handle=>handle),'floor-anchor');fresh.dispose();
+
+  // PICO Space Pro regression: eye-height anchor (+1.48 m in local-floor) is pinned to floor Y,
+  // jitter under 0.5 mm reuses the cached offset space, and fallback floor detection handles drifted floor_height.
+  const origXR=globalThis.XRRigidTransform;
+  globalThis.XRRigidTransform=class{
+   constructor({x=0,y=0,z=0}={},{x:qx=0,y:qy=0,z:qz=0,w:qw=1}={}){
+    const xx=qx*qx,yy=qy*qy,zz=qz*qz,xy=qx*qy,xz=qx*qz,yz=qy*qz,wx=qw*qx,wy=qw*qy,wz=qw*qz;
+    this.matrix=new Float32Array([1-2*(yy+zz),2*(xy+wz),2*(xz-wy),0,2*(xy-wz),1-2*(xx+zz),2*(yz+wx),0,2*(xz+wy),2*(yz-wx),1-2*(xx+yy),0,x,y,z,1]);
+   }
+  };
+  try{
+   const yaw=.5,half=yaw/2,eyeMatrix=new XRRigidTransform({x:1.2,y:1.48,z:-.8},{x:0,y:Math.sin(half),z:0,w:Math.cos(half)}).matrix;
+   const jittered=Float32Array.from(eyeMatrix);jittered[12]+=.0001;
+   let currentEye=eyeMatrix,builds=0;
+   const eyeRoom=new RoomAnchor(session,'floor-anchor');
+   await flush();
+   const floorPlane=rectangularPlane('native-floor',translated(0,0,0),2,2,null);
+   const driftedFloor=rectangularPlane('drifted-floor',translated(0,-.25,0),2,2,null);
+   const smallTable=rectangularPlane('small-table',translated(0,-.4,0),.4,.4,'table');
+   assert.equal(findRoomFloor([smallTable,driftedFloor])?.id,'drifted-floor','Fallback floor ignores small/table planes');
+   const eyeRef={getOffsetReferenceSpace:transform=>{builds++;return {transform};}};
+   const offsetA=eyeRoom.referenceFor({getPose:()=>({transform:{matrix:currentEye}})},eyeRef,()=>floorPlane);
+   assert.ok(Math.abs(offsetA.transform.matrix[12]-1.2)<1e-6&&Math.abs(offsetA.transform.matrix[13])<1e-6&&Math.abs(offsetA.transform.matrix[14]+.8)<1e-6);
+   assert.equal(offsetA.transform.matrix[5],1);
+   assert.ok(Math.abs(Math.atan2(offsetA.transform.matrix[8],offsetA.transform.matrix[10])-yaw)<1e-5);
+   assert.equal(isFloor(rectangularPlane('floor-in-room',translated(0,floorPlane.matrix[13]-offsetA.transform.matrix[13],0),2,2,null)),true);
+   currentEye=jittered;
+   const offsetB=eyeRoom.referenceFor({getPose:()=>({transform:{matrix:currentEye}})},eyeRef,()=>floorPlane);
+   assert.equal(offsetB,offsetA,'Sub-millimeter anchor jitter does not allocate a new offset space');
+   assert.equal(builds,1);
+   eyeRoom.dispose();
+  }finally{
+   if(origXR===undefined)delete globalThis.XRRigidTransform;else globalThis.XRRigidTransform=origXR;
+  }
+
+  // Legacy corrupted v2 preset recovery: uniformly lifts entries authored relative to eye-height (~ -1.48 m).
+  const corrupted=validatePreset({
+   version:2,anchorHandle:'pico-eye-anchor',effects:{entrance:'scan',exit:'ash'},
+   portals:{a:{center:[.2,-1.46,-.8],normal:[0,1,0],right:[1,0,0],up:[0,0,-1],radius:.24}},
+   opening:{pose:Array.from(translated(0,.47,-1)),scale:1},
+   tables:[],
+   objects:[{asset:cup.id,size:1,pose:Array.from(translated(.3,-1.44,-.9)),table:null}],
+   motions:[{asset:dance.id,pose:Array.from(translated(0,-1.48,-1.2)),height:1.6,yaw:0,onFloor:false}]
+  },2);
+  const recovered=liftCorruptedFloorPreset(corrupted);
+  assert.equal(recovered.motions[0].pose[13],0);
+  assert.equal(recovered.motions[0].onFloor,true);
+  assert.ok(Math.abs(recovered.objects[0].pose[13]-.04)<1e-6);
+  assert.ok(Math.abs(recovered.portals.a.center[1]-.02)<1e-6);
+  assert.ok(Math.abs(recovered.opening.pose[13]-1.95)<1e-6);
+  assert.equal(liftCorruptedFloorPreset(roomPreset),roomPreset,'Valid floor-relative presets are left unchanged');
+
   assert.throws(()=>validatePreset({...preset,tables:[]}));
   console.log('PASS: relative transforms, resized and rotated props, duplicate actors, table ownership, failed loads, retry and cancellation');
  }finally{for(const scene of scenes)scene.dispose();}

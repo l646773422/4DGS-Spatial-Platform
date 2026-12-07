@@ -32,7 +32,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.virtualHands=new XRVirtualHands(gl);
   }catch(error){this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
-  this.api={install:asset=>this.objects.add(asset),virtualHandStatus:()=>this.virtualHands.status,
+  this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
  }

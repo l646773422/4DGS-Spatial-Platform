@@ -312,6 +312,7 @@ export class XRObjectScene {
  async saveLayout(enterShow=false){
   if(this.saving)return;
   const physics=this.physics;
+  this.heldPortal=null;this.pendingPortal=null;
   this.saving=true;this.status='正在保存场景';
   try{
    const preset=capturePreset(this);
@@ -334,7 +335,7 @@ export class XRObjectScene {
   if((savingRoom||savingLayout)&&!this.show&&this.count&&!this.pending&&!this.loading)this.saveLayout(savingRoom);
   if(['touch','ray','attach'].includes(id)){this.drop(false);this.mode=id;}
   if(id==='menu')this.collapsed=!this.collapsed;
-  if(id==='presentation'){this.presentation=true;this.menuPinch=null;}
+  if(id==='presentation'){this.presentation=true;this.menuPinch=null;this.heldPortal=null;this.pendingPortal=null;}
   if(id==='exit')this.exit();
   if(id==='bones'){this.bones=!this.bones;if(this.bones)this.virtualHand=false;}
   if(id==='virtual-hand'){this.virtualHand=!this.virtualHand;if(this.virtualHand)this.bones=false;}
@@ -482,6 +483,7 @@ export class XRObjectScene {
 
  resetShow(){
   this.showEnding=false;this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.selected=null;
+  this.heldPortal=null;this.pendingPortal=null;
   this.waitSince=null;this.guide=null;this.performance=initialPerformance(this.show);this.physics.pause();
   this.snapImpact=null;this.awakenOrigin=null;
   clearPortalSensors(this.physics);
@@ -499,7 +501,7 @@ export class XRObjectScene {
   if(!this.revealable)return;
   const entering=direction==='entrance';
   this.display={phase:entering?'revealing':'hiding',progress,transition:{...effectFor(direction,this.effects[direction])}};
-  this.status='';this.drop(false);this.flickHitUntil=0;
+  this.status='';this.drop(false);this.heldPortal=null;this.flickHitUntil=0;
  }
 
  toggleDisplay(origin=null,time=null,viewer=null){
@@ -753,6 +755,7 @@ export class XRObjectScene {
   this.palmMenu=palmMenuStep.state;
   if(palmMenuStep.toggled){
    this.presentation=!this.presentation;
+   if(this.presentation){this.heldPortal=null;this.pendingPortal=null;}
    this.audio?.playLensToggle(!this.presentation);
   }
   const palmMenuUi=palmMenuStep.ui;
@@ -817,8 +820,8 @@ export class XRObjectScene {
    }
    const canManipulate=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.menu==='home')&&!this.loading);
    const canGrab=canManipulate&&!overPanel;
-   const canGrabPortal=!overPanel&&!this.pending&&!this.pendingPortal&&!this.loading&&!this.held&&
-    (this.portals.a||this.portals.b)&&(canManipulate||this.menu==='portals');
+   const canGrabPortal=!this.show&&!this.presentation&&!overPanel&&!this.pending&&!this.pendingPortal&&!this.loading&&!this.held&&
+    (this.portals.a||this.portals.b)&&(this.menu==='portals'||(this.menu==='home'&&canManipulate));
    const touch=performing||this.mode==='touch';
    const canSelect=!this.show&&!this.presentation&&(this.display.phase==='visible'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&!this.loading&&
     (this.menu==='home'?this.mode!=='attach':['scene','tune'].includes(this.menu));
@@ -827,7 +830,8 @@ export class XRObjectScene {
     aimSceneAsset(ray,prop,this.motions,this.tables,motion=>this.performancePose(motion,viewer))):null;
    const rayContact=canGrab&&(performing||this.mode==='ray')?prop:null;
    const nearPortalHit=canGrabPortal&&pose.pinch?nearPortal(pose.pinch,this.portals):null;
-   const rayPortalHit=canGrabPortal&&ray?aimPortal(ray,this.portals):null;
+   const canRayPortal=canGrabPortal&&(this.menu==='portals'||this.mode==='ray');
+   const rayPortalHit=canRayPortal&&ray?aimPortal(ray,this.portals):null;
    if(rayPortalHit&&!this.heldPortal)aimedPortalId??=rayPortalHit.portal.id;
    if(asset&&!this.held&&!this.heldPortal)this.aimedAsset=nameOf(asset.item);
    if(button&&this.held?.id!==id&&this.heldPortal?.id!==id)hover??=button.id;
@@ -842,7 +846,7 @@ export class XRObjectScene {
    }
    if(this.heldPortal?.id===id){
     const activePortal=this.portals[this.heldPortal.portalId];
-    if(!activePortal||pose.gap===null||pose.gap>.038)this.heldPortal=null;
+    if(!activePortal||this.show||this.presentation||pose.gap===null||pose.gap>.038)this.heldPortal=null;
     else followPortalGrab(this.heldPortal,activePortal,pose);
     resetGrasp(state);state.flick='waiting';
    }else if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}

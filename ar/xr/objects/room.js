@@ -2,13 +2,36 @@ import {point,translated,insidePolygon} from '../../spatial/math.js';
 
 export const MAX_FLOOR_OFFSET_CM=20;
 export const isTable=plane=>['table','desk','platform'].includes(plane.label?.toLowerCase());
+const NON_FLOOR_LABELS=['table','desk','platform','ceiling','wall','seat','couch'];
 
 export function isFloor(plane){
  if(plane.id==='reference-floor')return true;
  const label=plane.label?.toLowerCase();
  if(Math.abs(plane.matrix[5])<=.85)return false;
  if(label==='floor'||label==='ground')return true;
- return Math.abs(plane.matrix[13])<.18&&!['table','desk','platform','ceiling','wall','seat','couch'].includes(label);
+ return Math.abs(plane.matrix[13])<.18&&!NON_FLOOR_LABELS.includes(label);
+}
+
+function polygonArea(polygon){
+ if(!Array.isArray(polygon)||polygon.length<3)return 0;
+ let sum=0;
+ for(let i=0;i<polygon.length;i++){
+  const a=polygon[i],b=polygon[(i+1)%polygon.length];
+  sum+=a[0]*b[2]-b[0]*a[2];
+ }
+ return Math.abs(sum)*.5;
+}
+
+export function findRoomFloor(planes){
+ const tagged=planes.filter(isFloor);
+ if(tagged.length){
+  return tagged.sort((a,b)=>(polygonArea(b.polygon)-polygonArea(a.polygon))||(Math.abs(a.matrix[13])-Math.abs(b.matrix[13])))[0];
+ }
+ const candidates=planes.filter(p=>Math.abs(p.matrix[5])>.85&&
+  !NON_FLOOR_LABELS.includes(p.label?.toLowerCase())&&
+  Math.abs(p.matrix[13])<.65&&polygonArea(p.polygon)>=1.2);
+ if(!candidates.length)return null;
+ return candidates.sort((a,b)=>(a.matrix[13]-b.matrix[13])||(polygonArea(b.polygon)-polygonArea(a.polygon)))[0];
 }
 
 function raisedPlane(plane,meters){
