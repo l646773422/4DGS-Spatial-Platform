@@ -1,0 +1,8 @@
+Curated true 16K (16384x8192 Radiance HDR -> linear ACES Filmic 4096x4096 x 6 faces) VR cubemap environments from Poly Haven.
+License: CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/
+
+Included cubemap environments (2x2 linear-HDR supersampled bilinear, ACES Filmic + sRGB, 4:4:4 q92 JPEGs):
+- alps-peak/*: 阿尔卑斯 · 16K (source: alps_field 16384x8192 HDR, Andreas Mischok (Poly Haven, CC0), https://polyhaven.com/a/alps_field)
+- snow-sunrise/*: 雪原日出 · 16K (source: stierberg_sunrise 16384x8192 HDR, Andreas Mischok (Poly Haven, CC0), https://polyhaven.com/a/stierberg_sunrise)
+- sunset-lake/*: 暮光山湖 · 16K (source: qwantani_sunset 16384x8192 HDR, Greg Zaal & Jarod Guest (Poly Haven, CC0), https://polyhaven.com/a/qwantani_sunset)
+- milky-ridge/*: 银河山巅 · 16K (source: qwantani_night 16384x8192 HDR, Greg Zaal & Jarod Guest (Poly Haven, CC0), https://polyhaven.com/a/qwantani_night)

@@ -17,6 +17,11 @@ import {portalFromSurface,portalFloating,quickDemoPortals,stepPortals,clearPorta
 import {LENS_SOURCES,computeLensPose} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
 import {stageLightState} from './stage-lighting.js';
+import {
+ BUILTIN_ENVIRONMENTS,VR_ASSET_LEAD_MS,VR_EXIT_RETREAT_AT,
+ environmentFor,normalizeEnvironmentConfig,createEnvironmentState,
+ triggerEnvironmentOpen,triggerEnvironmentClose,advanceEnvironmentState,
+} from './vr-environment.js';
 
 const AXES=[[1,0,0],[0,1,0],[0,0,1]],SIZES=[.5,1,1.5,2,3,5,10,15],CONTACT=.018,HAND_PADDING=.02;
 const DISPLAY_HINTS={hidden:'场景已隐藏',revealing:'场景正在显现',statue:'雕像待机中 · 打一次响指直接苏醒',awakening:'色彩冲击波正在唤醒舞者',hiding:'场景正在退场'};
@@ -55,8 +60,10 @@ function handPose(input,time,viewer){
 function resetGrasp(state){state.graspArmed=false;state.graspUntil=0;}
 
 export class XRObjectScene {
- constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},stageLight=false,onStageLightChange=()=>{},lensSource='hand',lensStyle='core'}){
-  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange,stageLight:!!stageLight,onStageLightChange});
+ constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},stageLight=false,onStageLightChange=()=>{},lensSource='hand',lensStyle='core',environments=BUILTIN_ENVIRONMENTS,environment=null,onEnvironmentChange=()=>{}}){
+  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange,stageLight:!!stageLight,onStageLightChange,onEnvironmentChange});
+  this.environments=Array.isArray(environments)&&environments.length?environments:[...BUILTIN_ENVIRONMENTS];
+  this.defaultEnvironment=normalizeEnvironmentConfig(environment,this.environments);
   this.effects={entrance:effectFor('entrance',effects.entrance).id,exit:effectFor('exit',effects.exit).id};
   this.defaultLens=initialLens(lensSource,lensStyle);
   this.mode='touch';this.bones=false;this.virtualHand=false;this.collapsed=false;this.tab=items.some(item=>item.kind==='motion'&&item.id===preferred)?'motion':'object';
@@ -66,6 +73,7 @@ export class XRObjectScene {
  reset(spaceId){
   const hadAssets=this.motions.length||this.tables.length||this.physics?.instances.length;
   this.restoreController?.abort();this.restoreController=null;this.entryPose=null;
+  this.audio?.stopAmbience?.(true);
   this.cancelPlacement();this.clearMotions();
   this.physics?.dispose();this.physics=new ObjectPhysics(this.R,{handPadding:HAND_PADDING});this.room=new XRRoom(this.physics);
   this.spaceId=spaceId;this.practice=null;this.tables=[];this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
@@ -76,6 +84,9 @@ export class XRObjectScene {
   this.lens={...this.defaultLens};this.lensState={ring:null,open:0,lastPose:null};this.activeLens=null;
   this.portals={a:null,b:null};this.exitingPortals=[];this.pendingPortal=null;this.heldPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
   this.snapImpact=null;this.awakenOrigin=null;this.lastSnapTime=-Infinity;this.lastViewerMatrix=identity();
+  this.vrEnv=createEnvironmentState({...this.defaultEnvironment,preview:this.virtual||(!this.show&&this.defaultEnvironment.id!=='mr')});
+  if(this.virtual&&this.vrEnv.id!=='mr'){this.vrEnv.reveal=1;this.vrEnv.target=1;this.vrEnv.mode='steady';}
+  this.displayDelay=0;
   this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
   this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
@@ -194,6 +205,66 @@ export class XRObjectScene {
 
  get canPerform(){return (this.display.phase==='visible'||this.display.phase==='awakening')&&this.motions.length>0;}
  get canUseLens(){return this.display.phase!=='hidden'&&(this.motions.length>0||this.physics.instances.length>0||this.tables.length>0);}
+ get activeEnvironment(){return environmentFor(this.environments,this.vrEnv?.id);}
+ get wantsVirtualHands(){return !this.bones&&this.vrEnv?.id!=='mr'&&(this.vrEnv?.reveal??0)>.15;}
+
+ stageCenterAndFloor(viewer){
+  const floorY=this.room.floors[0]?.plane.matrix[13]??0;
+  const motion=this.motions[0];
+  if(motion){
+   const {anchor}=this.performancePose(motion,viewer);
+   return {stageCenter:[anchor.x,anchor.y,anchor.z],floorY:anchor.y};
+  }
+  const table=this.tables[0];
+  if(table)return {stageCenter:[table.fixedPose[12],floorY,table.fixedPose[14]],floorY};
+  const prop=this.physics.instances[0];
+  if(prop){
+   const p=prop.body.translation();
+   return {stageCenter:[p.x,floorY,p.z],floorY};
+  }
+  const v=viewer??this.lastViewerMatrix.slice(12,15);
+  const fx=-this.lastViewerMatrix[8],fz=-this.lastViewerMatrix[10];
+  const len=Math.hypot(fx,fz)||1;
+  return {stageCenter:[v[0]+fx/len*1.6,floorY,v[2]+fz/len*1.6],floorY};
+ }
+
+ applyEnvironmentConfig(config){
+  const next=normalizeEnvironmentConfig(config??this.defaultEnvironment,this.environments);
+  const preview=this.virtual||(!this.show&&next.id!=='mr');
+  const prevReveal=this.vrEnv?.reveal??0;
+  this.vrEnv=createEnvironmentState({...next,preview});
+  if(this.virtual&&next.id!=='mr'){
+   this.vrEnv.reveal=1;this.vrEnv.target=1;this.vrEnv.mode='steady';
+  }else if(preview&&prevReveal>0){
+   this.vrEnv.reveal=prevReveal;this.vrEnv.mode='opening';
+  }
+  return this.vrEnv;
+ }
+
+ setEnvironment(patch,{preview}={}){
+  const next=normalizeEnvironmentConfig({...this.vrEnv,...patch},this.environments);
+  const envChanged=next.id!==this.vrEnv.id;
+  const viewer=this.lastViewerMatrix.slice(12,15);
+  const anchor=this.stageCenterAndFloor(viewer);
+  this.vrEnv.id=next.id;this.vrEnv.transition=next.transition;this.vrEnv.yaw=next.yaw;this.vrEnv.grounded=next.grounded;
+  if(next.id==='mr'){
+   this.vrEnv.preview=false;this.vrEnv.reveal=0;this.vrEnv.target=0;this.vrEnv.mode='idle';this.displayDelay=0;
+  }else if(this.virtual){
+   this.vrEnv.preview=true;this.vrEnv.reveal=1;this.vrEnv.target=1;this.vrEnv.mode='steady';
+  }else{
+   if(preview!==undefined)this.vrEnv.preview=!!preview;
+   else if(envChanged&&!this.show)this.vrEnv.preview=true;
+   if(this.vrEnv.preview||(this.show&&this.display.phase!=='hidden')){
+    if(envChanged&&!this.show&&this.vrEnv.reveal<=.001)this.vrEnv.reveal=0;
+    triggerEnvironmentOpen(this.vrEnv,{...anchor,viewerMatrix:this.lastViewerMatrix});
+    if(envChanged)this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:true});
+   }else if(this.vrEnv.reveal>0){
+    triggerEnvironmentClose(this.vrEnv,{...anchor,viewerMatrix:this.lastViewerMatrix});
+    this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:false});
+   }
+  }
+  this.onEnvironmentChange?.({id:this.vrEnv.id,transition:this.vrEnv.transition,yaw:this.vrEnv.yaw,grounded:this.vrEnv.grounded});
+ }
 
  get playedTime(){return Math.max(0,...this.motions.map(motion=>this.media.readMotion(motion.token)?.playbackPosition??0));}
 
@@ -302,6 +373,13 @@ export class XRObjectScene {
    canRewind:this.canPerform&&this.playedTime>0,
    statueHold:this.statueHold,
    stageLight:this.stageLight,
+   environments:this.environments.map(({id,name,short,kind})=>({id,name,short,kind})),
+   environment:{
+    id:this.vrEnv.id,name:this.activeEnvironment.name,short:this.activeEnvironment.short,kind:this.activeEnvironment.kind,
+    transition:this.vrEnv.transition,preview:this.vrEnv.preview,reveal:this.vrEnv.reveal,grounded:this.vrEnv.grounded!==false,
+    yawDeg:Math.round(((this.vrEnv.yaw*180/Math.PI)%360+360)%360),
+    status:this.media.environmentStatus?.()??null,
+   },
    lens:{source:this.lens.source,style:this.lens.style,active:!!this.activeLens},
    portals:{a:!!this.portals.a,b:!!this.portals.b,linked:!!(this.portals.a&&this.portals.b),placing:this.pendingPortal},
    performance:{time:this.performance.time,size:this.performance.size,rewinding:this.performance.rewind>0,palm:!!this.performance.palm},
@@ -376,6 +454,23 @@ export class XRObjectScene {
    if(Object.hasOwn(LENS_SOURCES,source)){this.lens.source=source;this.audio?.playLensToggle(source!=='off');}
   }
   if(id==='portals'){this.pendingPortal=null;this.menu='portals';}
+  if(id==='env'){this.pendingPortal=null;this.menu='environment';}
+  if(id.startsWith('env:select:'))this.setEnvironment({id:id.slice(11)});
+  if(id.startsWith('env:transition:'))this.setEnvironment({transition:id.slice(15)});
+  if(id==='env:preview'&&this.vrEnv.id!=='mr'&&!this.virtual&&!this.show)this.setEnvironment({},{preview:!this.vrEnv.preview});
+  if(id==='env:grounded'&&this.vrEnv.id!=='mr')this.setEnvironment({grounded:this.vrEnv.grounded===false});
+  if(id==='env:yaw-left'&&this.vrEnv.id!=='mr')this.setEnvironment({yaw:this.vrEnv.yaw-Math.PI/6});
+  if(id==='env:yaw-right'&&this.vrEnv.id!=='mr')this.setEnvironment({yaw:this.vrEnv.yaw+Math.PI/6});
+  if(id==='env:yaw-reset'&&this.vrEnv.id!=='mr')this.setEnvironment({yaw:0});
+  if(id==='env:replay'&&this.vrEnv.id!=='mr'&&!this.virtual&&!this.show){
+   this.vrEnv.reveal=0;this.vrEnv.preview=false;this.vrEnv.mode='idle';
+   const viewer=this.lastViewerMatrix.slice(12,15),anchor=this.stageCenterAndFloor(viewer);
+   if(this.revealable)this.startDisplay('entrance',0,{viewer});
+   else{
+    triggerEnvironmentOpen(this.vrEnv,{...anchor,viewerMatrix:this.lastViewerMatrix});
+    this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:true});
+   }
+  }
   if(id==='portal:place-a'){this.cancelPlacement();this.pendingPortal=this.pendingPortal==='a'?null:'a';}
   if(id==='portal:place-b'){this.cancelPlacement();this.pendingPortal=this.pendingPortal==='b'?null:'b';}
   if(id==='portal:demo'){
@@ -398,7 +493,7 @@ export class XRObjectScene {
   if(id==='raise-floor')this.adjustFloor(this.room.floorOffsetCm+1);
   if(id==='lower-floor')this.adjustFloor(this.room.floorOffsetCm-1);
   if(id==='reset-floor')this.adjustFloor(0);
-  if(id==='back'){this.menu='home';this.removal=null;this.placingOpening=false;this.pendingPortal=null;}
+  if(id==='back'){this.menu=this.show?'show':'home';this.removal=null;this.placingOpening=false;this.pendingPortal=null;}
   if(id==='animations'||id==='objects'){this.tab=id==='animations'?'motion':'object';this.page=0;}
   if(id==='next-page')this.page++;
   if(id==='prev-page')this.page--;
@@ -438,11 +533,11 @@ export class XRObjectScene {
  suspend(){
   this.drop(false);this.heldPortal=null;this.hands.clear();this.handCount=0;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.snapFeedback=null;
   this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.physics.pause();
-  this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState={ring:null,open:0,lastPose:null};this.audio?.stopCharge(true);
+  this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState={ring:null,open:0,lastPose:null};this.audio?.stopCharge(true);this.audio?.stopAmbience?.(true);
  }
 
  resetDisplay(){
-  this.revealTime=null;this.awakenOrigin=null;
+  this.revealTime=null;this.awakenOrigin=null;this.displayDelay=0;
   if(this.statueHold&&this.motions.length>0){
    this.display={phase:'statue',progress:1,transition:null};
   }else{
@@ -494,14 +589,34 @@ export class XRObjectScene {
   }
   this.physics.world.propagateModifiedBodyPositionsToColliders();
   for(const {token} of this.motions)this.media.restartMotion?.(token);
+  if(!this.virtual){this.vrEnv.reveal=0;this.vrEnv.target=0;this.vrEnv.mode='idle';}
   this.resetDisplay();
  }
 
- startDisplay(direction,progress=direction==='entrance'?0:1){
+ startDisplay(direction,progress=direction==='entrance'?0:1,{origin=null,viewer=null}={}){
   if(!this.revealable)return;
   const entering=direction==='entrance';
   this.display={phase:entering?'revealing':'hiding',progress,transition:{...effectFor(direction,this.effects[direction])}};
   this.status='';this.drop(false);this.heldPortal=null;this.flickHitUntil=0;
+  if(!this.virtual&&this.vrEnv.id!=='mr'){
+   const viewerPos=viewer??this.lastViewerMatrix.slice(12,15);
+   const anchor=this.stageCenterAndFloor(viewerPos);
+   if(entering){
+    if(this.vrEnv.reveal<.85){
+     this.displayDelay=VR_ASSET_LEAD_MS;
+     triggerEnvironmentOpen(this.vrEnv,{origin,...anchor,viewerMatrix:this.lastViewerMatrix});
+     this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:true});
+    }else this.displayDelay=0;
+   }else{
+    this.displayDelay=0;
+    if(progress<=VR_EXIT_RETREAT_AT){
+     triggerEnvironmentClose(this.vrEnv,{origin,...anchor,viewerMatrix:this.lastViewerMatrix});
+     this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:false});
+    }
+   }
+  }else{
+   this.displayDelay=0;
+  }
  }
 
  toggleDisplay(origin=null,time=null,viewer=null){
@@ -509,15 +624,19 @@ export class XRObjectScene {
   if(this.display.phase==='statue'){this.awakenStatue(origin,time,viewer);return;}
   if(!this.display.transition){
    const direction=this.display.phase==='visible'?'exit':'entrance';
-   this.startDisplay(direction);
+   this.startDisplay(direction,direction==='entrance'?0:1,{origin,viewer});
    this.triggerSnapImpact(direction==='entrance'?'summon':'exit',origin,time,viewer);
    return;
   }
   this.status='';
   const hiding=this.display.phase==='revealing'||this.display.phase==='awakening';
-  if(this.display.phase==='awakening'){this.startDisplay('exit',1);this.triggerSnapImpact('exit',origin,time,viewer);return;}
+  if(this.display.phase==='awakening'){this.startDisplay('exit',1,{origin,viewer});this.triggerSnapImpact('exit',origin,time,viewer);return;}
   this.display.phase=hiding?'hiding':'revealing';
-  if(hiding){this.drop(false);this.flickHitUntil=0;}
+  if(hiding){this.drop(false);this.flickHitUntil=0;this.displayDelay=0;}
+  else if(!this.virtual&&this.vrEnv.id!=='mr'&&this.vrEnv.reveal<.85){
+   const anchor=this.stageCenterAndFloor(viewer??this.lastViewerMatrix.slice(12,15));
+   triggerEnvironmentOpen(this.vrEnv,{origin,...anchor,viewerMatrix:this.lastViewerMatrix});
+  }
  }
 
  advanceDisplay(time){
@@ -534,8 +653,18 @@ export class XRObjectScene {
     }
    }
   }
+  const prevTarget=this.vrEnv.target;
+  advanceEnvironmentState(this.vrEnv,{virtual:this.virtual,show:this.show,display:this.display,elapsed});
+  if(!this.virtual&&this.show&&this.vrEnv.id!=='mr'&&prevTarget>0&&this.vrEnv.target===0){
+   const anchor=this.stageCenterAndFloor(this.lastViewerMatrix.slice(12,15));
+   triggerEnvironmentClose(this.vrEnv,{...anchor,viewerMatrix:this.lastViewerMatrix});
+   this.audio?.playDimensionRift?.({origin:this.vrEnv.origin,entering:false});
+  }
   const display=this.display;
-  if(!display.transition)return elapsed;
+  if(!display.transition){
+   if(this.showEnding&&display.phase==='hidden'&&(this.virtual||this.vrEnv.id==='mr'||this.vrEnv.reveal<=.001))this.resetShow();
+   return elapsed;
+  }
   if(display.phase==='awakening'){
    const step=elapsed/display.transition.duration;
    if(display.progress+step>=1-1e-9){
@@ -544,12 +673,19 @@ export class XRObjectScene {
    return elapsed;
   }
   const revealing=display.phase==='revealing';
-  const step=elapsed/display.transition.duration;
+  let assetElapsed=elapsed;
+  if(revealing&&this.displayDelay>0){
+   const consumed=Math.min(this.displayDelay,assetElapsed);
+   this.displayDelay-=consumed;
+   assetElapsed-=consumed;
+  }
+  if(assetElapsed<=0)return elapsed;
+  const step=assetElapsed/display.transition.duration;
   const end=revealing?1:0;
   if(Math.abs(end-display.progress)<=step+1e-9){
    display.progress=end;
    display.phase=revealing?'visible':'hidden';display.transition=null;
-   if(!revealing&&this.showEnding)this.resetShow();
+   if(!revealing&&this.showEnding&&(this.virtual||this.vrEnv.id==='mr'||this.vrEnv.reveal<=.001))this.resetShow();
   }else display.progress+=revealing?step:-step;
   return elapsed;
  }
@@ -560,7 +696,8 @@ export class XRObjectScene {
   if(this.menu!=='show'||this.showEnding)return 0;
   if(this.display.phase==='hidden'||this.display.phase==='statue')return 1;
   if(this.display.phase==='awakening')return Math.max(0,1-this.display.progress/.22);
-  return this.display.phase==='revealing'?Math.max(0,1-this.display.progress/.18):0;
+  const envFade=!this.virtual&&this.vrEnv?.id!=='mr'?(this.vrEnv.reveal??0)/.35:0;
+  return this.display.phase==='revealing'?Math.max(0,1-Math.max(this.display.progress/.18,envFade)):0;
  }
 
  adjustFloor(cm){
@@ -712,7 +849,11 @@ export class XRObjectScene {
   const roomPlanes=this.room.update(this.practice.filter(p=>p.id!=='reference-floor'||!roomHasFloor));
   const viewer=frame.viewerMatrix.slice(12,15);
   this.lastViewerMatrix=frame.viewerMatrix;
+  if(!this.virtual&&!this.show&&this.vrEnv.id!=='mr'&&this.vrEnv.preview&&this.vrEnv.mode==='idle'){
+   triggerEnvironmentOpen(this.vrEnv,{...this.stageCenterAndFloor(viewer),viewerMatrix:frame.viewerMatrix});
+  }
   this.audio?.updateListener(frame.viewerMatrix);
+  this.audio?.updateEnvironmentAmbience?.(this.activeEnvironment.audio,this.vrEnv.reveal);
   const horizontal=roomPlanes.filter(p=>Math.abs(p.matrix[5])>.85&&p.label?.toLowerCase()!=='ceiling'&&
    (isTable(p)||p.matrix[13]<=Math.max(1.15,viewer[1]-.05)));
   const nativeIds=new Set(frame.planes.map(p=>p.id));
@@ -736,11 +877,11 @@ export class XRObjectScene {
    if(this.display.phase==='statue'){
     this.awakenStatue(snapOrigin,frame.time,viewer);
    }else if(waitingForCue){
-    this.startDisplay('entrance');
+    this.startDisplay('entrance',0,{origin:snapOrigin,viewer});
     this.triggerSnapImpact('summon',snapOrigin,frame.time,viewer);
    }else if(showReady){
     this.showEnding=true;
-    this.startDisplay('exit',this.display.progress);
+    this.startDisplay('exit',this.display.progress,{origin:snapOrigin,viewer});
     this.triggerSnapImpact('exit',snapOrigin,frame.time,viewer);
    }else if(!this.show){
     this.toggleDisplay(snapOrigin,frame.time,viewer);
@@ -905,16 +1046,30 @@ export class XRObjectScene {
   const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
    {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
   this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens});
-  const portalGlobalReveal=this.display.phase==='statue'||this.display.phase==='awakening'?1:this.display.progress;
+  let portalGlobalReveal=this.display.phase==='statue'||this.display.phase==='awakening'?1:this.display.progress;
+  if(!this.virtual&&this.vrEnv.id!=='mr'&&this.display.phase==='revealing'){
+   portalGlobalReveal=Math.max(portalGlobalReveal,Math.max(0,Math.min(1,(this.vrEnv.reveal-.32)/.55)));
+  }
   const visiblePortals=this.show&&!(portalGlobalReveal>0)?{a:null,b:null}:this.portals;
   const stageLight=stageLightState(this.stageLight,frame.time,this.lastSnapTime,this.display.progress);
   const portalHighlight={held:this.heldPortal?.portalId??null,aimed:aimedPortalId};
-  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
+  const envEntry=this.activeEnvironment;
+  const environment={
+   id:this.vrEnv.id,entry:envEntry,kind:envEntry.kind,ground:envEntry.ground,
+   reveal:this.vrEnv.reveal,transition:this.vrEnv.transition,yaw:this.vrEnv.yaw,grounded:this.vrEnv.grounded!==false,
+   yawOffset:envEntry.yawOffset??0,tripodHeight:envEntry.tripodHeight??1.55,exposure:envEntry.exposure??1,
+   riftColors:envEntry.riftColors,groundTint:envEntry.groundTint,groundReflectivity:envEntry.groundReflectivity,
+   floorY:this.vrEnv.floorY,stageCenter:this.vrEnv.stageCenter,origin:this.vrEnv.origin,
+   portalCenter:this.vrEnv.portalCenter,portalForward:this.vrEnv.portalForward,
+  };
+  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,wantsVirtualHands:this.wantsVirtualHands,environment,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
    display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,palmMenu:palmMenuUi,
    snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,exitingPortals:this.exitingPortals,portalGlobalReveal,portalPreview,portalHighlight,lens:this.activeLens,stageLight};
  }
 
- report(){return {mode:this.mode,virtual:this.virtual,hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,
+ report(){return {mode:this.mode,virtual:this.virtual,wantsVirtualHands:this.wantsVirtualHands,
+  environmentStatus:{id:this.vrEnv.id,transition:this.vrEnv.transition,reveal:this.vrEnv.reveal,yaw:this.vrEnv.yaw,grounded:this.vrEnv.grounded!==false,preview:this.vrEnv.preview},
+  hands:this.handCount,planes:this.room.surfaces.size,held:this.held?.mode??null,
   tables:this.tables.map(table=>({id:table.id,matrix:Array.from(table.fixedPose),splats:table.asset.gaussians.count})),
   floors:this.room.floors.map(({plane})=>({id:plane.id,y:plane.matrix[13]})),
   ...this.ui,display:{...this.display},pending:this.pending?.entry.name??null,aimedSurface:this.aimedSurface,eligiblePlanes:this.eligiblePlanes,flicks:this.physics.flickCount,
@@ -928,5 +1083,5 @@ export class XRObjectScene {
   }),
   objects:this.physics.instances.map(({id,asset,body,sizeScale})=>({id,name:asset.name,size:asset.size*sizeScale,position:body.translation(),velocity:body.linvel()}))};}
 
- dispose(){this.disposed=true;this.restoreController?.abort();this.cancelPlacement();this.clearMotions();this.audio?.stopCharge(true);this.physics.dispose();}
+ dispose(){this.disposed=true;this.restoreController?.abort();this.cancelPlacement();this.clearMotions();this.audio?.stopCharge(true);this.audio?.stopAmbience?.(true);this.physics.dispose();}
 }

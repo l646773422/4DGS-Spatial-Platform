@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 2,
+  "items": [
+    {
+      "id": "alps-peak",
+      "name": "阿尔卑斯 · 16K",
+      "short": "阿尔卑斯",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": 0.0,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.06,
+          0.22,
+          0.46
+        ],
+        "mid": [
+          0.32,
+          0.82,
+          1.18
+        ],
+        "hot": [
+          1.12,
+          1.18,
+          1.32
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "alps-peak/px.jpg",
+            "sha256": "7347874779bb6eab0a6b490f42b4985e773aaeaa0ecff02be23def54e70a28d5",
+            "bytes": 4782817,
+            "size": 4096
+          },
+          "nx": {
+            "path": "alps-peak/nx.jpg",
+            "sha256": "9807cf78f0dcf072a06654be1d46f3a5062c151f91e52396926919255c6b28c5",
+            "bytes": 4963375,
+            "size": 4096
+          },
+          "py": {
+            "path": "alps-peak/py.jpg",
+            "sha256": "858c8b673b5348ee9c8c2cd04689798df44dad27fd95d8b7f13132a7ee7be58b",
+            "bytes": 1066815,
+            "size": 4096
+          },
+          "ny": {
+            "path": "alps-peak/ny.jpg",
+            "sha256": "563a17d2c28e6703130d8f30a806fd8c3a0820f91a61006cbbae082b70681bf5",
+            "bytes": 7666916,
+            "size": 4096
+          },
+          "pz": {
+            "path": "alps-peak/pz.jpg",
+            "sha256": "0c4bdbd2f586a92bc4f5238076f84645747bfdae84313d4a9ac06d43d5d74776",
+            "bytes": 4915068,
+            "size": 4096
+          },
+          "nz": {
+            "path": "alps-peak/nz.jpg",
+            "sha256": "344a3a7f91ed450f29b75684dd22d459ae7cff928eb605e155ba383a2d6080e1",
+            "bytes": 5130100,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "alps_field",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/alps_field"
+      }
+    },
+    {
+      "id": "snow-sunrise",
+      "name": "雪原日出 · 16K",
+      "short": "雪原日出",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": -0.45,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.22,
+          0.14,
+          0.36
+        ],
+        "mid": [
+          0.95,
+          0.66,
+          0.26
+        ],
+        "hot": [
+          1.3,
+          1.12,
+          0.82
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "snow-sunrise/px.jpg",
+            "sha256": "044c207c0e518e8d50f8919a5e015303dc0b82b62d7411d4690ed511886f70a8",
+            "bytes": 3949278,
+            "size": 4096
+          },
+          "nx": {
+            "path": "snow-sunrise/nx.jpg",
+            "sha256": "e10d988bd279ef44e69fd7495c54c02a17ca9c9f6d77bbe29d5455967971c6fa",
+            "bytes": 3304033,
+            "size": 4096
+          },
+          "py": {
+            "path": "snow-sunrise/py.jpg",
+            "sha256": "524e2292b044e57419c8b6e6914589015be07501e41f0bee4dcd2ef5ce05e09e",
+            "bytes": 588989,
+            "size": 4096
+          },
+          "ny": {
+            "path": "snow-sunrise/ny.jpg",
+            "sha256": "792bd6c68c1e8cf24ad38aa57633043a0fafe760ba30364298cdef51d721cb1b",
+            "bytes": 3536505,
+            "size": 4096
+          },
+          "pz": {
+            "path": "snow-sunrise/pz.jpg",
+            "sha256": "3f72bb6d90b26b62f5e50af5c97608c747942b3b9b48220c23936b0ffa40e185",
+            "bytes": 3312133,
+            "size": 4096
+          },
+          "nz": {
+            "path": "snow-sunrise/nz.jpg",
+            "sha256": "27cf95f352ae2bbb1f93395618053e54244053a609cc974b0584c8fa0e6e6ae1",
+            "bytes": 3515431,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "stierberg_sunrise",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/stierberg_sunrise"
+      }
+    },
+    {
+      "id": "sunset-lake",
+      "name": "暮光山湖 · 16K",
+      "short": "暮光山湖",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "lakeside",
+      "yawOffset": -0.55,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.34,
+          0.12,
+          0.05
+        ],
+        "mid": [
+          1.02,
+          0.56,
+          0.18
+        ],
+        "hot": [
+          1.32,
+          0.98,
+          0.68
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "sunset-lake/px.jpg",
+            "sha256": "af354f1f59bacfffdfc36fe7f72a032ec14670eae1351a6e9d6f6be0ad24e44a",
+            "bytes": 2746058,
+            "size": 4096
+          },
+          "nx": {
+            "path": "sunset-lake/nx.jpg",
+            "sha256": "24f73c6322a2976e5e3d6bfceaf90479ed81bc5e4a9b6b7acc1baccf9de21d7c",
+            "bytes": 3047966,
+            "size": 4096
+          },
+          "py": {
+            "path": "sunset-lake/py.jpg",
+            "sha256": "09edf34f30ca15ad34d29aada84b8546d96dc42d998bd70f9ccc17ea19120686",
+            "bytes": 750953,
+            "size": 4096
+          },
+          "ny": {
+            "path": "sunset-lake/ny.jpg",
+            "sha256": "8a2a27d0f2b8b3e2bebc390122512226f05382f9bfd1de6ce58f9981569487b2",
+            "bytes": 4722737,
+            "size": 4096
+          },
+          "pz": {
+            "path": "sunset-lake/pz.jpg",
+            "sha256": "929c9c369a82ef7a0162b9b6604eab8ba3533e126f84e9f28429d56d496f4b49",
+            "bytes": 2913136,
+            "size": 4096
+          },
+          "nz": {
+            "path": "sunset-lake/nz.jpg",
+            "sha256": "ced1feb6f473bd9f5ff25c824c79a3f7721fe47275285b7a1f5e818f705661a4",
+            "bytes": 2654222,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "qwantani_sunset",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/qwantani_sunset"
+      }
+    },
+    {
+      "id": "milky-ridge",
+      "name": "银河山巅 · 16K",
+      "short": "银河山巅",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "starlight",
+      "yawOffset": 0.0,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.05,
+          0.14,
+          0.42
+        ],
+        "mid": [
+          0.18,
+          0.72,
+          1.18
+        ],
+        "hot": [
+          0.96,
+          0.96,
+          1.32
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "milky-ridge/px.jpg",
+            "sha256": "382378a8380f4c9de5f58b8eaee9d13edd31379409944331b972bba562f4603d",
+            "bytes": 2674325,
+            "size": 4096
+          },
+          "nx": {
+            "path": "milky-ridge/nx.jpg",
+            "sha256": "a212e43a4369a15af427e20864000dc51a7451c7d94d39cbe63482c763065928",
+            "bytes": 2941464,
+            "size": 4096
+          },
+          "py": {
+            "path": "milky-ridge/py.jpg",
+            "sha256": "13130b512b850babcdf4d243ff3056ab78a9ff458d8c694afa35b542f84a8f73",
+            "bytes": 3631372,
+            "size": 4096
+          },
+          "ny": {
+            "path": "milky-ridge/ny.jpg",
+            "sha256": "09f3b51142c652da8de2ae4cca8ba9611e3f460573428f5c6da54e44837caceb",
+            "bytes": 2651113,
+            "size": 4096
+          },
+          "pz": {
+            "path": "milky-ridge/pz.jpg",
+            "sha256": "a2a787630693c7d6046ede5db651fecffcdf761c2ab06ae51ddf6a7b5714528b",
+            "bytes": 2946344,
+            "size": 4096
+          },
+          "nz": {
+            "path": "milky-ridge/nz.jpg",
+            "sha256": "5c33a7ab180b70ed2e68798d2f578332f50c38e0566cd541295b4f0598ee5ffc",
+            "bytes": 2577655,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "qwantani_night",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/qwantani_night"
+      }
+    }
+  ]
+}

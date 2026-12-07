@@ -1,0 +1,509 @@
+import {program} from '../../spatial/webgl-scene.js';
+import {invert4} from '../../spatial/math.js';
+import {CUBE_FACES,loadCubemapFaceBytes} from './vr-environment.js';
+
+export const GROUND_MODES={
+ none:0,
+ grounded:1,
+ 'obsidian-ring':4,
+};
+
+export const TRANSITION_MODES={
+ rift:0,
+ portal:1,
+};
+
+const CUBE_TARGETS={
+ px:'TEXTURE_CUBE_MAP_POSITIVE_X',
+ nx:'TEXTURE_CUBE_MAP_NEGATIVE_X',
+ py:'TEXTURE_CUBE_MAP_POSITIVE_Y',
+ ny:'TEXTURE_CUBE_MAP_NEGATIVE_Y',
+ pz:'TEXTURE_CUBE_MAP_POSITIVE_Z',
+ nz:'TEXTURE_CUBE_MAP_NEGATIVE_Z',
+};
+
+export const vrEnvironmentVertex=`#version 300 es
+precision highp float;
+out vec2 vNdc;
+void main(){
+ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ vNdc=p;
+ gl_Position=vec4(p,.9999,1.);
+}`;
+
+export const vrEnvironmentFragment=`#version 300 es
+precision highp float;
+in vec2 vNdc;
+uniform mat4 uInvProj;
+uniform mat3 uViewRot;
+uniform vec3 uEyePos;
+uniform samplerCube uEnvCube;
+uniform int uHasTexture;
+uniform int uGroundMode;
+uniform int uGrounded;
+uniform float uTime;
+uniform float uYawOffset;
+uniform float uExposure;
+uniform float uFloorY;
+uniform float uTripodHeight;
+uniform vec3 uStageCenter;
+uniform vec3 uGroundTint;
+uniform float uGroundReflectivity;
+uniform float uReveal;
+uniform int uTransitionStyle;
+uniform vec3 uRiftOrigin;
+uniform vec3 uPortalCenter;
+uniform vec3 uPortalForward;
+uniform vec3 uRiftDeep;
+uniform vec3 uRiftMid;
+uniform vec3 uRiftHot;
+out vec4 outColor;
+
+float sq(float x){return x*x;}
+
+float hash21(vec2 p){
+ p=fract(p*vec2(123.34,456.21));
+ p+=dot(p,p+45.32);
+ return fract(p.x*p.y);
+}
+
+float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);
+ vec2 u=f*f*(3.-2.*f);
+ return mix(
+  mix(hash21(i),hash21(i+vec2(1.,0.)),u.x),
+  mix(hash21(i+vec2(0.,1.)),hash21(i+vec2(1.,1.)),u.x),
+  u.y
+ );
+}
+
+float fbm(vec2 p){
+ float v=0.,a=.5;
+ mat2 rot=mat2(.8,.6,-.6,.8);
+ for(int i=0;i<4;i++){
+  v+=a*noise(p);
+  p=rot*p*2.03+vec2(13.7,7.9);
+  a*=.5;
+ }
+ return v;
+}
+
+vec3 rotateYaw(vec3 dir){
+ float cy=cos(uYawOffset),sy=sin(uYawOffset);
+ return vec3(dir.x*cy-dir.z*sy,dir.y,dir.x*sy+dir.z*cy);
+}
+
+vec3 sampleCube(vec3 dir){
+ vec3 d=normalize(rotateYaw(dir));
+ return texture(uEnvCube,d,-.35).rgb*uExposure;
+}
+
+float starLayer(vec2 uv,float scale,float density){
+ vec2 gv=fract(uv*scale)-.5;
+ vec2 id=floor(uv*scale);
+ float seed=hash21(id);
+ float twinkle=.65+.35*sin(uTime*(1.4+seed*3.2)+seed*31.4);
+ float spot=exp(-dot(gv,gv)*(18.+seed*24.));
+ return step(density,seed)*spot*twinkle;
+}
+
+vec3 sampleProceduralSky(vec3 dir){
+ vec3 d=normalize(rotateYaw(dir));
+ float up=clamp(d.y*.5+.5,0.,1.);
+ vec3 col=mix(vec3(.02,.04,.09),vec3(.006,.01,.028),smoothstep(.45,1.,up));
+ float horizonGlow=exp(-abs(d.y)*7.5);
+ col+=vec3(.04,.11,.22)*horizonGlow;
+
+ if(d.y>-.08){
+  vec2 skyUv=d.xz/(max(d.y,.08)+.24);
+  float band1=fbm(skyUv*1.35+vec2(uTime*.025,-uTime*.018));
+  float band2=fbm(skyUv*2.6-vec2(uTime*.032,uTime*.021)+band1*1.4);
+  float ribbon=smoothstep(.44,.82,band1)*smoothstep(.35,.78,band2);
+  float arcMask=smoothstep(-.05,.24,d.y)*(1.-smoothstep(.58,.96,d.y));
+  vec3 aurora=mix(vec3(.08,.82,.68),vec3(.42,.26,.94),band2);
+  col+=aurora*(ribbon*arcMask*.85);
+ }
+
+ float az=atan(d.x,-d.z)/6.28318530718+.5;
+ float el=asin(clamp(d.y,-1.,1.))/3.14159265359+.5;
+ vec2 starUv=vec2(az*2.,el);
+ float stars=starLayer(starUv,48.,.93)*.95+starLayer(starUv+vec2(.37,.19),96.,.96)*.65;
+ float skyMask=smoothstep(-.02,.12,d.y);
+ col+=vec3(.78,.88,1.)*(stars*skyMask);
+
+ float ridge=.038*fbm(vec2(az*14.,1.7))+.014*noise(vec2(az*38.,4.2));
+ float mountain=1.-smoothstep(ridge-.008,ridge+.008,d.y);
+ col=mix(col,vec3(.012,.02,.042),mountain*smoothstep(-.22,.02,d.y));
+ return col*uExposure;
+}
+
+vec3 sampleSky(vec3 dir){
+ return uHasTexture==1?sampleCube(dir):sampleProceduralSky(dir);
+}
+
+vec3 shadeGround(vec3 worldDir,vec3 hitPos){
+ vec2 rel=hitPos.xz-uStageCenter.xz;
+ float stageDist=length(rel);
+ if(uHasTexture==1){
+  vec3 tripod=vec3(uStageCenter.x,uFloorY+max(uTripodHeight,.2),uStageCenter.z);
+  vec3 projDir=normalize(mix(normalize(hitPos-tripod),worldDir,smoothstep(5.5,24.,stageDist)));
+  return sampleCube(projDir);
+ }
+
+ // Procedural cosmic mirror deck exclusively for astral-void (uGroundMode == 4).
+ vec3 reflDir=normalize(vec3(worldDir.x,abs(worldDir.y)+.02,worldDir.z));
+ float fresnel=clamp(.18+.82*pow(1.-max(-worldDir.y,0.),3.2),0.,1.)*uGroundReflectivity;
+ vec3 mirror=mix(uGroundTint,sampleProceduralSky(reflDir),fresnel);
+ float r1=exp(-sq((stageDist-1.42)/.028));
+ float r2=exp(-sq((stageDist-4.15)/.042));
+ float rPulse=.7+.3*sin(uTime*1.8-stageDist*2.);
+ mirror+=uRiftMid*(r1*.48*rPulse)+uRiftHot*(r2*.24);
+ return mix(mirror,sampleProceduralSky(worldDir),smoothstep(9.,26.,stageDist));
+}
+
+float rayShellDistance(vec3 origin,vec3 dir,float floorHit){
+ vec3 center=vec3(uStageCenter.x,uFloorY+1.35,uStageCenter.z);
+ float radius=5.2;
+ vec3 oc=origin-center;
+ float b=dot(oc,dir);
+ float c=dot(oc,oc)-radius*radius;
+ float disc=b*b-c;
+ float sphereHit=5.2;
+ if(disc>=0.){
+  float s=sqrt(disc);
+  float t=-b+s;
+  if(t>.05)sphereHit=t;
+ }
+ return min(floorHit,sphereHit);
+}
+
+void main(){
+ vec4 viewPos=uInvProj*vec4(vNdc,-1.,1.);
+ vec3 viewDir=normalize(viewPos.xyz/max(viewPos.w,1e-6));
+ vec3 worldDir=normalize(uViewRot*viewDir);
+
+ bool hitsFloor=((uHasTexture==1&&uGrounded==1)||(uHasTexture==0&&uGroundMode==4))
+  &&worldDir.y<-.002&&uEyePos.y>uFloorY+.02;
+ float floorDist=hitsFloor?(uFloorY-uEyePos.y)/worldDir.y:1e6;
+ vec3 hitPos=uEyePos+worldDir*floorDist;
+ vec3 vrColor=hitsFloor?shadeGround(worldDir,hitPos):sampleSky(worldDir);
+
+ if(uReveal>=.999){
+  outColor=vec4(vrColor,1.);
+  return;
+ }
+ if(uReveal<=.001)discard;
+
+ float tShell=rayShellDistance(uEyePos,worldDir,floorDist);
+ vec3 shellPos=uEyePos+worldDir*tShell;
+
+ float innerMask=0.,filament=0.,halo=0.;
+ if(uTransitionStyle==1){
+  vec3 portalVec=uPortalCenter-uEyePos;
+  vec3 toPortal=length(portalVec)>1e-3?normalize(portalVec):normalize(vec3(-uPortalForward.x,0.,-uPortalForward.z)+vec3(0.,0.,-1e-4));
+  vec3 rayDir=normalize(shellPos-uEyePos);
+  float ang=acos(clamp(dot(rayDir,toPortal),-1.,1.));
+  vec3 pFwd=abs(uPortalForward.y)>.92?vec3(0.,0.,1.):normalize(vec3(uPortalForward.x,0.,uPortalForward.z));
+  vec3 pRight=normalize(cross(vec3(0.,1.,0.),pFwd));
+  vec3 pUp=cross(pFwd,pRight);
+  float phi=atan(dot(rayDir,pUp),dot(rayDir,pRight));
+  vec2 polarUv=vec2(cos(phi),sin(phi));
+  float turb=fbm(polarUv*3.8+vec2(uTime*1.35,-uTime*.95))-.5;
+  float openRad=mix(-.08,3.35,pow(uReveal,1.35));
+  float delta=(ang+turb*.085)-openRad;
+  innerMask=1.-smoothstep(-.028,.022,delta);
+  float activeEdge=smoothstep(0.,.05,uReveal)*(1.-smoothstep(.91,1.,uReveal));
+  filament=exp(-sq(delta/.022))*activeEdge;
+  halo=exp(-sq(delta/.095))*.75*activeEdge;
+ }else{
+  vec3 riftVec=uRiftOrigin-uEyePos;
+  vec3 toRift=length(riftVec)>1e-3?normalize(riftVec):vec3(0.,0.,-1.);
+  vec3 rayDir=normalize(shellPos-uEyePos);
+  float ang=acos(clamp(dot(rayDir,toRift),-1.,1.));
+  vec3 rFwd=abs(toRift.y)>.92?vec3(0.,0.,1.):normalize(vec3(toRift.x,0.,toRift.z));
+  vec3 rRight=normalize(cross(vec3(0.,1.,0.),rFwd));
+  vec3 rUp=cross(rFwd,rRight);
+  float phi=atan(dot(rayDir,rUp),dot(rayDir,rRight));
+  vec2 riftUv=vec2(cos(phi),sin(phi));
+  float turb=fbm(riftUv*3.2+shellPos.xz*.35+vec2(uTime*.95,-uTime*.72))-.5;
+  float openRad=mix(-.14,3.48,pow(uReveal,1.12));
+  float delta=(ang+turb*.24)-openRad;
+  innerMask=1.-smoothstep(-.055,.035,delta);
+  float activeEdge=smoothstep(0.,.04,uReveal)*(1.-smoothstep(.90,1.,uReveal));
+  filament=exp(-sq(delta/.038))*activeEdge;
+  halo=exp(-sq(delta/.145))*.72*activeEdge;
+ }
+
+ float alpha=clamp(max(innerMask,clamp(filament+halo*.72,0.,1.)),0.,1.);
+ if(alpha<.004)discard;
+ vec3 rimCol=mix(uRiftMid,uRiftHot,clamp(filament*1.15,0.,1.));
+ vec3 outRgb=mix(rimCol,vrColor,innerMask)+rimCol*(filament*.92+halo*.38)+uRiftDeep*(halo*.18);
+ outColor=vec4(outRgb,alpha);
+}`;
+
+export class XRVREnvironmentRenderer{
+ constructor(overlay){
+  this.overlay=overlay;
+  this.gl=overlay.gl;
+  this.program=null;
+  this.u=null;
+  this.vao=null;
+  this.fallbackTexture=null;
+  this.activeTexture=null;
+  this.activeId=null;
+  this.loadedFaceSize=0;
+  this.loadingId=null;
+  this.loadingController=null;
+  this.loadingPromise=null;
+  this.failedIds=new Set();
+  this.status='idle';
+  this.error=null;
+  this.maxCubeSize=this.gl.getParameter(this.gl.MAX_CUBE_MAP_TEXTURE_SIZE)||4096;
+  const anisoExt=this.gl.getExtension('EXT_texture_filter_anisotropic')||this.gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+  this.anisoExt=anisoExt;
+  this.maxAniso=anisoExt?Math.min(8,this.gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1):1;
+  this.ensureResources();
+ }
+
+ ensureResources(){
+  if(this.program)return;
+  const gl=this.gl;
+  this.program=program(gl,vrEnvironmentVertex,vrEnvironmentFragment);
+  this.overlay.programs.push(this.program);
+  this.u=Object.fromEntries([
+   'uInvProj','uViewRot','uEyePos','uEnvCube','uHasTexture','uGroundMode','uGrounded',
+   'uTime','uYawOffset','uExposure','uFloorY','uTripodHeight','uStageCenter','uGroundTint',
+   'uGroundReflectivity','uReveal','uTransitionStyle','uRiftOrigin',
+   'uPortalCenter','uPortalForward','uRiftDeep','uRiftMid','uRiftHot',
+  ].map(name=>[name,gl.getUniformLocation(this.program,name)]));
+  this.vao=gl.createVertexArray();
+  this.fallbackTexture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,this.fallbackTexture);
+  const blackPixel=new Uint8Array([8,12,24,255]);
+  for(const face of CUBE_FACES){
+   gl.texImage2D(gl[CUBE_TARGETS[face]],0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,blackPixel);
+  }
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+ }
+
+ async uploadCubemapAtSize(env,faceBlobs,faceSize,signal){
+  const gl=this.gl;
+  if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
+  const texture=gl.createTexture();
+  if(!texture)throw new Error('无法分配 VR 立方体贴图纹理');
+  const rawSize=env.resources?.faces?.px?.size||4096;
+  const needResize=faceSize!==rawSize;
+  const bitmapOptions=needResize?{resizeWidth:faceSize,resizeHeight:faceSize,resizeQuality:'high'}:undefined;
+  try{
+   for(const face of CUBE_FACES){
+    signal.throwIfAborted();
+    let bitmap=null;
+    try{
+     bitmap=await createImageBitmap(faceBlobs[face],bitmapOptions);
+     signal.throwIfAborted();
+     if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
+     while(gl.getError()!==gl.NO_ERROR){}
+     gl.activeTexture(gl.TEXTURE0);
+     gl.bindTexture(gl.TEXTURE_CUBE_MAP,texture);
+     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
+     gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+     gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
+     gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);
+     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+     gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT,0);
+     gl.pixelStorei(gl.UNPACK_SKIP_IMAGES,0);
+     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+     gl.texImage2D(gl[CUBE_TARGETS[face]],0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+     const faceErr=gl.getError();
+     gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+     if(faceErr!==gl.NO_ERROR)throw new Error(`VR 贴图上传失败 (${face}: ${faceErr})`);
+    }finally{
+     bitmap?.close?.();
+    }
+   }
+
+   if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
+   while(gl.getError()!==gl.NO_ERROR){}
+   gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_CUBE_MAP,texture);
+   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   if(this.anisoExt&&this.maxAniso>1){
+    gl.texParameterf(gl.TEXTURE_CUBE_MAP,this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT,this.maxAniso);
+   }
+   gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+   const mipErr=gl.getError();
+   gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+   if(mipErr!==gl.NO_ERROR)throw new Error(`VR 立方体 Mipmap 生成失败 (${mipErr})`);
+   return texture;
+  }catch(error){
+   if(!gl.isContextLost()){
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+    gl.deleteTexture(texture);
+   }
+   throw error;
+  }
+ }
+
+ async load(env,signal){
+  if(!env||env.kind!=='cubemap')return null;
+  if(this.activeId===env.id&&this.activeTexture)return this.activeTexture;
+  if(this.loadingId===env.id&&this.loadingPromise){
+   return this.awaitWithSignal(this.loadingPromise,signal);
+  }
+  this.loadingController?.abort();
+  const controller=new AbortController();
+  this.loadingController=controller;
+  this.loadingId=env.id;
+  this.status='loading';
+  this.error=null;
+  this.failedIds.delete(env.id);
+
+  const task=(async()=>{
+   try{
+    const faceBlobs={};
+    for(const face of CUBE_FACES){
+     controller.signal.throwIfAborted();
+     const bytes=await loadCubemapFaceBytes(env,face,controller.signal);
+     controller.signal.throwIfAborted();
+     faceBlobs[face]=new Blob([bytes],{type:'image/jpeg'});
+    }
+
+    const rawSize=env.resources?.faces?.px?.size||4096;
+    const primarySize=Math.min(rawSize,this.maxCubeSize);
+    let actualSize=primarySize;
+    let texture;
+    try{
+     texture=await this.uploadCubemapAtSize(env,faceBlobs,primarySize,controller.signal);
+    }catch(primaryError){
+     if(controller.signal.aborted||primarySize<=2048)throw primaryError;
+     actualSize=2048;
+     texture=await this.uploadCubemapAtSize(env,faceBlobs,2048,controller.signal);
+    }
+    const previous=this.activeTexture;
+    this.activeTexture=texture;
+    this.activeId=env.id;
+    this.loadedFaceSize=actualSize;
+    if(previous&&previous!==texture)this.gl.deleteTexture(previous);
+    this.status='ready';
+    return texture;
+   }catch(error){
+    if(!controller.signal.aborted){
+     this.failedIds.add(env.id);
+     this.status='error';
+     this.error=error?.message||'VR 场景加载失败';
+    }
+    throw error;
+   }finally{
+    if(this.loadingController===controller){
+     this.loadingController=null;
+     this.loadingId=null;
+     this.loadingPromise=null;
+    }
+   }
+  })();
+
+  this.loadingPromise=task;
+  return this.awaitWithSignal(task,signal);
+ }
+
+ awaitWithSignal(promise,signal){
+  if(!signal)return promise;
+  if(signal.aborted)return Promise.reject(signal.reason);
+  return new Promise((resolve,reject)=>{
+   const onAbort=()=>reject(signal.reason);
+   signal.addEventListener('abort',onAbort,{once:true});
+   promise.then(
+    value=>{signal.removeEventListener('abort',onAbort);resolve(value);},
+    error=>{signal.removeEventListener('abort',onAbort);reject(error);}
+   );
+  });
+ }
+
+ sync(envPayload){
+  const entry=envPayload?.entry;
+  if(!entry||entry.kind!=='cubemap')return;
+  if(this.activeId===entry.id||this.loadingId===entry.id||this.failedIds.has(entry.id))return;
+  this.load(entry).catch(()=>{});
+ }
+
+ draw(view,envPayload,time){
+  if(!envPayload||envPayload.id==='mr'||!(envPayload.reveal>.001)||!view?.projection||!view?.matrix)return;
+  const invProj=invert4(view.projection);
+  if(!invProj)return;
+  this.ensureResources();
+  const gl=this.gl,u=this.u,m=view.matrix;
+  const hasTexture=envPayload.kind==='cubemap'&&this.activeId===envPayload.id&&!!this.activeTexture;
+  const groundMode=GROUND_MODES[envPayload.ground]??0;
+  const transitionStyle=TRANSITION_MODES[envPayload.transition]??0;
+  const prevBlend=gl.isEnabled(gl.BLEND);
+  const prevDepth=gl.isEnabled(gl.DEPTH_TEST);
+  const prevCull=gl.isEnabled(gl.CULL_FACE);
+  const prevDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK);
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+
+  gl.useProgram(this.program);
+  gl.bindVertexArray(this.vao);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindSampler(0,null);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,hasTexture?this.activeTexture:this.fallbackTexture);
+  gl.uniform1i(u.uEnvCube,0);
+  gl.uniform1i(u.uHasTexture,hasTexture?1:0);
+  gl.uniform1i(u.uGroundMode,groundMode);
+  gl.uniform1i(u.uGrounded,envPayload.grounded!==false?1:0);
+  gl.uniformMatrix4fv(u.uInvProj,false,invProj);
+  gl.uniformMatrix3fv(u.uViewRot,false,new Float32Array([m[0],m[1],m[2],m[4],m[5],m[6],m[8],m[9],m[10]]));
+  gl.uniform3f(u.uEyePos,m[12],m[13],m[14]);
+  gl.uniform1f(u.uTime,(time??0)/1000);
+  gl.uniform1f(u.uYawOffset,(envPayload.yawOffset??0)+(envPayload.yaw??0));
+  gl.uniform1f(u.uExposure,envPayload.exposure??1);
+  gl.uniform1f(u.uFloorY,envPayload.floorY??0);
+  gl.uniform1f(u.uTripodHeight,envPayload.tripodHeight??1.55);
+  gl.uniform3fv(u.uStageCenter,envPayload.stageCenter??[0,0,-1.4]);
+  gl.uniform3fv(u.uGroundTint,envPayload.groundTint??[.05,.08,.12]);
+  gl.uniform1f(u.uGroundReflectivity,envPayload.groundReflectivity??.7);
+  gl.uniform1f(u.uReveal,Math.max(0,Math.min(1,envPayload.reveal)));
+  gl.uniform1i(u.uTransitionStyle,transitionStyle);
+  gl.uniform3fv(u.uRiftOrigin,envPayload.origin??[0,1.2,-1.2]);
+  gl.uniform3fv(u.uPortalCenter,envPayload.portalCenter??[0,1.25,-1.25]);
+  gl.uniform3fv(u.uPortalForward,envPayload.portalForward??[0,0,1]);
+  gl.uniform3fv(u.uRiftDeep,envPayload.riftColors?.deep??[.05,.14,.42]);
+  gl.uniform3fv(u.uRiftMid,envPayload.riftColors?.mid??[.16,.72,1.18]);
+  gl.uniform3fv(u.uRiftHot,envPayload.riftColors?.hot??[.95,.96,1.32]);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+  gl.bindVertexArray(this.overlay.vao);
+  if(prevCull)gl.enable(gl.CULL_FACE);
+  if(prevDepth)gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(prevDepthMask);
+  if(!prevBlend)gl.disable(gl.BLEND);
+ }
+
+ dispose(){
+  this.loadingController?.abort();
+  this.loadingController=null;
+  if(this.activeTexture)this.gl.deleteTexture(this.activeTexture);
+  if(this.fallbackTexture)this.gl.deleteTexture(this.fallbackTexture);
+  if(this.vao)this.gl.deleteVertexArray(this.vao);
+  this.activeTexture=null;
+  this.fallbackTexture=null;
+  this.loadedFaceSize=0;
+  this.vao=null;
+ }
+}

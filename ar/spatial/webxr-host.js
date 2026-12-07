@@ -43,10 +43,15 @@ export class WebXRSessionHost{
    record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl)throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
+   const nativeScale=this.options.renderScale==='native'
+    ?(typeof XRWebGLLayer!=='undefined'&&typeof XRWebGLLayer.getNativeFramebufferScaleFactor==='function'
+     ?XRWebGLLayer.getNativeFramebufferScaleFactor(session):1)
+    :Number(this.options.renderScale??1);
+   const renderScale=Number.isFinite(nativeScale)&&nativeScale>0?nativeScale:1;
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,
-    ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:this.options.renderScale??1});
+    ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
-   if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,this.options.renderScale??1,record,this.state,this.callbacks.change);
+   if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
    catch(error){if(mode==='full'||hands)throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
    if(!this.owns(session,serial))return;

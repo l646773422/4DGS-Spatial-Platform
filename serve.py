@@ -31,11 +31,14 @@ UPLOAD_ROOT = ROOT / "uploads"
 UPLOAD_SLOTS = threading.BoundedSemaphore(1)
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm",
-    ".svg": "image/svg+xml", ".bin": "application/octet-stream", ".data": "application/octet-stream",
-    ".ftc": "application/octet-stream", ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
-    ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8", ".task": "application/octet-stream",
-    ".cer": "application/x-x509-ca-cert", ".crt": "application/x-x509-ca-cert",
-    ".mobileconfig": "application/x-apple-aspen-config", ".txt": "text/plain; charset=utf-8"}
+    ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".png": "image/png", ".webp": "image/webp", ".bin": "application/octet-stream",
+    ".data": "application/octet-stream", ".ftc": "application/octet-stream",
+    ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
+    ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8",
+    ".task": "application/octet-stream", ".cer": "application/x-x509-ca-cert",
+    ".crt": "application/x-x509-ca-cert", ".mobileconfig": "application/x-apple-aspen-config",
+    ".txt": "text/plain; charset=utf-8"}
 
 
 @lru_cache(maxsize=128)
@@ -345,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         stat = source.stat()
         size = stat.st_size
         is_asset = name.endswith(".ftc")
-        is_versioned_asset = bool(re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", urlsplit(self.path).query)) and source.suffix.lower() in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm")
+        is_versioned_asset = bool(re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", urlsplit(self.path).query)) and source.suffix.lower() in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm", ".jpg", ".jpeg", ".png", ".webp")
         etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"'
         range_header = self.headers.get("Range") if is_asset else None
         if self.headers.get("If-Range") not in (None, etag):

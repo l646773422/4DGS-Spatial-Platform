@@ -60,7 +60,9 @@ export class SpatialOverlayRenderer{
   this.clear(framebuffer);
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){
-   const v=view.viewport;if(!v||v.width<=0||v.height<=0)continue;gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+   const v=view.viewport;if(!v||v.width<=0||v.height<=0)continue;gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);
+   this.renderBackground?.(view,frame,scene);
+   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
    const depthTest=this.renderOpaque?.(view)===true;
    if(depthTest){gl.bindVertexArray(this.vao);gl.depthMask(false);}
    const vp=multiply(view.projection,view.viewMatrix);

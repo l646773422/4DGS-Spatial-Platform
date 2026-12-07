@@ -11,6 +11,7 @@ import {XRPortalRenderer} from './portal-renderer.js';
 import {XRLensOverlay} from './xray-lens.js';
 import {XRHandGuide} from './hand-guide.js';
 import {XRVirtualHands} from './virtual-hand.js';
+import {XRVREnvironmentRenderer} from './vr-environment-renderer.js';
 import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
@@ -30,9 +31,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.lensOverlay=new XRLensOverlay(this);
    this.handGuide=new XRHandGuide(this);
    this.virtualHands=new XRVirtualHands(gl);
-  }catch(error){this.objects?.dispose();super.dispose();throw error;}
+   this.vrEnvironment=new XRVREnvironmentRenderer(this);
+  }catch(error){this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
+   loadEnvironment:(env,signal)=>this.vrEnvironment.load(env,signal),
+   environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error}),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
  }
@@ -69,13 +73,15 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
+  this.vrEnvironment.sync(scene.environment);
   if(scene.openingPreview&&!this.previewTexture){
    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=800;
    paintOpening(canvas.getContext('2d'),{opening:true,presentation:true});
    this.previewTexture=this.texture(canvas);
   }
   const waiting=scene.state.opening&&scene.state.menu==='show'&&!scene.state.roomWait&&(scene.display.phase==='hidden'||scene.display.phase==='statue');
-  this.virtualHands.prepare(scene.virtualHand||waiting,scene.virtualHand&&!waiting?scene.handInputs:[]);
+  const showHands=scene.virtualHand||scene.wantsVirtualHands;
+  this.virtualHands.prepare(showHands||waiting,showHands&&!waiting?scene.handInputs:[]);
   this.demoFeedback=null;
   const hand=this.virtualHands.meshes.get('left');
   if(waiting&&scene.state.guide&&hand){
@@ -124,6 +130,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    }
   }
  }
+
+ renderBackground(view,frame,scene){this.vrEnvironment.draw(view,scene.environment,frame.time);}
 
  renderOpaque(view){return this.virtualHands.draw(view);}
 
@@ -189,5 +197,5 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
- dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
+ dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
 }
