@@ -9,12 +9,12 @@ import {SnapTrace} from './snap-trace.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
 import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
-import {isFloor} from './room.js';
+import {isFloor,findRoomFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v23','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v24','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -75,13 +75,13 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   const cup=decodedAssets.get('cup')??demoObject('cup');
   decodedAssets.set('cup',cup);
   api.install(cup);
-  async function getObject(item,signal){
+  async function getObject(item,signal,deferInstall=false){
    const asset=decodedAssets.get(item.id)??(item.demo?demoObject(item.id):await loadObject(item,signal));
-   signal.throwIfAborted();decodedAssets.set(item.id,asset);api.install(asset);return asset;
+   signal.throwIfAborted();decodedAssets.set(item.id,asset);if(!deferInstall)api.install(asset);return asset;
   }
-  async function getTableAsset(signal){
+  async function getTableAsset(signal,deferInstall=false){
    const asset=decodedAssets.get(TABLE_ENTRY.id)??await loadDisplayTable(signal);
-   signal.throwIfAborted();decodedAssets.set(TABLE_ENTRY.id,asset);api.install(asset);return asset;
+   signal.throwIfAborted();decodedAssets.set(TABLE_ENTRY.id,asset);if(!deferInstall)api.install(asset);return asset;
   }
   const virtual=diagnostics.current.sessionMode==='immersive-vr';
   let expectedHandle=launchRoomHandle;
@@ -113,10 +113,12 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
    load:getObject,loadTableAsset:getTableAsset,
    async loadTable(signal){
     const entries=catalog.filter(item=>item.kind==='object'&&Object.hasOwn(TABLE_SLOTS,item.id));
-    const [asset,...props]=await Promise.all([
-     getTableAsset(signal),...entries.map(item=>getObject(item,signal))
-    ]);
+    const deferInstall=true;
+    const asset=await getTableAsset(signal,deferInstall);
+    const props=[];
+    for(const item of entries)props.push(await getObject(item,signal,deferInstall));
     signal.throwIfAborted();
+    api.installAll([asset,...props]);
     return {asset,props};
    }});
  },
@@ -135,7 +137,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
-},{isRoomFloor:isFloor,ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+},{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;

@@ -10,7 +10,7 @@ export class WebXRSessionHost{
   if(typeof options.rendererFactory!=='function')throw new Error('A compatible graphics binding is required');
   this.options=options;
   this.pressedInputs=new Set();this.cancelledInputs=new Set();
-  this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';
+  this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';this.rafId=null;
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();});
  }
  async start(mode='full',sessionMode='immersive-ar'){
@@ -87,10 +87,14 @@ export class WebXRSessionHost{
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
    const tick=(time,native)=>{
+    this.rafId=null;
     if(this.session!==session||this.phase!=='running')return;
     try{
      record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
-     const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>this.planes(native).find(this.options.isRoomFloor));
+     const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>{
+      const list=this.planes(native,this.reference,false);
+      return this.options.findRoomFloor?this.options.findRoomFloor(list):list.find(this.options.isRoomFloor);
+     });
      const reference=anchored??this.reference;
      const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
@@ -107,9 +111,9 @@ export class WebXRSessionHost{
      }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
      if(time-this.lastUi>250){this.lastUi=time;const sorted=[...this.intervals].sort((a,b)=>a-b);const median=sorted[Math.floor(sorted.length/2)];record.callbackHz=median>0?Math.round(1000/median):null;this.callbacks.change?.();}
     }catch(error){this.state.error('frame',error);this.callbacks.change?.();this.stop();return;}
-    if(this.session===session&&this.phase==='running')session.requestAnimationFrame(tick);
+    if(this.session===session&&this.phase==='running')this.rafId=session.requestAnimationFrame(tick);
    };
-   session.requestAnimationFrame(tick);this.callbacks.change?.();
+   this.rafId=session.requestAnimationFrame(tick);this.callbacks.change?.();
   }catch(error){this.state.error('session-start',error);if(session&&this.session===session){try{await session.end();}catch(endError){this.state.error('session-end',endError);this.phase='stopping';this.callbacks.change?.();return;}if(this.session===session)this.ended(session);}else{this.phase='idle';this.state.end();this.callbacks.change?.();}}
  }
  invalidateSpace(reason){
@@ -139,16 +143,18 @@ export class WebXRSessionHost{
   }
  }
  owns(session,serial){return this.session===session&&this.serial===serial&&this.phase==='starting';}
- planes(frame,reference=this.reference){
+ planes(frame,reference=this.reference,recordUpdate=true){
   const record=this.state.current;let detected;
   try{detected=frame.detectedPlanes;}catch(error){if(!this.planeError){this.planeError=true;this.state.event('plane-api-unavailable',{name:error.name,message:error.message});}}
-  record.planeApi=detected!=null;record.planeCount=detected?.size??0;record.planeCountMax=Math.max(record.planeCountMax,record.planeCount);const planes=[];
+  if(recordUpdate){record.planeApi=detected!=null;record.planeCount=detected?.size??0;record.planeCountMax=Math.max(record.planeCountMax,record.planeCount);}
+  const planes=[];
   if(detected)for(const plane of detected){
    if(!this.planeIds.has(plane))this.planeIds.set(plane,`plane-${++this.id}`);const pose=frame.getPose(plane.planeSpace,reference);if(!pose)continue;
    const polygon=Array.from(plane.polygon||[],p=>[p.x,p.y,p.z]);if(polygon.length<3||polygon.length>2048||!polygon.flat().every(Number.isFinite))continue;
    planes.push({id:this.planeIds.get(plane),spaceId:record.spaceId,matrix:Array.from(pose.transform.matrix),polygon,orientation:plane.orientation?.toLowerCase()??null,rawOrientation:plane.orientation??null,label:plane.semanticLabel||null,revision:plane.lastChangedTime??JSON.stringify(polygon)});
   }
-  record.locatedPlanes=planes.length;record.planes=planes.slice(0,24).map(p=>({id:p.id,orientation:p.orientation,rawOrientation:p.rawOrientation,label:p.label,vertices:p.polygon.length,position:p.matrix.slice(12,15),normal:p.matrix.slice(4,7)}));return planes;
+  if(recordUpdate){record.locatedPlanes=planes.length;record.planes=planes.slice(0,24).map(p=>({id:p.id,orientation:p.orientation,rawOrientation:p.rawOrientation,label:p.label,vertices:p.polygon.length,position:p.matrix.slice(12,15),normal:p.matrix.slice(4,7)}));}
+  return planes;
  }
  input(frame,source,includeJoints=false,reference=this.reference){
   if(!this.inputIds.has(source))this.inputIds.set(source,`input-${++this.id}`);
@@ -167,10 +173,17 @@ export class WebXRSessionHost{
  cancelInputs(){for(const source of [...this.pressedInputs])this.cancelInput(source);}
  async stop(){
   if(this.phase==='idle'||this.phase==='stopping')return;this.serial++;this.phase='stopping';this.callbacks.change?.();
-  if(!this.session)return;const session=this.session;try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
+  if(!this.session)return;const session=this.session;
+  if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
+  this.roomAnchor?.dispose();this.roomAnchor=null;
+  this.probe?.dispose();this.probe=null;
+  try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
  }
  ended(session){
-  if(this.session===session){this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;}
-  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+  if(this.session===session){
+   if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
+   this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;
+  }
+  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }

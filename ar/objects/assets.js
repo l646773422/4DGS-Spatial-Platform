@@ -1,4 +1,4 @@
-import {readPly,readObj} from './ply.js';
+import {readPly} from './ply.js';
 import {readCachedBytes,writeCachedBytes} from '../asset-cache.js';
 
 const catalogUrl=new URL('../content/objects/catalog.json',import.meta.url);
@@ -50,8 +50,7 @@ export async function loadObject(item,signal){
       if(!Number.isFinite(c.mass)||c.mass<=0||!vector(c.com,3)||!vector(c.inertia,3)||c.inertia.some(v=>v<=0)||
         !vector(c.inertiaFrame,4)||!Array.isArray(c.hulls)||!c.hulls.length||!c.hulls.every(h=>h.length>=12&&h.length%3===0&&vector(h,h.length)))throw new Error('碰撞体格式无效');
       return c;
-    }),
-    read('obj',bytes=>{readObj(new TextDecoder().decode(bytes));})
+    })
   ]);
   return {...item,gaussians,collider};
 }

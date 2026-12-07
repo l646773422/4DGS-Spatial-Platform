@@ -66,16 +66,24 @@ export class ObjectRenderer {
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,height,0,gl.RGBA,gl.FLOAT,data);
   }
 
-  add(asset){
-    if(this.assets.has(asset))return;
-    const gl=this.gl,total=this.total+asset.gaussians.count,atlas=[];
+  addAll(assets){
+    const pending=[],seen=new Set();
+    for(const asset of assets||[]){
+      if(asset&&!this.assets.has(asset)&&!seen.has(asset)){seen.add(asset);pending.push(asset);}
+    }
+    if(!pending.length)return;
+    const gl=this.gl,total=this.total+pending.reduce((sum,asset)=>sum+asset.gaussians.count,0),atlas=[];
     gl.activeTexture(gl.TEXTURE0);
     try{
       for(const [field,,stride] of channels){
         const height=Math.ceil(total*stride/(4*WIDTH)),data=new Float32Array(WIDTH*height*4);
         if(field==='rotation')for(let i=0;i<WIDTH;i++)data[i*4]=1;
         for(const [entry,{start}] of this.assets)data.set(entry.gaussians[field],start*stride);
-        data.set(asset.gaussians[field],this.total*stride);
+        let cursor=this.total;
+        for(const asset of pending){
+          data.set(asset.gaussians[field],cursor*stride);
+          cursor+=asset.gaussians.count;
+        }
         const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
         atlas.push(texture);this.upload(texture,WIDTH,height,data);
       }
@@ -85,8 +93,15 @@ export class ObjectRenderer {
       throw error;
     }
     for(const texture of this.atlas)gl.deleteTexture(texture);
-    this.assets.set(asset,{start:this.total,reveal:revealAxis(asset)});this.total=total;this.atlas=atlas;
+    let cursor=this.total;
+    for(const asset of pending){
+      this.assets.set(asset,{start:cursor,reveal:revealAxis(asset)});
+      cursor+=asset.gaussians.count;
+    }
+    this.total=total;this.atlas=atlas;
   }
+
+  add(asset){this.addAll([asset]);}
 
   uploadHand({joints,color}){
     let count=0;
