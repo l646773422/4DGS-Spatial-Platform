@@ -21,11 +21,15 @@ const pose=m=>Array.isArray(m)&&m.length===16&&m.every(Number.isFinite)&&
  [0,4,8].every(i=>Math.abs(Math.hypot(m[i],m[i+1],m[i+2])-1)<.001);
 
 export function validatePreset(preset,expectedVersion=1){
- const {version,tables,objects,motions,effects,opening,portals,statueHold,stageLight}=preset??{};
+ const {version,tables,objects,motions,effects,opening,portals,environment,statueHold,stageLight}=preset??{};
+ const validEnv=environment===undefined||(typeof environment==='object'&&environment!==null&&assetId(environment.id)&&
+  (environment.transition===undefined||['rift','portal'].includes(environment.transition))&&
+  (environment.yaw===undefined||Number.isFinite(environment.yaw))&&
+  (environment.grounded===undefined||typeof environment.grounded==='boolean'));
  if(version!==expectedVersion||(version===2&&!assetId(preset.anchorHandle))||![tables,objects,motions].every(Array.isArray)||!effects||
   tables.length+objects.length>MAX_PROPS||tables.length+objects.length+motions.length===0||
   (opening!==undefined&&(!pose(opening?.pose)||!Number.isFinite(opening.scale)||opening.scale<OPENING_SCALE[0]||opening.scale>OPENING_SCALE[1]))||
-  (statueHold!==undefined&&typeof statueHold!=='boolean')||(stageLight!==undefined&&typeof stageLight!=='boolean')||!validPortals(portals)||
+  (statueHold!==undefined&&typeof statueHold!=='boolean')||(stageLight!==undefined&&typeof stageLight!=='boolean')||!validPortals(portals)||!validEnv||
   !tables.every(pose)||(preset.tableScales!==undefined&&(!Array.isArray(preset.tableScales)||preset.tableScales.length!==tables.length||!preset.tableScales.every(positive)))||!objects.every(p=>p&&assetId(p.asset)&&pose(p.pose)&&positive(p.size)&&
    (p.table===null||Number.isInteger(p.table)&&p.table>=0&&p.table<tables.length))||
   !motions.every(m=>m&&assetId(m.asset)&&pose(m.pose)&&positive(m.height)&&Number.isFinite(m.yaw))){
@@ -40,8 +44,9 @@ export function capturePreset(scene){
  const owners=new Map();
  const opening=scene.openingLayout;
  const portals=serializePortals(scene.portals,inverse);
+ const env=scene.vrEnv&&scene.vrEnv.id!=='mr'?{id:scene.vrEnv.id,transition:scene.vrEnv.transition,yaw:scene.vrEnv.yaw,grounded:scene.vrEnv.grounded!==false}:null;
  scene.tables.forEach((table,index)=>table.props.forEach(prop=>owners.set(prop,index)));
- return validatePreset({version:1,effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(portals?{portals}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
+ return validatePreset({version:1,effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(env?{environment:env}:{}),...(portals?{portals}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
   tables:scene.tables.map(table=>local(table.fixedPose)),
   tableScales:scene.tables.map(table=>table.sizeScale??1),
   objects:scene.physics.instances.map(item=>({asset:item.asset.id,size:item.sizeScale,
@@ -93,6 +98,21 @@ export async function restorePreset(scene,preset,signal){
   return entry;
  };
  try{
+  scene.applyEnvironmentConfig?.(activePreset.environment??null);
+  const envId=scene.vrEnv?.id??activePreset.environment?.id??'mr';
+  if(envId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
+   const env=scene.environments?.find(item=>item.id===envId);
+   if(env?.kind==='cubemap'||env?.kind==='panorama'){
+    scene.status=`正在加载 VR 场景 · ${env.name}`;
+    try{
+     await scene.media.loadEnvironment(env,signal);
+    }catch(error){
+     if(signal.aborted)throw error;
+     scene.applyEnvironmentConfig?.({...(activePreset.environment??{}),id:'astral-void'});
+    }
+    signal.throwIfAborted();
+   }
+  }
   const uniqueObjectIds=[...new Set(activePreset.objects.map(p=>p.asset))];
   const deferInstall=typeof scene.media?.installAll==='function';
   const staticAssets=[];

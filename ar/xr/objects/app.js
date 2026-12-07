@@ -12,9 +12,10 @@ import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
 import {isFloor,findRoomFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
+import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadEnvironmentCatalog} from './vr-environment.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v24','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v28','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -65,6 +66,47 @@ function saveStageLight(enabled){
  try{localStorage.setItem(STAGE_LIGHT_KEY,enabled?'on':'off');}catch{}
 }
 
+let environments=[...BUILTIN_ENVIRONMENTS];
+let userPickedEnv=false;
+const vrEnvSelect=$('vr-environment'),vrTransitionSelect=$('vr-transition');
+const VR_ENV_KEY='4dgs-xr-vr-env',VR_TRANSITION_KEY='4dgs-xr-vr-transition';
+function saveEnvironment({id,transition}={}){
+ if(id!==undefined&&vrEnvSelect){
+  const validId=environmentFor(environments,id).id;
+  if(environments.some(item=>item.id===validId)){
+   vrEnvSelect.value=validId;
+   userPickedEnv=true;
+   try{localStorage.setItem(VR_ENV_KEY,validId);}catch{}
+  }
+ }
+ if(transition!==undefined&&vrTransitionSelect){
+  const valid=vrTransitionFor(transition).id;
+  vrTransitionSelect.value=valid;
+  try{localStorage.setItem(VR_TRANSITION_KEY,valid);}catch{}
+ }
+}
+function populateEnvironments(list){
+ environments=list.length?list:[...BUILTIN_ENVIRONMENTS];
+ if(!vrEnvSelect)return;
+ let storedEnv=null;
+ try{storedEnv=localStorage.getItem(VR_ENV_KEY);}catch{}
+ const preferredEnv=userPickedEnv?vrEnvSelect.value:(query.get('env')||storedEnv||vrEnvSelect.value);
+ const chosen=environmentFor(environments,preferredEnv).id;
+ vrEnvSelect.replaceChildren();
+ for(const {id,name} of environments)vrEnvSelect.add(new Option(name,id));
+ vrEnvSelect.value=chosen;
+ vrEnvSelect.onchange=()=>{userPickedEnv=true;saveEnvironment({id:vrEnvSelect.value});};
+}
+if(vrTransitionSelect){
+ let storedTr=null;
+ try{storedTr=localStorage.getItem(VR_TRANSITION_KEY);}catch{}
+ vrTransitionSelect.replaceChildren();
+ for(const {id,label} of VR_TRANSITIONS)vrTransitionSelect.add(new Option(label,id));
+ vrTransitionSelect.value=vrTransitionFor(query.get('vrTransition')??storedTr).id;
+ vrTransitionSelect.onchange=()=>saveEnvironment({transition:vrTransitionSelect.value});
+}
+populateEnvironments(environments);
+
 const decodedAssets=new Map();
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
@@ -89,6 +131,9 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
    preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
    statueHold:false,
    stageLight:stageLightSelect?stageLightSelect.value==='on':(launchPreset?.stageLight??false),onStageLightChange:saveStageLight,
+   environments,
+   environment:launchPreset?.environment??{id:vrEnvSelect?.value??'mr',transition:vrTransitionSelect?.value??'rift',yaw:0,grounded:true},
+   onEnvironmentChange:saveEnvironment,
    lensSource,lensStyle,
    effects:launchPreset?.effects??{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async savePreset(preset){
@@ -137,7 +182,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
-},{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>scene?.virtualHand,rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+},{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
@@ -148,12 +193,15 @@ function update(){
  $('start-room').textContent=savedPreset?'继续编辑房间':'编辑标定房间';
  $('start-practice-show').hidden=!practicePreset;
  $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
+ const savedEnv=savedPreset?.environment?.id&&savedPreset.environment.id!=='mr'?environmentFor(environments,savedPreset.environment.id):null;
  $('preset-summary').textContent=presetError||(savedPreset?
-  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场 · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
+  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
   '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
  if(stageLightSelect)stageLightSelect.disabled=busy;
+ if(vrEnvSelect)vrEnvSelect.disabled=busy;
+ if(vrTransitionSelect)vrTransitionSelect.disabled=busy;
  if(traceEnabled){
   $('trace-kind').disabled=busy;
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;
@@ -194,7 +242,8 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  launchPreset=practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
  launchRoomHandle=savedPreset?.anchorHandle;
  host.options.roomHandle=launchPreset?.anchorHandle;
- host.options.renderScale=Number($('quality').value);
+ const qVal=$('quality').value;
+ host.options.renderScale=qVal==='native'?'native':Number(qVal);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
 addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
@@ -222,7 +271,8 @@ await Promise.allSettled([
   catalog.push(...items.map(item=>({...item,kind:'object'})));
   if(Object.keys(TABLE_SLOTS).every(id=>items.some(item=>item.id===id)))catalog.push(TABLE_ENTRY);
  },()=>{partialCatalog=true;}),
- loadContentCatalog().then(({items})=>catalog.push(...items.filter(item=>item.type==='4dgs').map(item=>({...item,kind:'motion'}))),()=>{partialCatalog=true;})
+ loadContentCatalog().then(({items})=>catalog.push(...items.filter(item=>item.type==='4dgs').map(item=>({...item,kind:'motion'}))),()=>{partialCatalog=true;}),
+ loadEnvironmentCatalog().then(list=>{populateEnvironments(list);update();},()=>{})
 ]);
 Object.assign(diagnostics.available,{secure:isSecureContext,xr:!!navigator.xr,...support});
 ready=true;update();

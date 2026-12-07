@@ -4,6 +4,7 @@ import {OPENING_SCALE,curtainButtons,paintCurtain} from './curtain.js';
 import {PLAY_SPEED,DANCER_SIZE} from './performance.js';
 import {LENS_SOURCES} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
+import {VR_TRANSITIONS} from './vr-environment.js';
 
 export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
@@ -56,13 +57,16 @@ export function buttons(ui){
  if(ui.menu==='preset-load')return row(.294,[['exit','结束会话']]);
  if(ui.menu==='show'){
   const lensLabel=`透视镜·${LENS_SOURCES[ui.lens?.source??'hand']}`;
+  const envLabel=ui.environment?.id&&ui.environment.id!=='mr'?`VR·${ui.environment.short}`:'VR 场景';
+  const envActive=Boolean(ui.environment?.id&&ui.environment.id!=='mr');
   return ui.canPerform?
    [...performanceButtons(ui,.30,.50),
     ...row(.67,[['performance:stage-light',`舞台布光·${ui.stageLight?'开':'关'}`,true,!!ui.stageLight],
      ['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
-     ['portal:demo',ui.portals?.linked?'重置双门':'一键双门']]),
+     ['portal:demo',ui.portals?.linked?'重置双门':'一键双门'],
+     ['env',envLabel,true,envActive]]),
     ...row(.82,[['presentation','返回演出'],['exit','结束会话']])]:
-   row(.294,[['presentation','返回演出'],['exit','结束会话']]);
+   row(.294,[['env',envLabel,true,envActive],['presentation','返回演出'],['exit','结束会话']]);
  }
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
@@ -107,6 +111,27 @@ export function buttons(ui){
    ...row(.835,[['back','返回']])
   ];
  }
+ if(ui.menu==='environment'){
+  const envs=ui.environments??[];
+  const env=ui.environment??{id:'mr',transition:'rift',preview:false,yawDeg:0,grounded:true};
+  const cards=envs.slice(0,6).map(item=>[`env:select:${item.id}`,item.short||item.name,true,env.id===item.id]);
+  const isVr=env.id!=='mr';
+  return [
+   ...[0,3].flatMap((i,r)=>row(.31+r*.125,cards.slice(i,i+3))),
+   ...row(.57,[
+    ...VR_TRANSITIONS.map(t=>[`env:transition:${t.id}`,t.label,true,env.transition===t.id]),
+    ['env:preview',env.preview?'透视摆放':'预览 VR',isVr&&!ui.virtual&&!ui.show,isVr&&env.preview],
+    ['env:yaw-left','左转 30°',isVr],
+    ['env:yaw-right','右转 30°',isVr],
+   ]),
+   ...row(.835,[
+    ['env:replay','测试 MR→VR 转场',isVr&&!ui.virtual&&!ui.show],
+    ['env:grounded',env.grounded!==false?'地面视差·开':'纯净原景',isVr&&env.kind!=='procedural',env.grounded!==false],
+    ['env:yaw-reset','景深归正',isVr&&env.yawDeg!==0],
+    ['back','返回'],
+   ]),
+  ];
+ }
  if(ui.menu==='gestures')return [
   ...row(.39,[['touch','伸手抓',true,ui.mode==='touch'],['ray','射线抓',true,ui.mode==='ray'],['attach','指尖吸附',true,ui.mode==='attach']]),
   ...row(.56,[['virtual-hand',ui.virtualHand?'隐藏虚拟手':'显示虚拟手',true,ui.virtualHand],['bones',ui.bones?'隐藏右手骨架':'显示右手骨架']]),
@@ -119,7 +144,9 @@ export function buttons(ui){
  if(ui.menu==='room')return row(.39,[['back','返回']]);
  if(ui.menu==='remove')return row(.5,[['back','保留'],['confirm-remove','移除',!!ui.removeName]]);
  if(placing(ui))return row(.294,[['cancel',ui.loading?'取消加载':'取消放置']]);
- const bottom=row(.835,[['gestures',ui.objectCount?'手势':'手部调试'],...(ui.virtual||ui.anchored?[]:[['floor','地面高度'],['room','房间平面']]),['menu','收起菜单'],['exit','结束会话']]);
+ const envLabel=ui.environment?.id&&ui.environment.id!=='mr'?`VR·${ui.environment.short}`:'VR 场景';
+ const envActive=Boolean(ui.environment?.id&&ui.environment.id!=='mr');
+ const bottom=row(.835,[['env',envLabel,true,envActive],['gestures',ui.objectCount?'手势':'手部调试'],...(ui.virtual||ui.anchored?[]:[['floor','地面高度'],['room','房间平面']]),['menu','收起菜单'],['exit','结束会话']]);
  const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`]]:[]),
   ...(ui.virtual||ui.anchored?[['save-preset',ui.saving?'正在保存':'保存场景',ui.count>0&&!ui.saving]]:[]),
   ...(ui.anchored&&ui.count?[['save-show','保存并演出',!ui.saving]]:[])]);
@@ -145,7 +172,7 @@ export function paintHud(ctx,canvas,ui,hover){
   const text=(value,y,color,size)=>{
    ctx.font=`${size}px "Microsoft YaHei", sans-serif`;ctx.fillStyle=color;ctx.fillText(value,width*.04,height*y,width*.92);
   };
-  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',opening:'悬浮开场牌',effects:'入场与演出特效',portals:'双端空间传送门',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
+  const titles={home:ui.anchored?'房间场景编辑':ui.virtual?'VR 练习场':'数字资产场景',library:'选择数字资产',scene:'场景里的资产',opening:'悬浮开场牌',effects:'入场与演出特效',portals:'双端空间传送门',environment:'VR 沉浸场景',gestures:'物品手势',floor:'地面高度',room:'房间平面',remove:'移除资产',
    tune:`精调 · ${ui.selected}`,'preset-load':'正在加载场景','preset-error':'场景加载失败',show:ui.displayPhase==='statue'?'雕像静默中':ui.canPerform?'演中特效':'演出中'};
   text(placing(ui)?ui.loading?'准备资产':'摆放资产':titles[ui.menu],.091,'#eff6f7',52);
   if(ui.menu==='preset-load'||ui.menu==='preset-error'){
@@ -165,6 +192,16 @@ export function paintHud(ctx,canvas,ui,hover){
     p.a||p.b?'已放好一扇门，再放另一扇即可连通（可捏住拖动旋转）':'放置蓝门 A 和橙门 B，支持斜放空中并随时手抓旋转';
    text(msg,.19,'#9ae4e8',34);
    if(ui.presetStatus)text(ui.presetStatus,.28,'#f3df9f',30);
+  }else if(ui.menu==='environment'){
+   const env=ui.environment??{id:'mr',name:'现实房间 · MR',transition:'rift',preview:false,yawDeg:0,grounded:true,status:null};
+   const loadingNote=env.status?.status==='loading'&&env.status?.loadingId===env.id?' · 加载中':
+    env.status?.status==='error'?(env.status?.error?` · 纹理失败(${String(env.status.error).slice(0,28)})`:' · 纹理失败(星海兜底)'):
+    env.status?.activeId===env.id&&env.status?.faceSize?` · ${env.status.faceSize}×6`:'';
+   text(`${env.name}${loadingNote}`,.175,'#f3df9f',36);
+   const tLabel=VR_TRANSITIONS.find(t=>t.id===env.transition)?.label??'维度波前';
+   const detail=env.id==='mr'?'当前保持真实透视（MR），选择上方世界即可体验超清 VR 演出':
+    `${tLabel} · ${ui.virtual?'VR 常驻':ui.show?'响指进入 VR':env.preview?'预览 VR 中':'透视对齐中'} · 朝向 ${env.yawDeg}°`;
+   text(detail,.238,'#9ae4e8',29);
   }else if(ui.menu==='opening'){
    const {custom,placing,scale}=ui.openingConfig;
    text(placing?'指向地面，看到预览后捏合确认':`${custom?'自定义位置':'自动放在舞台上方'} · 大小 ${Math.round(scale*100)}%`,.176,'#9ae4e8',36);

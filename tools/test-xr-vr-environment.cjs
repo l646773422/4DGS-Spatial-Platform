@@ -1,0 +1,325 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const contact = [0.004, 0.044, 0.038];
+const release = [-0.004, -0.012, 0.018];
+const thumb = [-0.015, 0.047, 0.039];
+const indexTip = [0.026, 0.073, 0.020];
+
+function snapJoints(middle = contact) {
+ const joints = Array(21).fill(null);
+ joints[0] = [-0.01, 1.28, -0.4];
+ joints[4] = [thumb[0], thumb[1] + 1.35, thumb[2] - 0.4];
+ joints[8] = [indexTip[0], indexTip[1] + 1.35, indexTip[2] - 0.4];
+ joints[9] = [0, 1.36, -0.4];
+ joints[12] = [middle[0], middle[1] + 1.35, middle[2] - 0.4];
+ return joints;
+}
+
+(async () => {
+ const ROOT = path.resolve(__dirname, '..');
+ const envDir = path.join(ROOT, 'ar/content/environments');
+ const catalogPath = path.join(envDir, 'catalog.json');
+ assert.ok(fs.existsSync(catalogPath), 'VR environment catalog.json must exist');
+ const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+ assert.equal(catalog.schemaVersion, 2);
+ assert.equal(catalog.items.length, 4, 'Must provide 4 curated 16K cubemap scenes');
+
+ for (const obsolete of ['starry-lake.jpg', 'golden-lake.jpg', 'alps-peak.jpg', 'grand-stage.jpg']) {
+  assert.ok(!fs.existsSync(path.join(envDir, obsolete)), `Obsolete 8K file ${obsolete} must be deleted`);
+ }
+
+ const [
+  { default: R },
+  { XRObjectScene },
+  { demoObject },
+  { capturePreset, validatePreset, restorePreset },
+  { multiply, translated, invert4 },
+  { surfaceFromPlane },
+  { buttons },
+  {
+   BUILTIN_ENVIRONMENTS,
+   CUBE_FACES,
+   VR_OPEN_MS,
+   normalizeEnvironmentConfig,
+  },
+  { vrEnvironmentVertex, vrEnvironmentFragment, GROUND_MODES, TRANSITION_MODES },
+ ] = await Promise.all([
+  import('../ar/vendor/objects/rapier.js'),
+  import('../ar/xr/objects/scene.js'),
+  import('../ar/objects/assets.js'),
+  import('../ar/xr/objects/scene-preset.js'),
+  import('../ar/spatial/math.js'),
+  import('../ar/spatial/placement.js'),
+  import('../ar/xr/objects/panel.js'),
+  import('../ar/xr/objects/vr-environment.js'),
+  import('../ar/xr/objects/vr-environment-renderer.js'),
+ ]);
+ await R.init();
+
+ for (const item of catalog.items) {
+  assert.equal(item.kind, 'cubemap');
+  const faces = item.resources?.faces;
+  assert.ok(faces, `${item.id} has cubemap faces resource`);
+  for (const face of CUBE_FACES) {
+   const meta = faces[face];
+   assert.ok(meta, `${item.id} has face ${face}`);
+   assert.equal(meta.size, 4096);
+   const filePath = path.join(envDir, meta.path);
+   assert.ok(fs.existsSync(filePath), `${meta.path} must exist on disk`);
+   const bytes = fs.readFileSync(filePath);
+   assert.ok(bytes.byteLength > 100_000, `${meta.path} must be > 100 KB`);
+   assert.equal(bytes.byteLength, meta.bytes, `${meta.path} byte count matches catalog`);
+   const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+   assert.equal(digest, meta.sha256, `${meta.path} SHA-256 matches catalog`);
+  }
+ }
+
+ // 1. Verify invert4 accurately inverts asymmetric stereo WebXR projection matrices.
+ const asymmetricProj = new Float32Array([
+  1.3763819, 0, 0, 0,
+  0, 1.3763819, 0, 0,
+  0.032, 0.011, -1.0033389, -1,
+  0, 0, -0.1001669, 0,
+ ]);
+ const invProj = invert4(asymmetricProj);
+ assert.ok(invProj instanceof Float32Array && invProj.length === 16);
+ const prod = multiply(asymmetricProj, invProj);
+ for (let i = 0; i < 16; i++) {
+  const expected = i % 5 === 0 ? 1 : 0;
+  assert.ok(Math.abs(prod[i] - expected) < 1e-5, `invert4 identity mismatch at [${i}]: ${prod[i]}`);
+ }
+ assert.equal(invert4(new Float32Array(16)), null, 'Singular matrix returns null');
+
+ // 2. Structural shader sanity checks (hardware samplerCube + clean 6DoF ground projection).
+ assert.ok(vrEnvironmentVertex.includes('gl_VertexID') && vrEnvironmentVertex.includes('vNdc'));
+ assert.ok(vrEnvironmentFragment.includes('uniform samplerCube uEnvCube;'), 'Uses hardware samplerCube');
+ assert.ok(vrEnvironmentFragment.includes('texture(uEnvCube,d,-.35)'), 'Crisp LOD-biased cubemap sampling');
+ assert.ok(vrEnvironmentFragment.includes('uTransitionStyle==1'), 'Supports portal transition');
+ assert.ok(vrEnvironmentFragment.includes('uGrounded==1') && vrEnvironmentFragment.includes('uTripodHeight'), 'Supports clean toggleable 6DoF ground projection');
+ assert.ok(!vrEnvironmentFragment.includes('uGroundMode==1'), 'Removes fake procedural water/stone overlays from photo scenes');
+ assert.equal(GROUND_MODES.grounded, 1);
+ assert.equal(GROUND_MODES['obsidian-ring'], 4);
+ assert.equal(TRANSITION_MODES.portal, 1);
+
+ const environments = [
+  BUILTIN_ENVIRONMENTS[0],
+  ...catalog.items.map(item => ({ ...item })),
+  BUILTIN_ENVIRONMENTS[1],
+ ];
+ assert.deepEqual(
+  normalizeEnvironmentConfig({ id: 'starry-lake', transition: 'portal', yaw: 0.5 }, environments),
+  { id: 'milky-ridge', transition: 'portal', yaw: 0.5, grounded: true },
+ );
+ assert.deepEqual(
+  normalizeEnvironmentConfig({ id: 'golden-lake', grounded: false }, environments),
+  { id: 'sunset-lake', transition: 'rift', yaw: 0, grounded: false },
+ );
+ assert.deepEqual(
+  normalizeEnvironmentConfig({ id: 'grand-stage' }, environments),
+  { id: 'snow-sunrise', transition: 'rift', yaw: 0, grounded: true },
+ );
+
+ const cup = demoObject('cup');
+ const motionEntry = { id: 'menggu-dance', kind: 'motion', name: '蒙古舞', defaultHeight: 1.6 };
+ const propEntry = { id: 'cup', kind: 'object', name: '测试杯', demo: true };
+ const viewerMatrix = translated(0, 1.6, 0);
+ const floorSurface = surfaceFromPlane({ id: 'floor', spaceId: 'room', matrix: translated(0, 0, 0), orientation: 'horizontal' }, [0, 1.6, 0]);
+ const leftHand = (middle = contact) => ({ id: 'left', kind: 'hand', handedness: 'left', joints: snapJoints(middle) });
+
+ const scenes = [];
+ try {
+  // 3. MR baseline stays 100% unchanged (reveal === 0, no display delay).
+  const mrScene = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: true, snapMode: 'quick', environments,
+   media: { readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }), releaseMotion() {}, restartMotion() {} },
+   load: async () => cup,
+  });
+  scenes.push(mrScene);
+  mrScene.frame({ time: 0, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  mrScene.menu = 'show';
+  mrScene.motions.push({
+   id: 1, kind: 'motion', entry: motionEntry, token: Symbol('m'), onFloor: true,
+   transform: { anchor: { x: 0, y: 0, z: -1.4 }, height: 1.6, yaw: 0, surface: floorSurface },
+  });
+  mrScene.resetDisplay();
+  mrScene.frame({ time: 100, viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(contact)] });
+  const mrAfterSnap = mrScene.frame({ time: 120, viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(release)] });
+  assert.equal(mrAfterSnap.environment.id, 'mr');
+  assert.equal(mrAfterSnap.environment.reveal, 0);
+  assert.equal(mrAfterSnap.wantsVirtualHands, false);
+  assert.equal(mrAfterSnap.display.phase, 'revealing');
+  const mrNext = mrScene.frame({ time: 180, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  assert.ok(mrNext.display.progress > 0, 'Pure MR reveals assets immediately without VR lead delay');
+
+  // 4. Choreographed MR -> VR -> Assets show flow on milky-ridge!
+  const audioLog = [];
+  const fakeAudio = {
+   updateListener() {},
+   updateSnapCharge() {},
+   playSnapImpact(info) { audioLog.push(`impact:${info.kind}`); },
+   playDimensionRift({ entering }) { audioLog.push(`rift:${entering ? 'enter' : 'exit'}`); },
+   updateEnvironmentAmbience(profile, level) { audioLog.push(`ambience:${profile}:${Math.round(level * 100)}`); },
+   stopAmbience() { audioLog.push('ambience:stop'); },
+   playPortalWarp() {},
+   playLensToggle() {},
+   stopCharge() {},
+  };
+  const showScene = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: true, snapMode: 'quick', environments,
+   environment: { id: 'milky-ridge', transition: 'rift', yaw: 0 },
+   audio: fakeAudio,
+   media: { readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }), releaseMotion() {}, restartMotion() {} },
+   load: async () => cup,
+  });
+  scenes.push(showScene);
+  const fShow = (time, ...inputs) => showScene.frame({ time, viewerMatrix, spaceId: 'room', planes: [], inputs });
+  fShow(0);
+  showScene.menu = 'show';
+  showScene.motions.push({
+   id: 1, kind: 'motion', entry: motionEntry, token: Symbol('m2'), onFloor: true,
+   transform: { anchor: { x: 0, y: 0, z: -1.4 }, height: 1.6, yaw: 0, surface: floorSurface },
+  });
+  showScene.portals = {
+   a: { id: 'a', center: [-0.6, 0.8, -1.3], normal: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0], radius: 0.25, reveal: 1 },
+   b: { id: 'b', center: [0.6, 0.8, -1.3], normal: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0], radius: 0.25, reveal: 1 },
+  };
+  showScene.resetDisplay();
+
+  const waitFrame = fShow(100, leftHand(contact));
+  assert.equal(waitFrame.environment.reveal, 0, 'Waiting in show mode starts in transparent MR');
+  assert.equal(waitFrame.wantsVirtualHands, false);
+  assert.equal(showScene.openingOpacity, 1);
+
+  let t = 120;
+  fShow(t, leftHand(release));
+  assert.ok(audioLog.includes('impact:summon'));
+  assert.ok(audioLog.includes('rift:enter'));
+
+  for (let i = 0; i < 4; i++) fShow(t += 100);
+  const midLead = fShow(t += 20);
+  assert.ok(midLead.environment.reveal > 0.2 && midLead.environment.reveal < 0.5, `VR reveal advancing: ${midLead.environment.reveal}`);
+  assert.equal(midLead.display.progress, 0, 'Dancer waits during VR dimension opening lead');
+  assert.equal(midLead.wantsVirtualHands, true, 'Virtual hands engage automatically once VR covers room');
+  assert.ok(showScene.openingOpacity < 0.2, 'Opening plaque clears rapidly as dimension rift opens');
+
+  for (let i = 0; i < 40; i++) fShow(t += 80);
+  const fullShow = fShow(t += 20);
+  assert.equal(fullShow.environment.reveal, 1);
+  assert.equal(fullShow.display.phase, 'visible');
+  assert.equal(fullShow.display.progress, 1);
+  assert.ok(audioLog.some(e => e === 'ambience:starlight:100'), 'Ambience tracks full VR level');
+
+  fShow(t += 20, leftHand(contact));
+  fShow(t += 20, leftHand(release));
+  assert.ok(audioLog.includes('impact:exit'));
+  assert.equal(showScene.display.phase, 'hiding');
+
+  for (let i = 0; i < 5; i++) fShow(t += 100);
+  assert.equal(showScene.vrEnv.reveal, 1, 'VR stays open during early asset exit');
+  assert.equal(showScene.showEnding, true);
+
+  for (let i = 0; i < 45; i++) fShow(t += 100);
+  const backToMr = fShow(t += 100);
+  assert.ok(audioLog.includes('rift:exit'), 'Dimension close audio played when VR retreated');
+  assert.equal(backToMr.environment.reveal, 0, 'VR returned cleanly to MR');
+  assert.equal(backToMr.display.phase, 'hidden');
+  assert.equal(showScene.showEnding, false);
+  assert.equal(showScene.openingOpacity, 1, 'Opening plaque restored once MR returns');
+
+  // 5. Preset save/load round-trip, edit HUD actions, grounded toggle, and virtual mode behavior
+  let envLoadedId = null;
+  const editor = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: false, anchored: true, environments,
+   media: {
+    readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }),
+    releaseMotion() {},
+    restartMotion() {},
+    loadEnvironment: async env => { envLoadedId = env.id; },
+   },
+   load: async () => cup,
+  });
+  scenes.push(editor);
+  editor.frame({ time: 0, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  editor.entryPose = translated(0, 0, 0);
+  editor.motions.push({
+   id: 1, kind: 'motion', entry: motionEntry, token: Symbol('e1'), onFloor: true,
+   transform: { anchor: { x: 0, y: 0, z: -1.4 }, height: 1.6, yaw: 0, surface: floorSurface },
+  });
+  assert.ok(buttons(editor.ui).some(b => b.id === 'env'), 'Main HUD exposes VR scene button');
+  editor.action({ id: 'env', enabled: true });
+  assert.equal(editor.menu, 'environment');
+  editor.action({ id: 'env:select:alps-peak', enabled: true });
+  editor.action({ id: 'env:transition:portal', enabled: true });
+  editor.action({ id: 'env:yaw-right', enabled: true });
+  editor.action({ id: 'env:grounded', enabled: true });
+  assert.equal(editor.vrEnv.id, 'alps-peak');
+  assert.equal(editor.vrEnv.transition, 'portal');
+  assert.equal(editor.vrEnv.grounded, false);
+  assert.equal(editor.vrEnv.preview, true);
+
+  editor.action({ id: 'env:preview', enabled: true });
+  assert.equal(editor.vrEnv.preview, false);
+  editor.action({ id: 'env:preview', enabled: true });
+  assert.equal(editor.vrEnv.preview, true);
+
+  editor.action({ id: 'env:replay', enabled: true });
+  assert.equal(editor.vrEnv.reveal, 0);
+  for (let i = 0; i < Math.ceil((VR_OPEN_MS + 100) / 80); i++) {
+   editor.frame({ time: (i + 1) * 80, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  }
+  assert.equal(editor.vrEnv.reveal, 1);
+
+  const saved = validatePreset(capturePreset(editor));
+  assert.equal(saved.environment.id, 'alps-peak');
+  assert.equal(saved.environment.transition, 'portal');
+  assert.equal(saved.environment.grounded, false);
+  assert.ok(Math.abs(saved.environment.yaw - Math.PI / 6) < 1e-5);
+
+  const restoredShow = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: true, anchored: true, environments,
+   preset: saved,
+   media: {
+    loadMotion: async () => Symbol('m3'),
+    readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }),
+    releaseMotion() {},
+    restartMotion() {},
+    loadEnvironment: async env => { envLoadedId = env.id; },
+   },
+   load: async () => cup,
+   loadTableAsset: async () => cup,
+  });
+  scenes.push(restoredShow);
+  restoredShow.entryPose = translated(0, 0, 0);
+  await restorePreset(restoredShow, saved, new AbortController().signal);
+  assert.equal(envLoadedId, 'alps-peak', 'restorePreset preloads 4096x6 VR cubemap while opening plaque waits');
+  assert.equal(restoredShow.vrEnv.id, 'alps-peak');
+  assert.equal(restoredShow.vrEnv.transition, 'portal');
+  assert.equal(restoredShow.vrEnv.grounded, false);
+  assert.equal(restoredShow.vrEnv.reveal, 0, 'Show mode starts in MR until snap');
+
+  restoredShow.menu = 'show';
+  restoredShow.action({ id: 'env', enabled: true });
+  assert.equal(restoredShow.menu, 'environment');
+  restoredShow.action({ id: 'back', enabled: true });
+  assert.equal(restoredShow.menu, 'show');
+
+  // 6. immersive-vr practice mode maps legacy aliases and renders at reveal=1
+  const vrPractice = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: true, show: false, environments,
+   environment: { id: 'grand-stage', transition: 'rift', yaw: 0 },
+   media: { readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }), releaseMotion() {}, restartMotion() {} },
+   load: async () => cup,
+  });
+  scenes.push(vrPractice);
+  const vrFrame = vrPractice.frame({ time: 0, viewerMatrix, spaceId: 'vr', planes: [], inputs: [] });
+  assert.equal(vrFrame.environment.id, 'snow-sunrise');
+  assert.equal(vrFrame.environment.reveal, 1);
+
+  console.log('PASS: 4096x6 cubemap integrity, invert4, samplerCube shader, MR->VR->Assets show choreography, virtual hands, presets, and HUD controls');
+ } finally {
+  for (const s of scenes) s.dispose();
+ }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -17,6 +17,7 @@ export class ShowAudio {
   this.master = null;
   this.noise = null;
   this.charge = null;
+  this.ambience = null;
   this.muted = false;
  }
 
@@ -320,8 +321,119 @@ export class ShowAudio {
   osc.stop(now + 0.16);
  }
 
+ playDimensionRift({ origin = null, entering = true } = {}) {
+  if (!this.ready) return;
+  const ctx = this.ctx, now = ctx.currentTime;
+  const out = this.spatialOutput(origin);
+
+  const air = ctx.createBufferSource();
+  air.buffer = this.noise;
+  air.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.setValueAtTime(1.6, now);
+  filter.frequency.setValueAtTime(entering ? 180 : 1900, now);
+  filter.frequency.exponentialRampToValueAtTime(entering ? 1950 : 160, now + 1.15);
+  const airGain = ctx.createGain();
+  airGain.gain.setValueAtTime(0.0001, now);
+  airGain.gain.linearRampToValueAtTime(0.18, now + 0.14);
+  airGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+  air.connect(filter);
+  filter.connect(airGain);
+  airGain.connect(out);
+  air.start(now);
+  air.stop(now + 1.3);
+
+  const chord = entering ? [220, 329.63, 493.88, 659.25] : [493.88, 329.63, 220];
+  chord.forEach((freq, i) => {
+   const osc = ctx.createOscillator();
+   osc.type = i === 0 ? 'triangle' : 'sine';
+   osc.frequency.setValueAtTime(freq, now + 0.04 * i);
+   osc.frequency.exponentialRampToValueAtTime(freq * (entering ? 1.06 : 0.82), now + 1.28);
+   const gain = ctx.createGain();
+   gain.gain.setValueAtTime(0.0001, now);
+   gain.gain.linearRampToValueAtTime(0.065 / chord.length * 2.2, now + 0.16 + 0.04 * i);
+   gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+   osc.connect(gain);
+   gain.connect(out);
+   osc.start(now + 0.04 * i);
+   osc.stop(now + 1.38);
+  });
+ }
+
+ stopAmbience(immediate = false) {
+  const voice = this.ambience;
+  if (!voice || !this.ctx) return;
+  this.ambience = null;
+  const now = this.ctx.currentTime;
+  const fade = immediate ? 0.02 : 0.35;
+  try {
+   voice.gain.gain.cancelScheduledValues(now);
+   voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
+   voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + fade);
+   voice.padA.stop(now + fade + 0.03);
+   voice.padB.stop(now + fade + 0.03);
+   voice.air.stop(now + fade + 0.03);
+  } catch {}
+ }
+
+ updateEnvironmentAmbience(profile, level = 0) {
+  if (!this.ready) return;
+  const clamped = Math.max(0, Math.min(1, level ?? 0));
+  if (!profile || profile === 'none' || clamped <= 0.005) {
+   if (this.ambience) this.stopAmbience(false);
+   return;
+  }
+  const presets = {
+   starlight: { padA: 110, padB: 164.81, filter: 420, air: 0.03, pad: 0.038 },
+   lakeside: { padA: 130.81, padB: 196.0, filter: 680, air: 0.045, pad: 0.032 },
+   mountain: { padA: 146.83, padB: 220.0, filter: 920, air: 0.06, pad: 0.026 },
+   hall: { padA: 98.0, padB: 146.83, filter: 360, air: 0.018, pad: 0.044 },
+  };
+  const cfg = presets[profile] ?? presets.starlight;
+  if (!this.ambience || this.ambience.profile !== profile) {
+   if (this.ambience) this.stopAmbience(true);
+   const ctx = this.ctx, now = ctx.currentTime;
+   const gain = ctx.createGain();
+   gain.gain.setValueAtTime(0.0001, now);
+   gain.connect(this.master);
+
+   const padA = ctx.createOscillator();
+   padA.type = 'sine';
+   padA.frequency.setValueAtTime(cfg.padA, now);
+   const padB = ctx.createOscillator();
+   padB.type = 'triangle';
+   padB.frequency.setValueAtTime(cfg.padB, now);
+   const padGain = ctx.createGain();
+   padGain.gain.setValueAtTime(cfg.pad, now);
+   padA.connect(padGain);
+   padB.connect(padGain);
+   padGain.connect(gain);
+
+   const air = ctx.createBufferSource();
+   air.buffer = this.noise;
+   air.loop = true;
+   const filter = ctx.createBiquadFilter();
+   filter.type = 'lowpass';
+   filter.frequency.setValueAtTime(cfg.filter, now);
+   const airGain = ctx.createGain();
+   airGain.gain.setValueAtTime(cfg.air, now);
+   air.connect(filter);
+   filter.connect(airGain);
+   airGain.connect(gain);
+
+   padA.start(now);
+   padB.start(now);
+   air.start(now);
+   this.ambience = { profile, gain, padA, padB, air };
+  }
+  const now = this.ctx.currentTime;
+  this.ambience.gain.gain.setTargetAtTime(Math.max(0.0001, clamped), now, 0.08);
+ }
+
  dispose() {
   this.stopCharge(true);
+  this.stopAmbience(true);
   if (this.ctx && this.ctx.state !== 'closed') {
    this.ctx.close().catch(() => {});
   }
