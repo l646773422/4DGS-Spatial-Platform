@@ -11,6 +11,7 @@ export const LEGACY_ENV_ALIASES={
  'starry-lake':'milky-ridge',
  'golden-lake':'sunset-lake',
  'grand-stage':'snow-sunrise',
+ 'yangshuo':'snow-sunrise',
 };
 
 export const VR_TRANSITIONS=[

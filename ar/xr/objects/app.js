@@ -15,7 +15,7 @@ import {ShowAudio} from './show-audio.js';
 import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadEnvironmentCatalog} from './vr-environment.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v28','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v32','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};

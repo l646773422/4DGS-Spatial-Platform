@@ -2,83 +2,6 @@
   "schemaVersion": 2,
   "items": [
     {
-      "id": "alps-peak",
-      "name": "阿尔卑斯 · 16K",
-      "short": "阿尔卑斯",
-      "kind": "cubemap",
-      "ground": "grounded",
-      "audio": "mountain",
-      "yawOffset": 0.0,
-      "tripodHeight": 1.55,
-      "exposure": 1.0,
-      "riftColors": {
-        "deep": [
-          0.06,
-          0.22,
-          0.46
-        ],
-        "mid": [
-          0.32,
-          0.82,
-          1.18
-        ],
-        "hot": [
-          1.12,
-          1.18,
-          1.32
-        ]
-      },
-      "resources": {
-        "faces": {
-          "px": {
-            "path": "alps-peak/px.jpg",
-            "sha256": "7347874779bb6eab0a6b490f42b4985e773aaeaa0ecff02be23def54e70a28d5",
-            "bytes": 4782817,
-            "size": 4096
-          },
-          "nx": {
-            "path": "alps-peak/nx.jpg",
-            "sha256": "9807cf78f0dcf072a06654be1d46f3a5062c151f91e52396926919255c6b28c5",
-            "bytes": 4963375,
-            "size": 4096
-          },
-          "py": {
-            "path": "alps-peak/py.jpg",
-            "sha256": "858c8b673b5348ee9c8c2cd04689798df44dad27fd95d8b7f13132a7ee7be58b",
-            "bytes": 1066815,
-            "size": 4096
-          },
-          "ny": {
-            "path": "alps-peak/ny.jpg",
-            "sha256": "563a17d2c28e6703130d8f30a806fd8c3a0820f91a61006cbbae082b70681bf5",
-            "bytes": 7666916,
-            "size": 4096
-          },
-          "pz": {
-            "path": "alps-peak/pz.jpg",
-            "sha256": "0c4bdbd2f586a92bc4f5238076f84645747bfdae84313d4a9ac06d43d5d74776",
-            "bytes": 4915068,
-            "size": 4096
-          },
-          "nz": {
-            "path": "alps-peak/nz.jpg",
-            "sha256": "344a3a7f91ed450f29b75684dd22d459ae7cff928eb605e155ba383a2d6080e1",
-            "bytes": 5130100,
-            "size": 4096
-          }
-        }
-      },
-      "source": {
-        "id": "alps_field",
-        "resolution": [
-          16384,
-          8192
-        ],
-        "license": "CC0-1.0",
-        "url": "https://polyhaven.com/a/alps_field"
-      }
-    },
-    {
       "id": "snow-sunrise",
       "name": "雪原日出 · 16K",
       "short": "雪原日出",
@@ -153,6 +76,83 @@
         ],
         "license": "CC0-1.0",
         "url": "https://polyhaven.com/a/stierberg_sunrise"
+      }
+    },
+    {
+      "id": "alps-peak",
+      "name": "阿尔卑斯 · 16K",
+      "short": "阿尔卑斯",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": 0.0,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.06,
+          0.22,
+          0.46
+        ],
+        "mid": [
+          0.32,
+          0.82,
+          1.18
+        ],
+        "hot": [
+          1.12,
+          1.18,
+          1.32
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "alps-peak/px.jpg",
+            "sha256": "7347874779bb6eab0a6b490f42b4985e773aaeaa0ecff02be23def54e70a28d5",
+            "bytes": 4782817,
+            "size": 4096
+          },
+          "nx": {
+            "path": "alps-peak/nx.jpg",
+            "sha256": "9807cf78f0dcf072a06654be1d46f3a5062c151f91e52396926919255c6b28c5",
+            "bytes": 4963375,
+            "size": 4096
+          },
+          "py": {
+            "path": "alps-peak/py.jpg",
+            "sha256": "858c8b673b5348ee9c8c2cd04689798df44dad27fd95d8b7f13132a7ee7be58b",
+            "bytes": 1066815,
+            "size": 4096
+          },
+          "ny": {
+            "path": "alps-peak/ny.jpg",
+            "sha256": "563a17d2c28e6703130d8f30a806fd8c3a0820f91a61006cbbae082b70681bf5",
+            "bytes": 7666916,
+            "size": 4096
+          },
+          "pz": {
+            "path": "alps-peak/pz.jpg",
+            "sha256": "0c4bdbd2f586a92bc4f5238076f84645747bfdae84313d4a9ac06d43d5d74776",
+            "bytes": 4915068,
+            "size": 4096
+          },
+          "nz": {
+            "path": "alps-peak/nz.jpg",
+            "sha256": "344a3a7f91ed450f29b75684dd22d459ae7cff928eb605e155ba383a2d6080e1",
+            "bytes": 5130100,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "alps_field",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/alps_field"
       }
     },
     {
