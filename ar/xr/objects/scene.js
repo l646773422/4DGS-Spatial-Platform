@@ -17,6 +17,7 @@ import {portalFromSurface,portalFloating,quickDemoPortals,stepPortals,clearPorta
 import {LENS_SOURCES,computeLensPose} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
 import {stageLightState} from './stage-lighting.js';
+import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 import {
  BUILTIN_ENVIRONMENTS,VR_ASSET_LEAD_MS,VR_EXIT_RETREAT_AT,
  environmentFor,normalizeEnvironmentConfig,createEnvironmentState,
@@ -60,10 +61,11 @@ function handPose(input,time,viewer){
 function resetGrasp(state){state.graspArmed=false;state.graspUntil=0;}
 
 export class XRObjectScene {
- constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},stageLight=false,onStageLightChange=()=>{},lensSource='hand',lensStyle='core',environments=BUILTIN_ENVIRONMENTS,environment=null,onEnvironmentChange=()=>{}}){
-  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange,stageLight:!!stageLight,onStageLightChange,onEnvironmentChange});
+ constructor(R,items,{load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored=false,effects={},onEffectChange=()=>{},snapMode='charge',preset=null,show=false,savePreset,audio=null,statueHold=false,onStatueChange=()=>{},stageLight=false,onStageLightChange=()=>{},lensSource='hand',lensStyle='core',environments=BUILTIN_ENVIRONMENTS,environment=null,onEnvironmentChange=()=>{},handSkin=null,onHandSkinChange=()=>{}}){
+  Object.assign(this,{R,items,load,loadTable,loadTableAsset,media,preferred,exit,virtual,anchored,onEffectChange,snapMode,preset,show,savePreset,audio,statueHold:!!statueHold,onStatueChange,stageLight:!!stageLight,onStageLightChange,onEnvironmentChange,onHandSkinChange});
   this.environments=Array.isArray(environments)&&environments.length?environments:[...BUILTIN_ENVIRONMENTS];
   this.defaultEnvironment=normalizeEnvironmentConfig(environment,this.environments);
+  this.handSkin=handSkinFor(handSkin).id;
   this.effects={entrance:effectFor('entrance',effects.entrance).id,exit:effectFor('exit',effects.exit).id};
   this.defaultLens=initialLens(lensSource,lensStyle);
   this.mode='touch';this.bones=false;this.virtualHand=false;this.collapsed=false;this.tab=items.some(item=>item.kind==='motion'&&item.id===preferred)?'motion':'object';
@@ -266,6 +268,13 @@ export class XRObjectScene {
   this.onEnvironmentChange?.({id:this.vrEnv.id,transition:this.vrEnv.transition,yaw:this.vrEnv.yaw,grounded:this.vrEnv.grounded});
  }
 
+ setHandSkin(id){
+  const next=handSkinFor(id).id;
+  if(next===this.handSkin)return;
+  this.handSkin=next;
+  this.onHandSkinChange?.(next);
+ }
+
  get playedTime(){return Math.max(0,...this.motions.map(motion=>this.media.readMotion(motion.token)?.playbackPosition??0));}
 
  get playbackRate(){return this.performance.rewind>0?-1:PLAY_SPEED[this.performance.time].rate;}
@@ -366,7 +375,7 @@ export class XRObjectScene {
    count:this.count,revealable:this.revealable,displayPhase,opening:this.openingOpacity>0,snapMode:this.snapMode,snapPhase,snapProgress:this.snapFeedback?.progress??0,effectTab:this.effectTab,effects:{...this.effects},
    objectCount:this.physics.instances.length,selected:nameOf(item),selectedId:item?key(kind,item.id):null,kind,playing:motionPhase==='playing'&&this.playbackRate!==0,motionPhase,
    removeName:this.placed.includes(this.removal)?nameOf(this.removal):null,
-   mode:this.mode,bones:this.bones,virtualHand:this.virtualHand,virtualHandStatus:this.media.virtualHandStatus?.(),virtual:this.virtual,floorOffsetCm:this.room.floorOffsetCm,
+   mode:this.mode,bones:this.bones,virtualHand:this.virtualHand,handSkin:this.handSkin,virtualHandStatus:this.media.virtualHandStatus?.(),virtual:this.virtual,floorOffsetCm:this.room.floorOffsetCm,
    anchored:this.anchored,roomWait:this.roomWait,saving:this.saving,collapsed:this.collapsed,presentation:this.presentation,show:this.show,presetStatus:this.status,pending:!!pending,loading:!!this.loading,
    nativePlanes:this.nativePlanes,nativeRaised:this.nativeRaised,
    tuning:this.menu==='tune'&&item?this.tuning(item):null,guide:this.guide,hasMotion:this.motions.length>0,canPerform:this.canPerform,
@@ -417,6 +426,12 @@ export class XRObjectScene {
   if(id==='exit')this.exit();
   if(id==='bones'){this.bones=!this.bones;if(this.bones)this.virtualHand=false;}
   if(id==='virtual-hand'){this.virtualHand=!this.virtualHand;if(this.virtualHand)this.bones=false;}
+  if(id==='hand-skin:cycle'){
+   const idx=HAND_SKINS.findIndex(skin=>skin.id===this.handSkin);
+   this.setHandSkin(HAND_SKINS[(idx+1)%HAND_SKINS.length].id);
+  }else if(id.startsWith('hand-skin:')){
+   this.setHandSkin(id.slice(10));
+  }
   if(id==='cancel')this.cancelPlacement();
   if(id==='retry'&&this.failed)this.stage(this.failed);
   if(id==='add'){this.menu='library';this.page=0;}
@@ -1062,7 +1077,7 @@ export class XRObjectScene {
    floorY:this.vrEnv.floorY,stageCenter:this.vrEnv.stageCenter,origin:this.vrEnv.origin,
    portalCenter:this.vrEnv.portalCenter,portalForward:this.vrEnv.portalForward,
   };
-  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,wantsVirtualHands:this.wantsVirtualHands,environment,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
+  return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,handSkin:this.handSkin,wantsVirtualHands:this.wantsVirtualHands,environment,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
    display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,palmMenu:palmMenuUi,
    snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,exitingPortals:this.exitingPortals,portalGlobalReveal,portalPreview,portalHighlight,lens:this.activeLens,stageLight};
  }

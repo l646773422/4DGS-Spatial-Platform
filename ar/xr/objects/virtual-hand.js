@@ -3,32 +3,140 @@ import {multiply} from '../../spatial/math.js';
 import {program} from '../../spatial/webgl-scene.js';
 
 const SIDES=['left','right'];
+export const HAND_SKINS=[
+ {id:'titanium',label:'深空钛灰'},
+ {id:'frosted',label:'冰晶磨砂'},
+];
+export const DEFAULT_HAND_SKIN='titanium';
+export function handSkinFor(id){
+ return HAND_SKINS.find(skin=>skin.id===id)??HAND_SKINS[0];
+}
+
+const DEFAULT_LIGHTING={
+ keyDir:[-.38,.82,.56],
+ keyColor:[1.02,.96,.90],
+ skyColor:[.50,.54,.60],
+ groundColor:[.28,.25,.22],
+};
+const ENV_LIGHTING={
+ 'snow-sunrise':{keyDir:[-.45,.72,.52],keyColor:[1.12,.99,.84],skyColor:[.54,.63,.76],groundColor:[.38,.41,.47]},
+ 'sunset-lake':{keyDir:[-.52,.58,.62],keyColor:[1.12,.90,.70],skyColor:[.48,.47,.62],groundColor:[.32,.26,.23]},
+ 'astral-void':{keyDir:[-.35,.85,.45],keyColor:[.88,.94,1.08],skyColor:[.38,.46,.68],groundColor:[.19,.21,.32]},
+ 'alps-peak':{keyDir:[-.40,.84,.50],keyColor:[1.08,1.02,.95],skyColor:[.55,.62,.74],groundColor:[.30,.31,.29]},
+ 'snow-valley':{keyDir:[-.38,.80,.52],keyColor:[1.08,1.03,.98],skyColor:[.54,.61,.72],groundColor:[.36,.39,.44]},
+ 'alpine-meadow':{keyDir:[-.42,.82,.48],keyColor:[1.08,1.02,.92],skyColor:[.54,.61,.70],groundColor:[.26,.31,.23]},
+ 'bamboo-grove':{keyDir:[-.36,.84,.48],keyColor:[1.02,1.00,.90],skyColor:[.48,.56,.50],groundColor:[.24,.28,.21]},
+ 'milky-ridge':{keyDir:[-.40,.84,.48],keyColor:[1.06,1.02,.98],skyColor:[.52,.60,.70],groundColor:[.32,.34,.38]},
+};
+
 const VERTEX=`#version 300 es
+precision highp float;
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in uvec4 joints;
 layout(location=3) in vec4 weights;
 uniform mat4 viewProjection, bones[${XR_HAND_JOINTS.length}];
 out vec3 worldPosition, worldNormal;
+out float vWristFade, vTipGlow;
+invariant gl_Position;
 void main(){
  mat4 skin=weights.x*bones[joints.x]+weights.y*bones[joints.y]+weights.z*bones[joints.z]+weights.w*bones[joints.w];
  vec4 world=skin*vec4(position,1.);
  worldPosition=world.xyz;
  worldNormal=mat3(skin)*normal;
+ vWristFade=1.-smoothstep(.0565,.0788,position.y);
+ float tipWeight=0.;
+ for(int i=0;i<4;i++){
+  uint j=joints[i];
+  if(j==3u||j==4u||j==8u||j==9u||j==13u||j==14u||j==18u||j==19u||j==23u||j==24u){
+   float boost=(j==3u||j==4u||j==8u||j==9u||j==13u||j==14u)?1.15:.75;
+   tipWeight+=weights[i]*boost;
+  }
+ }
+ vTipGlow=smoothstep(.28,.92,tipWeight);
  gl_Position=viewProjection*world;
 }`;
-const FRAGMENT=`#version 300 es
+
+const DEPTH_FRAGMENT=`#version 300 es
 precision mediump float;
-in vec3 worldPosition, worldNormal;
-uniform vec3 eye;
+in float vWristFade;
 out vec4 color;
 void main(){
- vec3 n=normalize(worldNormal), light=normalize(vec3(-.4,.85,.55));
- vec3 halfVector=normalize(light+normalize(eye-worldPosition));
- float diffuse=max(dot(n,light),0.);
- float shine=.12*pow(max(dot(n,halfVector),0.),24.);
- vec3 skin=vec3(.78,.52,.41)*(.66+.34*diffuse)+vec3(shine);
- color=vec4(skin,1.);
+ if(vWristFade<.08)discard;
+ color=vec4(0.);
+}`;
+
+const FRAGMENT=`#version 300 es
+precision highp float;
+in vec3 worldPosition, worldNormal;
+in float vWristFade, vTipGlow;
+uniform vec3 eye, uKeyDir, uKeyColor, uSkyColor, uGroundColor;
+uniform samplerCube uEnvCube;
+uniform int uSkinMode;
+uniform float uEnvReveal, uEnvYaw, uEnvExposure;
+out vec4 color;
+
+vec3 rotateYaw(vec3 dir){
+ float cy=cos(uEnvYaw), sy=sin(uEnvYaw);
+ return vec3(dir.x*cy-dir.z*sy, dir.y, dir.x*sy+dir.z*cy);
+}
+
+vec3 sampleReflection(vec3 reflDir){
+ vec3 studioRefl=mix(uGroundColor,uSkyColor,clamp(reflDir.y*.5+.5,0.,1.))*1.15;
+ if(uEnvReveal<=.001)return studioRefl;
+ vec3 cubeRefl=texture(uEnvCube,normalize(rotateYaw(reflDir)),2.2).rgb*uEnvExposure;
+ return mix(studioRefl,cubeRefl,clamp(uEnvReveal,0.,1.));
+}
+
+vec3 softHighlight(vec3 c){
+ vec3 over=max(c-vec3(.90),vec3(0.));
+ return min(c,vec3(.90))+over/(vec3(1.)+over*2.5);
+}
+
+void main(){
+ if(vWristFade<=.004)discard;
+ vec3 N=normalize(worldNormal);
+ vec3 V=normalize(eye-worldPosition);
+ float ndv=clamp(dot(N,V),0.,1.);
+ float fresnel=pow(1.-ndv,2.35);
+
+ vec3 L1=normalize(uKeyDir);
+ vec3 L2=normalize(vec3(-uKeyDir.x*.85+.18,.28,-uKeyDir.z*.85));
+ vec3 H=normalize(L1+V);
+ vec3 refl=sampleReflection(reflect(-V,N));
+ float ndl1=dot(N,L1);
+ float spec=pow(max(dot(N,H),0.),uSkinMode==1?46.:36.);
+ vec3 keyTint=mix(vec3(1.),uKeyColor,.38);
+
+ vec3 col;
+ float alpha;
+ if(uSkinMode==1){
+  // Skin A: Frosted pearl crystal translucency with silver-ice Fresnel silhouette.
+  float wrap1=clamp((ndl1+.36)/1.36,0.,1.);
+  float wrap2=clamp((dot(N,L2)+.36)/1.36,0.,1.);
+  vec3 coreShadow=vec3(.40,.50,.63)*mix(vec3(1.),uGroundColor*1.9,.22);
+  vec3 coreLit=vec3(.84,.91,.98)*keyTint;
+  vec3 core=mix(coreShadow,coreLit,wrap1*.78+wrap2*.22);
+  core=mix(core,refl*.74+vec3(.14,.18,.24),.24);
+  vec3 rimCol=mix(vec3(.88,.95,1.),uSkyColor+.45,.18)*1.12;
+  vec3 tipCol=vec3(.52,.84,1.)*vTipGlow*(.14+.28*fresnel);
+  col=mix(core,rimCol,fresnel*.82)+vec3(.34*spec)*keyTint+tipCol;
+  alpha=clamp(.42+.54*fresnel+.16*spec,0.,.96)*vWristFade;
+ }else{
+  // Skin D (Default): Anodized space-gray titanium with crisp ice-blue rim glow.
+  float diff=clamp((ndl1+.28)/1.28,0.,1.);
+  float fill=max(dot(N,L2)*.5+.5,0.)*.18;
+  vec3 baseDark=vec3(.12,.14,.19);
+  vec3 baseLit=vec3(.32,.36,.43)*keyTint;
+  vec3 base=mix(baseDark,baseLit,diff)+uSkyColor*(fill*.18);
+  vec3 titaniumRefl=refl*.48+vec3(.15,.19,.25);
+  col=mix(base,titaniumRefl,.14+.24*fresnel);
+  col+=vec3(.30*spec)*keyTint;
+  col+=vec3(.48,.82,1.)*fresnel*.76;
+  col+=vec3(.44,.78,1.)*vTipGlow*(.06+.14*fresnel);
+  alpha=vWristFade;
+ }
+ color=vec4(softHighlight(col),alpha);
 }`;
 
 export async function loadHandProfile(side,signal){
@@ -41,7 +149,6 @@ export async function loadHandProfile(side,signal){
  if(binHeader+8>buffer.byteLength||header.getUint32(binHeader+4,true)!==0x004e4942)throw new Error('Hand GLB is missing its mesh buffer');
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonLength)));
  const bytes=new Uint8Array(buffer,binHeader+8,header.getUint32(binHeader,true));
- // The bundled generic-hand profile has one mesh and flat, world-space joints.
  const {attributes,indices}=doc.meshes[0].primitives[0],skin=doc.skins[0];
  const read=(id,type,componentType,elementBytes)=>{
   const a=doc.accessors[id],v=doc.bufferViews[a.bufferView],offset=(v.byteOffset??0)+(a.byteOffset??0),length=a.count*elementBytes;
@@ -76,19 +183,78 @@ function uploadMesh(gl,profile){
   palette:new Float32Array(XR_HAND_JOINTS.length*16)};
 }
 
+function createFallbackCubemap(gl){
+ const tex=gl.createTexture();
+ const targets=[
+  gl.TEXTURE_CUBE_MAP_POSITIVE_X,gl.TEXTURE_CUBE_MAP_NEGATIVE_X,
+  gl.TEXTURE_CUBE_MAP_POSITIVE_Y,gl.TEXTURE_CUBE_MAP_NEGATIVE_Y,
+  gl.TEXTURE_CUBE_MAP_POSITIVE_Z,gl.TEXTURE_CUBE_MAP_NEGATIVE_Z,
+ ];
+ const px=new Uint8Array([176,190,210,255]);
+ gl.bindTexture(gl.TEXTURE_CUBE_MAP,tex);
+ for(const target of targets)gl.texImage2D(target,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+ gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+ return tex;
+}
+
 export class XRVirtualHands{
  constructor(gl){
   this.gl=gl;this.controller=new AbortController();this.meshes=new Map();this.active=[];this.status='idle';
+  this.skin=DEFAULT_HAND_SKIN;
+  this.envCube=null;this.fallbackCube=null;this.envReveal=0;this.envYaw=0;this.envExposure=1;
+  this.eyePos=new Float32Array(3);
+  this.keyDir=new Float32Array(DEFAULT_LIGHTING.keyDir);
+  this.keyColor=new Float32Array(DEFAULT_LIGHTING.keyColor);
+  this.skyColor=new Float32Array(DEFAULT_LIGHTING.skyColor);
+  this.groundColor=new Float32Array(DEFAULT_LIGHTING.groundColor);
+ }
+
+ setSkin(id){
+  this.skin=handSkinFor(id).id;
+ }
+
+ setEnvironment(env,envCube=null){
+  const reveal=env&&env.id&&env.id!=='mr'?Math.max(0,Math.min(1,env.reveal??0)):0;
+  const target=ENV_LIGHTING[env?.id]??DEFAULT_LIGHTING;
+  for(let i=0;i<3;i++){
+   this.keyDir[i]=DEFAULT_LIGHTING.keyDir[i]+(target.keyDir[i]-DEFAULT_LIGHTING.keyDir[i])*reveal;
+   this.keyColor[i]=DEFAULT_LIGHTING.keyColor[i]+(target.keyColor[i]-DEFAULT_LIGHTING.keyColor[i])*reveal;
+   this.skyColor[i]=DEFAULT_LIGHTING.skyColor[i]+(target.skyColor[i]-DEFAULT_LIGHTING.skyColor[i])*reveal;
+   this.groundColor[i]=DEFAULT_LIGHTING.groundColor[i]+(target.groundColor[i]-DEFAULT_LIGHTING.groundColor[i])*reveal;
+  }
+  this.envCube=envCube??null;
+  this.envReveal=envCube?reveal:0;
+  this.envYaw=(env?.yaw??0)+(env?.yawOffset??0);
+  this.envExposure=env?.exposure??1;
  }
 
  async load(){
   const signal=this.controller.signal,gl=this.gl;
   const profiles=await Promise.all(SIDES.map(side=>loadHandProfile(side,signal)));
   signal.throwIfAborted();
+  this.fallbackCube=createFallbackCubemap(gl);
+  this.depthProgram=program(gl,VERTEX,DEPTH_FRAGMENT);
+  this.depthViewProjection=gl.getUniformLocation(this.depthProgram,'viewProjection');
+  this.depthBones=gl.getUniformLocation(this.depthProgram,'bones[0]');
   this.program=program(gl,VERTEX,FRAGMENT);
   this.viewProjection=gl.getUniformLocation(this.program,'viewProjection');
   this.bones=gl.getUniformLocation(this.program,'bones[0]');
   this.eye=gl.getUniformLocation(this.program,'eye');
+  this.uKeyDir=gl.getUniformLocation(this.program,'uKeyDir');
+  this.uKeyColor=gl.getUniformLocation(this.program,'uKeyColor');
+  this.uSkyColor=gl.getUniformLocation(this.program,'uSkyColor');
+  this.uGroundColor=gl.getUniformLocation(this.program,'uGroundColor');
+  this.uSkinMode=gl.getUniformLocation(this.program,'uSkinMode');
+  this.uEnvReveal=gl.getUniformLocation(this.program,'uEnvReveal');
+  this.uEnvYaw=gl.getUniformLocation(this.program,'uEnvYaw');
+  this.uEnvExposure=gl.getUniformLocation(this.program,'uEnvExposure');
+  gl.useProgram(this.program);
+  gl.uniform1i(gl.getUniformLocation(this.program,'uEnvCube'),0);
   for(const [i,side] of SIDES.entries())this.meshes.set(side,uploadMesh(gl,profiles[i]));
  }
 
@@ -117,15 +283,37 @@ export class XRVirtualHands{
 
  draw(view){
   if(!this.active.length)return false;
-  const gl=this.gl;
-  gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
-  gl.useProgram(this.program);gl.uniformMatrix4fv(this.viewProjection,false,multiply(view.projection,view.viewMatrix));
-  gl.uniform3fv(this.eye,view.matrix.slice(12,15));
+  const gl=this.gl,vp=multiply(view.projection,view.viewMatrix);
+  this.eyePos[0]=view.matrix[12];this.eyePos[1]=view.matrix[13];this.eyePos[2]=view.matrix[14];
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+
+  // Pass 1: depth prepass eliminates internal back-face self-overdraw and keeps splat depth ordering clean.
+  gl.colorMask(false,false,false,false);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
+  gl.useProgram(this.depthProgram);gl.uniformMatrix4fv(this.depthViewProjection,false,vp);
+  for(const mesh of this.active){
+   gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(this.depthBones,false,mesh.palette);
+   gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+  }
+
+  // Pass 2: live-switchable procedural shader (titanium default vs frosted pearl glass).
+  gl.colorMask(true,true,true,true);gl.depthMask(false);gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(this.program);gl.uniformMatrix4fv(this.viewProjection,false,vp);
+  gl.uniform3fv(this.eye,this.eyePos);
+  gl.uniform3fv(this.uKeyDir,this.keyDir);gl.uniform3fv(this.uKeyColor,this.keyColor);
+  gl.uniform3fv(this.uSkyColor,this.skyColor);gl.uniform3fv(this.uGroundColor,this.groundColor);
+  gl.uniform1i(this.uSkinMode,this.skin==='frosted'?1:0);
+  gl.uniform1f(this.uEnvReveal,this.envReveal);gl.uniform1f(this.uEnvYaw,this.envYaw);gl.uniform1f(this.uEnvExposure,this.envExposure);
+  gl.activeTexture(gl.TEXTURE0);gl.bindSampler(0,null);gl.bindTexture(gl.TEXTURE_CUBE_MAP,this.envCube||this.fallbackCube);
   for(const mesh of this.active){
    gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(this.bones,false,mesh.palette);
    gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
   }
-  gl.bindVertexArray(null);gl.enable(gl.BLEND);
+
+  gl.bindVertexArray(null);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+  gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   return true;
  }
 
@@ -136,6 +324,9 @@ export class XRVirtualHands{
    gl.deleteVertexArray(mesh.vao);gl.deleteBuffer(mesh.vertices);gl.deleteBuffer(mesh.indices);
   }
   this.meshes.clear();
+  if(this.fallbackCube)gl.deleteTexture(this.fallbackCube);
+  this.fallbackCube=null;this.envCube=null;
+  if(this.depthProgram)gl.deleteProgram(this.depthProgram);
   if(this.program)gl.deleteProgram(this.program);
  }
 }

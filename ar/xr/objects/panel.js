@@ -5,6 +5,7 @@ import {PLAY_SPEED,DANCER_SIZE} from './performance.js';
 import {LENS_SOURCES} from './xray-lens.js';
 import {LENS_MODES} from '../../gaussian-effects.js';
 import {VR_TRANSITIONS} from './vr-environment.js';
+import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 
 export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
 const TASK_PANEL_HEIGHT=.413;
@@ -57,6 +58,7 @@ export function buttons(ui){
  if(ui.menu==='preset-load')return row(.294,[['exit','结束会话']]);
  if(ui.menu==='show'){
   const lensLabel=`透视镜·${LENS_SOURCES[ui.lens?.source??'hand']}`;
+  const skinLabel=`手部·${handSkinFor(ui.handSkin).label}`;
   const envLabel=ui.environment?.id&&ui.environment.id!=='mr'?`VR·${ui.environment.short}`:'VR 场景';
   const envActive=Boolean(ui.environment?.id&&ui.environment.id!=='mr');
   return ui.canPerform?
@@ -65,8 +67,8 @@ export function buttons(ui){
      ['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
      ['portal:demo',ui.portals?.linked?'重置双门':'一键双门'],
      ['env',envLabel,true,envActive]]),
-    ...row(.82,[['presentation','返回演出'],['exit','结束会话']])]:
-   row(.294,[['env',envLabel,true,envActive],['presentation','返回演出'],['exit','结束会话']]);
+    ...row(.82,[['hand-skin:cycle',skinLabel],['presentation','返回演出'],['exit','结束会话']])]:
+   row(.294,[['hand-skin:cycle',skinLabel],['env',envLabel,true,envActive],['presentation','返回演出'],['exit','结束会话']]);
  }
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
@@ -134,7 +136,8 @@ export function buttons(ui){
  }
  if(ui.menu==='gestures')return [
   ...row(.39,[['touch','伸手抓',true,ui.mode==='touch'],['ray','射线抓',true,ui.mode==='ray'],['attach','指尖吸附',true,ui.mode==='attach']]),
-  ...row(.56,[['virtual-hand',ui.virtualHand?'隐藏虚拟手':'显示虚拟手',true,ui.virtualHand],['bones',ui.bones?'隐藏右手骨架':'显示右手骨架']]),
+  ...row(.535,[['virtual-hand',ui.virtualHand?'隐藏虚拟手':'显示虚拟手',true,ui.virtualHand],['bones',ui.bones?'隐藏右手骨架':'显示右手骨架']]),
+  ...row(.68,HAND_SKINS.map(s=>[`hand-skin:${s.id}`,`皮肤·${s.label}`,true,handSkinFor(ui.handSkin).id===s.id])),
   ...row(.85,[['back','返回']])
  ];
  if(ui.menu==='floor')return [
@@ -227,8 +230,8 @@ export function paintHud(ctx,canvas,ui,hover){
    const hints={touch:'够到物品后收拢手指抓起',ray:'近处握住，远处指向后捏合',attach:'选中场景里的物品后，在空中捏合吸起'};
    text(hints[ui.mode],.275,'#becfd3',35);
    text('弯起食指，再快速伸直碰到物品，就能弹开',.332,'#becfd3',30);
-   if(ui.virtualHandStatus==='loading'&&ui.virtualHand)text('正在加载虚拟手',.74,'#9ae4e8',32);
-   if(ui.virtualHandStatus==='error'&&ui.virtualHand)text('虚拟手加载失败，可关闭后重试',.74,'#f3df9f',32);
+   if(ui.virtualHandStatus==='loading'&&ui.virtualHand)text('正在加载虚拟手',.828,'#9ae4e8',28);
+   if(ui.virtualHandStatus==='error'&&ui.virtualHand)text('虚拟手加载失败，可关闭后重试',.828,'#f3df9f',28);
   }else if(ui.menu==='floor'){
    text('物品陷进地面时，逐次抬高一点',.174,'#9ae4e8',36);
    const cm=ui.floorOffsetCm;

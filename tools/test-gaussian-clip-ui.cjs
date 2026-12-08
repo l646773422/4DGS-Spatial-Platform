@@ -118,6 +118,9 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
    output.staticHandBehind=sampleHand([0,-.26,-1.3],46,drawObject,{side:'left'});
    output.staticHandDisabled=sampleHand([0,-.14,-.7],46,drawObject,{enabled:false});
    output.staticHandLost=sampleHand([0,-.14,-.7],46,drawObject,{tracked:false});
+   hands.setSkin('frosted');
+   output.frostedHand=sampleHand([0,0,-.4],64,()=>{});
+   hands.setSkin('titanium');
    objects.dispose();hands.dispose();return output;
   });
   for(const [name,sample] of Object.entries(result))assert.equal(sample.error,0,name);
@@ -147,12 +150,13 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   for(const kind of ['static','motion']){
    const hand=result[`${kind}HandOnly`],inFront=result[`${kind}HandInFront`],behind=result[`${kind}HandBehind`];
    const disabled=result[`${kind}HandDisabled`],lost=result[`${kind}HandLost`];
-   assert.ok(hand.depthTest&&hand.rgba[3]===255&&hand.rgba[0]>hand.rgba[2],'The virtual hand is opaque and skin-toned');
+   assert.ok(hand.depthTest&&hand.rgba[3]===255&&hand.rgba[0]>15&&hand.rgba[2]<180,'The default titanium virtual hand is opaque and titanium-toned');
    assert.deepEqual(inFront,hand,`The hand occludes ${kind} splats farther away`);
-   assert.ok(behind.rgba[2]>behind.rgba[0],`${kind} splats occlude the part of the hand behind them`);
+   assert.ok(behind.rgba[2]-behind.rgba[0]>hand.rgba[2]-hand.rgba[0]+40,`${kind} splats occlude the part of the hand behind them`);
    assert.ok(!disabled.depthTest&&disabled.rgba[2]>0,'Turning off the virtual hand disables its depth writes');
    assert.deepEqual(lost,disabled,'Lost tracking leaves no stale hand or depth');
   }
+  assert.ok(result.frostedHand.depthTest&&result.frostedHand.rgba[3]>60&&result.frostedHand.rgba[3]<250,'The frosted hand skin renders translucent');
   console.log('PASS: actual WebGL2 pixels for clipping, static/dynamic reveal, ash and virtual hand depth');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
