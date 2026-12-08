@@ -21,21 +21,6 @@ FALLBACK_MAGICK = Path(r"D:\Program Files\ImageMagick-7.1.1-Q16-HDRI\magick.exe"
 
 SCENES = [
     {
-        "id": "alps-peak",
-        "name": "阿尔卑斯 · 16K",
-        "short": "阿尔卑斯",
-        "sourceId": "alps_field",
-        "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/alps_field_16k.hdr",
-        "author": "Andreas Mischok (Poly Haven, CC0)",
-        "audio": "mountain",
-        "yawOffset": 0.0,
-        "tripodHeight": 1.55,
-        "exposure": 1.0,
-        "targetMedian": 0.24,
-        "exposureMul": 1.0,
-        "riftColors": {"deep": [0.06, 0.22, 0.46], "mid": [0.32, 0.82, 1.18], "hot": [1.12, 1.18, 1.32]},
-    },
-    {
         "id": "snow-sunrise",
         "name": "雪原日出 · 16K",
         "short": "雪原日出",
@@ -49,6 +34,21 @@ SCENES = [
         "targetMedian": 0.24,
         "exposureMul": 1.0,
         "riftColors": {"deep": [0.22, 0.14, 0.36], "mid": [0.95, 0.66, 0.26], "hot": [1.30, 1.12, 0.82]},
+    },
+    {
+        "id": "alps-peak",
+        "name": "阿尔卑斯 · 16K",
+        "short": "阿尔卑斯",
+        "sourceId": "alps_field",
+        "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/alps_field_16k.hdr",
+        "author": "Andreas Mischok (Poly Haven, CC0)",
+        "audio": "mountain",
+        "yawOffset": 0.0,
+        "tripodHeight": 1.55,
+        "exposure": 1.0,
+        "targetMedian": 0.24,
+        "exposureMul": 1.0,
+        "riftColors": {"deep": [0.06, 0.22, 0.46], "mid": [0.32, 0.82, 1.18], "hot": [1.12, 1.18, 1.32]},
     },
     {
         "id": "sunset-lake",

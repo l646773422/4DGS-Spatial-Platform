@@ -31,34 +31,7 @@ void main(){
  gl_Position=vec4(p,.9999,1.);
 }`;
 
-export const vrEnvironmentFragment=`#version 300 es
-precision highp float;
-in vec2 vNdc;
-uniform mat4 uInvProj;
-uniform mat3 uViewRot;
-uniform vec3 uEyePos;
-uniform samplerCube uEnvCube;
-uniform int uHasTexture;
-uniform int uGroundMode;
-uniform int uGrounded;
-uniform float uTime;
-uniform float uYawOffset;
-uniform float uExposure;
-uniform float uFloorY;
-uniform float uTripodHeight;
-uniform vec3 uStageCenter;
-uniform vec3 uGroundTint;
-uniform float uGroundReflectivity;
-uniform float uReveal;
-uniform int uTransitionStyle;
-uniform vec3 uRiftOrigin;
-uniform vec3 uPortalCenter;
-uniform vec3 uPortalForward;
-uniform vec3 uRiftDeep;
-uniform vec3 uRiftMid;
-uniform vec3 uRiftHot;
-out vec4 outColor;
-
+export const VR_REVEAL_GLSL=`
 float sq(float x){return x*x;}
 
 float hash21(vec2 p){
@@ -87,6 +60,92 @@ float fbm(vec2 p){
  }
  return v;
 }
+
+// Pure ray-direction angular masking + isotropic tangent-plane turbulence (zero radial spoke rays).
+float evalVrTransitionDelta(
+ float reveal,int transitionStyle,vec3 eyePos,vec3 worldDir,
+ vec3 riftOrigin,vec3 portalCenter,vec3 portalForward,float uTime
+){
+ vec3 rayDir=normalize(worldDir);
+ if(transitionStyle==1){
+  vec3 portalVec=portalCenter-eyePos;
+  vec3 toPortal=length(portalVec)>1e-3?normalize(portalVec):normalize(vec3(-portalForward.x,0.,-portalForward.z)+vec3(0.,0.,-1e-4));
+  float ang=acos(clamp(dot(rayDir,toPortal),-1.,1.));
+  vec3 pFwd=abs(portalForward.y)>.92?vec3(0.,0.,1.):normalize(vec3(portalForward.x,0.,portalForward.z));
+  vec3 pRight=normalize(cross(vec3(0.,1.,0.),pFwd));
+  vec3 pUp=cross(pFwd,pRight);
+  vec2 planeUv=vec2(dot(rayDir,pRight),dot(rayDir,pUp));
+  float turb=fbm(planeUv*4.8+vec2(uTime*1.15,-uTime*.82))-.5;
+  float openRad=mix(-.08,3.35,pow(reveal,1.35));
+  return (ang+turb*.055)-openRad;
+ }else{
+  vec3 riftVec=riftOrigin-eyePos;
+  vec3 toRift=length(riftVec)>1e-3?normalize(riftVec):vec3(0.,0.,-1.);
+  float ang=acos(clamp(dot(rayDir,toRift),-1.,1.));
+  vec3 rFwd=abs(toRift.y)>.92?vec3(0.,0.,1.):normalize(vec3(toRift.x,0.,toRift.z));
+  vec3 rRight=normalize(cross(vec3(0.,1.,0.),rFwd));
+  vec3 rUp=cross(rFwd,rRight);
+  vec2 planeUv=vec2(dot(rayDir,rRight),dot(rayDir,rUp));
+  float turb=fbm(planeUv*3.8+rayDir.xz*1.15+vec2(uTime*.88,-uTime*.64))-.5;
+  float openRad=mix(-.14,3.48,pow(reveal,1.12));
+  return (ang+turb*.14)-openRad;
+ }
+}
+
+vec3 evalVrMaskWeights(
+ float reveal,int transitionStyle,vec3 eyePos,vec3 worldDir,float floorHit,
+ vec3 stageCenter,float floorY,vec3 riftOrigin,vec3 portalCenter,vec3 portalForward,float uTime
+){
+ if(reveal>=.999)return vec3(1.,0.,0.);
+ if(reveal<=.001)return vec3(0.,0.,0.);
+ float delta=evalVrTransitionDelta(reveal,transitionStyle,eyePos,worldDir,riftOrigin,portalCenter,portalForward,uTime);
+ float innerMask=0.,filament=0.,halo=0.;
+ if(transitionStyle==1){
+  innerMask=1.-smoothstep(-.028,.022,delta);
+  float activeEdge=smoothstep(0.,.05,reveal)*(1.-smoothstep(.91,1.,reveal));
+  filament=exp(-sq(delta/.015))*activeEdge;
+  float hW=delta<0.?.018:.048;
+  halo=exp(-sq(delta/hW))*.52*activeEdge;
+ }else{
+  innerMask=1.-smoothstep(-.055,.035,delta);
+  float activeEdge=smoothstep(0.,.04,reveal)*(1.-smoothstep(.90,1.,reveal));
+  filament=exp(-sq(delta/.022))*activeEdge;
+  float hW=delta<0.?.024:.065;
+  halo=exp(-sq(delta/hW))*.52*activeEdge;
+ }
+ return vec3(innerMask,filament,halo);
+}
+`;
+
+export const vrEnvironmentFragment=`#version 300 es
+precision highp float;
+in vec2 vNdc;
+uniform mat4 uInvProj;
+uniform mat3 uViewRot;
+uniform vec3 uEyePos;
+uniform samplerCube uEnvCube;
+uniform int uHasTexture;
+uniform int uGroundMode;
+uniform int uGrounded;
+uniform float uTime;
+uniform float uYawOffset;
+uniform float uExposure;
+uniform float uFloorY;
+uniform float uTripodHeight;
+uniform vec3 uStageCenter;
+uniform vec3 uGroundTint;
+uniform float uGroundReflectivity;
+uniform float uReveal;
+uniform int uTransitionStyle;
+uniform vec3 uRiftOrigin;
+uniform vec3 uPortalCenter;
+uniform vec3 uPortalForward;
+uniform vec3 uRiftDeep;
+uniform vec3 uRiftMid;
+uniform vec3 uRiftHot;
+out vec4 outColor;
+
+${VR_REVEAL_GLSL}
 
 vec3 rotateYaw(vec3 dir){
  float cy=cos(uYawOffset),sy=sin(uYawOffset);
@@ -137,20 +196,8 @@ vec3 sampleProceduralSky(vec3 dir){
  return col*uExposure;
 }
 
-vec3 sampleSky(vec3 dir){
- return uHasTexture==1?sampleCube(dir):sampleProceduralSky(dir);
-}
-
-vec3 shadeGround(vec3 worldDir,vec3 hitPos){
- vec2 rel=hitPos.xz-uStageCenter.xz;
- float stageDist=length(rel);
- if(uHasTexture==1){
-  vec3 tripod=vec3(uStageCenter.x,uFloorY+max(uTripodHeight,.2),uStageCenter.z);
-  vec3 projDir=normalize(mix(normalize(hitPos-tripod),worldDir,smoothstep(5.5,24.,stageDist)));
-  return sampleCube(projDir);
- }
-
- // Procedural cosmic mirror deck exclusively for astral-void (uGroundMode == 4).
+vec3 shadeAstralGround(vec3 worldDir,vec3 hitPos){
+ float stageDist=length(hitPos.xz-uStageCenter.xz);
  vec3 reflDir=normalize(vec3(worldDir.x,abs(worldDir.y)+.02,worldDir.z));
  float fresnel=clamp(.18+.82*pow(1.-max(-worldDir.y,0.),3.2),0.,1.)*uGroundReflectivity;
  vec3 mirror=mix(uGroundTint,sampleProceduralSky(reflDir),fresnel);
@@ -161,32 +208,29 @@ vec3 shadeGround(vec3 worldDir,vec3 hitPos){
  return mix(mirror,sampleProceduralSky(worldDir),smoothstep(9.,26.,stageDist));
 }
 
-float rayShellDistance(vec3 origin,vec3 dir,float floorHit){
- vec3 center=vec3(uStageCenter.x,uFloorY+1.35,uStageCenter.z);
- float radius=5.2;
- vec3 oc=origin-center;
- float b=dot(oc,dir);
- float c=dot(oc,oc)-radius*radius;
- float disc=b*b-c;
- float sphereHit=5.2;
- if(disc>=0.){
-  float s=sqrt(disc);
-  float t=-b+s;
-  if(t>.05)sphereHit=t;
- }
- return min(floorHit,sphereHit);
-}
-
 void main(){
  vec4 viewPos=uInvProj*vec4(vNdc,-1.,1.);
  vec3 viewDir=normalize(viewPos.xyz/max(viewPos.w,1e-6));
  vec3 worldDir=normalize(uViewRot*viewDir);
 
- bool hitsFloor=((uHasTexture==1&&uGrounded==1)||(uHasTexture==0&&uGroundMode==4))
-  &&worldDir.y<-.002&&uEyePos.y>uFloorY+.02;
- float floorDist=hitsFloor?(uFloorY-uEyePos.y)/worldDir.y:1e6;
+ // Branchless horizon projection prevents GPU 2x2 quad derivative spikes and dashed horizon seams.
+ float safeDown=min(worldDir.y,-.002);
+ float floorDist=(uFloorY-uEyePos.y)/safeDown;
  vec3 hitPos=uEyePos+worldDir*floorDist;
- vec3 vrColor=hitsFloor?shadeGround(worldDir,hitPos):sampleSky(worldDir);
+ float stageDist=length(hitPos.xz-uStageCenter.xz);
+ vec3 tripod=vec3(uStageCenter.x,uFloorY+max(uTripodHeight,.2),uStageCenter.z);
+ float belowHorizon=smoothstep(-.003,-.035,worldDir.y)*step(.02,uEyePos.y-uFloorY);
+ float groundWeight=(uHasTexture==1&&uGrounded==1)
+  ?belowHorizon*(1.-smoothstep(5.5,24.,stageDist)):0.;
+ vec3 sampleDir=normalize(mix(worldDir,normalize(hitPos-tripod),groundWeight));
+
+ vec3 vrColor;
+ if(uHasTexture==1){
+  vrColor=sampleCube(sampleDir);
+ }else{
+  float astralFloor=uGroundMode==4?belowHorizon:0.;
+  vrColor=mix(sampleProceduralSky(worldDir),shadeAstralGround(worldDir,hitPos),astralFloor);
+ }
 
  if(uReveal>=.999){
   outColor=vec4(vrColor,1.);
@@ -194,46 +238,11 @@ void main(){
  }
  if(uReveal<=.001)discard;
 
- float tShell=rayShellDistance(uEyePos,worldDir,floorDist);
- vec3 shellPos=uEyePos+worldDir*tShell;
-
- float innerMask=0.,filament=0.,halo=0.;
- if(uTransitionStyle==1){
-  vec3 portalVec=uPortalCenter-uEyePos;
-  vec3 toPortal=length(portalVec)>1e-3?normalize(portalVec):normalize(vec3(-uPortalForward.x,0.,-uPortalForward.z)+vec3(0.,0.,-1e-4));
-  vec3 rayDir=normalize(shellPos-uEyePos);
-  float ang=acos(clamp(dot(rayDir,toPortal),-1.,1.));
-  vec3 pFwd=abs(uPortalForward.y)>.92?vec3(0.,0.,1.):normalize(vec3(uPortalForward.x,0.,uPortalForward.z));
-  vec3 pRight=normalize(cross(vec3(0.,1.,0.),pFwd));
-  vec3 pUp=cross(pFwd,pRight);
-  float phi=atan(dot(rayDir,pUp),dot(rayDir,pRight));
-  vec2 polarUv=vec2(cos(phi),sin(phi));
-  float turb=fbm(polarUv*3.8+vec2(uTime*1.35,-uTime*.95))-.5;
-  float openRad=mix(-.08,3.35,pow(uReveal,1.35));
-  float delta=(ang+turb*.085)-openRad;
-  innerMask=1.-smoothstep(-.028,.022,delta);
-  float activeEdge=smoothstep(0.,.05,uReveal)*(1.-smoothstep(.91,1.,uReveal));
-  filament=exp(-sq(delta/.022))*activeEdge;
-  halo=exp(-sq(delta/.095))*.75*activeEdge;
- }else{
-  vec3 riftVec=uRiftOrigin-uEyePos;
-  vec3 toRift=length(riftVec)>1e-3?normalize(riftVec):vec3(0.,0.,-1.);
-  vec3 rayDir=normalize(shellPos-uEyePos);
-  float ang=acos(clamp(dot(rayDir,toRift),-1.,1.));
-  vec3 rFwd=abs(toRift.y)>.92?vec3(0.,0.,1.):normalize(vec3(toRift.x,0.,toRift.z));
-  vec3 rRight=normalize(cross(vec3(0.,1.,0.),rFwd));
-  vec3 rUp=cross(rFwd,rRight);
-  float phi=atan(dot(rayDir,rUp),dot(rayDir,rRight));
-  vec2 riftUv=vec2(cos(phi),sin(phi));
-  float turb=fbm(riftUv*3.2+shellPos.xz*.35+vec2(uTime*.95,-uTime*.72))-.5;
-  float openRad=mix(-.14,3.48,pow(uReveal,1.12));
-  float delta=(ang+turb*.24)-openRad;
-  innerMask=1.-smoothstep(-.055,.035,delta);
-  float activeEdge=smoothstep(0.,.04,uReveal)*(1.-smoothstep(.90,1.,uReveal));
-  filament=exp(-sq(delta/.038))*activeEdge;
-  halo=exp(-sq(delta/.145))*.72*activeEdge;
- }
-
+ vec3 w=evalVrMaskWeights(
+  uReveal,uTransitionStyle,uEyePos,worldDir,floorDist,uStageCenter,uFloorY,
+  uRiftOrigin,uPortalCenter,uPortalForward,uTime
+ );
+ float innerMask=w.x,filament=w.y,halo=w.z;
  float alpha=clamp(max(innerMask,clamp(filament+halo*.72,0.,1.)),0.,1.);
  if(alpha<.004)discard;
  vec3 rimCol=mix(uRiftMid,uRiftHot,clamp(filament*1.15,0.,1.));
@@ -258,6 +267,7 @@ export class XRVREnvironmentRenderer{
   this.failedIds=new Set();
   this.status='idle';
   this.error=null;
+  this.viewRotMat=new Float32Array(9);
   this.maxCubeSize=this.gl.getParameter(this.gl.MAX_CUBE_MAP_TEXTURE_SIZE)||4096;
   const anisoExt=this.gl.getExtension('EXT_texture_filter_anisotropic')||this.gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
   this.anisoExt=anisoExt;
@@ -446,10 +456,10 @@ export class XRVREnvironmentRenderer{
   const hasTexture=envPayload.kind==='cubemap'&&this.activeId===envPayload.id&&!!this.activeTexture;
   const groundMode=GROUND_MODES[envPayload.ground]??0;
   const transitionStyle=TRANSITION_MODES[envPayload.transition]??0;
-  const prevBlend=gl.isEnabled(gl.BLEND);
-  const prevDepth=gl.isEnabled(gl.DEPTH_TEST);
-  const prevCull=gl.isEnabled(gl.CULL_FACE);
-  const prevDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK);
+  const r=this.viewRotMat;
+  r[0]=m[0];r[1]=m[1];r[2]=m[2];
+  r[3]=m[4];r[4]=m[5];r[5]=m[6];
+  r[6]=m[8];r[7]=m[9];r[8]=m[10];
 
   gl.disable(gl.DEPTH_TEST);
   gl.depthMask(false);
@@ -467,7 +477,7 @@ export class XRVREnvironmentRenderer{
   gl.uniform1i(u.uGroundMode,groundMode);
   gl.uniform1i(u.uGrounded,envPayload.grounded!==false?1:0);
   gl.uniformMatrix4fv(u.uInvProj,false,invProj);
-  gl.uniformMatrix3fv(u.uViewRot,false,new Float32Array([m[0],m[1],m[2],m[4],m[5],m[6],m[8],m[9],m[10]]));
+  gl.uniformMatrix3fv(u.uViewRot,false,r);
   gl.uniform3f(u.uEyePos,m[12],m[13],m[14]);
   gl.uniform1f(u.uTime,(time??0)/1000);
   gl.uniform1f(u.uYawOffset,(envPayload.yawOffset??0)+(envPayload.yaw??0));
@@ -489,10 +499,12 @@ export class XRVREnvironmentRenderer{
 
   gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
   gl.bindVertexArray(this.overlay.vao);
-  if(prevCull)gl.enable(gl.CULL_FACE);
-  if(prevDepth)gl.enable(gl.DEPTH_TEST);
-  gl.depthMask(prevDepthMask);
-  if(!prevBlend)gl.disable(gl.BLEND);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthFunc(gl.LESS);
+  gl.depthMask(true);
  }
 
  dispose(){

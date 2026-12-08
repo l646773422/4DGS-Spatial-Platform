@@ -26,6 +26,8 @@ function snapJoints(middle = contact) {
  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
  assert.equal(catalog.schemaVersion, 2);
  assert.equal(catalog.items.length, 4, 'Must provide 4 curated 16K cubemap scenes');
+ assert.equal(catalog.items[0].id, 'snow-sunrise', 'Must prioritize snow-sunrise (雪原日出) first');
+ assert.ok(!catalog.items.some(item => item.id === 'yangshuo' || item.stage), 'Must exclude removed 3D stage entries');
 
  for (const obsolete of ['starry-lake.jpg', 'golden-lake.jpg', 'alps-peak.jpg', 'grand-stage.jpg']) {
   assert.ok(!fs.existsSync(path.join(envDir, obsolete)), `Obsolete 8K file ${obsolete} must be deleted`);
@@ -44,8 +46,9 @@ function snapJoints(middle = contact) {
    CUBE_FACES,
    VR_OPEN_MS,
    normalizeEnvironmentConfig,
+   resolveEnvironmentId,
   },
-  { vrEnvironmentVertex, vrEnvironmentFragment, GROUND_MODES, TRANSITION_MODES },
+  { vrEnvironmentVertex, vrEnvironmentFragment, VR_REVEAL_GLSL, GROUND_MODES, TRANSITION_MODES, XRVREnvironmentRenderer },
  ] = await Promise.all([
   import('../ar/vendor/objects/rapier.js'),
   import('../ar/xr/objects/scene.js'),
@@ -97,9 +100,15 @@ function snapJoints(middle = contact) {
  assert.ok(vrEnvironmentVertex.includes('gl_VertexID') && vrEnvironmentVertex.includes('vNdc'));
  assert.ok(vrEnvironmentFragment.includes('uniform samplerCube uEnvCube;'), 'Uses hardware samplerCube');
  assert.ok(vrEnvironmentFragment.includes('texture(uEnvCube,d,-.35)'), 'Crisp LOD-biased cubemap sampling');
- assert.ok(vrEnvironmentFragment.includes('uTransitionStyle==1'), 'Supports portal transition');
+ assert.ok(vrEnvironmentFragment.includes('uTransitionStyle') && vrEnvironmentFragment.includes('transitionStyle==1'), 'Supports portal transition');
  assert.ok(vrEnvironmentFragment.includes('uGrounded==1') && vrEnvironmentFragment.includes('uTripodHeight'), 'Supports clean toggleable 6DoF ground projection');
  assert.ok(!vrEnvironmentFragment.includes('uGroundMode==1'), 'Removes fake procedural water/stone overlays from photo scenes');
+ assert.ok(vrEnvironmentFragment.includes('float safeDown=min(worldDir.y,-.002);'), 'Uses branchless horizon projection to prevent dashed seams');
+ assert.ok(VR_REVEAL_GLSL.includes('evalVrTransitionDelta') && VR_REVEAL_GLSL.includes('planeUv'), 'Uses pure ray-direction isotropic planeUv masking for ghost-free transitions');
+ assert.ok(!VR_REVEAL_GLSL.includes('atan(') && !vrEnvironmentFragment.includes('rayShellDistance'), 'Avoids polar atan spoke-rays and depth shell ghosting');
+ const drawSrc = XRVREnvironmentRenderer.prototype.draw.toString();
+ assert.ok(!drawSrc.includes('gl.isEnabled') && !drawSrc.includes('gl.getParameter'), 'Hot cubemap draw() avoids sync GPU queries');
+ assert.ok(!drawSrc.includes('new Float32Array'), 'Hot cubemap draw() avoids per-eye Float32Array allocations');
  assert.equal(GROUND_MODES.grounded, 1);
  assert.equal(GROUND_MODES['obsidian-ring'], 4);
  assert.equal(TRANSITION_MODES.portal, 1);
@@ -109,6 +118,11 @@ function snapJoints(middle = contact) {
   ...catalog.items.map(item => ({ ...item })),
   BUILTIN_ENVIRONMENTS[1],
  ];
+ assert.equal(resolveEnvironmentId('yangshuo'), 'snow-sunrise');
+ assert.deepEqual(
+  normalizeEnvironmentConfig({ id: 'yangshuo' }, environments),
+  { id: 'snow-sunrise', transition: 'rift', yaw: 0, grounded: true },
+ );
  assert.deepEqual(
   normalizeEnvironmentConfig({ id: 'starry-lake', transition: 'portal', yaw: 0.5 }, environments),
   { id: 'milky-ridge', transition: 'portal', yaw: 0.5, grounded: true },
