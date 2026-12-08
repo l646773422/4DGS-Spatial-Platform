@@ -13,9 +13,10 @@ import {isFloor,findRoomFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadEnvironmentCatalog} from './vr-environment.js';
+import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v32','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v35','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -107,6 +108,21 @@ if(vrTransitionSelect){
 }
 populateEnvironments(environments);
 
+const handSkinSelect=$('hand-skin');
+const HAND_SKIN_KEY='4dgs-xr-hand-skin';
+function saveHandSkin(id){
+ const valid=handSkinFor(id).id;
+ if(handSkinSelect)handSkinSelect.value=valid;
+ try{localStorage.setItem(HAND_SKIN_KEY,valid);}catch{}
+}
+if(handSkinSelect){
+ let storedSkin=null;
+ try{storedSkin=localStorage.getItem(HAND_SKIN_KEY);}catch{}
+ for(const {id,label} of HAND_SKINS)handSkinSelect.add(new Option(label,id));
+ handSkinSelect.value=handSkinFor(query.get('handSkin')??storedSkin).id;
+ handSkinSelect.onchange=()=>saveHandSkin(handSkinSelect.value);
+}
+
 const decodedAssets=new Map();
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
@@ -134,6 +150,8 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
    environments,
    environment:launchPreset?.environment??{id:vrEnvSelect?.value??'mr',transition:vrTransitionSelect?.value??'rift',yaw:0,grounded:true},
    onEnvironmentChange:saveEnvironment,
+   handSkin:handSkinSelect?handSkinSelect.value:undefined,
+   onHandSkinChange:saveHandSkin,
    lensSource,lensStyle,
    effects:launchPreset?.effects??{entrance:$('entrance-effect').value,exit:$('exit-effect').value},onEffectChange:saveEffect,
    async savePreset(preset){
@@ -202,6 +220,7 @@ function update(){
  if(stageLightSelect)stageLightSelect.disabled=busy;
  if(vrEnvSelect)vrEnvSelect.disabled=busy;
  if(vrTransitionSelect)vrTransitionSelect.disabled=busy;
+ if(handSkinSelect)handSkinSelect.disabled=busy;
  if(traceEnabled){
   $('trace-kind').disabled=busy;
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;

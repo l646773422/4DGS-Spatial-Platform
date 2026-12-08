@@ -74,6 +74,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  beforeRender(frame,scene){
   this.motionFrames=[];
   this.vrEnvironment.sync(scene.environment);
+  this.virtualHands.setSkin(scene.handSkin);
+  const envCube=this.vrEnvironment.status==='ready'&&this.vrEnvironment.activeId===scene.environment?.id?this.vrEnvironment.activeTexture:null;
+  this.virtualHands.setEnvironment(scene.environment,envCube);
   if(scene.openingPreview&&!this.previewTexture){
    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=800;
    paintOpening(canvas.getContext('2d'),{opening:true,presentation:true});

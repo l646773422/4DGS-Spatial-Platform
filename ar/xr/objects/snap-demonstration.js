@@ -5,9 +5,9 @@ const curl=[0,0,1];
 // Joint angles in degrees for the bundled left-hand mesh. The thumb opposes
 // the middle finger while the other fingers stay curled through the snap.
 const fingers=[
- {first:1,axis:[0,-1,0],open:[8,0,0],contact:[68,13,16],release:[30,5,0]},
+ {first:1,axis:unit([-.1,-1,-.1]),open:[10,4,4],contact:[55,5,14],release:[26,4,2]},
  {first:6,axis:curl,open:[12,22,12]},
- {first:11,axis:unit([.23,0,1]),open:[14,14,8],contact:[56,58,40],release:[79,90,55]},
+ {first:11,axis:unit([.16,0,1]),open:[12,16,10],contact:[40,45,30],release:[62,70,44]},
  {first:16,axis:curl,open:[44,49,29]},
  {first:21,axis:curl,open:[49,50,32]}
 ];

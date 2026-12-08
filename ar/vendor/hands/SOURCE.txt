@@ -1,8 +1,17 @@
-WebXR Input Profiles generic-hand models
+Ultraleap GenericHand 3D Model
 
-Repository  https://github.com/immersive-web/webxr-input-profiles
-Revision    f4992299601614adbfefd398dc8e281556bb7444
-Directory   packages/assets/profiles/generic-hand
-License     MIT. See LICENSE.md from packages/assets in the same revision.
+Repository  https://github.com/ultraleap/UnityPlugin
+Branch      develop
+Path        Packages/Tracking/Hands/Runtime/Models/GenericHand/GenericHand.fbx
+Download    https://media.githubusercontent.com/media/ultraleap/UnityPlugin/develop/Packages/Tracking/Hands/Runtime/Models/GenericHand/GenericHand.fbx
+License     Apache License, Version 2.0 (see LICENSE.md)
 
-The GLB files are unchanged. The viewer applies a skin-tone material.
+Conversion to WebXR GLB assets (tools/build-hand-assets.py):
+- Trimmed closed forearm end-cap below raw Y = 0.9 cm, retaining a 2.3 cm open tapered wrist cuff.
+- Scaled at 0.0104 (1.04x cm -> m) and aligned to W3C WebXR generic-hand rest anchors.
+- Folded Elbow weights into wrist, clamped/normalized top-4 skinning weights per vertex.
+- Re-indexed and mirrored GenericHand into canonical 25-joint WebXR skeletons:
+  - GenericHand.fbx -> left.glb
+  - GenericHand.fbx (X-mirrored + winding-reversed) -> right.glb
+- Rebuild command:
+  python tools/build-hand-assets.py

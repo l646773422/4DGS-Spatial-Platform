@@ -9,7 +9,8 @@ async function checkSceneHands(){
   import('../ar/objects/assets.js'),import('../ar/spatial/math.js')
  ]);
  await R.init();
- const scene=new XRObjectScene(R,[],{virtual:true,media:{}});
+ const skinChanges=[];
+ const scene=new XRObjectScene(R,[],{virtual:true,media:{},onHandSkinChange:skin=>skinChanges.push(skin)});
  const viewerMatrix=translated(0,1.6,0);
  const hand=(side,joints,ray)=>({id:side,kind:'hand',handedness:side,joints:Array.from({length:21},(_,i)=>joints[i]??null),ray});
  const frame=(time,...inputs)=>scene.frame({time,viewerMatrix,spaceId:'room',planes:[],inputs});
@@ -17,6 +18,13 @@ async function checkSceneHands(){
  const aim={origin:[-.25,1.2,-.2],direction:[0,0,-1]};
  const pinch=(closed)=>hand('right',[[0,1,0],null,null,null,[0,1.1,0],null,null,null,[closed?.012:.06,1.1,0]],aim);
  try{
+  assert.equal(scene.handSkin,'titanium','New XR scenes default to titanium virtual hand skin');
+  assert.equal(scene.ui.handSkin,'titanium','UI exposes default titanium virtual hand skin');
+  scene.action({id:'hand-skin:frosted',enabled:true});
+  assert.equal(scene.handSkin,'frosted','Selecting hand-skin:frosted updates scene.handSkin');
+  scene.action({id:'hand-skin:cycle',enabled:true});
+  assert.equal(scene.handSkin,'titanium','Cycling hand-skin switches back to titanium');
+  assert.deepEqual(skinChanges,['frosted','titanium'],'Hand skin switches notify onHandSkinChange');
   frame(0);
   scene.physics.spawn(demoObject('cup'),[-.6,1,-.85],[0,0,0,1],1);
   for(let time=20;time<=1460;time+=20)frame(time,snap('right',time));
@@ -80,17 +88,36 @@ async function checkSceneHands(){
  }finally{scene.dispose();}
 }
 
-async function checkDemonstration(){
- const {loadHandProfile}=await import('../ar/xr/objects/virtual-hand.js');
+ async function checkDemonstration(){
+ const {loadHandProfile,XRVirtualHands,HAND_SKINS,DEFAULT_HAND_SKIN,handSkinFor}=await import('../ar/xr/objects/virtual-hand.js');
  const {animateDemonstration}=await import('../ar/xr/objects/snap-demonstration.js');
  const {snapDemonstration,GUIDE_DELAY}=await import('../ar/xr/objects/curtain.js');
  const {point,identity,inverseRigid,distance}=await import('../ar/spatial/math.js');
  const readFile=require('node:fs/promises').readFile,fetch=global.fetch;
- let mesh;
+ let mesh,rightMesh;
  try{
   global.fetch=async url=>new Response(await readFile(url));
-  mesh=await loadHandProfile('left');
+  [mesh,rightMesh]=await Promise.all([loadHandProfile('left'),loadHandProfile('right')]);
  }finally{global.fetch=fetch;}
+ assert.equal(mesh.layout.length,4,'Virtual hand GLBs expose POSITION, NORMAL, JOINTS_0, WEIGHTS_0');
+ assert.equal(mesh.layout[0].count,1910,'Ultraleap left hand has 1910 vertices');
+ assert.equal(rightMesh.layout[0].count,1910,'Ultraleap right hand has 1910 vertices');
+ assert.equal(mesh.index.count,3780*3,'Ultraleap left hand has 3780 triangles');
+ assert.deepEqual(HAND_SKINS.map(s=>s.id),['titanium','frosted'],'Only curated titanium and frosted skins are exposed');
+ assert.equal(DEFAULT_HAND_SKIN,'titanium','Default hand skin is titanium');
+ assert.equal(handSkinFor('unknown').id,'titanium','Unknown hand skin falls back to default titanium');
+ assert.equal(handSkinFor('frosted').id,'frosted','handSkinFor resolves frosted skin');
+ const probeHands=new XRVirtualHands(null);
+ assert.equal(probeHands.skin,'titanium','XRVirtualHands initializes with default titanium skin');
+ probeHands.setSkin('frosted');
+ assert.equal(probeHands.skin,'frosted','XRVirtualHands.setSkin switches to frosted');
+ probeHands.setSkin('bad');
+ assert.equal(probeHands.skin,'titanium','XRVirtualHands.setSkin falls back to titanium for invalid input');
+ probeHands.setEnvironment({id:'mr',reveal:0});
+ const mrSky0=probeHands.skyColor[0];
+ probeHands.setEnvironment({id:'snow-sunrise',reveal:1});
+ assert.ok(probeHands.skyColor[0]>mrSky0&&probeHands.groundColor[2]>probeHands.groundColor[0],'Snow sunrise environment cools/brightens hand bounce lighting');
+ probeHands.setEnvironment({id:'mr',reveal:0});
  mesh.palette=new Float32Array(16*mesh.jointOrder.length);
  const rest=mesh.inverseBindings.map(bind=>inverseRigid(bind).slice(12,15));
  let initial,openGap,closedGap,releasedGap,maxError=0;
