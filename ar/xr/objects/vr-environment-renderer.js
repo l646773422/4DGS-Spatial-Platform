@@ -143,6 +143,11 @@ uniform vec3 uPortalForward;
 uniform vec3 uRiftDeep;
 uniform vec3 uRiftMid;
 uniform vec3 uRiftHot;
+uniform int uLensMode;
+uniform vec3 uLensCenter;
+uniform vec3 uLensNormal;
+uniform float uLensRadius;
+uniform float uLensOpacity;
 out vec4 outColor;
 
 ${VR_REVEAL_GLSL}
@@ -232,21 +237,39 @@ void main(){
   vrColor=mix(sampleProceduralSky(worldDir),shadeAstralGround(worldDir,hitPos),astralFloor);
  }
 
- if(uReveal>=.999){
-  outColor=vec4(vrColor,1.);
-  return;
- }
  if(uReveal<=.001)discard;
+ vec3 outRgb=vrColor;
+ float alpha=1.;
+ if(uReveal<.999){
+  vec3 w=evalVrMaskWeights(
+   uReveal,uTransitionStyle,uEyePos,worldDir,floorDist,uStageCenter,uFloorY,
+   uRiftOrigin,uPortalCenter,uPortalForward,uTime
+  );
+  float innerMask=w.x,filament=w.y,halo=w.z;
+  alpha=clamp(max(innerMask,clamp(filament+halo*.72,0.,1.)),0.,1.);
+  if(alpha<.004)discard;
+  vec3 rimCol=mix(uRiftMid,uRiftHot,clamp(filament*1.15,0.,1.));
+  outRgb=mix(rimCol,vrColor,innerMask)+rimCol*(filament*.92+halo*.38)+uRiftDeep*(halo*.18);
+ }
 
- vec3 w=evalVrMaskWeights(
-  uReveal,uTransitionStyle,uEyePos,worldDir,floorDist,uStageCenter,uFloorY,
-  uRiftOrigin,uPortalCenter,uPortalForward,uTime
- );
- float innerMask=w.x,filament=w.y,halo=w.z;
- float alpha=clamp(max(innerMask,clamp(filament+halo*.72,0.,1.)),0.,1.);
+ if(uLensMode>0&&uLensRadius>1e-4&&uLensOpacity>1e-3){
+  float denom=dot(worldDir,uLensNormal);
+  if(abs(denom)>1e-5){
+   float hitT=dot(uLensCenter-uEyePos,uLensNormal)/denom;
+   if(hitT>.01){
+    float radial=length(uEyePos+worldDir*hitT-uLensCenter)/uLensRadius;
+    if(radial<1.09){
+     float cut=(1.-smoothstep(.84,.98,radial))*uLensOpacity;
+     float lensRim=(1.-smoothstep(0.,.09,abs(radial-.95)))*uLensOpacity*smoothstep(.02,.18,alpha);
+     vec3 lensRimCol=uLensMode==2?vec3(1.25,.88,.34):uLensMode==3?vec3(1.18,.42,1.22):vec3(.32,.98,1.32);
+     float pulse=.86+.14*sin(uTime*5.2+radial*24.);
+     alpha=clamp(alpha*(1.-cut)+lensRim*.55,0.,1.);
+     outRgb=mix(outRgb,lensRimCol*pulse,clamp(lensRim*.78,0.,1.))+lensRimCol*(lensRim*.22*pulse);
+    }
+   }
+  }
+ }
  if(alpha<.004)discard;
- vec3 rimCol=mix(uRiftMid,uRiftHot,clamp(filament*1.15,0.,1.));
- vec3 outRgb=mix(rimCol,vrColor,innerMask)+rimCol*(filament*.92+halo*.38)+uRiftDeep*(halo*.18);
  outColor=vec4(outRgb,alpha);
 }`;
 
@@ -285,6 +308,7 @@ export class XRVREnvironmentRenderer{
    'uTime','uYawOffset','uExposure','uFloorY','uTripodHeight','uStageCenter','uGroundTint',
    'uGroundReflectivity','uReveal','uTransitionStyle','uRiftOrigin',
    'uPortalCenter','uPortalForward','uRiftDeep','uRiftMid','uRiftHot',
+   'uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensOpacity',
   ].map(name=>[name,gl.getUniformLocation(this.program,name)]));
   this.vao=gl.createVertexArray();
   this.fallbackTexture=gl.createTexture();
@@ -447,7 +471,7 @@ export class XRVREnvironmentRenderer{
   this.load(entry).catch(()=>{});
  }
 
- draw(view,envPayload,time){
+ draw(view,envPayload,time,lens=null){
   if(!envPayload||envPayload.id==='mr'||!(envPayload.reveal>.001)||!view?.projection||!view?.matrix)return;
   const invProj=invert4(view.projection);
   if(!invProj)return;
@@ -495,6 +519,19 @@ export class XRVREnvironmentRenderer{
   gl.uniform3fv(u.uRiftDeep,envPayload.riftColors?.deep??[.05,.14,.42]);
   gl.uniform3fv(u.uRiftMid,envPayload.riftColors?.mid??[.16,.72,1.18]);
   gl.uniform3fv(u.uRiftHot,envPayload.riftColors?.hot??[.95,.96,1.32]);
+  const lensActive=!!(lens&&lens.mode>0&&lens.radius>1e-4&&(lens.opacity??1)>1e-3&&lens.center&&lens.normal);
+  gl.uniform1i(u.uLensMode,lensActive?lens.mode:0);
+  if(lensActive){
+   gl.uniform3f(u.uLensCenter,lens.center[0],lens.center[1],lens.center[2]);
+   gl.uniform3f(u.uLensNormal,lens.normal[0],lens.normal[1],lens.normal[2]);
+   gl.uniform1f(u.uLensRadius,lens.radius);
+   gl.uniform1f(u.uLensOpacity,Math.max(0,Math.min(1,lens.opacity??1)));
+  }else{
+   gl.uniform3f(u.uLensCenter,0,0,0);
+   gl.uniform3f(u.uLensNormal,0,0,1);
+   gl.uniform1f(u.uLensRadius,0);
+   gl.uniform1f(u.uLensOpacity,0);
+  }
   gl.drawArrays(gl.TRIANGLES,0,3);
 
   gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);

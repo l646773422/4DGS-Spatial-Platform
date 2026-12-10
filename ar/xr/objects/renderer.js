@@ -134,7 +134,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   }
  }
 
- renderBackground(view,frame,scene){this.vrEnvironment.draw(view,scene.environment,frame.time);}
+ renderBackground(view,frame,scene){this.vrEnvironment.draw(view,scene.environment,frame.time,!scene.virtual?scene.lens:null);}
 
  renderOpaque(view){return this.virtualHands.draw(view);}
 

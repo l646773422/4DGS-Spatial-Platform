@@ -18,6 +18,26 @@ function snapJoints(middle = contact) {
  return joints;
 }
 
+function twoHandCircle(center = [0, 1.5, -0.45], r = 0.09) {
+ const [cx, cy, cz] = center;
+ const left = Array(21).fill(null);
+ const right = Array(21).fill(null);
+ left[0] = [cx - r * 1.1, cy - r * 0.6, cz + 0.04];
+ left[4] = [cx - 0.012, cy - r, cz];
+ left[5] = [cx - r, cy, cz];
+ left[8] = [cx - 0.012, cy + r, cz];
+ left[9] = [cx - r * 0.9, cy + 0.01, cz];
+ right[0] = [cx + r * 1.1, cy - r * 0.6, cz + 0.04];
+ right[4] = [cx + 0.012, cy - r, cz];
+ right[5] = [cx + r, cy, cz];
+ right[8] = [cx + 0.012, cy + r, cz];
+ right[9] = [cx + r * 0.9, cy + 0.01, cz];
+ return [
+  { id: 'left', kind: 'hand', handedness: 'left', joints: left },
+  { id: 'right', kind: 'hand', handedness: 'right', joints: right },
+ ];
+}
+
 (async () => {
  const ROOT = path.resolve(__dirname, '..');
  const envDir = path.join(ROOT, 'ar/content/environments');
@@ -106,6 +126,9 @@ function snapJoints(middle = contact) {
  assert.ok(vrEnvironmentFragment.includes('float safeDown=min(worldDir.y,-.002);'), 'Uses branchless horizon projection to prevent dashed seams');
  assert.ok(VR_REVEAL_GLSL.includes('evalVrTransitionDelta') && VR_REVEAL_GLSL.includes('planeUv'), 'Uses pure ray-direction isotropic planeUv masking for ghost-free transitions');
  assert.ok(!VR_REVEAL_GLSL.includes('atan(') && !vrEnvironmentFragment.includes('rayShellDistance'), 'Avoids polar atan spoke-rays and depth shell ghosting');
+ for (const uName of ['uLensMode', 'uLensCenter', 'uLensNormal', 'uLensRadius', 'uLensOpacity']) {
+  assert.ok(vrEnvironmentFragment.includes(uName), `VR environment fragment declares ${uName} for passthrough lens cutout`);
+ }
  const drawSrc = XRVREnvironmentRenderer.prototype.draw.toString();
  assert.ok(!drawSrc.includes('gl.isEnabled') && !drawSrc.includes('gl.getParameter'), 'Hot cubemap draw() avoids sync GPU queries');
  assert.ok(!drawSrc.includes('new Float32Array'), 'Hot cubemap draw() avoids per-eye Float32Array allocations');
@@ -332,7 +355,45 @@ function snapJoints(middle = contact) {
   assert.equal(vrFrame.environment.id, 'snow-sunrise');
   assert.equal(vrFrame.environment.reveal, 1);
 
-  console.log('PASS: 4096x6 cubemap integrity, invert4, samplerCube shader, MR->VR->Assets show choreography, virtual hands, presets, and HUD controls');
+  // 7. MR + VR backdrop allows X-Ray lens passthrough cutout even with 0 placed assets (and stays off in pure MR or immersive-vr).
+  const [lCircle, rCircle] = twoHandCircle([0, 1.52, -0.45], 0.09);
+  assert.equal(vrPractice.canUseLens, false, 'Empty immersive-vr scene has no passthrough camera to punch through');
+  const vrWithCircle = vrPractice.frame({ time: 40, viewerMatrix, spaceId: 'vr', planes: [], inputs: [lCircle, rCircle] });
+  assert.equal(vrWithCircle.lens, null);
+
+  const mrBackdrop = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: false, environments,
+   environment: { id: 'snow-sunrise', transition: 'rift', yaw: 0 },
+   media: { readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }), releaseMotion() {}, restartMotion() {} },
+   load: async () => cup,
+  });
+  scenes.push(mrBackdrop);
+  let lt = 0;
+  mrBackdrop.frame({ time: lt, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  for (let i = 0; i < 30; i++) mrBackdrop.frame({ time: (lt += 80), viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  assert.equal(mrBackdrop.count, 0);
+  assert.equal(mrBackdrop.vrEnv.reveal, 1, 'Previewing snow-sunrise in empty MR opens VR backdrop');
+  assert.equal(mrBackdrop.canUseLens, true, 'Empty MR + VR backdrop enables X-Ray passthrough lens');
+
+  mrBackdrop.menu = 'effects';
+  mrBackdrop.effectTab = 'lens';
+  assert.ok(buttons(mrBackdrop.ui).find(b => b.id === 'lens:hand')?.enabled, 'Effects->Lens hand button enabled when VR backdrop active');
+  assert.ok(buttons(mrBackdrop.ui).find(b => b.id === 'lens:sweep')?.enabled, 'Effects->Lens sweep button enabled when VR backdrop active');
+
+  const circleFrame = mrBackdrop.frame({ time: (lt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [lCircle, rCircle] });
+  assert.ok(circleFrame.lens && circleFrame.lens.mode === 1 && circleFrame.lens.opacity > 0, 'Two-hand ring activates passthrough lens over VR backdrop');
+
+  mrBackdrop.action({ id: 'lens:sweep', enabled: true });
+  const sweepFrame = mrBackdrop.frame({ time: (lt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  assert.ok(sweepFrame.lens && sweepFrame.lens.mode === 1 && sweepFrame.lens.center[2] < 0, 'Sweep lens floats forward in front of viewer even with 0 assets');
+
+  mrBackdrop.action({ id: 'env:select:mr', enabled: true });
+  assert.equal(mrBackdrop.canUseLens, false, 'Returning to pure MR with 0 assets disables lens');
+  for (let i = 0; i < 15; i++) mrBackdrop.frame({ time: (lt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [lCircle, rCircle] });
+  const closedMr = mrBackdrop.frame({ time: (lt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [lCircle, rCircle] });
+  assert.equal(closedMr.lens, null, 'Lens closes cleanly after returning to empty MR');
+
+  console.log('PASS: 4096x6 cubemap integrity, invert4, samplerCube shader, lens cutout uniforms & empty-MR+VR activation, MR->VR->Assets show choreography, virtual hands, presets, and HUD controls');
  } finally {
   for (const s of scenes) s.dispose();
  }
