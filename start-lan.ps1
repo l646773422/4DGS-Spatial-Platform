@@ -8,7 +8,7 @@ try {
         exit 0
     }
 } catch {}
-$taskArguments = @('-u', (Join-Path $taskRoot 'serve.py'), '--port', '8765','--keep-awake')
+$taskArguments = @('-u', (Join-Path $taskRoot 'serve.py'), '--port', '8765','--keep-awake','--local-storage')
 if ((Test-Path -LiteralPath (Join-Path $taskRoot '.tls/server.pem')) -and (Test-Path -LiteralPath (Join-Path $taskRoot '.tls/server-key.pem'))) {
     $taskArguments += @('--https-port','8443','--cert',(Join-Path $taskRoot '.tls/server.pem'),'--key',(Join-Path $taskRoot '.tls/server-key.pem'))
 }

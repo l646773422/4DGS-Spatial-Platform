@@ -42,8 +42,10 @@ const effectTabs=ui=>row(.235,[['effects:entrance','入场效果',true,ui.effect
  ['effects:exit','退场效果',true,ui.effectTab==='exit'],['effects:performance','演中特效',true,ui.effectTab==='performance'],
  ['effects:lens','透视镜',true,ui.effectTab==='lens']]);
 
+const canUseLensUi=ui=>ui.count>0||(!ui.virtual&&Boolean(ui.environment?.id&&ui.environment.id!=='mr'));
+
 function lensButtons(ui,sourceRow,styleRow){
- const lens=ui.lens??{source:'hand',style:'core'},enabled=ui.count>0;
+ const lens=ui.lens??{source:'hand',style:'core'},enabled=canUseLensUi(ui);
  return [
   ...row(sourceRow,Object.entries(LENS_SOURCES).map(([id,label])=>[`lens:${id}`,label,enabled,lens.source===id])),
   ...row(styleRow,Object.values(LENS_MODES).map(({id,label})=>[`lens:style:${id}`,label,enabled,lens.style===id])),
@@ -64,7 +66,7 @@ export function buttons(ui){
   return ui.canPerform?
    [...performanceButtons(ui,.30,.50),
     ...row(.67,[['performance:stage-light',`舞台布光·${ui.stageLight?'开':'关'}`,true,!!ui.stageLight],
-     ['lens:cycle',lensLabel,ui.count>0,(ui.lens?.source??'off')!=='off'],
+     ['lens:cycle',lensLabel,canUseLensUi(ui),(ui.lens?.source??'off')!=='off'],
      ['portal:demo',ui.portals?.linked?'重置双门':'一键双门'],
      ['env',envLabel,true,envActive]]),
     ...row(.82,[['hand-skin:cycle',skinLabel],['presentation','返回演出'],['exit','结束会话']])]:
@@ -222,7 +224,10 @@ export function paintHud(ctx,canvas,ui,hover){
     text(ui.canPerform?'右手捏合按钮，预览演中特效':ui.hasMotion?'先显现人物，再预览演中特效':'放置 4DGS 动画后可预览演中特效',.17,'#9ae4e8',35);
     text('4DGS 播放',.36,'#becfd3',27);text('主角尺寸',.52,'#becfd3',27);
    }else if(ui.effectTab==='lens'){
-    text(ui.count>0?'双手拇指与食指合拢成圆环，透过指环观察 4DGS 与 3DGS 物品':'放置动画或 3DGS 物品后可启用魔术透视镜',.17,'#9ae4e8',32);
+    const hasVr=!ui.virtual&&ui.environment?.id&&ui.environment.id!=='mr';
+    text(canUseLensUi(ui)
+     ?(hasVr?'双手拇指食指成环，可解构资产并穿透 VR 直视现实场景':'双手拇指与食指合拢成圆环，透过指环观察 4DGS/3DGS 或穿透 VR 场景')
+     :'放置资产或开启 VR 场景后，即可启用魔术透视镜',.17,'#9ae4e8',32);
     text('透视镜模式',.385,'#becfd3',28);text('解构视图样式',.59,'#becfd3',28);
    }else text(`${effectFor('entrance',ui.effects.entrance).label} 入场 · ${effectFor('exit',ui.effects.exit).label} 退场`,.17,'#9ae4e8',35);
   }else if(ui.menu==='gestures'){

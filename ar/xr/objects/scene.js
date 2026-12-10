@@ -206,7 +206,8 @@ export class XRObjectScene {
  }
 
  get canPerform(){return (this.display.phase==='visible'||this.display.phase==='awakening')&&this.motions.length>0;}
- get canUseLens(){return this.display.phase!=='hidden'&&(this.motions.length>0||this.physics.instances.length>0||this.tables.length>0);}
+ get hasVrPassthroughBackdrop(){return !this.virtual&&this.vrEnv?.id!=='mr'&&(this.vrEnv?.reveal??0)>.01;}
+ get canUseLens(){return (this.display.phase!=='hidden'&&(this.motions.length>0||this.physics.instances.length>0||this.tables.length>0))||this.hasVrPassthroughBackdrop;}
  get activeEnvironment(){return environmentFor(this.environments,this.vrEnv?.id);}
  get wantsVirtualHands(){return !this.bones&&this.vrEnv?.id!=='mr'&&(this.vrEnv?.reveal??0)>.15;}
 
@@ -1060,7 +1061,7 @@ export class XRObjectScene {
   const {size,palm,scanProgress}=this.performance,performer=this.performanceMotion;
   const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
    {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
-  this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens});
+  this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens,allowEmpty:this.hasVrPassthroughBackdrop});
   let portalGlobalReveal=this.display.phase==='statue'||this.display.phase==='awakening'?1:this.display.progress;
   if(!this.virtual&&this.vrEnv.id!=='mr'&&this.display.phase==='revealing'){
    portalGlobalReveal=Math.max(portalGlobalReveal,Math.max(0,Math.min(1,(this.vrEnv.reveal-.32)/.55)));

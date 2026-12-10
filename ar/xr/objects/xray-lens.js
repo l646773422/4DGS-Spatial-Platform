@@ -64,7 +64,7 @@ export function twoHandLensRing(leftJoints, rightJoints, viewer = [0, 1.6, 0]) {
  return {center, normal: n, right, up, radius};
 }
 
-function sweepAnchor({motions, instances, tables, viewer}) {
+function sweepAnchor({motions, instances, tables, viewer, viewerMatrix}) {
  if (motions?.length) {
   const actor = motions[0].transform;
   return {
@@ -80,13 +80,20 @@ function sweepAnchor({motions, instances, tables, viewer}) {
   const t = tables[0].fixedPose;
   return {center: [t[12], t[13] + 0.78, t[14]], span: 1.1};
  }
- return {center: [viewer[0], viewer[1] - 0.15, viewer[2] - 1.2], span: 1.2};
+ const fx = viewerMatrix ? -viewerMatrix[8] : 0;
+ const fy = viewerMatrix ? Math.max(-0.5, Math.min(0.5, -viewerMatrix[9])) : 0;
+ const fz = viewerMatrix ? -viewerMatrix[10] : -1;
+ const fLen = Math.hypot(fx, fy, fz) || 1;
+ return {
+  center: [viewer[0] + (fx / fLen) * 1.15, viewer[1] + (fy / fLen) * 1.15 - 0.05, viewer[2] + (fz / fLen) * 1.15],
+  span: 1.15,
+ };
 }
 
 // Compute active world-space lens pose with smooth iris-open / iris-close transitions
-// (supports both 4DGS actors & static 3DGS props).
-export function computeLensPose({source, style, leftHand, rightHand, viewerMatrix, motions, instances, tables, time, elapsed = 16, held, snapActive, state, enabled = true}) {
- const hasTarget = enabled && ((motions?.length ?? 0) > 0 || (instances?.length ?? 0) > 0 || (tables?.length ?? 0) > 0);
+// (supports both 4DGS actors & static 3DGS props, plus MR->VR passthrough cutouts).
+export function computeLensPose({source, style, leftHand, rightHand, viewerMatrix, motions, instances, tables, time, elapsed = 16, held, snapActive, state, enabled = true, allowEmpty = false}) {
+ const hasTarget = enabled && (allowEmpty || (motions?.length ?? 0) > 0 || (instances?.length ?? 0) > 0 || (tables?.length ?? 0) > 0);
  const modeInfo = LENS_MODES[style] ?? LENS_MODES.core;
  const clock = (time ?? 0) / 1000;
  const viewer = viewerMatrix ? viewerMatrix.slice(12, 15) : [0, 1.6, 0];
@@ -109,7 +116,7 @@ export function computeLensPose({source, style, leftHand, rightHand, viewerMatri
    state.ring = null;
   }
  } else if (hasTarget && source === 'sweep') {
-  const {center: targetCenter, span} = sweepAnchor({motions, instances, tables, viewer});
+  const {center: targetCenter, span} = sweepAnchor({motions, instances, tables, viewer, viewerMatrix});
   const toViewer = sub(viewer, targetCenter);
   const dist = Math.max(0.4, norm(toViewer));
   const normal = unit(toViewer);

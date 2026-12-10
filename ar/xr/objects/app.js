@@ -16,7 +16,7 @@ import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadE
 import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v35','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v37','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
