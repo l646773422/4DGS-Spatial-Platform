@@ -107,13 +107,15 @@ export class ObjectSession {
     const item=this.items.find(entry=>entry.id===id);
     if(!item)return;
     this.cancelPending();this.status='';
+    const scale=item.size>=.5?1:this.defaultSizeScale;
+    this.pendingScale=scale;
     if(this.assets.has(id)){this.pending=this.assets.get(id);return;}
     const request=new AbortController();this.request=request;
-    const timeout=setTimeout(()=>request.abort(new Error('素材下载超时')),20000);
+    const timeout=setTimeout(()=>request.abort(new Error('素材下载超时')),45000);
     try{
       const asset=await loadObject(item,request.signal);
       if(this.request!==request)return;
-      this.renderer.add(asset);this.assets.set(id,asset);this.pending=asset;
+      this.renderer.add(asset);this.assets.set(id,asset);this.pending=asset;this.pendingScale=scale;
     }catch(error){if(this.request===request)this.status=`加载失败 · ${error.message}`;}
     finally{clearTimeout(timeout);if(this.request===request)this.request=null;}
   }

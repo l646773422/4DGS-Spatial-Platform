@@ -61,6 +61,7 @@ function twoHandCircle(center = [0, 1.5, -0.45], r = 0.09) {
   { multiply, translated, invert4 },
   { surfaceFromPlane },
   { buttons },
+  { openingStatus },
   {
    BUILTIN_ENVIRONMENTS,
    CUBE_FACES,
@@ -77,6 +78,7 @@ function twoHandCircle(center = [0, 1.5, -0.45], r = 0.09) {
   import('../ar/spatial/math.js'),
   import('../ar/spatial/placement.js'),
   import('../ar/xr/objects/panel.js'),
+  import('../ar/xr/objects/curtain.js'),
   import('../ar/xr/objects/vr-environment.js'),
   import('../ar/xr/objects/vr-environment-renderer.js'),
  ]);
@@ -393,7 +395,109 @@ function twoHandCircle(center = [0, 1.5, -0.45], r = 0.09) {
   const closedMr = mrBackdrop.frame({ time: (lt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [lCircle, rCircle] });
   assert.equal(closedMr.lens, null, 'Lens closes cleanly after returning to empty MR');
 
-  console.log('PASS: 4096x6 cubemap integrity, invert4, samplerCube shader, lens cutout uniforms & empty-MR+VR activation, MR->VR->Assets show choreography, virtual hands, presets, and HUD controls');
+  // 8. Readiness gating: Show waits for cubemap & 3DGS prewarm, non-show/console hold VR reveal until cubemap ready, MR console preset preloads lastVrEnvId.
+  const cubemapEnvs = environments.map(e => e.id === 'snow-sunrise' || e.id === 'alps-peak' ? { ...e, kind: 'cubemap' } : e);
+  let envStatus = { status: 'loading', activeId: null, loadingId: 'snow-sunrise', error: null };
+  let motionStatus = { playbackPosition: 0, time: 0, drawnFrames: 0, viewReady: false };
+  const gatedShow = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: true, snapMode: 'quick', environments: cubemapEnvs,
+   environment: { id: 'snow-sunrise', transition: 'rift', yaw: 0 },
+   media: {
+    readMotion: () => motionStatus,
+    releaseMotion() {},
+    restartMotion() {},
+    environmentStatus: () => envStatus,
+   },
+   load: async () => cup,
+  });
+  scenes.push(gatedShow);
+  let gt = 0;
+  gatedShow.frame({ time: gt, viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  gatedShow.menu = 'show';
+  gatedShow.motions.push({
+   id: 1, kind: 'motion', entry: motionEntry, token: Symbol('g1'), onFloor: true,
+   transform: { anchor: { x: 0, y: 0, z: -1.4 }, height: 1.6, yaw: 0, surface: floorSurface },
+  });
+  gatedShow.resetDisplay();
+
+  const loadingEnvFrame = gatedShow.frame({ time: (gt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(contact)] });
+  assert.equal(loadingEnvFrame.state.environmentReady, false);
+  assert.equal(loadingEnvFrame.state.motionsViewReady, false);
+  assert.equal(loadingEnvFrame.state.showAssetsReady, false);
+  assert.equal(openingStatus(loadingEnvFrame.state), '正在加载高画质背景');
+  const blockedSnap1 = gatedShow.frame({ time: (gt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(release)] });
+  assert.equal(blockedSnap1.display.phase, 'hidden', 'Snap is gated while cubemap texture is still loading');
+
+  envStatus = { status: 'ready', activeId: 'snow-sunrise', loadingId: null, error: null };
+  const loadingMotionFrame = gatedShow.frame({ time: (gt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(contact)] });
+  assert.equal(loadingMotionFrame.state.environmentReady, true);
+  assert.equal(loadingMotionFrame.state.motionsViewReady, false);
+  assert.equal(loadingMotionFrame.state.showAssetsReady, false);
+  assert.equal(openingStatus(loadingMotionFrame.state), '等等演员就位');
+  const blockedSnap2 = gatedShow.frame({ time: (gt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(release)] });
+  assert.equal(blockedSnap2.display.phase, 'hidden', 'Snap stays gated while 3DGS sequence viewReady is false');
+
+  motionStatus = { playbackPosition: 0, time: 0, drawnFrames: 0, viewReady: true };
+  const readyFrame = gatedShow.frame({ time: (gt += 40), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(contact)] });
+  assert.equal(readyFrame.state.showAssetsReady, true);
+  assert.equal(openingStatus(readyFrame.state), null);
+  const allowedSnap = gatedShow.frame({ time: (gt += 20), viewerMatrix, spaceId: 'room', planes: [], inputs: [leftHand(release)] });
+  assert.equal(allowedSnap.display.phase, 'revealing', 'Snap triggers cleanly once both cubemap and 3DGS sequence are ready');
+
+  // Non-show scene holds vrEnv.reveal === 0 while cubemap is loading, then sweeps smoothly once ready.
+  let roomEnvStatus = { status: 'loading', activeId: null, loadingId: 'snow-sunrise', error: null };
+  const gatedRoom = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: false, anchored: true, environments: cubemapEnvs,
+   environment: { id: 'snow-sunrise', transition: 'rift', yaw: 0 },
+   media: {
+    readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1 }),
+    releaseMotion() {},
+    restartMotion() {},
+    environmentStatus: () => roomEnvStatus,
+   },
+   load: async () => cup,
+  });
+  scenes.push(gatedRoom);
+  let rt = 0;
+  for (let i = 0; i < 6; i++) gatedRoom.frame({ time: (rt += 80), viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  assert.equal(gatedRoom.vrEnv.reveal, 0, 'Preview VR stays at reveal=0 until cubemap texture is verified ready');
+  assert.ok(gatedRoom.status.includes('正在加载高画质场景'));
+  roomEnvStatus = { status: 'ready', activeId: 'snow-sunrise', loadingId: null, error: null };
+  for (let i = 0; i < Math.ceil((VR_OPEN_MS + 160) / 80); i++) {
+   gatedRoom.frame({ time: (rt += 80), viewerMatrix, spaceId: 'room', planes: [], inputs: [] });
+  }
+  assert.equal(gatedRoom.vrEnv.reveal, 1, 'Preview VR opens smoothly to 1 once cubemap is ready');
+
+  // MR preset containing a console preloads lastVrEnvId during restorePreset.
+  const preloadedIds = [];
+  const consoleMrScene = new XRObjectScene(R, [motionEntry, propEntry], {
+   virtual: false, show: true, anchored: true, environments: cubemapEnvs,
+   environment: { id: 'mr', transition: 'rift', yaw: 0 },
+   media: {
+    loadMotion: async () => Symbol('mc'),
+    readMotion: () => ({ playbackPosition: 0, time: 0, drawnFrames: 1, viewReady: true }),
+    releaseMotion() {},
+    restartMotion() {},
+    loadEnvironment: async env => { preloadedIds.push(env.id); },
+   },
+   load: async () => cup,
+   loadTableAsset: async () => cup,
+  });
+  scenes.push(consoleMrScene);
+  consoleMrScene.entryPose = translated(0, 0, 0);
+  const mrWithConsolePreset = validatePreset({
+   version: 1,
+   effects: { entrance: 'gather', exit: 'ash' },
+   consoles: [{ pose: Array.from(translated(0.6, 0, -0.8)), size: 1, onFloor: true }],
+   tables: [],
+   objects: [{ asset: 'cup', size: 1, pose: Array.from(translated(0, 0, -1.2)), table: null }],
+   motions: [],
+  });
+  await restorePreset(consoleMrScene, mrWithConsolePreset, new AbortController().signal);
+  assert.equal(consoleMrScene.vrEnv.id, 'mr');
+  assert.deepEqual(preloadedIds, ['snow-sunrise'], 'MR preset with console preloads target VR cubemap for instant switching');
+
+  console.log('PASS: 4096x6 cubemap integrity, invert4, samplerCube shader, lens cutout uniforms & empty-MR+VR activation, MR->VR->Assets show choreography, virtual hands, presets, HUD controls, and readiness gating');
  } finally {
   for (const s of scenes) s.dispose();
  }

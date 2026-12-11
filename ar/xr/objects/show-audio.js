@@ -361,6 +361,90 @@ export class ShowAudio {
   });
  }
 
+ playConsolePress(position = null, enteringVr = true) {
+  if (!this.ready) return;
+  const ctx = this.ctx, now = ctx.currentTime;
+  const out = this.spatialOutput(position);
+
+  const click = ctx.createBufferSource();
+  click.buffer = this.noise;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1900, now);
+  filter.Q.setValueAtTime(2.4, now);
+  const cGain = ctx.createGain();
+  cGain.gain.setValueAtTime(0.24, now);
+  cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+  click.connect(filter);
+  filter.connect(cGain);
+  cGain.connect(out);
+  click.start(now);
+  click.stop(now + 0.04);
+
+  const thump = ctx.createOscillator();
+  thump.type = 'sine';
+  thump.frequency.setValueAtTime(140, now);
+  thump.frequency.exponentialRampToValueAtTime(52, now + 0.09);
+  const tGain = ctx.createGain();
+  tGain.gain.setValueAtTime(0.28, now);
+  tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+  thump.connect(tGain);
+  tGain.connect(out);
+  thump.start(now);
+  thump.stop(now + 0.12);
+
+  const notes = enteringVr ? [523.25, 783.99] : [659.25, 440];
+  notes.forEach((freq, i) => {
+   const t0 = now + 0.035 + i * 0.055;
+   const osc = ctx.createOscillator();
+   osc.type = 'triangle';
+   osc.frequency.setValueAtTime(freq, t0);
+   const g = ctx.createGain();
+   g.gain.setValueAtTime(0.0001, now);
+   g.gain.setValueAtTime(0.11, t0);
+   g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+   osc.connect(g);
+   g.connect(out);
+   osc.start(t0);
+   osc.stop(t0 + 0.26);
+  });
+ }
+
+ playRealityRip(position = null, enteringVr = true) {
+  if (!this.ready) return;
+  const ctx = this.ctx, now = ctx.currentTime;
+  const out = this.spatialOutput(position);
+
+  const tear = ctx.createBufferSource();
+  tear.buffer = this.noise;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.setValueAtTime(1.8, now);
+  bp.frequency.setValueAtTime(enteringVr ? 540 : 2100, now);
+  bp.frequency.exponentialRampToValueAtTime(enteringVr ? 3200 : 420, now + 0.22);
+  const tGain = ctx.createGain();
+  tGain.gain.setValueAtTime(0.26, now);
+  tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+  tear.connect(bp);
+  bp.connect(tGain);
+  tGain.connect(out);
+  tear.start(now);
+  tear.stop(now + 0.27);
+
+  const swell = ctx.createOscillator();
+  swell.type = 'sine';
+  swell.frequency.setValueAtTime(enteringVr ? 293.66 : 493.88, now + 0.02);
+  swell.frequency.exponentialRampToValueAtTime(enteringVr ? 587.33 : 246.94, now + 0.34);
+  const sGain = ctx.createGain();
+  sGain.gain.setValueAtTime(0.0001, now);
+  sGain.gain.linearRampToValueAtTime(0.16, now + 0.08);
+  sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+  swell.connect(sGain);
+  sGain.connect(out);
+  swell.start(now + 0.02);
+  swell.stop(now + 0.4);
+ }
+
  stopAmbience(immediate = false) {
   const voice = this.ambience;
   if (!voice || !this.ctx) return;

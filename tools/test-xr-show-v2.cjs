@@ -79,7 +79,18 @@ async function testDefaultDirectSnapFlow() {
  const leftHand = (middle = contact) => ({id: 'left', kind: 'hand', handedness: 'left', joints: snapJoints(middle)});
 
  try {
+  const [{EFFECTS}, {FX_MODE_SPREAD}] = await Promise.all([
+   import('../ar/xr/objects/effects.js'),
+   import('../ar/gaussian-effects.js'),
+  ]);
+  const spreadPreset = EFFECTS.entrance.find(item => item.id === 'spread');
+  assert.ok(spreadPreset && spreadPreset.mode === FX_MODE_SPREAD && spreadPreset.label === '稀疏点云补全', 'Spread entrance preset is registered');
+
   frame(0);
+  scene.menu = 'effects';
+  scene.effectTab = 'entrance';
+  scene.action({id: 'effect:spread', enabled: true});
+  assert.equal(scene.effects.entrance, 'spread', 'Selecting spread updates scene entrance effect');
   scene.menu = 'show';
   scene.motions.push({
    id: 1, kind: 'motion', entry: motionEntry, token: Symbol('m'), onFloor: true,
@@ -93,10 +104,11 @@ async function testDefaultDirectSnapFlow() {
   frame(100, leftHand(contact));
   const reveal = frame(120, leftHand(release));
   assert.equal(reveal.display.phase, 'revealing', 'Snap directly starts entrance');
+  assert.equal(reveal.display.transition?.id, 'spread', 'Snap uses selected spread entrance transition');
   assert.ok(audioEvents.includes('impact:summon'));
 
   let t = 120;
-  for (let i = 0; i < 60; i++) frame(t += 60);
+  for (let i = 0; i < 70; i++) frame(t += 60);
   assert.equal(scene.display.phase, 'visible', 'Entrance completes directly into live playback (no statue stop)');
   assert.equal(scene.report().motions[0].playing, true);
  } finally {

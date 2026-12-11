@@ -8,6 +8,7 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
   const page=await browser.newPage({ignoreHTTPSErrors:true});await page.goto(`${origin}/ar/content/id01/config.json`);
   const result=await page.evaluate(async()=>{
    const {ARGaussianRenderer}=await import('/ar/gaussian-renderer.js');
+   const {FX_MODE_SPREAD}=await import('/ar/gaussian-effects.js');
    const {ObjectRenderer}=await import('/ar/objects/renderer.js');
    const {identity}=await import('/ar/gl-renderer.js');
    const {XRVirtualHands,loadHandProfile}=await import('/ar/xr/objects/virtual-hand.js');
@@ -23,7 +24,8 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     {pos:[0,0,-31],size:.5},
     {pos:[0,0,.1],size:.025},
     {pos:[0,-.2,-1],size:.025},
-    {pos:[0,.2,-1],size:.025}
+    {pos:[0,.2,-1],size:.025},
+    {pos:[.25,0,-1],size:.12}
    ];
    const packed=field=>{const data=new Float32Array(4096);for(const [i,s] of splats.entries())data.set(field(s),i*4);return data;};
    const r=await renderer.prepareResident({mode:'ftgs',count:splats.length,shSize:0,
@@ -90,6 +92,19 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
     output[`fx${mode}Middle`]=await drawEffect(mode,.45);
     output[`fx${mode}End`]=await drawEffect(mode,1);
    }
+   output.fxSpreadStart=await drawEffect(FX_MODE_SPREAD,0);
+   output.fxSpreadPhase1=await drawEffect(FX_MODE_SPREAD,.45);
+   output.fxSpreadEnd=await drawEffect(FX_MODE_SPREAD,1);
+   const drawLargeSpread=async progress=>{
+    const stats=await draw([8],null,null,progress==null?null:{...fxBasis,mode:FX_MODE_SPREAD,progress});
+    let hash=2166136261;
+    for(const byte of pixels)hash=Math.imul(hash^byte,16777619);
+    return {...stats,hash};
+   };
+   output.fxSpreadLargeBase=await drawLargeSpread(null);
+   output.fxSpreadLargePhase1=await drawLargeSpread(.45);
+   output.fxSpreadLargePhase2=await drawLargeSpread(.84);
+   output.fxSpreadLargeEnd=await drawLargeSpread(1);
    await renderer.setResidentOrder(r,Uint32Array.of(0));
    const drawMotion=target=>renderer.draw(p,identity(),identity(),[0,0,0],0,1,target);
    output.motionHandOnly=sampleHand([0,0,-.4],64,()=>{});
@@ -104,14 +119,18 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
      size:Float32Array.from([.025,.025,.025,0,.025,.025,.025,0]),color:Float32Array.from([0,0,1,0,0,0,1,0]),sh:new Float32Array(96)}};
    objects.add(asset);
    const body={translation:()=>({x:0,y:0,z:0}),rotation:()=>({x:0,y:0,z:0,w:1})};
-   function drawStatic(progress){
-    gl.clear(gl.COLOR_BUFFER_BIT);objects.draw(p,identity(),[{asset,body}],null,null,progress);
+   function drawStatic(progress,spread=null){
+    gl.clear(gl.COLOR_BUFFER_BIT);objects.draw(p,identity(),[{asset,body}],null,null,progress,null,spread);
     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     const tinted=[0,0];
     for(let i=0;i<pixels.length/4;i++)if(pixels[i*4+3])tinted[Number(i>=pixels.length/8)]++;
     return {tinted,error:gl.getError()};
    }
    output.staticHidden=drawStatic(0);output.staticPartial=drawStatic(.5);output.staticVisible=drawStatic(1);
+   const spreadSpec={center:[0,0,-1],up:[0,1,0],radius:.45};
+   output.staticSpreadStart=drawStatic(1,{...spreadSpec,progress:0});
+   output.staticSpreadMid=drawStatic(1,{...spreadSpec,progress:.45});
+   output.staticSpreadEnd=drawStatic(1,{...spreadSpec,progress:1});
    const drawObject=target=>objects.draw(p,identity(),[{asset,body}],null,target);
    output.staticHandOnly=sampleHand([0,-.14,-.7],46,()=>{},{side:'left'});
    output.staticHandInFront=sampleHand([0,-.14,-.7],46,drawObject,{side:'left'});
@@ -144,9 +163,18 @@ const origin=process.env.TEST_ORIGIN||'http://localhost:18765';
    assert.equal(visible.hash,result.fxBase.hash,`Effect ${mode} preserves the original visible endpoint`);
    assert.notEqual(middle.hash,result.fxBase.hash,`Effect ${mode} changes the picture mid-transition`);
   }
+  assert.equal(result.fxSpreadStart.tinted,0,'Spread has an empty hidden endpoint');
+  assert.equal(result.fxSpreadEnd.hash,result.fxBase.hash,'Spread preserves the original visible endpoint');
+  assert.ok(result.fxSpreadPhase1.tinted>0&&result.fxSpreadPhase1.hash!==result.fxBase.hash,'Spread phase 1 renders sparse points');
+  assert.ok(result.fxSpreadLargePhase1.tinted>0&&result.fxSpreadLargePhase1.tinted<result.fxSpreadLargeBase.tinted,'Spread phase 1 compresses large Gaussians into sparse screen-space dots');
+  assert.ok(result.fxSpreadLargePhase2.tinted>result.fxSpreadLargePhase1.tinted&&result.fxSpreadLargePhase2.tinted<result.fxSpreadLargeBase.tinted,'Spread phase 2 progressively expands points back into Gaussians');
+  assert.equal(result.fxSpreadLargeEnd.hash,result.fxSpreadLargeBase.hash,'Spread phase 2 finishes at the exact original large Gaussian');
   assert.deepEqual(result.staticHidden.tinted,[0,0]);
   assert.ok(result.staticPartial.tinted[0]>0&&result.staticPartial.tinted[1]===0,'A static prop also reveals from its lower edge');
   assert.ok(result.staticVisible.tinted.every(count=>count>0));
+  assert.deepEqual(result.staticSpreadStart.tinted,[0,0],'Static spread starts completely hidden');
+  assert.ok(result.staticSpreadMid.tinted.every(count=>count>0),'Static spread reveals structure across both vertical halves');
+  assert.deepEqual(result.staticSpreadEnd.tinted,result.staticVisible.tinted,'Static spread restores full prop visibility at completion');
   for(const kind of ['static','motion']){
    const hand=result[`${kind}HandOnly`],inFront=result[`${kind}HandInFront`],behind=result[`${kind}HandBehind`];
    const disabled=result[`${kind}HandDisabled`],lost=result[`${kind}HandLost`];

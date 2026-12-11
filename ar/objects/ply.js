@@ -16,26 +16,43 @@ export function readPly(buffer){
     if(!offsets.has(name))throw new Error(`PLY 缺少 ${name}`);
     return offsets.get(name);
   });
-  const position=fieldsAt(['x','y','z']),rotation=fieldsAt(['rot_0','rot_1','rot_2','rot_3']);
-  const size=fieldsAt(['scale_0','scale_1','scale_2']),color=fieldsAt(['f_dc_0','f_dc_1','f_dc_2']);
-  const opacity=fieldsAt(['opacity'])[0],rest=props.filter(name=>name.startsWith('f_rest_')).length;
+  const [ox,oy,oz]=fieldsAt(['x','y','z']),[or0,or1,or2,or3]=fieldsAt(['rot_0','rot_1','rot_2','rot_3']);
+  const [os0,os1,os2]=fieldsAt(['scale_0','scale_1','scale_2']),[oc0,oc1,oc2]=fieldsAt(['f_dc_0','f_dc_1','f_dc_2']);
+  const oopa=fieldsAt(['opacity'])[0],rest=props.filter(name=>name.startsWith('f_rest_')).length;
   if(![0,9,24,45].includes(rest))throw new Error('PLY 球谐阶数不受支持');
-  const sh=fieldsAt(Array.from({length:rest},(_,i)=>`f_rest_${i}`));
+  const shOffsets=Int32Array.from(fieldsAt(Array.from({length:rest},(_,i)=>`f_rest_${i}`)));
   const coeffs=rest/3;
   const model={count,shCoeffs:coeffs,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
     size:new Float32Array(count*4),color:new Float32Array(count*4),sh:new Float32Array(count*48)};
+  const pos=model.position,rot=model.rotation,sz=model.size,col=model.color,shOut=model.sh;
   for(let i=0;i<count;i++){
-    const row=start+i*stride,read=offset=>data.getFloat32(row+offset,true);
-    const alpha=1/(1+Math.exp(-read(opacity)));
-    const q=rotation.map(read),length=Math.hypot(...q);
-    const p=position.map(read),s=size.map(offset=>Math.exp(read(offset))),rgb=color.map(offset=>.5+SH_DC*read(offset));
-    const coefficients=sh.map(read);
-    if(!length||![...p,...s,...rgb,...q,...coefficients,alpha].every(Number.isFinite))throw new Error(`PLY 第 ${i+1} 个高斯含无效数据`);
-    model.position.set([...p,alpha],i*4);
-    model.rotation.set(q.map(v=>v/length),i*4);
-    model.size.set([...s,0],i*4);
-    model.color.set([...rgb,0],i*4);
-    for(let k=0;k<coeffs;k++)for(let channel=0;channel<3;channel++)model.sh[i*48+k*3+channel]=coefficients[channel*coeffs+k];
+    const row=start+i*stride,p4=i*4;
+    const x=data.getFloat32(row+ox,true),y=data.getFloat32(row+oy,true),z=data.getFloat32(row+oz,true);
+    const q0=data.getFloat32(row+or0,true),q1=data.getFloat32(row+or1,true),q2=data.getFloat32(row+or2,true),q3=data.getFloat32(row+or3,true);
+    const sx=Math.exp(data.getFloat32(row+os0,true)),sy=Math.exp(data.getFloat32(row+os1,true)),szv=Math.exp(data.getFloat32(row+os2,true));
+    const r=.5+SH_DC*data.getFloat32(row+oc0,true),g=.5+SH_DC*data.getFloat32(row+oc1,true),b=.5+SH_DC*data.getFloat32(row+oc2,true);
+    const alpha=1/(1+Math.exp(-data.getFloat32(row+oopa,true)));
+    const length=Math.hypot(q0,q1,q2,q3);
+    if(!length||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
+      !Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(szv)||
+      !Number.isFinite(r)||!Number.isFinite(g)||!Number.isFinite(b)||
+      !Number.isFinite(q0)||!Number.isFinite(q1)||!Number.isFinite(q2)||!Number.isFinite(q3)||!Number.isFinite(alpha)){
+      throw new Error(`PLY 第 ${i+1} 个高斯含无效数据`);
+    }
+    const invLen=1/length;
+    pos[p4]=x;pos[p4+1]=y;pos[p4+2]=z;pos[p4+3]=alpha;
+    rot[p4]=q0*invLen;rot[p4+1]=q1*invLen;rot[p4+2]=q2*invLen;rot[p4+3]=q3*invLen;
+    sz[p4]=sx;sz[p4+1]=sy;sz[p4+2]=szv;sz[p4+3]=0;
+    col[p4]=r;col[p4+1]=g;col[p4+2]=b;col[p4+3]=0;
+    const shBase=i*48;
+    for(let k=0;k<coeffs;k++){
+      const v0=data.getFloat32(row+shOffsets[k],true);
+      const v1=data.getFloat32(row+shOffsets[coeffs+k],true);
+      const v2=data.getFloat32(row+shOffsets[coeffs*2+k],true);
+      if(!Number.isFinite(v0)||!Number.isFinite(v1)||!Number.isFinite(v2))throw new Error(`PLY 第 ${i+1} 个高斯含无效数据`);
+      const dst=shBase+k*3;
+      shOut[dst]=v0;shOut[dst+1]=v1;shOut[dst+2]=v2;
+    }
   }
   return model;
 }

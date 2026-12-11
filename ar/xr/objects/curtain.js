@@ -58,9 +58,11 @@ function plaquePath(ctx,inset){
  ctx.lineTo(r-cut,b);ctx.lineTo(l+cut,b);ctx.lineTo(l,b-cut);ctx.lineTo(l,t+cut);ctx.closePath();
 }
 
-function openingStatus(ui){
+export function openingStatus(ui){
  if(ui.roomWait||ui.menu==='preset-load')return '等等演员就位';
  if(ui.menu==='preset-error')return '演出加载失败';
+ if(ui.show&&ui.menu==='show'&&ui.environmentReady===false)return '正在加载高画质背景';
+ if(ui.show&&ui.menu==='show'&&ui.motionsViewReady===false)return '等等演员就位';
  return null;
 }
 

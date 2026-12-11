@@ -7,7 +7,7 @@ import {LENS_MODES} from '../../gaussian-effects.js';
 import {VR_TRANSITIONS} from './vr-environment.js';
 import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 
-export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=9;
+export const WIDTH=.88,HEIGHT=.69,PAGE_SIZE=12;
 const TASK_PANEL_HEIGHT=.413;
 const placing=ui=>ui.menu==='home'&&(ui.pending||ui.loading);
 const compact=ui=>placing(ui)||['preset-load','preset-error','show'].includes(ui.menu);
@@ -17,15 +17,15 @@ export function panelCovers(ui,v){
  return !ui.presentation&&!ui.collapsed&&(ui.opening?v>=.2825&&v<=.7175:!compact(ui)||v<=compactHeight(ui));
 }
 
-const row=(y,items)=>items.map(([id,label,enabled=true,active=false],i)=>({id,label,enabled,active,
- x:.04+i*.92/items.length,y,w:.92/items.length-.012,h:.104}));
+const row=(y,items,h=.104)=>items.map(([id,label,enabled=true,active=false],i)=>({id,label,enabled,active,
+ x:.04+i*.92/items.length,y,w:.92/items.length-.012,h}));
 
 function listButtons(ui,prefix,start){
  const cards=ui.options.map(({id,name})=>[`${prefix}:${id}`,name,true,ui.selectedId===id&&prefix==='focus']);
  const navigation=ui.pages<=1?[['back','返回']]:[
   ['prev-page','上一页',ui.page>0],['back','返回'],['next-page','下一页',ui.page<ui.pages-1]
  ];
- return [...[0,3,6].flatMap((i,r)=>row(start+r*.128,cards.slice(i,i+3))),...row(.85,navigation)];
+ return [...[0,3,6,9].flatMap((i,r)=>row(start+r*.112,cards.slice(i,i+3),.092)),...row(.85,navigation)];
 }
 
 const previews=ui=>[['preview-entrance','预览入场',ui.revealable],['preview-exit','预览退场',ui.revealable]];
@@ -75,7 +75,7 @@ export function buttons(ui){
  if(ui.collapsed)return [{id:'menu',label:'展开场景菜单',x:.05,y:.05,w:.45,h:.11,enabled:true}];
  if(ui.menu==='library')return [
   ...row(.235,[['objects','可互动的物品',true,ui.tab==='object'],['animations','播放动画',true,ui.tab==='motion']]),
-  ...listButtons(ui,'asset',.375)
+  ...listButtons(ui,'asset',.365)
  ];
  if(ui.menu==='scene')return listButtons(ui,'focus',.25);
  if(ui.menu==='opening'){
@@ -155,7 +155,7 @@ export function buttons(ui){
  const main=row(.35,[['add','放置数字资产',true,true],...(ui.count?[['scene',`场景资产 · ${ui.count}`]]:[]),
   ...(ui.virtual||ui.anchored?[['save-preset',ui.saving?'正在保存':'保存场景',ui.count>0&&!ui.saving]]:[]),
   ...(ui.anchored&&ui.count?[['save-show','保存并演出',!ui.saving]]:[])]);
- const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'?
+ const current=ui.failed?[['retry','重试加载']]:ui.kind==='motion'||ui.kind==='console'?
   [['tune','精调'],['move','重新摆放'],['remove','移除']]:ui.kind==='object'?
   [['tune','精调'],['smaller','缩小'],['bigger','放大'],['remove','移除']]:ui.kind==='table'?[['tune','精调'],['remove','移除整套']]:[];
  return [...main,...row(.51,current),...row(.675,[...previews(ui),['effects','特效设置'],['portals','传送门',true,!!ui.portals?.linked],...(ui.canEditOpening?[['opening','开场牌']]:[]),
@@ -207,6 +207,7 @@ export function paintHud(ctx,canvas,ui,hover){
    const detail=env.id==='mr'?'当前保持真实透视（MR），选择上方世界即可体验超清 VR 演出':
     `${tLabel} · ${ui.virtual?'VR 常驻':ui.show?'响指进入 VR':env.preview?'预览 VR 中':'透视对齐中'} · 朝向 ${env.yawDeg}°`;
    text(detail,.238,'#9ae4e8',29);
+   text('可放置「维度操作台」按按钮，或胸前双掌相对向两侧拉开切换现实/VR',.765,'#becfd3',24);
   }else if(ui.menu==='opening'){
    const {custom,placing,scale}=ui.openingConfig;
    text(placing?'指向地面，看到预览后捏合确认':`${custom?'自定义位置':'自动放在舞台上方'} · 大小 ${Math.round(scale*100)}%`,.176,'#9ae4e8',36);
