@@ -322,6 +322,36 @@ async function testPureGestureAndMath() {
   assert.equal(res.locked, true);
   assert.equal(res.target.id, 11, 'Locks candidate mB only after full dwell on mB');
  }
+
+ // 8. Crisp intentional exits (<= 60ms): palm-down flip, natural relaxed open hand, and normal fist
+ {
+  const exitCases = [
+   ['palm-down flip', makeRightHand({palmDown: true, pitch: -Math.PI / 2})],
+   ['relaxed open palm', makeRightHand({fingerCurls: [0.16, 0.16, 0.16, 0.16]})],
+   ['normal fist', makeRightHand({fingerCurls: [1.45, 1.45, 1.45, 1.45]})],
+   ['lowered resting hand', makeRightHand({origin: [0.18, 0.96, -0.35]})],
+  ];
+  for (const [label, exitJoints] of exitCases) {
+   const m = {id: 20, kind: 'motion', transform: {anchor: {x: 0, y: 0, z: -2.0}, yaw: 0, height: 1.6}};
+   let {state, time} = lockHand(updateTelekinesis, claw, viewerMatrix, [m], 1000, 20);
+   assert.equal(state.phase, 'locked', `Locked before ${label}`);
+   let released = false;
+   // Must release crisply within 80ms (<= 4 frames at 50Hz), NOT drag out for 180ms!
+   for (let i = 0; i < 4; i++) {
+    const res = updateTelekinesis(state, {joints: exitJoints, viewerMatrix, motions: [m], time, elapsed: 20, allowed: true});
+    state = res.state;
+    time += 20;
+    if (res.justReleased) {
+     released = true;
+     break;
+    }
+   }
+   assert.equal(released, true, `Crisply releases on ${label} within 80ms`);
+   assert.equal(state.phase, 'idle', `Returns to idle after ${label}`);
+   assert.equal(m.transform.anchor.x, 0, `${label} does not kick actor position during release`);
+   assert.equal(m.transform.yaw, 0, `${label} does not kick actor yaw during release`);
+  }
+ }
 }
 
 async function testSceneAndPresetLifecycle() {
