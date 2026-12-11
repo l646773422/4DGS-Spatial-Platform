@@ -70,10 +70,21 @@ def align8(value: int) -> int:
     return (value + 7) & ~7
 
 
-def pack_sequence(input_dir: Path, output_path: Path, fps: float, name: str | None) -> dict:
+def pack_sequence(
+    input_dir: Path,
+    output_path: Path,
+    fps: float,
+    name: str | None,
+    min_frame: int | None = None,
+    max_frame: int | None = None,
+) -> dict:
     if not input_dir.is_dir():
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
     discovered = discover_ply_files(input_dir)
+    if min_frame is not None:
+        discovered = [item for item in discovered if item[0] >= min_frame]
+    if max_frame is not None:
+        discovered = [item for item in discovered if item[0] <= max_frame]
     if not discovered:
         raise ValueError(f"No valid .ply files found under {input_dir}")
 
@@ -172,13 +183,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-o", "--output", type=Path, default=None, help="Output .gsseq file path")
     parser.add_argument("--fps", type=float, default=25.0, help="Playback framerate (default: 25)")
     parser.add_argument("--name", type=str, default=None, help="Display name stored in header")
+    parser.add_argument("--min-frame", type=int, default=None, help="Minimum inclusive source frame number")
+    parser.add_argument("--max-frame", type=int, default=None, help="Maximum inclusive source frame number")
     args = parser.parse_args(argv)
 
     if args.fps <= 0:
         parser.error("--fps must be positive")
     input_dir = args.input_dir.resolve()
     output_path = (args.output or input_dir.with_suffix(".gsseq")).resolve()
-    summary = pack_sequence(input_dir, output_path, args.fps, args.name)
+    summary = pack_sequence(input_dir, output_path, args.fps, args.name, args.min_frame, args.max_frame)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

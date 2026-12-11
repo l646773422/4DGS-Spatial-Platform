@@ -33,6 +33,9 @@ export function viewSpaceLens(view,lens){
 }
 export const gaussianVertex=`#version 300 es
 precision highp float;precision highp int;
+#ifdef SOG_QUANTIZED
+precision highp usampler2D;
+#endif
 layout(location=0) in uint aId;
 #ifdef STATIC_INSTANCES
 layout(location=1) in uint aObject;
@@ -44,7 +47,14 @@ uniform float uAshProgress,uAshHeight;
 uniform vec3 uAshOrigin,uAshWind,uAshUp;
 #endif
 uniform float uRevealProgress;
+#ifdef SOG_QUANTIZED
+uniform usampler2D uSogMeans,uSogQuat,uSogScale,uSogSh0,uSogShN;
+uniform sampler2D uSogLut;
+uniform vec3 uSogMeansMin,uSogMeansMax;
+uniform int uSogQuatEncoding,uSogFlags;
+#else
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
+#endif
 uniform mat4 uModelView,uProjection;
 uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride;
 out vec2 vUV;out vec4 vColor;
@@ -54,6 +64,58 @@ mat3 axes(vec4 q){
   2.*(x*y-w*z),1.-2.*(x*x+z*z),2.*(y*z+w*x),
   2.*(x*z+w*y),2.*(y*z-w*x),1.-2.*(x*x+y*y));
 }
+#ifdef SOG_QUANTIZED
+vec4 decodeSogQuat(uvec4 qm){
+ if(uSogQuatEncoding==0){
+  vec3 ax=(vec3(qm.xyz)-128.)/127.;
+  float d=length(ax),n=d*1.57079632679;
+  float k=d>1e-6?sin(n)/d:1.57079632679;
+  return normalize(vec4(cos(n),ax*k));
+ }
+ vec3 t=(vec3(qm.xyz)/255.-.5)*1.41421356237;
+ float d=sqrt(max(0.,1.-dot(t,t)));
+ int m=int(qm.w)-252;
+ vec4 q=m==0?vec4(d,t.x,t.y,t.z):m==1?vec4(t.x,d,t.y,t.z):m==2?vec4(t.x,t.y,d,t.z):vec4(t.x,t.y,t.z,d);
+ return normalize(q);
+}
+uvec4 sogShTexel(int base,int off){
+ int a=base+off;
+ return texelFetch(uSogShN,ivec2(a&1023,a>>10),0);
+}
+vec3 sogShColor(uint r,uint g,uint b){
+ return vec3(
+  texelFetch(uSogLut,ivec2(int(r),0),0).b,
+  texelFetch(uSogLut,ivec2(int(g),0),0).b,
+  texelFetch(uSogLut,ivec2(int(b),0),0).b
+ );
+}
+vec3 shadingSog(vec3 d,int shLabel,int coeffs){
+ if(coeffs<=0)return vec3(0.);
+ float x=d.x,y=d.y,z=d.z;
+ int base=shLabel*uSHStride;
+ uvec4 t0=sogShTexel(base,0),t1=sogShTexel(base,1),t2=sogShTexel(base,2);
+ vec3 s0=sogShColor(t0.r,t0.g,t0.b),s1=sogShColor(t0.a,t1.r,t1.g),s2=sogShColor(t1.b,t1.a,t2.r);
+ vec3 c=.4886025119*(-s0*y+s1*z-s2*x);
+ if(coeffs>=8){
+  vec3 s3=sogShColor(t2.g,t2.b,t2.a);
+  uvec4 t3=sogShTexel(base,3),t4=sogShTexel(base,4),t5=sogShTexel(base,5);
+  vec3 s4=sogShColor(t3.r,t3.g,t3.b),s5=sogShColor(t3.a,t4.r,t4.g),s6=sogShColor(t4.b,t4.a,t5.r),s7=sogShColor(t5.g,t5.b,t5.a);
+  c+=1.0925484306*s3*x*y-1.0925484306*s4*y*z
+   +.3153915653*s5*(2.*z*z-x*x-y*y)-1.0925484306*s6*x*z+.5462742153*s7*(x*x-y*y);
+ }
+ if(coeffs>=15){
+  uvec4 t6=sogShTexel(base,6),t7=sogShTexel(base,7),t8=sogShTexel(base,8);
+  uvec4 t9=sogShTexel(base,9),t10=sogShTexel(base,10),t11=sogShTexel(base,11);
+  vec3 s8=sogShColor(t6.r,t6.g,t6.b),s9=sogShColor(t6.a,t7.r,t7.g),s10=sogShColor(t7.b,t7.a,t8.r),s11=sogShColor(t8.g,t8.b,t8.a);
+  vec3 s12=sogShColor(t9.r,t9.g,t9.b),s13=sogShColor(t9.a,t10.r,t10.g),s14=sogShColor(t10.b,t10.a,t11.r);
+  c+=-.5900435899*s8*y*(3.*x*x-y*y)+2.8906114426*s9*x*y*z
+   -.4570457995*s10*y*(4.*z*z-x*x-y*y)+.3731763326*s11*z*(2.*z*z-3.*x*x-3.*y*y)
+   -.4570457995*s12*x*(4.*z*z-x*x-y*y)+1.4453057213*s13*z*(x*x-y*y)
+   -.5900435899*s14*x*(x*x-3.*y*y);
+ }
+ return c;
+}
+#else
 float coefficient(int component){
  int address=int(aId)*uSHStride+component/4;
  return texelFetch(uFloatSH,ivec2(address%1024,address/1024),0)[component%4];
@@ -70,6 +132,7 @@ vec3 shading(vec3 d,int coeffs){
   -.5900435899*sh(14)*x*(x*x-3.*y*y);
  return c;
 }
+#endif
 bool outsideSide(float limit,float center,float w,vec3 row,vec3 rowW,mat3 axes,float support){
  if(abs(center)<=limit)return false;
  vec3 plane=limit*rowW-sign(center)*row;
@@ -106,6 +169,32 @@ ${gaussianEffectShader}
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
+#ifdef SOG_QUANTIZED
+ uvec4 ml=texelFetch(uSogMeans,uv,0),sc=texelFetch(uSogScale,uv,0),c0=texelFetch(uSogSh0,uv,0);
+ float alpha=texelFetch(uSogLut,ivec2(int(c0.w),0),0).a;
+ vec3 vPos=mix(uSogMeansMin,uSogMeansMax,vec3(ml.xyz)/65535.);
+ vec3 pos=sign(vPos)*(exp(abs(vPos))-1.);
+ vec4 ss=vec4(
+  texelFetch(uSogLut,ivec2(int(sc.x),0),0).r,
+  texelFetch(uSogLut,ivec2(int(sc.y),0),0).r,
+  texelFetch(uSogLut,ivec2(int(sc.z),0),0).r,
+  0.
+ );
+ vec4 cc=vec4(
+  texelFetch(uSogLut,ivec2(int(c0.x),0),0).g,
+  texelFetch(uSogLut,ivec2(int(c0.y),0),0).g,
+  texelFetch(uSogLut,ivec2(int(c0.z),0),0).g,
+  0.
+ );
+ vec3 eye=uEye;
+ if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
+ vec2 ashColor=vec2(0.);
+ if(uAshProgress>0.&&alpha>=1./255.)applyAsh(pos,ss.xyz,alpha,ashColor);
+ vec4 effectTint=vec4(0.);
+ vec2 bowTurn=vec2(1.,0.);
+ if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
+ mat4 modelView=uModelView;
+#else
  vec4 po=texelFetch(uPosOpa,uv,0),ss=texelFetch(uScaleSigma,uv,0),cc=texelFetch(uColorCenter,uv,0);
 #ifdef STATIC_INSTANCES
  int obj=int(aObject);
@@ -129,6 +218,7 @@ void main(){
  vec2 bowTurn=vec2(1.,0.);
  if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
  mat4 modelView=uModelView;
+#endif
 #endif
  if(alpha<1./255.)return;
  vec4 p=modelView*vec4(pos,1.);
@@ -159,7 +249,12 @@ void main(){
  vec4 clip=uProjection*p;
  if(p.z>=-.01||!(clip.w>0.)||abs(clip.z)>clip.w)return;
  vec2 center=clip.xy/clip.w;
+#ifdef SOG_QUANTIZED
+ uvec4 qm=texelFetch(uSogQuat,uv,0);
+ mat3 r=axes(decodeSogQuat(qm));
+#else
  mat3 r=axes(texelFetch(uQuat,uv,0));
+#endif
 #ifndef STATIC_INSTANCES
  if(bowTurn.y!=0.)r=bowCovariance(r,bowTurn);
 #endif
@@ -196,7 +291,16 @@ void main(){
  vec2 offset=pixelOffset/uSize*2.;
  gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
  vec3 rgb=cc.rgb;
-#ifdef STATIC_INSTANCES
+#ifdef SOG_QUANTIZED
+ if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.){
+  int shLabel=int(ml.w)+((uSogFlags&1)!=0?(int(qm.w)<<16):0);
+  rgb+=shadingSog(normalize(pos-eye),shLabel,uSHCoeffs);
+ }
+ if(uStageLight>0.&&ashColor.x<1.)rgb=applyStageLighting(rgb,pos,eye);
+ rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
+ rgb=mix(rgb,effectTint.rgb,effectTint.a);
+ rgb=mix(rgb,lensTint.rgb,lensTint.a);
+#elif defined(STATIC_INSTANCES)
  int coeffs=int(abs(eyeData.w))-1;
  if(coeffs>0&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),coeffs);
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
@@ -212,20 +316,37 @@ void main(){
 export const gaussianFragment=`#version 300 es
 precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
+const SHARED_UNIFORMS=['uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
+const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
+const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 export class ARGaussianRenderer{
  constructor(gl,sampleGeometry=null){
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
   this.sampleGeometry=sampleGeometry;
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
-  this.program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,gaussianVertex],[gl.FRAGMENT_SHADER,gaussianFragment]]){
+  this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;
+  const {program,uniforms}=this._compileProgram(gaussianVertex,[...FLOAT_TEXTURES,...SHARED_UNIFORMS]);
+  this.program=program;this.uniforms=uniforms;
+ }
+ _compileProgram(vertexSource,uniformNames){
+  const gl=this.gl,program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertexSource],[gl.FRAGMENT_SHADER,gaussianFragment]]){
    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
-   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);this.dispose();throw new Error(error);}
-   gl.attachShader(this.program,shader);gl.deleteShader(shader);
+   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(shader);gl.deleteShader(shader);gl.deleteProgram(program);throw new Error(error);}
+   gl.attachShader(program,shader);gl.deleteShader(shader);
   }
-  gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(program);gl.deleteProgram(program);throw new Error(error);}
+  const uniforms=Object.fromEntries(uniformNames.map(k=>[k,gl.getUniformLocation(program,k)]));
+  return {program,uniforms};
+ }
+ ensureSogProgram(){
+  if(this.sogProgram)return this.sogProgram;
+  const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,'#version 300 es\n#define SOG_QUANTIZED\n');
+  const {program,uniforms}=this._compileProgram(vertexSource,[...SOG_TEXTURES,'uSogMeansMin','uSogMeansMax','uSogQuatEncoding','uSogFlags',...SHARED_UNIFORMS]);
+  this.sogProgram=program;this.sogUniforms=uniforms;
+  return program;
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -306,13 +427,17 @@ export class ARGaussianRenderer{
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
  }
- allocFloatTexture(width,height,halfFloat=false){
+ allocTexture(width,height,internalFormat,bytesPerTexel){
   const gl=this.gl,texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.texStorage2D(gl.TEXTURE_2D,1,halfFloat?gl.RGBA16F:gl.RGBA32F,width,height);
-  const bytes=width*height*(halfFloat?8:16);this.textureBytes.set(texture,bytes);this.gpuBytes+=bytes;
+  gl.texStorage2D(gl.TEXTURE_2D,1,internalFormat,width,height);
+  const bytes=width*height*bytesPerTexel;this.textureBytes.set(texture,bytes);this.gpuBytes+=bytes;
   return texture;
+ }
+ allocFloatTexture(width,height,halfFloat=false){
+  const gl=this.gl;
+  return this.allocTexture(width,height,halfFloat?gl.RGBA16F:gl.RGBA32F,halfFloat?8:16);
  }
  deleteOwnedTexture(texture){
   if(!texture)return;
@@ -329,12 +454,12 @@ export class ARGaussianRenderer{
   gl.bindTexture(gl.TEXTURE_2D,null);
   const previous=this.staticVelGate;
   this.staticVelGate=next;this.staticVelGateRows=capRows;
-  for(const slot of this.staticSlots)if(!slot.released)slot.textures[1]=next;
+  for(const slot of this.staticSlots)if(!slot.released&&!slot.quantized)slot.textures[1]=next;
   if(previous)this.deleteOwnedTexture(previous);
   return next;
  }
  createStaticSlot(){
-  const slot=this.cloneResidentOrder({isStaticSlot:true,halfFloat:false,count:0,capacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,textures:[null,null,null,null,null,null],sampledGeometry:null});
+  const slot=this.cloneResidentOrder({isStaticSlot:true,quantized:false,halfFloat:false,count:0,capacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
   this.staticSlots.add(slot);
   return slot;
  }
@@ -353,63 +478,117 @@ export class ARGaussianRenderer{
   [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
   resource.active=order.length;
  }
+ _allocSlotShTexture(slot,texIdx,shCoeffs,shRows,needShAlloc,internalFormat,bytesPerTexel,glFormat,glType,emptyData){
+  const gl=this.gl;
+  if(shCoeffs===0){
+   if(!needShAlloc)return;
+   this.deleteOwnedTexture(slot.textures[texIdx]);
+   this.restoreUnpack();
+   slot.textures[texIdx]=this.allocTexture(1,1,internalFormat,bytesPerTexel);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1,1,glFormat,glType,emptyData);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   slot.shCapacityRows=0;
+  }else if(needShAlloc){
+   this.deleteOwnedTexture(slot.textures[texIdx]);
+   const shCap=Math.max(shRows,Math.ceil(shRows*1.15));
+   this.restoreUnpack();
+   slot.textures[texIdx]=this.allocTexture(1024,shCap,internalFormat,bytesPerTexel);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   slot.shCapacityRows=shCap;
+  }
+ }
  beginStaticSlotUpload(slot,frame){
   const gl=this.gl,signal=this.controller.signal;
   signal.throwIfAborted();
   if(slot.released)throw new DOMException('Scene changed','AbortError');
-  const halfFloat=!!frame.halfFloat;
+  const quantized=!!frame.quantized;
   this.pending.add(slot);
   try{
-   const needShAlloc=frame.shCoeffs>0&&(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat);
-   const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
-   const allocatedAny=reallocBase||needShAlloc||!this.staticVelGate||this.staticVelGateRows<frame.rows;
-   if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
-   slot.textures[1]=this.ensureStaticVelGate(frame.rows);
-   if(reallocBase){
-    const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
-    this.restoreUnpack();
-    if(!slot.textures[0]||slot.capacityRows<frame.rows){
-     this.deleteOwnedTexture(slot.textures[0]);
-     slot.textures[0]=this.allocFloatTexture(1024,capRows,false);
-    }
-    for(const idx of [2,3,4]){
-     this.deleteOwnedTexture(slot.textures[idx]);
-     slot.textures[idx]=this.allocFloatTexture(1024,capRows,halfFloat);
-    }
-    gl.bindTexture(gl.TEXTURE_2D,null);
-    slot.capacityRows=capRows;
+   if(!!slot.quantized!==quantized){
+    for(const t of slot.textures)if(t&&t!==this.staticVelGate)this.deleteOwnedTexture(t);
+    slot.textures=[null,null,null,null,null,null];
+    slot.capacityRows=0;slot.shCapacityRows=0;slot.quantized=quantized;slot.halfFloat=false;
    }
-   if(frame.shCoeffs===0){
-    if(!slot.textures[5]||slot.shCapacityRows>0){
-     this.deleteOwnedTexture(slot.textures[5]);
+   let uploads;
+   if(quantized){
+    this.ensureSogProgram();
+    const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows;
+    const needShAlloc=frame.shCoeffs===0?(!slot.textures[4]||slot.shCapacityRows>0):(!slot.textures[4]||slot.shCapacityRows<frame.shRows);
+    const needLut=!slot.textures[5];
+    const allocatedAny=reallocBase||needShAlloc||needLut;
+    if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
+    if(reallocBase){
+     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
      this.restoreUnpack();
-     slot.textures[5]=this.allocFloatTexture(1,1,false);
-     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4));
+     this.deleteOwnedTexture(slot.textures[0]);
+     slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA16UI,8);
+     for(const idx of [1,2,3]){
+      this.deleteOwnedTexture(slot.textures[idx]);
+      slot.textures[idx]=this.allocTexture(1024,capRows,gl.RGBA8UI,4);
+     }
      gl.bindTexture(gl.TEXTURE_2D,null);
-     slot.shCapacityRows=0;
+     slot.capacityRows=capRows;
     }
-   }else if(needShAlloc){
-    this.deleteOwnedTexture(slot.textures[5]);
-    const shCap=Math.max(frame.shRows,Math.ceil(frame.shRows*1.15));
-    this.restoreUnpack();
-    slot.textures[5]=this.allocFloatTexture(1024,shCap,halfFloat);
-    gl.bindTexture(gl.TEXTURE_2D,null);
-    slot.shCapacityRows=shCap;
+    this._allocSlotShTexture(slot,4,frame.shCoeffs,frame.shRows,needShAlloc,gl.RGBA8UI,4,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    if(needLut){
+     this.restoreUnpack();
+     slot.textures[5]=this.allocTexture(256,1,gl.RGBA32F,16);
+     gl.bindTexture(gl.TEXTURE_2D,null);
+    }
+    if(allocatedAny){
+     const allocErr=gl.getError();
+     if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
+    }
+    slot.quantized=true;slot.halfFloat=false;
+    uploads=[
+     [0,frame.meansLabel,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_SHORT,128],
+     [1,frame.quatMeta,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
+     [2,frame.scale,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
+     [3,frame.sh0,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
+    ];
+    if(frame.shCoeffs>0)uploads.push([4,frame.shNCentroids,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256]);
+    uploads.push([5,frame.lut,256,1,gl.RGBA,gl.FLOAT,1]);
+   }else{
+    const halfFloat=!!frame.halfFloat;
+    const needShAlloc=frame.shCoeffs===0?(!slot.textures[5]||slot.shCapacityRows>0):(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat);
+    const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
+    const allocatedAny=reallocBase||needShAlloc||!this.staticVelGate||this.staticVelGateRows<frame.rows;
+    if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
+    slot.textures[1]=this.ensureStaticVelGate(frame.rows);
+    if(reallocBase){
+     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+     this.restoreUnpack();
+     if(!slot.textures[0]||slot.capacityRows<frame.rows){
+      this.deleteOwnedTexture(slot.textures[0]);
+      slot.textures[0]=this.allocFloatTexture(1024,capRows,false);
+     }
+     for(const idx of [2,3,4]){
+      this.deleteOwnedTexture(slot.textures[idx]);
+      slot.textures[idx]=this.allocFloatTexture(1024,capRows,halfFloat);
+     }
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     slot.capacityRows=capRows;
+    }
+    const shInternal=frame.shCoeffs===0?gl.RGBA32F:(halfFloat?gl.RGBA16F:gl.RGBA32F);
+    const shBpt=frame.shCoeffs===0?16:(halfFloat?8:16);
+    const shGlType=frame.shCoeffs===0?gl.FLOAT:(halfFloat?gl.HALF_FLOAT:gl.FLOAT);
+    this._allocSlotShTexture(slot,5,frame.shCoeffs,frame.shRows,needShAlloc,shInternal,shBpt,gl.RGBA,shGlType,new Float32Array(4));
+    if(allocatedAny){
+     const allocErr=gl.getError();
+     if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
+    }
+    slot.quantized=false;slot.halfFloat=halfFloat;
+    const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;
+    const attrType=halfFloat?gl.HALF_FLOAT:gl.FLOAT;
+    uploads=[
+     [0,frame.posOpa,1024,frame.rows,gl.RGBA,gl.FLOAT,128],
+     [2,attrView(frame.quat),1024,frame.rows,gl.RGBA,attrType,128],
+     [3,attrView(frame.scaleSigma),1024,frame.rows,gl.RGBA,attrType,128],
+     [4,attrView(frame.colorCenter),1024,frame.rows,gl.RGBA,attrType,128],
+    ];
+    if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),1024,frame.shRows,gl.RGBA,attrType,128]);
    }
-   if(allocatedAny){
-    const allocErr=gl.getError();
-    if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
-   }
-   slot.halfFloat=halfFloat;
-   const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;
-   const uploads=[
-    [0,frame.posOpa,frame.rows,false],
-    [2,attrView(frame.quat),frame.rows,halfFloat],
-    [3,attrView(frame.scaleSigma),frame.rows,halfFloat],
-    [4,attrView(frame.colorCenter),frame.rows,halfFloat],
-   ];
-   if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),frame.shRows,halfFloat]);
-   const total=uploads.reduce((sum,[,values,rows,isHalf])=>sum+Math.min(values.byteLength,rows*1024*(isHalf?8:16)),0);
+   const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);
    return {slot,frame,uploads,uIdx:0,row:0,completed:0,total,done:false};
   }catch(error){
    this.pending.delete(slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
@@ -424,10 +603,10 @@ export class ARGaussianRenderer{
    const began=performance.now();
    this.restoreUnpack();
    do{
-    const [texIdx,values,rowCount,isHalf]=job.uploads[job.uIdx];
+    const [texIdx,values,width,rowCount,glFormat,glType,batchRows]=job.uploads[job.uIdx];
     gl.bindTexture(gl.TEXTURE_2D,job.slot.textures[texIdx]);
-    const batch=Math.min(128,rowCount-job.row),slice=values.subarray(job.row*1024*4,(job.row+batch)*1024*4);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,job.row,1024,batch,gl.RGBA,isHalf?gl.HALF_FLOAT:gl.FLOAT,slice);
+    const batch=Math.min(batchRows,rowCount-job.row),slice=values.subarray(job.row*width*4,(job.row+batch)*width*4);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,job.row,width,batch,glFormat,glType,slice);
     job.completed+=slice.byteLength;job.row+=batch;
     if(job.row===rowCount){job.uIdx++;job.row=0;}
    }while(job.uIdx<job.uploads.length&&performance.now()-began<budgetMs);
@@ -435,6 +614,10 @@ export class ARGaussianRenderer{
    if(job.uIdx>=job.uploads.length){
     const {slot,frame}=job;
     slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;
+    if(frame.quantized){
+     slot.sogMeansMin=frame.meansMin;slot.sogMeansMax=frame.meansMax;
+     slot.sogQuatEncoding=frame.quatEncoding;slot.sogFlags=frame.flags;
+    }
     this.uploadOrderImmediate(slot,frame.order);
     if(checkError){const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`序列帧 GPU 上传失败 (${error})`);}
     this.pending.delete(slot);job.done=true;
@@ -481,8 +664,16 @@ export class ARGaussianRenderer{
   if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
   gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  gl.useProgram(this.program);const u=this.uniforms;
-  for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'][i]],i);}
+  const isSog=!!r.quantized;
+  const prog=isSog?this.ensureSogProgram():this.program;
+  const u=isSog?this.sogUniforms:this.uniforms;
+  const texNames=isSog?SOG_TEXTURES:FLOAT_TEXTURES;
+  gl.useProgram(prog);
+  for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[texNames[i]],i);}
+  if(isSog){
+   gl.uniform3fv(u.uSogMeansMin,r.sogMeansMin);gl.uniform3fv(u.uSogMeansMax,r.sogMeansMax);
+   gl.uniform1i(u.uSogQuatEncoding,r.sogQuatEncoding);gl.uniform1i(u.uSogFlags,r.sogFlags);
+  }
   const modelView=multiply(view,model);
   gl.uniformMatrix4fv(u.uModelView,false,modelView);gl.uniformMatrix4fv(u.uProjection,false,projection);
   gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniform1f(u.uTime,time);
@@ -555,5 +746,5 @@ export class ARGaussianRenderer{
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
  }
- dispose(){this.controller.abort();this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
+ dispose(){this.controller.abort();this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);if(this.sogProgram)this.gl.deleteProgram(this.sogProgram);this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;}
 }
