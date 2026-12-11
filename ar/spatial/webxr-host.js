@@ -10,8 +10,30 @@ export class WebXRSessionHost{
   if(typeof options.rendererFactory!=='function')throw new Error('A compatible graphics binding is required');
   this.options=options;
   this.pressedInputs=new Set();this.cancelledInputs=new Set();
-  this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';this.rafId=null;
-  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();});
+  this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';this.rafId=null;this.contextLost=false;this.consecutiveFrameErrors=0;
+  this.onContextLost=event=>{event.preventDefault();this.contextLost=true;this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();};
+  this.onContextRestored=()=>{this.contextLost=false;};
+  this.bindCanvas(canvas);
+ }
+ bindCanvas(canvas){
+  this.canvas=canvas;
+  canvas.addEventListener('webglcontextlost',this.onContextLost);
+  canvas.addEventListener('webglcontextrestored',this.onContextRestored);
+ }
+ ensureHealthyCanvas(){
+  if(!this.contextLost&&!this.gl?.isContextLost?.())return;
+  const old=this.canvas;
+  old.removeEventListener('webglcontextlost',this.onContextLost);
+  old.removeEventListener('webglcontextrestored',this.onContextRestored);
+  if(typeof old.cloneNode==='function'){
+   const fresh=old.cloneNode(false);
+   old.parentNode?.replaceChild(fresh,old);
+   this.bindCanvas(fresh);
+  }else{
+   this.bindCanvas(old);
+  }
+  this.gl=null;
+  this.contextLost=false;
  }
  async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
@@ -41,7 +63,8 @@ export class WebXRSessionHost{
    record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
    record.domOverlay=session.domOverlayState?.type||null;
    record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
-   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl)throw new Error('此浏览器无法创建 WebGL2 上下文。');
+   this.ensureHealthyCanvas();
+   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
    const nativeScale=this.options.renderScale==='native'
     ?(typeof XRWebGLLayer!=='undefined'&&typeof XRWebGLLayer.getNativeFramebufferScaleFactor==='function'
@@ -88,7 +111,7 @@ export class WebXRSessionHost{
     catch(error){this.state.error('input',error);}this.callbacks.change?.();
    });
    this.renderer=this.options.rendererFactory(this.gl);record.webgl={version:this.gl.getParameter(this.gl.VERSION),renderer:this.gl.getParameter(this.gl.RENDERER),alpha:this.gl.getContextAttributes()?.alpha};
-   this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;
+   this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;this.consecutiveFrameErrors=0;
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
    const tick=(time,native)=>{
@@ -114,8 +137,14 @@ export class WebXRSessionHost{
       record.inputs=inputs.map(({id,kind,handedness,targetRayMode,profiles,pressed,ray,grip,buttons})=>({id,kind,handedness,targetRayMode,profiles,pressed,ray:!!ray,grip:!!grip,buttons}));
       const scene=this.callbacks.frame?.(frame);if(scene){record.lastRenderedViews=this.renderer.render(frame,scene,this.layer.framebuffer);record.renderedViews+=record.lastRenderedViews;}
      }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
+     this.consecutiveFrameErrors=0;
      if(time-this.lastUi>250){this.lastUi=time;const sorted=[...this.intervals].sort((a,b)=>a-b);const median=sorted[Math.floor(sorted.length/2)];record.callbackHz=median>0?Math.round(1000/median):null;this.callbacks.change?.();}
-    }catch(error){this.state.error('frame',error);this.callbacks.change?.();this.stop();return;}
+    }catch(error){
+     this.state.error('frame',error);this.callbacks.change?.();
+     this.consecutiveFrameErrors++;
+     const fatal=this.contextLost||this.gl?.isContextLost?.()||Boolean(this.roomAnchor?.error)||this.consecutiveFrameErrors>=3;
+     if(fatal){this.stop();return;}
+    }
     if(this.session===session&&this.phase==='running')this.rafId=session.requestAnimationFrame(tick);
    };
    this.rafId=session.requestAnimationFrame(tick);this.callbacks.change?.();
@@ -182,7 +211,7 @@ export class WebXRSessionHost{
   if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
   this.roomAnchor?.dispose();this.roomAnchor=null;
   this.probe?.dispose();this.probe=null;
-  try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);this.callbacks.change?.();}
+  try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);if(this.session===session)this.ended(session);else this.callbacks.change?.();}
  }
  ended(session){
   if(this.session===session){

@@ -360,8 +360,11 @@ export class ARGaussianRenderer{
   const halfFloat=!!frame.halfFloat;
   this.pending.add(slot);
   try{
-   slot.textures[1]=this.ensureStaticVelGate(frame.rows);
+   const needShAlloc=frame.shCoeffs>0&&(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat);
    const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
+   const allocatedAny=reallocBase||needShAlloc||!this.staticVelGate||this.staticVelGateRows<frame.rows;
+   if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
+   slot.textures[1]=this.ensureStaticVelGate(frame.rows);
    if(reallocBase){
     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
     this.restoreUnpack();
@@ -385,13 +388,17 @@ export class ARGaussianRenderer{
      gl.bindTexture(gl.TEXTURE_2D,null);
      slot.shCapacityRows=0;
     }
-   }else if(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat){
+   }else if(needShAlloc){
     this.deleteOwnedTexture(slot.textures[5]);
     const shCap=Math.max(frame.shRows,Math.ceil(frame.shRows*1.15));
     this.restoreUnpack();
     slot.textures[5]=this.allocFloatTexture(1024,shCap,halfFloat);
     gl.bindTexture(gl.TEXTURE_2D,null);
     slot.shCapacityRows=shCap;
+   }
+   if(allocatedAny){
+    const allocErr=gl.getError();
+    if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
    }
    slot.halfFloat=halfFloat;
    const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;

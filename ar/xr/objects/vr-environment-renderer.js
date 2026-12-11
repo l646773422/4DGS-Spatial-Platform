@@ -280,7 +280,14 @@ void main(){
  outColor=vec4(outRgb,alpha);
 }`;
 
-export class XRVREnvironmentRenderer{
+ const yieldTick=()=>new Promise(resolve=>setTimeout(resolve,0));
+ const isConstrainedXrDevice=()=>{
+  const ua=globalThis.navigator?.userAgent||'';
+  const mem=globalThis.navigator?.deviceMemory;
+  return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua)||(Number.isFinite(mem)&&mem<=6);
+ };
+
+ export class XRVREnvironmentRenderer{
  constructor(overlay){
   this.overlay=overlay;
   this.gl=overlay.gl;
@@ -335,7 +342,7 @@ export class XRVREnvironmentRenderer{
   gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
  }
 
- async uploadCubemapAtSize(env,faceBlobs,faceSize,signal){
+ async uploadCubemapAtSize(env,faceSize,signal){
   const gl=this.gl;
   if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
   const texture=gl.createTexture();
@@ -344,11 +351,14 @@ export class XRVREnvironmentRenderer{
   const needResize=faceSize!==rawSize;
   const bitmapOptions=needResize?{resizeWidth:faceSize,resizeHeight:faceSize,resizeQuality:'high'}:undefined;
   try{
+   // Stream one cubemap face at a time and yield between faces to avoid 6x CPU/GPU spikes and XR frame stalls.
    for(const face of CUBE_FACES){
+    signal.throwIfAborted();
+    const bytes=await loadCubemapFaceBytes(env,face,signal);
     signal.throwIfAborted();
     let bitmap=null;
     try{
-     bitmap=await createImageBitmap(faceBlobs[face],bitmapOptions);
+     bitmap=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}),bitmapOptions);
      signal.throwIfAborted();
      if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
      while(gl.getError()!==gl.NO_ERROR){}
@@ -370,8 +380,10 @@ export class XRVREnvironmentRenderer{
     }finally{
      bitmap?.close?.();
     }
+    await yieldTick();
    }
 
+   signal.throwIfAborted();
    if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
    while(gl.getError()!==gl.NO_ERROR){}
    gl.activeTexture(gl.TEXTURE0);
@@ -388,6 +400,8 @@ export class XRVREnvironmentRenderer{
    const mipErr=gl.getError();
    gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
    if(mipErr!==gl.NO_ERROR)throw new Error(`VR 立方体 Mipmap 生成失败 (${mipErr})`);
+   await yieldTick();
+   signal.throwIfAborted();
    this.verifyCubemapReady(texture);
    return texture;
   }catch(error){
@@ -515,30 +529,33 @@ export class XRVREnvironmentRenderer{
 
   const task=(async()=>{
    try{
-    const entries=await Promise.all(CUBE_FACES.map(async face=>{
-     controller.signal.throwIfAborted();
-     const bytes=await loadCubemapFaceBytes(env,face,controller.signal);
-     controller.signal.throwIfAborted();
-     return [face,new Blob([bytes],{type:'image/jpeg'})];
-    }));
-    const faceBlobs=Object.fromEntries(entries);
+    // Release the previous cubemap BEFORE allocating the next one so switching VR worlds never doubles VRAM.
+    if(this.activeTexture&&this.activeId!==env.id){
+     const previous=this.activeTexture;
+     this.activeTexture=null;
+     this.activeId=null;
+     this.loadedFaceSize=0;
+     if(!this.gl.isContextLost())this.gl.deleteTexture(previous);
+    }
 
     const rawSize=env.resources?.faces?.px?.size||4096;
-    const primarySize=Math.min(rawSize,this.maxCubeSize);
+    const capSize=isConstrainedXrDevice()?2048:4096;
+    const primarySize=Math.min(rawSize,this.maxCubeSize,capSize);
+    const fallbackSize=primarySize>2048?2048:primarySize>1024?1024:0;
     let actualSize=primarySize;
     let texture;
     try{
-     texture=await this.uploadCubemapAtSize(env,faceBlobs,primarySize,controller.signal);
+     texture=await this.uploadCubemapAtSize(env,primarySize,controller.signal);
     }catch(primaryError){
-     if(controller.signal.aborted||primarySize<=2048)throw primaryError;
-     actualSize=2048;
-     texture=await this.uploadCubemapAtSize(env,faceBlobs,2048,controller.signal);
+     if(controller.signal.aborted||!fallbackSize)throw primaryError;
+     actualSize=fallbackSize;
+     texture=await this.uploadCubemapAtSize(env,fallbackSize,controller.signal);
     }
     const previous=this.activeTexture;
     this.activeTexture=texture;
     this.activeId=env.id;
     this.loadedFaceSize=actualSize;
-    if(previous&&previous!==texture)this.gl.deleteTexture(previous);
+    if(previous&&previous!==texture&&!this.gl.isContextLost())this.gl.deleteTexture(previous);
     this.status='ready';
     return texture;
    }catch(error){

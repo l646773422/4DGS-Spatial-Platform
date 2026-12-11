@@ -18,7 +18,7 @@ import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v42','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v43','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -200,6 +200,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){
   scene?.dispose();scene=null;
+  decodedAssets.clear();
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
@@ -253,7 +254,7 @@ function sessionStatus(){
  if(scene?.roomWait)return scene.show?'等等演员就位':scene.roomWait;
  if(scene?.menu==='preset-error')return `场景加载失败 · ${scene.status}`;
  if(scene?.menu==='preset-load')return scene.show?'等等演员就位':scene.status;
- if(scene?.show&&scene?.menu==='show'&&!scene?.showAssetsReady){
+ if(scene?.show&&scene?.menu==='show'&&(scene.display.phase==='hidden'||scene.display.phase==='statue')&&!scene?.showAssetsReady){
   return scene.environmentReady===false?'正在加载高画质背景':'等等演员就位';
  }
  if(scene?.show)return scene.display.phase==='hidden'?'等待好戏开幕':'正在演出。';

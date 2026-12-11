@@ -7,6 +7,7 @@ import {XRStageEffects} from './stage-effects.js';
 import {XRStageLighting} from './stage-lighting.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRPalmMenuButton} from './palm-menu-button.js';
+import {XRTelekinesisEffect} from './telekinesis-effect.js';
 import {XRPortalRenderer} from './portal-renderer.js';
 import {XRLensOverlay} from './xray-lens.js';
 import {XRConsoleRenderer} from './console-renderer.js';
@@ -57,6 +58,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.objects=new ObjectRenderer(gl);
    this.snapCharge=new XRSnapChargeEffect(this);
    this.palmMenuButton=new XRPalmMenuButton(this);
+   this.telekinesis=new XRTelekinesisEffect(this);
    this.portals=new XRPortalRenderer(this);
    this.lensOverlay=new XRLensOverlay(this);
    this.consoles=new XRConsoleRenderer(this);
@@ -68,7 +70,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
    loadEnvironment:(env,signal)=>this.vrEnvironment.load(env,signal),
-   environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error}),
+   environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error,failedIds:[...this.vrEnvironment.failedIds]}),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
  }
@@ -186,6 +188,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const vp=multiply(view.projection,view.viewMatrix);
   this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
+  this.telekinesis.drawFloor(vp,scene.telekinesis,frame.time);
   this.portals.draw(vp,frame.viewerMatrix,scene.portals,scene.portalPreview,frame.time,scene.portalHighlight,scene.exitingPortals,scene.portalGlobalReveal??1);
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
   const progress=scene.display.phase==='statue'||scene.display.phase==='awakening'?1:scene.display.progress;
@@ -243,6 +246,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);
   this.realityRip.draw(vp,frame.viewerMatrix,scene.realityRip,scene.isInVr,frame.time);
   this.palmMenuButton.draw(vp,frame.viewerMatrix,scene.palmMenu,scene.state.presentation);
+  this.telekinesis.drawPalm(vp,frame.viewerMatrix,scene.telekinesis,frame.time);
  }
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
