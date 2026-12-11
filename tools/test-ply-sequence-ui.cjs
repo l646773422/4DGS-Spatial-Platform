@@ -236,6 +236,57 @@ function driveHands() {
       }
       assert.ok(seenFrames.size >= 6, `Expected rapidly advancing sourceFrames, got ${[...seenFrames]}`);
 
+      // Continuously rotate motion.transform.yaw (~3.5 rad/s over 25 XR frames while playing, simulating telekinesis)
+      const spinCheck = await page.evaluate(() => new Promise(resolve => {
+        const actor = xrAssets.host.renderer.motions.values().next().value;
+        const seq = actor.plySequence;
+        const origPrepare = seq.prepareFrame.bind(seq);
+        const samples = [];
+        let lastNow = null;
+        let frames = 0;
+
+        seq.prepareFrame = (...args) => {
+          const res = origPrepare(...args);
+          if (res && seq.activeSlot?.sortedBack) {
+            const sb = seq.activeSlot.sortedBack;
+            const cb = actor.camera.back;
+            const dot = sb[0] * cb[0] + sb[1] * cb[1] + sb[2] * cb[2];
+            samples.push({ dot, frameIndex: seq.activeSlot.frameIndex });
+          }
+          return res;
+        };
+
+        const prevBeforeFrame = fakeXR.beforeFrame;
+        fakeXR.beforeFrame = now => {
+          const t = prevBeforeFrame ? prevBeforeFrame(now) : now;
+          const dtSec = lastNow === null ? 0.02 : Math.min(0.04, Math.max(0.005, (t - lastNow) / 1000));
+          lastNow = t;
+          const motion = xrAssets.host.renderer.renderScene?.motions?.[0];
+          if (motion) motion.transform.yaw += 3.5 * dtSec;
+          frames++;
+          if (frames >= 25) {
+            fakeXR.beforeFrame = prevBeforeFrame;
+            setTimeout(() => {
+              seq.prepareFrame = origPrepare;
+              const minDot = samples.reduce((m, s) => Math.min(m, s.dot), Infinity);
+              const uniqueFrames = new Set(samples.map(s => s.frameIndex)).size;
+              resolve({
+                count: samples.length,
+                minDot,
+                uniqueFrames,
+                glErr: xrAssets.host.gl.getError(),
+              });
+            }, 30);
+          }
+          return t;
+        };
+      }));
+      assert.ok(spinCheck.count >= 25, `Expected >= 25 sampled XR frames during spin, got ${spinCheck.count}`);
+      assert.ok(spinCheck.uniqueFrames >= 4, `Expected >= 4 sequence frames during continuous spin, got ${spinCheck.uniqueFrames}`);
+      assert.ok(spinCheck.minDot >= 0.75, `Expected min dot >= 0.75 during continuous spin (zero inverted frames), got ${spinCheck.minDot.toFixed(3)}`);
+      assert.equal(spinCheck.glErr, 0);
+      console.log(`PASS [/ar/xr/ continuous spin]: samples=${spinCheck.count}, uniqueFrames=${spinCheck.uniqueFrames}, minDot=${spinCheck.minDot.toFixed(3)}`);
+
       // Rotate viewer 180 degrees around the dancer and verify ALL slots re-sort rapidly without multi-loop lag.
       await page.evaluate(() => {
         fakeXR.viewerX = 0;
@@ -478,7 +529,7 @@ function driveHands() {
           const seq = actor?.plySequence;
           const active = seq?.activeSlot;
           if (!seq || !active || active.frameIndex !== 0 || active.uploading) return false;
-          if (seq.uploadJob || seq.sortBusy || seq.pendingSortResult) return false;
+          if (seq.uploadJob || seq.sortBusy || (seq.pendingSortResults?.size ?? 0) > 0) return false;
           if (actor.metrics.warmedSlots < actor.metrics.targetSlots) return false;
           const sb = active.sortedBack, cb = actor.camera.back;
           const dot = sb ? sb[0] * cb[0] + sb[1] * cb[1] + sb[2] * cb[2] : -1;
