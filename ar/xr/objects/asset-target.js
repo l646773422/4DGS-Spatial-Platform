@@ -16,7 +16,7 @@ function intersectBounds(ray,matrix,min,max){
  return near;
 }
 
-export function aimSceneAsset(ray,prop,motions,tables,transformOf){
+export function aimSceneAsset(ray,prop,motions,tables,transformOf,consoles=[]){
  let closest=prop;
  const check=(item,matrix,min,max)=>{
   const distance=intersectBounds(ray,matrix,min,max);
@@ -31,6 +31,10 @@ export function aimSceneAsset(ray,prop,motions,tables,transformOf){
   for(const table of tables){
    const size=table.sizeScale??1;
    check(table,table.fixedPose,[-.29*size,-.75*size,-.23*size],[.29*size,.06*size,.23*size]);
+  }
+  for(const item of consoles){
+   const size=item.sizeScale??1;
+   check(item,item.fixedPose,[-.22*size,0,-.22*size],[.22*size,.88*size,.22*size]);
   }
  }
  return closest;

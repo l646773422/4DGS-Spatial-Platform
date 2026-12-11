@@ -942,7 +942,7 @@ void main() {
 // Direct float FreeTimeGS++ path (no 4dv chunk quantization).
 const splatEffects = `
 uniform int uEffect;
-uniform float uEffectProgress;
+uniform float uEffectProgress, uEffectRadius;
 uniform vec3 uEffectCenter;
 
 float randomSplat(uint id) {
@@ -959,7 +959,9 @@ float gaussianPulse(float dt, float sigma) {
   float distance = dt/sigma;
   return exp(-.5 * distance * distance);
 }
-vec3 applySplatEffect(vec3 pos, inout vec4 color, inout vec3 size) {
+vec3 applySplatEffect(vec3 pos, inout vec4 color, inout vec3 size, out float spreadGaussianReveal, out float spreadPointScale) {
+  spreadGaussianReveal = 1.;
+  spreadPointScale = 1.;
   if (uEffect == 0) return pos;
   vec3 p = pos - uEffectCenter;
   float t = uEffectProgress;
@@ -999,10 +1001,29 @@ vec3 applySplatEffect(vec3 pos, inout vec4 color, inout vec3 size) {
     p += .65 * scatter * sparks;
     color.rgb += vec3(.65, .24, .78) * sparks;
     size *= 1. + .35 * sparks;
-  } else if (uEffect == 9) { // Spread.
-    p.xy *= 1. + .38 * beat;
-    p += scatter * .24 * beat;
-    color.a *= 1. - .26 * beat;
+  } else if (uEffect == 9) { // Spread: sparse 3D structure -> radial Gaussian completion.
+    float sp = clamp(t, 0., 1.);
+    float pointPhase = smoothstep(0., .38, sp);
+    float gaussianPhase = smoothstep(.42, 1., sp);
+    float radialDist = length(p.xy);
+    float dist = length(vec2(radialDist, p.z * .65));
+    float posProgress = clamp(dist / max(uEffectRadius, .05), 0., 1.);
+    float pointStart = min(posProgress, .92);
+    float pointReveal = clamp((pointPhase - pointStart) / .08, 0., 1.);
+    float gaussianStart = min(posProgress, .84);
+    float gaussianReveal = clamp((gaussianPhase - gaussianStart) / .16, 0., 1.);
+    vec2 waveDir = radialDist > 1e-4 ? p.xy / radialDist : vec2(0.);
+    float ripple = min(.18, max(uEffectRadius, .05) * .045);
+    p.xy += waveDir * (sin(pointReveal * 3.14159265) * ripple * (1. - gaussianReveal));
+    float fillFactor = 1.;
+    if (seed >= .32) {
+      float fillStart = (seed - .32) * .85;
+      float fillCompleted = smoothstep(fillStart, fillStart + .42, gaussianReveal);
+      fillFactor = mix(.16, 1., fillCompleted);
+      spreadPointScale = mix(.72, 1., fillCompleted);
+    }
+    color.a *= pointReveal * fillFactor;
+    spreadGaussianReveal = gaussianReveal;
   } else if (uEffect == 10 || uEffect == 11) { // Rain and spiralling rain.
     float fall = smoothstep(seed * .45, .62 + seed * .38, t);
     p.z += (.35 + .75 * seed) * (1. - fall);
@@ -1120,7 +1141,9 @@ void main() {
       gl_Position=vec4(2.,2.,2.,1.);vColor=vec4(0.);vUV=vec2(0.);return;
     }
   }
-  pos = applySplatEffect(pos, color, size) * uScale;
+  float spreadGaussianReveal = 1.;
+  float spreadPointScale = 1.;
+  pos = applySplatEffect(pos, color, size, spreadGaussianReveal, spreadPointScale) * uScale;
   vec3 delta = pos - uEye;
   vec3 p = vec3(dot(uRight, delta), dot(uUp, delta), -dot(uBack, delta));
   vDepth=p.z;
@@ -1155,7 +1178,14 @@ void main() {
   vec2 axis2 = vec2(-basis.y, basis.x) * sqrt(2. * l2);
   float support = sqrt(max(0., log(255. * color.a)));
   vec2 corner = vec2((gl_VertexID & 1) == 0 ? -support : support, (gl_VertexID & 2) == 0 ? -support : support);
-  vec2 screen = uFocal * p.xy / p.z + corner.x * axis1 + corner.y * axis2;
+  vec2 pixelOffset = corner.x * axis1 + corner.y * axis2;
+  if (spreadGaussianReveal < 1.) {
+    vec2 perp = vec2(-basis.y, basis.x);
+    float pointPx = clamp(uSize.y * .0028, 2.2, 5.5) * spreadPointScale;
+    vec2 pointPixel = (corner.x * basis + corner.y * perp) * (pointPx / max(support, 1e-4));
+    pixelOffset = mix(pointPixel, pixelOffset, spreadGaussianReveal);
+  }
+  vec2 screen = uFocal * p.xy / p.z + pixelOffset;
   gl_Position = vec4(screen / uSize * 2., 0., 1.);
   vUV = corner;
   vShapeUV = uSplatShape == 0 ? vec2(0.) : corner / max(support, .0001);
@@ -1265,7 +1295,7 @@ class GaussianRenderer {
         .map(k => [k, gl.getUniformLocation(this.programPly, k)])
     );
     this.uniformsFt = Object.fromEntries(
-      [...courtUniformNames, 'uTextureFloor', 'uPosOpa', 'uVelGate', 'uQuat', 'uScaleSigma', 'uColorCenter', 'uFloatSH', 'uSHCoeffs', 'uSHStride', 'uEye', 'uRight', 'uUp', 'uBack', 'uScale', 'uSize', 'uTime', 'uFocal', 'uNear', 'uEffect', 'uEffectProgress', 'uEffectCenter', 'uSplatShape', 'uTrailSeconds']
+      [...courtUniformNames, 'uTextureFloor', 'uPosOpa', 'uVelGate', 'uQuat', 'uScaleSigma', 'uColorCenter', 'uFloatSH', 'uSHCoeffs', 'uSHStride', 'uEye', 'uRight', 'uUp', 'uBack', 'uScale', 'uSize', 'uTime', 'uFocal', 'uNear', 'uEffect', 'uEffectProgress', 'uEffectRadius', 'uEffectCenter', 'uSplatShape', 'uTrailSeconds']
         .map(k => [k, gl.getUniformLocation(this.programFt, k)])
     );
     this.vao = gl.createVertexArray();
@@ -1281,6 +1311,7 @@ class GaussianRenderer {
     this.textures = [];
     this.active = 0;
     this.count = 0;
+    this.effectRadius = 2;
   }
 
   _makeTexture(internal, format, type, data, width, height, ArrayType) {
@@ -1320,6 +1351,21 @@ class GaussianRenderer {
       this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.scaleSigma, 1024, h, Float32Array);
       this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.colorCenter, 1024, h, Float32Array);
       this._makeTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, model.shData || new Float32Array(4), model.shData ? 1024 : 1, model.shData ? Math.ceil(model.count * this.shStride / 1024) : 1, Float32Array);
+      const [tx, ty, tz] = SCENE.camera?.target || [0, 0, 0];
+      const stride = Math.max(1, Math.floor(model.count / 1024));
+      const distances = [];
+      for (let i = 0; i < model.count; i += stride) {
+        const o = i * 4;
+        const d = Math.hypot(model.posOpa[o] - tx, model.posOpa[o + 1] - ty, (model.posOpa[o + 2] - tz) * .65);
+        if (Number.isFinite(d)) distances.push(d);
+      }
+      if (distances.length) {
+        distances.sort((a, b) => a - b);
+        const p95 = distances[Math.min(distances.length - 1, Math.floor(distances.length * .95))];
+        this.effectRadius = Math.max(.6, Math.min(12, p95));
+      } else {
+        this.effectRadius = 2;
+      }
     } else {
       this.shCoeffs = model.shSize / 3;
       this.shStride = Math.ceil(model.shSize / 16);
@@ -1342,7 +1388,7 @@ class GaussianRenderer {
   }
 
   captureResident() {
-    return Object.fromEntries(['textures','index','vao','active','count','mode','program','shCoeffs','shStride','orderCapacity'].map(k=>[k,this[k]]));
+    return Object.fromEntries(['textures','index','vao','active','count','mode','program','shCoeffs','shStride','orderCapacity','effectRadius'].map(k=>[k,this[k]]));
   }
   useResident(resource) { Object.assign(this, resource); }
   cloneResidentOrder(resource) {
@@ -1390,6 +1436,7 @@ class GaussianRenderer {
     this.textures = [];
     this.active = 0;
     this.count = 0;
+    this.effectRadius = 2;
   }
 
   draw(camera, time, scale, background = [0, 0, 0], appearance) {
@@ -1434,6 +1481,7 @@ class GaussianRenderer {
       gl.uniform1i(u.uSplatShape, appearance?.shape ?? 0);
       gl.uniform1i(u.uEffect, appearance?.effect ?? 0);
       gl.uniform1f(u.uEffectProgress, appearance?.progress ?? 1);
+      gl.uniform1f(u.uEffectRadius, this.effectRadius ?? 2);
       gl.uniform3fv(u.uEffectCenter, SCENE.camera.target);
       gl.uniform1f(u.uTrailSeconds, appearance?.trailSeconds ?? 0);
     } else {
@@ -1985,7 +2033,7 @@ const splatShapes = ['gaussian','ring','polygon'];
 const trailSeconds = .08;
 const appearance = {shape:0,effect:0,progress:1,trailSeconds:0};
 let effectStarted = -Infinity;
-for (const name of effectPresets) $('splatEffect').add(new Option(name === 'twitter' ? 'twister (twitter)' : name, name));
+for (const name of effectPresets) $('splatEffect').add(new Option(name === 'twitter' ? 'twister (twitter)' : name === 'spread' ? 'spread (稀疏补全)' : name, name));
 $('splatShape').onchange = e => { appearance.shape = splatShapes.indexOf(e.target.value); dirty = true; };
 function replayEffect() {
   appearance.effect = effectPresets.indexOf($('splatEffect').value);
@@ -2152,7 +2200,8 @@ function tick(now) {
   resident.trailSeconds=appearance.trailSeconds;
   resident.request(time,view,now);
   if (appearance.effect) {
-    appearance.progress=Math.max(0,Math.min(1,(now-effectStarted)/2400));
+    const effectDuration = appearance.effect === 9 ? 4200 : 2400;
+    appearance.progress=Math.max(0,Math.min(1,(now-effectStarted)/effectDuration));
     if (appearance.progress>=1) appearance.effect=0;
     dirty=true;
   }

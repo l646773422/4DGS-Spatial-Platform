@@ -220,6 +220,7 @@ export function createEnvironmentState({id='mr',transition='rift',yaw=0,grounded
   yaw:Number.isFinite(yaw)?yaw:0,
   grounded:typeof grounded==='boolean'?grounded:true,
   preview:!!preview,
+  manualOverride:null,
   reveal:0,
   target:0,
   mode:'idle',
@@ -257,8 +258,8 @@ export function advanceEnvironmentState(state,{virtual=false,show=false,display=
   return state;
  }
  const dt=Math.max(0,Number.isFinite(elapsed)?elapsed:0);
- if(!show){
-  const wantOpen=state.preview||state.mode==='opening';
+ if(!show||state.manualOverride){
+  const wantOpen=state.manualOverride?state.manualOverride==='vr':(state.preview||state.mode==='opening');
   state.target=wantOpen?1:0;
   if(wantOpen){
    if(state.reveal<1){

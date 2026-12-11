@@ -303,7 +303,7 @@ function driveHands(){
    };
   });
   await click(page,'add');
-  const objectIds=['cup','ball','box','yes_hand','jake','kunkun','shiba','squirtle'].map(id=>`object:${id}`);
+  const objectIds=['cup','ball','box','yes_hand','jake','kunkun','shiba','squirtle','human_100k'].map(id=>`object:${id}`);
   assert.deepEqual(await page.evaluate(()=>xrObjects.report().scene.options.map(item=>item.id)),[...objectIds,'table:display-table']);
   await click(page,'asset:object:ball');await page.waitForFunction(()=>xrObjects.report().scene.pending==='对照球');
   await click(page,'cancel');assert.equal(await page.evaluate(()=>xrAssets.report().scene.pending),null);
@@ -473,7 +473,8 @@ function driveHands(){
   assert.deepEqual(await mixed.evaluate(()=>[fakeXR.layer.framebufferWidth,fakeXR.layer.framebufferHeight]),[512,256]);
   assert.equal(await mixed.locator('#modelQuality').isDisabled(),true);
   assert.equal(await mixed.locator('#quality').isDisabled(),true);
-  assert.equal(await mixed.locator('#entrance-effect option').count(),7);
+  assert.equal(await mixed.locator('#entrance-effect option').count(),8);
+  assert.equal(await mixed.locator('#entrance-effect option[value="spread"]').count(),1);
   assert.equal(await mixed.locator('#exit-effect option').count(),4);
   await mixed.evaluate(()=>{
    const objects=xrAssets.host.renderer.objects,draw=objects.draw.bind(objects);
@@ -580,6 +581,8 @@ function driveHands(){
   assert.ok(await mixed.evaluate(y=>Math.abs(xrAssets.report().scene.motions[0].position.y-y-.01)<.0001,anchor.y));
   await click(mixed,'reset-floor','恢复默认');await click(mixed,'back');
   await click(mixed,'effects','特效设置');
+  await click(mixed,'effect:spread','稀疏点云补全');
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.effects.entrance),'spread');
   await click(mixed,'effect:scan','全息扫描打印');
   await click(mixed,'effects:exit','退场效果');
   await click(mixed,'effect:fireflies','萤火升空');

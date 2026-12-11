@@ -10,4 +10,8 @@
 .asset-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; }
 #launch-plaque:not([hidden]) { display: block; width: 100%; max-width: 640px; height: auto; margin-inline: auto; }
 #status[data-on-plaque] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } }
+.local-sequence { padding: 18px 0 24px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.local-sequence-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.local-sequence-actions label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.local-sequence-status { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } .local-sequence-actions { align-items: stretch; flex-direction: column; } }

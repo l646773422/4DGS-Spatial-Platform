@@ -8,21 +8,24 @@ import {XRObjectScene} from './scene.js';
 import {SnapTrace} from './snap-trace.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
+import {CONSOLE_ENTRY} from './console.js';
 import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
 import {isFloor,findRoomFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
 import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadEnvironmentCatalog} from './vr-environment.js';
 import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
+import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v37','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v42','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
-const catalog=[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true}));
+const catalog=[...[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true})),CONSOLE_ENTRY];
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
+let activePreferred=preferred,localSequenceEntry=null;
 const snapMode=query.get('snap')==='quick'?'quick':'charge';
 const lensSource=query.get('lens')??'hand',lensStyle=query.get('lensStyle')??'core';
 $('snap-trace').hidden=!traceEnabled;
@@ -143,7 +146,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   }
   const virtual=diagnostics.current.sessionMode==='immersive-vr';
   let expectedHandle=launchRoomHandle;
-  scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
+  scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred:activePreferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
    preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
    statueHold:false,
    stageLight:stageLightSelect?stageLightSelect.value==='on':(launchPreset?.stageLight??false),onStageLightChange:saveStageLight,
@@ -212,8 +215,9 @@ function update(){
  $('start-practice-show').hidden=!practicePreset;
  $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
  const savedEnv=savedPreset?.environment?.id&&savedPreset.environment.id!=='mr'?environmentFor(environments,savedPreset.environment.id):null;
+ const consoleCount=savedPreset?.consoles?.length??0;
  $('preset-summary').textContent=presetError||(savedPreset?
-  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌 · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
+  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌${consoleCount?`、${consoleCount} 座操作台`:''} · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
   '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
@@ -221,6 +225,7 @@ function update(){
  if(vrEnvSelect)vrEnvSelect.disabled=busy;
  if(vrTransitionSelect)vrTransitionSelect.disabled=busy;
  if(handSkinSelect)handSkinSelect.disabled=busy;
+ $('pick-local-seq-dir').disabled=$('pick-local-seq-files').disabled=$('local-seq-fps').disabled=busy;
  if(traceEnabled){
   $('trace-kind').disabled=busy;
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;
@@ -248,6 +253,9 @@ function sessionStatus(){
  if(scene?.roomWait)return scene.show?'等等演员就位':scene.roomWait;
  if(scene?.menu==='preset-error')return `场景加载失败 · ${scene.status}`;
  if(scene?.menu==='preset-load')return scene.show?'等等演员就位':scene.status;
+ if(scene?.show&&scene?.menu==='show'&&!scene?.showAssetsReady){
+  return scene.environmentReady===false?'正在加载高画质背景':'等等演员就位';
+ }
  if(scene?.show)return scene.display.phase==='hidden'?'等待好戏开幕':'正在演出。';
  return scene?.handCount?'已进入场景。捏合右侧面板进行编辑。':'已进入场景。举起右手，等待手部追踪。';
 }
@@ -280,7 +288,36 @@ $('save-trace').onclick=async()=>{
 };
 addEventListener('pagehide',()=>host.stop());
 $('ordinaryAr').href=experienceUrl(location.href,'ar');
-window.xrAssets=window.xrObjects={host,report:()=>({session:diagnostics.report(),preferred,catalog:catalog.map(({id,kind,name})=>({id,kind,name})),scene:scene?.report()})};
+async function selectLocalSequence(fileList){
+ const fps=Number($('local-seq-fps').value)||25;
+ $('local-seq-status').textContent='正在检查本地 3DGS 序列…';
+ try{
+  const seq=await inspectLocalPlySequence(fileList,{fps});
+  const fpsSelect=$('local-seq-fps');
+  if(seq.kind==='gsseq'){
+   if(![...fpsSelect.options].some(o=>Number(o.value)===seq.fps))fpsSelect.add(new Option(`${seq.fps} fps`,String(seq.fps)));
+   fpsSelect.value=String(seq.fps);
+  }
+  const index=catalog.findIndex(item=>item.id==='local-3dgs-sequence');
+  if(index>=0)catalog.splice(index,1);
+  localSequenceEntry={id:'local-3dgs-sequence',kind:'motion',type:'4dgs',name:`${seq.name} · 本地`,defaultHeight:1.6,localSequence:seq};
+  catalog.unshift(localSequenceEntry);
+  activePreferred=localSequenceEntry.id;
+  $('local-seq-status').textContent=`${describeSequence(seq)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
+ }catch(error){
+  $('local-seq-status').textContent=`无法读取本地序列：${error.message}`;
+ }
+}
+$('pick-local-seq-dir').onclick=()=>$('local-seq-dir').click();
+$('pick-local-seq-files').onclick=()=>$('local-seq-files').click();
+$('local-seq-dir').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)selectLocalSequence(files);};
+$('local-seq-files').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)selectLocalSequence(files);};
+$('local-seq-fps').onchange=()=>{
+ if(!localSequenceEntry)return;
+ localSequenceEntry.localSequence.fps=Number($('local-seq-fps').value)||25;
+ $('local-seq-status').textContent=`${describeSequence(localSequenceEntry.localSequence)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
+};
+window.xrAssets=window.xrObjects={host,report:()=>({session:diagnostics.report(),preferred:activePreferred,catalog:catalog.map(({id,kind,name})=>({id,kind,name})),scene:scene?.report()})};
 update();
 
 await Promise.allSettled([

@@ -167,12 +167,12 @@ const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tole
 
   const root=path.join(__dirname,'../ar/content/objects');
   const catalog=JSON.parse(fs.readFileSync(path.join(root,'catalog.json')));
-  assert.deepEqual(catalog.items.map(i=>i.name),['yes_hand','Jake','Kunkun','Shiba','Squirtle']);
+  assert.deepEqual(catalog.items.map(i=>i.name),['yes_hand','Jake','Kunkun','Shiba','Squirtle','人物 · 10万点']);
   const measurements=new ObjectPhysics(R);measurements.observe([table],0);
   for(const item of catalog.items){
     const asset=name=>path.join(root,item.resources[name].path);
     const gs=readPly(bytes(asset('ply'))),source=readObj(fs.readFileSync(asset('obj'),'utf8'));
-    assert.ok(gs.count>1000&&source.triangles.length>gs.count);
+    assert.ok(gs.count>1000&&(item.size<.5?source.triangles.length>gs.count:source.triangles.length>=36));
     const calibrated=readObj(fs.readFileSync(asset('physics'),'utf8'));
     const ranges=[0,1,2].map(k=>{
       const values=calibrated.vertices.filter((_,i)=>i%3===k);return Math.max(...values)-Math.min(...values);
@@ -201,7 +201,18 @@ const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tole
     }
   }
   measurements.dispose();
-  console.log('PASS: spatial and screen grabs, fingertip attachment and ballistic landing, retained model ID with scaled support/collider/mass/inertia, horizontal guides and five real asset pairs');
+  const standing=new ObjectPhysics(R);standing.observe([table],0);
+  const humanItem=catalog.items.find(i=>i.id==='human_100k');
+  const humanCollider=JSON.parse(fs.readFileSync(path.join(root,humanItem.resources.collider.path)));
+  const human=standing.place({...humanItem,collider:humanCollider},table.origin,table);
+  for(let i=0;i<180;i++)standing.advance((i+1)*17);
+  const hPos=human.body.translation(),hRot=human.body.rotation();
+  const hUpY=1-2*(hRot.x*hRot.x+hRot.z*hRot.z),hSpeed=Math.hypot(...Object.values(human.body.linvel()));
+  assert.ok(hPos.y>=.84&&hPos.y<=.87,`human_100k settles upright at half-height: y=${hPos.y}`);
+  assert.ok(hUpY>.999,`human_100k remains upright: upY=${hUpY}`);
+  assert.ok(hSpeed<.02,`human_100k settles still: speed=${hSpeed}`);
+  standing.dispose();
+  console.log('PASS: spatial and screen grabs, fingertip attachment and ballistic landing, retained model ID with scaled support/collider/mass/inertia, horizontal guides and six real asset pairs');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 function surfaceFrameAxes(){return [[1,0,0],[0,1,0],[0,0,1]];}

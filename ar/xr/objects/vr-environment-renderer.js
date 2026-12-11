@@ -13,6 +13,13 @@ export const TRANSITION_MODES={
  portal:1,
 };
 
+const IDENTITY_4=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+const WARMUP_ROTATIONS=[
+ new Float32Array([1,0,0,0,1,0,0,0,1]),
+ new Float32Array([1,0,0,0,0,1,0,-1,0]),
+ new Float32Array([0,0,1,0,1,0,-1,0,0]),
+];
+
 const CUBE_TARGETS={
  px:'TEXTURE_CUBE_MAP_POSITIVE_X',
  nx:'TEXTURE_CUBE_MAP_NEGATIVE_X',
@@ -280,6 +287,9 @@ export class XRVREnvironmentRenderer{
   this.program=null;
   this.u=null;
   this.vao=null;
+  this.warmupTex=null;
+  this.warmupFbo=null;
+  this.warmupPixel=new Uint8Array(4);
   this.fallbackTexture=null;
   this.activeTexture=null;
   this.activeId=null;
@@ -378,6 +388,7 @@ export class XRVREnvironmentRenderer{
    const mipErr=gl.getError();
    gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
    if(mipErr!==gl.NO_ERROR)throw new Error(`VR 立方体 Mipmap 生成失败 (${mipErr})`);
+   this.verifyCubemapReady(texture);
    return texture;
   }catch(error){
    if(!gl.isContextLost()){
@@ -386,6 +397,105 @@ export class XRVREnvironmentRenderer{
     gl.deleteTexture(texture);
    }
    throw error;
+  }
+ }
+
+ ensureWarmupTarget(){
+  if(this.warmupFbo&&this.warmupTex)return;
+  const gl=this.gl;
+  const tex=gl.createTexture();
+  const fbo=gl.createFramebuffer();
+  if(!tex||!fbo)throw new Error('无法创建 VR 纹理验证缓冲');
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  this.warmupTex=tex;
+  this.warmupFbo=fbo;
+ }
+
+ verifyCubemapReady(texture){
+  const gl=this.gl;
+  if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
+  this.ensureResources();
+  this.ensureWarmupTarget();
+  const prevViewport=gl.getParameter(gl.VIEWPORT);
+  const prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
+  const u=this.u,pixel=this.warmupPixel;
+  let nonBlackSamples=0;
+  try{
+   while(gl.getError()!==gl.NO_ERROR){}
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.warmupFbo);
+   gl.viewport(0,0,1,1);
+   gl.disable(gl.SCISSOR_TEST);
+   gl.disable(gl.DEPTH_TEST);
+   gl.depthMask(false);
+   gl.disable(gl.CULL_FACE);
+   gl.disable(gl.BLEND);
+   gl.colorMask(true,true,true,true);
+   gl.useProgram(this.program);
+   gl.bindVertexArray(this.vao);
+   gl.activeTexture(gl.TEXTURE0);
+   gl.bindSampler(0,null);
+   gl.bindTexture(gl.TEXTURE_CUBE_MAP,texture);
+   gl.uniform1i(u.uEnvCube,0);
+   gl.uniform1i(u.uHasTexture,1);
+   gl.uniform1i(u.uGroundMode,GROUND_MODES.grounded);
+   gl.uniform1i(u.uGrounded,0);
+   gl.uniformMatrix4fv(u.uInvProj,false,IDENTITY_4);
+   gl.uniform3f(u.uEyePos,0,0,0);
+   gl.uniform1f(u.uTime,0);
+   gl.uniform1f(u.uYawOffset,0);
+   gl.uniform1f(u.uExposure,1);
+   gl.uniform1f(u.uFloorY,0);
+   gl.uniform1f(u.uTripodHeight,1.55);
+   gl.uniform3f(u.uStageCenter,0,0,-1.4);
+   gl.uniform3f(u.uGroundTint,.05,.08,.12);
+   gl.uniform1f(u.uGroundReflectivity,.7);
+   gl.uniform1f(u.uReveal,1);
+   gl.uniform1i(u.uTransitionStyle,0);
+   gl.uniform3f(u.uRiftOrigin,0,1.2,-1.2);
+   gl.uniform3f(u.uPortalCenter,0,1.25,-1.25);
+   gl.uniform3f(u.uPortalForward,0,0,1);
+   gl.uniform3f(u.uRiftDeep,.05,.14,.42);
+   gl.uniform3f(u.uRiftMid,.16,.72,1.18);
+   gl.uniform3f(u.uRiftHot,.95,.96,1.32);
+   gl.uniform1i(u.uLensMode,0);
+   gl.uniform3f(u.uLensCenter,0,0,0);
+   gl.uniform3f(u.uLensNormal,0,0,1);
+   gl.uniform1f(u.uLensRadius,0);
+   gl.uniform1f(u.uLensOpacity,0);
+   for(const rot of WARMUP_ROTATIONS){
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniformMatrix3fv(u.uViewRot,false,rot);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    pixel.fill(0);
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    const glErr=gl.getError();
+    if(glErr!==gl.NO_ERROR||pixel[3]!==255){
+     throw new Error(`VR 纹理就绪校验失败 (${glErr}, a=${pixel[3]})`);
+    }
+    if((pixel[0]|pixel[1]|pixel[2])>0)nonBlackSamples++;
+   }
+   if(nonBlackSamples===0){
+    throw new Error('VR 立方体贴图采样全黑，将自动降级重试');
+   }
+  }finally{
+   if(!gl.isContextLost()){
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(prevViewport)gl.viewport(prevViewport[0],prevViewport[1],prevViewport[2],prevViewport[3]);
+    if(prevScissor)gl.enable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(this.overlay.vao);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(true);
+   }
   }
  }
 
@@ -405,13 +515,13 @@ export class XRVREnvironmentRenderer{
 
   const task=(async()=>{
    try{
-    const faceBlobs={};
-    for(const face of CUBE_FACES){
+    const entries=await Promise.all(CUBE_FACES.map(async face=>{
      controller.signal.throwIfAborted();
      const bytes=await loadCubemapFaceBytes(env,face,controller.signal);
      controller.signal.throwIfAborted();
-     faceBlobs[face]=new Blob([bytes],{type:'image/jpeg'});
-    }
+     return [face,new Blob([bytes],{type:'image/jpeg'})];
+    }));
+    const faceBlobs=Object.fromEntries(entries);
 
     const rawSize=env.resources?.faces?.px?.size||4096;
     const primarySize=Math.min(rawSize,this.maxCubeSize);
@@ -465,10 +575,11 @@ export class XRVREnvironmentRenderer{
  }
 
  sync(envPayload){
-  const entry=envPayload?.entry;
-  if(!entry||entry.kind!=='cubemap')return;
-  if(this.activeId===entry.id||this.loadingId===entry.id||this.failedIds.has(entry.id))return;
-  this.load(entry).catch(()=>{});
+  const target=envPayload?.entry?.kind==='cubemap'?envPayload.entry:
+   envPayload?.preloadEntry?.kind==='cubemap'?envPayload.preloadEntry:null;
+  if(!target)return;
+  if(this.activeId===target.id||this.loadingId===target.id||this.failedIds.has(target.id))return;
+  this.load(target).catch(()=>{});
  }
 
  draw(view,envPayload,time,lens=null){
@@ -549,9 +660,13 @@ export class XRVREnvironmentRenderer{
   this.loadingController=null;
   if(this.activeTexture)this.gl.deleteTexture(this.activeTexture);
   if(this.fallbackTexture)this.gl.deleteTexture(this.fallbackTexture);
+  if(this.warmupTex)this.gl.deleteTexture(this.warmupTex);
+  if(this.warmupFbo)this.gl.deleteFramebuffer(this.warmupFbo);
   if(this.vao)this.gl.deleteVertexArray(this.vao);
   this.activeTexture=null;
   this.fallbackTexture=null;
+  this.warmupTex=null;
+  this.warmupFbo=null;
   this.loadedFaceSize=0;
   this.vao=null;
  }

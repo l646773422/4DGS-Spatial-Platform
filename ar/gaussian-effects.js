@@ -11,6 +11,7 @@ const letterRows = [
 
 export const FX_MODE_STATUE = 9;
 export const FX_MODE_AWAKEN = 10;
+export const FX_MODE_SPREAD = 11;
 
 export const LENS_MODES = {
  core: { id: 'core', label: '高斯核拆解', code: 1 },
@@ -93,6 +94,46 @@ void applyXRayLensView(inout vec3 viewPos,inout vec3 scale,inout float alpha,out
   lensTint=vec4(mix(lensTint.rgb,rimColor,clamp(rim*1.2,0.,1.)),max(lensTint.a,rim*.88));
   alpha=min(1.,alpha+rim*.2);
  }
+}
+`;
+
+export const spreadRevealShader = `
+uniform float uSpreadProgress,uSpreadRadius,uSpreadRipple,uSpreadPointPx;
+uniform vec3 uSpreadCenter,uSpreadUp;
+
+float spreadRadialProgress(float posProgress,float phaseProgress,float feather){
+ float start=min(posProgress,1.-feather);
+ return clamp((phaseProgress-start)/feather,0.,1.);
+}
+
+void applySpreadView(inout vec3 viewPos,inout float alpha,out float gaussianReveal,out float pointScale){
+ gaussianReveal=1.;
+ pointScale=1.;
+ if(uSpreadProgress>=1.)return;
+ if(uSpreadProgress<=0.){alpha=0.;gaussianReveal=0.;return;}
+ float sp=clamp(uSpreadProgress,0.,1.);
+ float pointPhase=smoothstep(0.,.38,sp);
+ float gaussianPhase=smoothstep(.42,1.,sp);
+ vec3 offset=viewPos-uSpreadCenter;
+ float alongUp=dot(offset,uSpreadUp);
+ vec3 horiz=offset-uSpreadUp*alongUp;
+ float radialDist=length(horiz);
+ float dist=length(vec2(radialDist,alongUp*.65));
+ float posProgress=clamp(dist/max(uSpreadRadius,1e-4),0.,1.);
+ float pointReveal=spreadRadialProgress(posProgress,pointPhase,.08);
+ if(pointReveal<=0.){alpha=0.;gaussianReveal=0.;return;}
+ gaussianReveal=spreadRadialProgress(posProgress,gaussianPhase,.16);
+ vec3 waveDir=radialDist>1e-4?horiz/radialDist:vec3(0.);
+ viewPos+=waveDir*(sin(pointReveal*3.14159265)*uSpreadRipple*(1.-gaussianReveal));
+ vec4 seed=effectSeed(splatHash(aId));
+ float fillFactor=1.;
+ if(seed.x>=.32){
+  float fillStart=(seed.x-.32)*.85;
+  float fillCompleted=smoothstep(fillStart,fillStart+.42,gaussianReveal);
+  fillFactor=mix(.16,1.,fillCompleted);
+  pointScale=mix(.72,1.,fillCompleted);
+ }
+ alpha*=pointReveal*fillFactor;
 }
 `;
 

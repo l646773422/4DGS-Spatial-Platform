@@ -7,6 +7,7 @@ import {orientationMatrix} from './model-orientation.js';
 import {surfaceMatrix} from './surfaces.js';
 import {copyBufferRange} from './task-scheduler.js';
 import {waitForRetry} from './load-retry.js';
+import {PlySequenceController} from './ply-sequence-player.js';
 
 const sortRates = {low:20,medium:24,high:30};
 
@@ -59,13 +60,19 @@ export class ActorPlayer{
    this.recoveryUsed=true;this.metrics.recoveries++;this.cleanupAttempt();source?.abort();source=null;
    Object.assign(this.metrics,{ready:false,loading:true,segments:[]});
    this.report(stage,{retrying:true,retryAttempt:1,retryMax:1,reset:true,
-    detail:`${stage==='decode'?'解码':'画面准备'}中断，1 秒后${content.localFile?'重新读取':'重新下载'}并准备素材。`});
+    detail:`${stage==='decode'?'解码':'画面准备'}中断，1 秒后${content.localFile||content.localSequence?'重新读取':'重新下载'}并准备素材。`});
    try{await waitForRetry(1000,this.controller.signal);}catch{return;}
    if(this.disposed)return;
    pendingError=null;source=createContentSource(content,{fresh:true});
   }
  }
  async prepare(content,source){
+   if(content?.localSequence){
+    this.attemptController=new AbortController();
+    this.plySequence=new PlySequenceController(this,content.localSequence);
+    await this.plySequence.load();
+    return;
+   }
    if(!content?.configUrl&&!content?.localFile)throw new Error('当前内容缺少素材来源。');
    this.attemptController=new AbortController();
    if(this.recoveryUsed)this.report('config',{reset:true,detail:'正在重新读取素材配置…'});
@@ -134,7 +141,7 @@ export class ActorPlayer{
  }
  cleanupAttempt(){
   this.attemptController?.abort();this.unsubscribeSource?.();this.unsubscribeSource=null;
-  this.source?.abort();this.source=null;this.resident?.dispose();this.resident=null;this.renderer?.dispose();
+  this.source?.abort();this.source=null;this.plySequence?.dispose();this.plySequence=null;this.resident?.dispose();this.resident=null;this.renderer?.dispose();
  }
  runtimeError(error){
   if(this.disposed||this.metrics.error)return;
@@ -146,8 +153,20 @@ export class ActorPlayer{
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }
+ prewarmFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',orientation={}){
+  if(!this.metrics.ready||this.disposed)return;
+  if(this.plySequence){this.plySequence.prewarmFrame(view,anchor,height,yaw,now,surface,alignment,orientation);return;}
+  if(!this.sequence?.segments?.length||!this.resident)return;
+  const model=actorTransform(this.config,anchor,height,yaw,surface,alignment,orientation);
+  this.camera=localCamera(model,view);
+  const index=Math.max(0,this.sequence.segments.findIndex(s=>this.time<s.start+s.duration));
+  const segment=this.sequence.segments[index],local=this.time-segment.start;
+  if(index!==this.resident.active)this.resident.activate(index,local);
+  this.resident.request(local,this.camera,now);
+ }
  prepareFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
   if(!this.metrics.ready||this.disposed)return;
+  if(this.plySequence)return this.plySequence.prepareFrame(view,anchor,height,yaw,now,surface,alignment,opacity,orientation);
   if(this.last!==null&&this.playing){
    const elapsed=Math.min(.1,Math.max(0,(now-this.last)/1000));
    this.playbackPosition=Math.max(0,this.playbackPosition+elapsed*this.playbackRate);
@@ -183,6 +202,7 @@ export class ActorPlayer{
  suspend(){this.last=null;}
  seek(time){
   if(!this.metrics.ready||!Number.isFinite(time))return;
+  if(this.plySequence){this.plySequence.seek(time);return;}
   this.time=Math.max(0,Math.min(this.sequence.duration-.0001,time));this.playbackPosition=this.time;this.last=null;
   const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),local=this.time-this.sequence.segments[index].start;
   Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index});

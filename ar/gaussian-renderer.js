@@ -1,7 +1,23 @@
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
-import {gaussianEffectShader,xrayLensShader} from './gaussian-effects.js';
+import {FX_MODE_SPREAD,gaussianEffectShader,spreadRevealShader,xrayLensShader} from './gaussian-effects.js';
+
+export const spreadPointPixels=height=>Math.max(2.2,Math.min(5.5,height*.0028));
+
+export function viewSpaceSpread(view,spread){
+ if(!spread||!(spread.progress<1)||!(spread.radius>0))return null;
+ const [cx,cy,cz]=spread.center,[ux,uy,uz]=spread.up??[0,1,0];
+ const vx=view[0]*cx+view[4]*cy+view[8]*cz+view[12];
+ const vy=view[1]*cx+view[5]*cy+view[9]*cz+view[13];
+ const vz=view[2]*cx+view[6]*cy+view[10]*cz+view[14];
+ const vux=view[0]*ux+view[4]*uy+view[8]*uz;
+ const vuy=view[1]*ux+view[5]*uy+view[9]*uz;
+ const vuz=view[2]*ux+view[6]*uy+view[10]*uz;
+ const len=Math.hypot(vux,vuy,vuz)||1;
+ const radius=Math.max(.05,spread.radius);
+ return {progress:Math.max(0,Math.min(1,spread.progress)),center:[vx,vy,vz],up:[vux/len,vuy/len,vuz/len],radius,ripple:spread.ripple??Math.min(.18,radius*.045)};
+}
 
 export function viewSpaceLens(view,lens){
  if(!lens||!(lens.mode>=1&&lens.mode<=3)||!(lens.radius>0))return null;
@@ -64,6 +80,7 @@ float revealAlpha(float height){
  return smoothstep(height,height+.12,uRevealProgress*1.12);
 }
 ${xrayLensShader}
+${spreadRevealShader}
 #ifndef STATIC_INSTANCES
 void applyAsh(inout vec3 pos,inout vec3 scale,inout float alpha,out vec2 ashColor){
  ashColor=vec2(0.);
@@ -116,6 +133,7 @@ void main(){
  if(alpha<1./255.)return;
  vec4 p=modelView*vec4(pos,1.);
  vec4 lensTint=vec4(0.);
+ float spreadGaussianReveal=1.,spreadPointScale=1.;
 #ifdef STATIC_INSTANCES
  if(eyeData.w!=0.){
   vec4 clipPlane=texelFetch(uObjectPoses,ivec2(6,obj),0);
@@ -126,6 +144,7 @@ void main(){
    float seam=1.-smoothstep(0.,clipStyle.w,clipDist);
    lensTint=vec4(clipStyle.rgb,seam*.88);
   }
+  if(eyeData.w>0.&&uSpreadProgress<1.)applySpreadView(p.xyz,alpha,spreadGaussianReveal,spreadPointScale);
   if(uLensMode>0){
    vec4 xrayTint=vec4(0.);
    applyXRayLensView(p.xyz,ss.xyz,alpha,xrayTint,max(1e-5,length(modelView[0].xyz)));
@@ -133,8 +152,10 @@ void main(){
   }
  }
 #else
+ if(uSpreadProgress<1.)applySpreadView(p.xyz,alpha,spreadGaussianReveal,spreadPointScale);
  if(uLensMode>0)applyXRayLensView(p.xyz,ss.xyz,alpha,lensTint,max(1e-5,length(modelView[0].xyz)));
 #endif
+ if(alpha<1./255.)return;
  vec4 clip=uProjection*p;
  if(p.z>=-.01||!(clip.w>0.)||abs(clip.z)>clip.w)return;
  vec2 center=clip.xy/clip.w;
@@ -166,7 +187,13 @@ void main(){
  vec2 basis=abs(b)>1e-6?normalize(vec2(b,l1-a)):(a>=c?vec2(1.,0.):vec2(0.,1.));
  vec2 axis1=basis*sqrt(2.*l1),axis2=vec2(-basis.y,basis.x)*sqrt(2.*l2);
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
- vec2 offset=(corner.x*axis1+corner.y*axis2)/uSize*2.;
+ vec2 pixelOffset=corner.x*axis1+corner.y*axis2;
+ if(spreadGaussianReveal<1.){
+  vec2 perp=vec2(-basis.y,basis.x);
+  vec2 pointPixel=(corner.x*basis+corner.y*perp)*(uSpreadPointPx*spreadPointScale/max(support,1e-4));
+  pixelOffset=mix(pointPixel,pixelOffset,spreadGaussianReveal);
+ }
+ vec2 offset=pixelOffset/uSize*2.;
  gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
  vec3 rgb=cc.rgb;
 #ifdef STATIC_INSTANCES
@@ -190,6 +217,7 @@ export class ARGaussianRenderer{
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
   this.sampleGeometry=sampleGeometry;
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
+  this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
   this.program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,gaussianVertex],[gl.FRAGMENT_SHADER,gaussianFragment]]){
    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
@@ -197,7 +225,7 @@ export class ARGaussianRenderer{
    gl.attachShader(this.program,shader);gl.deleteShader(shader);
   }
   gl.linkProgram(this.program);if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(this.program);this.dispose();throw new Error(error);}
-  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
+  this.uniforms=Object.fromEntries(['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'].map(k=>[k,gl.getUniformLocation(this.program,k)]));
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -272,21 +300,172 @@ export class ARGaussianRenderer{
   [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
   resource.active=order.length;
  }
+ restoreUnpack(){
+  const gl=this.gl;
+  gl.activeTexture(gl.TEXTURE0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
+ }
+ allocFloatTexture(width,height,halfFloat=false){
+  const gl=this.gl,texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texStorage2D(gl.TEXTURE_2D,1,halfFloat?gl.RGBA16F:gl.RGBA32F,width,height);
+  const bytes=width*height*(halfFloat?8:16);this.textureBytes.set(texture,bytes);this.gpuBytes+=bytes;
+  return texture;
+ }
+ deleteOwnedTexture(texture){
+  if(!texture)return;
+  this.gl.deleteTexture(texture);this.gpuBytes-=this.textureBytes.get(texture)||0;this.textureBytes.delete(texture);
+ }
+ ensureStaticVelGate(rows){
+  if(this.staticVelGate&&this.staticVelGateRows>=rows)return this.staticVelGate;
+  const gl=this.gl,capRows=Math.max(rows,Math.ceil(rows*1.25));
+  const data=new Float32Array(1024*capRows*4);
+  for(let i=3;i<data.length;i+=4)data[i]=1;
+  this.restoreUnpack();
+  const next=this.allocFloatTexture(1024,capRows);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,capRows,gl.RGBA,gl.FLOAT,data);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  const previous=this.staticVelGate;
+  this.staticVelGate=next;this.staticVelGateRows=capRows;
+  for(const slot of this.staticSlots)if(!slot.released)slot.textures[1]=next;
+  if(previous)this.deleteOwnedTexture(previous);
+  return next;
+ }
+ createStaticSlot(){
+  const slot=this.cloneResidentOrder({isStaticSlot:true,halfFloat:false,count:0,capacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,textures:[null,null,null,null,null,null],sampledGeometry:null});
+  this.staticSlots.add(slot);
+  return slot;
+ }
+ uploadOrderImmediate(resource,order){
+  const gl=this.gl;
+  if(resource.released)throw new DOMException('Scene changed','AbortError');
+  gl.bindBuffer(gl.ARRAY_BUFFER,resource.stagingIndex);
+  if(resource.stagingCapacity<Math.max(4,order.byteLength)){
+   resource.stagingCapacity=Math.max(4,resource.count*4,order.byteLength);
+   gl.bufferData(gl.ARRAY_BUFFER,resource.stagingCapacity,gl.DYNAMIC_DRAW);
+  }
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,order);
+  gl.bindBuffer(gl.ARRAY_BUFFER,null);
+  [resource.index,resource.stagingIndex]=[resource.stagingIndex,resource.index];
+  [resource.vao,resource.stagingVao]=[resource.stagingVao,resource.vao];
+  [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
+  resource.active=order.length;
+ }
+ beginStaticSlotUpload(slot,frame){
+  const gl=this.gl,signal=this.controller.signal;
+  signal.throwIfAborted();
+  if(slot.released)throw new DOMException('Scene changed','AbortError');
+  const halfFloat=!!frame.halfFloat;
+  this.pending.add(slot);
+  try{
+   slot.textures[1]=this.ensureStaticVelGate(frame.rows);
+   const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
+   if(reallocBase){
+    const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+    this.restoreUnpack();
+    if(!slot.textures[0]||slot.capacityRows<frame.rows){
+     this.deleteOwnedTexture(slot.textures[0]);
+     slot.textures[0]=this.allocFloatTexture(1024,capRows,false);
+    }
+    for(const idx of [2,3,4]){
+     this.deleteOwnedTexture(slot.textures[idx]);
+     slot.textures[idx]=this.allocFloatTexture(1024,capRows,halfFloat);
+    }
+    gl.bindTexture(gl.TEXTURE_2D,null);
+    slot.capacityRows=capRows;
+   }
+   if(frame.shCoeffs===0){
+    if(!slot.textures[5]||slot.shCapacityRows>0){
+     this.deleteOwnedTexture(slot.textures[5]);
+     this.restoreUnpack();
+     slot.textures[5]=this.allocFloatTexture(1,1,false);
+     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4));
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     slot.shCapacityRows=0;
+    }
+   }else if(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat){
+    this.deleteOwnedTexture(slot.textures[5]);
+    const shCap=Math.max(frame.shRows,Math.ceil(frame.shRows*1.15));
+    this.restoreUnpack();
+    slot.textures[5]=this.allocFloatTexture(1024,shCap,halfFloat);
+    gl.bindTexture(gl.TEXTURE_2D,null);
+    slot.shCapacityRows=shCap;
+   }
+   slot.halfFloat=halfFloat;
+   const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;
+   const uploads=[
+    [0,frame.posOpa,frame.rows,false],
+    [2,attrView(frame.quat),frame.rows,halfFloat],
+    [3,attrView(frame.scaleSigma),frame.rows,halfFloat],
+    [4,attrView(frame.colorCenter),frame.rows,halfFloat],
+   ];
+   if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),frame.shRows,halfFloat]);
+   const total=uploads.reduce((sum,[,values,rows,isHalf])=>sum+Math.min(values.byteLength,rows*1024*(isHalf?8:16)),0);
+   return {slot,frame,uploads,uIdx:0,row:0,completed:0,total,done:false};
+  }catch(error){
+   this.pending.delete(slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
+  }
+ }
+ stepStaticSlotUpload(job,budgetMs=6,checkError=false){
+  if(job.done)return {done:true,completed:job.completed,total:job.total};
+  const gl=this.gl,signal=this.controller.signal;
+  try{
+   signal.throwIfAborted();
+   if(job.slot.released)throw new DOMException('Scene changed','AbortError');
+   const began=performance.now();
+   this.restoreUnpack();
+   do{
+    const [texIdx,values,rowCount,isHalf]=job.uploads[job.uIdx];
+    gl.bindTexture(gl.TEXTURE_2D,job.slot.textures[texIdx]);
+    const batch=Math.min(128,rowCount-job.row),slice=values.subarray(job.row*1024*4,(job.row+batch)*1024*4);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,job.row,1024,batch,gl.RGBA,isHalf?gl.HALF_FLOAT:gl.FLOAT,slice);
+    job.completed+=slice.byteLength;job.row+=batch;
+    if(job.row===rowCount){job.uIdx++;job.row=0;}
+   }while(job.uIdx<job.uploads.length&&performance.now()-began<budgetMs);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   if(job.uIdx>=job.uploads.length){
+    const {slot,frame}=job;
+    slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;
+    this.uploadOrderImmediate(slot,frame.order);
+    if(checkError){const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`序列帧 GPU 上传失败 (${error})`);}
+    this.pending.delete(slot);job.done=true;
+   }
+   return {done:job.done,completed:job.completed,total:job.total};
+  }catch(error){
+   this.pending.delete(job.slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
+  }
+ }
+ async uploadStaticSlot(slot,frame,onProgress=()=>{}){
+  const job=this.beginStaticSlotUpload(slot,frame);
+  while(!job.done){
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const status=this.stepStaticSlotUpload(job,10,true);
+   onProgress({completed:status.completed,total:status.total});
+  }
+  return slot;
+ }
  releaseResidents(resources){
   const gl=this.gl;
   for(const texture of new Set(resources.flatMap(r=>r.textures))){
-   gl.deleteTexture(texture);this.gpuBytes-=this.textureBytes.get(texture)||0;this.textureBytes.delete(texture);
+   if(!texture||texture===this.staticVelGate)continue;
+   this.deleteOwnedTexture(texture);
   }
-  for(const r of resources)if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
+  for(const r of resources){
+   this.staticSlots.delete(r);
+   if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
+  }
  }
  draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null,lens=null,stage=null){
   const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0;
   if(!r?.active||ashProgress>=1)return;
-  const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=10?fx.mode:0;
+  const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=FX_MODE_SPREAD?fx.mode:0;
   const fxProgress=fx?.progress??0,fxExits=fxMode===7||fxMode===8,fxSteady=fxMode===9,fxAwaken=fxMode===10;
   // Keep the visible endpoints identical to the original Gaussian draw.
   if(fxMode&&!fxSteady&&!fxAwaken&&(fxExits?fxProgress>=1:fxProgress<=0))return;
   const fxActive=fxMode!==0&&(fxSteady||(fxAwaken?fxProgress<1:(fxExits?fxProgress>0:fxProgress<1)));
+  const spreadActive=fxActive&&fxMode===FX_MODE_SPREAD;
   const viewLens=viewSpaceLens(view,lens);
   const lensMode=viewLens?.mode??0;
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
@@ -297,7 +476,8 @@ export class ARGaussianRenderer{
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.program);const u=this.uniforms;
   for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'][i]],i);}
-  gl.uniformMatrix4fv(u.uModelView,false,multiply(view,model));gl.uniformMatrix4fv(u.uProjection,false,projection);
+  const modelView=multiply(view,model);
+  gl.uniformMatrix4fv(u.uModelView,false,modelView);gl.uniformMatrix4fv(u.uProjection,false,projection);
   gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
   gl.uniform1f(u.uOpacity,opacity);
@@ -311,8 +491,8 @@ export class ARGaussianRenderer{
    gl.uniform1f(u.uAshHeight,ash.height);
    gl.uniform3fv(u.uAshOrigin,ash.origin);gl.uniform3fv(u.uAshWind,ash.wind);gl.uniform3fv(u.uAshUp,ash.up);
   }
-  gl.uniform1i(u.uFxMode,fxActive?fxMode:0);
-  if(fxActive){
+  gl.uniform1i(u.uFxMode,fxActive&&!spreadActive?fxMode:0);
+  if(fxActive&&!spreadActive){
    gl.uniform1f(u.uFxProgress,fxProgress);gl.uniform1f(u.uFxHeight,fx.height);
    gl.uniform3fv(u.uFxPivot,fx.pivot);gl.uniform3fv(u.uFxUp,fx.up);
    gl.uniform3fv(u.uFxRight,fx.right);gl.uniform3fv(u.uFxFront,fx.front);
@@ -320,12 +500,39 @@ export class ARGaussianRenderer{
    gl.uniform3fv(u.uFxOrigin,fx.origin??fx.pivot);
    if(fxMode===7)gl.uniform1f(u.uFxParticleFraction,Math.min(1,6500/r.active));
   }
+  let viewSpread=null;
+  if(spreadActive){
+   if(fx.spread){
+    viewSpread=viewSpaceSpread(view,{...fx.spread,progress:fxProgress});
+   }else{
+    const [px,py,pz]=fx.pivot,[ux,uy,uz]=fx.up,h=fx.height*.48;
+    const lx=px+ux*h,ly=py+uy*h,lz=pz+uz*h;
+    const cx=modelView[0]*lx+modelView[4]*ly+modelView[8]*lz+modelView[12];
+    const cy=modelView[1]*lx+modelView[5]*ly+modelView[9]*lz+modelView[13];
+    const cz=modelView[2]*lx+modelView[6]*ly+modelView[10]*lz+modelView[14];
+    const vux=modelView[0]*ux+modelView[4]*uy+modelView[8]*uz;
+    const vuy=modelView[1]*ux+modelView[5]*uy+modelView[9]*uz;
+    const vuz=modelView[2]*ux+modelView[6]*uy+modelView[10]*uz;
+    const len=Math.hypot(vux,vuy,vuz)||1;
+    const modelScale=Math.hypot(modelView[0],modelView[1],modelView[2])||1;
+    const radius=fx.spreadRadius??Math.max(.35,modelScale*fx.height*.62);
+    viewSpread={progress:Math.max(0,Math.min(1,fxProgress)),center:[cx,cy,cz],up:[vux/len,vuy/len,vuz/len],radius,ripple:Math.min(.18,radius*.045)};
+   }
+  }
+  gl.uniform1f(u.uSpreadProgress,viewSpread?viewSpread.progress:1);
+  if(viewSpread){
+   gl.uniform3fv(u.uSpreadCenter,viewSpread.center);
+   gl.uniform3fv(u.uSpreadUp,viewSpread.up);
+   gl.uniform1f(u.uSpreadRadius,viewSpread.radius);
+   gl.uniform1f(u.uSpreadRipple,viewSpread.ripple);
+   gl.uniform1f(u.uSpreadPointPx,spreadPointPixels(viewport.height));
+  }
   const stageStrength=stage?.strength>0?stage.strength:0;
   gl.uniform1f(u.uStageLight,stageStrength);
   if(stageStrength>0){
    gl.uniform1f(u.uStageClock,stage.clock??0);
    gl.uniform1f(u.uStagePulse,stage.pulse??0);
-   if(!fxActive){
+   if(!fxActive||spreadActive){
     gl.uniform1f(u.uFxHeight,stage.height);
     gl.uniform3fv(u.uFxPivot,stage.pivot);gl.uniform3fv(u.uFxUp,stage.up);
     gl.uniform3fv(u.uFxRight,stage.right);gl.uniform3fv(u.uFxFront,stage.front);
@@ -341,5 +548,5 @@ export class ARGaussianRenderer{
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
  }
- dispose(){this.controller.abort();this.releaseResidents([...this.pending]);this.pending.clear();if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
+ dispose(){this.controller.abort();this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);this.program=null;}
 }

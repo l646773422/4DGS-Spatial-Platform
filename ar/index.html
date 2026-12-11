@@ -45,7 +45,13 @@
   <button id="start" class="primary" disabled>开始 AR</button>
   <button id="preview" class="secondary" disabled>桌面预览</button>
   <button id="openLocalFile" class="secondary">打开本地 FTC</button>
+  <div class="localSeqRow">
+    <button id="openLocalSeqDir" class="secondary" type="button">本地 3DGS 文件夹</button>
+    <button id="openLocalSeqFiles" class="secondary" type="button">本地序列 (.gsseq/.ply)</button>
+  </div>
   <input id="localFileInput" class="srOnly" type="file" accept=".ftc,application/octet-stream" tabindex="-1" aria-label="选择本地 FTC 文件">
+  <input id="localSeqDirInput" class="srOnly" type="file" webkitdirectory multiple tabindex="-1" aria-label="选择本地 3DGS 文件夹">
+  <input id="localSeqFileInput" class="srOnly" type="file" multiple accept=".gsseq,.gseq,.ply,application/octet-stream" tabindex="-1" aria-label="选择本地 3DGS 序列文件">
   <p id="localFileStatus" class="helperText" role="status">仅本次使用，不上传、不保存。</p>
   <a id="openXrCheck" class="welcomeProbeLink" href="./xr-check/">头显能力诊断 · PICO Space Pro ↗</a>
   <p id="sessionHint" class="sessionHint" hidden>相机保持开启，可直接继续。</p>
@@ -121,6 +127,7 @@
 <aside id="menuPanel" class="sheet" hidden role="dialog" aria-label="更多选项">
   <div class="panelHeading"><h2>更多选项</h2><button id="closeMenu" class="iconButton" aria-label="关闭菜单"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <button id="openLocalMenu" class="menuRow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>打开本地 FTC</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button id="openLocalSeqMenu" class="menuRow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>打开本地 3DGS 序列</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <p id="localMenuStatus" class="helperText" role="status">仅本次使用，不上传、不保存。</p>
   <button id="loadHistory" class="menuRow" hidden><span>加载详情</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <button id="startupHistory" class="menuRow" hidden><span>启动与定位</span><svg class="icon arrow" aria-hidden="true"><use href="#i-chevron"/></svg></button>

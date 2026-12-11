@@ -3,6 +3,7 @@ import {inverseRigid,multiply} from '../../spatial/math.js';
 import {surfaceFromPlane} from '../../spatial/placement.js';
 import {surfaceMatrix} from '../../surfaces.js';
 import {TABLE_ENTRY,tabletop} from './table.js';
+import {createConsole} from './console.js';
 import {OPENING_SCALE,openingPose} from './curtain.js';
 import {serializePortals,restorePortals} from './portals.js';
 
@@ -21,13 +22,14 @@ const pose=m=>Array.isArray(m)&&m.length===16&&m.every(Number.isFinite)&&
  [0,4,8].every(i=>Math.abs(Math.hypot(m[i],m[i+1],m[i+2])-1)<.001);
 
 export function validatePreset(preset,expectedVersion=1){
- const {version,tables,objects,motions,effects,opening,portals,environment,statueHold,stageLight}=preset??{};
+ const {version,tables,objects,motions,consoles,effects,opening,portals,environment,statueHold,stageLight}=preset??{};
  const validEnv=environment===undefined||(typeof environment==='object'&&environment!==null&&assetId(environment.id)&&
   (environment.transition===undefined||['rift','portal'].includes(environment.transition))&&
   (environment.yaw===undefined||Number.isFinite(environment.yaw))&&
   (environment.grounded===undefined||typeof environment.grounded==='boolean'));
- if(version!==expectedVersion||(version===2&&!assetId(preset.anchorHandle))||![tables,objects,motions].every(Array.isArray)||!effects||
-  tables.length+objects.length>MAX_PROPS||tables.length+objects.length+motions.length===0||
+ const validConsoles=consoles===undefined||(Array.isArray(consoles)&&consoles.every(c=>c&&pose(c.pose)&&positive(c.size)&&(c.onFloor===undefined||typeof c.onFloor==='boolean')));
+ if(version!==expectedVersion||(version===2&&!assetId(preset.anchorHandle))||![tables,objects,motions].every(Array.isArray)||!effects||!validConsoles||
+  tables.length+objects.length+(consoles?.length??0)>MAX_PROPS||tables.length+objects.length+motions.length+(consoles?.length??0)===0||
   (opening!==undefined&&(!pose(opening?.pose)||!Number.isFinite(opening.scale)||opening.scale<OPENING_SCALE[0]||opening.scale>OPENING_SCALE[1]))||
   (statueHold!==undefined&&typeof statueHold!=='boolean')||(stageLight!==undefined&&typeof stageLight!=='boolean')||!validPortals(portals)||!validEnv||
   !tables.every(pose)||(preset.tableScales!==undefined&&(!Array.isArray(preset.tableScales)||preset.tableScales.length!==tables.length||!preset.tableScales.every(positive)))||!objects.every(p=>p&&assetId(p.asset)&&pose(p.pose)&&positive(p.size)&&
@@ -45,8 +47,9 @@ export function capturePreset(scene){
  const opening=scene.openingLayout;
  const portals=serializePortals(scene.portals,inverse);
  const env=scene.vrEnv&&scene.vrEnv.id!=='mr'?{id:scene.vrEnv.id,transition:scene.vrEnv.transition,yaw:scene.vrEnv.yaw,grounded:scene.vrEnv.grounded!==false}:null;
+ const consoles=scene.consoles?.length?scene.consoles.map(item=>({pose:local(item.fixedPose),size:item.sizeScale??1,onFloor:item.onFloor!==false})):undefined;
  scene.tables.forEach((table,index)=>table.props.forEach(prop=>owners.set(prop,index)));
- return validatePreset({version:1,effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(env?{environment:env}:{}),...(portals?{portals}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
+ return validatePreset({version:1,effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(env?{environment:env}:{}),...(portals?{portals}:{}),...(consoles?{consoles}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
   tables:scene.tables.map(table=>local(table.fixedPose)),
   tableScales:scene.tables.map(table=>table.sizeScale??1),
   objects:scene.physics.instances.map(item=>({asset:item.asset.id,size:item.sizeScale,
@@ -59,18 +62,19 @@ export function capturePreset(scene){
 
 export function presetOpeningPose(preset,origin,viewer){
  if(preset.opening)return multiply(origin,preset.opening.pose);
- const saved=preset.motions[0],table=preset.tables[0],prop=preset.objects[0];
+ const saved=preset.motions[0],table=preset.tables[0],prop=preset.objects[0],consoleItem=preset.consoles?.[0];
  const position=matrix=>{const [x,y,z]=multiply(origin,matrix).slice(12,15);return {x,y,z};};
  const actor=saved?{anchor:position(saved.pose),height:saved.height,yaw:saved.yaw+yawOf(origin)}:null;
- return openingPose(actor,table&&multiply(origin,table),prop&&position(prop.pose),viewer);
+ return openingPose(actor,table&&multiply(origin,table),(prop&&position(prop.pose))||(consoleItem&&position(consoleItem.pose)),viewer);
 }
 
 export function liftCorruptedFloorPreset(preset){
  if(!preset)return preset;
- const ys=[...preset.tables.map(m=>m[13]),...preset.objects.map(o=>o.pose[13]),...preset.motions.map(m=>m.pose[13])];
+ const ys=[...preset.tables.map(m=>m[13]),...preset.objects.map(o=>o.pose[13]),...preset.motions.map(m=>m.pose[13]),...(preset.consoles??[]).map(c=>c.pose[13])];
  if(!ys.length||!ys.every(y=>y<-.45))return preset;
  const liftY=preset.motions.length?-Math.min(...preset.motions.map(m=>m.pose[13])):
   preset.tables.length?.75-Math.min(...preset.tables.map(t=>t[13])):
+  preset.consoles?.length?-Math.min(...preset.consoles.map(c=>c.pose[13])):
   -Math.min(...preset.objects.map(o=>o.pose[13]))+.04;
  const raisePose=m=>{const next=[...m];next[13]+=liftY;return next;};
  const portals=preset.portals?Object.fromEntries(Object.entries(preset.portals).map(([id,p])=>
@@ -78,6 +82,7 @@ export function liftCorruptedFloorPreset(preset){
  return {
   ...preset,
   ...(portals?{portals}:{}),
+  ...(preset.consoles?{consoles:preset.consoles.map(c=>({...c,pose:raisePose(c.pose),onFloor:c.onFloor!==false||Math.abs(c.pose[13]+liftY)<.15}))}:{}),
   ...(preset.opening?{opening:{...preset.opening,pose:raisePose(preset.opening.pose)}}:{}),
   tables:preset.tables.map(raisePose),
   objects:preset.objects.map(o=>({...o,pose:raisePose(o.pose)})),
@@ -109,6 +114,17 @@ export async function restorePreset(scene,preset,signal){
     }catch(error){
      if(signal.aborted)throw error;
      scene.applyEnvironmentConfig?.({...(activePreset.environment??{}),id:'astral-void'});
+    }
+    signal.throwIfAborted();
+   }
+  }else if(envId==='mr'&&activePreset.consoles?.length&&scene.lastVrEnvId&&scene.lastVrEnvId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
+   const consoleEnv=scene.environments?.find(item=>item.id===scene.lastVrEnvId);
+   if(consoleEnv?.kind==='cubemap'||consoleEnv?.kind==='panorama'){
+    scene.status=`正在加载 VR 场景 · ${consoleEnv.name}`;
+    try{
+     await scene.media.loadEnvironment(consoleEnv,signal);
+    }catch(error){
+     if(signal.aborted)throw error;
     }
     signal.throwIfAborted();
    }
@@ -163,7 +179,11 @@ export async function restorePreset(scene,preset,signal){
    prop.body.sleep();
    if(saved.table!==null)tables[saved.table].props.push(prop);
   }
+  const consoles=(activePreset.consoles??[]).map(saved=>
+   createConsole(++scene.consoleSerial,multiply(origin,saved.pose),{sizeScale:saved.size,onFloor:saved.onFloor!==false})
+  );
   scene.tables=tables;
+  scene.consoles=consoles;
   scene.motions=loadedMotions;
   scene.portals=restorePortals(activePreset.portals,origin);
   scene.openingLayout=activePreset.opening?{pose:multiply(origin,activePreset.opening.pose),scale:activePreset.opening.scale}:null;

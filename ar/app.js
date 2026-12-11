@@ -3,6 +3,7 @@ import {SurfacePlacement,surfaceKinds} from './surfaces.js';
 import {SurfaceDiscovery,pickSurface} from './surface-detection.js';
 import {createContentSource} from './content-source.js';
 import {LocalAssetSource} from './local-source.js';
+import {inspectLocalPlySequence,describeSequence} from './ply-sequence-source.js';
 import {wrapDegrees} from './model-orientation.js';
 import {ActorPlayer} from './actor.js';
 import {PoseStabilizer} from './pose-stabilizer.js';
@@ -48,7 +49,7 @@ function startLoadTrace(){
  if(new URLSearchParams(location.search).get('trace')!=='1')return;
  let count=0,busy=false;
  loadTraceTimer=setInterval(()=>{
-  if(currentContent()?.localFile){clearInterval(loadTraceTimer);return;}
+  if(isLocalContent(currentContent())){clearInterval(loadTraceTimer);return;}
   const a=actor?.metrics;if(busy||!a)return;
   if(count>=120){clearInterval(loadTraceTimer);return;}
   const report={kind:'ar-load-trace-v1',sessionId:state.sessionId,build:state.build,at:new Date().toISOString(),
@@ -64,11 +65,12 @@ function startLoadTrace(){
 state.sessionStarts=0;state.surface=placement.snapshot();
 const currentContent=()=>contentCatalog?.items.find(item=>item.id===state.content);
 const is4DGS=()=>currentContent()?.type==='4dgs';
-const currentAssetSteps=()=>currentContent()?.localFile?localSteps:assetSteps;
+const isLocalContent=item=>Boolean(item?.localFile||item?.localSequence);
+const currentAssetSteps=()=>isLocalContent(currentContent())?localSteps:assetSteps;
 const fallbackCatalog=()=>({schemaVersion:1,defaultContent:'cube',items:[{id:'cube',name:'测试立方体',type:'cube'}]});
 function populateContentPicker(){
  const select=$('content');select.replaceChildren();
- for(const item of contentCatalog.items){const option=document.createElement('option');option.value=item.id;option.textContent=item.localFile?`${item.name} · 本地`:item.name;select.append(option);}
+ for(const item of contentCatalog.items){const option=document.createElement('option');option.value=item.id;option.textContent=isLocalContent(item)?`${item.name} · 本地`:item.name;select.append(option);}
  select.value=state.content;select.disabled=false;
 }
 function localFileStatus(text){$('localFileStatus').textContent=text;$('localMenuStatus').textContent=text;}
@@ -80,14 +82,33 @@ async function openLocalFile(file){
  try{
   await source.promise;if(serial!==localPickSerial)return;
   entry.localMetadata=source.metadata;source.abort();localCandidate=null;localEntry=entry;
-  contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!item.localFile);contentCatalog.items.push(entry);
+  contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!isLocalContent(item));contentCatalog.items.push(entry);
   state.content=entry.id;populateContentPicker();closeFloating();contentChanged();environment();$('preview').disabled=false;
   $('errorPanel').hidden=true;
   localFileStatus(`${file.name} · ${(file.size/1048576).toFixed(1)} MiB · 仅本次使用。可在“调整 → 转正”修正方向。`);
  }catch(error){if(serial===localPickSerial&&error.name!=='AbortError'){localCandidate=null;localFileStatus(`无法打开：${error.message}`);}}
 }
+async function openLocalSequence(fileList){
+ if(!fileList?.length)return;
+ const serial=++localPickSerial;localCandidate?.abort();localCandidate=null;
+ localFileStatus('正在检查本地 3DGS 序列…');
+ try{
+  const seq=await inspectLocalPlySequence(fileList,{fps:25});
+  if(serial!==localPickSerial)return;
+  const entry={id:`local-seq-${state.sessionId}-${serial}`,name:seq.name,type:'4dgs',defaultHeight:1.6,localSequence:seq};
+  localEntry=entry;
+  contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!isLocalContent(item));contentCatalog.items.push(entry);
+  state.content=entry.id;populateContentPicker();closeFloating();contentChanged();environment();$('preview').disabled=false;
+  $('errorPanel').hidden=true;
+  localFileStatus(`${describeSequence(seq)} · 仅本次使用。可在“调整 → 转正”修正方向。`);
+ }catch(error){if(serial===localPickSerial)localFileStatus(`无法打开：${error.message}`);}
+}
 $('openLocalFile').onclick=$('openLocalMenu').onclick=()=>$('localFileInput').click();
 $('localFileInput').onchange=e=>{const file=e.target.files[0];e.target.value='';openLocalFile(file);};
+$('openLocalSeqDir').onclick=()=>$('localSeqDirInput').click();
+$('openLocalSeqFiles').onclick=$('openLocalSeqMenu').onclick=()=>$('localSeqFileInput').click();
+$('localSeqDirInput').onchange=e=>{const files=[...e.target.files];e.target.value='';openLocalSequence(files);};
+$('localSeqFileInput').onchange=e=>{const files=[...e.target.files];e.target.value='';openLocalSequence(files);};
 const event=(type,detail={})=>{
   state.events.push({time:new Date().toISOString(),type,...detail});if(state.events.length>100)state.events.shift();
 };
@@ -265,7 +286,7 @@ function assetProgress(progress){
   assetComplete=true;$('assetLabel').textContent='加载完成';$('assetLoad').open=false;$('assetLoad').hidden=true;syncChrome();
  }else{
   assetComplete=false;$('assetLoad').hidden=false;assetLoading.update(progress.stage,progress);
-  const labels={config:currentContent()?.localFile?'检查文件':'读取配置',download:currentContent()?.localFile?'读取文件':'下载内容',decode:'解码内容',render:'准备画面'};
+  const labels={config:isLocalContent(currentContent())?'检查文件':'读取配置',download:isLocalContent(currentContent())?'读取文件':'下载内容',decode:'解码内容',render:'准备画面'};
   const fraction=progress.total>0&&Number.isFinite(progress.completed)?` ${Math.round(progress.completed/progress.total*100)}%`:'';
   $('assetLabel').textContent=progress.retrying?`正在重试 ${progress.retryAttempt}/${progress.retryMax}`:(labels[progress.stage]||'准备内容')+fraction;
  }
@@ -533,7 +554,7 @@ function setActorScale(value){
   state.height=+(state.baseHeight*state.actorScale).toFixed(3);
   $('actorScale').value=String(state.actorScale);
   $('scaleValue').textContent=`${state.actorScale.toFixed(2)}× · ${state.height.toFixed(2)} m`;
-  $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，${currentContent()?.localFile?'参考尺寸':'显示高度'} ${state.height.toFixed(2)} 米`);
+  $('actorScale').setAttribute('aria-valuetext',`${state.actorScale.toFixed(2)} 倍，${isLocalContent(currentContent())?'参考尺寸':'显示高度'} ${state.height.toFixed(2)} 米`);
 }
 $('actorScale').oninput=e=>setActorScale(Number(e.target.value));
 $('actorScale').onchange=()=>{event('actor-scale',{scale:state.actorScale,displayHeightMeters:state.height});updateDiagnostics();};
