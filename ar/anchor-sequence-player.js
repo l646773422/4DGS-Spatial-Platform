@@ -1,7 +1,7 @@
 import {actorTransform, localCamera} from './actor.js';
 
 const DEFAULT_ANCHOR_SLOTS = 10;
-const DEFAULT_APPEARANCE_HZ = 10;
+const DEFAULT_APPEARANCE_HZ = 30;
 const EYE_MOVE_EPS_SQ = 1e-4; // ~1 cm in local coordinates
 
 function isConstrainedXrDevice() {
@@ -70,7 +70,7 @@ export class AnchorSequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./anchor-sequence-worker.js?v=1', import.meta.url);
+    const workerUrl = new URL('./anchor-sequence-worker.js?v=2', import.meta.url);
     const maxDecode = isConstrainedXrDevice() ? 2 : 4;
     const decodeCount = Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
@@ -182,12 +182,10 @@ export class AnchorSequenceController {
         type: 'register',
         slotId: slot.slotId,
         frameIndex: targetFrame,
-        anchorCount: decoded.anchorCount,
-        survivingSplats: decoded.survivingSplats,
+        visibleIds: decoded.visibleIds,
         sortPositions: decoded.sortPositions,
-        cropMask: decoded.cropMask,
       },
-      [decoded.sortPositions.buffer, decoded.cropMask.buffer]
+      [decoded.visibleIds.buffer, decoded.sortPositions.buffer]
     );
   }
 
@@ -331,6 +329,7 @@ export class AnchorSequenceController {
       : DEFAULT_ANCHOR_SLOTS;
     const poolSize = Math.min(N, configuredSlots);
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
+    globalThis.__xrRecorder?.mark?.('anchor-seq-pool',{name:this.sequence.name,frames:N,poolSize,anchors:decoded0.anchorCount,splats:decoded0.survivingSplats},true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({
@@ -564,7 +563,7 @@ export class AnchorSequenceController {
 
   requestNextSort(currentIdx, dir, cameraBack, now) {
     if (this.disposed || this.sortBusy) return;
-    const STALE_DOT = 0.995;
+    const STALE_DOT = 0.998;
     const FINE_DOT = 0.9999;
 
     const active = this.activeSlot;
