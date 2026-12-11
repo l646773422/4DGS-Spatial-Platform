@@ -58,8 +58,16 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   } catch {
     throw new Error('.gsseq 文件头 JSON 解析失败。');
   }
-  if (!header || header.version !== 1 || header.codec !== 'ply' || !Array.isArray(header.frames) || !header.frames.length) {
+  const supported = (
+    (header?.version === 1 && header.codec === 'ply') ||
+    (header?.version === 2 && header.codec === 'sog-quantized')
+  );
+  if (!supported || !Array.isArray(header.frames) || !header.frames.length) {
     throw new Error('不支持的 .gsseq 版本或缺少帧列表。');
+  }
+  const compression = header.compression || 'none';
+  if (compression !== 'none') {
+    throw new Error(`不支持的 .gsseq 压缩方式: ${compression}`);
   }
   const dataStart = 8 + headerLen;
   const frames = header.frames.map((entry, index) => {
@@ -72,6 +80,7 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
     return {
       index,
       sourceFrame,
+      codec: header.codec,
       file,
       offset,
       byteLength,
@@ -90,6 +99,9 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   const sourceFrames = frames.map(f => f.sourceFrame);
   return {
     kind: 'gsseq',
+    version: header.version,
+    codec: header.codec,
+    compression,
     name,
     fps,
     totalBytes: file.size,
@@ -158,6 +170,7 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
     return {
       index,
       sourceFrame: Number.isFinite(entry.extracted) ? entry.extracted : index,
+      codec: 'ply',
       file: entry.file,
       offset: 0,
       byteLength: entry.file.size,
@@ -169,6 +182,8 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
   const sourceFrames = frames.map(f => f.sourceFrame);
   return {
     kind: 'ply-files',
+    version: 1,
+    codec: 'ply',
     name: deriveSequenceName(plyEntries),
     fps: validFps,
     totalBytes,

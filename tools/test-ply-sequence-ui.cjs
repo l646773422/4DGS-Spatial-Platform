@@ -10,6 +10,51 @@ const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:18765';
 const out = path.join(ROOT, 'test-results', 'ply-sequence');
 const gsseqPath = path.join(ROOT, 'dist', 'latin_250_259.gsseq');
 const seqDirPath = path.join(ROOT, 'dist', 'latin_250_259');
+const v1FiftyPath = path.join(ROOT, 'dist', 'Latin_SOG_690_50.gsseq');
+const v2FiftyPath = path.join(ROOT, 'dist', 'Latin_SOG_690_50_v2.gsseq');
+
+function ensureFallbackSeqDir() {
+  if (fs.existsSync(seqDirPath)) return { dir: seqDirPath, cleanup: () => {} };
+  const tmpBase = path.join(out, 'tmp-seq');
+  const tmpDir = path.join(tmpBase, 'latin_250_259');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const header = 'ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float x\nend_header\n';
+  const payload = Buffer.concat([Buffer.from(header, 'ascii'), Buffer.alloc(4)]);
+  for (let f = 750; f <= 768; f += 2) {
+    fs.writeFileSync(path.join(tmpDir, `frame000${f}.ply`), payload);
+  }
+  return { dir: tmpDir, cleanup: () => fs.rmSync(tmpBase, { recursive: true, force: true }) };
+}
+
+async function readStereoFrameRgba(page) {
+  const res = await page.evaluate(() => {
+    const { gl, framebuffer, framebufferWidth: w, framebufferHeight: h } = fakeXR.layer;
+    const raw = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+    const flipped = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      flipped.set(raw.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+    }
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const im = ctx.createImageData(w, h);
+    im.data.set(flipped);
+    ctx.putImageData(im, 0, 0);
+    let b64 = '';
+    for (let i = 0; i < flipped.length; i += 32768) {
+      b64 += String.fromCharCode(...flipped.subarray(i, i + 32768));
+    }
+    return { w, h, png: c.toDataURL().split(',')[1], rgbaB64: btoa(b64) };
+  });
+  return {
+    width: res.w,
+    height: res.h,
+    png: Buffer.from(res.png, 'base64'),
+    rgba: Buffer.from(res.rgbaB64, 'base64'),
+  };
+}
 
 function driveHands() {
   const f = window.fakeXR;
@@ -77,6 +122,7 @@ function driveHands() {
   const errors = [];
   const requests = [];
 
+  const folderFixture = ensureFallbackSeqDir();
   try {
     // -------------------------------------------------------------------------
     // 1. /ar/xr/ with .gsseq file
@@ -99,7 +145,7 @@ function driveHands() {
       assert.ok(statusText.includes('750–768') && statusText.includes('步长 2'), statusText);
 
       // Test folder input as well on the landing page before switching back to gsseq
-      await page.setInputFiles('#local-seq-dir', seqDirPath);
+      await page.setInputFiles('#local-seq-dir', folderFixture.dir);
       await page.waitForFunction(() => document.getElementById('local-seq-status').textContent.includes('latin_250_259'));
       const dirStatus = await page.locator('#local-seq-status').textContent();
       assert.ok(dirStatus.includes('10 帧') && dirStatus.includes('750–768') && dirStatus.includes('步长 2'), dirStatus);
@@ -212,20 +258,8 @@ function driveHands() {
       assert.equal(rotatedSnap.warmedSlots, rotatedSnap.targetSlots);
       assert.equal(rotatedSnap.glErr, 0);
 
-      const stereoPng = await page.evaluate(() => {
-        const { gl, framebuffer, framebufferWidth: w, framebufferHeight: h } = fakeXR.layer;
-        const data = new Uint8Array(w * h * 4);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const ctx = c.getContext('2d');
-        const im = ctx.createImageData(w, h);
-        for (let y = 0; y < h; y++) im.data.set(data.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
-        ctx.putImageData(im, 0, 0);
-        return c.toDataURL().split(',')[1];
-      });
-      fs.writeFileSync(path.join(out, 'xr-stereo.png'), Buffer.from(stereoPng, 'base64'));
+      const stereo = await readStereoFrameRgba(page);
+      fs.writeFileSync(path.join(out, 'xr-stereo.png'), stereo.png);
 
       await page.click('#stop');
       await page.waitForFunction(() => xrAssets.host.phase === 'idle');
@@ -406,10 +440,181 @@ function driveHands() {
       console.log('PASS [/ar/xr/ show prewarm + snow-sunrise cubemap]:', JSON.stringify(prewarmCheck));
     }
 
+    // -------------------------------------------------------------------------
+    // 5. .gsseq v2 (sog-quantized) WebGL2 pixel parity vs v1 + show spread
+    // -------------------------------------------------------------------------
+    if (fs.existsSync(v1FiftyPath) && fs.existsSync(v2FiftyPath)) {
+      const captureFrame0 = async (seqFile, outPngName) => {
+        const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, ignoreHTTPSErrors: true });
+        page.setDefaultTimeout(60000);
+        page.on('pageerror', e => errors.push(`parity-${outPngName}: ${e.message}`));
+        page.on('request', r => requests.push(r.url()));
+        await page.addInitScript(mockXR);
+
+        await page.goto(`${origin}/ar/xr/player.html`);
+        await page.waitForFunction(() => xrPlayer.state.content && !document.getElementById('start').disabled);
+        await page.setInputFiles('#local-seq-files', seqFile);
+        await page.waitForFunction(() => xrPlayer.state.content?.id === 'local-3dgs-sequence');
+
+        await page.click('#start');
+        await page.waitForFunction(() => xrPlayer.state.asset.ready || xrPlayer.state.asset.error, null, { timeout: 60000 });
+        assert.equal(await page.evaluate(() => xrPlayer.state.asset.error), null);
+
+        await page.evaluate(async () => {
+          xrPlayer.host.renderer.api.setPlaying(false);
+          xrPlayer.host.renderer.actor.seek(0);
+          fakeXR.aimAt([0, 0, -2.0]);
+          fakeXR.session.select();
+          const { getButtons } = await import('./controls.js');
+          const b = getButtons(xrPlayer.state).find(btn => btn.id === 'confirm');
+          const u = b.x + b.w / 2;
+          const v = b.y + b.h / 2;
+          fakeXR.aimAt([fakeXR.viewerX + 0.5 + (u - 0.5) * 0.82, 1.62 + (0.5 - v) * 0.82, -1.6]);
+          fakeXR.session.select();
+        });
+
+        await page.waitForFunction(() => {
+          const actor = xrPlayer.host.renderer.actor;
+          const seq = actor?.plySequence;
+          const active = seq?.activeSlot;
+          if (!seq || !active || active.frameIndex !== 0 || active.uploading) return false;
+          if (seq.uploadJob || seq.sortBusy || seq.pendingSortResult) return false;
+          if (actor.metrics.warmedSlots < actor.metrics.targetSlots) return false;
+          const sb = active.sortedBack, cb = actor.camera.back;
+          const dot = sb ? sb[0] * cb[0] + sb[1] * cb[1] + sb[2] * cb[2] : -1;
+          return dot >= 0.9999 && xrPlayer.state.asset.eyeDraws >= 6;
+        }, null, { timeout: 60000 });
+
+        await page.evaluate(() => {
+          window._afterDraws = xrPlayer.host.renderer.actor.metrics.drawnFrames + 4;
+        });
+        await page.waitForFunction(() => xrPlayer.host.renderer.actor.metrics.drawnFrames >= window._afterDraws, null, { timeout: 60000 });
+
+        const info = await page.evaluate(() => {
+          const actor = xrPlayer.host.renderer.actor;
+          const allocatedSlots = actor.plySequence.slots.filter(s => s.frameIndex >= 0).length;
+          return {
+            glErr: fakeXR.layer.gl.getError(),
+            quantized: Boolean(actor.plySequence.activeSlot?.resource?.quantized),
+            gpuTextureMiB: actor.metrics.gpuTextureMiB,
+            allocatedSlots,
+            perSlotMiB: +(actor.metrics.gpuTextureMiB / Math.max(1, allocatedSlots)).toFixed(2),
+            shCoeffs: actor.metrics.shCoeffs,
+            frameCount: actor.metrics.frameCount,
+            sourceFrame: actor.metrics.sourceFrame,
+          };
+        });
+        assert.equal(info.glErr, 0);
+        const frame = await readStereoFrameRgba(page);
+        fs.writeFileSync(path.join(out, outPngName), frame.png);
+
+        await page.click('#stop');
+        await page.waitForFunction(() => xrPlayer.host.phase === 'idle');
+        await page.close();
+        return { ...info, width: frame.width, height: frame.height, rgba: frame.rgba };
+      };
+
+      const v1 = await captureFrame0(v1FiftyPath, 'v1-frame0.png');
+      const v2 = await captureFrame0(v2FiftyPath, 'v2-frame0.png');
+      assert.equal(v1.quantized, false);
+      assert.equal(v2.quantized, true);
+      assert.equal(v1.shCoeffs, 15);
+      assert.equal(v2.shCoeffs, 15);
+      assert.equal(v1.frameCount, 50);
+      assert.equal(v2.frameCount, 50);
+      assert.equal(v1.sourceFrame, 640);
+      assert.equal(v2.sourceFrame, 640);
+      assert.ok(v2.gpuTextureMiB < v1.gpuTextureMiB * 0.5, `Expected v2 VRAM < 50% of v1 (v2=${v2.gpuTextureMiB}MiB/${v2.allocatedSlots}slots, v1=${v1.gpuTextureMiB}MiB/${v1.allocatedSlots}slots)`);
+      assert.ok(v2.perSlotMiB < v1.perSlotMiB * 0.4, `Expected v2 per-slot VRAM < 40% of v1 (v2=${v2.perSlotMiB}MiB, v1=${v1.perSlotMiB}MiB)`);
+
+      assert.equal(v1.rgba.length, v2.rgba.length);
+      let fgCount = 0;
+      let fgAbsSum = 0;
+      let totalAbsSum = 0;
+      const totalPx = v1.rgba.length / 4;
+      for (let i = 0; i < v1.rgba.length; i += 4) {
+        const dr = Math.abs(v1.rgba[i] - v2.rgba[i]);
+        const dg = Math.abs(v1.rgba[i + 1] - v2.rgba[i + 1]);
+        const db = Math.abs(v1.rgba[i + 2] - v2.rgba[i + 2]);
+        totalAbsSum += dr + dg + db;
+        const a1 = v1.rgba[i + 3];
+        const a2 = v2.rgba[i + 3];
+        if (a1 > 16 || a2 > 16 || v1.rgba[i] + v1.rgba[i + 1] + v1.rgba[i + 2] > 12 || v2.rgba[i] + v2.rgba[i + 1] + v2.rgba[i + 2] > 12) {
+          fgCount++;
+          fgAbsSum += dr + dg + db;
+        }
+      }
+      const fgMae = fgAbsSum / (3 * Math.max(1, fgCount));
+      const allMae = totalAbsSum / (3 * totalPx);
+      assert.ok(fgCount > 5000, `Expected non-empty rendered figure pixels, got ${fgCount}`);
+      assert.ok(fgMae < 4.0, `Expected v1 vs v2 foreground RGB MAE < 4.0/255, got ${fgMae.toFixed(3)}`);
+      console.log(`PASS [.gsseq v2 vs v1 WebGL2 parity]: v1VRAM=${v1.gpuTextureMiB}MiB(${v1.allocatedSlots}s,${v1.perSlotMiB}/s), v2VRAM=${v2.gpuTextureMiB}MiB(${v2.allocatedSlots}s,${v2.perSlotMiB}/s), fgPixels=${fgCount}, fgMAE=${fgMae.toFixed(3)}/255, allMAE=${allMae.toFixed(3)}/255`);
+
+      // Also verify /ar/xr/ show mode + spread entrance effect with 50-frame v2
+      const showPage = await browser.newPage({ viewport: { width: 1000, height: 840 }, ignoreHTTPSErrors: true });
+      showPage.setDefaultTimeout(60000);
+      showPage.on('pageerror', e => errors.push(`v2-xr-show: ${e.message}`));
+      await showPage.addInitScript(mockXR);
+      await showPage.addInitScript(driveHands);
+      await showPage.addInitScript(() => {
+        localStorage.setItem('4dgs-xr-vr-env', 'snow-sunrise');
+        localStorage.setItem('4dgs-xr-vr-scene', JSON.stringify({
+          version: 1,
+          effects: { entrance: 'spread', exit: 'ash' },
+          environment: { id: 'snow-sunrise', transition: 'rift', yaw: 0, grounded: true },
+          tables: [],
+          objects: [],
+          motions: [{
+            asset: 'local-3dgs-sequence',
+            pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -2.0, 1],
+            height: 1.6,
+            yaw: 0,
+            onFloor: true,
+          }],
+        }));
+      });
+
+      await showPage.goto(`${origin}/ar/xr/?snap=quick`);
+      await showPage.locator('#start-practice-show:enabled').waitFor();
+      await showPage.setInputFiles('#local-seq-files', v2FiftyPath);
+      await showPage.waitForFunction(() => document.getElementById('local-seq-status').textContent.includes('50 帧'));
+      await showPage.click('#start-practice-show');
+      await showPage.waitForFunction(() => {
+        const s = xrAssets.report().scene;
+        return s && s.menu === 'show' && s.environmentReady === true && s.motionsViewReady === true && s.showAssetsReady === true;
+      }, null, { timeout: 60000 });
+
+      const showV2 = await showPage.evaluate(() => {
+        const actor = xrAssets.host.renderer.motions.values().next().value;
+        return {
+          quantized: Boolean(actor?.plySequence?.activeSlot?.resource?.quantized),
+          targetSlots: actor?.metrics?.targetSlots,
+          warmedSlots: actor?.metrics?.warmedSlots,
+          gpuTextureMiB: actor?.metrics?.gpuTextureMiB,
+          glErr: xrAssets.host.gl.getError(),
+        };
+      });
+      assert.equal(showV2.quantized, true);
+      assert.equal(showV2.glErr, 0);
+
+      await showPage.evaluate(() => fakeXR.snap('quick'));
+      await showPage.waitForFunction(() => {
+        const s = xrAssets.report().scene;
+        return s?.display.phase === 'visible' && s.motions[0]?.playing && s.motions[0]?.draws > 4;
+      }, null, { timeout: 60000 });
+      const showFrame = await readStereoFrameRgba(showPage);
+      fs.writeFileSync(path.join(out, 'v2-show-spread.png'), showFrame.png);
+      await showPage.click('#stop');
+      await showPage.waitForFunction(() => xrAssets.host.phase === 'idle');
+      await showPage.close();
+      console.log('PASS [/ar/xr/ v2 show + spread]:', JSON.stringify(showV2));
+    }
+
     assert.deepEqual(errors, []);
     assert.ok(requests.every(u => !u.includes('.ply') && !u.includes('.gsseq')), 'Local sequences must never be requested over network');
     console.log('PASS: test-ply-sequence-ui.cjs');
   } finally {
+    folderFixture.cleanup();
     await browser.close();
   }
 })().catch(error => {

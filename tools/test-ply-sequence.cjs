@@ -82,6 +82,66 @@ function buildSyntheticSh0Ply(points, includeNan = true) {
   return combined.buffer.slice(combined.byteOffset, combined.byteOffset + combined.byteLength);
 }
 
+function buildSyntheticSog2Frame({ points, shBands = 0, quatEncoding = 0, shNCount = 0 }) {
+  const shCoeffs = [0, 3, 8, 15][shBands];
+  const shStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
+  const count = points.length;
+  const totalBytes = 48 + 4096 + count * 20 + shNCount * shStride * 4;
+  const buf = new ArrayBuffer(totalBytes);
+  const view = new DataView(buf);
+  view.setUint32(0, 0x32474F53, true);
+  view.setUint32(4, count, true);
+  view.setUint32(8, shNCount, true);
+  view.setUint8(12, shBands);
+  view.setUint8(13, quatEncoding);
+  view.setUint8(14, 0);
+  view.setUint8(15, 0);
+
+  const encAxis = v => Math.sign(v) * Math.log(1 + Math.abs(v));
+  const mins = [-2, -2, -2];
+  const maxs = [2, 2, 2];
+  for (let k = 0; k < 3; k++) {
+    view.setFloat32(16 + k * 4, mins[k], true);
+    view.setFloat32(28 + k * 4, maxs[k], true);
+  }
+
+  const lut = new Float32Array(buf, 48, 256 * 4);
+  for (let i = 0; i < 256; i++) {
+    lut[i * 4 + 0] = 0.02 + (i / 255) * 0.2;
+    lut[i * 4 + 1] = i / 255;
+    lut[i * 4 + 2] = (i - 128) / 255;
+    lut[i * 4 + 3] = i === 0 ? 0 : Math.min(1, i / 200);
+  }
+
+  let off = 48 + 4096;
+  const meansLabel = new Uint16Array(buf, off, count * 4); off += count * 8;
+  const quatMeta = new Uint8Array(buf, off, count * 4); off += count * 4;
+  const scale = new Uint8Array(buf, off, count * 4); off += count * 4;
+  const sh0 = new Uint8Array(buf, off, count * 4); off += count * 4;
+
+  for (let i = 0; i < count; i++) {
+    const [x, y, z, visible = true] = points[i];
+    const p4 = i * 4;
+    for (let k = 0; k < 3; k++) {
+      const val = [x, y, z][k];
+      const t = (encAxis(val) - mins[k]) / (maxs[k] - mins[k]);
+      meansLabel[p4 + k] = Math.max(0, Math.min(65535, Math.round(t * 65535)));
+    }
+    meansLabel[p4 + 3] = shNCount > 0 ? (i % shNCount) : 0;
+    quatMeta[p4] = 128; quatMeta[p4 + 1] = 128; quatMeta[p4 + 2] = 128;
+    quatMeta[p4 + 3] = quatEncoding === 1 ? 252 : 0;
+    scale[p4] = 20; scale[p4 + 1] = 20; scale[p4 + 2] = 20;
+    sh0[p4] = 128; sh0[p4 + 1] = 128; sh0[p4 + 2] = 128;
+    sh0[p4 + 3] = visible ? 200 : 0;
+  }
+
+  if (shCoeffs > 0 && shNCount > 0) {
+    const shC = new Uint8Array(buf, off, shNCount * shStride * 4);
+    shC.fill(140);
+  }
+  return buf;
+}
+
 (async () => {
   const {
     extractFrameNumber,
@@ -97,14 +157,25 @@ function buildSyntheticSh0Ply(points, includeNan = true) {
 
   // 2. Folder sequence inspection (with non-PLY files mixed in)
   const dirFiles = [];
-  for (const entry of fs.readdirSync(SEQ_DIR, { withFileTypes: true })) {
-    if (entry.isFile()) {
-      dirFiles.push(makeNodeFile(path.join(SEQ_DIR, entry.name), `latin_250_259/${entry.name}`));
-    } else if (entry.isDirectory()) {
-      const subDir = path.join(SEQ_DIR, entry.name);
-      for (const f of fs.readdirSync(subDir)) {
-        dirFiles.push(makeNodeFile(path.join(subDir, f), `latin_250_259/${entry.name}/${f}`));
+  if (fs.existsSync(SEQ_DIR)) {
+    for (const entry of fs.readdirSync(SEQ_DIR, { withFileTypes: true })) {
+      if (entry.isFile()) {
+        dirFiles.push(makeNodeFile(path.join(SEQ_DIR, entry.name), `latin_250_259/${entry.name}`));
+      } else if (entry.isDirectory()) {
+        const subDir = path.join(SEQ_DIR, entry.name);
+        for (const f of fs.readdirSync(subDir)) {
+          dirFiles.push(makeNodeFile(path.join(subDir, f), `latin_250_259/${entry.name}/${f}`));
+        }
       }
+    }
+  } else {
+    dirFiles.push({ name: 'meta.json', webkitRelativePath: 'latin_250_259/meta.json', size: 128 });
+    for (let f = 750; f <= 768; f += 2) {
+      dirFiles.push({
+        name: 'point_cloud.ply',
+        webkitRelativePath: `latin_250_259/frame000${f}/point_cloud.ply`,
+        size: 1024,
+      });
     }
   }
   // Reverse file input order to prove sorting doesn't depend on OS enumeration order.
@@ -174,7 +245,113 @@ function buildSyntheticSh0Ply(points, includeNan = true) {
   assert.deepEqual(decodedSh0.calibration.sourceUp, [0, 1, 0]);
   assert.deepEqual(Array.from(decodedSh0.order), [1, 2, 0]); // Z = -2 (furthest), 0.5, 1 (nearest)
 
-  console.log('PASS: test-ply-sequence.cjs (frame extraction, folder/gsseq inspection, SH3/SH0 PLY parse, calibration, radix sort)');
+  // 6. Synthetic SOG2 quantized frames (v3 axis-angle & v2 smallest-three)
+  for (const [quatEncoding, shBands, shNCount] of [[0, 3, 8], [1, 0, 0]]) {
+    const sog2Buf = buildSyntheticSog2Frame({
+      points: [
+        [0, 0, 1, true],
+        [0, 1.5, -2, true],
+        [0.2, 0.8, 0.5, true],
+        [0.1, -0.5, 0.0, false],
+      ],
+      shBands,
+      quatEncoding,
+      shNCount,
+    });
+    const decodedSog = worker.parseSogQuantizedFrame(sog2Buf, [0, 0, 1], true);
+    assert.equal(decodedSog.quantized, true);
+    assert.equal(decodedSog.count, 4);
+    assert.equal(decodedSog.visibleCount, 3);
+    assert.equal(decodedSog.quatEncoding, quatEncoding);
+    assert.equal(decodedSog.shCoeffs, shBands === 3 ? 15 : 0);
+    assert.equal(decodedSog.shStride, shBands === 3 ? 12 : 1);
+    assert.equal(decodedSog.sampledGeometry.length, 4 * 10);
+    assert.deepEqual(decodedSog.calibration.sourceUp, [0, 1, 0]);
+    assert.deepEqual(Array.from(decodedSog.order), [1, 2, 0]);
+  }
+
+  // 7. Real 50-frame .gsseq v2 vs v1 numerical parity check
+  const v2FiftyPath = path.join(ROOT, 'dist', 'Latin_SOG_690_50_v2.gsseq');
+  const v1FiftyPath = path.join(ROOT, 'dist', 'Latin_SOG_690_50.gsseq');
+  if (fs.existsSync(v2FiftyPath) && fs.existsSync(v1FiftyPath)) {
+    const v2File = makeNodeFile(v2FiftyPath);
+    const v1File = makeNodeFile(v1FiftyPath);
+    const seq2 = await inspectLocalPlySequence([v2File]);
+    const seq1 = await inspectLocalPlySequence([v1File]);
+    assert.equal(seq2.version, 2);
+    assert.equal(seq2.codec, 'sog-quantized');
+    assert.equal(seq2.compression, 'none');
+    assert.equal(seq2.frames.length, 50);
+    assert.equal(seq2.minSourceFrame, 640);
+    assert.equal(seq2.maxSourceFrame, 738);
+    assert.equal(seq2.frameStep, 2);
+    assert.equal(seq2.fps, 25);
+
+    const b2 = await v2File.slice(seq2.frames[0].offset, seq2.frames[0].offset + seq2.frames[0].byteLength).arrayBuffer();
+    const b1 = await v1File.slice(seq1.frames[0].offset, seq1.frames[0].offset + seq1.frames[0].byteLength).arrayBuffer();
+    const d2 = worker.parseSogQuantizedFrame(b2, back, true);
+    const d1 = worker.parsePlyFrame(b1, back, true);
+    assert.equal(d2.count, d1.count);
+    assert.equal(d2.visibleCount, d1.visibleCount);
+    assert.equal(d2.shCoeffs, 15);
+    assert.equal(d2.shStride, 12);
+
+    const decAxis = (q, minVal, maxVal) => {
+      const v = minVal + (q / 65535) * (maxVal - minVal);
+      return v >= 0 ? Math.exp(v) - 1 : 1 - Math.exp(-v);
+    };
+    const stride = Math.max(1, Math.floor(d2.count / 2000));
+    let maxPosDiff = 0;
+    let maxOpaDiff = 0;
+    let maxScaleDiff = 0;
+    let maxColorDiff = 0;
+    for (let i = 0; i < d2.count; i += stride) {
+      const p4 = i * 4;
+      for (let k = 0; k < 3; k++) {
+        const px2 = decAxis(d2.meansLabel[p4 + k], d2.meansMin[k], d2.meansMax[k]);
+        maxPosDiff = Math.max(maxPosDiff, Math.abs(px2 - d1.posOpa[p4 + k]));
+        const sc2 = d2.lut[d2.scale[p4 + k] * 4 + 0];
+        maxScaleDiff = Math.max(maxScaleDiff, Math.abs(sc2 - d1.scaleSigma[p4 + k]) / Math.max(1, Math.abs(d1.scaleSigma[p4 + k])));
+        const cc2 = d2.lut[d2.sh0[p4 + k] * 4 + 1];
+        maxColorDiff = Math.max(maxColorDiff, Math.abs(cc2 - d1.colorCenter[p4 + k]) / Math.max(1, Math.abs(d1.colorCenter[p4 + k])));
+      }
+      const a2 = d2.lut[d2.sh0[p4 + 3] * 4 + 3];
+      maxOpaDiff = Math.max(maxOpaDiff, Math.abs(a2 - d1.posOpa[p4 + 3]));
+    }
+    assert.ok(maxPosDiff < 1e-4, `maxPosDiff=${maxPosDiff}`);
+    assert.ok(maxOpaDiff < 1e-4, `maxOpaDiff=${maxOpaDiff}`);
+    assert.ok(maxScaleDiff < 2e-3, `maxScaleDiff=${maxScaleDiff}`);
+    assert.ok(maxColorDiff < 2e-3, `maxColorDiff=${maxColorDiff}`);
+    for (let k = 0; k < 3; k++) {
+      assert.ok(Math.abs(d2.calibration.pivot[k] - d1.calibration.pivot[k]) < 1e-4);
+    }
+    assert.ok(Math.abs(d2.calibration.referenceHeight - d1.calibration.referenceHeight) < 1e-4);
+    console.log(`PASS [.gsseq v2 vs v1 parity]: pos=${maxPosDiff.toExponential(2)}, opa=${maxOpaDiff.toExponential(2)}, scale=${maxScaleDiff.toExponential(2)}, col=${maxColorDiff.toExponential(2)}`);
+  }
+
+  // 8. Spot-check 250-frame .gsseq v2 if present
+  const v2TwoFiftyPath = path.join(ROOT, 'dist', 'Latin_SOG_690_250_v2.gsseq');
+  if (fs.existsSync(v2TwoFiftyPath)) {
+    const f250 = makeNodeFile(v2TwoFiftyPath);
+    const seq250 = await inspectLocalPlySequence([f250]);
+    assert.equal(seq250.version, 2);
+    assert.equal(seq250.codec, 'sog-quantized');
+    assert.equal(seq250.frames.length, 250);
+    assert.equal(seq250.minSourceFrame, 440);
+    assert.equal(seq250.maxSourceFrame, 938);
+    assert.equal(seq250.frameStep, 2);
+    assert.equal(seq250.fps, 25);
+    for (const [idx, expCount] of [[0, 119407], [125, 98361], [249, 81996]]) {
+      const m = seq250.frames[idx];
+      const buf = await f250.slice(m.offset, m.offset + m.byteLength).arrayBuffer();
+      const dec = worker.parseSogQuantizedFrame(buf, back, idx === 0);
+      assert.equal(dec.count, expCount);
+      assert.equal(dec.shCoeffs, 15);
+    }
+    console.log('PASS [250-frame .gsseq v2 spot check]: frames 0, 125, 249 verified');
+  }
+
+  console.log('PASS: test-ply-sequence.cjs (frame extraction, folder/gsseq v1+v2 inspection, SH3/SH0 PLY+SOG2 parse, calibration, radix sort)');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

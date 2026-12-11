@@ -41,7 +41,7 @@ export class PlySequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./ply-sequence-worker.js?v=42', import.meta.url);
+    const workerUrl = new URL('./ply-sequence-worker.js?v=44', import.meta.url);
     const decodeCount = Math.min(5, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
       const worker = new Worker(workerUrl);
@@ -115,6 +115,7 @@ export class PlySequenceController {
         type: 'decode',
         requestId,
         frameIndex,
+        codec: frame.codec || this.sequence.codec || 'ply',
         file: frame.file,
         offset: frame.offset,
         byteLength: frame.byteLength,
@@ -259,6 +260,8 @@ export class PlySequenceController {
     let poolSize;
     if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
       poolSize = Math.min(N, this.sequence.maxSlots);
+    } else if (decoded0.quantized) {
+      poolSize = Math.min(N, highMem ? 16 : 12);
     } else if (decoded0.halfFloat && highMem) {
       poolSize = decoded0.shCoeffs === 0
         ? Math.min(N, 20)
