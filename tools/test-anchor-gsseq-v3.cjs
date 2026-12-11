@@ -107,13 +107,14 @@ async function runUnitChecks() {
   assert.equal(rawSeq.maxSlots, 10);
   assert.equal(rawSeq.frames.length, 10);
 
-  // 3. Worker I3A1 vs I3V1 decode parity & anchor sorting
+  // 3. Worker I3A1 vs I3V1 decode parity & exact sub-gaussian sorting
   const f4 = seq.frames[4]; // frame 690
   const i3a1Buf = await v3File.slice(f4.offset, f4.offset + f4.byteLength).arrayBuffer();
   const parsedA1 = anchorWorker.parseAnchorFrame(i3a1Buf, [0, 0, -1], true);
   assert.equal(parsedA1.anchorCount, 38618);
   assert.equal(parsedA1.survivingSplats, 343202);
   assert.equal(parsedA1.order.length, 343202);
+  assert.equal(parsedA1.exactSort, true);
   assert.ok(parsedA1.calibration);
   assert.deepEqual(parsedA1.calibration.sourceUp, [0, -1, 0]);
   assert.deepEqual(parsedA1.calibration.sourceFront, [0, 0, -1]);
@@ -125,12 +126,18 @@ async function runUnitChecks() {
   assert.equal(parsedV1.anchorCount, parsedA1.anchorCount);
   assert.equal(parsedV1.survivingSplats, parsedA1.survivingSplats);
   assert.equal(parsedV1.order.length, parsedA1.order.length);
+  assert.equal(parsedV1.exactSort, true);
+  let maxSortPosErr = 0;
+  for (let i = 0; i < parsedA1.sortPositions.length; i += 37) {
+    maxSortPosErr = Math.max(maxSortPosErr, Math.abs(parsedV1.sortPositions[i] - parsedA1.sortPositions[i]));
+  }
+  assert.ok(maxSortPosErr < 1e-3, `Expected sub-mm sortPositions parity, got ${maxSortPosErr}`);
   for (let i = 0; i < 1000; i++) {
     assert.equal(parsedV1.crop[i], parsedA1.crop[i]);
     assert.equal(parsedV1.anchorFeat[i], parsedA1.anchorFeat[i]);
   }
 
-  console.log(`PASS [Unit]: .gsseq v3 inspect + I3A1/I3V1 parity + anchor sort (${parsedA1.sortMs} ms, ${parsedA1.survivingSplats} splats)`);
+  console.log(`PASS [Unit]: .gsseq v3 inspect + I3A1/I3V1 exact-sort parity (maxSortPosErr=${maxSortPosErr.toExponential(2)}, sort=${parsedA1.sortMs} ms, ${parsedA1.survivingSplats} splats)`);
 }
 
 async function runWebglGpuParityAndRender() {
@@ -286,31 +293,83 @@ async function runWebglGpuParityAndRender() {
         }
       }
 
-      // Render front view (eye1) to canvas so we can capture a real screenshot!
-      renderer.updateAnchorAppearance(slot, eye1);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, 640, 640);
-      gl.clearColor(0.08, 0.10, 0.13, 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-
-      const { actorTransform } = await import(`${origin}/ar/actor.js`);
+      // Render GPU MLP + .gsseq v3 exact-sorted frame vs CPU FP32 exact-sorted reference for pixel-level parity!
+      const { actorTransform, localCamera } = await import(`${origin}/ar/actor.js`);
       const config = { ...decoded.calibration, groundingTime: 0, local: true };
-      const model = actorTransform(config, { x: 0, y: -0.8, z: -2.4 }, 1.6, 0);
+      const model = actorTransform(config, { x: 0, y: -0.8, z: -2.2 }, 1.6, 0.45);
       const proj = new Float32Array(16);
       const f = 1 / Math.tan((48 * Math.PI) / 360);
       const near = 0.05, far = 50;
       proj[0] = f; proj[5] = f; proj[10] = (far + near) / (near - far); proj[11] = -1; proj[14] = (2 * far * near) / (near - far);
       const view = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
-      renderer.draw(proj, view, model, eye1, 0, 1);
+      const renderCam = localCamera(model, view);
+
+      // Re-sort slot using anchor-sequence-worker's exact sort for renderCam.back
+      const sWorker = new Worker(`${origin}/ar/anchor-sequence-worker.js`);
+      sWorker.postMessage({ type: 'register', slotId: 0, frameIndex: 4, visibleIds: decoded.visibleIds, sortPositions: decoded.sortPositions });
+      slot.order = await new Promise((res, rej) => {
+        sWorker.onmessage = ({ data }) => (data.type === 'error' ? rej(new Error(data.message)) : res(data.order));
+        sWorker.postMessage({ type: 'sort', requestId: 9, slotId: 0, frameIndex: 4, cameraBack: renderCam.back });
+      });
+      sWorker.terminate();
+
+      renderer.expandAnchorSlot(slot, renderCam.eye);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, 640, 640);
+      gl.clearColor(0.08, 0.10, 0.13, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      renderer.draw(proj, view, model, renderCam.eye, 0, 1);
 
       const pixels = new Uint8Array(640 * 640 * 4);
       gl.readPixels(0, 0, 640, 640, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      let nonBgPixels = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (Math.abs(pixels[i] - 20) > 10 || Math.abs(pixels[i + 1] - 26) > 10 || Math.abs(pixels[i + 2] - 33) > 10) {
-          nonBgPixels++;
+
+      // Render CPU FP32 exact-sorted reference for pixel-level MAE check
+      const cpuRgbaRender = appearance(cpuGeo.state, renderCam.eye);
+      const cpuCount = cpuGeo.state.splats;
+      const cpuRows = Math.ceil(cpuCount / 1024);
+      const cpuTexels = cpuRows * 1024;
+      const posOpa = new Float32Array(cpuTexels * 4);
+      const quatArr = new Float32Array(cpuTexels * 4);
+      const scaleArr = new Float32Array(cpuTexels * 4);
+      const colArr = new Float32Array(cpuTexels * 4);
+      const bx = renderCam.back[0], by = renderCam.back[1], bz = renderCam.back[2];
+      const visCpu = [];
+      for (let i = 0; i < cpuCount; i++) {
+        const p4 = i * 4;
+        const a = cpuRgbaRender[p4 + 3];
+        posOpa[p4] = cpuGeo.geometry[0][i]; posOpa[p4 + 1] = cpuGeo.geometry[1][i]; posOpa[p4 + 2] = cpuGeo.geometry[2][i]; posOpa[p4 + 3] = a;
+        scaleArr[p4] = cpuGeo.geometry[3][i]; scaleArr[p4 + 1] = cpuGeo.geometry[4][i]; scaleArr[p4 + 2] = cpuGeo.geometry[5][i];
+        quatArr[p4] = cpuGeo.geometry[6][i]; quatArr[p4 + 1] = cpuGeo.geometry[7][i]; quatArr[p4 + 2] = cpuGeo.geometry[8][i]; quatArr[p4 + 3] = cpuGeo.geometry[9][i];
+        colArr[p4] = cpuRgbaRender[p4]; colArr[p4 + 1] = cpuRgbaRender[p4 + 1]; colArr[p4 + 2] = cpuRgbaRender[p4 + 2];
+        if (a >= 1 / 255) {
+          visCpu.push([i, -(bx * posOpa[p4] + by * posOpa[p4 + 1] + bz * posOpa[p4 + 2])]);
         }
       }
+      visCpu.sort((a, b) => b[1] - a[1]);
+      const cpuOrder = new Uint32Array(visCpu.length);
+      for (let i = 0; i < visCpu.length; i++) cpuOrder[i] = visCpu[i][0];
+      const refSlot = renderer.createStaticSlot();
+      await renderer.uploadStaticSlot(refSlot, {
+        count: cpuCount, rows: cpuRows, shCoeffs: 0, shStride: 1, shRows: 1, halfFloat: false,
+        posOpa, quat: quatArr, scaleSigma: scaleArr, colorCenter: colArr, shData: new Float32Array(4), order: cpuOrder, sampledGeometry: null,
+      });
+      renderer.useResident(refSlot);
+      gl.clearColor(0.08, 0.10, 0.13, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      renderer.draw(proj, view, model, renderCam.eye, 0, 1);
+      const refPixels = new Uint8Array(640 * 640 * 4);
+      gl.readPixels(0, 0, 640, 640, gl.RGBA, gl.UNSIGNED_BYTE, refPixels);
+      renderer.releaseResidents([refSlot]);
+
+      let nonBgPixels = 0, fgAbsErr = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const isFg = Math.abs(refPixels[i] - 20) > 10 || Math.abs(refPixels[i + 1] - 26) > 10 || Math.abs(refPixels[i + 2] - 33) > 10;
+        if (isFg) {
+          nonBgPixels++;
+          fgAbsErr += (Math.abs(pixels[i] - refPixels[i]) + Math.abs(pixels[i + 1] - refPixels[i + 1]) + Math.abs(pixels[i + 2] - refPixels[i + 2])) / 3;
+        }
+      }
+      const fgMae255 = nonBgPixels ? +(fgAbsErr / nonBgPixels).toFixed(3) : 999;
 
       const singleSlotMiB = +(renderer.gpuBytes / 1048576).toFixed(2);
       // Also test ActorPlayer + AnchorSequenceController with synthetic 25-frame sequence to verify 10-slot cap & 10 Hz throttling!
@@ -363,13 +422,13 @@ async function runWebglGpuParityAndRender() {
       const fullTenSlotVramMiB = finalMetrics.gpuTextureMiB;
       actor.dispose();
 
-      // Re-draw clean front view (frame 690) for visual screenshot inspection
-      renderer.updateAnchorAppearance(slot, eye1);
+      // Re-draw clean GPU MLP + exact-sorted view for visual screenshot inspection
+      renderer.expandAnchorSlot(slot, renderCam.eye);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, 640, 640);
       gl.clearColor(0.08, 0.10, 0.13, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      renderer.draw(proj, view, model, eye1, 0, 1);
+      renderer.draw(proj, view, model, renderCam.eye, 0, 1);
       renderer.dispose();
 
       return {
@@ -379,6 +438,7 @@ async function runWebglGpuParityAndRender() {
         singleSlotMiB,
         tenSlotVramMiB: fullTenSlotVramMiB,
         initialVramMiB: tenSlotVramMiB,
+        fgMae255,
         maxPosErr: +maxPosErr.toExponential(2),
         maxScaleErr: +maxScaleErr.toExponential(2),
         minQuatDot: +minQuatDot.toFixed(6),
@@ -410,14 +470,16 @@ async function runWebglGpuParityAndRender() {
     assert.ok(parityResult.maxAlphaErr2 < 0.02, `Alpha2 error too high: ${parityResult.maxAlphaErr2}`);
     assert.ok(parityResult.viewDiffCount > 5000, `Expected view-dependent opacity change, got ${parityResult.viewDiffCount}`);
     assert.ok(parityResult.nonBgPixels > 15000, `Expected rendered dancer pixels, got ${parityResult.nonBgPixels}`);
-    assert.ok(parityResult.appUpdatesIn500ms >= 4 && parityResult.appUpdatesIn500ms <= 6, `Expected ~5 appearance updates in 500ms at 10 Hz, got ${parityResult.appUpdatesIn500ms}`);
+    assert.ok(parityResult.fgMae255 < 1.5, `Expected pixel parity fgMAE < 1.5/255 vs CPU FP32 exact sort, got ${parityResult.fgMae255}/255`);
+    assert.ok(parityResult.appUpdatesIn500ms >= 13 && parityResult.appUpdatesIn500ms <= 16, `Expected ~15 appearance updates in 500ms at 30 Hz, got ${parityResult.appUpdatesIn500ms}`);
     assert.ok(parityResult.streamedUniqueFrames >= 12, `Expected streaming across >10 frames, saw ${parityResult.streamedUniqueFrames}`);
     assert.ok(parityResult.tenSlotVramMiB < 130, `Expected 10-slot VRAM < 130 MiB for PICO, got ${parityResult.tenSlotVramMiB} MiB`);
 
-    console.log('PASS [WebGL2 GPU MLP Parity + 10-Slot Streaming + 10Hz Appearance]:', JSON.stringify({
+    console.log('PASS [WebGL2 GPU MLP Parity + 10-Slot Streaming + 30Hz Appearance]:', JSON.stringify({
       expandMs: parityResult.expandMs,
       appearanceMs: parityResult.appearanceMs,
       tenSlotVramMiB: parityResult.tenSlotVramMiB,
+      fgMae255: parityResult.fgMae255,
       maxPosErr: parityResult.maxPosErr,
       maxScaleErr: parityResult.maxScaleErr,
       minQuatDot: parityResult.minQuatDot,

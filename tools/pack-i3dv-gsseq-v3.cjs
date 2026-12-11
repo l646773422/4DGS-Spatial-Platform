@@ -17,6 +17,7 @@ const path = require('node:path');
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const I3V1_MAGIC = 0x31563349; // 'I3V1' little-endian
 const I3A1_MAGIC = 0x31413349; // 'I3A1' little-endian
+const FLAG_HAS_SORT_DELTAS = 1;
 const FEATURE_COUNT = 50;
 const SLOT_COUNT = 10;
 const ANCHOR_SIZE = 59;
@@ -97,14 +98,73 @@ function align8(value) {
   return rem === 0 ? value : value + (8 - rem);
 }
 
-function buildI3a1FrameSize(anchorCount) {
+function buildI3a1FrameSize(anchorCount, survivingSplats = 0) {
   return (
     I3A1_HEADER_BYTES +
     anchorCount * 3 * 4 +
     anchorCount * 64 * 2 +
     anchorCount * SLOT_COUNT * 4 +
-    WEIGHT_FLOATS * 4
+    WEIGHT_FLOATS * 4 +
+    survivingSplats * 4
   );
+}
+
+function computeSubGaussianDeltas(anchorCount, anchors, crop, offsets) {
+  let survivingSplats = 0;
+  const totalSlots = anchorCount * SLOT_COUNT;
+  for (let i = 0; i < totalSlots; i++) {
+    if (crop[i * 4] > 0) survivingSplats++;
+  }
+  const deltas = new Float32Array(survivingSplats * 3);
+  const hidden = new Float32Array(FEATURE_COUNT);
+  const w1 = offsets.first;
+  const b1 = offsets.bias;
+  const w2 = offsets.second;
+  const b2 = offsets.outputBias;
+  let maxDelta = 0;
+  let out = 0;
+
+  for (let a = 0; a < anchorCount; a++) {
+    const base = a * ANCHOR_SIZE;
+    const featStart = base + 3;
+    for (let h = 0; h < FEATURE_COUNT; h++) {
+      let acc = b1[h];
+      const row = h * FEATURE_COUNT;
+      for (let f = 0; f < FEATURE_COUNT; f++) {
+        acc += anchors[featStart + f] * w1[row + f];
+      }
+      hidden[h] = acc > 0 ? acc : 0;
+    }
+    const sx = anchors[base + 53];
+    const sy = anchors[base + 54];
+    const sz = anchors[base + 55];
+    for (let s = 0; s < SLOT_COUNT; s++) {
+      if (crop[(a * SLOT_COUNT + s) * 4] <= 0) continue;
+      let ox = b2[s * 3];
+      let oy = b2[s * 3 + 1];
+      let oz = b2[s * 3 + 2];
+      const r0 = (s * 3) * FEATURE_COUNT;
+      const r1 = (s * 3 + 1) * FEATURE_COUNT;
+      const r2 = (s * 3 + 2) * FEATURE_COUNT;
+      for (let h = 0; h < FEATURE_COUNT; h++) {
+        const hv = hidden[h];
+        if (hv === 0) continue;
+        ox += hv * w2[r0 + h];
+        oy += hv * w2[r1 + h];
+        oz += hv * w2[r2 + h];
+      }
+      const dx = ox * sx;
+      const dy = oy * sy;
+      const dz = oz * sz;
+      deltas[out] = dx;
+      deltas[out + 1] = dy;
+      deltas[out + 2] = dz;
+      const absMax = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
+      if (absMax > maxDelta) maxDelta = absMax;
+      out += 3;
+    }
+  }
+  return { survivingSplats, deltas, maxDelta: maxDelta > 1e-6 ? maxDelta : 1.0 };
 }
 
 function packLayerRows(dst, startRow, inputs, outputs, first, bias, second, outputBias, secondStartRow) {
@@ -176,7 +236,8 @@ function convertI3dvToI3a1(rawBuffer) {
     throw new Error(`i3DV 文件长度不匹配: 读取 ${offset} != 文件 ${ab.byteLength}`);
   }
 
-  const outBytes = buildI3a1FrameSize(anchorCount);
+  const { survivingSplats, deltas, maxDelta } = computeSubGaussianDeltas(anchorCount, anchors, crop, offsets);
+  const outBytes = buildI3a1FrameSize(anchorCount, survivingSplats);
   const outBuf = Buffer.alloc(outBytes);
   const outAb = outBuf.buffer;
   const outBase = outBuf.byteOffset;
@@ -185,11 +246,13 @@ function convertI3dvToI3a1(rawBuffer) {
   const featOff = posOff + anchorCount * 12;
   const cropOff = featOff + anchorCount * 128;
   const weightsOff = cropOff + anchorCount * SLOT_COUNT * 4;
+  const sortDeltasOff = weightsOff + WEIGHT_FLOATS * 4;
 
   const posOut = new Float32Array(outAb, outBase + posOff, anchorCount * 3);
   const featOut = new Uint16Array(outAb, outBase + featOff, anchorCount * 64);
   const cropOut = new Uint8Array(outAb, outBase + cropOff, anchorCount * SLOT_COUNT * 4);
   const weightsOut = new Float32Array(outAb, outBase + weightsOff, WEIGHT_FLOATS);
+  const sortDeltasOut = new Uint32Array(outAb, outBase + sortDeltasOff, survivingSplats);
 
   for (let a = 0; a < anchorCount; a++) {
     const src = a * ANCHOR_SIZE;
@@ -210,18 +273,25 @@ function convertI3dvToI3a1(rawBuffer) {
     featOut[fBase + 58] = float32ToFloat16(anchors[src + 58]);
   }
 
-  let survivingSplats = 0;
   const totalSlots = anchorCount * SLOT_COUNT;
   for (let i = 0; i < totalSlots; i++) {
     const c4 = i * 4;
     const w = crop[c4];
     if (w > 0) {
-      survivingSplats++;
       cropOut[c4] = Math.max(1, Math.min(255, Math.round(w * 255)));
       cropOut[c4 + 1] = Math.max(0, Math.min(255, Math.round(crop[c4 + 1] * 255)));
       cropOut[c4 + 2] = Math.max(0, Math.min(255, Math.round(crop[c4 + 2] * 255)));
       cropOut[c4 + 3] = Math.max(0, Math.min(255, Math.round(crop[c4 + 3] * 255)));
     }
+  }
+
+  const invDelta = 511 / maxDelta;
+  for (let i = 0; i < survivingSplats; i++) {
+    const d3 = i * 3;
+    const qx = Math.max(-511, Math.min(511, Math.round(deltas[d3] * invDelta))) + 511;
+    const qy = Math.max(-511, Math.min(511, Math.round(deltas[d3 + 1] * invDelta))) + 511;
+    const qz = Math.max(-511, Math.min(511, Math.round(deltas[d3 + 2] * invDelta))) + 511;
+    sortDeltasOut[i] = (qx | (qy << 10) | (qz << 20)) >>> 0;
   }
 
   packLayerRows(weightsOut, 0, 50, 30, offsets.first, offsets.bias, offsets.second, offsets.outputBias, 200);
@@ -234,8 +304,8 @@ function convertI3dvToI3a1(rawBuffer) {
   outBuf.writeUInt32LE(survivingSplats, 8);
   outBuf.writeUInt32LE(FEATURE_COUNT, 12);
   outBuf.writeUInt32LE(SLOT_COUNT, 16);
-  outBuf.writeUInt32LE(0, 20);
-  outBuf.writeUInt32LE(0, 24);
+  outBuf.writeUInt32LE(FLAG_HAS_SORT_DELTAS, 20);
+  outBuf.writeFloatLE(maxDelta, 24);
   outBuf.writeUInt32LE(0, 28);
 
   return {
@@ -301,7 +371,7 @@ function discoverI3dvFiles(inputDir, { minFrame = null, maxFrame = null } = {}) 
   return { entries: filtered, manifestFps };
 }
 
-function peekI3dvAnchorCount(filePath) {
+function peekI3dvFrameMeta(filePath) {
   const fd = fs.openSync(filePath, 'r');
   try {
     const head = Buffer.alloc(16);
@@ -313,7 +383,21 @@ function peekI3dvAnchorCount(filePath) {
     if (!anchorCount || featCount !== FEATURE_COUNT || slotCount !== SLOT_COUNT) {
       throw new Error(`不支持的 i3DV 头参数: ${filePath}`);
     }
-    return anchorCount;
+    const cropOffset = 16 + anchorCount * ANCHOR_SIZE * 4;
+    const cropBytes = anchorCount * SLOT_COUNT * 16;
+    const cropBuf = Buffer.allocUnsafe(cropBytes);
+    let read = 0;
+    while (read < cropBytes) {
+      const n = fs.readSync(fd, cropBuf, read, cropBytes - read, cropOffset + read);
+      if (n <= 0) throw new Error(`i3DV crop 数据截断: ${filePath}`);
+      read += n;
+    }
+    const cropFloats = new Float32Array(cropBuf.buffer, cropBuf.byteOffset, anchorCount * SLOT_COUNT * 4);
+    let survivingSplats = 0;
+    for (let i = 0; i < cropFloats.length; i += 4) {
+      if (cropFloats[i] > 0) survivingSplats++;
+    }
+    return { anchorCount, survivingSplats };
   } finally {
     fs.closeSync(fd);
   }
@@ -337,16 +421,16 @@ function packI3dvDirectory(inputDir, outputPath, {
   const seqName = name || path.basename(inResolved === path.dirname(entries[0].filePath) ? inResolved : inResolved);
   const slotCap = Math.max(2, Math.min(20, Math.floor(Number(maxSlots) || 10)));
 
-  // First pass: peek anchor counts so we can compute exact header size and offsets
+  // First pass: peek anchor & surviving splat counts for exact header offsets
   const preMeta = entries.map((entry, idx) => {
-    const anchorCount = peekI3dvAnchorCount(entry.filePath);
-    const byteLength = buildI3a1FrameSize(anchorCount);
+    const { anchorCount, survivingSplats } = peekI3dvFrameMeta(entry.filePath);
+    const byteLength = buildI3a1FrameSize(anchorCount, survivingSplats);
     const sourceFrame = Number.isFinite(entry.sourceFrame) ? entry.sourceFrame : idx;
     return {
       entry,
       sourceFrame,
       anchorCount,
-      points: anchorCount * SLOT_COUNT,
+      points: survivingSplats,
       byteLength,
       offset: 0,
     };
