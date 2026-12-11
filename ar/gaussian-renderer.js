@@ -2,6 +2,7 @@
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
 import {FX_MODE_SPREAD,gaussianEffectShader,spreadRevealShader,xrayLensShader} from './gaussian-effects.js';
+import {AnchorMlpGpuEngine,ANCHOR_POS_WIDTH,ANCHOR_FEAT_WIDTH,SPLAT_WIDTH,WEIGHT_WIDTH,WEIGHT_HEIGHT} from './anchor-mlp-gpu.js';
 
 export const spreadPointPixels=height=>Math.max(2.2,Math.min(5.5,height*.0028));
 
@@ -194,6 +195,19 @@ void main(){
  vec2 bowTurn=vec2(1.,0.);
  if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
  mat4 modelView=uModelView;
+#elif defined(ANCHOR_COLOR_ALPHA)
+ vec4 cc=texelFetch(uColorCenter,uv,0);
+ float alpha=cc.a;
+ if(alpha<1./255.)return;
+ vec4 po=texelFetch(uPosOpa,uv,0),ss=texelFetch(uScaleSigma,uv,0);
+ vec3 pos=po.xyz,eye=uEye;
+ if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
+ vec2 ashColor=vec2(0.);
+ if(uAshProgress>0.&&alpha>=1./255.)applyAsh(pos,ss.xyz,alpha,ashColor);
+ vec4 effectTint=vec4(0.);
+ vec2 bowTurn=vec2(1.,0.);
+ if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
+ mat4 modelView=uModelView;
 #else
  vec4 po=texelFetch(uPosOpa,uv,0),ss=texelFetch(uScaleSigma,uv,0),cc=texelFetch(uColorCenter,uv,0);
 #ifdef STATIC_INSTANCES
@@ -325,7 +339,8 @@ export class ARGaussianRenderer{
   this.sampleGeometry=sampleGeometry;
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
-  this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;
+  this.anchorSlots=new Set();this.anchorEngine=null;
+  this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;
   const {program,uniforms}=this._compileProgram(gaussianVertex,[...FLOAT_TEXTURES,...SHARED_UNIFORMS]);
   this.program=program;this.uniforms=uniforms;
  }
@@ -347,6 +362,19 @@ export class ARGaussianRenderer{
   const {program,uniforms}=this._compileProgram(vertexSource,[...SOG_TEXTURES,'uSogMeansMin','uSogMeansMax','uSogQuatEncoding','uSogFlags',...SHARED_UNIFORMS]);
   this.sogProgram=program;this.sogUniforms=uniforms;
   return program;
+ }
+ ensureAnchorProgram(){
+  if(this.anchorProgram)return this.anchorProgram;
+  const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,'#version 300 es\n#define ANCHOR_COLOR_ALPHA\n');
+  const {program,uniforms}=this._compileProgram(vertexSource,[...FLOAT_TEXTURES,...SHARED_UNIFORMS]);
+  this.anchorProgram=program;this.anchorUniforms=uniforms;
+  return program;
+ }
+ ensureAnchorEngine(){
+  if(this.anchorEngine)return this.anchorEngine;
+  this.ensureAnchorProgram();
+  this.anchorEngine=new AnchorMlpGpuEngine(this);
+  return this.anchorEngine;
  }
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
@@ -636,13 +664,147 @@ export class ARGaussianRenderer{
   }
   return slot;
  }
+ createAnchorSlot(){
+  const slot={
+   isAnchorSlot:true,released:false,anchorCount:0,survivingSplats:0,
+   posCapRows:0,featCapRows:0,cropCapRows:0,
+   anchorPosTex:null,anchorFeatTex:null,cropTex:null,weightsTex:null,
+   sampledGeometry:null,order:null,frameIndex:-1,uploadGen:0,
+  };
+  this.anchorSlots.add(slot);
+  return slot;
+ }
+ beginAnchorSlotUpload(slot,frame){
+  const gl=this.gl,signal=this.controller.signal;
+  signal.throwIfAborted();
+  if(slot.released)throw new DOMException('Scene changed','AbortError');
+  this.ensureAnchorEngine();
+  this.pending.add(slot);
+  try{
+   const needPos=!slot.anchorPosTex||slot.posCapRows<frame.posRows;
+   const needFeat=!slot.anchorFeatTex||slot.featCapRows<frame.featRows;
+   const needCrop=!slot.cropTex||slot.cropCapRows<frame.splatRows;
+   const needWeights=!slot.weightsTex;
+   const allocatedAny=needPos||needFeat||needCrop||needWeights;
+   if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
+   if(allocatedAny)this.restoreUnpack();
+   if(needPos){
+    const cap=Math.max(frame.posRows,Math.ceil(frame.posRows*1.15));
+    this.deleteOwnedTexture(slot.anchorPosTex);
+    slot.anchorPosTex=this.allocTexture(ANCHOR_POS_WIDTH,cap,gl.RGBA32F,16);
+    slot.posCapRows=cap;
+   }
+   if(needFeat){
+    const cap=Math.max(frame.featRows,Math.ceil(frame.featRows*1.15));
+    this.deleteOwnedTexture(slot.anchorFeatTex);
+    slot.anchorFeatTex=this.allocTexture(ANCHOR_FEAT_WIDTH,cap,gl.RGBA16F,8);
+    slot.featCapRows=cap;
+   }
+   if(needCrop){
+    const cap=Math.max(frame.splatRows,Math.ceil(frame.splatRows*1.15));
+    this.deleteOwnedTexture(slot.cropTex);
+    slot.cropTex=this.allocTexture(SPLAT_WIDTH,cap,gl.RGBA8,4);
+    slot.cropCapRows=cap;
+   }
+   if(needWeights){
+    slot.weightsTex=this.allocTexture(WEIGHT_WIDTH,WEIGHT_HEIGHT,gl.RGBA32F,16);
+   }
+   if(allocatedAny){
+    gl.bindTexture(gl.TEXTURE_2D,null);
+    const allocErr=gl.getError();
+    if(allocErr!==gl.NO_ERROR)throw new Error(`Anchor 帧 GPU 纹理分配失败 (${allocErr})`);
+   }
+   const uploads=[
+    [slot.anchorPosTex,frame.anchorPos,ANCHOR_POS_WIDTH,frame.posRows,gl.RGBA,gl.FLOAT,128],
+    [slot.anchorFeatTex,frame.anchorFeat,ANCHOR_FEAT_WIDTH,frame.featRows,gl.RGBA,gl.HALF_FLOAT,128],
+    [slot.cropTex,frame.crop,SPLAT_WIDTH,frame.splatRows,gl.RGBA,gl.UNSIGNED_BYTE,256],
+    [slot.weightsTex,frame.weights,WEIGHT_WIDTH,WEIGHT_HEIGHT,gl.RGBA,gl.FLOAT,WEIGHT_HEIGHT],
+   ];
+   const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);
+   return {slot,frame,uploads,uIdx:0,row:0,completed:0,total,done:false};
+  }catch(error){
+   this.pending.delete(slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
+  }
+ }
+ stepAnchorSlotUpload(job,budgetMs=6,checkError=false){
+  if(job.done)return {done:true,completed:job.completed,total:job.total};
+  const gl=this.gl,signal=this.controller.signal;
+  try{
+   signal.throwIfAborted();
+   if(job.slot.released)throw new DOMException('Scene changed','AbortError');
+   const began=performance.now();
+   this.restoreUnpack();
+   do{
+    const [tex,values,width,rowCount,glFormat,glType,batchRows]=job.uploads[job.uIdx];
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    const batch=Math.min(batchRows,rowCount-job.row),slice=values.subarray(job.row*width*4,(job.row+batch)*width*4);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,job.row,width,batch,glFormat,glType,slice);
+    job.completed+=slice.byteLength;job.row+=batch;
+    if(job.row===rowCount){job.uIdx++;job.row=0;}
+   }while(job.uIdx<job.uploads.length&&performance.now()-began<budgetMs);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   if(job.uIdx>=job.uploads.length){
+    const {slot,frame}=job;
+    slot.anchorCount=frame.anchorCount;
+    slot.survivingSplats=frame.survivingSplats;
+    slot.sampledGeometry=frame.sampledGeometry;
+    slot.order=frame.order;
+    if(checkError){const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`Anchor 帧 GPU 上传失败 (${error})`);}
+    this.pending.delete(slot);job.done=true;
+   }
+   return {done:job.done,completed:job.completed,total:job.total};
+  }catch(error){
+   this.pending.delete(job.slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
+  }
+ }
+ async uploadAnchorSlot(slot,frame,onProgress=()=>{}){
+  const job=this.beginAnchorSlotUpload(slot,frame);
+  while(!job.done){
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const status=this.stepAnchorSlotUpload(job,10,true);
+   onProgress({completed:status.completed,total:status.total});
+  }
+  return slot;
+ }
+ expandAnchorSlot(slot,eye){
+  const engine=this.ensureAnchorEngine();
+  engine.expandSlot(slot,eye);
+  if(slot.order)this.uploadOrderImmediate(engine.activeResource,slot.order);
+  this.useResident(engine.activeResource);
+  return engine.activeResource;
+ }
+ updateAnchorAppearance(slot,eye){
+  const engine=this.ensureAnchorEngine();
+  engine.updateAppearance(slot,eye);
+  return engine.activeResource;
+ }
+ uploadAnchorOrder(order){
+  const engine=this.anchorEngine;
+  if(!engine||engine.disposed||!order)return;
+  this.uploadOrderImmediate(engine.activeResource,order);
+ }
+ releaseAnchorSlots(slots){
+  for(const s of slots){
+   this.anchorSlots.delete(s);
+   this.pending.delete(s);
+   if(s.released)continue;
+   s.released=true;
+   this.deleteOwnedTexture(s.anchorPosTex);
+   this.deleteOwnedTexture(s.anchorFeatTex);
+   this.deleteOwnedTexture(s.cropTex);
+   this.deleteOwnedTexture(s.weightsTex);
+   s.anchorPosTex=s.anchorFeatTex=s.cropTex=s.weightsTex=null;
+   s.order=null;
+  }
+ }
  releaseResidents(resources){
   const gl=this.gl;
-  for(const texture of new Set(resources.flatMap(r=>r.textures))){
-   if(!texture||texture===this.staticVelGate)continue;
-   this.deleteOwnedTexture(texture);
-  }
   for(const r of resources){
+   if(r.isAnchorSlot){this.releaseAnchorSlots([r]);continue;}
+   for(const texture of r.textures||[]){
+    if(!texture||texture===this.staticVelGate)continue;
+    this.deleteOwnedTexture(texture);
+   }
    this.staticSlots.delete(r);
    if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
   }
@@ -665,8 +827,9 @@ export class ARGaussianRenderer{
   gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const isSog=!!r.quantized;
-  const prog=isSog?this.ensureSogProgram():this.program;
-  const u=isSog?this.sogUniforms:this.uniforms;
+  const isAnchor=!!r.anchorColorAlpha;
+  const prog=isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program);
+  const u=isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms);
   const texNames=isSog?SOG_TEXTURES:FLOAT_TEXTURES;
   gl.useProgram(prog);
   for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[texNames[i]],i);}
@@ -746,5 +909,5 @@ export class ARGaussianRenderer{
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
  }
- dispose(){this.controller.abort();this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);if(this.sogProgram)this.gl.deleteProgram(this.sogProgram);this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;}
+ dispose(){this.controller.abort();this.releaseAnchorSlots([...this.anchorSlots]);this.anchorEngine?.dispose();this.anchorEngine=null;this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);if(this.sogProgram)this.gl.deleteProgram(this.sogProgram);if(this.anchorProgram)this.gl.deleteProgram(this.anchorProgram);this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;}
 }

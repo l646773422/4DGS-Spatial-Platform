@@ -8,6 +8,7 @@ import {surfaceMatrix} from './surfaces.js';
 import {copyBufferRange} from './task-scheduler.js';
 import {waitForRetry} from './load-retry.js';
 import {PlySequenceController} from './ply-sequence-player.js';
+import {AnchorSequenceController} from './anchor-sequence-player.js';
 
 const sortRates = {low:20,medium:24,high:30};
 
@@ -69,7 +70,10 @@ export class ActorPlayer{
  async prepare(content,source){
    if(content?.localSequence){
     this.attemptController=new AbortController();
-    this.plySequence=new PlySequenceController(this,content.localSequence);
+    const isAnchor=content.localSequence.codec==='i3dv-anchor';
+    this.plySequence=isAnchor
+     ?new AnchorSequenceController(this,content.localSequence)
+     :new PlySequenceController(this,content.localSequence);
     await this.plySequence.load();
     return;
    }

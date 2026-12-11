@@ -22,12 +22,12 @@
   <section class="local-sequence" aria-label="本地 3DGS 序列">
    <div class="local-sequence-actions">
     <button id="pick-local-seq-dir" type="button">打开本地 3DGS 文件夹</button>
-    <button id="pick-local-seq-files" type="button">打开本地序列文件 (.gsseq / .ply)</button>
+    <button id="pick-local-seq-files" type="button">打开本地序列文件 (.gsseq / .ply / .i3dv)</button>
     <label>序列帧率<select id="local-seq-fps"><option value="25" selected>25 fps</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="50">50 fps</option></select></label>
    </div>
    <input id="local-seq-dir" type="file" webkitdirectory multiple hidden>
-   <input id="local-seq-files" type="file" multiple accept=".gsseq,.gseq,.ply,application/octet-stream" hidden>
-   <p class="local-sequence-status" id="local-seq-status" role="status" aria-live="polite">支持逐帧 .ply 文件夹（自动兼容跳帧编号）或 .gsseq 单文件包，仅本机读取不上传。</p>
+   <input id="local-seq-files" type="file" multiple accept=".gsseq,.gseq,.ply,.i3dv,application/octet-stream" hidden>
+   <p class="local-sequence-status" id="local-seq-status" role="status" aria-live="polite">支持逐帧 .ply / .i3dv 文件夹（自动兼容跳帧编号）或 .gsseq 单文件包（含 v3 Anchor GPU MLP），仅本机读取不上传。</p>
   </section>
   <section class="launch" aria-label="进入场景">
    <p id="status" role="status" aria-live="polite">正在检查头显…</p>
@@ -53,6 +53,6 @@
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力 · Space Pro</a></nav>
   <small class="launch-note" id="xr-build"></small>
  </main>
- <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=44"></script>
+ <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=47"></script>
 </body>
 </html>

@@ -60,7 +60,8 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   }
   const supported = (
     (header?.version === 1 && header.codec === 'ply') ||
-    (header?.version === 2 && header.codec === 'sog-quantized')
+    (header?.version === 2 && header.codec === 'sog-quantized') ||
+    (header?.version === 3 && header.codec === 'i3dv-anchor')
   );
   if (!supported || !Array.isArray(header.frames) || !header.frames.length) {
     throw new Error('不支持的 .gsseq 版本或缺少帧列表。');
@@ -84,6 +85,7 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
       file,
       offset,
       byteLength,
+      anchors: Number.isSafeInteger(entry.anchors) ? entry.anchors : null,
       points: Number.isSafeInteger(entry.points) ? entry.points : null,
       name: `frame ${sourceFrame}`,
     };
@@ -95,6 +97,9 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   const name = typeof header.name === 'string' && header.name.trim()
     ? header.name.trim()
     : file.name.replace(/\.(gsseq|gseq)$/i, '');
+  const maxSlots = Number.isSafeInteger(header.maxSlots) && header.maxSlots >= 1
+    ? header.maxSlots
+    : (header.codec === 'i3dv-anchor' ? 10 : undefined);
 
   const sourceFrames = frames.map(f => f.sourceFrame);
   return {
@@ -104,6 +109,7 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
     compression,
     name,
     fps,
+    ...(maxSlots ? { maxSlots } : {}),
     totalBytes: file.size,
     minSourceFrame: Math.min(...sourceFrames),
     maxSourceFrame: Math.max(...sourceFrames),
@@ -142,21 +148,33 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
   }
 
   const plyEntries = [];
+  const i3dvEntries = [];
   for (const file of files) {
-    if (!/\.ply$/i.test(file.name || '') || !(file.size > 32)) continue;
+    if (!(file.size > 32)) continue;
     const rel = file.webkitRelativePath || file.name;
-    plyEntries.push({
-      file,
-      rel,
-      extracted: extractFrameNumber(rel),
-    });
+    if (/\.ply$/i.test(file.name || '')) {
+      plyEntries.push({
+        file,
+        rel,
+        extracted: extractFrameNumber(rel),
+      });
+    } else if (/\.i3dv$/i.test(file.name || '')) {
+      i3dvEntries.push({
+        file,
+        rel,
+        extracted: extractFrameNumber(rel),
+      });
+    }
   }
 
-  if (!plyEntries.length) {
-    throw new Error('未找到可播放的 .ply 或 .gsseq 文件。');
+  const isAnchorFiles = !plyEntries.length && i3dvEntries.length > 0;
+  const selectedEntries = isAnchorFiles ? i3dvEntries : plyEntries;
+
+  if (!selectedEntries.length) {
+    throw new Error('未找到可播放的 .ply、.i3dv 或 .gsseq 文件。');
   }
 
-  plyEntries.sort((a, b) => {
+  selectedEntries.sort((a, b) => {
     const aHas = Number.isFinite(a.extracted);
     const bHas = Number.isFinite(b.extracted);
     if (aHas && bHas && a.extracted !== b.extracted) return a.extracted - b.extracted;
@@ -165,12 +183,13 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
   });
 
   let totalBytes = 0;
-  const frames = plyEntries.map((entry, index) => {
+  const codec = isAnchorFiles ? 'i3dv-anchor' : 'ply';
+  const frames = selectedEntries.map((entry, index) => {
     totalBytes += entry.file.size;
     return {
       index,
       sourceFrame: Number.isFinite(entry.extracted) ? entry.extracted : index,
-      codec: 'ply',
+      codec,
       file: entry.file,
       offset: 0,
       byteLength: entry.file.size,
@@ -181,10 +200,11 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
 
   const sourceFrames = frames.map(f => f.sourceFrame);
   return {
-    kind: 'ply-files',
-    version: 1,
-    codec: 'ply',
-    name: deriveSequenceName(plyEntries),
+    kind: isAnchorFiles ? 'i3dv-files' : 'ply-files',
+    version: isAnchorFiles ? 3 : 1,
+    codec,
+    ...(isAnchorFiles ? { maxSlots: 10 } : {}),
+    name: deriveSequenceName(selectedEntries).replace(/\.i3dv$/i, ''),
     fps: validFps,
     totalBytes,
     minSourceFrame: Math.min(...sourceFrames),
