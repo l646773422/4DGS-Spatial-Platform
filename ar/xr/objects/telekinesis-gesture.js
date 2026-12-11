@@ -4,9 +4,10 @@ import {measureFingers} from './hand-interaction.js';
 export const TK_LOCK_DWELL_MS = 200;
 export const TK_PRIME_GRACE_MS = 100;
 export const TK_TRACK_GRACE_MS = 180;
-export const TK_RELEASE_COOLDOWN_MS = 220;
+export const TK_EXIT_DEBOUNCE_MS = 50;
+export const TK_RELEASE_COOLDOWN_MS = 240;
 export const TK_FADE_IN_MS = 170;
-export const TK_FADE_OUT_MS = 220;
+export const TK_FADE_OUT_MS = 180;
 
 export const TK_ENTER_EXT_MIN = 0.48;
 export const TK_ENTER_EXT_MAX = 0.97;
@@ -15,13 +16,15 @@ export const TK_ENTER_BEND_MAX = 2.35; // ~135 deg total PIP+DIP bend (rejects t
 export const TK_ENTER_FINGER_BEND_MIN = 0.30; // ~17 deg per finger (rejects flat / pointing)
 export const TK_ENTER_SPREAD_MAX = 0.34;
 export const TK_ENTER_CUP_MIN = 0.05;
+export const TK_ENTER_PALM_UP_MIN = -0.05;
 export const TK_PRIME_MAX_SPEED_M_S = 0.45;
 
-export const TK_HOLD_EXT_MIN = 0.36;
-export const TK_HOLD_EXT_MAX = 0.985;
-export const TK_HOLD_BEND_MIN = 0.22;
-export const TK_HOLD_BEND_MAX = 2.75;
-export const TK_HOLD_CUP_MIN = -0.02;
+export const TK_HOLD_EXT_MIN = 0.46;
+export const TK_HOLD_EXT_MAX = 0.965;
+export const TK_HOLD_BEND_MIN = 0.34; // ~19.5 deg: naturally relaxing/opening hand exits cleanly
+export const TK_HOLD_BEND_MAX = 2.45; // ~140 deg: clenching into a normal fist exits cleanly
+export const TK_HOLD_CUP_MIN = 0.02;
+export const TK_HOLD_PALM_UP_MIN = -0.15; // flipping palm face-down exits immediately
 
 export const TK_YAW_GAIN = 1.65;
 export const TK_YAW_DEADZONE_RAD_S = 0.045; // ~2.6 deg/s, frame-rate independent
@@ -97,7 +100,7 @@ function inControlZone(center, viewerMatrix, locked) {
  const minDist = locked ? 0.14 : 0.18;
  const maxDist = locked ? 0.98 : 0.85;
  const minCos = locked ? 0.25 : 0.42;
- const minDrop = locked ? 0.72 : 0.58;
+ const minDrop = locked ? 0.56 : 0.54;
  if (dist < minDist || dist > maxDist) return false;
  if (dot(scale(toHand, 1 / dist), forward) < minCos) return false;
  if (center[1] < viewer[1] - minDrop) return false;
@@ -105,15 +108,16 @@ function inControlZone(center, viewerMatrix, locked) {
 }
 
 // Detect the cupped / claw telekinesis pose on the right hand:
-// all fingers softly curled inward toward the palm, thumb abducted away from index/middle tips.
+// all fingers softly curled inward toward the palm, thumb abducted away from index/middle tips,
+// palm facing up/forward (flipping palm face-down releases immediately).
 export function detectClawPose(joints, viewerMatrix, locked = false) {
  const frame = rightPalmFrame(joints);
  if (!frame) return null;
  const {center, axes, palmLength} = frame;
  const palmNormal = axes[2];
  if (!inControlZone(center, viewerMatrix, locked)) return null;
- // Reject palm resting face-down on a surface when entering; allow full wrist twist once locked.
- if (!locked && palmNormal[1] < -0.45) return null;
+ const minPalmUp = locked ? TK_HOLD_PALM_UP_MIN : TK_ENTER_PALM_UP_MIN;
+ if (palmNormal[1] < minPalmUp) return null;
 
  const thumbTip = joints?.[4], indexTip = joints?.[8], middleTip = joints?.[12];
  if (!valid(thumbTip) || !valid(indexTip) || !valid(middleTip)) return null;
@@ -298,6 +302,7 @@ function createInitialState() {
   primingTargetId: null,
   primeLastPos: null,
   seenAt: -Infinity,
+  exitSince: -Infinity,
   cooldownUntil: -Infinity,
   targetId: null,
   lockGain: TK_MOVE_GAIN_MIN,
@@ -329,6 +334,7 @@ function clearLock(next, time, applyCooldown) {
  next.prevAxes = null;
  next.prevExtension = null;
  next.yawPending = 0;
+ next.exitSince = -Infinity;
  next.trackingInterrupted = false;
  if (applyCooldown) next.cooldownUntil = time + TK_RELEASE_COOLDOWN_MS;
 }
@@ -341,6 +347,7 @@ function reanchorLocked(next, pose, relXZ) {
  next.prevAxes = pose.axes.map(a => [...a]);
  next.prevExtension = pose.extension;
  next.yawPending = 0;
+ next.exitSince = -Infinity;
  next.trackingInterrupted = false;
 }
 
@@ -405,6 +412,7 @@ export function updateTelekinesis(state, {joints, viewerMatrix, motions = [], se
    const pose = detectClawPose(joints, viewerMatrix, true);
    if (pose) {
     next.seenAt = time;
+    next.exitSince = -Infinity;
     next.lastPalm = [...pose.center];
     next.lastTarget = target;
     const relXZ = [pose.center[0] - viewer[0], pose.center[2] - viewer[2]];
@@ -491,11 +499,22 @@ export function updateTelekinesis(state, {joints, viewerMatrix, motions = [], se
       next.activity += (motionEnergy - next.activity) * expAlpha(dt, 90);
      }
     }
+   } else if (rightPalmFrame(joints)) {
+    // Hand is cleanly tracked but user intentionally broke the hold posture (flipped palm down, opened hand, clenched fist, or lowered hand).
+    if (next.exitSince === -Infinity) next.exitSince = time;
+    next.trackingInterrupted = true;
+    next.activity = Math.max(0, next.activity - dt / 120);
+    if (time - next.exitSince >= TK_EXIT_DEBOUNCE_MS) {
+     releasedNow = true;
+     clearLock(next, time, true);
+     target = null;
+    }
    } else if (time - next.seenAt > TK_TRACK_GRACE_MS) {
     releasedNow = true;
     clearLock(next, time, true);
     target = null;
    } else {
+    next.exitSince = -Infinity;
     next.trackingInterrupted = true;
     next.activity = Math.max(0, next.activity - dt / 200);
    }
