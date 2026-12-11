@@ -389,23 +389,37 @@ async function runWebglGpuParityAndRender() {
       assert(ctrl instanceof AnchorSequenceController, 'Expected AnchorSequenceController');
       assert(ctrl.slots.length === 10, `Expected exactly 10 slots, got ${ctrl.slots.length}`);
 
-      // Pause to isolate 10 Hz appearance throttling under 60 Hz camera orbit movement
+      // Pause to test BOTH gentle 30 Hz cadence AND fast-rotation immediate MLP trigger!
       actor.playing = false;
-      const startAppUpdates = ctrl.mlpAppearanceUpdates;
+      // 1) Gentle motion (~0.8 deg/frame at 60 Hz over 500 ms) -> should stay throttled to 30 Hz (~15 updates)
       let t = performance.now() + 200;
+      actor.prepareFrame(view, { x: 0, y: -0.8, z: -2.4 }, 1.6, 0, t);
+      const startAppUpdates = ctrl.mlpAppearanceUpdates;
+      const startImmediate = ctrl.mlpImmediateUpdates;
+      let gentleYaw = 0;
       for (let step = 0; step < 30; step++) {
         t += 16.67; // 60 Hz over 500 ms
-        const angle = (step + 1) * 0.08;
-        const c = Math.cos(angle), s = Math.sin(angle);
-        // Camera orbits horizontally around (0, 0, -2.4), changing eye position smoothly
-        const tx = Math.sin(angle) * 1.2;
-        const rotView = new Float32Array([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, tx, 0, 0, 1]);
-        const fr = actor.prepareFrame(rotView, { x: 0, y: -0.8, z: -2.4 }, 1.6, 0, t);
+        gentleYaw += 0.014; // ~0.8 deg/frame (< 3 deg immediate threshold)
+        const fr = actor.prepareFrame(view, { x: 0, y: -0.8, z: -2.4 }, 1.6, gentleYaw, t);
         // Simulate stereo draw: 2 eyes per display frame (MLP should NOT re-run in drawView!)
-        actor.drawView(proj, rotView, fr);
-        actor.drawView(proj, rotView, fr);
+        actor.drawView(proj, view, fr);
+        actor.drawView(proj, view, fr);
       }
       const appUpdatesIn500ms = ctrl.mlpAppearanceUpdates - startAppUpdates;
+      const gentleImmediate = ctrl.mlpImmediateUpdates - startImmediate;
+
+      // 2) Fast gesture spin (~10 deg/frame at 60 Hz = 600 deg/s for 6 frames = 100 ms) -> MUST trigger immediately EVERY frame!
+      const fastStartUpdates = ctrl.mlpAppearanceUpdates;
+      const fastStartImmediate = ctrl.mlpImmediateUpdates;
+      for (let step = 0; step < 6; step++) {
+        t += 16.67;
+        gentleYaw += 0.18; // ~10.3 deg/frame (> 3 deg immediate threshold)
+        const fr = actor.prepareFrame(view, { x: 0, y: -0.8, z: -2.4 }, 1.6, gentleYaw, t);
+        actor.drawView(proj, view, fr);
+        actor.drawView(proj, view, fr);
+      }
+      const fastSpinUpdates = ctrl.mlpAppearanceUpdates - fastStartUpdates;
+      const fastSpinImmediate = ctrl.mlpImmediateUpdates - fastStartImmediate;
       const tenSlotVramMiB = +(actor.renderer.gpuBytes / 1048576).toFixed(1);
 
       // Resume playback and step through frames to verify slot eviction & streaming across >10 frames
@@ -452,6 +466,9 @@ async function runWebglGpuParityAndRender() {
         nonBgPixels,
         poolSlots: 10,
         appUpdatesIn500ms,
+        gentleImmediate,
+        fastSpinUpdates,
+        fastSpinImmediate,
         streamedUniqueFrames: seenFrames.size,
         finalMetrics,
       };
@@ -472,10 +489,13 @@ async function runWebglGpuParityAndRender() {
     assert.ok(parityResult.nonBgPixels > 15000, `Expected rendered dancer pixels, got ${parityResult.nonBgPixels}`);
     assert.ok(parityResult.fgMae255 < 1.5, `Expected pixel parity fgMAE < 1.5/255 vs CPU FP32 exact sort, got ${parityResult.fgMae255}/255`);
     assert.ok(parityResult.appUpdatesIn500ms >= 13 && parityResult.appUpdatesIn500ms <= 16, `Expected ~15 appearance updates in 500ms at 30 Hz, got ${parityResult.appUpdatesIn500ms}`);
+    assert.equal(parityResult.gentleImmediate, 0, `Expected 0 immediate updates during gentle motion, got ${parityResult.gentleImmediate}`);
+    assert.equal(parityResult.fastSpinUpdates, 6, `Expected all 6 fast-spin frames to update MLP immediately, got ${parityResult.fastSpinUpdates}`);
+    assert.ok(parityResult.fastSpinImmediate >= 3, `Expected timer-bypassing immediate updates during fast spin, got ${parityResult.fastSpinImmediate}`);
     assert.ok(parityResult.streamedUniqueFrames >= 12, `Expected streaming across >10 frames, saw ${parityResult.streamedUniqueFrames}`);
     assert.ok(parityResult.tenSlotVramMiB < 130, `Expected 10-slot VRAM < 130 MiB for PICO, got ${parityResult.tenSlotVramMiB} MiB`);
 
-    console.log('PASS [WebGL2 GPU MLP Parity + 10-Slot Streaming + 30Hz Appearance]:', JSON.stringify({
+    console.log('PASS [WebGL2 GPU MLP Parity + 10-Slot Streaming + 30Hz/Immediate Appearance]:', JSON.stringify({
       expandMs: parityResult.expandMs,
       appearanceMs: parityResult.appearanceMs,
       tenSlotVramMiB: parityResult.tenSlotVramMiB,
@@ -489,6 +509,8 @@ async function runWebglGpuParityAndRender() {
       maxAlphaErr2: parityResult.maxAlphaErr2,
       nonBgPixels: parityResult.nonBgPixels,
       appUpdatesIn500ms: parityResult.appUpdatesIn500ms,
+      fastSpinUpdates: parityResult.fastSpinUpdates,
+      fastSpinImmediate: parityResult.fastSpinImmediate,
       streamedUniqueFrames: parityResult.streamedUniqueFrames,
     }, null, 2));
 

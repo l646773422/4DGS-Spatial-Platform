@@ -371,9 +371,25 @@ export class ARGaussianRenderer{
   return program;
  }
  ensureAnchorEngine(){
-  if(this.anchorEngine)return this.anchorEngine;
+  if(this.anchorEngine){
+   this.anchorEngine._compileProgramsSync();
+   return this.anchorEngine;
+  }
   this.ensureAnchorProgram();
   this.anchorEngine=new AnchorMlpGpuEngine(this);
+  return this.anchorEngine;
+ }
+ async ensureAnchorEngineAsync(){
+  const signal=this.controller.signal;
+  signal.throwIfAborted();
+  this.ensureAnchorProgram();
+  await new Promise(r=>setTimeout(r,0));
+  signal.throwIfAborted();
+  if(!this.anchorEngine){
+   this.anchorEngine=new AnchorMlpGpuEngine(this,{deferCompile:true});
+  }
+  await this.anchorEngine.compileProgramsAsync(signal);
+  signal.throwIfAborted();
   return this.anchorEngine;
  }
  captureResident(){return null;}

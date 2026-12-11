@@ -11,8 +11,8 @@ export class WebXRSessionHost{
   this.options=options;
   this.pressedInputs=new Set();this.cancelledInputs=new Set();
   this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';this.rafId=null;this.contextLost=false;this.consecutiveFrameErrors=0;
-  this.onContextLost=event=>{event.preventDefault();this.contextLost=true;this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();};
-  this.onContextRestored=()=>{this.contextLost=false;};
+  this.onContextLost=event=>{event.preventDefault();this.contextLost=true;globalThis.__xrRecorder?.mark?.('webgl-context-lost',{phase:this.phase,frames:this.state.current?.frames??0},true);this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();};
+  this.onContextRestored=()=>{this.contextLost=false;globalThis.__xrRecorder?.mark?.('webgl-context-restored',null,true);};
   this.bindCanvas(canvas);
  }
  bindCanvas(canvas){
@@ -22,18 +22,39 @@ export class WebXRSessionHost{
  }
  ensureHealthyCanvas(){
   if(!this.contextLost&&!this.gl?.isContextLost?.())return;
+  this.rotateCanvas();
+ }
+ rotateCanvas(){
   const old=this.canvas;
-  old.removeEventListener('webglcontextlost',this.onContextLost);
-  old.removeEventListener('webglcontextrestored',this.onContextRestored);
-  if(typeof old.cloneNode==='function'){
+  if(old){
+   old.removeEventListener('webglcontextlost',this.onContextLost);
+   old.removeEventListener('webglcontextrestored',this.onContextRestored);
+  }
+  if(old&&typeof old.cloneNode==='function'){
    const fresh=old.cloneNode(false);
    old.parentNode?.replaceChild(fresh,old);
    this.bindCanvas(fresh);
-  }else{
+  }else if(old){
    this.bindCanvas(old);
   }
   this.gl=null;
   this.contextLost=false;
+ }
+ releaseGlContext(){
+  const gl=this.gl;
+  this.gl=null;
+  const old=this.canvas;
+  if(old){
+   old.removeEventListener('webglcontextlost',this.onContextLost);
+   old.removeEventListener('webglcontextrestored',this.onContextRestored);
+  }
+  try{
+   if(gl&&!gl.isContextLost?.()){
+    gl.flush?.();
+    gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+   }
+  }catch{}
+  this.rotateCanvas();
  }
  async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
@@ -57,21 +78,22 @@ export class WebXRSessionHost{
   try{
    // Invoked before the first await: retains the original button's user activation.
    session=await navigator.xr.requestSession(sessionMode,request);this.session=session;
-   session.addEventListener('end',()=>this.ended(session));
+   session.addEventListener('end',()=>{globalThis.__xrRecorder?.mark?.('xr-native-end-event',{phase:this.phase,frames:record.frames,visibility:record.visibility},true);this.ended(session);});
    if(serial!==this.serial){await session.end();return;}
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
    record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
    record.domOverlay=session.domOverlayState?.type||null;
    record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.ensureHealthyCanvas();
-   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
+   const antialias=this.options.antialias===true;
+   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias,xrCompatible:true,powerPreference:'high-performance'});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
    const nativeScale=this.options.renderScale==='native'
     ?(typeof XRWebGLLayer!=='undefined'&&typeof XRWebGLLayer.getNativeFramebufferScaleFactor==='function'
      ?XRWebGLLayer.getNativeFramebufferScaleFactor(session):1)
     :Number(this.options.renderScale??1);
    const renderScale=Number.isFinite(nativeScale)&&nativeScale>0?nativeScale:1;
-   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias:true,
+   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias,
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
@@ -111,6 +133,8 @@ export class WebXRSessionHost{
     catch(error){this.state.error('input',error);}this.callbacks.change?.();
    });
    this.renderer=this.options.rendererFactory(this.gl);record.webgl={version:this.gl.getParameter(this.gl.VERSION),renderer:this.gl.getParameter(this.gl.RENDERER),alpha:this.gl.getContextAttributes()?.alpha};
+   globalThis.__xrRecorder?.captureGl?.(this.gl);
+   globalThis.__xrRecorder?.mark?.('xr-session-started',{mode,sessionMode,renderScale,framebuffer:[this.layer.framebufferWidth,this.layer.framebufferHeight],blendMode:record.environmentBlendMode,features:record.enabledFeatures},true);
    this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;this.consecutiveFrameErrors=0;
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
@@ -218,6 +242,6 @@ export class WebXRSessionHost{
    if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
    this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;
   }
-  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.releaseGlContext();this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }

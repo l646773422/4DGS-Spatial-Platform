@@ -301,7 +301,10 @@ const leftHand = (middle = contact) => ({
   assert.equal(host.contextLost, false);
   assert.equal(host.canvas.tag, 'c1-fresh', 'ensureHealthyCanvas replaces lost canvas before next session');
 
-  // stop() must still clean up phase='idle' even if session.end() rejects.
+  // stop() must still clean up phase='idle' even if session.end() rejects,
+  // and must release the previous WebGL2 context and rotate canvas before next session.
+  let loseContextCalled = 0;
+  let flushCalled = 0;
   const fakeSession = {
    end: async () => { throw new Error('already ended'); },
    cancelAnimationFrame() {},
@@ -309,12 +312,54 @@ const leftHand = (middle = contact) => ({
   host.session = fakeSession;
   host.phase = 'running';
   host.renderer = { dispose() {} };
+  host.gl = {
+   isContextLost: () => false,
+   flush: () => { flushCalled++; },
+   getExtension: (name) => name === 'WEBGL_lose_context' ? { loseContext: () => { loseContextCalled++; } } : null,
+  };
+  const canvasBeforeStop = host.canvas.tag;
   await host.stop();
   assert.equal(host.phase, 'idle', 'stop() recovers to idle even when session.end() rejects');
   assert.equal(host.session, null);
+  assert.equal(host.gl, null, 'ended() clears gl reference');
+  assert.equal(flushCalled, 1, 'ended() flushes GL before releasing context');
+  assert.equal(loseContextCalled, 1, 'ended() explicitly calls WEBGL_lose_context.loseContext()');
+  assert.notEqual(host.canvas.tag, canvasBeforeStop, 'ended() rotates canvas so next XR session gets a clean WebGL2 context');
  }
 
- console.log('PASS: test-xr-stability-and-snap-exit.cjs (snap-to-exit after show start, 5s warmup failsafe, env submenu & failedIds, showEnding console guard, Rapier UAF respawn, SH0 memory savings, WebXR context-lost & stop recovery)');
+ // 8. VR environment reveal must stay paused while menu === 'preset-load' so heavy fbm/virtualHands don't run during asset load.
+ {
+  const scene = new XRObjectScene(R, [], {
+   virtual: false,
+   show: false,
+   anchored: true,
+   media: {
+    environmentStatus: () => ({ status: 'ready', activeId: 'snow-sunrise', loadingId: null, failedIds: [] }),
+    readMotion: () => null,
+    releaseMotion() {},
+   },
+   environments: [
+    { id: 'mr', name: 'MR', short: 'MR', kind: 'mr', ground: 'none' },
+    { id: 'snow-sunrise', name: 'Snow', short: '雪原', kind: 'cubemap', ground: 'grounded' },
+   ],
+   environment: { id: 'snow-sunrise', transition: 'rift', yaw: 0, grounded: true },
+  });
+  scene.menu = 'preset-load';
+  scene.vrEnv.preview = true;
+  scene.vrEnv.mode = 'opening';
+  scene.vrEnv.target = 1;
+  scene.vrEnv.reveal = 0;
+  scene.advanceDisplay(100);
+  scene.advanceDisplay(200);
+  assert.equal(scene.vrEnv.reveal, 0, 'VR env reveal stays 0 during preset-load');
+  assert.equal(scene.wantsVirtualHands, false, 'virtualHands stays off during preset-load');
+  scene.menu = 'home';
+  scene.advanceDisplay(250);
+  assert.ok(scene.vrEnv.reveal > 0, 'VR env opens once preset-load finishes');
+  scene.dispose();
+ }
+
+ console.log('PASS: test-xr-stability-and-snap-exit.cjs (snap-to-exit after show start, 5s warmup failsafe, env submenu & failedIds, showEnding console guard, Rapier UAF respawn, SH0 memory savings, WebXR context-lost/clean-teardown & stop recovery, preset-load VR reveal guard)');
 })().catch(error => {
  console.error(error);
  process.exitCode = 1;

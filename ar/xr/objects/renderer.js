@@ -238,6 +238,32 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  suspend(){for(const actor of this.motions.values())actor.suspend();}
 
+ diagnosticsSnapshot(){
+  const motions=[];
+  for(const actor of this.motions.values()){
+   const m=actor.metrics||{};
+   motions.push({
+    contentId:m.contentId,ready:m.ready,loading:m.loading,stage:m.loadingStage,
+    frame:m.currentFrame,frameCount:m.frameCount,points:m.points,anchors:m.anchors,
+    gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
+    error:m.error,recoveries:m.recoveries,
+   });
+  }
+  return {
+   glLost:!!this.gl?.isContextLost?.(),
+   modelQuality:this.modelQuality,
+   objectSplats:this.objects?.total??0,
+   objectAssets:this.objects?.assets?.size??0,
+   vrEnv:{
+    status:this.vrEnvironment?.status,activeId:this.vrEnvironment?.activeId,
+    loadingId:this.vrEnvironment?.loadingId,faceSize:this.vrEnvironment?.loadedFaceSize??0,
+    error:this.vrEnvironment?.error,
+   },
+   virtualHands:this.virtualHands?.status,
+   motions,
+  };
+ }
+
  renderOverlay(vp,frame,scene){
   if(scene.openingPreview){
    const {pose,scale}=scene.openingPreview,[width,height]=openingSize(scale);

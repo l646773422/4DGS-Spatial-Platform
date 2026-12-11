@@ -16,9 +16,10 @@ import {ShowAudio} from './show-audio.js';
 import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadEnvironmentCatalog} from './vr-environment.js';
 import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
+import {XRCrashRecorder} from './crash-recorder.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v47','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v49-fix','webxr-asset-scene');
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
@@ -127,8 +128,11 @@ if(handSkinSelect){
 }
 
 const decodedAssets=new Map();
+let recorder;
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
+  recorder?.startHeartbeat();
+  recorder?.mark('scene-ready',{sessionMode:diagnostics.current?.sessionMode,launchShow,launchRoom,env:vrEnvSelect?.value},true);
   if(traceEnabled){
    trace=new SnapTrace($('trace-kind').value,snapMode);
    $('trace-status').textContent='举起左手开始采样。退出场景后可保存。';
@@ -199,12 +203,49 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  hidden(){scene?.suspend();},
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){
+  recorder?.mark('session-end',{frames:diagnostics.current?.frames??0,errors:diagnostics.current?.errors?.length??0},true);
+  recorder?.stopHeartbeat();
   scene?.dispose();scene=null;
   decodedAssets.clear();
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
 },{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+
+recorder=new XRCrashRecorder({
+ build:diagnostics.build,
+ reportUrl:new URL('../../report',import.meta.url).href,
+ getSnapshot:()=>{
+  const cur=diagnostics.current;
+  return {
+   phase:host.phase,
+   mode:cur?.mode??null,
+   sessionMode:cur?.sessionMode??null,
+   visibility:cur?.visibility??null,
+   frames:cur?.frames??0,
+   callbackHz:cur?.callbackHz??null,
+   framebuffer:cur?.framebuffer??null,
+   planes:cur?.planeCount??0,
+   contextLost:host.contextLost,
+   consecutiveFrameErrors:host.consecutiveFrameErrors,
+   decodedAssetsCount:decodedAssets.size,
+   renderer:host.renderer?.diagnosticsSnapshot?.()??null,
+   scene:scene?{
+    menu:scene.menu,show:scene.show,virtual:scene.virtual,anchored:scene.anchored,
+    displayPhase:scene.display?.phase,displayProgress:scene.display?.progress,
+    showEnding:scene.showEnding,showAssetsReady:scene.showAssetsReady,
+    envId:scene.vrEnv?.id,envReveal:scene.vrEnv?.reveal,
+    motions:scene.motions?.length??0,objects:scene.physics?.instances?.length??0,
+    tables:scene.tables?.length??0,consoles:scene.consoles?.length??0,
+    portals:(scene.portals?.a?1:0)+(scene.portals?.b?1:0),
+    telekinesis:scene.telekinesis?.phase??'idle',
+    handCount:scene.handCount,loading:scene.loadingItem?.id??null,loadStage:scene.loadStage,
+    status:scene.status,
+   }:null,
+  };
+ },
+});
+recorder.install();
 
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
@@ -272,6 +313,7 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=$('quality').value;
  host.options.renderScale=qVal==='native'?'native':Number(qVal);
+ recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,localSeq:localSequenceEntry?.localSequence?{name:localSequenceEntry.localSequence.name,codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
 addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
@@ -304,6 +346,7 @@ async function selectLocalSequence(fileList){
   localSequenceEntry={id:'local-3dgs-sequence',kind:'motion',type:'4dgs',name:`${seq.name} · 本地`,defaultHeight:1.6,localSequence:seq};
   catalog.unshift(localSequenceEntry);
   activePreferred=localSequenceEntry.id;
+  recorder?.mark('local-seq-selected',{name:seq.name,kind:seq.kind,version:seq.version,codec:seq.codec,frames:seq.frames.length,fps:seq.fps,totalMiB:+(seq.totalBytes/1048576).toFixed(1),maxSlots:seq.maxSlots},true);
   $('local-seq-status').textContent=`${describeSequence(seq)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
  }catch(error){
   $('local-seq-status').textContent=`无法读取本地序列：${error.message}`;

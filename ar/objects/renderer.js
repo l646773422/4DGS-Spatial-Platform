@@ -77,6 +77,7 @@ export class ObjectRenderer {
     let hasSH=false;
     for(const entry of this.assets.keys())if(entry.gaussians.sh?.length){hasSH=true;break;}
     if(!hasSH)for(const asset of pending)if(asset.gaussians.sh?.length){hasSH=true;break;}
+    globalThis.__xrRecorder?.mark?.('obj-atlas-begin',{adding:pending.map(a=>a.id),totalSplats:total,hasSH},true);
     gl.activeTexture(gl.TEXTURE0);
     while(gl.getError()!==gl.NO_ERROR){}
     try{

@@ -103,6 +103,7 @@ export class XRObjectScene {
  async loadPreset(){
   const controller=new AbortController();
   this.restoreController=controller;this.menu='preset-load';this.showWarmupSince=null;
+  globalThis.__xrRecorder?.mark?.('preset-load-begin',{show:this.show,anchored:this.anchored,env:this.preset?.environment?.id,motions:this.preset?.motions?.length??0,objects:this.preset?.objects?.length??0,tables:this.preset?.tables?.length??0},true);
   try{
    await restorePreset(this,this.preset,controller.signal);
    controller.signal.throwIfAborted();
@@ -120,8 +121,9 @@ export class XRObjectScene {
     this.menu='home';this.display={phase:'visible',progress:1,transition:null};
    }
    this.status='已加载保存的场景';
+   globalThis.__xrRecorder?.mark?.('preset-load-done',{menu:this.menu,motions:this.motions.length,objects:this.physics.instances.length,tables:this.tables.length},true);
   }catch(error){
-   if(!controller.signal.aborted){this.menu='preset-error';this.status=error.message;}
+   if(!controller.signal.aborted){this.menu='preset-error';this.status=error.message;globalThis.__xrRecorder?.recordError?.('preset-load',error,true);}
   }finally{if(this.restoreController===controller)this.restoreController=null;}
  }
 
@@ -156,6 +158,7 @@ export class XRObjectScene {
 
  async stage(item){
   this.cancelPlacement();this.drop(false);this.status='';this.failed=null;
+  globalThis.__xrRecorder?.mark?.('stage-begin',{id:item?.id,kind:item?.kind,name:item?.name},true);
   if(item.kind==='console'){this.pending={entry:item,size:1};return;}
   const controller=new AbortController();this.loading=controller;this.loadingItem=item;
   try{
@@ -321,6 +324,7 @@ export class XRObjectScene {
  get isInVr(){return this.virtual||(this.vrEnv?.id!=='mr'&&(this.vrEnv?.target>.5||(this.vrEnv?.mode==='steady'&&(this.vrEnv?.reveal??0)>.5)));}
 
  toggleReality({origin=null,source='console'}={}){
+  globalThis.__xrRecorder?.mark?.('toggle-reality',{source,isInVr:this.isInVr,envId:this.vrEnv?.id,lastVrEnvId:this.lastVrEnvId},true);
   if(this.virtual){
    const vrList=this.environments.filter(e=>e.id!=='mr');
    if(vrList.length){
@@ -514,6 +518,7 @@ export class XRObjectScene {
 
  action(button){
   const {id}=button;if(!button.enabled)return;
+  globalThis.__xrRecorder?.mark?.('ui-action',{id,menu:this.menu,show:this.show,phase:this.display?.phase});
   this.status='';const item=this.item;
   if(id==='retry-preset'&&this.menu==='preset-error')this.loadPreset();
   if(id==='new-scene'&&!this.show&&this.menu==='preset-error'){this.preset=null;this.menu='home';}
@@ -696,6 +701,7 @@ export class XRObjectScene {
  }
 
  resetShow(){
+  globalThis.__xrRecorder?.mark?.('reset-show',{props:this.showProps?.length??0,liveProps:this.physics?.instances?.length??0,motions:this.motions?.length??0},true);
   this.showEnding=false;this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.selected=null;
   if(this.show)this.menu='show';
   this.heldPortal=null;this.pendingPortal=null;this.telekinesis=null;
@@ -789,7 +795,7 @@ export class XRObjectScene {
   }
   const prevTarget=this.vrEnv.target;
   if(this.showEnding)this.vrEnv.manualOverride=null;
-  const blockVrReveal=!this.virtual&&this.vrEnv.id!=='mr'&&!this.activeEnvironmentReady&&this.vrEnv.reveal<=.001&&(this.vrEnv.target>.5||this.vrEnv.preview||this.vrEnv.mode==='opening');
+  const blockVrReveal=!this.virtual&&this.vrEnv.id!=='mr'&&(this.menu==='preset-load'||(!this.activeEnvironmentReady&&this.vrEnv.reveal<=.001&&(this.vrEnv.target>.5||this.vrEnv.preview||this.vrEnv.mode==='opening')));
   if(blockVrReveal){
    this.vrEnv.reveal=0;
    if(!this.show&&this.menu!=='preset-load'){
@@ -1051,6 +1057,7 @@ export class XRObjectScene {
   this.audio?.updateSnapCharge(this.snapFeedback);
   if(snapDetected){
    this.lastSnapTime=frame.time;
+   globalThis.__xrRecorder?.mark?.('snap-detected',{show:this.show,menu:this.menu,phase:this.display?.phase,waitingForCue,showReady,env:this.vrEnv?.id},true);
    const snapOrigin=this.snapFeedback?.position??this.snapHand?.snap?.position??left?.joints?.[4]??null;
    if(this.display.phase==='statue'){
     this.awakenStatue(snapOrigin,frame.time,viewer);
