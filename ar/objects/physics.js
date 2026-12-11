@@ -352,7 +352,7 @@ export class ObjectPhysics {
   }
 
   pause(){this.last=undefined;this.accumulator=0;this.release(false);}
-  dispose(){this.world.free();this.instances=[];this.planes=[];this.held=null;}
+  dispose(){try{this.world?.free();}catch{}this.world=null;this.instances=[];this.planes=[];this.held=null;}
 }
 
 export class HandActions {

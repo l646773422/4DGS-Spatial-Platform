@@ -7,6 +7,7 @@ import {buttons,panelCovers,WIDTH,HEIGHT,PAGE_SIZE} from './panel.js';
 import {measureFingers,graspExtension,graspContact,updateFlick,updateSnap,snapFeedback,GRASP_CLOSED,GRASP_OPEN} from './hand-interaction.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {updatePalmMenu} from './menu-gesture.js';
+import {updateTelekinesis} from './telekinesis-gesture.js';
 import {TABLE_ID,TABLE_SLOTS,displayTablePose,tabletop,adjustTable} from './table.js';
 import {CONSOLE_HEIGHT,consolePose,createConsole,adjustConsole,aimConsoleButton,updateConsoles} from './console.js';
 import {RIP_POST_LENS_COOLDOWN_MS,updateRealityRip} from './reality-gesture.js';
@@ -84,7 +85,7 @@ export class XRObjectScene {
   this.spaceId=spaceId;this.practice=null;this.tables=[];this.consoles=[];this.hands=new Map();this.held=null;this.selected=null;this.handCount=0;
   this.menu=this.preset?'preset-load':'home';this.page=0;this.effectTab='entrance';this.failed=null;this.eligiblePlanes=0;this.collapsed=false;this.removal=null;
   this.nativePlanes=0;this.nativeRaised=0;
-  this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.ripState=null;this.lensEndedAt=-Infinity;this.statusUntil=0;
+  this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.telekinesis=null;this.ripState=null;this.lensEndedAt=-Infinity;this.statusUntil=0;
   this.performance=initialPerformance(this.show);this.aimedAsset=null;
   this.lens={...this.defaultLens};this.lensState={ring:null,open:0,lastPose:null};this.activeLens=null;
   this.portals={a:null,b:null};this.exitingPortals=[];this.pendingPortal=null;this.heldPortal=null;this.portalPrevious=new WeakMap();this.lastWarp=null;
@@ -93,7 +94,7 @@ export class XRObjectScene {
   if(this.virtual&&this.vrEnv.id!=='mr'){this.vrEnv.reveal=1;this.vrEnv.target=1;this.vrEnv.mode='steady';}
   this.displayDelay=0;
   this.showWarmupSince=null;this.lastFrameTime=null;
-  this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];
+  this.fine=true;this.waitSince=null;this.guide=null;this.opening=null;this.showEnding=false;this.showProps=[];this.showMotions=[];
   this.openingLayout=null;this.placingOpening=false;
   this.flickHitUntil=0;this.snapFeedback=null;this.resetDisplay();
   this.status=hadAssets?'空间已重新定位，请重新放置资产':'';
@@ -107,7 +108,13 @@ export class XRObjectScene {
    controller.signal.throwIfAborted();
    this.hands.clear();this.snapHand=null;this.snapFeedback=null;
    if(this.show){
-    this.showProps=this.physics.instances.map(({body})=>({body,position:body.translation(),rotation:body.rotation()}));
+    this.showProps=this.physics.instances.map(item=>({item,body:item.body,position:item.body.translation(),rotation:item.body.rotation()}));
+    this.showMotions=this.motions.map(motion=>({
+     motion,
+     anchor:{...motion.transform.anchor},
+     yaw:motion.transform.yaw,
+     surfaceOrigin:motion.transform.surface?.origin?{...motion.transform.surface.origin}:null,
+    }));
     this.menu='show';this.resetDisplay();
    }else{
     this.menu='home';this.display={phase:'visible',progress:1,transition:null};
@@ -226,6 +233,7 @@ export class XRObjectScene {
   if(!env||(env.kind!=='cubemap'&&env.kind!=='panorama'))return true;
   const st=this.media.environmentStatus();
   if(!st)return true;
+  if(Array.isArray(st.failedIds)&&st.failedIds.includes(env.id))return true;
   return (st.status==='ready'&&st.activeId===env.id)||st.status==='error';
  }
  get activeEnvironmentReady(){
@@ -234,10 +242,12 @@ export class XRObjectScene {
  get environmentReady(){
   return this.isEnvironmentEntryReady(this.requiredEnvironmentEntry);
  }
+ get rawMotionsViewReady(){
+  return !this.motions.length||this.motions.every(m=>this.media?.readMotion?.(m.token)?.viewReady!==false);
+ }
  get motionsViewReady(){
-  if(!this.motions.length)return true;
-  if(this.showWarmupSince!==null&&(this.lastFrameTime??0)-this.showWarmupSince>=5000)return true;
-  return this.motions.every(m=>this.media?.readMotion?.(m.token)?.viewReady!==false);
+  if(this.rawMotionsViewReady)return true;
+  return this.showWarmupSince!==null&&(this.lastFrameTime??0)-this.showWarmupSince>=5000;
  }
  get showAssetsReady(){
   return this.environmentReady&&this.motionsViewReady;
@@ -443,7 +453,9 @@ export class XRObjectScene {
   const snapPhase=this.snapFeedback?.phase??null;
   const motionPhase=kind==='motion'?legacyMotionPhase(displayPhase):null;
   const motionError=kind==='motion'&&this.media.readMotion(item.token)?.error;
-  const hint=SNAP_HINTS[snapPhase]||(!this.handCount?'举起右手，等待手部追踪':this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
+  const hint=SNAP_HINTS[snapPhase]||(!this.handCount?'举起右手，等待手部追踪':
+   this.telekinesis?.phase==='locked'?'已隔空锁定人物 · 平移或旋转右手操控，张手松开':
+   this.status||(this.loading?`正在准备 ${this.loadingItem.name}`:
    this.heldPortal?'已抓住传送门 · 移动和转动手腕调整倾角，松开固定':
    this.held?(this.held.mode==='grasp'?'已握住 · 张开手放下或投掷':'松开捏合，放下或投掷'):
    pending?(this.aimedSurface?'瞄准圆环，捏一下放置':pending.entry.kind==='table'?'指向地面预览展示桌':this.eligiblePlanes?'指向地面或桌面，直到出现圆环':'尚未找到平面，慢慢看向地面'):
@@ -479,6 +491,7 @@ export class XRObjectScene {
    lens:{source:this.lens.source,style:this.lens.style,active:!!this.activeLens},
    portals:{a:!!this.portals.a,b:!!this.portals.b,linked:!!(this.portals.a&&this.portals.b),placing:this.pendingPortal},
    performance:{time:this.performance.time,size:this.performance.size,rewinding:this.performance.rewind>0,palm:!!this.performance.palm},
+   telekinesis:this.telekinesis?.phase??'idle',
    canEditOpening:this.canEditOpening,openingConfig:{custom:!!this.openingLayout,placing:this.placingOpening,scale:this.openingLayout?.scale??1},
    scalable:!!asset&&!this.loading,failed:!!this.failed,hint,detail};
  }
@@ -636,7 +649,7 @@ export class XRObjectScene {
  drop(throwObject){this.physics.release(throwObject);this.held=null;}
 
  suspend(){
-  this.drop(false);this.heldPortal=null;this.hands.clear();this.handCount=0;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.snapFeedback=null;
+  this.drop(false);this.heldPortal=null;this.telekinesis=null;this.hands.clear();this.handCount=0;this.menuPinch=null;this.palmMenu=null;this.snapHand=null;this.snapFeedback=null;
   this.ripState=null;this.lensEndedAt=-Infinity;for(const c of this.consoles){c.press=0;c.hover=0;c.latched=false;}
   this.revealTime=null;this.waitSince=null;this.guide=null;this.performance.palm=null;this.physics.pause();
   this.performance.scanProgress=1;this.snapImpact=null;this.activeLens=null;this.lensState={ring:null,open:0,lastPose:null};this.audio?.stopCharge(true);this.audio?.stopAmbience?.(true);
@@ -684,16 +697,29 @@ export class XRObjectScene {
 
  resetShow(){
   this.showEnding=false;this.presentation=false;this.menuPinch=null;this.palmMenu=null;this.selected=null;
-  this.heldPortal=null;this.pendingPortal=null;
+  if(this.show)this.menu='show';
+  this.heldPortal=null;this.pendingPortal=null;this.telekinesis=null;
   this.waitSince=null;this.guide=null;this.performance=initialPerformance(this.show);this.physics.pause();
   this.snapImpact=null;this.awakenOrigin=null;
   clearPortalSensors(this.physics);
   const rest={x:0,y:0,z:0};
-  for(const {body,position,rotation} of this.showProps){
-   body.setTranslation(position,false);body.setRotation(rotation,false);
-   body.setLinvel(rest,false);body.setAngvel(rest,false);body.sleep();
+  const liveBodies=new Set(this.physics.instances.map(item=>item.body));
+  for(const entry of this.showProps){
+   const {position,rotation}=entry;
+   if(liveBodies.has(entry.body)){
+    entry.body.setTranslation(position,false);entry.body.setRotation(rotation,false);
+    entry.body.setLinvel(rest,false);entry.body.setAngvel(rest,false);entry.body.sleep();
+   }else if(entry.item?.asset){
+    const respawned=this.physics.spawn(entry.item.asset,[position.x,position.y,position.z],[rotation.x,rotation.y,rotation.z,rotation.w],entry.item.sizeScale??1);
+    respawned.body.sleep();
+    entry.item=respawned;entry.body=respawned.body;
+   }
   }
   this.physics.world.propagateModifiedBodyPositionsToColliders();
+  for(const {motion,anchor,yaw,surfaceOrigin} of this.showMotions){
+   motion.transform.anchor={...anchor};motion.transform.yaw=yaw;
+   if(surfaceOrigin&&motion.transform.surface)motion.transform.surface.origin={...surfaceOrigin};
+  }
   for(const {token} of this.motions)this.media.restartMotion?.(token);
   if(!this.virtual){this.vrEnv.reveal=0;this.vrEnv.target=0;this.vrEnv.mode='idle';this.vrEnv.manualOverride=null;}
   this.resetDisplay();
@@ -703,7 +729,7 @@ export class XRObjectScene {
   if(!this.revealable)return;
   const entering=direction==='entrance';
   this.display={phase:entering?'revealing':'hiding',progress,transition:{...effectFor(direction,this.effects[direction])}};
-  this.status='';this.drop(false);this.heldPortal=null;this.flickHitUntil=0;
+  this.status='';this.drop(false);this.heldPortal=null;this.telekinesis=null;this.flickHitUntil=0;
   if(!this.virtual&&this.vrEnv.id!=='mr'){
    this.vrEnv.manualOverride=null;
    const viewerPos=viewer??this.lastViewerMatrix.slice(12,15);
@@ -762,6 +788,7 @@ export class XRObjectScene {
    }
   }
   const prevTarget=this.vrEnv.target;
+  if(this.showEnding)this.vrEnv.manualOverride=null;
   const blockVrReveal=!this.virtual&&this.vrEnv.id!=='mr'&&!this.activeEnvironmentReady&&this.vrEnv.reveal<=.001&&(this.vrEnv.target>.5||this.vrEnv.preview||this.vrEnv.mode==='opening');
   if(blockVrReveal){
    this.vrEnv.reveal=0;
@@ -1012,10 +1039,12 @@ export class XRObjectScene {
   const portalPlanes=this.pendingPortal?roomPlanes.filter(p=>p.label?.toLowerCase()!=='ceiling'):[];
   this.eligiblePlanes=validPlanes.length;
   const left=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='left');
-  if(this.show&&this.menu==='show'&&!this.motionsViewReady)this.showWarmupSince??=frame.time;
-  else if(this.motionsViewReady)this.showWarmupSince=null;
-  const showWarming=this.show&&this.menu==='show'&&!this.showAssetsReady;
-  const showReady=this.show&&this.menu==='show'&&!this.showEnding&&!showWarming;
+  const inShowFlow=this.show&&!presetBusy;
+  const showWaiting=inShowFlow&&this.menu==='show'&&!this.showEnding&&(this.display.phase==='hidden'||this.display.phase==='statue');
+  if(showWaiting&&!this.rawMotionsViewReady)this.showWarmupSince??=frame.time;
+  else if(!showWaiting||this.rawMotionsViewReady)this.showWarmupSince=null;
+  const showWarming=showWaiting&&!this.showAssetsReady;
+  const showReady=inShowFlow&&!this.showEnding&&!showWarming;
   const waitingForCue=showReady&&(this.display.phase==='hidden'||this.display.phase==='statue');
   // A snap that hides the scene drops held props before applying any throw velocity.
   const snapDetected=this.updateLeftHand(left,frame.time,!presetBusy&&!showWarming&&(!this.show||showReady));
@@ -1035,23 +1064,24 @@ export class XRObjectScene {
    }else if(!this.show){
     this.toggleDisplay(snapOrigin,frame.time,viewer);
    }
-   if(this.show)this.presentation=true;
+   if(this.show){this.presentation=true;this.menu='show';}
   }
   const performing=showReady&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue');
   const right=frame.inputs.find(input=>input.kind==='hand'&&input.handedness==='right');
   this.updatePalm(left,right,elapsed);
-  const consoleStep=updateConsoles(this.consoles,{leftHand:left,rightHand:right,time:frame.time,elapsed,allowed:!presetBusy&&!showWarming&&!this.pending&&!this.held&&!this.heldPortal});
+  const tkBusy=this.telekinesis?.phase==='locked'||this.telekinesis?.phase==='priming';
+  const consoleStep=updateConsoles(this.consoles,{leftHand:left,rightHand:right,time:frame.time,elapsed,allowed:!presetBusy&&!showWarming&&!this.showEnding&&!this.pending&&!this.held&&!this.heldPortal&&!tkBusy});
   if(consoleStep.triggered)this.toggleReality({origin:consoleStep.triggered.origin,source:'console'});
-  const ripAllowed=!presetBusy&&!waitingForCue&&!this.showEnding&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!this.held&&!this.heldPortal&&!this.pending&&!this.pendingPortal&&!consoleStep.active&&frame.time>=this.lensEndedAt+RIP_POST_LENS_COOLDOWN_MS;
+  const ripAllowed=!presetBusy&&!waitingForCue&&!this.showEnding&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!this.held&&!this.heldPortal&&!this.pending&&!this.pendingPortal&&!consoleStep.active&&!tkBusy&&frame.time>=this.lensEndedAt+RIP_POST_LENS_COOLDOWN_MS;
   const ripStep=updateRealityRip(this.ripState,{leftJoints:left?.joints,rightJoints:right?.joints,viewerMatrix:frame.viewerMatrix,time:frame.time,elapsed,allowed:ripAllowed});
   this.ripState=ripStep.state;
   if(ripStep.triggered)this.toggleReality({origin:ripStep.origin,source:'rip'});
-  const canToggleMenu=!presetBusy&&!waitingForCue&&!this.showEnding&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!this.held&&!this.heldPortal&&!consoleStep.active&&!ripStep.active;
+  const canToggleMenu=!presetBusy&&!waitingForCue&&!this.showEnding&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!this.held&&!this.heldPortal&&!consoleStep.active&&!ripStep.active&&!tkBusy;
   const palmMenuStep=updatePalmMenu(this.palmMenu,{leftJoints:left?.joints,rightJoints:right?.joints,viewerMatrix:frame.viewerMatrix,time:frame.time,elapsed,allowed:canToggleMenu});
   this.palmMenu=palmMenuStep.state;
   if(palmMenuStep.toggled){
    this.presentation=!this.presentation;
-   if(this.presentation){this.heldPortal=null;this.pendingPortal=null;}
+   if(this.presentation){this.heldPortal=null;this.pendingPortal=null;if(inShowFlow)this.menu='show';}
    this.audio?.playLensToggle(!this.presentation);
   }
   const palmMenuUi=palmMenuStep.ui;
@@ -1081,7 +1111,10 @@ export class XRObjectScene {
   const editingOpening=!this.presentation&&this.menu==='opening';
   const floors=editingOpening&&this.placingOpening?this.room.floors.map(({plane})=>plane):[];
   let openingPreview=editingOpening?{pose:this.openingAnchor(frame.viewerMatrix),scale:this.openingLayout?.scale??1}:null;
-  let portalPreview=null,aimedPortalId=null;
+  let portalPreview=null,aimedPortalId=null,telekinesisStep=null;
+  const canManipulateBase=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.menu==='home')&&!this.loading);
+  const canTelekinesisBase=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.collapsed||['home','scene','tune'].includes(this.menu))&&!this.loading);
+  const tkStageBounds=this.show&&this.vrEnv?.id!=='mr'&&this.vrEnv?.stageCenter?{center:this.vrEnv.stageCenter,radius:3.0}:null;
   const rays=[],targets=[];let hover=null;this.aimedAsset=null;
   for(const {id,pose} of tracked){
    if(!this.hands.has(id))this.hands.set(id,{pinch:'waiting',pinchPulseAt:-Infinity,graspArmed:false,graspUntil:0,flick:'waiting',last:null});
@@ -1115,16 +1148,31 @@ export class XRObjectScene {
      portalPreview=portal;
     }
    }
-   const canManipulate=performing||(!this.show&&(this.display.phase==='visible'||this.display.phase==='awakening'||this.display.phase==='statue')&&!this.pending&&!this.pendingPortal&&(this.presentation||this.menu==='home')&&!this.loading);
-   const canGrab=canManipulate&&!overPanel;
-   const canGrabPortal=!this.show&&!this.presentation&&!overPanel&&!this.pending&&!this.pendingPortal&&!this.loading&&!this.held&&
+   const canManipulate=canManipulateBase;
+   let tkLocked=false,tkActive=false;
+   if(!telekinesisStep){
+    const tkLockedBefore=this.telekinesis?.phase==='locked';
+    // Cupped palm-up/toward-user posture is never used to click a vertical HUD panel button,
+    // so do not let the right-side panel behind the hand block telekinesis lock-in.
+    const palmUpClaw=pose.palmAxes?pose.palmAxes[2][1]>=.18:false;
+    const panelBlocksTk=overPanel&&!palmUpClaw;
+    const tkAllowed=canTelekinesisBase&&(tkLockedBefore||!panelBlocksTk)&&!showWarming&&!this.held&&!this.heldPortal&&!this.placingOpening&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!palmMenuUi&&!consoleStep.active&&!ripStep.active&&this.motions.length>0;
+    telekinesisStep=updateTelekinesis(this.telekinesis,{joints:pose.joints,viewerMatrix:frame.viewerMatrix,motions:this.motions,selected:this.selected,stageBounds:tkStageBounds,time:frame.time,elapsed,allowed:tkAllowed});
+    this.telekinesis=telekinesisStep.state;
+    if(telekinesisStep.justLocked)this.audio?.playLensToggle?.(true);
+    else if(telekinesisStep.justReleased)this.audio?.playLensToggle?.(false);
+    tkLocked=telekinesisStep.locked;
+    tkActive=telekinesisStep.active;
+   }
+   const canGrab=canManipulate&&!overPanel&&!tkLocked;
+   const canGrabPortal=!this.show&&!this.presentation&&!overPanel&&!this.pending&&!this.pendingPortal&&!this.loading&&!this.held&&!tkLocked&&
     (this.portals.a||this.portals.b)&&(this.menu==='portals'||(this.menu==='home'&&canManipulate));
    const touch=performing||this.mode==='touch';
-   const canEditItem=!this.show&&!this.presentation&&!this.pending&&!this.pendingPortal&&!this.loading&&
+   const canEditItem=!this.show&&!this.presentation&&!this.pending&&!this.pendingPortal&&!this.loading&&!tkLocked&&
     (this.menu==='home'?this.mode!=='attach':['scene','tune'].includes(this.menu));
    const canSelect=canEditItem&&(this.display.phase==='visible'||this.display.phase==='statue');
    const canSelectConsole=canEditItem&&this.consoles.length>0;
-   const canPressConsole=!overPanel&&!presetBusy&&!showWarming&&!this.pending&&!this.pendingPortal&&!this.held&&!this.heldPortal;
+   const canPressConsole=!overPanel&&!presetBusy&&!showWarming&&!this.showEnding&&!this.pending&&!this.pendingPortal&&!this.held&&!this.heldPortal&&!tkLocked;
    const consoleButtonHit=canPressConsole&&ray?aimConsoleButton(ray,this.consoles):null;
    const prop=ray&&!overPanel&&(canSelect||canGrab&&(performing||this.mode==='ray'))?this.physics.aim(ray.origin,ray.direction,performing):null;
    const asset=ray&&!overPanel&&(canSelect||canSelectConsole)?((canSelect&&this.mode==='ray'&&prop)||
@@ -1133,11 +1181,11 @@ export class XRObjectScene {
    const nearPortalHit=canGrabPortal&&pose.pinch?nearPortal(pose.pinch,this.portals):null;
    const canRayPortal=canGrabPortal&&(this.menu==='portals'||this.mode==='ray');
    const rayPortalHit=canRayPortal&&ray?aimPortal(ray,this.portals):null;
-   if(rayPortalHit&&!this.heldPortal)aimedPortalId??=rayPortalHit.portal.id;
-   if(asset&&!this.held&&!this.heldPortal)this.aimedAsset=nameOf(asset.item);
-   if(button&&this.held?.id!==id&&this.heldPortal?.id!==id)hover??=button.id;
+   if(rayPortalHit&&!this.heldPortal&&!tkLocked)aimedPortalId??=rayPortalHit.portal.id;
+   if(asset&&!this.held&&!this.heldPortal&&!tkLocked)this.aimedAsset=nameOf(asset.item);
+   if(button&&this.held?.id!==id&&this.heldPortal?.id!==id&&!tkLocked)hover??=button.id;
    if(hit)targets.push(hit);
-   if(!this.presentation&&ray&&(!waitingForCue||overPanel)){
+   if(!this.presentation&&!tkLocked&&ray&&(!waitingForCue||overPanel)){
     const panelHit=overPanel&&this.held?.id!==id&&this.heldPortal?.id!==id?(button?.enabled?'button':'surface'):null;
     const assetHit=!panelHit&&!this.held&&!this.heldPortal&&(consoleButtonHit||asset||rayContact);
     const portalHit=!panelHit&&!assetHit&&(this.heldPortal?.id===id?{hit:this.portals[this.heldPortal.portalId]?.center}:rayPortalHit);
@@ -1151,9 +1199,10 @@ export class XRObjectScene {
     else followPortalGrab(this.heldPortal,activePortal,pose);
     resetGrasp(state);state.flick='waiting';
    }else if(this.held?.id===id){this.followHeld(pose);resetGrasp(state);state.flick='waiting';}
+   else if(tkLocked){resetGrasp(state);state.flick='waiting';}
    else{
     const panelPinch=pinched&&overPanel;
-    if(canManipulate&&(performing||this.mode!=='attach')&&!panelPinch&&!this.held&&!this.heldPortal)this.natural(id,state,pose);
+    if(canManipulate&&(performing||this.mode!=='attach')&&!panelPinch&&!this.held&&!this.heldPortal&&!tkActive)this.natural(id,state,pose);
     else resetGrasp(state);
     if(pinched&&!this.held&&!this.heldPortal){
      const near=canGrab&&touch&&pose.motionPoint?this.physics.contact(pose.pinch,CONTACT):null;
@@ -1163,11 +1212,17 @@ export class XRObjectScene {
       rayPortalHit?{portal:rayPortalHit.portal,mode:'ray',distance:rayPortalHit.distance}:null):null;
      this.pinch(id,pose,{button,consoleButton:consoleButtonHit,overPanel,hit,opening,portal,portalGrab,asset,contact,grabMode:near?'touch':'ray'},validPlanes,viewer);
     }
-    if(canManipulate&&!this.held&&!this.heldPortal&&!panelPinch){
+    if(canManipulate&&!this.held&&!this.heldPortal&&!panelPinch&&!tkActive){
      if(updateFlick(this.physics,state,pose)){state.flickUntil=pose.time+210;this.flickHitUntil=pose.time+850;}
     }else state.flick='waiting';
    }
    state.last=pose;
+  }
+  if(!telekinesisStep&&this.telekinesis){
+   const tkAllowed=canTelekinesisBase&&!showWarming&&!this.held&&!this.heldPortal&&!this.placingOpening&&!this.snapFeedback&&!this.lensState.ring&&!this.performance.palm&&!palmMenuUi&&!consoleStep.active&&!ripStep.active&&this.motions.length>0;
+   telekinesisStep=updateTelekinesis(this.telekinesis,{joints:null,viewerMatrix:frame.viewerMatrix,motions:this.motions,selected:this.selected,stageBounds:tkStageBounds,time:frame.time,elapsed,allowed:tkAllowed});
+   this.telekinesis=telekinesisStep.state;
+   if(telekinesisStep.justReleased)this.audio?.playLensToggle?.(false);
   }
   if(!this.show||performing){
    this.physics.advance(frame.time);
@@ -1193,7 +1248,7 @@ export class XRObjectScene {
    this.menu==='floor'?this.room.floors.map(({plane})=>plane):[...new Set([practiceTable,plane].filter(Boolean))];
   const hand=tracked.find(p=>p.id===this.held?.id)||tracked.find(p=>(this.hands.get(p.id)?.flickUntil??0)>frame.time)||tracked[0];
   const joints=this.bones?hand?.pose.joints:null;
-  const handActive=!!hand&&(this.held?.id===hand.id||(this.hands.get(hand.id)?.flickUntil??0)>frame.time);
+  const handActive=!!hand&&(this.held?.id===hand.id||this.telekinesis?.phase==='locked'||(this.hands.get(hand.id)?.flickUntil??0)>frame.time);
   const showAnimationPreview=aimed&&this.pending.entry.kind==='motion';
   const tablePreview=aimed&&this.pending.entry.kind==='table'?
    {asset:this.pending.asset,fixedPose:displayTablePose(targets[0].position,viewer),reveal:false}:null;
@@ -1207,8 +1262,11 @@ export class XRObjectScene {
   const {size,palm,scanProgress}=this.performance,performer=this.performanceMotion;
   const motions=size==='giant'||palm||scanProgress<1?this.motions.map(motion=>motion===performer?
    {...motion,transform:this.performancePose(motion,viewer),scanProgress}:motion):this.motions;
+  const tkUiBase=telekinesisStep?.ui??null;
+  const tkEffective=tkUiBase?.targetId!=null?motions.find(m=>m.id===tkUiBase.targetId):null;
+  const telekinesisUi=tkUiBase?(tkEffective?{...tkUiBase,anchor:{...tkEffective.transform.anchor},yaw:tkEffective.transform.yaw,height:tkEffective.transform.height}:tkUiBase):null;
   const hadLensRing=!!this.lensState.ring;
-  this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held,snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens,allowEmpty:this.hasVrPassthroughBackdrop});
+  this.activeLens=computeLensPose({source:this.lens.source,style:this.lens.style,leftHand:left,rightHand:right,viewerMatrix:frame.viewerMatrix,motions,instances:this.physics.instances,tables:this.tables,time:frame.time,elapsed,held:this.held||(this.telekinesis?.phase==='locked'?{mode:'telekinesis'}:null),snapActive:!!this.snapFeedback,state:this.lensState,enabled:this.canUseLens,allowEmpty:this.hasVrPassthroughBackdrop});
   if(hadLensRing&&!this.lensState.ring)this.lensEndedAt=frame.time;
   let portalGlobalReveal=this.display.phase==='statue'||this.display.phase==='awakening'?1:this.display.progress;
   if(!this.virtual&&this.vrEnv.id!=='mr'&&this.display.phase==='revealing'){
@@ -1230,7 +1288,7 @@ export class XRObjectScene {
   };
   const nextVrShort=environmentFor(this.environments,this.vrEnv.id==='mr'?this.lastVrEnvId:this.vrEnv.id).short;
   return {...overlays,state:this.ui,virtual:this.virtual,virtualHand:this.virtualHand,handSkin:this.handSkin,wantsVirtualHands:this.wantsVirtualHands,environment,isInVr:this.isInVr,nextVrShort,tables:this.show&&!this.display.progress?[]:this.tables,tablePreview,consoles:this.consoles,consolePreview,instances:this.physics.instances,motions,playbackRate:this.playbackRate,handActive,handInputs:frame.inputs,
-   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,palmMenu:palmMenuUi,realityRip:ripStep.ui,
+   display:{...this.display},panelSize,panelOpacity:opacity||1,openingPreview,snapDetected,snapFeedback:this.snapFeedback,palmMenu:palmMenuUi,realityRip:ripStep.ui,telekinesis:telekinesisUi,
    snapImpact:this.snapImpact,awakenOrigin:this.awakenOrigin,portals:visiblePortals,exitingPortals:this.exitingPortals,portalGlobalReveal,portalPreview,portalHighlight,lens:this.activeLens,stageLight};
  }
 

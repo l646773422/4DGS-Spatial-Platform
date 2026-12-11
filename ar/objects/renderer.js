@@ -74,15 +74,28 @@ export class ObjectRenderer {
     }
     if(!pending.length)return;
     const gl=this.gl,total=this.total+pending.reduce((sum,asset)=>sum+asset.gaussians.count,0),atlas=[];
+    let hasSH=false;
+    for(const entry of this.assets.keys())if(entry.gaussians.sh?.length){hasSH=true;break;}
+    if(!hasSH)for(const asset of pending)if(asset.gaussians.sh?.length){hasSH=true;break;}
     gl.activeTexture(gl.TEXTURE0);
+    while(gl.getError()!==gl.NO_ERROR){}
     try{
       for(const [field,,stride] of channels){
+        if(field==='sh'&&!hasSH){
+          const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
+          atlas.push(texture);this.upload(texture,1,1,new Float32Array(4));
+          continue;
+        }
         const height=Math.ceil(total*stride/(4*WIDTH)),data=new Float32Array(WIDTH*height*4);
         if(field==='rotation')for(let i=0;i<WIDTH;i++)data[i*4]=1;
-        for(const [entry,{start}] of this.assets)data.set(entry.gaussians[field],start*stride);
+        for(const [entry,{start}] of this.assets){
+          const src=entry.gaussians[field];
+          if(src?.length)data.set(src,start*stride);
+        }
         let cursor=this.total;
         for(const asset of pending){
-          data.set(asset.gaussians[field],cursor*stride);
+          const src=asset.gaussians[field];
+          if(src?.length)data.set(src,cursor*stride);
           cursor+=asset.gaussians.count;
         }
         const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');

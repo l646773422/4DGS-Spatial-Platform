@@ -1,5 +1,11 @@
 import {actorTransform, localCamera} from './actor.js';
 
+function isConstrainedXrDevice() {
+  const ua = globalThis.navigator?.userAgent || '';
+  const mem = globalThis.navigator?.deviceMemory;
+  return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
+}
+
 export class PlySequenceController {
   constructor(actor, sequence) {
     this.actor = actor;
@@ -42,7 +48,8 @@ export class PlySequenceController {
 
   spawnWorkers() {
     const workerUrl = new URL('./ply-sequence-worker.js?v=42', import.meta.url);
-    const decodeCount = Math.min(5, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
+    const maxDecode = isConstrainedXrDevice() ? 2 : 4;
+    const decodeCount = Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
       const worker = new Worker(workerUrl);
       const entry = { worker, busyCount: 0 };
@@ -209,7 +216,8 @@ export class PlySequenceController {
   }
 
   get maxDecodedQueue() {
-    return Math.min(5, Math.max(2, Math.floor(this.slots.length / 2)));
+    const cap = isConstrainedXrDevice() ? 2 : 4;
+    return Math.min(cap, Math.max(2, Math.floor(this.slots.length / 2)));
   }
 
   nextPrefetchTarget(currentIndex, dir = 1) {
@@ -255,18 +263,20 @@ export class PlySequenceController {
       local: true,
     };
 
-    const highMem = (globalThis.navigator?.deviceMemory ?? 4) >= 6;
+    const constrained = isConstrainedXrDevice();
+    const highMem = !constrained && (globalThis.navigator?.deviceMemory ?? 4) >= 6;
+    const capRows = Math.max(decoded0.rows, Math.ceil(decoded0.rows * 1.15));
+    const shCapRows = decoded0.shCoeffs > 0 ? Math.max(decoded0.shRows, Math.ceil(decoded0.shRows * 1.15)) : 0;
+    const attrBytesPerTexel = decoded0.halfFloat ? 8 : 16;
+    const slotBytes = 1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel;
+    const budgetBytes = (constrained ? 140 : highMem ? 320 : 200) * 1048576;
+    const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
+    const maxSlots = constrained ? 12 : (decoded0.shCoeffs === 0 ? 20 : 14);
     let poolSize;
     if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
       poolSize = Math.min(N, this.sequence.maxSlots);
-    } else if (decoded0.halfFloat && highMem) {
-      poolSize = decoded0.shCoeffs === 0
-        ? Math.min(N, 20)
-        : Math.min(N, N <= 16 ? N : 12);
-    } else if (decoded0.shCoeffs === 0) {
-      poolSize = Math.min(N, highMem ? 12 : 8);
     } else {
-      poolSize = Math.min(N, highMem ? (N <= 10 ? N : 6) : 4);
+      poolSize = Math.min(N, maxSlots, budgetSlots);
     }
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
 

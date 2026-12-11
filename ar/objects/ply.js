@@ -23,7 +23,7 @@ export function readPly(buffer){
   const shOffsets=Int32Array.from(fieldsAt(Array.from({length:rest},(_,i)=>`f_rest_${i}`)));
   const coeffs=rest/3;
   const model={count,shCoeffs:coeffs,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
-    size:new Float32Array(count*4),color:new Float32Array(count*4),sh:new Float32Array(count*48)};
+    size:new Float32Array(count*4),color:new Float32Array(count*4),sh:coeffs?new Float32Array(count*48):new Float32Array(0)};
   const pos=model.position,rot=model.rotation,sz=model.size,col=model.color,shOut=model.sh;
   for(let i=0;i<count;i++){
     const row=start+i*stride,p4=i*4;

@@ -93,7 +93,7 @@ export function demoObject(kind){
   };
   const gaussians={count,shCoeffs:0,position:data(p=>[...p,.91]),rotation:data(()=>[1,0,0,0]),
     size:data(()=>[radius,radius,radius,0]),
-    color:data(p=>cup?cupColor(p):ball?[.99,.43+.15*p[1]/r,.13,0]:[.112,.65+.16*p[1]/r,.84,0]),sh:new Float32Array(count*48)};
+    color:data(p=>cup?cupColor(p):ball?[.99,.43+.15*p[1]/r,.13,0]:[.112,.65+.16*p[1]/r,.84,0]),sh:new Float32Array(0)};
   const com=cup?[0,-.009,0]:[0,0,0],inertia=(cup?[.8,.85,.8]:[1,1,1].map(()=>ball?.4:2/3)).map(v=>v*mass*r*r);
   return {id:kind,name:cup?'测试杯':ball?'对照球':'方块',size:halfHeight*2,scale:1,pivot:[0,0,0],sourceRight:[1,0,0],sourceUp:[0,1,0],sourceFront:[0,0,1],
     gaussians,primitive:ball?{radius:r}:null,collider:{hulls:cup?hulls:[corners],mass,com,inertia,inertiaFrame:[0,0,0,1]}};

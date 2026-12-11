@@ -174,7 +174,9 @@ export class ActorPlayer{
   }
   this.last=now;
   const model=actorTransform(this.config,anchor,height,yaw,surface,alignment,orientation);this.camera=localCamera(model,view);
-  const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),segment=this.sequence.segments[index],local=this.time-segment.start;
+  if(!Number.isFinite(this.time)||this.time<0)this.time=0;
+  const rawIndex=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration);
+  const index=rawIndex>=0?rawIndex:this.sequence.segments.length-1,segment=this.sequence.segments[index],local=Math.max(0,this.time-segment.start);
   if(index!==this.resident.active)this.resident.activate(index,local);
   this.resident.request(local,this.camera,now);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index,drawnFrames:this.renderer.drawnFrames,
@@ -204,7 +206,8 @@ export class ActorPlayer{
   if(!this.metrics.ready||!Number.isFinite(time))return;
   if(this.plySequence){this.plySequence.seek(time);return;}
   this.time=Math.max(0,Math.min(this.sequence.duration-.0001,time));this.playbackPosition=this.time;this.last=null;
-  const index=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration),local=this.time-this.sequence.segments[index].start;
+  const rawIndex=this.sequence.segments.findIndex(s=>this.time<s.start+s.duration);
+  const index=rawIndex>=0?rawIndex:this.sequence.segments.length-1,local=Math.max(0,this.time-this.sequence.segments[index].start);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index});
   // Calibration can jump within the same clip. Use its complete prewarmed
   // order immediately so old temporal visibility cannot punch holes in it.
