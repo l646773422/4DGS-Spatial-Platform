@@ -47,7 +47,7 @@ export class PlySequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./ply-sequence-worker.js?v=42', import.meta.url);
+    const workerUrl = new URL('./ply-sequence-worker.js?v=44', import.meta.url);
     const maxDecode = isConstrainedXrDevice() ? 2 : 4;
     const decodeCount = Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
@@ -122,6 +122,7 @@ export class PlySequenceController {
         type: 'decode',
         requestId,
         frameIndex,
+        codec: frame.codec || this.sequence.codec || 'ply',
         file: frame.file,
         offset: frame.offset,
         byteLength: frame.byteLength,
@@ -268,10 +269,14 @@ export class PlySequenceController {
     const capRows = Math.max(decoded0.rows, Math.ceil(decoded0.rows * 1.15));
     const shCapRows = decoded0.shCoeffs > 0 ? Math.max(decoded0.shRows, Math.ceil(decoded0.shRows * 1.15)) : 0;
     const attrBytesPerTexel = decoded0.halfFloat ? 8 : 16;
-    const slotBytes = 1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel;
+    const slotBytes = decoded0.quantized
+      ? (1024 * capRows * 20 + 1024 * shCapRows * 4 + 4096)
+      : (1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel);
     const budgetBytes = (constrained ? 140 : highMem ? 320 : 200) * 1048576;
     const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
-    const maxSlots = constrained ? 12 : (decoded0.shCoeffs === 0 ? 20 : 14);
+    const maxSlots = constrained
+      ? (decoded0.quantized ? 14 : 12)
+      : (decoded0.quantized ? 16 : (decoded0.shCoeffs === 0 ? 20 : 14));
     let poolSize;
     if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
       poolSize = Math.min(N, this.sequence.maxSlots);

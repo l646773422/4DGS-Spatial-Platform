@@ -3,6 +3,8 @@
 const TEX_WIDTH = 1024;
 const SH_DC = 0.28209479177387814;
 const VALID_REST_COUNTS = [0, 9, 24, 45];
+const SOG2_MAGIC = 0x32474F53;
+const SH_BAND_COEFFS = [0, 3, 8, 15];
 const HAS_F16 = typeof Float16Array !== 'undefined';
 const PLY_TYPES = {
   float: [4, 'f32'],
@@ -167,25 +169,26 @@ function sortDepths(ids, positions, count, cameraBack, scratch = {}) {
   return order;
 }
 
-function calibrateFrame(count, posOpa) {
+function collectCalibration(count, fillPoint) {
   const xs = [];
   const ys = [];
   const zs = [];
+  const pt = [0, 0, 0];
   const stride = Math.max(1, Math.ceil(count / 8192));
   for (let i = 0; i < count; i += stride) {
-    const p4 = i * 4;
-    if (posOpa[p4 + 3] < 0.15) continue;
-    xs.push(posOpa[p4]);
-    ys.push(posOpa[p4 + 1]);
-    zs.push(posOpa[p4 + 2]);
+    const alpha = fillPoint(i, pt);
+    if (alpha < 0.15) continue;
+    xs.push(pt[0]);
+    ys.push(pt[1]);
+    zs.push(pt[2]);
   }
   if (!xs.length) {
     for (let i = 0; i < count; i += stride) {
-      const p4 = i * 4;
-      if (posOpa[p4 + 3] < 1 / 255) continue;
-      xs.push(posOpa[p4]);
-      ys.push(posOpa[p4 + 1]);
-      zs.push(posOpa[p4 + 2]);
+      const alpha = fillPoint(i, pt);
+      if (alpha < 1 / 255) continue;
+      xs.push(pt[0]);
+      ys.push(pt[1]);
+      zs.push(pt[2]);
     }
   }
   if (!xs.length) {
@@ -227,19 +230,36 @@ function calibrateFrame(count, posOpa) {
   };
 }
 
-function sampleAshGeometry(count, posOpa) {
+function calibrateFrame(count, posOpa) {
+  return collectCalibration(count, (i, pt) => {
+    const p4 = i * 4;
+    pt[0] = posOpa[p4];
+    pt[1] = posOpa[p4 + 1];
+    pt[2] = posOpa[p4 + 2];
+    return posOpa[p4 + 3];
+  });
+}
+
+function sampleAshPoints(count, fillPoint) {
   const size = Math.min(count, 3072);
   const samples = new Float32Array(size * 10);
   for (let i = 0; i < size; i++) {
-    const k = Math.floor(((i + 0.5) * count) / size) * 4;
+    const idx = Math.floor(((i + 0.5) * count) / size);
     const j = i * 10;
+    fillPoint(idx, samples, j);
+    samples[j + 9] = 1;
+  }
+  return samples;
+}
+
+function sampleAshGeometry(count, posOpa) {
+  return sampleAshPoints(count, (idx, samples, j) => {
+    const k = idx * 4;
     samples[j] = posOpa[k];
     samples[j + 1] = posOpa[k + 1];
     samples[j + 2] = posOpa[k + 2];
     samples[j + 6] = posOpa[k + 3];
-    samples[j + 9] = 1;
-  }
-  return samples;
+  });
 }
 
 function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
@@ -489,15 +509,193 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) 
   };
 }
 
+function decodeSogAxis(q16, minVal, span) {
+  const v = minVal + (q16 / 65535) * span;
+  return v >= 0 ? Math.exp(v) - 1 : 1 - Math.exp(-v);
+}
+
+function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
+  const t0 = performance.now();
+  if (!buffer || buffer.byteLength < 48 + 4096) {
+    throw new Error('SOG2 帧数据长度无效');
+  }
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== SOG2_MAGIC) {
+    throw new Error('无效的 SOG2 量化帧头');
+  }
+  const count = view.getUint32(4, true);
+  const shNCount = view.getUint32(8, true);
+  const shBands = view.getUint8(12);
+  const quatEncoding = view.getUint8(13);
+  const flags = view.getUint8(14);
+  const shCoeffs = SH_BAND_COEFFS[shBands];
+  if (!Number.isSafeInteger(count) || count <= 0 || shCoeffs === undefined || (quatEncoding !== 0 && quatEncoding !== 1)) {
+    throw new Error('SOG2 帧头字段无效');
+  }
+  const hasShN = shCoeffs > 0 && shNCount > 0;
+  if (shCoeffs > 0 && !(shNCount > 0)) {
+    throw new Error('SOG2 缺少高阶球谐码本数量');
+  }
+  const rawShStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
+  const expectedBytes = 48 + 4096 + count * 20 + (hasShN ? shNCount * rawShStride * 4 : 0);
+  if (expectedBytes > buffer.byteLength) {
+    throw new Error(`SOG2 帧数据被截断 (${buffer.byteLength} < ${expectedBytes})`);
+  }
+
+  const meansMin = new Float32Array([
+    view.getFloat32(16, true),
+    view.getFloat32(20, true),
+    view.getFloat32(24, true),
+  ]);
+  const meansMax = new Float32Array([
+    view.getFloat32(28, true),
+    view.getFloat32(32, true),
+    view.getFloat32(36, true),
+  ]);
+  const lut = new Float32Array(buffer.slice(48, 48 + 4096));
+
+  const rows = Math.max(1, Math.ceil(count / TEX_WIDTH));
+  const texels = rows * TEX_WIDTH;
+  let off = 48 + 4096;
+
+  const meansLabel = new Uint16Array(texels * 4);
+  meansLabel.set(new Uint16Array(buffer, off, count * 4));
+  off += count * 8;
+
+  const quatMeta = new Uint8Array(texels * 4);
+  quatMeta.set(new Uint8Array(buffer, off, count * 4));
+  off += count * 4;
+
+  const scale = new Uint8Array(texels * 4);
+  scale.set(new Uint8Array(buffer, off, count * 4));
+  off += count * 4;
+
+  const sh0 = new Uint8Array(texels * 4);
+  sh0.set(new Uint8Array(buffer, off, count * 4));
+  off += count * 4;
+
+  const shStride = hasShN ? rawShStride : 1;
+  const shRows = hasShN ? Math.max(1, Math.ceil((shNCount * shStride) / TEX_WIDTH)) : 1;
+  const shNCentroids = hasShN ? new Uint8Array(shRows * TEX_WIDTH * 4) : new Uint8Array(4);
+  if (hasShN) {
+    shNCentroids.set(new Uint8Array(buffer, off, shNCount * rawShStride * 4));
+  }
+
+  let visibleIds = new Uint32Array(count);
+  let sortPositions = new Float32Array(count * 3);
+  let visibleCount = 0;
+  const minAlpha = 1 / 255;
+  const min0 = meansMin[0], min1 = meansMin[1], min2 = meansMin[2];
+  const span0 = meansMax[0] - min0, span1 = meansMax[1] - min1, span2 = meansMax[2] - min2;
+  const inv65535 = 1 / 65535;
+
+  for (let i = 0; i < count; i++) {
+    const p4 = i * 4;
+    const alpha = lut[sh0[p4 + 3] * 4 + 3];
+    if (!(alpha >= minAlpha)) continue;
+
+    const vx = min0 + meansLabel[p4] * inv65535 * span0;
+    const vy = min1 + meansLabel[p4 + 1] * inv65535 * span1;
+    const vz = min2 + meansLabel[p4 + 2] * inv65535 * span2;
+    const x = vx >= 0 ? Math.exp(vx) - 1 : 1 - Math.exp(-vx);
+    const y = vy >= 0 ? Math.exp(vy) - 1 : 1 - Math.exp(-vy);
+    const z = vz >= 0 ? Math.exp(vz) - 1 : 1 - Math.exp(-vz);
+    if (!Number.isFinite(x + y + z)) continue;
+
+    visibleIds[visibleCount] = i;
+    const p3 = visibleCount * 3;
+    sortPositions[p3] = x;
+    sortPositions[p3 + 1] = y;
+    sortPositions[p3 + 2] = z;
+    visibleCount++;
+  }
+
+  if (visibleCount < count) {
+    visibleIds = visibleIds.slice(0, visibleCount);
+    sortPositions = sortPositions.slice(0, visibleCount * 3);
+  }
+
+  const calibration = needCalibration
+    ? collectCalibration(count, (idx, pt) => {
+        const p4 = idx * 4;
+        pt[0] = decodeSogAxis(meansLabel[p4], min0, span0);
+        pt[1] = decodeSogAxis(meansLabel[p4 + 1], min1, span1);
+        pt[2] = decodeSogAxis(meansLabel[p4 + 2], min2, span2);
+        return lut[sh0[p4 + 3] * 4 + 3];
+      })
+    : null;
+
+  const sampledGeometry = sampleAshPoints(count, (idx, samples, j) => {
+    const p4 = idx * 4;
+    samples[j] = decodeSogAxis(meansLabel[p4], min0, span0);
+    samples[j + 1] = decodeSogAxis(meansLabel[p4 + 1], min1, span1);
+    samples[j + 2] = decodeSogAxis(meansLabel[p4 + 2], min2, span2);
+    samples[j + 6] = lut[sh0[p4 + 3] * 4 + 3];
+  });
+
+  const t1 = performance.now();
+  const order = sortDepths(visibleIds, sortPositions, visibleCount, cameraBack, decodeScratch);
+  const t2 = performance.now();
+
+  return {
+    quantized: true,
+    count,
+    visibleCount,
+    rows,
+    shCoeffs,
+    shStride,
+    shRows,
+    shNCount,
+    quatEncoding,
+    flags,
+    meansMin,
+    meansMax,
+    lut,
+    meansLabel,
+    quatMeta,
+    scale,
+    sh0,
+    shNCentroids,
+    sortPositions,
+    visibleIds,
+    order,
+    sampledGeometry,
+    calibration,
+    decodeMs: +(t1 - t0).toFixed(2),
+    sortMs: +(t2 - t1).toFixed(2),
+  };
+}
+
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   self.onmessage = async ({ data }) => {
     try {
       if (data.type === 'decode') {
-        const { requestId, frameIndex, file, offset, byteLength, cameraBack, needCalibration } = data;
+        const { requestId, frameIndex, file, offset, byteLength, codec, cameraBack, needCalibration } = data;
         const blob = offset === 0 && byteLength === file.size
           ? file
           : file.slice(offset, offset + byteLength);
         const buffer = await blob.arrayBuffer();
+        if (codec === 'sog-quantized') {
+          const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration);
+          self.postMessage(
+            { type: 'decoded', requestId, frameIndex, ...result },
+            [
+              result.meansMin.buffer,
+              result.meansMax.buffer,
+              result.lut.buffer,
+              result.meansLabel.buffer,
+              result.quatMeta.buffer,
+              result.scale.buffer,
+              result.sh0.buffer,
+              result.shNCentroids.buffer,
+              result.sortPositions.buffer,
+              result.visibleIds.buffer,
+              result.order.buffer,
+              result.sampledGeometry.buffer,
+            ]
+          );
+          return;
+        }
         const result = parsePlyFrame(buffer, cameraBack, needCalibration);
         const quatBuf = result.quat.buffer;
         const scaleBuf = result.scaleSigma.buffer;
@@ -566,5 +764,5 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parsePlyHeader, parsePlyFrame, sortDepths, calibrateFrame, sampleAshGeometry };
+  module.exports = { parsePlyHeader, parsePlyFrame, parseSogQuantizedFrame, sortDepths, calibrateFrame, sampleAshGeometry };
 }
