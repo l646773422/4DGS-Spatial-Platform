@@ -1,5 +1,14 @@
 import {actorTransform, localCamera} from './actor.js';
 
+export const URGENT_ACTIVE_DOT = 0.94;
+export const UPCOMING_DOT = 0.96;
+export const STALE_DOT = 0.995;
+export const FINE_DOT = 0.9999;
+export const SWITCH_MIN_DOT = 0.85;
+export const SWITCH_HOLD_MAX_MS = 120;
+export const UPCOMING_LOOKAHEAD = 3;
+export const MAX_PENDING_SORTS = 4;
+
 function isConstrainedXrDevice() {
   const ua = globalThis.navigator?.userAgent || '';
   const mem = globalThis.navigator?.deviceMemory;
@@ -21,9 +30,13 @@ export class PlySequenceController {
     this.inFlightDecodes = new Map();
     this.decodedQueue = new Map();
     this.uploadJob = null;
-    this.pendingSortResult = null;
+    this.pendingSortResults = new Map();
     this.sortBusy = false;
     this.lastSortSent = -Infinity;
+    this.lastSortDir = 1;
+    this.lastFrameNow = 0;
+    this.pendingSwitchIdx = -1;
+    this.switchHoldSince = null;
     this.targetFrameHint = 0;
     this.hasRealCamera = false;
     this.viewReady = false;
@@ -32,6 +45,40 @@ export class PlySequenceController {
   dotBack(a, b) {
     if (!a || !b) return -1;
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+
+  effectiveSortedBack(slot) {
+    if (!slot || slot.uploading || slot.frameIndex < 0) return null;
+    const pending = this.pendingSortResults.get(slot.slotId);
+    if (pending && pending.frameIndex === slot.frameIndex && pending.uploadGen === slot.uploadGen) {
+      return pending.sentBack;
+    }
+    return slot.sortedBack;
+  }
+
+  markSwitchHold(frameIndex, now) {
+    if (this.switchHoldSince === null) {
+      this.switchHoldSince = now;
+    }
+    this.pendingSwitchIdx = frameIndex;
+  }
+
+  clearSwitchHold() {
+    this.pendingSwitchIdx = -1;
+    this.switchHoldSince = null;
+  }
+
+  canActivateSlot(slot, cameraBack, now) {
+    if (!slot || slot.uploading || slot.frameIndex < 0) return false;
+    if (!this.hasRealCamera) return true;
+    const active = this.activeSlot;
+    if (!active || active === slot || active.uploading || active.frameIndex < 0) return true;
+    const slotDot = this.dotBack(cameraBack, slot.sortedBack);
+    if (slotDot >= SWITCH_MIN_DOT) return true;
+    const activeDot = this.dotBack(cameraBack, active.sortedBack);
+    if (activeDot <= slotDot + 0.05) return true;
+    if (this.switchHoldSince !== null && now - this.switchHoldSince >= SWITCH_HOLD_MAX_MS) return true;
+    return false;
   }
 
   get fps() {
@@ -172,6 +219,7 @@ export class PlySequenceController {
     slot.sortedBack = null;
     slot.uploading = true;
     slot.uploadGen++;
+    this.pendingSortResults.delete(slot.slotId);
     const targetFrame = decoded.frameIndex;
     this.registerSlotInSortWorker(slot, targetFrame, decoded);
     try {
@@ -422,6 +470,7 @@ export class PlySequenceController {
         slot.sortedBack = null;
         slot.uploading = true;
         slot.uploadGen++;
+        this.pendingSortResults.delete(slot.slotId);
         this.registerSlotInSortWorker(slot, targetFrame, decoded);
         try {
           const glJob = renderer.beginStaticSlotUpload(slot.resource, decoded);
@@ -460,19 +509,22 @@ export class PlySequenceController {
     }
   }
 
-  applyPendingSort(now) {
-    if (!this.pendingSortResult) return;
-    const msg = this.pendingSortResult;
-    this.pendingSortResult = null;
-    const targetSlot = this.slots[msg.slotId];
-    if (targetSlot && !targetSlot.uploading && targetSlot.frameIndex === msg.frameIndex && targetSlot.uploadGen === msg.uploadGen) {
-      this.actor.renderer.uploadOrderImmediate(targetSlot.resource, msg.order);
-      targetSlot.sortedBack = msg.sentBack;
-      Object.assign(this.actor.metrics, {
-        sortMs: msg.ms,
-        roundTripMs: +(now - msg.sentAt).toFixed(2),
-        points: targetSlot.resource.active,
-      });
+  applyPendingSort() {
+    if (!this.pendingSortResults.size) return;
+    const results = [...this.pendingSortResults.values()];
+    this.pendingSortResults.clear();
+    const nowMs = performance.now();
+    for (const msg of results) {
+      const targetSlot = this.slots[msg.slotId];
+      if (targetSlot && !targetSlot.uploading && targetSlot.frameIndex === msg.frameIndex && targetSlot.uploadGen === msg.uploadGen) {
+        this.actor.renderer.uploadOrderImmediate(targetSlot.resource, msg.order);
+        targetSlot.sortedBack = msg.sentBack;
+        Object.assign(this.actor.metrics, {
+          sortMs: msg.ms,
+          roundTripMs: +Math.max(0, nowMs - msg.sentAt).toFixed(2),
+          points: this.activeSlot?.resource.active ?? targetSlot.resource.active,
+        });
+      }
     }
   }
 
@@ -488,7 +540,10 @@ export class PlySequenceController {
     this.sortSlot(slot, sentBack)
       .then(msg => {
         if (this.disposed || msg.type !== 'sorted') return;
-        this.pendingSortResult = { slotId, frameIndex, uploadGen, sentBack, sentAt, order: msg.order, ms: msg.ms };
+        const curSlot = this.slots[slotId];
+        if (curSlot && !curSlot.uploading && curSlot.frameIndex === frameIndex && curSlot.uploadGen === uploadGen) {
+          this.pendingSortResults.set(slotId, { slotId, frameIndex, uploadGen, sentBack, sentAt, order: msg.order, ms: msg.ms });
+        }
       })
       .catch(error => {
         if (!this.disposed && error?.name !== 'AbortError') {
@@ -497,17 +552,54 @@ export class PlySequenceController {
       })
       .finally(() => {
         this.sortBusy = false;
+        if (
+          !this.disposed &&
+          this.hasRealCamera &&
+          this.actor.metrics.ready &&
+          this.pendingSortResults.size < Math.min(MAX_PENDING_SORTS, this.slots.length)
+        ) {
+          this.requestNextSort(this.targetFrameHint, this.lastSortDir, this.actor.camera.back, this.lastFrameNow);
+        }
       });
   }
 
   requestNextSort(currentIdx, dir, cameraBack, now) {
+    this.lastSortDir = dir;
+    if (Number.isFinite(now)) this.lastFrameNow = now;
     if (this.disposed || this.sortBusy) return;
-    const STALE_DOT = 0.995;
-    const FINE_DOT = 0.9999;
 
+    const N = this.frameCount;
     const active = this.activeSlot;
+
+    // Priority 1: Active slot urgently stale (> ~20 deg off) -> re-sort immediately
     if (active && !active.uploading && active.frameIndex >= 0) {
-      const dot = this.dotBack(cameraBack, active.sortedBack);
+      if (this.dotBack(cameraBack, this.effectiveSortedBack(active)) < URGENT_ACTIVE_DOT) {
+        this.dispatchSort(active, cameraBack, now);
+        return;
+      }
+    }
+
+    // Priority 2: Held switch target or imminent upcoming frames (< UPCOMING_DOT) must not starve
+    if (this.pendingSwitchIdx >= 0) {
+      const heldSlot = this.findSlotForFrame(this.pendingSwitchIdx);
+      if (heldSlot && heldSlot !== active && !heldSlot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(heldSlot)) < UPCOMING_DOT) {
+        this.dispatchSort(heldSlot, cameraBack, now);
+        return;
+      }
+    }
+    const lookaheadSteps = Math.min(UPCOMING_LOOKAHEAD, N - 1);
+    for (let step = 1; step <= lookaheadSteps; step++) {
+      const idx = ((currentIdx + step * dir) % N + N) % N;
+      const slot = this.findSlotForFrame(idx);
+      if (slot && slot !== active && !slot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(slot)) < UPCOMING_DOT) {
+        this.dispatchSort(slot, cameraBack, now);
+        return;
+      }
+    }
+
+    // Priority 3: Active normal / fine tracking
+    if (active && !active.uploading && active.frameIndex >= 0) {
+      const dot = this.dotBack(cameraBack, this.effectiveSortedBack(active));
       if (dot < STALE_DOT) {
         this.dispatchSort(active, cameraBack, now);
         return;
@@ -518,12 +610,12 @@ export class PlySequenceController {
       }
     }
 
-    const N = this.frameCount;
+    // Priority 4: Remaining lookahead slots in ring buffer
     for (let step = 0; step < N; step++) {
       const idx = ((currentIdx + step * dir) % N + N) % N;
       const slot = this.findSlotForFrame(idx);
       if (!slot || slot === active || slot.uploading) continue;
-      if (this.dotBack(cameraBack, slot.sortedBack) < STALE_DOT) {
+      if (this.dotBack(cameraBack, this.effectiveSortedBack(slot)) < STALE_DOT) {
         this.dispatchSort(slot, cameraBack, now);
         return;
       }
@@ -555,7 +647,8 @@ export class PlySequenceController {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return;
 
-    this.applyPendingSort(now);
+    this.lastFrameNow = now;
+    this.applyPendingSort();
 
     const N = this.frameCount;
     const fps = this.fps;
@@ -566,6 +659,7 @@ export class PlySequenceController {
     }
     const currentIdx = Math.min(N - 1, Math.floor(actor.time * fps));
     const dir = actor.playbackRate >= 0 ? 1 : -1;
+    this.lastSortDir = dir;
 
     const model = actorTransform(actor.config, anchor, height, yaw, surface, alignment, orientation);
     actor.camera = localCamera(model, view);
@@ -585,7 +679,12 @@ export class PlySequenceController {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return null;
 
-    this.applyPendingSort(now);
+    const model = actorTransform(actor.config, anchor, height, yaw, surface, alignment, orientation);
+    actor.camera = localCamera(model, view);
+    this.hasRealCamera = true;
+    this.lastFrameNow = now;
+
+    this.applyPendingSort();
 
     const N = this.frameCount;
     const fps = this.fps;
@@ -597,6 +696,8 @@ export class PlySequenceController {
     }
     let currentIdx = Math.min(N - 1, Math.floor(actor.time * fps));
     const dir = actor.playbackRate >= 0 ? 1 : -1;
+    const cameraBack = actor.camera.back;
+    this.lastSortDir = dir;
 
     this.stepUploads(currentIdx, dir);
 
@@ -608,23 +709,31 @@ export class PlySequenceController {
       if (candidateIdx === currentIdx) {
         actor.playbackPosition = rawNext >= 0 ? rawNext : candidateTime;
         actor.time = candidateTime;
+        if (this.pendingSwitchIdx === currentIdx) this.clearSwitchHold();
       } else {
         const candidateSlot = this.findSlotForFrame(candidateIdx);
         const stepIdx = ((currentIdx + dir) % N + N) % N;
         const stepSlot = stepIdx !== candidateIdx ? this.findSlotForFrame(stepIdx) : candidateSlot;
-        if (candidateSlot) {
+        const candidateReady = candidateSlot && this.canActivateSlot(candidateSlot, cameraBack, now);
+        const stepReady = stepSlot && this.canActivateSlot(stepSlot, cameraBack, now);
+        if (candidateReady) {
           actor.playbackPosition = rawNext >= 0 ? rawNext : candidateTime;
           actor.time = candidateTime;
           currentIdx = candidateIdx;
           this.activateSlot(candidateSlot);
-        } else if (stepSlot) {
+          this.clearSwitchHold();
+        } else if (stepReady) {
           const nextTime = (stepIdx + (dir > 0 ? 0.01 : 0.99)) / fps;
           const stepDelta = dir > 0 ? ((nextTime - actor.time + duration) % duration) : -((actor.time - nextTime + duration) % duration);
           actor.playbackPosition = Math.max(0, actor.playbackPosition + stepDelta);
           actor.time = nextTime;
           currentIdx = stepIdx;
           this.activateSlot(stepSlot);
+          this.clearSwitchHold();
         } else {
+          if (candidateSlot) this.markSwitchHold(candidateIdx, now);
+          else if (stepSlot) this.markSwitchHold(stepIdx, now);
+          else this.clearSwitchHold();
           const holdTime = (currentIdx + (dir > 0 ? 0.999 : 0.001)) / fps;
           actor.playbackPosition = Math.max(0, actor.playbackPosition + (holdTime - actor.time));
           actor.time = holdTime;
@@ -635,16 +744,16 @@ export class PlySequenceController {
 
     const resident = this.findSlotForFrame(currentIdx);
     if (resident && resident !== this.activeSlot) {
-      this.activateSlot(resident);
+      if (this.canActivateSlot(resident, cameraBack, now)) {
+        this.activateSlot(resident);
+        this.clearSwitchHold();
+      } else {
+        this.markSwitchHold(currentIdx, now);
+      }
     }
 
     this.pumpPrefetch(currentIdx);
-
-    const model = actorTransform(actor.config, anchor, height, yaw, surface, alignment, orientation);
-    actor.camera = localCamera(model, view);
-    this.hasRealCamera = true;
-
-    this.requestNextSort(currentIdx, dir, actor.camera.back, now);
+    this.requestNextSort(currentIdx, dir, cameraBack, now);
     this.updateViewReadyMetrics(currentIdx, dir);
 
     const activeIdx = this.activeSlot?.frameIndex >= 0 ? this.activeSlot.frameIndex : currentIdx;
@@ -678,6 +787,9 @@ export class PlySequenceController {
   seek(time) {
     const actor = this.actor;
     if (!actor.metrics.ready || !Number.isFinite(time) || this.disposed) return;
+    this.applyPendingSort();
+    this.clearSwitchHold();
+
     const N = this.frameCount;
     const fps = this.fps;
     const duration = N / fps;
@@ -687,13 +799,16 @@ export class PlySequenceController {
     actor.last = null;
 
     const dir = actor.playbackRate >= 0 ? 1 : -1;
+    const now = performance.now();
+    this.lastFrameNow = now;
+    this.lastSortDir = dir;
     const targetIdx = Math.min(N - 1, Math.floor(clamped * fps));
     const slot = this.findSlotForFrame(targetIdx);
     if (slot) {
       this.activateSlot(slot);
     }
     this.pumpPrefetch(targetIdx);
-    this.requestNextSort(targetIdx, dir, actor.camera.back, performance.now());
+    this.requestNextSort(targetIdx, dir, actor.camera.back, now);
     this.updateViewReadyMetrics(targetIdx, dir);
 
     const activeIdx = this.activeSlot?.frameIndex >= 0 ? this.activeSlot.frameIndex : targetIdx;
@@ -717,7 +832,9 @@ export class PlySequenceController {
     this.inFlightDecodes.clear();
     this.decodedQueue.clear();
     this.uploadJob = null;
-    this.pendingSortResult = null;
+    this.pendingSortResults.clear();
+    this.clearSwitchHold();
+    this.sortBusy = false;
     for (const entry of this.decodeWorkers) entry.worker.terminate();
     this.decodeWorkers = [];
     this.sortWorker?.terminate();

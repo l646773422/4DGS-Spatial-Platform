@@ -351,7 +351,182 @@ function buildSyntheticSog2Frame({ points, shBands = 0, quatEncoding = 0, shNCou
     console.log('PASS [250-frame .gsseq v2 spot check]: frames 0, 125, 249 verified');
   }
 
-  console.log('PASS: test-ply-sequence.cjs (frame extraction, folder/gsseq v1+v2 inspection, SH3/SH0 PLY+SOG2 parse, calibration, radix sort)');
+  // 9. Telekinesis continuous rotation sort scheduling, freshness switch-hold gate, and anti-deadlock
+  {
+    const {
+      PlySequenceController,
+      SWITCH_MIN_DOT,
+      SWITCH_HOLD_MAX_MS,
+    } = await import(pathToFileURL(path.join(ROOT, 'ar', 'ply-sequence-player.js')).href);
+    const { translated } = await import(pathToFileURL(path.join(ROOT, 'ar', 'spatial', 'math.js')).href);
+
+    const view = new Float32Array(translated(0, -1.6, 0));
+    const anchor = { x: 0, y: 0, z: -2.0 };
+    const seqMeta = {
+      fps: 25,
+      frames: Array.from({ length: 30 }, (_, index) => ({ index, sourceFrame: 440 + index * 2 })),
+    };
+
+    const makeMockController = ({ slotCount = 14, frameCount = 30 } = {}) => {
+      const seq = { fps: 25, frames: seqMeta.frames.slice(0, frameCount) };
+      const renderer = {
+        drawnFrames: 0,
+        sortHz: 30,
+        gpuBytes: 0,
+        activeResource: null,
+        useResident(res) {
+          this.activeResource = res;
+        },
+        uploadOrderImmediate(res, order) {
+          res.active = order.length;
+        },
+        releaseResidents() {},
+      };
+      const actor = {
+        config: {
+          sourceRight: [1, 0, 0],
+          sourceUp: [0, 1, 0],
+          sourceFront: [0, 0, 1],
+          pivot: [0, 0, 0],
+          referenceHeight: 1.6,
+        },
+        renderer,
+        camera: { back: [0, 0, 1], eye: [0, 1.6, 0] },
+        metrics: { ready: true, loading: false },
+        time: 0,
+        playbackPosition: 0,
+        playbackRate: 1,
+        playing: true,
+        last: null,
+        sortHz: 30,
+        runtimeError(err) {
+          throw err;
+        },
+      };
+      const ctrl = new PlySequenceController(actor, seq);
+      ctrl.slots = Array.from({ length: slotCount }, (_, slotId) => ({
+        slotId,
+        frameIndex: slotId < frameCount ? slotId : -1,
+        lastUsed: 0,
+        sortedBack: [0, 0, 1],
+        uploading: false,
+        uploadGen: 1,
+        resource: { active: 100, shCoeffs: 0, sampledGeometry: null },
+      }));
+      ctrl.activateSlot(ctrl.slots[0]);
+      ctrl.pumpPrefetch = currentIdx => {
+        ctrl.targetFrameHint = currentIdx;
+      };
+      ctrl.stepUploads = () => {};
+      return { actor, ctrl, seq };
+    };
+
+    // Case A: Continuous 4.5 rad/s telekinesis spin over 85 XR frames at 72 Hz (~1.18 s, >300 deg)
+    {
+      const { actor, ctrl, seq } = makeMockController({ slotCount: 14, frameCount: 30 });
+      let sortCount = 0;
+      ctrl.sortSlot = slot => {
+        const frameIndex = slot.frameIndex;
+        sortCount++;
+        return new Promise(resolve => {
+          setTimeout(() => {
+            resolve({ type: 'sorted', slotId: slot.slotId, frameIndex, order: new Uint32Array(100), ms: 4.5 });
+          }, 4);
+        });
+      };
+      ctrl.stepUploads = (currentIdx, dir) => {
+        const N = seq.frames.length;
+        for (let step = 0; step < ctrl.slots.length; step++) {
+          const want = ((currentIdx + step * dir) % N + N) % N;
+          if (ctrl.findSlotForFrame(want)) continue;
+          const evict = ctrl.pickEvictSlot(currentIdx, dir);
+          if (!evict) break;
+          evict.frameIndex = want;
+          evict.sortedBack = [0, 0, 1]; // Worst-case stale lookahead from yaw=0
+          evict.uploadGen++;
+          ctrl.pendingSortResults.delete(evict.slotId);
+        }
+      };
+
+      let simNow = 1000;
+      const dtMs = 1000 / 72;
+      const visitedFrames = new Set();
+      let minActiveDot = Infinity;
+
+      for (let f = 0; f < 85; f++) {
+        const yaw = (f * dtMs / 1000) * 4.5;
+        ctrl.prepareFrame(view, anchor, 1.6, yaw, simNow, null, 'upright');
+        const active = ctrl.activeSlot;
+        assert.ok(active && active.frameIndex >= 0, `Frame ${f}: activeSlot must exist`);
+        const activeDot = ctrl.dotBack(actor.camera.back, active.sortedBack);
+        minActiveDot = Math.min(minActiveDot, activeDot);
+        assert.ok(activeDot >= SWITCH_MIN_DOT, `Frame ${f}: activeSlot dot=${activeDot.toFixed(3)} dropped below ${SWITCH_MIN_DOT}`);
+        visitedFrames.add(active.frameIndex);
+        simNow += dtMs;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      ctrl.dispose();
+      assert.ok(sortCount > 0, `Expected background sorts during spin, got ${sortCount}`);
+      assert.ok(visitedFrames.size >= 20, `Expected playback >= 20 distinct frames without stalling, visited ${visitedFrames.size}`);
+      console.log(`PASS [Case A telekinesis 4.5rad/s spin]: frames=${visitedFrames.size}, sorts=${sortCount}, minDot=${minActiveDot.toFixed(3)}`);
+    }
+
+    // Case B: Instant 180 deg flip holds inverted candidate slot until Priority 2 sorts it
+    {
+      const { actor, ctrl } = makeMockController({ slotCount: 2, frameCount: 2 });
+      ctrl.slots[0].sortedBack = [0, 0, -1]; // Fresh at yaw = PI
+      ctrl.slots[1].sortedBack = [0, 0, 1];  // Inverted at yaw = PI (dot = -1)
+      const deferredSorts = [];
+      ctrl.sortSlot = (slot, cameraBack) => new Promise(resolve => {
+        deferredSorts.push({ slotId: slot.slotId, frameIndex: slot.frameIndex, cameraBack, resolve });
+      });
+
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1000, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[0]);
+
+      // Advance 45 ms (> 1 frame at 25 fps) so candidateIdx = 1
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1045, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[0], 'Inverted slot[1] must be held instead of flashing backwards');
+      assert.equal(ctrl.pendingSwitchIdx, 1, 'Held frame index must be tracked for Priority 2 sort');
+      const slot1Sort = deferredSorts.find(s => s.slotId === 1);
+      assert.ok(slot1Sort, 'Priority 2 must dispatch sort for held slot[1]');
+
+      slot1Sort.resolve({ type: 'sorted', slotId: 1, frameIndex: 1, order: new Uint32Array(100), ms: 3.0 });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1059, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[1], 'Should switch to slot[1] once sorted');
+      assert.ok(ctrl.dotBack(actor.camera.back, ctrl.activeSlot.sortedBack) >= 0.99);
+      assert.equal(ctrl.pendingSwitchIdx, -1, 'Hold state must clear on activation');
+      ctrl.dispose();
+      console.log('PASS [Case B 180 deg flip hold gate]');
+    }
+
+    // Case C: Anti-deadlock bound releases switch hold after SWITCH_HOLD_MAX_MS even if sort never finishes
+    {
+      const { ctrl } = makeMockController({ slotCount: 4, frameCount: 4 });
+      ctrl.slots[0].sortedBack = [0, 0, -1];
+      for (let i = 1; i < 4; i++) ctrl.slots[i].sortedBack = [0, 0, 1];
+      ctrl.sortSlot = () => new Promise(() => {}); // Never resolves
+
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1000, null, 'upright');
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1020, null, 'upright');
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1045, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[0], 'Hold starts at 1045ms');
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1070, null, 'upright');
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1100, null, 'upright');
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1135, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[0], `Still holds before ${SWITCH_HOLD_MAX_MS}ms`);
+      ctrl.prepareFrame(view, anchor, 1.6, Math.PI, 1170, null, 'upright');
+      assert.equal(ctrl.activeSlot, ctrl.slots[1], 'Anti-deadlock timeout must release hold cleanly');
+      assert.equal(ctrl.pendingSwitchIdx, -1);
+      ctrl.dispose();
+      console.log('PASS [Case C anti-deadlock timeout]');
+    }
+  }
+
+  console.log('PASS: test-ply-sequence.cjs (frame extraction, folder/gsseq v1+v2 inspection, SH3/SH0 PLY+SOG2 parse, calibration, radix sort, telekinesis rotation scheduling)');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
