@@ -351,6 +351,7 @@ void main(){
   const needResize=faceSize!==rawSize;
   const bitmapOptions=needResize?{resizeWidth:faceSize,resizeHeight:faceSize,resizeQuality:'high'}:undefined;
   try{
+   globalThis.__xrRecorder?.mark?.('vr-env-upload-begin',{id:env.id,faceSize,rawSize,needResize},true);
    // Stream one cubemap face at a time and yield between faces to avoid 6x CPU/GPU spikes and XR frame stalls.
    for(const face of CUBE_FACES){
     signal.throwIfAborted();
@@ -377,6 +378,7 @@ void main(){
      const faceErr=gl.getError();
      gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
      if(faceErr!==gl.NO_ERROR)throw new Error(`VR 贴图上传失败 (${face}: ${faceErr})`);
+     globalThis.__xrRecorder?.mark?.('vr-env-face-uploaded',{id:env.id,face,faceSize,bytes:bytes.byteLength});
     }finally{
      bitmap?.close?.();
     }
@@ -396,13 +398,16 @@ void main(){
    if(this.anisoExt&&this.maxAniso>1){
     gl.texParameterf(gl.TEXTURE_CUBE_MAP,this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT,this.maxAniso);
    }
+   globalThis.__xrRecorder?.mark?.('vr-env-mipmap-begin',{id:env.id,faceSize},true);
    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
    const mipErr=gl.getError();
    gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
    if(mipErr!==gl.NO_ERROR)throw new Error(`VR 立方体 Mipmap 生成失败 (${mipErr})`);
    await yieldTick();
    signal.throwIfAborted();
+   globalThis.__xrRecorder?.mark?.('vr-env-verify-begin',{id:env.id,faceSize});
    this.verifyCubemapReady(texture);
+   globalThis.__xrRecorder?.mark?.('vr-env-upload-done',{id:env.id,faceSize},true);
    return texture;
   }catch(error){
    if(!gl.isContextLost()){

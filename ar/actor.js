@@ -44,6 +44,7 @@ export class ActorPlayer{
  }
  async load(content,source=null,pendingError=null){
   this.content=content;this.metrics.contentId=content?.id;
+  globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,name:content?.name,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
   Object.assign(this.metrics,{loading:true,ready:false,error:null});this.last=null;
   while(!this.disposed)try{
    if(pendingError)throw pendingError;
@@ -149,11 +150,13 @@ export class ActorPlayer{
  }
  runtimeError(error){
   if(this.disposed||this.metrics.error)return;
+  globalThis.__xrRecorder?.recordError?.('actor-runtime',error,true);
   if(this.metrics.loading){this.attemptController?.abort(error);this.resident?.dispose();return;}
   this.load(this.content,null,error);
  }
  fail(error,stage=this.failureStage){
   if(this.disposed||this.metrics.error)return;
+  globalThis.__xrRecorder?.recordError?.(`actor-fail:${stage}`,error,true);
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }

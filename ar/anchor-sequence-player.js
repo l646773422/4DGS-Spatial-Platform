@@ -2,7 +2,10 @@ import {actorTransform, localCamera} from './actor.js';
 
 const DEFAULT_ANCHOR_SLOTS = 10;
 const DEFAULT_APPEARANCE_HZ = 30;
-const EYE_MOVE_EPS_SQ = 1e-4; // ~1 cm in local coordinates
+const EYE_MOVE_EPS_SQ = 1e-4; // ~1 cm fine deadzone for 30 Hz cadence
+const EYE_DIR_FINE_COS = Math.cos((0.4 * Math.PI) / 180); // ~0.4 deg fine deadzone
+const APPEARANCE_IMMEDIATE_ANGLE_DEG = 3.0; // Bypass 30 Hz timer immediately on >= 3 deg rotation
+const APPEARANCE_IMMEDIATE_DIST = 0.08; // Bypass 30 Hz timer immediately on >= 0.08 local displacement
 
 function isConstrainedXrDevice() {
   const ua = globalThis.navigator?.userAgent || '';
@@ -10,12 +13,37 @@ function isConstrainedXrDevice() {
   return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
 }
 
-function eyeChanged(a, b) {
-  if (!a || !b) return true;
-  const dx = a[0] - b[0];
-  const dy = a[1] - b[1];
-  const dz = a[2] - b[2];
-  return dx * dx + dy * dy + dz * dz >= EYE_MOVE_EPS_SQ;
+function modelCenterFromConfig(config) {
+  const pivot = config?.pivot || [0, 0, 0];
+  const up = config?.sourceUp || [0, 1, 0];
+  const halfH = (Number.isFinite(config?.referenceHeight) ? config.referenceHeight : 1.6) * 0.5;
+  return [pivot[0] + up[0] * halfH, pivot[1] + up[1] * halfH, pivot[2] + up[2] * halfH];
+}
+
+function viewDirFromCenter(eye, center) {
+  const dx = eye[0] - center[0];
+  const dy = eye[1] - center[1];
+  const dz = eye[2] - center[2];
+  const len = Math.hypot(dx, dy, dz);
+  return len > 1e-6 ? [dx / len, dy / len, dz / len] : [0, 0, 1];
+}
+
+function eyeDeltaMetrics(eye, lastEye, dir, lastDir) {
+  if (!eye || !lastEye || !dir || !lastDir) {
+    return { distSq: Infinity, dirDot: -1 };
+  }
+  const dx = eye[0] - lastEye[0];
+  const dy = eye[1] - lastEye[1];
+  const dz = eye[2] - lastEye[2];
+  const distSq = dx * dx + dy * dy + dz * dz;
+  const dirDot = dir[0] * lastDir[0] + dir[1] * lastDir[1] + dir[2] * lastDir[2];
+  return { distSq, dirDot };
+}
+
+function reverseUint32(arr) {
+  const out = new Uint32Array(arr.length);
+  for (let i = 0, j = arr.length - 1; i < arr.length; i++, j--) out[i] = arr[j];
+  return out;
 }
 
 export class AnchorSequenceController {
@@ -43,11 +71,21 @@ export class AnchorSequenceController {
     this.appearanceHz = Number.isFinite(sequence?.appearanceHz) && sequence.appearanceHz > 0
       ? sequence.appearanceHz
       : DEFAULT_APPEARANCE_HZ;
+    const immediateAngleDeg = Number.isFinite(sequence?.appearanceImmediateAngleDeg) && sequence.appearanceImmediateAngleDeg > 0
+      ? sequence.appearanceImmediateAngleDeg
+      : APPEARANCE_IMMEDIATE_ANGLE_DEG;
+    this.immediateDirCos = Math.cos((immediateAngleDeg * Math.PI) / 180);
+    const immediateDist = Number.isFinite(sequence?.appearanceImmediateDist) && sequence.appearanceImmediateDist > 0
+      ? sequence.appearanceImmediateDist
+      : APPEARANCE_IMMEDIATE_DIST;
+    this.immediateDistSq = immediateDist * immediateDist;
     this.expandedKey = null;
     this.lastAppearanceAt = -Infinity;
     this.lastAppearanceEye = null;
+    this.lastAppearanceDir = null;
     this.mlpExpands = 0;
     this.mlpAppearanceUpdates = 0;
+    this.mlpImmediateUpdates = 0;
     this.lastExpandMs = 0;
     this.lastAppearanceMs = 0;
   }
@@ -71,8 +109,10 @@ export class AnchorSequenceController {
 
   spawnWorkers() {
     const workerUrl = new URL('./anchor-sequence-worker.js?v=2', import.meta.url);
-    const maxDecode = isConstrainedXrDevice() ? 2 : 4;
-    const decodeCount = Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
+    const constrained = isConstrainedXrDevice();
+    const decodeCount = constrained
+      ? 1
+      : Math.min(4, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
       const worker = new Worker(workerUrl);
       const entry = { worker, busyCount: 0 };
@@ -220,14 +260,23 @@ export class AnchorSequenceController {
   }
 
   /**
-   * Synchronize GPU MLP expansion / 10 Hz appearance update on primary view.
+   * Synchronize GPU MLP expansion / appearance update on primary view.
+   * Runs immediately when frame switches OR when view rotation/displacement exceeds
+   * immediate thresholds (>= 3 deg or >= 0.08 local units); otherwise updates at appearanceHz (30 Hz).
    * Called once per display frame BEFORE left/right eye draws.
    */
   syncGpuMlp(eye, now, forceAppearance = false) {
     const slot = this.activeSlot;
     if (!slot || slot.uploading || slot.frameIndex < 0 || this.disposed) return;
+    const center = modelCenterFromConfig(this.actor.config);
+    const viewDir = viewDirFromCenter(eye, center);
     const key = this.slotKey(slot);
     if (key !== this.expandedKey) {
+      // Guard against flashing 180-deg backwards depth order when switching slots during a fast spin
+      if (slot.resource.order && this.dotBack(this.actor.camera.back, slot.sortedBack) < -0.25) {
+        slot.resource.order = reverseUint32(slot.resource.order);
+        slot.sortedBack = [-slot.sortedBack[0], -slot.sortedBack[1], -slot.sortedBack[2]];
+      }
       const t0 = performance.now();
       this.actor.renderer.expandAnchorSlot(slot.resource, eye);
       this.lastExpandMs = +(performance.now() - t0).toFixed(2);
@@ -235,17 +284,24 @@ export class AnchorSequenceController {
       this.expandedKey = key;
       this.lastAppearanceAt = now;
       this.lastAppearanceEye = [eye[0], eye[1], eye[2]];
+      this.lastAppearanceDir = viewDir;
       return;
     }
+    const { distSq, dirDot } = eyeDeltaMetrics(eye, this.lastAppearanceEye, viewDir, this.lastAppearanceDir);
+    const immediateMotion = dirDot < this.immediateDirCos || distSq >= this.immediateDistSq;
+    const fineMotion = dirDot < EYE_DIR_FINE_COS || distSq >= EYE_MOVE_EPS_SQ;
     const minIntervalMs = 1000 / this.appearanceHz;
     const elapsed = now - this.lastAppearanceAt;
-    if (forceAppearance || ((elapsed >= minIntervalMs || elapsed < 0) && eyeChanged(eye, this.lastAppearanceEye))) {
+    const timerDue = elapsed >= minIntervalMs || elapsed < 0;
+    if (forceAppearance || immediateMotion || (timerDue && fineMotion)) {
       const t0 = performance.now();
       this.actor.renderer.updateAnchorAppearance(slot.resource, eye);
       this.lastAppearanceMs = +(performance.now() - t0).toFixed(2);
       this.mlpAppearanceUpdates++;
+      if (immediateMotion && !timerDue && !forceAppearance) this.mlpImmediateUpdates++;
       this.lastAppearanceAt = now;
       this.lastAppearanceEye = [eye[0], eye[1], eye[2]];
+      this.lastAppearanceDir = viewDir;
     }
   }
 
@@ -300,21 +356,40 @@ export class AnchorSequenceController {
     const actor = this.actor;
     const N = this.frameCount;
     if (!N) throw new Error('Anchor 序列没有可用帧');
-    // Verify WebGL2 GPU MLP support up front so unsupported devices report cleanly.
-    actor.renderer.ensureAnchorEngine();
+    // Verify WebGL2 GPU MLP support up front and yield between shader compiles to avoid XR stalls.
+    await actor.renderer.ensureAnchorEngineAsync();
+    if (this.disposed) return;
+    globalThis.__xrRecorder?.mark?.('anchor-gl-ready', { frames: N }, true);
     this.spawnWorkers();
+    globalThis.__xrRecorder?.mark?.('anchor-workers-ready', { decodeWorkers: this.decodeWorkers.length }, true);
 
+    const constrained = isConstrainedXrDevice();
     const frame0Info = this.sequence.frames[0];
-    const initialDecodeCount = Math.min(N, 3);
+    const initialDecodeCount = Math.min(N, constrained ? 2 : 3);
     actor.failureStage = 'download';
     actor.report('config', { state: 'done', detail: `${this.sequence.name} · ${N} 帧 (Anchor GPU MLP)` });
-    actor.report('download', { completed: 0, total: this.sequence.totalBytes, detail: `正在并行准备前 ${initialDecodeCount} 帧…` });
+    actor.report('download', { completed: 0, total: this.sequence.totalBytes, detail: `正在准备前 ${initialDecodeCount} 帧…` });
 
     const back0 = [...actor.camera.back];
     actor.failureStage = 'decode';
-    const initialDecoded = await Promise.all(
-      Array.from({ length: initialDecodeCount }, (_, k) => this.decodeFrame(k, back0, k === 0))
-    );
+    let initialDecoded;
+    if (constrained) {
+      // Decode sequentially on mobile/XR headsets to cut peak RAM/IPC spikes by 3x.
+      initialDecoded = [];
+      for (let k = 0; k < initialDecodeCount; k++) {
+        if (this.disposed) return;
+        const decoded = await this.decodeFrame(k, back0, k === 0);
+        if (this.disposed) return;
+        initialDecoded.push(decoded);
+        if (k === 0) {
+          globalThis.__xrRecorder?.mark?.('anchor-frame0-decoded', { anchors: decoded.anchorCount, splats: decoded.survivingSplats, decodeMs: decoded.decodeMs }, true);
+        }
+      }
+    } else {
+      initialDecoded = await Promise.all(
+        Array.from({ length: initialDecodeCount }, (_, k) => this.decodeFrame(k, back0, k === 0))
+      );
+    }
     if (this.disposed) return;
 
     const decoded0 = initialDecoded[0];
@@ -327,9 +402,19 @@ export class AnchorSequenceController {
     const configuredSlots = Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1
       ? this.sequence.maxSlots
       : DEFAULT_ANCHOR_SLOTS;
-    const poolSize = Math.min(N, configuredSlots);
+    let poolSize = Math.min(N, configuredSlots);
+    if (constrained) {
+      const posCap = Math.max(decoded0.posRows, Math.ceil(decoded0.posRows * 1.15));
+      const featCap = Math.max(decoded0.featRows, Math.ceil(decoded0.featRows * 1.15));
+      const splatCap = Math.max(decoded0.splatRows, Math.ceil(decoded0.splatRows * 1.15));
+      const slotBytes = 1024 * posCap * 16 + 1024 * featCap * 8 + 1024 * splatCap * 4 + 16 * 340 * 16;
+      const engineBytes = 4 * 832 * featCap * 8 + 1024 * splatCap * (16 + 16 + 8 + 8 + 4);
+      const budgetBytes = Math.max(slotBytes * 2, 120 * 1048576 - engineBytes);
+      const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
+      poolSize = Math.min(poolSize, budgetSlots);
+    }
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
-    globalThis.__xrRecorder?.mark?.('anchor-seq-pool',{name:this.sequence.name,frames:N,poolSize,anchors:decoded0.anchorCount,splats:decoded0.survivingSplats},true);
+    globalThis.__xrRecorder?.mark?.('anchor-seq-pool',{name:this.sequence.name,frames:N,poolSize,anchors:decoded0.anchorCount,splats:decoded0.survivingSplats,constrained},true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({
@@ -393,6 +478,7 @@ export class AnchorSequenceController {
       mlpAppearanceMs: this.lastAppearanceMs,
       mlpExpands: this.mlpExpands,
       mlpAppearanceUpdates: this.mlpAppearanceUpdates,
+      mlpImmediateUpdates: this.mlpImmediateUpdates,
       gpuTextureMiB: +(actor.renderer.gpuBytes / 1048576).toFixed(1),
     });
 
@@ -563,24 +649,46 @@ export class AnchorSequenceController {
 
   requestNextSort(currentIdx, dir, cameraBack, now) {
     if (this.disposed || this.sortBusy) return;
-    const STALE_DOT = 0.998;
+    const URGENT_DOT = 0.995; // ~5.7 deg: prioritize active slot immediately
+    const STALE_DOT = 0.998;  // ~3.6 deg: pre-sort upcoming slots before fine-polishing active
     const FINE_DOT = 0.9999;
 
     const active = this.activeSlot;
-    if (active && !active.uploading && active.frameIndex >= 0) {
-      const dot = this.dotBack(cameraBack, active.sortedBack);
-      if (dot < STALE_DOT) {
-        this.dispatchSort(active, cameraBack, now);
-        return;
+    const activeValid = active && !active.uploading && active.frameIndex >= 0;
+    const activeDot = activeValid ? this.dotBack(cameraBack, active.sortedBack) : 1;
+
+    // 1. If active slot is visibly stale (> ~5.7 deg), re-sort it immediately
+    if (activeValid && activeDot < URGENT_DOT) {
+      if (activeDot < -0.25 && active.resource.order) {
+        active.resource.order = reverseUint32(active.resource.order);
+        active.sortedBack = [-active.sortedBack[0], -active.sortedBack[1], -active.sortedBack[2]];
+        this.actor.renderer.uploadAnchorOrder(active.resource.order);
       }
-      if (dot < FINE_DOT && now - this.lastSortSent >= 1000 / this.actor.sortHz) {
-        this.dispatchSort(active, cameraBack, now);
+      this.dispatchSort(active, cameraBack, now);
+      return;
+    }
+
+    // 2. Pre-sort the immediately upcoming frames (next 2 frames) so fast rotation never flashes stale order on frame switch
+    const N = this.frameCount;
+    const lookahead = Math.min(N, 3);
+    for (let step = 1; step < lookahead; step++) {
+      const idx = ((currentIdx + step * dir) % N + N) % N;
+      const slot = this.findSlotForFrame(idx);
+      if (!slot || slot === active || slot.uploading) continue;
+      if (this.dotBack(cameraBack, slot.sortedBack) < STALE_DOT) {
+        this.dispatchSort(slot, cameraBack, now);
         return;
       }
     }
 
-    const N = this.frameCount;
-    for (let step = 0; step < N; step++) {
+    // 3. Fine-polish active slot if mildly drifted
+    if (activeValid && activeDot < FINE_DOT && now - this.lastSortSent >= 1000 / this.actor.sortHz) {
+      this.dispatchSort(active, cameraBack, now);
+      return;
+    }
+
+    // 4. Pre-sort remaining resident slots
+    for (let step = lookahead; step < N; step++) {
       const idx = ((currentIdx + step * dir) % N + N) % N;
       const slot = this.findSlotForFrame(idx);
       if (!slot || slot === active || slot.uploading) continue;
@@ -733,6 +841,7 @@ export class AnchorSequenceController {
       mlpAppearanceMs: this.lastAppearanceMs,
       mlpExpands: this.mlpExpands,
       mlpAppearanceUpdates: this.mlpAppearanceUpdates,
+      mlpImmediateUpdates: this.mlpImmediateUpdates,
       points: actor.renderer.resource?.active ?? 0,
       shCoeffs: 0,
       gpuTextureMiB: +(actor.renderer.gpuBytes / 1048576).toFixed(1),

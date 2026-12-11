@@ -292,17 +292,29 @@ export class PlySequenceController {
     if (!N) throw new Error('3DGS 序列没有可用帧');
     this.spawnWorkers();
 
+    const constrained = isConstrainedXrDevice();
     const frame0Info = this.sequence.frames[0];
-    const initialDecodeCount = Math.min(N, 3);
+    const initialDecodeCount = Math.min(N, constrained ? 2 : 3);
     actor.failureStage = 'download';
     actor.report('config', { state: 'done', detail: `${this.sequence.name} · ${N} 帧` });
-    actor.report('download', { completed: 0, total: this.sequence.totalBytes, detail: `正在并行准备前 ${initialDecodeCount} 帧…` });
+    actor.report('download', { completed: 0, total: this.sequence.totalBytes, detail: `正在准备前 ${initialDecodeCount} 帧…` });
 
     const back0 = [...actor.camera.back];
     actor.failureStage = 'decode';
-    const initialDecoded = await Promise.all(
-      Array.from({ length: initialDecodeCount }, (_, k) => this.decodeFrame(k, back0, k === 0))
-    );
+    let initialDecoded;
+    if (constrained) {
+      initialDecoded = [];
+      for (let k = 0; k < initialDecodeCount; k++) {
+        if (this.disposed) return;
+        const decoded = await this.decodeFrame(k, back0, k === 0);
+        if (this.disposed) return;
+        initialDecoded.push(decoded);
+      }
+    } else {
+      initialDecoded = await Promise.all(
+        Array.from({ length: initialDecodeCount }, (_, k) => this.decodeFrame(k, back0, k === 0))
+      );
+    }
     if (this.disposed) return;
 
     const decoded0 = initialDecoded[0];
@@ -312,7 +324,6 @@ export class PlySequenceController {
       local: true,
     };
 
-    const constrained = isConstrainedXrDevice();
     const highMem = !constrained && (globalThis.navigator?.deviceMemory ?? 4) >= 6;
     const capRows = Math.max(decoded0.rows, Math.ceil(decoded0.rows * 1.15));
     const shCapRows = decoded0.shCoeffs > 0 ? Math.max(decoded0.shRows, Math.ceil(decoded0.shRows * 1.15)) : 0;
@@ -332,6 +343,7 @@ export class PlySequenceController {
       poolSize = Math.min(N, maxSlots, budgetSlots);
     }
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
+    globalThis.__xrRecorder?.mark?.('ply-seq-pool',{name:this.sequence.name,frames:N,poolSize,slotMiB:+(slotBytes/1048576).toFixed(2),quantized:!!decoded0.quantized,halfFloat:!!decoded0.halfFloat,points:decoded0.count,shCoeffs:decoded0.shCoeffs,constrained},true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({

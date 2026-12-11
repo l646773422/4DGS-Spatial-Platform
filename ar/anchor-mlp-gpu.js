@@ -282,7 +282,7 @@ function compileProgram(gl, vsSource, fsSource, uniformNames) {
 }
 
 export class AnchorMlpGpuEngine {
-  constructor(renderer) {
+  constructor(renderer, { deferCompile = false } = {}) {
     this.renderer = renderer;
     const gl = renderer.gl;
     this.gl = gl;
@@ -297,16 +297,13 @@ export class AnchorMlpGpuEngine {
     this.fboAppHidden = gl.createFramebuffer();
     this.fboAppSplat = gl.createFramebuffer();
 
-    this.progHidden = compileProgram(gl, FULLSCREEN_VS, HIDDEN_FS, ['uAnchorFeat', 'uWeights', 'uAnchorCount']);
-    this.progGeometry = compileProgram(gl, FULLSCREEN_VS, GEOMETRY_FS, [
-      'uAnchorPos', 'uAnchorFeat', 'uCrop', 'uOffHidden', 'uCovHidden', 'uWeights', 'uAnchorCount',
-    ]);
-    this.progAppHidden = compileProgram(gl, FULLSCREEN_VS, APPEARANCE_HIDDEN_FS, [
-      'uAnchorPos', 'uColorBase', 'uOpaBase', 'uWeights', 'uEye', 'uAnchorCount',
-    ]);
-    this.progAppSplat = compileProgram(gl, FULLSCREEN_VS, APPEARANCE_SPLAT_FS, [
-      'uCrop', 'uColorHidden', 'uOpaHidden', 'uWeights', 'uAnchorCount',
-    ]);
+    this.progHidden = null;
+    this.progGeometry = null;
+    this.progAppHidden = null;
+    this.progAppSplat = null;
+    if (!deferCompile) {
+      this._compileProgramsSync();
+    }
 
     // Shared transient hidden textures (reused across all slots; only 1 active frame expanded at a time)
     this.hiddenCapRows = 0;
@@ -338,6 +335,46 @@ export class AnchorMlpGpuEngine {
     this.expandedSlot = null;
     this.expandedFrameIndex = -1;
     this.expandedGen = -1;
+  }
+
+  _compileProgramsSync() {
+    const gl = this.gl;
+    if (!this.progHidden) {
+      this.progHidden = compileProgram(gl, FULLSCREEN_VS, HIDDEN_FS, ['uAnchorFeat', 'uWeights', 'uAnchorCount']);
+    }
+    if (!this.progGeometry) {
+      this.progGeometry = compileProgram(gl, FULLSCREEN_VS, GEOMETRY_FS, [
+        'uAnchorPos', 'uAnchorFeat', 'uCrop', 'uOffHidden', 'uCovHidden', 'uWeights', 'uAnchorCount',
+      ]);
+    }
+    if (!this.progAppHidden) {
+      this.progAppHidden = compileProgram(gl, FULLSCREEN_VS, APPEARANCE_HIDDEN_FS, [
+        'uAnchorPos', 'uColorBase', 'uOpaBase', 'uWeights', 'uEye', 'uAnchorCount',
+      ]);
+    }
+    if (!this.progAppSplat) {
+      this.progAppSplat = compileProgram(gl, FULLSCREEN_VS, APPEARANCE_SPLAT_FS, [
+        'uCrop', 'uColorHidden', 'uOpaHidden', 'uWeights', 'uAnchorCount',
+      ]);
+    }
+  }
+
+  async compileProgramsAsync(signal = null) {
+    const gl = this.gl;
+    const yieldTick = () => new Promise(r => setTimeout(r, 0));
+    const steps = [
+      ['progHidden', HIDDEN_FS, ['uAnchorFeat', 'uWeights', 'uAnchorCount']],
+      ['progGeometry', GEOMETRY_FS, ['uAnchorPos', 'uAnchorFeat', 'uCrop', 'uOffHidden', 'uCovHidden', 'uWeights', 'uAnchorCount']],
+      ['progAppHidden', APPEARANCE_HIDDEN_FS, ['uAnchorPos', 'uColorBase', 'uOpaBase', 'uWeights', 'uEye', 'uAnchorCount']],
+      ['progAppSplat', APPEARANCE_SPLAT_FS, ['uCrop', 'uColorHidden', 'uOpaHidden', 'uWeights', 'uAnchorCount']],
+    ];
+    for (const [key, fs, uniforms] of steps) {
+      if (this.disposed || signal?.aborted || gl.isContextLost?.()) return;
+      if (!this[key]) {
+        this[key] = compileProgram(gl, FULLSCREEN_VS, fs, uniforms);
+        await yieldTick();
+      }
+    }
   }
 
   ensureHiddenCapacity(anchorRows64) {
@@ -385,6 +422,7 @@ export class AnchorMlpGpuEngine {
     }
     const gl = this.gl;
     const cap = Math.max(splatRows, Math.ceil(splatRows * 1.15));
+    globalThis.__xrRecorder?.mark?.('anchor-mlp-alloc-splat',{splatRows,cap,hiddenCapRows:this.hiddenCapRows},true);
     for (const tex of [this.posTex, this.quatTex, this.scaleTex, this.colorAlphaTex]) {
       this.renderer.deleteOwnedTexture(tex);
     }
