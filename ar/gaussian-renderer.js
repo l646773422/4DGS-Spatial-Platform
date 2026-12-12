@@ -335,8 +335,11 @@ const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter',
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 export class ARGaussianRenderer{
  constructor(gl,sampleGeometry=null){
-  this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.drawnFrames=0;
+  this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.bufferBytes=0;this.peakGpuBytes=0;this.reallocCount=0;this.drawnFrames=0;
   this.sampleGeometry=sampleGeometry;
+  this.onTelemetry=null;
+  this.lastDrawStats={drawn:false,points:0,programKind:'float',width:0,height:0,submitMs:0,orderMeta:null};
+  this.lastUploadStats={bytes:0,ms:0,syncGetErrorMs:0,batches:0};
   this.controller=new AbortController();this.pending=new Set();this.textureBytes=new Map();
   this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
   this.anchorSlots=new Set();this.anchorEngine=null;
@@ -395,12 +398,25 @@ export class ARGaussianRenderer{
  captureResident(){return null;}
  useResident(resource){this.resource=resource;}
  cloneResidentOrder(resource){
-  const gl=this.gl,r={...resource,index:gl.createBuffer(),vao:gl.createVertexArray(),stagingIndex:gl.createBuffer(),stagingVao:gl.createVertexArray(),active:0,orderCapacity:0,stagingCapacity:0,released:false};
+  const gl=this.gl,r={...resource,index:gl.createBuffer(),vao:gl.createVertexArray(),stagingIndex:gl.createBuffer(),stagingVao:gl.createVertexArray(),active:0,orderCapacity:0,stagingCapacity:0,orderMeta:null,released:false};
   for(const [vao,index] of [[r.vao,r.index],[r.stagingVao,r.stagingIndex]]){
    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,index);gl.enableVertexAttribArray(0);
    gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,4,0);gl.vertexAttribDivisor(0,1);
   }
   gl.bindVertexArray(null);return r;
+ }
+ _updatePeakGpuBytes(){
+  const total=this.gpuBytes+this.bufferBytes;
+  if(total>this.peakGpuBytes)this.peakGpuBytes=total;
+ }
+ getMemoryLedger(){
+  return {
+   allocatedTextureBytes:this.gpuBytes,
+   allocatedBufferBytes:this.bufferBytes,
+   totalAllocatedBytes:this.gpuBytes+this.bufferBytes,
+   peakAllocatedBytes:this.peakGpuBytes,
+   reallocCount:this.reallocCount,
+  };
  }
  async prepareResident(m,onProgress=()=>{}){
   if(m.mode!=='ftgs')throw new Error('AR 人物需要 FTC / FTGS 素材');
@@ -427,7 +443,7 @@ export class ARGaussianRenderer{
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,width,height);
-      this.textureBytes.set(texture,values.byteLength);this.gpuBytes+=values.byteLength;
+      this.textureBytes.set(texture,values.byteLength);this.gpuBytes+=values.byteLength;this._updatePeakGpuBytes();
      }else gl.bindTexture(gl.TEXTURE_2D,r.textures[field]);
      const rows=Math.min(16,height-row),slice=values.subarray(row*width*4,(row+rows)*width*4);
      gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,width,rows,gl.RGBA,gl.FLOAT,slice);
@@ -437,21 +453,30 @@ export class ARGaussianRenderer{
     }while(field<data.length&&bytes<1048576&&performance.now()-began<2);
     onProgress({completed,total});
    }
-   const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`人物 GPU 上传失败 (${error})`);
+   const errStart=performance.now();
+   const error=gl.getError();
+   this.lastUploadStats.syncGetErrorMs=performance.now()-errStart;
+   if(error!==gl.NO_ERROR)throw new Error(`人物 GPU 上传失败 (${error})`);
    return r;
   }catch(error){this.releaseResidents([r]);throw error;}
   finally{this.pending.delete(r);gl.bindTexture(gl.TEXTURE_2D,null);}
  }
- async setResidentOrder(resource,order){
+ async setResidentOrder(resource,order,orderMeta=null){
   const gl=this.gl,signal=this.controller.signal;let offset=0;
+  let cpuSubmitMs=0,totalBytes=0,batches=0;
+  const wallStart=performance.now();
   // Upload to a second index buffer. Rendering keeps the previous complete
   // order until all slices arrive, so yielding cannot expose a partial order.
   do{
    await yieldToBrowser(signal);
    if(resource.released)throw new DOMException('Scene changed','AbortError');
+   const batchStart=performance.now();
    gl.bindBuffer(gl.ARRAY_BUFFER,resource.stagingIndex);
    if(resource.stagingCapacity<Math.max(4,order.byteLength)){
-    resource.stagingCapacity=Math.max(4,resource.count*4,order.byteLength);gl.bufferData(gl.ARRAY_BUFFER,resource.stagingCapacity,gl.DYNAMIC_DRAW);
+    const prevCap=resource.stagingCapacity;
+    resource.stagingCapacity=Math.max(4,resource.count*4,order.byteLength);
+    gl.bufferData(gl.ARRAY_BUFFER,resource.stagingCapacity,gl.DYNAMIC_DRAW);
+    this.bufferBytes+=resource.stagingCapacity-prevCap;this._updatePeakGpuBytes();
    }
    const began=performance.now();let bytes=0;
    while(offset<order.length){
@@ -459,11 +484,24 @@ export class ARGaussianRenderer{
     gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,slice);offset=next;bytes+=slice.byteLength;
     if(bytes>=1048576||performance.now()-began>=2)break;
    }
+   totalBytes+=bytes;batches++;
+   cpuSubmitMs+=performance.now()-batchStart;
   }while(offset<order.length);
   [resource.index,resource.stagingIndex]=[resource.stagingIndex,resource.index];
   [resource.vao,resource.stagingVao]=[resource.stagingVao,resource.vao];
   [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
   resource.active=order.length;
+  const uploadedAt=performance.now();
+  if(orderMeta){
+   orderMeta.uploadedAt=uploadedAt;
+   orderMeta.orderUploadCpuMs=cpuSubmitMs;
+   orderMeta.orderUploadWallMs=uploadedAt-wallStart;
+   orderMeta.orderUploadBytes=totalBytes;
+   orderMeta.active=order.length;
+   resource.orderMeta=orderMeta;
+  }
+  this.lastUploadStats.bytes=totalBytes;this.lastUploadStats.ms=cpuSubmitMs;this.lastUploadStats.batches=batches;
+  this.onTelemetry?.({kind:'order-upload',async:true,bytes:totalBytes,cpuMs:cpuSubmitMs,wallMs:uploadedAt-wallStart,batches,at:uploadedAt});
  }
  restoreUnpack(){
   const gl=this.gl;
@@ -476,7 +514,7 @@ export class ARGaussianRenderer{
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texStorage2D(gl.TEXTURE_2D,1,internalFormat,width,height);
-  const bytes=width*height*bytesPerTexel;this.textureBytes.set(texture,bytes);this.gpuBytes+=bytes;
+  const bytes=width*height*bytesPerTexel;this.textureBytes.set(texture,bytes);this.gpuBytes+=bytes;this._updatePeakGpuBytes();
   return texture;
  }
  allocFloatTexture(width,height,halfFloat=false){
@@ -499,7 +537,7 @@ export class ARGaussianRenderer{
   const previous=this.staticVelGate;
   this.staticVelGate=next;this.staticVelGateRows=capRows;
   for(const slot of this.staticSlots)if(!slot.released&&!slot.quantized)slot.textures[1]=next;
-  if(previous)this.deleteOwnedTexture(previous);
+  if(previous){this.deleteOwnedTexture(previous);this.reallocCount++;}
   return next;
  }
  createStaticSlot(){
@@ -507,13 +545,16 @@ export class ARGaussianRenderer{
   this.staticSlots.add(slot);
   return slot;
  }
- uploadOrderImmediate(resource,order){
+ uploadOrderImmediate(resource,order,orderMeta=null){
   const gl=this.gl;
   if(resource.released)throw new DOMException('Scene changed','AbortError');
+  const t0=performance.now();
   gl.bindBuffer(gl.ARRAY_BUFFER,resource.stagingIndex);
   if(resource.stagingCapacity<Math.max(4,order.byteLength)){
+   const prevCap=resource.stagingCapacity;
    resource.stagingCapacity=Math.max(4,resource.count*4,order.byteLength);
    gl.bufferData(gl.ARRAY_BUFFER,resource.stagingCapacity,gl.DYNAMIC_DRAW);
+   this.bufferBytes+=resource.stagingCapacity-prevCap;this._updatePeakGpuBytes();
   }
   gl.bufferSubData(gl.ARRAY_BUFFER,0,order);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
@@ -521,6 +562,17 @@ export class ARGaussianRenderer{
   [resource.vao,resource.stagingVao]=[resource.stagingVao,resource.vao];
   [resource.orderCapacity,resource.stagingCapacity]=[resource.stagingCapacity,resource.orderCapacity];
   resource.active=order.length;
+  const uploadedAt=performance.now();
+  const ms=uploadedAt-t0;
+  if(orderMeta){
+   orderMeta.uploadedAt=uploadedAt;
+   orderMeta.orderUploadCpuMs=ms;
+   orderMeta.orderUploadBytes=order.byteLength;
+   orderMeta.active=order.length;
+   resource.orderMeta=orderMeta;
+  }
+  this.lastUploadStats.bytes=order.byteLength;this.lastUploadStats.ms=ms;this.lastUploadStats.batches=1;
+  return ms;
  }
  _allocSlotShTexture(slot,texIdx,shCoeffs,shRows,needShAlloc,internalFormat,bytesPerTexel,glFormat,glType,emptyData){
   const gl=this.gl;
@@ -533,6 +585,7 @@ export class ARGaussianRenderer{
    gl.bindTexture(gl.TEXTURE_2D,null);
    slot.shCapacityRows=0;
   }else if(needShAlloc){
+   if(slot.textures[texIdx])this.reallocCount++;
    this.deleteOwnedTexture(slot.textures[texIdx]);
    const shCap=Math.max(shRows,Math.ceil(shRows*1.15));
    this.restoreUnpack();
@@ -562,6 +615,7 @@ export class ARGaussianRenderer{
     const allocatedAny=reallocBase||needShAlloc||needLut;
     if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
     if(reallocBase){
+     if(slot.textures[0])this.reallocCount++;
      const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[0]);
@@ -580,7 +634,9 @@ export class ARGaussianRenderer{
      gl.bindTexture(gl.TEXTURE_2D,null);
     }
     if(allocatedAny){
+     const errT0=performance.now();
      const allocErr=gl.getError();
+     this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
      if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
     }
     slot.quantized=true;slot.halfFloat=false;
@@ -600,6 +656,7 @@ export class ARGaussianRenderer{
     if(allocatedAny)while(gl.getError()!==gl.NO_ERROR){}
     slot.textures[1]=this.ensureStaticVelGate(frame.rows);
     if(reallocBase){
+     if(slot.textures[0])this.reallocCount++;
      const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
      this.restoreUnpack();
      if(!slot.textures[0]||slot.capacityRows<frame.rows){
@@ -618,7 +675,9 @@ export class ARGaussianRenderer{
     const shGlType=frame.shCoeffs===0?gl.FLOAT:(halfFloat?gl.HALF_FLOAT:gl.FLOAT);
     this._allocSlotShTexture(slot,5,frame.shCoeffs,frame.shRows,needShAlloc,shInternal,shBpt,gl.RGBA,shGlType,new Float32Array(4));
     if(allocatedAny){
+     const errT0=performance.now();
      const allocErr=gl.getError();
+     this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
      if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
     }
     slot.quantized=false;slot.halfFloat=halfFloat;
@@ -644,17 +703,19 @@ export class ARGaussianRenderer{
   try{
    signal.throwIfAborted();
    if(job.slot.released)throw new DOMException('Scene changed','AbortError');
-   const began=performance.now();
+   const began=performance.now();let stepBytes=0;
    this.restoreUnpack();
    do{
     const [texIdx,values,width,rowCount,glFormat,glType,batchRows]=job.uploads[job.uIdx];
     gl.bindTexture(gl.TEXTURE_2D,job.slot.textures[texIdx]);
     const batch=Math.min(batchRows,rowCount-job.row),slice=values.subarray(job.row*width*4,(job.row+batch)*width*4);
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,job.row,width,batch,glFormat,glType,slice);
-    job.completed+=slice.byteLength;job.row+=batch;
+    job.completed+=slice.byteLength;stepBytes+=slice.byteLength;job.row+=batch;
     if(job.row===rowCount){job.uIdx++;job.row=0;}
    }while(job.uIdx<job.uploads.length&&performance.now()-began<budgetMs);
    gl.bindTexture(gl.TEXTURE_2D,null);
+   const stepMs=performance.now()-began;
+   this.lastUploadStats.bytes=stepBytes;this.lastUploadStats.ms=stepMs;this.lastUploadStats.batches=1;
    if(job.uIdx>=job.uploads.length){
     const {slot,frame}=job;
     slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;
@@ -662,11 +723,11 @@ export class ARGaussianRenderer{
      slot.sogMeansMin=frame.meansMin;slot.sogMeansMax=frame.meansMax;
      slot.sogQuatEncoding=frame.quatEncoding;slot.sogFlags=frame.flags;
     }
-    this.uploadOrderImmediate(slot,frame.order);
-    if(checkError){const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`序列帧 GPU 上传失败 (${error})`);}
+    this.uploadOrderImmediate(slot,frame.order,slot.orderMeta);
+    if(checkError){const errT0=performance.now();const error=gl.getError();this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;if(error!==gl.NO_ERROR)throw new Error(`序列帧 GPU 上传失败 (${error})`);}
     this.pending.delete(slot);job.done=true;
    }
-   return {done:job.done,completed:job.completed,total:job.total};
+   return {done:job.done,completed:job.completed,total:job.total,stepBytes,stepMs};
   }catch(error){
    this.pending.delete(job.slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
   }
@@ -822,16 +883,23 @@ export class ARGaussianRenderer{
     this.deleteOwnedTexture(texture);
    }
    this.staticSlots.delete(r);
-   if(!r.released){r.released=true;gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);}
+   if(!r.released){
+    r.released=true;
+    this.bufferBytes=Math.max(0,this.bufferBytes-(r.orderCapacity||0)-(r.stagingCapacity||0));
+    r.orderCapacity=0;r.stagingCapacity=0;
+    gl.deleteBuffer(r.index);gl.deleteBuffer(r.stagingIndex);gl.deleteVertexArray(r.vao);gl.deleteVertexArray(r.stagingVao);
+   }
   }
  }
  draw(projection,view,model,eye,time,opacity=1,target=null,reveal=null,ash=null,fx=null,lens=null,stage=null){
-  const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0;
+  const gl=this.gl,r=this.resource,ashProgress=ash?.progress??0,ds=this.lastDrawStats;
+  ds.drawn=false;ds.points=0;ds.orderMeta=null;ds.submitMs=0;
   if(!r?.active||ashProgress>=1)return;
   const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=FX_MODE_SPREAD?fx.mode:0;
   const fxProgress=fx?.progress??0,fxExits=fxMode===7||fxMode===8,fxSteady=fxMode===9,fxAwaken=fxMode===10;
   // Keep the visible endpoints identical to the original Gaussian draw.
   if(fxMode&&!fxSteady&&!fxAwaken&&(fxExits?fxProgress>=1:fxProgress<=0))return;
+  const drawStart=performance.now();
   const fxActive=fxMode!==0&&(fxSteady||(fxAwaken?fxProgress<1:(fxExits?fxProgress>0:fxProgress<1)));
   const spreadActive=fxActive&&fxMode===FX_MODE_SPREAD;
   const viewLens=viewSpaceLens(view,lens);
@@ -924,6 +992,9 @@ export class ARGaussianRenderer{
   }
   gl.bindVertexArray(r.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);this.drawnFrames++;
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
+  ds.drawn=true;ds.points=r.active;ds.programKind=isSog?'sog':(isAnchor?'anchor':'float');
+  ds.width=viewport.width;ds.height=viewport.height;ds.orderMeta=r.orderMeta||null;
+  ds.submitMs=performance.now()-drawStart;
  }
  dispose(){this.controller.abort();this.releaseAnchorSlots([...this.anchorSlots]);this.anchorEngine?.dispose();this.anchorEngine=null;this.releaseResidents([...this.pending,...this.staticSlots]);this.pending.clear();this.staticSlots.clear();if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}if(this.program)this.gl.deleteProgram(this.program);if(this.sogProgram)this.gl.deleteProgram(this.sogProgram);if(this.anchorProgram)this.gl.deleteProgram(this.anchorProgram);this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;}
 }

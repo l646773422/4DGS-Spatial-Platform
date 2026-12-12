@@ -40,6 +40,7 @@ export class ActorPlayer{
   this.sortHz=sortRates[this.modelQuality];
   this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0,modelQuality:this.modelQuality};
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.playbackRate=1;this.playbackPosition=0;this.time=0;this.last=null;this.disposed=false;
+  this.onTelemetry=null;
   this.controller=new AbortController();
  }
  async load(content,source=null,pendingError=null){
@@ -95,6 +96,7 @@ export class ActorPlayer{
    this.report('decode',{completed:0,total:this.sequence.segments.length,detail:'正在检查分段时间轴…'});
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
     onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active,modelCount:r.count,shCoeffs:r.resource.shCoeffs});},
+    onTelemetry:e=>this.onTelemetry?.(e),
     preparationTimeoutMs:30000,onError:error=>this.runtimeError(error),onProgress:(i,m)=>this.preparationProgress(i,m)});
    // Decode one clip at a time, releasing compressed copies after transfer.
    for(const s of this.sequence.segments){

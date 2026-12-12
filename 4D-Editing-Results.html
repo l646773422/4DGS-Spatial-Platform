@@ -1517,13 +1517,14 @@ class GaussianRenderer {
 // Clips stay GPU-resident; only the active clip sorts continuously. At most
 // the next clip warms after interaction settles, never all five on each move.
 class ResidentSequence {
-  constructor(renderer, {generation, scale, camera, onSorted, onError, onProgress, preparationTimeoutMs=0}) {
-    Object.assign(this, {renderer, generation, scale, camera, onSorted, onError, onProgress, preparationTimeoutMs});
+  constructor(renderer, {generation, scale, camera, onSorted, onError, onProgress, onTelemetry=null, preparationTimeoutMs=0}) {
+    Object.assign(this, {renderer, generation, scale, camera, onSorted, onError, onProgress, onTelemetry, preparationTimeoutMs});
     this.base = renderer.captureResident();
     this.entries = [];
     this.active = -1;
     this.disposed = false;
     this.serial = 0;
+    this.stats = {sortsRequested:0,sortsDispatched:0,sortsSkippedBusy:0,sortsDroppedWindow:0,sortsDroppedInactive:0,warmFallbacks:0,segmentSwitches:0};
   }
   async prepare(buffer, duration, options={}) {
     const index = this.entries.length;
@@ -1566,11 +1567,23 @@ class ResidentSequence {
           } else if (m.type === 'sorted') {
             const purpose = entry.purpose;
             const resource = purpose === 'warm' ? entry.warm : entry.live;
-            await this.renderer.setResidentOrder(resource, m.order);
+            const receivedAt = performance.now();
+            const orderMeta = {
+              requestId: entry.lastSerial,
+              segment: index,
+              purpose,
+              time: m.time,
+              cameraBack: m.camera?.back ? [...m.camera.back] : null,
+              requestedAt: entry.lastRequest,
+              receivedAt,
+              sortWorkerMs: m.ms,
+            };
+            await this.renderer.setResidentOrder(resource, m.order, orderMeta);
             if (this.disposed) return;
             entry.busy = false;
+            const appliedAt = performance.now();
             const result = {resource, camera:m.camera, time:m.time, stats:m.stats, ms:m.ms,
-              roundTripMs:+(performance.now()-entry.lastRequest).toFixed(2),count:resource.count};
+              roundTripMs:+(appliedAt-entry.lastRequest).toFixed(2),count:resource.count,orderMeta};
             if (purpose === 'warm') {
               entry.start = result;
               entry.warmKey = this.depthKey(m.camera);
@@ -1579,9 +1592,16 @@ class ResidentSequence {
                 this.onProgress(index, {type:'prepared',timings:{uploadMs:entry.uploadMs,firstSortMs:m.ms}});
                 entry.resolve(); entry.resolve = entry.reject = null;
               }
+              this.onTelemetry?.({kind:'sort',pipeline:'ftc',purpose:'warm',segment:index,requestId:orderMeta.requestId,sortWorkerMs:m.ms,orderUploadMs:orderMeta.orderUploadCpuMs||0,applyLatencyMs:0,roundTripMs:result.roundTripMs,active:resource.active,applied:true,at:appliedAt});
             } else {
               entry.latest = result;
-              if (this.active === index && Math.abs(m.time-(entry.targetTime??m.time))<=entry.visibilityWindow) this.onSorted(result);
+              const inActive = this.active === index;
+              const inWindow = Math.abs(m.time-(entry.targetTime??m.time))<=entry.visibilityWindow;
+              const applied = inActive && inWindow;
+              if (applied) this.onSorted(result);
+              else if (!inActive) this.stats.sortsDroppedInactive++;
+              else this.stats.sortsDroppedWindow++;
+              this.onTelemetry?.({kind:'sort',pipeline:'ftc',purpose:'live',segment:index,requestId:orderMeta.requestId,time:m.time,targetTime:entry.targetTime,sortWorkerMs:m.ms,orderUploadMs:orderMeta.orderUploadCpuMs||0,applyLatencyMs:Math.max(0,appliedAt-(orderMeta.uploadedAt||appliedAt)),roundTripMs:result.roundTripMs,active:resource.active,applied,dropReason:applied?null:(!inActive?'inactive':'window'),at:appliedAt});
             }
             entry.completed++;
           } else if (m.type === 'error') this.error(entry, new Error(m.message));
@@ -1604,16 +1624,23 @@ class ResidentSequence {
   sortEntry(entry, time, camera, purpose) {
     if (this.disposed || entry.busy || !entry.live) return;
     entry.busy = true; entry.purpose = purpose;entry.lastRequest=performance.now();
-    entry.worker.postMessage({type:'sort', generation:this.generation, serial:++this.serial,
+    entry.lastSerial = ++this.serial;
+    this.stats.sortsDispatched++;
+    entry.worker.postMessage({type:'sort', generation:this.generation, serial:entry.lastSerial,
       camera, time, scale:this.scale, visibilityWindow:entry.visibilityWindow+(this.trailSeconds||0), full:purpose==='warm', timeRange:[0,entry.duration]});
   }
   depthKey(camera) { return camera.back.map(v=>v.toFixed(6)).join(','); }
   activate(index, time) {
     const entry = this.entries[index];
     if (!entry?.start) throw new Error('Cannot play before all clips are prepared');
+    const prevActive = this.active;
     this.active = index;
+    if (prevActive !== -1 && prevActive !== index) this.stats.segmentSwitches++;
     // Zero-time orders are already on the GPU; no upload or worker round-trip.
-    const result = entry.latest && Math.abs(entry.latest.time-time)<.15 ? entry.latest : entry.start;
+    const useLatest = !!(entry.latest && Math.abs(entry.latest.time-time)<.15);
+    const result = useLatest ? entry.latest : entry.start;
+    if (!useLatest) this.stats.warmFallbacks++;
+    this.onTelemetry?.({kind:'switch',pipeline:'ftc',fromSegment:prevActive,toSegment:index,time,usedWarm:!useLatest,at:performance.now()});
     this.onSorted(result);
   }
   request(time, camera, now=performance.now(), force=false) {
@@ -1623,9 +1650,14 @@ class ResidentSequence {
     entry.targetTime=time;
     const liveKey = `${time}:${key}`;
     const interval=1000/(this.renderer.sortHz||30);
-    if (!entry.busy && entry.liveKey !== liveKey && (force || now-entry.lastRequest>=interval-1)) {
-      entry.liveKey = liveKey;
-      this.sortEntry(entry, time, camera, 'live');
+    if (entry.liveKey !== liveKey && (force || now-entry.lastRequest>=interval-1)) {
+      this.stats.sortsRequested++;
+      if (!entry.busy) {
+        entry.liveKey = liveKey;
+        this.sortEntry(entry, time, camera, 'live');
+      } else {
+        this.stats.sortsSkippedBusy++;
+      }
     }
     if(key!==this.lastDepthKey){this.lastDepthKey=key;this.lastViewChange=now;}
     const other=this.entries[(this.active+1)%this.entries.length];

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "description": "Whitelisted read-only assets for kernel performance benchmarks (served via /bench-assets/<id> with full HTTP Range/206 support).",
+  "assets": [
+    {
+      "id": "ftc-id01",
+      "pipeline": "ftc",
+      "tier": "standard",
+      "path": "ar/content/id01/model.ftc",
+      "configPath": "ar/content/id01/config.json",
+      "format": "ftc",
+      "expectedBytes": 23470898,
+      "optional": false,
+      "notes": "Standard FTC 4DGS clip (22.38 MiB)"
+    },
+    {
+      "id": "ftc-menggu-dance",
+      "pipeline": "ftc",
+      "tier": "heavy",
+      "path": "ar/content/menggu-dance/model.ftc",
+      "configPath": "ar/content/menggu-dance/config.json",
+      "format": "ftc",
+      "expectedBytes": 42342635,
+      "optional": false,
+      "notes": "Heavy multi-segment FTC 4DGS clip (40.38 MiB)"
+    },
+    {
+      "id": "gsseq-v2-latin",
+      "pipeline": "gsseq-v2",
+      "tier": "standard",
+      "path": "dist/Latin_SH3_HairLocked_640_738_v2.gsseq",
+      "format": "gsseq-v2",
+      "expectedBytes": 191986648,
+      "frames": 50,
+      "fps": 25,
+      "standardFrames": 16,
+      "mobileFrames": 10,
+      "controlledMaxSlots": 6,
+      "optional": true,
+      "notes": "v2 SOG-quantized SH3 sequence (50 frames, 183.09 MiB; local dist/ asset)"
+    },
+    {
+      "id": "gsseq-v1-latin",
+      "pipeline": "gsseq-v1",
+      "tier": "standard",
+      "path": "dist/latin_250_259.gsseq",
+      "format": "gsseq-v1",
+      "expectedBytes": 269043371,
+      "frames": 10,
+      "fps": 25,
+      "standardFrames": 6,
+      "mobileFrames": 3,
+      "controlledMaxSlots": 3,
+      "optional": true,
+      "notes": "v1 PLY sequence (10 frames, 256.58 MiB; local dist/ asset; uses controlledMaxSlots=3 for streaming regime)"
+    },
+    {
+      "id": "static-human-100k",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/human_100k/human_100k.ply",
+      "format": "ply",
+      "expectedBytes": 24316793,
+      "points": 103031,
+      "optional": false,
+      "notes": "Static 3DGS SH3 human (103,031 splats, 23.19 MiB)"
+    },
+    {
+      "id": "static-jake",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/jake/Jake.ply",
+      "format": "ply",
+      "expectedBytes": 420897,
+      "points": 1691,
+      "optional": false
+    },
+    {
+      "id": "static-kunkun",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/kunkun/Kunkun.ply",
+      "format": "ply",
+      "expectedBytes": 534233,
+      "points": 2148,
+      "optional": false
+    },
+    {
+      "id": "static-shiba",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/shiba/Shiba.ply",
+      "format": "ply",
+      "expectedBytes": 431065,
+      "points": 1732,
+      "optional": false
+    },
+    {
+      "id": "static-squirtle",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/squirtle/Squirtle.ply",
+      "format": "ply",
+      "expectedBytes": 680801,
+      "points": 2739,
+      "optional": false
+    },
+    {
+      "id": "static-yes-hand",
+      "pipeline": "static",
+      "tier": "standard",
+      "path": "ar/content/objects/yes_hand/yes_hand.ply",
+      "format": "ply",
+      "expectedBytes": 1341225,
+      "points": 5402,
+      "optional": false
+    }
+  ]
+}

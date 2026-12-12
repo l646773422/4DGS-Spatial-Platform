@@ -30,6 +30,8 @@ function modelMatrix(instance){
 export class ObjectRenderer {
   constructor(gl){
     this.gl=gl;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
+    this.atlasBytes=0;this.poseBufferBytes=0;this.peakGpuBytes=0;this.atlasRebuilds=0;this.lastAddAllMs=0;this.lastAddAllGetErrorMs=0;
+    this.lastDrawStats={drawn:false,points:0,instanceCount:0,uniqueAssetCount:0,handCount:0,reusedSort:false,reuseFailReason:'none',sortMs:0,orderUploadMs:0,poseUploadMs:0,submitMs:0,depthRange:0,degenerateDepth:false};
     this.orderCapacity=0;this.lastSortCount=-1;this.lastSortInstances=[];this.lastSortDepthRows=new Float32Array(0);
     this.handPositions=new Float32Array(WIDTH*4);this.handSizes=new Float32Array(WIDTH*4);this.handColors=new Float32Array(WIDTH*4);
     this.buckets=new Uint32Array(BUCKETS);
@@ -79,12 +81,14 @@ export class ObjectRenderer {
     if(!hasSH)for(const asset of pending)if(asset.gaussians.sh?.length){hasSH=true;break;}
     globalThis.__xrRecorder?.mark?.('obj-atlas-begin',{adding:pending.map(a=>a.id),totalSplats:total,hasSH},true);
     gl.activeTexture(gl.TEXTURE0);
+    const addStart=performance.now();
     while(gl.getError()!==gl.NO_ERROR){}
+    let nextAtlasBytes=0;
     try{
       for(const [field,,stride] of channels){
         if(field==='sh'&&!hasSH){
           const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
-          atlas.push(texture);this.upload(texture,1,1,new Float32Array(4));
+          atlas.push(texture);this.upload(texture,1,1,new Float32Array(4));nextAtlasBytes+=16;
           continue;
         }
         const height=Math.ceil(total*stride/(4*WIDTH)),data=new Float32Array(WIDTH*height*4);
@@ -100,20 +104,39 @@ export class ObjectRenderer {
           cursor+=asset.gaussians.count;
         }
         const texture=gl.createTexture();if(!texture)throw new Error('无法分配高斯纹理');
-        atlas.push(texture);this.upload(texture,WIDTH,height,data);
+        atlas.push(texture);this.upload(texture,WIDTH,height,data);nextAtlasBytes+=WIDTH*height*16;
       }
-      const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`高斯纹理上传失败 (${error})`);
+      const errStart=performance.now();
+      const error=gl.getError();
+      this.lastAddAllGetErrorMs=performance.now()-errStart;
+      if(error!==gl.NO_ERROR)throw new Error(`高斯纹理上传失败 (${error})`);
     }catch(error){
       for(const texture of atlas)gl.deleteTexture(texture);
       throw error;
     }
+    const peakDuringRebuild=this.atlasBytes+nextAtlasBytes+this.poseBufferBytes+this.orderCapacity;
+    if(peakDuringRebuild>this.peakGpuBytes)this.peakGpuBytes=peakDuringRebuild;
     for(const texture of this.atlas)gl.deleteTexture(texture);
     let cursor=this.total;
     for(const asset of pending){
       this.assets.set(asset,{start:cursor,reveal:revealAxis(asset)});
       cursor+=asset.gaussians.count;
     }
-    this.total=total;this.atlas=atlas;this.lastSortCount=-1;
+    this.total=total;this.atlas=atlas;this.atlasBytes=nextAtlasBytes;this.atlasRebuilds++;this.lastAddAllMs=performance.now()-addStart;this.lastSortCount=-1;
+  }
+
+  getMemoryLedger(){
+    const total=this.atlasBytes+this.poseBufferBytes+this.orderCapacity;
+    if(total>this.peakGpuBytes)this.peakGpuBytes=total;
+    return {
+      allocatedTextureBytes:this.atlasBytes+this.poseBufferBytes,
+      allocatedBufferBytes:this.orderCapacity,
+      totalAllocatedBytes:total,
+      peakAllocatedBytes:this.peakGpuBytes,
+      atlasRebuilds:this.atlasRebuilds,
+      atlasPoints:this.total-WIDTH,
+      uniqueAssetCount:this.assets.size,
+    };
   }
 
   add(asset){this.addAll([asset]);}
@@ -144,9 +167,14 @@ export class ObjectRenderer {
   }
 
   draw(projection,view,instances,hand=null,target=null,revealProgress=1,lens=null,spread=null){
+    const ds=this.lastDrawStats;
+    ds.drawn=false;ds.points=0;ds.instanceCount=instances?.length??0;ds.uniqueAssetCount=this.assets.size;ds.handCount=0;
+    ds.reusedSort=false;ds.reuseFailReason='none';ds.sortMs=0;ds.orderUploadMs=0;ds.poseUploadMs=0;ds.submitMs=0;ds.depthRange=0;ds.degenerateDepth=false;
     if(!instances.length&&(!hand||!this.atlas.length))return;
+    const drawStart=performance.now();
     const gl=this.gl,u=this.uniforms;
     const handCount=hand?this.uploadHand(hand):0;
+    ds.handCount=handCount;
     const count=instances.reduce((sum,item)=>sum+item.asset.gaussians.count,handCount);
     if(count>this.capacity){
       this.capacity=count;this.depths=new Float32Array(count);this.entries=new Uint32Array(count*2);this.sorted=new Uint32Array(count*2);this.bins=new Uint16Array(count);
@@ -181,20 +209,21 @@ export class ObjectRenderer {
       }
     }
     let reuseSort=handCount===0&&count>0&&count===this.lastSortCount&&instances.length===this.lastSortInstances.length;
+    let reuseFailReason=reuseSort?'none':(handCount>0?'hand':(this.lastSortCount<0?'cold':(count!==this.lastSortCount?'count-changed':'instance-count-changed')));
     if(reuseSort){
       const prev=this.lastSortDepthRows,checkTranslation=instances.length>1;
       for(let k=0;k<instances.length;k++){
         const off=k*POSE_WIDTH*4,pk=k*4;
-        if(instances[k].asset!==this.lastSortInstances[k]||
-          Math.abs(poses[off+2]-prev[pk])>5e-4||
+        if(instances[k].asset!==this.lastSortInstances[k]){reuseSort=false;reuseFailReason='asset-changed';break;}
+        if(Math.abs(poses[off+2]-prev[pk])>5e-4||
           Math.abs(poses[off+6]-prev[pk+1])>5e-4||
-          Math.abs(poses[off+10]-prev[pk+2])>5e-4||
-          (checkTranslation&&Math.abs(poses[off+14]-prev[pk+3])>5e-4)){
-          reuseSort=false;break;
-        }
+          Math.abs(poses[off+10]-prev[pk+2])>5e-4){reuseSort=false;reuseFailReason='direction-changed';break;}
+        if(checkTranslation&&Math.abs(poses[off+14]-prev[pk+3])>5e-4){reuseSort=false;reuseFailReason='translation-changed';break;}
       }
     }
+    ds.reusedSort=reuseSort;ds.reuseFailReason=reuseFailReason;
     if(!reuseSort){
+      const sortStart=performance.now();
       const depths=this.depths,entries=this.entries,bins=this.bins,sorted=this.sorted,offsets=this.buckets;
       let index=0,min=Infinity,max=-Infinity;
       for(let k=0;k<poseCount;k++){
@@ -210,6 +239,8 @@ export class ObjectRenderer {
           entries[index*2]=start+i;entries[index*2+1]=k;
         }
       }
+      const depthSpan=count>0?(max-min):0;
+      ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
       offsets.fill(0);
       const invSpan=(BUCKETS-1)/Math.max(1e-5,max-min);
       for(let i=0;i<count;i++){
@@ -222,6 +253,8 @@ export class ObjectRenderer {
         const j=offsets[bins[i]]++*2;
         sorted[j]=entries[i*2];sorted[j+1]=entries[i*2+1];
       }
+      const orderStart=performance.now();
+      ds.sortMs=orderStart-sortStart;
       gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
       if(count*8>this.orderCapacity){
         gl.bufferData(gl.ARRAY_BUFFER,sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
@@ -229,6 +262,7 @@ export class ObjectRenderer {
       }else{
         gl.bufferSubData(gl.ARRAY_BUFFER,0,sorted.subarray(0,count*2));
       }
+      ds.orderUploadMs=performance.now()-orderStart;
       if(handCount===0){
         this.lastSortCount=count;
         this.lastSortInstances=instances.map(item=>item.asset);
@@ -255,7 +289,10 @@ export class ObjectRenderer {
     for(let i=0;i<channels.length;i++){
       gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,this.atlas[i]);gl.uniform1i(u[channels[i][1]],i);
     }
+    const poseStart=performance.now();
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);this.upload(this.poses,POSE_WIDTH,poseCount,poses);
+    this.poseBufferBytes=POSE_WIDTH*poseCount*16;
+    ds.poseUploadMs=performance.now()-poseStart;
     gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHStride,12);gl.uniform1f(u.uOpacity,1);
     const viewSpread=viewSpaceSpread(view,spread);
     gl.uniform1f(u.uRevealProgress,viewSpread?1:revealProgress);
@@ -279,6 +316,9 @@ export class ObjectRenderer {
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);this.drawnFrames++;
     gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
+    ds.drawn=true;ds.points=count;ds.submitMs=performance.now()-drawStart;
+    const totalGpu=this.atlasBytes+this.poseBufferBytes+this.orderCapacity;
+    if(totalGpu>this.peakGpuBytes)this.peakGpuBytes=totalGpu;
   }
 
   dispose(){
