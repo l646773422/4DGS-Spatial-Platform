@@ -287,9 +287,14 @@ export class AnchorMlpGpuEngine {
     const gl = renderer.gl;
     this.gl = gl;
     const floatExt = gl.getExtension('EXT_color_buffer_float');
-    if (!floatExt) {
-      throw new Error('当前设备的 WebGL2 不支持 EXT_color_buffer_float，无法运行 GPU Anchor MLP 推理');
+    const halfFloatExt = floatExt ? null : gl.getExtension('EXT_color_buffer_half_float');
+    if (!floatExt && !halfFloatExt) {
+      const err = new Error('当前设备的 WebGL2 不支持浮点帧缓冲 (EXT_color_buffer_float / EXT_color_buffer_half_float)，无法运行 GPU Anchor MLP 推理');
+      err.sourceExhausted = true;
+      throw err;
     }
+    this.posInternalFormat = floatExt ? gl.RGBA32F : gl.RGBA16F;
+    this.posBytesPerTexel = floatExt ? 16 : 8;
     this.disposed = false;
     this.emptyVao = gl.createVertexArray();
     this.fboHidden = gl.createFramebuffer();
@@ -427,7 +432,7 @@ export class AnchorMlpGpuEngine {
       this.renderer.deleteOwnedTexture(tex);
     }
     this.renderer.restoreUnpack();
-    this.posTex = this.renderer.allocTexture(SPLAT_WIDTH, cap, gl.RGBA32F, 16);
+    this.posTex = this.renderer.allocTexture(SPLAT_WIDTH, cap, this.posInternalFormat, this.posBytesPerTexel);
     this.quatTex = this.renderer.allocTexture(SPLAT_WIDTH, cap, gl.RGBA16F, 8);
     this.scaleTex = this.renderer.allocTexture(SPLAT_WIDTH, cap, gl.RGBA16F, 8);
     this.colorAlphaTex = this.renderer.allocTexture(SPLAT_WIDTH, cap, gl.RGBA8, 4);
@@ -481,7 +486,10 @@ export class AnchorMlpGpuEngine {
   _endComputeState() {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.useProgram(null);
     gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
     for (let i = 0; i < 6; i++) {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, null);

@@ -7,10 +7,19 @@ const EYE_DIR_FINE_COS = Math.cos((0.4 * Math.PI) / 180); // ~0.4 deg fine deadz
 const APPEARANCE_IMMEDIATE_ANGLE_DEG = 3.0; // Bypass 30 Hz timer immediately on >= 3 deg rotation
 const APPEARANCE_IMMEDIATE_DIST = 0.08; // Bypass 30 Hz timer immediately on >= 0.08 local displacement
 
+const MOBILE_APPEARANCE_HZ = { low: 10, medium: 15, high: 20 };
+
+function isMobilePhone() {
+  const ua = globalThis.navigator?.userAgent || '';
+  if (/PICO|Quest|Oculus|VR|Headset/i.test(ua)) return false;
+  const isIpadOs = /Macintosh/i.test(ua) && (globalThis.navigator?.maxTouchPoints || 0) > 1;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isIpadOs;
+}
+
 function isConstrainedXrDevice() {
   const ua = globalThis.navigator?.userAgent || '';
   const mem = globalThis.navigator?.deviceMemory;
-  return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
+  return isMobilePhone() || /PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
 }
 
 function modelCenterFromConfig(config) {
@@ -68,9 +77,12 @@ export class AnchorSequenceController {
     this.hasRealCamera = false;
     this.viewReady = false;
 
+    const defaultAppHz = isMobilePhone()
+      ? (MOBILE_APPEARANCE_HZ[actor?.modelQuality] ?? 15)
+      : DEFAULT_APPEARANCE_HZ;
     this.appearanceHz = Number.isFinite(sequence?.appearanceHz) && sequence.appearanceHz > 0
       ? sequence.appearanceHz
-      : DEFAULT_APPEARANCE_HZ;
+      : defaultAppHz;
     const immediateAngleDeg = Number.isFinite(sequence?.appearanceImmediateAngleDeg) && sequence.appearanceImmediateAngleDeg > 0
       ? sequence.appearanceImmediateAngleDeg
       : APPEARANCE_IMMEDIATE_ANGLE_DEG;
@@ -109,6 +121,7 @@ export class AnchorSequenceController {
 
   spawnWorkers() {
     const workerUrl = new URL('./anchor-sequence-worker.js?v=2', import.meta.url);
+    const phone = isMobilePhone();
     const constrained = isConstrainedXrDevice();
     const decodeCount = constrained
       ? 1
@@ -331,6 +344,7 @@ export class AnchorSequenceController {
   }
 
   get maxDecodedQueue() {
+    if (isMobilePhone()) return 1;
     const cap = isConstrainedXrDevice() ? 2 : 4;
     return Math.min(cap, Math.max(2, Math.floor(this.slots.length / 2)));
   }
@@ -363,6 +377,7 @@ export class AnchorSequenceController {
     this.spawnWorkers();
     globalThis.__xrRecorder?.mark?.('anchor-workers-ready', { decodeWorkers: this.decodeWorkers.length }, true);
 
+    const phone = isMobilePhone();
     const constrained = isConstrainedXrDevice();
     const frame0Info = this.sequence.frames[0];
     const initialDecodeCount = Math.min(N, constrained ? 2 : 3);
@@ -409,9 +424,10 @@ export class AnchorSequenceController {
       const splatCap = Math.max(decoded0.splatRows, Math.ceil(decoded0.splatRows * 1.15));
       const slotBytes = 1024 * posCap * 16 + 1024 * featCap * 8 + 1024 * splatCap * 4 + 16 * 340 * 16;
       const engineBytes = 4 * 832 * featCap * 8 + 1024 * splatCap * (16 + 16 + 8 + 8 + 4);
-      const budgetBytes = Math.max(slotBytes * 2, 120 * 1048576 - engineBytes);
+      const totalBudgetMiB = phone ? 72 : 120;
+      const budgetBytes = Math.max(slotBytes * 2, totalBudgetMiB * 1048576 - engineBytes);
       const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
-      poolSize = Math.min(poolSize, budgetSlots);
+      poolSize = Math.min(poolSize, budgetSlots, phone ? 5 : configuredSlots);
     }
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
     globalThis.__xrRecorder?.mark?.('anchor-seq-pool',{name:this.sequence.name,frames:N,poolSize,anchors:decoded0.anchorCount,splats:decoded0.survivingSplats,constrained},true);
