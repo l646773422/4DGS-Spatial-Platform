@@ -14,11 +14,16 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
 from upload_storage import LocalUploadStorage, StorageError, storage_from_environment
 
 ROOT = Path(__file__).resolve().parent
+BENCH_MANIFEST_PATH = (ROOT / "ar" / "bench" / "assets.manifest.json").resolve()
+BENCH_REPORT_ROOT = (ROOT / "test-results" / "bench").resolve()
+BENCH_MAX_PART_BYTES = 64 * 1024 * 1024
+BENCH_RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[a-z0-9._-]{1,80}$")
+BENCH_ALLOWED_EXTS = {".json", ".png", ".html", ".md", ".txt"}
 FILES = {
     "/": ("4D-Editing-Results.html", "text/html; charset=utf-8"),
     "/4D-Editing-Results.html": ("4D-Editing-Results.html", "text/html; charset=utf-8"),
@@ -50,6 +55,26 @@ def file_sha256(path, mtime_ns, size):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+@lru_cache(maxsize=4)
+def _load_bench_manifest_cached(mtime_ns):
+    if not BENCH_MANIFEST_PATH.is_file():
+        return {"schemaVersion": 1, "assets": []}
+    return json.loads(BENCH_MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def load_bench_manifest():
+    try:
+        stat = BENCH_MANIFEST_PATH.stat()
+    except OSError:
+        return {"schemaVersion": 1, "assets": []}
+    return _load_bench_manifest_cached(stat.st_mtime_ns)
+
+
+def sanitize_bench_token(raw, fallback="unknown", max_len=28):
+    cleaned = re.sub(r"[^a-z0-9._-]+", "-", str(raw or "").strip().lower()).strip("-._")
+    return (cleaned[:max_len] or fallback)
 
 
 def byte_range(size, header):
@@ -96,10 +121,18 @@ class Handler(BaseHTTPRequestHandler):
         return getattr(self.server, "uploads_enabled", False)
 
     def do_POST(self):
-        if urlsplit(self.path).path in ("/ar/api/uploads", "/4dgs/api/uploads"):
+        request_url = urlsplit(self.path)
+        req_path = unquote(request_url.path)
+        if req_path in ("/ar/api/uploads", "/4dgs/api/uploads"):
             self.upload_ftc()
             return
-        if urlsplit(self.path).path not in ("/report", "/ar/report", "/4dgs/report"):
+        if req_path == "/ar/bench/report/init":
+            self.handle_bench_report_init()
+            return
+        if req_path.startswith("/ar/bench/report/") and req_path.endswith("/file"):
+            self.handle_bench_report_file(req_path, request_url.query)
+            return
+        if req_path not in ("/report", "/ar/report", "/4dgs/report"):
             self.send_error(404)
             return
         origin = self.headers.get("Origin")
@@ -129,6 +162,80 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _check_same_origin(self):
+        origin = self.headers.get("Origin")
+        protocol = "https" if getattr(self.server, "is_tls", False) else "http"
+        if origin and origin != f"{protocol}://{self.headers.get('Host')}":
+            self.send_error(403)
+            return False
+        return True
+
+    def handle_bench_report_init(self):
+        if not self._check_same_origin():
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0 or length > 65536:
+                self.send_error(413)
+                return
+            payload = json.loads(self.rfile.read(length)) if length else {}
+            if not isinstance(payload, dict):
+                raise ValueError
+        except (ValueError, json.JSONDecodeError):
+            self.send_error(400)
+            return
+        device = sanitize_bench_token(payload.get("device"), "device", 24)
+        tag = sanitize_bench_token(payload.get("tag"), "bench", 32)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        run_id = f"{stamp}-{device}-{tag}-{uuid.uuid4().hex[:6]}"
+        run_dir = (BENCH_REPORT_ROOT / run_id).resolve()
+        if not run_dir.is_relative_to(BENCH_REPORT_ROOT):
+            self.send_error(400)
+            return
+        run_dir.mkdir(parents=True, exist_ok=True)
+        self.send_json(201, {"runId": run_id, "dir": str(run_dir.relative_to(ROOT)).replace("\\", "/")})
+
+    def handle_bench_report_file(self, req_path, query):
+        if not self._check_same_origin():
+            return
+        match = re.fullmatch(r"/ar/bench/report/([^/]+)/file", req_path)
+        if not match or not BENCH_RUN_ID.fullmatch(match[1]):
+            self.send_error(400)
+            return
+        run_id = match[1]
+        run_dir = (BENCH_REPORT_ROOT / run_id).resolve()
+        if not run_dir.is_relative_to(BENCH_REPORT_ROOT) or not run_dir.is_dir():
+            self.send_error(404)
+            return
+        params = parse_qs(query, keep_blank_values=False)
+        rel_raw = (params.get("path") or [""])[0].replace("\\", "/").lstrip("/")
+        if not rel_raw or ".." in Path(rel_raw).parts or any(p.startswith(".") for p in Path(rel_raw).parts):
+            self.send_error(400)
+            return
+        target = (run_dir / rel_raw).resolve()
+        if not target.is_relative_to(run_dir) or target.suffix.lower() not in BENCH_ALLOWED_EXTS:
+            self.send_error(400)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= BENCH_MAX_PART_BYTES:
+                self.send_error(413)
+                return
+            data = self.rfile.read(length)
+            if len(data) != length:
+                self.send_error(400)
+                return
+            if target.suffix.lower() == ".json":
+                json.loads(data.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            self.send_error(400)
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(target)
+        self.send_json(201, {"saved": True, "runId": run_id, "path": rel_raw, "bytes": len(data)})
 
     def send_json(self, status, data, head=False):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -291,6 +398,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if path == "/bench-assets/manifest.json":
+            self.serve_bench_manifest(head)
+            return
+        if path.startswith("/bench-assets/"):
+            self.serve_bench_asset(path[len("/bench-assets/"):], request_url.query, head)
+            return
         ar_prefix = next((prefix for prefix in AR_PREFIXES if path.startswith(prefix)), None)
         if ar_prefix:
             relative = path[len(ar_prefix):]
@@ -379,9 +492,106 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", 'attachment; filename="4DGS-LAN-Root.crt"')
         if ar_prefix:
             self.send_header("Permissions-Policy", "camera=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            is_bench_coi = (
+                (path.startswith(ar_prefix + "bench/") and "coi=1" in urlsplit(self.path).query)
+                or (source.name.endswith("worker.js") and "coi=1" in (self.headers.get("Referer") or ""))
+            )
+            if is_bench_coi:
+                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         self.send_header("ETag", etag)
         if is_asset:
             self.send_header("Accept-Ranges", "bytes")
+        if range_header:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if not head:
+            try:
+                with source.open("rb") as stream:
+                    stream.seek(start)
+                    remaining = end - start + 1
+                    while remaining:
+                        chunk = stream.read(min(256 * 1024, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+    def serve_bench_manifest(self, head=False):
+        manifest = load_bench_manifest()
+        enriched = []
+        for item in manifest.get("assets", []):
+            rel = item.get("path", "")
+            resolved = (ROOT / rel).resolve() if rel else None
+            exists = bool(resolved and resolved.is_relative_to(ROOT) and resolved.is_file())
+            stat = resolved.stat() if exists else None
+            config_rel = item.get("configPath")
+            config_ok = bool(config_rel and (ROOT / config_rel).resolve().is_relative_to(ROOT) and (ROOT / config_rel).resolve().is_file())
+            enriched.append({
+                **item,
+                "exists": exists,
+                "sizeBytes": stat.st_size if stat else None,
+                "mtimeNs": stat.st_mtime_ns if stat else None,
+                "url": f"/bench-assets/{item['id']}",
+                **({"configUrl": f"/bench-assets/{item['id']}/config.json"} if config_ok else {}),
+            })
+        self.send_json(200, {"schemaVersion": manifest.get("schemaVersion", 1), "assets": enriched}, head)
+
+    def serve_bench_asset(self, rest, query, head=False):
+        manifest = load_bench_manifest()
+        parts = [p for p in rest.split("/") if p]
+        if not parts or len(parts) > 2:
+            self.send_error(404)
+            return
+        asset_id = parts[0]
+        sub = parts[1] if len(parts) == 2 else None
+        item = next((a for a in manifest.get("assets", []) if a.get("id") == asset_id), None)
+        if not item:
+            self.send_error(404)
+            return
+        rel = item.get("configPath") if sub == "config.json" else (item.get("path") if sub is None else None)
+        if not rel:
+            self.send_error(404)
+            return
+        source = (ROOT / rel).resolve()
+        mime = STATIC_TYPES.get(source.suffix.lower(), "application/octet-stream")
+        if not source.is_relative_to(ROOT) or not source.is_file():
+            self.send_error(404)
+            return
+        stat = source.stat()
+        size = stat.st_size
+        etag = f'"bench-{size}-{stat.st_mtime_ns}"'
+        params = parse_qs(query, keep_blank_values=False)
+        cold = (params.get("cold") or ["0"])[0] == "1"
+        range_header = self.headers.get("Range")
+        if self.headers.get("If-Range") not in (None, etag):
+            range_header = None
+        if not cold and etag and self.headers.get("If-None-Match") == etag and not range_header:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
+        start, end = 0, size - 1
+        if range_header:
+            try:
+                start, end = byte_range(size, range_header)
+            except ValueError:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        self.send_response(206 if range_header else 200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Cache-Control", "no-store" if cold else "public, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", etag)
         if range_header:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
