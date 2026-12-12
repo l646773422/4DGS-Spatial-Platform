@@ -19,11 +19,12 @@ const startupLoading=new LoadProgress($('startupProgress'),[['catalog','读取�
 const DEFAULT_ACTOR_SCALE=.1;
 const startupStatus=new StartupStatus(),startupRows=new Map();
 for(const [id,label] of startupSteps){const item=document.createElement('li'),name=document.createElement('span'),value=document.createElement('output');item.dataset.stage=id;name.textContent=label;item.append(name,value);$('startupStages').append(item);startupRows.set(id,{item,value});}
-const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
+const iosDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&(navigator.maxTouchPoints||0)>1);
+const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||iosDevice||matchMedia('(pointer:coarse)').matches;
 const state={phase:'idle',mode:'none',tracking:'NOT_STARTED',reason:'',cameraStatus:'',
   size:.3,anchor:null,placementType:null,hitType:null,camera:null,fps:0,frames:0,
   engine:'@8thwall/engine-binary@1.0.0',secure:isSecureContext,sessionId:globalThis.crypto?.randomUUID?.()||String(Date.now()),
-  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-11-10-local-ftc-v10',
+  startedAt:null,error:null,returns:[],events:[],poseDistance:0,build:'2026-12-12-mobile-gsseq-v11',
   groundOffset:0,groundReason:null,rawHitTypes:[],rawHitCount:0,recenters:0,normalForMs:0,
   content:null,baseHeight:1.6,height:.16,actorScale:DEFAULT_ACTOR_SCALE,yaw:0,pitch:0,roll:0,quality:'mobile',modelQuality:'high',actor:null,
   calibrating:false,groundCalibrations:0,uiCollapsed:false,renderCamera:null,renderReady:false};
@@ -74,6 +75,25 @@ function populateContentPicker(){
  select.value=state.content;select.disabled=false;
 }
 function localFileStatus(text){$('localFileStatus').textContent=text;$('localMenuStatus').textContent=text;}
+function sequenceCodecLabel(seq){
+ if(!seq)return '';
+ if(seq.codec==='i3dv-anchor')return seq.kind==='gsseq'?'gsseq v3 Anchor GPU MLP':'i3DV Anchor GPU MLP';
+ if(seq.codec==='sog-quantized')return 'gsseq v2 SOG';
+ return seq.kind==='gsseq'?'gsseq v1 PLY':'PLY 序列';
+}
+function syncLocalSeqFps(seq){
+ const row=$('localSeqFpsRow'),select=$('localSeqFps');
+ if(!row||!select)return;
+ row.hidden=!seq;
+ if(!seq)return;
+ const fps=Math.max(1,Math.round(Number(seq.fps)||25));
+ if(![...select.options].some(o=>Number(o.value)===fps))select.add(new Option(`${fps} fps`,String(fps)));
+ select.value=String(fps);
+}
+function formatLocalSeqStatus(seq){
+ const codec=sequenceCodecLabel(seq);
+ return `${describeSequence(seq)}${codec?` · ${codec}`:''} · 仅本次使用。可在“调整 → 转正”修正方向。`;
+}
 async function openLocalFile(file){
  if(!file)return;
  const serial=++localPickSerial;localCandidate?.abort();
@@ -82,6 +102,7 @@ async function openLocalFile(file){
  try{
   await source.promise;if(serial!==localPickSerial)return;
   entry.localMetadata=source.metadata;source.abort();localCandidate=null;localEntry=entry;
+  if(objectMode){disposeObjects();objectMode=null;}
   contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!isLocalContent(item));contentCatalog.items.push(entry);
   state.content=entry.id;populateContentPicker();closeFloating();contentChanged();environment();$('preview').disabled=false;
   $('errorPanel').hidden=true;
@@ -93,22 +114,32 @@ async function openLocalSequence(fileList){
  const serial=++localPickSerial;localCandidate?.abort();localCandidate=null;
  localFileStatus('正在检查本地 3DGS 序列…');
  try{
-  const seq=await inspectLocalPlySequence(fileList,{fps:25});
+  const defaultFps=Number($('localSeqFps')?.value)||25;
+  const seq=await inspectLocalPlySequence(fileList,{fps:defaultFps});
   if(serial!==localPickSerial)return;
   const entry={id:`local-seq-${state.sessionId}-${serial}`,name:seq.name,type:'4dgs',defaultHeight:1.6,localSequence:seq};
   localEntry=entry;
+  if(objectMode){disposeObjects();objectMode=null;}
   contentCatalog ||= fallbackCatalog();contentCatalog.items=contentCatalog.items.filter(item=>!isLocalContent(item));contentCatalog.items.push(entry);
   state.content=entry.id;populateContentPicker();closeFloating();contentChanged();environment();$('preview').disabled=false;
   $('errorPanel').hidden=true;
-  localFileStatus(`${describeSequence(seq)} · 仅本次使用。可在“调整 → 转正”修正方向。`);
+  localFileStatus(formatLocalSeqStatus(seq));
  }catch(error){if(serial===localPickSerial)localFileStatus(`无法打开：${error.message}`);}
 }
+if(iosDevice||!('webkitdirectory' in $('localSeqDirInput')))$('openLocalSeqDir').hidden=true;
 $('openLocalFile').onclick=$('openLocalMenu').onclick=()=>$('localFileInput').click();
 $('localFileInput').onchange=e=>{const file=e.target.files[0];e.target.value='';openLocalFile(file);};
 $('openLocalSeqDir').onclick=()=>$('localSeqDirInput').click();
 $('openLocalSeqFiles').onclick=$('openLocalSeqMenu').onclick=()=>$('localSeqFileInput').click();
 $('localSeqDirInput').onchange=e=>{const files=[...e.target.files];e.target.value='';openLocalSequence(files);};
 $('localSeqFileInput').onchange=e=>{const files=[...e.target.files];e.target.value='';openLocalSequence(files);};
+$('localSeqFps').onchange=()=>{
+ const seq=currentContent()?.localSequence;if(!seq)return;
+ const fps=Number($('localSeqFps').value)||25;
+ seq.fps=fps;seq.duration=seq.frames.length/fps;
+ localFileStatus(formatLocalSeqStatus(seq));
+ event('local-seq-fps',{fps});updateDiagnostics();
+};
 const event=(type,detail={})=>{
   state.events.push({time:new Date().toISOString(),type,...detail});if(state.events.length>100)state.events.shift();
 };
@@ -241,6 +272,7 @@ function environment(){
   }else $('environment').textContent=mobile?'安全连接已就绪。开始后请允许相机和必要的运动访问。':'PC 可检查页面与桌面预览；地面和绕行追踪需在手机上测试。';
 }
 function updateDiagnostics(){
+  const localSeq=currentContent()?.localSequence;
   const summary={phase:state.phase,mode:state.mode,secureContext:isSecureContext,engine:state.engine,
     build:state.build,surface:placement.snapshot(),surfaceCandidates:discovery.planes,sessionStarts:state.sessionStarts,groundSource:'引擎估计地面 / 空间点拟合平面',groundOffsetMeters:state.groundOffset,
     startup:startupStatus.snapshot(),
@@ -249,7 +281,9 @@ function updateDiagnostics(){
     groundReason:state.groundReason,rawHitTypes:state.rawHitTypes,rawHitCount:state.rawHitCount,normalForMs:state.normalForMs,recenters:state.recenters,
     tracking:state.tracking,trackingReason:state.reason,cameraStatus:state.cameraStatus,
     fps:state.fps,frames:state.frames,hitType:state.hitType,placementType:state.placementType,
-    content:state.content,contentType:currentContent()?.type,cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:state.baseHeight,displayHeightMeters:state.height,yawDegrees:state.yaw,pitchDegrees:state.pitch,rollDegrees:state.roll,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
+    content:state.content,contentType:currentContent()?.type,
+    ...(localSeq?{localSequence:{name:localSeq.name,kind:localSeq.kind,version:localSeq.version,codec:localSeq.codec,frames:localSeq.frames.length,fps:localSeq.fps,totalBytes:localSeq.totalBytes}}:{}),
+    cubeSizeMeters:state.size,actorScale:state.actorScale,baseHeightMeters:state.baseHeight,displayHeightMeters:state.height,yawDegrees:state.yaw,pitchDegrees:state.pitch,rollDegrees:state.roll,quality:state.quality,actor:state.actor,anchor:state.anchor,camera:state.camera,
     estimatedCameraTravelMeters:+state.poseDistance.toFixed(3),returnMarks:state.returns.length,
     canvas:[canvas.width,canvas.height],userAgent:navigator.userAgent,error:state.error};
   $('diagnostics').textContent=JSON.stringify(summary,null,2);return summary;
@@ -528,6 +562,7 @@ function renderScene(projection,view,{preview=false}={}){
    showCube:currentContent()?.type==='cube',groundGuide:state.calibrating,surface:placement.plane,alignment:placement.alignment,
    planes:show&&placement.phase!=='placed'?discovery.planes:[],surfaceGuide:show&&placement.phase==='preview'});
   if(show&&is4DGS()&&anchor)actor?.draw(projection,view,anchor,state.height,state.yaw*Math.PI/180,performance.now(),placement.plane,placement.alignment,1,{pitch:state.pitch,roll:state.roll});
+  else if(show&&is4DGS()&&candidate?.position&&actor?.plySequence&&actor.metrics.ready){actor.suspend();actor.prewarmFrame(view,candidate.position,state.height,state.yaw*Math.PI/180,performance.now(),placement.plane,placement.alignment,{pitch:state.pitch,roll:state.roll});}
   else actor?.suspend();
 }
 function contentChanged(){
@@ -540,6 +575,7 @@ function contentChanged(){
   $('content').value=state.content;$('cubeOptions').hidden=currentContent()?.type!=='cube';$('humanOptions').hidden=!is4DGS();
   $('scaleControls').hidden=!is4DGS();
   $('modelDirection').hidden=!is4DGS();
+  syncLocalSeqFps(currentContent()?.localSequence||null);
   $('modelQuality').disabled=!is4DGS();
   $('assetStatus').hidden=!is4DGS();playbackUI();
   if(!actor)$('assetStatus').textContent='开始后准备所选内容';
@@ -814,7 +850,7 @@ async function bootstrap(){
   try{catalog=await loadContentCatalog((url,options)=>fetch(url,{...options,signal:controller.signal}));
    startupLoading.update('catalog',{state:'done',detail:`已读取 ${catalog.items.length} 项内容`});
   }catch(error){catalog=fallbackCatalog();state.catalogError=error.message;
-   startupLoading.update('catalog',{state:'error',detail:'在线内容列表暂不可用，仍可打开本地 FTC。'});
+   startupLoading.update('catalog',{state:'error',detail:'在线内容列表暂不可用，仍可打开本地 .gsseq 序列或 FTC。'});
   }finally{clearTimeout(timer);}
   const selectedLocal=localEntry&&state.content===localEntry.id;
   contentCatalog=catalog;if(localEntry)contentCatalog.items.push(localEntry);

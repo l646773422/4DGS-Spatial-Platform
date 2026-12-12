@@ -9,10 +9,17 @@ export const SWITCH_HOLD_MAX_MS = 120;
 export const UPCOMING_LOOKAHEAD = 3;
 export const MAX_PENDING_SORTS = 4;
 
+function isMobilePhone() {
+  const ua = globalThis.navigator?.userAgent || '';
+  if (/PICO|Quest|Oculus|VR|Headset/i.test(ua)) return false;
+  const isIpadOs = /Macintosh/i.test(ua) && (globalThis.navigator?.maxTouchPoints || 0) > 1;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isIpadOs;
+}
+
 function isConstrainedXrDevice() {
   const ua = globalThis.navigator?.userAgent || '';
   const mem = globalThis.navigator?.deviceMemory;
-  return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
+  return isMobilePhone() || /PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
 }
 
 export class PlySequenceController {
@@ -95,8 +102,9 @@ export class PlySequenceController {
 
   spawnWorkers() {
     const workerUrl = new URL('./ply-sequence-worker.js?v=44', import.meta.url);
-    const maxDecode = isConstrainedXrDevice() ? 2 : 4;
-    const decodeCount = Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
+    const phone = isMobilePhone();
+    const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? 2 : 4);
+    const decodeCount = phone ? 1 : Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < decodeCount; i++) {
       const worker = new Worker(workerUrl);
       const entry = { worker, busyCount: 0 };
@@ -265,6 +273,7 @@ export class PlySequenceController {
   }
 
   get maxDecodedQueue() {
+    if (isMobilePhone()) return 1;
     const cap = isConstrainedXrDevice() ? 2 : 4;
     return Math.min(cap, Math.max(2, Math.floor(this.slots.length / 2)));
   }
@@ -292,6 +301,7 @@ export class PlySequenceController {
     if (!N) throw new Error('3DGS 序列没有可用帧');
     this.spawnWorkers();
 
+    const phone = isMobilePhone();
     const constrained = isConstrainedXrDevice();
     const frame0Info = this.sequence.frames[0];
     const initialDecodeCount = Math.min(N, constrained ? 2 : 3);
@@ -331,14 +341,18 @@ export class PlySequenceController {
     const slotBytes = decoded0.quantized
       ? (1024 * capRows * 20 + 1024 * shCapRows * 4 + 4096)
       : (1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel);
-    const budgetBytes = (constrained ? 140 : highMem ? 320 : 200) * 1048576;
+    const budgetBytes = (phone ? 72 : constrained ? 140 : highMem ? 320 : 200) * 1048576;
     const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
-    const maxSlots = constrained
+    const maxSlots = phone
+      ? (decoded0.quantized ? 8 : 6)
+      : constrained
       ? (decoded0.quantized ? 14 : 12)
       : (decoded0.quantized ? 16 : (decoded0.shCoeffs === 0 ? 20 : 14));
     let poolSize;
     if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
-      poolSize = Math.min(N, this.sequence.maxSlots);
+      poolSize = phone
+        ? Math.min(N, this.sequence.maxSlots, maxSlots, budgetSlots)
+        : Math.min(N, this.sequence.maxSlots);
     } else {
       poolSize = Math.min(N, maxSlots, budgetSlots);
     }

@@ -34,6 +34,8 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
     ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".png": "image/png", ".webp": "image/webp", ".bin": "application/octet-stream",
     ".data": "application/octet-stream", ".ftc": "application/octet-stream",
+    ".gsseq": "application/octet-stream", ".gseq": "application/octet-stream",
+    ".i3dv": "application/octet-stream",
     ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
     ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".cer": "application/x-x509-ca-cert",

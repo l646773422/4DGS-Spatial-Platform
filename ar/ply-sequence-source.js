@@ -171,6 +171,17 @@ export async function inspectLocalPlySequence(fileList, { fps = 25 } = {}) {
   const selectedEntries = isAnchorFiles ? i3dvEntries : plyEntries;
 
   if (!selectedEntries.length) {
+    for (const file of files) {
+      if (!(file.size >= 16)) continue;
+      let isGsseq = /\.(gsseq|gseq)$/i.test(file.name || '');
+      if (!isGsseq) {
+        const head = await file.slice(0, 4).arrayBuffer();
+        if (head.byteLength === 4 && new DataView(head).getUint32(0, true) === GSEQ_MAGIC) {
+          isGsseq = true;
+        }
+      }
+      if (isGsseq) return inspectGsseqFile(file, { fpsOverride: null });
+    }
     throw new Error('未找到可播放的 .ply、.i3dv 或 .gsseq 文件。');
   }
 
