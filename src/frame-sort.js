@@ -4,25 +4,68 @@ modules["frame-sort"] = (() => {
 // Exact float32 radix order, including negative world-space depths. Three
 // 11-bit passes need 2,048 histogram slots instead of 65,536; scratch is reused.
 function sortPositiveDepths(ids, depths, count=ids.length, scratch={}) {
-  if (!scratch.a || scratch.a.length<count) {
-    scratch.a=new Uint32Array(count); scratch.b=new Uint32Array(count);
+  if (count <= 0) return {ids: new Uint32Array(0), depths: new Float32Array(0)};
+  if (!scratch.a || scratch.a.length < count) {
+    scratch.a = new Uint32Array(count);
+    scratch.b = new Uint32Array(count);
+    scratch.keys = new Uint32Array(count);
   }
-  const hist=scratch.hist ||= new Uint32Array(2048);
-  const bits=new Uint32Array(depths.buffer,depths.byteOffset,count);
-  let a=scratch.a,b=scratch.b;
-  for(let i=0;i<count;i++)a[i]=i;
-  const key=i=>{const v=bits[i];return v&0x80000000?v:(~v^0x80000000)>>>0;};
-  for(const shift of [0,11,22]) {
-    hist.fill(0);
-    for(let i=0;i<count;i++)hist[(key(a[i])>>>shift)&2047]++;
-    let sum=0;
-    for(let i=0;i<2048;i++){const n=hist[i];hist[i]=sum;sum+=n;}
-    for(let i=0;i<count;i++){const id=a[i];b[hist[(key(id)>>>shift)&2047]++]=id;}
-    [a,b]=[b,a];
+  const h0 = scratch.h0 || (scratch.h0 = new Uint32Array(2048));
+  const h1 = scratch.h1 || (scratch.h1 = new Uint32Array(2048));
+  const h2 = scratch.h2 || (scratch.h2 = new Uint32Array(2048));
+  const keys = scratch.keys;
+  const bits = new Uint32Array(depths.buffer, depths.byteOffset, count);
+  h0.fill(0); h1.fill(0); h2.fill(0);
+  for (let i = 0; i < count; i++) {
+    const v = bits[i];
+    const k = (v & 0x80000000) ? v : ((~v ^ 0x80000000) >>> 0);
+    keys[i] = k;
+    h0[k & 2047]++;
+    h1[(k >>> 11) & 2047]++;
+    h2[k >>> 22]++;
   }
-  const order=new Uint32Array(count),z=new Float32Array(count);
-  for(let i=0;i<count;i++){order[i]=ids[a[i]];z[i]=depths[a[i]];}
-  return {ids:order,depths:z};
+  const k0 = keys[0];
+  const do0 = h0[k0 & 2047] !== count;
+  const do1 = h1[(k0 >>> 11) & 2047] !== count;
+  const do2 = h2[k0 >>> 22] !== count;
+  let a = scratch.a, b = scratch.b;
+  let initialized = false;
+  if (do0) {
+    let sum = 0;
+    for (let i = 0; i < 2048; i++) { const n = h0[i]; h0[i] = sum; sum += n; }
+    for (let i = 0; i < count; i++) { a[h0[keys[i] & 2047]++] = i; }
+    initialized = true;
+  }
+  if (do1) {
+    let sum = 0;
+    for (let i = 0; i < 2048; i++) { const n = h1[i]; h1[i] = sum; sum += n; }
+    if (!initialized) {
+      for (let i = 0; i < count; i++) { a[h1[(keys[i] >>> 11) & 2047]++] = i; }
+      initialized = true;
+    } else {
+      for (let i = 0; i < count; i++) { const id = a[i]; b[h1[(keys[id] >>> 11) & 2047]++] = id; }
+      const tmp = a; a = b; b = tmp;
+    }
+  }
+  if (do2) {
+    let sum = 0;
+    for (let i = 0; i < 2048; i++) { const n = h2[i]; h2[i] = sum; sum += n; }
+    if (!initialized) {
+      for (let i = 0; i < count; i++) { a[h2[keys[i] >>> 22]++] = i; }
+      initialized = true;
+    } else {
+      for (let i = 0; i < count; i++) { const id = a[i]; b[h2[keys[id] >>> 22]++] = id; }
+      const tmp = a; a = b; b = tmp;
+    }
+  }
+  const order = new Uint32Array(count), z = new Float32Array(count);
+  if (!initialized) {
+    order.set(ids.subarray(0, count));
+    z.set(depths.subarray(0, count));
+  } else {
+    for (let i = 0; i < count; i++) { const idx = a[i]; order[i] = ids[idx]; z[i] = depths[idx]; }
+  }
+  return {ids: order, depths: z};
 }
 
 class FTFrameSorter {
@@ -104,29 +147,57 @@ class FTFrameSorter {
       candidates=this.bins.ids.subarray(this.bins.offsets[b],this.bins.offsets[b+1]);
     }
     const persistent=candidates?this.bins.persistent:null;
-    const total=candidates?candidates.length+persistent.length:this.ids.length;
+    const pLen=persistent?persistent.length:0;
+    const cLen=candidates?candidates.length:this.ids.length;
+    const total=candidates?cLen+pLen:cLen;
+    const low=this.low,high=this.high,ids=this.ids,origin=this.origin,rate=this.rate;
+    const workIds=this.workIds,workZ=this.workZ;
     let count=0;
-    for(let j=0;j<total;j++) {
-      const i=candidates?(j<persistent.length?persistent[j]:candidates[j-persistent.length]):j;
-      if(!full&&(time<this.low[i]||time>this.high[i]))continue;
-      const id=this.ids[i],d=id*10,p=this.points;
-      if(!full) {
-        // Keep points that can become visible before the next asynchronous
-        // order arrives; the shader evaluates the exact current-time opacity.
-        const dt=Math.max(0,Math.abs(time-p[d+6])-this.window),sigma=p[d+7],gate=p[d+9];
-        const pulse=sigma>0?Math.exp(-.5*(dt/sigma)**2):(dt===0?1:0);
-        if(p[d+8]*(gate+(1-gate)*pulse)<1/255)continue;
+    if(candidates) {
+      for(let j=0;j<pLen;j++) {
+        const i=persistent[j];
+        if(time<low[i]||time>high[i])continue;
+        const z=origin[i]+rate[i]*time;
+        if(z!==z||z===Infinity||z===-Infinity)continue;
+        workIds[count]=ids[i];workZ[count++]=z;
       }
-      const z=this.origin[i]+this.rate[i]*time;
-      if(!Number.isFinite(z))continue;
-      this.workIds[count]=id;this.workZ[count++]=z;
+      for(let j=0;j<cLen;j++) {
+        const i=candidates[j];
+        if(time<low[i]||time>high[i])continue;
+        const z=origin[i]+rate[i]*time;
+        if(z!==z||z===Infinity||z===-Infinity)continue;
+        workIds[count]=ids[i];workZ[count++]=z;
+      }
+    } else if(full) {
+      for(let i=0;i<cLen;i++) {
+        const z=origin[i]+rate[i]*time;
+        if(z!==z||z===Infinity||z===-Infinity)continue;
+        workIds[count]=ids[i];workZ[count++]=z;
+      }
+    } else {
+      for(let i=0;i<cLen;i++) {
+        if(time<low[i]||time>high[i])continue;
+        const z=origin[i]+rate[i]*time;
+        if(z!==z||z===Infinity||z===-Infinity)continue;
+        workIds[count]=ids[i];workZ[count++]=z;
+      }
     }
     const scanned=performance.now();
-    const moving=sortPositiveDepths(this.workIds,this.workZ,count,this.scratch),fixed=this.fixed;
-    const sorted=performance.now(),order=new Uint32Array(fixed.ids.length+count);
-    let a=0,b=0,o=0;
-    while(a<fixed.ids.length&&b<count)order[o++]=fixed.depths[a]>=moving.depths[b]?fixed.ids[a++]:moving.ids[b++];
-    order.set(fixed.ids.subarray(a),o);o+=fixed.ids.length-a;order.set(moving.ids.subarray(b),o);
+    const moving=sortPositiveDepths(workIds,workZ,count,this.scratch),fixed=this.fixed;
+    const sorted=performance.now();
+    let order;
+    if(fixed.ids.length===0) {
+      order=moving.ids;
+    } else if(count===0) {
+      order=fixed.ids.slice();
+    } else {
+      order=new Uint32Array(fixed.ids.length+count);
+      const fIds=fixed.ids,fZ=fixed.depths,mIds=moving.ids,mZ=moving.depths,fLen=fIds.length;
+      let a=0,b=0,o=0;
+      while(a<fLen&&b<count)order[o++]=fZ[a]>=mZ[b]?fIds[a++]:mIds[b++];
+      if(a<fLen){order.set(fIds.subarray(a),o);o+=fLen-a;}
+      if(b<count)order.set(mIds.subarray(b),o);
+    }
     Object.assign(this.stats,{staticCached:fixed.ids.length,dynamicCandidates:total,dynamicVisible:count,
       dynamicScanMs:scanned-started,dynamicSortMs:sorted-scanned,mergeMs:performance.now()-sorted});
     return order;

@@ -100,6 +100,7 @@ function parsePlyHeader(buffer) {
     shProps: restProps.map(r => r.prop),
     shCoeffs: rest / 3,
     shStride: rest > 0 ? Math.ceil(rest / 4) : 1,
+    antialiased: /^comment\s+antialias(?:ed)?(?:\s+(?:1|true))?\s*$/im.test(header),
   };
 }
 
@@ -120,9 +121,9 @@ function readProp(data, row, prop) {
 
 function sortDepths(ids, positions, count, cameraBack, scratch = {}) {
   if (count <= 0) return new Uint32Array(0);
-  const bx = cameraBack?.[0] ?? 0;
-  const by = cameraBack?.[1] ?? 0;
-  const bz = cameraBack?.[2] ?? 1;
+  const nbx = -(cameraBack?.[0] ?? 0);
+  const nby = -(cameraBack?.[1] ?? 0);
+  const nbz = -(cameraBack?.[2] ?? 1);
 
   if (!scratch.depths || scratch.depths.length < count) {
     scratch.depths = new Float32Array(count);
@@ -134,9 +135,8 @@ function sortDepths(ids, positions, count, cameraBack, scratch = {}) {
 
   let minD = Infinity;
   let maxD = -Infinity;
-  for (let j = 0; j < count; j++) {
-    const p3 = j * 3;
-    const d = -(bx * positions[p3] + by * positions[p3 + 1] + bz * positions[p3 + 2]);
+  for (let j = 0, p3 = 0; j < count; j++, p3 += 3) {
+    const d = nbx * positions[p3] + nby * positions[p3 + 1] + nbz * positions[p3 + 2];
     depths[j] = d;
     if (d < minD) minD = d;
     if (d > maxD) maxD = d;
@@ -493,6 +493,7 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) 
     shCoeffs,
     shStride,
     shRows,
+    antialiased: meta.antialiased,
     halfFloat: HAS_F16,
     posOpa,
     quat,
@@ -648,6 +649,7 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     shNCount,
     quatEncoding,
     flags,
+    antialiased: (flags & 2) !== 0,
     meansMin,
     meansMax,
     lut,

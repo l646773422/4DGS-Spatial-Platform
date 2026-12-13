@@ -139,7 +139,7 @@ function buildSog2Buffer(meta, textures) {
     throw new Error('SOG v2 with shNCount > 65535 is not supported');
   }
   const shStride = hasShN ? Math.ceil((shCoeffs * 3) / 4) : 0;
-  const flags = (hasShN && shNCount > 65535 && quatEncoding === 0) ? 1 : 0;
+  const flags = ((hasShN && shNCount > 65535 && quatEncoding === 0) ? 1 : 0) | ((meta.antialias || meta.antialiased) ? 2 : 0);
 
   const meansBytes = count * 8;
   const attrBytes = count * 4;

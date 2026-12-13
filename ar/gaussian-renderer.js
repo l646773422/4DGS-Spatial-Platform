@@ -57,7 +57,7 @@ uniform int uSogQuatEncoding,uSogFlags;
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 #endif
 uniform mat4 uModelView,uProjection;
-uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride;
+uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride,uAntialiased;
 out vec2 vUV;out vec4 vColor;
 mat3 axes(vec4 q){
  float w=q.x,x=q.y,y=q.z,z=q.w;
@@ -289,10 +289,17 @@ void main(){
  vec3 jy=(rowY-jacobianCenter.y*rowW)*(.5*uSize.y/clip.w);
  vec3 px=vec3(dot(jx,covarianceAxes[0]),dot(jx,covarianceAxes[1]),dot(jx,covarianceAxes[2]));
  vec3 py=vec3(dot(jy,covarianceAxes[0]),dot(jy,covarianceAxes[1]),dot(jy,covarianceAxes[2]));
- float a=dot(px,px)+.3,b=dot(px,py),c=dot(py,py)+.3;
+ float px2=dot(px,px),py2=dot(py,py);
+ float a=px2+.3,b=dot(px,py),c=py2+.3;
  float mid=(a+c)*.5,gap=length(vec2((a-c)*.5,b)),l1=mid+gap;
- vec3 area=cross(px,py);float determinant=dot(area,area)+.3*(dot(px,px)+dot(py,py))+.09;
+ vec3 area=cross(px,py);float detRaw=dot(area,area);
+ float determinant=detRaw+.3*(px2+py2)+.09;
  float l2=max(.3,determinant/l1);
+ if(uAntialiased!=0){
+  alpha*=sqrt(max(0.,detRaw/determinant));
+  if(alpha<1./255.)return;
+  support=sqrt(max(0.,log(255.*alpha)));
+ }
  vec2 basis=abs(b)>1e-6?normalize(vec2(b,l1-a)):(a>=c?vec2(1.,0.):vec2(0.,1.));
  vec2 axis1=basis*sqrt(2.*l1),axis2=vec2(-basis.y,basis.x)*sqrt(2.*l2);
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
@@ -330,12 +337,13 @@ void main(){
 export const gaussianFragment=`#version 300 es
 precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
-const SHARED_UNIFORMS=['uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
+const SHARED_UNIFORMS=['uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 export class ARGaussianRenderer{
  constructor(gl,sampleGeometry=null){
   this.gl=gl;this.sortHz=30;this.resource=null;this.gpuBytes=0;this.bufferBytes=0;this.peakGpuBytes=0;this.reallocCount=0;this.drawnFrames=0;
+  this.antialiasedOverride=null;
   this.sampleGeometry=sampleGeometry;
   this.onTelemetry=null;
   this.lastDrawStats={drawn:false,points:0,programKind:'float',width:0,height:0,submitMs:0,orderMeta:null};
@@ -424,7 +432,9 @@ export class ARGaussianRenderer{
   signal.throwIfAborted();
   const r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4),sampledGeometry:this.sampleGeometry?.(m)});
   this.pending.add(r);
-  const data=[m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,m.shData||new Float32Array(4)];
+  const shHalf=typeof Float16Array!=='undefined'&&m.shData&&m.shData.length>4;
+  const shUpload=shHalf?new Float16Array(m.shData):(m.shData||new Float32Array(4));
+  const data=[m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,shUpload];
   const total=data.reduce((sum,d)=>sum+d.byteLength,0);
   let field=0,row=0,completed=0;
   try{
@@ -432,7 +442,7 @@ export class ARGaussianRenderer{
     await yieldToBrowser(signal);
     const began=performance.now();let bytes=0;
     do{
-     const values=data[field],width=values.length===4?1:1024,height=values.length/4/width;
+     const values=data[field],useHalf=field===5&&shHalf,width=values.length===4?1:1024,height=values.length/4/width;
      // The camera pipeline shares this context and can change unpack state
      // between turns. Restore it for each batch; keep no GL binding over await.
      gl.activeTexture(gl.TEXTURE0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
@@ -442,11 +452,15 @@ export class ARGaussianRenderer{
       const texture=gl.createTexture();r.textures.push(texture);gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,width,height);
+      gl.texStorage2D(gl.TEXTURE_2D,1,useHalf?gl.RGBA16F:gl.RGBA32F,width,height);
       this.textureBytes.set(texture,values.byteLength);this.gpuBytes+=values.byteLength;this._updatePeakGpuBytes();
      }else gl.bindTexture(gl.TEXTURE_2D,r.textures[field]);
-     const rows=Math.min(16,height-row),slice=values.subarray(row*width*4,(row+rows)*width*4);
-     gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,width,rows,gl.RGBA,gl.FLOAT,slice);
+     const rows=Math.min(useHalf?32:16,height-row),slice=values.subarray(row*width*4,(row+rows)*width*4);
+     if(useHalf){
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,width,rows,gl.RGBA,gl.HALF_FLOAT,new Uint16Array(slice.buffer,slice.byteOffset,slice.length));
+     }else{
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,width,rows,gl.RGBA,gl.FLOAT,slice);
+     }
      gl.bindTexture(gl.TEXTURE_2D,null);
      bytes+=slice.byteLength;completed+=slice.byteLength;row+=rows;
      if(row===height){field++;row=0;}
@@ -718,7 +732,7 @@ export class ARGaussianRenderer{
    this.lastUploadStats.bytes=stepBytes;this.lastUploadStats.ms=stepMs;this.lastUploadStats.batches=1;
    if(job.uIdx>=job.uploads.length){
     const {slot,frame}=job;
-    slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;
+    slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;slot.antialiased=!!frame.antialiased;
     if(frame.quantized){
      slot.sogMeansMin=frame.meansMin;slot.sogMeansMax=frame.meansMax;
      slot.sogQuatEncoding=frame.quatEncoding;slot.sogFlags=frame.flags;
@@ -925,6 +939,7 @@ export class ARGaussianRenderer{
   gl.uniformMatrix4fv(u.uModelView,false,modelView);gl.uniformMatrix4fv(u.uProjection,false,projection);
   gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
+  gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??!!r.antialiased)?1:0);
   gl.uniform1f(u.uOpacity,opacity);
   gl.uniform1f(u.uRevealProgress,reveal?.progress??1);
   if(reveal){
