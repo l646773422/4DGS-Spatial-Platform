@@ -22,9 +22,42 @@ export function readPly(buffer){
   if(![0,9,24,45].includes(rest))throw new Error('PLY 球谐阶数不受支持');
   const shOffsets=Int32Array.from(fieldsAt(Array.from({length:rest},(_,i)=>`f_rest_${i}`)));
   const coeffs=rest/3;
-  const model={count,shCoeffs:coeffs,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
+  const antialiased=/^comment\s+antialias(?:ed)?(?:\s+(?:1|true))?\s*$/im.test(header);
+  const model={count,shCoeffs:coeffs,antialiased,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
     size:new Float32Array(count*4),color:new Float32Array(count*4),sh:coeffs?new Float32Array(count*48):new Float32Array(0)};
   const pos=model.position,rot=model.rotation,sz=model.size,col=model.color,shOut=model.sh;
+  if(start%4===0){
+    const floats=new Float32Array(buffer,start,count*props.length),numProps=props.length;
+    const fx=ox>>2,fy=oy>>2,fz=oz>>2,fr0=or0>>2,fr1=or1>>2,fr2=or2>>2,fr3=or3>>2;
+    const fs0=os0>>2,fs1=os1>>2,fs2=os2>>2,fc0=oc0>>2,fc1=oc1>>2,fc2=oc2>>2,fopa=oopa>>2;
+    const fsh=Int32Array.from(shOffsets,v=>v>>2);
+    for(let i=0,row=0,p4=0,shBase=0;i<count;i++,row+=numProps,p4+=4,shBase+=48){
+      const x=floats[row+fx],y=floats[row+fy],z=floats[row+fz];
+      const q0=floats[row+fr0],q1=floats[row+fr1],q2=floats[row+fr2],q3=floats[row+fr3];
+      const sx=Math.exp(floats[row+fs0]),sy=Math.exp(floats[row+fs1]),szv=Math.exp(floats[row+fs2]);
+      const r=.5+SH_DC*floats[row+fc0],g=.5+SH_DC*floats[row+fc1],b=.5+SH_DC*floats[row+fc2];
+      const alpha=1/(1+Math.exp(-floats[row+fopa]));
+      const length=Math.hypot(q0,q1,q2,q3);
+      if(!length||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
+        !Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(szv)||
+        !Number.isFinite(r)||!Number.isFinite(g)||!Number.isFinite(b)||
+        !Number.isFinite(q0)||!Number.isFinite(q1)||!Number.isFinite(q2)||!Number.isFinite(q3)||!Number.isFinite(alpha)){
+        throw new Error(`PLY 第 ${i+1} 个高斯含无效数据`);
+      }
+      const invLen=1/length;
+      pos[p4]=x;pos[p4+1]=y;pos[p4+2]=z;pos[p4+3]=alpha;
+      rot[p4]=q0*invLen;rot[p4+1]=q1*invLen;rot[p4+2]=q2*invLen;rot[p4+3]=q3*invLen;
+      sz[p4]=sx;sz[p4+1]=sy;sz[p4+2]=szv;sz[p4+3]=0;
+      col[p4]=r;col[p4+1]=g;col[p4+2]=b;col[p4+3]=0;
+      for(let k=0;k<coeffs;k++){
+        const v0=floats[row+fsh[k]],v1=floats[row+fsh[coeffs+k]],v2=floats[row+fsh[coeffs*2+k]];
+        if(!Number.isFinite(v0)||!Number.isFinite(v1)||!Number.isFinite(v2))throw new Error(`PLY 第 ${i+1} 个高斯含无效数据`);
+        const dst=shBase+k*3;
+        shOut[dst]=v0;shOut[dst+1]=v1;shOut[dst+2]=v2;
+      }
+    }
+    return model;
+  }
   for(let i=0;i<count;i++){
     const row=start+i*stride,p4=i*4;
     const x=data.getFloat32(row+ox,true),y=data.getFloat32(row+oy,true),z=data.getFloat32(row+oz,true);
