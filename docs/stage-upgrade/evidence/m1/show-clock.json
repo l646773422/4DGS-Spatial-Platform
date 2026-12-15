@@ -1,0 +1,169 @@
+{
+  "environment": "Desktop Chrome WebGL2 and Web Audio",
+  "audio": {
+    "source": "audio",
+    "elapsed": 0.7403096666666664,
+    "fftSize": 4096,
+    "max": {
+      "bass": 0.14901457335600082,
+      "mid": 0.13245738868383505,
+      "high": 0.11590021334679175,
+      "onset": 0.33649586177302265
+    },
+    "driftSamples": 38,
+    "maxDriftMs": 0,
+    "frozen": 0.7403096666666664,
+    "resumed": 0.7403096666666664,
+    "mutedSource": "bpm"
+  },
+  "actors": [
+    {
+      "content": "id01",
+      "glError": 0,
+      "duration": 10,
+      "samples": [
+        {
+          "t": 0,
+          "desired": null,
+          "wrapped": 0,
+          "position": 0,
+          "covered": 33678
+        },
+        {
+          "t": 3.61,
+          "desired": null,
+          "wrapped": 3.61,
+          "position": 3.61,
+          "covered": 27137
+        },
+        {
+          "t": 9.94,
+          "desired": null,
+          "wrapped": 9.94,
+          "position": 9.94,
+          "covered": 26425
+        },
+        {
+          "t": 10,
+          "desired": null,
+          "wrapped": 0,
+          "position": 10,
+          "covered": 33678
+        },
+        {
+          "t": 11.44,
+          "desired": null,
+          "wrapped": 1.4399999999999995,
+          "position": 11.44,
+          "covered": 35180
+        },
+        {
+          "t": 11.44,
+          "desired": null,
+          "wrapped": 1.4399999999999995,
+          "position": 11.44,
+          "covered": 35180
+        },
+        {
+          "t": 3.2,
+          "desired": null,
+          "wrapped": 3.2,
+          "position": 3.2,
+          "covered": 30907
+        }
+      ],
+      "seeks": 5
+    },
+    {
+      "content": "anchor-v3",
+      "glError": 0,
+      "duration": 0.4,
+      "samples": [
+        {
+          "t": 0,
+          "desired": 0,
+          "frame": 0,
+          "wrapped": 0,
+          "position": 0,
+          "target": 0,
+          "covered": 19920
+        },
+        {
+          "t": 0.08,
+          "desired": 2,
+          "frame": 2,
+          "wrapped": 0.08,
+          "position": 0.08,
+          "target": 2,
+          "covered": 18067
+        },
+        {
+          "t": 0.36,
+          "desired": 9,
+          "frame": 9,
+          "wrapped": 0.36,
+          "position": 0.36,
+          "target": 9,
+          "covered": 23063
+        },
+        {
+          "t": 0.4,
+          "desired": 0,
+          "frame": 0,
+          "wrapped": 0,
+          "position": 0.4,
+          "target": 0,
+          "covered": 19920
+        },
+        {
+          "t": 0.48,
+          "desired": 2,
+          "frame": 2,
+          "wrapped": 0.08000000000000085,
+          "position": 0.48,
+          "target": 2,
+          "covered": 18067
+        },
+        {
+          "t": 1.2,
+          "desired": 0,
+          "frame": 0,
+          "wrapped": 0,
+          "position": 1.2,
+          "target": 0,
+          "covered": 19920
+        },
+        {
+          "t": 1.36,
+          "desired": 4,
+          "frame": 4,
+          "wrapped": 0.16000000000000003,
+          "position": 1.36,
+          "target": 4,
+          "covered": 19414
+        },
+        {
+          "t": 1.36,
+          "desired": 4,
+          "frame": 4,
+          "wrapped": 0.16000000000000003,
+          "position": 1.36,
+          "target": 4,
+          "covered": 19414
+        },
+        {
+          "t": 0.12,
+          "desired": 3,
+          "frame": 3,
+          "wrapped": 0.12,
+          "position": 0.12,
+          "target": 3,
+          "covered": 19748
+        }
+      ],
+      "seeks": 6,
+      "expands": 8
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "prism-nova",
+      "name": "星穹棱镜竞技场",
+      "model": "prism-nova/stage.glb",
+      "environment": "prism-nova/house.hdr",
+      "resources": [
+        "prism-nova/stage.glb",
+        "prism-nova/house.hdr"
+      ],
+      "triangles": 54304
+    },
+    {
+      "id": "celestial-pavilion",
+      "name": "天宫镜水·流金浮台",
+      "model": "celestial-pavilion/stage.glb",
+      "environment": "celestial-pavilion/house.hdr",
+      "resources": [
+        "celestial-pavilion/stage.glb",
+        "celestial-pavilion/house.hdr"
+      ],
+      "triangles": 43872
+    },
+    {
+      "id": "abyssal-aurora",
+      "name": "深渊极光圣殿",
+      "model": "abyssal-aurora/stage.glb",
+      "environment": "abyssal-aurora/house.hdr",
+      "resources": [
+        "abyssal-aurora/stage.glb",
+        "abyssal-aurora/house.hdr"
+      ],
+      "triangles": 31230
+    },
+    {
+      "id": "cyber-observatory",
+      "name": "赛博星轨天文台",
+      "model": "cyber-observatory/stage.glb",
+      "environment": "cyber-observatory/house.hdr",
+      "resources": [
+        "cyber-observatory/stage.glb",
+        "cyber-observatory/house.hdr"
+      ],
+      "triangles": 44112
+    }
+  ],
+  "files": [
+    {
+      "path": "prism-nova/stage.glb",
+      "bytes": 2827520,
+      "sha256": "029f2e173408b1988cd0d33e0ffcf84e06c76dfc79519d87461257c1d9cbf0bc",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/house.hdr",
+      "bytes": 116274,
+      "sha256": "a1ccc75bdb402a4550f5267e2117ee44a6de9805213e882202197c073633812e",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/LICENSE.txt",
+      "bytes": 419,
+      "sha256": "7ec60ac078032a02439e4b5c7bdf2761d62aa4c94a4c7a18584f205c82645e68",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "_shared/lumina-sc.woff2",
+      "bytes": 52912,
+      "sha256": "60ca4e6c7cd8a2ee3d4910f9c0ca38856c25c172d392f298d465f19560d166f8",
+      "license": "_shared/OFL.txt"
+    },
+    {
+      "path": "_shared/OFL.txt",
+      "bytes": 4350,
+      "sha256": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6",
+      "license": "_shared/OFL.txt"
+    },
+    {
+      "path": "celestial-pavilion/stage.glb",
+      "bytes": 4398676,
+      "sha256": "ff811a9cee70359c0221e4154a23a5c939a2b473f9e89379172c3193214f438e",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/house.hdr",
+      "bytes": 138021,
+      "sha256": "569994666365ceee3503a8a9025ef62d78e79b855112570df59dfbd4e4ecb7a6",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/LICENSE.txt",
+      "bytes": 435,
+      "sha256": "44d68fb13ffab1e3b14afdd8f2b551df885b1d96d39b25a341d99b9d77646f58",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/stage.glb",
+      "bytes": 5056128,
+      "sha256": "6e82e689d60f15d00ce90b2d4b4c908763954b857926f3ecb4a6b004062b9571",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/house.hdr",
+      "bytes": 242818,
+      "sha256": "c54c2b76338f7261f58285141c4db9faf902191095e689269db091ce8984c451",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/LICENSE.txt",
+      "bytes": 427,
+      "sha256": "18755cb721d38b02af73f22a1bfb70530bcf9e10b6e81a14a6b0e9fb4172e1e7",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/stage.glb",
+      "bytes": 1804880,
+      "sha256": "a40085125c82e48278a37c8f69a561a98332a355824be506c2d5049c6911faf9",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/house.hdr",
+      "bytes": 217663,
+      "sha256": "4d93b0e4021c95d0d000aac90021c5f18a53820436abc56dd921fc1b86f4a0d6",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/LICENSE.txt",
+      "bytes": 433,
+      "sha256": "39ae6bd64f6377ec88f7758abc0d6501551e6b26b2b598c0d9abcb2187cbf9c9",
+      "license": "cyber-observatory/LICENSE.txt"
+    }
+  ]
+}

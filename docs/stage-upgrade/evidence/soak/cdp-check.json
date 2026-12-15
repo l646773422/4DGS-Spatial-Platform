@@ -1,0 +1,7 @@
+{
+  "mode": "desktop-cdp-negative-test",
+  "connectedTwice": true,
+  "rejectedMockAsNative": true,
+  "originalTabStillActive": true,
+  "hardware": false
+}

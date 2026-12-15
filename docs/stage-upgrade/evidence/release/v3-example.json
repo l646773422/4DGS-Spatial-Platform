@@ -1,0 +1,57 @@
+{
+  "referenceHeight": 1.73,
+  "sourceRight": [
+    1,
+    0,
+    0
+  ],
+  "sourceUp": [
+    0,
+    -1,
+    0
+  ],
+  "sourceFront": [
+    0,
+    0,
+    -1
+  ],
+  "pivot": [
+    0.1309947967529297,
+    -0.012905120849609375,
+    0.01335335336625576
+  ],
+  "groundingTime": 0.08,
+  "bounds": [
+    [
+      -0.3605883717536926,
+      0.4140715003013611
+    ],
+    [
+      -2.495542287826538,
+      0.04833315312862396
+    ],
+    [
+      -0.5727721452713013,
+      0.42651185393333435
+    ]
+  ],
+  "actorContract": {
+    "schemaVersion": 1,
+    "units": "m",
+    "up": "Y",
+    "transfer": "sRGB",
+    "exposureEV": 0,
+    "audioOffset": 0,
+    "fps": 25,
+    "loop": [
+      0,
+      0.4
+    ],
+    "version": 3,
+    "codec": "i3dv-anchor",
+    "peakAnchors": 39171,
+    "peakSplats": 374106,
+    "slots": 10,
+    "slotBytes": 8406016
+  }
+}

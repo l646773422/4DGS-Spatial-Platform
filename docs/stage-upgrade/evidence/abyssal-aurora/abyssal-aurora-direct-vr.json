@@ -1,0 +1,111 @@
+{
+  "eyes": [
+    {
+      "eye": "left",
+      "width": 500,
+      "pixels": 256000,
+      "opaque": 256000,
+      "clear": 0,
+      "colored": 255837
+    },
+    {
+      "eye": "right",
+      "width": 524,
+      "pixels": 268288,
+      "opaque": 268288,
+      "clear": 0,
+      "colored": 268110
+    }
+  ],
+  "scene": {
+    "id": "abyssal-aurora",
+    "reveal": 1,
+    "target": 1,
+    "light": 1,
+    "quality": "lite",
+    "accumulation": "direct",
+    "desktop": false,
+    "pulse": 0
+  },
+  "center": [
+    0,
+    0,
+    -4.2
+  ],
+  "rootSpace": "webxr-1-0",
+  "spaceId": "webxr-1-0",
+  "clock": 0.04700000000000015,
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": -4.2
+  },
+  "renderer": {
+    "ledger": {
+      "actorBytes": 56438540,
+      "propBytes": 327696,
+      "stageBytes": 19486042,
+      "desktopBytes": 0,
+      "trackedBytes": 76252278,
+      "externalLayerEstimate": 4194304
+    },
+    "stage": {
+      "id": "abyssal-aurora",
+      "ready": true,
+      "calls": 52,
+      "triangles": 68556,
+      "geometries": 26,
+      "textures": 5,
+      "ledger": {
+        "geometryBytes": 3112936,
+        "textureBytes": 14800242,
+        "environmentBytes": 1572864,
+        "textureAllocations": 8,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 19486042
+      }
+    },
+    "stagePending": false,
+    "glLost": false,
+    "modelQuality": "high",
+    "objectSplats": 4328,
+    "objectAssets": 1,
+    "vrEnv": {
+      "status": "idle",
+      "activeId": null,
+      "loadingId": null,
+      "faceSize": 0,
+      "error": null
+    },
+    "virtualHands": "ready",
+    "motions": [
+      {
+        "contentId": "id01",
+        "ready": true,
+        "loading": false,
+        "stage": "ready",
+        "points": 23053,
+        "ledger": {
+          "allocatedTextureBytes": 53936128,
+          "allocatedBufferBytes": 2502412,
+          "allocatedDepthBytes": 0,
+          "accumulationColorBytes": 0,
+          "totalAllocatedBytes": 56438540,
+          "peakAllocatedBytes": 56438540,
+          "reallocCount": 0
+        },
+        "float": false,
+        "gpuMiB": 51.4,
+        "sortMs": 1.5,
+        "drawnFrames": 6,
+        "error": null,
+        "recoveries": 0
+      }
+    ]
+  },
+  "borrowed": false,
+  "glError": 0,
+  "sessionErrors": []
+}

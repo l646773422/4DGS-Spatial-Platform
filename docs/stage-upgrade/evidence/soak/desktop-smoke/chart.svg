@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="644" viewBox="0 0 1160 644">
+<title>桌面耐久分配与帧间隔</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+<text x="38" y="46" font-size="26" fill="#101f36" font-weight="700" text-anchor="start">连续耐久 · 桌面 WebGL2</text>
+<text x="1114" y="43" font-size="15" fill="#404e62" font-weight="600" text-anchor="end">2 轮  /  55.0 秒  /  3,259 个帧间隔</text>
+<path d="M38 65L1114 65" stroke="#d8dfe7" stroke-width="1"/>
+<text x="38" y="103" font-size="17" fill="#172942" font-weight="600" text-anchor="start">应用追踪的 GPU 分配 · MiB</text>
+<circle cx="658" cy="97" r="5" fill="#437ce6"/>
+<text x="670" y="102" font-size="14" fill="#455363" font-weight="400" text-anchor="start">星穹棱镜</text>
+<circle cx="781" cy="97" r="5" fill="#b97713"/>
+<text x="793" y="102" font-size="14" fill="#455363" font-weight="400" text-anchor="start">天宫镜水</text>
+<path d="M98 268L1114 268" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="272" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">171</text>
+<path d="M98 224L1114 224" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="228" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">172</text>
+<path d="M98 180L1114 180" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="184" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">173</text>
+<path d="M98 136L1114 136" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="140" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">174</text>
+<polyline fill="none" stroke="#437ce6" stroke-width="2.3" stroke-linejoin="round" points="104.27,229.23 379.35,224.14 504.88,224.14 574.25,224.14"/>
+<circle cx="104.27" cy="229.23" r="1.85" fill="#437ce6"/>
+<circle cx="379.35" cy="224.14" r="1.85" fill="#437ce6"/>
+<circle cx="504.88" cy="224.14" r="1.85" fill="#437ce6"/>
+<circle cx="574.25" cy="224.14" r="1.85" fill="#437ce6"/>
+<text x="105.27" y="288" font-size="11" fill="#437ce6" font-weight="600" text-anchor="start">01</text>
+<polyline fill="none" stroke="#b97713" stroke-width="2.3" stroke-linejoin="round" points="641.89,155.47 918.02,155.47 1043.49,155.47 1114,155.47"/>
+<circle cx="641.89" cy="155.47" r="1.85" fill="#b97713"/>
+<circle cx="918.02" cy="155.47" r="1.85" fill="#b97713"/>
+<circle cx="1043.49" cy="155.47" r="1.85" fill="#b97713"/>
+<circle cx="1114" cy="155.47" r="1.85" fill="#b97713"/>
+<text x="642.89" y="288" font-size="11" fill="#b97713" font-weight="600" text-anchor="start">02</text>
+<text x="38" y="335" font-size="17" fill="#172942" font-weight="600" text-anchor="start">帧间隔 · ms（对数刻度）</text>
+<circle cx="799" cy="329" r="4" fill="#145c9d"/>
+<text x="812" y="334" font-size="14" fill="#455363" font-weight="400" text-anchor="start">窗口 P95</text>
+<circle cx="948" cy="329" r="4" fill="#c0643d"/>
+<text x="960" y="334" font-size="14" fill="#455363" font-weight="400" text-anchor="start">窗口最慢一帧</text>
+<path d="M98 528L1114 528" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="533" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">1</text>
+<path d="M98 496.4L1114 496.4" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="501.4" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">4</text>
+<path d="M98 464.8L1114 464.8" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="469.8" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">16</text>
+<path d="M98 433.2L1114 433.2" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="438.2" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">64</text>
+<path d="M98 401.6L1114 401.6" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="406.6" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">256</text>
+<path d="M98 370L1114 370" stroke="#e3e8ef" stroke-width="1"/>
+<text x="84" y="375" font-size="13" fill="#4e6177" font-weight="500" text-anchor="end">1024</text>
+<path d="M107.24 463.69L107.24 402.14" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="107.24" cy="402.14" r="2.3" fill="#c0643d"/>
+<path d="M125.72 463.69L125.72 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="125.72" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M144.21 463.82L144.21 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="144.21" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M162.69 463.82L162.69 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="162.69" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M181.17 463.69L181.17 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="181.17" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M199.65 463.69L199.65 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="199.65" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M218.14 463.69L218.14 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="218.14" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M236.62 463.69L236.62 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="236.62" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M255.1 463.82L255.1 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="255.1" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M273.58 463.82L273.58 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="273.58" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M292.06 463.69L292.06 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="292.06" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M310.55 463.69L310.55 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="310.55" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M329.03 463.69L329.03 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="329.03" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M347.51 463.69L347.51 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="347.51" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M365.99 463.69L365.99 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="365.99" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M384.48 463.69L384.48 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="384.48" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M402.96 463.69L402.96 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="402.96" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M421.44 463.69L421.44 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="421.44" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M439.92 463.69L439.92 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="439.92" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M458.41 463.82L458.41 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="458.41" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M476.89 463.82L476.89 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="476.89" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M495.37 463.69L495.37 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="495.37" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M513.85 463.69L513.85 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="513.85" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M532.33 463.69L532.33 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="532.33" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M550.82 463.69L550.82 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="550.82" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M569.3 463.69L569.3 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="569.3" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M587.78 463.69L587.78 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="587.78" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M606.26 463.69L606.26 400.68" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="606.26" cy="400.68" r="2.3" fill="#c0643d"/>
+<path d="M624.75 463.69L624.75 438.83" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="624.75" cy="438.83" r="2.3" fill="#c0643d"/>
+<path d="M643.23 463.69L643.23 427.19" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="643.23" cy="427.19" r="2.3" fill="#c0643d"/>
+<path d="M661.71 463.69L661.71 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="661.71" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M680.19 463.69L680.19 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="680.19" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M698.68 463.69L698.68 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="698.68" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M717.16 463.69L717.16 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="717.16" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M735.64 463.69L735.64 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="735.64" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M754.12 463.69L754.12 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="754.12" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M772.61 463.69L772.61 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="772.61" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M791.09 463.69L791.09 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="791.09" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M809.57 463.69L809.57 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="809.57" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M828.05 463.69L828.05 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="828.05" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M846.53 463.69L846.53 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="846.53" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M865.02 463.69L865.02 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="865.02" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M883.5 463.69L883.5 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="883.5" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M901.98 463.69L901.98 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="901.98" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M920.46 463.69L920.46 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="920.46" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M938.95 463.69L938.95 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="938.95" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M957.43 463.69L957.43 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="957.43" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M975.91 463.69L975.91 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="975.91" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M994.39 463.69L994.39 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="994.39" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M1012.88 463.69L1012.88 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1012.88" cy="463.55" r="2.3" fill="#c0643d"/>
+<path d="M1031.36 463.82L1031.36 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1031.36" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M1049.84 463.69L1049.84 463.42" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1049.84" cy="463.42" r="2.3" fill="#c0643d"/>
+<path d="M1068.32 463.69L1068.32 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1068.32" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M1086.81 463.69L1086.81 463.69" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1086.81" cy="463.69" r="2.3" fill="#c0643d"/>
+<path d="M1105.02 463.69L1105.02 463.55" stroke="#e5b9a9" stroke-width="1.2"/>
+<circle cx="1105.02" cy="463.55" r="2.3" fill="#c0643d"/>
+<polyline fill="none" stroke="#145c9d" stroke-width="2" stroke-linejoin="round" points="107.24,463.69 125.72,463.69 144.21,463.82 162.69,463.82 181.17,463.69 199.65,463.69 218.14,463.69 236.62,463.69 255.1,463.82 273.58,463.82 292.06,463.69 310.55,463.69 329.03,463.69 347.51,463.69 365.99,463.69 384.48,463.69 402.96,463.69 421.44,463.69 439.92,463.69 458.41,463.82 476.89,463.82 495.37,463.69 513.85,463.69 532.33,463.69 550.82,463.69 569.3,463.69 587.78,463.69 606.26,463.69 624.75,463.69 643.23,463.69 661.71,463.69 680.19,463.69 698.68,463.69 717.16,463.69 735.64,463.69 754.12,463.69 772.61,463.69 791.09,463.69 809.57,463.69 828.05,463.69 846.53,463.69 865.02,463.69 883.5,463.69 901.98,463.69 920.46,463.69 938.95,463.69 957.43,463.69 975.91,463.69 994.39,463.69 1012.88,463.69 1031.36,463.82 1049.84,463.69 1068.32,463.69 1086.81,463.69 1105.02,463.69"/>
+<text x="98" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">0</text>
+<text x="282.82" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">10</text>
+<text x="467.65" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">20</text>
+<text x="652.47" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">30</text>
+<text x="837.29" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">40</text>
+<text x="1022.12" y="553" font-size="13" fill="#435771" font-weight="500" text-anchor="middle">50</text>
+<text x="602" y="580" font-size="14" fill="#435771" font-weight="500" text-anchor="middle">连续运行时间（秒）</text>
+<text x="38" y="616" font-size="14" fill="#455363" font-weight="400" text-anchor="start">上图按采样点绘制，切台加载期留白。下图按 1 秒分组，包含切台、预热与并行测试负载。</text>
+</g></svg>

@@ -3,6 +3,8 @@ from http.client import HTTPConnection
 import json
 from pathlib import Path
 import sys
+import tempfile
+from unittest.mock import patch
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,17 @@ def main():
     thread.start()
     port = server.server_address[1]
     try:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(serve, "AR_ROOT", Path(tmp).resolve()):
+            for ext, expected in {
+                "ktx2": "image/ktx2", "hdr": "application/octet-stream",
+                "mjs": "text/javascript; charset=utf-8", "woff2": "font/woff2",
+                "mp3": "audio/mpeg", "ogg": "audio/ogg", "wav": "audio/wav",
+            }.items():
+                name = "fixture." + ext
+                (serve.AR_ROOT / name).write_bytes(b"stage")
+                for prefix in ("/ar/", "/4dgs/"):
+                    status, headers, body = request(port, prefix + name, "GET")
+                    assert (status, headers.get("Content-Type"), body) == (200, expected, b"stage"), name
         etags = set()
         for prefix in ("/ar", "/4dgs"):
             status, headers, _ = request(port, prefix + "?content=cube")

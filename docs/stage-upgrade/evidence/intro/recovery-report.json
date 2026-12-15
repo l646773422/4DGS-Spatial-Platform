@@ -1,0 +1,205 @@
+[
+  {
+    "label": "boot",
+    "t": 0.41660000000000075,
+    "holding": false,
+    "playing": true,
+    "active": true,
+    "title": "星穹幻境",
+    "subtitle": "LUMINA 4D STAGE",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": false
+    },
+    "stage": "prism-nova",
+    "driver": "bpm",
+    "voice": false,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "live",
+    "t": 0.267231000143051,
+    "holding": false,
+    "playing": true,
+    "active": true,
+    "title": "星穹幻境",
+    "subtitle": "LUMINA 4D STAGE",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": false
+    },
+    "stage": "prism-nova",
+    "driver": "audio",
+    "voice": true,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "bullet",
+    "t": 0.267231000143051,
+    "holding": false,
+    "playing": true,
+    "active": true,
+    "title": "星穹幻境",
+    "subtitle": "LUMINA 4D STAGE",
+    "rate": 0,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": false
+    },
+    "stage": "prism-nova",
+    "driver": "bpm",
+    "voice": false,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "config",
+    "t": 11.4,
+    "holding": false,
+    "playing": false,
+    "active": true,
+    "title": "星海之约",
+    "subtitle": "MIDNIGHT · 04",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": false
+    },
+    "stage": "prism-nova",
+    "driver": "bpm",
+    "voice": false,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "hold",
+    "t": 6.67,
+    "holding": true,
+    "playing": true,
+    "active": true,
+    "title": "星海之约",
+    "subtitle": "MIDNIGHT · 04",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": true
+    },
+    "stage": "prism-nova",
+    "driver": "bpm",
+    "voice": false,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "timeout",
+    "t": 6.67,
+    "holding": false,
+    "playing": true,
+    "active": true,
+    "title": "星海之约",
+    "subtitle": "MIDNIGHT · 04",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": true
+    },
+    "stage": "prism-nova",
+    "driver": "audio",
+    "voice": true,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  },
+  {
+    "label": "restored",
+    "t": 10.35,
+    "holding": false,
+    "playing": false,
+    "active": true,
+    "title": "星海之约",
+    "subtitle": "MIDNIGHT · 04",
+    "rate": 1,
+    "params": {
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "reducedMotion": true
+    },
+    "stage": "prism-nova",
+    "driver": "bpm",
+    "voice": false,
+    "fonts": true,
+    "stats": {
+      "geometryBytes": 3592120,
+      "textureBytes": 13795356,
+      "environmentBytes": 1572864,
+      "textureAllocations": 6,
+      "peakPmremBytes": 4194304,
+      "downloadBytes": 2943794,
+      "environmentFallback": null,
+      "totalAllocatedBytes": 18960340
+    }
+  }
+]

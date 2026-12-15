@@ -113,7 +113,7 @@ export class XRRealityRipEffect {
   gl.uniform1f(this.u.uBurst, burstBoost);
   gl.uniform1f(this.u.uPrime, primeRatio);
   gl.uniform1f(this.u.uTime, (time ?? 0) / 1000);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   gl.depthMask(false);
   gl.bindBuffer(gl.ARRAY_BUFFER, this.overlay.quad.handle);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);

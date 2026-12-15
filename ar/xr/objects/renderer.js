@@ -5,6 +5,7 @@ import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
 import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
 import {XRStageLighting} from './stage-lighting.js';
+import {XRSnapImpactEffect} from './snap-impact-effect.js';
 import {XRSnapChargeEffect} from './snap-charge-effect.js';
 import {XRPalmMenuButton} from './palm-menu-button.js';
 import {XRTelekinesisEffect} from './telekinesis-effect.js';
@@ -56,6 +57,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
   try{
    this.objects=new ObjectRenderer(gl);
+   this.snapImpact=new XRSnapImpactEffect(this);
    this.snapCharge=new XRSnapChargeEffect(this);
    this.palmMenuButton=new XRPalmMenuButton(this);
    this.telekinesis=new XRTelekinesisEffect(this);
@@ -69,7 +71,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   }catch(error){this.consoles?.dispose();this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
-   loadEnvironment:(env,signal)=>this.vrEnvironment.load(env,signal),
+   stageLoading:()=>this.stagePending||this.loadingMotions>0,
+   stageGpu:()=>this.qualityTimer?.take(),stageHz:()=>this.readCallbackHz?.(),
+   stageBloom:()=>!!this.desktopTarget?.hdr&&(this.desktopOptions?.bloom??this.desktopTarget.bloom),
+   loadStage:(id,signal,config)=>this.loadStage(id,signal,config),unloadStage:()=>this.unloadStage(),stageWarmed:()=>!!this.stage?.warmed,
+   loadEnvironment:(env,signal)=>this.stage||this.stagePending?Promise.resolve(null):this.vrEnvironment.load(env,signal),
    environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error,failedIds:[...this.vrEnvironment.failedIds]}),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
@@ -80,6 +86,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   signal.throwIfAborted();
   const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry);
   this.motions.set(id,actor);
+  this.loadingMotions=(this.loadingMotions??0)+1;
   const abort=()=>this.releaseMotion(id);
   signal.addEventListener('abort',abort,{once:true});
   try{
@@ -88,28 +95,89 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(!actor.metrics.ready)throw new Error(actor.metrics.error||'动画加载未完成');
    return id;
   }catch(error){abort();throw error;}
-  finally{signal.removeEventListener('abort',abort);}
+  finally{this.loadingMotions--;signal.removeEventListener('abort',abort);}
  }
 
  releaseMotion(id){this.motions.get(id)?.dispose();this.motions.delete(id);}
 
+ unloadStage(keepClock=false){
+  this.qualityTimer?.dispose();this.qualityTimer=null;
+  this.stageSerial=(this.stageSerial??0)+1;
+  this.stagePending=false;
+  this.loadingStage?.dispose();this.loadingStage=null;
+  this.stage?.dispose();this.stage=null;
+  if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
+ }
+
+ async loadStage(id,signal,config){
+  signal.throwIfAborted();
+  this.unloadStage(true);
+  const serial=this.stageSerial;
+  this.stagePending=true;
+  this.vrEnvironment.releaseEnvironment();
+  this.virtualHands.setEnvironment(null,null);
+  let host;
+  try{
+   const [{ThreeStageHost},{FrameGpuMeter}]=await Promise.all([
+    import('./stage/three-stage-host.js'),import('./stage/quality.js')
+   ]);
+   signal.throwIfAborted();
+   if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
+   host=new ThreeStageHost(this.gl,{production:true,desktop:!!this.desktopTarget});
+   this.loadingStage=host;
+   await host.load(id,signal,config);
+   signal.throwIfAborted();
+   if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
+   this.qualityTimer=new FrameGpuMeter(this.gl);
+   this.stage=host;
+   return {name:host.box.name,cardInput:host.box.cardInput};
+  }catch(error){host?.dispose();throw error;}
+  finally{
+   if(this.loadingStage===host)this.loadingStage=null;
+   if(serial===this.stageSerial)this.stagePending=false;
+  }
+ }
+
+ async enableProbe(signal,options={}){
+  signal.throwIfAborted();
+  const {ThreeStageHost}=await import('./stage/three-stage-host.js');
+  signal.throwIfAborted();
+  if(this.disposed||this.stage)return;
+  this.vrEnvironment.releaseEnvironment();
+  this.virtualHands.setEnvironment(null,null);
+  this.stage=new ThreeStageHost(this.gl,options);
+ }
+
+ afterPrepare(frame,fb){
+  if(this.stage){
+   const view=frame.views.find(v=>v.viewport);
+   if(view)this.stage.native(0,fb,view,this.vao);
+  }
+ }
+
  render(frame,scene,framebuffer){
   this.virtual=scene.virtual;
+  this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
+  this.blendMode=frame.environmentBlendMode??(this.virtual?'opaque':'alpha-blend');
+  this.stage?.update(frame,scene,this.blendMode);
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
   if(this.openingHud!==openingHud){this.openingHud=openingHud;this.lastHud=null;}
-  return super.render({...frame,planes:scene.guides},scene,framebuffer);
+  const sampled=this.qualityTimer?.begin(scene.stageState?.adaptive?.sampleEpoch);
+  try{return super.render({...frame,planes:scene.guides},scene,framebuffer);}
+  finally{if(sampled)this.qualityTimer.end();}
  }
 
  clear(framebuffer){
-  super.clear(framebuffer);
-  if(this.virtual){this.gl.clearColor(.046,.073,.09,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
+  super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer);
+  if(this.stage&&this.blendMode==='opaque'){this.gl.clearColor(0,0,0,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
+  else if(!this.stage&&this.virtual){this.gl.clearColor(.046,.073,.09,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
  }
 
  beforeRender(frame,scene){
   this.motionFrames=[];
   this.renderScene=scene;
   this.renderTime=frame.time;
-  this.vrEnvironment.sync(scene.environment);
+  if(!this.stage&&!this.stagePending)this.vrEnvironment.sync(scene.environment);
   this.virtualHands.setSkin(scene.handSkin);
   const envCube=this.vrEnvironment.status==='ready'&&this.vrEnvironment.activeId===scene.environment?.id?this.vrEnvironment.activeTexture:null;
   this.virtualHands.setEnvironment(scene.environment,envCube);
@@ -135,12 +203,15 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(!scene.motions.length)return;
   const view=inverseRigid(frame.viewerMatrix);
   const playing=(phase==='visible'||phase==='awakening')&&scene.playbackRate!==0;
-  const clock=(frame.time??0)/1000;
+  const clock=scene.clock?.time??(frame.time??0)/1000;
   const chargePull=scene.snapFeedback?.phase==='charging'?scene.snapFeedback.progress:scene.snapFeedback?.phase==='ready'?1:0;
   for(const motion of scene.motions){
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
    actor.playbackRate=scene.playbackRate??1;
+   // During a cold swap, the director still owns the paused time while
+   // the outgoing GL host has already been released.
+   if(scene.stageState||this.stage?.production)actor.setExternalClock(scene.actorTime??null);
    if(transition?.id!=='ash')this.ashOrigins.delete(actor);
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
    const {anchor,height,yaw,surface}=motion.transform;
@@ -168,43 +239,63 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     }else if(transition?.mode===FX_MODE_SPREAD)animation.fx={mode:FX_MODE_SPREAD,progress:effectProgress(scene.display),clock,spread:this.spreadEffect};
     else if(transition?.mode)animation.fx={mode:transition.mode,progress:effectProgress(scene.display),clock};
     else if(!transition&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan,clock};
+    // Keep the entire silhouette during show openings. The original eight
+    // asset effects retain their own reveal and scan behaviour.
+    else if(scene.opening)animation.opacity*=progress*progress;
     else animation.revealProgress=progress;
     if(scene.lens?.mode>0)animation.lens=scene.lens;
     if(scene.stageLight?.enabled)animation.stageLight=scene.stageLight;
+    this.stage?.box?.grounding?.apply(scene,actor,animation,motion,motion===scene.motions[0]);
     this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
  }
 
- renderBackground(view,frame,scene){this.vrEnvironment.draw(view,scene.environment,frame.time,!scene.virtual?scene.lens:null);}
+ renderBackground(view,frame,scene,fb){
+  if(!this.stage){
+   if(!this.stagePending)this.vrEnvironment.draw(view,scene.environment,frame.time,this.blendMode==='alpha-blend'?scene.lens:null);
+   return;
+  }
+  const target=this.desktopTarget;
+  this.stage.draw('A',view,target?.stageFramebuffer??fb,!!target?.hdr);
+  target?.finishStage(scene.stageState?.effects?.bloom===false?
+   {...this.desktopOptions,bloom:false}:this.desktopOptions);
+  this.stage.native(1,fb,view,this.vao);
+ }
 
  renderOpaque(view){
   const consoles=this.consoles.drawOpaque(view,this.renderScene,this.renderTime);
   const hands=this.virtualHands.draw(view);
-  return consoles||hands;
+  const hasOpaqueDepth=!!(this.stage?.hasOpaqueDepth||consoles||hands);
+  return hasOpaqueDepth;
  }
 
  renderContent(view,frame,scene,target){
   const vp=multiply(view.projection,view.viewMatrix);
-  this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
+  if(!this.stage)this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
-  this.telekinesis.drawFloor(vp,scene.telekinesis,frame.time);
+  this.telekinesis.drawFloor(vp,scene.telekinesis,frame.time,false);
   this.portals.draw(vp,frame.viewerMatrix,scene.portals,scene.portalPreview,frame.time,scene.portalHighlight,scene.exitingPortals,scene.portalGlobalReveal??1);
   const hand=scene.joints?{joints:scene.joints,color:scene.handActive?[.76,.95,.38]:[.35,.87,.93]}:null;
   const progress=scene.display.phase==='statue'||scene.display.phase==='awakening'?1:scene.display.progress;
   const visibleProps=progress>0?portalRenderInstances(scene.instances,scene.portals):[];
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
+  if(scene.stageState)target.accumulation=scene.stageState.accumulation;
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else this.drawLayers(view,instances,hand,target,drawProps);
-  const drawDust=scene.stageLight?.enabled&&scene.motions.length>0;
+  if(this.stage){
+   this.stage.draw('C',view,target.framebuffer);
+   this.stage.native(3,target.framebuffer,view,this.vao);
+  }
+  const drawDust=!this.stage&&scene.stageLight?.enabled&&scene.motions.length>0;
   const drawConsoles=scene.consoles?.length>0||!!scene.consolePreview;
   if(drawDust||scene.lens?.mode>0||drawConsoles){
    const gl=this.gl,v=view.viewport;
    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
    gl.viewport(v.x,v.y,v.width,v.height);
-   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);
+   gl.bindVertexArray(this.vao);gl.depthMask(false);gl.enable(gl.BLEND);
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
    if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
    if(drawConsoles)this.consoles.drawOverlay(vp,frame.viewerMatrix,scene,frame.time);
@@ -236,7 +327,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   drawProps(props,activeHand);
  }
 
- suspend(){for(const actor of this.motions.values())actor.suspend();}
+ suspend(){this.qualityTimer?.clear();for(const actor of this.motions.values())actor.suspend();}
 
  diagnosticsSnapshot(){
   const motions=[];
@@ -245,11 +336,29 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    motions.push({
     contentId:m.contentId,ready:m.ready,loading:m.loading,stage:m.loadingStage,
     frame:m.currentFrame,frameCount:m.frameCount,points:m.points,anchors:m.anchors,
-    gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
+    ledger:actor.renderer?.getMemoryLedger?.(),mlpExpandMs:m.mlpExpandMs,mlpAppearanceMs:m.mlpAppearanceMs,
+    float:actor.renderer?.lastDrawStats?.floatAccum,depthProbe:actor.renderer?.depthProbe,
+    accumAllocations:actor.renderer?.accumAllocations,gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
     error:m.error,recoveries:m.recoveries,
    });
   }
+  const stage=this.stage?.diagnostics();
+  const actorBytes=motions.reduce((n,m)=>n+(m.ledger?.totalAllocatedBytes??0),0);
+  const propBytes=this.objects?.getMemoryLedger?.().totalAllocatedBytes??0;
+  const stageBytes=stage?.ledger?.totalAllocatedBytes??0;
+  const desktopBytes=this.desktopTarget?.ledger?.totalAllocatedBytes??0;
+  const layerPixels=this.desktopTarget?0:this.layerPixels||0;
+  const probe=motions.find(m=>m.depthProbe)?.depthProbe;
+  // Estimate a single external color + depth surface. Swap-chain length,
+  // compositor, UI textures and private driver allocations are unknown.
+  const layerDepth=probe?.depth===16?2:probe?.depth===32&&probe.stencil?8:4;
+  const externalLayerEstimate=layerPixels*(4+layerDepth);
+  const trackedBytes=actorBytes+propBytes+stageBytes+desktopBytes;
   return {
+   ledger:{actorBytes,propBytes,stageBytes,desktopBytes,trackedBytes,externalLayerEstimate},
+   stage,stagePending:!!this.stagePending,
+   adaptive:this.qualityTimer&&this.renderScene?.stageState?.adaptive?
+    {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,
    glLost:!!this.gl?.isContextLost?.(),
    modelQuality:this.modelQuality,
    objectSplats:this.objects?.total??0,
@@ -269,6 +378,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    const {pose,scale}=scene.openingPreview,[width,height]=openingSize(scale);
    this.drawTexture(this.previewTexture,vp,scaled(pose,width,height,1),.85);
   }
+  this.snapImpact.draw(vp,frame.viewerMatrix,scene.snapImpact,frame.time);
   this.snapCharge.draw(vp,frame.viewerMatrix,scene.snapFeedback??this.demoFeedback,frame.time);
   this.realityRip.draw(vp,frame.viewerMatrix,scene.realityRip,scene.isInVr,frame.time);
   this.palmMenuButton.draw(vp,frame.viewerMatrix,scene.palmMenu,scene.state.presentation);
@@ -277,5 +387,5 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
- dispose(){for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.consoles?.dispose();this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
+ dispose(){this.disposed=true;this.unloadStage();for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.consoles?.dispose();this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
 }

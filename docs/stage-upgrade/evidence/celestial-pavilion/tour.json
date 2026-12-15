@@ -1,0 +1,83 @@
+{
+  "actions": [
+    {
+      "at": 8659.599999904633,
+      "label": "start"
+    },
+    {
+      "at": 10773,
+      "label": "side"
+    },
+    {
+      "at": 12433.700000047684,
+      "label": "low"
+    },
+    {
+      "at": 14217.5,
+      "label": "detail"
+    },
+    {
+      "at": 15878.299999952316,
+      "label": "back"
+    },
+    {
+      "at": 17542.39999985695,
+      "label": "dolly"
+    },
+    {
+      "at": 20152.299999952316,
+      "label": "front"
+    },
+    {
+      "at": 20819.39999985695,
+      "label": "snap"
+    },
+    {
+      "at": 22432.39999985695,
+      "label": "end"
+    }
+  ],
+  "bytes": 25829254,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201231784,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 1163,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999251,
+    "p50": 16.700000000000728,
+    "p95": 16.799999999999272,
+    "p99": 16.80000000000291
+  }
+}

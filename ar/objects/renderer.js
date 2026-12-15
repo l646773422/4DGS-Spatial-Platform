@@ -1,3 +1,4 @@
+import {resetUnpackState,checkPendingError} from '../spatial/gl-state.js';
 import {gaussianVertex,gaussianFragment,viewSpaceLens,viewSpaceSpread,spreadPointPixels} from '../gaussian-renderer.js';
 import {multiply} from '../spatial/math.js';
 import {poseMatrix} from './physics.js';
@@ -78,9 +79,7 @@ export class ObjectRenderer {
 
   upload(texture,width,height,data,halfFloat=false){
     const gl=this.gl;
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    resetUnpackState(gl);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
     if(halfFloat){
@@ -104,7 +103,7 @@ export class ObjectRenderer {
     globalThis.__xrRecorder?.mark?.('obj-atlas-begin',{adding:pending.map(a=>a.id),totalSplats:total,hasSH,halfFloat:this.halfFloat},true);
     gl.activeTexture(gl.TEXTURE0);
     const addStart=performance.now();
-    while(gl.getError()!==gl.NO_ERROR){}
+    checkPendingError(gl);
     let nextAtlasBytes=0;
     try{
       for(const [field,,stride,allowHalf] of channels){
@@ -180,9 +179,7 @@ export class ObjectRenderer {
     }
     for(let i=0;i<joints.length;i++)if(joints[i])add(joints[i],i===8?.0042:.0027,i===8?[1,1,1]:color);
     const gl=this.gl;gl.activeTexture(gl.TEXTURE0);
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    resetUnpackState(gl);
     for(const [index,data] of [[0,this.handPositions],[2,this.handSizes],[3,this.handColors]]){
       gl.bindTexture(gl.TEXTURE_2D,this.atlas[index]);
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,count,1,gl.RGBA,gl.FLOAT,data);
@@ -376,9 +373,7 @@ export class ObjectRenderer {
     }
     const poseStart=performance.now();
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    resetUnpackState(gl);
     gl.bindTexture(gl.TEXTURE_2D,this.poses);
     if(poseCount>this.posesTexRows){
       this.posesTexRows=Math.max(poseCount,8);

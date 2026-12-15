@@ -77,12 +77,12 @@ const canvasDigest=page=>page.evaluate(()=>new Promise(resolve=>requestAnimation
   await page.click('#uiToggle');assert.equal(await page.locator('#controls').isVisible(),true);
   const shots=[];
   for(const [time,yaw] of [[1,0],[3,Math.PI/2],[5,Math.PI],[7,Math.PI*1.5],[9.8,.2],[.03,.2]]){
-   await page.evaluate(({time,yaw})=>{arPrototype.actor.time=time;arPrototype.previewYaw=yaw;}, {time,yaw});
+   await page.evaluate(({time,yaw})=>{arPrototype.actor.seek(time);arPrototype.previewYaw=yaw;}, {time,yaw});
    await page.waitForTimeout(350);assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);
    const name=`ar-human-${time}.png`;await page.screenshot({path:path.join(root,'test-results',name)});shots.push(name);
   }
   const paused=await page.evaluate(()=>arPrototype.state.actor.time);await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>arPrototype.state.actor.time),paused);
-  await page.evaluate(()=>arPrototype.actor.time=9.95);await page.click('#playback');await page.waitForTimeout(400);
+  await page.evaluate(()=>arPrototype.actor.seek(9.95));await page.click('#playback');await page.waitForTimeout(400);
   assert.ok(await page.evaluate(()=>arPrototype.actor.time<1),'Ten-second loop wraps');
   await page.locator('#content').selectOption('cube');await page.waitForTimeout(150);
   assert.equal(await page.locator('#scaleControls').isVisible(),false);

@@ -1,0 +1,313 @@
+{
+  "actions": [
+    {
+      "at": 8103.300000190735,
+      "label": "start"
+    },
+    {
+      "at": 8213,
+      "label": "intro"
+    },
+    {
+      "at": 23314,
+      "stage": "prism-nova",
+      "time": 1.0037709999046314,
+      "source": "audio",
+      "actor": 1.0037709999046314,
+      "bass": 0.32705883200471714,
+      "mid": 0.14696533558577185,
+      "high": 0.004063782643505492,
+      "calls": 23,
+      "label": "snap"
+    },
+    {
+      "at": 24314.900000095367,
+      "stage": "prism-nova",
+      "time": 2.0038009999999993,
+      "source": "audio",
+      "actor": 2.0038009999999993,
+      "bass": 0.3354741387525274,
+      "mid": 0.12235415007177379,
+      "high": 0.005384769421178017,
+      "calls": 23,
+      "label": "low"
+    },
+    {
+      "at": 26315,
+      "stage": "prism-nova",
+      "time": 4.003753999856951,
+      "source": "audio",
+      "actor": 4.003753999856951,
+      "bass": 0.3415873138324823,
+      "mid": 0.1440655501768221,
+      "high": 0.001981329500514297,
+      "calls": 23,
+      "label": "front"
+    },
+    {
+      "at": 27314.10000014305,
+      "stage": "prism-nova",
+      "time": 5.003710999856949,
+      "source": "audio",
+      "actor": 5.003710999856949,
+      "bass": 0.34390697627164596,
+      "mid": 0.1449852086005149,
+      "high": 0.009087787562923437,
+      "calls": 23,
+      "label": "moon"
+    },
+    {
+      "at": 31381.400000095367,
+      "stage": "celestial-pavilion",
+      "time": 8.505432333047228,
+      "source": "audio",
+      "actor": 8.505432333047228,
+      "bass": 0.3732605044891063,
+      "mid": 0.1380057280162162,
+      "high": 0.03875987307625947,
+      "calls": 26,
+      "label": "pavilion"
+    },
+    {
+      "at": 32881.5,
+      "stage": "celestial-pavilion",
+      "time": 10.005589333047226,
+      "source": "audio",
+      "actor": 10.005589333047226,
+      "bass": 0.3710862115849198,
+      "mid": 0.11574784701506899,
+      "high": 0.005216953762126287,
+      "calls": 26,
+      "label": "bullet"
+    },
+    {
+      "label": "bullet orbit",
+      "time": 10.005589333047226,
+      "end": 10.005589333047226,
+      "actor": 10.005589333047226,
+      "frames": 139
+    },
+    {
+      "at": 37265.10000014305,
+      "stage": "celestial-pavilion",
+      "time": 12.00998199971389,
+      "source": "audio",
+      "actor": 12.00998199971389,
+      "bass": 0.3751302473995194,
+      "mid": 0.1295932869169225,
+      "high": 0.0013180455409937434,
+      "calls": 26,
+      "label": "lanterns"
+    },
+    {
+      "at": 38265,
+      "stage": "celestial-pavilion",
+      "time": 13.010039999666208,
+      "source": "audio",
+      "actor": 13.010039999666208,
+      "bass": 0.3789960421754818,
+      "mid": 0.12671565413911745,
+      "high": 0.008213653842728437,
+      "calls": 26,
+      "label": "aurora"
+    },
+    {
+      "at": 42281.40000009537,
+      "stage": "abyssal-aurora",
+      "time": 16.510653999475483,
+      "source": "audio",
+      "actor": 16.510653999475483,
+      "bass": 0.0899465700232664,
+      "mid": 0.12224478840350406,
+      "high": 0.04469583619907778,
+      "calls": 26,
+      "label": "aurora"
+    },
+    {
+      "at": 43281.200000047684,
+      "stage": "abyssal-aurora",
+      "time": 17.510655999475485,
+      "source": "audio",
+      "actor": 17.510655999475485,
+      "bass": 0.09194377753433501,
+      "mid": 0.09054736650896536,
+      "high": 0.04437556719421802,
+      "calls": 26,
+      "label": "lens"
+    },
+    {
+      "at": 44783.10000014305,
+      "stage": "abyssal-aurora",
+      "time": 19.01066599966622,
+      "source": "audio",
+      "actor": 19.01066599966622,
+      "bass": 0.3956847892367343,
+      "mid": 0.09969255910613228,
+      "high": 0.005589909243453964,
+      "calls": 27,
+      "label": "lens off"
+    },
+    {
+      "at": 45281.5,
+      "stage": "abyssal-aurora",
+      "time": 19.510658999570854,
+      "source": "audio",
+      "actor": 19.510658999570854,
+      "bass": 0.10257106064011652,
+      "mid": 0.11994850734472826,
+      "high": 0.0454405212412547,
+      "calls": 26,
+      "label": "side"
+    },
+    {
+      "at": 46782.40000009537,
+      "stage": "abyssal-aurora",
+      "time": 21.01056599966623,
+      "source": "audio",
+      "actor": 21.01056599966623,
+      "bass": 0.37345133286945736,
+      "mid": 0.12598011619540744,
+      "high": 0.007365626033543961,
+      "calls": 26,
+      "label": "orrery"
+    },
+    {
+      "at": 50748.10000014305,
+      "stage": "cyber-observatory",
+      "time": 24.508459666189832,
+      "source": "audio",
+      "actor": 24.508459666189832,
+      "bass": 0.38164052100585016,
+      "mid": 0.130515191840146,
+      "high": 0.038611382305812535,
+      "calls": 24,
+      "label": "observatory"
+    },
+    {
+      "at": 51248.40000009537,
+      "stage": "cyber-observatory",
+      "time": 25.00845066628521,
+      "source": "audio",
+      "actor": 25.00845066628521,
+      "bass": 0.38393514915413873,
+      "mid": 0.10174866456567447,
+      "high": 0.005965730429191691,
+      "calls": 24,
+      "label": "mr"
+    },
+    {
+      "at": 53498.40000009537,
+      "stage": "cyber-observatory",
+      "time": 27.258489666142157,
+      "source": "audio",
+      "actor": 27.258489666142157,
+      "bass": 0.038481930981146384,
+      "mid": 0.12162080991237956,
+      "high": 0.014666925043910747,
+      "calls": 0,
+      "label": "vr"
+    },
+    {
+      "at": 55698.90000009537,
+      "stage": "cyber-observatory",
+      "time": 29.458516666332894,
+      "source": "audio",
+      "actor": 29.458516666332894,
+      "bass": 0.14915430737370672,
+      "mid": 0.07049685550492016,
+      "high": 0.0013892177296416877,
+      "calls": 24,
+      "label": "snap"
+    },
+    {
+      "at": 58198.60000014305,
+      "stage": "cyber-observatory",
+      "time": 31.95856566633289,
+      "source": "audio",
+      "actor": 31.95856566633289,
+      "bass": 0.10610335887809809,
+      "mid": 0.09060007692462495,
+      "high": 0.002478799177646638,
+      "calls": 24,
+      "label": "end"
+    }
+  ],
+  "bytes": 72563336,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 87074736,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 141315336,
+      "externalLayerEstimate": 0
+    },
+    "adaptive": {
+      "enabled": false,
+      "targetHz": 60,
+      "level": 0,
+      "maxLevel": 4,
+      "status": "manual",
+      "reason": "initial",
+      "thermalLock": false,
+      "holdMs": 0,
+      "changes": 0,
+      "healthyMs": 0,
+      "effects": {
+        "bloom": true,
+        "beams": true,
+        "particles": true,
+        "pool": true
+      },
+      "sampleEpoch": 29,
+      "callbackHz": 59.880239520968516,
+      "p95Ms": 16.80000000000291,
+      "p99Ms": 16.80000000000291,
+      "gpuMs": 0.575616,
+      "gpuP95Ms": 2.986848,
+      "meanHz": 60,
+      "frames": 72,
+      "gpuSamples": 8,
+      "windowMs": 1200,
+      "timer": {
+        "supported": true,
+        "pending": 1,
+        "disjoint": 0,
+        "completed": 8,
+        "dropped": 0
+      }
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 3261,
+    "model": "id01",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999247,
+    "p50": 16.69999999999709,
+    "p95": 16.80000000000291,
+    "p99": 16.80000000000291
+  }
+}

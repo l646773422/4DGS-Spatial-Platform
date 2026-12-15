@@ -1,0 +1,278 @@
+{
+  "result": "PASS",
+  "bundle": {
+    "version": "4dgs-1ad3523dfd37",
+    "files": 297,
+    "bytes": 262030037
+  },
+  "packagedFiles": true,
+  "physicalTrackingValidated": false,
+  "results": [
+    {
+      "prefix": "/",
+      "preview": true,
+      "mobileStageRequests": 0,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false,
+      "modules": [
+        "170",
+        "function",
+        "function",
+        "function",
+        true,
+        true
+      ],
+      "reviewActors": [
+        "id01",
+        "menggu-dance",
+        "local-3dgs-sequence"
+      ],
+      "headsetLaunch": true,
+      "decodedThumbnails": 4,
+      "external": [],
+      "renders": [
+        {
+          "id": "prism-nova",
+          "calls": 23,
+          "triangles": 54876,
+          "glError": 0,
+          "model": "id01",
+          "points": 29013,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "celestial-pavilion",
+          "calls": 26,
+          "triangles": 54412,
+          "glError": 0,
+          "model": "id01",
+          "points": 37095,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "abyssal-aurora",
+          "calls": 26,
+          "triangles": 35614,
+          "glError": 0,
+          "model": "id01",
+          "points": 34148,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "cyber-observatory",
+          "calls": 24,
+          "triangles": 51400,
+          "glError": 0,
+          "model": "id01",
+          "points": 30829,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        }
+      ],
+      "local": null
+    },
+    {
+      "prefix": "/ar/",
+      "preview": true,
+      "mobileStageRequests": 0,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false,
+      "modules": [
+        "170",
+        "function",
+        "function",
+        "function",
+        true,
+        true
+      ],
+      "reviewActors": [
+        "id01",
+        "menggu-dance",
+        "local-3dgs-sequence"
+      ],
+      "headsetLaunch": true,
+      "decodedThumbnails": 4,
+      "external": [],
+      "renders": [
+        {
+          "id": "prism-nova",
+          "calls": 23,
+          "triangles": 54876,
+          "glError": 0,
+          "model": "id01",
+          "points": 29024,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "celestial-pavilion",
+          "calls": 26,
+          "triangles": 54412,
+          "glError": 0,
+          "model": "id01",
+          "points": 36517,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "abyssal-aurora",
+          "calls": 26,
+          "triangles": 35614,
+          "glError": 0,
+          "model": "id01",
+          "points": 32690,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "cyber-observatory",
+          "calls": 24,
+          "triangles": 51400,
+          "glError": 0,
+          "model": "id01",
+          "points": 33896,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        }
+      ],
+      "local": null
+    },
+    {
+      "prefix": "/4dgs/",
+      "preview": true,
+      "mobileStageRequests": 0,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false,
+      "modules": [
+        "170",
+        "function",
+        "function",
+        "function",
+        true,
+        true
+      ],
+      "reviewActors": [
+        "id01",
+        "menggu-dance",
+        "local-3dgs-sequence"
+      ],
+      "headsetLaunch": true,
+      "decodedThumbnails": 4,
+      "external": [],
+      "renders": [
+        {
+          "id": "prism-nova",
+          "calls": 23,
+          "triangles": 54876,
+          "glError": 0,
+          "model": "id01",
+          "points": 29013,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "celestial-pavilion",
+          "calls": 26,
+          "triangles": 54412,
+          "glError": 0,
+          "model": "id01",
+          "points": 36711,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "abyssal-aurora",
+          "calls": 26,
+          "triangles": 35614,
+          "glError": 0,
+          "model": "id01",
+          "points": 32688,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        },
+        {
+          "id": "cyber-observatory",
+          "calls": 24,
+          "triangles": 51400,
+          "glError": 0,
+          "model": "id01",
+          "points": 33612,
+          "referenceHeight": 1.3586168644403842,
+          "defaultHeight": 1.6,
+          "groundingTime": 1,
+          "environmentFallback": null,
+          "calibrated": false
+        }
+      ],
+      "local": [
+        {
+          "id": "cyber-observatory",
+          "calls": 24,
+          "triangles": 51400,
+          "glError": 0,
+          "model": "local-3dgs-sequence",
+          "points": 343202,
+          "referenceHeight": 1.73,
+          "defaultHeight": 1.73,
+          "groundingTime": 0.08,
+          "environmentFallback": null,
+          "calibrated": true
+        }
+      ]
+    }
+  ]
+}

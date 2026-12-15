@@ -357,7 +357,6 @@ export class XRConsoleRenderer {
   this.ensureResources();
   const gl = this.gl;
   const eye = viewerMatrix.slice(12, 15);
-  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
   gl.depthMask(false);
   try {
    if (preview) {
@@ -407,7 +406,7 @@ export class XRConsoleRenderer {
       gl.uniformMatrix4fv(this.ru.mvp, false, multiply(vp, ringMat));
       gl.uniform3f(this.ru.uAccent, accent[0], accent[1], accent[2]);
       gl.uniform1f(this.ru.uProgress, progress);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.overlay.quad.handle);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -416,7 +415,7 @@ export class XRConsoleRenderer {
     }
    }
   } finally {
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 

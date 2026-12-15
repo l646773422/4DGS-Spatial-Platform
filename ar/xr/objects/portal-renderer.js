@@ -184,7 +184,6 @@ export class XRPortalRenderer {
   const gl = this.overlay.gl;
   const prog = this.ensureProgram();
   const u = this.u;
-  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
   const seconds = (time ?? 0) / 1000;
   const viewer = viewerMatrix ? [viewerMatrix[12], viewerMatrix[13], viewerMatrix[14]] : null;
 
@@ -224,7 +223,7 @@ export class XRPortalRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
    }
   } finally {
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 }

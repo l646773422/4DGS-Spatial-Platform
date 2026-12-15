@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#111316">
+ <title>Lumina · 4D 导演台</title>
+ <link rel="stylesheet" href="./studio/studio.css">
+ <link rel="icon" href="data:,">
+</head>
+<body>
+ <header>
+  <div class="brand">
+   <svg viewBox="0 0 36 32" width="36" height="32" fill="none" aria-hidden="true"><path d="M3 26 16 4h5L8 26Zm9 0L23 7l3 5-8 14Zm10 0 6-11 6 11Z" fill="currentColor"/></svg>
+   <strong><a id="review" href="./review.html" title="返回验收台">LUMINA</a></strong><span>4D 导演台</span>
+  </div>
+  <div class="actions">
+   <a href="./" id="xr">头显入口 <span>↗</span></a>
+   <button id="shot" title="保存 PNG"><svg viewBox="0 0 24 24"><path d="M3 7h5l1.5-3h5L16 7h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>截图</button>
+   <button id="record"><i></i>录制</button>
+   <button id="clean" title="净屏 · 按 H 返回">净屏 <kbd>H</kbd></button>
+  </div>
+ </header>
+ <main>
+  <section id="monitor" aria-label="舞台预览">
+   <canvas id="output" tabindex="0" aria-label="拖动旋转，右键平移，滚轮缩放，双击重置"></canvas>
+   <div class="viewHead overlay"><span class="live"><b></b><span id="live">准备中</span></span><span id="viewLabel"></span></div>
+   <div class="viewInfo overlay" id="pixels"></div>
+   <div class="corner overlay"><small id="setId"></small><h1 id="setName"></h1></div>
+   <div class="lensTools overlay">
+    <button id="orbit" title="自由观察">自由</button><button id="dolly" title="电影运镜">运镜</button><button id="home" title="回到观众位">复位</button>
+   </div>
+   <div id="cueBar" hidden><span id="act"></span>
+<button id="cueNext" title="触发下一节点">继续 <kbd>↵</kbd></button>
+<button id="skip" title="跳过本次开场">跳过 <kbd>K</kbd></button></div>
+<div id="notice" role="status" aria-live="polite">正在准备渲染器…</div>
+   <button hidden id="pickPerformer">选择本地舞者 · GSSEQ / PLY / I3DV</button>
+   <button id="restore" hidden>重建预览</button>
+  </section>
+  <aside>
+   <section class="controls">
+    <h2>场景调度<span>SCENE</span></h2>
+    <label>舞台<select id="stage"></select></label>
+    <label>演员<span class="choose"><select id="actor"></select><button id="open" title="打开本地序列" aria-label="本地序列">＋</button></span></label>
+    <input type="file" multiple hidden id="file" accept=".gsseq,.gseq,.i3dv,.ply">
+    <div class="row"><span>空间</span><div class="group"><button id="vr" aria-pressed="true">VR 舞台</button><button id="mr">MR 模拟</button></div></div>
+    <div class="row"><span>音轨</span><div class="group"><button id="audio" title="读取本地音乐">导入音乐</button><button id="mute" aria-pressed="false">静音</button></div></div>
+    <input type="file" id="music" hidden accept="audio/*">
+   </section>
+   <section class="controls" id="opening">
+<h2>演出开场<button id="config" title="载入本地入场配置">导入 JSON</button></h2>
+<label>预设<select id="intro"><option value="wormhole-full">星穹三幕 · 14 s</option><option value="wormhole-express">极速跃迁 · 4.5 s</option><option value="holo-totem">星耀圣物 · 8.5 s</option><option value="stage-materialize">原地建台 · 3.2 s</option><option value="instant">直入 · 0.5 s</option></select></label>
+<label>互动<select id="mode"><option value="auto">自动 · 连续播放</option><option value="hybrid" selected>混合 · 可提前触发</option><option value="interactive">交互 · 等待手势</option></select></label>
+<input hidden type="file" id="script" accept="application/json,.json">
+<div class="twins"><button id="motion" aria-pressed="false" title="降低虫洞、星轨与旋转速度">低运动</button><button id="replay">重播开场 <kbd>I</kbd></button></div>
+</section>
+<section class="controls" id="fx">
+    <h2>演出控制<span>SHOW</span></h2>
+    <label>灯光<input type="range" min=".15" max="2" step=".05" value="1" id="light"><output id="level" for="light">100%</output></label>
+    <div class="twins">
+     <button id="lens">透视镜 <kbd>X</kbd></button><button id="snap">响指 <kbd>S</kbd></button>
+     <button id="freeze">子弹时间 <kbd>B</kbd></button><button id="resetFx">复位演员</button>
+    </div>
+   </section>
+   <section class="controls">
+    <h2>画面<span>RENDER</span></h2>
+    <label>画质<select id="quality"><option value="high">高精度 · HDR</option><option value="lite">轻量 · SDR</option></select></label>
+    <label>高斯<select id="path"><option value="float">Float · 浮点累积</option><option value="direct">Direct · 直接绘制</option></select></label>
+    <div class="twins"><button id="bloom" aria-pressed="true">泛光</button><button id="fxaa" aria-pressed="true">FXAA</button></div>
+   </section>
+   <section class="metrics">
+    <h2>性能监看<span id="renderer">WEBGL 2</span></h2>
+    <div class="pair"><strong id="fps">—</strong> FPS <span>P95 <b id="p95">—</b> ms</span></div>
+    <dl>
+     <dt>GPU / 调节档</dt><dd id="adaptive">—</dd>
+     <dt>舞台提交 / 三角形</dt><dd id="calls">—</dd>
+     <dt>高斯排序 / MLP 提交</dt><dd id="sort">—</dd>
+     <dt>可见高斯点</dt><dd id="points">—</dd>
+     <dt title="演员与舞台资源、应用自有帧缓冲的分配估算，不含驱动私有开销">应用分配估算</dt><dd id="vram">—</dd>
+    </dl>
+   </section>
+  </aside>
+  <section class="desk">
+   <nav id="cameras" aria-label="验收机位"></nav>
+   <div class="transport">
+    <button id="start" title="回到起点" aria-label="回到起点"><svg viewBox="0 0 24 24"><path d="M5 5v14m14-14L8 12l11 7Z"/></svg></button>
+    <button id="play" title="播放 / 暂停 · 空格" aria-label="播放或暂停"><svg viewBox="0 0 24 24"><path id="symbol" fill="currentColor" stroke="none" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+    <time id="time">00:00.00</time>
+    <input type="range" aria-label="演出时间" id="timeline" min="0" max="10" value="0" step=".001">
+    <time id="duration">00:00.00</time>
+    <select id="speed" aria-label="速度"><option value="normal">1.0×</option><option value="slow">0.35×</option></select>
+   </div>
+  </section>
+ </main>
+ <script type="module" src="./studio/app.js"></script>
+</body>
+</html>

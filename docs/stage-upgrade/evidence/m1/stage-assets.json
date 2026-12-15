@@ -1,0 +1,225 @@
+{
+  "initial": {
+    "geometries": 0,
+    "textures": 0
+  },
+  "loads": [
+    {
+      "id": "png",
+      "vertices": 3,
+      "pixel": [
+        243,
+        86,
+        42,
+        255
+      ],
+      "mode": "pmrem",
+      "pmrem": true,
+      "ledger": {
+        "pmremBytes": 344064,
+        "peakPmremBytes": 753664,
+        "environmentFallback": null,
+        "downloadBytes": 34328
+      },
+      "loaded": {
+        "geometries": 1,
+        "textures": 2
+      },
+      "released": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "glError": 0
+    },
+    {
+      "id": "basis",
+      "vertices": 3,
+      "pixel": [
+        243,
+        86,
+        42,
+        255
+      ],
+      "mode": "pmrem",
+      "pmrem": true,
+      "ledger": {
+        "pmremBytes": 344064,
+        "peakPmremBytes": 753664,
+        "environmentFallback": null,
+        "downloadBytes": 34520
+      },
+      "loaded": {
+        "geometries": 1,
+        "textures": 2
+      },
+      "released": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "glError": 0
+    },
+    {
+      "id": "png",
+      "vertices": 3,
+      "pixel": [
+        243,
+        83,
+        23,
+        255
+      ],
+      "mode": "no-extension",
+      "pmrem": false,
+      "ledger": {
+        "pmremBytes": 0,
+        "peakPmremBytes": 0,
+        "environmentFallback": "half-float-unsupported",
+        "downloadBytes": 34328
+      },
+      "loaded": {
+        "geometries": 1,
+        "textures": 1
+      },
+      "released": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "glError": 0
+    },
+    {
+      "id": "png",
+      "vertices": 3,
+      "pixel": [
+        243,
+        83,
+        23,
+        255
+      ],
+      "mode": "incomplete",
+      "pmrem": false,
+      "ledger": {
+        "pmremBytes": 0,
+        "peakPmremBytes": 0,
+        "environmentFallback": "half-float-unsupported",
+        "downloadBytes": 34328
+      },
+      "loaded": {
+        "geometries": 1,
+        "textures": 1
+      },
+      "released": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "glError": 0
+    },
+    {
+      "id": "png",
+      "vertices": 3,
+      "pixel": [
+        243,
+        86,
+        42,
+        255
+      ],
+      "mode": "pmrem",
+      "pmrem": true,
+      "ledger": {
+        "pmremBytes": 344064,
+        "peakPmremBytes": 753664,
+        "environmentFallback": null,
+        "downloadBytes": 34328
+      },
+      "loaded": {
+        "geometries": 1,
+        "textures": 2
+      },
+      "released": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "glError": 0
+    }
+  ],
+  "errors": [
+    [
+      "png",
+      "Error",
+      "Stage loading requires an idle renderer"
+    ],
+    [
+      "png",
+      "AbortError",
+      "signal is aborted without reason"
+    ],
+    [
+      "../escape",
+      "Error",
+      "Invalid stage id"
+    ],
+    [
+      "missing",
+      "Error",
+      "Missing or duplicate stage: missing"
+    ],
+    [
+      "no-resource",
+      "Error",
+      "Invalid stage resources: no-resource"
+    ],
+    [
+      "external",
+      "Error",
+      "Stage GLB must be self-contained"
+    ],
+    [
+      "wrong-length",
+      "Error",
+      "Stage length mismatch: wrong-length/model.glb"
+    ],
+    [
+      "wrong-hash",
+      "Error",
+      "Stage SHA-256 mismatch: wrong-hash/studio.hdr"
+    ],
+    [
+      "bad-hdr",
+      "Error",
+      "THREE.RGBELoader: Read Error: no header found"
+    ],
+    [
+      "basis",
+      "AbortError",
+      "signal is aborted without reason"
+    ],
+    [
+      "png",
+      "AbortError",
+      "signal is aborted without reason"
+    ],
+    [
+      "png",
+      "AbortError",
+      "signal is aborted without reason"
+    ],
+    [
+      "wrong-hash",
+      "Error",
+      "Stage SHA-256 mismatch: wrong-hash/studio.hdr"
+    ],
+    [
+      "bad-hdr",
+      "Error",
+      "THREE.RGBELoader: Read Error: no header found"
+    ]
+  ],
+  "workers": 2,
+  "live": 0,
+  "maxWorkers": 1,
+  "uploads": 8,
+  "afterAbort": {
+    "geometries": 0,
+    "textures": 0
+  },
+  "staleWrites": 0,
+  "staleBitmapClosed": true
+}

@@ -1,0 +1,302 @@
+[
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "intro": "instant"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "intro": "instant"
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "intro": "instant"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "intro": "instant"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "intro": "instant"
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "intro": "instant"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "intro": "instant"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "intro": "instant"
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "intro": "instant"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "intro": "wormhole-full"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "intro": "wormhole-express"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "intro": "holo-totem"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "intro": "stage-materialize"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "intro": "instant"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "intro": "instant"
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "intro": "instant"
+  }
+]

@@ -3,22 +3,31 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#152328"><title>数字资产场景 · WebXR</title>
- <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css?v=13">
+ <link rel="stylesheet" href="../xr-check/style.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./objects/landing.css?v=14">
 </head>
 <body>
  <main>
   <header><a class="wordmark" href="./">4DGS<span> / </span>数字资产场景</a><a class="header-probe" id="space-pro-check" href="../xr-check/">PICO Space Pro 专项诊断 <span>↗</span></a></header>
   <section class="intro asset-intro"><div><h1>在房间里布置演出</h1><p class="lead">把人物和道具放在真实房间里。下次在同一房间打开，打个响指，它们就会在你摆好的位置入场。</p></div></section>
+  <section hidden id="venueWelcome" aria-label="演出准备">
+   <div><strong id="venueSummary"></strong><p id="venueNote"></p></div>
+   <div><button hidden id="venuePick">选择本地序列</button><button id="venueAr" disabled>进入透视会话</button><button id="venueVr" disabled>进入纯 VR</button></div>
+  </section>
   <section class="settings" aria-label="画质">
    <label>模型画质<select id="modelQuality"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
    <label>渲染分辨率<select id="quality"><option value="1" selected>清晰 · 100%</option><option value="native">超清 · 原生</option><option value="0.75">流畅 · 75%</option><option value="0.5">低 · 50%</option></select></label>
    <label>入场效果<select id="entrance-effect"></select></label>
    <label>退场效果<select id="exit-effect"></select></label>
-   <label>舞台布光<select id="stage-light"><option value="off">关</option><option value="on">开 · 双色追光 + 光尘</option></select></label>
+   <label>三维舞台<select id="show-stage"><option value="off">关闭 · 原有场景</option><option value="prism-nova">星穹棱镜竞技场</option><option value="celestial-pavilion">天宫镜水·流金浮台</option><option value="abyssal-aurora">深渊极光圣殿</option><option value="cyber-observatory">赛博星轨天文台</option><option value="studio">灯光排练场</option></select></label>
+   <label class="show-option" hidden>演出开场<select id="show-intro"><option value="wormhole-full">星穹三幕</option><option value="wormhole-express">极速跃迁</option><option value="holo-totem">星耀圣物</option><option value="stage-materialize">原地建台</option><option value="instant">直入</option></select></label>
+<label class="show-option" hidden>交互<select id="show-mode"><option value="auto">自动</option><option value="hybrid" selected>混合</option><option value="interactive">手势触发</option></select></label>
+<label class="show-option" hidden>运动<select id="show-motion"><option value="normal">标准</option><option value="reduced">低运动</option></select></label>
+<label>舞台布光<select id="stage-light"><option value="off">关</option><option value="on">开 · 双色追光 + 光尘</option></select></label>
    <label>VR 场景<select id="vr-environment"></select></label>
    <label>维度转场<select id="vr-transition"><option value="rift">维度波前</option><option value="portal">巨型传送门</option></select></label>
    <label>虚拟手皮肤<select id="hand-skin"></select></label>
   </section>
+  <p><a id="venueReview" href="./review.html">舞台验收台 ↗</a>　<a href="./studio.html">打开桌面导演台 ↗</a></p>
   <section class="local-sequence" aria-label="本地 3DGS 序列">
    <div class="local-sequence-actions">
     <button id="pick-local-seq-dir" type="button">打开本地 3DGS 文件夹</button>
@@ -53,6 +62,6 @@
   <nav class="asset-links" aria-label="其他入口"><a id="ordinaryAr" href="../?experience=ar">普通 AR</a><a href="./player.html">播放诊断</a><a href="../xr-check/">检查头显能力 · Space Pro</a></nav>
   <small class="launch-note" id="xr-build"></small>
  </main>
- <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=49"></script>
+ <canvas id="xrCanvas" hidden></canvas><script type="module" src="./objects/app.js?v=50"></script>
 </body>
 </html>

@@ -243,16 +243,15 @@ export class XRLensOverlay {
   const style = lens.style ?? 'core';
   if (!this.textures[style]) this.textures[style] = makeTexture(this.overlay, RETICLES[style] ?? RETICLES.core);
   const gl = this.overlay.gl;
-  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
   const spin = lens.clock * 0.45 + (lens.spinBoost ?? 0);
   const alpha = 0.94 * (lens.opacity ?? 1);
   gl.depthMask(false);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
    this.overlay.drawTexture(this.textures[style], vp, lensMatrix(lens, spin), alpha);
   } finally {
    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 }

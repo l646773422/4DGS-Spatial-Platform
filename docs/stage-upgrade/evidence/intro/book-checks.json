@@ -1,0 +1,491 @@
+{
+  "hits": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+  ],
+  "data": {
+    "closed": {
+      "calls": 3,
+      "triangles": 3784,
+      "memory": {
+        "geometries": 3,
+        "textures": 1
+      },
+      "error": 0,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "atlasVersion": 1,
+      "points": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fps": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn": 0
+    },
+    "opening": {
+      "calls": 4,
+      "triangles": 6280,
+      "memory": {
+        "geometries": 4,
+        "textures": 1
+      },
+      "error": 0,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "atlasVersion": 1,
+      "points": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fps": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn": 0
+    },
+    "open": {
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0
+    },
+    "oblique": {
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0
+    },
+    "three-quarter": {
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.760451400454762,
+        0.5945370678793651
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0.338554382324219
+    },
+    "turn": {
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.7850000000000001,
+        0.66
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0.500000000000001
+    },
+    "turned": {
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14000000000000007
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 1
+    },
+    "lite": {
+      "calls": 10,
+      "triangles": 7502,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0
+    },
+    "still": {
+      "calls": 9,
+      "triangles": 7030,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        2,
+        2,
+        10,
+        5,
+        7,
+        6,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        5,
+        9,
+        11,
+        9,
+        -1,
+        -1
+      ],
+      "turn": 0
+    }
+  },
+  "checks": {
+    "paused": {
+      "count": 108,
+      "max": 21,
+      "sum": 191
+    },
+    "stereo": {
+      "count": 361206,
+      "max": 247,
+      "sum": 6658692
+    },
+    "left": {
+      "image": null,
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        1,
+        10,
+        3,
+        7,
+        0,
+        10,
+        0,
+        4,
+        3,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        6,
+        3,
+        11,
+        1,
+        -1,
+        -1
+      ],
+      "turn": 0
+    },
+    "empty": {
+      "image": null,
+      "calls": 10,
+      "triangles": 7906,
+      "memory": {
+        "geometries": 9,
+        "textures": 2
+      },
+      "error": 0,
+      "position": [
+        0.54,
+        1.59,
+        0.14
+      ],
+      "atlasVersion": 2,
+      "points": [
+        12,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "fps": [
+        12,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "turn": 0
+    },
+    "tinted": {
+      "count": 297658,
+      "max": 189,
+      "sum": 6055258
+    },
+    "replay": {
+      "count": 49,
+      "max": 1,
+      "sum": 49
+    },
+    "hdr": {
+      "peak": 3.798828125,
+      "error": 0
+    },
+    "hidden": 0,
+    "after": {
+      "children": 0,
+      "geometries": 0,
+      "textures": 0,
+      "error": 0
+    },
+    "initialHit": [
+      0.54,
+      1.59,
+      0.14
+    ],
+    "particleCounts": [
+      7356,
+      7030
+    ]
+  }
+}

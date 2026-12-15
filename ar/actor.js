@@ -27,11 +27,33 @@ export function localCamera(model,view){
 function localPoint(inv,[x,y,z]){
  return [inv[0]*x+inv[4]*y+inv[8]*z+inv[12],inv[1]*x+inv[5]*y+inv[9]*z+inv[13],inv[2]*x+inv[6]*y+inv[10]*z+inv[14]];
 }
-function localDirection(inv,[x,y,z]){
- const dx=inv[0]*x+inv[4]*y+inv[8]*z,dy=inv[1]*x+inv[5]*y+inv[9]*z,dz=inv[2]*x+inv[6]*y+inv[10]*z;
+// actorTransform is rigid with a positive uniform scale. transpose(basis) * dirWorld
+// therefore gives the source-space direction after normalization. Never include
+// the pivot translation or the view matrix, which would move the light per eye.
+export function assetDirection(model,[x,y,z]){
+ const dx=model[0]*x+model[1]*y+model[2]*z;
+ const dy=model[4]*x+model[5]*y+model[6]*z;
+ const dz=model[8]*x+model[9]*y+model[10]*z;
  const length=Math.hypot(dx,dy,dz)||1;
  return [dx/length,dy/length,dz/length];
 }
+// After a large scrub, stale lookahead frames can fill the entire decoder
+// queue. The upload scheduler refuses to evict a nearer slot in their favour,
+// so leave one place for the requested frame before its next prefetch pass.
+function reserveRequestedFrame(stream,index){
+ const {decodedQueue,inFlightDecodes,decodeWorkers,frameCount:n}=stream;
+ if(decodedQueue.size+inFlightDecodes.size<decodeWorkers.length+stream.maxDecodedQueue||
+    decodedQueue.has(index)||inFlightDecodes.has(index)||stream.uploadJob?.targetFrame===index||
+    stream.findSlotForFrame(index))return;
+ const direction=stream.actor.playbackRate<0?-1:1;
+ let farthest=-1,distance=-1;
+ for(const frame of decodedQueue.keys()){
+  const ahead=((frame-index)*direction+n)%n;
+  if(ahead>distance){farthest=frame;distance=ahead;}
+ }
+ if(farthest>=0)decodedQueue.delete(farthest);
+}
+
 export class ActorPlayer{
  constructor(gl,onProgress=()=>{},modelQuality='high',sampleGeometry=null){
   this.gl=gl;this.renderer=null;this.onProgress=onProgress;
@@ -40,6 +62,7 @@ export class ActorPlayer{
   this.sortHz=sortRates[this.modelQuality];
   this.metrics={ready:false,loading:true,time:0,duration:0,segment:-1,sortMs:0,roundTripMs:0,points:0,drawnFrames:0,error:null,segments:[],recoveries:0,modelQuality:this.modelQuality};
   this.camera={back:[0,1,0],eye:[0,3,.7]};this.playing=true;this.playbackRate=1;this.playbackPosition=0;this.time=0;this.last=null;this.disposed=false;
+  this.externalClock=null;
   this.onTelemetry=null;
   this.controller=new AbortController();
  }
@@ -162,8 +185,49 @@ export class ActorPlayer{
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }
+ // Set once per show frame, before preparing either eye. Keep the unwrapped
+ // time for rewind and the local loop cursor for the decoder. Passing null
+ // releases the clock without replaying wall time spent under external control.
+ setExternalClock(seconds){
+  if(seconds==null){
+   if(this.externalClock!==null){this.last=null;this.externalClock=null;}
+   return;
+  }
+  if(!Number.isFinite(seconds))throw new TypeError('Invalid actor clock');
+  this.externalClock=Math.max(0,seconds);
+ }
+
+ syncExternalClock(now){
+  const position=this.externalClock;
+  if(position===null)return;
+  const stream=this.plySequence;
+  const duration=stream?.duration??this.sequence.duration;
+  const fps=stream?.fps||this.config.fps||30;
+  const elapsed=this.last===null||!this.playing?0:Math.min(.1,Math.max(0,(now-this.last)/1000));
+  const drift=position-(this.playbackPosition+elapsed*this.playbackRate);
+  let local=position%duration;
+  // Correct floating point boundary errors, e.g. 1.2 % 0.4 rounds toward 0.4.
+  const epsilon=Math.max(1,position)*Number.EPSILON*4;
+  if(duration-local<=epsilon)local=0;
+  if(stream){
+   const boundary=Math.round(local*fps);
+   if(Math.floor(local*fps)<boundary&&boundary/fps-local<=epsilon)local+=epsilon;
+   const index=Math.min(stream.frameCount-1,Math.floor(local*fps));
+   reserveRequestedFrame(stream,index);
+   this.metrics.clockTargetFrame=index;
+  }
+  if(position!==this.playbackPosition&&Math.abs(drift)>1/fps+epsilon){
+   this.seek(local);
+   this.metrics.clockSeeks=(this.metrics.clockSeeks??0)+1;
+  }
+  this.playbackPosition=position;
+  this.time=local;
+  this.last=null; // Suppress the controller's own delta for this update.
+ }
+
  prewarmFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',orientation={}){
   if(!this.metrics.ready||this.disposed)return;
+  this.syncExternalClock(now);
   if(this.plySequence){this.plySequence.prewarmFrame(view,anchor,height,yaw,now,surface,alignment,orientation);return;}
   if(!this.sequence?.segments?.length||!this.resident)return;
   const model=actorTransform(this.config,anchor,height,yaw,surface,alignment,orientation);
@@ -175,6 +239,7 @@ export class ActorPlayer{
  }
  prepareFrame(view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
   if(!this.metrics.ready||this.disposed)return;
+  this.syncExternalClock(now);
   if(this.plySequence)return this.plySequence.prepareFrame(view,anchor,height,yaw,now,surface,alignment,opacity,orientation);
   if(this.last!==null&&this.playing){
    const elapsed=Math.min(.1,Math.max(0,(now-this.last)/1000));
@@ -190,7 +255,7 @@ export class ActorPlayer{
   this.resident.request(local,this.camera,now);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index,drawnFrames:this.renderer.drawnFrames,
    playing:this.playing,sortHz:this.renderer.sortHz});
-  return{model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry};
+  return{model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry??this.config.sampledGeometry};
  }
  drawView(projection,view,frame,target=null){
   if(!frame||!this.metrics.ready||this.disposed)return;
@@ -204,6 +269,7 @@ export class ActorPlayer{
    origin:frame.fx.worldOrigin?localPoint(inv(),frame.fx.worldOrigin):frame.fx.origin}:null;
   const stage=frame.stageLight?.strength>0?{...frame.stageLight,pivot:this.config.pivot,up:this.config.sourceUp,
    right:this.config.sourceRight,front:this.config.sourceFront,height:this.config.referenceHeight}:null;
+  if(stage?.directionWorld)stage.direction=assetDirection(frame.model,stage.directionWorld);
   this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,frame.lens??null,stage);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
  }

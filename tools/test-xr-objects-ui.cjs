@@ -105,6 +105,29 @@ function driveHands(){
    return time;
   };
  });
+ // Exercise the active two-hand menu route. Keep the negative pinch/tracking-loss checks above.
+ f.pokeMenu=()=>new Promise(resolve=>{
+  // The anchored replay enters with a different yaw. Keep the palm facing the viewer.
+  const c=Math.cos(f.viewerYaw),s=Math.sin(f.viewerYaw);
+  const at=(dx,dy,dz=0)=>[f.viewerX+c*(dx-.15)+s*(dz-.42),1.52+dy,c*(dz-.42)-s*(dx-.15)];
+  const joints={wrist:at(0,-.08),'thumb-tip':at(-.07,0)};
+  fingerNames.forEach((name,i)=>finger(joints,name,[0,.03,.055,.078].map(d=>at((i-1.5)*.022,d))));
+  const left={handedness:'left',targetRayMode:'tracked-pointer',targetRaySpace:{kind:'ray'},hand:new Map(Object.entries(joints))};
+  const right=f.session.inputSources.find(s=>s.handedness==='right'),previous=right.hand;
+  f.session.inputSources.push(left);
+  let frame=0;
+  f.beforeFrame=now=>{
+   if(frame===0)f.setHand(null);
+   if(frame===15)f.setHand({'index-finger-tip':at(0,-.03,.024)});
+   if(frame===25){
+    right.hand=previous;
+    f.session.inputSources.splice(f.session.inputSources.indexOf(left),1);
+    delete f.beforeFrame;resolve();
+   }
+   frame++;
+   return now;
+  };
+ });
  f.palm=(side,position,up=true)=>{
   let joints=null;
   if(position){
@@ -183,7 +206,10 @@ function driveHands(){
   const tracePage=await open('ar','?snapTrace=1'),reports=[];
   assert.equal(await tracePage.locator('#snap-trace').isVisible(),true);
   await tracePage.route('**/ar/report',async route=>{
-   reports.push(route.request().postDataJSON());
+   const payload=route.request().postDataJSON();
+   if(['xr-crash-log','xr-crash-survivor'].includes(payload.kind)){
+    assert.doesNotMatch(JSON.stringify(payload),/"(?:samples|jointIndices|jointMatrices|joints)"\s*:/);
+   }else reports.push(payload);
    await route.fulfill({status:201,json:{saved:true,id:'snap-trace-test.json'}});
   });
   await tracePage.click('#start-vr');
@@ -250,8 +276,8 @@ function driveHands(){
   assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.menu),'home','Hidden panel positions cannot open menus');
   await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,20],[null,3],[.012,48]));
   assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),true,'Brief pinches and tracking loss cannot toggle presentation');
-  await tracePage.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
-  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),false,'Holding a left pinch restores the UI once');
+  await tracePage.evaluate(()=>fakeXR.pokeMenu());
+  assert.equal(await tracePage.evaluate(()=>xrAssets.report().scene.presentation),false,'Holding a palm menu poke restores the UI once');
   assert.equal(await tracePage.evaluate(()=>showOverlays.hudWhileHidden),0);
   assert.equal(await tracePage.evaluate(()=>xrAssets.host.gl.getError()),0);
   await tracePage.click('#stop');
@@ -304,7 +330,7 @@ function driveHands(){
   });
   await click(page,'add');
   const objectIds=['cup','ball','box','yes_hand','jake','kunkun','shiba','squirtle','human_100k'].map(id=>`object:${id}`);
-  assert.deepEqual(await page.evaluate(()=>xrObjects.report().scene.options.map(item=>item.id)),[...objectIds,'table:display-table']);
+  assert.deepEqual(await page.evaluate(()=>xrObjects.report().scene.options.map(item=>item.id)),[...objectIds.slice(0,3),'console:dimension-console',...objectIds.slice(3),'table:display-table']);
   await click(page,'asset:object:ball');await page.waitForFunction(()=>xrObjects.report().scene.pending==='对照球');
   await click(page,'cancel');assert.equal(await page.evaluate(()=>xrAssets.report().scene.pending),null);
   await click(page,'add');
@@ -365,7 +391,18 @@ function driveHands(){
   await page.evaluate(()=>fakeXR.aimAt([-.8,1,-1]));
   await pose(page,[-.15,1.14,-.70],false);await pose(page,[-.15,1.14,-.70],true);
   await page.waitForFunction(()=>xrObjects.report().scene.held==='attach'&&xrObjects.report().scene.objects.length===2);
-  await pose(page,[-.08,1.18,-.72],true);await pose(page,[.07,1.20,-.76],false);
+  // Sample the same throw at 50 Hz. Teleporting the hand between two Playwright
+  // calls can fling the prop beyond the finite floor when the software GPU is fast.
+  await page.evaluate(()=>new Promise(resolve=>{
+   let frame=0,time;
+   fakeXR.beforeFrame=now=>{
+    time=time===undefined?now:time+20;
+    const t=frame/10;
+    fakeXR.hand([-.15+.22*t,1.14+.06*t,-.70-.06*t],frame<10);
+    if(frame++===10){delete fakeXR.beforeFrame;resolve();}
+    return time;
+   };
+  }));
   await page.waitForFunction(()=>{
    const scene=xrObjects.report().scene,o=scene.objects[1];return !scene.held&&o.position.x>.12&&Math.hypot(...Object.values(o.velocity))>.25;
   });
@@ -424,6 +461,9 @@ function driveHands(){
   await drive(vr,'grasp',settledCup,false);await drive(vr,'grasp',settledCup,true);
   await vr.waitForFunction(()=>xrObjects.report().scene.held==='grasp');
   await drive(vr,'grasp',[settledCup[0],settledCup[1]+.06,settledCup[2]],true);
+  // Hold stationary before tracking loss. Fast mid-swing losses intentionally carry
+  // momentum and are covered separately by test-xr-show-v2.
+  await vr.waitForTimeout(350);
   await drive(vr,'grasp',settledCup,true,'wrist');
   assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'Losing the palm cancels a grip');
   assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0].velocity.y<=.05),'Tracking loss cannot launch the cup');
@@ -434,6 +474,7 @@ function driveHands(){
   await drive(vr,'grasp',nextGrip,false);await drive(vr,'grasp',nextGrip,true);
   await vr.waitForFunction(()=>xrObjects.report().scene.held==='grasp');
   await drive(vr,'grasp',[nextGrip[0],nextGrip[1]+.05,nextGrip[2]],true);
+  await vr.waitForTimeout(350);
   await drive(vr,'grasp',[nextGrip[0],nextGrip[1]+.10,nextGrip[2]],false,'ring');
   assert.equal(await vr.evaluate(()=>xrObjects.report().scene.held),null,'A lost finger cancels a grip');
   assert.ok(await vr.evaluate(()=>xrObjects.report().scene.objects[0].velocity.y<=.05),'Losing a finger does not turn hand opening into a throw');
@@ -527,8 +568,8 @@ function driveHands(){
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.selectedId),'object:1');
   assert.equal(await mixed.evaluate(()=>propDraws.count),0,'Placed static assets are also hidden');
   await click(mixed,'scene','场景资产');
-  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
-  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),true,'Left pinch also hides the menu while browsing assets');
+  await mixed.evaluate(()=>fakeXR.pokeMenu());
+  assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),true,'Palm menu also hides the panel while browsing assets');
   for(const mode of ['open','slow','interrupted']){
    await mixed.evaluate(mode=>fakeXR.snap(mode),mode);
    assert.equal((await motion()).phase,'hidden',`${mode} must leave the animation hidden`);
@@ -544,7 +585,7 @@ function driveHands(){
    const {display,motions,menu,presentation}=xrAssets.report().scene;
    return presentation&&menu==='scene'&&display.progress===propDraws.progress&&display.progress===motions[0].revealProgress;
   }),true,'Global snap works with the menu hidden and both asset types share the same reveal progress');
-  await mixed.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
+  await mixed.evaluate(()=>fakeXR.pokeMenu());
   assert.equal(await mixed.evaluate(()=>xrAssets.report().scene.presentation),false,'Restoring the menu preserves the asset list');
   await click(mixed,'back','返回');
   await mixed.waitForFunction(()=>{const [motion]=xrAssets.report().scene.motions;return motion.playing&&motion.time>0;});
@@ -794,7 +835,7 @@ function driveHands(){
   await page.evaluate(({x,y,z})=>fakeXR.aimAt([x,y,z-1.5]),prop.position);
   await pose(page,[-.26,1.16,-.23],false);
   assert.deepEqual(await page.evaluate(()=>fakeXR.rays),[],'The audience sees no guide rays while the menu is hidden');
-  await page.evaluate(()=>fakeXR.menuPinch([.060,3],[.012,98]));
+  await page.evaluate(()=>fakeXR.pokeMenu());
   await page.waitForFunction(()=>!xrAssets.report().scene.presentation);
   const cue=async id=>{
    await page.evaluate(async id=>{
@@ -847,12 +888,12 @@ function driveHands(){
   };
   await palm('left',[.3,1.2,-.6]);
   await assertOnStage('One open palm leaves the dancer on stage');
-  assertScan(await transfer(true,'right',[.384,1.2,-.6]),actor.height,.22,actor.position);
+  assertScan(await transfer(true,'right',[.384,1.2,-.6]),actor.height,.15,actor.position);
   assert.equal((await read()).performance.palm,true,'Both open palms held together support the dancer');
   const miniature=await page.evaluate(()=>fakeXR.performer);
   assert.equal(miniature.height,.15);
   assert.ok(Math.abs(miniature.anchor.x-.342)<.006,'The dancer stands between the two palms');
-  assertScan(await transfer(false,'right',[.53,1.2,-.6]),.22,actor.height,miniature.anchor);
+  assertScan(await transfer(false,'right',[.53,1.2,-.6]),.15,actor.height,miniature.anchor);
   await assertOnStage('Separating the palms returns the dancer to the stage');
   await palm('right',[.384,1.2,-.6]);
   await settle(true);
@@ -970,10 +1011,20 @@ function driveHands(){
    renderer.renderContent=function(view,frame,scene,target){
     fakeXR.previewTable=scene.tablePreview?Array.from(scene.tablePreview.fixedPose):null;
     if(!fakeXR.tablePixels||fakeXR.tablePixels.length===2)return;
+    // The table is off-centre and the centre ray may cross an empty part of the
+    // mesh. Compare actual coverage against the pre-draw buffer in each eye.
+    const gl=this.gl,{x,y,width,height}=target.viewport;
+    const before=new Uint8Array(4*width*height),after=new Uint8Array(before.length);
+    gl.readPixels(x,y,width,height,gl.RGBA,gl.UNSIGNED_BYTE,before);
     render.call(this,view,frame,scene,target);
-    const gl=this.gl,{x,y,width,height}=target.viewport,rgba=new Uint8Array(4);
-    gl.readPixels(x+Math.floor(width/2),y+Math.floor(height*.1),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
-    fakeXR.tablePixels.push(rgba[3]);
+    gl.readPixels(x,y,width,height,gl.RGBA,gl.UNSIGNED_BYTE,after);
+    let covered=0,row=0;
+    for(let i=0;i<width*height;i++)if(after[i*4+3]>before[i*4+3]){
+     covered++;
+     if(Math.floor(i/width)===Math.floor(height*.1))row++;
+    }
+    const {instanceCount,points}=this.objects.lastDrawStats;
+    fakeXR.tablePixels.push({eye:view.eye,covered,row,error:gl.getError(),instanceCount,points});
    };
   });
   await display.waitForFunction(()=>xrAssets.report().session.current.frames>1);
@@ -1025,7 +1076,13 @@ function driveHands(){
   await display.evaluate(()=>{fakeXR.tablePixels=[];});
   await display.waitForFunction(()=>fakeXR.tablePixels.length===2);
   const visibleTable=await display.evaluate(()=>fakeXR.tablePixels);
-  assert.ok(visibleTable.every(alpha=>alpha>0),'The PLY is visible in both eyes while the props are hidden');
+  assert.deepEqual(visibleTable.map(t=>t.eye),['left','right']);
+  for(const eye of visibleTable){
+   assert.equal(eye.error,0);
+   assert.equal(eye.instanceCount,1);
+   assert.equal(eye.points,entry.splats,'Only the table is submitted');
+   assert.ok(eye.covered>1000&&eye.row>50,'Visible PLY coverage with props hidden '+JSON.stringify(eye));
+  }
   await click(display,'add');await click(display,'asset:object:cup','测试杯');
   await display.waitForFunction(()=>xrAssets.report().scene.pending==='测试杯');
   await display.evaluate(()=>fakeXR.aimAt([-.52,.01,-1.15]));

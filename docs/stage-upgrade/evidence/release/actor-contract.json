@@ -1,0 +1,105 @@
+{
+  "actor-contract": {
+    "result": "PASS",
+    "original": {
+      "version": 3,
+      "codec": "i3dv-anchor",
+      "fps": 25,
+      "frameCount": 10,
+      "duration": 0.4,
+      "peakAnchors": 39171,
+      "peakSplats": 374106,
+      "slotFloor": 7316480,
+      "calibrated": false,
+      "bytes": 79781788,
+      "sha256": "0e1228e968dc4b59746dc74e971e57262ce99f29296e18c786f3135d04385256"
+    },
+    "receipt": {
+      "version": 3,
+      "codec": "i3dv-anchor",
+      "fps": 25,
+      "frameCount": 10,
+      "duration": 0.4,
+      "peakAnchors": 39171,
+      "peakSplats": 374106,
+      "slotFloor": 7316480,
+      "calibrated": true,
+      "bytes": 79782653,
+      "sha256": "f6df3ec062efb74cf7b18dd542c7b41703e0580089070e8bdf9fb0858f29ae53"
+    },
+    "identicalFrames": 10
+  },
+  "v3-embedded": {
+    "version": 3,
+    "codec": "i3dv-anchor",
+    "fps": 25,
+    "frameCount": 10,
+    "duration": 0.4,
+    "peakAnchors": 39171,
+    "peakSplats": 374106,
+    "slotFloor": 7316480,
+    "calibrated": true,
+    "bytes": 79782478,
+    "sha256": "141d0d0a31be237ca2b2f26bfca0802c43958642bdc269e6ee878d6657d6e142"
+  },
+  "ftc-id01": {
+    "version": 1,
+    "codec": "ftc1-chunk-gzip",
+    "duration": 10.0,
+    "fps": 25.0,
+    "peakAnchors": 0,
+    "peakSplats": 109640,
+    "segments": 5,
+    "bytes": 23470898,
+    "sha256": "79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5"
+  },
+  "ftc-menggu-dance": {
+    "version": 1,
+    "codec": "ftc1-chunk-gzip",
+    "duration": 4,
+    "fps": 50.0,
+    "peakAnchors": 0,
+    "peakSplats": 384518,
+    "segments": 4,
+    "bytes": 42342635,
+    "sha256": "abc0a8b52927cf7a867906d97286e595cd928821267063838d6812723eec95bc"
+  },
+  "legacyContainers": {
+    "Latin_Solo_Person4D_GOP00-07_SH0_v4.gsseq": {
+      "version": 4,
+      "codec": "chunk-4dv",
+      "fps": 25,
+      "frameCount": 400,
+      "duration": 16.0,
+      "peakAnchors": 0,
+      "peakSplats": 232249,
+      "calibrated": false,
+      "bytes": 956358904,
+      "sha256": "97816a150056ff5665b414d644f33839f27ad8738067994bfcbc21276cef1c9c"
+    },
+    "latin_250_259.gsseq": {
+      "version": 1,
+      "codec": "ply",
+      "fps": 25.0,
+      "frameCount": 10,
+      "duration": 0.4,
+      "peakAnchors": 0,
+      "peakSplats": 115832,
+      "calibrated": false,
+      "bytes": 269046371,
+      "sha256": "ac03fb02201d386eeb79e660c832bcf0ef9a9e1838bf081d070eff1809521d61"
+    },
+    "Latin_SOG_690_50_v2.gsseq": {
+      "version": 2,
+      "codec": "sog-quantized",
+      "fps": 25,
+      "frameCount": 50,
+      "duration": 2.0,
+      "peakAnchors": 0,
+      "peakSplats": 115839,
+      "calibrated": false,
+      "bytes": 201997744,
+      "sha256": "1c251c0f77c7c09decbff1450a2dceb0d56fbf62da1727fff66228256c73d440"
+    }
+  }
+}

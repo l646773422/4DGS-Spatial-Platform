@@ -97,7 +97,7 @@ export class XRTelekinesisEffect {
   return this.textures;
  }
 
- drawFloor(vp, telekinesis, time = 0) {
+ drawFloor(vp, telekinesis, time = 0, previousDepthWrite) {
   if (!telekinesis?.anchor) return;
   const priming = telekinesis.phase === 'priming';
   const visibility = priming ? (telekinesis.primeProgress ?? 0) * 0.42 : (telekinesis.strength ?? 0);
@@ -108,14 +108,14 @@ export class XRTelekinesisEffect {
   const diameter = Math.max(0.42, (telekinesis.height ?? 1.6) * 0.46) * (priming ? 0.90 + 0.10 * ease : 0.82 + 0.18 * ease) * pulse;
   const model = floorRingMatrix(telekinesis.anchor, diameter, telekinesis.yaw ?? 0);
   const gl = this.overlay.gl;
-  const prevDepthMask = gl.getParameter(gl.DEPTH_WRITEMASK);
+  const restoreDepth = previousDepthWrite ?? gl.getParameter(gl.DEPTH_WRITEMASK);
   gl.depthMask(false);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
    this.overlay.drawTexture(tex.floor, vp, model, (priming ? 0.45 : 0.72) * ease);
   } finally {
    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-   gl.depthMask(prevDepthMask);
+   gl.depthMask(restoreDepth);
   }
  }
 
@@ -131,7 +131,7 @@ export class XRTelekinesisEffect {
   const billboard = new Float32Array(viewerMatrix);
   billboard.set(telekinesis.palm, 12);
   const gl = this.overlay.gl;
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
    this.overlay.drawTexture(tex.palm, vp, scaled(billboard, diameter, diameter, 1), (priming ? 0.52 : 0.78) * ease);
   } finally {

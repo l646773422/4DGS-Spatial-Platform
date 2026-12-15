@@ -1,0 +1,71 @@
+{
+  "actions": [
+    {
+      "at": 7911.599999904633,
+      "label": "start"
+    },
+    {
+      "at": 8924.700000047684,
+      "label": "MR"
+    },
+    {
+      "at": 12489.700000047684,
+      "label": "VR"
+    },
+    {
+      "at": 15404.299999952316,
+      "label": "lens"
+    },
+    {
+      "at": 17281.299999952316,
+      "label": "lens off"
+    },
+    {
+      "at": 18040,
+      "label": "end"
+    }
+  ],
+  "bytes": 19280762,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 25,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 927,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999251,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "p99": 16.899999999999636
+  }
+}

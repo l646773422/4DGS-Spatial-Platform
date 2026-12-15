@@ -1,3 +1,4 @@
+import {resetUnpackState} from '../../spatial/gl-state.js';
 import {XR_HAND_JOINTS} from '../../spatial/hand-joints.js';
 import {multiply} from '../../spatial/math.js';
 import {program} from '../../spatial/webgl-scene.js';
@@ -184,6 +185,7 @@ function uploadMesh(gl,profile){
 }
 
 function createFallbackCubemap(gl){
+ resetUnpackState(gl);
  const tex=gl.createTexture();
  const targets=[
   gl.TEXTURE_CUBE_MAP_POSITIVE_X,gl.TEXTURE_CUBE_MAP_NEGATIVE_X,

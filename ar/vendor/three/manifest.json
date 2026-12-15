@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "version": "0.170.0",
+  "archiveSha256": "4a608a355dcaba72e0e5383cdc814303f5b6060b43c238cdf6932dceb699238d",
+  "files": [
+    {
+      "path": "LICENSE",
+      "bytes": 1081,
+      "sha256": "4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454",
+      "license": "LICENSE"
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 299,
+      "sha256": "bc30ce88bcbcb740fd63e4324709d72195917a1c91534c918f66f129e171798c",
+      "license": "LICENSE"
+    },
+    {
+      "path": "build/three.module.min.js",
+      "bytes": 691648,
+      "sha256": "08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/libs/basis/basis_transcoder.js",
+      "bytes": 57529,
+      "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1",
+      "license": "licenses/Basis.txt"
+    },
+    {
+      "path": "examples/jsm/libs/basis/basis_transcoder.wasm",
+      "bytes": 527333,
+      "sha256": "6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a",
+      "license": "licenses/Basis.txt"
+    },
+    {
+      "path": "examples/jsm/libs/ktx-parse.module.js",
+      "bytes": 19440,
+      "sha256": "34a3a68f08db30a353802c5a762c5dcd89a168a1b56567019ef4a7563ceaf4d4",
+      "license": "licenses/ktx-parse.txt"
+    },
+    {
+      "path": "examples/jsm/libs/meshopt_decoder.module.js",
+      "bytes": 24850,
+      "sha256": "01f48524f4bac6141eaba07e94cc36e7ee56f311796fa6117c159842941b0468",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/libs/zstddec.module.js",
+      "bytes": 39754,
+      "sha256": "5cbf818e842628a4464e748594a6deae18ceddda3c2f541e7b3a0ff5fc7611e2",
+      "license": "licenses/zstddec.txt"
+    },
+    {
+      "path": "examples/jsm/loaders/GLTFLoader.js",
+      "bytes": 110302,
+      "sha256": "5d1696e320580d02d672a818266f185e9115caa396579e24a562ca01f65f889d",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/loaders/KTX2Loader.js",
+      "bytes": 27193,
+      "sha256": "69af742ca8c7265ee5d3c9e045c7cf8a8af1913cf719f2614bd0f7a49a50d28b",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/loaders/RGBELoader.js",
+      "bytes": 11406,
+      "sha256": "0cfbae7dcf3d580e300374f7ea2f5ba6527e002a1c2f40ef16e8b6f4428dd14a",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/math/ColorSpaces.js",
+      "bytes": 2491,
+      "sha256": "d50df4095e9d9e1345e97c1a6a4ae7cc7ecea62abaabfaab8972c910f36eff4a",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/utils/BufferGeometryUtils.js",
+      "bytes": 31797,
+      "sha256": "88cd6d094e1c6bb02ea22540da4b88492b2948d9b6a41421a7a0bf196f1e03c3",
+      "license": "LICENSE"
+    },
+    {
+      "path": "examples/jsm/utils/WorkerPool.js",
+      "bytes": 1712,
+      "sha256": "94ff7b608caf3b827ffa95bd6092b9d174732b856915b38ed006b4f049f95675",
+      "license": "LICENSE"
+    },
+    {
+      "path": "licenses/Basis.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "license": "licenses/Basis.txt"
+    },
+    {
+      "path": "licenses/ktx-parse.txt",
+      "bytes": 1078,
+      "sha256": "79847431f9ecef9cf399085cb863452e71a6dab99738f4f0c1ea06c6484b5692",
+      "license": "licenses/ktx-parse.txt"
+    },
+    {
+      "path": "licenses/zstddec.txt",
+      "bytes": 2617,
+      "sha256": "8d078b49fc02bd63c1beaf4ddc629a8b48e4ba6a435415408c8209e2a5c3aacf",
+      "license": "licenses/zstddec.txt"
+    }
+  ]
+}

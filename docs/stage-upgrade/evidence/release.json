@@ -1,0 +1,46 @@
+{
+  "result": "PASS",
+  "packagedFiles": true,
+  "physicalTrackingValidated": false,
+  "results": [
+    {
+      "prefix": "/",
+      "preview": true,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false
+    },
+    {
+      "prefix": "/ar/",
+      "preview": true,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false
+    },
+    {
+      "prefix": "/4dgs/",
+      "preview": true,
+      "xrLanding": true,
+      "unexpected": [],
+      "offlineReportStatus": [
+        405
+      ],
+      "modelCacheVersioned": true,
+      "runtimeAndSlamLoaded": true,
+      "physicalCameraStarted": false
+    }
+  ],
+  "version": "4dgs-e85749438db7",
+  "files": 226,
+  "bytes": 245796408
+}

@@ -534,6 +534,7 @@ async function testEffectWebGLState() {
    const blendCalls = [];
    const fakeGl = {
     DEPTH_WRITEMASK: 0x0B72,
+    ZERO: 0,
     SRC_ALPHA: 1,
     ONE: 2,
     ONE_MINUS_SRC_ALPHA: 3,
@@ -555,7 +556,7 @@ async function testEffectWebGLState() {
     effect.drawFloor(new Float32Array(16), tk, 100);
    } catch {}
    assert.deepEqual(depthCalls, [false, initialMask], `drawFloor disables then restores depthMask (${initialMask}, throw=${throwOnDraw})`);
-   assert.equal(blendCalls[0][0], 'blendFunc');
+   assert.deepEqual(blendCalls[0], ['blendFuncSeparate', fakeGl.SRC_ALPHA, fakeGl.ONE, fakeGl.ZERO, fakeGl.ONE], 'Additive floor glow preserves destination alpha');
    assert.equal(blendCalls.at(-1)[0], 'blendFuncSeparate', 'drawFloor restores default blendFuncSeparate');
   }
  }

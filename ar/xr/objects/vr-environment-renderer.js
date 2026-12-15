@@ -1,3 +1,4 @@
+import {resetUnpackState,checkPendingError} from '../../spatial/gl-state.js';
 import {program} from '../../spatial/webgl-scene.js';
 import {invert4} from '../../spatial/math.js';
 import {CUBE_FACES,loadCubemapFaceBytes} from './vr-environment.js';
@@ -330,6 +331,7 @@ void main(){
   this.vao=gl.createVertexArray();
   this.fallbackTexture=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_CUBE_MAP,this.fallbackTexture);
+  resetUnpackState(gl);
   const blackPixel=new Uint8Array([8,12,24,255]);
   for(const face of CUBE_FACES){
    gl.texImage2D(gl[CUBE_TARGETS[face]],0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,blackPixel);
@@ -347,6 +349,14 @@ void main(){
   if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
   const texture=gl.createTexture();
   if(!texture)throw new Error('无法分配 VR 立方体贴图纹理');
+  // The image decoder is not cancellable. Release partially uploaded faces
+  // immediately on a stage switch, even if its next bitmap never resolves.
+  let released=false;
+  const release=()=>{
+   if(!released&&!gl.isContextLost())gl.deleteTexture(texture);
+   released=true;
+  };
+  signal.addEventListener('abort',release,{once:true});
   const rawSize=env.resources?.faces?.px?.size||4096;
   const needResize=faceSize!==rawSize;
   const bitmapOptions=needResize?{resizeWidth:faceSize,resizeHeight:faceSize,resizeQuality:'high'}:undefined;
@@ -362,18 +372,11 @@ void main(){
      bitmap=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}),bitmapOptions);
      signal.throwIfAborted();
      if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
-     while(gl.getError()!==gl.NO_ERROR){}
+     checkPendingError(gl);
      gl.activeTexture(gl.TEXTURE0);
      gl.bindTexture(gl.TEXTURE_CUBE_MAP,texture);
      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
-     gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
-     gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
-     gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);
-     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);
-     gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT,0);
-     gl.pixelStorei(gl.UNPACK_SKIP_IMAGES,0);
-     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+     resetUnpackState(gl);
      gl.texImage2D(gl[CUBE_TARGETS[face]],0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
      const faceErr=gl.getError();
      gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
@@ -387,7 +390,7 @@ void main(){
 
    signal.throwIfAborted();
    if(gl.isContextLost())throw new Error('WebGL 上下文已丢失');
-   while(gl.getError()!==gl.NO_ERROR){}
+   checkPendingError(gl);
    gl.activeTexture(gl.TEXTURE0);
    gl.bindTexture(gl.TEXTURE_CUBE_MAP,texture);
    gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
@@ -413,9 +416,11 @@ void main(){
    if(!gl.isContextLost()){
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
-    gl.deleteTexture(texture);
+    release();
    }
    throw error;
+  }finally{
+   signal.removeEventListener('abort',release);
   }
  }
 
@@ -428,6 +433,7 @@ void main(){
   gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  resetUnpackState(gl);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
@@ -447,7 +453,7 @@ void main(){
   const u=this.u,pixel=this.warmupPixel;
   let nonBlackSamples=0;
   try{
-   while(gl.getError()!==gl.NO_ERROR){}
+   checkPendingError(gl);
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.warmupFbo);
    gl.viewport(0,0,1,1);
    gl.disable(gl.SCISSOR_TEST);
@@ -556,6 +562,7 @@ void main(){
      actualSize=fallbackSize;
      texture=await this.uploadCubemapAtSize(env,fallbackSize,controller.signal);
     }
+    if(controller.signal.aborted){this.gl.deleteTexture(texture);controller.signal.throwIfAborted();}
     const previous=this.activeTexture;
     this.activeTexture=texture;
     this.activeId=env.id;
@@ -594,6 +601,13 @@ void main(){
     error=>{signal.removeEventListener('abort',onAbort);reject(error);}
    );
   });
+ }
+
+ releaseEnvironment(){
+  this.loadingController?.abort();
+  this.loadingController=null;this.loadingId=null;this.loadingPromise=null;
+  if(this.activeTexture)this.gl.deleteTexture(this.activeTexture);
+  this.activeTexture=null;this.activeId=null;this.loadedFaceSize=0;this.status='idle';
  }
 
  sync(envPayload){

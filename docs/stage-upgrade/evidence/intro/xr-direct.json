@@ -1,0 +1,701 @@
+[
+  {
+    "eyes": [
+      {
+        "eye": "left",
+        "width": 500,
+        "pixels": 256000,
+        "opaque": 256000,
+        "clear": 0,
+        "colored": 256000
+      },
+      {
+        "eye": "right",
+        "width": 524,
+        "pixels": 268288,
+        "opaque": 268288,
+        "clear": 0,
+        "colored": 268288
+      }
+    ],
+    "scene": {
+      "id": "prism-nova",
+      "reveal": 0,
+      "target": 1,
+      "light": 1,
+      "quality": "lite",
+      "accumulation": "direct",
+      "desktop": false,
+      "pulse": 0
+    },
+    "center": [
+      0,
+      0,
+      -4.2
+    ],
+    "rootSpace": "webxr-1-0",
+    "spaceId": "webxr-1-0",
+    "clock": 0,
+    "position": [
+      0,
+      0,
+      -4.2
+    ],
+    "renderer": {
+      "ledger": {
+        "actorBytes": 56438540,
+        "propBytes": 327696,
+        "stageBytes": 19882836,
+        "desktopBytes": 0,
+        "trackedBytes": 76649072,
+        "externalLayerEstimate": 4194304
+      },
+      "stage": {
+        "id": "prism-nova",
+        "ready": true,
+        "calls": 34,
+        "triangles": 17030,
+        "geometries": 39,
+        "textures": 7,
+        "ledger": {
+          "geometryBytes": 3597112,
+          "textureBytes": 14712860,
+          "environmentBytes": 1572864,
+          "textureAllocations": 7,
+          "peakPmremBytes": 4194304,
+          "downloadBytes": 2943794,
+          "environmentFallback": null,
+          "totalAllocatedBytes": 19882836
+        }
+      },
+      "stagePending": false,
+      "glLost": false,
+      "modelQuality": "high",
+      "objectSplats": 4328,
+      "objectAssets": 1,
+      "vrEnv": {
+        "status": "idle",
+        "activeId": null,
+        "loadingId": null,
+        "faceSize": 0,
+        "error": null
+      },
+      "virtualHands": "ready",
+      "motions": [
+        {
+          "contentId": "id01",
+          "ready": true,
+          "loading": false,
+          "stage": "ready",
+          "points": 23053,
+          "ledger": {
+            "allocatedTextureBytes": 53936128,
+            "allocatedBufferBytes": 2502412,
+            "allocatedDepthBytes": 0,
+            "accumulationColorBytes": 0,
+            "totalAllocatedBytes": 56438540,
+            "peakAllocatedBytes": 56438540,
+            "reallocCount": 0
+          },
+          "gpuMiB": 51.4,
+          "sortMs": 1.3000001907348633,
+          "drawnFrames": 0,
+          "error": null,
+          "recoveries": 0
+        }
+      ]
+    },
+    "borrowed": false,
+    "glError": 0,
+    "sessionErrors": [],
+    "label": "card",
+    "state": {
+      "preset": "holo-totem",
+      "config": {
+        "version": 1,
+        "title": "星穹幻境",
+        "subtitle": "LUMINA 4D STAGE",
+        "colors": [
+          "#89edff",
+          "#bd9aff",
+          "#ffe3ac"
+        ],
+        "particles": 1,
+        "bpm": 112,
+        "sound": {
+          "enabled": true,
+          "gain": 0.78,
+          "tuning": 440
+        },
+        "interaction": {
+          "timeout": 12,
+          "card": true,
+          "snap": true
+        },
+        "presets": {
+          "wormhole-full": {
+            "duration": 14,
+            "tunnel": 0,
+            "book": 4.08,
+            "card": 6.25,
+            "title": 8.58,
+            "impact": 13.03
+          },
+          "wormhole-express": {
+            "duration": 4.5,
+            "tunnel": 0,
+            "impact": 3.62
+          },
+          "holo-totem": {
+            "duration": 8.5,
+            "book": 0,
+            "card": 1.99,
+            "title": 4.18,
+            "impact": 7.59
+          },
+          "stage-materialize": {
+            "duration": 3.2,
+            "impact": 0.26
+          },
+          "instant": {
+            "duration": 0.5,
+            "impact": 0.04
+          }
+        }
+      },
+      "time": 2.41,
+      "duration": 8.5,
+      "stage": 0,
+      "actor": 0,
+      "tunnel": 0,
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "book": 0.6605479452054794,
+      "bookAlpha": 1,
+      "card": 1,
+      "turn": 0,
+      "title": 0,
+      "titleAlpha": 0,
+      "burst": 0,
+      "dark": 1,
+      "chapter": "序章",
+      "mode": "interactive",
+      "waiting": true,
+      "remaining": 11.955699999809266,
+      "reducedMotion": true,
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "4DGS 人物 · ID01",
+        "count": 23053,
+        "fps": 44.49982198560401,
+        "chapter": "序章"
+      },
+      "quality": "lite"
+    },
+    "phase": "revealing"
+  },
+  {
+    "eyes": [
+      {
+        "eye": "left",
+        "width": 500,
+        "pixels": 256000,
+        "opaque": 256000,
+        "clear": 0,
+        "colored": 256000
+      },
+      {
+        "eye": "right",
+        "width": 524,
+        "pixels": 268288,
+        "opaque": 268288,
+        "clear": 0,
+        "colored": 268288
+      }
+    ],
+    "scene": {
+      "id": "prism-nova",
+      "reveal": 0,
+      "target": 1,
+      "light": 1,
+      "quality": "lite",
+      "accumulation": "direct",
+      "desktop": false,
+      "pulse": 0
+    },
+    "center": [
+      0,
+      0,
+      -4.2
+    ],
+    "rootSpace": "webxr-1-0",
+    "spaceId": "webxr-1-0",
+    "clock": 0,
+    "position": [
+      0,
+      0,
+      -4.2
+    ],
+    "renderer": {
+      "ledger": {
+        "actorBytes": 56438540,
+        "propBytes": 327696,
+        "stageBytes": 19882836,
+        "desktopBytes": 0,
+        "trackedBytes": 76649072,
+        "externalLayerEstimate": 4194304
+      },
+      "stage": {
+        "id": "prism-nova",
+        "ready": true,
+        "calls": 34,
+        "triangles": 17030,
+        "geometries": 39,
+        "textures": 7,
+        "ledger": {
+          "geometryBytes": 3597112,
+          "textureBytes": 14712860,
+          "environmentBytes": 1572864,
+          "textureAllocations": 7,
+          "peakPmremBytes": 4194304,
+          "downloadBytes": 2943794,
+          "environmentFallback": null,
+          "totalAllocatedBytes": 19882836
+        }
+      },
+      "stagePending": false,
+      "glLost": false,
+      "modelQuality": "high",
+      "objectSplats": 4328,
+      "objectAssets": 1,
+      "vrEnv": {
+        "status": "idle",
+        "activeId": null,
+        "loadingId": null,
+        "faceSize": 0,
+        "error": null
+      },
+      "virtualHands": "ready",
+      "motions": [
+        {
+          "contentId": "id01",
+          "ready": true,
+          "loading": false,
+          "stage": "ready",
+          "points": 23053,
+          "ledger": {
+            "allocatedTextureBytes": 53936128,
+            "allocatedBufferBytes": 2502412,
+            "allocatedDepthBytes": 0,
+            "accumulationColorBytes": 0,
+            "totalAllocatedBytes": 56438540,
+            "peakAllocatedBytes": 56438540,
+            "reallocCount": 0
+          },
+          "gpuMiB": 51.4,
+          "sortMs": 1.3000001907348633,
+          "drawnFrames": 0,
+          "error": null,
+          "recoveries": 0
+        }
+      ]
+    },
+    "borrowed": false,
+    "glError": 0,
+    "sessionErrors": [],
+    "label": "side",
+    "state": {
+      "preset": "holo-totem",
+      "config": {
+        "version": 1,
+        "title": "星穹幻境",
+        "subtitle": "LUMINA 4D STAGE",
+        "colors": [
+          "#89edff",
+          "#bd9aff",
+          "#ffe3ac"
+        ],
+        "particles": 1,
+        "bpm": 112,
+        "sound": {
+          "enabled": true,
+          "gain": 0.78,
+          "tuning": 440
+        },
+        "interaction": {
+          "timeout": 12,
+          "card": true,
+          "snap": true
+        },
+        "presets": {
+          "wormhole-full": {
+            "duration": 14,
+            "tunnel": 0,
+            "book": 4.08,
+            "card": 6.25,
+            "title": 8.58,
+            "impact": 13.03
+          },
+          "wormhole-express": {
+            "duration": 4.5,
+            "tunnel": 0,
+            "impact": 3.62
+          },
+          "holo-totem": {
+            "duration": 8.5,
+            "book": 0,
+            "card": 1.99,
+            "title": 4.18,
+            "impact": 7.59
+          },
+          "stage-materialize": {
+            "duration": 3.2,
+            "impact": 0.26
+          },
+          "instant": {
+            "duration": 0.5,
+            "impact": 0.04
+          }
+        }
+      },
+      "time": 2.41,
+      "duration": 8.5,
+      "stage": 0,
+      "actor": 0,
+      "tunnel": 0,
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "book": 0.6605479452054794,
+      "bookAlpha": 1,
+      "card": 1,
+      "turn": 0,
+      "title": 0,
+      "titleAlpha": 0,
+      "burst": 0,
+      "dark": 1,
+      "chapter": "序章",
+      "mode": "interactive",
+      "waiting": true,
+      "remaining": 11.626199999809264,
+      "reducedMotion": true,
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "4DGS 人物 · ID01",
+        "count": 23053,
+        "fps": 44.49982198560401,
+        "chapter": "序章"
+      },
+      "quality": "lite"
+    },
+    "phase": "revealing"
+  },
+  {
+    "eyes": [
+      {
+        "eye": "left",
+        "width": 500,
+        "pixels": 256000,
+        "opaque": 256000,
+        "clear": 0,
+        "colored": 256000
+      },
+      {
+        "eye": "right",
+        "width": 524,
+        "pixels": 268288,
+        "opaque": 268288,
+        "clear": 0,
+        "colored": 268288
+      }
+    ],
+    "scene": {
+      "id": "prism-nova",
+      "reveal": 0,
+      "target": 1,
+      "light": 1,
+      "quality": "lite",
+      "accumulation": "direct",
+      "desktop": false,
+      "pulse": 0
+    },
+    "center": [
+      0,
+      0,
+      -4.2
+    ],
+    "rootSpace": "webxr-1-0",
+    "spaceId": "webxr-1-0",
+    "clock": 0,
+    "position": [
+      0,
+      0,
+      -4.2
+    ],
+    "renderer": {
+      "ledger": {
+        "actorBytes": 56438540,
+        "propBytes": 327696,
+        "stageBytes": 19882836,
+        "desktopBytes": 0,
+        "trackedBytes": 76649072,
+        "externalLayerEstimate": 4194304
+      },
+      "stage": {
+        "id": "prism-nova",
+        "ready": true,
+        "calls": 18,
+        "triangles": 3546,
+        "geometries": 41,
+        "textures": 8,
+        "ledger": {
+          "geometryBytes": 3597112,
+          "textureBytes": 14712860,
+          "environmentBytes": 1572864,
+          "textureAllocations": 7,
+          "peakPmremBytes": 4194304,
+          "downloadBytes": 2943794,
+          "environmentFallback": null,
+          "totalAllocatedBytes": 19882836
+        }
+      },
+      "stagePending": false,
+      "glLost": false,
+      "modelQuality": "high",
+      "objectSplats": 4328,
+      "objectAssets": 1,
+      "vrEnv": {
+        "status": "idle",
+        "activeId": null,
+        "loadingId": null,
+        "faceSize": 0,
+        "error": null
+      },
+      "virtualHands": "ready",
+      "motions": [
+        {
+          "contentId": "id01",
+          "ready": true,
+          "loading": false,
+          "stage": "ready",
+          "points": 23053,
+          "ledger": {
+            "allocatedTextureBytes": 53936128,
+            "allocatedBufferBytes": 2502412,
+            "allocatedDepthBytes": 0,
+            "accumulationColorBytes": 0,
+            "totalAllocatedBytes": 56438540,
+            "peakAllocatedBytes": 56438540,
+            "reallocCount": 0
+          },
+          "gpuMiB": 51.4,
+          "sortMs": 1.3000001907348633,
+          "drawnFrames": 0,
+          "error": null,
+          "recoveries": 0
+        }
+      ]
+    },
+    "borrowed": false,
+    "glError": 0,
+    "sessionErrors": [],
+    "label": "title",
+    "state": {
+      "preset": "holo-totem",
+      "config": {
+        "version": 1,
+        "title": "星穹幻境",
+        "subtitle": "LUMINA 4D STAGE",
+        "colors": [
+          "#89edff",
+          "#bd9aff",
+          "#ffe3ac"
+        ],
+        "particles": 1,
+        "bpm": 112,
+        "sound": {
+          "enabled": true,
+          "gain": 0.78,
+          "tuning": 440
+        },
+        "interaction": {
+          "timeout": 12,
+          "card": true,
+          "snap": true
+        },
+        "presets": {
+          "wormhole-full": {
+            "duration": 14,
+            "tunnel": 0,
+            "book": 4.08,
+            "card": 6.25,
+            "title": 8.58,
+            "impact": 13.03
+          },
+          "wormhole-express": {
+            "duration": 4.5,
+            "tunnel": 0,
+            "impact": 3.62
+          },
+          "holo-totem": {
+            "duration": 8.5,
+            "book": 0,
+            "card": 1.99,
+            "title": 4.18,
+            "impact": 7.59
+          },
+          "stage-materialize": {
+            "duration": 3.2,
+            "impact": 0.26
+          },
+          "instant": {
+            "duration": 0.5,
+            "impact": 0.04
+          }
+        }
+      },
+      "time": 6.173178666762035,
+      "duration": 8.5,
+      "stage": 0,
+      "actor": 0,
+      "tunnel": 0,
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "book": 1,
+      "bookAlpha": 0,
+      "card": 0,
+      "turn": 1,
+      "title": 0.5845098729507434,
+      "titleAlpha": 1,
+      "burst": 0,
+      "dark": 1,
+      "chapter": "题名",
+      "mode": "interactive",
+      "waiting": false,
+      "remaining": 11.626199999809264,
+      "reducedMotion": true,
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "4DGS 人物 · ID01",
+        "count": 23053,
+        "fps": 46.3623395189207,
+        "chapter": "题名"
+      },
+      "quality": "lite"
+    },
+    "phase": "revealing"
+  },
+  {
+    "eyes": [
+      {
+        "eye": "left",
+        "width": 500,
+        "pixels": 256000,
+        "opaque": 256000,
+        "clear": 0,
+        "colored": 255987
+      },
+      {
+        "eye": "right",
+        "width": 524,
+        "pixels": 268288,
+        "opaque": 268288,
+        "clear": 0,
+        "colored": 268275
+      }
+    ],
+    "scene": {
+      "id": "prism-nova",
+      "reveal": 1,
+      "target": 1,
+      "light": 1,
+      "quality": "lite",
+      "accumulation": "direct",
+      "desktop": false,
+      "pulse": 0
+    },
+    "center": [
+      0,
+      0,
+      -4.2
+    ],
+    "rootSpace": "webxr-1-0",
+    "spaceId": "webxr-1-0",
+    "clock": 0.15300000000000047,
+    "position": [
+      0,
+      0,
+      -4.2
+    ],
+    "renderer": {
+      "ledger": {
+        "actorBytes": 56877100,
+        "propBytes": 327696,
+        "stageBytes": 19882836,
+        "desktopBytes": 0,
+        "trackedBytes": 77087632,
+        "externalLayerEstimate": 4194304
+      },
+      "stage": {
+        "id": "prism-nova",
+        "ready": true,
+        "calls": 46,
+        "triangles": 109528,
+        "geometries": 42,
+        "textures": 8,
+        "ledger": {
+          "geometryBytes": 3597112,
+          "textureBytes": 14712860,
+          "environmentBytes": 1572864,
+          "textureAllocations": 7,
+          "peakPmremBytes": 4194304,
+          "downloadBytes": 2943794,
+          "environmentFallback": null,
+          "totalAllocatedBytes": 19882836
+        }
+      },
+      "stagePending": false,
+      "glLost": false,
+      "modelQuality": "high",
+      "objectSplats": 4328,
+      "objectAssets": 1,
+      "vrEnv": {
+        "status": "idle",
+        "activeId": null,
+        "loadingId": null,
+        "faceSize": 0,
+        "error": null
+      },
+      "virtualHands": "ready",
+      "motions": [
+        {
+          "contentId": "id01",
+          "ready": true,
+          "loading": false,
+          "stage": "ready",
+          "points": 27401,
+          "ledger": {
+            "allocatedTextureBytes": 53936128,
+            "allocatedBufferBytes": 2940972,
+            "allocatedDepthBytes": 0,
+            "accumulationColorBytes": 0,
+            "totalAllocatedBytes": 56877100,
+            "peakAllocatedBytes": 56877100,
+            "reallocCount": 0
+          },
+          "float": false,
+          "gpuMiB": 51.4,
+          "sortMs": 0.7999999523162842,
+          "drawnFrames": 88,
+          "error": null,
+          "recoveries": 0
+        }
+      ]
+    },
+    "borrowed": false,
+    "glError": 0,
+    "sessionErrors": [],
+    "label": "performer",
+    "state": null,
+    "phase": "visible"
+  }
+]

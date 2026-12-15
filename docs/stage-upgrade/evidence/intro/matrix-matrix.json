@@ -1,0 +1,2322 @@
+[
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-full",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0.14644033333333278,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 42.35044997353098,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 42.35044997353098,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 35.29827038475111,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08319999999999972,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.003962999904633
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-full",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 35.29827038475111,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 35.29827038475111,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "turn": {
+      "time": 7.008355,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.08994815114144267,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 6.89
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.16670000000000051,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.011803
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03339999999999943,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-full",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "hold": {
+      "time": 6.67,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 6.67
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.989092892201356,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.013779
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-express",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.989092892201356,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.989092892201356,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.516388333190282
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-express",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.502390666666667
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "wormhole-express",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "hold": {
+      "time": 2.6064,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.6064
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.503199333333333
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "holo-totem",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.555269922879155,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.555269922879155,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.555269922879155,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.513078333190283
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "holo-totem",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407712,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407712,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "turn": {
+      "time": 2.749921333190282,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.09217283086233384,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407712,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 2.63
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407712,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.513173333190283
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033500000000000085,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "holo-totem",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583547,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "hold": {
+      "time": 2.41,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583547,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.41
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 59356,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.50310533328565
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "stage-materialize",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2125226665236157
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03339999999999854,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "stage-materialize",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220156,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2151130000476833
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "stage-materialize",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220156,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "hold": {
+      "time": 0.1872,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407688,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.1872
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407688,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2136960000476833
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033400000000002095,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "instant",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5125256666189834
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "instant",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5151079999046316
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  },
+  {
+    "stage": "prism-nova",
+    "preset": "instant",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "hold": {
+      "time": 0.26,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.46741185173008953,
+      "source": "bpm",
+      "info": {
+        "stage": "星穹棱镜竞技场",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 54877,
+      "reveal": 0.46741185173008953,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.26
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5118390000476839
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 23,
+      "triangles": 54876,
+      "reveal": 1,
+      "actorTime": 0.033400000000002095,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3592120,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18960340
+      }
+    }
+  }
+]

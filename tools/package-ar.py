@@ -2,51 +2,21 @@
 import argparse
 import hashlib
 import json
-import math
 from pathlib import Path
 import re
 import shutil
+import struct
 import tempfile
 from urllib.parse import urlsplit
+
+from stages.actor_contract import finite_number, sha256, validate_calibration, verify_ftc
 
 ROOT = Path(__file__).resolve().parents[1]
 AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-def finite_number(value):
-    return type(value) in (int, float) and math.isfinite(value)
-
-
-def validate_calibration(config, content_id):
-    if not isinstance(config, dict):
-        raise ValueError(f"Calibration must be an object: {content_id}")
-    if not finite_number(config.get("referenceHeight")) or config["referenceHeight"] <= 0:
-        raise ValueError(f"Invalid referenceHeight: {content_id}")
-    for name in ("pivot", "sourceRight", "sourceUp", "sourceFront"):
-        values = config.get(name)
-        if not isinstance(values, list) or len(values) != 3 or not all(map(finite_number, values)):
-            raise ValueError(f"Invalid {name}: {content_id}")
-    axes = [config[name] for name in ("sourceRight", "sourceUp", "sourceFront")]
-    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
-    for i in range(3):
-        for j in range(i, 3):
-            if abs(dot(axes[i], axes[j]) - (1 if i == j else 0)) > .001:
-                raise ValueError(f"Calibration axes must be orthonormal: {content_id}")
-    r, u, f = axes
-    cross = [r[1]*u[2]-r[2]*u[1], r[2]*u[0]-r[0]*u[2], r[0]*u[1]-r[1]*u[0]]
-    if dot(cross, f) < .999:
-        raise ValueError(f"Calibration axes must be right-handed: {content_id}")
-    if "groundingTime" in config and (not finite_number(config["groundingTime"]) or config["groundingTime"] < 0):
-        raise ValueError(f"Invalid groundingTime: {content_id}")
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory"}
 
 
 def resolve_asset(base, value):
@@ -82,6 +52,8 @@ def validate_catalog():
         config = json.loads(config_path.read_text(encoding="utf-8"))
         validate_calibration(config, content_id)
         asset_path = resolve_asset(config_path.parent, config.get("asset"))
+        if "actorContract" in config:
+            verify_ftc(asset_path, config)
         actual_hash = sha256(asset_path)
         if config.get("sha256") != actual_hash:
             raise ValueError(f"SHA-256 mismatch for {content_id}: expected {config.get('sha256')}, got {actual_hash}")
@@ -128,6 +100,138 @@ def validate_objects():
             raise ValueError(f'Static object dependency SHA-256 mismatch: {resource["path"]}')
 
 
+def validate_assets(base, manifest_name, manifest):
+    """Every deployed file, including license text, must be in the digest list."""
+    if manifest.get("schemaVersion") != 1 or not isinstance(manifest.get("files"), list):
+        raise ValueError(f"Invalid asset manifest in {base}")
+    files = {}
+    for entry in manifest["files"]:
+        name = entry.get("path") if isinstance(entry, dict) else None
+        if (not isinstance(name, str) or not name or name in files or "%" in name or ":" in name
+                or any(not part or part.startswith(".") for part in name.split("/"))):
+            raise ValueError(f"Invalid or duplicate path: {name}")
+        path = resolve_asset(base, name)
+        if (not path.is_relative_to(base) or path.relative_to(base).as_posix() != name
+                or type(entry.get("bytes")) is not int or entry["bytes"] <= 0
+                or path.stat().st_size != entry["bytes"] or sha256(path) != entry.get("sha256")):
+            raise ValueError(f"Asset integrity failure: {name}")
+        files[name] = entry
+    actual = set()
+    for path in base.rglob("*"):
+        if path.is_symlink() or not path.resolve().is_relative_to(base):
+            raise ValueError(f"Unexpected link: {path}")
+        if path.is_file():
+            actual.add(path.relative_to(base).as_posix())
+    if actual != {manifest_name, *files} or manifest_name in files:
+        raise ValueError(f"Unlisted asset in {base}")
+    for name, entry in files.items():
+        license_name = entry.get("license")
+        if (not isinstance(license_name, str) or license_name not in files
+                or not (Path(license_name).name == "LICENSE" or license_name.endswith(".txt"))
+                or not (base / license_name).read_text(encoding="utf-8").strip()):
+            raise ValueError(f"Missing license for {name}")
+    return files
+
+
+def validate_three():
+    base = AR_ROOT / "vendor/three"
+    lock = base / "manifest.json"
+    if sha256(lock) != "046356864e483497485e7cac0de8ec750f66b5277108535e77f3b38b9c6f9274":
+        raise ValueError("Unrecognized Three.js lock manifest")
+    manifest = json.loads(lock.read_text(encoding="utf-8"))
+    files = validate_assets(base, lock.name, manifest)
+    for name in files:
+        if name.endswith(".js"):
+            source = (base / name).read_text(encoding="utf-8")
+            if re.search(r"""(?:from\s*|import\s*\(?\s*)['"]three(?:/|['"])""", source):
+                raise ValueError(f"Bare Three import: {name}")
+
+
+def validate_stage_model(path, triangles):
+    """Reject external buffers/images even when the container itself is signed."""
+    with path.open("rb") as stream:
+        raw = stream.read(20)
+        if len(raw) != 20:
+            raise ValueError(f"Truncated GLB: {path}")
+        magic, version, size, count, kind = struct.unpack("<4sIII4s", raw)
+        if (magic != b"glTF" or version != 2 or kind != b"JSON" or size != path.stat().st_size
+                or count > size - 28 or count % 4):
+            raise ValueError(f"Invalid GLB: {path}")
+        data = json.loads(stream.read(count))
+        bin_size, kind = struct.unpack("<I4s", stream.read(8))
+        if kind != b"BIN\0" or 28 + count + bin_size != size:
+            raise ValueError(f"Missing GLB binary chunk: {path}")
+    for key in ("images", "buffers"):
+        if any("uri" in item for item in data.get(key, [])):
+            raise ValueError(f"External {key} in GLB: {path}")
+    if "EXT_meshopt_compression" not in data.get("extensionsRequired", []):
+        raise ValueError(f"Missing Meshopt compression: {path}")
+    primitives = [p for mesh in data["meshes"] for p in mesh["primitives"]]
+    indices = [p.get("indices") for p in primitives]
+    if (not primitives or any(p.get("mode", 4) != 4 for p in primitives)
+            or any(type(i) is not int or not 0 <= i < len(data["accessors"]) for i in indices)):
+        raise ValueError(f"Expected indexed triangles: {path}")
+    if type(triangles) is not int or triangles <= 0 or sum(data["accessors"][i]["count"] for i in indices) != triangles*3:
+        raise ValueError(f"Wrong triangle count: {path}")
+
+
+def validate_stages():
+    base = AR_ROOT / "content/stages"
+    catalog = json.loads((base / "catalog.json").read_text(encoding="utf-8"))
+    files = validate_assets(base, "catalog.json", catalog)
+    if not isinstance(catalog.get("items"), list):
+        raise ValueError("Missing stage list")
+    ids = set()
+    for item in catalog["items"]:
+        stage = item.get("id")
+        if not isinstance(stage, str) or not CONTENT_ID.fullmatch(stage) or stage in ids:
+            raise ValueError(f"Invalid stage ID: {stage}")
+        ids.add(stage)
+        resources = item.get("resources")
+        model, environment = item.get("model"), item.get("environment")
+        if (not isinstance(resources, list) or not resources
+                or any(not isinstance(name, str) or name not in files for name in resources)
+                or len(resources) != len(set(resources))
+                or model not in resources or environment not in resources
+                or not model.startswith(stage + "/") or not model.endswith(".glb")
+                or not environment.startswith(stage + "/") or not environment.endswith(".hdr")):
+            raise ValueError(f"Missing stage resources: {stage}")
+        validate_stage_model(base / model, item.get("triangles"))
+        with (base / environment).open("rb") as stream:
+            if not stream.read(512).startswith(b"#?RADIANCE"):
+                raise ValueError(f"Invalid HDR environment: {environment}")
+    if not STAGE_IDS.issubset(ids):
+        raise ValueError(f"Missing stages: {sorted(STAGE_IDS - ids)}")
+    font = "_shared/lumina-sc.woff2"
+    if font not in files or not (base / font).read_bytes().startswith(b"wOF2"):
+        raise ValueError("Missing WOFF2 title font")
+
+
+# Static ESM edges and literal import() calls under xr/ must resolve at any
+# deployment prefix. The browser test also verifies runtime-constructed URLs.
+IMPORT_URL = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']""")
+
+
+def validate_entries():
+    for name in ("index.html", "xr/index.html", "xr/studio.html", "xr/studio/app.js",
+                 "xr/objects/app.js", "xr/review.html", "xr/review/app.js", "xr/review/style.css",
+                 "xr/objects/stage/intro.json"):
+        if not resolve_asset(AR_ROOT, name).stat().st_size:
+            raise ValueError(f"Empty release resource: {name}")
+    for stage in STAGE_IDS:
+        image = resolve_asset(AR_ROOT, f"xr/review/{stage}.jpg")
+        if not image.read_bytes().startswith(b"\xff\xd8\xff"):
+            raise ValueError(f"Invalid review thumbnail: {image}")
+    for path in AR_ROOT.rglob("*"):
+        if path.suffix.lower() in {".gsseq", ".gseq"}:
+            raise ValueError(f"Keep local recordings outside the public ar/ site: {path}")
+    for path in (AR_ROOT / "xr").rglob("*.js"):
+        for url in IMPORT_URL.findall(path.read_text(encoding="utf-8")):
+            if not url.startswith(("./", "../")):
+                raise ValueError(f"Non-relative module {url} in {path}")
+            resolve_asset(path.parent, url)
+
+
 def validate_output(output):
     if output == ROOT or output in AR_ROOT.parents or output.is_relative_to(AR_ROOT):
         raise ValueError("Output must be separate from the source ar/ directory")
@@ -164,6 +268,9 @@ def package(output, include_lan_setup, requested_version):
     catalog = validate_catalog()
     validate_engine()
     validate_objects()
+    validate_three()
+    validate_stages()
+    validate_entries()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".package-ar-", dir=output.parent) as temporary:
         bundle = Path(temporary) / "bundle"
@@ -198,5 +305,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         package(args.output.resolve(), args.include_lan_setup, args.version)
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"Packaging failed: {error}\n")

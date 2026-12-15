@@ -1,0 +1,2322 @@
+[
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-full",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0.17388733338101714,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 47.26413379385572,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 47.26413379385572,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 30.903472095982522,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000037,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.013969333381018
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03329999999999966,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-full",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 30.903472095982522,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 30.903472095982522,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "turn": {
+      "time": 7.010450333476384,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.0929292603728895,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654077,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 6.89
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654077,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000037,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.013925333381017
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-full",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583546,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "hold": {
+      "time": 6.67,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583546,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 6.67
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583546,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.009853666809718
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-express",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 374106,
+        "fps": 59.999999999999986,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 58.17124159243769,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.513961333476384
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-express",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 58.17124159243769,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.516421666666666
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03319999999999901,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "wormhole-express",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "hold": {
+      "time": 2.6064,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835634,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.6064
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835634,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.51259600014305
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "holo-totem",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.514560000143051
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "holo-totem",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.353390292674,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.353390292674,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "turn": {
+      "time": 2.7511929999999998,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.09399552804156432,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.353390292674,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 2.63
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.353390292674,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.514437
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "holo-totem",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "hold": {
+      "time": 2.41,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220139,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.41
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220139,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.510529333428703
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "stage-materialize",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.0070596540771,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.0070596540771,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2091900000953695
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "stage-materialize",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.0070596540771,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583547,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08329999999999771,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2146280000953684
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "stage-materialize",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583547,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "hold": {
+      "time": 0.1872,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.1872
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.210524333428703
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "instant",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5091580000953712
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "instant",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.989092892201356,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.989092892201356,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5145670000953678
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.03339999999999854,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  },
+  {
+    "stage": "abyssal-aurora",
+    "preset": "instant",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220134,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "hold": {
+      "time": 0.26,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.46741185173008953,
+      "source": "bpm",
+      "info": {
+        "stage": "深渊极光圣殿",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220134,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 35615,
+      "reveal": 0.46741185173008953,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.26
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.511239000095368
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 35614,
+      "reveal": 1,
+      "actorTime": 0.033200000000000784,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    }
+  }
+]

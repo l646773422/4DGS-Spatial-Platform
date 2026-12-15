@@ -1,0 +1,2322 @@
+[
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-full",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0.15407400004768385,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 43.63636363636361,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 43.63636363636361,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 32.72132339574626,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08340000000000014,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.012750666714352
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-full",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 32.72132339574626,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 32.72132339574626,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "turn": {
+      "time": 7.009477666809718,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.09154039816639316,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 6.89
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.00705965407689,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.012648666809719
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033199999999999896,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-full",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220146,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "hold": {
+      "time": 6.67,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220146,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 6.67
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220146,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.00269066680972
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033500000000000085,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-express",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.516158666809716
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-express",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.502086
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033200000000000784,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "wormhole-express",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "hold": {
+      "time": 2.6064,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.6064
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08329999999999771,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.502765666666666
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033400000000002095,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "holo-totem",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.47723261560198,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.47723261560198,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.512720666666667
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033400000000002095,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "holo-totem",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "turn": {
+      "time": 2.749416666666667,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.09145358554963749,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 2.63
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.512829666666667
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03339999999999854,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "holo-totem",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "hold": {
+      "time": 2.41,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.41
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.508678000095369
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "stage-materialize",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.204075000095367
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03319999999999901,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "stage-materialize",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2008230000000015
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "stage-materialize",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220136,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "hold": {
+      "time": 0.1872,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.1872
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.200076333428699
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "instant",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5034733334287057
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "instant",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5000073335240681
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.033200000000000784,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  },
+  {
+    "stage": "celestial-pavilion",
+    "preset": "instant",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "hold": {
+      "time": 0.26,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.46741185173008953,
+      "source": "bpm",
+      "info": {
+        "stage": "天宫镜水·流金浮台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 27,
+      "triangles": 54285,
+      "reveal": 0.46741185173008953,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.26
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5154480000476848
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 26,
+      "triangles": 54284,
+      "reveal": 1,
+      "actorTime": 0.03330000000000233,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3391948,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20595176
+      }
+    }
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "label": "camera",
+    "changed": true,
+    "frame": 1933,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "lighting",
+    "changed": true,
+    "frame": 1943,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "FXAA",
+    "changed": true,
+    "frame": 1954,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "Bloom",
+    "changed": true,
+    "frame": 1967,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "resize",
+    "changed": true,
+    "frame": 1978,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "lens on",
+    "changed": true,
+    "frame": 1989,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "lens off",
+    "changed": true,
+    "frame": 1999,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "direct",
+    "changed": true,
+    "frame": 2010,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "lite",
+    "changed": true,
+    "frame": 2021,
+    "at": 3.4008999999999903
+  },
+  {
+    "label": "new stage",
+    "changed": true,
+    "frame": 2194,
+    "at": 3.4008999999999903
+  }
+]

@@ -1,0 +1,38 @@
+{
+  "tour": {
+    "streams": [
+      {
+        "codec_name": "h264",
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "duration": "13.800000",
+        "nb_frames": "414"
+      },
+      {
+        "codec_name": "aac",
+        "codec_type": "audio",
+        "duration": "13.861000",
+        "nb_frames": "652"
+      }
+    ]
+  },
+  "switch": {
+    "streams": [
+      {
+        "codec_name": "h264",
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "duration": "10.366667",
+        "nb_frames": "311"
+      },
+      {
+        "codec_name": "aac",
+        "codec_type": "audio",
+        "duration": "10.382000",
+        "nb_frames": "489"
+      }
+    ]
+  }
+}

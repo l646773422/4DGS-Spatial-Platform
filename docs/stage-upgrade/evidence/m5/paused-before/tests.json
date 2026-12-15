@@ -1,0 +1,1416 @@
+{
+  "legacy": {
+    "run": "m5-final/20261214T070445196867Z-all",
+    "arSHA256": "596d8287e8c8263e4f2c29bbc1326c904ba15245772ef734667175ef7199562b",
+    "scripts": 60,
+    "records": [
+      [
+        "package-ar.py",
+        0,
+        1.32
+      ],
+      [
+        "test-xr-player-ui.cjs",
+        0,
+        63.94
+      ],
+      [
+        "test-anchor-gsseq-v3.cjs",
+        0,
+        6.36
+      ],
+      [
+        "test-xr-objects-ui.cjs",
+        0,
+        147.72
+      ],
+      [
+        "test-xr-check-ui.cjs",
+        0,
+        4.01
+      ],
+      [
+        "test-ply-sequence-ui.cjs",
+        0,
+        22.56
+      ],
+      [
+        "test-xr-scene-preset.cjs",
+        0,
+        0.27
+      ],
+      [
+        "test-mobile-gsseq-ar.cjs",
+        0,
+        7.36
+      ],
+      [
+        "test-xr-vr-environment.cjs",
+        0,
+        0.29
+      ],
+      [
+        "test-ar-entry-ui.cjs",
+        0,
+        8.37
+      ],
+      [
+        "test-ar-human.cjs",
+        0,
+        11.29
+      ],
+      [
+        "test-ar-placement.cjs",
+        0,
+        4.91
+      ],
+      [
+        "test-ar-release.cjs",
+        0,
+        57.74
+      ],
+      [
+        "test-ar.cjs",
+        0,
+        2.19
+      ],
+      [
+        "test-bench-kernel.cjs",
+        0,
+        76.02
+      ],
+      [
+        "test-compact-ui.cjs",
+        0,
+        9.05
+      ],
+      [
+        "test-content-catalog.cjs",
+        0,
+        0.04
+      ],
+      [
+        "test-content-retry-ui.cjs",
+        0,
+        33.21
+      ],
+      [
+        "test-cos-storage.py",
+        0,
+        1.37
+      ],
+      [
+        "test-decode-ui.cjs",
+        0,
+        13.1
+      ],
+      [
+        "test-decode-webkit.cjs",
+        0,
+        3.11
+      ],
+      [
+        "test-decode.cjs",
+        0,
+        10.94
+      ],
+      [
+        "test-experience.cjs",
+        0,
+        0.08
+      ],
+      [
+        "test-gaussian-clip-ui.cjs",
+        0,
+        2.64
+      ],
+      [
+        "test-ground.cjs",
+        0,
+        0.06
+      ],
+      [
+        "test-load-progress.cjs",
+        0,
+        0.08
+      ],
+      [
+        "test-load-retry.cjs",
+        0,
+        0.63
+      ],
+      [
+        "test-loading-ui.cjs",
+        0,
+        21.56
+      ],
+      [
+        "test-local-ftc-ui.cjs",
+        0,
+        23.19
+      ],
+      [
+        "test-local-ftc.cjs",
+        0,
+        0.11
+      ],
+      [
+        "test-mobile-map.cjs",
+        0,
+        10.92
+      ],
+      [
+        "test-mobile-objects-ui.cjs",
+        0,
+        22.13
+      ],
+      [
+        "test-mobile-objects.cjs",
+        0,
+        0.31
+      ],
+      [
+        "test-package-ar.py",
+        0,
+        0.39
+      ],
+      [
+        "test-player.cjs",
+        0,
+        15.19
+      ],
+      [
+        "test-ply-sequence.cjs",
+        0,
+        2.89
+      ],
+      [
+        "test-pose-stabilizer.cjs",
+        0,
+        0.05
+      ],
+      [
+        "test-serve.py",
+        0,
+        0.9
+      ],
+      [
+        "test-sort.cjs",
+        0,
+        0.07
+      ],
+      [
+        "test-startup-status.cjs",
+        0,
+        0.05
+      ],
+      [
+        "test-startup-ui.cjs",
+        0,
+        26.4
+      ],
+      [
+        "test-surface-discovery.cjs",
+        0,
+        0.06
+      ],
+      [
+        "test-surface-ui.cjs",
+        0,
+        19.5
+      ],
+      [
+        "test-surfaces.cjs",
+        0,
+        0.06
+      ],
+      [
+        "test-task-scheduler.cjs",
+        0,
+        0.58
+      ],
+      [
+        "test-upload-paused-ui.cjs",
+        0,
+        1.82
+      ],
+      [
+        "test-upload-progress.py",
+        0,
+        0.78
+      ],
+      [
+        "test-upload-ui.cjs",
+        0,
+        5.34
+      ],
+      [
+        "test-uploads-paused.py",
+        0,
+        0.8
+      ],
+      [
+        "test-uploads.py",
+        0,
+        1.34
+      ],
+      [
+        "test-viewer-quality-effects.cjs",
+        0,
+        31.44
+      ],
+      [
+        "test-xr-check.cjs",
+        0,
+        0.04
+      ],
+      [
+        "test-xr-flick.cjs",
+        0,
+        0.15
+      ],
+      [
+        "test-xr-placement.cjs",
+        0,
+        0.04
+      ],
+      [
+        "test-xr-reality-switch.cjs",
+        0,
+        0.17
+      ],
+      [
+        "test-xr-room-capture.cjs",
+        0,
+        1.68
+      ],
+      [
+        "test-xr-show-v2.cjs",
+        0,
+        0.21
+      ],
+      [
+        "test-xr-snap.cjs",
+        0,
+        0.21
+      ],
+      [
+        "test-xr-stability-and-snap-exit.cjs",
+        0,
+        0.18
+      ],
+      [
+        "test-xr-tabletop.cjs",
+        0,
+        0.18
+      ],
+      [
+        "test-xr-telekinesis.cjs",
+        0,
+        0.22
+      ]
+    ]
+  },
+  "finalCases": 79,
+  "attempts": [
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "actor-contract",
+      "command": [
+        "node",
+        "tools/stages/test-actor-contract.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.75,
+      "logDigest": "b740448920a11e7eeb659c64008e16830f247b7790c5949da43473824013e800"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-preset",
+      "command": [
+        "node",
+        "tools/test-stage-preset.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.05,
+      "logDigest": "efa1022d5628020cc7b3c9cfd2c182ea00a97dbbb8860b64a70aaa99ad11ce94"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-jitter",
+      "command": [
+        "node",
+        "tools/test-stage-jitter.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.06,
+      "logDigest": "38a98f0424349d172798db4677f847e49152ad68312dcb0f38878115ec7c1f7c"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-director",
+      "command": [
+        "node",
+        "tools/test-stage-director.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.06,
+      "logDigest": "f4ec902dd196257ad33191183656ba8355d90205e229c80e3edd3bc9b4b532bc"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "show-clock",
+      "command": [
+        "node",
+        "tools/test-show-clock.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.06,
+      "logDigest": "c24de61675574988c3111971b62449785a57cf03c834683eecc539067e3434d2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "show-clock-ui",
+      "command": [
+        "node",
+        "tools/test-show-clock-ui.cjs"
+      ],
+      "exit": 0,
+      "seconds": 6.08,
+      "logDigest": "b6ab1288e3da0bcb38fd06165a752e8085caeba702d60012b77bc40068068a7f"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-assets",
+      "command": [
+        "node",
+        "tools/test-stage-assets.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.75,
+      "logDigest": "918c1adfa50f915c0ad402e3f732a949b26c5b4de93f3d618025195e118048ca"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-fallback",
+      "command": [
+        "node",
+        "tools/test-stage-fallback.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.63,
+      "logDigest": "bfc031a27c75450a4fce43f4b7c54e975fc79df27e8519015cb4a9df26d120ed"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "desktop-target",
+      "command": [
+        "node",
+        "tools/test-desktop-target.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.28,
+      "logDigest": "f9cdeb3d07f47e53edf35dfa0e31cd08b8893bbdd3f2db6f8699460d41c880e7"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "studio",
+      "command": [
+        "node",
+        "tools/test-studio.cjs"
+      ],
+      "exit": 0,
+      "seconds": 34.19,
+      "logDigest": "ef5577c4a4f59443872571ac255c5d950da5dea185a4d0c320976ecd6c72398e"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-grounding",
+      "command": [
+        "node",
+        "tools/test-stage-grounding.cjs"
+      ],
+      "exit": 0,
+      "seconds": 7.39,
+      "logDigest": "ad72dbaf4d32357d7bd633be81609b939a2fd539e5b953fbc86d0efb9ce92dca"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "adaptive-quality",
+      "command": [
+        "node",
+        "tools/test-adaptive-quality.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.11,
+      "logDigest": "a434ac03c36841ad599606196c5f6bc34f5f557c3e20ac73e62369134a4de3e9"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "adaptive-webgl",
+      "command": [
+        "node",
+        "tools/test-adaptive-webgl.cjs"
+      ],
+      "exit": 0,
+      "seconds": 28.0,
+      "logDigest": "4e60f4572e49df4cbb46ee352bcdb12df50c3bcb417e643ba369e687aad17e52"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "intro-timeline",
+      "command": [
+        "node",
+        "tools/test-intro-timeline.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.24,
+      "logDigest": "1b0ab8658744e012c95a6e3e3cf8c8b1219ddfa875b094941af7e0bae68e0e9b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "intro-recovery",
+      "command": [
+        "node",
+        "tools/test-intro-recovery.cjs"
+      ],
+      "exit": 0,
+      "seconds": 11.83,
+      "logDigest": "60cfe8152d02087f776dcc400edc2e7201fb47a7ae220fb58e08d75c8311d30d"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "intro-book",
+      "command": [
+        "node",
+        "tools/test-intro-book.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.68,
+      "logDigest": "d041d9d975dc4f58f38bf2b9cf9328434b798f064f1130c202a5eaa39c574df3"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "intro-title",
+      "command": [
+        "node",
+        "tools/test-intro-title.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.81,
+      "logDigest": "1e8860720523cb3f8bba4f753c6d15415b0c7d1683d70b504d0979487ef1e076"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "intro-vault",
+      "command": [
+        "node",
+        "tools/test-intro-vault.cjs"
+      ],
+      "exit": 0,
+      "seconds": 2.05,
+      "logDigest": "de54b44b30a0ef44f76e41f75f2f20ae33d7acfd07f168b961205fcf3d7abf65"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "nova-atmosphere",
+      "command": [
+        "node",
+        "tools/test-nova-atmosphere.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.46,
+      "logDigest": "d7eb86663b896afc2cfbabacd0deb2072156ba7f1f4585d5a044b1a409929f9e"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "pavilion-lamps",
+      "command": [
+        "node",
+        "tools/test-pavilion-lamps.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.55,
+      "logDigest": "2a850a4a7ce8b33d52965bdfff03717d568bf5eeac83e03eb715c7da2108f072"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "pavilion-water",
+      "command": [
+        "node",
+        "tools/test-pavilion-water.cjs"
+      ],
+      "exit": 0,
+      "seconds": 2.15,
+      "logDigest": "088eed44af0fd1cfbec6edec449ecfcfc879565a2eb6ab0c47258bf4a5fac377"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "pavilion-sky",
+      "command": [
+        "node",
+        "tools/test-pavilion-sky.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.6,
+      "logDigest": "783a4a7ab78204227320fb18730df4a486ae886a8be6b1e8040cbd95aa388f7c"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyss-stones",
+      "command": [
+        "node",
+        "tools/test-abyss-stones.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.55,
+      "logDigest": "e0ce2c31bf181cb973c738501dc88f9dd60873c431fa171165883a6a41d0ec2c"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyss-sky",
+      "command": [
+        "node",
+        "tools/test-abyss-sky.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.88,
+      "logDigest": "6ff2ae29c8de6d2cdd42b56aad9568c1798b5c80451244dc26a5d4d4cedd6cb4"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyss-light",
+      "command": [
+        "node",
+        "tools/test-abyss-light.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.7,
+      "logDigest": "65a8a87abb354ce4debfd1ff3560c1f8cfbc82f885a114bcc99d2b77c763cc09"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "observatory-rings",
+      "command": [
+        "node",
+        "tools/test-observatory-rings.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.61,
+      "logDigest": "d81d7f70b868ff65bd6822a82ea7c972f5fdb2fdc27bde273a27e415c890a087"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "observatory-sky",
+      "command": [
+        "node",
+        "tools/test-observatory-sky.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.95,
+      "logDigest": "e004b3ab6d650576e5aa84fc718238bb671da4a0bd49b2eca2d1ba8bda1518e0"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "observatory-lift",
+      "command": [
+        "node",
+        "tools/test-observatory-lift.cjs"
+      ],
+      "exit": 0,
+      "seconds": 1.69,
+      "logDigest": "49895ea23039bb1110dfca75a6e845eeccab59cecbbbd315ee24ef4ec7fd7e80"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "stage-review",
+      "command": [
+        "node",
+        "tools/test-stage-review.cjs"
+      ],
+      "exit": 0,
+      "seconds": 8.0,
+      "logDigest": "61e6ef1e792fdeb7e87d6539d5f623b165be1769fcbb061875d7d623eebbc810"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "baseline",
+      "command": [
+        "node",
+        "tools/test-three-hybrid.cjs",
+        "--baseline"
+      ],
+      "exit": 0,
+      "seconds": 19.48,
+      "logDigest": "13a84354833853447544851578c500f03a03c0110a5781c944144d21b16be574"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "hybrid",
+      "command": [
+        "node",
+        "tools/test-three-hybrid.cjs"
+      ],
+      "exit": 0,
+      "seconds": 30.95,
+      "logDigest": "1464fab933a45202fa8629e01e0e95f7e6ff634d381107bd70c059d33e4d166d"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "jitter-browser",
+      "command": [
+        "node",
+        "tools/test-stage-jitter.cjs",
+        "--browser"
+      ],
+      "exit": 0,
+      "seconds": 11.25,
+      "logDigest": "b8a2931a2462a4c5e277e3045b042ce6028d5adef42f4349293abf2615d9aee1"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-float",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=prism-nova",
+        "--tier=high",
+        "--path=float"
+      ],
+      "exit": 0,
+      "seconds": 17.54,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-float",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=celestial-pavilion",
+        "--tier=high",
+        "--path=float"
+      ],
+      "exit": 0,
+      "seconds": 17.55,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-float",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=abyssal-aurora",
+        "--tier=high",
+        "--path=float"
+      ],
+      "exit": 0,
+      "seconds": 16.65,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-float",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=cyber-observatory",
+        "--tier=high",
+        "--path=float"
+      ],
+      "exit": 0,
+      "seconds": 16.68,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-direct",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=prism-nova",
+        "--tier=lite",
+        "--path=direct"
+      ],
+      "exit": 0,
+      "seconds": 17.25,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-direct",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=celestial-pavilion",
+        "--tier=lite",
+        "--path=direct"
+      ],
+      "exit": 0,
+      "seconds": 16.89,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-direct",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=abyssal-aurora",
+        "--tier=lite",
+        "--path=direct"
+      ],
+      "exit": 0,
+      "seconds": 17.44,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-direct",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=cyber-observatory",
+        "--tier=lite",
+        "--path=direct"
+      ],
+      "exit": 0,
+      "seconds": 16.92,
+      "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-switch",
+      "command": [
+        "node",
+        "tools/test-stage-switch.cjs",
+        "--stage=prism-nova"
+      ],
+      "exit": 0,
+      "seconds": 22.4,
+      "logDigest": "130b134197015676406434ba5aeda540413d672fb907092f6ab5511fa3104e9e"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-intro",
+      "command": [
+        "node",
+        "tools/test-intro-xr.cjs",
+        "--stage=prism-nova"
+      ],
+      "exit": 0,
+      "seconds": 32.01,
+      "logDigest": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=prism-nova"
+      ],
+      "exit": 0,
+      "seconds": 8.96,
+      "logDigest": "85b5049fc8c67aef759aeb6002342f815ba4e9211dba01f24658c16a905ee8ae"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=direct",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 1,
+      "seconds": 31.06,
+      "logDigest": "1401611b0249ca773562f9372a984da716156132e42ab7537b7f45d04547d2e7"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "prism-nova-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=float",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 1,
+      "seconds": 31.93,
+      "logDigest": "1401611b0249ca773562f9372a984da716156132e42ab7537b7f45d04547d2e7"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-switch",
+      "command": [
+        "node",
+        "tools/test-stage-switch.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 23.35,
+      "logDigest": "2e3e46a9af6c47a4f4ebc5b6aa37864450ad142af88a2160684b229add27a1a5"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-intro",
+      "command": [
+        "node",
+        "tools/test-intro-xr.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 42.87,
+      "logDigest": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 1,
+      "seconds": 14.13,
+      "logDigest": "5cda862c334e1488129d6084240938196ff21c7e8d60df6edcb4fac218f7db7b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=celestial-pavilion",
+        "--path=direct",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 27.32,
+      "logDigest": "8ee9ea7f62e7a03ce4a73aad457075faa9132bafce65ef957f66973545fcdd59"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "celestial-pavilion-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=celestial-pavilion",
+        "--path=float",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 28.35,
+      "logDigest": "be2f5015827bb212d425056aaf94b51b018fda99d697a17e96df386502234ca6"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-switch",
+      "command": [
+        "node",
+        "tools/test-stage-switch.cjs",
+        "--stage=abyssal-aurora"
+      ],
+      "exit": 0,
+      "seconds": 27.09,
+      "logDigest": "3f83b73466f50d31d3ea2609cfd96ccf2a6faad3bad146acfc4ea8251ee0b8af"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-intro",
+      "command": [
+        "node",
+        "tools/test-intro-xr.cjs",
+        "--stage=abyssal-aurora"
+      ],
+      "exit": 0,
+      "seconds": 35.0,
+      "logDigest": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=abyssal-aurora"
+      ],
+      "exit": 0,
+      "seconds": 10.43,
+      "logDigest": "5af777e884b5d537ad2f4dc0d2b67786ab4eec366ef6bdd6baa1f591ad715c8c"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=abyssal-aurora",
+        "--path=direct",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 26.57,
+      "logDigest": "090573a32f7f962056c6bab1e488c0ca52e95278c3450781408b408ffe49e28a"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "abyssal-aurora-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=abyssal-aurora",
+        "--path=float",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 25.88,
+      "logDigest": "b1d8917804b304fb238ba938a234e72067c40051c29f3261be6b6b44a1a83d44"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-switch",
+      "command": [
+        "node",
+        "tools/test-stage-switch.cjs",
+        "--stage=cyber-observatory"
+      ],
+      "exit": 0,
+      "seconds": 23.68,
+      "logDigest": "78bc95855722aec89c3ea74f51a7a30393f70564e7833afd6bf5133f734ad88e"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-intro",
+      "command": [
+        "node",
+        "tools/test-intro-xr.cjs",
+        "--stage=cyber-observatory"
+      ],
+      "exit": 0,
+      "seconds": 33.38,
+      "logDigest": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=cyber-observatory"
+      ],
+      "exit": 0,
+      "seconds": 10.11,
+      "logDigest": "e62b4d7b144f951312dd5fbae902b7e485ced543b7f444e4ff5514f078b3eb2c"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=cyber-observatory",
+        "--path=direct",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 25.51,
+      "logDigest": "40477af7bcad87cc59b04e26e262b85fb61b0beea01e2112a00ba8e4ee28e3cf"
+    },
+    {
+      "run": "m5-stage/20261214T065638195210Z",
+      "test": "cyber-observatory-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=cyber-observatory",
+        "--path=float",
+        "--spatial"
+      ],
+      "exit": 0,
+      "seconds": 25.59,
+      "logDigest": "72de74397721d52abc4fd5fd06fa059ff1773908f5354e67669cf2024ed2f806"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "release-scripts",
+      "command": [
+        "python",
+        "tools/stages/test-review.py"
+      ],
+      "exit": 0,
+      "seconds": 0.28,
+      "logDigest": "8bd100b15cc8ec58a19de29492cb91e79f94f2eaf62d4df46677f786549f20d6"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "release-server",
+      "command": [
+        "node",
+        "tools/stages/test-review-server.cjs",
+        "--root=dist",
+        "--out=D:\\Projects\\i3DV\\4D-Editing-Results\\test-results\\stage-upgrade\\launch-release"
+      ],
+      "exit": 1,
+      "seconds": 0.3,
+      "logDigest": "b65e1e3956f5187c06feb6df49a43ce52045aa63360715119ddb0922e122b51c"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "stage-review",
+      "command": [
+        "node",
+        "tools/test-stage-review.cjs"
+      ],
+      "exit": 0,
+      "seconds": 8.87,
+      "logDigest": "fa56fdfc734c3df1bad5de8ecb07b0c9283b369d3bea8804dbd6b03bae7007bf"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "stage-import",
+      "command": [
+        "node",
+        "tools/test-stage-import.cjs"
+      ],
+      "exit": 0,
+      "seconds": 17.03,
+      "logDigest": "d7c15278511a50585ca87c1e774805ab74a0069305dd71cc638ebe2021b6f417"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "stage-studio",
+      "command": [
+        "node",
+        "tools/test-studio.cjs"
+      ],
+      "exit": 0,
+      "seconds": 34.28,
+      "logDigest": "ef5577c4a4f59443872571ac255c5d950da5dea185a4d0c320976ecd6c72398e"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "depth-proxy",
+      "command": [
+        "node",
+        "tools/test-depth-proxy.cjs"
+      ],
+      "exit": 0,
+      "seconds": 7.05,
+      "logDigest": "0918680836f2532519739b6fc49cff1eb6fcd58a5c5e8d1a6e5a8a6da2962f89"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "intro-input",
+      "command": [
+        "node",
+        "tools/test-intro-timeline.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.25,
+      "logDigest": "1b0ab8658744e012c95a6e3e3cf8c8b1219ddfa875b094941af7e0bae68e0e9b"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "pico-launch",
+      "command": [
+        "node",
+        "tools/stages/soak-check.cjs"
+      ],
+      "exit": 0,
+      "seconds": 0.21,
+      "logDigest": "111dfe75809c89ab4d716c2cc896d7572b04bf209d6baf59ea41a6cf3112694a"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "prism-nova-live",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=prism-nova",
+        "--live"
+      ],
+      "exit": 0,
+      "seconds": 39.66,
+      "logDigest": "3c2f59c88f066e113593d46386e380806890a3c6f36aec4828f935ab1ff8ab49"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "celestial-pavilion-live",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=celestial-pavilion",
+        "--live"
+      ],
+      "exit": 0,
+      "seconds": 40.18,
+      "logDigest": "dbb980e0d049f61b3ff48380007f98acab1c0d741db1b25197cb6197fb60b111"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "abyssal-aurora-live",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=abyssal-aurora",
+        "--live"
+      ],
+      "exit": 0,
+      "seconds": 41.11,
+      "logDigest": "98bbaa7eb176774bc86870b4d48e00934181c14c1efcf2381748f319f4cf65d8"
+    },
+    {
+      "run": "m5-extra/20261214T070337308341Z",
+      "test": "cyber-observatory-live",
+      "command": [
+        "node",
+        "tools/test-intro-presets.cjs",
+        "--stage=cyber-observatory",
+        "--live"
+      ],
+      "exit": 0,
+      "seconds": 40.94,
+      "logDigest": "872fa18f9d98faa114dcbf852d6696e96fbef1e833aefa4984e0d3794565aaea"
+    },
+    {
+      "run": "m5-retest/20261214T070422283311Z",
+      "test": "prism-nova-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=direct",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 1,
+      "seconds": 38.8,
+      "logDigest": "fe95d307eab5213930158f25594a850d54d525f583f32aff64af417182af737e"
+    },
+    {
+      "run": "m5-retest/20261214T070422283311Z",
+      "test": "prism-nova-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=float",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 1,
+      "seconds": 41.45,
+      "logDigest": "fe95d307eab5213930158f25594a850d54d525f583f32aff64af417182af737e"
+    },
+    {
+      "run": "m5-retest/20261214T070422283311Z",
+      "test": "release-server",
+      "command": [
+        "python",
+        "tools/stages/bundle.py",
+        "--test"
+      ],
+      "exit": 0,
+      "seconds": 29.34,
+      "logDigest": "0cfc69e9c9ac488ccb8cb951dac8be9a3f84ed665cd09264aff116e3623e7e7f"
+    },
+    {
+      "run": "m5-venues/20261214T070518313708Z",
+      "test": "prism-nova-pill-direct",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=direct",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 0,
+      "seconds": 57.47,
+      "logDigest": "c8aa7503151d478607c10222b40fe6fadb9ef28c98e0956b52da2fedd480f896"
+    },
+    {
+      "run": "m5-venues/20261214T070518313708Z",
+      "test": "prism-nova-pill-float",
+      "command": [
+        "node",
+        "tools/test-stage-pill.cjs",
+        "--stage=prism-nova",
+        "--path=float",
+        "--spatial",
+        "--venues"
+      ],
+      "exit": 0,
+      "seconds": 58.69,
+      "logDigest": "465e84f626ba1011b6acbe3b734f2c9687d855a4fc6d61d158134d8e8f689adb"
+    },
+    {
+      "run": "m5-wave/20261214T070603486543Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 13.28,
+      "logDigest": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+    },
+    {
+      "run": "m5-wave-repeat/20261214T070852663224Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 9.93,
+      "logDigest": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+    },
+    {
+      "run": "m5-wave-repeat/20261214T070902669262Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 9.54,
+      "logDigest": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+    },
+    {
+      "run": "m5-wave-repeat/20261214T070912276683Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 9.43,
+      "logDigest": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+    },
+    {
+      "run": "m5-wave-repeat/20261214T070921790063Z",
+      "test": "celestial-pavilion-wave",
+      "command": [
+        "node",
+        "tools/test-stage-reconstruction.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 10.33,
+      "logDigest": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "prism-nova-budget-vsync",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=prism-nova",
+        "--vsync"
+      ],
+      "exit": 0,
+      "seconds": 43.56,
+      "logDigest": "87989e17dadf9bf08e4c5c06579fbe67275b4922abd3a7087fad24a66974c8ec"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "prism-nova-budget-uncapped",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=prism-nova"
+      ],
+      "exit": 0,
+      "seconds": 24.75,
+      "logDigest": "be84af2139385156fcc0060d705459132f6be693650fe3672fdb928d606e081b"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "celestial-pavilion-budget-vsync",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=celestial-pavilion",
+        "--vsync"
+      ],
+      "exit": 0,
+      "seconds": 43.59,
+      "logDigest": "72ff8c41d96fc4c854f697d4eb5852708d3e4823c00e2559e2b8f7f347f872fc"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "celestial-pavilion-budget-uncapped",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=celestial-pavilion"
+      ],
+      "exit": 0,
+      "seconds": 24.67,
+      "logDigest": "32109fae7e6f86d28edac3ff142f620f4b36027726f71c22da31ebeffffa28de"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "abyssal-aurora-budget-vsync",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=abyssal-aurora",
+        "--vsync"
+      ],
+      "exit": 0,
+      "seconds": 43.69,
+      "logDigest": "57ae28fd814e842e7be5ab8dcb3a3b0e5806ad8c9db2a6ed609f9c8f5c1a23c6"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "abyssal-aurora-budget-uncapped",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=abyssal-aurora"
+      ],
+      "exit": 0,
+      "seconds": 25.08,
+      "logDigest": "c11c5953f2d70d8999a77705990feb59f18e7a470503b258714b2b63fa6f9278"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "cyber-observatory-budget-vsync",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=cyber-observatory",
+        "--vsync"
+      ],
+      "exit": 0,
+      "seconds": 43.69,
+      "logDigest": "f3b89629b0f39df92d9423b96d554f203bc4255ff607bfb230e5fea15c815ee9"
+    },
+    {
+      "run": "m5-budget/20261214T071015632194Z",
+      "test": "cyber-observatory-budget-uncapped",
+      "command": [
+        "node",
+        "tools/test-stage-budget.cjs",
+        "--stage=cyber-observatory"
+      ],
+      "exit": 0,
+      "seconds": 24.82,
+      "logDigest": "e98a7414fb08fc03706e745157ebdba44d28ac3e8a2145ca59f941ab5f36bf42"
+    }
+  ],
+  "version": "4dgs-1ad3523dfd37"
+}

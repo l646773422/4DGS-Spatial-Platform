@@ -150,7 +150,6 @@ export class XRStageEffects {
   if(!STAGE_EFFECTS.has(effect?.id)||!motions.length||!(progress>0&&progress<1))return;
   const {gl}=this.overlay;
   const vp=multiply(view.projection,view.viewMatrix);
-  const depthWrite=gl.getParameter(gl.DEPTH_WRITEMASK);
   // Transparent parts of one decal must not prevent the next from drawing.
   gl.depthMask(false);
   try{
@@ -160,7 +159,7 @@ export class XRStageEffects {
     if(effect.id==='bow')this.drawSpotlight(vp,transform,progress);
    }
   }finally{
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 

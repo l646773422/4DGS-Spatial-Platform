@@ -142,17 +142,37 @@ uniform int uFxMode;
 uniform float uFxProgress,uFxHeight,uFxParticleFraction,uFxClock,uFxPull;
 uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront,uFxOrigin;
 uniform float uStageLight,uStageClock,uStagePulse;
+uniform vec4 uStageKey; // normalized source-space direction, floor proximity
+uniform vec3 uStageRimL,uStageRimR;
+uniform vec2 uStageCenter;
 
 vec3 applyStageLighting(vec3 rgb,vec3 pos,vec3 eye){
  if(uStageLight<=0.)return rgb;
  mat3 basis=mat3(uFxRight,uFxUp,uFxFront);
  vec3 local=(pos-uFxPivot)*basis/max(uFxHeight,1e-4);
- vec2 radialXZ=local.xz;
+ vec2 radialXZ=local.xz-uStageCenter;
  float rLen=length(radialXZ);
  vec3 pseudoNormal=rLen>1e-4?normalize(vec3(radialXZ.x/rLen,.14*(local.y-.45),radialXZ.y/rLen)):vec3(0.,1.,0.);
  vec3 toEye=(eye-pos)*basis;
  float eyeLen=length(toEye);
  vec3 viewLocal=eyeLen>1e-4?toEye/eyeLen:vec3(0.,0.,1.);
+ if(dot(uStageKey.xyz,uStageKey.xyz)>.5){
+  // The captured colors already contain illumination. Keep the key neutral,
+  // taper the colored rim near the head and confine bounce to the lowest 18%.
+  vec3 key=uStageKey.xyz*basis;
+  float light=max(0.,dot(pseudoNormal,key));
+  float grazing=1.-abs(dot(pseudoNormal,viewLocal));
+  float guard=1.-.82*smoothstep(.45,.72,local.y);
+  float rim=grazing*grazing*guard*smoothstep(.015,.092,rLen);
+  float side=smoothstep(-.48,.48,dot(pseudoNormal.xz,vec2(key.z,-key.x)));
+  vec3 edge=mix(uStageRimL,uStageRimR,side)*(.046*rim);
+  float low=(1.-smoothstep(.015,.18,local.y))*uStageKey.w;
+  vec3 reflected=mix(uStageRimL,uStageRimR,.32+.36*side)*(.025*low);
+  vec3 headroom=clamp(1.-rgb*.86,0.,1.);
+  float pulse=1.+.09*clamp(uStagePulse,0.,1.);
+  vec3 lift=rgb*(light*.016)+(edge+reflected)*pulse;
+  return rgb+headroom*min(lift,vec3(.073))*min(uStageLight,1.);
+ }
  float ndotv=clamp(dot(pseudoNormal,viewLocal),0.,1.);
  float rim=pow(max(1.-ndotv,1e-4),2.15);
 

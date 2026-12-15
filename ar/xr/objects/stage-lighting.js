@@ -137,7 +137,6 @@ export class XRStageLighting {
   if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return;
   const tex = this.ensureTextures();
   const gl = this.overlay.gl;
-  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
   const rot = lightState.clock * 0.48;
   gl.depthMask(false);
   try {
@@ -145,13 +144,13 @@ export class XRStageLighting {
     // Contact grounding shadow right beneath the dancer's feet.
     this.overlay.drawTexture(tex.shadow, vp, floorQuad(transform, transform.height * 0.56, transform.yaw), lightState.strength * 0.85);
     // Subtle orbiting dual-color stage bounce pool on the real floor.
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
     const poolAlpha = lightState.strength * (0.42 + lightState.pulse * 0.28);
     this.overlay.drawTexture(tex.pool, vp, floorQuad(transform, transform.height * 1.18, transform.yaw + rot), poolAlpha);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
    }
   } finally {
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 
@@ -159,9 +158,8 @@ export class XRStageLighting {
   if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return;
   const tex = this.ensureTextures();
   const gl = this.overlay.gl;
-  const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
   gl.depthMask(false);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
    for (const {transform} of motions) {
     const motes = sampleAmbientDust(transform.anchor, transform.height, lightState.clock, lightState.pulse, playing);
@@ -172,7 +170,7 @@ export class XRStageLighting {
    }
   } finally {
    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-   gl.depthMask(depthWrite);
+   gl.depthMask(false);
   }
  }
 }

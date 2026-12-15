@@ -1,0 +1,36 @@
+{
+  "cold": {
+    "error": 0,
+    "row": 0,
+    "skip": 0,
+    "pbo": false
+  },
+  "rejected": {
+    "trials": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "depth": {
+      "depth": 0,
+      "stencil": 0,
+      "samples": 0,
+      "width": 80,
+      "height": 60,
+      "attempts": 1,
+      "supported": false
+    },
+    "count": 1,
+    "bytes": 0
+  },
+  "colorOnly": true,
+  "before": 38400,
+  "direct": false,
+  "released": 0,
+  "valid": true,
+  "error": 0
+}

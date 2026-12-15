@@ -1,0 +1,83 @@
+{
+  "actions": [
+    {
+      "at": 8261.900000095367,
+      "label": "start"
+    },
+    {
+      "at": 10375.100000143051,
+      "label": "side"
+    },
+    {
+      "at": 12034.600000143051,
+      "label": "low"
+    },
+    {
+      "at": 13818.700000047684,
+      "label": "detail"
+    },
+    {
+      "at": 15478,
+      "label": "back"
+    },
+    {
+      "at": 17141.400000095367,
+      "label": "dolly"
+    },
+    {
+      "at": 19758.10000014305,
+      "label": "front"
+    },
+    {
+      "at": 20426.700000047684,
+      "label": "snap"
+    },
+    {
+      "at": 22036.5,
+      "label": "end"
+    }
+  ],
+  "bytes": 26583665,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199624280,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 1161,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999251,
+    "p50": 16.69999999999709,
+    "p95": 16.80000000000109,
+    "p99": 16.900000000001455
+  }
+}

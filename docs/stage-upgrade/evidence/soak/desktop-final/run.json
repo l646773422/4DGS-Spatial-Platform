@@ -1,0 +1,114 @@
+{
+  "mode": "desktop",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  "context": {
+    "alpha": true,
+    "antialias": false,
+    "depth": true,
+    "desynchronized": false,
+    "failIfMajorPerformanceCaveat": false,
+    "powerPreference": "high-performance",
+    "premultipliedAlpha": true,
+    "preserveDrawingBuffer": true,
+    "stencil": false,
+    "xrCompatible": false
+  },
+  "hdr": true,
+  "requestedQuality": "high",
+  "requestedPath": "float",
+  "blend": "alpha-blend",
+  "xrFrameRate": null,
+  "fixture": {
+    "codec": "i3dv-anchor",
+    "version": 3,
+    "bytes": 79781788,
+    "frames": 10,
+    "fps": 25
+  },
+  "rounds": 2,
+  "duration": 0,
+  "stages": [
+    "prism-nova",
+    "celestial-pavilion",
+    "abyssal-aurora",
+    "cyber-observatory"
+  ],
+  "preset": "wormhole-full",
+  "modeOfIntro": "auto",
+  "sha256": "0e1228e968dc4b59746dc74e971e57262ce99f29296e18c786f3135d04385256",
+  "changed": [],
+  "eyeSizes": [
+    [
+      1570,
+      898
+    ]
+  ],
+  "startedAt": "2026-12-14T07:18:50.339Z",
+  "elapsed": 55548,
+  "endedAt": "2026-12-14T07:19:45.886Z",
+  "finished": true,
+  "hostElapsed": 56988.307700000005,
+  "release": {
+    "stage": {
+      "id": "celestial-pavilion",
+      "disposed": true,
+      "warmups": 0,
+      "geometries": 0,
+      "textures": 0,
+      "target": false
+    },
+    "actorDisposed": true,
+    "rendererDisposed": true,
+    "remainingActors": 0,
+    "glError": 0,
+    "afterGC": {
+      "gl": {
+        "VertexArray": {
+          "created": 179,
+          "deleted": 179,
+          "reachable": 0
+        },
+        "Program": {
+          "created": 141,
+          "deleted": 141,
+          "reachable": 0
+        },
+        "Shader": {
+          "created": 282,
+          "deleted": 208,
+          "reachable": 0
+        },
+        "Buffer": {
+          "created": 490,
+          "deleted": 490,
+          "reachable": 0
+        },
+        "Texture": {
+          "created": 128,
+          "deleted": 128,
+          "reachable": 0
+        },
+        "Framebuffer": {
+          "created": 16,
+          "deleted": 16,
+          "reachable": 0
+        },
+        "Renderbuffer": {
+          "created": 3,
+          "deleted": 3,
+          "reachable": 0
+        },
+        "Query": {
+          "created": 2,
+          "deleted": 2,
+          "reachable": 0
+        }
+      },
+      "glError": 0,
+      "textures": []
+    }
+  },
+  "errors": []
+}

@@ -411,6 +411,7 @@ export class AnchorSequenceController {
     actor.config = {
       ...decoded0.calibration,
       groundingTime: 0,
+      ...this.sequence.actorCalibration,
       local: true,
     };
 
@@ -868,7 +869,7 @@ export class AnchorSequenceController {
       local: 0,
       time: actor.time,
       opacity,
-      sampledGeometry: this.activeSlot?.resource.sampledGeometry ?? null,
+      sampledGeometry: this.activeSlot?.resource.sampledGeometry ?? actor.config.sampledGeometry ?? null,
     };
   }
 

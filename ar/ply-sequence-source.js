@@ -101,9 +101,26 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
     ? header.maxSlots
     : (header.codec === 'i3dv-anchor' ? 10 : undefined);
 
+  // A stamped local clip carries its own metric calibration. Full payload
+  // integrity is checked by actor_contract.py without buffering a clip in XR.
+  const actorCalibration = header.actorCalibration;
+  if (actorCalibration !== undefined) {
+    const { validateActorConfig } = await import('./content.js');
+    validateActorConfig(actorCalibration);
+    const m = actorCalibration.actorContract;
+    const duration = frames.length / m?.fps;
+    if (!m || m.codec !== header.codec || m.version !== header.version ||
+        m.fps !== (header.fps ?? 25) || actorCalibration.digestScope !== 'payload' ||
+        actorCalibration.groundingTime >= duration || m.loop[1] > duration + 1e-6 ||
+        actorCalibration.footContacts?.at(-1)?.time > duration ||
+        frames.some(f => f.anchors > m.peakAnchors || f.points > m.peakSplats)) {
+      throw new Error('舞者标定与 .gsseq 序列信息不匹配。');
+    }
+  }
   const sourceFrames = frames.map(f => f.sourceFrame);
   return {
     kind: 'gsseq',
+    ...(actorCalibration ? { actorCalibration } : {}),
     version: header.version,
     codec: header.codec,
     compression,

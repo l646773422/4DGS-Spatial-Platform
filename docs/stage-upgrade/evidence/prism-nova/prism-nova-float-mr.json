@@ -1,0 +1,123 @@
+{
+  "eyes": [
+    {
+      "eye": "left",
+      "width": 500,
+      "pixels": 256000,
+      "opaque": 2122,
+      "clear": 241419,
+      "colored": 13742
+    },
+    {
+      "eye": "right",
+      "width": 524,
+      "pixels": 268288,
+      "opaque": 2169,
+      "clear": 253027,
+      "colored": 14377
+    }
+  ],
+  "scene": {
+    "id": "prism-nova",
+    "reveal": 0,
+    "target": 0,
+    "light": 1,
+    "quality": "lite",
+    "accumulation": "float",
+    "desktop": false,
+    "pulse": 0
+  },
+  "center": [
+    0,
+    0,
+    -4.2
+  ],
+  "rootSpace": "webxr-4-0",
+  "spaceId": "webxr-4-0",
+  "clock": 1.8960999999046324,
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": -4.2
+  },
+  "renderer": {
+    "ledger": {
+      "actorBytes": 59559980,
+      "propBytes": 327696,
+      "stageBytes": 11018854,
+      "desktopBytes": 0,
+      "trackedBytes": 70906530,
+      "externalLayerEstimate": 3145728
+    },
+    "stage": {
+      "id": "prism-nova",
+      "ready": true,
+      "calls": 2,
+      "triangles": 448,
+      "geometries": 24,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 2586528,
+        "textureBytes": 6859462,
+        "environmentBytes": 1572864,
+        "textureAllocations": 3,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 11018854
+      }
+    },
+    "stagePending": false,
+    "glLost": false,
+    "modelQuality": "high",
+    "objectSplats": 4328,
+    "objectAssets": 1,
+    "vrEnv": {
+      "status": "idle",
+      "activeId": null,
+      "loadingId": null,
+      "faceSize": 0,
+      "error": null
+    },
+    "virtualHands": "ready",
+    "motions": [
+      {
+        "contentId": "id01",
+        "ready": true,
+        "loading": false,
+        "stage": "ready",
+        "points": 27421,
+        "ledger": {
+          "allocatedTextureBytes": 56082432,
+          "allocatedBufferBytes": 2940972,
+          "allocatedDepthBytes": 536576,
+          "accumulationColorBytes": 2146304,
+          "totalAllocatedBytes": 59559980,
+          "peakAllocatedBytes": 59559980,
+          "reallocCount": 0
+        },
+        "float": true,
+        "depthProbe": {
+          "depth": 16,
+          "stencil": 0,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "accumAllocations": 1,
+        "gpuMiB": 51.4,
+        "sortMs": 0.5999999046325684,
+        "drawnFrames": 174,
+        "error": null,
+        "recoveries": 0
+      }
+    ]
+  },
+  "borrowed": false,
+  "glError": 0,
+  "sessionErrors": []
+}

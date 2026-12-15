@@ -1,0 +1,39 @@
+{
+  "checks": [
+    "Cue sheet round trip, field allowlist and malformed fragment rejection",
+    "Delayed file and JSON completion cannot replace newer selections",
+    "Actor menu takes priority over a pending local header",
+    "Context loss during closing preserves VR, director settings, lens and thermal lock",
+    "Review links retain MR and the cue sheet until reset",
+    "Local picker recovery starts the linked custom introduction in MR",
+    "XR entry keeps the latest sequence and custom title without fetching Three"
+  ],
+  "restored": {
+    "stage": "celestial-pavilion",
+    "title": "夜航 + 06 & 星幕",
+    "target": 1,
+    "reveal": 1,
+    "playing": false,
+    "time": 0.12,
+    "speed": "slow",
+    "model": "id01",
+    "fxaa": false,
+    "bloom": false,
+    "lens": [
+      true,
+      0.09,
+      -0.07
+    ],
+    "tier": "high",
+    "path": "direct",
+    "light": 1.35,
+    "adaptive": [
+      true,
+      3,
+      3,
+      true,
+      "gpu"
+    ],
+    "disposed": true
+  }
+}

@@ -1,0 +1,2678 @@
+{
+  "hardwareXRAccepted": false,
+  "runs": {
+    "desktop-baseline-direct": {
+      "source": "desktop WebGL2 simulated stereo",
+      "stage": false,
+      "mode": "direct",
+      "eyes": [],
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 483,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.9,
+      "meanHz": 60,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 966,
+      "mlpExpands": 201,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 1.8,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 120379240,
+        "peakAllocatedBytes": 120379240,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      }
+    },
+    "desktop-baseline-float": {
+      "source": "desktop WebGL2 simulated stereo",
+      "stage": false,
+      "mode": "float",
+      "eyes": [],
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 483,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.9,
+      "max": 16.9,
+      "meanHz": 60,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 966,
+      "mlpExpands": 201,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 2.5,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      }
+    },
+    "desktop-stage-direct": {
+      "source": "desktop WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "direct",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 487,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.8,
+      "meanHz": 60,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 986,
+      "mlpExpands": 201,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 2.9,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 120379240,
+        "peakAllocatedBytes": 120379240,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7480,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1780,
+            "clearPixels": 18588,
+            "revealed": 6140,
+            "additiveChanged": 6620,
+            "alphaDrift": 0,
+            "beamChanges": 28662,
+            "beamOccluded": 10734,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6781,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1778,
+            "clearPixels": 19413,
+            "revealed": 5441,
+            "additiveChanged": 6667,
+            "alphaDrift": 0,
+            "beamChanges": 29072,
+            "beamOccluded": 11282,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              38,
+              53,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1143,
+            "meanAboveGlass": 8.168853893263343
+          },
+          {
+            "count": 1111,
+            "meanAboveGlass": 8.129612961296129
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "draws": 24
+      }
+    },
+    "desktop-stage-float-stencil": {
+      "source": "desktop WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 487,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.9,
+      "max": 17,
+      "meanHz": 60,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 986,
+      "mlpExpands": 201,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 1.9,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 1073152,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7467,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1776,
+            "clearPixels": 18588,
+            "revealed": 6140,
+            "additiveChanged": 6620,
+            "alphaDrift": 0,
+            "beamChanges": 28665,
+            "beamOccluded": 10774,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6777,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1777,
+            "clearPixels": 19413,
+            "revealed": 5441,
+            "additiveChanged": 6667,
+            "alphaDrift": 0,
+            "beamChanges": 29075,
+            "beamOccluded": 11317,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              38,
+              53,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1144,
+            "meanAboveGlass": 8.25437062937063
+          },
+          {
+            "count": 1120,
+            "meanAboveGlass": 8.339285714285714
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "depth": {
+          "depth": 24,
+          "stencil": 8,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "allocations": 1,
+        "draws": 24
+      }
+    },
+    "desktop-stage-float": {
+      "source": "desktop WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 487,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.9,
+      "meanHz": 60,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 986,
+      "mlpExpands": 201,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 1.9,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 1073152,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7467,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1776,
+            "clearPixels": 18588,
+            "revealed": 6140,
+            "additiveChanged": 6620,
+            "alphaDrift": 0,
+            "beamChanges": 28665,
+            "beamOccluded": 10774,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6777,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1777,
+            "clearPixels": 19413,
+            "revealed": 5441,
+            "additiveChanged": 6667,
+            "alphaDrift": 0,
+            "beamChanges": 29075,
+            "beamOccluded": 11317,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              38,
+              53,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1144,
+            "meanAboveGlass": 8.25437062937063
+          },
+          {
+            "count": 1120,
+            "meanAboveGlass": 8.339285714285714
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "depth": {
+          "depth": 24,
+          "stencil": 0,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "allocations": 1,
+        "draws": 24
+      }
+    },
+    "interrupted-stage-direct": {
+      "source": "PICO WebGL2 interrupted (excluded)",
+      "stage": true,
+      "mode": "direct",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 540,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 11.2,
+      "p99": 88.9,
+      "max": 19458.2,
+      "meanHz": 15.06,
+      "sourceFrames": [
+        9,
+        0,
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "drawn": 1092,
+      "mlpExpands": 159,
+      "points": 317565,
+      "anchors": 38489,
+      "sortMs": 12.5,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 3133680,
+        "totalAllocatedBytes": 120500480,
+        "peakAllocatedBytes": 120500480,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7486,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1778,
+            "clearPixels": 18578,
+            "revealed": 6140,
+            "additiveChanged": 6634,
+            "alphaDrift": 0,
+            "beamChanges": 28686,
+            "beamOccluded": 10743,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6791,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1779,
+            "clearPixels": 19406,
+            "revealed": 5441,
+            "additiveChanged": 6678,
+            "alphaDrift": 0,
+            "beamChanges": 29110,
+            "beamOccluded": 11289,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1140,
+            "meanAboveGlass": 8.177192982456141
+          },
+          {
+            "count": 1110,
+            "meanAboveGlass": 8.14954954954955
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "draws": 24
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    },
+    "mock-session-direct-vr": {
+      "source": "desktop mock WebXR session",
+      "stage": true,
+      "mode": "direct",
+      "errors": [],
+      "ready": true,
+      "phase": "running",
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 11,
+      "sessionAcquired": true,
+      "sessionMode": "immersive-vr",
+      "views": [
+        [
+          "left",
+          {
+            "x": 0,
+            "y": 0,
+            "width": 500,
+            "height": 512
+          }
+        ],
+        [
+          "right",
+          {
+            "x": 500,
+            "y": 0,
+            "width": 524,
+            "height": 512
+          }
+        ]
+      ],
+      "blend": "opaque",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "drawn": 24,
+      "mlpExpands": 1,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 2.1,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 2764160,
+        "totalAllocatedBytes": 120130960,
+        "peakAllocatedBytes": 120130960,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 3520,
+            "leaks": 0,
+            "handPixels": 1116,
+            "handOccluded": 849,
+            "clearPixels": 0,
+            "revealed": 0,
+            "additiveChanged": 3070,
+            "alphaDrift": 0,
+            "beamChanges": 13190,
+            "beamOccluded": 5142,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              255
+            ],
+            "hole": [
+              48,
+              96,
+              115,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 3376,
+            "leaks": 0,
+            "handPixels": 1158,
+            "handOccluded": 892,
+            "clearPixels": 0,
+            "revealed": 0,
+            "additiveChanged": 3232,
+            "alphaDrift": 0,
+            "beamChanges": 14065,
+            "beamOccluded": 5605,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              255
+            ],
+            "hole": [
+              48,
+              96,
+              115,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 0,
+            "meanAboveGlass": 0
+          },
+          {
+            "count": 0,
+            "meanAboveGlass": 0
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            17,
+            34,
+            34,
+            34
+          ],
+          "failures": []
+        },
+        "draws": 22
+      },
+      "activated": true,
+      "antialias": false,
+      "glError": 0,
+      "provider": "Desktop mock WebXRSessionHost, no physical XR device"
+    },
+    "mock-session-float-ar": {
+      "source": "desktop mock WebXR session",
+      "stage": true,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "phase": "running",
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 10,
+      "sessionAcquired": true,
+      "sessionMode": "immersive-ar",
+      "views": [
+        [
+          "left",
+          {
+            "x": 0,
+            "y": 0,
+            "width": 500,
+            "height": 512
+          }
+        ],
+        [
+          "right",
+          {
+            "x": 500,
+            "y": 0,
+            "width": 524,
+            "height": 512
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "drawn": 24,
+      "mlpExpands": 1,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 1.7,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 2764160,
+        "totalAllocatedBytes": 122277264,
+        "peakAllocatedBytes": 122277264,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 1073152,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 3515,
+            "leaks": 0,
+            "handPixels": 1116,
+            "handOccluded": 845,
+            "clearPixels": 8577,
+            "revealed": 2883,
+            "additiveChanged": 3070,
+            "alphaDrift": 0,
+            "beamChanges": 13189,
+            "beamOccluded": 5146,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 3372,
+            "leaks": 0,
+            "handPixels": 1158,
+            "handOccluded": 891,
+            "clearPixels": 9410,
+            "revealed": 2695,
+            "additiveChanged": 3232,
+            "alphaDrift": 0,
+            "beamChanges": 14060,
+            "beamOccluded": 5620,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 507,
+            "meanAboveGlass": 8.78698224852071
+          },
+          {
+            "count": 488,
+            "meanAboveGlass": 8.038934426229508
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            17,
+            34,
+            34,
+            34
+          ],
+          "failures": []
+        },
+        "depth": {
+          "depth": 16,
+          "stencil": 0,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "allocations": 1,
+        "draws": 24
+      },
+      "activated": true,
+      "antialias": false,
+      "glError": 0,
+      "provider": "Desktop mock WebXRSessionHost, no physical XR device"
+    },
+    "pico-baseline-direct-ar-default-1797220254145": {
+      "source": "PICO WebXR request only",
+      "stage": false,
+      "mode": "direct",
+      "errors": [],
+      "ready": false,
+      "phase": "starting",
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 0,
+      "sessionAcquired": false,
+      "sessionMode": "immersive-ar",
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "ledger": {
+        "accumColorIncluded": null,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": null
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "intervals": []
+    },
+    "pico-baseline-direct-vr-default-1797219658213": {
+      "source": "PICO WebXR request only",
+      "stage": false,
+      "mode": "direct",
+      "eyes": [],
+      "errors": [],
+      "ready": false,
+      "phase": "starting",
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 0,
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "ledger": {
+        "accumColorIncluded": null,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": null
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "intervals": []
+    },
+    "pico-baseline-float-ar-default-1797219518709": {
+      "source": "PICO WebXR request only",
+      "stage": false,
+      "mode": "float",
+      "eyes": [],
+      "errors": [],
+      "ready": false,
+      "phase": "idle",
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "ledger": {
+        "accumColorIncluded": null,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": null
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "intervals": []
+    },
+    "pico-baseline-float-ar-default-1797219590538": {
+      "source": "PICO WebXR request only",
+      "stage": false,
+      "mode": "float",
+      "eyes": [],
+      "errors": [],
+      "ready": false,
+      "phase": "starting",
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 0,
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "meanHz": null,
+      "sourceFrames": [],
+      "ledger": {
+        "accumColorIncluded": null,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": null
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "intervals": []
+    },
+    "pico-browser-baseline-direct-default": {
+      "source": "PICO WebGL2 simulated stereo",
+      "stage": false,
+      "mode": "direct",
+      "errors": [],
+      "ready": true,
+      "interruptions": 1,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 634,
+      "sessionAcquired": false,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 11.2,
+      "p99": 11.2,
+      "max": 244.4,
+      "meanHz": 85.04,
+      "sourceFrames": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        0,
+        9
+      ],
+      "drawn": 1268,
+      "mlpExpands": 180,
+      "points": 317565,
+      "anchors": 38489,
+      "sortMs": 10.1,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 3133680,
+        "totalAllocatedBytes": 120500480,
+        "peakAllocatedBytes": 120500480,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    },
+    "pico-browser-baseline-float-default": {
+      "source": "PICO WebGL2 simulated stereo",
+      "stage": false,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 531,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 11.2,
+      "p99": 11.2,
+      "max": 11.2,
+      "meanHz": 90,
+      "sourceFrames": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        0
+      ],
+      "drawn": 1062,
+      "mlpExpands": 151,
+      "points": 294087,
+      "anchors": 35777,
+      "sortMs": 41,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    },
+    "pico-browser-stage-direct-default": {
+      "source": "PICO WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "direct",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 542,
+      "sessionAcquired": false,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 22.3,
+      "p99": 66.7,
+      "max": 211.2,
+      "meanHz": 72.48,
+      "sourceFrames": [
+        9,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "drawn": 1096,
+      "mlpExpands": 166,
+      "points": 294087,
+      "anchors": 35777,
+      "sortMs": 11.1,
+      "actualFloat": false,
+      "ledger": {
+        "allocatedTextureBytes": 117366800,
+        "allocatedBufferBytes": 3133680,
+        "totalAllocatedBytes": 120500480,
+        "peakAllocatedBytes": 120500480,
+        "reallocCount": 0,
+        "accumColorIncluded": 0,
+        "accumDepthEstimate": 0,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7486,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1778,
+            "clearPixels": 18578,
+            "revealed": 6140,
+            "additiveChanged": 6634,
+            "alphaDrift": 0,
+            "beamChanges": 28686,
+            "beamOccluded": 10743,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6791,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1779,
+            "clearPixels": 19406,
+            "revealed": 5441,
+            "additiveChanged": 6678,
+            "alphaDrift": 0,
+            "beamChanges": 29110,
+            "beamOccluded": 11289,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1140,
+            "meanAboveGlass": 8.177192982456141
+          },
+          {
+            "count": 1110,
+            "meanAboveGlass": 8.14954954954955
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "draws": 24
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    },
+    "pico-browser-stage-float-default": {
+      "source": "PICO WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 548,
+      "sessionAcquired": false,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 11.2,
+      "p99": 11.2,
+      "max": 11.2,
+      "meanHz": 90,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 1108,
+      "mlpExpands": 151,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 10,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 1073152,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7469,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1776,
+            "clearPixels": 18578,
+            "revealed": 6140,
+            "additiveChanged": 6634,
+            "alphaDrift": 0,
+            "beamChanges": 28696,
+            "beamOccluded": 10774,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6777,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1777,
+            "clearPixels": 19406,
+            "revealed": 5442,
+            "additiveChanged": 6678,
+            "alphaDrift": 0,
+            "beamChanges": 29110,
+            "beamOccluded": 11318,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1143,
+            "meanAboveGlass": 8.255468066491689
+          },
+          {
+            "count": 1121,
+            "meanAboveGlass": 8.353256021409456
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "depth": {
+          "depth": 24,
+          "stencil": 0,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "allocations": 1,
+        "draws": 24
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    },
+    "pico-browser-stage-float-stencil": {
+      "source": "PICO WebGL2 simulated stereo",
+      "stage": true,
+      "mode": "float",
+      "errors": [],
+      "ready": true,
+      "done": true,
+      "syncQueries": {
+        "getError": 0,
+        "getParameter": 0
+      },
+      "glError": 0,
+      "visibility": "visible",
+      "sessionErrors": [],
+      "sessionFrames": 548,
+      "sessionAcquired": false,
+      "views": [
+        [
+          "left",
+          {
+            "width": 500,
+            "height": 512,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        [
+          "right",
+          {
+            "width": 524,
+            "height": 512,
+            "x": 500,
+            "y": 0
+          }
+        ]
+      ],
+      "blend": "alpha-blend",
+      "framebuffer": {
+        "width": 1024,
+        "height": 512
+      },
+      "samples": 360,
+      "p50": 11.1,
+      "p95": 11.2,
+      "p99": 11.2,
+      "max": 11.2,
+      "meanHz": 90,
+      "sourceFrames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "drawn": 1108,
+      "mlpExpands": 151,
+      "points": 315427,
+      "anchors": 34552,
+      "sortMs": 15.8,
+      "actualFloat": true,
+      "ledger": {
+        "allocatedTextureBytes": 119513104,
+        "allocatedBufferBytes": 3012440,
+        "totalAllocatedBytes": 122525544,
+        "peakAllocatedBytes": 122525544,
+        "reallocCount": 0,
+        "accumColorIncluded": 2146304,
+        "accumDepthEstimate": 1073152,
+        "singleLayerEstimate": 4194304
+      },
+      "diagnostics": {
+        "pixels": [
+          {
+            "eye": "left",
+            "tag": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "covered": 7469,
+            "leaks": 0,
+            "handPixels": 2411,
+            "handOccluded": 1776,
+            "clearPixels": 18578,
+            "revealed": 6140,
+            "additiveChanged": 6634,
+            "alphaDrift": 0,
+            "beamChanges": 28696,
+            "beamOccluded": 10774,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          },
+          {
+            "eye": "right",
+            "tag": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "covered": 6777,
+            "leaks": 0,
+            "handPixels": 2384,
+            "handOccluded": 1777,
+            "clearPixels": 19406,
+            "revealed": 5442,
+            "additiveChanged": 6678,
+            "alphaDrift": 0,
+            "beamChanges": 29110,
+            "beamOccluded": 11318,
+            "opaqueHoles": 0,
+            "cards": [
+              [
+                16,
+                16,
+                16,
+                255
+              ],
+              [
+                64,
+                64,
+                64,
+                255
+              ],
+              [
+                128,
+                128,
+                128,
+                255
+              ],
+              [
+                185,
+                129,
+                104,
+                255
+              ],
+              [
+                240,
+                240,
+                240,
+                255
+              ]
+            ],
+            "glass": [
+              26,
+              39,
+              54,
+              79
+            ],
+            "hole": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "opaque": [
+              48,
+              96,
+              115,
+              255
+            ],
+            "additive": [
+              12,
+              31,
+              39,
+              255
+            ]
+          }
+        ],
+        "lowAlpha": [
+          {
+            "count": 1143,
+            "meanAboveGlass": 8.255468066491689
+          },
+          {
+            "count": 1121,
+            "meanAboveGlass": 8.353256021409456
+          }
+        ],
+        "canary": {
+          "slots": 30,
+          "hits": [
+            19,
+            38,
+            38,
+            38
+          ],
+          "failures": []
+        },
+        "depth": {
+          "depth": 24,
+          "stencil": 8,
+          "samples": 0,
+          "width": 524,
+          "height": 512,
+          "attempts": 1,
+          "supported": true,
+          "status": 36053,
+          "error": 0
+        },
+        "allocations": 1,
+        "draws": 24
+      },
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.1 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36  OculusBrowser/7.0",
+      "provider": "PICO browser WebGL2, simulated stereo FBO, no XR session"
+    }
+  }
+}

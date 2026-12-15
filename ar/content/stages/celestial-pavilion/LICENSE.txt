@@ -1,0 +1,6 @@
+Original production assets for the i3DV 4D-Editing-Results project.
+Scene: celestial-pavilion
+Created procedurally in Blender from tools/stages/build_celestial_pavilion.py.
+Geometry, Cycles lighting, ambient occlusion and HDR panorama were generated for this project.
+These project assets may be used, modified and distributed with the project.
+No external models, image packs or third-party performance recordings are included.
