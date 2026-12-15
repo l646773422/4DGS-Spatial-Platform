@@ -1,0 +1,122 @@
+{
+  "mode": "desktop",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  "context": {
+    "alpha": true,
+    "antialias": false,
+    "depth": true,
+    "desynchronized": false,
+    "failIfMajorPerformanceCaveat": false,
+    "powerPreference": "high-performance",
+    "premultipliedAlpha": true,
+    "preserveDrawingBuffer": true,
+    "stencil": false,
+    "xrCompatible": false
+  },
+  "hdr": true,
+  "requestedQuality": "high",
+  "requestedPath": "float",
+  "blend": "alpha-blend",
+  "xrFrameRate": null,
+  "fixture": {
+    "codec": "i3dv-anchor",
+    "version": 3,
+    "bytes": 79781788,
+    "frames": 10,
+    "fps": 25
+  },
+  "rounds": 20,
+  "duration": 1800000,
+  "stages": [
+    "prism-nova",
+    "celestial-pavilion",
+    "abyssal-aurora",
+    "cyber-observatory"
+  ],
+  "preset": "wormhole-full",
+  "modeOfIntro": "auto",
+  "sha256": "0e1228e968dc4b59746dc74e971e57262ce99f29296e18c786f3135d04385256",
+  "changed": [
+    "ar/xr/studio/app.js",
+    "ar/xr/objects/app.js",
+    "ar/xr/objects/scene.js",
+    "ar/xr/objects/renderer.js",
+    "ar/xr/objects/stage/director.js",
+    "ar/xr/objects/stage/intro-link.js",
+    "ar/xr/objects/stage/opening.js"
+  ],
+  "eyeSizes": [
+    [
+      1570,
+      898
+    ]
+  ],
+  "startedAt": "2026-12-14T06:50:41.846Z",
+  "elapsed": 1800912.5999999046,
+  "endedAt": "2026-12-14T07:20:42.706Z",
+  "finished": true,
+  "hostElapsed": 1801499.2713000001,
+  "release": {
+    "stage": {
+      "id": "cyber-observatory",
+      "disposed": true,
+      "warmups": 0,
+      "geometries": 0,
+      "textures": 0,
+      "target": false
+    },
+    "actorDisposed": true,
+    "rendererDisposed": true,
+    "remainingActors": 0,
+    "glError": 0,
+    "afterGC": {
+      "gl": {
+        "VertexArray": {
+          "created": 1544,
+          "deleted": 1544,
+          "reachable": 0
+        },
+        "Program": {
+          "created": 1153,
+          "deleted": 1153,
+          "reachable": 0
+        },
+        "Shader": {
+          "created": 2306,
+          "deleted": 1616,
+          "reachable": 0
+        },
+        "Buffer": {
+          "created": 4668,
+          "deleted": 4668,
+          "reachable": 0
+        },
+        "Texture": {
+          "created": 389,
+          "deleted": 389,
+          "reachable": 0
+        },
+        "Framebuffer": {
+          "created": 70,
+          "deleted": 70,
+          "reachable": 0
+        },
+        "Renderbuffer": {
+          "created": 3,
+          "deleted": 3,
+          "reachable": 0
+        },
+        "Query": {
+          "created": 20,
+          "deleted": 20,
+          "reachable": 0
+        }
+      },
+      "glError": 0,
+      "textures": []
+    }
+  },
+  "errors": []
+}

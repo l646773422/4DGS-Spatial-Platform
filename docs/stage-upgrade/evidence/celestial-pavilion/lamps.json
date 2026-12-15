@@ -1,0 +1,296 @@
+{
+  "layout": [
+    {
+      "x": -1.38,
+      "y": 0.72,
+      "z": -2.39,
+      "r": 2.7598007174431998,
+      "low": 0.14472254347452196,
+      "high": 1.1366494046404712
+    },
+    {
+      "x": 1.43,
+      "y": 1.23,
+      "z": -2.39,
+      "r": 2.785139134765084,
+      "low": 0.6524297579820428,
+      "high": 1.6509346231379183
+    },
+    {
+      "x": -4.61,
+      "y": 0.43,
+      "z": -4.17,
+      "r": 6.216188542829118,
+      "low": -0.14646328457431357,
+      "high": 0.8503681423763105
+    },
+    {
+      "x": 4.56,
+      "y": 0.36,
+      "z": -4.06,
+      "r": 6.105505712060221,
+      "low": -0.2130851758897509,
+      "high": 0.777189628027797
+    },
+    {
+      "x": -5.51,
+      "y": 1.79,
+      "z": -7.82,
+      "r": 9.566216598007804,
+      "low": 1.2122847559334433,
+      "high": 2.198247342214551
+    },
+    {
+      "x": 5.43,
+      "y": 1.61,
+      "z": -7.82,
+      "r": 9.520362388060656,
+      "low": 1.0422729013865328,
+      "high": 2.0301091902107915
+    },
+    {
+      "x": -3.96,
+      "y": 0.82,
+      "z": 1.56,
+      "r": 4.256195484232368,
+      "low": 0.24707398280536585,
+      "high": 1.2376744693176027
+    },
+    {
+      "x": 3.83,
+      "y": 0.71,
+      "z": 1.14,
+      "r": 3.996060560101661,
+      "low": 0.13218800765086614,
+      "high": 1.1303049712905575
+    }
+  ],
+  "front": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": 1.0075208638883342,
+    "glError": 0,
+    "colored": 26787,
+    "red": 3887391,
+    "blue": 1554050,
+    "white": 0,
+    "mid": 0,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "close": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": null,
+    "glError": 0,
+    "colored": 123559,
+    "red": 17730454,
+    "blue": 6965235,
+    "white": 0,
+    "mid": 109771,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "low": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": null,
+    "glError": 0,
+    "colored": 106129,
+    "red": 15260242,
+    "blue": 6235995,
+    "white": 0,
+    "mid": 103192,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "roof": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": null,
+    "glError": 0,
+    "colored": 95454,
+    "red": 13816685,
+    "blue": 5547253,
+    "white": 0,
+    "mid": 84942,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "side": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": 0.6294771830275764,
+    "glError": 0,
+    "colored": 17193,
+    "red": 2599352,
+    "blue": 1037619,
+    "white": 0,
+    "mid": 134,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "reverse": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": 0.11225242829273117,
+    "glError": 0,
+    "colored": 32150,
+    "red": 4614455,
+    "blue": 1837124,
+    "white": 0,
+    "mid": 1271,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "fifth": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": 0.07878207791550222,
+    "glError": 0,
+    "colored": 35024,
+    "red": 5115938,
+    "blue": 2138116,
+    "white": 0,
+    "mid": 566,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "lite": {
+    "calls": 4,
+    "triangles": 7568,
+    "petals": 80,
+    "aligned": true,
+    "margin": 1.0075208638883342,
+    "glError": 0,
+    "colored": 26587,
+    "red": 3849483,
+    "blue": 1532533,
+    "white": 0,
+    "mid": 0,
+    "peak": 255,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "fade": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": 1.0075208638883342,
+    "glError": 0,
+    "colored": 6110,
+    "red": 524107,
+    "blue": 301776,
+    "white": 0,
+    "mid": 0,
+    "peak": 138,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "hidden": {
+    "calls": 0,
+    "triangles": 0,
+    "petals": 128,
+    "aligned": true,
+    "margin": 1.0075208638883342,
+    "glError": 0,
+    "colored": 0,
+    "red": 0,
+    "blue": 0,
+    "white": 0,
+    "mid": 0,
+    "peak": 4,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "hdr": {
+    "calls": 4,
+    "triangles": 7952,
+    "petals": 128,
+    "aligned": true,
+    "margin": null,
+    "glError": 0,
+    "colored": 0,
+    "red": 0,
+    "blue": 0,
+    "white": 0,
+    "mid": 0,
+    "peak": 2.083984375,
+    "memory": {
+      "geometries": 4,
+      "textures": 0
+    }
+  },
+  "sky": {
+    "calls": 9,
+    "triangles": 10012,
+    "petals": 128,
+    "aligned": true,
+    "margin": 1.0075208638883342,
+    "glError": 0,
+    "colored": 120266,
+    "red": 18261707,
+    "blue": 14220947,
+    "white": 0,
+    "mid": 13611,
+    "peak": 255,
+    "memory": {
+      "geometries": 9,
+      "textures": 1
+    }
+  },
+  "changes": {
+    "animated": 56539,
+    "beat": 761,
+    "yaw": 145360,
+    "left": 41630,
+    "right": 41711,
+    "replay": 0,
+    "release": {
+      "geometries": 0,
+      "textures": 0
+    }
+  }
+}

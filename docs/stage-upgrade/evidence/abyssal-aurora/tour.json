@@ -1,0 +1,83 @@
+{
+  "actions": [
+    {
+      "at": 8199.400000095367,
+      "label": "start"
+    },
+    {
+      "at": 10308.400000095367,
+      "label": "side"
+    },
+    {
+      "at": 11969.200000047684,
+      "label": "low"
+    },
+    {
+      "at": 13755.400000095367,
+      "label": "detail"
+    },
+    {
+      "at": 15416.600000143051,
+      "label": "back"
+    },
+    {
+      "at": 17076.200000047684,
+      "label": "dolly"
+    },
+    {
+      "at": 19682.400000095367,
+      "label": "front"
+    },
+    {
+      "at": 20336.299999952316,
+      "label": "snap"
+    },
+    {
+      "at": 21947.799999952316,
+      "label": "end"
+    }
+  ],
+  "bytes": 26061748,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "abyssal-aurora",
+      "ready": true,
+      "calls": 26,
+      "triangles": 35614,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 18563546,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199198426,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 1162,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999251,
+    "p50": 16.700000000000728,
+    "p95": 16.799999999999272,
+    "p99": 16.80000000000291
+  }
+}

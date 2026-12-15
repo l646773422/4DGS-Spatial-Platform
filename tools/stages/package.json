@@ -1,0 +1,1 @@
+{"name":"stage-build","private":true,"dependencies":{"@gltf-transform/cli":"4.5.1","@gpu-tex-enc/basis":"1.16.4"}}

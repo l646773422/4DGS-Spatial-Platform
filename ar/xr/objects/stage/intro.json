@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "星穹幻境",
+  "subtitle": "LUMINA 4D STAGE",
+  "colors": ["#89edff", "#bd9aff", "#ffe3ac"],
+  "particles": 1,
+  "bpm": 112,
+  "sound": {"enabled": true, "gain": 0.78, "tuning": 440},
+  "interaction": {"timeout": 12, "card": true, "snap": true},
+  "presets": {
+    "wormhole-full": {"duration": 14, "tunnel": 0, "book": 4.08, "card": 6.25, "title": 8.58, "impact": 13.03},
+    "wormhole-express": {"duration": 4.5, "tunnel": 0, "impact": 3.62},
+    "holo-totem": {"duration": 8.5, "book": 0, "card": 1.99, "title": 4.18, "impact": 7.59},
+    "stage-materialize": {"duration": 3.2, "impact": 0.26},
+    "instant": {"duration": 0.5, "impact": 0.04}
+  }
+}

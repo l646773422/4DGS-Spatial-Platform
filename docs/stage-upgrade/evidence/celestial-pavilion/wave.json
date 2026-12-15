@@ -1,0 +1,343 @@
+{
+  "diagnostics": {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 68355364,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 15667200,
+      "trackedBytes": 104619468,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 165,
+    "model": "id01",
+    "hdr": true,
+    "width": 1280,
+    "height": 720,
+    "intervals": 16,
+    "fps": 59.99250093738287,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 16.800000000000182
+  },
+  "steps": [
+    {
+      "reveal": 1,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes",
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "progress": [],
+      "stable": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes",
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 37
+    },
+    {
+      "reveal": 0.86,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes",
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "progress": [
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "stable": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 37
+    },
+    {
+      "reveal": 0.67,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes",
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "progress": [
+        "Vermilion",
+        "Filigree",
+        "Chimes",
+        "Pagodas",
+        "Spines",
+        "Lanterns",
+        "Bridges",
+        "Balusters",
+        "Coping"
+      ],
+      "stable": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 37
+    },
+    {
+      "reveal": 0.49,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes"
+      ],
+      "progress": [
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes"
+      ],
+      "stable": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "calls": 20,
+      "programs": 37
+    },
+    {
+      "reveal": 0.28,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes"
+      ],
+      "progress": [
+        "Moonstone",
+        "Lotus",
+        "Collar",
+        "Inlay",
+        "Path",
+        "Plinths",
+        "Vermilion",
+        "Filigree",
+        "Chimes"
+      ],
+      "stable": [],
+      "zones": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "calls": 20,
+      "programs": 37
+    },
+    {
+      "reveal": 0.12,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Moonstone",
+        "Lotus"
+      ],
+      "progress": [
+        "Moonstone",
+        "Lotus"
+      ],
+      "stable": [],
+      "zones": [
+        0
+      ],
+      "calls": 12,
+      "programs": 37
+    },
+    {
+      "reveal": 0,
+      "clock": 0.20009999999999906,
+      "active": [],
+      "progress": [],
+      "stable": [],
+      "zones": [],
+      "calls": 0,
+      "programs": 37
+    }
+  ],
+  "after": {
+    "reveal": 1,
+    "clock": 0.20009999999999906,
+    "active": [
+      "Moonstone",
+      "Lotus",
+      "Collar",
+      "Inlay",
+      "Path",
+      "Plinths",
+      "Vermilion",
+      "Filigree",
+      "Chimes",
+      "Pagodas",
+      "Spines",
+      "Lanterns",
+      "Bridges",
+      "Balusters",
+      "Coping"
+    ],
+    "progress": [],
+    "stable": [
+      "Moonstone",
+      "Lotus",
+      "Collar",
+      "Inlay",
+      "Path",
+      "Plinths",
+      "Vermilion",
+      "Filigree",
+      "Chimes",
+      "Pagodas",
+      "Spines",
+      "Lanterns",
+      "Bridges",
+      "Balusters",
+      "Coping"
+    ],
+    "zones": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "calls": 26,
+    "programs": 37
+  },
+  "identical": true
+}

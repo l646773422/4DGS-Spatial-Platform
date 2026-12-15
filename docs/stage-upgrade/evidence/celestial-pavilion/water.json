@@ -1,0 +1,323 @@
+{
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "frames": {
+    "front": {
+      "mean": 46.4,
+      "warm": 74463,
+      "center": 523.88,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 31303,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "hdr": {
+      "mean": 44.61,
+      "warm": 84697,
+      "center": 541.39,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 32166,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "reverse": {
+      "mean": 42.78,
+      "warm": 91764,
+      "center": 606.75,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 11239,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "side": {
+      "mean": 33.43,
+      "warm": 24583,
+      "center": 868.1,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 2466,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "high": {
+      "mean": 29.88,
+      "warm": 28089,
+      "center": 616.91,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 1410,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "overhead": {
+      "mean": 22.73,
+      "warm": 18833,
+      "center": 639.04,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 403,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "skim": {
+      "mean": 47.13,
+      "warm": 130974,
+      "center": 398.96,
+      "opaque": 921600,
+      "total": 921600,
+      "spark": 34595,
+      "draws": 13,
+      "triangles": 12124,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "pool": {
+      "mean": 23.84,
+      "warm": 23758,
+      "center": 619.21,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1017,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "bare": {
+      "mean": 19.58,
+      "warm": 9087,
+      "center": 580.49,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 265,
+      "draws": 1,
+      "triangles": 96,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "lite": {
+      "mean": 23.2,
+      "warm": 23668,
+      "center": 618.88,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1017,
+      "draws": 2,
+      "triangles": 264,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "moved": {
+      "mean": 23.84,
+      "warm": 23758,
+      "center": 619.21,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1017,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "partial": {
+      "mean": 19.96,
+      "warm": 5846,
+      "center": 635.19,
+      "opaque": 434354,
+      "total": 474186,
+      "spark": 0,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "hidden": {
+      "mean": 0,
+      "warm": 0,
+      "center": 0,
+      "opaque": 0,
+      "total": 0,
+      "spark": 0,
+      "draws": 0,
+      "triangles": 0,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "left": {
+      "mean": 23.84,
+      "warm": 23784,
+      "center": 619.82,
+      "opaque": 859839,
+      "total": 859839,
+      "spark": 1031,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "right": {
+      "mean": 23.84,
+      "warm": 23714,
+      "center": 618.29,
+      "opaque": 859842,
+      "total": 859842,
+      "spark": 1016,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "frozen": {
+      "mean": 23.2,
+      "warm": 19665,
+      "center": 619.48,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1122,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "still": {
+      "mean": 23.2,
+      "warm": 19665,
+      "center": 619.48,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1122,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    },
+    "beat": {
+      "mean": 24.02,
+      "warm": 23074,
+      "center": 617.85,
+      "opaque": 859835,
+      "total": 859835,
+      "spark": 1159,
+      "draws": 2,
+      "triangles": 528,
+      "error": 0,
+      "geometries": 13,
+      "textures": 2
+    }
+  },
+  "contacts": {
+    "matched": 20,
+    "worstMM": 0.1134472952793117
+  },
+  "lampChecks": [
+    {
+      "i": 0,
+      "x": 567,
+      "y": 352,
+      "peak": 196
+    },
+    {
+      "i": 1,
+      "x": 718,
+      "y": 332,
+      "peak": 244
+    },
+    {
+      "i": 2,
+      "x": 416,
+      "y": 414,
+      "peak": 250
+    },
+    {
+      "i": 3,
+      "x": 869,
+      "y": 409,
+      "peak": 251
+    },
+    {
+      "i": 4,
+      "x": 430,
+      "y": 430,
+      "peak": 250
+    },
+    {
+      "i": 5,
+      "x": 855,
+      "y": 431,
+      "peak": 235
+    },
+    {
+      "i": 6,
+      "x": 350,
+      "y": 201,
+      "peak": 184
+    },
+    {
+      "i": 7,
+      "x": 913,
+      "y": 227,
+      "peak": 184
+    }
+  ],
+  "proxy": {
+    "mean": 5.749626736111111,
+    "alpha": 0,
+    "significant": 137755
+  },
+  "local": {
+    "mean": 0.00016493055555555556,
+    "alpha": 0,
+    "significant": 0
+  },
+  "stereo": {
+    "mean": 3.5697265625,
+    "alpha": 69,
+    "significant": 89572
+  },
+  "frozen": {
+    "mean": 0,
+    "alpha": 0,
+    "significant": 0
+  },
+  "beat": {
+    "mean": 3.709375,
+    "alpha": 0,
+    "significant": 94055
+  },
+  "after": {
+    "geometries": 0,
+    "textures": 0
+  },
+  "error": 0
+}

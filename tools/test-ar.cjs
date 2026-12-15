@@ -15,7 +15,7 @@ const root=path.resolve(__dirname,'..');
   assert.equal(await page.evaluate(()=>document.querySelector('#camera').getContext('webgl2').getError()),0);
   await page.screenshot({path:path.join(root,'test-results/ar-pc-preview.png')});
   await page.mouse.move(700,350);await page.mouse.down();await page.mouse.move(900,400,{steps:12});await page.mouse.up();
-  await page.click('#detailsButton');await page.click('#save');
+  await require('./ar-test-helpers.cjs').openDiagnostics(page);await page.click('#save');
   await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.includes('已保存'));
   const requests=['/ar/vendor/xr/xr.js','/ar/vendor/xr/xr-slam.js','/ar/vendor/xr/LICENSE','/ar/setup/ios.mobileconfig','/ar/setup/root-ca.cer'];
   for(const url of requests){const response=await context.request.get('https://192.168.0.100:8443'+url);assert.equal(response.status(),200,url);}

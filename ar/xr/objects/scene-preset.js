@@ -9,11 +9,30 @@ import {serializePortals,restorePortals} from './portals.js';
 
 export const PRESET_KEY='4dgs-xr-vr-scene';
 export const ROOM_PRESET_KEY='4dgs-xr-anchored-room';
+export const LOCAL_SEQUENCE_ASSET_ID='local-3dgs-sequence';
 export const MAX_PROPS=32;
+export const PRESET_SCHEMA_VERSION=3;
+export const STAGE_IDS=Object.freeze(['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory']);
+export const INTRO_PRESETS=Object.freeze(['wormhole-full','wormhole-express','holo-totem','stage-materialize','instant']);
+export const INTRO_MODES=Object.freeze(['auto','hybrid','interactive']);
+
+// Persist user selections only. The show clock, loaded assets and temporary
+// performer poses belong to the session, not to the saved layout.
+function showSettings(stageConfig,intro){
+ return {
+  schemaVersion:PRESET_SCHEMA_VERSION,
+  stageConfig:{id:stageConfig?.id??'off',transition:stageConfig?.transition??'blueprint'},
+  intro:{preset:intro?.preset??'wormhole-full',mode:intro?.mode??'hybrid',reducedMotion:intro?.reducedMotion??false}
+ };
+}
 const yawOf=m=>Math.atan2(m[8],m[10]);
 const positive=n=>Number.isFinite(n)&&n>0;
 const assetId=id=>typeof id==='string'&&id.length>0;
 const vec3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+const validLocalSequence=ls=>ls===undefined||(typeof ls==='object'&&ls!==null&&assetId(ls.name)&&
+ (ls.kind===undefined||typeof ls.kind==='string')&&
+ (ls.frames===undefined||(Number.isInteger(ls.frames)&&ls.frames>=0))&&
+ (ls.fps===undefined||positive(ls.fps)));
 const validPortal=p=>p&&vec3(p.center)&&vec3(p.normal)&&vec3(p.right)&&vec3(p.up)&&positive(p.radius);
 const validPortals=portals=>portals===undefined||(typeof portals==='object'&&portals!==null&&
  (portals.a===undefined||validPortal(portals.a))&&(portals.b===undefined||validPortal(portals.b)));
@@ -21,7 +40,19 @@ const pose=m=>Array.isArray(m)&&m.length===16&&m.every(Number.isFinite)&&
  m[3]===0&&m[7]===0&&m[11]===0&&m[15]===1&&
  [0,4,8].every(i=>Math.abs(Math.hypot(m[i],m[i+1],m[i+2])-1)<.001);
 
-export function validatePreset(preset,expectedVersion=1){
+// version still identifies a viewer-relative practice layout (1) or a
+// persistent anchored room (2). schemaVersion is independent of that choice.
+// Reading old storage never writes to localStorage or mutates the source.
+export function migratePreset(source,expectedVersion=source?.version){
+ const schema=source?.schemaVersion;
+ const legacy=schema===undefined||schema===source?.version;
+ const preset=legacy?{...source,...showSettings()}:source;
+ const {stageConfig, intro}=preset??{};
+ if(![1,2].includes(expectedVersion)||preset?.schemaVersion!==PRESET_SCHEMA_VERSION||
+  !STAGE_IDS.includes(stageConfig?.id)||!['blueprint','instant'].includes(stageConfig?.transition)||
+  !INTRO_PRESETS.includes(intro?.preset)||!INTRO_MODES.includes(intro?.mode)||typeof intro?.reducedMotion!=='boolean'){
+  throw new Error('VR 场景存档版本或演出配置无效');
+ }
  const {version,tables,objects,motions,consoles,effects,opening,portals,environment,statueHold,stageLight}=preset??{};
  const validEnv=environment===undefined||(typeof environment==='object'&&environment!==null&&assetId(environment.id)&&
   (environment.transition===undefined||['rift','portal'].includes(environment.transition))&&
@@ -34,10 +65,21 @@ export function validatePreset(preset,expectedVersion=1){
   (statueHold!==undefined&&typeof statueHold!=='boolean')||(stageLight!==undefined&&typeof stageLight!=='boolean')||!validPortals(portals)||!validEnv||
   !tables.every(pose)||(preset.tableScales!==undefined&&(!Array.isArray(preset.tableScales)||preset.tableScales.length!==tables.length||!preset.tableScales.every(positive)))||!objects.every(p=>p&&assetId(p.asset)&&pose(p.pose)&&positive(p.size)&&
    (p.table===null||Number.isInteger(p.table)&&p.table>=0&&p.table<tables.length))||
-  !motions.every(m=>m&&assetId(m.asset)&&pose(m.pose)&&positive(m.height)&&Number.isFinite(m.yaw))){
+  !motions.every(m=>m&&assetId(m.asset)&&pose(m.pose)&&positive(m.height)&&Number.isFinite(m.yaw)&&validLocalSequence(m.localSequence))){
   throw new Error('VR 场景存档格式无效');
  }
  return preset;
+}
+
+export function validatePreset(preset,expectedVersion=1){
+ return migratePreset(preset,expectedVersion);
+}
+
+export function inspectPresetLocalSequence(preset){
+ const matches=(preset?.motions??[]).filter(m=>m?.asset===LOCAL_SEQUENCE_ASSET_ID);
+ const names=[...new Set(matches.map(m=>m.localSequence?.name).filter(assetId))];
+ const kind=matches.find(m=>typeof m.localSequence?.kind==='string')?.localSequence.kind??null;
+ return {required:matches.length>0,count:matches.length,names,kind};
 }
 
 export function capturePreset(scene){
@@ -49,14 +91,30 @@ export function capturePreset(scene){
  const env=scene.vrEnv&&scene.vrEnv.id!=='mr'?{id:scene.vrEnv.id,transition:scene.vrEnv.transition,yaw:scene.vrEnv.yaw,grounded:scene.vrEnv.grounded!==false}:null;
  const consoles=scene.consoles?.length?scene.consoles.map(item=>({pose:local(item.fixedPose),size:item.sizeScale??1,onFloor:item.onFloor!==false})):undefined;
  scene.tables.forEach((table,index)=>table.props.forEach(prop=>owners.set(prop,index)));
- return validatePreset({version:1,effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(env?{environment:env}:{}),...(portals?{portals}:{}),...(consoles?{consoles}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
+ return validatePreset({version:1,...showSettings(scene.stageConfig,scene.intro),effects:{...scene.effects},...(scene.stageLight?{stageLight:true}:{}),...(env?{environment:env}:{}),...(portals?{portals}:{}),...(consoles?{consoles}:{}),...(opening?{opening:{pose:local(opening.pose),scale:opening.scale}}:{}),
   tables:scene.tables.map(table=>local(table.fixedPose)),
   tableScales:scene.tables.map(table=>table.sizeScale??1),
   objects:scene.physics.instances.map(item=>({asset:item.asset.id,size:item.sizeScale,
    pose:local(poseMatrix(item.body)),table:owners.get(item)??null})),
-  motions:scene.motions.map(({entry,transform:{anchor,surface,height,yaw},onFloor})=>({
-   asset:entry.id,pose:local(surfaceMatrix(anchor,1,0,surface)),height,yaw:yaw-yawOf(scene.entryPose),onFloor
-  }))
+  motions:scene.motions.map(({entry,transform:{anchor,surface,height,yaw},onFloor})=>{
+   let localSequence;
+   if(entry.id===LOCAL_SEQUENCE_ASSET_ID){
+    if(entry.localSequence&&assetId(entry.localSequence.name)){
+     localSequence={
+      name:entry.localSequence.name,
+      kind:entry.localSequence.kind,
+      frames:entry.localSequence.frames?.length??0,
+      fps:entry.localSequence.fps??25,
+     };
+    }else if(assetId(entry.name)){
+     localSequence={name:entry.name};
+    }
+   }
+   return {
+    asset:entry.id,pose:local(surfaceMatrix(anchor,1,0,surface)),height,yaw:yaw-yawOf(scene.entryPose),onFloor,
+    ...(localSequence?{localSequence}:{}),
+   };
+  })
  });
 }
 
@@ -95,7 +153,10 @@ export function liftCorruptedFloorPreset(preset){
 
 // Load into an empty scene. Publish the layout together once every asset is ready.
 export async function restorePreset(scene,preset,signal){
- const activePreset=scene.anchored&&preset.version===2?liftCorruptedFloorPreset(preset):preset;
+ signal.throwIfAborted();
+ const layout=migratePreset(preset);
+ const activePreset=scene.anchored&&layout.version===2?liftCorruptedFloorPreset(layout):layout;
+ const stageEnabled=(scene.stageConfig?.id??activePreset.stageConfig.id)!=='off';
  const origin=scene.entryPose,motions=[],tables=[],objects=[],assets=new Map();
  const entryFor=(kind,id)=>{
   const entry=scene.items.find(item=>item.kind===kind&&item.id===id);
@@ -105,7 +166,8 @@ export async function restorePreset(scene,preset,signal){
  try{
   scene.applyEnvironmentConfig?.(activePreset.environment??null);
   const envId=scene.vrEnv?.id??activePreset.environment?.id??'mr';
-  if(envId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
+  // A Three stage and the legacy 2048 cubemap must never be resident together.
+  if(!stageEnabled&&envId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
    const env=scene.environments?.find(item=>item.id===envId);
    if(env?.kind==='cubemap'||env?.kind==='panorama'){
     scene.status=`正在加载 VR 场景 · ${env.name}`;
@@ -117,7 +179,7 @@ export async function restorePreset(scene,preset,signal){
     }
     signal.throwIfAborted();
    }
-  }else if(envId==='mr'&&activePreset.consoles?.length&&scene.lastVrEnvId&&scene.lastVrEnvId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
+  }else if(!stageEnabled&&envId==='mr'&&activePreset.consoles?.length&&scene.lastVrEnvId&&scene.lastVrEnvId!=='mr'&&typeof scene.media?.loadEnvironment==='function'){
    const consoleEnv=scene.environments?.find(item=>item.id===scene.lastVrEnvId);
    if(consoleEnv?.kind==='cubemap'||consoleEnv?.kind==='panorama'){
     scene.status=`正在加载 VR 场景 · ${consoleEnv.name}`;
@@ -182,6 +244,9 @@ export async function restorePreset(scene,preset,signal){
   const consoles=(activePreset.consoles??[]).map(saved=>
    createConsole(++scene.consoleSerial,multiply(origin,saved.pose),{sizeScale:saved.size,onFloor:saved.onFloor!==false})
   );
+  // Explicit launch settings (including stage=off) take precedence.
+  scene.stageConfig??={...activePreset.stageConfig};
+  scene.intro??={...activePreset.intro};
   scene.tables=tables;
   scene.consoles=consoles;
   scene.motions=loadedMotions;

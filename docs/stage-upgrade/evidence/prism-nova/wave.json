@@ -1,0 +1,382 @@
+{
+  "diagnostics": {
+    "stage": {
+      "id": "prism-nova",
+      "ready": true,
+      "calls": 23,
+      "triangles": 54876,
+      "geometries": 23,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 2581536,
+        "textureBytes": 5941958,
+        "environmentBytes": 1572864,
+        "textureAllocations": 2,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 10096358
+      }
+    },
+    "ledger": {
+      "actorBytes": 68355364,
+      "propBytes": 0,
+      "stageBytes": 10096358,
+      "desktopBytes": 15667200,
+      "trackedBytes": 94118922,
+      "externalLayerEstimate": 0
+    },
+    "phase": "visible",
+    "status": "ready",
+    "frame": 169,
+    "model": "id01",
+    "hdr": true,
+    "width": 1280,
+    "height": 720,
+    "intervals": 16,
+    "fps": 60.01500375093765,
+    "p50": 16.699999999999818,
+    "p95": 16.799999999999272,
+    "p99": 16.799999999999272
+  },
+  "steps": [
+    {
+      "reveal": 1,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "progress": [],
+      "stable": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 23,
+      "programs": 26
+    },
+    {
+      "reveal": 0.86,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "progress": [
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony"
+      ],
+      "stable": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 23,
+      "programs": 26
+    },
+    {
+      "reveal": 0.67,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "progress": [
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Grid",
+        "MovingHeads",
+        "Optics",
+        "Gallery",
+        "Balcony",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "stable": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 23,
+      "programs": 26
+    },
+    {
+      "reveal": 0.49,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "progress": [
+        "Wings",
+        "Meters",
+        "Carriers",
+        "Ribbon",
+        "Edge",
+        "Bridge",
+        "Orrery",
+        "Orbit",
+        "Iris"
+      ],
+      "stable": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "calls": 17,
+      "programs": 26
+    },
+    {
+      "reveal": 0.28,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters"
+      ],
+      "progress": [
+        "Mirror",
+        "Dais",
+        "Racetrack",
+        "Access",
+        "Aisle",
+        "Wings",
+        "Meters"
+      ],
+      "stable": [],
+      "zones": [
+        0,
+        1,
+        2
+      ],
+      "calls": 10,
+      "programs": 26
+    },
+    {
+      "reveal": 0.12,
+      "clock": 0.1999000000000013,
+      "active": [
+        "Mirror",
+        "Dais",
+        "Racetrack"
+      ],
+      "progress": [
+        "Mirror",
+        "Dais",
+        "Racetrack"
+      ],
+      "stable": [],
+      "zones": [
+        0
+      ],
+      "calls": 6,
+      "programs": 26
+    },
+    {
+      "reveal": 0,
+      "clock": 0.1999000000000013,
+      "active": [],
+      "progress": [],
+      "stable": [],
+      "zones": [],
+      "calls": 0,
+      "programs": 26
+    }
+  ],
+  "after": {
+    "reveal": 1,
+    "clock": 0.1999000000000013,
+    "active": [
+      "Mirror",
+      "Dais",
+      "Racetrack",
+      "Access",
+      "Aisle",
+      "Wings",
+      "Meters",
+      "Carriers",
+      "Ribbon",
+      "Edge",
+      "Bridge",
+      "Grid",
+      "MovingHeads",
+      "Optics",
+      "Gallery",
+      "Balcony",
+      "Orrery",
+      "Orbit",
+      "Iris"
+    ],
+    "progress": [],
+    "stable": [
+      "Mirror",
+      "Dais",
+      "Racetrack",
+      "Access",
+      "Aisle",
+      "Wings",
+      "Meters",
+      "Carriers",
+      "Ribbon",
+      "Edge",
+      "Bridge",
+      "Grid",
+      "MovingHeads",
+      "Optics",
+      "Gallery",
+      "Balcony",
+      "Orrery",
+      "Orbit",
+      "Iris"
+    ],
+    "zones": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "calls": 23,
+    "programs": 26
+  },
+  "identical": true
+}

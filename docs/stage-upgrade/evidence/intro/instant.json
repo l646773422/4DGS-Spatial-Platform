@@ -1,0 +1,153 @@
+{
+  "streams": [
+    {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "duration": "2.366667",
+      "nb_frames": "71"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "duration": "2.414000",
+      "nb_frames": "115"
+    }
+  ],
+  "sourceTimes": [
+    2.0,
+    2.033,
+    2.066,
+    2.1,
+    2.133,
+    2.166,
+    2.218,
+    2.233,
+    2.267,
+    2.3,
+    2.333,
+    2.367,
+    2.4,
+    2.45,
+    2.466,
+    2.5,
+    2.533,
+    2.566,
+    2.6,
+    2.633,
+    2.667,
+    2.7,
+    2.733,
+    2.766,
+    2.8,
+    2.833,
+    2.867,
+    2.9,
+    2.933,
+    2.966,
+    3.0,
+    3.033,
+    3.066,
+    3.117,
+    3.133,
+    3.167,
+    3.2,
+    3.234,
+    3.267,
+    3.3,
+    3.334,
+    3.367,
+    3.4,
+    3.434,
+    3.467,
+    3.5,
+    3.533,
+    3.567,
+    3.6,
+    3.634,
+    3.667,
+    3.7,
+    3.733,
+    3.766,
+    3.8,
+    3.833,
+    3.867,
+    3.9,
+    3.933,
+    3.967,
+    4.017,
+    4.034,
+    4.067,
+    4.1,
+    4.133,
+    4.167,
+    4.201,
+    4.25,
+    4.267,
+    4.3,
+    4.333,
+    4.367
+  ],
+  "maxGap": 0.052000000000000046,
+  "peakDb": -20.2,
+  "capture": {
+    "actions": [
+      {
+        "at": 8125.5,
+        "label": "start"
+      },
+      {
+        "at": 8235.099999904633,
+        "label": "intro"
+      },
+      {
+        "at": 10438.299999952316,
+        "label": "end"
+      }
+    ],
+    "bytes": 4588355,
+    "leader": 2000,
+    "stats": {
+      "stage": {
+        "id": "prism-nova",
+        "ready": true,
+        "calls": 23,
+        "triangles": 54876,
+        "geometries": 24,
+        "textures": 3,
+        "ledger": {
+          "geometryBytes": 3592120,
+          "textureBytes": 13795356,
+          "environmentBytes": 1572864,
+          "textureAllocations": 6,
+          "peakPmremBytes": 4194304,
+          "downloadBytes": 2943794,
+          "environmentFallback": null,
+          "totalAllocatedBytes": 18960340
+        }
+      },
+      "ledger": {
+        "actorBytes": 145262440,
+        "propBytes": 0,
+        "stageBytes": 18960340,
+        "desktopBytes": 35251200,
+        "trackedBytes": 199473980,
+        "externalLayerEstimate": 0
+      },
+      "opening": null,
+      "phase": "visible",
+      "status": "ready",
+      "frame": 469,
+      "model": "local-3dgs-sequence",
+      "hdr": true,
+      "width": 1920,
+      "height": 1080,
+      "intervals": 302,
+      "fps": 58.4489732721748,
+      "p50": 16.699999999999818,
+      "p95": 16.800000000000182,
+      "p99": 16.80000000000109
+    }
+  }
+}

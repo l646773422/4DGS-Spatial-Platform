@@ -1,0 +1,236 @@
+[
+  {
+    "preset": "wormhole-full",
+    "mode": "auto",
+    "peak": 0.7622464895248413,
+    "holdFrames": 0,
+    "sequence": [
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "book": 4.083333333333334,
+      "card": 6.083333333333333,
+      "title": 8.583333333333334,
+      "stage": 13.041666666666666,
+      "actor": 13.152777777777777
+    }
+  },
+  {
+    "preset": "wormhole-full",
+    "mode": "interactive",
+    "peak": 0.7622464895248413,
+    "holdFrames": 4,
+    "sequence": [
+      "hold",
+      "next",
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "book": 4.083333333333334,
+      "card": 6.083333333333333,
+      "title": 8.586666666666666,
+      "stage": 13.03111111111111,
+      "actor": 13.15611111111111
+    }
+  },
+  {
+    "preset": "wormhole-full",
+    "mode": "hybrid",
+    "peak": 0.7622464895248413,
+    "holdFrames": 0,
+    "sequence": [
+      "snap",
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "book": 4.083333333333334,
+      "card": 6.083333333333333,
+      "title": 8.580000000000005,
+      "stage": 13.03833333333336,
+      "actor": 13.149444444444471
+    }
+  },
+  {
+    "preset": "wormhole-express",
+    "mode": "auto",
+    "peak": 0.7574244737625122,
+    "holdFrames": 0,
+    "sequence": [
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "stage": 3.625,
+      "actor": 3.736111111111111
+    }
+  },
+  {
+    "preset": "wormhole-express",
+    "mode": "interactive",
+    "peak": 0.7574244737625122,
+    "holdFrames": 4,
+    "sequence": [
+      "hold",
+      "next",
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "stage": 3.6202888888888882,
+      "actor": 3.7314
+    }
+  },
+  {
+    "preset": "wormhole-express",
+    "mode": "hybrid",
+    "peak": 0.7574244737625122,
+    "holdFrames": 0,
+    "sequence": [
+      "snap",
+      "complete"
+    ],
+    "times": {
+      "tunnel": 0.01388888888888889,
+      "stage": 3.625,
+      "actor": 3.736111111111111
+    }
+  },
+  {
+    "preset": "holo-totem",
+    "mode": "auto",
+    "peak": 0.8078998327255249,
+    "holdFrames": 0,
+    "sequence": [
+      "complete"
+    ],
+    "times": {
+      "book": 0.01388888888888889,
+      "card": 1.8194444444444444,
+      "title": 4.180555555555555,
+      "stage": 7.597222222222222,
+      "actor": 7.708333333333333
+    }
+  },
+  {
+    "preset": "holo-totem",
+    "mode": "interactive",
+    "peak": 0.8078998327255249,
+    "holdFrames": 4,
+    "sequence": [
+      "hold",
+      "next",
+      "complete"
+    ],
+    "times": {
+      "book": 0.01388888888888889,
+      "card": 1.8194444444444444,
+      "title": 4.187777777777777,
+      "stage": 7.590555555555555,
+      "actor": 7.701666666666667
+    }
+  },
+  {
+    "preset": "holo-totem",
+    "mode": "hybrid",
+    "peak": 0.8078998327255249,
+    "holdFrames": 0,
+    "sequence": [
+      "snap",
+      "complete"
+    ],
+    "times": {
+      "book": 0.01388888888888889,
+      "card": 1.8194444444444444,
+      "title": 4.180555555555555,
+      "stage": 7.595,
+      "actor": 7.706111111111111
+    }
+  },
+  {
+    "preset": "stage-materialize",
+    "mode": "auto",
+    "peak": 0.7281516194343567,
+    "holdFrames": 0,
+    "sequence": [
+      "complete"
+    ],
+    "times": {
+      "stage": 0.2638888888888889,
+      "actor": 1.9305555555555556
+    }
+  },
+  {
+    "preset": "stage-materialize",
+    "mode": "interactive",
+    "peak": 0.7281516194343567,
+    "holdFrames": 864,
+    "sequence": [
+      "hold",
+      "timeout",
+      "complete"
+    ],
+    "times": {
+      "stage": 0.27053333333333396,
+      "actor": 1.9233111111111125
+    }
+  },
+  {
+    "preset": "stage-materialize",
+    "mode": "hybrid",
+    "peak": 0.7281516194343567,
+    "holdFrames": 0,
+    "sequence": [
+      "snap",
+      "complete"
+    ],
+    "times": {
+      "stage": 0.2638888888888889,
+      "actor": 1.9305555555555556
+    }
+  },
+  {
+    "preset": "instant",
+    "mode": "auto",
+    "peak": 0.14798419177532196,
+    "holdFrames": 0,
+    "sequence": [
+      "complete"
+    ],
+    "times": {
+      "actor": 0,
+      "stage": 0.041666666666666664
+    }
+  },
+  {
+    "preset": "instant",
+    "mode": "interactive",
+    "peak": 0.14798419177532196,
+    "holdFrames": 4,
+    "sequence": [
+      "hold",
+      "next",
+      "complete"
+    ],
+    "times": {
+      "actor": 0,
+      "stage": 0.041666666666666664
+    }
+  },
+  {
+    "preset": "instant",
+    "mode": "hybrid",
+    "peak": 0.14798419177532196,
+    "holdFrames": 0,
+    "sequence": [
+      "snap",
+      "complete"
+    ],
+    "times": {
+      "actor": 0,
+      "stage": 0.041666666666666664
+    }
+  }
+]

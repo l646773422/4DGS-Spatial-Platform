@@ -1,0 +1,170 @@
+{
+  "environment": {
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "size": 512,
+    "height": 1.65,
+    "distance": 3.5,
+    "cameraY": 0.85,
+    "fov": 43,
+    "near": 0.05,
+    "far": 30,
+    "variants": {
+      "envelope": {
+        "low": 0,
+        "high": 1,
+        "trim": 0.05
+      },
+      "torso": {
+        "low": 0.33,
+        "high": 0.77,
+        "trim": 0.1
+      }
+    },
+    "triangles": 108,
+    "controls": {
+      "noProxyBackPlatePassed": 108,
+      "proxyFrontPlatePassed": 216
+    },
+    "glError": 0,
+    "engine": "159.0.8154.59",
+    "inputs": {
+      "ar/content/id01/model.ftc": "79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5",
+      "dist/I3DV_Anchor_690_v3.gsseq": "0e1228e968dc4b59746dc74e971e57262ce99f29296e18c786f3135d04385256"
+    },
+    "renderer": "Desktop WebGL2, simulated 64 mm IPD. This test measures proxy accuracy only."
+  },
+  "summary": [
+    {
+      "id": "id01",
+      "path": "direct",
+      "proxy": "envelope",
+      "views": 48,
+      "iou": 65.94,
+      "falseBlock": 22.22,
+      "hardEdge": 5.46,
+      "leak": 8.43,
+      "softError": 35.78
+    },
+    {
+      "id": "id01",
+      "path": "direct",
+      "proxy": "torso",
+      "views": 48,
+      "iou": 37.92,
+      "falseBlock": 15.83,
+      "hardEdge": 3.32,
+      "leak": 54.45,
+      "softError": 62.56
+    },
+    {
+      "id": "id01",
+      "path": "direct",
+      "proxy": "torsoBand",
+      "views": 48,
+      "iou": 65.83,
+      "falseBlock": 15.93,
+      "hardEdge": 3.44,
+      "leak": 17.81,
+      "softError": 34.81
+    },
+    {
+      "id": "id01",
+      "path": "float",
+      "proxy": "envelope",
+      "views": 48,
+      "iou": 65.92,
+      "falseBlock": 22.2,
+      "hardEdge": 5.51,
+      "leak": 8.49,
+      "softError": 35.54
+    },
+    {
+      "id": "id01",
+      "path": "float",
+      "proxy": "torso",
+      "views": 48,
+      "iou": 37.93,
+      "falseBlock": 15.82,
+      "hardEdge": 3.35,
+      "leak": 54.52,
+      "softError": 62.48
+    },
+    {
+      "id": "id01",
+      "path": "float",
+      "proxy": "torsoBand",
+      "views": 48,
+      "iou": 65.82,
+      "falseBlock": 15.92,
+      "hardEdge": 3.47,
+      "leak": 17.93,
+      "softError": 34.59
+    },
+    {
+      "id": "anchor-v3",
+      "path": "direct",
+      "proxy": "envelope",
+      "views": 60,
+      "iou": 68.6,
+      "falseBlock": 21.94,
+      "hardEdge": 3.08,
+      "leak": 9.73,
+      "softError": 31.52
+    },
+    {
+      "id": "anchor-v3",
+      "path": "direct",
+      "proxy": "torso",
+      "views": 60,
+      "iou": 47.44,
+      "falseBlock": 5.59,
+      "hardEdge": 1.18,
+      "leak": 49.36,
+      "softError": 52.77
+    },
+    {
+      "id": "anchor-v3",
+      "path": "direct",
+      "proxy": "torsoBand",
+      "views": 60,
+      "iou": 73.67,
+      "falseBlock": 5.63,
+      "hardEdge": 1.2,
+      "leak": 20.78,
+      "softError": 26.53
+    },
+    {
+      "id": "anchor-v3",
+      "path": "float",
+      "proxy": "envelope",
+      "views": 60,
+      "iou": 68.6,
+      "falseBlock": 21.93,
+      "hardEdge": 3.1,
+      "leak": 9.75,
+      "softError": 31.46
+    },
+    {
+      "id": "anchor-v3",
+      "path": "float",
+      "proxy": "torso",
+      "views": 60,
+      "iou": 47.45,
+      "falseBlock": 5.58,
+      "hardEdge": 1.19,
+      "leak": 49.39,
+      "softError": 52.78
+    },
+    {
+      "id": "anchor-v3",
+      "path": "float",
+      "proxy": "torsoBand",
+      "views": 60,
+      "iou": 73.67,
+      "falseBlock": 5.62,
+      "hardEdge": 1.21,
+      "leak": 20.8,
+      "softError": 26.51
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import {resetUnpackState} from './gl-state.js';
 import {identity,multiply,translated,scaled,planeLines} from './math.js';
 
 export const PANEL_WIDTH=.82,PANEL_HEIGHT=.58;
@@ -34,11 +35,11 @@ export class SpatialOverlayRenderer{
   }catch(error){this.dispose();throw error;}
  }
  buffer(values){const gl=this.gl,b={handle:gl.createBuffer(),count:values.length/3};this.buffers.push(b.handle);gl.bindBuffer(gl.ARRAY_BUFFER,b.handle);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);return b;}
- texture(canvas){const gl=this.gl,t=gl.createTexture();this.textures.push(t);gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);return t;}
+ texture(canvas){const gl=this.gl,t=gl.createTexture();this.textures.push(t);gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);resetUnpackState(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);return t;}
  updateHud(state,hover){
   const now=performance.now();if(now-(this.lastHud||-Infinity)<250&&hover===this.lastHover)return;this.lastHud=now;this.lastHover=hover;
   const c=this.hudCanvas;this.paintHud(c.getContext('2d'),c,state,hover);
-  const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.hudTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.hudTexture);resetUnpackState(gl);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,c);
  }
  syncPlanes(planes){
   const gl=this.gl,seen=new Set();for(const p of planes){seen.add(p.id);let cached=this.planes.get(p.id);if(!cached){cached={handle:gl.createBuffer()};this.planes.set(p.id,cached);}if(cached.revision!==p.revision){const data=planeLines(p.polygon);gl.bindBuffer(gl.ARRAY_BUFFER,cached.handle);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);cached.count=data.length/3;cached.revision=p.revision;}}
@@ -54,17 +55,23 @@ export class SpatialOverlayRenderer{
  }
  clear(framebuffer){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
  render(frame,scene,framebuffer){
-  const gl=this.gl;this.beforeRender?.(frame,scene);this.syncPlanes(frame.planes);
+  const gl=this.gl;this.beforeRender?.(frame,scene);
+  this.afterPrepare?.(frame,framebuffer);
+  const maxEye={width:0,height:0};
+  for(const {viewport:v} of frame.views)if(v){
+   maxEye.width=Math.max(maxEye.width,v.width);maxEye.height=Math.max(maxEye.height,v.height);
+  }
+  this.syncPlanes(frame.planes);
   if(scene.panel)this.updateHud(scene.state,scene.hover);
   else this.lastHud=null;
   this.clear(framebuffer);
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){
    const v=view.viewport;if(!v||v.width<=0||v.height<=0)continue;gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);
-   this.renderBackground?.(view,frame,scene);
+   this.renderBackground?.(view,frame,scene,framebuffer);
    gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
    const depthTest=this.renderOpaque?.(view)===true;
-   if(depthTest){gl.bindVertexArray(this.vao);gl.depthMask(false);}
+   gl.bindVertexArray(this.vao);gl.depthMask(false);
    const vp=multiply(view.projection,view.viewMatrix);
    if(scene.planesVisible!==false)for(const p of frame.planes)this.drawLines(this.planes.get(p.id),vp,p.matrix,scene.hits.some(h=>h?.planeId===p.id)?AMBER:GREEN);
    if(this.testGeometry){
@@ -72,7 +79,7 @@ export class SpatialOverlayRenderer{
     if(scene.placement){this.drawLines(this.cube,vp,scaled(multiply(scene.placement,translated(0,.1,0)),.2),AMBER);this.drawLines(this.axes,vp,scene.placement,GREEN);}
    }
    if(scene.preview)this.drawLines(this.cube,vp,scaled(multiply(scene.preview,translated(0,scene.height/2,0)),scene.height*.35,scene.height,scene.height*.35),AMBER);
-   this.renderContent?.(view,frame,scene,{framebuffer,viewport:v,depthTest});
+   this.renderContent?.(view,frame,scene,{framebuffer,viewport:v,depthTest,maxEye});
    // Content renderers own their GL state. Restore the overlay's binding/state.
    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);
    gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);

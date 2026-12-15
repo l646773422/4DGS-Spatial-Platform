@@ -1,0 +1,46 @@
+{
+  "version": "4dgs-1ad3523dfd37",
+  "launcher": "Verified 4dgs-1ad3523dfd37 298 files",
+  "prefixes": [
+    {
+      "prefix": "/",
+      "stage": "prism-nova",
+      "calls": 24,
+      "model": "id01",
+      "secure": true,
+      "gl": 0
+    },
+    {
+      "prefix": "/ar/",
+      "stage": "prism-nova",
+      "calls": 24,
+      "model": "id01",
+      "secure": true,
+      "gl": 0
+    },
+    {
+      "prefix": "/4dgs/",
+      "stage": "prism-nova",
+      "calls": 24,
+      "model": "id01",
+      "secure": true,
+      "gl": 0
+    }
+  ],
+  "blocked": [
+    "/../review.py",
+    "/4dgs/../Start-Lumina.cmd",
+    "/ar/.git/config",
+    "/dist/actor.gsseq",
+    "/reports/not-found.json"
+  ],
+  "errors": [],
+  "reportOutsideWebRoot": true,
+  "ranges": true,
+  "browser": "159.0.8154.59",
+  "androidDefaults": [
+    "lite",
+    "direct",
+    "on"
+  ]
+}

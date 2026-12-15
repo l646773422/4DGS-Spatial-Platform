@@ -1,0 +1,371 @@
+[
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 210,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 37,
+    "fps": 55.50555055505555,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 66.79999999999927
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 225,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 52,
+    "fps": 54.73684210526316,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 66.79999999999927
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 240,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 67,
+    "fps": 54.32138803307931,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 66.79999999999927
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 255,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 82,
+    "fps": 54.06831069497562,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 66.79999999999927
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 270,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 97,
+    "fps": 53.888888888888886,
+    "p50": 16.699999999999818,
+    "p95": 50,
+    "p99": 66.79999999999927
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 285,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 112,
+    "fps": 54.19267431170466,
+    "p50": 16.699999999999818,
+    "p95": 33.399999999999636,
+    "p99": 50.099999999999454
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 300,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 127,
+    "fps": 54.427016370960835,
+    "p50": 16.699999999999818,
+    "p95": 33.399999999999636,
+    "p99": 50.099999999999454
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 315,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 142,
+    "fps": 54.615384615384635,
+    "p50": 16.699999999999818,
+    "p95": 33.399999999999636,
+    "p99": 50.099999999999454
+  },
+  {
+    "stage": {
+      "id": "cyber-observatory",
+      "ready": true,
+      "calls": 24,
+      "triangles": 51400,
+      "geometries": 24,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "ledger": {
+      "actorBytes": 145262440,
+      "propBytes": 0,
+      "stageBytes": 18989400,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199503040,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 330,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 157,
+    "fps": 54.7648946560625,
+    "p50": 16.699999999999818,
+    "p95": 33.399999999999636,
+    "p99": 50.099999999999454
+  }
+]

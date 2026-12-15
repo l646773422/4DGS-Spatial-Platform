@@ -1,0 +1,392 @@
+{
+  "diagnostics": {
+    "stage": {
+      "id": "abyssal-aurora",
+      "ready": true,
+      "calls": 26,
+      "triangles": 35614,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "ledger": {
+      "actorBytes": 68355364,
+      "propBytes": 0,
+      "stageBytes": 18563546,
+      "desktopBytes": 15667200,
+      "trackedBytes": 102586110,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 167,
+    "model": "id01",
+    "hdr": true,
+    "width": 1280,
+    "height": 720,
+    "intervals": 16,
+    "fps": 59.99250093738287,
+    "p50": 16.699999999999818,
+    "p95": 16.700000000000728,
+    "p99": 16.700000000000728
+  },
+  "steps": [
+    {
+      "reveal": 1,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "progress": [],
+      "stable": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 35
+    },
+    {
+      "reveal": 0.86,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "progress": [
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "stable": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 35
+    },
+    {
+      "reveal": 0.67,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "progress": [
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithB",
+        "RuneB",
+        "MonolithC",
+        "RuneC",
+        "MonolithD",
+        "RuneD"
+      ],
+      "stable": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "calls": 26,
+      "programs": 35
+    },
+    {
+      "reveal": 0.49,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithC",
+        "RuneC"
+      ],
+      "progress": [
+        "Vault",
+        "Fillets",
+        "Signals",
+        "Canticle",
+        "Keels",
+        "Intaglio",
+        "MonolithA",
+        "RuneA",
+        "MonolithC",
+        "RuneC"
+      ],
+      "stable": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels"
+      ],
+      "zones": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "calls": 22,
+      "programs": 35
+    },
+    {
+      "reveal": 0.28,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals"
+      ],
+      "progress": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels",
+        "Vault",
+        "Fillets",
+        "Signals"
+      ],
+      "stable": [],
+      "zones": [
+        0,
+        1,
+        2
+      ],
+      "calls": 15,
+      "programs": 35
+    },
+    {
+      "reveal": 0.12,
+      "clock": 0.20009999999999906,
+      "active": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels"
+      ],
+      "progress": [
+        "Astrolith",
+        "Cradle",
+        "Asterisms",
+        "Fault",
+        "Channels"
+      ],
+      "stable": [],
+      "zones": [
+        0,
+        1
+      ],
+      "calls": 12,
+      "programs": 35
+    },
+    {
+      "reveal": 0,
+      "clock": 0.20009999999999906,
+      "active": [],
+      "progress": [],
+      "stable": [],
+      "zones": [],
+      "calls": 0,
+      "programs": 35
+    }
+  ],
+  "after": {
+    "reveal": 1,
+    "clock": 0.20009999999999906,
+    "active": [
+      "Astrolith",
+      "Cradle",
+      "Asterisms",
+      "Fault",
+      "Channels",
+      "Vault",
+      "Fillets",
+      "Signals",
+      "Canticle",
+      "Keels",
+      "Intaglio",
+      "MonolithA",
+      "RuneA",
+      "MonolithB",
+      "RuneB",
+      "MonolithC",
+      "RuneC",
+      "MonolithD",
+      "RuneD"
+    ],
+    "progress": [],
+    "stable": [
+      "Astrolith",
+      "Cradle",
+      "Asterisms",
+      "Fault",
+      "Channels",
+      "Vault",
+      "Fillets",
+      "Signals",
+      "Canticle",
+      "Keels",
+      "Intaglio",
+      "MonolithA",
+      "RuneA",
+      "MonolithB",
+      "RuneB",
+      "MonolithC",
+      "RuneC",
+      "MonolithD",
+      "RuneD"
+    ],
+    "zones": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "calls": 26,
+    "programs": 35
+  },
+  "identical": true
+}

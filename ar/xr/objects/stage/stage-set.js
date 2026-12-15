@@ -1,0 +1,141 @@
+import * as T from '../../../vendor/three/build/three.module.min.js';
+import {punchPass} from './lens.js';
+import {createPillRenderer} from './pill-renderer.js';
+import {buildStudio} from './studio-set.js';
+
+function inventory(scenes,assets){
+ const owned=o=>assets?.owns(o);
+ const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
+ function visit(o){
+  if(o.geometry)geometry.add(o.geometry);
+  if(o.instanceMatrix)arrays.add(o.instanceMatrix.array);
+  if(o.instanceColor)arrays.add(o.instanceColor.array);
+  for(const m of Array.isArray(o.material)?o.material:[o.material]){
+   if(!m||materials.has(m))continue;
+   materials.add(m);
+   for(const t of Object.values(m))if(t?.isTexture&&!t.isRenderTargetTexture)images.add(t);
+   for(const u of Object.values(m.uniforms||{}))if(u?.value?.isTexture&&!u.value.isRenderTargetTexture)images.add(u.value);
+  }
+ }
+ for(const scene of scenes)scene.traverse(visit);
+ for(const g of geometry){
+  for(const a of [...Object.values(g.attributes),g.index])if(a?.array)arrays.add(a.array);
+ }
+ const geometryBytes=Array.from(arrays).reduce((n,a)=>n+a.byteLength,0);
+ // glTF can produce several sampler wrappers for the same KTX source.
+ // r170 allocates one GL texture for identical source and sampler state.
+ const storage=new Map();
+ let textureBytes=0;
+ for(const t of images){
+  const signature=[t.wrapS,t.wrapT,t.wrapR,t.magFilter,t.minFilter,t.anisotropy,t.internalFormat,t.format,
+   t.type,t.generateMipmaps,t.premultiplyAlpha,t.flipY,t.unpackAlignment,t.colorSpace].join(',');
+  if(!storage.has(t.source))storage.set(t.source,new Set());
+  const variants=storage.get(t.source);
+  if(variants.has(signature))continue;
+  variants.add(signature);
+  if(t.mipmaps?.length)textureBytes+=t.mipmaps.reduce((s,m)=>s+(m.data?.byteLength??0),0);
+  else if(t.image?.data?.byteLength&&!t.generateMipmaps)textureBytes+=t.image.data.byteLength;
+  else if(t.image)textureBytes+=Math.ceil(t.image.width*t.image.height*4*(t.generateMipmaps?4/3:1));
+ }
+ return {geometryBytes,textureBytes,textureAllocations:[...storage.values()].reduce((n,v)=>n+v.size,0),dispose(){
+  for(const s of scenes)s.traverse(o=>{if(o.isInstancedMesh&&!owned(o))o.dispose();});
+  for(const m of materials)if(!owned(m))m.dispose();
+  for(const g of geometry)if(!owned(g))g.dispose();
+  for(const t of images)if(!owned(t)){t.dispose();t.image?.close?.();}
+ }};
+}
+
+export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
+ const A=new T.Scene(),C=new T.Scene();
+ const back=new T.Group(),front=new T.Group();
+ A.add(back);C.add(front);
+ const uniforms={
+  viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
+  radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
+  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
+ };
+ const punch=punchPass(uniforms);
+ let pill;
+ let set,assets,opening;
+ const layers={A,C,back,front,uniforms};
+ const scenes=[A,C,punch];
+ try{
+  if(id==='studio')set=buildStudio(layers);
+  else{
+   const {loadSetAssets}=await import('./assets.js');
+   signal.throwIfAborted();
+   assets=await loadSetAssets(id,renderer,signal);
+   signal.throwIfAborted();
+   A.environment=assets.environment??null;
+   if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
+   back.add(assets.scene);
+   const build=id==='celestial-pavilion'?(await import('./celestial-pavilion.js')).buildPavilion:
+    id==='abyssal-aurora'?(await import('./abyssal-aurora.js')).buildAbyss:
+    id==='cyber-observatory'?(await import('./cyber-observatory.js')).buildObservatory:
+    (await import('./prism-nova.js')).buildNova;
+   signal.throwIfAborted();
+   set=build(layers,assets);
+   const {createOpening}=await import('./intro-set.js');
+   signal.throwIfAborted();
+   opening=await createOpening(layers,signal,config);
+  }
+  signal.throwIfAborted();
+  if(!desktop)pill=createPillRenderer(C);
+ }catch(error){
+  assets?.dispose();
+  inventory(scenes,assets).dispose();
+  throw error;
+ }
+ const resources=inventory(scenes,assets);
+ const {geometryBytes,textureBytes}=resources;
+ const environmentBytes=assets?.ledger?.pmremBytes??0;
+ return {
+  A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
+  ledger:{geometryBytes,textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
+   peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
+   environmentFallback:assets?.ledger?.environmentFallback??null,totalAllocatedBytes:geometryBytes+textureBytes+environmentBytes},
+  update(root,blend,options,time,scene){
+   const {clock,stageState:state}=scene;
+   for(const group of [back,front]){
+    group.position.fromArray(root.center);
+    group.rotation.y=root.yaw;
+   }
+   const anchor=scene.motions[0]?.transform.anchor;
+   if(anchor){
+    const x=anchor.x-root.center[0],z=anchor.z-root.center[2];
+    const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
+    uniforms.base.value.set(x*c-z*s,x*s+z*c);
+   }else uniforms.base.value.set(0,0);
+   uniforms.gain.value=state.light*(blend==='additive'?.12:1);
+   uniforms.beat.value=clock.pulse;
+   uniforms.clock.value=clock.time;
+   pill?.update(scene.pill,blend,scene.opening);
+   opening?.update(root,scene,blend,uniforms.gain.value);
+   // Fade the assembled set for instant, run the per-zone blueprint for
+   // the other presets. Phase the house lights continuously through time 0.
+   if(scene.opening){
+    const opening=scene.opening;
+    const performance={...scene,clock:{...clock,time:opening.time-opening.duration}};
+    const build=opening.preset==='instant'?{...state,reveal:state.target}:state;
+    set.update(build,performance,blend);
+   }else set.update(state,scene,blend);
+   this.hasOpaqueDepth=back.visible||(scene.opening?.bookAlpha??0)>0;
+  },
+  eye(view,lens,inv){
+   const v=view.viewport;
+   uniforms.viewport.value.set(v.x,v.y,v.width,v.height);
+   uniforms.inverseProjection.value.copy(inv);
+   uniforms.radius.value=lens?.radius??0;
+   if(lens){
+    uniforms.center.value.fromArray(lens.center);
+    uniforms.axis.value.fromArray(lens.normal);
+   }
+  },
+  dispose(){
+   set.dispose?.();
+   assets?.dispose();
+   resources.dispose();
+   for(const s of scenes)s.clear();
+  }
+ };
+}

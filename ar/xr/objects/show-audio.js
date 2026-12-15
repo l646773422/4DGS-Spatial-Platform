@@ -18,30 +18,160 @@ export class ShowAudio {
   this.noise = null;
   this.charge = null;
   this.ambience = null;
-  this.muted = false;
+  this._muted = false;
+  this.track = null;
+  this.trackVoice = null;
+  this.pendingTrack = null;
  }
 
- unlock() {
-  if (this.muted) return false;
+ get muted() { return this._muted; }
+
+ set muted(value) {
+  this._muted = !!value;
+  if (this.master) this.master.gain.value = this._muted ? 0 : 0.85;
+  if (this._muted) {
+   this.pauseTrack();
+   this.stopCharge(true);
+   this.stopAmbience(true);
+  }
+ }
+
+ ensureContext() {
+  if (this.ctx && this.ctx.state !== 'closed') return this.ctx;
   const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Ctor) return false;
+  if (!Ctor) return null;
+  this.ctx = new Ctor();
+  this.master = this.ctx.createGain();
+  this.master.gain.value = this.muted ? 0 : 0.85;
+  this.master.connect(this.ctx.destination);
+  this.noise = createNoiseBuffer(this.ctx);
+  return this.ctx;
+ }
+
+ // Call synchronously in the same user gesture as requestSession. The XR
+ // request must not await the audio promise.
+ async unlock() {
+  if (this.muted) return false;
   try {
-   if (!this.ctx) {
-    this.ctx = new Ctor();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = 0.85;
-    this.master.connect(this.ctx.destination);
-    this.noise = createNoiseBuffer(this.ctx);
-   }
-   if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-   return true;
+   const ctx = this.ensureContext();
+   if (!ctx) return false;
+   if (ctx.state !== 'running') await ctx.resume();
+   return this.ctx === ctx && this.ready;
   } catch {
    return false;
   }
  }
 
  get ready() {
-  return !!this.ctx && !this.muted && this.ctx.state !== 'closed';
+  return !this.muted && this.ctx?.state === 'running';
+ }
+
+ // offset is the track position at show time zero, in seconds. Negative
+ // offsets leave a silent lead-in. Decoding does not require an unlocked ctx.
+ async loadTrack(source, {signal, offset = 0, loop = true, gain = 1} = {}) {
+  signal?.throwIfAborted();
+  if (!Number.isFinite(offset) || !Number.isFinite(gain) || gain < 0) throw new TypeError('Invalid score settings');
+  const ctx = this.ensureContext();
+  if (!ctx) throw new Error('WebAudio unavailable');
+  this.pendingTrack?.abort();
+  const job = this.pendingTrack = new AbortController();
+  const abort = () => job.abort();
+  signal?.addEventListener('abort', abort, {once: true});
+  try {
+   let buffer = source;
+   if (typeof buffer?.getChannelData !== 'function') {
+    let bytes;
+    if (source instanceof ArrayBuffer) bytes = source.slice(0);
+    else if (ArrayBuffer.isView(source)) bytes = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+    else if (source instanceof Blob) bytes = await source.arrayBuffer();
+    else {
+     const response = await fetch(source, {signal: job.signal});
+     if (!response.ok) throw new Error('Score download failed (' + response.status + ')');
+     bytes = await response.arrayBuffer();
+    }
+    job.signal.throwIfAborted();
+    buffer = await ctx.decodeAudioData(bytes);
+   }
+   job.signal.throwIfAborted();
+   if (!(buffer.duration > 0)) throw new Error('Empty score');
+   this.pauseTrack();
+   this.track = {buffer, offset, loop, gain};
+   return buffer.duration;
+  } finally {
+   signal?.removeEventListener('abort', abort);
+   if (this.pendingTrack === job) this.pendingTrack = null;
+  }
+ }
+
+ clearTrack() {
+  this.pendingTrack?.abort();
+  this.pendingTrack = null;
+  this.pauseTrack();
+  this.track = null;
+ }
+
+ pauseTrack() {
+  const voice = this.trackVoice;
+  if (!voice) return;
+  this.trackVoice = null;
+  const now = this.ctx.currentTime;
+  voice.volume.gain.cancelScheduledValues(now);
+  voice.volume.gain.setValueAtTime(voice.volume.gain.value, now);
+  voice.volume.gain.linearRampToValueAtTime(0, now + 0.006);
+  voice.source.stop(now + 0.007);
+ }
+
+ outputTime(displayTime) {
+  const ctx = this.ctx;
+  const stamp = ctx.getOutputTimestamp?.();
+  const now = ctx.currentTime;
+  if (stamp && stamp.performanceTime > 0) {
+   const dt = displayTime - stamp.performanceTime / 1000;
+   const aligned = stamp.contextTime + dt;
+   // Ignore uninitialised or stale stamps just after a device change/resume.
+   if (Math.abs(dt) < 0.5 && aligned >= now - 0.5 && aligned <= now + 0.1) return aligned;
+  }
+  return now - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+ }
+
+ // Advance only from the output device's clock while a score is live. A
+ // reverse scrub is intentionally silent, since Web Audio cannot seek a
+ // playing buffer backwards with negative playbackRate on every browser.
+ syncTrack(time, rate, displayTime, track = this.track) {
+  if (!track || !this.ready || rate <= 0 || !track.gain ||
+      (!track.loop && time + track.offset >= track.buffer.duration)) {
+   this.pauseTrack();
+   return null;
+  }
+  const ctx = this.ctx;
+  if (this.trackVoice?.rate !== rate || this.trackVoice?.source.buffer !== track.buffer) {
+   this.pauseTrack();
+   const source = ctx.createBufferSource();
+   source.buffer = track.buffer;
+   source.loop = track.loop;
+   source.playbackRate.value = rate;
+   const analyser = ctx.createAnalyser();
+   analyser.fftSize = 4096;
+   analyser.smoothingTimeConstant = 0;
+   const volume = ctx.createGain();
+   const at = ctx.currentTime;
+   const position = time + track.offset;
+   const when = at + Math.max(0, -position) / rate;
+   volume.gain.setValueAtTime(0, when);
+   volume.gain.linearRampToValueAtTime(track.gain, when + 0.006);
+   source.connect(analyser);
+   analyser.connect(volume);
+   volume.connect(this.master);
+   source.onended = () => {
+    source.disconnect();
+    analyser.disconnect();
+    volume.disconnect();
+   };
+   source.start(when, Math.max(0, position) % track.buffer.duration);
+   this.trackVoice = {source, analyser, volume, at, time, rate};
+  }
+  const voice = this.trackVoice;
+  return voice.time + Math.max(0, this.outputTime(displayTime) - voice.at) * rate;
  }
 
  updateListener(viewerMatrix) {
@@ -516,6 +646,7 @@ export class ShowAudio {
  }
 
  dispose() {
+  this.clearTrack();
   this.stopCharge(true);
   this.stopAmbience(true);
   if (this.ctx && this.ctx.state !== 'closed') {

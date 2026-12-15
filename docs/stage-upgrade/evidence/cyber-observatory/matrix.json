@@ -1,0 +1,2322 @@
+[
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-full",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0.1928910000000001,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 45.446282494091946,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 347011,
+        "fps": 45.446282494091946,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 28.233633315687317,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.016090999952317
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-full",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 28.233633315687317,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "card": {
+      "time": 6.89,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 28.233633315687317,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "turn": {
+      "time": 7.004795000095368,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.0849763507556124,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835556,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 6.89
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835556,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.01608200009537
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-full",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583556,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "hold": {
+      "time": 6.67,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583556,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 6.67
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 13.6896,
+      "active": true,
+      "preset": "wormhole-full",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393697,
+      "stage": 0.7583360000000008,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583556,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000008,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08309999999999995,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 14.014882999952317
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-express",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.500797333428702
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.033500000000000085,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-express",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835556,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.996470795835556,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.0835000000000008,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.514020333285649
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "wormhole-express",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583546,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "hold": {
+      "time": 2.6064,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99647079583546,
+        "chapter": "星轨"
+      },
+      "phase": "revealing",
+      "draws": 5,
+      "triangles": 19257,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.6064
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 4.2184,
+      "active": true,
+      "preset": "wormhole-express",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393688,
+      "stage": 0.7583359999999998,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583359999999998,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 4.51002966661898
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.033200000000000784,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "holo-totem",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.46726663137473,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.46726663137473,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 56.46726663137473,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.509378000047684
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "holo-totem",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "card": {
+      "time": 2.63,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "turn": {
+      "time": 2.7461330000476822,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 1,
+      "turn": 0.08683111303724739,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "card",
+          "time": 2.63
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.509379000047684
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03319999999999901,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "holo-totem",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 7,
+      "triangles": 1261,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "hold": {
+      "time": 2.41,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": true,
+      "card": 1,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 17,
+      "triangles": 9167,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 2.41
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 8.2088,
+      "active": true,
+      "preset": "holo-totem",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.6994740796393689,
+      "stage": 0.7583360000000002,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000002,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08340000000000103,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 8.516105000047686
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "stage-materialize",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.985885673958954,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08329999999999771,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2007543333810187
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03340000000000032,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "stage-materialize",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.985885673958954,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.985885673958954,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08319999999999794,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.214266333237968
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03339999999999854,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "stage-materialize",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 60.007059654076905,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "hold": {
+      "time": 0.1872,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 0,
+      "stage": 0,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 0,
+      "triangles": 0,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.1872
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 2.2592000000000003,
+      "active": true,
+      "preset": "stage-materialize",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 0.17345575000000027,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08339999999999925,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 3.2100446665712976
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "instant",
+    "mode": "auto",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220155,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "auto",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.98909289220155,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08330000000000126,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5113979999999972
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "instant",
+    "mode": "hybrid",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "build": {
+      "time": 0.3528,
+      "active": true,
+      "preset": "instant",
+      "mode": "hybrid",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.7583360000000001,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.7583360000000001,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.08329999999999949,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5141173333333341
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.033299999999998775,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  },
+  {
+    "stage": "cyber-observatory",
+    "preset": "instant",
+    "mode": "interactive",
+    "path": "float",
+    "tier": "high",
+    "first": {
+      "time": 0,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": false,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0,
+      "source": "audio",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.99999999999997,
+        "chapter": "序章"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0,
+      "actorTime": 0,
+      "events": [],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "hold": {
+      "time": 0.26,
+      "active": true,
+      "preset": "instant",
+      "mode": "interactive",
+      "wait": true,
+      "card": 0,
+      "turn": 0,
+      "actor": 1,
+      "stage": 0.46741185173008953,
+      "source": "bpm",
+      "info": {
+        "stage": "赛博星轨天文台",
+        "actor": "I3DV_Anchor_690",
+        "count": 315427,
+        "fps": 59.999999999999986,
+        "chapter": "亮台"
+      },
+      "phase": "revealing",
+      "draws": 25,
+      "triangles": 51401,
+      "reveal": 0.46741185173008953,
+      "actorTime": 0,
+      "events": [
+        {
+          "kind": "hold",
+          "time": 0.26
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "last": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.0834000000000028,
+      "events": [
+        {
+          "kind": "complete",
+          "time": 0.5107793332379621
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    },
+    "skip": {
+      "active": false,
+      "wait": false,
+      "source": "bpm",
+      "phase": "visible",
+      "draws": 24,
+      "triangles": 51400,
+      "reveal": 1,
+      "actorTime": 0.03330000000000055,
+      "events": [
+        {
+          "kind": "skip",
+          "time": 0
+        }
+      ],
+      "resources": {
+        "geometryBytes": 3621180,
+        "textureBytes": 13795356,
+        "environmentBytes": 1572864,
+        "textureAllocations": 6,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2022543,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18989400
+      }
+    }
+  }
+]

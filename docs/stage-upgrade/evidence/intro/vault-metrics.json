@@ -1,0 +1,223 @@
+{
+  "shots": {
+    "accretion": {
+      "tunnel": 0.08,
+      "time": 0.32
+    },
+    "transit": {},
+    "opening": {
+      "tunnel": 0.88,
+      "time": 3.22
+    },
+    "crossing": {
+      "tunnel": 0.91,
+      "time": 3.57,
+      "tunnelAlpha": 0.42,
+      "vaultAlpha": 0.72
+    },
+    "sanctuary": {
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "time": 6
+    },
+    "chime": {
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "time": 11,
+      "burst": 0.56
+    },
+    "sidelong": {
+      "eye": [
+        1.06,
+        1.5,
+        3.62
+      ],
+      "fov": 52
+    },
+    "oblique": {
+      "eye": [
+        -1.33,
+        1.13,
+        3.52
+      ],
+      "fov": 50,
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "time": 8.12
+    },
+    "close": {
+      "eye": [
+        0.27,
+        1.75,
+        2.23
+      ],
+      "fov": 65,
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "time": 7
+    },
+    "sdr": {
+      "hdr": false
+    },
+    "sdr-sanctuary": {
+      "tunnelAlpha": 0,
+      "vaultAlpha": 1,
+      "time": 6,
+      "hdr": false
+    }
+  },
+  "results": {
+    "accretion": {
+      "hdr": true,
+      "calls": 4,
+      "triangles": 19256,
+      "points": 2500,
+      "luma": 20.98939783736434,
+      "center": 47.392214975851964,
+      "clipped": 0,
+      "hot": 0.001418627829218107,
+      "alpha": 255
+    },
+    "transit": {
+      "hdr": true,
+      "calls": 4,
+      "triangles": 19256,
+      "points": 2500,
+      "luma": 43.098583660196155,
+      "center": 66.7934025119539,
+      "clipped": 0,
+      "hot": 0.005765603566529493,
+      "alpha": 255
+    },
+    "opening": {
+      "hdr": true,
+      "calls": 4,
+      "triangles": 19256,
+      "points": 2500,
+      "luma": 52.559923907138696,
+      "center": 68.47199303939264,
+      "clipped": 0,
+      "hot": 0.0053731031378600825,
+      "alpha": 255
+    },
+    "crossing": {
+      "hdr": true,
+      "calls": 8,
+      "triangles": 20504,
+      "points": 2500,
+      "luma": 50.006258775641264,
+      "center": 52.27090186359129,
+      "clipped": 0,
+      "hot": 0.006417984825102881,
+      "alpha": 255
+    },
+    "sanctuary": {
+      "hdr": true,
+      "calls": 6,
+      "triangles": 1260,
+      "points": 2500,
+      "luma": 34.187538657970514,
+      "center": 24.443625742741606,
+      "clipped": 0,
+      "hot": 0.009324899262688615,
+      "alpha": 255
+    },
+    "chime": {
+      "hdr": true,
+      "calls": 7,
+      "triangles": 5740,
+      "points": 2500,
+      "luma": 68.02566590088875,
+      "center": 104.21813074149011,
+      "clipped": 0.00030810613854595335,
+      "hot": 0.035951967592592594,
+      "alpha": 255
+    },
+    "sidelong": {
+      "hdr": true,
+      "calls": 4,
+      "triangles": 19256,
+      "points": 2500,
+      "luma": 36.88643822579242,
+      "center": 58.13152284368586,
+      "clipped": 0,
+      "hot": 0.004661779835390946,
+      "alpha": 255
+    },
+    "oblique": {
+      "hdr": true,
+      "calls": 6,
+      "triangles": 1260,
+      "points": 2500,
+      "luma": 30.873927813708956,
+      "center": 33.97780990400312,
+      "clipped": 0,
+      "hot": 0.009375803755144033,
+      "alpha": 255
+    },
+    "close": {
+      "hdr": true,
+      "calls": 6,
+      "triangles": 1260,
+      "points": 2500,
+      "luma": 38.73793256360893,
+      "center": 24.201370587600643,
+      "clipped": 0,
+      "hot": 0.014502421982167352,
+      "alpha": 255
+    },
+    "sdr": {
+      "hdr": false,
+      "calls": 4,
+      "triangles": 19256,
+      "points": 2500,
+      "luma": 35.23995378891024,
+      "center": 54.133620088446115,
+      "clipped": 0.01044613768861454,
+      "hot": 0.0005358367626886146,
+      "alpha": 255
+    },
+    "sdr-sanctuary": {
+      "hdr": false,
+      "calls": 6,
+      "triangles": 1260,
+      "points": 2500,
+      "luma": 32.01204279864794,
+      "center": 21.227880543138937,
+      "clipped": 0.005328896604938272,
+      "hot": 0.005642361111111111,
+      "alpha": 255
+    }
+  },
+  "checks": {
+    "replay": 0,
+    "stereo": 1170989,
+    "motion": 1529090,
+    "reduced": 0,
+    "color": 2031429,
+    "particles": 187804,
+    "tier": 10477,
+    "floor": {
+      "lit": 41274,
+      "above": 0,
+      "alpha": 0,
+      "calls": 1,
+      "hdrAlpha": 0,
+      "hdrLit": 41177
+    },
+    "hidden": false,
+    "initial": {
+      "geometries": 0,
+      "textures": 0
+    },
+    "loaded": {
+      "geometries": 9,
+      "textures": 1
+    },
+    "released": {
+      "geometries": 0,
+      "textures": 0
+    },
+    "children": 0
+  }
+}

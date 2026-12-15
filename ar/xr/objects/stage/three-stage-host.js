@@ -1,0 +1,151 @@
+import * as T from '../../../vendor/three/build/three.module.min.js';
+import {viewSpaceLens} from '../../../gaussian-renderer.js';
+import {bindNative,resetSharedState} from '../../../spatial/gl-state.js';
+import {createGraybox} from './graybox.js';
+
+// No XRManager, animation loop, resize or canvas ownership. All calls borrowing
+// the XRWebGLLayer framebuffer are synchronous, including compile submission.
+export class ThreeStageHost {
+ constructor(gl,{canary=null,production=false,desktop=false}={}){
+  this.production=production;this.desktop=desktop;
+  this.gl=gl;
+  this.canary=canary;
+  this.units=gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+  resetSharedState(gl,this.units); // r170 uploads placeholder textures in its constructor.
+  // WebGLState in the pinned r170 creates one 1px fallback per target.
+  // They stay bound after the constructor and renderer.dispose() omits them.
+  // Unit zero is empty on entry, so no actor or compositor texture can be
+  // captured here. Read these bindings once, never during a render pass.
+  const fallbackTargets=[gl.TEXTURE_2D,gl.TEXTURE_CUBE_MAP,gl.TEXTURE_2D_ARRAY,gl.TEXTURE_3D];
+  gl.activeTexture(gl.TEXTURE0);
+  for(const target of fallbackTargets)gl.bindTexture(target,null);
+  const renderer=this.renderer=new T.WebGLRenderer({canvas:gl.canvas,context:gl,antialias:false,alpha:true});
+  gl.activeTexture(gl.TEXTURE0);
+  this.placeholders=[gl.TEXTURE_BINDING_2D,gl.TEXTURE_BINDING_CUBE_MAP,gl.TEXTURE_BINDING_2D_ARRAY,gl.TEXTURE_BINDING_3D]
+   .map(key=>gl.getParameter(key)).filter(Boolean);
+  for(const target of fallbackTargets)gl.bindTexture(target,null);
+  renderer.autoClear=false;
+  renderer.outputColorSpace=T.SRGBColorSpace;
+  renderer.toneMapping=T.NoToneMapping;
+  // Compile diagnostics run once per new program, never per frame.
+  renderer.debug.checkShaderErrors=production;
+  if(production)renderer.debug.onShaderError=(ctx,program,vertex,fragment)=>{
+   this.error=Error([ctx.getProgramInfoLog(program),ctx.getShaderInfoLog(vertex),ctx.getShaderInfoLog(fragment)]
+    .filter(Boolean).join('\n')||'Stage shader compilation failed');
+  };
+  renderer.info.autoReset=false;
+  // r170 setPixelRatio calls setSize even for a no-op. The initial ratio is 1.
+  if(renderer.getPixelRatio()!==1)renderer.setPixelRatio(1);
+  const rt=this.xrRT=new T.WebGLRenderTarget(1,1,{depthBuffer:false,generateMipmaps:false});
+  rt.isXRRenderTarget=true;
+  rt.texture.colorSpace=T.SRGBColorSpace;
+  rt.scissorTest=true;
+  const camera=this.camera=new T.Camera();
+  camera.matrixAutoUpdate=camera.matrixWorldAutoUpdate=false;
+  if(!production)this.box=createGraybox();
+  this.hasOpaqueDepth=true;
+  this.warmups=new Map();
+  this.warmed=false;
+ }
+
+ async load(id,signal,config){
+  const {buildSet}=await import('./stage-set.js');
+  signal.throwIfAborted();
+  this.id=id;
+  const set=await buildSet(id,this.renderer,signal,{desktop:this.desktop,config});
+  if(signal.aborted||this.disposed){set.dispose();throw new DOMException('Stale stage','AbortError');}
+  this.box=set;
+ }
+
+ diagnostics(){
+  const {render,memory}=this.renderer.info;
+  return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
+   geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger};
+ }
+
+ update(frame,scene,blend){
+  const {renderer,xrRT,box}=this;
+  renderer.info.reset();
+  // Pinned r170's compileAsync schedules an uncancellable poll that may
+  // outlive a disposed material. Only poll programs owned by this live host.
+  if(!this.warmed&&this.warmups.size>=2){
+   this.warmed=true;
+   for(const programs of this.warmups.values()){
+    for(const program of programs)if(program.isReady())programs.delete(program);
+    if(programs.size)this.warmed=false;
+   }
+  }
+  xrRT.width=frame.framebufferWidth;
+  xrRT.height=frame.framebufferHeight;
+  this.lens=blend==='alpha-blend'&&scene.lens?.opacity!==0?scene.lens:null;
+  this.active=!!scene.stageRoot;
+  if(this.active)box.update(scene.stageRoot,blend,scene.probe,frame.time,scene);
+  this.hasOpaqueDepth=this.active&&box.hasOpaqueDepth!==false;
+ }
+
+ native(index,fb,view,vao){
+  this.canary?.pollute(index,fb);
+  bindNative(this.gl,fb,view.viewport,vao,this.units);
+  this.canary?.verify(index,fb,view,vao);
+ }
+
+ draw(pass,view,fb,linear=false){
+  if(!this.active)return;
+  if(!fb)throw new Error('A borrowed WebGL framebuffer is required');
+  const {renderer,gl,xrRT,camera,box}=this;
+  const v=view.viewport;
+  camera.matrixWorld.fromArray(view.matrix);
+  camera.matrixWorldInverse.fromArray(view.viewMatrix);
+  camera.projectionMatrix.fromArray(view.projection);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  const lens=viewSpaceLens(view.viewMatrix,this.lens);
+  box.eye(view,lens,camera.projectionMatrixInverse);
+  if(pass==='C')this.canary?.pollute(2,fb);
+  renderer.resetState();
+  resetSharedState(gl,this.units);
+  xrRT.texture.colorSpace=linear?T.LinearSRGBColorSpace:T.SRGBColorSpace;
+  renderer.setRenderTargetFramebuffer(xrRT,fb);
+  try{
+   xrRT.viewport.set(v.x,v.y,v.width,v.height);
+   xrRT.scissor.copy(xrRT.viewport);
+   renderer.setRenderTarget(xrRT);
+   renderer.setScissorTest(true);
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   if(pass==='C')this.canary?.verify(2,fb,view,null);
+   // Compile per output colour space, under the actual borrowed target.
+   // No framebuffer or XRFrame escapes the synchronous draw.
+   const key=pass+(linear?'Linear':'Display');
+   if(!this.warmups.has(key)){
+    const programs=new Set();
+    for(const scene of pass==='A'?[box.A,box.punch]:[box.C]){
+     for(const mat of renderer.compile(scene,camera)){
+      const program=renderer.properties.get(mat).currentProgram;
+      if(program)programs.add(program);
+     }
+    }
+    this.warmups.set(key,programs);
+    this.warmed=false;
+   }
+   if(this.error)throw this.error;
+   // Do not force a synchronous link by drawing immediately after submitting a new variant.
+   if(this.production&&!this.warmed)return;
+   renderer.render(box[pass],camera);
+   if(pass==='A'&&lens)renderer.render(box.punch,camera);
+  }finally{
+   renderer.setRenderTargetFramebuffer(xrRT,undefined);
+   // Drop the WebGLState framebuffer cache as well as the RT properties.
+   renderer.resetState();
+  }
+ }
+
+ dispose(){
+  if(this.disposed)return;
+  this.disposed=true;
+  this.box?.dispose();this.warmups?.clear();
+  this.renderer.properties.remove(this.xrRT);
+  this.renderer.dispose();
+  if(!this.gl.isContextLost())for(const texture of this.placeholders)this.gl.deleteTexture(texture);
+  this.placeholders.length=0;
+  // Never dispose an external render target or forceContextLoss here.
+ }
+}

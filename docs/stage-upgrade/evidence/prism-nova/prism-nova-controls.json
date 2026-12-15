@@ -1,0 +1,171 @@
+{
+  "stage": "prism-nova",
+  "mode": "float",
+  "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+  "initial": {
+    "frames": 131,
+    "float": true,
+    "time": 0.1374000000953668,
+    "beat": 0.2748000001907336,
+    "actor": 0.1374000000953668,
+    "playing": true,
+    "bullet": false,
+    "pulse": 0,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "paused": {
+    "frames": 152,
+    "float": true,
+    "time": 0.5069999999999997,
+    "beat": 1.0139999999999993,
+    "actor": 0.5069999999999997,
+    "playing": false,
+    "bullet": false,
+    "pulse": 0,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "mr": {
+    "frames": 236,
+    "float": true,
+    "time": 0.5069999999999997,
+    "beat": 1.0139999999999993,
+    "actor": 0.5069999999999997,
+    "playing": false,
+    "bullet": false,
+    "pulse": 0,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 0,
+    "reveal": 0,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "frozen": {
+    "frames": 361,
+    "float": true,
+    "time": 0.9369999999999994,
+    "beat": 1.8739999999999988,
+    "actor": 0.9369999999999994,
+    "playing": true,
+    "bullet": true,
+    "pulse": 0,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "held": {
+    "frames": 376,
+    "float": true,
+    "time": 0.9369999999999994,
+    "beat": 1.8739999999999988,
+    "actor": 0.9369999999999994,
+    "playing": true,
+    "bullet": true,
+    "pulse": 0,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "burst": {
+    "frames": 418,
+    "float": true,
+    "time": 1.4786000001430502,
+    "beat": 2.9572000002861003,
+    "actor": 1.4786000001430502,
+    "playing": true,
+    "bullet": false,
+    "pulse": 0.746270856313017,
+    "snap": "summon",
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 1,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "replay": {
+    "frames": 439,
+    "float": true,
+    "time": 0,
+    "beat": 0,
+    "actor": 0,
+    "pulse": 0.16398177268109035,
+    "snap": "summon",
+    "phase": "revealing",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": true,
+    "meshes": 0,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  },
+  "menu": {
+    "frames": 576,
+    "float": true,
+    "time": 0.6017000000476838,
+    "beat": 1.2034000000953675,
+    "actor": 0.6017000000476838,
+    "pulse": 0.000009716678979335353,
+    "phase": "visible",
+    "id": "prism-nova",
+    "vr": 1,
+    "reveal": 1,
+    "present": false,
+    "meshes": 0,
+    "errors": [],
+    "eyes": [
+      "left",
+      "right"
+    ]
+  }
+}

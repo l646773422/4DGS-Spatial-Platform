@@ -1,0 +1,103 @@
+{
+  "sets": [
+    {
+      "id": "prism-nova",
+      "modelTriangles": 54304,
+      "blendBytes": 4368427,
+      "views": 9,
+      "movies": {
+        "tour": 13.833333,
+        "switch": 10.166667
+      },
+      "introCases": 15,
+      "mockXR": {
+        "direct": {
+          "drawsPerEye": 24.0,
+          "trianglesPerEye": 54988.0,
+          "trackedBytes": 11018854
+        },
+        "float": {
+          "drawsPerEye": 24.0,
+          "trianglesPerEye": 54988.0,
+          "trackedBytes": 11018854
+        }
+      }
+    },
+    {
+      "id": "celestial-pavilion",
+      "modelTriangles": 43872,
+      "blendBytes": 6987249,
+      "views": 9,
+      "movies": {
+        "tour": 13.866667,
+        "switch": 10.166667
+      },
+      "introCases": 15,
+      "mockXR": {
+        "direct": {
+          "drawsPerEye": 27.0,
+          "trianglesPerEye": 53988.0,
+          "trackedBytes": 21519400
+        },
+        "float": {
+          "drawsPerEye": 27.0,
+          "trianglesPerEye": 53988.0,
+          "trackedBytes": 21519400
+        }
+      }
+    },
+    {
+      "id": "abyssal-aurora",
+      "modelTriangles": 31230,
+      "blendBytes": 8078081,
+      "views": 9,
+      "movies": {
+        "tour": 13.8,
+        "switch": 10.366667
+      },
+      "introCases": 15,
+      "mockXR": {
+        "direct": {
+          "drawsPerEye": 26.0,
+          "trianglesPerEye": 34278.0,
+          "trackedBytes": 19486042
+        },
+        "float": {
+          "drawsPerEye": 26.0,
+          "trianglesPerEye": 34278.0,
+          "trackedBytes": 19486042
+        }
+      }
+    },
+    {
+      "id": "cyber-observatory",
+      "modelTriangles": 44112,
+      "blendBytes": 2737404,
+      "views": 9,
+      "movies": {
+        "tour": 13.866667,
+        "switch": 10.2
+      },
+      "introCases": 15,
+      "mockXR": {
+        "direct": {
+          "drawsPerEye": 25.0,
+          "trianglesPerEye": 49576.0,
+          "trackedBytes": 19911896
+        },
+        "float": {
+          "drawsPerEye": 25.0,
+          "trianglesPerEye": 49576.0,
+          "trackedBytes": 19911896
+        }
+      }
+    }
+  ],
+  "introSeconds": {
+    "wormhole-full": 15.9,
+    "wormhole-express": 6.366667,
+    "holo-totem": 10.4,
+    "stage-materialize": 5.1,
+    "instant": 2.366667
+  }
+}

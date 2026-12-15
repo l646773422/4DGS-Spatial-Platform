@@ -1,0 +1,395 @@
+{
+  "font": true,
+  "edgeCount": 215,
+  "distinctMasks": 4,
+  "preparationMs": 57.39999985694885,
+  "solidSamples": 77864,
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "atlasBytes": 688128,
+  "positionsBytes": 74400,
+  "frames": {
+    "gather": {
+      "colored": 22925,
+      "bright": 4201,
+      "white": 135,
+      "center": 623.3737205427279,
+      "alphaMin": 255,
+      "bounds": [
+        60,
+        68,
+        1212,
+        551
+      ],
+      "draws": 1,
+      "points": 6200,
+      "error": 0,
+      "geometries": 1,
+      "textures": 0
+    },
+    "spark": {
+      "colored": 15577,
+      "bright": 3817,
+      "white": 349,
+      "center": 628.1406864029342,
+      "alphaMin": 255,
+      "bounds": [
+        297,
+        201,
+        989,
+        421
+      ],
+      "draws": 3,
+      "points": 6200,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "sweep": {
+      "colored": 54799,
+      "bright": 27259,
+      "white": 4789,
+      "center": 634.4192743680986,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        201,
+        989,
+        419
+      ],
+      "draws": 3,
+      "points": 6200,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "hold": {
+      "colored": 56874,
+      "bright": 29469,
+      "white": 36,
+      "center": 654.0476093522007,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        202,
+        988,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "hdr": {
+      "colored": 51262,
+      "bright": 32394,
+      "white": 0,
+      "center": 653.7879854294005,
+      "alphaMin": 255,
+      "bounds": [
+        296,
+        203,
+        987,
+        417
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "angle": {
+      "colored": 52714,
+      "bright": 28659,
+      "white": 0,
+      "center": 672.3159914860951,
+      "alphaMin": 255,
+      "bounds": [
+        364,
+        199,
+        928,
+        434
+      ],
+      "draws": 3,
+      "points": 6200,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "lite": {
+      "colored": 1251,
+      "bright": 218,
+      "white": 2,
+      "center": 632.559633027523,
+      "alphaMin": 255,
+      "bounds": [
+        491,
+        262,
+        815,
+        410
+      ],
+      "draws": 1,
+      "points": 2400,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "headset": {
+      "colored": 9043,
+      "bright": 4907,
+      "white": 4,
+      "center": 644.9922559608722,
+      "alphaMin": 255,
+      "bounds": [
+        502,
+        297,
+        778,
+        382
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "left": {
+      "colored": 56903,
+      "bright": 29480,
+      "white": 36,
+      "center": 663.5585820895523,
+      "alphaMin": 255,
+      "bounds": [
+        304,
+        202,
+        998,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "right": {
+      "colored": 56914,
+      "bright": 29446,
+      "white": 36,
+      "center": 644.5548461590708,
+      "alphaMin": 255,
+      "bounds": [
+        285,
+        202,
+        978,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "still": {
+      "colored": 56874,
+      "bright": 29469,
+      "white": 36,
+      "center": 654.0476093522007,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        202,
+        988,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "frozen": {
+      "colored": 56874,
+      "bright": 29469,
+      "white": 36,
+      "center": 654.0476093522007,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        202,
+        988,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "custom": {
+      "colored": 39805,
+      "bright": 14899,
+      "white": 31,
+      "center": 645.6111819585207,
+      "alphaMin": 255,
+      "bounds": [
+        285,
+        242,
+        992,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "edited": {
+      "colored": 54621,
+      "bright": 28420,
+      "white": 36,
+      "center": 632.5138282899367,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        202,
+        990,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "fallback": {
+      "colored": 68235,
+      "bright": 50572,
+      "white": 0,
+      "center": 663.5910780669145,
+      "alphaMin": 255,
+      "bounds": [
+        296,
+        199,
+        989,
+        362
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "restored": {
+      "colored": 56874,
+      "bright": 29469,
+      "white": 36,
+      "center": 654.0476093522007,
+      "alphaMin": 255,
+      "bounds": [
+        294,
+        202,
+        988,
+        418
+      ],
+      "draws": 2,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "hidden": {
+      "colored": 0,
+      "bright": 0,
+      "white": 0,
+      "center": 0,
+      "alphaMin": 255,
+      "bounds": [
+        1280,
+        720,
+        -1,
+        -1
+      ],
+      "draws": 0,
+      "points": 0,
+      "error": 0,
+      "geometries": 3,
+      "textures": 1
+    },
+    "dome-gather": {
+      "colored": 272118,
+      "bright": 27584,
+      "white": 0,
+      "center": 638.3727160672854,
+      "alphaMin": 255,
+      "bounds": [
+        0,
+        0,
+        1279,
+        719
+      ],
+      "draws": 7,
+      "points": 8700,
+      "error": 0,
+      "geometries": 9,
+      "textures": 2
+    },
+    "dome-spark": {
+      "colored": 262830,
+      "bright": 29913,
+      "white": 0,
+      "center": 628.463243405877,
+      "alphaMin": 255,
+      "bounds": [
+        0,
+        0,
+        1279,
+        719
+      ],
+      "draws": 9,
+      "points": 8700,
+      "error": 0,
+      "geometries": 9,
+      "textures": 2
+    },
+    "dome": {
+      "colored": 289157,
+      "bright": 57262,
+      "white": 0,
+      "center": 649.7482099821872,
+      "alphaMin": 255,
+      "bounds": [
+        0,
+        0,
+        1279,
+        719
+      ],
+      "draws": 9,
+      "points": 8700,
+      "error": 0,
+      "geometries": 9,
+      "textures": 2
+    },
+    "dome-display": {
+      "colored": 276559,
+      "bright": 52419,
+      "white": 1827,
+      "center": 650.87264159942,
+      "alphaMin": 255,
+      "bounds": [
+        0,
+        0,
+        1279,
+        719
+      ],
+      "draws": 9,
+      "points": 8700,
+      "error": 0,
+      "geometries": 9,
+      "textures": 2
+    }
+  },
+  "after": {
+    "geometries": 0,
+    "textures": 0
+  },
+  "error": 0
+}

@@ -1,0 +1,200 @@
+// Policy lives on StageDirector, which is owned by XRObjectScene. The renderer
+// owns only the delayed GL timer. Neither clock time nor actor precision changes.
+const WARMUP=2200,WINDOW=1200,HOLD=6000,RECOVERY=12000;
+const quantile=(sorted,p)=>sorted[Math.ceil(sorted.length*p)-1]??null;
+const cap=n=>Number.isInteger(n)?Math.min(4,Math.max(0,n)):4;
+
+export class AdaptiveQuality{
+ constructor(search=globalThis.location?.search??''){
+  const params=new URLSearchParams(search);
+  const mode=params.get('adaptive');
+  this.override=mode==='on'?true:mode==='off'?false:null;
+  this.maxLevel=cap(Number(params.get('adaptiveMax')||4));
+  this.allowTimer=params.get('gpuTimer')!=='off';
+  this.thermalLock=false;
+  this.level=this.changes=this.holdMs=this.epoch=0;
+  this.pressureMs=0;
+  this.reason='initial';
+  this.desktop=false;
+  this.intervals=[];this.gpu=[];
+  this.pause('loading');
+ }
+
+ get enabled(){return this.override??!this.desktop;}
+ get targetHz(){return this.desktop?60:72;}
+
+ configure({enabled=this.enabled,maxLevel=this.maxLevel}={}){
+  this.override=!!enabled;this.maxLevel=cap(maxLevel);
+  this.level=this.enabled?Math.min(this.level,this.maxLevel):0;
+  this.reason=this.enabled?'configured':'manual';
+  this.holdMs=0;
+  this.pause('configured');
+ }
+
+ lockThermal(){
+  // A real host signal or a conservative sustained-pressure latch survives
+  // stage switches. Manual settings stay available to the operator.
+  this.thermalLock=true;
+  this.healthyMs=0;
+ }
+
+ pause(status='paused'){
+  if(this.lastTime!=null||this.status!==status)this.epoch++;
+  this.lastTime=null;
+  this.status=status;
+  this.elapsed=this.warmup=this.healthyMs=this.badWindows=this.pressureMs=0;
+  this.intervals.length=this.gpu.length=0;
+  this.window=null;
+ }
+
+ next(level,step){
+  // Skip work that is already off, e.g. no post-process in an XR layer.
+  const tiers=[0];
+  if(this.bloom)tiers.push(1);
+  if(!this.lite)tiers.push(2,3);
+  tiers.push(4);
+  if(step>0)return tiers.find(n=>n>level&&n<=this.maxLevel)??level;
+  return tiers.reverse().find(n=>n<level)??0;
+ }
+
+ adjust(level,why){
+  if(level===this.level)return;
+  this.level=level;
+  this.reason=why;
+  this.changes++;this.epoch++;
+  this.badWindows=this.healthyMs=0;
+  this.holdMs=HOLD;
+  this.status='settling';
+ }
+
+ evaluate(hz){
+  const intervals=this.intervals.sort((a,b)=>a-b),gpu=this.gpu.sort((a,b)=>a-b);
+  const budget=1000/this.targetHz;
+  const callbackHz=hz>0?hz:1000/quantile(intervals,.5);
+  const meanHz=1000*intervals.length/this.elapsed;
+  const p95Ms=quantile(intervals,.95),p99Ms=quantile(intervals,.99);
+  const gpuP95Ms=quantile(gpu,.95),gpuMs=quantile(gpu,.5);
+  this.window=Object.freeze({callbackHz,meanHz,p95Ms,p99Ms,gpuMs,gpuP95Ms,
+   frames:intervals.length,gpuSamples:gpu.length,windowMs:this.elapsed});
+  const slow=callbackHz<this.targetHz*.93&&meanHz<this.targetHz*.95;
+  const tails=p95Ms>budget*1.26||(p99Ms>budget*1.85&&meanHz<this.targetHz*.94);
+  const busy=gpu.length>=3&&gpuP95Ms>budget*.96&&gpuMs>budget*.8;
+  const healthy=callbackHz>=this.targetHz*.98&&meanHz>this.targetHz*.973&&
+   p95Ms<budget*1.1&&p99Ms<budget*1.25&&(!gpu.length||gpuP95Ms<budget*.74);
+  const over=slow||tails||busy;
+  if(this.enabled){
+   this.pressureMs=over?this.pressureMs+this.elapsed:0;
+   if(this.pressureMs>=18000)this.lockThermal();
+   if(!this.holdMs){
+    this.badWindows=over?this.badWindows+1:0;
+    this.healthyMs=healthy&&!this.thermalLock?this.healthyMs+this.elapsed:0;
+    if(this.badWindows>=2)this.adjust(this.next(this.level,1),busy?'gpu':slow?'callback':'tail');
+    else if(this.level&&this.healthyMs>=RECOVERY)this.adjust(this.next(this.level,-1),'recovered');
+   }
+  }
+  intervals.length=gpu.length=0;this.elapsed=0;
+ }
+
+ tick({time,desktop=false,tier='high',bloom=desktop,excluded=null,hz=null,gpu=null,thermal=false}){
+  if(thermal)this.lockThermal();
+  const lite=tier==='lite';
+  bloom=!!bloom&&!lite;
+  if(desktop!==this.desktop||lite!==this.lite||bloom!==this.bloom){
+   this.desktop=desktop;this.lite=lite;this.bloom=bloom&&!lite;
+   if(!this.enabled)this.level=0;
+   this.pause('profile');
+  }
+  const dt=this.lastTime==null?0:time-this.lastTime;
+  if(excluded||!Number.isFinite(time)||dt<0||dt>500){
+   this.pause(excluded||'interrupted');
+  }else{
+   this.lastTime=time;
+   if(this.warmup<WARMUP){
+    this.status='warmup';this.warmup+=dt;
+   }else if(dt>0){
+    this.holdMs=Math.max(0,this.holdMs-dt);
+    this.status=!this.enabled?'manual':this.holdMs?'settling':this.thermalLock?'locked':'monitoring';
+    this.intervals.push(dt);this.elapsed+=dt;
+    if(gpu?.epoch===this.epoch&&Number.isFinite(gpu.ms)&&gpu.ms>0)this.gpu.push(gpu.ms);
+    if(this.elapsed>=WINDOW)this.evaluate(hz);
+   }
+  }
+  const {level}=this;
+  if(!this.effects||this.effectsLevel!==level||this.effectsLite!==lite||this.effectsBloom!==this.bloom){
+   this.effectsLevel=level;this.effectsLite=lite;this.effectsBloom=this.bloom;
+   this.effects=Object.freeze({bloom:this.bloom&&level<1,beams:!lite&&level<2,
+    particles:!lite&&level<3,pool:level<4});
+  }
+  const sampleEpoch=this.allowTimer&&this.override!==false&&this.lastTime!=null&&this.warmup>=WARMUP?this.epoch:0;
+  return Object.freeze({enabled:this.enabled,targetHz:this.targetHz,level,maxLevel:this.maxLevel,
+   status:this.status,reason:this.reason,thermalLock:this.thermalLock,holdMs:this.holdMs,
+   changes:this.changes,healthyMs:this.healthyMs,effects:this.effects,sampleEpoch,
+   callbackHz:null,p95Ms:null,p99Ms:null,gpuMs:null,gpuP95Ms:null,...this.window});
+ }
+}
+
+// One timer for the entire renderer (all views, native and Three draws).
+// Sample every eighth frame, poll at most one prior result on a later sample.
+// No waits, no reads of unavailable results, no references to the XR layer.
+export class FrameGpuMeter{
+ constructor(gl){
+  this.gl=gl;
+  this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  this.supported=!!this.ext;
+  this.pending=[];this.free=[];
+  this.frame=this.completed=this.disjoint=this.dropped=0;
+ }
+
+ begin(epoch){
+  const {gl,ext}=this;
+  if(!this.supported||!epoch||++this.frame%8!==0)return false;
+  if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
+   this.disjoint++;
+   this.clear();
+   return false;
+  }
+  const old=this.pending[0];
+  if(old&&gl.getQueryParameter(old.query,gl.QUERY_RESULT_AVAILABLE)){
+   this.pending.shift();
+   const ms=gl.getQueryParameter(old.query,gl.QUERY_RESULT)/1e6;
+   this.free.push(old.query);
+   if(old.epoch===epoch&&Number.isFinite(ms)&&ms>0){
+    this.sample={epoch,ms};this.completed++;
+   }else this.dropped++;
+  }
+  if(this.pending.length>=4){this.dropped++;return false;}
+  const query=this.free.pop()??gl.createQuery();
+  if(!query){this.dropped++;return false;}
+  this.active={epoch,query};
+  gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
+  return true;
+ }
+
+ end(){
+  if(!this.active)return;
+  this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+  this.pending.push(this.active);this.active=null;
+ }
+
+ take(){const sample=this.sample;this.sample=null;return sample;}
+
+ clear(){
+  this.end();this.sample=null;
+  this.dropped+=this.pending.length;
+  for(const entry of this.pending)this.gl.deleteQuery(entry.query);
+  this.pending.length=0;
+ }
+
+ dispose(){
+  this.clear();
+  for(const query of this.free)this.gl.deleteQuery(query);
+  this.free.length=0;
+  this.supported=false;
+ }
+
+ snapshot(){
+  return {supported:this.supported,pending:this.pending.length,disjoint:this.disjoint,
+   completed:this.completed,dropped:this.dropped};
+ }
+}
+

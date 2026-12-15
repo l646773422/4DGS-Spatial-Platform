@@ -1,0 +1,71 @@
+{
+  "mode": "mock-xr",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  "context": {
+    "alpha": true,
+    "antialias": false,
+    "depth": true,
+    "desynchronized": false,
+    "failIfMajorPerformanceCaveat": false,
+    "powerPreference": "high-performance",
+    "premultipliedAlpha": true,
+    "preserveDrawingBuffer": false,
+    "stencil": false,
+    "xrCompatible": false
+  },
+  "hdr": false,
+  "requestedQuality": "lite",
+  "requestedPath": "direct",
+  "sessionMode": "immersive-ar",
+  "blend": "alpha-blend",
+  "xrFrameRate": 90,
+  "fixture": {
+    "codec": "i3dv-anchor",
+    "version": 3,
+    "bytes": 79781788,
+    "frames": 10,
+    "fps": 25
+  },
+  "rounds": 2,
+  "duration": 0,
+  "stages": [
+    "prism-nova",
+    "celestial-pavilion",
+    "abyssal-aurora",
+    "cyber-observatory"
+  ],
+  "preset": "wormhole-full",
+  "modeOfIntro": "auto",
+  "sha256": "0e1228e968dc4b59746dc74e971e57262ce99f29296e18c786f3135d04385256",
+  "changed": [],
+  "eyeSizes": [
+    [
+      500,
+      512
+    ],
+    [
+      524,
+      512
+    ]
+  ],
+  "startedAt": "2026-12-14T06:52:24.873Z",
+  "elapsed": 54127.299999952316,
+  "endedAt": "2026-12-14T06:53:18.998Z",
+  "finished": true,
+  "hostElapsed": 54472.6213,
+  "release": {
+    "stage": {
+      "id": "celestial-pavilion",
+      "warmups": 2,
+      "geometries": 50,
+      "textures": 9,
+      "target": false
+    },
+    "actorDisposed": false,
+    "remainingActors": 1,
+    "glError": 0
+  },
+  "errors": []
+}

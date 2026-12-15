@@ -1,0 +1,190 @@
+{
+  "stage": "prism-nova",
+  "mode": "direct",
+  "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+  "initial": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": 0,
+      "y": 0,
+      "z": -4.2
+    },
+    "height": 1.6,
+    "yaw": 0,
+    "display": "visible",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "idle",
+    "pulse": 0.000002793170204092313,
+    "errors": []
+  },
+  "palm": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": 2.6406357311110572e-8,
+      "y": 1.3367651703879988,
+      "z": -0.5448178594238356
+    },
+    "height": 0.15,
+    "yaw": -4.8468229986139254e-8,
+    "display": "visible",
+    "hands": 2,
+    "palm": true,
+    "scan": 1,
+    "vr": 1,
+    "telekinesis": "idle",
+    "pulse": 9.149330839062723e-8,
+    "errors": []
+  },
+  "returned": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": 0,
+      "y": 0,
+      "z": -4.2
+    },
+    "height": 1.6,
+    "yaw": 0,
+    "display": "visible",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "idle",
+    "pulse": 2.6141330252756775e-9,
+    "errors": []
+  },
+  "closed": [
+    0,
+    0
+  ],
+  "lens": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": 0,
+      "y": 0,
+      "z": -4.2
+    },
+    "height": 1.6,
+    "yaw": 0,
+    "display": "visible",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "lens": 1,
+    "actorLens": 1,
+    "telekinesis": "idle",
+    "pulse": 1.443300497799748e-9,
+    "errors": []
+  },
+  "open": [
+    8295,
+    10932
+  ],
+  "afterLens": [
+    0,
+    0
+  ],
+  "moved": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": -0.4861207195985949,
+      "y": 0,
+      "z": -4.503398686719099
+    },
+    "height": 1.6,
+    "yaw": 0.6039508289182738,
+    "display": "visible",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "locked",
+    "pulse": 1.899839399969185e-11,
+    "errors": []
+  },
+  "exit": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": -0.4878077386233488,
+      "y": 0,
+      "z": -4.50445197297491
+    },
+    "height": 1.6,
+    "yaw": 0.6070072573383616,
+    "display": "hiding",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "idle",
+    "impact": "exit",
+    "pulse": 1,
+    "errors": []
+  },
+  "summon": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": -0.4878077386233488,
+      "y": 0,
+      "z": -4.50445197297491
+    },
+    "height": 1.6,
+    "yaw": 0.6070072573383616,
+    "display": "revealing",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "idle",
+    "impact": "summon",
+    "pulse": 1,
+    "errors": []
+  },
+  "final": {
+    "root": [
+      0,
+      0,
+      -4.2
+    ],
+    "anchor": {
+      "x": -0.4878077386233488,
+      "y": 0,
+      "z": -4.50445197297491
+    },
+    "height": 1.6,
+    "yaw": 0.6070072573383616,
+    "display": "visible",
+    "hands": 0,
+    "palm": false,
+    "vr": 1,
+    "telekinesis": "idle",
+    "pulse": 0.0003245730276935689,
+    "errors": []
+  }
+}

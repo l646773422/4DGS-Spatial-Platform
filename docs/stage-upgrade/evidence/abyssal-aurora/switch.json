@@ -1,0 +1,71 @@
+{
+  "actions": [
+    {
+      "at": 7921.700000047684,
+      "label": "start"
+    },
+    {
+      "at": 9094.099999904633,
+      "label": "MR"
+    },
+    {
+      "at": 12654.700000047684,
+      "label": "VR"
+    },
+    {
+      "at": 15570.799999952316,
+      "label": "lens"
+    },
+    {
+      "at": 17446.5,
+      "label": "lens off"
+    },
+    {
+      "at": 18206.5,
+      "label": "end"
+    }
+  ],
+  "bytes": 18861633,
+  "leader": 2000,
+  "stats": {
+    "stage": {
+      "id": "abyssal-aurora",
+      "ready": true,
+      "calls": 26,
+      "triangles": 35614,
+      "geometries": 27,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3107944,
+        "textureBytes": 13882738,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 5298946,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 18563546
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 18563546,
+      "desktopBytes": 35251200,
+      "trackedBytes": 199198426,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 936,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999249,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "p99": 16.899999999999636
+  }
+}

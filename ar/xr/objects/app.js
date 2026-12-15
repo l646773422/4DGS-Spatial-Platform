@@ -9,7 +9,7 @@ import {SnapTrace} from './snap-trace.js';
 import {EFFECTS,effectFor} from './effects.js';
 import {loadDisplayTable,TABLE_ENTRY,TABLE_SLOTS} from './table.js';
 import {CONSOLE_ENTRY} from './console.js';
-import {PRESET_KEY,ROOM_PRESET_KEY,validatePreset} from './scene-preset.js';
+import {STAGE_IDS,PRESET_KEY,ROOM_PRESET_KEY,validatePreset,inspectPresetLocalSequence} from './scene-preset.js';
 import {isFloor,findRoomFloor} from './room.js';
 import {paintOpening} from './curtain.js';
 import {ShowAudio} from './show-audio.js';
@@ -19,14 +19,27 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 import {XRCrashRecorder} from './crash-recorder.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v49-fix','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v50','webxr-asset-scene');
+const DEFAULT_LOCAL_SEQ_HINT=$('local-seq-status')?.textContent??'';
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[...[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true})),CONSOLE_ENTRY];
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
-let activePreferred=preferred,localSequenceEntry=null;
+let activePreferred=preferred,localSequenceEntry=null,localSeqError='',localCheck=null;
+const showcaseMode=query.get('showcase')==='1';
+const fromLocal=showcaseMode&&preferred==='local-3dgs-sequence';
+let introConfig=null,fragment='';
+if(location.hash.startsWith('#introConfig=')){
+ const {readIntroLink,introFragment}=await import('./stage/intro-link.js');
+ introConfig=readIntroLink();
+ fragment=introFragment(introConfig);
+}
+$('venueReview').href='./review.html'+location.search+fragment;
+for(const [next,original] of [['venueAr','start-ar'],['venueVr','start-vr'],['venuePick','pick-local-seq-files']]){
+ $(next).onclick=()=>$(original).click();
+}
 const snapMode=query.get('snap')==='quick'?'quick':'charge';
 const lensSource=query.get('lens')??'hand',lensStyle=query.get('lensStyle')??'core';
 $('snap-trace').hidden=!traceEnabled;
@@ -57,6 +70,21 @@ function saveEffect(direction,id){
  $(`${direction}-effect`).value=id;
  try{localStorage.setItem(`4dgs-xr-${direction}-effect`,id);}catch{}
 }
+const stageSelect=$('show-stage');
+let stageOverride=STAGE_IDS.includes(query.get('stage'))?query.get('stage'):null;
+if(stageOverride)stageSelect.value=stageOverride;
+const introOptions=()=>{
+ const enabled=stageSelect.value!=='off'&&stageSelect.value!=='studio';
+ for(const e of document.querySelectorAll('.show-option'))e.hidden=!enabled;
+};
+const introSelect=$('show-intro'),modeSelect=$('show-mode'),motionSelect=$('show-motion');
+for(const [el,key] of [[introSelect,'intro'],[modeSelect,'mode'],[motionSelect,'motion']]){
+ if(Array.from(el.options).some(o=>o.value===query.get(key)))el.value=query.get(key);
+}
+if(!query.has('motion')&&matchMedia('(prefers-reduced-motion: reduce)').matches)motionSelect.value='reduced';
+stageSelect.onchange=()=>{stageOverride=stageSelect.value;introOptions();update();};
+introSelect.onchange=modeSelect.onchange=motionSelect.onchange=()=>update();
+introOptions();
 const stageLightSelect=$('stage-light');
 const STAGE_LIGHT_KEY='4dgs-xr-stage-light';
 if(stageLightSelect){
@@ -152,6 +180,8 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   let expectedHandle=launchRoomHandle;
   scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred:activePreferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
    preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
+   intro:stageOverride||query.has('intro')?{preset:introSelect.value,mode:modeSelect.value,reducedMotion:motionSelect.value==='reduced'}:null,
+   stageConfig:stageOverride?{id:stageOverride,transition:query.get('switch')==='instant'?'instant':'blueprint'}:null,
    statueHold:false,
    stageLight:stageLightSelect?stageLightSelect.value==='on':(launchPreset?.stageLight??false),onStageLightChange:saveStageLight,
    environments,
@@ -191,12 +221,40 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
     api.installAll([asset,...props]);
     return {asset,props};
    }});
+  scene.introConfig=introConfig;
+  if(scene.stageEnabled){
+   const owner=scene,requested=owner.stageConfig.id;
+   owner.selectStage(requested).catch(error=>{
+    if(owner.disposed||error.name==='AbortError'||requested==='studio')throw error;
+    diagnostics.error('stage-load',error);
+    return owner.selectStage('studio');
+   }).then(()=>{
+    if(owner.disposed||!owner.director)return;
+    owner.director.accumulation=query.get('path')==='direct'?'direct':'float';
+    owner.director.quality=query.get('tier')==='lite'?'lite':'high';
+    if(!virtual&&query.get('room')==='mr')owner.director.target=owner.director.reveal=0;
+    if(!launchPreset&&query.get('showcase')==='1'){
+     owner.autoIntro=query.get('preview')!=='1';
+     const motion=catalog.find(c=>c.kind==='motion'&&c.id===activePreferred)??catalog.find(c=>c.kind==='motion');
+     if(motion)owner.showcase=owner.showcaseEntry=motion;
+    }
+   }).catch(error=>{
+    if(!owner.disposed&&error.name!=='AbortError')diagnostics.error('stage-load',error);
+   });
+  }
  },
  frame(frame){
   if(diagnostics.current.visibility==='visible-blurred'){
    scene.suspend();frame={...frame,inputs:[]};
   }
   const result=scene.frame(frame);
+  if(scene.showcase&&result.stageRoot&&!frame.roomWait){
+   const motion=scene.showcase,owner=scene;
+   scene.showcase=null;
+   owner.previewPerformer(motion).catch(error=>{
+    if(!owner.disposed&&error.name!=='AbortError')diagnostics.error('showcase',error);
+   });
+  }
   trace?.push(frame,result.snapDetected);
   return result;
  },
@@ -210,7 +268,11 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
  },
  change:update
-},{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>new XRObjectRenderer(gl,$('modelQuality').value)});
+},{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>{
+ const renderer=new XRObjectRenderer(gl,$('modelQuality').value);
+ renderer.readCallbackHz=()=>diagnostics.current?.callbackHz;
+ return renderer;
+}});
 
 recorder=new XRCrashRecorder({
  build:diagnostics.build,
@@ -247,21 +309,44 @@ recorder=new XRCrashRecorder({
 });
 recorder.install();
 
+function localSequenceWarningState(){
+ const room=inspectPresetLocalSequence(savedPreset);
+ const practice=inspectPresetLocalSequence(practicePreset);
+ const expectedNames=[...new Set([...room.names,...practice.names])];
+ const required=room.required||practice.required;
+ const selectedName=localSequenceEntry?.localSequence?.name??null;
+ const missing=required&&!localSequenceEntry;
+ const mismatch=required&&!!selectedName&&expectedNames.length>0&&!expectedNames.includes(selectedName);
+ return {required,missing,mismatch,roomRequired:room.required,practiceRequired:practice.required,expectedNames,selectedName};
+}
+
 function update(){
  const busy=host.phase!=='idle',record=diagnostics.current;
- for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!support[mode];
+ for(const mode of ['ar','vr'])$(`start-${mode}`).disabled=!ready||!engine||busy||!!localCheck||!support[mode];
  $('start-room').disabled=$('start-new').disabled=$('start-ar').disabled;
  $('start-new').hidden=!savedPreset;
  $('start-show').disabled=$('start-room').disabled||!savedPreset;
  $('start-room').textContent=savedPreset?'继续编辑房间':'编辑标定房间';
  $('start-practice-show').hidden=!practicePreset;
  $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
+ const seqStatus=$('local-seq-status');
+ if(seqStatus){
+  if(localCheck){
+   delete seqStatus.dataset.state;
+   seqStatus.textContent='正在检查本地 3DGS 序列…';
+  }else if(localSequenceEntry&&!localSeqError){
+   seqStatus.dataset.state='ready';
+  }else if(!localSeqError){
+   delete seqStatus.dataset.state;
+   if(DEFAULT_LOCAL_SEQ_HINT)seqStatus.textContent=DEFAULT_LOCAL_SEQ_HINT;
+  }
+ }
  const savedEnv=savedPreset?.environment?.id&&savedPreset.environment.id!=='mr'?environmentFor(environments,savedPreset.environment.id):null;
  const consoleCount=savedPreset?.consoles?.length??0;
  $('preset-summary').textContent=presetError||(savedPreset?
   `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌${consoleCount?`、${consoleCount} 座操作台`:''} · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
   '在标定房间摆放并保存后，下次可直接原位演出。');
- $('quality').disabled=$('modelQuality').disabled=busy;
+ $('quality').disabled=$('modelQuality').disabled=stageSelect.disabled=introSelect.disabled=modeSelect.disabled=motionSelect.disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
  if(stageLightSelect)stageLightSelect.disabled=busy;
  if(vrEnvSelect)vrEnvSelect.disabled=busy;
@@ -273,6 +358,24 @@ function update(){
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;
  }
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
+ const presenting=showcaseMode&&stageSelect.value!=='off';
+ $('venueWelcome').hidden=!presenting;
+ if(presenting){
+  const needFile=fromLocal&&!localSequenceEntry;
+  const actor=catalog.find(c=>c.kind==='motion'&&c.id===activePreferred)??catalog.find(c=>c.kind==='motion');
+  $('venueSummary').textContent=[stageSelect.selectedOptions[0].textContent,
+    stageSelect.value==='studio'?'排练':introSelect.selectedOptions[0].textContent,
+    stageSelect.value!=='studio'?introConfig?.title:null,needFile?'本地舞者':actor?.name].filter(Boolean).join(' · ');
+  $('venueNote').textContent=needFile?'请先选本地文件。文件留在设备上。':
+   !isSecureContext?'请使用可信 HTTPS 或头显回环地址。':
+   ready&&!support.ar&&!support.vr?'此浏览器未提供沉浸式 WebXR。桌面可返回验收台进入看片台。':
+   query.get('room')==='mr'?'选择透视会话从真实房间起演。纯 VR 会始终显示舞台。':'需要 VR 与 MR 互切时，请从透视会话进入。抬左掌唤出控制条。';
+  $('venuePick').hidden=!fromLocal;
+  $('venuePick').disabled=busy;
+  if(needFile)$('start-ar').disabled=$('start-vr').disabled=true;
+  $('venueAr').disabled=$('start-ar').disabled;
+  $('venueVr').disabled=$('start-vr').disabled;
+ }
  const error=record?.errors.at(-1);
  const status=$('status'),plaque=$('launch-plaque');
  let showLoading=launchShow&&host.phase==='starting';
@@ -308,7 +411,8 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  launchRoom=['room','new','show'].includes(mode);
  launchShow=mode==='show'||mode==='practice-show';
  const practice=mode==='vr'||mode==='practice-show';
- launchPreset=practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
+ const showcase=mode==='vr'&&query.get('showcase')==='1'&&stageSelect.value!=='off';
+ launchPreset=showcase?null:practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
  launchRoomHandle=savedPreset?.anchorHandle;
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=$('quality').value;
@@ -332,10 +436,14 @@ $('save-trace').onclick=async()=>{
 addEventListener('pagehide',()=>host.stop());
 $('ordinaryAr').href=experienceUrl(location.href,'ar');
 async function selectLocalSequence(fileList){
+ if(host.phase!=='idle')return;
+ const request=localCheck={};
  const fps=Number($('local-seq-fps').value)||25;
- $('local-seq-status').textContent='正在检查本地 3DGS 序列…';
+ localSeqError='';
+ update();
  try{
   const seq=await inspectLocalPlySequence(fileList,{fps});
+  if(localCheck!==request)return;
   const fpsSelect=$('local-seq-fps');
   if(seq.kind==='gsseq'){
    if(![...fpsSelect.options].some(o=>Number(o.value)===seq.fps))fpsSelect.add(new Option(`${seq.fps} fps`,String(seq.fps)));
@@ -343,13 +451,18 @@ async function selectLocalSequence(fileList){
   }
   const index=catalog.findIndex(item=>item.id==='local-3dgs-sequence');
   if(index>=0)catalog.splice(index,1);
-  localSequenceEntry={id:'local-3dgs-sequence',kind:'motion',type:'4dgs',name:`${seq.name} · 本地`,defaultHeight:1.6,localSequence:seq};
+  localSequenceEntry={id:'local-3dgs-sequence',kind:'motion',type:'4dgs',name:`${seq.name} · 本地`,defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
   catalog.unshift(localSequenceEntry);
   activePreferred=localSequenceEntry.id;
   recorder?.mark('local-seq-selected',{name:seq.name,kind:seq.kind,version:seq.version,codec:seq.codec,frames:seq.frames.length,fps:seq.fps,totalMiB:+(seq.totalBytes/1048576).toFixed(1),maxSlots:seq.maxSlots},true);
   $('local-seq-status').textContent=`${describeSequence(seq)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
  }catch(error){
-  $('local-seq-status').textContent=`无法读取本地序列：${error.message}`;
+  if(localCheck!==request)return;
+  localSeqError=error.message||String(error);
+  $('local-seq-status').textContent=`无法读取本地序列：${localSeqError}`;
+  $('local-seq-status').dataset.state='warn';
+ }finally{
+  if(localCheck===request){localCheck=null;update();}
  }
 }
 $('pick-local-seq-dir').onclick=()=>$('local-seq-dir').click();
@@ -361,7 +474,7 @@ $('local-seq-fps').onchange=()=>{
  localSequenceEntry.localSequence.fps=Number($('local-seq-fps').value)||25;
  $('local-seq-status').textContent=`${describeSequence(localSequenceEntry.localSequence)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
 };
-window.xrAssets=window.xrObjects={host,report:()=>({session:diagnostics.report(),preferred:activePreferred,catalog:catalog.map(({id,kind,name})=>({id,kind,name})),scene:scene?.report()})};
+window.xrAssets=window.xrObjects={host,get scene(){return query.get('showcase')==='1'?scene:null;},report:()=>({session:diagnostics.report(),preferred:activePreferred,catalog:catalog.map(({id,kind,name})=>({id,kind,name})),localSequenceAlert:localSequenceWarningState(),scene:scene?.report()})};
 update();
 
 await Promise.allSettled([

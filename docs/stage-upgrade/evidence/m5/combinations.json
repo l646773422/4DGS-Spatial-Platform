@@ -1,0 +1,2162 @@
+[
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.01624999985695
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.016249999856951
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012329333333334
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.5149556665236155
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.500814999952317
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.51304899985695
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.512328333190283
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.51214733338102
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.502253333381015
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2011009999523194
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2143300000476867
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 374106,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.216344999904633
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.515073666714348
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5008989999046306
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5023593332379611
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54764
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 343202,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.01289599985695
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012904999856948
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.002901999952318
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.511547666618985
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.514214000047687
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.512996999952314
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511671666618982
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511553666714349
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.501461666571299
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.203001000047684
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2116256665712974
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 374106,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.200983999904631
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5128869999999984
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5108899999999973
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "prism-nova",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5015356666666665
+      }
+    ],
+    "skipped": true,
+    "calls": 23,
+    "triangles": 54876
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 347011,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.014301999856949
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.014194999952316
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.013062999856949
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.5155873331426
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.501537666475931
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.5108529999046345
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.516234999809265
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.516338999809264
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.5123863331426
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.203013999809267
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.216146000000002
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.212250333237966
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5109170000000002
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5162670000000001
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5130290000000005
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 53764
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012140333333333
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012338333237967
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.002235333333335
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.510911999999999
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.516317000000003
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.512344333333332
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.500990000000002
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511683666523616
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.501574666523616
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2029499999523168
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2162269999523154
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 374106,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.200991999952315
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5128040000476829
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5156053333810152
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "celestial-pavilion",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.512244333381017
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 54412
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 347011,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012393333237966
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012296333237966
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.002303333333334
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.515608333333333
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.501556666523616
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.502278333190283
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.516217999952318
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.51626799985695
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.512148333285651
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2029629998569495
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2162739999523158
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.212334333285648
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5028659998092674
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5162049998092676
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5023323332379653
+      }
+    ],
+    "skipped": true,
+    "calls": 25,
+    "triangles": 34054
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.010828000143052
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.010905000143055
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.00960500014305
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.516228
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.514233000000001
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.51426100009537
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511554666666667
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511548666666666
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.501565666762033
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.214859666618983
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.214770666618981
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2107959999523192
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5122283332856475
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5128959999523143
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "abyssal-aurora",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5007880000476838
+      }
+    ],
+    "skipped": true,
+    "calls": 26,
+    "triangles": 35614
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.011550666762034
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.011620666666667
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.001626666762034
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.5149726668574015
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.500912000095369
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.501735666762034
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.500939000190737
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.511652666857401
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.501741666857402
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.210944000047686
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2162850000476864
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2122393334763863
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5149606668097145
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5009940001430478
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "direct",
+    "tier": "lite",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.514250999999999
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 49352
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.0014506665713
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.012225333237966
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "wormhole-full",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 14.002129333333334
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.515572333333334
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.501505666666666
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "wormhole-express",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 4.502177333333333
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.512156333428702
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.512215333428701
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "holo-totem",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 8.502329333428701
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2115486666189836
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.2014686666189824
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "stage-materialize",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 294087,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 3.211669666618981
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "auto",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5127720000476855
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "hybrid",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5155723334286996
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  },
+  {
+    "stage": "cyber-observatory",
+    "mode": "interactive",
+    "preset": "instant",
+    "path": "float",
+    "tier": "high",
+    "actor": "I3DV_Anchor_690",
+    "points": 315427,
+    "events": [
+      {
+        "kind": "complete",
+        "time": 0.5121643332856493
+      }
+    ],
+    "skipped": true,
+    "calls": 24,
+    "triangles": 51400
+  }
+]

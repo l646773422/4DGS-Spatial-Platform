@@ -1,0 +1,7423 @@
+{
+  "prism-nova": {
+    "pausedWave": [
+      {
+        "reveal": 1,
+        "programs": 47,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.86,
+        "programs": 47,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.67,
+        "programs": 47,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.49,
+        "programs": 47,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "reveal": 0.28,
+        "programs": 47,
+        "zones": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "reveal": 0.12,
+        "programs": 47,
+        "zones": [
+          0
+        ]
+      },
+      {
+        "reveal": 0,
+        "programs": 47,
+        "zones": []
+      }
+    ],
+    "sound": [
+      {
+        "preset": "wormhole-full",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.0826730015460955,
+        "scheduled": 1.0877142857142856,
+        "estimated": 7561.9972858096535,
+        "frameTime": 7563.3,
+        "atRenderEnd": 7564.800000190735,
+        "output": {
+          "contextTime": 1.0881169999999998,
+          "performanceTime": 7562.400000095367
+        },
+        "visualTime": 0.5370169999046321,
+        "driftMs": 1.3027141903467054,
+        "sampleDriftMs": 1.3027141903464434,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "book",
+        "t": 4.08,
+        "energy": 3.9246642863883747,
+        "scheduled": 4.632,
+        "estimated": 11106.542000047684,
+        "frameTime": 11113.4,
+        "atRenderEnd": 11114.900000095367,
+        "output": {
+          "contextTime": 4.638158,
+          "performanceTime": 11112.700000047684
+        },
+        "visualTime": 4.086857999952317,
+        "driftMs": 6.857999952315367,
+        "sampleDriftMs": 6.857999952316618,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "card",
+        "t": 6.25,
+        "energy": 6.760786028078524,
+        "scheduled": 6.802,
+        "estimated": 13276.652000190736,
+        "frameTime": 13280.3,
+        "atRenderEnd": 13282.5,
+        "output": {
+          "contextTime": 6.798147999999999,
+          "performanceTime": 13272.800000190735
+        },
+        "visualTime": 6.253647999809264,
+        "driftMs": 3.647999809263638,
+        "sampleDriftMs": 3.64799980926378,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "title",
+        "t": 8.58,
+        "energy": 11.723971355205967,
+        "scheduled": 9.132,
+        "estimated": 15606.783000095365,
+        "frameTime": 15613.6,
+        "atRenderEnd": 15614.900000095367,
+        "output": {
+          "contextTime": 9.138117000000001,
+          "performanceTime": 15612.900000095367
+        },
+        "visualTime": 8.586816999904634,
+        "driftMs": 6.81699990463494,
+        "sampleDriftMs": 6.816999904634358,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "chime",
+        "t": 12.68,
+        "energy": 1.8742459216041052,
+        "scheduled": 13.232,
+        "estimated": 19706.874,
+        "frameTime": 19713.8,
+        "atRenderEnd": 19715.700000047684,
+        "output": {
+          "contextTime": 13.238126000000001,
+          "performanceTime": 19713
+        },
+        "visualTime": 12.686926,
+        "driftMs": 6.925999999999476,
+        "sampleDriftMs": 6.925999999999988,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "impact",
+        "t": 13.03,
+        "energy": 66.19755171409584,
+        "scheduled": 13.581999999999999,
+        "estimated": 20056.904999999995,
+        "frameTime": 20063.9,
+        "atRenderEnd": 20067.200000047684,
+        "output": {
+          "contextTime": 13.588095000000003,
+          "performanceTime": 20063
+        },
+        "visualTime": 13.036995000000005,
+        "driftMs": 6.995000000006257,
+        "sampleDriftMs": 6.9950000000051915,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.673122875497931,
+        "scheduled": 15.327714285714286,
+        "estimated": 21802.685285857337,
+        "frameTime": 21813.9,
+        "atRenderEnd": 21815.10000014305,
+        "output": {
+          "contextTime": 15.338129,
+          "performanceTime": 21813.10000014305
+        },
+        "visualTime": 0.5469289998569486,
+        "driftMs": 11.214714142664889,
+        "sampleDriftMs": 11.214714142662952,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "impact",
+        "t": 3.62,
+        "energy": 65.56513906469497,
+        "scheduled": 18.412,
+        "estimated": 24887.138000190735,
+        "frameTime": 24897.4,
+        "atRenderEnd": 24899.300000190735,
+        "output": {
+          "contextTime": 18.418162,
+          "performanceTime": 24893.300000190735
+        },
+        "visualTime": 3.6302619998092656,
+        "driftMs": 10.261999809266854,
+        "sampleDriftMs": 10.261999809265454,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "card",
+        "t": 1.99,
+        "energy": 7.354376509340504,
+        "scheduled": 21.59,
+        "estimated": 28065.26600009537,
+        "frameTime": 28080.9,
+        "atRenderEnd": 28082.200000047684,
+        "output": {
+          "contextTime": 21.598133999999998,
+          "performanceTime": 28073.400000095367
+        },
+        "visualTime": 2.005633999904628,
+        "driftMs": 15.63399990463222,
+        "sampleDriftMs": 15.633999904627993,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "title",
+        "t": 4.18,
+        "energy": 3.194387429331168,
+        "scheduled": 23.78,
+        "estimated": 30255.30400009537,
+        "frameTime": 30264.3,
+        "atRenderEnd": 30265.800000190735,
+        "output": {
+          "contextTime": 23.788096,
+          "performanceTime": 30263.400000095367
+        },
+        "visualTime": 4.1889959999046305,
+        "driftMs": 8.99599990462957,
+        "sampleDriftMs": 8.995999904630736,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "chime",
+        "t": 7.24,
+        "energy": 1.8742459216041052,
+        "scheduled": 26.840000000000003,
+        "estimated": 33315.46800014305,
+        "frameTime": 33331.1,
+        "atRenderEnd": 33333.10000014305,
+        "output": {
+          "contextTime": 26.848132,
+          "performanceTime": 33323.60000014305
+        },
+        "visualTime": 7.255631999856945,
+        "driftMs": 15.631999856945185,
+        "sampleDriftMs": 15.631999856944745,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "impact",
+        "t": 7.59,
+        "energy": 66.52958398848027,
+        "scheduled": 27.19,
+        "estimated": 33665.570000047686,
+        "frameTime": 33681.1,
+        "atRenderEnd": 33684.200000047684,
+        "output": {
+          "contextTime": 27.208129999999997,
+          "performanceTime": 33683.700000047684
+        },
+        "visualTime": 7.605653999856944,
+        "driftMs": 15.52999995231221,
+        "sampleDriftMs": 15.653999856944267,
+        "source": "audio"
+      },
+      {
+        "preset": "stage-materialize",
+        "event": "impact",
+        "t": 0.26,
+        "energy": 65.67386177692437,
+        "scheduled": 28.550666666666668,
+        "estimated": 35026.22866671435,
+        "frameTime": 35031.2,
+        "atRenderEnd": 35036.700000047684,
+        "output": {
+          "contextTime": 28.558138000000003,
+          "performanceTime": 35033.700000047684
+        },
+        "visualTime": 0.26497133328565425,
+        "driftMs": 4.971333285648143,
+        "sampleDriftMs": 4.971333285654245,
+        "source": "audio"
+      },
+      {
+        "preset": "instant",
+        "event": "impact",
+        "t": 0.04,
+        "energy": 4.491225717613843,
+        "scheduled": 31.88,
+        "estimated": 38355.671000190734,
+        "frameTime": 38364.7,
+        "atRenderEnd": 38366.700000047684,
+        "output": {
+          "contextTime": 31.888129,
+          "performanceTime": 38363.800000190735
+        },
+        "visualTime": 0.049028999809262785,
+        "driftMs": 9.028999809263041,
+        "sampleDriftMs": 9.028999809262785,
+        "source": "audio"
+      }
+    ],
+    "float": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255988
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268274
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 79770512,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 2217,
+              "clear": 241410,
+              "colored": 13754
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 2256,
+              "clear": 253015,
+              "colored": 14401
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 79770512,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255975
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268261
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 60398108,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 80608640,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255987
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268275
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 79770512,
+            "externalLayerEstimate": 3145728
+          }
+        }
+      },
+      "opening": [
+        "tunnel",
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "prism-nova",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 162,
+          "float": true,
+          "time": 0.14009999990463307,
+          "beat": 0.28019999980926613,
+          "actor": 0.14009999990463307,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 187,
+          "float": true,
+          "time": 0.49970000004768433,
+          "beat": 0.9994000000953687,
+          "actor": 0.49970000004768433,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 266,
+          "float": true,
+          "time": 0.49970000004768433,
+          "beat": 0.9994000000953687,
+          "actor": 0.49970000004768433,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 390,
+          "float": true,
+          "time": 1.004299999952317,
+          "beat": 2.008599999904634,
+          "actor": 1.004299999952317,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 401,
+          "float": true,
+          "time": 1.004299999952317,
+          "beat": 2.008599999904634,
+          "actor": 1.004299999952317,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 1508,
+          "float": true,
+          "time": 7.979100000143053,
+          "beat": 15.958200000286107,
+          "actor": 7.979100000143053,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7408182206817094,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 1528,
+          "float": true,
+          "time": 0.04440699999999964,
+          "beat": 0.082893066666666,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 1549,
+          "float": true,
+          "time": 0.09209999990462592,
+          "beat": 0.18419999980925184,
+          "actor": 0.09209999990462592,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "prism-nova",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8843,
+          11781
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48604060266115734,
+            "y": 0,
+            "z": -4.503348755413597
+          },
+          "height": 1.6,
+          "yaw": 0.603689498801856,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4873953328088938,
+            "y": 0,
+            "z": -4.504194578430614
+          },
+          "height": 1.6,
+          "yaw": 0.6061525549756297,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4873953328088938,
+            "y": 0,
+            "z": -4.504194578430614
+          },
+          "height": 1.6,
+          "yaw": 0.6061525549756297,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4873953328088938,
+            "y": 0,
+            "z": -4.504194578430614
+          },
+          "height": 1.6,
+          "yaw": 0.6061525549756297,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      },
+      "changes": [
+        {
+          "state": {
+            "frames": 610,
+            "float": true,
+            "time": 1.004299999952317,
+            "beat": 2.008599999904634,
+            "actor": 1.004299999952317,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "celestial-pavilion",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "celestial-pavilion",
+              "ready": true,
+              "calls": 54,
+              "triangles": 107976,
+              "geometries": 27,
+              "textures": 5,
+              "ledger": {
+                "geometryBytes": 3398668,
+                "textureBytes": 16547868,
+                "environmentBytes": 1572864,
+                "textureAllocations": 8,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 4536697,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 21519400
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 785,
+            "float": true,
+            "time": 1.004299999952317,
+            "beat": 2.008599999904634,
+            "actor": 1.004299999952317,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "abyssal-aurora",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "abyssal-aurora",
+              "ready": true,
+              "calls": 52,
+              "triangles": 68556,
+              "geometries": 26,
+              "textures": 5,
+              "ledger": {
+                "geometryBytes": 3112936,
+                "textureBytes": 14800242,
+                "environmentBytes": 1572864,
+                "textureAllocations": 8,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 5298946,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19486042
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 955,
+            "float": true,
+            "time": 1.004299999952317,
+            "beat": 2.008599999904634,
+            "actor": 1.004299999952317,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "cyber-observatory",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "cyber-observatory",
+              "ready": true,
+              "calls": 50,
+              "triangles": 99152,
+              "geometries": 25,
+              "textures": 4,
+              "ledger": {
+                "geometryBytes": 3626172,
+                "textureBytes": 14712860,
+                "environmentBytes": 1572864,
+                "textureAllocations": 7,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 2022543,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19911896
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 1127,
+            "float": true,
+            "time": 1.004299999952317,
+            "beat": 2.008599999904634,
+            "actor": 1.004299999952317,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "prism-nova",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "prism-nova",
+              "ready": true,
+              "calls": 48,
+              "triangles": 109976,
+              "geometries": 24,
+              "textures": 4,
+              "ledger": {
+                "geometryBytes": 3597112,
+                "textureBytes": 14712860,
+                "environmentBytes": 1572864,
+                "textureAllocations": 7,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 2943794,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19882836
+              }
+            },
+            "errors": []
+          }
+        }
+      ],
+      "heldLoad": [
+        [
+          1231,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1232,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1232,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1233,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1234,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1235,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1236,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1236,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1237,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1238,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1239,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1240,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1240,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1241,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1242,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1243,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1244,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1244,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1245,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1246,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1247,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1248,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1248,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1249,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ],
+        [
+          1250,
+          2.886200000047684,
+          2.886200000047684,
+          2.886200000047684,
+          true
+        ]
+      ]
+    },
+    "direct": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255987
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268275
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 77087632,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 639,
+              "clear": 241409,
+              "colored": 13771
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 643,
+              "clear": 253004,
+              "colored": 14414
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 77087632,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255972
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268258
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 57715228,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 77925760,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255987
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268275
+            }
+          ],
+          "stage": {
+            "id": "prism-nova",
+            "ready": true,
+            "calls": 48,
+            "triangles": 109976,
+            "geometries": 24,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3597112,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2943794,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19882836
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19882836,
+            "desktopBytes": 0,
+            "trackedBytes": 77087632,
+            "externalLayerEstimate": 4194304
+          }
+        }
+      },
+      "opening": [
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "prism-nova",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 154,
+          "float": false,
+          "time": 0.13960000014305152,
+          "beat": 0.27920000028610303,
+          "actor": 0.13960000014305152,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 172,
+          "float": false,
+          "time": 0.5750000000000002,
+          "beat": 1.1500000000000006,
+          "actor": 0.5750000000000002,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 249,
+          "float": false,
+          "time": 0.5750000000000002,
+          "beat": 1.1500000000000006,
+          "actor": 0.5750000000000002,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 368,
+          "float": false,
+          "time": 1.0262999999523155,
+          "beat": 2.052599999904631,
+          "actor": 1.0262999999523155,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 382,
+          "float": false,
+          "time": 1.0262999999523155,
+          "beat": 2.052599999904631,
+          "actor": 1.0262999999523155,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 1493,
+          "float": false,
+          "time": 7.930899999856952,
+          "beat": 15.861799999713904,
+          "actor": 7.930899999856952,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7465196544918932,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 1510,
+          "float": false,
+          "time": 0.04842366666667175,
+          "beat": 0.09039084444445393,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 1531,
+          "float": false,
+          "time": 0.09499999999999886,
+          "beat": 0.18999999999999773,
+          "actor": 0.09499999999999886,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "prism-nova",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "prism-nova",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8724,
+          11684
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48604347368269557,
+            "y": 0,
+            "z": -4.503350560769856
+          },
+          "height": 1.6,
+          "yaw": 0.603419841108499,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48754035895447095,
+            "y": 0,
+            "z": -4.50428513820656
+          },
+          "height": 1.6,
+          "yaw": 0.6061768003929018,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48754035895447095,
+            "y": 0,
+            "z": -4.50428513820656
+          },
+          "height": 1.6,
+          "yaw": 0.6061768003929018,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48754035895447095,
+            "y": 0,
+            "z": -4.50428513820656
+          },
+          "height": 1.6,
+          "yaw": 0.6061768003929018,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      },
+      "changes": [
+        {
+          "state": {
+            "frames": 595,
+            "float": false,
+            "time": 1.0262999999523155,
+            "beat": 2.052599999904631,
+            "actor": 1.0262999999523155,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "celestial-pavilion",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "celestial-pavilion",
+              "ready": true,
+              "calls": 54,
+              "triangles": 107976,
+              "geometries": 27,
+              "textures": 5,
+              "ledger": {
+                "geometryBytes": 3398668,
+                "textureBytes": 16547868,
+                "environmentBytes": 1572864,
+                "textureAllocations": 8,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 4536697,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 21519400
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 769,
+            "float": false,
+            "time": 1.0262999999523155,
+            "beat": 2.052599999904631,
+            "actor": 1.0262999999523155,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "abyssal-aurora",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "abyssal-aurora",
+              "ready": true,
+              "calls": 52,
+              "triangles": 68556,
+              "geometries": 26,
+              "textures": 5,
+              "ledger": {
+                "geometryBytes": 3112936,
+                "textureBytes": 14800242,
+                "environmentBytes": 1572864,
+                "textureAllocations": 8,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 5298946,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19486042
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 940,
+            "float": false,
+            "time": 1.0262999999523155,
+            "beat": 2.052599999904631,
+            "actor": 1.0262999999523155,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "cyber-observatory",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "cyber-observatory",
+              "ready": true,
+              "calls": 50,
+              "triangles": 99152,
+              "geometries": 25,
+              "textures": 4,
+              "ledger": {
+                "geometryBytes": 3626172,
+                "textureBytes": 14712860,
+                "environmentBytes": 1572864,
+                "textureAllocations": 7,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 2022543,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19911896
+              }
+            },
+            "errors": []
+          }
+        },
+        {
+          "state": {
+            "frames": 1116,
+            "float": false,
+            "time": 1.0262999999523155,
+            "beat": 2.052599999904631,
+            "actor": 1.0262999999523155,
+            "playing": true,
+            "bullet": true,
+            "pulse": 0,
+            "phase": "visible",
+            "id": "prism-nova",
+            "vr": 1,
+            "reveal": 1,
+            "present": true,
+            "meshes": 1,
+            "errors": [],
+            "eyes": [
+              "left",
+              "right"
+            ]
+          },
+          "resources": {
+            "disposed": true,
+            "sameActor": true,
+            "stage": {
+              "id": "prism-nova",
+              "ready": true,
+              "calls": 48,
+              "triangles": 109976,
+              "geometries": 24,
+              "textures": 4,
+              "ledger": {
+                "geometryBytes": 3597112,
+                "textureBytes": 14712860,
+                "environmentBytes": 1572864,
+                "textureAllocations": 7,
+                "peakPmremBytes": 4194304,
+                "downloadBytes": 2943794,
+                "environmentFallback": null,
+                "totalAllocatedBytes": 19882836
+              }
+            },
+            "errors": []
+          }
+        }
+      ],
+      "heldLoad": [
+        [
+          1220,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1220,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1221,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1222,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1223,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1224,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1225,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1225,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1226,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1227,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1228,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1228,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1229,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1230,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1231,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1232,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1232,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1233,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1234,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1235,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1236,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1236,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1237,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1238,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ],
+        [
+          1239,
+          2.924299999952315,
+          2.924299999952315,
+          2.924299999952315,
+          true
+        ]
+      ]
+    },
+    "vsync": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": false,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 59.995000416631946,
+          "p50": 16.699999809265137,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 18.59999990463257,
+          "wall": 6000.5,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99700015046929,
+          "p50": 16.699999809265137,
+          "p95": 17.40000009536743,
+          "p99": 18.100000143051147,
+          "max": 18.59999990463257,
+          "wall": 6000.299999952316,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.990001666388935,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 17.800000190734863,
+          "wall": 6001,
+          "ids": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99400060089349,
+          "p50": 16.700000047683716,
+          "p95": 17.5,
+          "p99": 17.800000190734863,
+          "max": 18.59999990463257,
+          "wall": 6000.599999904633,
+          "ids": [
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99400060089349,
+          "p50": 16.700000047683716,
+          "p95": 17.399999856948853,
+          "p99": 17.799999952316284,
+          "max": 22.90000009536743,
+          "wall": 6000.599999904633,
+          "ids": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "displays": 361
+        }
+      ]
+    },
+    "uncapped": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": true,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 761.0782274545744,
+          "p50": 1.2000000476837158,
+          "p95": 1.8999998569488525,
+          "p99": 2.200000047683716,
+          "max": 3.799999952316284,
+          "wall": 2500.4000000953674,
+          "ids": [
+            6,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8
+          ],
+          "displays": 1904
+        },
+        {
+          "hz": 805.3422904824063,
+          "p50": 1.2000000476837158,
+          "p95": 1.7000000476837158,
+          "p99": 2.0999999046325684,
+          "max": 3.4000000953674316,
+          "wall": 2500.7999999523163,
+          "ids": [
+            5,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "displays": 2015
+        },
+        {
+          "hz": 608.0837964374508,
+          "p50": 1.5,
+          "p95": 2.700000047683716,
+          "p99": 3.5,
+          "max": 5.900000095367432,
+          "wall": 2501.2999999523163,
+          "ids": [
+            3,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            4,
+            5
+          ],
+          "displays": 1522
+        },
+        {
+          "hz": 676.1836212540959,
+          "p50": 1.3999998569488525,
+          "p95": 2.1000001430511475,
+          "p99": 3.0999999046325684,
+          "max": 4.200000047683716,
+          "wall": 2500.7999999523163,
+          "ids": [
+            2,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            3,
+            4,
+            5
+          ],
+          "displays": 1692
+        },
+        {
+          "hz": 779.4129409239105,
+          "p50": 1.2000000476837158,
+          "p95": 1.9000000953674316,
+          "p99": 2.3999998569488525,
+          "max": 3.1000001430511475,
+          "wall": 2500.5999999046326,
+          "ids": [
+            2,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            3,
+            4
+          ],
+          "displays": 1950
+        }
+      ]
+    }
+  },
+  "celestial-pavilion": {
+    "pausedWave": [
+      {
+        "reveal": 1,
+        "programs": 37,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.86,
+        "programs": 37,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.67,
+        "programs": 37,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.49,
+        "programs": 37,
+        "zones": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "reveal": 0.28,
+        "programs": 37,
+        "zones": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "reveal": 0.12,
+        "programs": 37,
+        "zones": [
+          0
+        ]
+      },
+      {
+        "reveal": 0,
+        "programs": 37,
+        "zones": []
+      }
+    ],
+    "sound": [
+      {
+        "preset": "wormhole-full",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.0826730015460955,
+        "scheduled": 1.0557142857142856,
+        "estimated": 8448.25028576197,
+        "frameTime": 8461.7,
+        "atRenderEnd": 8462.800000190735,
+        "output": {
+          "contextTime": 1.068164,
+          "performanceTime": 8460.700000047684
+        },
+        "visualTime": 0.5491639999523166,
+        "driftMs": 13.449714238031447,
+        "sampleDriftMs": 13.449714238030875,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "book",
+        "t": 4.08,
+        "energy": 3.9246642863883747,
+        "scheduled": 4.6,
+        "estimated": 11992.711000095367,
+        "frameTime": 11995.1,
+        "atRenderEnd": 11996.200000047684,
+        "output": {
+          "contextTime": 4.598189,
+          "performanceTime": 11990.900000095367
+        },
+        "visualTime": 4.082388999904634,
+        "driftMs": 2.3889999046332377,
+        "sampleDriftMs": 2.388999904633593,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "card",
+        "t": 6.25,
+        "energy": 6.760786028078524,
+        "scheduled": 6.77,
+        "estimated": 14162.836999999998,
+        "frameTime": 14178.6,
+        "atRenderEnd": 14179.600000143051,
+        "output": {
+          "contextTime": 6.778163000000001,
+          "performanceTime": 14171
+        },
+        "visualTime": 6.265763000000003,
+        "driftMs": 15.763000000002648,
+        "sampleDriftMs": 15.763000000003302,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "title",
+        "t": 8.58,
+        "energy": 11.723971355205967,
+        "scheduled": 9.1,
+        "estimated": 16492.95100014305,
+        "frameTime": 16495.3,
+        "atRenderEnd": 16496.60000014305,
+        "output": {
+          "contextTime": 9.098149,
+          "performanceTime": 16491.10000014305
+        },
+        "visualTime": 8.58234899985695,
+        "driftMs": 2.3489998569493764,
+        "sampleDriftMs": 2.3489998569505843,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "chime",
+        "t": 12.68,
+        "energy": 1.8742459216041052,
+        "scheduled": 13.2,
+        "estimated": 20593.161000190736,
+        "frameTime": 20595.6,
+        "atRenderEnd": 20597,
+        "output": {
+          "contextTime": 13.198139,
+          "performanceTime": 20591.300000190735
+        },
+        "visualTime": 12.682438999809262,
+        "driftMs": 2.4389998092628957,
+        "sampleDriftMs": 2.438999809262654,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "impact",
+        "t": 13.03,
+        "energy": 66.19755171409584,
+        "scheduled": 13.549999999999999,
+        "estimated": 20943.178000190735,
+        "frameTime": 20945.5,
+        "atRenderEnd": 20949.800000190735,
+        "output": {
+          "contextTime": 13.548122,
+          "performanceTime": 20941.300000190735
+        },
+        "visualTime": 13.032321999809263,
+        "driftMs": 2.3219998092645255,
+        "sampleDriftMs": 2.3219998092631755,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.673122875497931,
+        "scheduled": 15.255714285714287,
+        "estimated": 22648.990285809654,
+        "frameTime": 22662.3,
+        "atRenderEnd": 22663.60000014305,
+        "output": {
+          "contextTime": 15.268124,
+          "performanceTime": 22661.400000095367
+        },
+        "visualTime": 0.549023999904632,
+        "driftMs": 13.309714190345403,
+        "sampleDriftMs": 13.309714190346323,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "impact",
+        "t": 3.62,
+        "energy": 65.56513906469497,
+        "scheduled": 18.34,
+        "estimated": 25733.373000000003,
+        "frameTime": 25745.8,
+        "atRenderEnd": 25747.700000047684,
+        "output": {
+          "contextTime": 18.348126999999998,
+          "performanceTime": 25741.5
+        },
+        "visualTime": 3.632426999999998,
+        "driftMs": 12.426999999996042,
+        "sampleDriftMs": 12.426999999997967,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "card",
+        "t": 1.99,
+        "energy": 7.354376509340504,
+        "scheduled": 21.41133333333333,
+        "estimated": 28804.853333381016,
+        "frameTime": 28812.7,
+        "atRenderEnd": 28814,
+        "output": {
+          "contextTime": 21.41818,
+          "performanceTime": 28811.700000047684
+        },
+        "visualTime": 1.9978466666189831,
+        "driftMs": 7.846666618985182,
+        "sampleDriftMs": 7.846666618983145,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "title",
+        "t": 4.18,
+        "energy": 3.194387429331168,
+        "scheduled": 23.601333333333333,
+        "estimated": 30994.934333524066,
+        "frameTime": 30996,
+        "atRenderEnd": 30997.400000095367,
+        "output": {
+          "contextTime": 23.598199,
+          "performanceTime": 30991.800000190735
+        },
+        "visualTime": 4.181065666475931,
+        "driftMs": 1.06566647593354,
+        "sampleDriftMs": 1.065666475930982,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "chime",
+        "t": 7.24,
+        "energy": 1.8742459216041052,
+        "scheduled": 26.66133333333333,
+        "estimated": 34055.0693334287,
+        "frameTime": 34062.9,
+        "atRenderEnd": 34068.200000047684,
+        "output": {
+          "contextTime": 26.668164,
+          "performanceTime": 34061.90000009537
+        },
+        "visualTime": 7.247830666571296,
+        "driftMs": 7.830666571302572,
+        "sampleDriftMs": 7.830666571296163,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "impact",
+        "t": 7.59,
+        "energy": 66.52958398848027,
+        "scheduled": 27.011333333333333,
+        "estimated": 34405.0143334287,
+        "frameTime": 34412.9,
+        "atRenderEnd": 34414.40000009537,
+        "output": {
+          "contextTime": 27.018219,
+          "performanceTime": 34411.90000009537
+        },
+        "visualTime": 7.597885666571301,
+        "driftMs": 7.885666571302863,
+        "sampleDriftMs": 7.885666571301186,
+        "source": "audio"
+      },
+      {
+        "preset": "stage-materialize",
+        "event": "impact",
+        "t": 0.26,
+        "energy": 65.67386177692437,
+        "scheduled": 28.31066666666667,
+        "estimated": 35704.48166666667,
+        "frameTime": 35712.9,
+        "atRenderEnd": 35713.700000047684,
+        "output": {
+          "contextTime": 28.318185,
+          "performanceTime": 35712
+        },
+        "visualTime": 0.268418333333333,
+        "driftMs": 8.418333333334886,
+        "sampleDriftMs": 8.418333333332972,
+        "source": "audio"
+      },
+      {
+        "preset": "instant",
+        "event": "impact",
+        "t": 0.04,
+        "energy": 4.491225717613843,
+        "scheduled": 31.392,
+        "estimated": 38785.95000014304,
+        "frameTime": 38796.4,
+        "atRenderEnd": 38798,
+        "output": {
+          "contextTime": 31.398150000000005,
+          "performanceTime": 38792.10000014305
+        },
+        "visualTime": 0.05044999985695142,
+        "driftMs": 10.449999856959039,
+        "sampleDriftMs": 10.449999856951422,
+        "source": "audio"
+      }
+    ],
+    "float": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253431
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265585
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 81407076,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 2140,
+              "clear": 241418,
+              "colored": 13735
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 2168,
+              "clear": 253026,
+              "colored": 14375
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 81407076,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253347
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265492
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 60398108,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 82245204,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253431
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265586
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 81407076,
+            "externalLayerEstimate": 3145728
+          }
+        }
+      },
+      "opening": [
+        "tunnel",
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "celestial-pavilion",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 150,
+          "float": true,
+          "time": 0.1411999998092659,
+          "beat": 0.2823999996185318,
+          "actor": 0.1411999998092659,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 172,
+          "float": true,
+          "time": 0.5208999998569492,
+          "beat": 1.0417999997138985,
+          "actor": 0.5208999998569492,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 254,
+          "float": true,
+          "time": 0.5208999998569492,
+          "beat": 1.0417999997138985,
+          "actor": 0.5208999998569492,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 378,
+          "float": true,
+          "time": 1.0196999998092657,
+          "beat": 2.0393999996185315,
+          "actor": 1.0196999998092657,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 389,
+          "float": true,
+          "time": 1.0196999998092657,
+          "beat": 2.0393999996185315,
+          "actor": 1.0196999998092657,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 431,
+          "float": true,
+          "time": 1.5772999999523165,
+          "beat": 3.154599999904633,
+          "actor": 1.5772999999523165,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7339360840028671,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 451,
+          "float": true,
+          "time": 0.050127000190732574,
+          "beat": 0.09357040035603413,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 472,
+          "float": true,
+          "time": 0.0909999999999993,
+          "beat": 0.1819999999999986,
+          "actor": 0.0909999999999993,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "celestial-pavilion",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8896,
+          11831
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48553413338986734,
+            "y": 0,
+            "z": -4.503032650485708
+          },
+          "height": 1.6,
+          "yaw": 0.602756680549767,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889519857406232,
+            "y": 0,
+            "z": -4.505166581113211
+          },
+          "height": 1.6,
+          "yaw": 0.606801633002009,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889519857406232,
+            "y": 0,
+            "z": -4.505166581113211
+          },
+          "height": 1.6,
+          "yaw": 0.606801633002009,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889519857406232,
+            "y": 0,
+            "z": -4.505166581113211
+          },
+          "height": 1.6,
+          "yaw": 0.606801633002009,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "direct": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253431
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265587
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 56438540,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 78285636,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 580,
+              "clear": 241404,
+              "colored": 13763
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 571,
+              "clear": 253011,
+              "colored": 14413
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 78724196,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253348
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265495
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 57715228,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 79562324,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 253430
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 265586
+            }
+          ],
+          "stage": {
+            "id": "celestial-pavilion",
+            "ready": true,
+            "calls": 54,
+            "triangles": 107976,
+            "geometries": 27,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3398668,
+              "textureBytes": 16547868,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 4536697,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 21519400
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 21519400,
+            "desktopBytes": 0,
+            "trackedBytes": 78724196,
+            "externalLayerEstimate": 4194304
+          }
+        }
+      },
+      "opening": [
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "celestial-pavilion",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 147,
+          "float": false,
+          "time": 0.135599999904632,
+          "beat": 0.271199999809264,
+          "actor": 0.135599999904632,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 169,
+          "float": false,
+          "time": 0.5248999998569488,
+          "beat": 1.0497999997138976,
+          "actor": 0.5248999998569488,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 251,
+          "float": false,
+          "time": 0.5248999998569488,
+          "beat": 1.0497999997138976,
+          "actor": 0.5248999998569488,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 377,
+          "float": false,
+          "time": 0.981999999761582,
+          "beat": 1.963999999523164,
+          "actor": 0.981999999761582,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 391,
+          "float": false,
+          "time": 0.981999999761582,
+          "beat": 1.963999999523164,
+          "actor": 0.981999999761582,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 434,
+          "float": false,
+          "time": 1.5263999998569506,
+          "beat": 3.0527999997139017,
+          "actor": 1.5263999998569506,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7445315874659054,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 455,
+          "float": false,
+          "time": 0.042063999809263564,
+          "beat": 0.07851946631062531,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 476,
+          "float": false,
+          "time": 0.0896000001430508,
+          "beat": 0.1792000002861016,
+          "actor": 0.0896000001430508,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "celestial-pavilion",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "celestial-pavilion",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8618,
+          11586
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48457495287348823,
+            "y": 0,
+            "z": -4.502433751308074
+          },
+          "height": 1.6,
+          "yaw": 0.6033695306377655,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48676394924885147,
+            "y": 0,
+            "z": -4.503800445276372
+          },
+          "height": 1.6,
+          "yaw": 0.6053864289434934,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48676394924885147,
+            "y": 0,
+            "z": -4.503800445276372
+          },
+          "height": 1.6,
+          "yaw": 0.6053864289434934,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48676394924885147,
+            "y": 0,
+            "z": -4.503800445276372
+          },
+          "height": 1.6,
+          "yaw": 0.6053864289434934,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "vsync": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": false,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 59.998000066187636,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 17.899999856948853,
+          "wall": 6000.200000047684,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 60.00200006714576,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.699999809265137,
+          "max": 21.40000009536743,
+          "wall": 5999.799999952316,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.9930008184783,
+          "p50": 16.699999809265137,
+          "p95": 17.5,
+          "p99": 17.799999952316284,
+          "max": 23.5,
+          "wall": 6000.699999809265,
+          "ids": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.990001666388935,
+          "p50": 16.700000047683716,
+          "p95": 17.5,
+          "p99": 17.700000047683716,
+          "max": 18,
+          "wall": 6001,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99700015046929,
+          "p50": 16.700000047683716,
+          "p95": 17.5,
+          "p99": 17.90000009536743,
+          "max": 18.200000047683716,
+          "wall": 6000.299999952316,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        }
+      ]
+    },
+    "uncapped": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": true,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 819.7704642543729,
+          "p50": 1.1999998092651367,
+          "p95": 1.7000000476837158,
+          "p99": 2.200000047683716,
+          "max": 2.9000000953674316,
+          "wall": 2500.7000000476837,
+          "ids": [
+            5,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            6,
+            7
+          ],
+          "displays": 2051
+        },
+        {
+          "hz": 849.1584376286295,
+          "p50": 1.1000001430511475,
+          "p95": 1.6999998092651367,
+          "p99": 2.0999999046325684,
+          "max": 2.799999952316284,
+          "wall": 2501.2999999523163,
+          "ids": [
+            4,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            5
+          ],
+          "displays": 2125
+        },
+        {
+          "hz": 903.5277177653453,
+          "p50": 1.0999999046325684,
+          "p95": 1.5,
+          "p99": 1.8000001907348633,
+          "max": 2.700000047683716,
+          "wall": 2500.2000000476837,
+          "ids": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            3
+          ],
+          "displays": 2260
+        },
+        {
+          "hz": 688.6347276916233,
+          "p50": 1.3999998569488525,
+          "p95": 2.1000001430511475,
+          "p99": 2.4000000953674316,
+          "max": 3.3999998569488525,
+          "wall": 2500.5999999046326,
+          "ids": [
+            0,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            1,
+            2
+          ],
+          "displays": 1723
+        },
+        {
+          "hz": 847.0305938812238,
+          "p50": 1.1000001430511475,
+          "p95": 1.6000001430511475,
+          "p99": 2,
+          "max": 2.8999998569488525,
+          "wall": 2500.5,
+          "ids": [
+            9,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            0
+          ],
+          "displays": 2119
+        }
+      ]
+    }
+  },
+  "abyssal-aurora": {
+    "pausedWave": [
+      {
+        "reveal": 1,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.86,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.67,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.49,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "reveal": 0.28,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "reveal": 0.12,
+        "programs": 35,
+        "zones": [
+          0,
+          1
+        ]
+      },
+      {
+        "reveal": 0,
+        "programs": 35,
+        "zones": []
+      }
+    ],
+    "sound": [
+      {
+        "preset": "wormhole-full",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.0826730015460955,
+        "scheduled": 1.0077142857142856,
+        "estimated": 9181.859285666602,
+        "frameTime": 9196.5,
+        "atRenderEnd": 9198.899999856949,
+        "output": {
+          "contextTime": 1.018155,
+          "performanceTime": 9192.299999952316
+        },
+        "visualTime": 0.5503550000476836,
+        "driftMs": 14.640714333398137,
+        "sampleDriftMs": 14.640714333397863,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "book",
+        "t": 4.08,
+        "energy": 3.9246642863883747,
+        "scheduled": 4.552,
+        "estimated": 12726.251999856948,
+        "frameTime": 12730,
+        "atRenderEnd": 12732.399999856949,
+        "output": {
+          "contextTime": 4.548148,
+          "performanceTime": 12722.399999856949
+        },
+        "visualTime": 4.083748000143052,
+        "driftMs": 3.748000143052195,
+        "sampleDriftMs": 3.748000143051655,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "card",
+        "t": 6.25,
+        "energy": 6.760786028078524,
+        "scheduled": 6.7219999999999995,
+        "estimated": 14896.301,
+        "frameTime": 14896.8,
+        "atRenderEnd": 14898.5,
+        "output": {
+          "contextTime": 6.718199,
+          "performanceTime": 14892.5
+        },
+        "visualTime": 6.250499,
+        "driftMs": 0.4989999999997963,
+        "sampleDriftMs": 0.4989999999995831,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "title",
+        "t": 8.58,
+        "energy": 11.723971355205967,
+        "scheduled": 9.052,
+        "estimated": 17226.441999904633,
+        "frameTime": 17230.2,
+        "atRenderEnd": 17246.199999809265,
+        "output": {
+          "contextTime": 9.068157999999999,
+          "performanceTime": 17242.599999904633
+        },
+        "visualTime": 8.583694000190734,
+        "driftMs": 3.7580000953676063,
+        "sampleDriftMs": 3.6940001907339592,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "chime",
+        "t": 12.68,
+        "energy": 1.8742459216041052,
+        "scheduled": 13.152,
+        "estimated": 21326.619999952316,
+        "frameTime": 21330.5,
+        "atRenderEnd": 21331.599999904633,
+        "output": {
+          "contextTime": 13.148179999999998,
+          "performanceTime": 21322.799999952316
+        },
+        "visualTime": 12.683880000047683,
+        "driftMs": 3.880000047684007,
+        "sampleDriftMs": 3.8800000476832963,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "impact",
+        "t": 13.03,
+        "energy": 66.19755171409584,
+        "scheduled": 13.501999999999999,
+        "estimated": 21676.628999952314,
+        "frameTime": 21680.4,
+        "atRenderEnd": 21684.199999809265,
+        "output": {
+          "contextTime": 13.508171,
+          "performanceTime": 21682.799999952316
+        },
+        "visualTime": 13.033798000047684,
+        "driftMs": 3.7710000476872665,
+        "sampleDriftMs": 3.798000047684269,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.673122875497931,
+        "scheduled": 15.237047619047619,
+        "estimated": 23411.75961890457,
+        "frameTime": 23413.8,
+        "atRenderEnd": 23414.799999952316,
+        "output": {
+          "contextTime": 15.238188,
+          "performanceTime": 23412.89999985695
+        },
+        "visualTime": 0.5377546668097146,
+        "driftMs": 2.040381095430348,
+        "sampleDriftMs": 2.0403810954289225,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "impact",
+        "t": 3.62,
+        "energy": 65.56513906469497,
+        "scheduled": 18.32133333333333,
+        "estimated": 26496.233333237964,
+        "frameTime": 26497.3,
+        "atRenderEnd": 26500.199999809265,
+        "output": {
+          "contextTime": 18.3182,
+          "performanceTime": 26493.099999904633
+        },
+        "visualTime": 3.621066666762035,
+        "driftMs": 1.066666762035311,
+        "sampleDriftMs": 1.066666762034707,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "card",
+        "t": 1.99,
+        "energy": 7.354376509340504,
+        "scheduled": 21.440666666666665,
+        "estimated": 29615.673666475934,
+        "frameTime": 29630.8,
+        "atRenderEnd": 29632.89999985695,
+        "output": {
+          "contextTime": 21.448192999999996,
+          "performanceTime": 29623.199999809265
+        },
+        "visualTime": 2.005126333524064,
+        "driftMs": 15.126333524065558,
+        "sampleDriftMs": 15.126333524064117,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "title",
+        "t": 4.18,
+        "energy": 3.194387429331168,
+        "scheduled": 23.630666666666666,
+        "estimated": 31805.774666475932,
+        "frameTime": 31814.1,
+        "atRenderEnd": 31814.89999985695,
+        "output": {
+          "contextTime": 23.638092,
+          "performanceTime": 31813.199999809265
+        },
+        "visualTime": 4.1883253335240695,
+        "driftMs": 8.325333524066082,
+        "sampleDriftMs": 8.325333524069833,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "chime",
+        "t": 7.24,
+        "energy": 1.8742459216041052,
+        "scheduled": 26.690666666666665,
+        "estimated": 34865.896666523615,
+        "frameTime": 34881,
+        "atRenderEnd": 34881.699999809265,
+        "output": {
+          "contextTime": 26.698169999999998,
+          "performanceTime": 34873.39999985695
+        },
+        "visualTime": 7.255103333476381,
+        "driftMs": 15.10333347638516,
+        "sampleDriftMs": 15.103333476380598,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "impact",
+        "t": 7.59,
+        "energy": 66.52958398848027,
+        "scheduled": 27.040666666666667,
+        "estimated": 35215.97366666667,
+        "frameTime": 35231,
+        "atRenderEnd": 35232,
+        "output": {
+          "contextTime": 27.048192999999998,
+          "performanceTime": 35223.5
+        },
+        "visualTime": 7.605026333333331,
+        "driftMs": 15.026333333327784,
+        "sampleDriftMs": 15.026333333331365,
+        "source": "audio"
+      },
+      {
+        "preset": "stage-materialize",
+        "event": "impact",
+        "t": 0.26,
+        "energy": 65.67386177692437,
+        "scheduled": 28.332,
+        "estimated": 36507.26999985695,
+        "frameTime": 36514.4,
+        "atRenderEnd": 36515.09999990463,
+        "output": {
+          "contextTime": 28.338129999999996,
+          "performanceTime": 36513.39999985695
+        },
+        "visualTime": 0.2671300001430481,
+        "driftMs": 7.130000143049983,
+        "sampleDriftMs": 7.130000143048099,
+        "source": "audio"
+      },
+      {
+        "preset": "instant",
+        "event": "impact",
+        "t": 0.04,
+        "energy": 4.491225717613843,
+        "scheduled": 31.410666666666664,
+        "estimated": 39586.1226665713,
+        "frameTime": 39597.9,
+        "atRenderEnd": 39599.09999990463,
+        "output": {
+          "contextTime": 31.418143999999998,
+          "performanceTime": 39593.59999990463
+        },
+        "visualTime": 0.05177733342870283,
+        "driftMs": 11.777333428704878,
+        "sampleDriftMs": 11.777333428702832,
+        "source": "audio"
+      }
+    ],
+    "float": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255840
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268110
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 79373718,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 1341,
+              "clear": 241390,
+              "colored": 13706
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 1320,
+              "clear": 252985,
+              "colored": 14346
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 79373718,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255837
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268103
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 60398108,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 80211846,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255837
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268110
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 59121420,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 78935158,
+            "externalLayerEstimate": 3145728
+          }
+        }
+      },
+      "opening": [
+        "tunnel",
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "abyssal-aurora",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 142,
+          "float": true,
+          "time": 0.13870000004768368,
+          "beat": 0.27740000009536736,
+          "actor": 0.13870000004768368,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 163,
+          "float": true,
+          "time": 0.4999000000953675,
+          "beat": 0.999800000190735,
+          "actor": 0.4999000000953675,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 246,
+          "float": true,
+          "time": 0.4999000000953675,
+          "beat": 0.999800000190735,
+          "actor": 0.4999000000953675,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 371,
+          "float": true,
+          "time": 0.9337000000476827,
+          "beat": 1.8674000000953654,
+          "actor": 0.9337000000476827,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 385,
+          "float": true,
+          "time": 0.9337000000476827,
+          "beat": 1.8674000000953654,
+          "actor": 0.9337000000476827,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 427,
+          "float": true,
+          "time": 1.4707000000476835,
+          "beat": 2.9414000000953666,
+          "actor": 1.4707000000476835,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7520142543193834,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 448,
+          "float": true,
+          "time": 0.04701233333333121,
+          "beat": 0.0877563555555516,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 469,
+          "float": true,
+          "time": 0.08960000014305258,
+          "beat": 0.17920000028610517,
+          "actor": 0.08960000014305258,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "abyssal-aurora",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          10138,
+          12930
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4859532375509669,
+            "y": 0,
+            "z": -4.503294183725755
+          },
+          "height": 1.6,
+          "yaw": 0.6036200304696422,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4875738754603843,
+            "y": 0,
+            "z": -4.504306025619578
+          },
+          "height": 1.6,
+          "yaw": 0.606494500403528,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4875738754603843,
+            "y": 0,
+            "z": -4.504306025619578
+          },
+          "height": 1.6,
+          "yaw": 0.606494500403528,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4875738754603843,
+            "y": 0,
+            "z": -4.504306025619578
+          },
+          "height": 1.6,
+          "yaw": 0.606494500403528,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "direct": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255837
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268109
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 56438540,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 76252278,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 532,
+              "clear": 241409,
+              "colored": 13753
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 524,
+              "clear": 253014,
+              "colored": 14396
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 76690838,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255839
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268108
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 57715228,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 77528966,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255837
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268110
+            }
+          ],
+          "stage": {
+            "id": "abyssal-aurora",
+            "ready": true,
+            "calls": 52,
+            "triangles": 68556,
+            "geometries": 26,
+            "textures": 5,
+            "ledger": {
+              "geometryBytes": 3112936,
+              "textureBytes": 14800242,
+              "environmentBytes": 1572864,
+              "textureAllocations": 8,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 5298946,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19486042
+            }
+          },
+          "ledger": {
+            "actorBytes": 56438540,
+            "propBytes": 327696,
+            "stageBytes": 19486042,
+            "desktopBytes": 0,
+            "trackedBytes": 76252278,
+            "externalLayerEstimate": 4194304
+          }
+        }
+      },
+      "opening": [
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "abyssal-aurora",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 157,
+          "float": false,
+          "time": 0.13509999990463228,
+          "beat": 0.27019999980926457,
+          "actor": 0.13509999990463228,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 178,
+          "float": false,
+          "time": 0.5190000000000001,
+          "beat": 1.0380000000000003,
+          "actor": 0.5190000000000001,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 260,
+          "float": false,
+          "time": 0.5190000000000001,
+          "beat": 1.0380000000000003,
+          "actor": 0.5190000000000001,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 384,
+          "float": false,
+          "time": 0.9650999999046324,
+          "beat": 1.9301999998092647,
+          "actor": 0.9650999999046324,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 398,
+          "float": false,
+          "time": 0.9650999999046324,
+          "beat": 1.9301999998092647,
+          "actor": 0.9650999999046324,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 439,
+          "float": false,
+          "time": 1.5037999999523155,
+          "beat": 3.0075999999046314,
+          "actor": 1.5037999999523155,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7452764913248313,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 460,
+          "float": false,
+          "time": 0.04476500019073271,
+          "beat": 0.08356133368936772,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 480,
+          "float": false,
+          "time": 0.10320000004768382,
+          "beat": 0.20640000009536763,
+          "actor": 0.10320000004768382,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "abyssal-aurora",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "abyssal-aurora",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8733,
+          11694
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4856880281184848,
+            "y": 0,
+            "z": -4.503128670091604
+          },
+          "height": 1.6,
+          "yaw": 0.6030905643054325,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4871999893128052,
+            "y": 0,
+            "z": -4.504072660459791
+          },
+          "height": 1.6,
+          "yaw": 0.6058256110297968,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4871999893128052,
+            "y": 0,
+            "z": -4.504072660459791
+          },
+          "height": 1.6,
+          "yaw": 0.6058256110297968,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4871999893128052,
+            "y": 0,
+            "z": -4.504072660459791
+          },
+          "height": 1.6,
+          "yaw": 0.6058256110297968,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "vsync": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": false,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 60.01000166694449,
+          "p50": 16.600000143051147,
+          "p95": 17.399999856948853,
+          "p99": 17.799999952316284,
+          "max": 18.09999990463257,
+          "wall": 5999,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99300081609467,
+          "p50": 16.700000047683716,
+          "p95": 17.399999856948853,
+          "p99": 17.799999952316284,
+          "max": 17.899999856948853,
+          "wall": 6000.700000047684,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.999000017620034,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.799999952316284,
+          "max": 18.300000190734863,
+          "wall": 6000.099999904633,
+          "ids": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.992001067001176,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 18.09999990463257,
+          "wall": 6000.799999952316,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.995000416631946,
+          "p50": 16.699999809265137,
+          "p95": 17.5,
+          "p99": 17.799999952316284,
+          "max": 18.09999990463257,
+          "wall": 6000.5,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        }
+      ]
+    },
+    "uncapped": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": true,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 847.1594770880724,
+          "p50": 1.1000001430511475,
+          "p95": 1.5,
+          "p99": 1.7999999523162842,
+          "max": 2.200000047683716,
+          "wall": 2501.2999999523163,
+          "ids": [
+            6,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            7
+          ],
+          "displays": 2120
+        },
+        {
+          "hz": 816.506057788049,
+          "p50": 1.2000000476837158,
+          "p95": 1.5999999046325684,
+          "p99": 1.9000000953674316,
+          "max": 3.0999999046325684,
+          "wall": 2500.9000000953674,
+          "ids": [
+            4,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            5
+          ],
+          "displays": 2043
+        },
+        {
+          "hz": 847.0917449530282,
+          "p50": 1.1000001430511475,
+          "p95": 1.6000001430511475,
+          "p99": 2,
+          "max": 3.200000047683716,
+          "wall": 2501.5,
+          "ids": [
+            2,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            3,
+            4
+          ],
+          "displays": 2120
+        },
+        {
+          "hz": 689.7241103558576,
+          "p50": 1.3999998569488525,
+          "p95": 2,
+          "p99": 2.3999998569488525,
+          "max": 3.1999998092651367,
+          "wall": 2501,
+          "ids": [
+            1,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            2,
+            3
+          ],
+          "displays": 1726
+        },
+        {
+          "hz": 784.6977934421309,
+          "p50": 1.2000000476837158,
+          "p95": 1.9000000953674316,
+          "p99": 2.3000001907348633,
+          "max": 3.5999999046325684,
+          "wall": 2501.5999999046326,
+          "ids": [
+            0,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            1
+          ],
+          "displays": 1964
+        }
+      ]
+    }
+  },
+  "cyber-observatory": {
+    "pausedWave": [
+      {
+        "reveal": 1,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.86,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.67,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.49,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "reveal": 0.28,
+        "programs": 35,
+        "zones": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "reveal": 0.12,
+        "programs": 35,
+        "zones": [
+          0,
+          1
+        ]
+      },
+      {
+        "reveal": 0,
+        "programs": 35,
+        "zones": []
+      }
+    ],
+    "sound": [
+      {
+        "preset": "wormhole-full",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.0826730015460955,
+        "scheduled": 1.0557142857142856,
+        "estimated": 8981.660285618918,
+        "frameTime": 8981.7,
+        "atRenderEnd": 8984.099999904633,
+        "output": {
+          "contextTime": 1.048154,
+          "performanceTime": 8974.099999904633
+        },
+        "visualTime": 0.5357540000953673,
+        "driftMs": 0.03971438108237635,
+        "sampleDriftMs": 0.03971438108163472,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "book",
+        "t": 4.08,
+        "energy": 3.9246642863883747,
+        "scheduled": 4.6,
+        "estimated": 12526.141999952317,
+        "frameTime": 12531.9,
+        "atRenderEnd": 12533,
+        "output": {
+          "contextTime": 4.598158,
+          "performanceTime": 12524.299999952316
+        },
+        "visualTime": 4.085758000047685,
+        "driftMs": 5.758000047682799,
+        "sampleDriftMs": 5.758000047684675,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "card",
+        "t": 6.25,
+        "energy": 6.760786028078524,
+        "scheduled": 6.77,
+        "estimated": 14696.160999952317,
+        "frameTime": 14698.6,
+        "atRenderEnd": 14699.899999856949,
+        "output": {
+          "contextTime": 6.768139,
+          "performanceTime": 14694.299999952316
+        },
+        "visualTime": 6.252439000047685,
+        "driftMs": 2.439000047683294,
+        "sampleDriftMs": 2.439000047685269,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "title",
+        "t": 8.58,
+        "energy": 11.723971355205967,
+        "scheduled": 9.1,
+        "estimated": 17026.37799990463,
+        "frameTime": 17032,
+        "atRenderEnd": 17033.299999952316,
+        "output": {
+          "contextTime": 9.098222,
+          "performanceTime": 17024.599999904633
+        },
+        "visualTime": 8.585622000095366,
+        "driftMs": 5.622000095369003,
+        "sampleDriftMs": 5.622000095366175,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "chime",
+        "t": 12.68,
+        "energy": 1.8742459216041052,
+        "scheduled": 13.2,
+        "estimated": 21126.46799990463,
+        "frameTime": 21132.2,
+        "atRenderEnd": 21133,
+        "output": {
+          "contextTime": 13.198132000000001,
+          "performanceTime": 21124.599999904633
+        },
+        "visualTime": 12.68573200009537,
+        "driftMs": 5.732000095369585,
+        "sampleDriftMs": 5.732000095370893,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-full",
+        "event": "impact",
+        "t": 13.03,
+        "energy": 66.19755171409584,
+        "scheduled": 13.549999999999999,
+        "estimated": 21476.558999809266,
+        "frameTime": 21482.2,
+        "atRenderEnd": 21485.199999809265,
+        "output": {
+          "contextTime": 13.558140999999997,
+          "performanceTime": 21484.699999809265
+        },
+        "visualTime": 13.035729000095369,
+        "driftMs": 5.6410001907352125,
+        "sampleDriftMs": 5.729000095369585,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "pulse",
+        "t": 0.5357142857142857,
+        "energy": 4.673122875497931,
+        "scheduled": 15.237047619047619,
+        "estimated": 23163.68561885688,
+        "frameTime": 23165.7,
+        "atRenderEnd": 23166.699999809265,
+        "output": {
+          "contextTime": 15.238062000000001,
+          "performanceTime": 23164.699999809265
+        },
+        "visualTime": 0.5377286668574044,
+        "driftMs": 2.0143811431189533,
+        "sampleDriftMs": 2.014381143118693,
+        "source": "audio"
+      },
+      {
+        "preset": "wormhole-express",
+        "event": "impact",
+        "t": 3.62,
+        "energy": 65.56513906469497,
+        "scheduled": 18.32133333333333,
+        "estimated": 26248.067333285646,
+        "frameTime": 26249.1,
+        "atRenderEnd": 26250.599999904633,
+        "output": {
+          "contextTime": 18.318066,
+          "performanceTime": 26244.799999952316
+        },
+        "visualTime": 3.621032666714351,
+        "driftMs": 1.032666714352672,
+        "sampleDriftMs": 1.0326667143507606,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "card",
+        "t": 1.99,
+        "energy": 7.354376509340504,
+        "scheduled": 21.41133333333333,
+        "estimated": 29338.17333319028,
+        "frameTime": 29349.2,
+        "atRenderEnd": 29350.5,
+        "output": {
+          "contextTime": 21.41806,
+          "performanceTime": 29344.89999985695
+        },
+        "visualTime": 2.001026666809718,
+        "driftMs": 11.026666809721064,
+        "sampleDriftMs": 11.026666809718089,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "title",
+        "t": 4.18,
+        "energy": 3.194387429331168,
+        "scheduled": 23.601333333333333,
+        "estimated": 31528.329333237965,
+        "frameTime": 31532.8,
+        "atRenderEnd": 31533.699999809265,
+        "output": {
+          "contextTime": 23.598104,
+          "performanceTime": 31525.099999904633
+        },
+        "visualTime": 4.1844706667620315,
+        "driftMs": 4.470666762033943,
+        "sampleDriftMs": 4.470666762031783,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "chime",
+        "t": 7.24,
+        "energy": 1.8742459216041052,
+        "scheduled": 26.66133333333333,
+        "estimated": 34588.33733323796,
+        "frameTime": 34599.5,
+        "atRenderEnd": 34600.89999985695,
+        "output": {
+          "contextTime": 26.668096000000002,
+          "performanceTime": 34595.09999990463
+        },
+        "visualTime": 7.251162666762035,
+        "driftMs": 11.162666762036679,
+        "sampleDriftMs": 11.16266676203459,
+        "source": "audio"
+      },
+      {
+        "preset": "holo-totem",
+        "event": "impact",
+        "t": 7.59,
+        "energy": 66.52958398848027,
+        "scheduled": 27.011333333333333,
+        "estimated": 34938.34333323797,
+        "frameTime": 34949.6,
+        "atRenderEnd": 34950.59999990463,
+        "output": {
+          "contextTime": 27.018089999999997,
+          "performanceTime": 34945.09999990463
+        },
+        "visualTime": 7.601256666762026,
+        "driftMs": 11.256666762026725,
+        "sampleDriftMs": 11.256666762026413,
+        "source": "audio"
+      },
+      {
+        "preset": "stage-materialize",
+        "event": "impact",
+        "t": 0.26,
+        "energy": 65.67386177692437,
+        "scheduled": 28.3,
+        "estimated": 36227.16599995232,
+        "frameTime": 36233,
+        "atRenderEnd": 36233.59999990463,
+        "output": {
+          "contextTime": 28.298133999999997,
+          "performanceTime": 36225.299999952316
+        },
+        "visualTime": 0.26583400004767554,
+        "driftMs": 5.834000047681911,
+        "sampleDriftMs": 5.834000047675536,
+        "source": "audio"
+      },
+      {
+        "preset": "instant",
+        "event": "impact",
+        "t": 0.04,
+        "energy": 4.491225717613843,
+        "scheduled": 31.410666666666664,
+        "estimated": 39337.98766666666,
+        "frameTime": 39349.7,
+        "atRenderEnd": 39351,
+        "output": {
+          "contextTime": 31.418179000000002,
+          "performanceTime": 39345.5
+        },
+        "visualTime": 0.05171233333333447,
+        "driftMs": 11.712333333336574,
+        "sampleDriftMs": 11.71233333333447,
+        "source": "audio"
+      }
+    ],
+    "float": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255985
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268273
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 79799572,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 2008,
+              "clear": 241403,
+              "colored": 13737
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 2051,
+              "clear": 253013,
+              "colored": 14368
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 79799572,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255974
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268261
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 60398108,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 80637700,
+            "externalLayerEstimate": 3145728
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255984
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268273
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 59559980,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 79799572,
+            "externalLayerEstimate": 3145728
+          }
+        }
+      },
+      "opening": [
+        "tunnel",
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "cyber-observatory",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 140,
+          "float": true,
+          "time": 0.14100000000000001,
+          "beat": 0.28200000000000003,
+          "actor": 0.14100000000000001,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 162,
+          "float": true,
+          "time": 0.5285000000000002,
+          "beat": 1.0570000000000004,
+          "actor": 0.5285000000000002,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 244,
+          "float": true,
+          "time": 0.5285000000000002,
+          "beat": 1.0570000000000004,
+          "actor": 0.5285000000000002,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 370,
+          "float": true,
+          "time": 0.982499999999999,
+          "beat": 1.9649999999999983,
+          "actor": 0.982499999999999,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 384,
+          "float": true,
+          "time": 0.982499999999999,
+          "beat": 1.9649999999999983,
+          "actor": 0.982499999999999,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 426,
+          "float": true,
+          "time": 1.523599999904632,
+          "beat": 3.047199999809264,
+          "actor": 1.523599999904632,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7480141881927401,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 447,
+          "float": true,
+          "time": 0.04863399995231532,
+          "beat": 0.09078346657765526,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 467,
+          "float": true,
+          "time": 0.0884999999999998,
+          "beat": 0.1769999999999996,
+          "actor": 0.0884999999999998,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "cyber-observatory",
+        "mode": "float",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8687,
+          11672
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48864256452895316,
+            "y": 0,
+            "z": -4.504973287989927
+          },
+          "height": 1.6,
+          "yaw": 0.607150110747714,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889582535529015,
+            "y": 0,
+            "z": -4.505170387907252
+          },
+          "height": 1.6,
+          "yaw": 0.6072814310052301,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889582535529015,
+            "y": 0,
+            "z": -4.505170387907252
+          },
+          "height": 1.6,
+          "yaw": 0.6072814310052301,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4889582535529015,
+            "y": 0,
+            "z": -4.505170387907252
+          },
+          "height": 1.6,
+          "yaw": 0.6072814310052301,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "direct": {
+      "states": {
+        "vr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255983
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268275
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 77116692,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "mr": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 112,
+              "clear": 241373,
+              "colored": 13705
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 112,
+              "clear": 252971,
+              "colored": 14346
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 2,
+            "triangles": 448,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 77116692,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "restored": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255974
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268265
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 57715228,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 77954820,
+            "externalLayerEstimate": 4194304
+          }
+        },
+        "reentry": {
+          "eyes": [
+            {
+              "eye": "left",
+              "width": 500,
+              "pixels": 256000,
+              "opaque": 256000,
+              "clear": 0,
+              "colored": 255984
+            },
+            {
+              "eye": "right",
+              "width": 524,
+              "pixels": 268288,
+              "opaque": 268288,
+              "clear": 0,
+              "colored": 268274
+            }
+          ],
+          "stage": {
+            "id": "cyber-observatory",
+            "ready": true,
+            "calls": 50,
+            "triangles": 99152,
+            "geometries": 25,
+            "textures": 4,
+            "ledger": {
+              "geometryBytes": 3626172,
+              "textureBytes": 14712860,
+              "environmentBytes": 1572864,
+              "textureAllocations": 7,
+              "peakPmremBytes": 4194304,
+              "downloadBytes": 2022543,
+              "environmentFallback": null,
+              "totalAllocatedBytes": 19911896
+            }
+          },
+          "ledger": {
+            "actorBytes": 56877100,
+            "propBytes": 327696,
+            "stageBytes": 19911896,
+            "desktopBytes": 0,
+            "trackedBytes": 77116692,
+            "externalLayerEstimate": 4194304
+          }
+        }
+      },
+      "opening": [
+        "card",
+        "side",
+        "title",
+        "performer"
+      ],
+      "controls": {
+        "stage": "cyber-observatory",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "frames": 133,
+          "float": false,
+          "time": 0.13570000004768357,
+          "beat": 0.27140000009536713,
+          "actor": 0.13570000004768357,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "paused": {
+          "frames": 154,
+          "float": false,
+          "time": 0.49109999990463304,
+          "beat": 0.9821999998092661,
+          "actor": 0.49109999990463304,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "mr": {
+          "frames": 236,
+          "float": false,
+          "time": 0.49109999990463304,
+          "beat": 0.9821999998092661,
+          "actor": 0.49109999990463304,
+          "playing": false,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 0,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "frozen": {
+          "frames": 363,
+          "float": false,
+          "time": 0.9399999997615813,
+          "beat": 1.8799999995231624,
+          "actor": 0.9399999997615813,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "held": {
+          "frames": 377,
+          "float": false,
+          "time": 0.9399999997615813,
+          "beat": 1.8799999995231624,
+          "actor": 0.9399999997615813,
+          "playing": true,
+          "bullet": true,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "burst": {
+          "frames": 423,
+          "float": false,
+          "time": 1.4801999998092645,
+          "beat": 2.960399999618529,
+          "actor": 1.4801999998092645,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0.7460221410529512,
+          "snap": "summon",
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "replay": {
+          "frames": 444,
+          "float": false,
+          "time": 0.0477256667620356,
+          "beat": 0.08908791128913313,
+          "actor": 0,
+          "playing": true,
+          "bullet": false,
+          "pulse": 0,
+          "phase": "revealing",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 0,
+          "present": true,
+          "meshes": 1,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        },
+        "menu": {
+          "frames": 465,
+          "float": false,
+          "time": 0.08929999995231519,
+          "beat": 0.17859999990463038,
+          "actor": 0.08929999995231519,
+          "pulse": 0,
+          "phase": "visible",
+          "id": "cyber-observatory",
+          "vr": 1,
+          "reveal": 1,
+          "present": false,
+          "meshes": 0,
+          "errors": [],
+          "eyes": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "spatial": {
+        "stage": "cyber-observatory",
+        "mode": "direct",
+        "provider": "Desktop mock WebXRSessionHost, ID01 FTC",
+        "initial": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "palm": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 2.6406357311110572e-08,
+            "y": 1.3367651703879988,
+            "z": -0.5448178594238356
+          },
+          "height": 0.15,
+          "yaw": -4.8468229986139254e-08,
+          "display": "visible",
+          "hands": 2,
+          "palm": true,
+          "scan": 1,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "returned": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "closed": [
+          0,
+          0
+        ],
+        "lens": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": 0,
+            "y": 0,
+            "z": -4.2
+          },
+          "height": 1.6,
+          "yaw": 0,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "lens": 1,
+          "actorLens": 1,
+          "telekinesis": "idle",
+          "pulse": 0,
+          "errors": []
+        },
+        "open": [
+          8650,
+          11611
+        ],
+        "afterLens": [
+          0,
+          0
+        ],
+        "moved": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.4858462543050982,
+            "y": 0,
+            "z": -4.503227405197979
+          },
+          "height": 1.6,
+          "yaw": 0.6034123989905886,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "locked",
+          "pulse": 0,
+          "errors": []
+        },
+        "exit": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48753682191392944,
+            "y": 0,
+            "z": -4.504282907632199
+          },
+          "height": 1.6,
+          "yaw": 0.6064140645539737,
+          "display": "hiding",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "exit",
+          "pulse": 1,
+          "errors": []
+        },
+        "summon": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48753682191392944,
+            "y": 0,
+            "z": -4.504282907632199
+          },
+          "height": 1.6,
+          "yaw": 0.6064140645539737,
+          "display": "revealing",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "impact": "summon",
+          "pulse": 1,
+          "errors": []
+        },
+        "final": {
+          "root": [
+            0,
+            0,
+            -4.2
+          ],
+          "anchor": {
+            "x": -0.48753682191392944,
+            "y": 0,
+            "z": -4.504282907632199
+          },
+          "height": 1.6,
+          "yaw": 0.6064140645539737,
+          "display": "visible",
+          "hands": 0,
+          "palm": false,
+          "vr": 1,
+          "telekinesis": "idle",
+          "pulse": 1,
+          "errors": []
+        }
+      }
+    },
+    "vsync": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": false,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 60.00900134877159,
+          "p50": 16.699999809265137,
+          "p95": 17.399999856948853,
+          "p99": 17.59999990463257,
+          "max": 18.300000190734863,
+          "wall": 5999.100000143051,
+          "ids": [
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.991001348844144,
+          "p50": 16.699999809265137,
+          "p95": 17.5,
+          "p99": 17.799999952316284,
+          "max": 18.299999952316284,
+          "wall": 6000.900000095367,
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99600026569534,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 18.600000143051147,
+          "wall": 6000.400000095367,
+          "ids": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.998000066187636,
+          "p50": 16.699999809265137,
+          "p95": 17.40000009536743,
+          "p99": 17.799999952316284,
+          "max": 18.09999990463257,
+          "wall": 6000.200000047684,
+          "ids": [
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "displays": 361
+        },
+        {
+          "hz": 59.99400059850978,
+          "p50": 16.700000047683716,
+          "p95": 17.40000009536743,
+          "p99": 17.700000047683716,
+          "max": 18,
+          "wall": 6000.600000143051,
+          "ids": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "displays": 361
+        }
+      ]
+    },
+    "uncapped": {
+      "width": 1920,
+      "height": 1080,
+      "tier": "high",
+      "actor": "v3",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browser": "159.0.8154.59",
+      "target": true,
+      "completion": "one pixel readback after each resolved frame",
+      "cameras": [
+        {
+          "hz": 862.3171024719579,
+          "p50": 1.1000001430511475,
+          "p95": 1.6000001430511475,
+          "p99": 2,
+          "max": 2.5,
+          "wall": 2501.399999856949,
+          "ids": [
+            5,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            4,
+            6,
+            7
+          ],
+          "displays": 2158
+        },
+        {
+          "hz": 809.1676333255343,
+          "p50": 1.1999998092651367,
+          "p95": 1.7000000476837158,
+          "p99": 2.200000047683716,
+          "max": 3,
+          "wall": 2500.0999999046326,
+          "ids": [
+            4,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            2,
+            3,
+            5
+          ],
+          "displays": 2024
+        },
+        {
+          "hz": 884.623075384923,
+          "p50": 1.0999999046325684,
+          "p95": 1.5,
+          "p99": 1.9000000953674316,
+          "max": 2.4000000953674316,
+          "wall": 2500.5,
+          "ids": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            0,
+            1,
+            3
+          ],
+          "displays": 2213
+        },
+        {
+          "hz": 753.9095308706752,
+          "p50": 1.2999999523162842,
+          "p95": 1.7000000476837158,
+          "p99": 2.1000001430511475,
+          "max": 2.799999952316284,
+          "wall": 2500.2999999523163,
+          "ids": [
+            0,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            1,
+            2,
+            3
+          ],
+          "displays": 1886
+        },
+        {
+          "hz": 908.43662534986,
+          "p50": 1.0999999046325684,
+          "p95": 1.4000000953674316,
+          "p99": 1.5999999046325684,
+          "max": 2.5,
+          "wall": 2501,
+          "ids": [
+            0,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            1
+          ],
+          "displays": 2273
+        }
+      ]
+    }
+  }
+}

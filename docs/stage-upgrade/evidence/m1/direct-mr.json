@@ -1,0 +1,107 @@
+{
+  "eyes": [
+    {
+      "eye": "left",
+      "width": 500,
+      "pixels": 256000,
+      "opaque": 567,
+      "clear": 251003,
+      "colored": 4038
+    },
+    {
+      "eye": "right",
+      "width": 524,
+      "pixels": 268288,
+      "opaque": 544,
+      "clear": 263092,
+      "colored": 4212
+    }
+  ],
+  "scene": {
+    "id": "studio",
+    "reveal": 0,
+    "target": 0,
+    "light": 1,
+    "quality": "lite",
+    "accumulation": "direct",
+    "desktop": false,
+    "pulse": 0
+  },
+  "center": [
+    0,
+    0,
+    -4.2
+  ],
+  "rootSpace": "webxr-1-0",
+  "spaceId": "webxr-1-0",
+  "clock": 1.8804999999999996,
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": -4.2
+  },
+  "renderer": {
+    "ledger": {
+      "actorBytes": 56877100,
+      "propBytes": 327696,
+      "stageBytes": 16712,
+      "desktopBytes": 0,
+      "trackedBytes": 57221508,
+      "externalLayerEstimate": 4194304
+    },
+    "stage": {
+      "id": "studio",
+      "ready": true,
+      "calls": 0,
+      "triangles": 0,
+      "geometries": 5,
+      "textures": 0,
+      "ledger": {
+        "geometryBytes": 16712,
+        "textureBytes": 0,
+        "environmentBytes": 0,
+        "totalAllocatedBytes": 16712
+      }
+    },
+    "stagePending": false,
+    "glLost": false,
+    "modelQuality": "high",
+    "objectSplats": 4328,
+    "objectAssets": 1,
+    "vrEnv": {
+      "status": "idle",
+      "activeId": null,
+      "loadingId": null,
+      "faceSize": 0,
+      "error": null
+    },
+    "virtualHands": "ready",
+    "motions": [
+      {
+        "contentId": "id01",
+        "ready": true,
+        "loading": false,
+        "stage": "ready",
+        "points": 27112,
+        "ledger": {
+          "allocatedTextureBytes": 53936128,
+          "allocatedBufferBytes": 2940972,
+          "allocatedDepthBytes": 0,
+          "accumulationColorBytes": 0,
+          "totalAllocatedBytes": 56877100,
+          "peakAllocatedBytes": 56877100,
+          "reallocCount": 0
+        },
+        "float": false,
+        "gpuMiB": 51.4,
+        "sortMs": 0.7000000476837158,
+        "drawnFrames": 176,
+        "error": null,
+        "recoveries": 0
+      }
+    ]
+  },
+  "borrowed": false,
+  "glError": 0,
+  "sessionErrors": []
+}

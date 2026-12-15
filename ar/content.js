@@ -61,5 +61,38 @@ export function validateActorConfig(config) {
   if (config.groundingTime !== undefined && (!Number.isFinite(config.groundingTime) || config.groundingTime < 0)) {
     throw new Error('内容参考动作时间必须是非负数。');
   }
+  if (config.actorContract !== undefined) validateContract(config);
   return config;
+}
+
+// Extended metadata is opt-in. Original FTC configurations and untagged
+// sequence headers retain their existing loader and automatic calibration.
+function validateContract(config) {
+  const {bounds, groundingTime, actorContract: m, sampledGeometry = [], footContacts = []} = config;
+  const span = a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) && a[0] < a[1];
+  if (!Array.isArray(bounds) || bounds.length !== 3 || !bounds.every((b, k) =>
+    span(b) && b[0] <= config.pivot[k] && config.pivot[k] <= b[1])) {
+    throw new Error('全序列包围盒无效或未覆盖脚底基准。');
+  }
+  if (m?.schemaVersion !== 1 || m.units !== 'm' || m.up !== 'Y' || !Number.isFinite(groundingTime) ||
+      !['sRGB', 'Linear'].includes(m.transfer) || ![m.exposureEV, m.audioOffset, m.fps].every(Number.isFinite) ||
+      m.fps <= 0 || !span(m.loop) || m.loop[0] < 0 || typeof m.codec !== 'string' || !m.codec ||
+      ![m.version, m.peakSplats, m.slots, m.slotBytes].every(v => Number.isSafeInteger(v) && v > 0) ||
+      !Number.isSafeInteger(m.peakAnchors) || m.peakAnchors < 0) {
+    throw new Error('舞者单位、传递函数、时间轴或显存声明无效。');
+  }
+  if (!Array.isArray(sampledGeometry) || sampledGeometry.length > 30720 || sampledGeometry.length % 10 ||
+      !sampledGeometry.every(Number.isFinite) || !Array.isArray(footContacts)) {
+    throw new Error('舞者采样数据无效。');
+  }
+  let prev = -1;
+  for (const key of footContacts) {
+    const sole = f => Number.isFinite(f?.confidence) && f.confidence >= 0 && f.confidence <= 1 &&
+      Array.isArray(f.position) && f.position.length === 3 && f.position.every(Number.isFinite);
+    if (!Number.isFinite(key?.time) || key.time < 0 || key.time <= prev || (!key.left && !key.right) ||
+        (key.left !== undefined && !sole(key.left)) || (key.right !== undefined && !sole(key.right))) {
+      throw new Error('舞者脚部轨迹时间、坐标或置信度无效。');
+    }
+    prev = key.time;
+  }
 }

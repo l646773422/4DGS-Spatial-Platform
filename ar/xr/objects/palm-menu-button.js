@@ -104,7 +104,7 @@ export class XRPalmMenuButton {
    const progress = 1 - button.pulse;
    const ringSize = button.radius * 2 * (1.05 + 1.55 * (1 - (1 - progress) ** 2));
    const gl = this.overlay.gl;
-   gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
    try {
     this.overlay.drawTexture(tex.pulse, vp, scaled(billboard, ringSize, ringSize, 1), button.pulse * 0.95);
    } finally {

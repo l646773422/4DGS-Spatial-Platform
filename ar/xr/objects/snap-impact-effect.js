@@ -127,7 +127,7 @@ export class XRSnapImpactEffect {
   const flash = warm ? tex.goldFlash : tex.cyanFlash;
   const ring = warm ? tex.goldRing : tex.cyanRing;
   const gl = this.overlay.gl;
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
    if (state.stage === 'vacuum') {
     // Tight compressed spark pinching inward at the fingertips during the 50ms silence vacuum.

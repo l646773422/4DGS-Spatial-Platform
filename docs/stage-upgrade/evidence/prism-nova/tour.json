@@ -1,0 +1,81 @@
+{
+  "actions": [
+    {
+      "at": 5920.299999952316,
+      "label": "start"
+    },
+    {
+      "at": 8033.5,
+      "label": "side"
+    },
+    {
+      "at": 9692.5,
+      "label": "low"
+    },
+    {
+      "at": 11476.799999952316,
+      "label": "detail"
+    },
+    {
+      "at": 13134.399999856949,
+      "label": "back"
+    },
+    {
+      "at": 14796.5,
+      "label": "dolly"
+    },
+    {
+      "at": 17401.099999904633,
+      "label": "front"
+    },
+    {
+      "at": 18056.299999952316,
+      "label": "snap"
+    },
+    {
+      "at": 19667.699999809265,
+      "label": "end"
+    }
+  ],
+  "bytes": 23187169,
+  "stats": {
+    "stage": {
+      "id": "prism-nova",
+      "ready": true,
+      "calls": 23,
+      "triangles": 54876,
+      "geometries": 23,
+      "textures": 3,
+      "ledger": {
+        "geometryBytes": 2581536,
+        "textureBytes": 5941958,
+        "environmentBytes": 1572864,
+        "textureAllocations": 2,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 2943794,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 10096358
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 10096358,
+      "desktopBytes": 35251200,
+      "trackedBytes": 190731238,
+      "externalLayerEstimate": 0
+    },
+    "phase": "visible",
+    "status": "ready",
+    "frame": 1030,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99700014999251,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "p99": 16.80000000000109
+  }
+}

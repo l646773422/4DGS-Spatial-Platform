@@ -1,0 +1,4 @@
+Three.js r170, MIT. Local changes replace bare ESM imports with relative paths.
+Meshoptimizer 0.18, copyright 2016-2022 Arseny Kapoulkine, MIT (see LICENSE).
+ktx-parse and zstddec by Don McCurdy, MIT. See licenses/ for license texts.
+Basis Universal by Binomial LLC, Apache-2.0, licenses/Basis.txt.

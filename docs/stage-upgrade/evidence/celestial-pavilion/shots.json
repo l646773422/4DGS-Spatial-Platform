@@ -1,0 +1,371 @@
+[
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 213,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 37,
+    "fps": 56.92307692307692,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 50.100000000000364
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 228,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 52,
+    "fps": 56.72520999236392,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 50.100000000000364
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 243,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 67,
+    "fps": 56.616528646273466,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 50.100000000000364
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 258,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 82,
+    "fps": 56.54782428798016,
+    "p50": 16.699999999999818,
+    "p95": 16.800000000000182,
+    "p99": 50.100000000000364
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 274,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 98,
+    "fps": 56.53628706588209,
+    "p50": 16.699999999999818,
+    "p95": 33.30000000000018,
+    "p99": 50.100000000000364
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 289,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 113,
+    "fps": 56.02935343117812,
+    "p50": 16.699999999999818,
+    "p95": 33.30000000000018,
+    "p99": 50
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 304,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 128,
+    "fps": 55.649754358506165,
+    "p50": 16.699999999999818,
+    "p95": 33.30000000000018,
+    "p99": 50
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 320,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 144,
+    "fps": 55.38035535728023,
+    "p50": 16.699999999999818,
+    "p95": 33.30000000000018,
+    "p99": 50
+  },
+  {
+    "stage": {
+      "id": "celestial-pavilion",
+      "ready": true,
+      "calls": 26,
+      "triangles": 54412,
+      "geometries": 26,
+      "textures": 4,
+      "ledger": {
+        "geometryBytes": 3393676,
+        "textureBytes": 15630364,
+        "environmentBytes": 1572864,
+        "textureAllocations": 7,
+        "peakPmremBytes": 4194304,
+        "downloadBytes": 4536697,
+        "environmentFallback": null,
+        "totalAllocatedBytes": 20596904
+      }
+    },
+    "ledger": {
+      "actorBytes": 145198920,
+      "propBytes": 0,
+      "stageBytes": 20596904,
+      "desktopBytes": 35251200,
+      "trackedBytes": 201047024,
+      "externalLayerEstimate": 0
+    },
+    "opening": null,
+    "phase": "visible",
+    "status": "ready",
+    "frame": 335,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 159,
+    "fps": 55.462536626203445,
+    "p50": 16.699999999999818,
+    "p95": 33.30000000000018,
+    "p99": 50
+  }
+]

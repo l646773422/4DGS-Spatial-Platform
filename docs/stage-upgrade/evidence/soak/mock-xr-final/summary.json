@@ -1,0 +1,1148 @@
+{
+  "version": 1,
+  "mode": "mock-xr",
+  "profile": "smoke",
+  "status": "pass",
+  "failures": [],
+  "warnings": [
+    "Files changed on disk during run: ar/xr/studio/app.js"
+  ],
+  "headset": null,
+  "startedAt": "2026-12-14T07:17:38.886Z",
+  "endedAt": "2026-12-14T07:18:32.934Z",
+  "elapsed": 54048.200000047684,
+  "hostElapsed": 54582.1374,
+  "rounds": 2,
+  "releasedStages": 1,
+  "events": {
+    "warmup": 2,
+    "intro": 2,
+    "show": 2,
+    "light": 2,
+    "lens": 2,
+    "slow": 2,
+    "freeze": 2,
+    "resume": 2,
+    "toMR": 2,
+    "MR": 2,
+    "toVR": 2,
+    "steady": 2,
+    "completed": 2,
+    "switch": 1
+  },
+  "framesByClock": {
+    "bpm": 1182,
+    "audio": 1304
+  },
+  "adaptiveLevels": {
+    "0": 2486
+  },
+  "periodMs": {
+    "n": 2486,
+    "mean": 21.7287,
+    "p50": 21.5,
+    "p95": 22.5,
+    "p99": 23.5,
+    "max": 112.9
+  },
+  "overall": {
+    "periodMs": {
+      "n": 2486,
+      "mean": 21.7287,
+      "p50": 21.5,
+      "p95": 22.5,
+      "p99": 23.5,
+      "max": 112.9
+    },
+    "meanHz": 46.022,
+    "durationMs": 54017.6,
+    "over50": 4,
+    "over1000": 0,
+    "rendererStartIntervalMs": {
+      "n": 2486,
+      "mean": 21.7287,
+      "p50": 21.5,
+      "p95": 22.5,
+      "p99": 23.5,
+      "max": 113.3
+    },
+    "rendererSubmitMs": {
+      "n": 2486,
+      "mean": 0.6259,
+      "p50": 0.5,
+      "p95": 1,
+      "p99": 1.8,
+      "max": 75.8
+    },
+    "delayedGpuMs": {
+      "n": 15,
+      "mean": 1.7802,
+      "p50": 0.37808,
+      "p95": 20.208832,
+      "p99": 20.208832,
+      "max": 20.208832
+    }
+  },
+  "steady": {
+    "periodMs": {
+      "n": 168,
+      "mean": 21.5607,
+      "p50": 21.6,
+      "p95": 22.5,
+      "p99": 22.9,
+      "max": 23.1
+    },
+    "meanHz": 46.3807,
+    "durationMs": 3622.2,
+    "over50": 0,
+    "over1000": 0,
+    "rendererStartIntervalMs": {
+      "n": 168,
+      "mean": 21.5595,
+      "p50": 21.5,
+      "p95": 22.5,
+      "p99": 22.9,
+      "max": 22.9
+    },
+    "rendererSubmitMs": {
+      "n": 168,
+      "mean": 0.6476,
+      "p50": 0.6,
+      "p95": 0.9,
+      "p99": 1.2,
+      "max": 1.5
+    },
+    "delayedGpuMs": null
+  },
+  "byPhase": {
+    "warmup": {
+      "periodMs": {
+        "n": 27,
+        "mean": 21.9185,
+        "p50": 22,
+        "p95": 22.6,
+        "p99": 22.7,
+        "max": 22.7
+      },
+      "meanHz": 45.6235,
+      "durationMs": 591.8,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 27,
+        "mean": 21.9185,
+        "p50": 22,
+        "p95": 22.6,
+        "p99": 22.7,
+        "max": 22.7
+      },
+      "rendererSubmitMs": {
+        "n": 27,
+        "mean": 0.8333,
+        "p50": 0.8,
+        "p95": 1.5,
+        "p99": 1.5,
+        "max": 1.5
+      },
+      "delayedGpuMs": null
+    },
+    "intro": {
+      "periodMs": {
+        "n": 1306,
+        "mean": 21.703,
+        "p50": 21.5,
+        "p95": 22.4,
+        "p99": 23.5,
+        "max": 112.9
+      },
+      "meanHz": 46.0766,
+      "durationMs": 28344.1,
+      "over50": 2,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 1306,
+        "mean": 21.7032,
+        "p50": 21.5,
+        "p95": 22.3,
+        "p99": 23.5,
+        "max": 113.3
+      },
+      "rendererSubmitMs": {
+        "n": 1306,
+        "mean": 0.4857,
+        "p50": 0.4,
+        "p95": 0.7,
+        "p99": 2.2,
+        "max": 21.9
+      },
+      "delayedGpuMs": null
+    },
+    "show": {
+      "periodMs": {
+        "n": 68,
+        "mean": 21.5721,
+        "p50": 21.5,
+        "p95": 22.5,
+        "p99": 22.6,
+        "max": 22.6
+      },
+      "meanHz": 46.3563,
+      "durationMs": 1466.9,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 68,
+        "mean": 21.5691,
+        "p50": 21.5,
+        "p95": 22.3,
+        "p99": 22.8,
+        "max": 22.8
+      },
+      "rendererSubmitMs": {
+        "n": 68,
+        "mean": 0.6897,
+        "p50": 0.7,
+        "p95": 1.2,
+        "p99": 1.3,
+        "max": 1.3
+      },
+      "delayedGpuMs": null
+    },
+    "light": {
+      "periodMs": {
+        "n": 104,
+        "mean": 21.6913,
+        "p50": 21.6,
+        "p95": 22.6,
+        "p99": 22.6,
+        "max": 23.1
+      },
+      "meanHz": 46.1013,
+      "durationMs": 2255.9,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 104,
+        "mean": 21.6904,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 22.7,
+        "max": 23
+      },
+      "rendererSubmitMs": {
+        "n": 104,
+        "mean": 0.7231,
+        "p50": 0.7,
+        "p95": 1,
+        "p99": 1.1,
+        "max": 1.1
+      },
+      "delayedGpuMs": null
+    },
+    "lens": {
+      "periodMs": {
+        "n": 115,
+        "mean": 21.7478,
+        "p50": 21.6,
+        "p95": 22.6,
+        "p99": 23,
+        "max": 23
+      },
+      "meanHz": 45.9816,
+      "durationMs": 2501,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 115,
+        "mean": 21.7496,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 23,
+        "max": 23
+      },
+      "rendererSubmitMs": {
+        "n": 115,
+        "mean": 0.7487,
+        "p50": 0.7,
+        "p95": 1.2,
+        "p99": 1.8,
+        "max": 2.4
+      },
+      "delayedGpuMs": {
+        "n": 7,
+        "mean": 3.2461,
+        "p50": 0.375328,
+        "p95": 20.208832,
+        "p99": 20.208832,
+        "max": 20.208832
+      }
+    },
+    "slow": {
+      "periodMs": {
+        "n": 62,
+        "mean": 21.5694,
+        "p50": 21.5,
+        "p95": 22.3,
+        "p99": 22.5,
+        "max": 22.5
+      },
+      "meanHz": 46.3621,
+      "durationMs": 1337.3,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 62,
+        "mean": 21.5726,
+        "p50": 21.5,
+        "p95": 22.3,
+        "p99": 22.5,
+        "max": 22.5
+      },
+      "rendererSubmitMs": {
+        "n": 62,
+        "mean": 0.6516,
+        "p50": 0.6,
+        "p95": 0.9,
+        "p99": 1.2,
+        "max": 1.2
+      },
+      "delayedGpuMs": {
+        "n": 8,
+        "mean": 0.4975,
+        "p50": 0.37808,
+        "p95": 0.8792,
+        "p99": 0.8792,
+        "max": 0.8792
+      }
+    },
+    "freeze": {
+      "periodMs": {
+        "n": 90,
+        "mean": 21.5711,
+        "p50": 21.5,
+        "p95": 22.5,
+        "p99": 23,
+        "max": 23
+      },
+      "meanHz": 46.3583,
+      "durationMs": 1941.4,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 90,
+        "mean": 21.5689,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 22.9,
+        "max": 22.9
+      },
+      "rendererSubmitMs": {
+        "n": 90,
+        "mean": 0.5767,
+        "p50": 0.6,
+        "p95": 0.9,
+        "p99": 0.9,
+        "max": 0.9
+      },
+      "delayedGpuMs": null
+    },
+    "resume": {
+      "periodMs": {
+        "n": 46,
+        "mean": 21.7174,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 23,
+        "max": 23
+      },
+      "meanHz": 46.046,
+      "durationMs": 999,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 46,
+        "mean": 21.7152,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 23.1,
+        "max": 23.1
+      },
+      "rendererSubmitMs": {
+        "n": 46,
+        "mean": 0.7435,
+        "p50": 0.7,
+        "p95": 1.2,
+        "p99": 1.3,
+        "max": 1.3
+      },
+      "delayedGpuMs": null
+    },
+    "toMR": {
+      "periodMs": {
+        "n": 134,
+        "mean": 21.6903,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 23,
+        "max": 23.1
+      },
+      "meanHz": 46.1036,
+      "durationMs": 2906.5,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 134,
+        "mean": 21.6896,
+        "p50": 21.6,
+        "p95": 22.6,
+        "p99": 22.9,
+        "max": 23
+      },
+      "rendererSubmitMs": {
+        "n": 134,
+        "mean": 0.697,
+        "p50": 0.7,
+        "p95": 1.1,
+        "p99": 1.4,
+        "max": 1.5
+      },
+      "delayedGpuMs": null
+    },
+    "MR": {
+      "periodMs": {
+        "n": 80,
+        "mean": 21.315,
+        "p50": 21.4,
+        "p95": 22,
+        "p99": 22.6,
+        "max": 22.6
+      },
+      "meanHz": 46.9153,
+      "durationMs": 1705.2,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 80,
+        "mean": 21.3163,
+        "p50": 21.3,
+        "p95": 22.1,
+        "p99": 22.7,
+        "max": 22.7
+      },
+      "rendererSubmitMs": {
+        "n": 80,
+        "mean": 0.33,
+        "p50": 0.3,
+        "p95": 0.5,
+        "p99": 0.5,
+        "max": 0.5
+      },
+      "delayedGpuMs": null
+    },
+    "toVR": {
+      "periodMs": {
+        "n": 136,
+        "mean": 21.6081,
+        "p50": 21.5,
+        "p95": 22.5,
+        "p99": 22.5,
+        "max": 22.6
+      },
+      "meanHz": 46.279,
+      "durationMs": 2938.7,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 136,
+        "mean": 21.6096,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 22.6,
+        "max": 22.6
+      },
+      "rendererSubmitMs": {
+        "n": 136,
+        "mean": 0.6596,
+        "p50": 0.6,
+        "p95": 0.9,
+        "p99": 1.1,
+        "max": 1.1
+      },
+      "delayedGpuMs": null
+    },
+    "steady": {
+      "periodMs": {
+        "n": 168,
+        "mean": 21.5607,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 22.9,
+        "max": 23.1
+      },
+      "meanHz": 46.3807,
+      "durationMs": 3622.2,
+      "over50": 0,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 168,
+        "mean": 21.5595,
+        "p50": 21.5,
+        "p95": 22.5,
+        "p99": 22.9,
+        "max": 22.9
+      },
+      "rendererSubmitMs": {
+        "n": 168,
+        "mean": 0.6476,
+        "p50": 0.6,
+        "p95": 0.9,
+        "p99": 1.2,
+        "max": 1.5
+      },
+      "delayedGpuMs": null
+    },
+    "switch": {
+      "periodMs": {
+        "n": 150,
+        "mean": 22.7173,
+        "p50": 21.6,
+        "p95": 24.9,
+        "p99": 76.4,
+        "max": 96.5
+      },
+      "meanHz": 44.0193,
+      "durationMs": 3407.6,
+      "over50": 2,
+      "over1000": 0,
+      "rendererStartIntervalMs": {
+        "n": 150,
+        "mean": 22.7167,
+        "p50": 21.6,
+        "p95": 25.1,
+        "p99": 76.4,
+        "max": 96.5
+      },
+      "rendererSubmitMs": {
+        "n": 150,
+        "mean": 1.6407,
+        "p50": 0.6,
+        "p95": 1.5,
+        "p99": 55.4,
+        "max": 75.8
+      },
+      "delayedGpuMs": null
+    }
+  },
+  "byStage": {
+    "prism-nova": {
+      "steady": {
+        "periodMs": {
+          "n": 84,
+          "mean": 21.5905,
+          "p50": 21.6,
+          "p95": 22.5,
+          "p99": 22.5,
+          "max": 22.5
+        },
+        "meanHz": 46.3167,
+        "durationMs": 1813.6,
+        "over50": 0,
+        "over1000": 0,
+        "rendererStartIntervalMs": {
+          "n": 84,
+          "mean": 21.5881,
+          "p50": 21.6,
+          "p95": 22.4,
+          "p99": 22.5,
+          "max": 22.5
+        },
+        "rendererSubmitMs": {
+          "n": 84,
+          "mean": 0.644,
+          "p50": 0.6,
+          "p95": 0.9,
+          "p99": 1.1,
+          "max": 1.1
+        },
+        "delayedGpuMs": null
+      },
+      "endOfRound": {
+        "samples": 1,
+        "ledger": {
+          "actorBytes": {
+            "first": 120379240,
+            "last": 120379240,
+            "min": 120379240,
+            "max": 120379240
+          },
+          "stageBytes": {
+            "first": 19882836,
+            "last": 19882836,
+            "min": 19882836,
+            "max": 19882836
+          },
+          "propBytes": {
+            "first": 327696,
+            "last": 327696,
+            "min": 327696,
+            "max": 327696
+          },
+          "desktopBytes": {
+            "first": 0,
+            "last": 0,
+            "min": 0,
+            "max": 0
+          },
+          "trackedBytes": {
+            "first": 140589772,
+            "last": 140589772,
+            "min": 140589772,
+            "max": 140589772
+          },
+          "externalLayerEstimate": {
+            "first": 4194304,
+            "last": 4194304,
+            "min": 4194304,
+            "max": 4194304
+          }
+        },
+        "threeGeometries": {
+          "first": 47,
+          "last": 47,
+          "min": 47,
+          "max": 47
+        },
+        "threeTextures": {
+          "first": 8,
+          "last": 8,
+          "min": 8,
+          "max": 8
+        },
+        "calls": {
+          "first": 46,
+          "last": 46,
+          "min": 46,
+          "max": 46
+        },
+        "triangles": {
+          "first": 109528,
+          "last": 109528,
+          "min": 109528,
+          "max": 109528
+        },
+        "actorAllocations": null,
+        "jsHeap": {
+          "first": 49744936,
+          "last": 49744936,
+          "min": 49744936,
+          "max": 49744936
+        }
+      }
+    },
+    "celestial-pavilion": {
+      "steady": {
+        "periodMs": {
+          "n": 84,
+          "mean": 21.531,
+          "p50": 21.5,
+          "p95": 22.5,
+          "p99": 23.1,
+          "max": 23.1
+        },
+        "meanHz": 46.4448,
+        "durationMs": 1808.6,
+        "over50": 0,
+        "over1000": 0,
+        "rendererStartIntervalMs": {
+          "n": 84,
+          "mean": 21.531,
+          "p50": 21.5,
+          "p95": 22.5,
+          "p99": 22.9,
+          "max": 22.9
+        },
+        "rendererSubmitMs": {
+          "n": 84,
+          "mean": 0.6512,
+          "p50": 0.6,
+          "p95": 1,
+          "p99": 1.5,
+          "max": 1.5
+        },
+        "delayedGpuMs": null
+      },
+      "endOfRound": {
+        "samples": 1,
+        "ledger": {
+          "actorBytes": {
+            "first": 120500480,
+            "last": 120500480,
+            "min": 120500480,
+            "max": 120500480
+          },
+          "stageBytes": {
+            "first": 21519400,
+            "last": 21519400,
+            "min": 21519400,
+            "max": 21519400
+          },
+          "propBytes": {
+            "first": 327696,
+            "last": 327696,
+            "min": 327696,
+            "max": 327696
+          },
+          "desktopBytes": {
+            "first": 0,
+            "last": 0,
+            "min": 0,
+            "max": 0
+          },
+          "trackedBytes": {
+            "first": 142347576,
+            "last": 142347576,
+            "min": 142347576,
+            "max": 142347576
+          },
+          "externalLayerEstimate": {
+            "first": 4194304,
+            "last": 4194304,
+            "min": 4194304,
+            "max": 4194304
+          }
+        },
+        "threeGeometries": {
+          "first": 50,
+          "last": 50,
+          "min": 50,
+          "max": 50
+        },
+        "threeTextures": {
+          "first": 9,
+          "last": 9,
+          "min": 9,
+          "max": 9
+        },
+        "calls": {
+          "first": 52,
+          "last": 52,
+          "min": 52,
+          "max": 52
+        },
+        "triangles": {
+          "first": 107528,
+          "last": 107528,
+          "min": 107528,
+          "max": 107528
+        },
+        "actorAllocations": null,
+        "jsHeap": {
+          "first": 59149090,
+          "last": 59149090,
+          "min": 59149090,
+          "max": 59149090
+        }
+      }
+    }
+  },
+  "byRound": [
+    {
+      "round": 1,
+      "stage": "prism-nova",
+      "camera": null,
+      "elapsedMs": 25231.3,
+      "introMs": 14157.5,
+      "switchMs": null,
+      "drawn": 1114,
+      "expands": 246,
+      "steadyPeriodMs": {
+        "n": 84,
+        "mean": 21.5905,
+        "p50": 21.6,
+        "p95": 22.5,
+        "p99": 22.5,
+        "max": 22.5
+      },
+      "trackedBytes": 140589772,
+      "heap": 49744936,
+      "geometries": 47,
+      "textures": 8,
+      "level": 0,
+      "timer": {
+        "supported": true,
+        "pending": 1,
+        "disjoint": 0,
+        "completed": 7,
+        "dropped": 0
+      },
+      "thermalLock": false
+    },
+    {
+      "round": 2,
+      "stage": "celestial-pavilion",
+      "camera": null,
+      "elapsedMs": 28816.8,
+      "introMs": 14171.5,
+      "switchMs": 3400.4,
+      "drawn": 2536,
+      "expands": 561,
+      "steadyPeriodMs": {
+        "n": 84,
+        "mean": 21.531,
+        "p50": 21.5,
+        "p95": 22.5,
+        "p99": 23.1,
+        "max": 23.1
+      },
+      "trackedBytes": 142347576,
+      "heap": 59149090,
+      "geometries": 50,
+      "textures": 9,
+      "level": 0,
+      "timer": {
+        "supported": true,
+        "pending": 1,
+        "disjoint": 0,
+        "completed": 8,
+        "dropped": 0
+      },
+      "thermalLock": false
+    }
+  ],
+  "byCycle": [
+    {
+      "firstRound": 1,
+      "lastRound": 2,
+      "trackedBytes": {
+        "first": 140589772,
+        "last": 142347576,
+        "min": 140589772,
+        "max": 142347576
+      },
+      "heap": {
+        "first": 95779855,
+        "last": 59149090,
+        "min": 45633324,
+        "max": 95779855
+      },
+      "glTextures": {
+        "first": 77,
+        "last": 83,
+        "min": 77,
+        "max": 83
+      },
+      "glBuffers": {
+        "first": 136,
+        "last": 220,
+        "min": 136,
+        "max": 220
+      },
+      "steady": {
+        "periodMs": {
+          "n": 168,
+          "mean": 21.5607,
+          "p50": 21.6,
+          "p95": 22.5,
+          "p99": 22.9,
+          "max": 23.1
+        },
+        "meanHz": 46.3807,
+        "durationMs": 3622.2,
+        "over50": 0,
+        "over1000": 0,
+        "rendererStartIntervalMs": {
+          "n": 168,
+          "mean": 21.5595,
+          "p50": 21.5,
+          "p95": 22.5,
+          "p99": 22.9,
+          "max": 22.9
+        },
+        "rendererSubmitMs": {
+          "n": 168,
+          "mean": 0.6476,
+          "p50": 0.6,
+          "p95": 0.9,
+          "p99": 1.2,
+          "max": 1.5
+        },
+        "delayedGpuMs": null
+      }
+    }
+  ],
+  "highestPeriods": [
+    [
+      1329,
+      2,
+      "intro",
+      112.9,
+      113.3,
+      3.7,
+      0,
+      1442,
+      324,
+      "audio",
+      0,
+      null
+    ],
+    [
+      14,
+      1,
+      "intro",
+      99.5,
+      100.5,
+      8.2,
+      0,
+      40,
+      12,
+      "audio",
+      0,
+      null
+    ],
+    [
+      1256,
+      2,
+      "switch",
+      96.5,
+      96.5,
+      6.8,
+      3,
+      1298,
+      284,
+      "bpm",
+      0,
+      null
+    ],
+    [
+      1275,
+      2,
+      "switch",
+      76.4,
+      76.4,
+      2.3,
+      5,
+      1336,
+      295,
+      "bpm",
+      0,
+      null
+    ],
+    [
+      1577,
+      2,
+      "intro",
+      42.7,
+      43.3,
+      0.8,
+      0,
+      1442,
+      324,
+      "audio",
+      0,
+      null
+    ],
+    [
+      1575,
+      2,
+      "intro",
+      35,
+      35.3,
+      0.6,
+      0,
+      1442,
+      324,
+      "audio",
+      0,
+      null
+    ],
+    [
+      1576,
+      2,
+      "intro",
+      34.8,
+      34.5,
+      21.9,
+      0,
+      1442,
+      324,
+      "audio",
+      0,
+      null
+    ],
+    [
+      300,
+      1,
+      "intro",
+      31.4,
+      31.6,
+      0.5,
+      0,
+      40,
+      12,
+      "audio",
+      0,
+      null
+    ],
+    [
+      15,
+      1,
+      "intro",
+      30.2,
+      29.4,
+      0.5,
+      0,
+      40,
+      12,
+      "audio",
+      0,
+      null
+    ],
+    [
+      1257,
+      2,
+      "switch",
+      27.6,
+      27.5,
+      0.7,
+      3,
+      1300,
+      284,
+      "bpm",
+      0,
+      null
+    ],
+    [
+      1246,
+      2,
+      "switch",
+      27.3,
+      27.3,
+      6.1,
+      0,
+      1278,
+      283,
+      "bpm",
+      0,
+      null
+    ],
+    [
+      264,
+      1,
+      "intro",
+      27,
+      27.1,
+      0.5,
+      0,
+      40,
+      12,
+      "audio",
+      0,
+      null
+    ]
+  ],
+  "samples": {
+    "samples": 8,
+    "ledger": {
+      "actorBytes": {
+        "first": 120379240,
+        "last": 120500480,
+        "min": 120379240,
+        "max": 120500480
+      },
+      "stageBytes": {
+        "first": 19882836,
+        "last": 21519400,
+        "min": 19882836,
+        "max": 21519400
+      },
+      "propBytes": {
+        "first": 327696,
+        "last": 327696,
+        "min": 327696,
+        "max": 327696
+      },
+      "desktopBytes": {
+        "first": 0,
+        "last": 0,
+        "min": 0,
+        "max": 0
+      },
+      "trackedBytes": {
+        "first": 140589772,
+        "last": 142347576,
+        "min": 140589772,
+        "max": 142347576
+      },
+      "externalLayerEstimate": {
+        "first": 4194304,
+        "last": 4194304,
+        "min": 4194304,
+        "max": 4194304
+      }
+    },
+    "threeGeometries": {
+      "first": 24,
+      "last": 50,
+      "min": 24,
+      "max": 50
+    },
+    "threeTextures": {
+      "first": 4,
+      "last": 9,
+      "min": 4,
+      "max": 9
+    },
+    "calls": {
+      "first": 48,
+      "last": 52,
+      "min": 0,
+      "max": 54
+    },
+    "triangles": {
+      "first": 109976,
+      "last": 107528,
+      "min": 0,
+      "max": 109976
+    },
+    "actorAllocations": null,
+    "jsHeap": {
+      "first": 95779855,
+      "last": 59149090,
+      "min": 45633324,
+      "max": 95779855
+    }
+  },
+  "buffers": {
+    "maxBytes": 3133680,
+    "endOfRound": [
+      3012440,
+      3133680
+    ],
+    "firstCycleEndMs": null,
+    "tail": null
+  },
+  "thermal": {
+    "samples": 0,
+    "thermalStatus": null,
+    "batteryC": null,
+    "adaptiveLockObserved": false
+  },
+  "release": {
+    "stage": {
+      "id": "celestial-pavilion",
+      "warmups": 2,
+      "geometries": 50,
+      "textures": 9,
+      "target": false
+    },
+    "actorDisposed": false,
+    "remainingActors": 1,
+    "glError": 0
+  },
+  "hashes": {
+    "trace": "94cf98a12b4fb6cd47b82403fbbc392a2d9caa3e59eb03e844805e54d1acaf22",
+    "run": "c191f2c0704c4fe28751fda0f20bd0744e3722c5bcb97d247c0895d87e01ba57",
+    "files": "4ca283de0f27ae0d865c5bcbad75c2887b57314af3e2b3658f7babb98da9c89c",
+    "image": null
+  }
+}

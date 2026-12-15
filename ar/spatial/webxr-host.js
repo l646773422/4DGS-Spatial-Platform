@@ -85,16 +85,18 @@ export class WebXRSessionHost{
    record.domOverlay=session.domOverlayState?.type||null;
    record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.ensureHealthyCanvas();
-   const antialias=this.options.antialias===true;
-   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias,xrCompatible:true,powerPreference:'high-performance'});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
+   const antialias=false; // XR depth cannot be resolved from multisampled layers.
+   const stencil=this.options.stencil===true;
+   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias,stencil,xrCompatible:true,powerPreference:'high-performance'});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
    const nativeScale=this.options.renderScale==='native'
     ?(typeof XRWebGLLayer!=='undefined'&&typeof XRWebGLLayer.getNativeFramebufferScaleFactor==='function'
      ?XRWebGLLayer.getNativeFramebufferScaleFactor(session):1)
     :Number(this.options.renderScale??1);
    const renderScale=Number.isFinite(nativeScale)&&nativeScale>0?nativeScale:1;
-   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias,
+   this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias,stencil,
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
+   record.layerOptions={stencil,antialias:this.layer.antialias??antialias,renderScale};
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
@@ -153,7 +155,8 @@ export class WebXRSessionHost{
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
       const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
-      const frame={frameId:record.frames,time,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
+      const frame={frameId:record.frames,time,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
+       framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
        roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;

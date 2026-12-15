@@ -1,0 +1,77 @@
+{
+  "actions": [
+    {
+      "at": 5726.399999856949,
+      "label": "start"
+    },
+    {
+      "at": 7837.099999904633,
+      "label": "side"
+    },
+    {
+      "at": 9497.399999856949,
+      "label": "low"
+    },
+    {
+      "at": 11296.5,
+      "label": "detail"
+    },
+    {
+      "at": 12958.5,
+      "label": "back"
+    },
+    {
+      "at": 14620.099999904633,
+      "label": "dolly"
+    },
+    {
+      "at": 17229.199999809265,
+      "label": "front"
+    },
+    {
+      "at": 17899.199999809265,
+      "label": "snap"
+    },
+    {
+      "at": 19509.299999952316,
+      "label": "end"
+    }
+  ],
+  "bytes": 22670744,
+  "stats": {
+    "stage": {
+      "id": "studio",
+      "ready": true,
+      "calls": 4,
+      "triangles": 802,
+      "geometries": 5,
+      "textures": 0,
+      "ledger": {
+        "geometryBytes": 16712,
+        "textureBytes": 0,
+        "environmentBytes": 0,
+        "totalAllocatedBytes": 16712
+      }
+    },
+    "ledger": {
+      "actorBytes": 145383680,
+      "propBytes": 0,
+      "stageBytes": 16712,
+      "desktopBytes": 35251200,
+      "trackedBytes": 180651592,
+      "externalLayerEstimate": 0
+    },
+    "phase": "visible",
+    "status": "ready",
+    "frame": 1033,
+    "model": "local-3dgs-sequence",
+    "hdr": true,
+    "width": 1920,
+    "height": 1080,
+    "intervals": 360,
+    "fps": 59.99800006666445,
+    "p50": 16.69999999999891,
+    "p95": 16.80000000000109,
+    "p99": 16.80000000000291
+  }
+}
