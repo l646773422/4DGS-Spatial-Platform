@@ -17,12 +17,17 @@ const lenses={
  'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景']
 };
 const params=new URLSearchParams(location.search);
+const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
 const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(([id])=>id===params.get('stage'))??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
 let preferred=null,mode=null,session,immersive,runtime,busy=false,fadeTimer,measurement;
+let focus;
+const retry=document.createElement('button');
+retry.id='retryLight';retry.textContent='低负载重试';retry.hidden=true;
+$('desktop').after(retry);
 const report=()=>{
  const result=measurement?.report(diagnostics.current);
  if(trace?.entries)return {...result,trace:trace.entries};
@@ -144,21 +149,59 @@ async function prepareTheatre(){
  runtime??=await import('./runtime.js');
  await runtime.prepare();
 }
+function interrupt(){
+ if(!focus)return;
+ const wasActive=focus.active;
+ focus.interrupt();
+ if(!wasActive)return;
+ immersive?.suspend();
+ trace?.mark('focus-lost');
+}
+function showFrame(frame){
+ trace?.beginFrame();
+ // Check actual XR frames as well as visibilitychange. The flat browser
+ // surface can be hidden throughout an otherwise healthy immersive show.
+ if(frame.visibility!=='visible'&&focus.active){
+  host.renderer.suspend();
+  interrupt();
+ }
+ const wasActive=focus.active;
+ const panel=focus.update(frame);
+ if(panel){
+  if(focus.expired){
+   startupError='头显系统窗口仍占用焦点，已退出本次入场。请先处理系统提示，再重新进入。';
+   trace?.mark('focus-timeout');
+   const owner=host.session;
+   queueMicrotask(()=>{if(host.session===owner)host.stop();});
+  }
+  return panel;
+ }
+ if(!wasActive)trace?.mark('focus-ready');
+ if(!immersive){
+  immersive=runtime.mount({...options(),media:focus.media,trace,spaceId:frame.spaceId,
+   virtual:mode==='immersive-vr',exit:()=>host.stop()});
+ }
+ const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
+ if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
+ return output;
+}
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  trace,
- measure(time,views){measurement?.tick(time,views,immersive,host.renderer);trace?.frame(views);},
+ measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active);trace?.frame(views);},
  ready(media){
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   measurement=new XRMeasurement();
-  immersive=runtime.mount({...options(),media,trace,spaceId:diagnostics.current.spaceId,
-   virtual:mode==='immersive-vr',exit:()=>host.stop()});
+  host.renderer.traceWarmGpu=!!trace&&params.get('gpuTimer')!=='off';
+  focus=new runtime.PremiereFocus(media);
  },
- frame(frame){trace?.beginFrame();return immersive?.frame({...frame,callbackHz:diagnostics.current.callbackHz});},
- hidden(){immersive?.suspend();},
- beforeRelease(){trace?.mark('release');immersive?.dispose();},
+ frame:showFrame,
+ hidden:interrupt,
+ beforeRelease(){trace?.releaseEyes();trace?.mark('release');immersive?.dispose();},
  end(){
   const fail=diagnostics.current?.errors.at(-1);
   if(fail&&trace?.failure!==fail)trace?.error(fail.stage,fail);
+  retry.hidden=!focus?.offerRetry;
+  focus=null;
   trace?.stop();close();if(startupError)notice(startupError);
  },
  change(){
@@ -174,8 +217,9 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
 });
-async function start(xr){
+async function start(xr,light=lightEntry){
  if(busy)return;
+ retry.hidden=true;
  startupError='';
  busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected[0]);}
@@ -183,6 +227,9 @@ async function start(xr){
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
  if(xr){
+  // Keep normal quality by default. A user-initiated retry requests about
+  // half as many XR pixels without changing actor precision or the clock.
+  host.options.renderScale=light ? .60 : .85;
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);
@@ -201,6 +248,7 @@ async function start(xr){
 }
 $('enter').onclick=()=>start(preferred);
 $('vrOnly').onclick=()=>start('immersive-vr');
+retry.onclick=()=>start(mode,true);
 $('desktop').onclick=()=>start(false);
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  const action=b.dataset.action;
@@ -238,6 +286,7 @@ async function capabilities(){
  const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
  preferred=ar?'immersive-ar':vr?'immersive-vr':null;
  $('device').textContent=ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机';
+ if(preferred&&lightEntry)$('device').textContent+=' · 低负载模式';
  if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
  $('desktop').hidden=!preferred;

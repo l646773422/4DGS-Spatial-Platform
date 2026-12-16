@@ -10,6 +10,7 @@ import * as optics from '../objects/stage/optics-v2.js';
 import {pointerRelic} from './relic-pointer.js';
 import {TheatreCamera} from './camera.js';
 import {paintArrival} from './arrival.js';
+export {PremiereFocus} from './arrival.js';
 
 let ready,cast;
 export async function prepare(){

@@ -4,10 +4,24 @@ const key='lumina.premiere.trace.v1';
 const token=value=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,40}$/.test(value)?value:'unknown';
 const ms=seconds=>Number.isFinite(seconds)?Math.round(seconds*1000):null;
 
+// Count color and alpha in a small patch of our virtual layer only. Issue
+// reads inside XR rAF and fetch once the fence signals, never wait on the GPU.
+// No pixel values leave this function or enter the log.
+const side=16,eyeBytes=side*side*4;
+function eyeCounts(bytes,offset){
+ let lit=0,alpha=0;
+ for(let i=offset;i<offset+eyeBytes;i+=4){
+  if(bytes[i+3]>8)alpha++;
+  if(Math.max(bytes[i],bytes[i+1],bytes[i+2])>8)lit++;
+ }
+ return {lit,alpha};
+}
+
 export function clockGate(host,scene){
  if(host.phase!=='running')return host.phase;
  if(host.session?.visibilityState!=='visible')return host.session?.visibilityState??'no-session';
  if(!host.state.current?.tracking)return 'tracking';
+ if(host.renderer?.waitingForFocus)return 'focus-settling';
  if(!scene?.director)return 'director';
  if(scene.venueChange)return 'venue-change';
  if(scene.stageStatus!=='ready')return 'stage';
@@ -37,6 +51,8 @@ export class PremiereTrace{
   this.seq=this.frames=this.stereo=this.longestGap=this.longestRender=0;
   this.lastFrame=this.lastSample=this.origin;
   this.lastStep=this.failure=this.renderStart=this.lastGate=null;
+  this.gpuPeak=this.gpuSample=null;
+  this.eyeStep=-1;
   this.sent=0;this.inFlight=false;
   const canvas=host.canvas;
   this.lost=()=>this.mark('context-lost');
@@ -97,13 +113,68 @@ export class PremiereTrace{
  beginFrame(){
   this.renderStart=performance.now();
  }
+ releaseEyes(){
+  const p=this.eyeRead;
+  if(!p)return;
+  this.eyeRead=null;
+  if(p.fence)p.gl.deleteSync(p.fence);
+  p.gl.deleteBuffer(p.buffer);
+ }
+ sampleEyes(views,clock){
+  const {gl,layer,state}=this.host;
+  if(!gl||this.eyeStep===Infinity)return;
+  const pack=gl.PIXEL_PACK_BUFFER;
+  try{
+   const p=this.eyeRead;
+   if(p){
+    const status=gl.clientWaitSync(p.fence,0,0);
+    if(status===gl.TIMEOUT_EXPIRED)return;
+    if(status===gl.WAIT_FAILED)throw Error('Fence failed');
+    const bytes=new Uint8Array(eyeBytes*2);
+    gl.bindBuffer(pack,p.buffer);
+    try{gl.getBufferSubData(pack,0,bytes);}finally{gl.bindBuffer(pack,null);}
+    const left=eyeCounts(bytes,0),right=eyeCounts(bytes,eyeBytes);
+    this.releaseEyes();
+    this.mark('eye-output',{task:p.task,score:p.score,leftLit:left.lit,rightLit:right.lit,
+     leftAlpha:left.alpha,rightAlpha:right.alpha});
+    return;
+   }
+   if(views!==2||!layer||this.host.session?.visibilityState!=='visible')return;
+   const t=clock?.time??0,step=t>=18?3:t>=7?2:t>=1?1:0;
+   if(step<=this.eyeStep||step&&!clock?.playing)return;
+   const eyes=['left','right'].map(eye=>state.current.views.find(v=>v.eye===eye)?.viewport);
+   if(!eyes.every(v=>v&&v.width>=side&&v.height>=side))return;
+   const buffer=gl.createBuffer();
+   if(!buffer)throw Error('No readback buffer');
+   this.eyeStep=step;
+   const read=this.eyeRead={gl,buffer,task:['entry','opening','dance','finale'][step],score:ms(t)};
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,layer.framebuffer);
+   gl.bindBuffer(pack,buffer);
+   try{
+    gl.bufferData(pack,eyeBytes*2,gl.STREAM_READ);
+    eyes.forEach((v,i)=>gl.readPixels(v.x+Math.floor((v.width-side)/2),v.y+Math.floor((v.height-side)/2),
+     side,side,gl.RGBA,gl.UNSIGNED_BYTE,i*eyeBytes));
+   }finally{gl.bindBuffer(pack,null);}
+   read.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   if(!read.fence)throw Error('No readback fence');
+  }catch{
+   this.releaseEyes();this.eyeStep=Infinity;this.mark('eye-read-unavailable');
+  }
+ }
  frame(views){
   if(!this.active)return;
   const now=performance.now(),gap=now-this.lastFrame;
   this.longestGap=Math.max(this.longestGap,gap);
   if(this.renderStart!=null)this.longestRender=Math.max(this.longestRender,now-this.renderStart);
   this.renderStart=null;this.lastFrame=now;this.frames++;this.stereo+=Number(views===2);
+  // Observe the existing delayed result without consuming it or synchronizing GL.
+  const gpu=this.host.renderer?.qualityTimer?.sample;
+  if(gpu&&gpu!==this.gpuSample){
+   this.gpuSample=gpu;
+   this.gpuPeak=Math.max(this.gpuPeak??0,gpu.ms);
+  }
   const scene=this.scene(),gate=clockGate(this.host,scene);
+  this.sampleEyes(views,scene?.snapshot?.clock);
   const step=scene?.snapshot?.state?.arrival?.step??null;
   if(this.lastGate!==gate||this.lastStep!==step||gap>500||now-this.lastSample>=1000){
    this.sample(this.lastGate!==gate?'gate':gap>500?'gap':'sample',now);
@@ -113,8 +184,12 @@ export class PremiereTrace{
  sample(event,now){
   const host=this.host,scene=this.scene(),clock=scene?.snapshot?.clock,r=host.renderer;
   const actor=r?.motionFrames?.[0]?.actor,stage=r?.stage,record=host.state.current;
+  if(this.gpuPeak!=null){
+   this.mark('gpu-peak-ms',{frames:this.frames,render:Math.round(this.gpuPeak*100)/100});
+   this.gpuPeak=null;
+  }
   this.mark(event,{gate:clockGate(host,scene),loading:this.loading,
-   hud:scene?.snapshot?.state?.arrival?.step??null,status:scene?.stageStatus??null,
+   hud:r?.waitingForFocus?null:scene?.snapshot?.state?.arrival?.step??null,status:scene?.stageStatus??null,
    ready:!!scene?.canPerform,warmed:!!stage?.warmed,primed:!!stage?.primed,
    tracking:!!record?.tracking,frames:this.frames,stereo:this.stereo,
    sinceFrame:Math.round(now-this.lastFrame),gap:Math.round(this.longestGap),
@@ -126,6 +201,7 @@ export class PremiereTrace{
  }
  stop(){
   if(!this.active)return;
+  this.releaseEyes();
   this.mark('end',{frames:this.frames,stereo:this.stereo});
   this.detach();clearInterval(this.timer);this.active=false;this.flush();
  }

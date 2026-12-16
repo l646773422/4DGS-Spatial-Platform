@@ -1,0 +1,238 @@
+{
+  "date": "2026-12-16",
+  "environment": "Desktop Chrome 159, WebGL2, mock WebXR with opaque draw-buffer filtering modeled on Blink 138.0.7204.55. No physical headset.",
+  "venue": "celestial-pavilion",
+  "actor": "id01",
+  "test": "tools/stages/v2/test-premiere-opaque.cjs",
+  "notes": [
+    "Before and after use the same mocked filter and seek to 8 s. eyes counts pixels with RGB sum >90 and alpha >100. writes counts drawBuffers calls targeting the XR layer.",
+    "LAN runs use the HTTPS diagnostic bookmark without seeking. They have a desktop-mock event. score is in seconds except sample scores in ms. Lit and alpha counts are out of 256 per eye.",
+    "Canary runs use the separate v3 probe without the filtering shim."
+  ],
+  "before": [
+    {
+      "mode": "immersive-ar",
+      "blend": "alpha-blend",
+      "eyes": [
+        0,
+        0
+      ],
+      "writes": 301,
+      "playing": true,
+      "score": 8.107213999904632,
+      "actorDraws": 4,
+      "gl": 0
+    },
+    {
+      "mode": "immersive-vr",
+      "blend": "opaque",
+      "eyes": [
+        0,
+        0
+      ],
+      "writes": 311,
+      "playing": true,
+      "score": 8.106010666523616,
+      "actorDraws": 7,
+      "gl": 0
+    }
+  ],
+  "after": [
+    {
+      "mode": "immersive-ar",
+      "blend": "alpha-blend",
+      "eyes": [
+        126949,
+        132739
+      ],
+      "writes": 0,
+      "center": {
+        "leftLit": 256,
+        "rightLit": 256,
+        "leftAlpha": 256,
+        "rightAlpha": 256
+      },
+      "playing": true,
+      "score": 8.113799999952317,
+      "actorDraws": 7,
+      "gl": 0
+    },
+    {
+      "mode": "immersive-vr",
+      "blend": "opaque",
+      "eyes": [
+        126899,
+        132665
+      ],
+      "writes": 0,
+      "center": {
+        "leftLit": 256,
+        "rightLit": 256,
+        "leftAlpha": 256,
+        "rightAlpha": 256
+      },
+      "playing": true,
+      "score": 8.122457,
+      "actorDraws": 8,
+      "gl": 0
+    }
+  ],
+  "lan": [
+    {
+      "run": 1797391532982,
+      "mode": "immersive-ar",
+      "blend": "alpha-blend",
+      "score": 28,
+      "playback": {
+        "firstMs": 2948,
+        "stereo": 1273,
+        "peakScoreSeconds": 27.990612999856957,
+        "actorDraws": 1170,
+        "waitingForFocus": 9
+      },
+      "samples": [
+        {
+          "task": "entry",
+          "score": 0,
+          "leftLit": 112,
+          "rightLit": 112,
+          "leftAlpha": 112,
+          "rightAlpha": 112
+        },
+        {
+          "task": "opening",
+          "score": 1007,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        },
+        {
+          "task": "dance",
+          "score": 7011,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        },
+        {
+          "task": "finale",
+          "score": 18006,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        }
+      ],
+      "writes": 0,
+      "gl": 0,
+      "errors": [],
+      "received": 4,
+      "ack": true
+    },
+    {
+      "run": 1797391565243,
+      "mode": "immersive-vr",
+      "blend": "opaque",
+      "score": 28,
+      "playback": {
+        "firstMs": 1787,
+        "stereo": 1285,
+        "peakScoreSeconds": 27.98365799980926,
+        "actorDraws": 1180,
+        "waitingForFocus": 9
+      },
+      "samples": [
+        {
+          "task": "entry",
+          "score": 0,
+          "leftLit": 112,
+          "rightLit": 112,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        },
+        {
+          "task": "opening",
+          "score": 1017,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        },
+        {
+          "task": "dance",
+          "score": 7019,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        },
+        {
+          "task": "finale",
+          "score": 18016,
+          "leftLit": 256,
+          "rightLit": 256,
+          "leftAlpha": 256,
+          "rightAlpha": 256
+        }
+      ],
+      "writes": 0,
+      "gl": 0,
+      "errors": [],
+      "received": 4,
+      "ack": true
+    }
+  ],
+  "canary": {
+    "desktop-stage-direct": {
+      "slots": 30,
+      "hits": [
+        19,
+        38,
+        38,
+        38
+      ],
+      "failures": []
+    },
+    "desktop-stage-float-stencil": {
+      "slots": 30,
+      "hits": [
+        19,
+        38,
+        38,
+        38
+      ],
+      "failures": []
+    },
+    "desktop-stage-float": {
+      "slots": 30,
+      "hits": [
+        19,
+        38,
+        38,
+        38
+      ],
+      "failures": []
+    },
+    "mock-session-direct-vr": {
+      "slots": 30,
+      "hits": [
+        17,
+        34,
+        34,
+        34
+      ],
+      "failures": []
+    },
+    "mock-session-float-ar": {
+      "slots": 30,
+      "hits": [
+        17,
+        34,
+        34,
+        34
+      ],
+      "failures": []
+    }
+  }
+}

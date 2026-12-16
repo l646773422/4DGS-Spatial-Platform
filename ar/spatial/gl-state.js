@@ -1,3 +1,16 @@
+// DRAW_BUFFERi belongs to the bound framebuffer. Blink filters drawBuffers
+// against JS-visible attachments, which an opaque XRWebGLLayer never has.
+// Even [COLOR_ATTACHMENT0] can silently become NONE. Leave routing on the
+// runtime's FBO untouched, including in the debug state canary.
+const xrFramebuffers=new WeakSet();
+export function registerXRFramebuffer(fb){
+ if(fb)xrFramebuffers.add(fb);
+}
+export function isXRFramebuffer(fb){return xrFramebuffers.has(fb);}
+export function selectColorOutput(gl,fb){
+ if(!isXRFramebuffer(fb))gl.drawBuffers([fb?gl.COLOR_ATTACHMENT0:gl.BACK]);
+}
+
 // Pixel storage and sampler bindings survive WebGLRenderer.resetState().
 export function resetUnpackState(gl){
  gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
@@ -28,7 +41,7 @@ export function resetSharedState(gl,units){
 export function bindNative(gl,fb,v,vao,units){
  resetSharedState(gl,units);
  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
- gl.drawBuffers([fb?gl.COLOR_ATTACHMENT0:gl.BACK]);
+ selectColorOutput(gl,fb);
  gl.viewport(v.x,v.y,v.width,v.height);
  gl.scissor(v.x,v.y,v.width,v.height);
  gl.enable(gl.SCISSOR_TEST);

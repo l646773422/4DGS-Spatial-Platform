@@ -80,6 +80,10 @@ export class PremiereScene extends XRObjectScene{
  }
  suspend(){
   super.suspend();this.input?.reset();this.palmAnchor=null;
+  // When a system overlay owns the display the director is not ticked.
+  // Stop reporting the last active frame as continuing playback.
+  if(this.snapshot?.clock?.playing)
+   this.snapshot={...this.snapshot,clock:{...this.snapshot.clock,playing:false},playbackRate:0};
   this.relic?.command({action:'drop'});
  }
  closeSandbox(){
@@ -144,7 +148,7 @@ export class PremiereScene extends XRObjectScene{
  }
  frame(frame){
   const d=this.director,time=frame.time,m=frame.viewerMatrix;
-  if(!d)return null;
+  if(!d)return this.preview?null:arrivalPanel(this,frame,{});
   if(this.spaceId!==frame.spaceId){
    // Reference-space reset invalidates the authored pose, not the decoded actor.
    this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();

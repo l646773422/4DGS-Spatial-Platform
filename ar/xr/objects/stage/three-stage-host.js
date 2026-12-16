@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {viewSpaceLens} from '../../../gaussian-renderer.js';
-import {bindNative,resetSharedState} from '../../../spatial/gl-state.js';
+import {bindNative,isXRFramebuffer,resetSharedState,selectColorOutput} from '../../../spatial/gl-state.js';
 import {createGraybox} from './graybox.js';
 
 // No XRManager, animation loop, resize or canvas ownership. All calls borrowing
@@ -104,8 +104,16 @@ export class ThreeStageHost {
   this.hasOpaqueDepth=this.active&&box.hasOpaqueDepth!==false;
  }
 
+ pollute(index,fb){
+  if(!this.canary)return;
+  // Poison a previous pass instead of changing the runtime's draw buffer.
+  // Verify the real XR target and keep poisoning owned targets in place.
+  if(isXRFramebuffer(fb))fb=this.canaryTarget??=this.gl.createFramebuffer();
+  this.canary.pollute(index,fb);
+ }
+
  native(index,fb,view,vao){
-  this.canary?.pollute(index,fb);
+  this.pollute(index,fb);
   bindNative(this.gl,fb,view.viewport,vao,this.units);
   this.canary?.verify(index,fb,view,vao);
  }
@@ -121,7 +129,7 @@ export class ThreeStageHost {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   const lens=viewSpaceLens(view.viewMatrix,this.lens);
   box.eye(view,lens,camera.projectionMatrixInverse);
-  if(pass==='C')this.canary?.pollute(2,fb);
+  if(pass==='C')this.pollute(2,fb);
   renderer.resetState();
   resetSharedState(gl,this.units);
   xrRT.texture.colorSpace=linear?T.LinearSRGBColorSpace:T.SRGBColorSpace;
@@ -131,7 +139,7 @@ export class ThreeStageHost {
    xrRT.scissor.copy(xrRT.viewport);
    renderer.setRenderTarget(xrRT);
    renderer.setScissorTest(true);
-   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   selectColorOutput(gl,fb);
    if(pass==='C')this.canary?.verify(2,fb,view,null);
    // Compile per output colour space, under the actual borrowed target.
    // No framebuffer or XRFrame escapes the synchronous draw.
@@ -172,6 +180,7 @@ export class ThreeStageHost {
  dispose(){
   if(this.disposed)return;
   this.disposed=true;
+  if(this.canaryTarget)this.gl.deleteFramebuffer(this.canaryTarget);
   this.detachReflection();
   if(this.detachOnLoss)this.gl.canvas.removeEventListener('webglcontextlost',this.detachOnLoss);
   this.reflectionView=null;
