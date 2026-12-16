@@ -6,7 +6,7 @@ import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
-import {lighting,scoreFor} from './score.js';
+import {lighting,scoreFor,directStage} from './score.js';
 import {ShowTransport} from './transport.js';
 import {StagePillV2} from './dock.js';
 import {InputOwnershipStack} from './input.js';
@@ -265,7 +265,12 @@ export class PremiereScene extends XRObjectScene{
    this.ignitedAt=clock.time;
    this.audio.stinger(0,position??this.core,.5);
   }else if(['wave','petal','snap','charge'].includes(action)){
-   const event=clock.trigger({position:position??this.petal,kind:action,input,
+   const source=input?.joints?.[8]??input?.ray?.origin??position??this.petal;
+   const root=this.snapshot?.stageRoot;
+   const x=root&&source?Math.cos(root.yaw)*(source[0]-root.center[0])-Math.sin(root.yaw)*(source[2]-root.center[2]):0;
+   const side=input?.handedness==='left'||input?.handedness!=='right'&&x<0?'left':'right';
+   const replyPosition=root?localToWorld(root,[side==='left'?-2.1:2.1,1.1,-2.65]):source;
+   const event=clock.trigger({position:source,side,replyPosition,kind:action,input,
     note:{wave:4,petal:1,snap:2,charge:5}[action],strength:action==='charge'?.9:.62});
    if(event){
     if(action==='petal')this.pickedAt=clock.time;
@@ -305,7 +310,10 @@ export class PremiereScene extends XRObjectScene{
   const {blueprint,compiled}=this;
   const flags=compiled?.interactions;
   const pico=!this.preview||!!this.picoPreview;
-  const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,{pico,level,ignitedAt:this.ignitedAt}):null;
+  const motion=this.motions[0];
+  const sourceSha256=motion?.entry.sha256??(motion&&this.media.readMotion(motion.token)?.sha256);
+  const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,
+   {pico,level,ignitedAt:this.ignitedAt,clipLength:d.clock.clipLength,sourceSha256}):null;
   const initialLevel=d.adaptive.level,evaluation=sample(t,initialLevel);
   const visible=type=>evaluation?.effects[type]?.intensity>.001;
   const coreOrigin=()=>guided('core',0,.025,.91);
@@ -345,6 +353,7 @@ export class PremiereScene extends XRObjectScene{
    this.core=evaluated.flight?.interactive?origin:null;
   }
   if(evaluated&&state.stageRoot){
+   state.stageState=directStage(state.stageState,evaluated,timecode,this.lastCue,this.intro.reducedMotion);
    Object.assign(state,this.stageProps.update(frame,state.stageRoot,evaluated,flags.allowPropGrab));
    if(this.heldBody&&this.heldBody.state!=='held')this.dropHeld();
    const dust=evaluated.effects['ambient-dust'];
@@ -378,7 +387,7 @@ export class PremiereScene extends XRObjectScene{
   const relic=this.relic?.observe();
   if(relic&&autoLamp){relic.intensity=lampFx.intensity;relic.color=lampFx.color;}
   const interaction={relic,touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
-   lastCue:this.lastCue,palm:this.palmAnchor,owners:user.owners};
+   lastCue:this.lastCue?.revision===timecode.revision?this.lastCue:null,palm:this.palmAnchor,owners:user.owners};
   return this.snapshot={...state,line,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
    snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};

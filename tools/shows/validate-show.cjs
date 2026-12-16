@@ -31,8 +31,8 @@ function catalog(){
 
 function lockedChanges(previous,next){
  const errors=[];
- for(const group of ['cast','tables','props','effects','timeline/acts']){
-  const items=show=>group==='timeline/acts'?show.timeline.acts:show[group];
+ for(const group of ['cast','tables','props','effects','timeline/acts','actionCues','curves/particleDensity','curves/lightIntensity']){
+  const items=show=>group.split('/').reduce((parent,key)=>parent?.[key],show)??[];
   for(const [i,item] of items(previous).entries()){
    if(!item.locked)continue;
    const current=items(next).find(row=>row.id===item.id);
@@ -49,13 +49,14 @@ async function main(args){
  if(args.length!==1||index!==-1&&!previous)throw Error('Usage: node tools/shows/validate-show.cjs <file> [--against <prev.json>]');
  if(fs.statSync(args[0]).size>262144)throw Error('/ exceeds 256 KiB');
  const next=load(args[0]);
- const {errors,budget}=validateShowBlueprint(next,catalog());
+ const {errors,budget,warnings=[]}=validateShowBlueprint(next,catalog());
  if(previous&&errors.length===0){
   const before=load(previous);
   const prior=validateShowBlueprint(before);
   if(!prior.ok)throw Error('Invalid --against file '+JSON.stringify(prior.errors));
   errors.push(...lockedChanges(before,next));
  }
+ for(const {pointer,message} of warnings)console.warn(pointer+' '+message);
  for(const {pointer,message} of errors)console.error((pointer||'/')+' '+message);
  if(budget)console.log(JSON.stringify({id:next.id,budget},null,2));
  if(errors.length||budget?.picoVerdict==='block')process.exitCode=1;

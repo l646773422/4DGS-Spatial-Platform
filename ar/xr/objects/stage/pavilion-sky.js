@@ -275,10 +275,10 @@ export function createPavilionSky(back,uniforms){
  back.add(group);
  uniforms.pavilionAtlas={value:atlas()};
  uniforms.pavilionWind={value:0};
- const fade={value:1};
+ const fade={value:1},skyGain={value:1};
  function add(name,geometry,vertexShader,fragmentShader,order,level=0){
   const material=new T.ShaderMaterial({
-   uniforms:{...uniforms,pavilionFade:fade,level:{value:level}},
+   uniforms:{...uniforms,gain:skyGain,pavilionFade:fade,level:{value:level}},
    defines:level===3?{MIST:1}:{},vertexShader,fragmentShader,
    transparent:true,depthWrite:false,side:T.DoubleSide
   });
@@ -295,6 +295,7 @@ export function createPavilionSky(back,uniforms){
  }
  return {update(state,scene){
   group.visible=state.reveal>.001;
+  skyGain.value=Math.max(uniforms.gain.value,(state.hold??0)*.76);
   fade.value=T.MathUtils.smoothstep(state.reveal,.08,.99);
   uniforms.pavilionWind.value=scene.intro?.reducedMotion?0:scene.clock.time;
  }};

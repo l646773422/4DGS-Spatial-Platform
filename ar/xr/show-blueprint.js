@@ -1,3 +1,4 @@
+import {CURVES,compileCurves,curveValue,actionsAt,actionSource,matchesSource} from './show-motion.js';
 import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
 import {localToWorld} from './objects/stage/stage-root.js';
@@ -22,7 +23,8 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio}){
  const boundaries=[0,'petal','release','end'];
  const base=structuredClone(defaults);
  for(const fx of base.effects)if(fx.motif)fx.motif=motif;
- return {schemaVersion:1,id,revision:0,title,subtitle,description,notes:'',
+ return {schemaVersion:2,id,revision:0,title,subtitle,description,notes:'',
+  entryMode:'statue-awaken',actionCues:base.actionCues,curves:base.curves,
   meta:{baseStageId:id,author:'ai',tags:[]},
   stage:{id,mode:'vr',transition:'blueprint',reducedMotion:false},
   atmosphere:{tint:[...tint],gold:[...gold],lightIntensity:1,desktopOnly:{bloom:true,exposureBias:0}},
@@ -113,7 +115,7 @@ export function showBudget(show,catalog={}){
 }
 
 export function validateShowBlueprint(raw,catalog={}){
- const errors=[];
+ const errors=[],warnings=[];
  const error=(pointer,message)=>errors.push({pointer,message});
  check(raw,schema,'',errors);
  if(errors.length)return {ok:false,errors,budget:null};
@@ -145,7 +147,28 @@ export function validateShowBlueprint(raw,catalog={}){
    }
   });
  }
+ for(const name of CURVES){
+  const instants=[];
+  for(const [index,key] of (raw.curves?.[name]??[]).entries()){
+   const path='/curves/'+name+'/'+index;
+   if(ids.has(key.id))error(path+'/id','duplicate id');
+   ids.add(key.id);
+   try{
+    const time=resolveAnchor(key.at,timeline);
+    if(instants.some(t=>Math.abs(time-t)<1e-6))error(path+'/at','duplicate keyframe time');
+    instants.push(time);
+   }catch{error(path+'/at','invalid anchor');}
+  }
+ }
  const actor=cast[0].source;
+ const asset=actor.kind==='catalog'?findMeta(catalog.actors,actor.assetId):findMeta(catalog.sequences,actor.mediaId);
+ for(const [index,cue] of (raw.actionCues??[]).entries()){
+  const path='/actionCues/'+index;
+  if(ids.has(cue.id))error(path+'/id','duplicate id');
+  ids.add(cue.id);
+  if(!matchesSource(cue,actionSource(actor),asset?.sha256))
+   warnings.push({pointer:path,message:'主演素材或版本已变更，重新校对后启用动作标记'});
+ }
  if(actor.kind==='catalog'&&catalog.actors&&!findMeta(catalog.actors,actor.assetId))error('/cast/0/source/assetId','unknown actor');
  if(actor.kind==='local-media'&&catalog.sequences&&!findMeta(catalog.sequences,actor.mediaId))error('/cast/0/source/mediaId','missing sequence');
  if(audio.source.kind==='local-media'&&catalog.audio&&!findMeta(catalog.audio,audio.source.mediaId))error('/audio/source/mediaId','missing audio');
@@ -153,7 +176,7 @@ export function validateShowBlueprint(raw,catalog={}){
  if(budget.propSplats>LIMITS.desktop)error('/props','desktop budget exceeds 300,000 splats');
  if(new TextEncoder().encode(JSON.stringify(raw)).length>262144)error('','blueprint exceeds 256 KiB');
  if(!errors.length)assertCueSheet(programmeLine(timeline));
- return {ok:!errors.length,errors,budget};
+ return {ok:!errors.length,errors,budget,warnings};
 }
 
 export function compileCueSheet(show){
@@ -171,7 +194,8 @@ export function compileCueSheet(show){
  const visible=f=>!!f?.enabled&&(f.intensity??1)>0;
  const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
   allowPetalPick:show.interactions.allowPetalPick&&visible(emblem)};
- return {line,effects,interactions,acts:timeline.acts.map(window),tables:show.tables.map(placement),props:show.props.map(placement)};
+ return {line,effects,interactions,curves:compileCurves(show,time),sourceId:actionSource(show.cast[0].source),
+  actionCues:show.actionCues??[],acts:timeline.acts.map(window),tables:show.tables.map(placement),props:show.props.map(placement)};
 }
 
 function envelope(t,a,b){
@@ -198,7 +222,8 @@ function starFlight({line,effects,interactions},t,ignitedAt){
   ripple:age<0?0:1-age/1.05};
 }
 
-export function evaluateBlueprintAtTime(show,compiled,time,{pico=false,level=0,ignitedAt=null}={}){
+export function evaluateBlueprintAtTime(show,compiled,time,options={}){
+ const {pico=false,level=0,ignitedAt=null}=options;
  const t=clamp(time,0,compiled.line.duration);
  const effects={},flight=starFlight(compiled,t,ignitedAt);
  for(const [type,f] of Object.entries(compiled.effects)){
@@ -218,11 +243,16 @@ export function evaluateBlueprintAtTime(show,compiled,time,{pico=false,level=0,i
   }
   return {id:prop.id,...pose,opacity,scale:prop.scale};
  });
+ const swarm=effects['particle-swarm'];
+ if(swarm&&compiled.curves.particleDensity.length)
+  swarm.density=clamp((swarm.density??1)*curveValue(compiled.curves.particleDensity,t),0,2);
+ const lightIntensity=curveValue(compiled.curves.lightIntensity,t);
+ const actions=actionsAt(compiled,t,options);
  const star=compiled.effects['star-core'];
  const statueSweep=star?.enabled&&star.intensity!==0&&
   compiled.line.coreLandingSec<=compiled.line.awakenAtSec-1.5?
   clamp((t-compiled.line.awakenAtSec+1.5)/1.5,0,1):1;
- return {time:t,flight,statueSweep,effects,tables,props,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
+ return {time:t,flight,statueSweep,actions,lightIntensity,effects,tables,props,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
 }
 
 export const FIELD_TIER=Object.freeze({

@@ -35,7 +35,8 @@ def derive(ar, stage):
         for i, name in enumerate(programme["acts"])
     ]
     return dict(
-        schemaVersion=1, id=stage, revision=0, title=programme["title"],
+        schemaVersion=2, entryMode='statue-awaken', actionCues=template['actionCues'], curves=template['curves'],
+        id=stage, revision=0, title=programme["title"],
         subtitle=STAGES[stage]["subtitle"], description=STAGES[stage]["description"], notes="",
         meta=dict(baseStageId=stage, author="ai", tags=[]),
         stage=dict(id=stage, mode="vr", transition="blueprint", reducedMotion=False),
@@ -139,3 +140,19 @@ def validate(show):
                 if item["type"] in types:
                     raise ValueError(path + "/type: duplicate effect")
                 types.add(item["type"])
+
+    for name in ("particleDensity", "lightIntensity"):
+        instants = []
+        for i, key in enumerate(show.get("curves", {}).get(name, [])):
+            path = f"/curves/{name}/{i}"
+            if key["id"] in ids:
+                raise ValueError(path + "/id: duplicate id")
+            ids.add(key["id"])
+            at = seconds(key["at"])
+            if any(abs(at - t) < 1e-6 for t in instants):
+                raise ValueError(path + "/at: duplicate keyframe time")
+            instants.append(at)
+    for i, cue in enumerate(show.get("actionCues", [])):
+        if cue["id"] in ids:
+            raise ValueError(f"/actionCues/{i}/id: duplicate id")
+        ids.add(cue["id"])

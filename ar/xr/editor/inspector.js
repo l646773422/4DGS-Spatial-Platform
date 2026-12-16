@@ -42,7 +42,8 @@ function card(title,...rows){
 }
 function note(text,warn=false){return div('callout'+(warn?' warn':''),text);}
 const propName=p=>p.name||assetNames[p.assetId]||p.assetId||'展示桌';
-const trackItems=show=>[...show.cast,...show.tables,...show.props,...show.effects,...show.timeline.acts];
+const trackItems=show=>[...show.cast,...show.tables,...show.props,...show.effects,...show.timeline.acts,
+ ...(show.curves?.particleDensity??[]),...(show.curves?.lightIntensity??[])];
 function rawTime(text){
  if(!text.trim())throw Error('时间不能为空');
  return Number.isFinite(Number(text))?Number(text):text.trim();
@@ -60,7 +61,7 @@ export function resizeTimeline(show,duration){
   });
   line.openingDuration=Math.max(.2,scale(line.openingDuration));
   for(const item of trackItems(show)){
-   for(const key of ['start','end','appear','dissolve']){
+   for(const key of ['start','end','appear','dissolve','at']){
     const value=item[key];
     if(typeof value==='number')item[key]=scale(value);
     if(typeof value==='string')item[key]=value.replace(/[0-9]+(?:\.[0-9]+)?$/,n=>String(scale(+n)));

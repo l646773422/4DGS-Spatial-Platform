@@ -115,7 +115,7 @@ export async function localEntry(id,signal){
  const meta=listing.sequences.find(row=>row.id===id);
  if(!meta)throw Error('找不到序列 '+id+'，请检查文件或等待索引完成');
  const url=new URL('sequences/'+id+'/actor.gsseq',local);
- const entry={id:'local-'+id,name:id,type:'4dgs',kind:'motion',defaultHeight:1.6};
+ const entry={id:'local-'+id,sha256:meta.sha256,name:id,type:'4dgs',kind:'motion',defaultHeight:1.6};
  if(meta.version===5){
   const reader=new RemoteSequence(url,meta.bytes);
   return {...entry,remoteSequence:{open:signal=>reader.open(signal)}};

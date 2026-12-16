@@ -150,7 +150,7 @@ export class ActorPlayer{
    }
    if(this.disposed)return;
    if(file)Object.assign(this.config,finishFtcCalibration(this.calibrationFrames,this.config));
-   Object.assign(this.metrics,{ready:true,loading:false,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
+   Object.assign(this.metrics,{ready:true,loading:false,sha256:config.sha256,duration:this.sequence.duration,gpuTextureMiB:+(this.renderer.gpuBytes/1048576).toFixed(1)});
    this.time%=this.sequence.duration;this.playbackPosition=this.time;this.last=null;
    this.report('ready',{state:'done',detail:`${content.name}已就绪 · ${this.sequence.duration} 秒循环`});
  }
