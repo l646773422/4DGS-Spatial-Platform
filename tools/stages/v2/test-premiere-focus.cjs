@@ -1,6 +1,6 @@
 'use strict';
 const {run}=require('../studio-test.cjs');
-const {mockXR}=require('../../test-xr-check-ui.cjs');
+const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 const assert=require('node:assert/strict');
 
 run('premiere-focus',async({page,origin,requests,save})=>{

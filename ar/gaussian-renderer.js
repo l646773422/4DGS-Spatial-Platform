@@ -454,13 +454,20 @@ void main(){
 }`;
 const accumCompositeFragment=`#version 300 es
 precision highp float;
-uniform sampler2D uAccum,uGlow;
+uniform highp sampler2D uAccum,uGlow;
+uniform vec4 uRaster;
 uniform float uWrap;
 uniform ivec2 uOrigin;
 out vec4 outColor;
 void main(){
  ivec2 p=ivec2(gl_FragCoord.xy)-uOrigin;
- vec4 c=texelFetch(uAccum,p,0);
+ // The classic XR budget may use only a subrect of the shared eye.
+ // Clamp to texel centers so a smaller eye never samples stale padding.
+ vec4 c;
+ if(uRaster.x>0.){
+  vec2 q=clamp((vec2(p)+.5)*uRaster.xy,vec2(.5),uRaster.zw-.5);
+  c=texture(uAccum,q/vec2(textureSize(uAccum,0)));
+ }else c=texelFetch(uAccum,p,0);
  if(uWrap>0.&&c.a<.999){
   ivec2 dim=textureSize(uAccum,0),edge=dim-1;
   float x=texelFetch(uAccum,min(edge,p+ivec2(1,0)),0).a;
@@ -595,7 +602,7 @@ export class GaussianSharedDevice extends TextureOwner{
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,target.framebuffer);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,this.accumFbo);
   gl.disable(gl.SCISSOR_TEST);
-  gl.blitFramebuffer(v.x,v.y,v.x+v.width,v.y+v.height,0,0,v.width,v.height,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  gl.blitFramebuffer(v.x,v.y,v.x+v.width,v.y+v.height,0,0,this.rasterW,this.rasterH,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
  }
  _probeEyeDepth(target,v){
   // Cold path only. Match the layer format instead of trying incompatible blits every frame.
@@ -650,7 +657,7 @@ export class GaussianSharedDevice extends TextureOwner{
    const ext=gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float');
    if(!ext){this.floatAccumSupported=false;return false;}
    try{
-    const {program,uniforms}=this._compileProgram(accumCompositeVertex,['uAccum','uOrigin','uGlow','uWrap'],accumCompositeFragment);
+    const {program,uniforms}=this._compileProgram(accumCompositeVertex,['uAccum','uOrigin','uGlow','uWrap','uRaster'],accumCompositeFragment);
     this.compositeProgram=program;this.compositeUniforms=uniforms;
     this.compositeVao=gl.createVertexArray();
     this.accumFbo=gl.createFramebuffer();
@@ -663,6 +670,10 @@ export class GaussianSharedDevice extends TextureOwner{
    this.deleteOwnedTexture(this.accumTex);
    this.restoreUnpack();
    this.accumTex=this.allocTexture(w,h,gl.RGBA16F,8);
+   // Full-size draws still use texelFetch. Only scaled draws filter, after
+   // premultiplied RGBA16F accumulation, never before blending splats.
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.bindTexture(gl.TEXTURE_2D,null);
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.accumTex,0);
@@ -682,6 +693,9 @@ export class GaussianSharedDevice extends TextureOwner{
     this.floatAccumSupported=true;
    }
   }
+  const scale=target?.actorScale??1;
+  this.rasterW=Math.max(1,Math.round(viewport.width*scale));
+  this.rasterH=Math.max(1,Math.round(viewport.height*scale));
   if(needDepth){
    if(this.floatAccumDepthSupported===null)this.floatAccumDepthSupported=this._probeEyeDepth(target,viewport);
    else if(this.floatAccumDepthSupported)this._blitEyeDepth(target,viewport);
@@ -692,7 +706,7 @@ export class GaussianSharedDevice extends TextureOwner{
    }
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
-  gl.viewport(0,0,viewport.width,viewport.height);
+  gl.viewport(0,0,this.rasterW,this.rasterH);
   gl.disable(gl.SCISSOR_TEST);
   gl.colorMask(true,true,true,true);
   gl.clearColor(0,0,0,0);
@@ -716,6 +730,9 @@ export class GaussianSharedDevice extends TextureOwner{
    gl.activeTexture(gl.TEXTURE0);
   }
   gl.uniform2i(this.compositeUniforms.uOrigin,viewport.x,viewport.y);
+  const scaled=this.rasterW!==viewport.width||this.rasterH!==viewport.height;
+  gl.uniform4f(this.compositeUniforms.uRaster,scaled?this.rasterW/viewport.width:0,
+   this.rasterH/viewport.height,this.rasterW,this.rasterH);
   gl.bindVertexArray(this.compositeVao);
   gl.drawArrays(gl.TRIANGLES,0,3);
   if(target?.wrap){
@@ -1404,7 +1421,9 @@ export class ActorGpuSlot extends TextureOwner{
   }
   const modelView=multiply(view,model);
   gl.uniformMatrix4fv(u.uModelView,false,modelView);gl.uniformMatrix4fv(u.uProjection,false,projection);
-  gl.uniform3fv(u.uEye,eye);gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniform1f(u.uTime,time);
+  gl.uniform3fv(u.uEye,eye);
+  gl.uniform2f(u.uSize,usedFloatAccum?this.device.rasterW:viewport.width,usedFloatAccum?this.device.rasterH:viewport.height);
+  gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
   gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??!!r.antialiased)?1:0);
   gl.uniform1f(u.uOpacity,opacity);

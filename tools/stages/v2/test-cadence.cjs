@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const stage=process.argv[2]||'celestial-pavilion';
 run('v2-cadence',async({page,origin,save})=>{
  const xr=process.argv.includes('--xr');
- if(xr)await page.addInitScript(require('../../test-xr-check-ui.cjs').mockXR);
+ if(xr)await page.addInitScript(require('../../tests/test-xr-check-ui.cjs').mockXR);
  await page.addInitScript(()=>{
   const api=WebGL2RenderingContext.prototype;
   window.cold=[];
