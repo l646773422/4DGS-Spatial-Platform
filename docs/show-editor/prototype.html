@@ -1,0 +1,3164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070b11">
+<title>LUMINA · 演出编排台（原型预览）</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face {
+  font-family: "LuminaSong";
+  src: url("../../ar/content/stages/_shared/lumina-sc.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --bg-deep: #06090f;
+  --bg-panel: #0c121b;
+  --bg-elev: #121b27;
+  --bg-card: #162130;
+  --bg-hover: #1c2a3c;
+  --line: rgba(235, 224, 198, 0.11);
+  --line-strong: rgba(235, 224, 198, 0.24);
+  --ink: #f4f0e6;
+  --ink-dim: #9aa7b6;
+  --ink-faint: #667385;
+  --gold: #f1d39a;
+  --gold-bright: #ffe6b8;
+  --gold-soft: rgba(241, 211, 154, 0.14);
+  --gold-glow: rgba(241, 211, 154, 0.32);
+  --cyan: #6bd5ff;
+  --cyan-soft: rgba(107, 213, 255, 0.14);
+  --sage: #b9e28c;
+  --sage-soft: rgba(185, 226, 140, 0.14);
+  --amber: #f59e6c;
+  --amber-soft: rgba(245, 158, 108, 0.16);
+  --danger: #ff6e78;
+  --danger-soft: rgba(255, 110, 120, 0.18);
+  --purple: #b59bff;
+  --serif: "LuminaSong", "FZShuSong-Z01", "STSong", "Songti SC", Georgia, serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: Consolas, "SFMono-Regular", Menlo, monospace;
+  --radius: 8px;
+  --radius-sm: 5px;
+}
+
+* { box-sizing: border-box; user-select: none; }
+input, textarea, select { user-select: text; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--ink);
+  font: 12.5px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(235, 224, 198, 0.14); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(241, 211, 154, 0.34); }
+
+/* App Shell Grid */
+.workbench {
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) 256px;
+  grid-template-columns: 264px minmax(0, 1fr) 316px;
+  grid-template-areas:
+    "top top top"
+    "left stage right"
+    "timeline timeline timeline";
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(70% 50% at 50% 0%, rgba(241, 211, 154, 0.05), transparent 60%), var(--bg-deep);
+}
+
+/* ========== TOP BAR ========== */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #101723 0%, #0b111a 100%);
+  border-bottom: 1px solid var(--line);
+  z-index: 20;
+}
+.top-left, .top-center, .top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  transition: all .18s;
+}
+.home-btn:hover { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+.brand svg { width: 22px; height: 22px; color: var(--gold); flex-shrink: 0; }
+.brand-title { font: 600 14px/1 var(--serif); letter-spacing: 0.12em; color: var(--gold-bright); }
+.proto-pill {
+  font: 600 10px/1 var(--mono);
+  letter-spacing: 0.06em;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  border: 1px solid rgba(107, 213, 255, 0.28);
+}
+
+.show-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2px 6px 2px 10px;
+  height: 32px;
+}
+.show-picker select {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: 600 12.5px var(--sans);
+  outline: none;
+  cursor: pointer;
+  min-width: 170px;
+}
+.show-picker option { background: #101824; color: var(--ink); }
+.dirty-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  display: none;
+}
+.dirty-dot.show { display: inline-block; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: 500 12px/1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-hover); color: var(--gold-bright); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.btn.icon-only { width: 30px; padding: 0; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ink-dim); }
+.btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,0.06); color: var(--ink); }
+.btn.active { background: var(--gold-soft); border-color: rgba(241, 211, 154, 0.55); color: var(--gold-bright); }
+.btn.primary {
+  background: linear-gradient(110deg, #fae2b2 0%, #dfb26a 100%);
+  color: #16120c;
+  border-color: rgba(255, 238, 198, 0.7);
+  font-weight: 700;
+  padding: 0 14px;
+  box-shadow: 0 2px 16px rgba(241, 211, 154, 0.22);
+}
+.btn.primary:hover:not(:disabled) { filter: brightness(1.07); color: #16120c; }
+.btn.primary:disabled { background: #2d2a24; color: #8c8270; border-color: var(--line); box-shadow: none; }
+
+.collab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: rgba(181, 155, 255, 0.1);
+  border: 1px solid rgba(181, 155, 255, 0.26);
+  color: #d6c8ff;
+  font-size: 11.5px;
+}
+.collab-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--purple); }
+
+/* ========== PANELS (LEFT & RIGHT) ========== */
+.panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  min-height: 0;
+  overflow: hidden;
+}
+.panel-left { grid-area: left; border-right: 1px solid var(--line); }
+.panel-right { grid-area: right; border-left: 1px solid var(--line); }
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 9px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.015);
+  flex-shrink: 0;
+}
+.panel-header h2 {
+  margin: 0;
+  font: 600 12px/1 var(--sans);
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px 14px;
+}
+
+/* Outline Groups */
+.group-block { margin-bottom: 10px; }
+.group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+.group-title .count { font-family: var(--mono); color: var(--ink-dim); }
+.group-title .mini-add {
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--gold);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.group-title .mini-add:hover { border-color: var(--gold); background: var(--gold-soft); }
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  margin-bottom: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.tree-item:hover { background: rgba(255, 255, 255, 0.04); }
+.tree-item.selected {
+  background: linear-gradient(90deg, rgba(241, 211, 154, 0.16), rgba(241, 211, 154, 0.05));
+  border-color: rgba(241, 211, 154, 0.42);
+}
+.tree-item.dimmed { opacity: 0.5; }
+.tree-icon {
+  width: 20px; height: 20px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.06);
+}
+.tree-main { flex: 1; min-width: 0; }
+.tree-name {
+  font-size: 12.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-sub {
+  font: 10.5px/1.2 var(--mono);
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag {
+  font: 600 9.5px/1 var(--mono);
+  padding: 2px 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.tag.ai { background: rgba(181, 155, 255, 0.16); color: #d3c2ff; }
+.tag.human { background: var(--gold-soft); color: var(--gold); }
+.tag.grab { background: var(--cyan-soft); color: var(--cyan); }
+.tag.decor { background: rgba(255,255,255,0.08); color: var(--ink-dim); }
+.tag.lock { background: var(--amber-soft); color: var(--amber); }
+.tag.warn { background: var(--danger-soft); color: var(--danger); }
+
+.eye-btn {
+  width: 22px; height: 22px;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.eye-btn:hover { background: rgba(255,255,255,0.08); color: var(--gold); }
+.eye-btn.off { color: var(--ink-faint); opacity: 0.45; }
+
+/* Add Prop Drawer inside left panel */
+.asset-drawer {
+  border-top: 1px solid var(--line);
+  padding: 9px 10px;
+  background: #0a0f17;
+  flex-shrink: 0;
+}
+.asset-drawer-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--ink-dim);
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.asset-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .14s;
+}
+.asset-chip:hover { border-color: var(--gold); background: var(--bg-hover); }
+.asset-chip small { font-family: var(--mono); color: var(--ink-faint); font-size: 10px; }
+.asset-chip.heavy { border-color: rgba(255, 110, 120, 0.35); }
+.asset-chip.heavy small { color: var(--danger); }
+
+/* AI Director Notes box */
+.notes-box {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+  background: #090e15;
+  flex-shrink: 0;
+}
+.notes-box label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #cbbcff;
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.notes-box textarea {
+  width: 100%;
+  height: 52px;
+  resize: none;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: 11.5px/1.4 var(--sans);
+  padding: 5px 7px;
+  outline: none;
+}
+.notes-box textarea:focus { border-color: rgba(181, 155, 255, 0.55); }
+
+/* ========== CENTER VIEWPORT ========== */
+.viewport-wrap {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  background: #03060b;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+#stageCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+#stageCanvas.dragging { cursor: grabbing; }
+#stageCanvas.pointer { cursor: pointer; }
+
+.vp-bar-tl {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  z-index: 5;
+}
+.vp-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: rgba(10, 15, 24, 0.82);
+  border: 1px solid var(--line-strong);
+  backdrop-filter: blur(10px);
+}
+.vp-pill-group button {
+  height: 25px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 500 11.5px/1 var(--sans);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all .14s;
+}
+.vp-pill-group button kbd {
+  font: 600 10px/1 var(--mono);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.08);
+  color: inherit;
+}
+.vp-pill-group button:hover { color: var(--ink); background: rgba(255,255,255,0.06); }
+.vp-pill-group button.active { background: var(--gold); color: #16110a; font-weight: 700; }
+.vp-pill-group button.active kbd { background: rgba(0,0,0,0.18); }
+
+/* PICO Preview & Budget HUD (top-right of viewport) */
+.vp-hud-tr {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 264px;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: rgba(10, 15, 24, 0.86);
+  border: 1px solid var(--line-strong);
+  backdrop-filter: blur(12px);
+  z-index: 5;
+}
+.hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hud-title {
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.verdict-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 8px var(--sage); flex-shrink: 0; }
+.verdict-dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.verdict-dot.block { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+
+.mode-switch {
+  display: inline-flex;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: rgba(0,0,0,0.35);
+  flex-shrink: 0;
+}
+.mode-switch button {
+  border: 0;
+  padding: 3px 7px;
+  font: 600 10.5px/1.2 var(--sans);
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mode-switch button.active { background: var(--cyan); color: #07131d; }
+
+.meter-row { margin-bottom: 6px; }
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  font: 10.5px/1.2 var(--mono);
+  color: var(--ink-dim);
+  margin-bottom: 3px;
+}
+.meter-head strong { color: var(--ink); }
+.meter-head strong.danger { color: var(--danger); }
+.meter-head strong.warn { color: var(--amber); }
+.meter-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.09);
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--sage), var(--cyan));
+  transition: width .22s, background .22s;
+}
+.meter-fill.warn { background: var(--amber); }
+.meter-fill.block { background: var(--danger); }
+
+.hud-foot {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 5px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+  font: 10.5px/1.2 var(--mono);
+  color: var(--ink-faint);
+}
+
+/* Bottom-left Viewport Overlay Info */
+.vp-corner-bl {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  pointer-events: none;
+  z-index: 4;
+}
+.vp-stage-label {
+  font: 400 22px/1.15 var(--serif);
+  color: var(--ink);
+  text-shadow: 0 2px 14px rgba(0,0,0,0.85);
+  letter-spacing: 0.08em;
+}
+.vp-stage-meta {
+  font: 11px/1.4 var(--mono);
+  color: var(--gold);
+  opacity: 0.9;
+  text-shadow: 0 1px 8px rgba(0,0,0,0.9);
+}
+
+.vp-hint-br {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: rgba(8, 12, 19, 0.72);
+  border: 1px solid var(--line);
+  font: 11px/1.3 var(--sans);
+  color: var(--ink-dim);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* PICO Preview Frame Indicator */
+.pico-banner {
+  position: absolute;
+  top: 48px;
+  left: 12px;
+  padding: 4px 11px;
+  border-radius: 14px;
+  background: rgba(107, 213, 255, 0.16);
+  border: 1px solid rgba(107, 213, 255, 0.45);
+  color: var(--cyan);
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.04em;
+  display: none;
+  z-index: 5;
+  pointer-events: none;
+}
+.pico-banner.show { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ========== RIGHT INSPECTOR ========== */
+.insp-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 11px;
+  margin-bottom: 10px;
+}
+.insp-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 9px;
+  letter-spacing: 0.04em;
+}
+.insp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.insp-row:last-child { margin-bottom: 0; }
+.insp-label {
+  font-size: 11.5px;
+  color: var(--ink-dim);
+  flex-shrink: 0;
+  min-width: 72px;
+}
+.insp-val {
+  font: 11.5px var(--mono);
+  color: var(--ink);
+  min-width: 44px;
+  text-align: right;
+}
+.insp-input, .insp-select {
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: #090e16;
+  color: var(--ink);
+  font: 12px var(--sans);
+  outline: none;
+}
+.insp-input:focus, .insp-select:focus { border-color: var(--gold); }
+.insp-range {
+  flex: 1;
+  accent-color: var(--gold);
+  cursor: pointer;
+  height: 4px;
+}
+.vec3-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  flex: 1;
+}
+.vec-cell {
+  display: flex;
+  align-items: center;
+  background: #090e16;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+  height: 26px;
+}
+.vec-cell span {
+  width: 15px;
+  text-align: center;
+  font: 700 10px var(--mono);
+  color: var(--ink-dim);
+  background: rgba(255,255,255,0.04);
+  line-height: 26px;
+  flex-shrink: 0;
+}
+.vec-cell.ax span { color: #ff8585; }
+.vec-cell.ay span { color: #9be88f; }
+.vec-cell.az span { color: #7ac9ff; }
+.vec-cell input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 11px var(--mono);
+  padding: 0 4px;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.vec-cell input::-webkit-outer-spin-button,
+.vec-cell input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.stage-thumbs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.stage-thumb {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid var(--line);
+  cursor: pointer;
+  aspect-ratio: 16 / 9;
+  background: #0a1019;
+  padding: 0;
+  text-align: left;
+}
+.stage-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.78;
+  transition: opacity .18s, transform .25s;
+}
+.stage-thumb:hover img { opacity: 1; transform: scale(1.04); }
+.stage-thumb.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold-glow); }
+.stage-thumb.active img { opacity: 1; }
+.stage-thumb span {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 12px 7px 5px;
+  background: linear-gradient(transparent, rgba(5, 9, 15, 0.92));
+  font: 600 11px/1.1 var(--sans);
+  color: var(--ink);
+}
+
+.seg-control {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 3px;
+  background: #090e16;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  flex: 1;
+}
+.seg-control.tri { grid-template-columns: repeat(3, 1fr); }
+.seg-control button {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 6px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 500 11.5px var(--sans);
+  cursor: pointer;
+}
+.seg-control button.active { background: var(--gold-soft); color: var(--gold-bright); font-weight: 600; }
+
+.toggle-pill {
+  width: 36px; height: 20px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: #090e16;
+  position: relative;
+  cursor: pointer;
+  transition: background .16s, border-color .16s;
+  flex-shrink: 0;
+}
+.toggle-pill::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  transition: transform .16s, background .16s;
+}
+.toggle-pill.on { background: var(--gold-soft); border-color: var(--gold); }
+.toggle-pill.on::after { transform: translateX(16px); background: var(--gold); }
+
+.swatch-row { display: flex; align-items: center; gap: 6px; flex: 1; }
+.swatch {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.swatch.active { border-color: #fff; transform: scale(1.1); }
+input[type="color"] {
+  width: 26px; height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.callout {
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  background: rgba(107, 213, 255, 0.08);
+  border: 1px solid rgba(107, 213, 255, 0.24);
+  color: #bcebff;
+  margin-top: 6px;
+}
+.callout.warn {
+  background: rgba(245, 158, 108, 0.1);
+  border-color: rgba(245, 158, 108, 0.34);
+  color: #ffd3b8;
+}
+
+/* ========== BOTTOM TIMELINE ========== */
+.timeline-dock {
+  grid-area: timeline;
+  display: flex;
+  flex-direction: column;
+  background: #090e16;
+  border-top: 1px solid var(--line-strong);
+  min-height: 0;
+}
+.tl-transport {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: #0d1420;
+  flex-shrink: 0;
+}
+.tl-left, .tl-mid, .tl-right { display: flex; align-items: center; gap: 8px; }
+.timecode {
+  font: 700 14px/1 var(--mono);
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+  min-width: 132px;
+}
+.timecode span { color: var(--ink-faint); font-weight: 400; font-size: 12px; }
+.act-badge {
+  font: 600 11.5px/1 var(--serif);
+  letter-spacing: 0.1em;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(241, 211, 154, 0.32);
+  color: var(--gold);
+}
+
+.tl-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 186px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.tl-labels {
+  border-right: 1px solid var(--line);
+  background: #0b1019;
+  display: flex;
+  flex-direction: column;
+}
+.tl-label-head {
+  height: 24px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 10px var(--mono);
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+}
+.tl-track-label {
+  flex: 1;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  font-size: 11.5px;
+  color: var(--ink-dim);
+}
+.tl-track-label small { font: 10px var(--mono); color: var(--ink-faint); }
+
+.tl-lanes-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #070b12;
+}
+.tl-ruler {
+  height: 24px;
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  background: #0c131e;
+  cursor: ew-resize;
+}
+.tl-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid rgba(255,255,255,0.1);
+  padding-left: 4px;
+  font: 10px/22px var(--mono);
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+.tl-beat {
+  position: absolute;
+  top: 15px;
+  bottom: 0;
+  border-left: 1px solid rgba(241, 211, 154, 0.14);
+  pointer-events: none;
+}
+.tl-lane {
+  flex: 1;
+  position: relative;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  min-height: 36px;
+}
+#laneEffects { flex: 1.85; min-height: 62px; }
+#laneProps { flex: 1.35; min-height: 44px; }
+.tl-track-label.fx-lbl { flex: 1.85; min-height: 62px; }
+.tl-track-label.prop-lbl { flex: 1.35; min-height: 44px; }
+
+/* Acts strip */
+.act-seg {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 4px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  font: 600 11px var(--serif);
+  letter-spacing: 0.08em;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.act-seg.a0 { background: rgba(107, 213, 255, 0.14); border: 1px solid rgba(107, 213, 255, 0.3); color: #bfeaff; }
+.act-seg.a1 { background: rgba(181, 155, 255, 0.16); border: 1px solid rgba(181, 155, 255, 0.34); color: #dfd2ff; }
+.act-seg.a2 { background: rgba(241, 211, 154, 0.18); border: 1px solid rgba(241, 211, 154, 0.42); color: var(--gold-bright); }
+
+/* Draggable cue diamonds */
+.cue-pin {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  cursor: ew-resize;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cue-diamond {
+  width: 11px; height: 11px;
+  background: var(--gold);
+  border: 1.5px solid #15120d;
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px rgba(241, 211, 154, 0.6);
+  transition: transform .12s, background .12s;
+}
+.cue-pin:hover .cue-diamond, .cue-pin.dragging .cue-diamond {
+  transform: rotate(45deg) scale(1.28);
+  background: #fff4d6;
+}
+.cue-tag {
+  margin-top: 3px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(8, 12, 19, 0.88);
+  border: 1px solid rgba(241, 211, 154, 0.34);
+  font: 600 9.5px/1.1 var(--mono);
+  color: var(--gold-bright);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Clip coverage lane */
+.cov-seg {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  font: 10px var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cov-seg.ok { background: rgba(185, 226, 140, 0.16); border: 1px solid rgba(185, 226, 140, 0.36); color: var(--sage); }
+.cov-seg.hold { background: rgba(181, 155, 255, 0.18); border: 1px dashed rgba(181, 155, 255, 0.5); color: #dcd0ff; }
+.cov-seg.loop { background: rgba(245, 158, 108, 0.18); border: 1px dashed rgba(245, 158, 108, 0.5); color: #ffd0b0; }
+
+/* Effect & Prop bars */
+.clip-bar {
+  position: absolute;
+  height: 16px;
+  border-radius: 4px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: filter .12s, border-color .12s;
+}
+.clip-bar:hover { filter: brightness(1.16); }
+.clip-bar.selected { border-color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,0.45); z-index: 4; }
+.clip-bar.fx { background: rgba(241, 211, 154, 0.22); border-color: rgba(241, 211, 154, 0.45); color: var(--gold-bright); }
+.clip-bar.fx.alt { background: rgba(107, 213, 255, 0.2); border-color: rgba(107, 213, 255, 0.42); color: #ccf0ff; }
+.clip-bar.prop { background: rgba(185, 226, 140, 0.2); border-color: rgba(185, 226, 140, 0.44); color: #def7c4; }
+.clip-bar.table { background: rgba(245, 158, 108, 0.2); border-color: rgba(245, 158, 108, 0.44); color: #ffd9c2; }
+.clip-bar .anchor-chip { font: 9.5px var(--mono); opacity: 0.85; }
+.clip-handle {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.clip-handle.l { left: 0; }
+.clip-handle.r { right: 0; }
+
+/* Playhead */
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: #ff6961;
+  box-shadow: 0 0 10px rgba(255, 105, 97, 0.8);
+  pointer-events: none;
+  z-index: 12;
+}
+.playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5.5px;
+  width: 12px;
+  height: 11px;
+  background: #ff6961;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+
+/* Toast Notification */
+.toast {
+  position: fixed;
+  bottom: 268px;
+  left: 50%;
+  transform: translate(-50%, 8px);
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(13, 20, 32, 0.94);
+  border: 1px solid rgba(241, 211, 154, 0.5);
+  color: var(--gold-bright);
+  font-size: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s, transform .22s;
+  z-index: 100;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { border-color: rgba(255, 110, 120, 0.65); color: #ffb5ba; }
+
+/* Modal for Audio Upload Simulation */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.72);
+  backdrop-filter: blur(6px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: 440px;
+  max-width: 92vw;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+}
+.modal h3 { margin: 0 0 8px; font: 600 16px var(--serif); color: var(--gold-bright); letter-spacing: 0.06em; }
+.modal p { margin: 0 0 14px; color: var(--ink-dim); font-size: 12px; line-height: 1.55; }
+.dropzone {
+  border: 1.5px dashed rgba(241, 211, 154, 0.4);
+  border-radius: 8px;
+  padding: 20px 14px;
+  text-align: center;
+  background: rgba(241, 211, 154, 0.04);
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.dropzone:hover { background: rgba(241, 211, 154, 0.09); border-color: var(--gold); }
+.progress-track { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 10px 0; }
+.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold), var(--cyan)); transition: width .15s; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="workbench">
+  <!-- ========== TOP BAR ========== -->
+  <header class="topbar">
+    <div class="top-left">
+      <a class="home-btn" href="../../ar/home/" title="返回统一主页">← 主页</a>
+      <div class="brand">
+        <svg viewBox="-28 -28 56 56" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.4">
+            <ellipse rx="22" ry="10" transform="rotate(-38)"/>
+            <ellipse rx="22" ry="10" transform="rotate(38)"/>
+          </g>
+          <path d="M0 -24Q2 -2 14 0Q2 2 0 24Q-2 2 -14 0Q-2 -2 0 -24" fill="currentColor"/>
+        </svg>
+        <span class="brand-title">LUMINA · 演出编排台</span>
+      </div>
+      <span class="proto-pill">PROTOTYPE v2</span>
+      <div class="show-picker">
+        <span class="dirty-dot" id="dirtyDot" title="有未保存改动"></span>
+        <select id="showSelect" aria-label="选择剧目"></select>
+      </div>
+      <button class="btn" id="btnDuplicate" title="基于当前剧目另存为新副本">复制剧目</button>
+      <button class="btn ghost" id="btnReset" title="删除覆盖草稿并还原内置默认">恢复默认</button>
+    </div>
+
+    <div class="top-center">
+      <button class="btn icon-only" id="btnUndo" title="撤销 (Ctrl+Z)" disabled>↶</button>
+      <button class="btn icon-only" id="btnRedo" title="重做 (Ctrl+Y)" disabled>↷</button>
+      <div class="collab-badge" id="collabBadge" title="AI 导演初稿与人类锁定项状态">
+        <span class="dot"></span>
+        <span id="collabText">AI 导演框架 · 2 项人工锁定</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button class="btn" id="btnExportJson" title="预览当前 ShowBlueprint v1 JSON">查看蓝图 JSON</button>
+      <button class="btn" id="btnSave">保存草稿</button>
+      <button class="btn primary" id="btnPushPico">设为 PICO 默认首映</button>
+    </div>
+  </header>
+
+  <!-- ========== LEFT OUTLINE & ASSETS ========== -->
+  <aside class="panel panel-left">
+    <div class="panel-header">
+      <h2>场景大纲 <span>OUTLINE</span></h2>
+      <span style="font:10.5px var(--mono);color:var(--ink-faint)" id="revLabel">rev.3</span>
+    </div>
+    <div class="panel-scroll" id="outlineTree"></div>
+
+    <div class="asset-drawer">
+      <div class="asset-drawer-title">
+        <span>＋ 一键摆入 3DGS 素材</span>
+        <span style="font:10px var(--mono);color:var(--ink-faint)">StageRoot</span>
+      </div>
+      <div class="asset-grid" id="assetShelf"></div>
+    </div>
+
+    <div class="notes-box">
+      <label>
+        <span>✦ AI 导演 / 人类协作备注 (notes)</span>
+        <span style="font:10px var(--mono);opacity:.7">同步落盘</span>
+      </label>
+      <textarea id="notesInput" placeholder="写给 AI 导演的调整意见，或记录编排意图…"></textarea>
+    </div>
+  </aside>
+
+  <!-- ========== CENTER 3D VIEWPORT ========== -->
+  <main class="viewport-wrap">
+    <canvas id="stageCanvas"></canvas>
+
+    <div class="vp-bar-tl">
+      <div class="vp-pill-group" id="gizmoGroup">
+        <button data-gizmo="move" class="active" title="地面 XZ 移动">移动 <kbd>W</kbd></button>
+        <button data-gizmo="rotate" title="绕 Y 轴旋转">旋转 <kbd>E</kbd></button>
+        <button data-gizmo="scale" title="等比缩放">缩放 <kbd>R</kbd></button>
+        <button id="btnGround" title="吸附至地面或下方展示桌">贴地 <kbd>G</kbd></button>
+      </div>
+      <div class="vp-pill-group" id="camGroup">
+        <button data-cam="free" class="active">自由视角</button>
+        <button data-cam="cinema">运镜预览</button>
+        <button id="btnCamReset" title="复位机位">复位</button>
+      </div>
+      <div class="vp-pill-group" id="spaceGroup">
+        <button data-space="vr" class="active">VR 舞台</button>
+        <button data-space="mr">MR 透视</button>
+      </div>
+    </div>
+
+    <div class="pico-banner" id="picoBanner">
+      ● PICO 预览档 · Medium / 无 Bloom / 320px 反射 / 静态装饰静止
+    </div>
+
+    <div class="vp-hud-tr">
+      <div class="hud-top">
+        <div class="hud-title">
+          <span class="verdict-dot" id="verdictDot"></span>
+          <span id="verdictLabel">PICO 预算安全</span>
+        </div>
+        <div class="mode-switch" id="qualitySwitch">
+          <button data-tier="desktop" class="active">桌面</button>
+          <button data-tier="pico">PICO 档</button>
+        </div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-head"><span>道具 Splats</span><strong id="hudSplats">15.7k / 60k</strong></div>
+        <div class="meter-bar"><div class="meter-fill" id="barSplats" style="width:26%"></div></div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-head"><span>Overlay Draws/眼</span><strong id="hudDraws">1 / 2</strong></div>
+        <div class="meter-bar"><div class="meter-fill" id="barDraws" style="width:50%"></div></div>
+      </div>
+      <div class="hud-foot">
+        <span id="hudPcm">PCM ~6.0 MiB</span>
+        <span id="hudFps">72Hz 预估 OK</span>
+      </div>
+    </div>
+
+    <div class="vp-corner-bl">
+      <div class="vp-stage-label" id="vpTitle">水月引</div>
+      <div class="vp-stage-meta" id="vpSub">CELESTIAL PAVILION · STAGE ROOT (0, 0, 0)</div>
+    </div>
+
+    <div class="vp-hint-br">左键点选物体/拖 Gizmo · 空白处拖拽旋转视角 · 滚轮缩放 · 空格播放/暂停</div>
+  </main>
+
+  <!-- ========== RIGHT INSPECTOR ========== -->
+  <aside class="panel panel-right">
+    <div class="panel-header">
+      <h2 id="inspHeader">属性检查器 <span>INSPECTOR</span></h2>
+      <span id="inspBadge"></span>
+    </div>
+    <div class="panel-scroll" id="inspectorBody"></div>
+  </aside>
+
+  <!-- ========== BOTTOM MULTI-TRACK TIMELINE ========== -->
+  <section class="timeline-dock">
+    <div class="tl-transport">
+      <div class="tl-left">
+        <button class="btn icon-only" id="btnRewind" title="回到起点">⏮</button>
+        <button class="btn" id="btnPlay" style="min-width:68px">▶ 播放</button>
+        <div class="timecode"><b id="tcNow">00:12.40</b> <span>/ <span id="tcDur">00:28.00</span></span></div>
+        <span class="act-badge" id="actBadge">第二幕 · 屏息剪影</span>
+      </div>
+      <div class="tl-mid">
+        <span style="font:11px var(--mono);color:var(--ink-faint)">拖动金色菱形节点 → 挂靠相对锚点（如 awaken+0s）的特效与道具将自动联动</span>
+      </div>
+      <div class="tl-right">
+        <button class="btn active" id="btnBeatGrid">120 BPM 网格</button>
+        <button class="btn active" id="btnSnap">吸附 0.1s</button>
+      </div>
+    </div>
+
+    <div class="tl-body">
+      <div class="tl-labels">
+        <div class="tl-label-head"><span>TIMELINE TRACKS</span><span id="bpmTag">120 BPM</span></div>
+        <div class="tl-track-label"><span>分幕 &amp; 关键节点</span><small>5 cues</small></div>
+        <div class="tl-track-label"><span>演员素材覆盖度</span><small>10s clip</small></div>
+        <div class="tl-track-label fx-lbl"><span>特效积木时间窗</span><small id="fxCountTag">5 active</small></div>
+        <div class="tl-track-label prop-lbl"><span>道具与展示桌显隐</span><small id="propCountTag">2 items</small></div>
+      </div>
+
+      <div class="tl-lanes-wrap" id="tlLanes">
+        <div class="tl-ruler" id="tlRuler"></div>
+        <div class="tl-lane" id="laneActs"></div>
+        <div class="tl-lane" id="laneCoverage"></div>
+        <div class="tl-lane" id="laneEffects"></div>
+        <div class="tl-lane" id="laneProps"></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Audio Upload Preprocessing Simulation Modal -->
+<div class="modal-backdrop" id="audioModal">
+  <div class="modal">
+    <h3>上传自定义配乐（PC 端预处理 48kHz 流式 PCM）</h3>
+    <p>为防止 PICO 头显解码大体积 MP3 触发 OOM，PC 编排台会在本地使用 <code>OfflineAudioContext</code> 预处理为 48 kHz 双声道 int16 流式 <code>track.pcm</code>（上限 180s），落盘至 <code>local-media/audio/</code> 供头显按 8s 窗口流式读取。</p>
+    <div class="dropzone" id="mockAudioDrop">
+      <div style="font-size:13px;color:var(--gold-bright);margin-bottom:4px">点击模拟选择一首自定义配乐（如 moonlight_remix.mp3 · 44.1kHz）</div>
+      <div style="font-size:11px;color:var(--ink-faint)">原型演示：点击后模拟重采样、Onset 节拍分析与落盘流程</div>
+    </div>
+    <div id="audioProcBox" style="display:none">
+      <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--cyan)">
+        <span id="audioProcStep">OfflineAudioContext 重采样至 48kHz…</span>
+        <span id="audioProcPct">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="audioProcBar"></div></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnCloseAudio">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Blueprint JSON Preview Modal -->
+<div class="modal-backdrop" id="jsonModal">
+  <div class="modal" style="width:620px">
+    <h3>ShowBlueprint v1 实时预览（AI 与编排台同源结构）</h3>
+    <p>包含相对时间锚点、<code>locked / by</code> 人工保护锁、<code>revision</code> 乐观锁与实时 PICO 预算评估。</p>
+    <pre id="jsonPre" style="max-height:360px;overflow:auto;background:#070b12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:11px/1.45 var(--mono);color:#d7e5f7;margin:0;user-select:text"></pre>
+    <div class="modal-actions">
+      <button class="btn" id="btnCopyJson">复制 JSON</button>
+      <button class="btn primary" id="btnCloseJson">完成</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ===== Stage Metadata & Asset Library =====
+  const STAGES = {
+    'celestial-pavilion': {
+      id: 'celestial-pavilion', name: '天宫镜水', en: 'Celestial Pavilion',
+      title: '水月引', img: '../../ar/xr/review/celestial-pavilion.jpg',
+      defaultTint: '#ffe8d2', defaultGold: '#ff9b30', bgGrad: ['#081322', '#0b1e28', '#060c14'],
+      motif: 'default', acts: ['月下独白', '屏息剪影', '万象流金'],
+      desc: '月落镜湖，玉影初醒。轻触一瓣流金，拨响湖上的弦。'
+    },
+    'prism-nova': {
+      id: 'prism-nova', name: '星穹棱镜', en: 'Prism Nova',
+      title: '折光协奏', img: '../../ar/xr/review/prism-nova.jpg',
+      defaultTint: '#d8e8ff', defaultGold: '#6bd5ff', bgGrad: ['#100d24', '#161b3a', '#070a15'],
+      motif: 'prism', acts: ['棱镜微光', '悬浮折影', '星穹合奏'],
+      desc: '棱镜折开星光，舞步踏亮穹顶。伸手接住一束光，加入这场合奏。'
+    },
+    'abyssal-aurora': {
+      id: 'abyssal-aurora', name: '深渊极光', en: 'Abyssal Aurora',
+      title: '潮汐回声', img: '../../ar/xr/review/abyssal-aurora.jpg',
+      defaultTint: '#c8f5f0', defaultGold: '#54f0c8', bgGrad: ['#04151e', '#082734', '#040b12'],
+      motif: 'tide', acts: ['深海静默', '极光漫柱', '回声潮涌'],
+      desc: '深海静下来，极光漫过石柱。挥动指尖，让海底响起回声。'
+    },
+    'cyber-observatory': {
+      id: 'cyber-observatory', name: '赛博星轨', en: 'Cyber Observatory',
+      title: '星环脉冲', img: '../../ar/xr/review/cyber-observatory.jpg',
+      defaultTint: '#e6d8ff', defaultGold: '#ff70c8', bgGrad: ['#120a1f', '#1d1033', '#070912'],
+      motif: 'orbit', acts: ['星环启动', '引力停顿', '银河共振'],
+      desc: '星环转动，时针与鼓点重合。轻拨一道星轨，改变银河的节奏。'
+    }
+  };
+
+  const PROP_CATALOG = [
+    { assetId: 'table', name: '展示桌', kind: 'table', splats: 13000, color: '#d4a373', icon: '▭' },
+    { assetId: 'shiba', name: '柴犬摆件', kind: 'prop', splats: 1700, color: '#f2b866', icon: '🐕' },
+    { assetId: 'squirtle', name: '杰尼龟', kind: 'prop', splats: 2700, color: '#6bd5ff', icon: '🐢' },
+    { assetId: 'kunkun', name: '练习生手办', kind: 'prop', splats: 4200, color: '#d3b5ff', icon: '🏀' },
+    { assetId: 'yes_hand', name: '点赞手势', kind: 'prop', splats: 2100, color: '#f4d6a1', icon: '👍' },
+    { assetId: 'human_100k', name: '超重测试体', kind: 'prop', splats: 103000, color: '#ff6e78', icon: '⚠', heavy: true }
+  ];
+
+  const FX_META = {
+    'twilight-sky':    { name: '星夜穹顶', icon: '🌌', tier: 'hot', alt: true },
+    'star-core':       { name: '星核引导', icon: '✦', tier: 'hot', alt: false, linkedInteraction: 'allowIgnite' },
+    'floating-emblem': { name: '悬空信物', icon: '❀', tier: 'spectacle', alt: false, linkedInteraction: 'allowPetalPick' },
+    'follow-shaft':    { name: '跟随光柱', icon: '╿', tier: 'hot', alt: true },
+    'particle-swarm':  { name: '环绕粒子群', icon: '✧', tier: 'spectacle', alt: false },
+    'floor-sigil':     { name: '地面阵法 (Decal)', icon: '◎', tier: 'hot', alt: true, overlayDraw: 1 },
+    'ambient-dust':    { name: '漂浮微尘 (Inst)', icon: '·', tier: 'hot', alt: true, overlayDraw: 1 },
+    'lotus-relic':     { name: '流金莲灯沙盒', icon: '🪷', tier: 'props', alt: false }
+  };
+
+  // Build 4 derived starter shows
+  function makeStarterShow(stageId) {
+    const st = STAGES[stageId];
+    return {
+      schemaVersion: 1,
+      id: stageId,
+      builtin: true,
+      overridden: false,
+      revision: 3,
+      title: `${st.title} · ${st.name}`,
+      notes: `AI 导演已搭好「${st.name}」三幕时间轴与光影基调；你可以在视口拖动道具/演员，或拖动下方菱形节点微调高潮节奏。`,
+      stage: { id: stageId, mode: 'vr', transition: 'blueprint', reducedMotion: false },
+      atmosphere: {
+        tint: st.defaultTint,
+        gold: st.defaultGold,
+        lightIntensity: 1.0,
+        desktopOnly: { bloom: true, exposureBias: 0.0 }
+      },
+      timeline: {
+        duration: 28.0, bpm: 120, clipPeriod: 10.0,
+        awakenAtSec: 6.0, petalAtSec: 12.0, freezeAtSec: 16.0, releaseAtSec: 18.0, dissolveAtSec: 26.2,
+        acts: st.acts
+      },
+      cast: [{
+        id: 'actor-main', role: 'primary', assetId: 'id01', name: '主舞者 · id01',
+        position: [0, 0, 0], yaw: 0, height: 1.6, travelWidth: 1.56, locked: false, by: 'ai'
+      }],
+      tables: stageId === 'celestial-pavilion' ? [{
+        id: 'table-1', name: '右侧展示桌', position: [1.55, 0, 0.35], yaw: -0.35,
+        appear: 'start+0', dissolve: 'end+0', locked: true, by: 'human'
+      }] : [],
+      props: stageId === 'celestial-pavilion' ? [
+        {
+          id: 'prop-shiba', name: '柴犬摆件', assetId: 'shiba', splats: 1700,
+          behavior: 'grabbable', tableId: 'table-1',
+          slot: { x: 0, z: 0, yaw: -0.3 }, position: [1.55, 0.78, 0.35], yaw: -0.3, scale: 1.0,
+          decorMotion: { floatAmp: 0, spinSpeed: 0 },
+          appear: 'awaken+0', dissolve: 'dissolve+0', locked: true, by: 'human'
+        },
+        {
+          id: 'prop-squirtle', name: '杰尼龟', assetId: 'squirtle', splats: 2700,
+          behavior: 'decor', tableId: null,
+          slot: null, position: [-1.45, 0, 0.55], yaw: 0.45, scale: 1.15,
+          decorMotion: { floatAmp: 0.08, spinSpeed: 0.5 },
+          appear: 'petal+0', dissolve: 'end+0', locked: false, by: 'ai'
+        }
+      ] : [],
+      effects: [
+        { id: 'fx-twilight', type: 'twilight-sky', enabled: true, start: 'start+0', end: 'awaken+0.1', intensity: 1.0, color: null, by: 'ai' },
+        { id: 'fx-core', type: 'star-core', enabled: true, start: 'start+0', end: 'awaken-2.55', intensity: 1.0, color: null, by: 'ai' },
+        { id: 'fx-emblem', type: 'floating-emblem', enabled: true, motif: st.motif, start: 'petal+0', end: 'freeze+0', intensity: 1.0, by: 'ai' },
+        { id: 'fx-shaft', type: 'follow-shaft', enabled: true, start: 'awaken+0', end: 'dissolve+0', intensity: 1.0, color: null, by: 'ai' },
+        { id: 'fx-swarm', type: 'particle-swarm', enabled: true, motif: st.motif, start: 'awaken+0', end: 'end+0', intensity: 1.0, density: 1.0, color: null, by: 'ai' },
+        { id: 'fx-floor', type: 'floor-sigil', enabled: stageId === 'celestial-pavilion', variant: 'portal', start: 'awaken+0', end: 'dissolve+0', intensity: 0.85, by: 'ai' },
+        { id: 'fx-dust', type: 'ambient-dust', enabled: false, start: 'start+0', end: 'end+0', intensity: 0.75, by: 'ai' },
+        { id: 'fx-relic', type: 'lotus-relic', enabled: false, start: 'awaken+0', end: 'end+0', position: [0.45, 1.0, 0.85], by: 'ai' }
+      ],
+      audio: {
+        kind: 'stage', stageId, customName: null, pcmMiB: 6.0,
+        volume: 0.91, offsetSec: 0, fit: 'trim', stingersEnabled: true
+      },
+      interactions: {
+        allowIgnite: true, allowPetalPick: true, allowWaveRipple: true,
+        allowPalmMode: true, allowXrayLens: true, allowPropGrab: true
+      }
+    };
+  }
+
+  // ===== Global Editor State =====
+  const shows = {};
+  Object.keys(STAGES).forEach(id => { shows[id] = makeStarterShow(id); });
+  let currentShowId = 'celestial-pavilion';
+  let defaultPicoShowId = 'celestial-pavilion';
+  let dirty = false;
+
+  // Selection: { kind: 'stage'|'cast'|'table'|'prop'|'effect'|'audio', id?: string }
+  let selection = { kind: 'prop', id: 'prop-shiba' };
+  let gizmoMode = 'move'; // move | rotate | scale
+  let camMode = 'free';   // free | cinema
+  let qualityTier = 'desktop'; // desktop | pico
+  let showBeatGrid = true;
+  let snapEnabled = true;
+
+  // Playback & Camera
+  let playTime = 12.4;
+  let playing = false;
+  let lastRaf = performance.now();
+  let camYaw = 0.24, camPitch = 0.30, camDist = 5.6;
+
+  // Undo / Redo
+  const undoStack = [];
+  const redoStack = [];
+  const clone = obj => JSON.parse(JSON.stringify(obj));
+
+  function show() { return shows[currentShowId]; }
+
+  function pushHistory() {
+    undoStack.push(clone(show()));
+    if (undoStack.length > 60) undoStack.shift();
+    redoStack.length = 0;
+    dirty = true;
+    show().overridden = true;
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    document.getElementById('btnUndo').disabled = undoStack.length === 0;
+    document.getElementById('btnRedo').disabled = redoStack.length === 0;
+    document.getElementById('dirtyDot').classList.toggle('show', dirty);
+  }
+
+  // ===== Cue Anchor Compiler =====
+  function cueMap(tl) {
+    return {
+      start: 0,
+      awaken: tl.awakenAtSec,
+      petal: tl.petalAtSec,
+      freeze: tl.freezeAtSec,
+      release: tl.releaseAtSec,
+      dissolve: tl.dissolveAtSec,
+      end: tl.duration
+    };
+  }
+
+  function resolveAnchor(expr, tl) {
+    if (typeof expr === 'number') return Math.max(0, Math.min(tl.duration, expr));
+    const m = /^([a-z]+)([+-]\d+(?:\.\d+)?)?$/.exec(String(expr).trim());
+    if (!m) return 0;
+    const base = cueMap(tl)[m[1]] ?? 0;
+    const off = m[2] ? parseFloat(m[2]) : 0;
+    return Math.max(0, Math.min(tl.duration, +(base + off).toFixed(2)));
+  }
+
+  function propWorldPos(p, s) {
+    if (p.tableId) {
+      const tb = s.tables.find(t => t.id === p.tableId);
+      if (tb) {
+        const c = Math.cos(tb.yaw), sn = Math.sin(tb.yaw);
+        const sx = p.slot?.x ?? 0, sz = p.slot?.z ?? 0;
+        return [tb.position[0] + c * sx + sn * sz, 0.78, tb.position[2] - sn * sx + c * sz];
+      }
+    }
+    return p.position;
+  }
+
+  function computeBudget(s) {
+    let propSplats = s.tables.length * 13000;
+    let maxSingle = s.tables.length ? 13000 : 0;
+    for (const p of s.props) {
+      propSplats += p.splats;
+      if (p.splats > maxSingle) maxSingle = p.splats;
+    }
+    let overlayDraws = 0;
+    for (const fx of s.effects) {
+      if (fx.enabled && FX_META[fx.type]?.overlayDraw) overlayDraws += FX_META[fx.type].overlayDraw;
+    }
+    let verdict = 'pass';
+    const reasons = [];
+    if (propSplats > 60000) { verdict = 'block'; reasons.push(`道具总点数 ${(propSplats/1000).toFixed(1)}k 超过 PICO 60k 硬上限`); }
+    else if (propSplats > 45000) { verdict = 'warn'; reasons.push('道具点数接近 PICO 60k 警戒线'); }
+    if (maxSingle > 20000) { verdict = 'block'; reasons.push(`单件道具 ${(maxSingle/1000).toFixed(1)}k 超过 20k 限制`); }
+    if (overlayDraws > 2) { verdict = 'warn'; reasons.push('Overlay Draw 偏高'); }
+    return { propSplats, maxSingle, overlayDraws, pcmMiB: s.audio.pcmMiB ?? 6.0, verdict, reasons };
+  }
+
+  // ===== Preload Stage Backdrop Images =====
+  const stageImgs = {};
+  for (const [id, st] of Object.entries(STAGES)) {
+    const img = new Image();
+    img.src = st.img;
+    stageImgs[id] = img;
+  }
+
+  // ===== Toast =====
+  let toastTimer;
+  function toast(msg, isErr = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isErr ? ' error' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  // ===== UI Rendering =====
+  function renderShowSelect() {
+    const sel = document.getElementById('showSelect');
+    sel.innerHTML = '';
+    for (const [id, s] of Object.entries(shows)) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      const mark = id === defaultPicoShowId ? '★ ' : '';
+      const suffix = s.builtin ? (s.overridden ? '（已微调）' : '（内置）') : '（自定义）';
+      opt.textContent = mark + s.title + ' ' + suffix;
+      if (id === currentShowId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function renderTopMeta() {
+    const s = show();
+    const lockedCount = [
+      ...s.cast.filter(x => x.locked),
+      ...s.tables.filter(x => x.locked),
+      ...s.props.filter(x => x.locked)
+    ].length;
+    document.getElementById('collabText').textContent = `AI 导演框架 · ${lockedCount} 项人工锁定`;
+    document.getElementById('revLabel').textContent = `rev.${s.revision}`;
+    document.getElementById('notesInput').value = s.notes;
+    document.getElementById('btnReset').disabled = !s.builtin || !s.overridden;
+
+    // Budget HUD & Push Button Gate
+    const b = computeBudget(s);
+    const dot = document.getElementById('verdictDot');
+    const lbl = document.getElementById('verdictLabel');
+    const splatEl = document.getElementById('hudSplats');
+    const barS = document.getElementById('barSplats');
+    const drawEl = document.getElementById('hudDraws');
+    const barD = document.getElementById('barDraws');
+    const pushBtn = document.getElementById('btnPushPico');
+
+    dot.className = 'verdict-dot' + (b.verdict === 'pass' ? '' : ' ' + b.verdict);
+    lbl.textContent = b.verdict === 'pass' ? 'PICO 预算安全' : b.verdict === 'warn' ? 'PICO 接近上限' : 'PICO 超标拦截';
+    splatEl.textContent = `${(b.propSplats / 1000).toFixed(1)}k / 60k`;
+    splatEl.className = b.verdict === 'block' ? 'danger' : b.verdict === 'warn' ? 'warn' : '';
+    barS.style.width = Math.min(100, (b.propSplats / 60000) * 100) + '%';
+    barS.className = 'meter-fill' + (b.verdict === 'pass' ? '' : ' ' + b.verdict);
+
+    drawEl.textContent = `${b.overlayDraws} / 2`;
+    barD.style.width = Math.min(100, (b.overlayDraws / 2) * 100) + '%';
+    document.getElementById('hudPcm').textContent = `PCM ~${b.pcmMiB.toFixed(1)} MiB`;
+    document.getElementById('hudFps').textContent = b.verdict === 'block' ? '72Hz 风险高' : '72Hz 预估 OK';
+
+    pushBtn.disabled = b.verdict === 'block';
+    pushBtn.title = b.verdict === 'block' ? b.reasons.join('；') : '设为头显端打开星穹剧场时的默认剧目';
+    pushBtn.textContent = currentShowId === defaultPicoShowId ? '★ 已设为 PICO 默认首映' : '设为 PICO 默认首映';
+
+    // Viewport labels
+    const st = STAGES[s.stage.id];
+    document.getElementById('vpTitle').textContent = s.title;
+    document.getElementById('vpSub').textContent = `${st.en.toUpperCase()} · STAGE ROOT (0, 0, 0) · ${s.stage.mode.toUpperCase()}`;
+    document.getElementById('picoBanner').classList.toggle('show', qualityTier === 'pico');
+  }
+
+  function renderOutline() {
+    const s = show();
+    const tree = document.getElementById('outlineTree');
+    const st = STAGES[s.stage.id];
+    const isSel = (kind, id) => selection.kind === kind && (!id || selection.id === id);
+
+    let html = `
+      <div class="group-block">
+        <div class="group-title"><span>舞台与环境</span><span class="count">${s.stage.mode.toUpperCase()}</span></div>
+        <div class="tree-item ${isSel('stage') ? 'selected' : ''}" data-sel="stage">
+          <span class="tree-icon" style="color:var(--gold)">❖</span>
+          <div class="tree-main">
+            <div class="tree-name">${st.name} · 光影氛围</div>
+            <div class="tree-sub">${st.id} · light ${Math.round(s.atmosphere.lightIntensity * 100)}%</div>
+          </div>
+          <span style="width:10px;height:10px;border-radius:50%;background:${s.atmosphere.gold};box-shadow:0 0 6px ${s.atmosphere.gold}"></span>
+        </div>
+      </div>
+
+      <div class="group-block">
+        <div class="group-title"><span>主演员 (V1 单人)</span><span class="count">1/1</span></div>
+        ${s.cast.map(a => `
+          <div class="tree-item ${isSel('cast', a.id) ? 'selected' : ''}" data-sel="cast:${a.id}">
+            <span class="tree-icon" style="color:var(--cyan)">✦</span>
+            <div class="tree-main">
+              <div class="tree-name">${a.name}</div>
+              <div class="tree-sub">(${a.position[0].toFixed(2)}, ${a.position[2].toFixed(2)}) · ${a.height.toFixed(2)}m</div>
+            </div>
+            ${a.locked ? '<span class="tag lock">🔒</span>' : `<span class="tag ${a.by}">${a.by.toUpperCase()}</span>`}
+          </div>`).join('')}
+      </div>
+
+      <div class="group-block">
+        <div class="group-title">
+          <span>展示桌 &amp; 3DGS 道具</span>
+          <span class="count">${s.tables.length + s.props.length} 件</span>
+        </div>
+        ${s.tables.map(tb => `
+          <div class="tree-item ${isSel('table', tb.id) ? 'selected' : ''}" data-sel="table:${tb.id}">
+            <span class="tree-icon" style="color:var(--amber)">▭</span>
+            <div class="tree-main">
+              <div class="tree-name">${tb.name}</div>
+              <div class="tree-sub">(${tb.position[0].toFixed(2)}, ${tb.position[2].toFixed(2)}) · 13k splats</div>
+            </div>
+            ${tb.locked ? '<span class="tag lock">🔒</span>' : `<span class="tag ${tb.by}">${tb.by.toUpperCase()}</span>`}
+          </div>`).join('')}
+        ${s.props.map(p => `
+          <div class="tree-item ${isSel('prop', p.id) ? 'selected' : ''}" data-sel="prop:${p.id}">
+            <span class="tree-icon">${PROP_CATALOG.find(c => c.assetId === p.assetId)?.icon ?? '◆'}</span>
+            <div class="tree-main">
+              <div class="tree-name">${p.name}</div>
+              <div class="tree-sub">${p.tableId ? '桌上槽位' : '地面'} · ${(p.splats/1000).toFixed(1)}k</div>
+            </div>
+            <span class="tag ${p.behavior === 'grabbable' ? 'grab' : 'decor'}">${p.behavior === 'grabbable' ? '抓取' : '装饰'}</span>
+            ${p.locked ? '<span class="tag lock">🔒</span>' : ''}
+            ${p.splats > 20000 ? '<span class="tag warn">超标</span>' : ''}
+          </div>`).join('')}
+      </div>
+
+      <div class="group-block">
+        <div class="group-title"><span>特效积木</span><span class="count">${s.effects.filter(f => f.enabled).length}/${s.effects.length}</span></div>
+        ${s.effects.map(fx => {
+          const meta = FX_META[fx.type];
+          return `
+            <div class="tree-item ${isSel('effect', fx.id) ? 'selected' : ''} ${fx.enabled ? '' : 'dimmed'}" data-sel="effect:${fx.id}">
+              <span class="tree-icon" style="color:${fx.enabled ? 'var(--gold)' : 'var(--ink-faint)'}">${meta.icon}</span>
+              <div class="tree-main">
+                <div class="tree-name">${meta.name}</div>
+                <div class="tree-sub">${fx.start} → ${fx.end}</div>
+              </div>
+              <button class="eye-btn ${fx.enabled ? '' : 'off'}" data-toggle-fx="${fx.id}" title="开关特效">${fx.enabled ? '◉' : '○'}</button>
+            </div>`;
+        }).join('')}
+      </div>
+
+      <div class="group-block">
+        <div class="group-title"><span>音频与手势互动</span></div>
+        <div class="tree-item ${isSel('audio') ? 'selected' : ''}" data-sel="audio">
+          <span class="tree-icon" style="color:var(--sage)">♪</span>
+          <div class="tree-main">
+            <div class="tree-name">${s.audio.kind === 'local-media' ? s.audio.customName : STAGES[s.audio.stageId].name + ' · 内置原声'}</div>
+            <div class="tree-sub">${s.timeline.bpm} BPM · ${s.audio.fit} · ${Math.round(s.audio.volume * 100)}%</div>
+          </div>
+        </div>
+      </div>
+    `;
+    tree.innerHTML = html;
+
+    tree.querySelectorAll('[data-sel]').forEach(el => {
+      el.onclick = e => {
+        if (e.target.closest('[data-toggle-fx]')) return;
+        const [kind, id] = el.dataset.sel.split(':');
+        selection = id ? { kind, id } : { kind };
+        renderAll();
+      };
+    });
+    tree.querySelectorAll('[data-toggle-fx]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const fx = s.effects.find(f => f.id === btn.dataset.toggleFx);
+        if (!fx) return;
+        pushHistory();
+        fx.enabled = !fx.enabled;
+        const linked = FX_META[fx.type]?.linkedInteraction;
+        if (linked && !fx.enabled) {
+          s.interactions[linked] = false;
+          toast(`已关闭「${FX_META[fx.type].name}」并联动关闭对应头显目标，防幽灵触发`);
+        }
+        renderAll();
+      };
+    });
+  }
+
+  function renderAssetShelf() {
+    const shelf = document.getElementById('assetShelf');
+    shelf.innerHTML = PROP_CATALOG.map(a => `
+      <button class="asset-chip ${a.heavy ? 'heavy' : ''}" data-add-asset="${a.assetId}" title="点击摆入舞台中心附近">
+        <span>${a.icon} ${a.name}</span>
+        <small>${(a.splats/1000).toFixed(1)}k</small>
+      </button>
+    `).join('');
+    shelf.querySelectorAll('[data-add-asset]').forEach(btn => {
+      btn.onclick = () => addAsset(btn.dataset.addAsset);
+    });
+  }
+
+  function addAsset(assetId) {
+    const s = show();
+    const spec = PROP_CATALOG.find(a => a.assetId === assetId);
+    if (!spec) return;
+    pushHistory();
+    if (spec.kind === 'table') {
+      const idx = s.tables.length + 1;
+      const id = 'table-' + Date.now().toString(36);
+      const tb = {
+        id, name: `展示桌 #${idx}`,
+        position: [+(Math.cos(idx) * 1.4).toFixed(2), 0, +(0.4 + Math.sin(idx) * 0.5).toFixed(2)],
+        yaw: 0, appear: 'start+0', dissolve: 'end+0', locked: false, by: 'human'
+      };
+      s.tables.push(tb);
+      selection = { kind: 'table', id };
+      toast(`已添加「${tb.name}」，可直接在视口拖动位置`);
+    } else {
+      const id = 'prop-' + Date.now().toString(36);
+      const offset = (s.props.length % 4 - 1.5) * 0.65;
+      const p = {
+        id, name: spec.name, assetId: spec.assetId, splats: spec.splats,
+        behavior: spec.heavy ? 'decor' : 'grabbable',
+        tableId: null, slot: null,
+        position: [+offset.toFixed(2), 0, 0.95], yaw: 0, scale: 1.0,
+        decorMotion: { floatAmp: 0, spinSpeed: 0 },
+        appear: 'awaken+0', dissolve: 'dissolve+0', locked: false, by: 'human'
+      };
+      s.props.push(p);
+      selection = { kind: 'prop', id };
+      if (spec.heavy) toast(`已摆入「${spec.name}」(${spec.splats/1000}k splats) — 注意右上角 PICO 预算红灯！`, true);
+      else toast(`已摆入「${spec.name}」，按 G 键可一键贴地/吸附展示桌`);
+    }
+    renderAll();
+  }
+
+  function renderInspector() {
+    const s = show();
+    const body = document.getElementById('inspectorBody');
+    const hdr = document.getElementById('inspHeader');
+    const badge = document.getElementById('inspBadge');
+    badge.innerHTML = '';
+
+    if (selection.kind === 'stage') {
+      hdr.innerHTML = '舞台与氛围 <span>STAGE</span>';
+      const st = STAGES[s.stage.id];
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>3D 舞台选择（V1 4 座剧场）</span></div>
+          <div class="stage-thumbs">
+            ${Object.values(STAGES).map(v => `
+              <button class="stage-thumb ${v.id === s.stage.id ? 'active' : ''}" data-pick-stage="${v.id}">
+                <img src="${v.img}" alt="${v.name}" onerror="this.style.opacity=0">
+                <span>${v.name}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <div class="insp-card">
+          <div class="insp-card-title"><span>光影与主色调</span><span style="font:10px var(--mono);color:var(--sage)">HOT 热更新</span></div>
+          <div class="insp-row">
+            <span class="insp-label">舞台主色</span>
+            <div class="swatch-row">
+              ${['#ffe8d2','#d8e8ff','#c8f5f0','#e6d8ff'].map(c => `<button class="swatch ${s.atmosphere.tint===c?'active':''}" style="background:${c}" data-tint="${c}"></button>`).join('')}
+              <input type="color" id="inTint" value="${s.atmosphere.tint}">
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">高光 / 粒子色</span>
+            <div class="swatch-row">
+              ${['#ff9b30','#6bd5ff','#54f0c8','#ff70c8'].map(c => `<button class="swatch ${s.atmosphere.gold===c?'active':''}" style="background:${c}" data-gold="${c}"></button>`).join('')}
+              <input type="color" id="inGold" value="${s.atmosphere.gold}">
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">舞台亮度</span>
+            <input type="range" class="insp-range" id="inLight" min="0.2" max="1.8" step="0.05" value="${s.atmosphere.lightIntensity}">
+            <span class="insp-val">${Math.round(s.atmosphere.lightIntensity * 100)}%</span>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">桌面 Bloom</span>
+            <button class="toggle-pill ${s.atmosphere.desktopOnly.bloom ? 'on' : ''}" id="inBloom"></button>
+            <span class="tag decor">desktopOnly</span>
+          </div>
+          <div class="callout">桌面 Bloom 与曝光偏移仅在 PC 生效；点击视口右上角「PICO 档」可立即检视头显真实观感。</div>
+        </div>
+      `;
+      body.querySelectorAll('[data-pick-stage]').forEach(b => b.onclick = () => {
+        if (b.dataset.pickStage === s.stage.id) return;
+        pushHistory();
+        const nextSt = STAGES[b.dataset.pickStage];
+        s.stage.id = nextSt.id;
+        s.atmosphere.tint = nextSt.defaultTint;
+        s.atmosphere.gold = nextSt.defaultGold;
+        s.effects.forEach(fx => { if (fx.motif !== undefined) fx.motif = nextSt.motif; });
+        toast(`已切换至「${nextSt.name}」舞台`);
+        renderAll();
+      });
+      body.querySelectorAll('[data-tint]').forEach(b => b.onclick = () => { pushHistory(); s.atmosphere.tint = b.dataset.tint; renderAll(); });
+      body.querySelectorAll('[data-gold]').forEach(b => b.onclick = () => { pushHistory(); s.atmosphere.gold = b.dataset.gold; renderAll(); });
+      body.querySelector('#inTint').oninput = e => { s.atmosphere.tint = e.target.value; dirty = true; updateHistoryButtons(); };
+      body.querySelector('#inGold').oninput = e => { s.atmosphere.gold = e.target.value; dirty = true; updateHistoryButtons(); };
+      body.querySelector('#inLight').oninput = e => {
+        s.atmosphere.lightIntensity = parseFloat(e.target.value);
+        e.target.nextElementSibling.textContent = Math.round(s.atmosphere.lightIntensity * 100) + '%';
+        dirty = true; updateHistoryButtons();
+      };
+      body.querySelector('#inBloom').onclick = () => { pushHistory(); s.atmosphere.desktopOnly.bloom = !s.atmosphere.desktopOnly.bloom; renderAll(); };
+      return;
+    }
+
+    if (selection.kind === 'cast') {
+      const a = s.cast[0];
+      hdr.innerHTML = '主演员属性 <span>ACTOR</span>';
+      badge.innerHTML = a.locked ? '<span class="tag lock">🔒 人工锁定</span>' : '<span class="tag ai">AI 可编辑</span>';
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>4DGS 表演源</span></div>
+          <div class="insp-row">
+            <span class="insp-label">演员资产</span>
+            <select class="insp-select" id="inActorAsset">
+              <option value="id01" ${a.assetId==='id01'?'selected':''}>id01 · 现代舞（内置 FTC）</option>
+              <option value="menggu-dance" ${a.assetId==='menggu-dance'?'selected':''}>menggu-dance · 蒙古舞（可选扩展包）</option>
+              <option value="local-gsseq" ${a.assetId==='local-gsseq'?'selected':''}>local-media/sequences/demo.gsseq</option>
+            </select>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">锁定保护</span>
+            <button class="toggle-pill ${a.locked ? 'on' : ''}" id="inLock"></button>
+            <span style="font-size:11px;color:var(--ink-faint)">防止 AI 改写位置</span>
+          </div>
+        </div>
+        <div class="insp-card">
+          <div class="insp-card-title"><span>StageRoot 局部摆位</span><button class="btn ghost" style="height:22px;padding:0 6px;font-size:11px" id="btnCenterActor">归零居中</button></div>
+          <div class="insp-row">
+            <span class="insp-label">包络中心</span>
+            <div class="vec3-grid">
+              <label class="vec-cell ax"><span>X</span><input type="number" step="0.05" id="ax" value="${a.position[0].toFixed(2)}"></label>
+              <label class="vec-cell ay"><span>Y</span><input type="number" step="0.05" value="0.00" disabled></label>
+              <label class="vec-cell az"><span>Z</span><input type="number" step="0.05" id="az" value="${a.position[2].toFixed(2)}"></label>
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">朝向 Yaw</span>
+            <input type="range" class="insp-range" id="aYaw" min="-3.14" max="3.14" step="0.05" value="${a.yaw}">
+            <span class="insp-val">${Math.round(a.yaw * 57.3)}°</span>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">参考身高</span>
+            <input type="range" class="insp-range" id="aHeight" min="0.8" max="2.2" step="0.05" value="${a.height}">
+            <span class="insp-val">${a.height.toFixed(2)}m</span>
+          </div>
+          <div class="callout">v2 坐标权威：移动演员仅在舞台内位移，<strong>绝不拖走 StageRoot</strong>；视口青色虚线框为该素材 1.56m 表演包络。</div>
+        </div>
+      `;
+      body.querySelector('#inActorAsset').onchange = e => {
+        pushHistory();
+        a.assetId = e.target.value;
+        a.name = e.target.options[e.target.selectedIndex].text.split('（')[0];
+        renderAll();
+      };
+      body.querySelector('#inLock').onclick = () => { pushHistory(); a.locked = !a.locked; a.by = 'human'; renderAll(); };
+      body.querySelector('#btnCenterActor').onclick = () => { pushHistory(); a.position = [0, 0, 0]; a.yaw = 0; renderAll(); };
+      body.querySelector('#ax').onchange = e => { pushHistory(); a.position[0] = parseFloat(e.target.value) || 0; renderAll(); };
+      body.querySelector('#az').onchange = e => { pushHistory(); a.position[2] = parseFloat(e.target.value) || 0; renderAll(); };
+      body.querySelector('#aYaw').oninput = e => { a.yaw = parseFloat(e.target.value); e.target.nextElementSibling.textContent = Math.round(a.yaw * 57.3) + '°'; dirty = true; updateHistoryButtons(); };
+      body.querySelector('#aHeight').oninput = e => { a.height = parseFloat(e.target.value); e.target.nextElementSibling.textContent = a.height.toFixed(2) + 'm'; dirty = true; updateHistoryButtons(); };
+      return;
+    }
+
+    if (selection.kind === 'table') {
+      const tb = s.tables.find(t => t.id === selection.id);
+      if (!tb) return;
+      hdr.innerHTML = '展示桌属性 <span>TABLE</span>';
+      badge.innerHTML = tb.locked ? '<span class="tag lock">🔒 锁定</span>' : '';
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>基础与空间位置</span><span style="font:10px var(--mono);color:var(--ink-faint)">固定比例 1.0×</span></div>
+          <div class="insp-row"><span class="insp-label">名称</span><input class="insp-input" id="tbName" value="${tb.name}"></div>
+          <div class="insp-row">
+            <span class="insp-label">坐标 (m)</span>
+            <div class="vec3-grid">
+              <label class="vec-cell ax"><span>X</span><input type="number" step="0.05" id="tbX" value="${tb.position[0].toFixed(2)}"></label>
+              <label class="vec-cell ay"><span>Y</span><input type="number" value="0.00" disabled></label>
+              <label class="vec-cell az"><span>Z</span><input type="number" step="0.05" id="tbZ" value="${tb.position[2].toFixed(2)}"></label>
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">朝向 Yaw</span>
+            <input type="range" class="insp-range" id="tbYaw" min="-3.14" max="3.14" step="0.05" value="${tb.yaw}">
+            <span class="insp-val">${Math.round(tb.yaw * 57.3)}°</span>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">人工锁定</span>
+            <button class="toggle-pill ${tb.locked ? 'on' : ''}" id="tbLock"></button>
+            <button class="btn" style="color:var(--danger);border-color:rgba(255,110,120,.35)" id="tbDel">删除展示桌</button>
+          </div>
+        </div>
+      `;
+      body.querySelector('#tbName').onchange = e => { pushHistory(); tb.name = e.target.value || tb.name; renderAll(); };
+      body.querySelector('#tbX').onchange = e => { pushHistory(); tb.position[0] = parseFloat(e.target.value) || 0; renderAll(); };
+      body.querySelector('#tbZ').onchange = e => { pushHistory(); tb.position[2] = parseFloat(e.target.value) || 0; renderAll(); };
+      body.querySelector('#tbYaw').oninput = e => { tb.yaw = parseFloat(e.target.value); e.target.nextElementSibling.textContent = Math.round(tb.yaw * 57.3) + '°'; dirty = true; updateHistoryButtons(); };
+      body.querySelector('#tbLock').onclick = () => { pushHistory(); tb.locked = !tb.locked; tb.by = 'human'; renderAll(); };
+      body.querySelector('#tbDel').onclick = () => {
+        pushHistory();
+        s.props.forEach(p => { if (p.tableId === tb.id) { p.position = propWorldPos(p, s); p.position[1] = 0; p.tableId = null; p.slot = null; } });
+        s.tables = s.tables.filter(t => t.id !== tb.id);
+        selection = { kind: 'stage' };
+        toast('已移除展示桌，其上道具已自动落回地面');
+        renderAll();
+      };
+      return;
+    }
+
+    if (selection.kind === 'prop') {
+      const p = s.props.find(x => x.id === selection.id);
+      if (!p) return;
+      const wp = propWorldPos(p, s);
+      hdr.innerHTML = '3DGS 道具属性 <span>PROP</span>';
+      badge.innerHTML = `<span class="tag ${p.behavior==='grabbable'?'grab':'decor'}">${p.behavior==='grabbable'?'可抓取互动':'舞台装饰'}</span>`;
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>角色行为与物理模式</span><span style="font:10px var(--mono);color:var(--ink-faint)">${(p.splats/1000).toFixed(1)}k splats</span></div>
+          <div class="insp-row"><span class="insp-label">道具名称</span><input class="insp-input" id="pName" value="${p.name}"></div>
+          <div class="insp-row">
+            <span class="insp-label">互动模式</span>
+            <div class="seg-control">
+              <button class="${p.behavior==='decor'?'active':''}" data-beh="decor">舞台装饰</button>
+              <button class="${p.behavior==='grabbable'?'active':''}" data-beh="grabbable">可抓取物理</button>
+            </div>
+          </div>
+          ${p.behavior === 'decor' ? `
+            <div class="insp-row">
+              <span class="insp-label">悬浮幅度</span>
+              <input type="range" class="insp-range" id="pFloat" min="0" max="0.25" step="0.01" value="${p.decorMotion.floatAmp}">
+              <span class="insp-val">${p.decorMotion.floatAmp.toFixed(2)}m</span>
+            </div>
+            <div class="insp-row">
+              <span class="insp-label">缓慢自转</span>
+              <input type="range" class="insp-range" id="pSpin" min="0" max="2" step="0.1" value="${p.decorMotion.spinSpeed}">
+              <span class="insp-val">${p.decorMotion.spinSpeed.toFixed(1)}</span>
+            </div>
+            <div class="callout">PICO 档自动静止装饰动画，避免每帧击穿静态高斯排序缓存。</div>
+          ` : `
+            <div class="callout">头显端走 <code>InputOwnershipStack</code> 单手运动学抓取 + 110ms 抛掷，重播时自动归位。</div>
+          `}
+        </div>
+        <div class="insp-card">
+          <div class="insp-card-title"><span>空间坐标 (${p.tableId ? '桌面槽位' : 'StageRoot'})</span><button class="btn ghost" style="height:22px;padding:0 6px;font-size:11px" id="pSnapBtn">一键贴地/桌 (G)</button></div>
+          <div class="insp-row">
+            <span class="insp-label">放置宿主</span>
+            <select class="insp-select" id="pTableSel">
+              <option value="" ${!p.tableId?'selected':''}>独立摆放（舞台地面）</option>
+              ${s.tables.map(tb => `<option value="${tb.id}" ${p.tableId===tb.id?'selected':''}>吸附于 ${tb.name}</option>`).join('')}
+            </select>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">${p.tableId ? '桌面槽位' : '位置 (m)'}</span>
+            <div class="vec3-grid">
+              <label class="vec-cell ax"><span>X</span><input type="number" step="0.05" id="px" value="${(p.tableId ? p.slot.x : wp[0]).toFixed(2)}"></label>
+              <label class="vec-cell ay"><span>Y</span><input type="number" step="0.05" id="py" value="${wp[1].toFixed(2)}" ${p.tableId||p.behavior==='grabbable'?'disabled':''}></label>
+              <label class="vec-cell az"><span>Z</span><input type="number" step="0.05" id="pz" value="${(p.tableId ? p.slot.z : wp[2]).toFixed(2)}"></label>
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">等比缩放</span>
+            <input type="range" class="insp-range" id="pScale" min="0.4" max="2.2" step="0.05" value="${p.scale}">
+            <span class="insp-val">${p.scale.toFixed(2)}×</span>
+          </div>
+        </div>
+        <div class="insp-card">
+          <div class="insp-card-title"><span>显隐时间锚点 &amp; 协作锁</span></div>
+          <div class="insp-row"><span class="insp-label">出现时刻</span><input class="insp-input" style="font-family:var(--mono)" id="pAppear" value="${p.appear}"></div>
+          <div class="insp-row"><span class="insp-label">消散时刻</span><input class="insp-input" style="font-family:var(--mono)" id="pDissolve" value="${p.dissolve}"></div>
+          <div class="insp-row">
+            <span class="insp-label">锁定防覆盖</span>
+            <button class="toggle-pill ${p.locked ? 'on' : ''}" id="pLock"></button>
+            <button class="btn" style="color:var(--danger);border-color:rgba(255,110,120,.35)" id="pDel">删除道具</button>
+          </div>
+        </div>
+      `;
+      body.querySelector('#pName').onchange = e => { pushHistory(); p.name = e.target.value || p.name; renderAll(); };
+      body.querySelectorAll('[data-beh]').forEach(b => b.onclick = () => { pushHistory(); p.behavior = b.dataset.beh; renderAll(); });
+      const pf = body.querySelector('#pFloat'), ps = body.querySelector('#pSpin');
+      if (pf) pf.oninput = e => { p.decorMotion.floatAmp = parseFloat(e.target.value); e.target.nextElementSibling.textContent = p.decorMotion.floatAmp.toFixed(2) + 'm'; dirty = true; updateHistoryButtons(); };
+      if (ps) ps.oninput = e => { p.decorMotion.spinSpeed = parseFloat(e.target.value); e.target.nextElementSibling.textContent = p.decorMotion.spinSpeed.toFixed(1); dirty = true; updateHistoryButtons(); };
+      body.querySelector('#pTableSel').onchange = e => {
+        pushHistory();
+        const tid = e.target.value || null;
+        if (tid) { p.tableId = tid; p.slot = { x: 0, z: 0, yaw: 0 }; }
+        else { const cur = propWorldPos(p, s); p.tableId = null; p.slot = null; p.position = [cur[0], 0, cur[2]]; }
+        renderAll();
+      };
+      body.querySelector('#pSnapBtn').onclick = snapSelectedToGround;
+      body.querySelector('#px').onchange = e => { pushHistory(); const v = parseFloat(e.target.value)||0; if(p.tableId) p.slot.x = v; else p.position[0] = v; renderAll(); };
+      body.querySelector('#py').onchange = e => { pushHistory(); if(!p.tableId) p.position[1] = Math.max(0, parseFloat(e.target.value)||0); renderAll(); };
+      body.querySelector('#pz').onchange = e => { pushHistory(); const v = parseFloat(e.target.value)||0; if(p.tableId) p.slot.z = v; else p.position[2] = v; renderAll(); };
+      body.querySelector('#pScale').oninput = e => { p.scale = parseFloat(e.target.value); e.target.nextElementSibling.textContent = p.scale.toFixed(2) + '×'; dirty = true; updateHistoryButtons(); };
+      body.querySelector('#pAppear').onchange = e => { pushHistory(); p.appear = e.target.value.trim() || 'start+0'; renderAll(); };
+      body.querySelector('#pDissolve').onchange = e => { pushHistory(); p.dissolve = e.target.value.trim() || 'end+0'; renderAll(); };
+      body.querySelector('#pLock').onclick = () => { pushHistory(); p.locked = !p.locked; p.by = 'human'; renderAll(); };
+      body.querySelector('#pDel').onclick = () => {
+        pushHistory();
+        s.props = s.props.filter(x => x.id !== p.id);
+        selection = { kind: 'stage' };
+        renderAll();
+      };
+      return;
+    }
+
+    if (selection.kind === 'effect') {
+      const fx = s.effects.find(f => f.id === selection.id);
+      if (!fx) return;
+      const meta = FX_META[fx.type];
+      const stSec = resolveAnchor(fx.start, s.timeline);
+      const edSec = resolveAnchor(fx.end, s.timeline);
+      hdr.innerHTML = '特效积木检查器 <span>EFFECT</span>';
+      badge.innerHTML = `<span class="tag ${meta.tier==='hot'?'grab':'human'}">${meta.tier.toUpperCase()}</span>`;
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>${meta.icon} ${meta.name}</span><button class="toggle-pill ${fx.enabled ? 'on' : ''}" id="fxEn"></button></div>
+          <div class="insp-row"><span class="insp-label">起始锚点</span><input class="insp-input" style="font-family:var(--mono)" id="fxStart" value="${fx.start}"><span class="insp-val">${stSec.toFixed(1)}s</span></div>
+          <div class="insp-row"><span class="insp-label">结束锚点</span><input class="insp-input" style="font-family:var(--mono)" id="fxEnd" value="${fx.end}"><span class="insp-val">${edSec.toFixed(1)}s</span></div>
+          ${fx.intensity !== undefined ? `
+            <div class="insp-row">
+              <span class="insp-label">特效强度</span>
+              <input type="range" class="insp-range" id="fxInt" min="0" max="1.8" step="0.05" value="${fx.intensity}">
+              <span class="insp-val">${Math.round(fx.intensity * 100)}%</span>
+            </div>` : ''}
+          ${fx.density !== undefined ? `
+            <div class="insp-row">
+              <span class="insp-label">粒子密度</span>
+              <input type="range" class="insp-range" id="fxDens" min="0.2" max="1.5" step="0.05" value="${fx.density}">
+              <span class="insp-val">${Math.round(fx.density * 100)}%</span>
+            </div>` : ''}
+          ${fx.motif !== undefined ? `
+            <div class="insp-row">
+              <span class="insp-label">视觉主题</span>
+              <select class="insp-select" id="fxMotif">
+                <option value="default" ${fx.motif==='default'?'selected':''}>default · 流金莲瓣（天宫默认）</option>
+                <option value="prism" ${fx.motif==='prism'?'selected':''}>prism · 晶体八面棱镜</option>
+                <option value="tide" ${fx.motif==='tide'?'selected':''}>tide · 深海潮汐水珠</option>
+                <option value="orbit" ${fx.motif==='orbit'?'selected':''}>orbit · 赛博星环光条</option>
+              </select>
+            </div>` : ''}
+          ${fx.variant !== undefined ? `
+            <div class="insp-row">
+              <span class="insp-label">地面样式</span>
+              <div class="seg-control tri">
+                <button class="${fx.variant==='portal'?'active':''}" data-var="portal">星纹法阵</button>
+                <button class="${fx.variant==='water'?'active':''}" data-var="water">镜湖水波</button>
+                <button class="${fx.variant==='bow'?'active':''}" data-var="bow">聚光灯池</button>
+              </div>
+            </div>` : ''}
+          ${meta.linkedInteraction ? `<div class="callout warn">该特效与头显交互 <code>${meta.linkedInteraction}</code> 联动编译：关闭特效将自动隐藏交互目标，避免出现幽灵触点。</div>` : ''}
+        </div>
+      `;
+      body.querySelector('#fxEn').onclick = () => {
+        pushHistory(); fx.enabled = !fx.enabled;
+        if (meta.linkedInteraction && !fx.enabled) s.interactions[meta.linkedInteraction] = false;
+        renderAll();
+      };
+      body.querySelector('#fxStart').onchange = e => { pushHistory(); fx.start = e.target.value.trim() || 'start+0'; renderAll(); };
+      body.querySelector('#fxEnd').onchange = e => { pushHistory(); fx.end = e.target.value.trim() || 'end+0'; renderAll(); };
+      const iInt = body.querySelector('#fxInt');
+      if (iInt) iInt.oninput = e => { fx.intensity = parseFloat(e.target.value); e.target.nextElementSibling.textContent = Math.round(fx.intensity * 100) + '%'; dirty = true; updateHistoryButtons(); };
+      const iDens = body.querySelector('#fxDens');
+      if (iDens) iDens.oninput = e => { fx.density = parseFloat(e.target.value); e.target.nextElementSibling.textContent = Math.round(fx.density * 100) + '%'; dirty = true; updateHistoryButtons(); };
+      const iMotif = body.querySelector('#fxMotif');
+      if (iMotif) iMotif.onchange = e => { pushHistory(); fx.motif = e.target.value; toast('已重建 Spectacle 子模块主题：' + fx.motif); renderAll(); };
+      body.querySelectorAll('[data-var]').forEach(b => b.onclick = () => { pushHistory(); fx.variant = b.dataset.var; renderAll(); });
+      return;
+    }
+
+    if (selection.kind === 'audio') {
+      hdr.innerHTML = '音乐与交互 <span>AUDIO &amp; XR</span>';
+      const taps = [];
+      body.innerHTML = `
+        <div class="insp-card">
+          <div class="insp-card-title"><span>演出配乐（WindowTrack 流式）</span></div>
+          <div class="insp-row">
+            <span class="insp-label">当前音轨</span>
+            <span style="flex:1;font-size:12px;color:var(--gold-bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+              ${s.audio.kind === 'local-media' ? s.audio.customName : STAGES[s.audio.stageId].name + ' · 48kHz 原声'}
+            </span>
+          </div>
+          <div class="insp-row">
+            <button class="btn" style="flex:1" id="btnOpenAudioModal">＋ 上传自定义音频 (预处理 PCM)</button>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">主音量</span>
+            <input type="range" class="insp-range" id="aVol" min="0" max="1" step="0.02" value="${s.audio.volume}">
+            <span class="insp-val">${Math.round(s.audio.volume * 100)}%</span>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">时长适配</span>
+            <div class="seg-control tri">
+              <button class="${s.audio.fit==='trim'?'active':''}" data-fit="trim">淡出 Trim</button>
+              <button class="${s.audio.fit==='loop'?'active':''}" data-fit="loop">小节 Loop</button>
+              <button class="${s.audio.fit==='pad'?'active':''}" data-fit="pad">静默 Pad</button>
+            </div>
+          </div>
+          <div class="insp-row">
+            <span class="insp-label">演出节拍</span>
+            <input type="number" class="insp-input" id="aBpm" min="40" max="220" value="${s.timeline.bpm}" style="max-width:76px;font-family:var(--mono)">
+            <button class="btn" id="btnTapTempo">Tap Tempo 测拍</button>
+          </div>
+        </div>
+        <div class="insp-card">
+          <div class="insp-card-title"><span>PICO 头显手势互动总开关</span></div>
+          ${[
+            ['allowIgnite', '星核点火（开场轻触唤醒）'],
+            ['allowPetalPick', '摘取悬空信物（12s 拨弦）'],
+            ['allowWaveRipple', '挥手/响指湖面波纹'],
+            ['allowPalmMode', '双掌托起迷你掌上剧场'],
+            ['allowXrayLens', '双指透视镜'],
+            ['allowPropGrab', '可抓取道具物理交互']
+          ].map(([k, label]) => `
+            <div class="insp-row">
+              <span style="font-size:11.5px;color:var(--ink)">${label}</span>
+              <button class="toggle-pill ${s.interactions[k] ? 'on' : ''}" data-inter="${k}"></button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      body.querySelector('#btnOpenAudioModal').onclick = () => {
+        document.getElementById('audioProcBox').style.display = 'none';
+        document.getElementById('audioModal').classList.add('open');
+      };
+      body.querySelector('#aVol').oninput = e => { s.audio.volume = parseFloat(e.target.value); e.target.nextElementSibling.textContent = Math.round(s.audio.volume * 100) + '%'; dirty = true; updateHistoryButtons(); };
+      body.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => { pushHistory(); s.audio.fit = b.dataset.fit; renderAll(); });
+      body.querySelector('#aBpm').onchange = e => { pushHistory(); s.timeline.bpm = Math.max(40, Math.min(220, parseInt(e.target.value, 10) || 120)); renderAll(); };
+      body.querySelector('#btnTapTempo').onclick = () => {
+        const now = performance.now();
+        taps.push(now);
+        if (taps.length > 5) taps.shift();
+        if (taps.length >= 2) {
+          const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+          const bpm = Math.max(40, Math.min(220, Math.round(60000 / avg)));
+          s.timeline.bpm = bpm;
+          body.querySelector('#aBpm').value = bpm;
+          renderTimeline();
+          toast(`Tap Tempo 测得 ${bpm} BPM`);
+        }
+      };
+      body.querySelectorAll('[data-inter]').forEach(b => b.onclick = () => {
+        pushHistory();
+        const k = b.dataset.inter;
+        s.interactions[k] = !s.interactions[k];
+        renderAll();
+      });
+    }
+  }
+
+  // ===== Timeline Rendering & Interaction =====
+  function fmtTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const cs = Math.floor((sec * 100) % 100);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  }
+
+  function renderTimeline() {
+    const s = show();
+    const tl = s.timeline;
+    const dur = tl.duration;
+    const pct = t => (Math.max(0, Math.min(dur, t)) / dur * 100) + '%';
+
+    document.getElementById('tcDur').textContent = fmtTime(dur);
+    document.getElementById('bpmTag').textContent = `${tl.bpm} BPM`;
+    document.getElementById('btnBeatGrid').textContent = `${tl.bpm} BPM 网格`;
+    document.getElementById('fxCountTag').textContent = `${s.effects.filter(f => f.enabled).length} active`;
+    document.getElementById('propCountTag').textContent = `${s.tables.length + s.props.length} items`;
+
+    // Ruler
+    const ruler = document.getElementById('tlRuler');
+    let rHtml = '';
+    for (let t = 0; t <= dur; t += 2) {
+      rHtml += `<div class="tl-tick" style="left:${pct(t)}">${t}s</div>`;
+    }
+    if (showBeatGrid) {
+      const beatSec = 60 / tl.bpm;
+      for (let t = 0; t < dur; t += beatSec * 2) {
+        rHtml += `<div class="tl-beat" style="left:${pct(t)}"></div>`;
+      }
+    }
+    ruler.innerHTML = rHtml;
+
+    // Lane 1: Acts & Draggable Cue Diamonds
+    const laneActs = document.getElementById('laneActs');
+    const cues = [
+      { key: 'awakenAtSec', label: '唤醒', t: tl.awakenAtSec, min: 1.5, max: tl.petalAtSec - 0.5 },
+      { key: 'petalAtSec', label: '信物', t: tl.petalAtSec, min: tl.awakenAtSec + 0.5, max: tl.freezeAtSec - 0.5 },
+      { key: 'freezeAtSec', label: '屏息', t: tl.freezeAtSec, min: tl.petalAtSec + 0.5, max: tl.releaseAtSec - 0.5 },
+      { key: 'releaseAtSec', label: '高潮', t: tl.releaseAtSec, min: tl.freezeAtSec + 0.5, max: tl.dissolveAtSec - 0.5 },
+      { key: 'dissolveAtSec', label: '消散', t: tl.dissolveAtSec, min: tl.releaseAtSec + 0.5, max: dur - 0.5 }
+    ];
+    laneActs.innerHTML = `
+      <div class="act-seg a0" style="left:0%;width:${pct(tl.petalAtSec)}">第一幕 · ${tl.acts[0]}</div>
+      <div class="act-seg a1" style="left:${pct(tl.petalAtSec)};width:${((tl.releaseAtSec - tl.petalAtSec)/dur*100)}%">第二幕 · ${tl.acts[1]}</div>
+      <div class="act-seg a2" style="left:${pct(tl.releaseAtSec)};width:${((dur - tl.releaseAtSec)/dur*100)}%">第三幕 · ${tl.acts[2]}</div>
+      ${cues.map(c => `
+        <div class="cue-pin" data-cue="${c.key}" style="left:${pct(c.t)}" title="左右拖动调整「${c.label}」节点时刻">
+          <div class="cue-diamond"></div>
+          <div class="cue-tag">${c.label} ${c.t.toFixed(1)}s</div>
+        </div>`).join('')}
+    `;
+
+    laneActs.querySelectorAll('[data-cue]').forEach(pin => {
+      pin.onpointerdown = e => {
+        e.stopPropagation();
+        const key = pin.dataset.cue;
+        const rect = document.getElementById('tlLanes').getBoundingClientRect();
+        pushHistory();
+        pin.classList.add('dragging');
+        const move = ev => {
+          let t = ((ev.clientX - rect.left) / rect.width) * dur;
+          if (snapEnabled) t = Math.round(t * 10) / 10;
+          const idx = cues.findIndex(c => c.key === key);
+          const lo = idx === 0 ? 1.0 : tl[cues[idx - 1].key] + 0.4;
+          const hi = idx === cues.length - 1 ? dur - 0.4 : tl[cues[idx + 1].key] - 0.4;
+          tl[key] = +Math.max(lo, Math.min(hi, t)).toFixed(2);
+          renderTimeline();
+          if (selection.kind === 'effect') renderInspector();
+        };
+        const up = () => {
+          pin.classList.remove('dragging');
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      };
+    });
+
+    // Lane 2: Actor Clip Coverage (10s clipPeriod visualization)
+    const laneCov = document.getElementById('laneCoverage');
+    const seg1End = Math.min(tl.freezeAtSec, tl.awakenAtSec + tl.clipPeriod);
+    const seg2End = Math.min(tl.dissolveAtSec, tl.releaseAtSec + tl.clipPeriod);
+    laneCov.innerHTML = `
+      <div class="cov-seg ok" style="left:${pct(tl.awakenAtSec)};width:${((seg1End - tl.awakenAtSec)/dur*100)}%">正向片段 0→${(seg1End - tl.awakenAtSec).toFixed(1)}s</div>
+      <div class="cov-seg hold" style="left:${pct(tl.freezeAtSec)};width:${((tl.releaseAtSec - tl.freezeAtSec)/dur*100)}%">屏息冻结</div>
+      <div class="cov-seg ok" style="left:${pct(tl.releaseAtSec)};width:${((seg2End - tl.releaseAtSec)/dur*100)}%">高潮重播 0→${(seg2End - tl.releaseAtSec).toFixed(1)}s</div>
+      ${tl.dissolveAtSec > seg2End ? `<div class="cov-seg loop" style="left:${pct(seg2End)};width:${((tl.dissolveAtSec - seg2End)/dur*100)}%">超出周期 · 循环</div>` : ''}
+    `;
+
+    // Helper: greedy non-overlapping row packing
+    function packRows(list, maxRows) {
+      const ends = [];
+      return list.map(item => {
+        let row = ends.findIndex(endT => item.a >= endT - 0.05);
+        if (row === -1) {
+          row = ends.length < maxRows ? ends.length : ends.indexOf(Math.min(...ends));
+        }
+        ends[row] = item.b;
+        return { ...item, row };
+      });
+    }
+
+    // Lane 3: Active Effects (non-overlapping rows)
+    const laneFx = document.getElementById('laneEffects');
+    const activeFx = packRows(
+      s.effects.filter(f => f.enabled).map(fx => ({
+        fx, a: resolveAnchor(fx.start, tl), b: resolveAnchor(fx.end, tl)
+      })).sort((u, v) => u.a - v.a),
+      4
+    );
+    laneFx.innerHTML = activeFx.map(({ fx, a, b, row }) => {
+      const top = row * 17 + 2;
+      const meta = FX_META[fx.type];
+      const sel = selection.kind === 'effect' && selection.id === fx.id;
+      return `
+        <div class="clip-bar fx ${meta.alt?'alt':''} ${sel?'selected':''}" data-pick-fx="${fx.id}"
+          style="left:${pct(a)};width:${Math.max(4, (b - a)/dur*100)}%;top:${top}px">
+          <span>${meta.icon} ${meta.name}</span>
+          <span class="anchor-chip">${fx.start}</span>
+        </div>`;
+    }).join('');
+    laneFx.querySelectorAll('[data-pick-fx]').forEach(el => {
+      el.onclick = () => { selection = { kind: 'effect', id: el.dataset.pickFx }; renderAll(); };
+    });
+
+    // Lane 4: Tables & Props (non-overlapping rows)
+    const laneProps = document.getElementById('laneProps');
+    const items = packRows([
+      ...s.tables.map(t => ({ kind: 'table', id: t.id, name: '▭ ' + t.name, rawA: t.appear, rawB: t.dissolve, a: resolveAnchor(t.appear, tl), b: resolveAnchor(t.dissolve, tl) })),
+      ...s.props.map(p => ({ kind: 'prop', id: p.id, name: (p.behavior==='grabbable'?'✋ ':'✦ ') + p.name, rawA: p.appear, rawB: p.dissolve, a: resolveAnchor(p.appear, tl), b: resolveAnchor(p.dissolve, tl) }))
+    ], 3);
+    laneProps.innerHTML = items.map(it => {
+      const top = it.row * 17 + 2;
+      const sel = selection.kind === it.kind && selection.id === it.id;
+      return `
+        <div class="clip-bar ${it.kind} ${sel?'selected':''}" data-pick-item="${it.kind}:${it.id}"
+          style="left:${pct(it.a)};width:${Math.max(5, (it.b - it.a)/dur*100)}%;top:${top}px">
+          <span>${it.name}</span>
+          <span class="anchor-chip">${it.rawA} → ${it.rawB}</span>
+        </div>`;
+    }).join('');
+    laneProps.querySelectorAll('[data-pick-item]').forEach(el => {
+      el.onclick = () => {
+        const [kind, id] = el.dataset.pickItem.split(':');
+        selection = { kind, id };
+        renderAll();
+      };
+    });
+
+    updatePlayheadUI();
+  }
+
+  function updatePlayheadUI() {
+    const s = show();
+    const tl = s.timeline;
+    const pct = (playTime / tl.duration) * 100;
+    document.getElementById('playhead').style.left = pct + '%';
+    document.getElementById('tcNow').textContent = fmtTime(playTime);
+    const actIdx = playTime < tl.petalAtSec ? 0 : playTime < tl.releaseAtSec ? 1 : 2;
+    const actNums = ['第一幕', '第二幕', '第三幕'];
+    document.getElementById('actBadge').textContent = `${actNums[actIdx]} · ${tl.acts[actIdx]}`;
+  }
+
+  // Ruler scrubbing
+  const tlRuler = document.getElementById('tlRuler');
+  tlRuler.onpointerdown = e => {
+    const rect = document.getElementById('tlLanes').getBoundingClientRect();
+    const scrub = ev => {
+      const dur = show().timeline.duration;
+      let t = ((ev.clientX - rect.left) / rect.width) * dur;
+      if (snapEnabled) t = Math.round(t * 10) / 10;
+      playTime = Math.max(0, Math.min(dur, t));
+      updatePlayheadUI();
+    };
+    scrub(e);
+    window.addEventListener('pointermove', scrub);
+    window.addEventListener('pointerup', () => window.removeEventListener('pointermove', scrub), { once: true });
+  };
+
+  // ===== 3D Perspective Simulated Viewport + Draggable Gizmo =====
+  const canvas = document.getElementById('stageCanvas');
+  const ctx = canvas.getContext('2d');
+  const particles = Array.from({ length: 140 }, (_, i) => ({
+    a: (i / 140) * Math.PI * 2,
+    r: 1.05 + ((i * 37) % 100) / 100 * 1.45,
+    y: ((i * 53) % 100) / 100 * 2.2,
+    sp: 0.25 + ((i * 19) % 100) / 100 * 0.45,
+    sz: 1.8 + ((i * 29) % 100) / 100 * 2.8
+  }));
+
+  function project(x, y, z, w, h, yaw, pitch, dist) {
+    const cx = Math.cos(yaw), sx = Math.sin(yaw);
+    const rx = x * cx - z * sx;
+    const rz = x * sx + z * cx;
+    const cy = Math.cos(pitch), sy = Math.sin(pitch);
+    const ry = (y - 0.9) * cy - rz * sy;
+    const fz = (y - 0.9) * sy + rz * cy + dist;
+    if (fz < 0.25) return null;
+    const fov = Math.min(w, h) * 0.92;
+    return { x: w * 0.5 + (rx / fz) * fov, y: h * 0.54 - (ry / fz) * fov, z: fz, scale: fov / fz };
+  }
+
+  let hitTargets = [];
+  let gizmoHandles = [];
+
+  function drawStage() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const s = show();
+    const st = STAGES[s.stage.id];
+    const tl = s.timeline;
+    const t = playTime;
+    const isPico = qualityTier === 'pico';
+    const fxState = type => {
+      const f = s.effects.find(x => x.type === type);
+      if (!f || !f.enabled) return { on: false, env: 0, fx: f };
+      const a = resolveAnchor(f.start, tl), b = resolveAnchor(f.end, tl);
+      if (t < a || t > b) return { on: false, env: 0, fx: f };
+      const fadeIn = Math.min(1, (t - a) / 0.35);
+      const fadeOut = Math.min(1, (b - t) / 0.35);
+      return { on: true, env: Math.min(fadeIn, fadeOut) * (f.intensity ?? 1), fx: f };
+    };
+
+    const effYaw = camMode === 'cinema' ? Math.sin(t * 0.24) * 0.42 : camYaw;
+    const effPitch = camMode === 'cinema' ? 0.24 + Math.cos(t * 0.29) * 0.05 : camPitch;
+    const effDist = camMode === 'cinema' ? 5.6 - Math.min(1, t / 6) * 1.1 : camDist;
+    const proj = (x, y, z) => project(x, y, z, w, h, effYaw, effPitch, effDist);
+
+    // 1. Background (VR Stage artwork or MR Passthrough Grid)
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, st.bgGrad[0]);
+    grad.addColorStop(0.55, st.bgGrad[1]);
+    grad.addColorStop(1, st.bgGrad[2]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    const img = stageImgs[s.stage.id];
+    if (s.stage.mode === 'vr' && img && img.complete && img.naturalWidth) {
+      const ir = img.naturalWidth / img.naturalHeight, cr = w / h;
+      let dw = w, dh = h, dx = 0, dy = 0;
+      if (cr > ir) { dh = w / ir; dy = (h - dh) * 0.5; } else { dw = h * ir; dx = (w - dw) * 0.5; }
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.88, 0.42 * s.atmosphere.lightIntensity + 0.16);
+      if (isPico) ctx.filter = 'saturate(0.84) contrast(0.94)';
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+    } else if (s.stage.mode === 'mr') {
+      // Simulated MR dark passthrough room silhouette
+      ctx.save();
+      ctx.fillStyle = '#0d1118';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(107, 213, 255, 0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < w; i += 36) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke(); }
+      for (let j = 0; j < h; j += 36) { ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(w, j); ctx.stroke(); }
+      ctx.restore();
+    }
+
+    // Atmosphere tint veil & freeze vignette
+    const hold = t >= tl.freezeAtSec && t <= tl.releaseAtSec ? 1 : 0;
+    const climax = t >= tl.releaseAtSec && t <= tl.dissolveAtSec ? 1 : 0;
+    ctx.fillStyle = s.atmosphere.tint;
+    ctx.globalAlpha = 0.08 * s.atmosphere.lightIntensity;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = hold ? 0.55 : 0.28;
+    const vig = ctx.createRadialGradient(w/2, h/2, h*0.18, w/2, h/2, h*0.75);
+    vig.addColorStop(0, 'transparent');
+    vig.addColorStop(1, '#020408');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
+
+    // Twilight sky stars
+    const tw = fxState('twilight-sky');
+    if (tw.on) {
+      ctx.save();
+      ctx.globalAlpha = 0.65 * tw.env;
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 197) % 1000) / 1000 * w;
+        const sy = ((i * 131) % 520) / 1000 * h;
+        const b = 0.4 + 0.6 * Math.sin(t * 2 + i);
+        ctx.fillStyle = i % 3 === 0 ? s.atmosphere.gold : '#a8d4ff';
+        ctx.beginPath(); ctx.arc(sx, sy, 0.8 + b * 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. StageRoot Perspective Floor Grid (12m x 12m)
+    ctx.save();
+    for (let i = -4; i <= 4; i++) {
+      const a = proj(i * 0.75, 0, -3), b = proj(i * 0.75, 0, 3);
+      if (a && b) {
+        ctx.strokeStyle = i === 0 ? 'rgba(107, 213, 255, 0.35)' : 'rgba(235, 224, 198, 0.09)';
+        ctx.lineWidth = i === 0 ? 1.4 : 1;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      const c = proj(-3, 0, i * 0.75), d = proj(3, 0, i * 0.75);
+      if (c && d) {
+        ctx.strokeStyle = i === 0 ? 'rgba(255, 130, 130, 0.35)' : 'rgba(235, 224, 198, 0.09)';
+        ctx.lineWidth = i === 0 ? 1.4 : 1;
+        ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+      }
+    }
+    // Stage circular ring
+    ctx.strokeStyle = 'rgba(241, 211, 154, 0.24)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let k = 0; k <= 48; k++) {
+      const ang = (k / 48) * Math.PI * 2;
+      const p = proj(Math.cos(ang) * 2.32, 0, Math.sin(ang) * 2.32);
+      if (p) { if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Floor Sigil Effect
+    const actor = s.cast[0];
+    const ax = actor.position[0], az = actor.position[2];
+    const fl = fxState('floor-sigil');
+    if (fl.on) {
+      const p0 = proj(ax, 0.01, az);
+      if (p0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, fl.env * 0.75);
+        const col = fl.fx.variant === 'water' ? '#4de3ff' : fl.fx.variant === 'bow' ? '#ffe099' : '#9e82ff';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        const rad = fl.fx.variant === 'water' ? (0.6 + ((t * 0.6) % 1) * 1.1) : 1.15;
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) {
+          const ang = (k / 40) * Math.PI * 2 + t * 0.35;
+          const pt = proj(ax + Math.cos(ang) * rad, 0.02, az + Math.sin(ang) * rad);
+          if (pt) { if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 4. Follow Shaft (Pass A light beam behind dancer)
+    const sh = fxState('follow-shaft');
+    if (sh.on) {
+      const base = proj(ax, 0, az), top = proj(ax - 0.3, 3.8, az - 0.3);
+      if (base && top) {
+        ctx.save();
+        const beamW = base.scale * 0.9;
+        const g = ctx.createLinearGradient(top.x, top.y, base.x, base.y);
+        g.addColorStop(0, 'transparent');
+        g.addColorStop(0.55, s.atmosphere.gold + '33');
+        g.addColorStop(1, s.atmosphere.gold + '66');
+        ctx.globalAlpha = sh.env * (climax ? 1.0 : 0.72) * (isPico ? 0.68 : 1);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(top.x - beamW * 0.32, top.y);
+        ctx.lineTo(top.x + beamW * 0.32, top.y);
+        ctx.lineTo(base.x + beamW * 0.85, base.y);
+        ctx.lineTo(base.x - beamW * 0.85, base.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 5. Actor Travel Envelope (1.56m) + 4DGS Dancer Silhouette
+    hitTargets = [];
+    {
+      const hw = actor.travelWidth * 0.5;
+      const c1 = proj(ax - hw, 0.02, az - 0.4), c2 = proj(ax + hw, 0.02, az - 0.4);
+      const c3 = proj(ax + hw, 0.02, az + 0.4), c4 = proj(ax - hw, 0.02, az + 0.4);
+      if (c1 && c2 && c3 && c4) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = selection.kind === 'cast' ? '#6bd5ff' : 'rgba(107, 213, 255, 0.32)';
+        ctx.lineWidth = selection.kind === 'cast' ? 1.8 : 1;
+        ctx.beginPath(); ctx.moveTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(c3.x, c3.y); ctx.lineTo(c4.x, c4.y); ctx.closePath(); ctx.stroke();
+        ctx.restore();
+      }
+
+      const awake = t >= tl.awakenAtSec && t <= tl.dissolveAtSec;
+      const sway = hold ? 0 : Math.sin(t * 1.4) * 0.24;
+      const foot = proj(ax + sway, 0, az);
+      const head = proj(ax + sway, actor.height, az);
+      if (foot && head) {
+        const H = Math.max(24, foot.y - head.y);
+        const alpha = t < tl.awakenAtSec ? Math.max(0.16, (t / tl.awakenAtSec) * 0.5) : t > tl.dissolveAtSec ? Math.max(0.08, 1 - (t - tl.dissolveAtSec) / (tl.duration - tl.dissolveAtSec)) : 1;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (!isPico && s.atmosphere.desktopOnly.bloom) {
+          ctx.shadowColor = hold ? '#b59bff' : s.atmosphere.gold;
+          ctx.shadowBlur = climax ? 28 : 16;
+        }
+        // Stylized 4DGS point-cloud dancer silhouette
+        const gradA = ctx.createLinearGradient(head.x, head.y, foot.x, foot.y);
+        gradA.addColorStop(0, '#fff7e6');
+        gradA.addColorStop(0.45, hold ? '#d1c2ff' : s.atmosphere.gold);
+        gradA.addColorStop(1, '#5bd4ff');
+        ctx.fillStyle = gradA;
+        ctx.beginPath(); ctx.arc(head.x, head.y + H * 0.1, H * 0.085, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(head.x - H * 0.12, head.y + H * 0.22);
+        ctx.quadraticCurveTo(head.x, head.y + H * 0.55, foot.x - H * 0.18, foot.y);
+        ctx.lineTo(foot.x + H * 0.18, foot.y);
+        ctx.quadraticCurveTo(head.x, head.y + H * 0.55, head.x + H * 0.12, head.y + H * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        // Flowing arms
+        ctx.strokeStyle = gradA;
+        ctx.lineWidth = Math.max(2.5, H * 0.045);
+        ctx.lineCap = 'round';
+        const armAng = hold ? -0.4 : Math.sin(t * 2.1) * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(head.x - H * 0.32, head.y + H * (0.28 + armAng * 0.14));
+        ctx.quadraticCurveTo(head.x, head.y + H * 0.24, head.x + H * 0.34, head.y + H * (0.26 - armAng * 0.14));
+        ctx.stroke();
+        ctx.restore();
+
+        // Label tag
+        ctx.save();
+        ctx.font = '600 10.5px var(--sans)';
+        ctx.fillStyle = selection.kind === 'cast' ? '#ffe6b8' : 'rgba(244,240,230,0.72)';
+        ctx.textAlign = 'center';
+        ctx.fillText(actor.name + (hold ? ' · 屏息冻结' : awake ? '' : ' · 待唤醒'), head.x, head.y - 10);
+        ctx.restore();
+
+        hitTargets.push({ kind: 'cast', id: actor.id, x: (head.x + foot.x) / 2, y: (head.y + foot.y) / 2, r: Math.max(26, H * 0.35), z: foot.z });
+      }
+    }
+
+    // 6. Tables
+    for (const tb of s.tables) {
+      const a = resolveAnchor(tb.appear, tl), b = resolveAnchor(tb.dissolve, tl);
+      const vis = t >= a && t <= b;
+      const topC = proj(tb.position[0], 0.78, tb.position[2]);
+      const botC = proj(tb.position[0], 0, tb.position[2]);
+      if (!topC || !botC) continue;
+      ctx.save();
+      ctx.globalAlpha = vis ? 1 : 0.25;
+      const tw2 = 0.52, td2 = 0.34;
+      const c = Math.cos(tb.yaw), sn = Math.sin(tb.yaw);
+      const corners = [[-tw2,-td2],[tw2,-td2],[tw2,td2],[-tw2,td2]].map(([lx,lz]) =>
+        proj(tb.position[0] + c*lx + sn*lz, 0.78, tb.position[2] - sn*lx + c*lz)
+      );
+      const feet = [[-tw2,-td2],[tw2,-td2],[tw2,td2],[-tw2,td2]].map(([lx,lz]) =>
+        proj(tb.position[0] + c*lx + sn*lz, 0, tb.position[2] - sn*lx + c*lz)
+      );
+      if (corners.every(Boolean) && feet.every(Boolean)) {
+        ctx.strokeStyle = 'rgba(212, 163, 115, 0.72)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath(); ctx.moveTo(corners[i].x, corners[i].y); ctx.lineTo(feet[i].x, feet[i].y); ctx.stroke();
+        }
+        ctx.fillStyle = selection.kind === 'table' && selection.id === tb.id ? 'rgba(241, 211, 154, 0.32)' : 'rgba(212, 163, 115, 0.22)';
+        ctx.strokeStyle = selection.kind === 'table' && selection.id === tb.id ? '#ffe6b8' : 'rgba(241, 211, 154, 0.65)';
+        ctx.beginPath();
+        corners.forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+      hitTargets.push({ kind: 'table', id: tb.id, x: topC.x, y: topC.y, r: Math.max(24, topC.scale * 0.45), z: topC.z });
+    }
+
+    // 7. 3DGS Props
+    for (const p of s.props) {
+      const a = resolveAnchor(p.appear, tl), b = resolveAnchor(p.dissolve, tl);
+      const vis = t >= a && t <= b;
+      const wp = propWorldPos(p, s);
+      const floatY = (p.behavior === 'decor' && !isPico) ? Math.sin(t * 2.2) * (p.decorMotion.floatAmp || 0) : 0;
+      const center = proj(wp[0], wp[1] + 0.24 * p.scale + floatY, wp[2]);
+      const base = proj(wp[0], wp[1], wp[2]);
+      if (!center || !base) continue;
+      const spec = PROP_CATALOG.find(x => x.assetId === p.assetId) || { color: '#f1d39a', icon: '◆' };
+      const rad = Math.max(12, center.scale * 0.22 * p.scale);
+      const isSel = selection.kind === 'prop' && selection.id === p.id;
+      ctx.save();
+      ctx.globalAlpha = vis ? 1 : 0.22;
+      // Floor shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.ellipse(base.x, base.y, rad * 1.05, rad * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+      // Stylized 3DGS prop orb/silhouette
+      const g = ctx.createRadialGradient(center.x - rad*0.25, center.y - rad*0.3, rad*0.1, center.x, center.y, rad);
+      g.addColorStop(0, '#fff7e8');
+      g.addColorStop(0.55, spec.color);
+      g.addColorStop(1, '#182230');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(center.x, center.y, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isSel ? '#ffffff' : p.behavior === 'grabbable' ? '#6bd5ff' : 'rgba(241,211,154,0.5)';
+      ctx.lineWidth = isSel ? 2.4 : 1.3;
+      ctx.stroke();
+      ctx.font = `${Math.round(rad * 0.9)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(spec.icon, center.x, center.y + 1);
+      // Tag
+      ctx.font = '600 10.5px var(--sans)';
+      ctx.fillStyle = isSel ? '#ffe6b8' : '#d8e3f0';
+      ctx.fillText(`${p.name}${!vis ? ' (隐藏中)' : ''}`, center.x, center.y - rad - 9);
+      ctx.restore();
+      hitTargets.push({ kind: 'prop', id: p.id, x: center.x, y: center.y, r: Math.max(18, rad + 6), z: center.z });
+    }
+
+    // 8. Foreground Spectacle: Star Core, Floating Emblem, Particle Swarm, Ambient Dust, Lotus Relic
+    const core = fxState('star-core');
+    if (core.on) {
+      const p = proj(0, 1.35, 1.45);
+      if (p) {
+        ctx.save();
+        ctx.globalAlpha = core.env;
+        const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 34);
+        g.addColorStop(0, '#fff8e0');
+        g.addColorStop(0.35, s.atmosphere.gold);
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const emb = fxState('floating-emblem');
+    if (emb.on) {
+      const p = proj(0.55 + Math.sin(t * 1.5) * 0.14, 1.3 + Math.cos(t * 2.1) * 0.08, 1.2);
+      if (p) {
+        ctx.save();
+        ctx.globalAlpha = emb.env;
+        ctx.strokeStyle = s.atmosphere.gold;
+        ctx.fillStyle = s.atmosphere.gold + 'aa';
+        ctx.lineWidth = 2;
+        if (emb.fx.motif === 'orbit') {
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, 16, 7, t * 0.7, 0, Math.PI * 2); ctx.stroke();
+        } else if (emb.fx.motif === 'prism') {
+          ctx.beginPath(); ctx.moveTo(p.x, p.y - 16); ctx.lineTo(p.x + 11, p.y); ctx.lineTo(p.x, p.y + 16); ctx.lineTo(p.x - 11, p.y); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, 14, 6, Math.sin(t) * 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    const sw = fxState('particle-swarm');
+    if (sw.on) {
+      const count = Math.round(particles.length * Math.min(1.5, sw.fx.density || 1) * (isPico ? 0.55 : 1));
+      ctx.save();
+      for (let i = 0; i < count; i++) {
+        const pt = particles[i % particles.length];
+        const ang = pt.a + t * pt.sp;
+        const py = (pt.y + t * 0.22) % 2.4;
+        const p = proj(Math.cos(ang) * pt.r, py, Math.sin(ang) * pt.r);
+        if (!p) continue;
+        ctx.globalAlpha = Math.min(0.9, 0.45 * sw.env * (climax ? 1.3 : 1));
+        ctx.fillStyle = i % 4 === 0 ? '#ffffff' : s.atmosphere.gold;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.1, pt.sz * (p.scale / 220)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    const dust = fxState('ambient-dust');
+    if (dust.on) {
+      ctx.save();
+      for (let i = 0; i < 42; i++) {
+        const ang = i * 1.7 + t * 0.28;
+        const r = 0.5 + (i % 12) * 0.14;
+        const y = ((i * 0.19 + t * 0.08) % 2.0) + 0.1;
+        const p = proj(ax + Math.cos(ang) * r, y, az + Math.sin(ang) * r);
+        if (!p) continue;
+        ctx.globalAlpha = 0.55 * dust.env;
+        ctx.fillStyle = i % 2 === 0 ? '#ffe49e' : '#6bd5ff';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    const relic = fxState('lotus-relic');
+    if (relic.on) {
+      const rp = relic.fx.position || [0.45, 1.0, 0.85];
+      const p = proj(rp[0], rp[1] + Math.sin(t * 2) * 0.05, rp[2]);
+      if (p) {
+        ctx.save();
+        ctx.globalAlpha = relic.env;
+        ctx.fillStyle = '#ffe5a3';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🪷', p.x, p.y);
+        ctx.restore();
+      }
+    }
+
+    // 9. 2D Projected 3-Axis Transform Gizmo Overlay (Zero GL Pollution)
+    gizmoHandles = [];
+    const targetObj = getSelectedSpatialObject();
+    if (targetObj) {
+      const pos = targetObj.worldPos;
+      const o = proj(pos[0], pos[1] + 0.12, pos[2]);
+      if (o) {
+        ctx.save();
+        if (gizmoMode === 'move') {
+          const px = proj(pos[0] + 0.65, pos[1] + 0.12, pos[2]);
+          const py = proj(pos[0], pos[1] + 0.75, pos[2]);
+          const pz = proj(pos[0], pos[1] + 0.12, pos[2] + 0.65);
+          const drawAxis = (end, col, axis) => {
+            if (!end) return;
+            ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(end.x, end.y); ctx.stroke();
+            ctx.beginPath(); ctx.arc(end.x, end.y, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.font = '700 10px var(--mono)'; ctx.fillText(axis, end.x + 9, end.y + 3);
+            gizmoHandles.push({ axis, ox: o.x, oy: o.y, x: end.x, y: end.y });
+          };
+          drawAxis(px, '#ff6e78', 'X');
+          if (targetObj.canMoveY) drawAxis(py, '#8de87a', 'Y');
+          drawAxis(pz, '#6bd5ff', 'Z');
+        } else if (gizmoMode === 'rotate') {
+          ctx.strokeStyle = '#f1d39a'; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          for (let k = 0; k <= 36; k++) {
+            const ang = (k / 36) * Math.PI * 2;
+            const pt = proj(pos[0] + Math.cos(ang) * 0.58, pos[1] + 0.12, pos[2] + Math.sin(ang) * 0.58);
+            if (pt) { if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }
+          }
+          ctx.stroke();
+          gizmoHandles.push({ axis: 'ROT', ox: o.x, oy: o.y, x: o.x + 48, y: o.y });
+        } else if (gizmoMode === 'scale') {
+          ctx.strokeStyle = '#6bd5ff'; ctx.setLineDash([4, 3]); ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(o.x, o.y, 44, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#6bd5ff';
+          ctx.fillRect(o.x + 40, o.y - 4, 8, 8);
+          gizmoHandles.push({ axis: 'SCALE', ox: o.x, oy: o.y, x: o.x + 44, y: o.y });
+        }
+        // Center readout bubble
+        ctx.fillStyle = 'rgba(8, 13, 21, 0.86)';
+        ctx.strokeStyle = 'rgba(241, 211, 154, 0.5)';
+        ctx.lineWidth = 1;
+        const txt = `X:${pos[0].toFixed(2)} Y:${pos[1].toFixed(2)} Z:${pos[2].toFixed(2)}`;
+        ctx.font = '600 10px var(--mono)';
+        const tw = ctx.measureText(txt).width + 12;
+        ctx.fillRect(o.x - tw/2, o.y + 14, tw, 18);
+        ctx.strokeRect(o.x - tw/2, o.y + 14, tw, 18);
+        ctx.fillStyle = '#ffe6b8'; ctx.textAlign = 'center';
+        ctx.fillText(txt, o.x, o.y + 26);
+        ctx.restore();
+      }
+    }
+  }
+
+  function getSelectedSpatialObject() {
+    const s = show();
+    if (selection.kind === 'cast') {
+      const a = s.cast[0];
+      return { ref: a, worldPos: a.position, canMoveY: false };
+    }
+    if (selection.kind === 'table') {
+      const tb = s.tables.find(t => t.id === selection.id);
+      return tb ? { ref: tb, worldPos: tb.position, canMoveY: false } : null;
+    }
+    if (selection.kind === 'prop') {
+      const p = s.props.find(x => x.id === selection.id);
+      return p ? { ref: p, worldPos: propWorldPos(p, s), canMoveY: !p.tableId && p.behavior === 'decor' } : null;
+    }
+    return null;
+  }
+
+  // ===== Viewport Pointer Handling (Gizmo > Object Pick > Camera Orbit) =====
+  let dragMode = null; // null | 'orbit' | { axis, startX, startY, orig }
+  canvas.onpointerdown = e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+    // 1. Check Gizmo handles first (capture priority)
+    const obj = getSelectedSpatialObject();
+    if (obj) {
+      for (const h of gizmoHandles) {
+        if (Math.hypot(mx - h.x, my - h.y) < 16 || (h.axis === 'ROT' && Math.abs(Math.hypot(mx - h.ox, my - h.oy) - 48) < 12)) {
+          pushHistory();
+          dragMode = { axis: h.axis, startX: mx, startY: my, obj };
+          canvas.classList.add('dragging');
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
+
+    // 2. Check object picking (nearest z)
+    const hits = hitTargets.filter(t => Math.hypot(mx - t.x, my - t.y) <= t.r).sort((a, b) => a.z - b.z);
+    if (hits.length) {
+      selection = { kind: hits[0].kind, id: hits[0].id };
+      renderAll();
+      return;
+    }
+
+    // 3. Orbit camera
+    camMode = 'free';
+    document.querySelectorAll('#camGroup [data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'free'));
+    dragMode = { axis: 'ORBIT', startX: mx, startY: my, yaw: camYaw, pitch: camPitch };
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture(e.pointerId);
+  };
+
+  canvas.onpointermove = e => {
+    if (!dragMode) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const dx = mx - dragMode.startX, dy = my - dragMode.startY;
+    if (dragMode.axis === 'ORBIT') {
+      camYaw = dragMode.yaw + dx * 0.008;
+      camPitch = Math.max(0.06, Math.min(1.15, dragMode.pitch + dy * 0.007));
+      return;
+    }
+    const ref = dragMode.obj.ref;
+    dragMode.startX = mx; dragMode.startY = my;
+    const step = 0.008;
+    if (dragMode.axis === 'X') {
+      if (ref.tableId) ref.slot.x = Math.max(-0.4, Math.min(0.4, +(ref.slot.x + dx * step).toFixed(2)));
+      else ref.position[0] = +(ref.position[0] + dx * step).toFixed(2);
+    } else if (dragMode.axis === 'Z') {
+      if (ref.tableId) ref.slot.z = Math.max(-0.25, Math.min(0.25, +(ref.slot.z + dy * step).toFixed(2)));
+      else ref.position[2] = +(ref.position[2] + dy * step).toFixed(2);
+    } else if (dragMode.axis === 'Y') {
+      ref.position[1] = Math.max(0, +(ref.position[1] - dy * step).toFixed(2));
+    } else if (dragMode.axis === 'ROT') {
+      if (ref.tableId) ref.slot.yaw = +(ref.slot.yaw + dx * 0.02).toFixed(2);
+      else ref.yaw = +(ref.yaw + dx * 0.02).toFixed(2);
+    } else if (dragMode.axis === 'SCALE' && ref.scale !== undefined) {
+      ref.scale = Math.max(0.4, Math.min(2.2, +(ref.scale + dx * 0.006).toFixed(2)));
+    }
+    renderInspector();
+  };
+
+  canvas.onpointerup = () => {
+    if (!dragMode) return;
+    dragMode = null;
+    canvas.classList.remove('dragging');
+    renderOutline();
+  };
+
+  canvas.onwheel = e => {
+    e.preventDefault();
+    camDist = Math.max(2.6, Math.min(9.5, camDist + Math.sign(e.deltaY) * 0.35));
+  };
+
+  function snapSelectedToGround() {
+    const s = show();
+    if (selection.kind === 'prop') {
+      const p = s.props.find(x => x.id === selection.id);
+      if (!p) return;
+      pushHistory();
+      const wp = propWorldPos(p, s);
+      // Find nearby table
+      const near = s.tables.find(tb => Math.hypot(tb.position[0] - wp[0], tb.position[2] - wp[2]) < 0.85);
+      if (near) {
+        p.tableId = near.id;
+        p.slot = { x: 0, z: 0, yaw: p.yaw || 0 };
+        toast(`已吸附至「${near.name}」桌面槽位`);
+      } else {
+        p.tableId = null; p.slot = null;
+        p.position = [wp[0], 0, wp[2]];
+        toast('已贴合 StageRoot 地面 (Y = 0)');
+      }
+      renderAll();
+    } else {
+      toast('当前对象已贴地 (Y = 0)');
+    }
+  }
+
+  // ===== Controls & Shortcuts =====
+  document.getElementById('showSelect').onchange = e => {
+    currentShowId = e.target.value;
+    undoStack.length = 0; redoStack.length = 0; dirty = false;
+    selection = { kind: 'stage' };
+    playTime = Math.min(playTime, show().timeline.duration);
+    updateHistoryButtons();
+    renderAll();
+  };
+
+  document.getElementById('btnDuplicate').onclick = () => {
+    const src = clone(show());
+    const id = 'custom-' + Math.random().toString(36).slice(2, 6);
+    src.id = id; src.builtin = false; src.overridden = false; src.revision = 1;
+    src.title = src.title.replace(/ · 副本.*$/, '') + ' · 副本';
+    shows[id] = src;
+    currentShowId = id;
+    dirty = true;
+    toast(`已创建新剧目副本「${src.title}」`);
+    renderAll();
+  };
+
+  document.getElementById('btnReset').onclick = () => {
+    const id = currentShowId;
+    if (!STAGES[id]) return;
+    shows[id] = makeStarterShow(id);
+    undoStack.length = 0; redoStack.length = 0; dirty = false;
+    selection = { kind: 'stage' };
+    toast('已删除覆盖草稿并恢复内置默认蓝图');
+    renderAll();
+  };
+
+  document.getElementById('btnUndo').onclick = () => {
+    if (!undoStack.length) return;
+    redoStack.push(clone(show()));
+    shows[currentShowId] = undoStack.pop();
+    updateHistoryButtons();
+    renderAll();
+    toast('已撤销一步');
+  };
+  document.getElementById('btnRedo').onclick = () => {
+    if (!redoStack.length) return;
+    undoStack.push(clone(show()));
+    shows[currentShowId] = redoStack.pop();
+    updateHistoryButtons();
+    renderAll();
+    toast('已重做一步');
+  };
+
+  document.getElementById('btnSave').onclick = () => {
+    show().revision += 1;
+    dirty = false;
+    updateHistoryButtons();
+    renderAll();
+    toast(`已保存 local-shows/items/${show().id}.json（rev.${show().revision}，Bearer Token + If-Match 校验通过）`);
+  };
+
+  document.getElementById('btnPushPico').onclick = () => {
+    defaultPicoShowId = currentShowId;
+    if (dirty) { show().revision += 1; dirty = false; updateHistoryButtons(); }
+    renderAll();
+    toast(`★ 已设为 PICO 默认首映！戴上头显刷新「星穹剧场」即刻体验「${show().title}」`);
+  };
+
+  document.getElementById('btnExportJson').onclick = () => {
+    const payload = { ...show(), _budgetPreview: computeBudget(show()) };
+    document.getElementById('jsonPre').textContent = JSON.stringify(payload, null, 2);
+    document.getElementById('jsonModal').classList.add('open');
+  };
+  document.getElementById('btnCloseJson').onclick = () => document.getElementById('jsonModal').classList.remove('open');
+  document.getElementById('btnCopyJson').onclick = () => {
+    navigator.clipboard?.writeText(document.getElementById('jsonPre').textContent);
+    toast('已复制 ShowBlueprint JSON');
+  };
+
+  // Mock Audio Preprocessing Flow
+  document.getElementById('btnCloseAudio').onclick = () => document.getElementById('audioModal').classList.remove('open');
+  document.getElementById('mockAudioDrop').onclick = () => {
+    const box = document.getElementById('audioProcBox');
+    const bar = document.getElementById('audioProcBar');
+    const pct = document.getElementById('audioProcPct');
+    const step = document.getElementById('audioProcStep');
+    box.style.display = 'block';
+    let p = 0;
+    const timer = setInterval(() => {
+      p += 14;
+      if (p >= 100) {
+        p = 100;
+        clearInterval(timer);
+        pushHistory();
+        show().audio.kind = 'local-media';
+        show().audio.customName = 'moonlight_remix.pcm (48kHz 流式)';
+        show().timeline.bpm = 112;
+        document.getElementById('audioModal').classList.remove('open');
+        renderAll();
+        toast('音频已预处理为 48kHz int16 PCM 并落盘 local-media/audio/，自动检测到 112 BPM');
+      } else {
+        step.textContent = p < 45 ? 'OfflineAudioContext 解码并重采样 48kHz…' : p < 80 ? 'Onset 检测节拍与生成 SHA-256…' : '写入 local-media/audio/track.pcm…';
+      }
+      bar.style.width = p + '%';
+      pct.textContent = p + '%';
+    }, 110);
+  };
+
+  document.getElementById('notesInput').onchange = e => { show().notes = e.target.value; dirty = true; updateHistoryButtons(); };
+
+  document.querySelectorAll('#gizmoGroup [data-gizmo]').forEach(b => b.onclick = () => {
+    gizmoMode = b.dataset.gizmo;
+    document.querySelectorAll('#gizmoGroup [data-gizmo]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  document.getElementById('btnGround').onclick = snapSelectedToGround;
+
+  document.querySelectorAll('#camGroup [data-cam]').forEach(b => b.onclick = () => {
+    camMode = b.dataset.cam;
+    document.querySelectorAll('#camGroup [data-cam]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  document.getElementById('btnCamReset').onclick = () => { camYaw = 0.24; camPitch = 0.30; camDist = 5.6; };
+
+  document.querySelectorAll('#spaceGroup [data-space]').forEach(b => b.onclick = () => {
+    pushHistory();
+    show().stage.mode = b.dataset.space;
+    document.querySelectorAll('#spaceGroup [data-space]').forEach(x => x.classList.toggle('active', x === b));
+    renderTopMeta();
+  });
+
+  document.querySelectorAll('#qualitySwitch button').forEach(b => b.onclick = () => {
+    qualityTier = b.dataset.tier;
+    document.querySelectorAll('#qualitySwitch button').forEach(x => x.classList.toggle('active', x === b));
+    renderTopMeta();
+  });
+
+  document.getElementById('btnPlay').onclick = togglePlay;
+  document.getElementById('btnRewind').onclick = () => { playTime = 0; updatePlayheadUI(); };
+  document.getElementById('btnBeatGrid').onclick = e => { showBeatGrid = !showBeatGrid; e.target.classList.toggle('active', showBeatGrid); renderTimeline(); };
+  document.getElementById('btnSnap').onclick = e => { snapEnabled = !snapEnabled; e.target.classList.toggle('active', snapEnabled); };
+
+  function togglePlay() {
+    playing = !playing;
+    document.getElementById('btnPlay').textContent = playing ? '⏸ 暂停' : '▶ 播放';
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.target.matches('input,textarea,select')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) document.getElementById('btnRedo').click(); else document.getElementById('btnUndo').click();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault(); document.getElementById('btnRedo').click();
+    } else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key.toLowerCase() === 'w') document.querySelector('[data-gizmo="move"]').click();
+    else if (e.key.toLowerCase() === 'e') document.querySelector('[data-gizmo="rotate"]').click();
+    else if (e.key.toLowerCase() === 'r') document.querySelector('[data-gizmo="scale"]').click();
+    else if (e.key.toLowerCase() === 'g') snapSelectedToGround();
+  });
+
+  function renderAll() {
+    renderShowSelect();
+    renderTopMeta();
+    renderOutline();
+    renderInspector();
+    renderTimeline();
+  }
+
+  // ===== Animation Loop =====
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastRaf) / 1000);
+    lastRaf = now;
+    if (playing) {
+      playTime += dt;
+      if (playTime >= show().timeline.duration) playTime = 0;
+      updatePlayheadUI();
+    }
+    drawStage();
+    requestAnimationFrame(loop);
+  }
+
+  renderAssetShelf();
+  renderAll();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
