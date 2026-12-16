@@ -48,3 +48,7 @@ docs/**/evidence/**/*.gz
 *.gseq
 *.gs4d
 *.sog
+
+# Editable shows and media are mounted by the LAN hosts only.
+/local-shows/
+/local-media/

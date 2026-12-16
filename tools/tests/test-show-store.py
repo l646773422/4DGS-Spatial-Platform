@@ -1,17 +1,23 @@
 """Compare both show handlers over real loopback HTTP with isolated data."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from hashlib import sha256
 from http.client import HTTPConnection
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 import unittest
+from urllib.parse import quote
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools/stages")]
 import serve
+from show_store import ShowStore, encode
+from show_blueprint import validate
 from premiere_lan import TheatreHandler, LocalServer
 
 
@@ -35,9 +41,12 @@ class ShowTest(unittest.TestCase):
         stack.enter_context(patch.object(serve, "AR_ROOT", self.ar))
         stack.enter_context(patch.object(serve.Handler, "log_message", lambda *args: None))
         self.hosts = []
+        self.token = "e" * 32
+        self.auth = {"Authorization": "Bearer " + self.token}
         for handler in (serve.Handler, TheatreHandler):
             host = stack.enter_context(LocalServer(("127.0.0.1", 0), handler))
             host.ar_root = self.ar
+            host.shows = ShowStore(self.root, ar_root=ROOT / "ar", edit_token=self.token if handler is serve.Handler else None)
             host.version = "workspace"
             host.files = {}
             host.upload_storage = serve.LocalUploadStorage(self.root / "uploads")
@@ -100,6 +109,163 @@ class ShowTest(unittest.TestCase):
                 self.assertEqual((h["Content-Range"], data), ("bytes */128", b""))
             self.assertEqual(self.compare(url, 200, {"Range": "bytes=0-8", "If-Range": '"stale"'})[1], blob)
             self.compare(url, 304, {"If-None-Match": etag})
+
+    def show(self, identifier="celestial-pavilion"):
+        headers, data = self.compare("/api/shows/" + identifier, 200)
+        self.assertEqual(headers["ETag"], '"' + sha256(data).hexdigest() + '"')
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        return json.loads(data), headers["ETag"]
+
+    def write(self, path, value, etag=None, method="PUT"):
+        headers = {**self.auth, "Content-Type": "application/json"}
+        if etag:
+            headers["If-Match"] = etag
+        else:
+            headers["If-None-Match"] = "*"
+        return request(self.pc, path, method, headers, encode(value) if value is not None else None)
+
+    def test_authorization(self):
+        for path, method in (("/api/shows/test", "PUT"), ("/api/shows/test", "DELETE"),
+                             ("/api/show-default", "PUT"), ("/api/local-media/audio", "POST")):
+            for headers in ({}, {"Authorization": "Bearer incorrect"},
+                            {**self.auth, "Origin": "http://untrusted.invalid"}):
+                self.assertEqual(request(self.pc, path, method, headers, b"{}")[0], 403)
+            self.assertEqual(request(self.pico, path, method, self.auth, b"{}")[0], 405)
+        for server in self.hosts:
+            for private in ("/test-results/editor-session.json", "/local-shows/_index.json",
+                            "/ar/../test-results/editor-session.json"):
+                self.assertGreaterEqual(request(server, private)[0], 400)
+            listing = json.loads(request(server, "/api/shows", headers=self.auth)[2])
+            self.assertEqual(listing["writeEnabled"], server is self.pc)
+        self.assertNotIn(self.token.encode(), self.compare("/api/shows", 200)[1])
+        for identifier in ("index", "default", "presets", "new", "builtin", "_index", "con",
+                           "a%5cb", "..%2Ffoo", "UPPER", "null%00", "bad%0a", "x" * 65):
+            url = "/api/shows/" + identifier
+            self.assertEqual(self.write(url, {})[0], 400, identifier)
+            self.compare(url, 400)
+        for path in ("audio/../track.pcm", "sequences/foo%5cbar/actor.gsseq", "audio/ok/x.txt"):
+            self.compare("/ar/content/local-media/" + path, 400)
+        connection = HTTPConnection(*self.pc.server_address, timeout=2)
+        try:
+            connection.request("PUT", "/api/shows/test", headers={"Content-Length": "123"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            self.assertTrue(response.read())
+            self.assertEqual(response.fp, None)
+            self.assertEqual(connection.sock.recv(1), b"")
+        finally:
+            connection.close()
+
+    def test_derived(self):
+        data = json.loads(self.compare("/api/shows", 200)[1])
+        self.assertFalse(data["writeEnabled"])
+        self.assertEqual(len(data["items"]), 4)
+        for row in data["items"]:
+            self.assertTrue(row["builtin"])
+            self.assertFalse(row["overridden"])
+            show, etag = self.show(row["id"])
+            self.assertEqual(row["etag"], etag)
+            validate(show)
+            self.assertEqual(show["revision"], 0)
+            source = ROOT / "ar/content/stages" / row["id"] / "show.json"
+            stage = json.loads(source.read_bytes())
+            self.assertEqual(show["title"], stage["programme"]["title"])
+            self.assertEqual(show["timeline"]["duration"], stage["shortForm"]["duration"])
+            self.assertNotIn("firstDownbeatSec", show["timeline"])
+        origin, etag = self.show()
+        path = "/api/shows/" + origin["id"]
+        changed = dict(origin, title="新场次", **{"x-comment": {"draft": True}})
+        self.assertEqual(self.write(path, changed, etag)[0], 200)
+        saved, tag = self.show()
+        self.assertEqual(saved, dict(changed, revision=1))
+        self.assertNotEqual(tag, etag)
+        self.assertTrue(json.loads(self.compare("/api/shows", 200)[1])["items"][0]["overridden"])
+        self.assertEqual(self.write(path, None, etag, "DELETE")[0], 412)
+        self.assertEqual(self.write(path, None, tag, "DELETE")[0], 200)
+        self.assertEqual(self.show(), (origin, etag))
+
+    def test_concurrent_edits_and_default(self):
+        draft = dict(self.show()[0], id="lan-show")
+        path = "/api/shows/lan-show"
+        self.assertEqual(self.write(path, draft)[0], 201)
+        self.assertEqual(self.write(path, draft)[0], 412)
+        prior, etag = self.show("lan-show")
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            statuses = list(pool.map(lambda i: self.write(path, dict(prior, title="title " + str(i)), etag)[0], range(5)))
+        self.assertEqual(sorted(statuses), [200, 412, 412, 412, 412])
+        latest, tag = self.show("lan-show")
+        self.assertEqual(latest["revision"], 2)
+        file = self.root / "local-shows/items/lan-show.json"
+        self.assertEqual([file], list(file.parent.iterdir()))
+        file.write_bytes(encode(dict(latest, title="outside edit")))
+        self.assertEqual(self.write(path, latest, tag)[0], 412)
+        self.assertEqual(self.write("/api/show-default", {"id": "lan-show"}, tag)[0], 412)
+        latest, current = self.show("lan-show")
+        self.assertEqual(latest["title"], "outside edit")
+        self.assertEqual(self.write("/api/show-default", {"id": "lan-show"}, current)[0], 200)
+        for api in ("shows", "show-default"):
+            self.assertEqual(json.loads(self.compare("/api/" + api, 200)[1])["defaultShowId"], "lan-show")
+        self.assertEqual(self.write(path, None, current, "DELETE")[0], 200)
+        self.compare(path, 404)
+        self.assertEqual(json.loads(self.compare("/api/shows", 200)[1])["defaultShowId"], "celestial-pavilion")
+
+    def test_validation(self):
+        show, tag = self.show()
+        path = "/api/shows/" + show["id"]
+        self.assertEqual(self.write(path, dict(show, notes="x" * 262144), tag)[0], 413)
+        self.assertEqual(self.write(path, dict(show, revision=1), tag)[0], 412)
+        for changes in (dict(title="  "), dict(unknown=True), dict(schemaVersion=True), dict(cast=[]),
+                        dict(stage=dict(show["stage"], id="off")), dict(timeline=dict(show["timeline"], freezeAtSec=12.1)),
+                        dict(effects=show["effects"] * 2), dict(cast=[dict(show["cast"][0], source=dict(kind="catalog", assetId="missing"))]),
+                        dict(audio=dict(show["audio"], source=dict(kind="local-media", mediaId="missing")))):
+            self.assertEqual(self.write(path, dict(show, **changes), tag)[0], 400, changes)
+        tables = [dict(id=f"t{i}", position=[0, 0, 0], yaw=0, appear=0, dissolve="end") for i in range(24)]
+        self.assertEqual(self.write(path, dict(show, tables=tables[:5]), tag)[0], 400)
+        self.assertEqual(self.write("/api/shows/heavy", dict(show, id="heavy", tables=tables))[0], 400)
+        self.assertEqual(self.write("/api/shows/heavy", dict(show, id="heavy", tables=tables[:5]))[0], 201)
+        self.assertEqual(self.write("/api/show-default", {"id": "heavy"})[0], 400)
+        self.assertEqual(self.show(), (show, tag))
+
+    def test_media(self):
+        pcm = bytes(range(192)) * 1000
+        meta = dict(bytes=len(pcm), sampleRate=48000, channels=2, durationSec=1, bpm=120,
+                    firstDownbeatSec=0, originalName="音乐.wav", sha256=sha256(pcm).hexdigest())
+        url = "/api/local-media/audio"
+
+        def upload(value):
+            headers = {**self.auth, "X-Track-Meta": quote(encode(value))}
+            return request(self.pc, url, "POST", headers, pcm)
+        for changes in (dict(channels=1), dict(bytes=1), dict(durationSec=2), dict(sha256="0"*64)):
+            self.assertEqual(upload(dict(meta, **changes))[0], 400)
+        self.assertFalse(list((self.root / "local-media/audio").glob("*")))
+        code, _, data = upload(meta)
+        self.assertEqual(code, 201)
+        track = json.loads(data)
+        path = "/ar/content/local-media/audio/" + track["id"] + "/track.pcm"
+        self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["audio"], [track])
+        self.assertEqual(self.compare(path, 206, {"Range": "bytes=0-199"})[1], pcm[:200])
+        self.compare(path, 416, {"Range": f"bytes={len(pcm)}-"})
+        self.assertEqual(self.compare(path.replace("/ar/", "/4dgs/"), 200)[1], pcm)
+        directory = self.root / "local-media/sequences/local-cast"
+        directory.mkdir(parents=True)
+        header = encode(dict(version=4, codec="chunk-4dv", fps=25, frames=[dict(offset=1024, byteLength=64)]))
+        blob = (b"GSEQ" + len(header).to_bytes(4, "little") + header).ljust(1088, b"\0")
+        (directory / "actor.gsseq").write_bytes(blob)
+        request(self.pc, "/api/local-media")
+        for _ in range(100):
+            if (directory / "manifest.json").exists():
+                break
+            time.sleep(.01)
+        sequences = json.loads(self.compare("/api/local-media", 200)[1])["sequences"]
+        self.assertEqual(sequences, [dict(id="local-cast", bytes=1088, sha256=sha256(blob).hexdigest(),
+                                          version=4, codec="chunk-4dv")])
+        path = "/ar/content/local-media/sequences/local-cast/actor.gsseq"
+        self.assertEqual(self.compare(path, 206, {"Range": "bytes=0-3"})[1], b"GSEQ")
+        self.compare(path, 416, {"Range": "bytes=1088-"})
+        show, tag = self.show()
+        show["audio"]["source"] = dict(kind="local-media", mediaId=track["id"])
+        show["cast"][0]["source"] = dict(kind="local-media", mediaId="local-cast")
+        self.assertEqual(self.write("/api/shows/" + show["id"], show, tag)[0], 200)
 
     def test_host(self):
         for host in self.hosts:
