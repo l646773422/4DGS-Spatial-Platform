@@ -75,8 +75,9 @@ function scatterOrder(bins,index,count,offsets,sorted,start,pose){
 }
 
 export class ObjectRenderer {
-  constructor(gl){
-    this.gl=gl;this.halfFloat=HAS_F16;this.antialiasedOverride=null;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
+  constructor(gl,bench=null){
+    this.bench=bench;
+    this.gl=gl;this.halfFloat=HAS_F16&&bench?.shHalf!==false;this.antialiasedOverride=bench?.mip??null;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
     this.atlasBytes=0;this.poseBufferBytes=0;this.peakGpuBytes=0;this.atlasRebuilds=0;this.lastAddAllMs=0;this.lastAddAllGetErrorMs=0;
     this.lastDrawStats={drawn:false,points:0,instanceCount:0,uniqueAssetCount:0,handCount:0,reusedSort:false,reuseFailReason:'none',sortMs:0,orderUploadMs:0,poseUploadMs:0,submitMs:0,depthRange:0,degenerateDepth:false};
     this.orderCapacity=0;this.lastSortCount=-1;this.lastSortHandCount=-1;this.lastSortInstances=[];this.lastSortDepthRows=new Float32Array(0);
@@ -267,16 +268,21 @@ export class ObjectRenderer {
     if(!instances.length&&(!hand||!this.atlas.length))return;
     const drawStart=performance.now();
     const gl=this.gl,u=this.uniforms;
-    const handSync=this.syncHand(hand);
+    const handSync=hand&&this.bench?.handCache===false?{count:this.uploadHand(hand),changed:true}:this.syncHand(hand);
     const handCount=handSync.count,handChanged=handSync.changed;
     ds.handCount=handCount;
     let count=handCount;
     for(let k=0;k<instances.length;k++)count+=instances[k].asset.gaussians.count;
     if(count>this.capacity){
       this.capacity=count;this.depths=new Float32Array(count);this.sorted=new Uint32Array(count*2);this.bins=new Uint16Array(count);
+      if(this.bench?.scatter===false)this.entries=new Uint32Array(count*2);
     }
     const poseCount=instances.length+(handCount>0?1:0);
     const posesFloats=poseCount*POSE_WIDTH*4;
+    if(this.bench?.poseBuffers===false){
+      this.posesData=new Float32Array(posesFloats);this.startsData=new Uint32Array(poseCount);
+      this.localMatScratch=new Float32Array(16);this.modelMatScratch=new Float32Array(16);this.mvScratch=new Float32Array(16);
+    }
     if(this.posesData.length<posesFloats)this.posesData=new Float32Array(posesFloats);
     if(this.startsData.length<poseCount)this.startsData=new Uint32Array(poseCount);
     const poses=this.posesData,starts=this.startsData;
@@ -343,28 +349,40 @@ export class ObjectRenderer {
         }
       }
     }
+    if(this.bench?.reuse===false){reuseSort=false;reuseFailReason='disabled';}
     ds.reusedSort=reuseSort;ds.reuseFailReason=reuseFailReason;
     if(!reuseSort){
       const sortStart=performance.now();
       const depths=this.depths,bins=this.bins,sorted=this.sorted,offsets=this.buckets;
-      const range=this.depthRange;
+      const entries=this.entries,range=this.depthRange;
       range[0]=Infinity;range[1]=-Infinity;
       let index=0;
       for(let k=0;k<poseCount;k++){
         const points=k<instances.length?instances[k].asset.gaussians:null;
         const itemCount=points?points.count:handCount;
         projectDepths(points?points.position:this.handPositions,itemCount,rows,k*POSE_WIDTH*4,depths,index,range);
+        if(entries){
+          const start=starts[k];
+          for(let i=0;i<itemCount;i++){const j=(index+i)*2;entries[j]=start+i;entries[j+1]=k;}
+        }
         index+=itemCount;
       }
       const depthSpan=count>0?range[1]-range[0]:0;
       ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
       this.depthMin=range[0];this.invSpan=(BUCKETS-1)/Math.max(1e-5,depthSpan);
       countDepthBins(depths,count,this.depthMin,this.invSpan,bins,offsets);
-      index=0;
-      for(let k=0;k<poseCount;k++){
-        const itemCount=k<instances.length?instances[k].asset.gaussians.count:handCount;
-        scatterOrder(bins,index,itemCount,offsets,sorted,starts[k],k);
-        index+=itemCount;
+      if(entries){
+        for(let i=0;i<count;i++){
+          const j=offsets[bins[i]]++<<1;
+          sorted[j]=entries[i*2];sorted[j+1]=entries[i*2+1];
+        }
+      }else{
+        index=0;
+        for(let k=0;k<poseCount;k++){
+          const itemCount=k<instances.length?instances[k].asset.gaussians.count:handCount;
+          scatterOrder(bins,index,itemCount,offsets,sorted,starts[k],k);
+          index+=itemCount;
+        }
       }
       const orderStart=performance.now();
       ds.sortMs=orderStart-sortStart;
@@ -414,13 +432,17 @@ export class ObjectRenderer {
     gl.activeTexture(gl.TEXTURE5);gl.bindSampler(5,null);
     resetUnpackState(gl);
     gl.bindTexture(gl.TEXTURE_2D,this.poses);
-    if(poseCount>this.posesTexRows){
+    if(this.bench?.poseUpload===false){
+      this.upload(this.poses,POSE_WIDTH,poseCount,poses.subarray(0,posesFloats));
+      this.poseBufferBytes=POSE_WIDTH*poseCount*16;
+    }else if(poseCount>this.posesTexRows){
       this.posesTexRows=Math.max(poseCount,8);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,POSE_WIDTH,this.posesTexRows,0,gl.RGBA,gl.FLOAT,null);
       this.poseBufferBytes=POSE_WIDTH*this.posesTexRows*16;
     }
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,POSE_WIDTH,poseCount,gl.RGBA,gl.FLOAT,poses.subarray(0,posesFloats));
+    if(this.bench?.poseUpload!==false)
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,POSE_WIDTH,poseCount,gl.RGBA,gl.FLOAT,poses.subarray(0,posesFloats));
     ds.poseUploadMs=performance.now()-poseStart;
     gl.uniform1i(u.uObjectPoses,5);gl.uniform1i(u.uSHStride,12);
     let anyAA=false;

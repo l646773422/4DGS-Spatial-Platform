@@ -1004,7 +1004,9 @@ function sortPositiveDepths(ids, depths, count=ids.length, scratch={}) {
 }
 
 class FTFrameSorter {
-  constructor(points,camera,scale,index,timeRange,visibilityWindow=0) {
+  constructor(points,camera,scale,index,timeRange,visibilityWindow=0,reference=null) {
+    this.radix=reference?.radix??sortPositiveDepths;
+    this.referenceScan=reference?.scan;
     this.points=points;this.scale=scale;this.timeRange=timeRange;
     this.window=Math.max(0,visibilityWindow);
     const n=points.length/10,statics=[],moving=[],low=[],high=[];
@@ -1040,7 +1042,7 @@ class FTFrameSorter {
       const d=this.staticIds[j]*10;
       this.staticZ[j]=-(back[0]*p[d]*s[0]+back[1]*p[d+1]*s[1]+back[2]*p[d+2]*s[2]);
     }
-    this.fixed=sortPositiveDepths(this.staticIds,this.staticZ,this.staticIds.length,this.staticScratch);
+    this.fixed=this.radix(this.staticIds,this.staticZ,this.staticIds.length,this.staticScratch);
     for(let j=0;j<this.ids.length;j++) {
       const d=this.ids[j]*10,t=p[d+6];
       let origin=0,rate=0;
@@ -1088,7 +1090,9 @@ class FTFrameSorter {
     const low=this.low,high=this.high,ids=this.ids,origin=this.origin,rate=this.rate;
     const workIds=this.workIds,workZ=this.workZ;
     let count=0;
-    if(candidates) {
+    if(this.referenceScan) {
+      count=this.referenceScan(time,full,candidates,persistent,total);
+    } else if(candidates) {
       for(let j=0;j<pLen;j++) {
         const i=persistent[j];
         if(time<low[i]||time>high[i])continue;
@@ -1118,7 +1122,7 @@ class FTFrameSorter {
       }
     }
     const scanned=performance.now();
-    const moving=sortPositiveDepths(workIds,workZ,count,this.scratch),fixed=this.fixed;
+    const moving=this.radix(workIds,workZ,count,this.scratch),fixed=this.fixed;
     const sorted=performance.now();
     let order;
     if(fixed.ids.length===0) {
@@ -1148,6 +1152,7 @@ const { buildFTSpatialIndex } = modules["frustum"];
 const { FTFrameSorter } = modules["frame-sort"];
 let model = null;
 let generation = 0;
+let referenceSort = null;
 onmessage = async ({ data: m }) => {
   try {
     if(m.type==='inspect-file'){
@@ -1157,6 +1162,12 @@ onmessage = async ({ data: m }) => {
     if (m.type === 'load') {
       generation = m.generation;
       model = null;
+      referenceSort = null;
+      if (m.referenceSort) {
+        // Only a benchmark can opt into the old algorithms. Never load a URL from a message.
+        if (!self.benchFtcSort) importScripts('../bench/ftc-reference.js');
+        referenceSort = self.benchFtcSort(m.referenceSort);
+      }
       const started = performance.now(), phases = [];
       let lastPhase = null, phaseStarted = started, lastProgress = {completed: 0, total: 1};
       const markPhase = (field, phase) => {
@@ -1232,7 +1243,7 @@ onmessage = async ({ data: m }) => {
       if(model.mode==='ftgs') {
         const key=JSON.stringify([m.scale,m.timeRange,m.visibilityWindow||0]);
         if(model.frameSortKey!==key) {
-          model.frameSorter=new FTFrameSorter(model.points,m.camera,m.scale,null,m.timeRange,m.visibilityWindow||0);
+          model.frameSorter=new FTFrameSorter(model.points,m.camera,m.scale,null,m.timeRange,m.visibilityWindow||0,referenceSort);
           model.frameSortKey=key;
         }
         model.frameSorter.updateCamera(m.camera);

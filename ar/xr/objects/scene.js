@@ -1217,7 +1217,7 @@ export class XRObjectScene {
     environment:!this.stageEnabled&&preloadEntry?{id:preloadEntry.id,entry:preloadEntry,kind:preloadEntry.kind,reveal:0}:null,
     display:{phase:'hidden',progress:0,transition:null}};
   }
-  if((this.anchored||this.virtual)&&!this.entryPose){
+  if((this.anchored||this.virtual||this.preset)&&!this.entryPose){
    // The host already supplies room-mode views, planes and hands in anchor coordinates.
    this.entryPose=this.anchored?identity():entryFloorPose(frame.viewerMatrix);
    if(this.preset)this.loadPreset();

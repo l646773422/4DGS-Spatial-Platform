@@ -55,10 +55,40 @@
       "notes": "v1 PLY sequence (10 frames, 256.58 MiB; local dist/ asset; uses controlledMaxSlots=3 for streaming regime)"
     },
     {
+      "id": "gsseq-v3-latin",
+      "pipeline": "gsseq-v3",
+      "path": "dist/I3DV_Anchor_690_v3.gsseq",
+      "format": "gsseq-v3",
+      "frames": 10,
+      "standardFrames": 6,
+      "mobileFrames": 3,
+      "controlledMaxSlots": 3,
+      "optional": true
+    },
+    {
+      "id": "gsseq-v4-latin",
+      "pipeline": "gsseq-v4",
+      "path": "dist/Latin_Solo_Person4D_GOP00-07_SH3_v4.gsseq",
+      "format": "gsseq-v4",
+      "frames": 400,
+      "standardFrames": 8,
+      "mobileFrames": 4,
+      "controlledMaxSlots": 3,
+      "optional": true
+    },
+    {
       "id": "static-human-100k",
       "pipeline": "static",
       "tier": "standard",
       "path": "ar/content/objects/human_100k/human_100k.ply",
+      "calibration": {
+        "scale": 0.9648127128263336,
+        "pivot": [0.035, -0.881, 0.175],
+        "sourceRight": [1, 0, 0],
+        "sourceUp": [0, -1, 0],
+        "sourceFront": [0, 0, -1],
+        "size": 1.7
+      },
       "format": "ply",
       "expectedBytes": 24316793,
       "points": 103031,

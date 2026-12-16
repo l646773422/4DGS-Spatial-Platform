@@ -265,13 +265,13 @@ function sampleAshGeometry(count, posOpa) {
   });
 }
 
-function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
+function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false) {
   const t0 = performance.now();
   const meta = parsePlyHeader(buffer);
   const { count, start, stride, numProps, allFloat32, shCoeffs, shStride } = meta;
   const rows = Math.max(1, Math.ceil(count / TEX_WIDTH));
   const texels = rows * TEX_WIDTH;
-  const AttrArray = HAS_F16 ? Float16Array : Float32Array;
+  const AttrArray = HAS_F16 && !forceFloat32 ? Float16Array : Float32Array;
   const posOpa = new Float32Array(texels * 4);
   const quat = new AttrArray(texels * 4);
   const scaleSigma = new AttrArray(texels * 4);
@@ -497,7 +497,7 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) 
     shStride,
     shRows,
     antialiased: meta.antialiased,
-    halfFloat: HAS_F16,
+    halfFloat: HAS_F16 && !forceFloat32,
     posOpa,
     quat,
     scaleSigma,
@@ -856,7 +856,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           );
           return;
         }
-        const result = parsePlyFrame(buffer, cameraBack, needCalibration);
+        const result = parsePlyFrame(buffer, cameraBack, needCalibration, data.forceFloat32);
         const quatBuf = result.quat.buffer;
         const scaleBuf = result.scaleSigma.buffer;
         const colorBuf = result.colorCenter.buffer;

@@ -193,6 +193,7 @@ function runMetaValidations() {
   runBenchCli(['--tag', 'meta-m1-aa', '--pipelines', 'static', '--scenarios', 'micro-render-pass,core-mono-orbit', '--pairs', '3', '--duration-scale', '0.4', '--ab-inject', '']);
   const m1CmpDir = findLatestDir('meta-m1-aa-compare');
   const m1 = JSON.parse(fs.readFileSync(path.join(m1CmpDir, 'compare-summary.json'), 'utf8'));
+  assert.equal(m1.minRunsForVerdict, 5, 'Short A/A runs must retain the five-pair evidence threshold');
   assert.notEqual(m1.overallVerdict, 'WIN', `M1 A/A falsely reported WIN!`);
   assert.notEqual(m1.overallVerdict, 'REGRESS', `M1 A/A falsely reported REGRESS: ${JSON.stringify(m1.overallHardFailures)} ${JSON.stringify(m1.overallQualityAlerts)}`);
   console.log(`    PASS M1: verdict=${m1.overallVerdict}`);

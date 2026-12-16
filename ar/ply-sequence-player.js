@@ -210,7 +210,9 @@ export class PlySequenceController {
         reject: error => { clearTimeout(timer); reject(error); },
       });
       workerEntry.worker.postMessage({
-        type: 'decode', payload,
+        type: 'decode',
+        payload,
+        ...(this.actor.bench?.plyHalf === false ? { forceFloat32: true } : {}),
         requestId,
         frameIndex,
         codec: frame.codec || this.sequence.codec || 'ply',

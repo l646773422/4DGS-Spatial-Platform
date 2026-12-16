@@ -91,7 +91,7 @@ export class WebXRSessionHost{
    delete request.domOverlay;
   }else if(hands){
    request.requiredFeatures=['local-floor','hand-tracking'];
-   request.optionalFeatures=sessionMode==='immersive-ar'?['plane-detection']:[];
+   request.optionalFeatures=sessionMode==='immersive-ar'&&!this.options.skipOptionalPlanes?['plane-detection']:[];
    delete request.domOverlay;
   }
   if(mode==='room'){

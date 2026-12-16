@@ -208,16 +208,33 @@ async function getObjectsCatalogMap() {
   return _objectsCatalogPromise;
 }
 
-export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex = 0 } = {}) {
+export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex = 0, plyFast = true, alignFixture = false } = {}) {
   if (!assetEntry?.exists) {
     throw new Error(`PLY asset missing: ${assetEntry?.id || 'unknown'}`);
   }
   const catalogMap = await getObjectsCatalogMap();
   const catalogId = assetEntry.id.replace(/^static-/, '').replace(/-/g, '_');
-  const meta = catalogMap.get(catalogId) || null;
+  // The optional human was removed from the public catalog. Its Y-down basis
+  // and foot pivot are part of the benchmark, independent of installed demos.
+  const meta = assetEntry.calibration ?? catalogMap.get(catalogId);
   const resp = await fetchBenchBytes(assetEntry.url, { cold });
+  // Shipped PLYs have unaligned headers. For the reader-only comparison
+  // align both arms with a comment, preserving every payload byte.
+  let buffer = resp.buffer;
+  const header = new TextDecoder('latin1').decode(buffer.slice(0, 8192));
+  const end = /end_header\r?\n/.exec(header);
+  if (!end) throw new Error('Missing PLY header');
+  const offset = end.index + end[0].length;
+  if (alignFixture && offset % 4) {
+    const comment = new TextEncoder().encode('comment' + ' '.repeat(4 - offset % 4) + '\n');
+    const bytes = new Uint8Array(buffer.byteLength + comment.length);
+    bytes.set(new Uint8Array(buffer, 0, end.index));
+    bytes.set(comment, end.index);
+    bytes.set(new Uint8Array(buffer, end.index), end.index + comment.length);
+    buffer = bytes.buffer;
+  }
   const parseT0 = performance.now();
-  const gaussians = readPly(resp.buffer);
+  const gaussians = readPly(buffer, plyFast);
   const parseMs = performance.now() - parseT0;
   return {
     asset: {
@@ -233,6 +250,7 @@ export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex 
     },
     fetchMs: resp.fetchMs,
     parseMs,
+    plyReader: plyFast && (alignFixture || offset % 4 === 0) ? 'Float32Array' : 'DataView',
     bytes: resp.bytes,
     points: gaussians.count,
     shCoeffs: gaussians.shCoeffs ?? 15,

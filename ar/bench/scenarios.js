@@ -385,7 +385,9 @@ export const SCENARIOS = [
 ];
 
 export function selectScenarios({ tier = 'standard', pipelines = ['ftc', 'gsseq-v2', 'gsseq-v1', 'static'], scenarioFilter = null, isMobile = false } = {}) {
+  // The range-backed sequence codecs share the same camera scripts.
   const pipeSet = new Set(pipelines);
+  if (pipeSet.has('gsseq-v3') || pipeSet.has('gsseq-v4')) pipeSet.add('gsseq-v2');
   const filterSet = scenarioFilter?.length ? new Set(scenarioFilter) : null;
   return SCENARIOS.filter(sc => {
     if (filterSet) return filterSet.has(sc.id) && sc.pipelines.some(p => pipeSet.has(p));
@@ -393,6 +395,7 @@ export function selectScenarios({ tier = 'standard', pipelines = ['ftc', 'gsseq-
     return sc.pipelines.some(p => pipeSet.has(p));
   }).map(sc => ({
     ...sc,
+    pipelines: sc.pipelines.includes('gsseq-v2') ? [...sc.pipelines, 'gsseq-v3', 'gsseq-v4'] : sc.pipelines,
     skippedMobile: Boolean(isMobile && !sc.mobileSafe),
   }));
 }
