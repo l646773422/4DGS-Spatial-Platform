@@ -13,11 +13,15 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import time
 import uuid
 import webbrowser
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+import show_store
+
 HOME = '/ar/xr/review.html'
 MIME = {
     '.wasm':'application/wasm','.js':'text/javascript; charset=utf-8',
@@ -105,20 +109,6 @@ def mount_cast(table, directory):
     return catalog['items'][0]['id'],sha256(manifest.read_bytes()).hexdigest()[:16]
 
 
-def bounds(header, size):
-    if not header:
-        return 0,size-1
-    match=re.fullmatch(r'bytes=(\d*)-(\d*)',header.strip())
-    if not match or not any(match.groups()):
-        raise ValueError()
-    start,end=match.groups()
-    i=int(start) if start else max(0,size-int(end))
-    j=min(size-1,int(end)) if start and end else size-1
-    if not 0<=i<=j:
-        raise ValueError()
-    return i,j
-
-
 class LocalServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR allows two processes to listen on the same address.
     allow_reuse_address = False
@@ -191,54 +181,8 @@ class Handler(BaseHTTPRequestHandler):
         if not source:
             self.send_error(404)
             return
-        stat=source.stat()
-        size=stat.st_size
-        # A representation change must never splice two media streams.
-        etag=f'"{stat.st_ino:x}-{stat.st_mtime_ns:x}-{size:x}"'
-        modified=self.date_time_string(stat.st_mtime)
-        header=self.headers.get('Range')
-        if self.headers.get('If-Range') not in (None,etag,modified):
-            header=None
-        if self.headers.get('If-None-Match')==etag and not header:
-            self.send_response(304)
-            self.send_header('ETag',etag)
-            self.end_headers()
-            return
-        try:
-            start,end=bounds(header,size)
-        except ValueError:
-            self.send_response(416)
-            self.send_header('Content-Range',f'bytes */{size}')
-            self.send_header('Content-Length','0')
-            self.end_headers()
-            return
-        self.send_response(206 if header else 200)
         mime=MIME.get(source.suffix.lower()) or mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
-        self.send_header('Content-Type',mime)
-        self.send_header('X-Lumina-Stage',self.server.version)
-        self.send_header('Accept-Ranges','bytes')
-        self.send_header('ETag',etag)
-        self.send_header('Last-Modified',modified)
-        self.send_header('Content-Length',str(end-start+1))
-        self.send_header('Cache-Control','no-cache')
-        self.send_header('X-Content-Type-Options','nosniff')
-        if header:
-            self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-        self.end_headers()
-        if not body:
-            return
-        try:
-            with source.open('rb') as stream:
-                stream.seek(start)
-                remaining=end-start+1
-                while remaining:
-                    block=stream.read(min(remaining,256*1024))
-                    if not block:
-                        break
-                    self.wfile.write(block)
-                    remaining-=len(block)
-        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
-            pass
+        show_store.send_file(self, source, mime, not body, headers={'X-Lumina-Stage': self.server.version})
 
 
 def automatic_port(addr):

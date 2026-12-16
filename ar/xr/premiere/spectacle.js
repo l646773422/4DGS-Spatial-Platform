@@ -117,7 +117,7 @@ function scatter(motif){
 
 const petalsVertex=`
  attribute vec4 seed;
- uniform float travel,clearPath,climax;
+ uniform float travel,clearPath,climax,travelWidth;
  varying float glint;
  varying vec2 cell;
  varying vec3 positionV;
@@ -139,7 +139,7 @@ const petalsVertex=`
   #endif
   float crossPath=1.-smoothstep(.86,1.64,abs(at.x));
   // No stamp: keep particles beyond the performer's entire travelling envelope.
-  at.x+=clearPath*sign(at.x)*crossPath*1.56;
+  at.x+=clearPath*sign(at.x)*crossPath*travelWidth;
   vec3 p=position;
   p.xy=rot(a+seed.w*8.+1.76*t)*p.xy;
   p.xz=rot(1.97*t+3.9*seed.y)*p.xz;
@@ -219,22 +219,22 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
  const swarm=create(front,scatter(motif),petalsFragment,61,{vertexShader:petalsVertex,
   defines:motif?{[motif.toUpperCase()]:1}:{}});
  const field=swarm.material.uniforms;
- Object.assign(field,{travel:{value:0},clearPath:{value:0},climax:{value:0}});
+ Object.assign(field,{travelWidth:{value:0},travel:{value:0},clearPath:{value:0},climax:{value:0}});
  const path=create(C,new T.PlaneGeometry(.18,.18),halo,80,additive);
  const eye=new T.Vector3(),q=new T.Quaternion(),camera=new T.Matrix4(),to=new T.Vector3(),origin=new T.Vector3();
  const set=(obj,opacity)=>{obj.visible=opacity>.001;obj.material.uniforms.alpha.value=opacity;};
  let safe=1,last=null;
  return {update(state,blend){
-  const {clock,stageState:s,interaction:i,stageRoot}=state;
+  const {clock,line,stageState:s,interaction:i,stageRoot}=state;
   const t=clock.time,reduced=state.intro.reducedMotion,turn=t*(reduced?.13:1);
   score.value=turn;
   const room=s.house??1,light=blend==='additive'?.36:1;
-  const auto=i.ignitedAt??3.45;
+  const auto=i.ignitedAt??line.coreUntilSec;
   const flight=smooth(auto,auto+1.2,t);
   const opacity=smooth(0,.52,t)*(1-smooth(auto+.42,auto+1.2,t))*light;
   star.visible=!!i.origin&&opacity>.001;
-  heavens.visible=room>.001&&t<6.1&&blend!=='additive';
-  heavens.material.uniforms.alpha.value=room*(1-smooth(3.95,6.,t));
+  heavens.visible=room>.001&&t<line.twilightUntilSec&&blend!=='additive';
+  heavens.material.uniforms.alpha.value=room*(1-smooth(line.awakenAtSec-2.05,line.awakenAtSec,t));
   camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
   if(star.visible){
    star.position.fromArray(i.origin);star.quaternion.copy(q);
@@ -254,12 +254,12 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
    glow.scale.setScalar(pulse);
    set(bead,opacity);set(glow,.76*opacity);
   }
-  flower.visible=!!i.petal&&t>=12;
+  flower.visible=!!i.petal&&t>=line.petalAtSec;
   if(flower.visible){
    flower.position.fromArray(i.petal);flower.quaternion.copy(q);
    invitation.scale.setScalar(.081);
    invitation.rotation.set(.32*Math.sin(turn*2),-.27+.49*Math.sin(turn),-.56+.28*Math.cos(2*turn));
-   const show=smooth(12,12.39,t)*(1-smooth(15.5,16,t));
+   const show=smooth(line.petalAtSec,line.petalAtSec+.39,t)*(1-smooth(line.petalUntilSec-.5,line.petalUntilSec,t));
    if(satellite)set(satellite,show);
    set(invitation,show);set(glint,show*(.39+.09*Math.sin(4*turn)));
   }
@@ -275,6 +275,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   const dt=Math.abs(t-(last??t));last=t;
   const stamp=!!s.opticsV2.coreDepth&&!i.palm;
   safe=stamp?Math.max(0,safe-Math.min(1,dt*2.4)):1;
+  field.travelWidth.value=state.motions[0]?.entry.travelWidth??1;
   field.travel.value=turn;field.clearPath.value=safe;
   field.climax.value=s.climax;
   field.intensity.value=(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);

@@ -1,10 +1,14 @@
 import {ShowAudio} from '../objects/show-audio.js';
 
+async function loadProgramme(id,signal){
+ const {readStageProgramme}=await import('../objects/stage/assets.js');
+ return readStageProgramme(id,signal);
+}
+
 const MiB=1024*1024,MASTER=10**(-3/20),FADE=.006;
 const bytes=b=>b?b.length*b.numberOfChannels*4:0;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const distance=(p,q)=>Math.max(.32,Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]));
-const abort=()=>new DOMException('Superseded score','AbortError');
 function move(param,value,t,seconds=FADE){
  if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(t);
  else{param.cancelScheduledValues(t);param.setValueAtTime(param.value,t);}
@@ -148,13 +152,13 @@ export class PremiereAudio extends ShowAudio{
    throw Error('Opus/AAC decoder unavailable');
   })();
  }
- async read(name,base,ext,signal){
+ async read(name,base,ext,signal,files){
   if(!/^[a-zA-Z0-9_-]+$/.test(name))throw Error('Invalid audio entry');
-  try{return await decode(this.ctx,new URL(name+'.'+ext,base),signal,this.files);}
+  try{return await decode(this.ctx,new URL(name+'.'+ext,base),signal,files);}
   catch(error){
    signal.throwIfAborted();
    const other=ext==='ogg'?'m4a':'ogg';
-   const buffer=await decode(this.ctx,new URL(name+'.'+other,base),signal,this.files);
+   const buffer=await decode(this.ctx,new URL(name+'.'+other,base),signal,files);
    this.fallbacks++;return buffer;
   }
  }
@@ -170,42 +174,54 @@ export class PremiereAudio extends ShowAudio{
   this.peak=Math.max(total,this.peak);
   if(main>18*MiB||stingers>5*MiB||total>24*MiB)throw Error('PCM budget exceeded');
  }
+ async loadMain(source,signal,programme){
+  this.clearTrack();
+  const {base,files,show:{audio:spec}}=programme??await loadProgramme(source.stageId,signal);
+  if(!(spec.duration>0&&spec.duration<=46.5))throw Error('Invalid score manifest');
+  this.format=await this.codec();
+  signal.throwIfAborted();
+  const main=await this.read(spec.main,base,this.format,signal,files);
+  signal.throwIfAborted();
+  if(main.numberOfChannels!==2||Math.abs(main.duration-spec.duration)>.05)throw Error('Incorrect score duration or layout');
+  this.track={buffer:main,offset:0,loop:false,gain:clamp(spec.gain??.9,0,1)};
+  this.checkBudget();
+  if(spec.symphony){
+   const windows=spec.symphony.open(this,main);
+   this.track={windows};await windows.prime(signal);
+   signal.throwIfAborted();
+  }
+ }
+ async loadStingers(stageId,signal,programme){
+  const {base,files,show:{audio:spec}}=programme??await loadProgramme(stageId,signal);
+  if(!Array.isArray(spec.stingers)||spec.stingers.length<8||spec.stingers.length>12||
+     !/^[a-zA-Z0-9_-]+\.wav$/.test(spec.ir))throw Error('Invalid score manifest');
+  this.format=await this.codec();
+  signal.throwIfAborted();
+  this.bank.length=0;
+  for(const name of spec.stingers){
+   const note=await this.read(name,base,this.format,signal,files);
+   signal.throwIfAborted();
+   if(note.duration<.59||note.duration>1.53)throw Error('Incorrect phrase duration');
+   this.bank.push(note);this.checkBudget();
+  }
+  const ir=await decode(this.ctx,new URL(spec.ir,base),signal,files);
+  signal.throwIfAborted();
+  if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
+  this.reverb.buffer=ir;this.checkBudget();
+  this.loaded=true;
+ }
  async loadVenue(spec,base,signal){
   signal?.throwIfAborted();
   this.releaseVenue();
   const job=this.job=new AbortController();
   const cancel=()=>job.abort();
   signal?.addEventListener('abort',cancel,{once:true});
+  const programme={base,files:spec.files,show:{audio:spec}};
+  this.fallbacks=0;
   try{
-   if(!Array.isArray(spec.stingers)||spec.stingers.length<8||spec.stingers.length>12||
-      !/^[a-zA-Z0-9_-]+\.wav$/.test(spec.ir)||!(spec.duration>0&&spec.duration<=46.5))throw Error('Invalid score manifest');
-   this.ensureContext();
-   const ext=await this.codec();
-   job.signal.throwIfAborted();
-   this.format=ext;this.fallbacks=0;this.files=spec.files;
-   const main=await this.read(spec.main,base,ext,job.signal);
-   if(main.numberOfChannels!==2||Math.abs(main.duration-spec.duration)>.05)throw Error('Incorrect score duration or layout');
-   if(this.job!==job)throw abort();
-   this.track={buffer:main,offset:0,loop:false,gain:clamp(spec.gain??.9,0,1)};
-   this.checkBudget();
-   if(spec.symphony){
-    const windows=spec.symphony.open(this,main);
-    this.track={windows};await windows.prime(job.signal);
-    job.signal.throwIfAborted();
-   }
-   // Serialize decodes so a cancelled selection cannot leave a full bank in flight.
-   for(const name of spec.stingers){
-    const note=await this.read(name,base,ext,job.signal);
-    if(this.job!==job)throw abort();
-    if(note.duration<.59||note.duration>1.53)throw Error('Incorrect phrase duration');
-    this.bank.push(note);this.checkBudget();
-   }
-   const ir=await decode(this.ctx,new URL(spec.ir,base),job.signal,this.files);
-   if(this.job!==job)throw abort();
-   if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
-   this.reverb.buffer=ir;
-   this.checkBudget();
-   this.loaded=true;return this.ledger;
+   await this.loadMain({kind:'stage',stageId:spec.stageId},job.signal,programme);
+   await this.loadStingers(spec.stageId,job.signal,programme);
+   return this.ledger;
   }catch(e){
    if(this.job===job)this.releaseVenue();
    throw e;
@@ -228,7 +244,7 @@ export class PremiereAudio extends ShowAudio{
  releaseVenue(){
   this.job?.abort();this.job=null;
   this.loaded=false;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
-  this.bank.length=0;this.files=null;
+  this.bank.length=0;
   if(this.reverb){this.reverb.buffer=null;this.wet.gain.value=0;}
   this.lastContact=-Infinity;
  }

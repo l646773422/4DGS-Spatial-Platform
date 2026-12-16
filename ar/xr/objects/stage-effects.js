@@ -146,6 +146,16 @@ export class XRStageEffects {
   return this.textures[name];
  }
 
+ timedDecal(vp,transform,effect){
+  if(!effect||!transform||!(effect.intensity>0&&effect.progress>0&&effect.progress<1))return 0;
+  const {variant,progress,intensity}=effect;
+  const image=variant==='water'?'ripple':variant==='bow'?'spotlight':'sigil';
+  const diameter=transform.height*(variant==='water'?.35+progress:.96);
+  this.overlay.gl.depthMask(false);
+  this.overlay.drawTexture(this.texture(image),vp,floorQuad(transform,diameter,transform.yaw+progress*.6),intensity);
+  return 1;
+ }
+
  draw(view,motions,effect,progress){
   if(!STAGE_EFFECTS.has(effect?.id)||!motions.length||!(progress>0&&progress<1))return;
   const {gl}=this.overlay;

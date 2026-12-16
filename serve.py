@@ -15,6 +15,8 @@ import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import parse_qs, unquote, urlsplit
+import show_store
+from show_store import byte_range
 from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
 from upload_storage import LocalUploadStorage, StorageError, storage_from_environment
 
@@ -43,21 +45,12 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
     ".ktx2": "image/ktx2", ".hdr": "application/octet-stream",
     ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
     ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg; codecs=opus", ".m4a": "audio/mp4", ".wav": "audio/wav",
-    ".i3dv": "application/octet-stream",
+    ".i3dv": "application/octet-stream", ".pcm": "application/octet-stream",
     ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
     ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".cer": "application/x-x509-ca-cert",
     ".crt": "application/x-x509-ca-cert", ".mobileconfig": "application/x-apple-aspen-config",
     ".txt": "text/plain; charset=utf-8"}
-
-
-@lru_cache(maxsize=128)
-def file_sha256(path, mtime_ns, size):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 @lru_cache(maxsize=4)
@@ -75,99 +68,22 @@ def load_bench_manifest():
     return _load_bench_manifest_cached(stat.st_mtime_ns)
 
 
-def load_optional_assets():
-    manifest_path = AR_ROOT / "content" / "optional-assets.manifest.json"
-    if not manifest_path.is_file():
-        return {}
-    try:
-        return json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def merge_optional_content_catalog(catalog):
-    existing = {item.get("id") for item in catalog.get("items", [])}
-    base = AR_ROOT / "content"
-    for item in load_optional_assets().get("motions", []):
-        if item.get("id") in existing or item.get("type") != "4dgs":
-            continue
-        cfg_rel = item.get("config", "")
-        cfg_path = (base / cfg_rel).resolve()
-        if not cfg_path.is_relative_to(AR_ROOT) or not cfg_path.is_file():
-            continue
-        try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-            asset_path = (cfg_path.parent / cfg.get("asset", "")).resolve()
-        except (OSError, json.JSONDecodeError):
-            continue
-        if asset_path.is_relative_to(AR_ROOT) and asset_path.is_file():
-            catalog["items"].append(item)
-            existing.add(item["id"])
-    return catalog
-
-
-def merge_optional_env_catalog(catalog):
-    existing = {item.get("id") for item in catalog.get("items", [])}
-    base = AR_ROOT / "content" / "environments"
-    for item in load_optional_assets().get("environments", []):
-        if item.get("id") in existing:
-            continue
-        faces = item.get("resources", {}).get("faces", {})
-        if len(faces) == 6 and all(
-            (base / face.get("path", "")).resolve().is_relative_to(AR_ROOT)
-            and (base / face.get("path", "")).resolve().is_file()
-            for face in faces.values()
-        ):
-            catalog["items"].append(item)
-            existing.add(item["id"])
-    return catalog
-
-
-def merge_optional_objects_catalog(catalog):
-    existing = {item.get("id") for item in catalog.get("items", [])}
-    base = AR_ROOT / "content" / "objects"
-    for item in load_optional_assets().get("objects", []):
-        if item.get("id") in existing:
-            continue
-        res = item.get("resources", {})
-        if all(
-            k in res
-            and (base / res[k].get("path", "")).resolve().is_relative_to(AR_ROOT)
-            and (base / res[k].get("path", "")).resolve().is_file()
-            for k in ("ply", "obj", "physics", "collider")
-        ):
-            catalog["items"].append(item)
-            existing.add(item["id"])
-    return catalog
-
-
 def sanitize_bench_token(raw, fallback="unknown", max_len=28):
     cleaned = re.sub(r"[^a-z0-9._-]+", "-", str(raw or "").strip().lower()).strip("-._")
     return (cleaned[:max_len] or fallback)
 
 
-def byte_range(size, header):
-    if not header:
-        return 0, size - 1
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
-    if not match or not any(match.groups()):
-        raise ValueError("Invalid byte range")
-    first, last = match.groups()
-    start, end = 0, size - 1
-    if first:
-        start = int(first)
-        end = min(int(last), end) if last else end
-    else:
-        if int(last) <= 0:
-            raise ValueError("Invalid byte range")
-        start = max(0, size - int(last))
-    if start > end or start >= size:
-        raise ValueError("Invalid byte range")
-    return start, end
-
-
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if not show_store.host_allowed(self):
+            self.close_connection = True
+            self.send_error(403)
+            return False
+        return True
 
     def do_HEAD(self):
         self.read_request(head=True)
@@ -306,16 +222,7 @@ class Handler(BaseHTTPRequestHandler):
         tmp.replace(target)
         self.send_json(201, {"saved": True, "runId": run_id, "path": rel_raw, "bytes": len(data)})
 
-    def send_json(self, status, data, head=False):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        if not head:
-            self.wfile.write(body)
+    send_json = show_store.send_json
 
     def upload_error(self, status, message):
         # An early rejection can leave an unread request body on this connection.
@@ -485,21 +392,9 @@ class Handler(BaseHTTPRequestHandler):
             if relative == "api/uploads":
                 self.send_json(200, {"enabled": self.uploads_enabled, "maxBytes": MAX_UPLOAD_BYTES, "format": "FTC1 sequence", "storage": self.upload_storage.kind}, head)
                 return
-            if relative == "content/catalog.json":
-                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
-                merge_optional_content_catalog(catalog)
-                catalog["items"].extend(self.upload_storage.list_items())
-                self.send_json(200, catalog, head)
-                return
-            if relative == "content/environments/catalog.json":
-                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
-                merge_optional_env_catalog(catalog)
-                self.send_json(200, catalog, head)
-                return
-            if relative == "content/objects/catalog.json":
-                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
-                merge_optional_objects_catalog(catalog)
-                self.send_json(200, catalog, head)
+            if relative in show_store.CATALOGS:
+                uploads = self.upload_storage.list_items() if relative == "content/catalog.json" else ()
+                self.send_json(200, show_store.read_catalog(AR_ROOT, relative, uploads), head)
                 return
             if relative.startswith("uploads/"):
                 match = re.fullmatch(r"uploads/(" + UPLOAD_ID + r")/(model\.ftc|config\.json)", relative)
@@ -524,8 +419,8 @@ class Handler(BaseHTTPRequestHandler):
                 if source is None:
                     self.send_error(404)
                     return
-                name, mime = source.name, STATIC_TYPES[source.suffix]
-                self.serve_source(source, name, mime, path, ar_prefix, head)
+                mime = STATIC_TYPES[source.suffix]
+                self.serve_source(source, mime, path, ar_prefix, head, item['sha256'])
                 return
             if not relative or relative.endswith("/"):
                 relative += "index.html"
@@ -539,77 +434,32 @@ class Handler(BaseHTTPRequestHandler):
             if not source.is_relative_to(AR_ROOT) or not source.is_file() or not mime or any(p.startswith(".") for p in Path(relative).parts):
                 self.send_error(404)
                 return
-            name = source.name
         elif path in FILES:
             name, mime = FILES[path]
             source = ROOT / name
         else:
             self.send_error(404)
             return
-        self.serve_source(source, name, mime, path, ar_prefix, head)
+        self.serve_source(source, mime, path, ar_prefix, head)
 
-    def serve_source(self, source, name, mime, path, ar_prefix, head):
-        stat = source.stat()
-        size = stat.st_size
-        is_asset = source.suffix.lower() in (".ftc", ".gsseq", ".ogg", ".opus", ".m4a", ".mp3")
-        is_versioned_asset = bool(re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", urlsplit(self.path).query)) and source.suffix.lower() in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm", ".jpg", ".jpeg", ".png", ".webp")
-        etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"'
-        modified = self.date_time_string(stat.st_mtime)
-        range_header = self.headers.get("Range") if is_asset else None
-        if self.headers.get("If-Range") not in (None, etag, modified):
-            range_header = None
-        if etag and self.headers.get("If-None-Match") == etag and not range_header:
-            self.send_response(304)
-            self.send_header("ETag", etag)
-            self.end_headers()
-            return
-        start, end = 0, size - 1
-        if range_header:
-            try:
-                start, end = byte_range(size, range_header)
-            except ValueError:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-        self.send_response(206 if range_header else 200)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Cache-Control", "public, max-age=31536000, immutable" if is_versioned_asset else "public, max-age=3600" if is_asset else "no-cache")
-        self.send_header("X-Content-Type-Options", "nosniff")
+    def serve_source(self, source, mime, path, ar_prefix, head, digest=None):
+        suffix = source.suffix.lower()
+        asset = suffix in (".ftc", ".gsseq", ".ogg", ".opus", ".m4a", ".mp3", ".wav", ".pcm")
+        query = urlsplit(self.path).query
+        versioned = (re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", query)
+                     and suffix in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm", ".jpg", ".jpeg", ".png", ".webp"))
+        cache = "public, max-age=31536000, immutable" if versioned else "public, max-age=3600" if asset else "no-cache"
+        headers = {}
         if path.endswith("/setup/root-ca.crt"):
-            self.send_header("Content-Disposition", 'attachment; filename="4DGS-LAN-Root.crt"')
+            headers["Content-Disposition"] = 'attachment; filename="4DGS-LAN-Root.crt"'
         if ar_prefix:
-            self.send_header("Permissions-Policy", "camera=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)")
-            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            is_bench_coi = (
-                (path.startswith(ar_prefix + "bench/") and "coi=1" in urlsplit(self.path).query)
-                or (source.name.endswith("worker.js") and "coi=1" in (self.headers.get("Referer") or ""))
-            )
-            if is_bench_coi:
-                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-                self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        self.send_header("ETag", etag)
-        self.send_header("Last-Modified", modified)
-        if is_asset:
-            self.send_header("Accept-Ranges", "bytes")
-        if range_header:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        if not head:
-            try:
-                with source.open("rb") as stream:
-                    stream.seek(start)
-                    remaining = end - start + 1
-                    while remaining:
-                        chunk = stream.read(min(256 * 1024, remaining))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                pass
+            headers["Permissions-Policy"] = "camera=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)"
+            headers["Cross-Origin-Resource-Policy"] = "same-origin"
+            if ((path.startswith(ar_prefix + "bench/") and "coi=1" in query)
+                    or (source.name.endswith("worker.js") and "coi=1" in (self.headers.get("Referer") or ""))):
+                headers["Cross-Origin-Opener-Policy"] = "same-origin"
+                headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+        show_store.send_file(self, source, mime, head, cache=cache, headers=headers, ranges=asset, digest=digest)
 
     def serve_bench_manifest(self, head=False):
         manifest = load_bench_manifest()

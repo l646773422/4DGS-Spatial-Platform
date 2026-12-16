@@ -11,6 +11,18 @@ function inFrontOf(viewer){
   z:viewer[14]-STAGE_VIEW_DISTANCE*Math.cos(yaw),yaw};
 }
 
+export function localToWorld({center,yaw},[x,y,z]){
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ return [center[0]+c*x+s*z,center[1]+y,center[2]-s*x+c*z];
+}
+
+export function actorWorldTransform(root,cast,asset){
+ const position=cast?.position??[0,0,0],yaw=cast?.yaw??0;
+ const local=localToWorld({center:position,yaw},asset.performanceCenter??[0,0,0]);
+ const [x,y,z]=localToWorld(root,local);
+ return {anchor:{x,y,z},yaw:root.yaw+yaw,height:cast?.height??asset.defaultHeight??1.6};
+}
+
 export class StageRoot {
  constructor(){this.reset();}
 

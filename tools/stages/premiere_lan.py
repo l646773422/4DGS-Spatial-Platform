@@ -12,9 +12,10 @@ from pathlib import Path
 import socket
 import ssl
 from threading import Thread
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from review import Handler, LocalServer, sources
+import show_store
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME = '/ar/home/'
@@ -72,7 +73,7 @@ class TheatreHandler(Handler):
             return False
         ip, port = self.server.server_address
         host = self.headers.get('Host')
-        if host != f'{ip}:{port}' and not (port == 443 and host == ip):
+        if len(self.headers.get_all('Host', [])) != 1 or (host != f'{ip}:{port}' and not (port == 443 and host == ip)):
             self.send_error(403)
             return False
         if (self.command == 'POST' and self.path == '/_premiere_trace'
@@ -118,6 +119,13 @@ class TheatreHandler(Handler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', '0')
             self.end_headers()
+            return
+        relative = unquote(url.path).lstrip('/')
+        if relative.startswith(('ar/', '4dgs/')):
+            relative = relative.split('/', 1)[1]
+        if relative in show_store.CATALOGS:
+            root = getattr(self.server, 'ar_root', ROOT / 'ar')
+            show_store.send_json(self, 200, show_store.read_catalog(root, relative), not body)
             return
         super().send_item(body)
 

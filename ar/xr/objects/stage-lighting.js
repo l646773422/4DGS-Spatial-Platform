@@ -1,4 +1,4 @@
-import {scaled} from '../../spatial/math.js';
+import {program} from '../../spatial/webgl-scene.js';
 import {surfaceMatrix} from '../../surfaces.js';
 
 export const DUST_COUNT = 48;
@@ -110,10 +110,37 @@ function floorQuad({anchor, surface}, diameter, rotation = 0) {
  return matrix;
 }
 
-function billboard(viewer, pos, size) {
- const m = new Float32Array(viewer);
- m[12] = pos[0]; m[13] = pos[1]; m[14] = pos[2];
- return scaled(m, size, size, 1);
+function dustProgram(overlay) {
+ const gl = overlay.gl;
+ const shader = program(gl, `#version 300 es
+ layout(location=0) in vec3 position;
+ uniform mat4 vp, viewer;
+ uniform vec4 motes[${DUST_COUNT}];
+ uniform float levels[${DUST_COUNT}];
+ out vec2 uv;
+ out float level;
+ void main(){
+  vec4 mote=motes[gl_InstanceID];
+  vec3 p=mote.xyz+mat3(viewer)*position*mote.w;
+  gl_Position=vp*vec4(p,1.);
+  uv=vec2(position.x+.5,.5-position.y);
+  level=levels[gl_InstanceID];
+ }`, `#version 300 es
+ precision mediump float;
+ uniform sampler2D cool,warm;
+ uniform vec3 tint;
+ in vec2 uv;
+ in float level;
+ out vec4 color;
+ void main(){
+  color=mix(texture(cool,uv),texture(warm,uv),step(0.,level));
+  color.rgb*=tint;
+  color.a*=abs(level);
+ }`);
+ overlay.programs.push(shader);
+ const locations = Object.fromEntries(['vp','viewer','motes','levels','warm','cool','tint'].map(
+  name => [name, gl.getUniformLocation(shader, name)]));
+ return {shader, locations, motes: new Float32Array(DUST_COUNT * 4), levels: new Float32Array(DUST_COUNT)};
 }
 
 export class XRStageLighting {
@@ -155,22 +182,39 @@ export class XRStageLighting {
  }
 
  drawDust(vp, viewerMatrix, motions, lightState, playing = true) {
-  if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return;
-  const tex = this.ensureTextures();
-  const gl = this.overlay.gl;
+  if (!lightState?.enabled || !(lightState.strength > 0) || !motions?.length) return 0;
+  const tex = this.ensureTextures(), gl = this.overlay.gl;
+  const {shader, locations: u, motes, levels} = this.dust ??= dustProgram(this.overlay);
   gl.depthMask(false);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
   try {
+   gl.useProgram(shader);
+   gl.bindBuffer(gl.ARRAY_BUFFER, this.overlay.quad.handle);
+   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+   gl.uniformMatrix4fv(u.vp, false, vp);
+   gl.uniformMatrix4fv(u.viewer, false, viewerMatrix);
+   gl.uniform3fv(u.tint, lightState.color ?? [1,1,1]);
+   gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_2D, tex.coolDust);
+   gl.uniform1i(u.cool, 0);
+   gl.activeTexture(gl.TEXTURE1);
+   gl.bindTexture(gl.TEXTURE_2D, tex.warmDust);
+   gl.uniform1i(u.warm, 1);
    for (const {transform} of motions) {
-    const motes = sampleAmbientDust(transform.anchor, transform.height, lightState.clock, lightState.pulse, playing);
-    for (const mote of motes) {
-     const texture = mote.tone === 'warm' ? tex.warmDust : tex.coolDust;
-     this.overlay.drawTexture(texture, vp, billboard(viewerMatrix, mote.pos, mote.size), mote.opacity * lightState.strength);
+    const samples = sampleAmbientDust(transform.anchor, transform.height, lightState.clock, lightState.pulse, playing);
+    for (const [i, mote] of samples.entries()) {
+     motes.set(mote.pos, 4*i);
+     motes[4*i+3] = mote.size;
+     levels[i] = (mote.tone === 'warm' ? 1 : -1) * mote.opacity * lightState.strength;
     }
+    gl.uniform4fv(u.motes, motes);
+    gl.uniform1fv(u.levels, levels);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST_COUNT);
    }
+   return motions.length;
   } finally {
+   gl.activeTexture(gl.TEXTURE0);
    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-   gl.depthMask(false);
   }
  }
 }

@@ -7,7 +7,9 @@
       "type": "4dgs",
       "name": "4DGS 人物 · ID01",
       "config": "./id01/config.json",
-      "defaultHeight": 1.6
+      "defaultHeight": 1.6,
+      "performanceCenter": [0.23, 0, 0],
+      "travelWidth": 1.56
     },
     {
       "id": "cube",

@@ -1,8 +1,8 @@
 import {ShowClock} from '../objects/stage/show-clock.js';
+import {assertCueSheet,shortForm} from './cue-sheet.js';
 
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-export const shortForm=Object.freeze({duration:28,bpm:120,awakenAtSec:6,firstDownbeatSec:6,
- freezeAtSec:16,releaseAtSec:18,dissolveAtSec:26.2,clipPeriod:10});
+export {shortForm};
 
 export function sampleCue(line,t,clipLength=line.clipPeriod){
  const {awakenAtSec:wake,freezeAtSec:freeze,releaseAtSec:release,duration}=line;
@@ -30,13 +30,16 @@ export class ShowTransport{
  get scoreTime(){return this.clock.time;}
  get time(){return this.scoreTime;}
  select(line,clipLength=line.clipPeriod){
-  const {duration,bpm,awakenAtSec:wake,firstDownbeatSec,freezeAtSec:freeze,releaseAtSec:release,
-    dissolveAtSec:dissolve,clipPeriod}=line;
-  if(![duration,bpm,wake,firstDownbeatSec,freeze,release,dissolve,clipPeriod,clipLength].every(Number.isFinite)||
-     !(duration>0&&bpm>=40&&bpm<=220&&clipPeriod>0&&clipLength>0&&wake>=0&&wake===firstDownbeatSec&&
-       wake<freeze&&freeze<release&&release<dissolve&&dissolve<duration))throw Error('Invalid cue sheet');
-  this.line=line;this.clipLength=clipLength;
+  this.line=assertCueSheet(line,clipLength);this.clipLength=clipLength;
   this.seek(0);this.playing=true;
+ }
+ retime(line){
+  this.line=assertCueSheet(line,this.clipLength);
+  this.cancel();
+  if(this.time>line.duration)this.clock.seek(line.duration);
+  if(this.previewSeekTime!==null)this.previewSeekTime=Math.min(this.previewSeekTime,line.duration);
+  this.ended=this.time>=line.duration;
+  if(this.ended)this.clock.suspend();
  }
  cancel(){
   this.pending.length=0;this.lastHit=-Infinity;
@@ -75,7 +78,7 @@ export class ShowTransport{
   const voice=this.audio?.trackVoice;
   const lead=voice&&this.audio.ready?Math.max(0,voice.time+(this.audio.ctx.currentTime+.008-voice.at)*voice.rate-t):0;
   const eighth=30/this.line.bpm;
-  const origin=this.line.long?this.line.firstDownbeatSec:0;
+  const origin=this.line.firstDownbeatSec;
   const at=origin+(Math.floor((t+lead-origin)/eighth+1e-7)+1)*eighth;
   if(at>=this.line.duration)return null;
   this.lastHit=t;
