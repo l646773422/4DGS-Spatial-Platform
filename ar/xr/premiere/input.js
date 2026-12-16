@@ -22,6 +22,17 @@ export function targetHit(sample,position,radius){
  return null;
 }
 
+export function nearestProp(sample,props){
+ let nearest=null,distance=Infinity;
+ for(const {id,position,radius=.105} of props){
+  const hit=targetHit(sample,position,radius);
+  if(!hit)continue;
+  const range=gap(hit.touch?sample.tip:sample.ray.origin,position);
+  if(range<distance){nearest={...hit,propId:id};distance=range;}
+ }
+ return nearest;
+}
+
 export class AmbidextrousInputRouter{
  constructor(){this.sources=new Map();}
  reset(){this.sources.clear();this.dominant=null;}
@@ -80,10 +91,11 @@ export class InputOwnershipStack{
  constructor(){this.router=new AmbidextrousInputRouter();this.reset();}
  reset(){
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
-  this.palm=null;this.held=null;this.space=null;this.last=null;
+  this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,petal,performing,prop,enabled=true}){
+ update(frame,{dock,core,petal,performing,prop,props,interactions={},enabled=true}){
   const {time,viewerMatrix}=frame;
+  const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={},rays=[];
   const view={commands,owners,rays,palm:null,ring:null};
   if(frame.spaceId!==this.space||time<this.last||this.last!=null&&time-this.last>230)this.reset();
@@ -96,9 +108,9 @@ export class InputOwnershipStack{
    owners[s.id]=priority;s.hit=hit;
    if(priority!==5)s.state.since=null;
   };
-  const emit=(s,action,position)=>commands.push({action,input:s.input,position,ray:s.ray,id:s.id});
-  if(this.held&&!samples.some(s=>s.id===this.held)){
-   commands.push({action:'drop'});this.held=null;
+  const emit=(s,action,position)=>commands.push({action,input:s.input,position,ray:s.ray,id:s.id,propId:this.heldProp});
+  if(this.held&&(!samples.some(s=>s.id===this.held)||props&&!targets.some(p=>p.id===this.heldProp))){
+   commands.push({action:'drop',propId:this.heldProp});this.held=this.heldProp=null;
   }
   let focused;
   for(const s of samples){
@@ -112,7 +124,7 @@ export class InputOwnershipStack{
    if(this.held===s.id){
     own(s,2);
     emit(s,s.open?'throw':'hold',s.tip??rayAt(s.ray,st.range));
-    if(s.open)this.held=null;
+    if(s.open)this.held=this.heldProp=null;
     continue;
    }
    const ui=hitDock(dock.pose,dock.expanded,s.ray);
@@ -122,7 +134,7 @@ export class InputOwnershipStack{
     if(s.press){st.latch=true;emit(s,ui.id,ui.at);}
     continue;
    }
-   const star=targetHit(s,core,.22);
+   const star=interactions.allowIgnite!==false&&targetHit(s,core,.22);
    if(star){
     own(s,3,star);
     if(s.press||star.touch)emit(s,'ignite',star.at);
@@ -132,12 +144,12 @@ export class InputOwnershipStack{
   }
   const left=available.find(s=>s.kind==='hand'&&s.side==='left');
   const right=available.find(s=>s.kind==='hand'&&s.side==='right');
-  const lens=left&&right&&twoHandLensRing(left.j,right.j,viewerMatrix.slice(12,15));
+  const lens=interactions.allowXrayLens!==false&&left&&right&&twoHandLensRing(left.j,right.j,viewerMatrix.slice(12,15));
   if(lens){
    view.ring=lens;this.ringUntil=time+650;
    own(left,4);own(right,4);
   }
-  const cupped=!lens&&left?.palm?.normal[1]>=.48&&right?.palm?.normal[1]>=.48&&
+  const cupped=interactions.allowPalmMode!==false&&!lens&&left?.palm?.normal[1]>=.48&&right?.palm?.normal[1]>=.48&&
    gap(left.j[17],right.j[17])<=.045;
   if(cupped){
    this.palmSince??=time;
@@ -146,23 +158,23 @@ export class InputOwnershipStack{
    }
    own(left,4);own(right,4);
   }else this.palmSince=null;
-  if(lens||time-this.palmAt>370||!samples.length)this.palm=null;
+  if(interactions.allowPalmMode===false||lens||time-this.palmAt>370||!samples.length)this.palm=null;
   view.palm=this.palm;
   for(const s of available){
    if(owners[s.id])continue;
    const st=s.state;
    if(time<this.ringUntil&&s.kind==='hand'){own(s,4);continue;}
-   const object=targetHit(s,prop,.105);
+   const object=nearestProp(s,targets);
    if(object&&!this.held){
     own(s,2,object);
     if(s.press){
-     this.held=s.id;st.range=gap(s.ray.origin,object.at);
+     this.held=s.id;this.heldProp=object.propId;st.range=gap(s.ray.origin,object.at);
      emit(s,'grab',object.at);
     }
     continue;
    }
    if(!performing){st.since=null;continue;}
-   const flower=targetHit(s,petal,.118);
+   const flower=interactions.allowPetalPick!==false&&targetHit(s,petal,.118);
    if(flower){
     own(s,5,flower);st.since=null;
     if(s.press||flower.touch)emit(s,'petal',flower.at);
@@ -173,7 +185,7 @@ export class InputOwnershipStack{
     own(s,5);
     if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
     else view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',progress:Math.min(1,(time-st.since)/950)};
-   }else if(Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
+   }else if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
              norm(s.velocity)<9&&time-st.waveAt>=450){
     own(s,5);st.waveAt=time;emit(s,'wave',s.tip??s.ray.origin);
    }else if(s.kind==='controller'&&s.press){

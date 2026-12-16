@@ -1,10 +1,20 @@
-// v5 is deliberately separate from File-based inspection of v1–v4.
+import {isShowId} from '../show-blueprint.js';
 const BLOCK=8*1024*1024,WEIGHTS=87040;
 const ID=/^[a-z][a-z0-9-]{0,47}$/;
 const HASH=/^[a-f0-9]{64}$/;
 const int=Number.isSafeInteger;
 const text=buffer=>new TextDecoder('utf-8',{fatal:true}).decode(buffer);
 const origin=new URL('../../content/cast-ext/',import.meta.url);
+const local=new URL('../local-media/',origin);
+function allowedPath(url){
+ const {pathname}=url;
+ if(pathname.startsWith(origin.pathname))
+  return /^[a-z][a-z0-9-]{0,47}\/(?:actor\.gsseq|score\.pcm)$/.test(pathname.slice(origin.pathname.length));
+ if(!pathname.startsWith(local.pathname))return false;
+ const parts=pathname.slice(local.pathname.length).split('/');
+ const [kind,id,name]=parts;
+ return parts.length===3&&isShowId(id)&&(kind==='sequences'&&name==='actor.gsseq'||kind==='audio'&&name==='track.pcm');
+}
 export const sha256=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
  n=>n.toString(16).padStart(2,'0')).join('');
 
@@ -38,8 +48,7 @@ async function exact(response,n,signal){
 export class RangeSource{
  constructor(url,size){
   this.url=new URL(url,origin);
-  if(this.url.origin!==origin.origin||!this.url.pathname.startsWith(origin.pathname)||
-     !/^[a-z][a-z0-9-]{0,47}\/(?:actor\.gsseq|score\.pcm)$/.test(this.url.pathname.slice(origin.pathname.length))||
+  if(this.url.origin!==origin.origin||!allowedPath(this.url)||
      this.url.search||this.url.hash||this.url.username||this.url.password||
      !int(size)||size<8)throw Error('Invalid cast URL or extent');
   this.size=size;
@@ -50,7 +59,7 @@ export class RangeSource{
   this.epoch.abort();this.epoch=new AbortController();
  }
  async read(start,n,signal=this.epoch.signal){
-  if(!int(start)||!int(n)||n<=0||start<0||n>BLOCK||start>this.size-n)throw RangeError('Invalid v5 range');
+  if(!int(start)||!int(n)||n<=0||start<0||n>BLOCK||start>this.size-n)throw RangeError('Invalid media range');
   signal=AbortSignal.any([signal,this.epoch.signal,AbortSignal.timeout(20000)]);
   signal.throwIfAborted();
   const end=start+n-1,headers={Range:'bytes='+start+'-'+end};
@@ -73,6 +82,67 @@ export class RangeSource{
    throw err;
   }
  }
+}
+
+export class RangeFile extends RangeSource{
+ constructor(url,size){
+  super(url,size);
+  this.name='actor.gsseq';
+ }
+ slice(start=0,end=this.size){
+  if(!int(start)||!int(end)||start<0||end<start||end>this.size)throw RangeError('Invalid file slice');
+  return {size:end-start,arrayBuffer:async()=>{
+   const signal=this.epoch.signal;
+   if(end-start<=BLOCK&&end>start)return (await this.read(start,end-start,signal)).buffer;
+   const bytes=new Uint8Array(end-start);
+   for(let at=start;at<end;at+=BLOCK){
+    const part=await this.read(at,Math.min(BLOCK,end-at),signal);
+    signal.throwIfAborted();
+    bytes.set(part,at-start);
+   }
+   return bytes.buffer;
+  }};
+ }
+ frame(index){
+  const {offset,byteLength}=this.frames[index];
+  return this.slice(offset,offset+byteLength).arrayBuffer();
+ }
+}
+
+export async function localEntry(id,signal){
+ if(!isShowId(id))throw Error('Invalid sequence id');
+ const listing=await documentAt(new URL('/api/local-media',local),signal);
+ const meta=listing.sequences.find(row=>row.id===id);
+ if(!meta)throw Error('找不到序列 '+id+'，请检查文件或等待索引完成');
+ const url=new URL('sequences/'+id+'/actor.gsseq',local);
+ const entry={id:'local-'+id,name:id,type:'4dgs',kind:'motion',defaultHeight:1.6};
+ if(meta.version===5){
+  const reader=new RemoteSequence(url,meta.bytes);
+  return {...entry,remoteSequence:{open:signal=>reader.open(signal)}};
+ }
+ const {inspectGsseqFile}=await import('../../ply-sequence-source.js');
+ const file=new RangeFile(url,meta.bytes);
+ const abort=()=>file.abort();
+ signal.throwIfAborted();
+ signal.addEventListener('abort',abort,{once:true});
+ try{
+  const index=await inspectGsseqFile(file);
+  signal.throwIfAborted();
+  if(index.version!==meta.version||index.codec!==meta.codec)throw Error('序列已变更，请刷新');
+  // Workers receive transferable frame buffers. A structured clone would lose slice().
+  file.frames=index.frames.map(({file,...frame})=>frame);
+  return {...entry,localSequence:{...index,frames:file.frames,reader:file}};
+ }finally{signal.removeEventListener('abort',abort);}
+}
+
+export async function pcmReader(id,signal){
+ if(!isShowId(id))throw Error('Invalid audio id');
+ const meta=await documentAt(new URL('audio/'+id+'/track.json',local),signal,8192);
+ if(meta.sampleRate!==48000||meta.channels!==2||meta.bytes%4||meta.bytes>180*48000*4||
+   !Number.isFinite(meta.durationSec)||Math.abs(meta.durationSec-meta.bytes/192000)>1/48000||
+   !HASH.test(meta.sha256))throw Error('无效的 48 kHz 双声道 PCM');
+ const reader=new RangeSource(new URL('audio/'+id+'/track.pcm',local),meta.bytes);
+ return {reader,meta};
 }
 
 export function indexFrames(header,start,total){

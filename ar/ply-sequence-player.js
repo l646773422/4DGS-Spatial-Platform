@@ -187,10 +187,14 @@ export class PlySequenceController {
     return best;
   }
 
-  decodeFrame(frameIndex, cameraBack, needCalibration = false) {
+  async decodeFrame(frameIndex, cameraBack, needCalibration = false) {
     if (this.disposed) return Promise.reject(new DOMException('Disposed', 'AbortError'));
     const frame = this.sequence.frames[frameIndex];
     if (!frame) return Promise.reject(new Error(`帧索引越界: ${frameIndex}`));
+    const reader = this.sequence.reader;
+    const signal = reader?.epoch.signal;
+    const payload = reader ? await reader.frame(frameIndex) : null;
+    signal?.throwIfAborted();
     const workerEntry = this.pickDecodeWorker();
     const requestId = ++this.requestSeq;
     workerEntry.busyCount++;
@@ -206,7 +210,7 @@ export class PlySequenceController {
         reject: error => { clearTimeout(timer); reject(error); },
       });
       workerEntry.worker.postMessage({
-        type: 'decode',
+        type: 'decode', payload,
         requestId,
         frameIndex,
         codec: frame.codec || this.sequence.codec || 'ply',
@@ -215,7 +219,7 @@ export class PlySequenceController {
         byteLength: frame.byteLength,
         cameraBack: [...cameraBack],
         needCalibration,
-      });
+      }, payload ? [payload] : []);
     });
   }
 
@@ -492,7 +496,8 @@ export class PlySequenceController {
       detail: `${actor.content?.name || this.sequence.name}已就绪 · ${N} 帧 (${this.fps} fps)`,
     });
 
-    this.pumpPrefetch(0);
+    // For remote clips the first render supplies the show's actual time.
+    if (!this.sequence.reader) this.pumpPrefetch(0);
   }
 
   pumpPrefetch(currentIndex = this.targetFrameHint) {
@@ -509,12 +514,14 @@ export class PlySequenceController {
       const cameraBack = [...this.actor.camera.back];
       const promise = this.decodeFrame(nextIdx, cameraBack, false)
         .then(decoded => {
+          if (this.inFlightDecodes.get(nextIdx) !== promise) return;
           this.inFlightDecodes.delete(nextIdx);
           if (this.disposed) return;
           this.decodedQueue.set(nextIdx, { decoded, cameraBack });
           this.pumpPrefetch(this.targetFrameHint);
         })
         .catch(error => {
+          if (this.inFlightDecodes.get(nextIdx) !== promise) return;
           this.inFlightDecodes.delete(nextIdx);
           if (!this.disposed && error?.name !== 'AbortError') {
             this.actor.runtimeError(error);
@@ -990,6 +997,13 @@ export class PlySequenceController {
     this.lastFrameNow = now;
     this.lastSortDir = dir;
     const targetIdx = Math.min(N - 1, Math.floor(clamped * fps));
+    const scheduled = this.findSlotForFrame(targetIdx) || this.uploadJob?.targetFrame === targetIdx ||
+      this.decodedQueue.has(targetIdx) || this.inFlightDecodes.has(targetIdx);
+    if (this.sequence.reader && !scheduled && targetIdx !== this.targetFrameHint) {
+      this.sequence.reader.abort();
+      this.inFlightDecodes.clear();
+      this.decodedQueue.clear();
+    }
     const slot = this.findSlotForFrame(targetIdx);
     if (slot) {
       this.activateSlot(slot);
@@ -1011,6 +1025,7 @@ export class PlySequenceController {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.sequence.reader?.abort();
     const abort = new DOMException('Disposed', 'AbortError');
     for (const [, pending] of this.pendingDecodes) pending.reject(abort);
     for (const [, pending] of this.pendingSorts) pending.reject(abort);

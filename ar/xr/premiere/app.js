@@ -1,15 +1,13 @@
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../../spatial/webxr-host.js';
 import {XRMeasurement} from './measurement.js';
+import {openLibrary} from '../show-library.js';
+import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
 
 const $=id=>document.getElementById(id);
-const shows=[
- ['celestial-pavilion','天宫镜水','Celestial Pavilion','月落镜湖，玉影初醒。\n轻触一瓣流金，拨响湖上的弦。'],
- ['prism-nova','星穹棱镜','Prism Nova','棱镜折开星光，舞步踏亮穹顶。\n伸手接住一束光，加入这场合奏。'],
- ['abyssal-aurora','深渊极光','Abyssal Aurora','深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。'],
- ['cyber-observatory','赛博星轨','Cyber Observatory','星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。']
-];
+const library=await openLibrary();
+const shows=library.items;
 const lenses={
  'celestial-pavilion':['月下长镜','镜水远景','流光近景'],
  'prism-nova':['星穹长镜','棱镜环绕','折光近景'],
@@ -21,7 +19,7 @@ const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
 const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
-let selected=shows.find(([id])=>id===params.get('stage'))??shows[0];
+let selected=shows.find(row=>row.id===(params.get('show')??params.get('stage')))??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
 let preferred=null,mode=null,session,immersive,runtime,busy=false,fadeTimer,measurement;
 let focus;
@@ -45,20 +43,23 @@ let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motio
 function notice(message){$('notice').textContent=message;$('notice').hidden=!message;}
 function select(row){
  selected=row;
- $('title').textContent=row[1];$('english').textContent=row[2].toUpperCase();$('story').textContent=row[3];
- $('number').textContent='0'+(shows.indexOf(row)+1);
+ $('title').textContent=row.title;
+ $('english').textContent=(row.subtitle||STAGES[row.stageId].subtitle).toUpperCase();
+ $('story').textContent=row.description||STAGES[row.stageId].description;
+ $('number').textContent=String(shows.indexOf(row)+1).padStart(2,'0');
+ $('foyer').dataset.show=row.id;
  for(const [i,b] of Array.from($('venues').children).entries()){
   b.setAttribute('aria-pressed',String(row===shows[i]));
   $('art').children[i].classList.toggle('selected',row===shows[i]);
  }
 }
 shows.forEach((row,i)=>{
- const img=new Image();img.src='./review/'+row[0]+'.jpg';img.alt='';
+ const img=new Image();img.src='./review/'+row.stageId+'.jpg';img.alt='';
  $('art').append(img);
  const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
- b.append(img.cloneNode());
+ b.dataset.show=row.id;b.append(img.cloneNode());
  const title=document.createElement('span'),num=document.createElement('small');
- num.textContent='0'+(i+1);title.append(num,row[1]);b.append(title);$('venues').append(b);
+ num.textContent=String(i+1).padStart(2,'0')+(i===0?' · 首映':'');title.append(num,row.title);b.append(title);$('venues').append(b);
 });
 select(selected);
 const dust=$('dust'),ctx=dust.getContext('2d');
@@ -90,7 +91,7 @@ function close(){
  busy=false;
  const live=session?.scene??immersive;
  if(live){
-  const row=shows.find(s=>s[0]===live.stageConfig.id);
+  const row=shows.find(s=>s.id===(live.blueprint?.id??live.stageConfig.id));
   if(row)select(row);
   reduced=live.intro.reducedMotion;
  }
@@ -122,9 +123,11 @@ function update({clock,stageState}){
  const s=session?.scene;
  if(!s)return;
  const d=s.director;
- if($('current').dataset.stage!==stageState.id){
+ const id=s.blueprint?.id??stageState.id;
+ if($('current').dataset.show!==id){
+  $('current').dataset.show=id;
   $('current').dataset.stage=stageState.id;
-  $('current').textContent=shows.find(row=>row[0]===stageState.id)?.[1]??'';
+  $('current').textContent=s.blueprint?.title??STAGES[stageState.id]?.name??'';
   lenses[stageState.id]?.forEach((name,index)=>$('camera').options[index].textContent=name);
  }
  if(clock.previewSeekTime==null)$('seek').value=clock.time;
@@ -143,7 +146,7 @@ function update({clock,stageState}){
  }
 }
 function options(){
- return {audio,stage:selected[0],castId:params.get('cast'),content:params.get('content'),reduced,error,notify:notice,update,exit:close};
+ return {audio,library,stage:selected.stageId,showId:selected.id,castId:params.get('cast'),content:params.get('content'),reduced,error,notify:notice,update,exit:close};
 }
 async function prepareTheatre(){
  runtime??=await import('./runtime.js');
@@ -222,8 +225,8 @@ async function start(xr,light=lightEntry){
  retry.hidden=true;
  startupError='';
  busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
- if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected[0]);}
- notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected[1]+'…');
+ if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
+ notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
  if(xr){

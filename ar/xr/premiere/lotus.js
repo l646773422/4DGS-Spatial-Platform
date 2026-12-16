@@ -16,6 +16,7 @@ const metal=`
  varying vec2 coord;
  uniform int part;
  uniform float spark;
+ uniform vec3 lampTint;
  void main(){
   vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.),V=normalize(v);
   vec3 R=reflect(-V,N);
@@ -39,7 +40,7 @@ const metal=`
    float rib=pow(abs(cos(50.26548*coord.x)),12.);
    color=mix(vec3(.015,.119,.129)*(.55+stripe+.41*edge),gold,rib);
   }
-  gl_FragColor=linearToOutputTexel(vec4(color,1.));
+  gl_FragColor=linearToOutputTexel(vec4(color*lampTint,1.));
  }`;
 
 // Two curved whorls. Tangent span narrows to a single gilded point.
@@ -66,12 +67,12 @@ function petals(count,outer){
 }
 
 export function lotusLamp(A,C){
- const lamp=new T.Group(),spark={value:.5};
+ const lamp=new T.Group(),spark={value:.5},lampTint={value:new T.Vector3(1,1,1)};
  A.add(lamp);
  const materials=new Map();
  function add(geometry,part){
   if(!materials.has(part))materials.set(part,new T.ShaderMaterial({
-   uniforms:{part:{value:part},spark},vertexShader:vertex,fragmentShader:metal,side:T.DoubleSide
+   uniforms:{part:{value:part},spark,lampTint},vertexShader:vertex,fragmentShader:metal,side:T.DoubleSide
   }));
   const mesh=new T.Mesh(geometry,materials.get(part));
   lamp.add(mesh);return mesh;
@@ -86,10 +87,10 @@ export function lotusLamp(A,C){
  lathe([[.02,-.023],[.037,-.007],[.039,.011],[.037,.012],[.021,.002],[0,.002]],0);
  const flame=lathe([[0,.002],[.018,.007],[.023,.021],[.019,.034],[.012,.046],[.009,.053],[.006,.064],[0,.078]],3);
  const haze=new T.Mesh(new T.PlaneGeometry(.44,.44),new T.ShaderMaterial({
-  uniforms:{spark},vertexShader:vertex,transparent:true,...additive,depthWrite:false,
-  fragmentShader:`varying vec2 coord;uniform float spark;
+  uniforms:{spark,lampTint},vertexShader:vertex,transparent:true,...additive,depthWrite:false,
+  fragmentShader:`varying vec2 coord;uniform float spark;uniform vec3 lampTint;
    void main(){vec2 p=coord-.5;float g=exp(-dot(p,p)*29.);
-    gl_FragColor=vec4(1.,.39,.047,g*(.28+spark*.13));}`
+    gl_FragColor=vec4(vec3(1.,.39,.047)*lampTint,g*(.28+spark*.13));}`
  }));
  const wave=new T.Mesh(new T.TorusGeometry(1,.009,6,84),
   new T.MeshBasicMaterial({color:0xffbb66,transparent:true,depthWrite:false,...additive}));
@@ -100,6 +101,8 @@ export function lotusLamp(A,C){
   wave.visible=!!s?.wave&&s.age<.63;
   if(!s)return false;
   const t=reduced?0:s.seconds;
+  lampTint.value.fromArray(s.color??[1,1,1]).multiplyScalar(s.intensity??1);
+  lamp.scale.setScalar(Math.min(1,Math.sqrt(s.intensity??1)));
   spark.value=.57+.13*Math.sin(4*t)+.08*Math.cos(7*t)+(s.state==='held'?.23:0);
   flame.rotation.z=.058*Math.sin(t*2.5);
   flame.scale.y=.87+.18*spark.value;

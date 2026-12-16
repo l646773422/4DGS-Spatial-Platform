@@ -1,0 +1,39 @@
+import {STAGES,deriveBlueprint,isShowId,validateShowBlueprint} from './show-blueprint.js';
+
+async function read(url,options){
+ const response=await fetch(url,{mode:'same-origin',redirect:'error',cache:'no-store',...options});
+ if(!response.ok)throw Error('读取剧目失败 · HTTP '+response.status);
+ return {show:await response.json(),etag:response.headers.get('ETag')};
+}
+
+export async function builtInShow(id){
+ if(!Object.hasOwn(STAGES,id))throw Error('未知舞台');
+ const url=new URL('../content/stages/'+id+'/show.json',import.meta.url);
+ return deriveBlueprint((await read(url)).show);
+}
+
+export async function openLibrary(token){
+ const catalog=new URL('../content/catalog.json',import.meta.url);
+ const response=await fetch(catalog,{method:'HEAD',cache:'no-cache'});
+ if(response.headers.get('X-Show-Store')==='1'){
+  const headers=token?{Authorization:'Bearer '+token}:{};
+  const {show:data}=await read('/api/shows',{headers});
+  const {items,defaultShowId}=data;
+  items.sort((a,b)=>Number(b.id===defaultShowId)-Number(a.id===defaultShowId));
+  return {...data,dynamic:true,async get(id){
+   if(!isShowId(id))throw Error('无效的剧目编号');
+   const result=await read('/api/shows/'+id);
+   const {errors}=validateShowBlueprint(result.show);
+   if(errors.length)throw Error('蓝图错误 '+errors[0].pointer+' '+errors[0].message);
+   return result;
+  }};
+ }
+ const builtins=await Promise.all(Object.keys(STAGES).map(builtInShow));
+ const items=builtins.map(({id,title,subtitle,description})=>({id,title,subtitle,description,
+  stageId:id,revision:0,builtin:true,overridden:false,etag:null}));
+ return {items,defaultShowId:items[0].id,writeEnabled:false,dynamic:false,async get(id){
+  const show=builtins.find(row=>row.id===id);
+  if(!show)throw Error('静态站点只提供内置剧目');
+  return {show:structuredClone(show),etag:null};
+ }};
+}

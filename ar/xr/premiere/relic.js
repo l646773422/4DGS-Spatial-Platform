@@ -6,27 +6,18 @@ const LIMIT=.75;
 export const RELIC_GROUPS=Object.freeze({relic:0x02000c00,shield:0x04000200,deck:0x08000200});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
-// Rapier bodies share the scene's single simulation step. A sensor cannot
-// impart impulses to the performer. The small field force acts only on the lamp.
-export class LotusRelic{
- constructor(physics,audio){
-  this.world=physics.world;this.R=physics.R;this.audio=audio;
-  const {R,world}=this,groups=RELIC_GROUPS;
-  this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setCcdEnabled(true)
-   .setLinearDamping(.21).setAngularDamping(2.1).setGravityScale(0));
-  this.hull=world.createCollider(R.ColliderDesc.cylinder(.061,.101).setMass(.32).setFriction(.52)
-   .setCollisionGroups(groups.relic).setRestitution(.32),this.body);
-  this.shield=world.createCollider(R.ColliderDesc.capsule(.54,.435).setSensor(true).setCollisionGroups(groups.shield));
-  this.deck=world.createCollider(R.ColliderDesc.cuboid(7,.035,7).setCollisionGroups(groups.deck));
+export class GrabbableBody{
+ constructor(audio){
+  this.audio=audio;
+  this.state='ready';
   this.stats={grabs:0,throws:0,drops:0,impacts:0,shield:0};
-  this.state='ready';this.contactAt=-Infinity;this.waveAt=-Infinity;
  }
  command({action,position,input,ray}){
   const b=this.body,t=this.now;
   if(action==='grab'){
    this.stats.grabs++;this.state='held';this.owner=input;this.target=position;
    this.history=[];b.setGravityScale(0,true);
-   this.audio.pulse(input,.19,19);
+   this.audio.pulse?.(input,.19,19);
   }else if(this.state==='held'&&action==='hold'){
    this.target=position;
    this.history.push({position,t});
@@ -48,6 +39,32 @@ export class LotusRelic{
    b.setAngvel({x:v[2]*.3,y:throwing?2.6:0,z:-v[0]*.45},true);
   }
  }
+ follow(home,speed=32){
+  const b=this.body;
+  // Hands can reach in directly. Keep the illuminated object out of the eye box.
+  const d=sub(this.target,this.eye),r=norm(d);
+  const point=r<.05?home:r<LIMIT?add(this.eye,scale(unit(d),LIMIT)):this.target;
+  const dv=sub(point,xyz(b.translation()));
+  b.setLinvel(vec(scale(dv,Math.min(32,speed/Math.max(.001,norm(dv))))),true);
+  b.setAngvel(vec([0,.29,0]),true);
+ }
+}
+
+// Rapier bodies share the scene's single simulation step. A sensor cannot
+// impart impulses to the performer. The small field force acts only on the lamp.
+export class LotusRelic extends GrabbableBody{
+ constructor(physics,audio){
+  super(audio);
+  this.world=physics.world;this.R=physics.R;
+  const {R,world}=this,groups=RELIC_GROUPS;
+  this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setCcdEnabled(true)
+   .setLinearDamping(.21).setAngularDamping(2.1).setGravityScale(0));
+  this.hull=world.createCollider(R.ColliderDesc.cylinder(.061,.101).setMass(.32).setFriction(.52)
+   .setCollisionGroups(groups.relic).setRestitution(.32),this.body);
+  this.shield=world.createCollider(R.ColliderDesc.capsule(.54,.435).setSensor(true).setCollisionGroups(groups.shield));
+  this.deck=world.createCollider(R.ColliderDesc.cuboid(7,.035,7).setCollisionGroups(groups.deck));
+  this.contactAt=-Infinity;this.waveAt=-Infinity;
+ }
  prepare(frame,home,center,reduced){
   const {time}=frame,b=this.body;
   this.now=time;this.eye=Array.from(frame.viewerMatrix.slice(12,15));
@@ -64,12 +81,7 @@ export class LotusRelic{
    const a=reduced?0:time*.00023;
    b.setRotation({x:0,y:Math.sin(a),z:0,w:Math.cos(a)},true);
   }else if(this.state==='held'){
-   // Hands can reach in directly. Keep the illuminated object out of the eye box.
-   const d=sub(this.target,this.eye),r=norm(d);
-   const point=r<.05?home:r<LIMIT?add(this.eye,scale(unit(d),LIMIT)):this.target;
-   const dv=sub(point,xyz(b.translation()));
-   b.setLinvel(vec(scale(dv,Math.min(32,5/Math.max(.001,norm(dv))))),true);
-   b.setAngvel(vec([0,.29,0]),true);
+   this.follow(home,5);
   }
   this.position=xyz(b.translation());
  }

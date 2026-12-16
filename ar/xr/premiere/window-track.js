@@ -1,12 +1,19 @@
-const HZ=48000,SECONDS=8;
+const HZ=48000,SECONDS=8,WINDOW=HZ*SECONDS;
+
+export function loopFrames(samples,bpm,downbeat=0){
+ const first=Math.round(downbeat*HZ),bar=240*HZ/bpm;
+ const bars=Math.floor((samples-first)/bar);
+ return bars>0?Math.min(samples,Math.round(first+bars*bar)):samples;
+}
 
 export class WindowTrack{
- constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89}){
+ constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89,fit='pad',bpm=120,downbeat=0}){
   this.audio=audio;this.ctx=audio.ctx;this.reader=reader;
-  this.length=Math.round(duration*HZ);
+  this.fit=fit;this.downbeat=downbeat;
   this.lead=Math.round(lead*HZ);this.gain=gain;
   this.offset=Math.round(offsetSec*HZ);
   this.blocks=new Map();
+  this.retime(duration,bpm);
   if(prelude&&offsetSec<0){
    this.prelude=[0,1].map(ch=>prelude.getChannelData(ch).slice(0,this.lead));
   }
@@ -16,23 +23,56 @@ export class WindowTrack{
   for(const b of this.blocks.values())n+=b.length*8;
   return n;
  }
+ retime(duration,bpm){
+  const samples=this.reader.size/4,durationFrames=Math.round(duration*HZ);
+  const loop=this.fit==='loop'&&samples-this.offset<durationFrames;
+  const period=loop?loopFrames(samples,bpm,this.downbeat):samples;
+  const length=loop?durationFrames:Math.min(durationFrames,Math.max(this.lead,samples-this.offset));
+  const fade=this.fit==='trim'&&samples-this.offset>durationFrames;
+  if(length===this.length&&period===this.period&&fade===this.fade)return;
+  if(this.length!==undefined){this.pause();this.blocks.clear();}
+  this.period=period;
+  this.loop=loop;this.length=length;this.fade=fade;
+ }
  async fill(i){
-  const start=i*HZ*SECONDS,n=Math.min(HZ*SECONDS,this.length-start);
+  const start=i*WINDOW,n=Math.min(WINDOW,this.length-start);
   if(n<=0||this.blocks.has(i))return;
-  const signal=this.reader.epoch.signal,first=Math.max(0,-this.offset-start,this.prelude?this.lead-start:0);
-  const at=start+this.offset+first,count=Math.min(n-first,this.reader.size/4-at);
-  const bytes=count>0?await this.reader.read(at*4,count*4,signal):null;
-  signal.throwIfAborted();
-  const source=bytes&&new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const signal=this.reader.epoch.signal;
+  const first=Math.min(n,Math.max(0,-this.offset-start,this.prelude?this.lead-start:0));
   const block=this.ctx.createBuffer(2,n,HZ);
-  for(let ch=0;ch<2;ch++){
-   const samples=block.getChannelData(ch);
-   if(this.prelude&&start===0){
-    samples.set(this.prelude[ch]);
-    for(let j=0;j<4800;j++)samples[this.lead-j-1]*=j/4800;
+  const left=block.getChannelData(0),right=block.getChannelData(1);
+  if(this.prelude&&start===0){
+   for(let ch=0;ch<2;ch++){
+    const data=block.getChannelData(ch);
+    data.set(this.prelude[ch].subarray(0,n));
+    for(let j=0;j<4800&&j<this.lead;j++)data[this.lead-j-1]*=j/4800;
    }
-   for(let j=0;j<count;j++)samples[first+j]=source.getInt16(j*4+ch*2,true)/32768;
   }
+  let cursor=first;
+  while(cursor<n){
+   // Short loops repeat the samples already read into this window.
+   if(this.loop&&cursor-first>=this.period){
+    for(let j=cursor;j<n;j++){left[j]=left[j-this.period];right[j]=right[j-this.period];}
+    break;
+   }
+   const at=(start+this.offset+cursor)%this.period;
+   const count=Math.min(this.period-at,n-cursor,this.period-(cursor-first));
+   const bytes=await this.reader.read(at*4,count*4,signal);
+   signal.throwIfAborted();
+   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+   for(let j=0;j<count;j++){
+    left[cursor+j]=view.getInt16(j*4,true)/32768;
+    right[cursor+j]=view.getInt16(j*4+2,true)/32768;
+   }
+   cursor+=count;
+  }
+  if(this.fade){
+   for(let j=Math.max(0,this.length-start-.8*HZ);j<n;j++){
+    const factor=(this.length-start-j)/(.8*HZ);
+    left[j]*=factor;right[j]*=factor;
+   }
+  }
+  signal.throwIfAborted();
   this.blocks.set(i,block);
   this.audio.checkBudget();
  }
@@ -44,17 +84,19 @@ export class WindowTrack{
   }finally{signal.removeEventListener('abort',cancel);}
  }
  request(i){
-  if(this.pending||this.blocks.has(i)||i*SECONDS*HZ>=this.length)return;
+  if(this.pending||this.blocks.has(i)||this.blocks.size>=2||i*WINDOW>=this.length)return;
+  this.pendingIndex=i;
   const job=this.pending=this.fill(i).catch(e=>{
    if(this.pending===job&&e.name!=='AbortError')this.error=e;
   }).finally(()=>{if(this.pending===job)this.pending=null;});
  }
  sync(time,rate,display){
-  if(this.error)throw this.error;
+  if(this.error||!this.gain||time*HZ>=this.length){this.pause();return null;}
   const slot=Math.floor(time/SECONDS),{audio,ctx}=this;
-  if(audio.trackVoice&&audio.trackVoice.rate!==rate)this.pause();
+  if(this.pending&&(this.pendingIndex<slot||this.pendingIndex>slot+1))this.pause();
+  if(audio.trackVoice&&(audio.trackVoice.rate!==rate||time<audio.trackVoice.time||time>audio.trackVoice.end+.05))this.pause();
   for(const i of this.blocks.keys())if(i<slot||i>slot+1)this.blocks.delete(i);
-  if(!this.blocks.has(slot)){this.request(slot);return time;}
+  if(!this.blocks.has(slot)){this.request(slot);return null;}
   this.request(slot+1);
   if(!audio.trackVoice){
    const analyser=ctx.createAnalyser(),volume=ctx.createGain(),at=ctx.currentTime+.032;
@@ -68,7 +110,7 @@ export class WindowTrack{
    const block=this.blocks.get(v.next),t=v.next*SECONDS;
    const at=v.at+(Math.max(t,v.time)-v.time)/rate;
    // Recover from a late Range response without dropping a musical phrase.
-   if(at<ctx.currentTime-.015){this.pause();return time;}
+   if(at<ctx.currentTime-.015){this.pause();return null;}
    const node=ctx.createBufferSource();node.buffer=block;node.playbackRate.value=rate;
    node.connect(v.analyser);v.live.add(node);
    node.onended=()=>{v.live.delete(node);node.disconnect();};

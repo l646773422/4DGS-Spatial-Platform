@@ -119,6 +119,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  enablePremiere(optics){
   if(this.motions.size||this.stage)throw Error('Select the Premiere profile before loading');
   this.premiere=optics;
+  this.api.installShowAssets=assets=>this.installShowAssets(assets);
+  this.api.objectMetrics=()=>({objectSplats:this.showSplats??0,overlayDrawCalls:this.overlayDrawCalls??0,
+   objectSortMs:this.propLayer?.sortMs??0});
   this.api.prefetchMotion=(content,source)=>{
    this.prefetch?.source.abort();
    this.prefetch={content,source};
@@ -155,6 +158,19 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stage?.dispose();this.stage=null;
   if(this.premiere)for(const actor of this.motions.values())actor.renderer?.device?.releaseReflection();
   if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
+ }
+
+ installShowAssets(assets){
+  const unique=[...new Set(assets)];
+  const count=items=>items.reduce((n,asset)=>n+asset.gaussians.count,0);
+  const needed=count(unique),current=this.objects.getMemoryLedger().atlasPoints;
+  const projected=current+count(unique.filter(a=>!this.objects.assets.has(a)));
+  if(projected>needed*1.5){
+   const next=new ObjectRenderer(this.gl);
+   try{next.addAll(unique);}catch(error){next.dispose();throw error;}
+   this.objects.dispose();this.objects=next;
+  }else this.objects.addAll(unique);
+  this.showSplats=count(assets);
  }
 
  async loadStage(id,signal,config){
@@ -205,6 +221,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  render(frame,scene,framebuffer){
   this.waitingForFocus=!!scene.focusPanel;
+  this.propLayer=this.premiere?{viewer:inverseRigid(frame.viewerMatrix),grade:scene.stageState?.grade,sortMs:0,sorts:0}:null;
   // While the OS has focus, submit just one head-relative quad per eye.
   // During loading keep stage compilation and the first actor draw intact,
   // but don't render a warmed venue repeatedly behind the arrival panel.
@@ -366,7 +383,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    const h=this.premiere.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);
-    const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size:target?512:320,mirror});
+    const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size:target&&!scene.picoPreview?512:320,mirror});
     if(result)this.stage.box.setReflection(this.stage.borrowReflection(result.texture));
    }else actor.renderer.device.releaseReflection();
   }
@@ -397,9 +414,17 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(scene.tablePreview)instances.push(scene.tablePreview);
   target.accumulation=scene.stageState?.accumulation??this.accumulation;
   if(this.budget&&!scene.stageState)target.actorScale=this.actorScale;
-  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect);
+  const layer=this.propLayer;
+  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
   if(!this.motionFrames.length)drawProps(instances,hand);
-  else this.drawLayers(view,instances,hand,target,drawProps);
+  else if(layer&&this.motionFrames.length===1&&instances.length){
+   const {position:[x,y,z],actor,animation}=this.motionFrames[0],m=layer.viewer;
+   layer.depth=m[2]*x+m[6]*y+m[10]*z+m[14];
+   layer.behind=true;drawProps(instances,hand);
+   const wrap=this.desktopTarget?.lightWrap;
+   actor.drawView(view.projection,view.viewMatrix,animation,wrap?{...target,wrap}:target);
+   layer.behind=false;drawProps(instances,hand);
+  }else this.drawLayers(view,instances,hand,target,drawProps);
   if(this.stage){
    const primary=this.motionFrames[0],state=scene.stageState;
    if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
@@ -491,7 +516,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    glLost:!!this.gl?.isContextLost?.(),
    modelQuality:this.modelQuality,actorScale:this.actorScale,
    overlayDrawCalls:this.overlayDrawCalls??0,
-   objectSplats:this.objects?.total??0,
+   objectSplats:this.showSplats??this.objects?.getMemoryLedger().atlasPoints??0,
+   objectSorts:this.propLayer?.sorts??0,objectSortMs:this.propLayer?.sortMs??0,
+   objectAtlasSplats:this.objects?.getMemoryLedger().atlasPoints??0,
    objectAssets:this.objects?.assets?.size??0,
    vrEnv:{
     status:this.vrEnvironment?.status,activeId:this.vrEnvironment?.activeId,

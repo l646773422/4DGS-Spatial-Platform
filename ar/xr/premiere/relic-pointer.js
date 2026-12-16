@@ -2,7 +2,7 @@ import {Raycaster,Vector3} from '../../vendor/three/build/three.module.min.js';
 
 export function pointerRelic(canvas,rig,scene){
  const caster=new Raycaster(),center=new Vector3(),hit=new Vector3(),controller=new AbortController();
- let active,distance,consume=false;
+ let active,distance,propId,consume=false;
  const on=(name,fn)=>canvas.addEventListener(name,fn,{capture:true,signal:controller.signal});
  const ray=e=>{
   const rect=canvas.getBoundingClientRect();
@@ -11,14 +11,20 @@ export function pointerRelic(canvas,rig,scene){
  };
  on('pointerdown',e=>{
   consume=false;
-  const lamp=scene.relic;
-  if(!lamp||e.button!==0||active!=null)return;
-  center.fromArray(lamp.position);
-  if(ray(e).distanceToPoint(center)>.11)return;
+  if(e.button!==0||active!=null||scene.editorPicking||scene.heldBody)return;
+  const pointer=ray(e);
+  distance=Infinity;
+  for(const target of scene.grabTargets){
+   const pt=hit.fromArray(target.position);
+   const depth=rig.camera.position.distanceTo(pt);
+   if(depth<distance&&pointer.distanceToPoint(pt)<target.radius){
+    distance=depth;propId=target.id;center.copy(pt);
+   }
+  }
+  if(!Number.isFinite(distance))return;
   e.stopImmediatePropagation();active=e.pointerId;consume=true;
   canvas.setPointerCapture(active);
-  distance=rig.camera.position.distanceTo(center);
-  scene.command({action:'grab',position:center.toArray()});
+  scene.command({action:'grab',propId,position:center.toArray()});
  });
  on('pointermove',e=>{
   if(e.pointerId!==active)return;

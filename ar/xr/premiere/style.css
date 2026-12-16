@@ -107,3 +107,10 @@ input{flex:1;accent-color:var(--gold);cursor:pointer}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 body.reduced *{transition:none!important;animation:none!important}
+
+#title,#english,.programme span,#current{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#title{max-width:86vw}
+#story{max-width:min(36em,86vw);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#venues{max-height:min(25vh,260px);overflow:auto;scrollbar-color:#a08d69 transparent;scrollbar-width:thin}
+.programme{min-width:0}
+#current{max-width:14em}
