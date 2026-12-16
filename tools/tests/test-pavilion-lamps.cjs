@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 
 run('pavilion-lamps',async({page,origin,file,save,check})=>{

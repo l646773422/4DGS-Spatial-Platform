@@ -17,7 +17,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    if(u.origin!=='http://localhost')return route.abort();
    if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<canvas width="160" height="96"></canvas>'});
    if(!/^\/ar\/[a-z0-9.\-/]+\.js$/i.test(u.pathname))return route.fulfill({status:404});
-   return route.fulfill({path:path.resolve(__dirname,'..',u.pathname.slice(1)),contentType:'text/javascript'});
+   return route.fulfill({path:path.resolve(__dirname,'../..',u.pathname.slice(1)),contentType:'text/javascript'});
   });
   await page.goto('http://localhost/');
   const report=await page.evaluate(async()=>{
@@ -295,7 +295,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(report.three.error,0);
   if(process.argv.includes('--rooms')){
    const fs=require('node:fs');
-   const dir=path.join(__dirname, '../../test-results/stage-upgrade/desktop-target');
+   const dir=path.resolve(__dirname,'../..',process.env.STUDIO_OUT||'test-results/stage-upgrade/desktop-target');
    fs.mkdirSync(dir,{recursive:true});
    const shots=await page.evaluate(async()=>{
     const {DesktopTarget}=await import('/ar/xr/objects/stage/desktop-target.js');

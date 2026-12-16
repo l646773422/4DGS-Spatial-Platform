@@ -267,7 +267,7 @@ async function run(browser,origin,mode){
  }finally{await page.close();}
 }
 
-module.exports={inspectFrame,stop};
+module.exports={inspectFrame,stop,attachShowcase};
 if(require.main===module)(async()=>{
  const {STAGE_IDS}=await import('../../ar/xr/objects/scene-preset.js');
  assert.ok(stageId!=='off'&&STAGE_IDS.includes(stageId),'Unknown studio or production stage');

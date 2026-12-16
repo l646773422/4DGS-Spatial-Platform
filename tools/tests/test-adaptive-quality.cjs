@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path');
 (async()=>{
  const {AdaptiveQuality,FrameGpuMeter}=await import('../../ar/xr/objects/stage/quality.js');
  const {StageDirector}=await import('../../ar/xr/objects/stage/director.js');
- const out=path.resolve(__dirname, '../../test-results/stage-upgrade/adaptive-quality');
+ const out=path.resolve(__dirname,'../..',process.env.STUDIO_OUT||'test-results/stage-upgrade/adaptive-quality');
  fs.mkdirSync(out,{recursive:true});
  const data={};
 

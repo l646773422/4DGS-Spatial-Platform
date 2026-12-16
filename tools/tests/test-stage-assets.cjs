@@ -232,7 +232,7 @@ async function run(){
    renderer.dispose();
    return status;
   });
-  const output=path.join(root,'test-results/stage-upgrade');
+  const output=path.resolve(root,process.env.STUDIO_OUT||'test-results/stage-upgrade');
   fs.mkdirSync(output,{recursive:true});
   fs.writeFileSync(path.join(output,'stage-assets.json'),JSON.stringify(result,null,2)+'\n');
   assert.deepEqual(errors,[]);

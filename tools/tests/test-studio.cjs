@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 
 run('m1-studio',async({page,root,file,save,open,ready,frames,pixels,check,browser})=>{

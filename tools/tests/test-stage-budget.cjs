@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict'),path=require('node:path');
 const arg=(name,fallback)=>process.argv.find(x=>x.startsWith('--'+name+'='))?.slice(name.length+3)||fallback;
 const id=arg('stage','prism-nova'),actor=arg('actor','v3'),tier=arg('tier','high'),mode=arg('path','float');

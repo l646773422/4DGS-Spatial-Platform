@@ -10,6 +10,7 @@ import {introFragment,readIntroLink} from '../objects/stage/intro-link.js';
 import {Vector3} from '../../vendor/three/build/three.module.min.js';
 import {CameraRig,shots} from './camera.js';
 import {Capture} from './capture.js';
+import {headsetLink} from '../review/links.js';
 
 const $=id=>document.getElementById(id);
 const param=new URLSearchParams(location.search);
@@ -182,7 +183,8 @@ function link(){
  const target=session?.scene.venueChange?.target??director()?.target;
  if(target===0)q.set('room','mr');
  const fragment=introFragment(imported);
- $('xr').href='./?'+q+fragment;
+ $('xr').href=headsetLink(q,fragment);
+ $('xr').title=$('xr').pathname.endsWith('/premiere.html')?'按已保存的剧目进入星穹剧场':'进入房间交互示例';
  $('review').href='./review.html?'+q+fragment;
 }
 function settings(){

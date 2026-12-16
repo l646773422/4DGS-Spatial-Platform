@@ -120,4 +120,4 @@ try{
   assert.notEqual(result.status,0);assert.match(result.stderr,/locked/);
  }
 }finally{rmSync(dir,{recursive:true,force:true});}
-console.log('PASS · 4 derived shows, design example, '+bad.length+' invalid inputs, anchors, budgets, tiers and locked CLI');
+console.log('PASS · '+defaults.length+' derived shows, design example, '+bad.length+' invalid inputs, anchors, budgets, tiers and locked CLI');

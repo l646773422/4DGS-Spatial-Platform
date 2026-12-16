@@ -17,8 +17,8 @@
 |---|---|---|
 | **统一主页** | `/ar/home/`（[ar/home/index.html](ar/home/index.html)） | **全站统一总入口**。顶部导航栏 + 卡片矩阵导航至各核心功能，未来所有新功能与 Demo 均在此注册入口。 |
 | **沉浸式交互示例** | `/ar/xr/`（[ar/xr/index.html](ar/xr/index.html)） | 经典 WebXR 房间摆放与交互场景（原 4DGS / 数字资产场景）：支持标定房间原位演出、展示桌与可抓取静态 3DGS 道具、响指入场/退场、VR 雪景转场、虚拟手、以及**本地 `.gsseq / .ply / .i3dv` 序列直读**。 |
-| **演出编排台** | `/ar/xr/editor/`（[ar/xr/editor/index.html](ar/xr/editor/index.html)） | PC 上编排舞台、演员、道具、特效与音乐，预览 PICO 预算，保存剧目并设置默认首映。 |
-| **星穹剧场** | `/ar/xr/premiere.html?profile=v2`（[ar/xr/premiere.html](ar/xr/premiere.html)） | 从剧目库读取默认首映，支持 WebXR 观演与桌面影院。静态站点提供四套内置剧目。 |
+| **演出编排台** | `/ar/xr/editor/`（[ar/xr/editor/index.html](ar/xr/editor/index.html)） | PC 上编排舞台、演员、道具、特效与音乐，通过序章、动作、曲线、三段音轨和动态舞美编排演出，预览 PICO 光效与预算，保存剧目并设置默认首映。 |
+| **星穹剧场** | `/ar/xr/premiere.html?profile=v2`（[ar/xr/premiere.html](ar/xr/premiere.html)） | 从剧目库读取默认首映，支持 WebXR 观演与桌面影院。静态站点提供五套内置剧目。 |
 | **普通 AR（手机端）** | `/ar/?experience=ar`（[ar/index.html](ar/index.html)） | 面向手机端浏览器的 Ground AR 与桌面预览，同样支持本地 `.ftc` 与 `.gsseq / .ply / .i3dv` 序列加载。 |
 
 辅助诊断入口：`/ar/xr-check/`（头显 WebXR 能力诊断）、`/ar/xr/player.html`（播放诊断）、`/ar/bench/`（渲染核性能基准）。
@@ -33,8 +33,9 @@
 ├── AGENTS.md                    # 本文件：AI Agent 与协作者完整技术规范
 ├── serve.py                     # 主 HTTP/HTTPS 局域网服务（自动合并本地可选资产包）
 ├── show_store.py               # 双服务端共享剧目库、目录合并与编辑鉴权
-├── show_blueprint.py           # ShowBlueprint v1 校验及内置剧目派生
+├── show_blueprint.py           # ShowBlueprint v1 / v2 校验及内置剧目派生
 ├── show_media.py / show_http.py # 本地媒体索引、原子写入与 HTTP 分段读取
+├── show_image.py               # 规范化 PNG 校验、尺寸限制与图片引用
 ├── local-shows/ / local-media/ # 每个工作区独立的剧目库与素材库，不入 Git
 ├── ftc_uploads.py               # FTC1 校验与标定模块
 ├── upload_storage.py            # 本地/COS 存储抽象（上传接口默认关闭）
@@ -48,10 +49,12 @@
 │   │   ├── premiere.html        # 星穹剧场（新场景/特效 Demo）
 │   │   ├── editor/             # PC 端可视化演出编排台
 │   │   ├── show-blueprint.js   # 校验、编译、时间求值、预算及增量更新分级
+│   │   ├── show-timing.js      # 长序与主场时间换算、音轨选择
+│   │   ├── show-motion.js      # 关键帧与素材动作求值
 │   │   ├── objects/             # 沉浸式交互场景控制器、手势、物理、特效与 stage/ 舞台组件
 │   │   └── premiere/            # 星穹剧场独立运行时、运镜、音频、交互
 │   ├── spatial/                 # WebXR 会话宿主（webxr-host.js）、数学与状态隔离
-│   ├── content/                 # 内置最小闭环资产（id01、5 件桌面道具、雪景天空盒、4 座舞台）
+│   ├── content/                 # 内置最小闭环资产（id01、5 件桌面道具、雪景天空盒、5 座舞台）
 │   │   └── optional-assets.manifest.json  # 可选本地扩展资产清单（不入 Git，存在即自动加载）
 │   ├── gaussian-renderer.js     # 核心 WebGL2 3DGS/4DGS 渲染器（支持 FTC / PLY / SOG2 / 4DV1 / Anchor）
 │   ├── ply-sequence-source.js   # 本地 .gsseq / .ply / .i3dv 序列嗅探与校验
@@ -209,36 +212,48 @@ Offset 8+L..  : 连续排列的各帧载荷（每帧起始偏移建议 8 字节�
 - **透明裁剪阈值**：Worker 跳过 `alpha < 1/255` 的不可见点以节省排序与绘制开销。
 - **PICO 头显帧率预算**：建议单帧可见高斯数控制在 **3 万 ~ 15 万点**以内（优先使用 `.gsseq` v4 或 v2 以减少带宽和显存占用）。
 
-### 3.5 ShowBlueprint v1 演出编排
+### 3.5 ShowBlueprint v2 演出编排
 
-创建新剧目时，先从编排台「复制剧目」或 `GET /api/shows/<id>` 取得完整蓝图。在副本上改编，保留未涉及的字段。结构以 [JSON Schema 2020-12](ar/xr/show-blueprint.schema.json) 为准，跨字段规则见 [编译与求值器](ar/xr/show-blueprint.js) 和 [服务端校验器](show_blueprint.py)。[设计方案](docs/show-editor/DESIGN.md) 描述坐标系、交互与预算。
+创建新剧目时，先从编排台「复制剧目」或 `GET /api/shows/<id>` 取得完整蓝图。在副本上改编，保留未涉及的字段。结构以 [JSON Schema 2020-12](ar/xr/show-blueprint.schema.json) 为准，跨字段规则见 [编译与求值器](ar/xr/show-blueprint.js) 和 [服务端校验器](show_blueprint.py)。[设计方案](docs/show-editor/DESIGN.md) 记录基础架构。当前操作和验收步骤见[演出升级清单](docs/show-editor/SHOW-UPGRADE-ACCEPTANCE.md)。
+
+内置剧目派生为 v2。旧 v1 剧目仍可直接打开，缺少曲线、动作标记、长序或舞美字段时保持兼容行为。编排台首次改动新增字段时升级到 v2。修改 `ar/xr/show-blueprint.schema.json` 或 `ar/xr/show-defaults.json` 后运行 `node tools/shows/sync-blueprint.cjs`，同步生成 `ar/xr/show-blueprint-data.js`。浏览器 ES 模块使用相对路径导入这份 JS，禁止使用 JSON import attributes，以兼容旧版 PICO Chromium。
 
 #### 存储与素材
 
 | 位置 | 写入与读取规则 |
 |---|---|
-| `ar/content/stages/<stageId>/show.json` | 四座舞台的内置剧目均由此派生。**禁止为编排修改舞台的 `show.json` 和 `manifest.json`**。以舞台 ID 保存只会创建外置覆盖稿。「恢复默认」删除覆盖稿。 |
-| `local-shows/items/<id>.json` | 每个文件保存一个 UTF-8 蓝图，最多 256 KiB。`schemaVersion` 为 1，`id` 须与文件名一致。`local-shows/_index.json` 保存 `defaultShowId` 和 `updatedAt`。 |
+| `ar/content/stages/<stageId>/show.json` | 五座舞台的内置剧目均由此派生。**禁止为编排修改舞台的 `show.json` 和 `manifest.json`**。以舞台 ID 保存只会创建外置覆盖稿。「恢复默认」删除覆盖稿。 |
+| `local-shows/items/<id>.json` | 每个文件保存一个 UTF-8 蓝图，最多 256 KiB。`schemaVersion` 为 1 或 2，`id` 须与文件名一致。`local-shows/_index.json` 保存 `defaultShowId` 和 `updatedAt`。 |
 | `local-media/audio/<id>/` | 编排台在 PC 端重采样后上传 `track.pcm` 与元数据，服务端校验字节数和 SHA-256，生成 `track.json`。PCM 为 48 kHz 双声道小端 int16，最长 180 秒。 |
+| `local-media/images/<id>/` | 在 PC 选 PNG、JPEG 或 WebP。编排台自动缩小至最长边 ≤ 1024 px，保留透明通道。服务端校验 PNG、尺寸、字节数与 SHA-256，保存 `image.png` 和 `image.json`。单图上限 2 MiB。 |
 | `local-media/sequences/<id>/` | 把完整文件命名为 `actor.gsseq`。主服务后台索引，生成含 `version`、`codec`、`bytes` 和 `sha256` 的 `manifest.json`。在「主演员」点「刷新本地序列」查看。v1–v4 走 `RangeFile`，远程 v5 走 `RemoteSequence`。 |
 
 剧目与本机媒体 ID 匹配 `^[a-z0-9][a-z0-9-]{0,63}$`。禁止使用 `index`、`default`、`presets`、`new`、`builtin`、`con`、`prn`、`aux`、`nul`、`com1` 至 `com9` 及 `lpt1` 至 `lpt9`。演员、道具等元素 ID 在同一剧目内须唯一且保持稳定。实验字段用 `x-` 前缀。
 
-两个外置目录都位于仓库根目录，已被 Git 忽略。主服务与 443 只读服务应从**同一工作区**启动。两者都用 `GET /api/local-media` 列出已索引的媒体，通过 `/ar/content/local-media/` 按需读取，使用强 ETag 和 `Range`。本地剧目、音轨和序列均不随静态包发布。导出蓝图只含媒体引用，异机播放须另行同步所引用的素材。
+两个外置目录都位于仓库根目录，已被 Git 忽略。主服务与 443 只读服务应从**同一工作区**启动。两者都用 `GET /api/local-media` 列出已索引的媒体，通过 `/ar/content/local-media/` 按需读取，使用强 ETag 和 `Range`。本地剧目、音轨、图片和序列均不随静态包发布。导出蓝图只含媒体引用，异机播放须另行同步所引用的素材。
+
+图片上传走主服务 `POST /api/local-media/images`，沿用下方同源与 Bearer 校验。请求正文是 `image/png`，`X-Image-Meta` 为 `encodeURIComponent(JSON.stringify({width,height,bytes,originalName,sha256}))`。引用服务端返回的 ID。两端均可读取 `/ar/content/local-media/images/<id>/image.png`，支持 `/4dgs/` 前缀。443 服务只读。引用缺失时应补齐素材后再保存。
 
 #### 编排规则
 
-- `stage.mode` 固定为 `vr`。`stage.id` 只能选 `celestial-pavilion`、`prism-nova`、`abyssal-aurora`、`cyber-observatory`。`cast` 恰有一位主演员，`source` 选 `{"kind":"catalog","assetId":"id01"}` 或 `{"kind":"local-media","mediaId":"dance-01"}`。
+- `stage.mode` 固定为 `vr`。`stage.id` 只能选 `celestial-pavilion`、`prism-nova`、`abyssal-aurora`、`cyber-observatory`、`neon-arena`。`cast` 恰有一位主演员，`source` 选 `{"kind":"catalog","assetId":"id01"}` 或 `{"kind":"local-media","mediaId":"dance-01"}`。
 - `StageRoot` 原点在舞台地面中心，右手系，+Y 向上，+Z 朝观众，长度用米，`yaw` 用弧度。`cast[0].position` 表示表演包络中心。`actorWorldTransform()` 读取素材标定与 `performanceCenter`，避让宽度取 `travelWidth`。不要再次补偿 `id01` 的横移。
 - 展示桌固定比例。桌面道具只写 `tableId` 与桌面局部 `slot: {x, z, yaw}`，禁止同时写 `position` 或 `yaw`。落地道具写 `tableId: null` 及舞台局部 `position`、`yaw`。`decor` 在 PICO 档静止，`grabbable` 参与碰撞，单次只能持有一件。
-- 演出由 `timeline.duration` 控制，范围为 5–180 秒，`bpm` 为 40–220，`clipPeriod` 大于 0。从 0 秒、`awakenAtSec`、`petalAtSec`、`freezeAtSec`、`releaseAtSec`、`dissolveAtSec` 到结束，相邻节点至少相隔 0.2 秒。演出首拍由苏醒节点推导。音频 `offsetSec` 为负时留静音前奏，`fit` 支持 `trim`、`loop`、`pad`。
-- 特效和分幕的 `start/end`、桌子与道具的 `appear/dissolve` 接受绝对秒数或相对锚点。可用 `start`、`awaken`、`petal`、`freeze`、`release`、`dissolve`、`end` 及带符号的秒数偏移，如 `"awaken+0.5"`、`"end-1"`。编译时钳制到演出区间，结束须晚于开始。保留相对表达式，拖动主节点时才能联动。
+- 主场谱面由 `timeline.duration` 控制，范围为 5–180 秒，`bpm` 为 40–220，`clipPeriod` 大于 0。从 0 秒、`awakenAtSec`、`petalAtSec`、`freezeAtSec`、`releaseAtSec`、`dissolveAtSec` 到结束，相邻节点至少相隔 0.2 秒。演出首拍由苏醒节点推导。音频 `offsetSec` 为负时留静音前奏，`fit` 支持 `trim`、`loop`、`pad`。
+- 特效和分幕的 `start/end`、桌子、道具与舞美的 `appear/dissolve` 接受绝对秒数或相对锚点。可用 `start`、`awaken`、`petal`、`freeze`、`release`、`dissolve`、`end` 及带符号的秒数偏移，如 `"awaken+0.5"`、`"end-1"`。编译时钳制到演出区间，结束须晚于开始。保留相对表达式，拖动主节点时才能联动。
 - 每类特效最多一个。`motif` 可选 `default`、`prism`、`tide` 或 `orbit`。禁用 `star-core` 和 `floating-emblem` 会分别停用点火与摘取目标。用 `compileCueSheet()` 和 `evaluateBlueprintAtTime()` 共用同一套时间与交互逻辑。
-- PICO 上展示桌和道具按**实例**计点，总计 ≤ 60,000，单件 ≤ 20,000，桌面上限为 300,000。每眼最多两次额外绘制，双眼每帧共用至多一次道具排序。自定义主曲最多驻留两个 8 秒的浮点窗口。`picoVerdict` 为 `block` 时禁止设为默认首映。
+- `entryMode` 默认 `statue-awaken`。其余三种为 `blackout-drop`、`spotlight-reveal`、`wormhole-arrive`。默认短场星核 3.45 秒关闭交互，视觉飞行最晚 4.50 秒着陆。关闭星核、切换到其他入场方式或启用长序时，不保留星核命中目标。
+- `opening.enabled` 默认关闭。开启时 14 秒序章替换 0 到 `awakenAtSec` 的开场，播放总长为 `timeline.duration + 14 - timeline.awakenAtSec`。默认 28 秒变为 36 秒，首拍 14 秒，定格 24 秒，释放 26 秒。蓝图仍存主场秒数。用 `presentationLine()`、`presentationTime()`、`mainTime()` 换算，勿手动平移关键帧、动作或音轨。
+- `opening` 可填 `title`、`subtitle`、透明 `logo` 和最多两页 `pages[{title,body,image}]`。艺人信息用 `artist.{name,portrait,signature,tags,radar}`，图片字段只填 ID。最多五个标签。雷达值依节奏、力度、柔韧、表现、空间排列，五项范围均为 0–100。仅填写有授权的素材和资料，缺图用剪影，无签名或评分时留空。签面与艺人卡不得展示技术指标或资产 ID。
+- `curves.particleDensity` 和 `curves.lightIntensity` 各最多 128 个关键帧。每帧写 `id`、`at`、`value`、`interpolation`。时间可用相对锚点，同轨求值后相距小于 0.000001 秒会被拒绝。倍率范围 0–2，1 沿用原值。当前帧决定到下一帧的 `linear`、`smooth` 或 `step` 插值。时间轴默认按首拍前后每 `15 / bpm` 秒吸附，按住 Alt 临时关闭。
+- `actionCues` 最多 96 条。每条写 `id`、`sourceId`、`sourceSha256`、`actorClipTime`、`duration`、`kind`、`side` 和 `take`。素材用 `catalog:id01` 或 `local-media:<id>` 与实际 SHA-256 绑定。动作选 `lift/sleeve/low/open`，侧向选 `left/right/both`，段落选 `first/second/both`。素材时间随主演片长和重播速率映射。换素材或版本时旧动作停用，核对姿态后再绑定。
+- `audio.mainTrack` 优先于旧 `audio.source`，主曲可选舞台原声、本地音轨或静音。可选 `audio.introTrack`、`audio.transitionCue` 接受 `{"kind":"local-media","mediaId":"track-id"}` 或 `{"kind":"none"}`。留空时长序用合成前奏和空间风铃。普通短场沿用原曲，暗场骤亮有 1.85 秒过渡。三段共用同一时钟和最多两个 8 秒浮点窗口，计入保留的原声缓冲与音效后 PCM 总峰值 ≤ 24 MiB。
+- `widgets` 最多 24 件，可选 `scoreboard`、`halo-ring`、`basketball-hoop`、`balloon-cluster`、`crystal-shards`、`top-light-rig`。写 `id/type/position/yaw/scale/color/appear/dissolve`，按需设 `intensity`、`speed` 和计分牌 `countdown`。同类实例批绘，每台每眼额外 ≤ 8 次绘制且 ≤ 15,000 个三角面，静态高斯点消耗为 0。心动竞技场用程序化舞台，音频和混响引用星穹棱镜已登记的离线资源，勿复制音频。
+- PICO 上展示桌和道具按**实例**计点，总计 ≤ 60,000，单件 ≤ 20,000，桌面上限为 300,000。每眼最多两次额外绘制，双眼每帧共用至多一次道具排序。主曲及窗口预算为 18 MiB。`picoVerdict` 为 `block` 时禁止设为默认首映。
 
 #### 人与 AI 协作
 
-1. 保存原版作对照。尊重 `by` 和 `notes`。对 `cast`、`tables`、`props`、`effects`、`timeline.acts` 中 `locked: true` 的元素，AI 不得改值、改 ID、删除或自行解锁。同步保留相关父级位置和时间锚点的意图，避免间接改变人工摆位。
+1. 保存原版作对照。尊重 `by` 和 `notes`。对 `cast`、`tables`、`props`、`widgets`、`effects`、`timeline.acts`、`actionCues` 和两条关键帧曲线中 `locked: true` 的元素，AI 不得改值、改 ID、删除或自行解锁。同步保留相关父级位置和时间锚点的意图，避免间接改变人工摆位。
 2. 在仓库根目录用支持 JSON 模块导入的 Node.js 运行以下检查。第二条命令按 ID 比较已锁定项。出错时按 JSON Pointer 修正，检查输出的 `budget`。结构错误、锁定项回归或 PICO 阻断均返回非零退出码。
 
 ```powershell
@@ -247,7 +262,7 @@ node tools/shows/validate-show.cjs .\draft.json --against .\previous.json
 ```
 
 3. 导入编排台预览或通过主服务保存。写入需要同源请求及 `Authorization: Bearer <token>`。新建用 `PUT /api/shows/<id>`、`If-None-Match: *`、`revision: 0`。更新用同一路径和最新 GET 的 `If-Match` 强 ETag，保留读到的 `revision`，由服务端递增。删除也要 `If-Match`。遇到 `412` 先取新版本、比较并合并，禁止无条件覆盖。设默认用 `PUT /api/show-default`，正文 `{"id":"dance-01"}` 并带已保存剧目的 ETag。
-4. `.\start-lan.ps1` 在控制台显示含 `#token=` 的本机链接。`test-results/editor-session.json` 也包含该凭据，请勿提交、贴入日志或分享给观众。`serve.py --allow-lan-edit` 会额外打印授权链接，仍需令牌。`adb reverse` 回环访问同样需要凭据。Wi-Fi 443 不接受剧目或媒体写入。静态站点可预览四套派生剧目并导入、导出 JSON。
+4. `.\start-lan.ps1` 在控制台显示含 `#token=` 的本机链接。`test-results/editor-session.json` 也包含该凭据，请勿提交、贴入日志或分享给观众。`serve.py --allow-lan-edit` 会额外打印授权链接，仍需令牌。`adb reverse` 回环访问同样需要凭据。Wi-Fi 443 不接受剧目或媒体写入。静态站点可预览五套派生剧目并导入、导出 JSON。
 
 ---
 
@@ -291,6 +306,8 @@ node tools/shows/validate-show.cjs .\draft.json --against .\previous.json
 - 涉及 WebXR 交付、合成、分辨率或交互的改动还须在对应真机沉浸模式中配对复测。转头撕裂、双眼观感等须由佩戴者验证，应用回调和录屏无法替代。真机不可用时标记「待真机验收」，保留现有默认值。
 - 按 [性能验收手册](docs/benchmark/RUNBOOK.md) 归档提交或工作树版本、配置、真机、批次、报告路径、指标与未通过项。原始数据只放 `test-results/bench/`。
 
+**星穹剧场单独验收。** 头显首映默认 Direct、请求图层比例 0.85，轻量重试 0.60。`&xrQuality=clear` 单测图层和演员均为 1。`&reflection=auto` 只用于验证稳态有 GPU 余量时的 256×256 倒影。保留 `AdaptiveQuality`。退出后下载本场实测，按准备、序章、开场、苏醒、定格与释放、尾声检查 `segments`，保留 `full` 和 `steady`。72 Hz 和 90 Hz 稳态 P95 分别不得超过 13.89 ms 和 11.11 ms。
+
 ### 启动服务
 ```powershell
 # 1. 启动主局域网 HTTP(8765) + HTTPS(8443) 服务
@@ -326,6 +343,8 @@ node tools/tests/test-show-blueprint.mjs
 node tools/tests/test-blueprint-runtime.mjs
 node tools/tests/test-editor.mjs
 ```
+
+涉及演出升级时，按[专项清单](docs/show-editor/SHOW-UPGRADE-ACCEPTANCE.md)补跑首映、三段音轨、图片、舞美、模拟双眼、编排与 20 轮切换测试。浏览器测试使用已安装的 Chrome 和本机 Playwright。升级证据只写到已忽略的 `test-results/show-upgrade/`。
 
 ### 修改 `src/` 后的同步步骤
 若修改了 `src/worker.js`、`src/frame-sort.js` 或 `src/ftc-calibration.js`，必须依次执行：

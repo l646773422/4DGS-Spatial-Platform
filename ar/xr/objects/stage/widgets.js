@@ -36,6 +36,15 @@ export function createWidgets(back){
  const batches=new Map();
  const stats={draws:0,triangles:0,instances:0,splats:0};
  let bytes=0;
+ function ensure(type){
+  let group=batches.get(type);
+  if(!group){
+   group=batch(type,uniforms);bytes+=group.bytes;
+   group.mesh.geometry.instanceCount=0;
+   batches.set(type,group);back.add(group.mesh);
+  }
+  return group;
+ }
  return {stats,get bytes(){return bytes;},
   update(state){
    const {stageState:s,clock,intro}=state;
@@ -43,14 +52,12 @@ export function createWidgets(back){
    uniforms.still.value=intro.reducedMotion?1:0;
    uniforms.pulse.value=intro.reducedMotion?0:clock.pulse;
    stats.triangles=stats.draws=stats.instances=0;
+   // During the prologue evaluation omits all placements. Attach hidden
+   // batches before Three compiles the stage so the downbeat only draws them.
+   if(!batches.size)for(const w of state.blueprint?.widgets??[])ensure(w.type);
    for(const {mesh} of batches.values())mesh.geometry.instanceCount=0;
    for(const w of state.evaluated?.widgets??[]){
-    let group=batches.get(w.type);
-    if(!group){
-     group=batch(w.type,uniforms);bytes+=group.bytes;
-     batches.set(w.type,group);back.add(group.mesh);
-     group.mesh.geometry.instanceCount=0;
-    }
+    const group=ensure(w.type);
     const opacity=w.opacity*s.reveal;
     if(opacity<=.001||w.intensity===0)continue;
     const g=group.mesh.geometry,i=g.instanceCount++,a=g.attributes;
