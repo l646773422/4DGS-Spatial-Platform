@@ -21,7 +21,7 @@ function generate(dir,version,codec,payload){
  }finally{fs.closeSync(file);}
 }
 
-run('show-sequences',async({page,root,origin,library,frame,ranges})=>{
+run('show-sequences',async({page,root,origin,library,frame,ranges,token})=>{
  const dir=path.join(library,'local-media/sequences');
  const floats=(n,f)=>Float32Array.from({length:n},(_,i)=>f(i));
  const count=1536;
@@ -67,6 +67,26 @@ run('show-sequences',async({page,root,origin,library,frame,ranges})=>{
   assert.equal(sample.cancelled,0);assert.equal(sample.gl,0);assert.equal(sample.recoveries,0);assert.equal(sample.time,8);
   results.push(sample);
  }
+ await page.mouse.move(125,160);
+ await page.click('[data-action="exit"]');
+ await page.waitForFunction(()=>!premiere.scene);
+ await page.goto(origin+'/ar/xr/editor/#token='+token);
+ await page.waitForFunction(()=>window.showEditor?.ready);
+ await page.click('[data-select="actor-main"]');
+ assert.equal(await page.locator('#inActorAsset option[value^="local/"]').count(),5);
+ const before=await page.evaluate(()=>showEditor.session.scene.director.clock.time);
+ await page.selectOption('#inActorAsset','local/clip-4');
+ await page.waitForFunction(()=>{
+  const [actor]=showEditor.session.renderer.motions.values();
+  return showEditor.ready&&actor?.plySequence?.sequence.version===4&&actor.metrics.drawnFrames>1&&
+   !actor.plySequence.inFlightDecodes.size;
+ });
+ assert.equal(await page.evaluate(()=>showEditor.show.cast[0].source.mediaId),'clip-4');
+ await page.selectOption('#inActorAsset','catalog/id01');
+ await page.waitForFunction(()=>showEditor.ready&&showEditor.session.scene.motions[0].entry.id==='id01');
+ assert.equal(await page.evaluate(()=>showEditor.session.scene.director.clock.time),before);
+ assert.equal(await page.evaluate(()=>showEditor.session.renderer.motions.size),1);
+ assert.equal(await page.evaluate(()=>showEditor.session.gl.getError()),0);
  assert.ok(ranges.every(row=>row.status===206&&row.range&&row.etag));
- return {results,rangeRequests:ranges.length};
+ return {results,rangeRequests:ranges.length,editorRoundTrip:true};
 }).catch(e=>{console.error(e);process.exitCode=1;});

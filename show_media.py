@@ -10,6 +10,7 @@ import tempfile
 import threading
 
 from show_blueprint import valid_id
+from show_http import fingerprint
 
 MAX_PCM = 180 * 48000 * 4
 CODECS = {1: "ply", 2: "sog-quantized", 3: "i3dv-anchor", 4: "chunk-4dv", 5: "i3dv-anchor"}
@@ -62,10 +63,6 @@ def check_audio(meta, size):
         raise ValueError("Invalid 48 kHz stereo PCM metadata")
     return {key: meta[key] for key in ("bytes", "sha256", "durationSec", "sampleRate", "channels",
                                        "bpm", "firstDownbeatSec", "originalName")}
-
-
-def fingerprint(stat):
-    return f"{stat.st_ino:x}-{stat.st_mtime_ns:x}-{stat.st_size:x}"
 
 
 def scan_sequence(path):

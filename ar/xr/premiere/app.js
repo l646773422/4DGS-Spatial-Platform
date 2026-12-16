@@ -123,12 +123,14 @@ function update({clock,stageState}){
  const s=session?.scene;
  if(!s)return;
  const d=s.director;
- const id=s.blueprint?.id??stageState.id;
- if($('current').dataset.show!==id){
-  $('current').dataset.show=id;
-  $('current').dataset.stage=stageState.id;
-  $('current').textContent=s.blueprint?.title??STAGES[stageState.id]?.name??'';
-  lenses[stageState.id]?.forEach((name,index)=>$('camera').options[index].textContent=name);
+ const stage=s.blueprint?.stage.id??stageState.id;
+ const id=s.blueprint?.id??stage;
+ const current=$('current');
+ if(current.dataset.show!==id||current.dataset.stage!==stage){
+  current.dataset.show=id;
+  current.dataset.stage=stage;
+  current.textContent=s.blueprint?.title??STAGES[stage]?.name??'';
+  lenses[stage]?.forEach((name,index)=>$('camera').options[index].textContent=name);
  }
  if(clock.previewSeekTime==null)$('seek').value=clock.time;
  $('seek').max=d.clock.line.duration;

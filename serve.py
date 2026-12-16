@@ -633,6 +633,8 @@ if __name__ == "__main__":
     parser.add_argument("--enable-uploads", action="store_true", help="Explicitly re-enable paused FTC uploads")
     parser.add_argument("--local-storage", action="store_true", help="Use the local content library without loading COS/dotenv configuration")
     parser.add_argument("--allow-lan-edit", action="store_true", help="Print a LAN link containing the editor token")
+    parser.add_argument("--editor-session-only", action="store_true",
+                        help="Let the launcher display the local editor link without recording it in server.log")
     args = parser.parse_args()
     try:
         upload_storage = LocalUploadStorage(UPLOAD_ROOT) if args.local_storage else storage_from_environment(ROOT)
@@ -670,13 +672,14 @@ if __name__ == "__main__":
     session = dict(url=url, port=server.server_port, pid=os.getpid())
     show_store.atomic_write(ROOT / "test-results/editor-session.json", show_store.encode(session))
     print(f"4DGS LAN server: http://127.0.0.1:{server.server_port}/", flush=True)
-    print(f"Local Show Editor: {url}", flush=True)
+    if not args.editor_session_only:
+        print(f"Local Show Editor: {url}", flush=True)
     print(f"Upload storage: {upload_storage.kind}", flush=True)
     for address in sorted(set(socket.gethostbyname_ex(socket.gethostname())[2])):
-        if not address.startswith(("127.", "169.254.")):
-            print(f"LAN: http://{address}:{args.port}/", flush=True)
-            print(f"Certificate setup: http://{address}:{args.port}/ar/setup/", flush=True)
-            if args.allow_lan_edit:
+        if args.host in ("0.0.0.0", "", address) and not address.startswith(("127.", "169.254.")):
+            print(f"LAN: http://{address}:{server.server_port}/", flush=True)
+            print(f"Certificate setup: http://{address}:{server.server_port}/ar/setup/", flush=True)
+            if args.allow_lan_edit and not args.editor_session_only:
                 base = f"https://{address}:{args.https_port}" if secure_server else f"http://{address}:{server.server_port}"
                 print(f"LAN Show Editor (private): {base}{editor}", flush=True)
             if secure_server:

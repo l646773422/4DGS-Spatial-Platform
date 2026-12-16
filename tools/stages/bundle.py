@@ -33,6 +33,7 @@ def main():
         'Start-Lumina.cmd':ROOT/'scripts'/'Start-Lumina.cmd',
         'Start-PICO.cmd':ROOT/'scripts'/'Start-PICO.cmd',
         'review.py':ROOT/'tools/stages/review.py',
+        'show_http.py':ROOT/'show_http.py',
         'Start-Premiere.cmd':ROOT/'scripts'/'Start-Premiere.cmd',
         'Start-PICO-Premiere.cmd':ROOT/'scripts'/'Start-PICO-Premiere.cmd',
         'README.md':ROOT/'docs/lumina-v2/QUICK-START.md',

@@ -1,8 +1,12 @@
 @echo off
 setlocal
-cd /d "%~dp0.."
-set "APP=tools\stages\review.py"
-if exist "review.py" set "APP=review.py"
+if exist "%~dp0review.py" (
+  cd /d "%~dp0"
+  set "APP=review.py"
+) else (
+  cd /d "%~dp0.."
+  set "APP=tools\stages\review.py"
+)
 set "PYTHONUTF8=1"
 where python >nul 2>nul
 if errorlevel 1 (

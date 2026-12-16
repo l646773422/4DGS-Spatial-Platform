@@ -233,7 +233,7 @@ main {
 /* Extensible entry cards grid */
 .portal-grid {
  display: grid;
- grid-template-columns: repeat(2, minmax(0, 1fr));
+ grid-template-columns: repeat(3, minmax(0, 1fr));
  gap: 24px;
 }
 
@@ -494,6 +494,13 @@ main {
  color: #1b1712;
 }
 
+.card-editor { animation-delay: .16s; }
+.card-editor:hover { border-color: #8bd9ff88; }
+.card-editor .card-cta { background: #a2dff7; color: #0b1b27; }
+.card-editor .card-tag { background: #6bd5ff22; color: #9bdcf9; }
+.edit-tracks { position: absolute; width: 84%; left: 8%; bottom: 44px; }
+.card-editor:hover .visual-theatre img { transform: scale(1.04); }
+
 /* Utility strip */
 .utility-bar {
  display: flex;
@@ -584,8 +591,9 @@ main {
  .main-nav a {
   flex: 1;
   justify-content: center;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 3px;
+  font-size: clamp(11px,3.1vw,13px);
+  white-space: nowrap;
  }
  .card-body {
   padding: 20px;

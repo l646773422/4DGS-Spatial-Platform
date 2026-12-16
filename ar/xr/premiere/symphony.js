@@ -36,5 +36,5 @@ export function symphony(meta,files,index,url){
   freezeAtSec:LEAD+breath,releaseAtSec:LEAD+climaxSec,finaleAtSec:LEAD+duration-4,
   dissolveAtSec:LEAD+duration-1.9,duration:LEAD+duration,petalAtSec:12,breathsSec});
  return {line,open:(audio,prelude)=>new WindowTrack(audio,new RangeSource(new URL('score.pcm',url),pcm.bytes),
-  {duration:line.duration,offsetSec:musicOffsetSec-LEAD,lead:LEAD,prelude})};
+  {duration:line.duration,offsetSec:musicOffsetSec-LEAD,lead:LEAD,prelude,fillToEnd:true})};
 }
