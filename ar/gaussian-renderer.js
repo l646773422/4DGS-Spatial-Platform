@@ -865,7 +865,7 @@ export class ActorGpuSlot extends TextureOwner{
   const r=this.cloneResidentOrder({count:m.count,textures:[],shCoeffs:m.shSize/3,shStride:Math.ceil(m.shSize/4),sampledGeometry:this.sampleGeometry?.(m)});
   if(this.optics)r.subset=this.optics.select(null,null,m);
   this.pending.add(r);
-  const shHalf=typeof Float16Array!=='undefined'&&m.shData&&m.shData.length>4;
+  const shHalf=this.shHalf!==false&&typeof Float16Array!=='undefined'&&m.shData&&m.shData.length>4;
   const shUpload=shHalf?new Float16Array(m.shData):(m.shData||new Float32Array(4));
   const data=[m.posOpa,m.velGate,m.quat,m.scaleSigma,m.colorCenter,shUpload];
   const total=data.reduce((sum,d)=>sum+d.byteLength,0);

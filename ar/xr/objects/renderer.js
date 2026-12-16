@@ -84,13 +84,14 @@ function sceneSpreadBounds(scene){
 }
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
- constructor(gl,modelQuality,{accumulation,balanced=false}={}){
+ constructor(gl,modelQuality,{accumulation,balanced=false,bench=null}={}){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
   this.accumulation=accumulation;
-  this.budget=balanced&&accumulation!=='direct'?new ClassicActorBudget():null;
+  this.bench=bench;
+  this.budget=balanced&&accumulation!=='direct'&&bench?.adaptive!==false?new ClassicActorBudget():null;
   this.actorScale=1;
   try{
-   this.objects=new ObjectRenderer(gl);
+   this.objects=new ObjectRenderer(gl,bench);
    this.snapImpact=new XRSnapImpactEffect(this);
    this.snapCharge=new XRSnapChargeEffect(this);
    this.palmMenuButton=new XRPalmMenuButton(this);
@@ -131,7 +132,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  async loadMotion(content,signal,progress){
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
-  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry);
+  const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry,this.bench);
   if(this.premiere)actor.createOptics=r=>new this.premiere.ActorOptics(r,{desktop:!!this.desktopTarget&&!this.picoPreview});
   this.motions.set(id,actor);
   this.loadingMotions=(this.loadingMotions??0)+1;

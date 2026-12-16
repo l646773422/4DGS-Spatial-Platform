@@ -167,6 +167,12 @@ const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tole
 
   const root=path.join(__dirname, '../../ar/content/objects');
   const catalog=JSON.parse(fs.readFileSync(path.join(root,'catalog.json')));
+  // The sixth asset is distributed separately. Exercise the same six real
+  // pairs when installed without putting the optional PLY in the public catalog.
+  const optional=JSON.parse(fs.readFileSync(path.join(root,'../optional-assets.manifest.json')));
+  const humanPack=optional.objects.find(i=>i.id==='human_100k');
+  assert.equal(humanPack.name,'人物 · 10万点');
+  catalog.items.push(humanPack);
   assert.deepEqual(catalog.items.map(i=>i.name),['yes_hand','Jake','Kunkun','Shiba','Squirtle','人物 · 10万点']);
   const measurements=new ObjectPhysics(R);measurements.observe([table],0);
   for(const item of catalog.items){
