@@ -126,11 +126,11 @@ export class Gizmo{
   const start=this.mouse(e),target=this.hit(start);
   if(!target)return;
   e.stopImmediatePropagation();e.preventDefault();
-  this.canvas.setPointerCapture(e.pointerId);
   const {editor}=this;
   if(editor.selection!==target.id)editor.select(target.id);
   const item=findItem(editor.show,target.id);
   if(!item||item.locked)return;
+  this.canvas.setPointerCapture(e.pointerId);
   const axis=target.axis??(this.mode==='move'?'xz':this.mode);
   if(axis==='scale'&&!item.assetId&&!item.role)return;
   const {position,yaw}=propPose(item,editor.show.tables);

@@ -54,12 +54,15 @@ export class ShowApi{
   if(!this.writable)throw Error('只读会话，可导出 JSON。请使用控制台含令牌的编排台链接保存');
   const response=await fetch(path,{method,mode:'same-origin',redirect:'error',cache:'no-store',
    headers:{Authorization:'Bearer '+this.#token,...headers},body});
-  const data=await response.json();
+  const raw=await response.text();
+  let data=null;
+  if(raw){try{data=JSON.parse(raw);}catch{}}
   if(!response.ok){
    const reason=response.status===403?'编辑令牌失效，请使用服务启动时输出的新链接':
-    response.status===412?'剧目在其他窗口或磁盘上已更改':data.error;
+    response.status===412?'剧目在其他窗口或磁盘上已更改':data?.error;
    throw Object.assign(Error(reason||'HTTP '+response.status),{status:response.status});
   }
+  if(data===null)throw Error('服务端返回了非 JSON 响应');
   return {data,etag:response.headers.get('ETag')};
  }
  save(show,etag){

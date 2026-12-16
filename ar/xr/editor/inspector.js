@@ -279,6 +279,8 @@ export class Inspector{
     editor.edit(s=>{
      const previous=s.stage.id;
      s.stage.id=id;
+     if(s.subtitle===STAGES[previous].subtitle)s.subtitle=STAGES[id].subtitle;
+     if(s.description===STAGES[previous].description)s.description=STAGES[id].description;
      s.atmosphere.tint=[...preset.atmosphere.tint];s.atmosphere.gold=[...preset.atmosphere.gold];
      if(s.audio.source.stageId===previous)s.audio.source.stageId=id;
      for(const effect of s.effects){
