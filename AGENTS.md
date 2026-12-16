@@ -9,7 +9,7 @@
 
 这是一个**纯前端 WebGL2 + WebXR（零原生 App 依赖）的实时 3DGS / 4DGS 空间渲染、交互与舞台演出平台**，同时支持 PICO 等 WebXR 头显、手机端 AR 和桌面浏览器，**完全支持局域网 / 离线运行（禁止依赖外部 CDN）**。
 
-### 四大核心页面入口
+### 五个核心页面入口
 
 所有页面位于 `ar/` 下，使用相对路径组织，可在 `/ar/`、`/4dgs/` 或独立静态站点根目录运行：
 
@@ -17,7 +17,8 @@
 |---|---|---|
 | **统一主页** | `/ar/home/`（[ar/home/index.html](ar/home/index.html)） | **全站统一总入口**。顶部导航栏 + 卡片矩阵导航至各核心功能，未来所有新功能与 Demo 均在此注册入口。 |
 | **沉浸式交互示例** | `/ar/xr/`（[ar/xr/index.html](ar/xr/index.html)） | 经典 WebXR 房间摆放与交互场景（原 4DGS / 数字资产场景）：支持标定房间原位演出、展示桌与可抓取静态 3DGS 道具、响指入场/退场、VR 雪景转场、虚拟手、以及**本地 `.gsseq / .ply / .i3dv` 序列直读**。 |
-| **星穹剧场** | `/ar/xr/premiere.html?profile=v2`（[ar/xr/premiere.html](ar/xr/premiere.html)） | 面向新场景、新光影与空间特效演出的剧场 Demo：内置天宫镜水、星穹棱镜、深渊极光、赛博星轨四座三维舞台，支持 WebXR 沉浸进入与桌面影院预览。 |
+| **演出编排台** | `/ar/xr/editor/`（[ar/xr/editor/index.html](ar/xr/editor/index.html)） | PC 上编排舞台、演员、道具、特效与音乐，预览 PICO 预算，保存剧目并设置默认首映。 |
+| **星穹剧场** | `/ar/xr/premiere.html?profile=v2`（[ar/xr/premiere.html](ar/xr/premiere.html)） | 从剧目库读取默认首映，支持 WebXR 观演与桌面影院。静态站点提供四套内置剧目。 |
 | **普通 AR（手机端）** | `/ar/?experience=ar`（[ar/index.html](ar/index.html)） | 面向手机端浏览器的 Ground AR 与桌面预览，同样支持本地 `.ftc` 与 `.gsseq / .ply / .i3dv` 序列加载。 |
 
 辅助诊断入口：`/ar/xr-check/`（头显 WebXR 能力诊断）、`/ar/xr/player.html`（播放诊断）、`/ar/bench/`（渲染核性能基准）。
@@ -31,6 +32,10 @@
 ├── README.md                    # 面向人类的项目使命与快速上手文档
 ├── AGENTS.md                    # 本文件：AI Agent 与协作者完整技术规范
 ├── serve.py                     # 主 HTTP/HTTPS 局域网服务（自动合并本地可选资产包）
+├── show_store.py               # 双服务端共享剧目库、目录合并与编辑鉴权
+├── show_blueprint.py           # ShowBlueprint v1 校验及内置剧目派生
+├── show_media.py / show_http.py # 本地媒体索引、原子写入与 HTTP 分段读取
+├── local-shows/ / local-media/ # 每个工作区独立的剧目库与素材库，不入 Git
 ├── ftc_uploads.py               # FTC1 校验与标定模块
 ├── upload_storage.py            # 本地/COS 存储抽象（上传接口默认关闭）
 ├── start-lan.ps1 / stop-lan.ps1 # Windows 一键启停 8765(HTTP) + 8443(HTTPS) 局域网服务
@@ -41,6 +46,8 @@
 │   ├── xr/                      # WebXR 应用层
 │   │   ├── index.html           # 沉浸式交互示例（经典房间交互）
 │   │   ├── premiere.html        # 星穹剧场（新场景/特效 Demo）
+│   │   ├── editor/             # PC 端可视化演出编排台
+│   │   ├── show-blueprint.js   # 校验、编译、时间求值、预算及增量更新分级
 │   │   ├── objects/             # 沉浸式交互场景控制器、手势、物理、特效与 stage/ 舞台组件
 │   │   └── premiere/            # 星穹剧场独立运行时、运镜、音频、交互
 │   ├── spatial/                 # WebXR 会话宿主（webxr-host.js）、数学与状态隔离
@@ -54,6 +61,7 @@
 ├── src/                         # FTC1 离线解压与排序源码（需经 build-ar-core.py 同步至 ar/generated/）
 ├── scripts/                     # 运维、证书、ADB 与辅助启动脚本
 ├── tools/
+│   ├── shows/                  # validate-show.cjs 蓝图与锁定项检查
 │   ├── converters/              # 各类上游高斯格式 → .gsseq / 标定 转换器（重点！）
 │   ├── build/                   # 核心构建、静态发布打包与资源准备脚本
 │   ├── bench/                   # 跨平台内核基准测试与设备观测脚本
@@ -201,6 +209,46 @@ Offset 8+L..  : 连续排列的各帧载荷（每帧起始偏移建议 8 字节�
 - **透明裁剪阈值**：Worker 跳过 `alpha < 1/255` 的不可见点以节省排序与绘制开销。
 - **PICO 头显帧率预算**：建议单帧可见高斯数控制在 **3 万 ~ 15 万点**以内（优先使用 `.gsseq` v4 或 v2 以减少带宽和显存占用）。
 
+### 3.5 ShowBlueprint v1 演出编排
+
+创建新剧目时，先从编排台「复制剧目」或 `GET /api/shows/<id>` 取得完整蓝图。在副本上改编，保留未涉及的字段。结构以 [JSON Schema 2020-12](ar/xr/show-blueprint.schema.json) 为准，跨字段规则见 [编译与求值器](ar/xr/show-blueprint.js) 和 [服务端校验器](show_blueprint.py)。[设计方案](docs/show-editor/DESIGN.md) 描述坐标系、交互与预算。
+
+#### 存储与素材
+
+| 位置 | 写入与读取规则 |
+|---|---|
+| `ar/content/stages/<stageId>/show.json` | 四座舞台的内置剧目均由此派生。**禁止为编排修改舞台的 `show.json` 和 `manifest.json`**。以舞台 ID 保存只会创建外置覆盖稿。「恢复默认」删除覆盖稿。 |
+| `local-shows/items/<id>.json` | 每个文件保存一个 UTF-8 蓝图，最多 256 KiB。`schemaVersion` 为 1，`id` 须与文件名一致。`local-shows/_index.json` 保存 `defaultShowId` 和 `updatedAt`。 |
+| `local-media/audio/<id>/` | 编排台在 PC 端重采样后上传 `track.pcm` 与元数据，服务端校验字节数和 SHA-256，生成 `track.json`。PCM 为 48 kHz 双声道小端 int16，最长 180 秒。 |
+| `local-media/sequences/<id>/` | 把完整文件命名为 `actor.gsseq`。主服务后台索引，生成含 `version`、`codec`、`bytes` 和 `sha256` 的 `manifest.json`。在「主演员」点「刷新本地序列」查看。v1–v4 走 `RangeFile`，远程 v5 走 `RemoteSequence`。 |
+
+剧目与本机媒体 ID 匹配 `^[a-z0-9][a-z0-9-]{0,63}$`。禁止使用 `index`、`default`、`presets`、`new`、`builtin`、`con`、`prn`、`aux`、`nul`、`com1` 至 `com9` 及 `lpt1` 至 `lpt9`。演员、道具等元素 ID 在同一剧目内须唯一且保持稳定。实验字段用 `x-` 前缀。
+
+两个外置目录都位于仓库根目录，已被 Git 忽略。主服务与 443 只读服务应从**同一工作区**启动。两者都用 `GET /api/local-media` 列出已索引的媒体，通过 `/ar/content/local-media/` 按需读取，使用强 ETag 和 `Range`。本地剧目、音轨和序列均不随静态包发布。导出蓝图只含媒体引用，异机播放须另行同步所引用的素材。
+
+#### 编排规则
+
+- `stage.mode` 固定为 `vr`。`stage.id` 只能选 `celestial-pavilion`、`prism-nova`、`abyssal-aurora`、`cyber-observatory`。`cast` 恰有一位主演员，`source` 选 `{"kind":"catalog","assetId":"id01"}` 或 `{"kind":"local-media","mediaId":"dance-01"}`。
+- `StageRoot` 原点在舞台地面中心，右手系，+Y 向上，+Z 朝观众，长度用米，`yaw` 用弧度。`cast[0].position` 表示表演包络中心。`actorWorldTransform()` 读取素材标定与 `performanceCenter`，避让宽度取 `travelWidth`。不要再次补偿 `id01` 的横移。
+- 展示桌固定比例。桌面道具只写 `tableId` 与桌面局部 `slot: {x, z, yaw}`，禁止同时写 `position` 或 `yaw`。落地道具写 `tableId: null` 及舞台局部 `position`、`yaw`。`decor` 在 PICO 档静止，`grabbable` 参与碰撞，单次只能持有一件。
+- 演出由 `timeline.duration` 控制，范围为 5–180 秒，`bpm` 为 40–220，`clipPeriod` 大于 0。从 0 秒、`awakenAtSec`、`petalAtSec`、`freezeAtSec`、`releaseAtSec`、`dissolveAtSec` 到结束，相邻节点至少相隔 0.2 秒。演出首拍由苏醒节点推导。音频 `offsetSec` 为负时留静音前奏，`fit` 支持 `trim`、`loop`、`pad`。
+- 特效和分幕的 `start/end`、桌子与道具的 `appear/dissolve` 接受绝对秒数或相对锚点。可用 `start`、`awaken`、`petal`、`freeze`、`release`、`dissolve`、`end` 及带符号的秒数偏移，如 `"awaken+0.5"`、`"end-1"`。编译时钳制到演出区间，结束须晚于开始。保留相对表达式，拖动主节点时才能联动。
+- 每类特效最多一个。`motif` 可选 `default`、`prism`、`tide` 或 `orbit`。禁用 `star-core` 和 `floating-emblem` 会分别停用点火与摘取目标。用 `compileCueSheet()` 和 `evaluateBlueprintAtTime()` 共用同一套时间与交互逻辑。
+- PICO 上展示桌和道具按**实例**计点，总计 ≤ 60,000，单件 ≤ 20,000，桌面上限为 300,000。每眼最多两次额外绘制，双眼每帧共用至多一次道具排序。自定义主曲最多驻留两个 8 秒的浮点窗口。`picoVerdict` 为 `block` 时禁止设为默认首映。
+
+#### 人与 AI 协作
+
+1. 保存原版作对照。尊重 `by` 和 `notes`。对 `cast`、`tables`、`props`、`effects`、`timeline.acts` 中 `locked: true` 的元素，AI 不得改值、改 ID、删除或自行解锁。同步保留相关父级位置和时间锚点的意图，避免间接改变人工摆位。
+2. 在仓库根目录用支持 JSON 模块导入的 Node.js 运行以下检查。第二条命令按 ID 比较已锁定项。出错时按 JSON Pointer 修正，检查输出的 `budget`。结构错误、锁定项回归或 PICO 阻断均返回非零退出码。
+
+```powershell
+node tools/shows/validate-show.cjs .\draft.json
+node tools/shows/validate-show.cjs .\draft.json --against .\previous.json
+```
+
+3. 导入编排台预览或通过主服务保存。写入需要同源请求及 `Authorization: Bearer <token>`。新建用 `PUT /api/shows/<id>`、`If-None-Match: *`、`revision: 0`。更新用同一路径和最新 GET 的 `If-Match` 强 ETag，保留读到的 `revision`，由服务端递增。删除也要 `If-Match`。遇到 `412` 先取新版本、比较并合并，禁止无条件覆盖。设默认用 `PUT /api/show-default`，正文 `{"id":"dance-01"}` 并带已保存剧目的 ETag。
+4. `.\start-lan.ps1` 在控制台显示含 `#token=` 的本机链接。`test-results/editor-session.json` 也包含该凭据，请勿提交、贴入日志或分享给观众。`serve.py --allow-lan-edit` 会额外打印授权链接，仍需令牌。`adb reverse` 回环访问同样需要凭据。Wi-Fi 443 不接受剧目或媒体写入。静态站点可预览四套派生剧目并导入、导出 JSON。
+
 ---
 
 ## 4. 向统一主页与场景接入新功能
@@ -258,6 +306,17 @@ node tools/tests/test-gsseq-packers.cjs
 node tools/tests/test-ply-sequence.cjs
 node tools/tests/test-xr-vr-environment.cjs
 node tools/tests/test-content-catalog.cjs
+```
+
+涉及剧目库、蓝图或编排台时，另跑以下专项测试。Chrome 端到端流程、依赖和真机检查见[逐项验收清单](docs/show-editor/ACCEPTANCE-CHECKLIST.md)。
+
+```powershell
+python tools/tests/test-show-store.py
+python tools/tests/test-editor-launch.py
+node tools/tests/test-premiere-baseline.mjs
+node tools/tests/test-show-blueprint.mjs
+node tools/tests/test-blueprint-runtime.mjs
+node tools/tests/test-editor.mjs
 ```
 
 ### 修改 `src/` 后的同步步骤
