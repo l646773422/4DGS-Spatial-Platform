@@ -1,0 +1,108 @@
+{
+  "platform": "PICO Browser WebGL2",
+  "immersive": false,
+  "size": 320,
+  "eyes": [
+    {
+      "eye": "left",
+      "reflected": 1323,
+      "water": 2877,
+      "through": 2781,
+      "inside": 1831,
+      "occluded": 1662,
+      "blockedInLens": 0,
+      "frontErrors": 0,
+      "hash": 4221097698
+    },
+    {
+      "eye": "right",
+      "reflected": 1313,
+      "water": 2864,
+      "through": 2782,
+      "inside": 1808,
+      "occluded": 1660,
+      "blockedInLens": 0,
+      "frontErrors": 0,
+      "hash": 4173968823
+    }
+  ],
+  "serial": 1,
+  "sort": {
+    "count": 8192,
+    "binWidth": 0.0003605970684461514,
+    "worst": 0.00034988882920850006,
+    "medianMs": 0.0791666666045785,
+    "p95Ms": 0.08541666654249032
+  },
+  "calibration": [
+    {
+      "eye": "left",
+      "expected": [
+        276.95528981430164,
+        175.91050788217996
+      ],
+      "actual": [
+        276.9628865979381,
+        175.8955326460481
+      ],
+      "errorPx": 0.016791927192074486,
+      "leak": 0,
+      "energy": 0.11107155571377715
+    },
+    {
+      "eye": "right",
+      "expected": [
+        280.49617698288506,
+        175.91050788217996
+      ],
+      "actual": [
+        280.5273311897106,
+        175.8921329046088
+      ],
+      "errorPx": 0.036169384894813056,
+      "leak": 0,
+      "energy": 0.11107155571377715
+    }
+  ],
+  "canary": {
+    "hits": {
+      "mirror": 2,
+      "float": 2,
+      "depth": 2
+    },
+    "failures": [],
+    "legacy": {
+      "slots": 30,
+      "hits": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "failures": []
+    }
+  },
+  "memory": {
+    "sharedDeviceBytes": 3555328,
+    "actors": [
+      120163728,
+      120130960
+    ],
+    "reflectionBytes": 409600,
+    "trackedBytes": 243850016
+  },
+  "actors": {
+    "baseA": 1735186560,
+    "baseB": 110870501,
+    "afterB": 110870501,
+    "ratio": 0.2162477469374869,
+    "foreignRejected": true
+  },
+  "released": 0,
+  "recovered": {
+    "before": 2,
+    "after": 3,
+    "restoredHash": 110870501
+  },
+  "error": 0
+}

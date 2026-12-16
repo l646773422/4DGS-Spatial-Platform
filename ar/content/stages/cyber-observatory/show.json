@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "stage": "cyber-observatory",
+  "programme": {
+    "title": "子午线的钟摆",
+    "key": "D harmonic minor",
+    "instrument": "拨弦键盘 · 铜钟",
+    "acts": [
+      "擒纵",
+      "时停",
+      "星历合相"
+    ],
+    "tint": [
+      1.069,
+      1,
+      0.925
+    ],
+    "gold": [
+      1.1,
+      0.46,
+      0.119
+    ],
+    "motif": "orbit"
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.91
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  }
+}

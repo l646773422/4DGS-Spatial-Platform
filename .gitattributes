@@ -10,3 +10,5 @@ ar/content/stages/** -text whitespace=cr-at-eol
 tools/stages/licenses/** -text -whitespace
 # Soak verification checks the original bytes of these recordings.
 docs/stage-upgrade/evidence/soak/** -text
+# Preserve V2 evidence digests across platforms.
+docs/lumina-v2/evidence/** -text whitespace=cr-at-eol

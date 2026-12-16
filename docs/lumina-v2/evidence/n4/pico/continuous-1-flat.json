@@ -1,0 +1,73 @@
+{
+  "version": "4dgs-978ac64b1fec",
+  "path": "PICO browser, flat desktop HDR, no XR",
+  "rows": [
+    {
+      "stage": "celestial-pavilion",
+      "shot": {
+        "time": 16.665036999988086
+      },
+      "width": 960,
+      "height": 540,
+      "elapsed": 30196.09999999404,
+      "frames": 2317,
+      "time": 28,
+      "p95": 11.200000000000728,
+      "full": {
+        "count": 2316,
+        "p95": 11.200000000000728,
+        "max": 2246.7999999999993
+      },
+      "steady": {
+        "count": 1236,
+        "p95": 11.200000000004366,
+        "max": 2246.7999999999993
+      },
+      "events": [
+        {
+          "at": 13,
+          "kind": "petal",
+          "observed": 13.009783999988077
+        },
+        {
+          "at": 19.5,
+          "kind": "wave",
+          "observed": 19.586964333327373
+        },
+        {
+          "at": 22.75,
+          "kind": "snap",
+          "observed": 22.753038333339298
+        }
+      ],
+      "peak": 115533138,
+      "ledger": {
+        "actorBytes": 60127684,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 9676080,
+        "trackedBytes": 115533138,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 157476178
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": false,
+      "gl": 0,
+      "lost": false
+    }
+  ],
+  "errors": []
+}

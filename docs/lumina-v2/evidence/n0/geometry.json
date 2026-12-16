@@ -1,0 +1,41 @@
+{
+  "transforms": 112,
+  "flags": 8,
+  "cases": [
+    {
+      "n": 1,
+      "maxViewErrorMetres": 4.3845555453003726e-7,
+      "maxBucketError": 0
+    },
+    {
+      "n": 33,
+      "maxViewErrorMetres": 4.838011067320735e-7,
+      "maxBucketError": 0.00026144724724375124
+    },
+    {
+      "n": 4097,
+      "maxViewErrorMetres": 3.5903300332762456e-7,
+      "maxBucketError": 0.0007976681524580753
+    },
+    {
+      "n": 8192,
+      "maxViewErrorMetres": 6.793754518952255e-7,
+      "maxBucketError": 0.0008016222638738135
+    },
+    {
+      "n": 100000,
+      "maxViewErrorMetres": 2.9242766963477607e-7,
+      "maxBucketError": 0.0008395093076469795
+    },
+    {
+      "n": 232000,
+      "maxViewErrorMetres": 3.0553886531947683e-7,
+      "maxBucketError": 0.0008396548744098453
+    },
+    {
+      "n": 401923,
+      "maxViewErrorMetres": 4.602228438344014e-7,
+      "maxBucketError": 0.0008248674166009273
+    }
+  ]
+}

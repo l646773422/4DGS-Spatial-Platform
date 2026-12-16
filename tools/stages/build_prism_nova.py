@@ -34,7 +34,7 @@ audience=b.add('Balcony','Glow',5)
 
 # Circular deck. Three distinct profiles show exposed fillets, shadow gaps
 # and the edge of the floating top from the wings and under-stage views.
-deck.disk(3.193,-.009,'34394e',144)
+deck.disk(3.193,0 if b.args.premiere else -.009,'34394e',144)
 plinth.band(3.175,-.063,.066,.094,steel,.014,n=144)
 plinth.rail([(2.52,-.159),(3.14,-.159),(3.18,-.12),(3.18,-.026),(2.52,-.026)],ink,n=120)
 for k in range(3):

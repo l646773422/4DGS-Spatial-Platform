@@ -109,10 +109,15 @@ export class StageDirector{
    op.active||op.state?'opening':this.reveal!==this.target?'transition':
    !this.target?'mr':!active||scene.playbackRate===0?'paused':
    scene.display?.phase&&scene.display.phase!=='visible'?'transition':null;
+  const gpu=scene.media?.stageGpu?.();
   const adaptive=this.adaptive.tick({time:frame.time,desktop,tier:this.quality,excluded,
-   bloom:desktop&&(scene.media?.stageBloom?.()??true),gpu:scene.media?.stageGpu?.(),
+   bloom:desktop&&(scene.media?.stageBloom?.()??true),gpu,
    hz:frame.callbackHz??scene.media?.stageHz?.(),thermal:frame.thermalThrottled});
+  const opticsV2=scene.profile==='premiere-v2'?this.adaptive.updateOptics({
+   desktop,accumulation:this.accumulation,enabled:true,gpuMs:gpu?.ms??0
+  }):null;
   return Object.freeze({stageRoot,clock,actorTime,opening:op.state,stageState:Object.freeze({
+   ...(opticsV2?{opticsV2}:{}),
    id:scene.stageConfig.id,reveal:this.reveal*(op.state?.stage??1),target:this.target,light:this.light,
    quality:adaptive.effects.particles?'high':'lite',accumulation:this.accumulation,desktop,
    adaptive,effects:adaptive.effects,

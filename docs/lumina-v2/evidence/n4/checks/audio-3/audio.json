@@ -1,0 +1,70 @@
+{
+  "rate": 48000,
+  "outputLatency": 0,
+  "baseLatency": 0.01,
+  "worklet": true,
+  "selection": "ogg",
+  "ledger": {
+    "main": 10752000,
+    "stingers": 1482240,
+    "impulse": 468480,
+    "noise": 230400,
+    "total": 12933120,
+    "peak": 12933120,
+    "format": "ogg",
+    "fallbacks": 0,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 0
+  },
+  "hits": [
+    0.005312,
+    0.500542,
+    1.000687,
+    1.500542,
+    2.000688
+  ],
+  "signal": {
+    "peak": 0.3839487135410309,
+    "delta": 0.013077527284622192
+  },
+  "onsetErrorMs": 5.312,
+  "timestampSamples": 118,
+  "maxClockMs": 0.2999999523165542,
+  "resume": 0.1384363332856493,
+  "quantized": 18.25,
+  "voices": {
+    "stolen": 2,
+    "ignored": 1,
+    "hp": 241.78860473632812,
+    "bass": -6.231271266937256,
+    "wet": 0.22954900562763214
+  },
+  "released": {
+    "main": 0,
+    "stingers": 0,
+    "impulse": 0,
+    "noise": 230400,
+    "total": 230400,
+    "peak": 12933120,
+    "format": "ogg",
+    "fallbacks": 0,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 2
+  },
+  "fallback": {
+    "main": 10752000,
+    "stingers": 1482240,
+    "impulse": 468480,
+    "noise": 230400,
+    "total": 12933120,
+    "peak": 12933120,
+    "format": "ogg",
+    "fallbacks": 1,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 2
+  },
+  "legacyStereo": true
+}

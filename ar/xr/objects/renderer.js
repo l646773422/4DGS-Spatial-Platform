@@ -19,7 +19,7 @@ import {XRVREnvironmentRenderer} from './vr-environment-renderer.js';
 import {animateDemonstration} from './snap-demonstration.js';
 import {WIDTH,HEIGHT,paintHud} from './panel.js';
 import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
-import {FX_MODE_STATUE,FX_MODE_AWAKEN,FX_MODE_SPREAD} from '../../gaussian-effects.js';
+import {FX_MODE_GATHER,FX_MODE_ASCEND,FX_MODE_STATUE,FX_MODE_AWAKEN,FX_MODE_SPREAD} from '../../gaussian-effects.js';
 import {portalRenderInstances} from './portals.js';
 
 const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
@@ -74,17 +74,24 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    stageLoading:()=>this.stagePending||this.loadingMotions>0,
    stageGpu:()=>this.qualityTimer?.take(),stageHz:()=>this.readCallbackHz?.(),
    stageBloom:()=>!!this.desktopTarget?.hdr&&(this.desktopOptions?.bloom??this.desktopTarget.bloom),
-   loadStage:(id,signal,config)=>this.loadStage(id,signal,config),unloadStage:()=>this.unloadStage(),stageWarmed:()=>!!this.stage?.warmed,
+   loadStage:(id,signal,config)=>this.loadStage(id,signal,config),unloadStage:()=>this.unloadStage(),stageWarmed:()=>!!this.stage?.warmed&&(!this.premiere||!!this.stage.primed),
    loadEnvironment:(env,signal)=>this.stage||this.stagePending?Promise.resolve(null):this.vrEnvironment.load(env,signal),
    environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error,failedIds:[...this.vrEnvironment.failedIds]}),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
    releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
  }
 
+ // Profile selection happens once, before loading any actors or sets.
+ enablePremiere(optics){
+  if(this.motions.size||this.stage)throw Error('Select the Premiere profile before loading');
+  this.premiere=optics;
+ }
+
  async loadMotion(content,signal,progress){
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
   const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry);
+  if(this.premiere)actor.createOptics=r=>new this.premiere.ActorOptics(r,{desktop:!!this.desktopTarget});
   this.motions.set(id,actor);
   this.loadingMotions=(this.loadingMotions??0)+1;
   const abort=()=>this.releaseMotion(id);
@@ -106,6 +113,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stagePending=false;
   this.loadingStage?.dispose();this.loadingStage=null;
   this.stage?.dispose();this.stage=null;
+  if(this.premiere)for(const actor of this.motions.values())actor.renderer?.device?.releaseReflection();
   if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
  }
 
@@ -163,7 +171,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
   if(this.openingHud!==openingHud){this.openingHud=openingHud;this.lastHud=null;}
   const sampled=this.qualityTimer?.begin(scene.stageState?.adaptive?.sampleEpoch);
-  try{return super.render({...frame,planes:scene.guides},scene,framebuffer);}
+  try{
+   const eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
+   if(this.premiere&&this.stage?.warmed&&this.motionFrames[0]?.actor.renderer.lastDrawStats.drawn)
+    this.stage.primed=true;
+   return eyes;
+  }
   finally{if(sampled)this.qualityTimer.end();}
  }
 
@@ -246,7 +259,19 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     if(scene.lens?.mode>0)animation.lens=scene.lens;
     if(scene.stageLight?.enabled)animation.stageLight=scene.stageLight;
     this.stage?.box?.grounding?.apply(scene,actor,animation,motion,motion===scene.motions[0]);
-    this.motionFrames.push({actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
+    if(this.premiere&&scene.stageState?.grade){
+     const {actorFx,fxProgress}=scene.clock;
+     if(actorFx){
+      const mode={gather:FX_MODE_GATHER,statue:FX_MODE_STATUE,awaken:FX_MODE_AWAKEN,dissolve:FX_MODE_ASCEND}[actorFx];
+      animation.fx={mode,progress:fxProgress,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
+     }
+     animation.stageLight={...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
+      premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
+    }
+    // Prime the actual actor variant, including Float resolve and stamp, at
+    // zero opacity before exposing the first audio clock sample.
+    if(this.premiere&&this.stage&&!this.stage.primed){animation.opacity=0;animation.fx=null;}
+    this.motionFrames.push({primary:motion===scene.motions[0],actor,animation,position:[anchor.x,anchor.y+height*.5,anchor.z]});
    }
   }
  }
@@ -257,6 +282,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    return;
   }
   const target=this.desktopTarget;
+  const primary=this.motionFrames[0],optics=scene.stageState?.opticsV2;
+  if(this.premiere&&primary?.primary&&this.stage.active&&this.stage.warmed){
+   const {actor,animation}=primary;
+   const h=this.premiere.mirrorHeights[this.stage.id];
+   if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
+    const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);
+    const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size:target?512:320,mirror});
+    if(result)this.stage.box.setReflection(this.stage.borrowReflection(result.texture));
+   }else actor.renderer.device.releaseReflection();
+  }
   this.stage.draw('A',view,target?.stageFramebuffer??fb,!!target?.hdr);
   target?.finishStage(scene.stageState?.effects?.bloom===false?
    {...this.desktopOptions,bloom:false}:this.desktopOptions);
@@ -286,6 +321,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(!this.motionFrames.length)drawProps(instances,hand);
   else this.drawLayers(view,instances,hand,target,drawProps);
   if(this.stage){
+   const primary=this.motionFrames[0],state=scene.stageState;
+   if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
+      (this.desktopTarget||primary.actor.renderer.lastDrawStats.floatAccum)){
+    primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...target,pass:'depth'});
+   }
    this.stage.draw('C',view,target.framebuffer);
    this.stage.native(3,target.framebuffer,view,this.vao);
   }
@@ -321,7 +361,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    else if(layer.hand)activeHand=layer.hand;
    else{
     drawProps(props,activeHand);props=[];activeHand=null;
-    layer.actor.drawView(view.projection,m,layer.animation,target);
+    const wrap=layer.primary&&this.desktopTarget?.lightWrap;
+    layer.actor.drawView(view.projection,m,layer.animation,wrap?{...target,wrap}:target);
    }
   }
   drawProps(props,activeHand);
@@ -330,13 +371,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  suspend(){this.qualityTimer?.clear();for(const actor of this.motions.values())actor.suspend();}
 
  diagnosticsSnapshot(){
-  const motions=[];
+  const motions=[],devices=new Set();
   for(const actor of this.motions.values()){
    const m=actor.metrics||{};
+   const device=actor.renderer?.device;
+   const includeShared=!this.premiere&&!devices.has(device);
+   if(device&&!actor.renderer.disposed)devices.add(device);
    motions.push({
     contentId:m.contentId,ready:m.ready,loading:m.loading,stage:m.loadingStage,
     frame:m.currentFrame,frameCount:m.frameCount,points:m.points,anchors:m.anchors,
-    ledger:actor.renderer?.getMemoryLedger?.(),mlpExpandMs:m.mlpExpandMs,mlpAppearanceMs:m.mlpAppearanceMs,
+    ledger:actor.renderer?.getMemoryLedger?.(includeShared),mlpExpandMs:m.mlpExpandMs,mlpAppearanceMs:m.mlpAppearanceMs,
     float:actor.renderer?.lastDrawStats?.floatAccum,depthProbe:actor.renderer?.depthProbe,
     accumAllocations:actor.renderer?.accumAllocations,gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
     error:m.error,recoveries:m.recoveries,
@@ -353,9 +397,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   // compositor, UI textures and private driver allocations are unknown.
   const layerDepth=probe?.depth===16?2:probe?.depth===32&&probe.stencil?8:4;
   const externalLayerEstimate=layerPixels*(4+layerDepth);
-  const trackedBytes=actorBytes+propBytes+stageBytes+desktopBytes;
+  const sharedDeviceBytes=this.premiere?[...devices].reduce((sum,d)=>sum+d.sharedDeviceBytes,0):0;
+  const trackedBytes=actorBytes+propBytes+stageBytes+desktopBytes+sharedDeviceBytes;
   return {
-   ledger:{actorBytes,propBytes,stageBytes,desktopBytes,trackedBytes,externalLayerEstimate},
+   ledger:{actorBytes,propBytes,stageBytes,desktopBytes,trackedBytes,externalLayerEstimate,
+    ...(this.premiere?{sharedDeviceBytes,
+      loadPeakEstimate:trackedBytes+Math.max(0,(stage?.ledger?.loadPeakBytes??0)-stageBytes)}:{})},
    stage,stagePending:!!this.stagePending,
    adaptive:this.qualityTimer&&this.renderScene?.stageState?.adaptive?
     {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,

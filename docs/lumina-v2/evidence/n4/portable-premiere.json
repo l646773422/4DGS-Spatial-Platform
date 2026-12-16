@@ -1,0 +1,154 @@
+{
+  "version": "4dgs-978ac64b1fec",
+  "verified": [
+    "Start-Premiere.cmd",
+    "Start-PICO-Premiere.cmd"
+  ],
+  "errors": [],
+  "stages": [
+    {
+      "id": "celestial-pavilion",
+      "profile": "premiere-v2",
+      "gl": 0,
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 2,
+        "stolen": 0
+      },
+      "mixer": 12.5,
+      "hit": 12.5,
+      "cameras": [
+        "月下长镜",
+        "镜水远景",
+        "流光近景"
+      ]
+    },
+    {
+      "id": "prism-nova",
+      "profile": "premiere-v2",
+      "gl": 0,
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 410880,
+        "noise": 230400,
+        "total": 13635840,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 2,
+        "stolen": 0
+      },
+      "mixer": 12.5,
+      "hit": 12.5,
+      "cameras": [
+        "星穹长镜",
+        "棱镜环绕",
+        "折光近景"
+      ]
+    },
+    {
+      "id": "abyssal-aurora",
+      "profile": "premiere-v2",
+      "gl": 0,
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 2,
+        "stolen": 0
+      },
+      "mixer": 12.5,
+      "hit": 12.5,
+      "cameras": [
+        "深海长镜",
+        "极光环绕",
+        "潮汐近景"
+      ]
+    },
+    {
+      "id": "cyber-observatory",
+      "profile": "premiere-v2",
+      "gl": 0,
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 327552,
+        "noise": 230400,
+        "total": 13552512,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 2,
+        "stolen": 0
+      },
+      "mixer": 12.5,
+      "hit": 12.5,
+      "cameras": [
+        "星轨长镜",
+        "天幕环绕",
+        "脉冲近景"
+      ]
+    }
+  ],
+  "prefixes": [
+    "/",
+    "/4dgs/",
+    "/ar/"
+  ],
+  "chromium": "159.0.8154.59",
+  "phoneFiles": [
+    "/ar/",
+    "/ar/load-progress.css",
+    "/ar/style.css",
+    "/ar/objects/style.css",
+    "/ar/entry.js",
+    "/ar/experience.js",
+    "/ar/app.js",
+    "/ar/gl-renderer.js",
+    "/ar/surfaces.js",
+    "/ar/surface-detection.js",
+    "/ar/content-source.js",
+    "/ar/local-source.js",
+    "/ar/ply-sequence-source.js",
+    "/ar/model-orientation.js",
+    "/ar/actor.js",
+    "/ar/pose-stabilizer.js",
+    "/ar/content.js",
+    "/ar/load-progress.js",
+    "/ar/startup-status.js",
+    "/ar/startup-benchmark.js",
+    "/ar/asset-source.js",
+    "/ar/load-retry.js",
+    "/ar/ground.js",
+    "/ar/task-scheduler.js",
+    "/ar/generated/ftc-core.js",
+    "/ar/gaussian-renderer.js",
+    "/ar/ply-sequence-player.js",
+    "/ar/anchor-sequence-player.js",
+    "/ar/asset-cache.js",
+    "/ar/spatial/gl-state.js",
+    "/ar/gaussian-effects.js",
+    "/ar/anchor-mlp-gpu.js",
+    "/ar/content/catalog.json",
+    "/ar/vendor/xr/xr.js",
+    "/ar/vendor/xr/xr-slam.js"
+  ],
+  "requests": 245
+}

@@ -140,12 +140,14 @@ class Build:
         parser.add_argument('--size',type=int,default=1536)
         parser.add_argument('--samples',type=int,default=8)
         parser.add_argument('--no-render',action='store_true')
+        parser.add_argument('--premiere',action='store_true')
+        parser.add_argument('--device',choices=('CPU','OPTIX'),default='CPU')
         args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
         self.args = parser.parse_args(args)
         self.name = name
-        self.output = ROOT/'dist/stage-build'/name
+        self.output = ROOT/('dist/stage-v2' if self.args.premiere else 'dist/stage-build')/name
         self.output.mkdir(parents=True,exist_ok=True)
-        self.sources = ROOT/'tools/stages/sources'/name
+        self.sources = self.output if self.args.premiere else ROOT/'tools/stages/sources'/name
         self.sources.mkdir(parents=True,exist_ok=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = self.scene = bpy.context.scene
@@ -153,6 +155,11 @@ class Build:
         scene.cycles.device='CPU'
         scene.cycles.samples=self.args.samples
         scene.cycles.use_denoising=True
+        if self.args.premiere or self.args.device!='CPU':
+            from v2.cycles_bake import configure
+            self.receipt=dict(device=configure(scene,self.args),samples=self.args.samples,size=self.args.size,
+                              blender=bpy.app.version_string,stage=name,passes={})
+            print('DEVICE',self.receipt,flush=True)
         scene.cycles.max_bounces=3
         scene.cycles.diffuse_bounces=2
         scene.render.resolution_percentage=100
@@ -226,6 +233,9 @@ class Build:
         size=self.args.size
         scene.render.bake.margin=3
         for obj in architecture:
+            if self.args.premiere:
+                from v2.cycles_bake import unwrap_surface
+                unwrap_surface(obj)
             uv=obj.data.uv_layers.new(name='Lightmap',do_init=False)
             obj.data.uv_layers.active=uv
             uv.active_render=True
@@ -266,6 +276,14 @@ class Build:
             image.file_format='OPEN_EXR'
             image.save()
             target.image=None
+            if self.args.premiere:
+                from v2.cycles_bake import denoise
+                filtered=denoise(self,image,name)
+                rms=float(np.sqrt(np.mean((data[:,:,:3]-filtered[:,:,:3])**2)))
+                self.receipt['passes'][name]=dict(denoiser='OIDN',rms=rms,mean=float(filtered[:,:,:3].mean()))
+                if not rms>0: raise ValueError('Missing denoise')
+                print('OIDN',name,rms,flush=True)
+                data=filtered
             bpy.data.images.remove(image)
             return data
         ao=pass_pixels('occlusion','AO')
@@ -302,6 +320,9 @@ class Build:
     def finish(self,views):
         from time import monotonic
         t=monotonic()
+        if self.args.premiere:
+            from v2.machinery import machinery
+            machinery(self)
         objects=[b.make(self.materials[b.finish]) for b in self.parts if b.faces]
         for ob in objects:
             ob.data.calc_loop_triangles()
@@ -317,6 +338,9 @@ class Build:
         if 'FINISHED' not in result:
             raise ValueError('glTF export failed')
         print('STEP glTF',round(monotonic()-t,2),flush=True)
+        if self.args.premiere and not self.args.preview:
+            from v2.cycles_bake import panorama
+            panorama(self)
         cameras=[]
         for i,(eye,target,fov) in enumerate(views):
             cam=bpy.data.cameras.new('Inspection')

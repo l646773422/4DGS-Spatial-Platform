@@ -45,6 +45,19 @@ const deck=`
   c*=1.-.34*line(r-2.352,.007);
   float arc=bell(hatch(2.*a/tau-.016*clock),.066);
   c+=vec3(.98,.52,.14)*(.17+.54*arc+impact)*line(r-2.303,.006);
+  #ifdef PREMIERE
+  if(uFootWake.w>0.){
+   float crest=length(x-uFootWake.xy)-uFootWake.z*3.12;
+   c+=gilt*uFootWake.w*(.37*bell(crest,.021)+.14*bell(crest+.12,.016))*exp(-uFootWake.z);
+  }
+  float pulseWave=r-2.33*responseAge;
+  float revealRing=r-2.9*max(0.,clock-6.);
+  float beam=exp(-3.2*dot(x-uContactBody.xy,x-uContactBody.xy));
+  c+=vec3(.24,.52,.63)*beam*(.32+.34*shortForm.y);
+  c+=vec3(.036,.019,.007)*shortForm.z;
+  if(responseAge>=0.)c+=shortForm.w*gilt*(.96*bell(pulseWave,.022)+.25*bell(pulseWave+.14,.037));
+  if(clock>=6.)c+=shortForm.w*gilt*1.16*bell(revealRing,.05);
+  #endif
   return groundDancer(c,x);
  }`;
 const glow=`
@@ -63,6 +76,14 @@ export function buildPavilion(layers,assets){
    float fog=smoothstep(6.,17.,range);
    float sun=smoothstep(.2,1.4,sitePos.y);
    outgoingLight*=.51+.22*grazing*grazing;
+   ${layers.premiere?`
+   // A concealed amber strip under the jade lip catches the chased relief.
+   float apron=(1.-smoothstep(.01,.21,sitePos.y))*(1.-smoothstep(2.78,3.1,range));
+   vec3 face=inverseTransformDirection(normal,viewMatrix);
+   float glint=pow(clamp(dot(face,normalize(vec3(.46,.28,.84))),0.,1.),15.);
+   outgoingLight+=apron*(diffuseColor.rgb*vec3(.29,.237,.16)*(.57+.65*glint)
+                         +vec3(.31,.149,.046)*glint*metalnessFactor);
+   `:''}
    outgoingLight+=vec3(.002,.004,.006);
    outgoingLight+=vec3(.038,.061,.078)*pow(grazing,4.)*(1.-sun*.72);
    outgoingLight=mix(outgoingLight,vec3(.018,.032,.05),fog*.73);

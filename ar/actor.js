@@ -75,6 +75,8 @@ export class ActorPlayer{
    if(!this.renderer||this.renderer.controller.signal.aborted){
     this.failureStage='render';
     this.renderer=new ARGaussianRenderer(this.gl,this.sampleGeometry);this.renderer.sortHz=this.sortHz;
+    this.sortedSlot=null;
+    if(this.createOptics)this.renderer.optics=this.createOptics(this.renderer);
    }
    await this.prepare(content,source);return;
   }catch(error){
@@ -89,10 +91,18 @@ export class ActorPlayer{
     detail:`${stage==='decode'?'解码':'画面准备'}中断，1 秒后${content.localFile||content.localSequence?'重新读取':'重新下载'}并准备素材。`});
    try{await waitForRetry(1000,this.controller.signal);}catch{return;}
    if(this.disposed)return;
-   pendingError=null;source=createContentSource(content,{fresh:true});
+   pendingError=null;source=content.remoteSequence?null:createContentSource(content,{fresh:true});
   }
  }
  async prepare(content,source){
+   if(content?.remoteSequence){
+    this.attemptController=new AbortController();
+    const index=await content.remoteSequence.open(this.attemptController.signal);
+    this.attemptController.signal.throwIfAborted();
+    this.plySequence=new AnchorSequenceController(this,index);
+    await this.plySequence.load();
+    return;
+   }
    if(content?.localSequence){
     this.attemptController=new AbortController();
     const isAnchor=content.localSequence.codec==='i3dv-anchor';
@@ -118,7 +128,7 @@ export class ActorPlayer{
    if(!this.sequence)throw new Error('模型素材缺少分段时间轴');
    this.report('decode',{completed:0,total:this.sequence.segments.length,detail:'正在检查分段时间轴…'});
    this.resident=new ResidentSequence(this.renderer,{generation:1,scale:[1,1,1],camera:()=>this.camera,
-    onSorted:r=>{this.renderer.useResident(r.resource);Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active,modelCount:r.count,shCoeffs:r.resource.shCoeffs});},
+    onSorted:r=>{this.sortedSlot=r.resource;Object.assign(this.metrics,{sortMs:r.ms,roundTripMs:r.roundTripMs,points:r.resource.active,modelCount:r.count,shCoeffs:r.resource.shCoeffs});},
     onTelemetry:e=>this.onTelemetry?.(e),
     preparationTimeoutMs:30000,onError:error=>this.runtimeError(error),onProgress:(i,m)=>this.preparationProgress(i,m)});
    // Decode one clip at a time, releasing compressed copies after transfer.
@@ -255,9 +265,9 @@ export class ActorPlayer{
   this.resident.request(local,this.camera,now);
   Object.assign(this.metrics,{time:+this.time.toFixed(3),playbackPosition:this.playbackPosition,segment:index,drawnFrames:this.renderer.drawnFrames,
    playing:this.playing,sortHz:this.renderer.sortHz});
-  return{model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry??this.config.sampledGeometry};
+  return{slot:this.sortedSlot,model,local,time:this.time,opacity,sampledGeometry:this.resident.entries[index].live.sampledGeometry??this.config.sampledGeometry};
  }
- drawView(projection,view,frame,target=null){
+ drawView(projection,view,frame,target=null,slot=frame?.slot){
   if(!frame||!this.metrics.ready||this.disposed)return;
   const eye=localCamera(frame.model,view).eye;
   const reveal=frame.revealProgress<1?{progress:frame.revealProgress,up:this.config.sourceUp,
@@ -270,8 +280,9 @@ export class ActorPlayer{
   const stage=frame.stageLight?.strength>0?{...frame.stageLight,pivot:this.config.pivot,up:this.config.sourceUp,
    right:this.config.sourceRight,front:this.config.sourceFront,height:this.config.referenceHeight}:null;
   if(stage?.directionWorld)stage.direction=assetDirection(frame.model,stage.directionWorld);
-  this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,frame.lens??null,stage);
+  const result=this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,target?.pass==='reflection'?null:frame.lens??null,stage,slot??null);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
+  return result;
  }
  draw(projection,view,anchor,height,yaw,now,surface=null,alignment='surface',opacity=1,orientation={}){
   this.drawView(projection,view,this.prepareFrame(view,anchor,height,yaw,now,surface,alignment,opacity,orientation));

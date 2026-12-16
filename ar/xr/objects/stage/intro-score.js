@@ -1,18 +1,22 @@
 // Original score. Each landmark is a sample index in one buffer, with no
 // timers or late starts. ShowClock uses the output timestamp of that buffer.
-const rate=24000, tau=2*Math.PI;
-export function scoreSamples(config,line){
+const tau=2*Math.PI;
+// The two-argument analysis API retains the original 24 kHz timing grid.
+// Runtime sound is rendered directly at 48 kHz, with stereo partials.
+export function scoreSamples(config,line,rate=24000,side=0){
  const samples=new Float32Array(Math.ceil(rate*line.duration));
  const tuning=config.sound.tuning/440;
- let seed=8317;
+ let seed=8317+(side>0?1357:0);
  const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2147483648-1);
  function note(at,hz,len,level,style='bell',pan=0){
   const first=Math.round(at*rate),n=Math.min(samples.length-first,Math.floor(rate*len));
   let phi=pan,a=0,b=0;
-  const freq=hz*tuning;
+  const spread=style==='drum'?0:Math.sin(hz*.031+at*7.4+pan)*.33;
+  const freq=hz*tuning*(1+(style==='pad'?side*.0012:0));
+  if(side)level*=Math.sqrt(1+side*spread)*.88;
   for(let i=0;i<n;i++){
    const x=i/n,t=i/rate;
-   const out=Math.min(1,(n-i)/480);
+   const out=Math.min(1,(n-i)/(.020*rate));
    let value;
    if(style==='rush'){
     a+=(noise()-a)*(.021+.24*x*x);
@@ -28,7 +32,7 @@ export function scoreSamples(config,line){
     const p=tau*t*freq;
     value=Math.exp(-4*x)*(Math.sin(p)+.29*Math.sin(2.007*p)*Math.exp(-t*3)+.24*Math.sin(3.988*p)*Math.exp(-t*8));
    }
-   samples[first+i]+=level*value*Math.min(1,i/66)*out;
+   samples[first+i]+=level*value*Math.min(1,i/(.00275*rate))*out;
   }
  }
  const full=line.title!==undefined;
@@ -69,8 +73,9 @@ export function scoreSamples(config,line){
 
 export function createScore(config,line){
  if(!config.sound.enabled||!config.sound.gain||!globalThis.AudioBuffer)return null;
- const samples=scoreSamples(config,line);
- const buffer=new AudioBuffer({numberOfChannels:1,length:samples.length,sampleRate:rate});
- buffer.copyToChannel(samples,0);
+ const rate=48000;
+ const buffer=new AudioBuffer({numberOfChannels:2,length:Math.ceil(rate*line.duration),sampleRate:rate});
+ buffer.copyToChannel(scoreSamples(config,line,rate,-1),0);
+ buffer.copyToChannel(scoreSamples(config,line,rate,1),1);
  return {buffer,offset:0,loop:false,gain:config.sound.gain};
 }

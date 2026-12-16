@@ -1,0 +1,57 @@
+{
+  "distance": 1.1975708747293414,
+  "before": [
+    0,
+    0.4275550940437057,
+    0,
+    0.9039892924952311
+  ],
+  "moved": [
+    0,
+    0.5141027515801174,
+    0,
+    0.8577286113654385
+  ],
+  "again": [
+    0,
+    0.4275550940437057,
+    0,
+    0.9039892924952311
+  ],
+  "time": 9,
+  "paused": 9,
+  "delta": 375619,
+  "drift": 0,
+  "materials": [
+    "Magnetite",
+    "Cobalt",
+    "Basalt"
+  ],
+  "gl": 0,
+  "stage": {
+    "geometryBytes": 2903220,
+    "textureBytes": 9175308,
+    "environmentBytes": 25165824,
+    "textureAllocations": 12,
+    "decodedHdrBytes": 16777216,
+    "loadPeakBytes": 79187392,
+    "peakPmremBytes": 67108864,
+    "downloadBytes": 12305144,
+    "environmentFallback": null,
+    "totalAllocatedBytes": 37244352
+  },
+  "ledger": {
+    "actorBytes": 58934004,
+    "propBytes": 0,
+    "stageBytes": 37244352,
+    "desktopBytes": 38702400,
+    "trackedBytes": 159763956,
+    "externalLayerEstimate": 0,
+    "sharedDeviceBytes": 24883200,
+    "loadPeakEstimate": 201706996
+  },
+  "released": [
+    0,
+    0
+  ]
+}

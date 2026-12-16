@@ -1,0 +1,72 @@
+{
+  "cycles": {
+    "device": "OPTIX NVIDIA GeForce RTX 5070 Ti",
+    "samples": 256,
+    "size": 2048,
+    "blender": "4.5.3 LTS",
+    "stage": "cyber-observatory",
+    "passes": {
+      "occlusion": {
+        "denoiser": "OIDN",
+        "rms": 0.029047058895230293,
+        "mean": 0.06260200589895248
+      },
+      "irradiance": {
+        "denoiser": "OIDN",
+        "rms": 0.08801563084125519,
+        "mean": 0.07937978208065033
+      }
+    },
+    "panorama": {
+      "resolution": [
+        2048,
+        1024
+      ],
+      "camera": [
+        0.0,
+        0.0,
+        1.3700000047683716
+      ],
+      "samples": 32
+    }
+  },
+  "model": "cyber-observatory/premiere/stage.glb",
+  "environment": "cyber-observatory/premiere/house.hdr",
+  "triangles": 53520,
+  "parts": {
+    "Planisphere": 128,
+    "Vernier": 4288,
+    "Chronograph": 1600,
+    "Crankcase": 3696,
+    "Escapement": 1920,
+    "Charger": 1808,
+    "Pontoons": 3720,
+    "Gimbals": 1584,
+    "Beacons": 1488,
+    "MeridianA": 6208,
+    "DialA": 464,
+    "CarriageA": 1008,
+    "MeridianB": 6340,
+    "DialB": 580,
+    "MeridianC": 7576,
+    "DialC": 696,
+    "CarriageC": 1008,
+    "MinuteWheel": 7968,
+    "MinuteScale": 1440
+  },
+  "slots": {
+    "brushed-base": 0,
+    "brushed-mr": 1,
+    "brushed-normal": 2,
+    "bake": 3,
+    "glass-base": 4,
+    "glass-mr": 5,
+    "glass-normal": 6,
+    "chased-base": 7,
+    "chased-mr": 8,
+    "chased-normal": 9
+  },
+  "animations": [
+    "MinuteWheel"
+  ]
+}

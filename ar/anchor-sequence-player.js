@@ -176,10 +176,14 @@ export class AnchorSequenceController {
     return best;
   }
 
-  decodeFrame(frameIndex, cameraBack, needCalibration = false) {
+  async decodeFrame(frameIndex, cameraBack, needCalibration = false) {
     if (this.disposed) return Promise.reject(new DOMException('Disposed', 'AbortError'));
     const frame = this.sequence.frames[frameIndex];
     if (!frame) return Promise.reject(new Error(`帧索引越界: ${frameIndex}`));
+    const reader = this.sequence.reader;
+    const signal = reader?.epoch.signal;
+    const payload = reader ? await reader.frame(frameIndex) : null;
+    signal?.throwIfAborted();
     const workerEntry = this.pickDecodeWorker();
     const requestId = ++this.requestSeq;
     workerEntry.busyCount++;
@@ -195,7 +199,8 @@ export class AnchorSequenceController {
         reject: error => { clearTimeout(timer); reject(error); },
       });
       workerEntry.worker.postMessage({
-        type: 'decode',
+        type: payload ? 'decode-remote' : 'decode',
+        payload,
         requestId,
         frameIndex,
         file: frame.file,
@@ -203,7 +208,7 @@ export class AnchorSequenceController {
         byteLength: frame.byteLength,
         cameraBack: [...cameraBack],
         needCalibration,
-      });
+      }, payload ? [payload] : []);
     });
   }
 
@@ -230,6 +235,9 @@ export class AnchorSequenceController {
   }
 
   registerSlotInSortWorker(slot, targetFrame, decoded) {
+    // Copy only the small deterministic subset before transferring the full sort arrays.
+    const optics = this.actor.renderer.optics;
+    if (optics) slot.resource.subset = optics.select(decoded.visibleIds, decoded.sortPositions, null, slot.resource.subset);
     this.sortWorker.postMessage(
       {
         type: 'register',
@@ -380,7 +388,7 @@ export class AnchorSequenceController {
     const phone = isMobilePhone();
     const constrained = isConstrainedXrDevice();
     const frame0Info = this.sequence.frames[0];
-    const initialDecodeCount = Math.min(N, constrained ? 2 : 3);
+    const initialDecodeCount = this.sequence.reader ? 1 : Math.min(N, constrained ? 2 : 3);
     actor.failureStage = 'download';
     actor.report('config', { state: 'done', detail: `${this.sequence.name} · ${N} 帧 (Anchor GPU MLP)` });
     actor.report('download', { completed: 0, total: this.sequence.totalBytes, detail: `正在准备前 ${initialDecodeCount} 帧…` });
@@ -418,8 +426,11 @@ export class AnchorSequenceController {
     const configuredSlots = Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1
       ? this.sequence.maxSlots
       : DEFAULT_ANCHOR_SLOTS;
-    let poolSize = Math.min(N, configuredSlots);
-    if (constrained) {
+    // Premiere reserves space for the second actor and stage on a headset.
+    const optics = actor.renderer.optics;
+    const limit = optics?.reserveAnchorLoop(this.sequence.frames, decoded0) ?? Infinity;
+    let poolSize = Math.min(N, configuredSlots, limit);
+    if (constrained && !optics?.tightLoop) {
       const posCap = Math.max(decoded0.posRows, Math.ceil(decoded0.posRows * 1.15));
       const featCap = Math.max(decoded0.featRows, Math.ceil(decoded0.featRows * 1.15));
       const splatCap = Math.max(decoded0.splatRows, Math.ceil(decoded0.splatRows * 1.15));
@@ -525,12 +536,14 @@ export class AnchorSequenceController {
       const cameraBack = [...this.actor.camera.back];
       const promise = this.decodeFrame(nextIdx, cameraBack, false)
         .then(decoded => {
+          if (this.inFlightDecodes.get(nextIdx) !== promise) return;
           this.inFlightDecodes.delete(nextIdx);
           if (this.disposed) return;
           this.decodedQueue.set(nextIdx, { decoded, cameraBack });
           this.pumpPrefetch(this.targetFrameHint);
         })
         .catch(error => {
+          if (this.inFlightDecodes.get(nextIdx) !== promise) return;
           this.inFlightDecodes.delete(nextIdx);
           if (!this.disposed && error?.name !== 'AbortError') {
             this.actor.runtimeError(error);
@@ -865,6 +878,7 @@ export class AnchorSequenceController {
     });
 
     return {
+      slot: actor.renderer.anchorEngine?.activeResource,
       model,
       local: 0,
       time: actor.time,
@@ -886,6 +900,11 @@ export class AnchorSequenceController {
 
     const dir = actor.playbackRate >= 0 ? 1 : -1;
     const targetIdx = Math.min(N - 1, Math.floor(clamped * fps));
+    if (this.sequence.reader && targetIdx !== this.targetFrameHint) {
+      this.sequence.reader.abort();
+      this.inFlightDecodes.clear();
+      this.decodedQueue.clear();
+    }
     const slot = this.findSlotForFrame(targetIdx);
     if (slot) {
       this.activateSlot(slot);
@@ -908,6 +927,7 @@ export class AnchorSequenceController {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.sequence.reader?.abort();
     const abort = new DOMException('Disposed', 'AbortError');
     for (const [, pending] of this.pendingDecodes) pending.reject(abort);
     for (const [, pending] of this.pendingSorts) pending.reject(abort);

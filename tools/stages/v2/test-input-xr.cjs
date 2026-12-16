@@ -1,0 +1,108 @@
+'use strict';
+const {run}=require('../studio-test.cjs'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {mockXR}=require('../../test-xr-check-ui.cjs');
+run('v2-xr-input',async({page,origin,save,file,requests})=>{
+ await page.addInitScript(mockXR);
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2');
+ await page.waitForSelector('#desktop:visible');
+ assert.ok(!requests.some(u=>/\.glb|\/three\/|\.wasm/.test(u)));
+ await page.evaluate(()=>{
+  const xr=navigator.xr,request=xr.requestSession.bind(xr);
+  xr.requestSession=(...args)=>{
+   window.unlockedOnRequest=!!premiere.audio.ctx&&navigator.userActivation.isActive;
+   return request(...args);
+  };
+ });
+ await page.click('#enter');
+ try{
+  await page.waitForFunction(()=>premiere.scene?.snapshot?.clock.time>.08,null,{timeout:50000});
+  const request=await page.evaluate(()=>({unlock:unlockedOnRequest,...fakeXR.requests[0]}));
+  assert.ok(request.unlock&&request.activated);assert.deepEqual(request.required,['local-floor']);
+  const log=[];
+  const check=async(work)=>{
+   const result=await page.evaluate(async work=>{
+    const {keyCenter}=await import('/ar/xr/premiere/dock.js');
+    const f=fakeXR,source=f.session.inputSources[0];
+    source.gripSpace=undefined;
+    const scene=premiere.scene,d=scene.director;
+    const step=async(n=2)=>{
+     const target=premiere.diagnostics.current.frames+n;
+     for(let i=0;i<300;i++){
+      if(f.session.ended||premiere.diagnostics.current.frames>=target)return;
+      await new Promise(r=>setTimeout(r,8));
+     }
+     throw Error('No XR frames');
+    };
+    const set=down=>{
+     if(work.kind==='hand'){
+      const sign=work.side==='left'?-1:1;
+      f.setHand({'wrist':[.2*sign,1.28,-.42],'thumb-tip':[.21*sign,1.27,-.43],
+       'index-finger-tip':[(down?.219:.28)*sign,1.27,-.43],'middle-finger-tip':[.33*sign,1.24,-.45]});
+     }else{
+      f.setHand(null);source.gamepad.buttons[0]={pressed:down,value:+down};
+     }
+    };
+    source.handedness=work.side;set(false);
+    const items=[];
+    for(const action of work.actions){
+     const at=action==='ignite'?scene.core:keyCenter(d.pill.pose,action);
+     if(!at)throw Error('Unavailable '+action);
+     f.aimAt(at);await step();
+     const aim=scene.snapshot.pill.focus;
+     if(action!=='ignite'&&aim!==action)throw Error('Expected '+action+' but aimed at '+aim);
+     if(scene.snapshot.rays.length!==1)throw Error('Missing laser');
+     set(true);await step();set(false);await step();
+     items.push({action,playing:d.playing,menu:d.pill.expanded,muted:scene.audio.muted,lens:d.viewerLens,
+      reduced:scene.intro.reducedMotion,palm:!!scene.palmMode,sandbox:!!scene.sandbox,target:d.target,lit:scene.ignitedAt!=null});
+    }
+    return items;
+   },work);
+   log.push({work,result});return result;
+  };
+  const c={kind:'controller',side:'right'};
+  let result=await check({...c,actions:['ignite','play','more']});
+  assert.ok(result[0].lit&&!result[1].playing&&result[2].menu);
+  const capture=async name=>{
+   const data=await page.evaluate(()=>{
+    const {gl,framebuffer,framebufferWidth:w,framebufferHeight:h}=fakeXR.layer;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+    const bytes=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(w,h);
+    for(let i=0;i<h;i++)img.data.set(bytes.subarray(i*w*4,(i+1)*w*4),(h-1-i)*w*4);
+    ctx.putImageData(img,0,0);
+    return {png:canvas.toDataURL().split(',')[1],err:gl.getError()};
+   });
+   assert.equal(data.err,0);fs.writeFileSync(file(name+'.png'),Buffer.from(data.png,'base64'));
+  };
+  await capture('panel');
+  const pose=await page.evaluate(()=>premiere.scene.director.pill.pose.matrix);
+  await page.evaluate(()=>{fakeXR.viewerYaw=.53;});await page.waitForTimeout(140);
+  assert.deepEqual(await page.evaluate(()=>premiere.scene.director.pill.pose.matrix),pose);
+  await page.evaluate(()=>{fakeXR.viewerYaw=0;});
+  for(const [side,kind] of [['left','hand'],['right','hand'],['left','controller'],['right','controller']]){
+   result=await check({side,kind,actions:['mute','lens','comfort','palm','sandbox','reality','play','play']});
+   const active=side==='left';
+   for(const [i,k] of ['muted','lens','reduced','palm','sandbox'].entries())assert.equal(result[i][k],active,side+' '+k);
+   assert.equal(result[5].target,+!active);
+   assert.ok(result[6].playing&&!result[7].playing);
+  }
+  await check({...c,actions:['replay','venue']});
+  await page.waitForFunction(()=>!premiere.scene.venueChange&&premiere.scene.stageConfig.id==='prism-nova'&&premiere.scene.snapshot.clock.time>.15);
+  await capture('switched');
+  const metrics=await page.evaluate(()=>({views:premiere.diagnostics.current.viewCount,errors:premiere.diagnostics.current.errors,
+   counts:premiere.host.renderer.diagnosticsSnapshot().ledger}));
+  assert.equal(metrics.views,2);assert.deepEqual(metrics.errors,[]);
+  await check({...c,actions:['exit']});
+  await page.waitForFunction(()=>premiere.host.phase==='idle'&&!premiere.scene);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click('#receipt')]);
+  const measurement=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+  assert.ok(measurement.frames>100&&measurement.stereo>50&&measurement.full.count>50);
+  assert.ok(measurement.peakPcm>10e6&&measurement.peakGpu>20e6);
+  assert.ok(!/viewerPosition|planeId|joints|inputSources|viewMatrix/.test(JSON.stringify(measurement)));
+  save('input-xr',{request,log,metrics,measurement});console.log('PASS',request,metrics);
+ }catch(e){
+  console.log(await page.evaluate(()=>[premiere.host.phase,premiere.diagnostics.current?.errors.slice(-1),premiere.scene?.stageStatus,premiere.scene?.snapshot?.clock.time]));
+  throw e;
+ }
+}).catch(e=>{console.error(e);process.exitCode=1});

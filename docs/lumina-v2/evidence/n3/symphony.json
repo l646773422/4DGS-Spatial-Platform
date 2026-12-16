@@ -1,0 +1,109 @@
+{
+  "synthetic": true,
+  "elapsed": 50.950900000095366,
+  "frames": 3057,
+  "banks": [
+    {
+      "block": 0,
+      "at": 0.08029299999999928,
+      "pcm": 9108480,
+      "scheduled": 16
+    },
+    {
+      "block": 1,
+      "at": 8.013614000190733,
+      "pcm": 9108480,
+      "scheduled": 16
+    },
+    {
+      "block": 2,
+      "at": 16.01364300004768,
+      "pcm": 9108480,
+      "scheduled": 24
+    },
+    {
+      "block": 3,
+      "at": 24.013594000143048,
+      "pcm": 9108480,
+      "scheduled": 32
+    },
+    {
+      "block": 4,
+      "at": 32.013704000190735,
+      "pcm": 9108480,
+      "scheduled": 40
+    },
+    {
+      "block": 5,
+      "at": 40.013692,
+      "pcm": 9108480,
+      "scheduled": 48
+    },
+    {
+      "block": 6,
+      "at": 48.013623,
+      "pcm": 7188480,
+      "scheduled": 51
+    }
+  ],
+  "acts": [
+    {
+      "time": 0.08029299999999928,
+      "act": 1
+    },
+    {
+      "time": 6.013641999999999,
+      "act": 2
+    },
+    {
+      "time": 34.01365400014305,
+      "act": 3
+    },
+    {
+      "time": 36.013621000047685,
+      "act": 4
+    },
+    {
+      "time": 47.01353600014305,
+      "act": 5
+    }
+  ],
+  "maxDelta": 0.017087000000000074,
+  "back": 0,
+  "pcm": {
+    "main": 6144000,
+    "stingers": 2184960,
+    "impulse": 549120,
+    "noise": 230400,
+    "total": 9108480,
+    "peak": 10982400,
+    "format": "ogg",
+    "fallbacks": 0,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 0
+  },
+  "seek": 33.20237100004768,
+  "hold": 0,
+  "reader": {
+    "reads": 9,
+    "bytes": 12859904,
+    "largest": 1536000,
+    "cancelled": 0
+  },
+  "gl": 0,
+  "after": {
+    "main": 0,
+    "stingers": 0,
+    "impulse": 0,
+    "noise": 230400,
+    "total": 230400,
+    "peak": 10982400,
+    "format": "ogg",
+    "fallbacks": 0,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 0
+  },
+  "errors": []
+}

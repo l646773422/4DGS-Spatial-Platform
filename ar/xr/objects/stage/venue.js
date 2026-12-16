@@ -1,3 +1,4 @@
+import {gateDetail} from './detail.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
 import {reconstruction} from './reconstruction.js';
@@ -42,7 +43,8 @@ const dither=`
 function painted(uniforms,fragment,deck){
  return new T.ShaderMaterial({
   uniforms:{...uniforms},vertexShader:vertex,vertexColors:true,
-  fragmentShader:common+(deck?groundingGLSL:'')+fragment+`
+  defines:uniforms.shortForm?{PREMIERE:1}:{},
+  fragmentShader:(uniforms.shortForm?'uniform vec4 shortForm,uFootWake;uniform float responseAge;\n':'')+common+(deck?groundingGLSL:'')+fragment+`
   void main(){
    vec3 c=surface();
    gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
@@ -54,6 +56,7 @@ function painted(uniforms,fragment,deck){
 function porcelain(mat,uniforms,style){
  mat.envMapIntensity=style.environment;
  mat.onBeforeCompile=shader=>{
+  gateDetail(shader,uniforms);
   const {gain,viewport,stageInverse,music,clock}=uniforms;
   Object.assign(shader.uniforms,{gain,viewport,stageInverse,music,clock});
   shader.vertexShader='varying vec3 sitePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(

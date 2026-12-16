@@ -1,0 +1,321 @@
+[
+  {
+    "version": 0,
+    "id": "id01",
+    "samples": [
+      {
+        "step": 0.1,
+        "points": 27041,
+        "programKind": "float",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 53769093,
+          "pixels": 6210
+        },
+        "reflected": {
+          "hash": 4000669587,
+          "pixels": 4842
+        }
+      },
+      {
+        "step": 9.8,
+        "points": 23308,
+        "programKind": "float",
+        "floatAccum": false,
+        "accumulation": "direct",
+        "subset": 8192,
+        "main": {
+          "hash": 2062322344,
+          "pixels": 6674
+        },
+        "reflected": {
+          "hash": 485453131,
+          "pixels": 5748
+        }
+      },
+      {
+        "step": 5,
+        "points": 28391,
+        "programKind": "float",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 2355618476,
+          "pixels": 5490
+        },
+        "reflected": {
+          "hash": 329349555,
+          "pixels": 4977
+        }
+      }
+    ],
+    "ledger": {
+      "allocatedTextureBytes": 0,
+      "allocatedBufferBytes": 0,
+      "allocatedDepthBytes": 0,
+      "accumulationColorBytes": 0,
+      "totalAllocatedBytes": 0,
+      "peakAllocatedBytes": 57694780,
+      "reallocCount": 0
+    }
+  },
+  {
+    "version": 1,
+    "id": "ply",
+    "bytes": 269046371,
+    "samples": [
+      {
+        "step": 0,
+        "points": 103399,
+        "programKind": "float",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 2590687344,
+          "pixels": 5755
+        },
+        "reflected": {
+          "hash": 3910524744,
+          "pixels": 4831
+        }
+      },
+      {
+        "step": 9,
+        "points": 115832,
+        "programKind": "float",
+        "floatAccum": false,
+        "accumulation": "direct",
+        "subset": 8192,
+        "main": {
+          "hash": 1485176953,
+          "pixels": 7356
+        },
+        "reflected": {
+          "hash": 2681976368,
+          "pixels": 5746
+        }
+      },
+      {
+        "step": 5,
+        "points": 106652,
+        "programKind": "float",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 466919098,
+          "pixels": 7259
+        },
+        "reflected": {
+          "hash": 1633146106,
+          "pixels": 5739
+        }
+      }
+    ],
+    "ledger": {
+      "allocatedTextureBytes": 0,
+      "allocatedBufferBytes": 0,
+      "allocatedDepthBytes": 0,
+      "accumulationColorBytes": 0,
+      "totalAllocatedBytes": 0,
+      "peakAllocatedBytes": 179659796,
+      "reallocCount": 0
+    }
+  },
+  {
+    "version": 2,
+    "id": "sog-quantized",
+    "bytes": 201997744,
+    "samples": [
+      {
+        "step": 0,
+        "points": 93189,
+        "programKind": "sog",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 3707011580,
+          "pixels": 6074
+        },
+        "reflected": {
+          "hash": 29200518,
+          "pixels": 5142
+        }
+      },
+      {
+        "step": 49,
+        "points": 106936,
+        "programKind": "sog",
+        "floatAccum": false,
+        "accumulation": "direct",
+        "subset": 8192,
+        "main": {
+          "hash": 920266696,
+          "pixels": 6144
+        },
+        "reflected": {
+          "hash": 835075021,
+          "pixels": 5064
+        }
+      },
+      {
+        "step": 25,
+        "points": 98361,
+        "programKind": "sog",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 3264272021,
+          "pixels": 5239
+        },
+        "reflected": {
+          "hash": 509698721,
+          "pixels": 4545
+        }
+      }
+    ],
+    "ledger": {
+      "allocatedTextureBytes": 0,
+      "allocatedBufferBytes": 0,
+      "allocatedDepthBytes": 0,
+      "accumulationColorBytes": 0,
+      "totalAllocatedBytes": 0,
+      "peakAllocatedBytes": 90626152,
+      "reallocCount": 3
+    }
+  },
+  {
+    "version": 3,
+    "id": "i3dv-anchor",
+    "bytes": 79781788,
+    "samples": [
+      {
+        "step": 0,
+        "points": 315427,
+        "programKind": "anchor",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 900037576,
+          "pixels": 5059
+        },
+        "reflected": {
+          "hash": 975668302,
+          "pixels": 3575
+        }
+      },
+      {
+        "step": 9,
+        "points": 347011,
+        "programKind": "anchor",
+        "floatAccum": false,
+        "accumulation": "direct",
+        "subset": 8192,
+        "main": {
+          "hash": 4188107665,
+          "pixels": 5801
+        },
+        "reflected": {
+          "hash": 2885470999,
+          "pixels": 4067
+        }
+      },
+      {
+        "step": 5,
+        "points": 320381,
+        "programKind": "anchor",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 1033197540,
+          "pixels": 4904
+        },
+        "reflected": {
+          "hash": 3527835824,
+          "pixels": 3548
+        }
+      }
+    ],
+    "ledger": {
+      "allocatedTextureBytes": 0,
+      "allocatedBufferBytes": 0,
+      "allocatedDepthBytes": 0,
+      "accumulationColorBytes": 0,
+      "totalAllocatedBytes": 0,
+      "peakAllocatedBytes": 112248240,
+      "reallocCount": 0
+    }
+  },
+  {
+    "version": 4,
+    "id": "chunk-4dv",
+    "bytes": 3594278104,
+    "samples": [
+      {
+        "step": 0,
+        "points": 177388,
+        "programKind": "chunk4dv",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 1767976627,
+          "pixels": 6291
+        },
+        "reflected": {
+          "hash": 4125297339,
+          "pixels": 4538
+        }
+      },
+      {
+        "step": 399,
+        "points": 73478,
+        "programKind": "chunk4dv",
+        "floatAccum": false,
+        "accumulation": "direct",
+        "subset": 8192,
+        "main": {
+          "hash": 67144167,
+          "pixels": 6915
+        },
+        "reflected": {
+          "hash": 4092235203,
+          "pixels": 5555
+        }
+      },
+      {
+        "step": 200,
+        "points": 77252,
+        "programKind": "chunk4dv",
+        "floatAccum": true,
+        "accumulation": "float",
+        "subset": 8192,
+        "main": {
+          "hash": 987494768,
+          "pixels": 6858
+        },
+        "reflected": {
+          "hash": 1337993831,
+          "pixels": 5849
+        }
+      }
+    ],
+    "ledger": {
+      "allocatedTextureBytes": 0,
+      "allocatedBufferBytes": 0,
+      "allocatedDepthBytes": 0,
+      "accumulationColorBytes": 0,
+      "totalAllocatedBytes": 0,
+      "peakAllocatedBytes": 260243456,
+      "reallocCount": 0
+    }
+  }
+]

@@ -1,0 +1,57 @@
+{
+  "distance": 1.2121072559802615,
+  "before": [
+    0,
+    0.5555702447891235,
+    0,
+    0.8314695954322815
+  ],
+  "moved": [
+    0,
+    0.6593458104907592,
+    0,
+    0.7518397960113099
+  ],
+  "again": [
+    0,
+    0.5555702447891235,
+    0,
+    0.8314695954322815
+  ],
+  "time": 9,
+  "paused": 9,
+  "delta": 372337,
+  "drift": 0,
+  "materials": [
+    "Serpentine",
+    "Ormolu",
+    "Slate"
+  ],
+  "gl": 0,
+  "stage": {
+    "geometryBytes": 3419816,
+    "textureBytes": 10922934,
+    "environmentBytes": 25165824,
+    "textureAllocations": 12,
+    "decodedHdrBytes": 16777216,
+    "loadPeakBytes": 81451614,
+    "peakPmremBytes": 67108864,
+    "downloadBytes": 9833319,
+    "environmentFallback": null,
+    "totalAllocatedBytes": 39508574
+  },
+  "ledger": {
+    "actorBytes": 58966772,
+    "propBytes": 0,
+    "stageBytes": 39508574,
+    "desktopBytes": 38702400,
+    "trackedBytes": 163109522,
+    "externalLayerEstimate": 0,
+    "sharedDeviceBytes": 25931776,
+    "loadPeakEstimate": 205052562
+  },
+  "released": [
+    0,
+    0
+  ]
+}

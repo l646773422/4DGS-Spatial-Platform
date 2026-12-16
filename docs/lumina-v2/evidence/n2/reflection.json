@@ -1,0 +1,38 @@
+{
+  "stage": "celestial-pavilion",
+  "w": 1024,
+  "h": 512,
+  "height": 0.15,
+  "drift": [
+    0,
+    0
+  ],
+  "delta": [
+    1304,
+    1367
+  ],
+  "above": [
+    0,
+    0
+  ],
+  "strength": [
+    123516,
+    129465
+  ],
+  "active": {
+    "reflection": true,
+    "coreDepth": true,
+    "detailPbr": false
+  },
+  "errors": [],
+  "glError": 0,
+  "ledger": {
+    "actorBytes": 42733320,
+    "propBytes": 0,
+    "stageBytes": 12931402,
+    "desktopBytes": 0,
+    "trackedBytes": 58757202,
+    "externalLayerEstimate": 3145728,
+    "sharedDeviceBytes": 3092480
+  }
+}

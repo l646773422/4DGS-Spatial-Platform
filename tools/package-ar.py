@@ -173,6 +173,62 @@ def validate_stage_model(path, triangles):
         raise ValueError(f"Expected indexed triangles: {path}")
     if type(triangles) is not int or triangles <= 0 or sum(data["accessors"][i]["count"] for i in indices) != triangles*3:
         raise ValueError(f"Wrong triangle count: {path}")
+    return data
+
+
+def validate_premiere(base, item):
+    stage=item["id"]
+    resources=set(item["resources"])
+    if stage in STAGE_IDS and not {"premiere", "show"}.issubset(item):
+        raise ValueError(f"Incomplete Premiere assets for {stage}")
+    if "premiere" in item:
+        p=item["premiere"]
+        model,env=p["model"],p["environment"]
+        if (not {model,env}.issubset(resources) or model!=stage+"/premiere/stage.glb"
+                or env!=stage+"/premiere/house.hdr"):
+            raise ValueError("Invalid Premiere model reference")
+        data=validate_stage_model(base/model,p["triangles"])
+        with (base/env).open("rb") as stream:
+            header=stream.read(512)
+            if not header.startswith(b"#?RADIANCE") or b"-Y 1024 +X 2048" not in header:
+                raise ValueError("Expected 2K Radiance environment")
+        if not data.get("animations") or not all(a.get("channels") and a.get("samplers") for a in data["animations"]):
+            raise ValueError("Missing stage mechanism")
+        surfaces=0
+        for mesh in data["meshes"]:
+            for part in mesh["primitives"]:
+                m=data["materials"][part["material"]]
+                if "occlusionTexture" not in m:
+                    continue
+                surfaces+=1
+                ao=m["occlusionTexture"]
+                if ao.get("texCoord")!=1 or not {"TEXCOORD_0","TEXCOORD_1"}<=part["attributes"].keys():
+                    raise ValueError("Missing UV channels")
+                pbr=m["pbrMetallicRoughness"]
+                for slot in (ao,m["normalTexture"],pbr["baseColorTexture"],pbr["metallicRoughnessTexture"]):
+                    texture=data["textures"][slot["index"]]
+                    if "KHR_texture_basisu" in texture.get("extensions",{}):
+                        source=texture["extensions"]["KHR_texture_basisu"]["source"]
+                        if data["images"][source]["mimeType"]!="image/ktx2":
+                            raise ValueError("Invalid KTX2 reference")
+                    elif slot is ao or slot is m["normalTexture"]:
+                        raise ValueError("Missing compressed surface")
+        if not surfaces:
+            raise ValueError("Missing PBR surfaces")
+    if "show" in item:
+        if item["show"]!=stage+"/show.json" or item["show"] not in resources:
+            raise ValueError("Unlisted Premiere show")
+        show=json.loads((base/item["show"]).read_bytes())
+        audio=show["audio"]
+        short=show["shortForm"]
+        if (show.get("schemaVersion")!=2 or show["stage"]!=stage or audio["rate"]!=48000 or
+                audio["duration"]!=short["duration"] or short["duration"]!=28 or short["bpm"]!=120 or
+                len(set(audio["stingers"]))<8 or show["fullSymphony"]["acts"]!=5):
+            raise ValueError("Invalid Premiere programme")
+        sounds=[stem+ext for stem in [audio["main"],*audio["stingers"]] for ext in (".ogg",".m4a")]
+        for f in [*sounds,audio["ir"]]:
+            if "/" in f or stage+"/audio/"+f not in resources:
+                raise ValueError("Unlisted music file "+f)
 
 
 def validate_stages():
@@ -197,6 +253,7 @@ def validate_stages():
                 or not environment.startswith(stage + "/") or not environment.endswith(".hdr")):
             raise ValueError(f"Missing stage resources: {stage}")
         validate_stage_model(base / model, item.get("triangles"))
+        validate_premiere(base,item)
         with (base / environment).open("rb") as stream:
             if not stream.read(512).startswith(b"#?RADIANCE"):
                 raise ValueError(f"Invalid HDR environment: {environment}")
@@ -223,6 +280,8 @@ def validate_entries():
         if not image.read_bytes().startswith(b"\xff\xd8\xff"):
             raise ValueError(f"Invalid review thumbnail: {image}")
     for path in AR_ROOT.rglob("*"):
+        if path.is_relative_to(AR_ROOT / "content/cast-ext"):
+            continue  # This entire optional mount is excluded below.
         if path.suffix.lower() in {".gsseq", ".gseq"}:
             raise ValueError(f"Keep local recordings outside the public ar/ site: {path}")
     for path in (AR_ROOT / "xr").rglob("*.js"):
@@ -230,6 +289,14 @@ def validate_entries():
             if not url.startswith(("./", "../")):
                 raise ValueError(f"Non-relative module {url} in {path}")
             resolve_asset(path.parent, url)
+
+
+def validate_premiere_entries():
+    """Enforce the second entry at package time, independent of the classic site."""
+    for name in ("xr/premiere.html", "xr/premiere/app.js", "xr/premiere/style.css",
+                 "xr/premiere/audio/probe.ogg", "xr/premiere/audio/probe.m4a"):
+        if not resolve_asset(AR_ROOT, name).stat().st_size:
+            raise ValueError(f"Empty Premiere release resource: {name}")
 
 
 def validate_output(output):
@@ -271,13 +338,14 @@ def package(output, include_lan_setup, requested_version):
     validate_three()
     validate_stages()
     validate_entries()
+    validate_premiere_entries()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".package-ar-", dir=output.parent) as temporary:
         bundle = Path(temporary) / "bundle"
         ignore = lambda directory, names: {
             name for name in names
             if name.startswith(".") or name == "__pycache__" or (name == "setup" and not include_lan_setup)
-            or Path(directory) / name in {AR_ROOT / "relocalize", AR_ROOT / "vendor/web-slam"}
+            or Path(directory) / name in {AR_ROOT / "relocalize", AR_ROOT / "vendor/web-slam", AR_ROOT / "content/cast-ext"}
         }
         shutil.copytree(AR_ROOT, bundle, ignore=ignore)
         files = []

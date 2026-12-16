@@ -1,0 +1,57 @@
+{
+  "distance": 1.1896032952207218,
+  "before": [
+    0,
+    -0.9238795042037964,
+    0,
+    0.3826834261417389
+  ],
+  "moved": [
+    0,
+    -0.9914448546920465,
+    0,
+    0.13052619451446898
+  ],
+  "again": [
+    0,
+    -0.9238795042037964,
+    0,
+    0.3826834261417389
+  ],
+  "time": 9,
+  "paused": 9,
+  "delta": 526291,
+  "drift": 0,
+  "materials": [
+    "Titanium",
+    "Enamel",
+    "Copper"
+  ],
+  "gl": 0,
+  "stage": {
+    "geometryBytes": 3797548,
+    "textureBytes": 9087926,
+    "environmentBytes": 25165824,
+    "textureAllocations": 11,
+    "decodedHdrBytes": 16777216,
+    "loadPeakBytes": 79994338,
+    "peakPmremBytes": 67108864,
+    "downloadBytes": 8198790,
+    "environmentFallback": null,
+    "totalAllocatedBytes": 38051298
+  },
+  "ledger": {
+    "actorBytes": 58934004,
+    "propBytes": 0,
+    "stageBytes": 38051298,
+    "desktopBytes": 38702400,
+    "trackedBytes": 160570902,
+    "externalLayerEstimate": 0,
+    "sharedDeviceBytes": 24883200,
+    "loadPeakEstimate": 202513942
+  },
+  "released": [
+    0,
+    0
+  ]
+}

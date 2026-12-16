@@ -17,6 +17,22 @@ export function pavilionLampY(i,time){
 }
 
 
+// The two inner lamps frame the principal's full travelling range. The
+// additional sixteen start below the lake, joining the original eight.
+const festival=PAVILION_LAMPS.map(p=>[...p]);
+festival[0]=[-2.13,1.04,-2.68];festival[1]=[2.16,1.21,-2.84];
+for(let i=0;i<16;i++){
+ const sign=i%2?1:-1,k=i>>1;
+ festival.push([sign*(2.27+(k*1.67)%5.97),-.91,-3.1-(k*2.05+i*.89)%6.56]);
+}
+export function lampSites(v2){return v2?festival:PAVILION_LAMPS;}
+export function festivalY(i,t,reduced){
+ const x=Math.max(0,t-18-i%5*.19);
+ const rise=Math.min(1,x/1.25);
+ const lift=(.15+.039*((i*11)%9))*x+(i>=8?1.31*rise*rise*(3.-2.*rise):0);
+ const base=festival[i][1];
+ return base+lift*(reduced?.54:1)+(reduced?0:.051*Math.sin(t*.65+2.39*i));
+}
 const lampVertex=`
  uniform float clock;
  uniform vec3 wick[8];
@@ -239,11 +255,13 @@ const petalFragment=`
 export function createPavilionLamps(back,uniforms){
  const root=new T.Group();
  root.name='Gilded offering lamps';root.visible=false;back.add(root);
- const wick=PAVILION_LAMPS.map(p=>new T.Vector3(...p));
+ const extended=!!uniforms.shortForm;
+ const wick=lampSites(extended).map(p=>new T.Vector3(...p));
  const shared={clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:{value:wick},show:{value:0},hazeExtent:{value:1}};
- const count=PAVILION_LAMPS.length;
+ const count=wick.length;
  function batch(name,g,vertexShader,fragmentShader,order,options={}){
   g.instanceCount=count;
+  if(extended)vertexShader=vertexShader.replace('wick[8]','wick[24]');
   const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:shared,
    transparent:true,toneMapped:false,...options});
   mat.forceSinglePass=true;
@@ -264,7 +282,8 @@ export function createPavilionLamps(back,uniforms){
    shared.show.value=T.MathUtils.smoothstep(state.reveal,.03,.94);
    root.visible=shared.show.value>.001;
    if(!root.visible)return;
-   for(let i=0;i<count;i++)wick[i].y=pavilionLampY(i,t);
+   for(let i=0;i<count;i++)wick[i].y=extended?festivalY(i,state.festivalTime??scene.clock.time,scene.intro.reducedMotion):pavilionLampY(i,t);
+   if(extended)for(const obj of root.children)if(obj!==petals)obj.geometry.instanceCount=(state.festivalTime??scene.clock.time)<18?8:count;
    shared.hazeExtent.value=state.effects?.beams===false ? .70 : 1;
    petals.geometry.instanceCount=state.quality==='lite'?80:128;
   }

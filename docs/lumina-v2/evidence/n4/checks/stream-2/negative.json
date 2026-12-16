@@ -1,0 +1,75 @@
+{
+  "failed": [
+    [
+      "different MLP",
+      "Error",
+      "Invalid v5 frame or adjacent weight reference"
+    ],
+    [
+      "origin",
+      "Error",
+      "Invalid cast URL or extent"
+    ],
+    [
+      "block",
+      "RangeError",
+      "Invalid v5 range"
+    ],
+    [
+      "seek",
+      "AbortError",
+      "signal is aborted without reason"
+    ],
+    [
+      "200",
+      "Error",
+      "Range ignored or programme changed (200)"
+    ],
+    [
+      "416",
+      "Error",
+      "Unsatisfiable Range 416"
+    ],
+    [
+      "extent",
+      "Error",
+      "Invalid Content-Range or ETag"
+    ],
+    [
+      "overflow",
+      "Error",
+      "Overlong media block"
+    ],
+    [
+      "etag",
+      "Error",
+      "Invalid Content-Range or ETag"
+    ],
+    [
+      "truncated",
+      "Error",
+      "Short media block"
+    ],
+    [
+      "corrupt",
+      "Error",
+      "Invalid Anchor data or weights"
+    ]
+  ],
+  "cancels": 5,
+  "emitted": 12288,
+  "ifRange": true,
+  "stats": {
+    "reads": 3,
+    "bytes": 7570826,
+    "largest": 7568140,
+    "cancelled": 1
+  },
+  "refs": [
+    false,
+    true,
+    true,
+    false,
+    false
+  ]
+}

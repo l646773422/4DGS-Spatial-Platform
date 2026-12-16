@@ -1,0 +1,288 @@
+import * as T from '../../vendor/three/build/three.module.min.js';
+import {lensGLSL,additive} from '../objects/stage/lens.js';
+import {driftingGold} from '../objects/stage/pavilion-lamps-geometry.js';
+import {smooth} from './score.js';
+
+const night=`
+ varying vec3 bearing;
+ void main(){
+  bearing=position;
+  gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww;
+ }`;
+const twilight=`
+ varying vec3 bearing;
+ uniform float score,alpha;
+ uniform vec3 hue;
+ float randomCell(vec3 cell){return fract(sin(dot(cell,vec3(149.55,26.88,81.7)))*4771.433);}
+ void main(){
+  vec3 d=normalize(bearing);
+  vec3 ink=vec3(.00065,.00155,.0046);
+  float t=score*.041;
+  float band=d.y+.13*sin(3.*d.x+t)+.19;
+  ink+=vec3(.003,.015,.036)*exp(-abs(band)*11.);
+  vec3 cell=d*63.;
+  float seed=randomCell(floor(cell));
+  vec3 shift=vec3(seed,randomCell(floor(cell)+137.),randomCell(floor(cell)-13.));
+  float sparkle=1.-smoothstep(.0,.152,length(fract(cell)-(.16+.68*shift)));
+  float power=sparkle*step(.37,seed)*(.65+.35*sin(2.*score+19.*seed));
+  ink+=mix(vec3(.33,.65,.98),hue,seed)*power;
+  float filaments=0.;
+  for(int i=0;i<5;i++){
+   float q=float(i);
+   float a=.09*q+t;
+   float stratum=band+.064*sin((d.x+.34)*5.+a)+.06*q-.14;
+   float x=abs(stratum);
+   filaments+=exp(-x*237.)*.014+exp(-x*1390.)*.074;
+  }
+  ink+=hue*filaments*(.2+.8*abs(d.x));
+  gl_FragColor=vec4(ink,alpha);
+  #include <colorspace_fragment>
+ }`;
+const vertex=`
+ varying vec2 st;
+ varying vec3 n,eye;
+ void main(){
+  vec4 p=modelViewMatrix*vec4(position,1.);
+  n=normalMatrix*normal;eye=-p.xyz;st=uv*2.-1.;
+  gl_Position=projectionMatrix*p;
+ }`;
+const head=`
+ varying vec2 st;
+ varying vec3 n,eye;
+ uniform float score,alpha;
+ uniform vec3 hue;
+`;
+const finish=`
+ #include <colorspace_fragment>
+ }`;
+const halo=head+lensGLSL+`
+ void main(){
+  if(insideLens())discard;
+  float rr=dot(st,st);
+  float a=exp(-rr*5.)*.26+exp(-rr*96.)*.27;
+  a+=.49*exp(-abs(st.x)*294.-abs(st.y)*6.)+.53*exp(-abs(st.y)*251.-abs(st.x)*3.6);
+  gl_FragColor=vec4(hue,a*alpha*(1.-smoothstep(.76,1.,rr)));
+`+finish;
+const amber=head+lensGLSL+`
+ void main(){
+  if(insideLens())discard;
+  float side=abs(dot(normalize(n),normalize(eye)));
+  vec3 light=mix(hue*.055,vec3(1.,.93,.64),pow(1.-side,3.));
+  float sparkle=max(0.,dot(normalize(n),normalize(vec3(-.61,.44,.88))));
+  gl_FragColor=vec4(light+hue*(.21+.34*side+pow(sparkle,5.)),alpha);
+`+finish;
+const leaf=head+lensGLSL+`
+ void main(){
+  if(insideLens())discard;
+  float u=st.x+.12*st.y;
+  float veins=exp(-abs(sin(26.*(st.y-.29*abs(u))))*7.);
+  float line=exp(-abs(u)*46.);
+  vec3 base=mix(vec3(1.,.69,.27),hue*vec3(.62,.22,.04),.48+.43*u);
+  base*=.61+.28*abs(dot(normalize(n),normalize(eye)));
+  base+=hue*(.065*veins+.56*line+.75*pow(abs(u),5.))+.018;
+  base+=vec3(.31,.32,.11)*smoothstep(.5,.95,st.y);
+  gl_FragColor=vec4(base,alpha);
+`+finish;
+
+// Edge-curled petal with a raised midrib, folded sides and a pointed base.
+function silk(){
+ const g=new T.PlaneGeometry(1,1,16,26),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i)*2,t=p.getY(i)+.5;
+  const w=Math.pow(Math.max(.000005,Math.sin(Math.PI*t)),.67)*(.28+.14*t);
+  p.setXYZ(i,x*w+.14*t*t,t-.5-.046*Math.exp(-x*x*35)*t**9,
+   .126*x*x+.08*Math.abs(x)+.194*t*t-.125*t+.061*x*Math.sin(5*t));
+ }
+ g.computeVertexNormals();return g;
+}
+function emblem(motif){
+ switch(motif){
+  case 'prism':return new T.OctahedronGeometry(.49,0).scale(.71,1.31,.76);
+  case 'tide':return new T.SphereGeometry(.39,18,12).scale(.87,1.2,.87);
+  case 'orbit':return new T.TorusGeometry(.37,.038,8,48);
+  default:return silk();
+ }
+}
+
+function scatter(motif){
+ const gold=driftingGold(490);
+ if(!motif)return gold;
+ const shape=motif==='prism'?new T.OctahedronGeometry(.47):motif==='tide'?
+  new T.IcosahedronGeometry(.22):new T.BoxGeometry(.062,.83,.06);
+ gold.setIndex(shape.index);
+ gold.setAttribute('position',shape.getAttribute('position'));
+ gold.deleteAttribute('normal');
+ return gold;
+}
+
+const petalsVertex=`
+ attribute vec4 seed;
+ uniform float travel,clearPath,climax;
+ varying float glint;
+ varying vec2 cell;
+ varying vec3 positionV;
+ mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+ void main(){
+  float t=travel;
+  float a=6.283185*seed.x+t*(.22+.28*seed.z);
+  float radius=1.04+.99*seed.w;
+  float cycle=fract(seed.y+t*(.09+.062*seed.x));
+  vec3 at=vec3(sin(a)*radius,cycle*(1.92+seed.z*.76),cos(a)*radius);
+  #ifdef PRISM
+  at.xz*=1.+.42*cycle;
+  at.y*=1.+.51*climax;
+  #elif defined(TIDE)
+  at.xz+=vec2(sin(t*.64+seed.z*6.),cos(t*.43+seed.x*6.))*.23;
+  at.y*=1.41;
+  #elif defined(ORBIT)
+  at.y=.28+radius*.43+.49*sin(a*2.+seed.z*.77);
+  #endif
+  float crossPath=1.-smoothstep(.86,1.64,abs(at.x));
+  // No stamp: keep particles beyond the performer's entire travelling envelope.
+  at.x+=clearPath*sign(at.x)*crossPath*1.56;
+  vec3 p=position;
+  p.xy=rot(a+seed.w*8.+1.76*t)*p.xy;
+  p.xz=rot(1.97*t+3.9*seed.y)*p.xz;
+  vec4 board=modelViewMatrix*vec4(at+p*(.018+.059*seed.z),1.);
+  positionV=board.xyz;
+  glint=smoothstep(.01,.21,cycle)*(1.-smoothstep(.73,1.,cycle))*(.66+.24*cos(a*2.4+t));
+  glint*=smoothstep(.74,1.33,length(board.xyz));
+  cell=position.xy;
+  gl_Position=projectionMatrix*board;
+ }`;
+const petalsFragment=lensGLSL+`
+ uniform float intensity;
+ uniform vec3 hue;
+ varying float glint;
+ varying vec2 cell;
+ void main(){
+  if(insideLens())discard;
+  vec3 color=hue*(.76+.52*glint+cell.y*.57)+.27*pow(abs(cell.x)*4.7,3.);
+  gl_FragColor=vec4(color,intensity*glint);
+`+finish;
+
+// A vertical light fan follows the measured feet. It belongs to Pass A, so
+// neither eye tints the performer as the fan crosses the dancer's silhouette.
+const shaftVertex=`
+ uniform vec4 uContactBody;
+ varying vec2 ray;
+ void main(){
+  ray=uv;
+  vec3 p=position;
+  p.y+=2.65;
+  p.x+=uContactBody.x*1.16-.24*p.y;
+  p.z+=uContactBody.y-.46-.12*p.y;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+ }`;
+const shaftFragment=`
+ varying vec2 ray;
+ uniform vec4 shortForm;
+ uniform vec3 hue;
+ uniform float intensity,score;
+ void main(){
+  float y=ray.y,x=(ray.x-.5)/(.19-.109*y);
+  float feather=exp(-x*x*.96);
+  float grain=sin(x*26.+sin(x*15.)+score*.23)*.027;
+  float halo=exp(-(x*x*1.44+pow(abs(y-.179)*4.7,2.)));
+  float fall=smoothstep(.0,.09,y)*(1.-smoothstep(.68,1.,y));
+  float amount=feather*fall*(.115+grain)+(.24+shortForm.y*.42)*halo;
+  vec3 moon=mix(vec3(.225,.435,.68),hue,.095+.66*shortForm.y+.36*shortForm.z);
+  gl_FragColor=vec4(moon,amount*intensity);
+`+finish;
+
+export function createSpectacle({A,C,front,back,uniforms},programme){
+ const score={value:0},hue={value:new T.Vector3(...programme.gold)};
+ const shared={...uniforms,score,hue};
+ function create(parent,geometry,fragmentShader,order,options={}){
+  const mat=new T.ShaderMaterial({uniforms:{...shared,alpha:{value:1},intensity:{value:1}},
+   vertexShader:vertex,fragmentShader,transparent:true,side:T.DoubleSide,depthWrite:false,
+   toneMapped:false,...options});
+  mat.forceSinglePass=true;
+  const mesh=new T.Mesh(geometry,mat);
+  mesh.frustumCulled=false;mesh.renderOrder=order;parent.add(mesh);
+  return mesh;
+ }
+ const heavens=create(A,new T.BoxGeometry(2,2,2),twilight,-1000,{side:T.BackSide,vertexShader:night});
+ const star=new T.Group(),flower=new T.Group();
+ C.add(star,flower);
+ const bead=create(star,new T.IcosahedronGeometry(.033,0),amber,75);
+ const loops=Array.from({length:3},(_,i)=>{
+  const g=new T.TorusGeometry(.058+i*.009,.00085,6,96);
+  return create(star,g,amber,74);
+ });
+ const glow=create(star,new T.PlaneGeometry(.49,.49),halo,77,additive);
+ const motif=programme.motif;
+ const invitation=create(flower,emblem(motif),motif?amber:leaf,78);
+ const satellite=motif==='orbit'?create(flower,new T.SphereGeometry(.014,12,8),amber,77):null;
+ const glint=create(flower,new T.PlaneGeometry(.39,.37),halo,79,additive);
+ const shaft=create(back,new T.PlaneGeometry(4.45,5.3),shaftFragment,29,{...additive,vertexShader:shaftVertex});
+ const swarm=create(front,scatter(motif),petalsFragment,61,{vertexShader:petalsVertex,
+  defines:motif?{[motif.toUpperCase()]:1}:{}});
+ const field=swarm.material.uniforms;
+ Object.assign(field,{travel:{value:0},clearPath:{value:0},climax:{value:0}});
+ const path=create(C,new T.PlaneGeometry(.18,.18),halo,80,additive);
+ const eye=new T.Vector3(),q=new T.Quaternion(),camera=new T.Matrix4(),to=new T.Vector3(),origin=new T.Vector3();
+ const set=(obj,opacity)=>{obj.visible=opacity>.001;obj.material.uniforms.alpha.value=opacity;};
+ let safe=1,last=null;
+ return {update(state,blend){
+  const {clock,stageState:s,interaction:i,stageRoot}=state;
+  const t=clock.time,reduced=state.intro.reducedMotion,turn=t*(reduced?.13:1);
+  score.value=turn;
+  const room=s.house??1,light=blend==='additive'?.36:1;
+  const auto=i.ignitedAt??3.45;
+  const flight=smooth(auto,auto+1.2,t);
+  const opacity=smooth(0,.52,t)*(1-smooth(auto+.42,auto+1.2,t))*light;
+  star.visible=!!i.origin&&opacity>.001;
+  heavens.visible=room>.001&&t<6.1&&blend!=='additive';
+  heavens.material.uniforms.alpha.value=room*(1-smooth(3.95,6.,t));
+  camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
+  if(star.visible){
+   star.position.fromArray(i.origin);star.quaternion.copy(q);
+   to.fromArray(stageRoot.center);to.y+=.09;
+   star.position.lerp(to,flight);
+   star.position.x+=.51*Math.sin(flight*Math.PI)*(reduced?.12:1);
+   star.position.y+=.21*Math.sin(flight*Math.PI*2)*(reduced?.08:1);
+   if(eye.distanceTo(star.position)<.72)star.visible=false;
+   const spin=turn*1.16;
+   bead.rotation.set(spin*.65,spin,.45);
+   const pulse=1+.09*Math.sin(3.14*turn);
+   bead.scale.setScalar(pulse);
+   for(const [k,ring] of loops.entries()){
+    ring.rotation.set(.1+spin*(k%2?-.29:.47),1.15*k+spin*.21,k*1.1+spin*.38);
+    set(ring,.94*opacity);
+   }
+   glow.scale.setScalar(pulse);
+   set(bead,opacity);set(glow,.76*opacity);
+  }
+  flower.visible=!!i.petal&&t>=12;
+  if(flower.visible){
+   flower.position.fromArray(i.petal);flower.quaternion.copy(q);
+   invitation.scale.setScalar(.081);
+   invitation.rotation.set(.32*Math.sin(turn*2),-.27+.49*Math.sin(turn),-.56+.28*Math.cos(2*turn));
+   const show=smooth(12,12.39,t)*(1-smooth(15.5,16,t));
+   if(satellite)set(satellite,show);
+   set(invitation,show);set(glint,show*(.39+.09*Math.sin(4*turn)));
+  }
+  const cue=i.lastCue;
+  path.visible=false;
+  if(cue?.position&&t>=cue.from&&t<cue.at&&cue.at>cue.from){
+   const u=(t-cue.from)/(cue.at-cue.from);
+   origin.fromArray(cue.position);to.fromArray(stageRoot.center);to.y+=.12;
+   path.position.lerpVectors(origin,to,u);path.position.y+=Math.sin(Math.PI*u)*(reduced?.18:.64);
+   path.quaternion.copy(q);
+   set(path,eye.distanceTo(path.position)>.72?1:0);
+  }
+  const dt=Math.abs(t-(last??t));last=t;
+  const stamp=!!s.opticsV2.coreDepth&&!i.palm;
+  safe=stamp?Math.max(0,safe-Math.min(1,dt*2.4)):1;
+  field.travel.value=turn;field.clearPath.value=safe;
+  field.climax.value=s.climax;
+  field.intensity.value=(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);
+  swarm.visible=field.intensity.value>.02&&s.effects.particles;
+  swarm.geometry.instanceCount=Math.round((s.quality==='lite'?38:84)*(1+3.57*s.climax));
+  const hold=s.hold??0;
+  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm;
+  shaft.material.uniforms.intensity.value=light*room*s.reveal*(.72+.43*hold);
+  return swarm.visible&&stamp;
+ }};
+}

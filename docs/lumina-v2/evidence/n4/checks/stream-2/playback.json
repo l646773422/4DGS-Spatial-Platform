@@ -1,0 +1,47 @@
+{
+  "samples": [
+    {
+      "goal": 0,
+      "current": 0,
+      "program": "anchor"
+    },
+    {
+      "goal": 8,
+      "current": 8,
+      "program": "anchor"
+    },
+    {
+      "goal": 4,
+      "current": 4,
+      "program": "anchor"
+    },
+    {
+      "goal": 2,
+      "current": 2,
+      "program": "anchor"
+    },
+    {
+      "goal": 9,
+      "current": 9,
+      "program": "anchor"
+    }
+  ],
+  "stats": {
+    "reads": 30,
+    "bytes": 185416282,
+    "largest": 8388608,
+    "cancelled": 2
+  },
+  "load": {
+    "actorBytes": 65812736,
+    "propBytes": 0,
+    "stageBytes": 39508574,
+    "desktopBytes": 17200960,
+    "trackedBytes": 134630046,
+    "externalLayerEstimate": 0,
+    "sharedDeviceBytes": 12107776,
+    "loadPeakEstimate": 176573086
+  },
+  "gl": 0,
+  "errors": []
+}

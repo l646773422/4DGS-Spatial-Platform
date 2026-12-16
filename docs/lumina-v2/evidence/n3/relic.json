@@ -1,0 +1,46 @@
+{
+  "base": [
+    0,
+    1
+  ],
+  "active": [
+    1,
+    4
+  ],
+  "after": [
+    0,
+    1
+  ],
+  "dropped": 1,
+  "stats": {
+    "grabs": 1,
+    "throws": 1,
+    "drops": 0,
+    "impacts": 2,
+    "shield": 1
+  },
+  "groups": [
+    67109376,
+    33557504,
+    134218240
+  ],
+  "sensor": true,
+  "foleys": 2,
+  "center": [
+    0,
+    0,
+    -4.2
+  ],
+  "errors": [],
+  "gl": 0,
+  "ledger": {
+    "actorBytes": 42694336,
+    "propBytes": 0,
+    "stageBytes": 40577526,
+    "desktopBytes": 0,
+    "trackedBytes": 83271862,
+    "externalLayerEstimate": 4194304,
+    "sharedDeviceBytes": 0,
+    "loadPeakEstimate": 125214902
+  }
+}

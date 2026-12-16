@@ -495,12 +495,19 @@ function parseAnchorFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fals
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   self.onmessage = async ({ data }) => {
     try {
-      if (data.type === 'decode') {
+      if (data.type === 'decode' || data.type === 'decode-remote') {
         const { requestId, frameIndex, file, offset, byteLength, cameraBack, needCalibration } = data;
-        const blob = offset === 0 && byteLength === file.size
-          ? file
-          : file.slice(offset, offset + byteLength);
-        const buffer = await blob.arrayBuffer();
+        let buffer;
+        if (data.type === 'decode-remote') {
+          if (!(data.payload instanceof ArrayBuffer) || data.payload.byteLength > 32 * 1048576)
+            throw new Error('Invalid remote block');
+          buffer = data.payload;
+        } else {
+          const blob = offset === 0 && byteLength === file.size
+            ? file
+            : file.slice(offset, offset + byteLength);
+          buffer = await blob.arrayBuffer();
+        }
         const result = parseAnchorFrame(buffer, cameraBack, needCalibration);
         self.postMessage(
           { type: 'decoded', requestId, frameIndex, ...result },

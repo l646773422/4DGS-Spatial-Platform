@@ -1,0 +1,102 @@
+{
+  "guard": {
+    "legacySources": 106,
+    "entrances": [
+      "ar/xr/index.html",
+      "ar/xr/review.html",
+      "Start-Lumina.cmd",
+      "Start-PICO.cmd",
+      "tools/stages/canary.js"
+    ],
+    "changed": []
+  },
+  "stage": "abyssal-aurora",
+  "timing": {
+    "desktop": {
+      "full": {
+        "count": 1675,
+        "p95": 16.90000009536743,
+        "p99": 17,
+        "max": 17.40000009536743
+      },
+      "steady": {
+        "count": 942,
+        "p95": 16.90000009536743,
+        "p99": 17,
+        "max": 17.40000009536743
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      }
+    },
+    "stereo": {
+      "full": {
+        "count": 1293,
+        "p95": 22.5,
+        "p99": 22.799999952316284,
+        "max": 29.200000047683716
+      },
+      "steady": {
+        "count": 728,
+        "p95": 22.40000009536743,
+        "p99": 22.799999952316284,
+        "max": 23.09999990463257
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      }
+    }
+  },
+  "profiles": {
+    "ogg": {
+      "lufs": -15.198190351950418,
+      "truePeakDb": -1.8224555253982544,
+      "correlation": 0.7709412300016923,
+      "decodedBytes": 13827840,
+      "frames": 1344000,
+      "sections": [
+        0.07142224907875061,
+        0.1346476674079895,
+        0.07234810292720795,
+        0.18522752821445465,
+        0.17293259501457214
+      ]
+    },
+    "m4a": {
+      "lufs": -15.204199169723013,
+      "truePeakDb": -1.7026798725128174,
+      "correlation": 0.7704023245811953,
+      "decodedBytes": 13827840,
+      "frames": 1344000,
+      "sections": [
+        0.07131002843379974,
+        0.1346636414527893,
+        0.07238871604204178,
+        0.18508638441562653,
+        0.17292359471321106
+      ]
+    }
+  },
+  "hash": "eb365dde5b84cccfcc9abc4b60d972104451927bb7e4b9f282167da4976d2128",
+  "trackedPeak": 162197872
+}

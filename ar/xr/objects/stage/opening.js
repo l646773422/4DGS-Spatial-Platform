@@ -121,7 +121,7 @@ export class Opening{
    return this.clock.tick(frame,{playing,timeScale,bpm:120});
   }
   const state=sampleIntro(this.config,this.options.preset,clock.time,this.turnAt);
-  this.state={...state,mode:this.options.mode,waiting:this.waiting,
+  this.state={...state,mode:this.options.mode,waiting:this.waiting,canTurn:this.config.interaction.card&&this.turnAt===-Infinity,
    remaining:this.config.interaction.timeout-this.elapsed,reducedMotion:this.options.reducedMotion,
    info:{...info,chapter:state.chapter},quality};
   return clock;

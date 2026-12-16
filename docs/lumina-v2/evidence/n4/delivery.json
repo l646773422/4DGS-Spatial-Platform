@@ -1,0 +1,222 @@
+{
+  "version": "4dgs-978ac64b1fec",
+  "automated": {
+    "legacy": 60,
+    "stage": 79
+  },
+  "sourceAudit": {
+    "legacySources": 106,
+    "entrances": [
+      "ar/xr/index.html",
+      "ar/xr/review.html",
+      "Start-Lumina.cmd",
+      "Start-PICO.cmd",
+      "tools/stages/canary.js"
+    ],
+    "changed": []
+  },
+  "domains": {
+    "actor-slots": 2,
+    "mirror": 3,
+    "depth-lens-canary": 1,
+    "audio": 3,
+    "clocks": 2,
+    "input": 2,
+    "interaction": 2,
+    "stream": 3,
+    "stage": 5,
+    "portable": 2
+  },
+  "media": {
+    "celestial-pavilion": {
+      "sha256": "9fafb5aa0e561100117bfbe8fa0ca38d98ef24425ae8b6157dec85b396313eae",
+      "frames": 1684,
+      "maximumClockMs": 0.14599995231634466,
+      "pcmBytes": 13716480,
+      "gpuBytes": 165543438
+    },
+    "prism-nova": {
+      "sha256": "e229b4f3b36dafd37cdd34d5a48c426adb79b457fba600ad1d4c994f06f274b2",
+      "frames": 1684,
+      "maximumClockMs": 0.13800004768427243,
+      "pcmBytes": 13635840,
+      "gpuBytes": 162709726
+    },
+    "abyssal-aurora": {
+      "sha256": "eb365dde5b84cccfcc9abc4b60d972104451927bb7e4b9f282167da4976d2128",
+      "frames": 1685,
+      "maximumClockMs": 0.12099990463454446,
+      "pcmBytes": 13827840,
+      "gpuBytes": 162197872
+    },
+    "cyber-observatory": {
+      "sha256": "f4b50308993544c9bfd48e1918a02e117ba8b8f7a1648d12a4aa66bef7ce0cb4",
+      "frames": 1684,
+      "maximumClockMs": 0.061000047686832204,
+      "pcmBytes": 13552512,
+      "gpuBytes": 163022062
+    }
+  },
+  "zip": {
+    "version": "4dgs-978ac64b1fec",
+    "zip": "LUMINA-2.0-Premiere-4dgs-978ac64b1fec-b7777bc9.zip",
+    "bytes": 257471022,
+    "sha256": "8933d9b23ee63f9b948367b53ce8ce64b4f29f784d97afdeb8a690767d47df6e",
+    "entries": 417,
+    "manifestFiles": 409,
+    "manifestBytes": 310696230,
+    "manifestSha256": "f976c907e884d8024f46e5a8d6ea398f6dbdf22edbd2d28c11bd29e577e90a51",
+    "testedUnpacked": true
+  },
+  "endurance": {
+    "platform": "Chrome desktop HDR 1920 × 1080",
+    "probe": false,
+    "clickToStartMs": 5639.100000143051,
+    "durationMs": 1952603,
+    "afterWarmupMs": 1826015,
+    "frames": 115229,
+    "errors": [],
+    "glChecks": 3956,
+    "peakGpu": 165122122,
+    "peakLoad": 207065162,
+    "peakPcm": 13827840,
+    "wall": {
+      "n": 116928,
+      "p95": 16.800000000046566,
+      "p99": 16.800000000046566,
+      "max": 166.70000000006985,
+      "over50": 59
+    },
+    "rendered": {
+      "n": 115072,
+      "p95": 16.800000000046566,
+      "p99": 16.800000000046566,
+      "max": 1133.4000000000233,
+      "over50": 63
+    },
+    "steady": {
+      "n": 56449,
+      "p95": 16.800000000046566,
+      "p99": 16.800000000046566,
+      "max": 116.69999999995343,
+      "over50": 2
+    },
+    "browser": "159.0.8154.59",
+    "venues": {
+      "celestial-pavilion": {
+        "runs": 15,
+        "resources": {
+          "Texture": 69,
+          "Framebuffer": 10,
+          "Renderbuffer": 2,
+          "Program": 39,
+          "Shader": 4,
+          "Buffer": 252,
+          "VertexArray": 109,
+          "Sampler": 0,
+          "Query": 1,
+          "TransformFeedback": 0
+        },
+        "pcmBytes": 13716480,
+        "trackedBytes": 165122122,
+        "heapBytes": {
+          "first": 35776748,
+          "last": 36999169,
+          "min": 34372809,
+          "max": 36999169
+        }
+      },
+      "prism-nova": {
+        "runs": 15,
+        "resources": {
+          "Texture": 65,
+          "Framebuffer": 10,
+          "Renderbuffer": 2,
+          "Program": 48,
+          "Shader": 4,
+          "Buffer": 244,
+          "VertexArray": 111,
+          "Sampler": 0,
+          "Query": 1,
+          "TransformFeedback": 0
+        },
+        "pcmBytes": 13635840,
+        "trackedBytes": 162288410,
+        "heapBytes": {
+          "first": 33107019,
+          "last": 34178744,
+          "min": 31671316,
+          "max": 34178744
+        }
+      },
+      "abyssal-aurora": {
+        "runs": 15,
+        "resources": {
+          "Texture": 68,
+          "Framebuffer": 9,
+          "Renderbuffer": 2,
+          "Program": 36,
+          "Shader": 4,
+          "Buffer": 255,
+          "VertexArray": 113,
+          "Sampler": 0,
+          "Query": 1,
+          "TransformFeedback": 0
+        },
+        "pcmBytes": 13827840,
+        "trackedBytes": 161809324,
+        "heapBytes": {
+          "first": 31377128,
+          "last": 35049628,
+          "min": 31377128,
+          "max": 35049628
+        }
+      },
+      "cyber-observatory": {
+        "runs": 15,
+        "resources": {
+          "Texture": 67,
+          "Framebuffer": 9,
+          "Renderbuffer": 2,
+          "Program": 36,
+          "Shader": 4,
+          "Buffer": 250,
+          "VertexArray": 111,
+          "Sampler": 0,
+          "Query": 1,
+          "TransformFeedback": 0
+        },
+        "pcmBytes": 13552512,
+        "trackedBytes": 162616270,
+        "heapBytes": {
+          "first": 32443261,
+          "last": 36366361,
+          "min": 32443261,
+          "max": 36366361
+        }
+      }
+    },
+    "shows": 60,
+    "switches": 59,
+    "medianChangeMs": 3648,
+    "longestChangeMs": 4224,
+    "impacts": 49,
+    "glBalance": {
+      "Texture": 0,
+      "Framebuffer": 0,
+      "Renderbuffer": 0,
+      "Program": 0,
+      "Shader": 0,
+      "Buffer": 0,
+      "VertexArray": 0,
+      "Sampler": 0,
+      "Query": 0,
+      "TransformFeedback": 0
+    },
+    "decodedAfterExit": 230400
+  },
+  "unverified": [
+    "PICO immersive AR and VR with headset worn, 72 Hz and comfort",
+    "Real 45-90 second calibrated performance with matching music"
+  ]
+}

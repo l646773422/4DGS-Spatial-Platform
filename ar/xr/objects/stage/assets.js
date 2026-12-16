@@ -13,7 +13,7 @@ async function request(url,signal){
  return response;
 }
 
-async function selection(id,signal){
+async function selection(id,signal,premiere=false){
  if(typeof id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id))throw new Error('Invalid stage id');
  const catalog=await (await request(catalogURL,signal)).json();
  if(catalog.schemaVersion!==1||!Array.isArray(catalog.items)||!Array.isArray(catalog.files))
@@ -28,12 +28,13 @@ async function selection(id,signal){
      file.bytes<=0||!/^[0-9a-f]{64}$/.test(file.sha256))throw new Error('Invalid stage file: '+path);
   files.set(path,file);
  }
- const {resources,model,environment}=entry;
+ const {resources}=entry;
+ const {model,environment}=premiere&&entry.premiere?entry.premiere:entry;
  if(!Array.isArray(resources)||!resources.includes(model)||!resources.includes(environment)||
     !model?.endsWith('.glb')||!environment?.endsWith('.hdr')||
     resources.some(name=>!files.has(name)||!files.has(files.get(name).license)))
   throw new Error('Invalid stage resources: '+id);
- return {entry,model:files.get(model),environment:files.get(environment)};
+ return {entry,files,model:files.get(model),environment:files.get(environment)};
 }
 
 async function verified(file,signal){
@@ -136,7 +137,7 @@ async function decode(buffer,renderer,signal){
    model.dispose();
    throw new Error('Stage model or embedded image failed to decode');
   }
-  return {...model,scene:gltf.scene};
+  return {...model,scene:gltf.scene,animations:gltf.animations};
  }finally{
   closed=true;
   for(const url of urls)URL.revokeObjectURL(url);
@@ -212,7 +213,7 @@ function prefilter(renderer,hdr){
  const {width,height,data,type}=new RGBELoader().parse(hdr);
  if(width!==2*height||width<64)throw new Error('Stage environment requires a 2:1 equirectangular HDR');
  if(!halfFloatTarget(renderer.getContext())){
-  return {target:null,pmremBytes:0,peakPmremBytes:0,environmentFallback:'half-float-unsupported'};
+  return {target:null,hdrBytes:data.byteLength,pmremBytes:0,peakPmremBytes:0,environmentFallback:'half-float-unsupported'};
  }
  const source=new T.DataTexture(data,width,height,T.RGBAFormat,type);
  source.colorSpace=T.LinearSRGBColorSpace;
@@ -227,7 +228,7 @@ function prefilter(renderer,hdr){
   // The target is packed cubeUV RGBA16F without a mip chain. The generator
   // uses a same-size ping-pong target while the source is still resident.
   const pmremBytes=target.width*target.height*8;
-  return {target,pmremBytes,peakPmremBytes:pmremBytes*2+data.byteLength};
+  return {target,hdrBytes:data.byteLength,pmremBytes,peakPmremBytes:pmremBytes*2+data.byteLength};
  }finally{
   source.dispose();
   generator.dispose();
@@ -236,10 +237,10 @@ function prefilter(renderer,hdr){
 
 // After a successful hand-off the stage owns disposal. A stale load cleans
 // up everything it allocated before rejecting, including partially uploaded maps.
-export async function loadSetAssets(id,renderer,signal=new AbortController().signal){
+export async function loadSetAssets(id,renderer,signal=new AbortController().signal,premiere=false){
  available(renderer,signal);
- const {entry,model,environment}=await selection(id,signal);
- const [glb,hdr]=await Promise.all([verified(model,signal),verified(environment,signal)]);
+ const {entry,model,environment}=await selection(id,signal,premiere);
+ let [glb,hdr]=await Promise.all([verified(model,signal),verified(environment,signal)]);
  signal.throwIfAborted();
  let pmrem,mesh,disposed=false;
  function dispose(){
@@ -250,18 +251,31 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
  }
  try{
   mesh=await decode(glb,renderer,signal);
+  glb=null;
   for(const texture of mesh.textures){
    await upload(renderer,signal,()=>renderer.initTexture(texture));
   }
-  await upload(renderer,signal,()=>{pmrem=prefilter(renderer,hdr);});
+  await upload(renderer,signal,()=>{pmrem=prefilter(renderer,hdr);hdr=null;});
   signal.throwIfAborted();
   return {
-   entry,scene:mesh.scene,environment:pmrem.target?.texture??null,owns:mesh.owns,dispose,
-   ledger:{pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
+   entry,scene:mesh.scene,animations:mesh.animations,environment:pmrem.target?.texture??null,owns:mesh.owns,dispose,
+   ledger:{decodedHdrBytes:pmrem.hdrBytes,pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
     environmentFallback:pmrem.environmentFallback??null,downloadBytes:model.bytes+environment.bytes}
   };
  }catch(error){
   dispose();
   throw error;
  }
+}
+
+export async function readStageProgramme(id,signal){
+ const {entry,files}=await selection(id,signal);
+ if(!entry.show)return null;
+ if(entry.show!==id+'/show.json'||!entry.resources.includes(entry.show))throw Error('Unregistered score');
+ const show=JSON.parse(new TextDecoder().decode(await verified(files.get(entry.show),signal)));
+ const base=new URL(id+'/audio/',catalogURL),audioFiles=new Map();
+ for(const path of entry.resources){
+  if(path.startsWith(id+'/audio/'))audioFiles.set(new URL(path,catalogURL).href,files.get(path));
+ }
+ return {show,files:audioFiles,base};
 }

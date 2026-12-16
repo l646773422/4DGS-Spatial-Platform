@@ -1,0 +1,37 @@
+import {CameraRig} from '../studio/camera.js';
+import {smooth} from './score.js';
+
+// Camera paths are deterministic in stage metres. The XR host never uses them.
+export class TheatreCamera extends CameraRig{
+ view(w,h,t){
+  const k=this.mode;
+  if(!Number.isInteger(k))return super.view(w,h,t);
+  const c=this.camera,still=this.reduced,step=still?0:t;
+  const intro=smooth(0,6,step),breakdown=smooth(13,16,step)*(1-smooth(17,20,step));
+  const finale=smooth(18,27,step),travel=Math.sin((step-3)*.23);
+  const narrow=Math.min(1,w/h/1.2);
+  if(k===1&&this.stage==='celestial-pavilion'){
+   c.position.set(.93+travel*.49,.48+.11*Math.cos(.19*step),8.48-intro*.48);
+   this.focus.set(0,.09,0);c.fov=32;
+  }else if(k===1){
+   const distance=this.stage==='prism-nova'?6.18:this.stage==='abyssal-aurora'?5.7:5.28;
+   const a=still?.17:.41*Math.sin(.18*step-.37);
+   c.position.set(distance*Math.sin(a),1.19+travel*.31,distance*Math.cos(a));
+   this.focus.set(0,.67,0);c.fov=38;
+  }else if(k===2){
+   const u=(step-6)%12;
+   const pan=.43+.16*smooth(.3,2.6,u)-.43*smooth(2.6,5.1,u)-.91*smooth(5.8,8.5,u)+1.18*smooth(11.,12.,u);
+   const a=still?0:.21*Math.sin(.225*step);
+   c.position.set(3.43*Math.sin(a),1.12+travel*.19,3.43*Math.cos(a));
+   this.focus.set(still?0:pan,.96,0);c.fov=still?38:31.5;
+  }else{
+   const radius=5.62-intro*1.51+finale*.86-.42*breakdown;
+   const a=still?0:.098*Math.sin(.24*step-.3)-.095*breakdown;
+   c.position.set(radius*Math.sin(a),1.29+.29*Math.cos(step*.29)-.39*breakdown,radius*Math.cos(a));
+   this.focus.set(.18-.58*breakdown,.97+.1*finale,0);
+   c.fov=40-intro*3-4*breakdown+4*finale;
+  }
+  c.fov=Math.min(75,c.fov/Math.max(.45,narrow));
+  return super.view(w,h,t);
+ }
+}

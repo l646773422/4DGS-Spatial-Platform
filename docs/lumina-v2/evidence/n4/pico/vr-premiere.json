@@ -1,0 +1,236 @@
+{
+  "initial": {
+    "files": [
+      "http://localhost:18768/ar/xr/premiere/style.css",
+      "http://localhost:18768/ar/xr/premiere/app.js",
+      "http://localhost:18768/ar/spatial/diagnostics.js",
+      "http://localhost:18768/ar/spatial/webxr-host.js",
+      "http://localhost:18768/ar/xr/premiere/measurement.js",
+      "http://localhost:18768/ar/xr/premiere/audio.js",
+      "http://localhost:18768/ar/spatial/math.js",
+      "http://localhost:18768/ar/spatial/hand-joints.js",
+      "http://localhost:18768/ar/spatial/space-pro-probe.js",
+      "http://localhost:18768/ar/spatial/room-anchor.js",
+      "http://localhost:18768/ar/xr/objects/show-audio.js",
+      "http://localhost:18768/ar/xr/review/celestial-pavilion.jpg",
+      "http://localhost:18768/ar/xr/review/prism-nova.jpg",
+      "http://localhost:18768/ar/xr/review/abyssal-aurora.jpg",
+      "http://localhost:18768/ar/xr/review/cyber-observatory.jpg"
+    ],
+    "label": "头显就绪 · 支持 VR 与 MR 切换",
+    "audio": false,
+    "secure": true
+  },
+  "last": {
+    "unlocked": true,
+    "phase": "starting",
+    "session": {
+      "mode": "premiere",
+      "requested": {
+        "requiredFeatures": [
+          "local-floor"
+        ],
+        "optionalFeatures": [
+          "hand-tracking"
+        ]
+      },
+      "startedAt": "2026-12-15T17:51:25.538Z",
+      "frames": 0,
+      "renderedViews": 0,
+      "viewCount": 0,
+      "eyes": [],
+      "ipdMm": null,
+      "planeApi": false,
+      "planeCount": 0,
+      "locatedPlanes": 0,
+      "planeCountMax": 0,
+      "planes": [],
+      "inputs": [],
+      "selects": 0,
+      "placements": 0,
+      "placement": null,
+      "manual": {
+        "passthrough": false,
+        "stereo": false
+      },
+      "errors": [],
+      "visibility": "visible",
+      "referenceSpace": null,
+      "spaceId": null,
+      "sessionMode": "immersive-vr"
+    },
+    "pcm": {
+      "main": 0,
+      "stingers": 0,
+      "impulse": 0,
+      "noise": 230400,
+      "total": 230400,
+      "peak": 0,
+      "slots": 8,
+      "voices": 0,
+      "stolen": 0
+    }
+  },
+  "samples": [
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    },
+    {
+      "frames": 0,
+      "phase": "starting"
+    }
+  ]
+}

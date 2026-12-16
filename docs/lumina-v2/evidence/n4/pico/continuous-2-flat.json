@@ -1,0 +1,216 @@
+{
+  "version": "4dgs-978ac64b1fec",
+  "path": "PICO browser, flat desktop HDR, no XR",
+  "rows": [
+    {
+      "stage": "celestial-pavilion",
+      "visibility": [
+        [
+          20769.09999999404,
+          "hidden",
+          "running",
+          20.806327333333336
+        ],
+        [
+          21815.899999976158,
+          "visible",
+          "running",
+          20.806327333333336
+        ]
+      ],
+      "changes": [
+        [
+          20.806327333333336,
+          true,
+          "audio",
+          "visible",
+          "running"
+        ],
+        [
+          28,
+          false,
+          "audio",
+          "visible",
+          "running"
+        ]
+      ],
+      "stalls": [
+        [
+          20.806327333333336,
+          2131.2000000000007,
+          "visible",
+          "running"
+        ],
+        [
+          20.85042166668455,
+          100.09999999999854,
+          "visible",
+          "running"
+        ],
+        [
+          20.96051766667263,
+          111,
+          "visible",
+          "running"
+        ],
+        [
+          21.07238666666071,
+          111.10000000000218,
+          "visible",
+          "running"
+        ],
+        [
+          21.182914666672623,
+          111.19999999999709,
+          "visible",
+          "running"
+        ],
+        [
+          21.294101666684547,
+          111.10000000000218,
+          "visible",
+          "running"
+        ],
+        [
+          21.40552166666666,
+          111.09999999999854,
+          "visible",
+          "running"
+        ],
+        [
+          21.516219666666668,
+          111.10000000000218,
+          "visible",
+          "running"
+        ],
+        [
+          21.62738566667859,
+          111.19999999999709,
+          "visible",
+          "running"
+        ],
+        [
+          21.73834066668455,
+          111,
+          "visible",
+          "running"
+        ],
+        [
+          21.849895666678584,
+          111.09999999999854,
+          "visible",
+          "running"
+        ],
+        [
+          21.961046666678595,
+          111.20000000000437,
+          "visible",
+          "running"
+        ],
+        [
+          22.07202466667263,
+          111,
+          "visible",
+          "running"
+        ],
+        [
+          22.183253666672627,
+          111.19999999999709,
+          "visible",
+          "running"
+        ],
+        [
+          22.294657666672627,
+          111.09999999999854,
+          "visible",
+          "running"
+        ],
+        [
+          22.405234666660714,
+          111.10000000000582,
+          "visible",
+          "running"
+        ],
+        [
+          22.517006666660706,
+          111.19999999999709,
+          "visible",
+          "running"
+        ],
+        [
+          22.62752366666071,
+          111.09999999999854,
+          "visible",
+          "running"
+        ],
+        [
+          22.727907666666663,
+          100,
+          "visible",
+          "running"
+        ]
+      ],
+      "width": 960,
+      "height": 540,
+      "elapsed": 30083.399999976158,
+      "frames": 2350,
+      "time": 28,
+      "p95": 11.200000000000728,
+      "full": {
+        "count": 2349,
+        "p95": 11.200000000000728,
+        "max": 2131.2000000000007
+      },
+      "steady": {
+        "count": 1259,
+        "p95": 11.200000000000728,
+        "max": 2131.2000000000007
+      },
+      "events": [
+        {
+          "at": 13,
+          "kind": "petal",
+          "observed": 13.006966333339292
+        },
+        {
+          "at": 19.25,
+          "kind": "wave",
+          "observed": 19.251157333339293
+        },
+        {
+          "at": 22.75,
+          "kind": "snap",
+          "observed": 22.75004166667859
+        }
+      ],
+      "peak": 115533138,
+      "ledger": {
+        "actorBytes": 60127684,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 9676080,
+        "trackedBytes": 115533138,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 157476178
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": false,
+      "gl": 0,
+      "lost": false
+    }
+  ],
+  "errors": []
+}

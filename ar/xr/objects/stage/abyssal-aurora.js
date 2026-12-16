@@ -63,6 +63,15 @@ const deck=`
   float run=bell(hatch(a*3./tau-clock*.037),.094);
   c+=mix(arctic,mint,.74)*(line(rim-2.276,.007)+bell(rim-2.276,.052)*.052)*(.67+run+impact+.22*music.z);
   c+=vec3(.08,.16,.28)*bell(rim-2.34,.022);
+  #ifdef PREMIERE
+  float song=sin(3.*a+clock*.57+sin(7.*a-clock*.43));
+  float voice=r-.86-.12*song;
+  c+=shortForm.z*mint*bell(voice,.35)*.076;
+  if(responseAge>=0.){
+   float wake=voice+.86-responseAge*2.23;
+   c+=shortForm.w*(mint*.96*bell(wake,.034)+arctic*.39*bell(wake+.19,.062));
+  }
+  #endif
   return groundDancer(c,x);
  }`;
 const glow=`

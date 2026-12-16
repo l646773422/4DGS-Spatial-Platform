@@ -7,6 +7,11 @@ const cap=n=>Number.isInteger(n)?Math.min(4,Math.max(0,n)):4;
 export class AdaptiveQuality{
  constructor(search=globalThis.location?.search??''){
   const params=new URLSearchParams(search);
+  this.opticalOptions={};
+  for(const k of ['reflection','coreDepth','detailPbr']){
+   if(params.has(k))this.opticalOptions[k]=['1','on'].includes(params.get(k));
+  }
+  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:false});
   const mode=params.get('adaptive');
   this.override=mode==='on'?true:mode==='off'?false:null;
   this.maxLevel=cap(Number(params.get('adaptiveMax')||4));
@@ -18,6 +23,19 @@ export class AdaptiveQuality{
   this.desktop=false;
   this.intervals=[];this.gpu=[];
   this.pause('loading');
+ }
+
+ updateOptics({desktop=this.desktop,accumulation='direct',enabled=false,gpuMs=0}={}){
+  const level=this.level,pressure=Math.max(gpuMs,this.window?.gpuP95Ms??0)>10.5;
+  const allow=enabled&&!this.thermalLock;
+  const wants=k=>this.opticalOptions[k]??desktop;
+  const coreDepth=allow&&wants('coreDepth')&&level<2&&!pressure&&(desktop||accumulation!=='direct');
+  const reflection=allow&&wants('reflection')&&level<2&&(desktop||!pressure);
+  const detailPbr=allow&&wants('detailPbr')&&level<3&&(desktop||!pressure);
+  const old=this.opticsV2;
+  if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr)
+   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr});
+  return this.opticsV2;
  }
 
  get enabled(){return this.override??!this.desktop;}
