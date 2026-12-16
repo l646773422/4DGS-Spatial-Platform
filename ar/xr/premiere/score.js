@@ -22,8 +22,8 @@ export async function scoreFor(id,signal,audio,symphony,blueprint,compiled){
  }
  try{
   if(blueprint&&!symphony){
-   const {audio:settings,timeline}=blueprint;
-   const source=settings.source;
+   const {audio:settings}=blueprint,timeline=show.line;
+   const source=settings.mainTrack??settings.source;
    const main=source.kind==='stage'&&source.stageId===id?programme:undefined;
    await audio.loadMain(source,signal,main,settings,timeline);
    await audio.loadStingers(id,signal,programme);

@@ -8,10 +8,10 @@ const {mockXR}=require('./test-xr-check-ui.cjs');
 const root=path.resolve(__dirname, '../..');
 const stageId=process.argv.find(arg=>arg.startsWith('--stage='))?.slice(8)??'studio';
 const out=path.resolve(root,process.env.STAGE_SWITCH_OUT||'test-results/stage-upgrade/switch');
-fs.mkdirSync(out,{recursive:true});
+if(require.main===module)fs.mkdirSync(out,{recursive:true});
 
 function inspectFrame(){
- const {host}=window.xrAssets,r=host.renderer,scene=r.renderScene,gl=host.gl,layer=host.layer;
+ const {host}=window.premiere??window.xrAssets,r=host.renderer,scene=r.renderScene,gl=host.gl,layer=host.layer;
  const {framebufferWidth:w,framebufferHeight:h}=layer;
  const previous=gl.getParameter(gl.FRAMEBUFFER_BINDING),pixels=new Uint8Array(w*h*4);
  gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
@@ -34,7 +34,7 @@ function inspectFrame(){
  });
  return {png:canvas.toDataURL().split(',')[1],eyes,scene:scene.stageState,center:scene.stageRoot.center,
   rootSpace:scene.stageRoot.spaceId,spaceId:host.state.current.spaceId,clock:scene.actorTime,
-  position:xrAssets.report().scene.motions[0].position,renderer:r.diagnosticsSnapshot(),
+  position:window.premiere?scene.motions[0].transform.anchor:xrAssets.report().scene.motions[0].position,renderer:r.diagnosticsSnapshot(),
   borrowed:r.stage.renderer.properties.get(r.stage.xrRT).__webglFramebuffer!=null||r.stage.renderer.getRenderTarget()!=null,
   glError:gl.getError(),sessionErrors:host.state.current.errors};
 }
@@ -118,7 +118,7 @@ async function stageCapture(page,name,mode,visible){
 async function stop(page){
  // Inspect release just before the host intentionally loses the old context.
  await page.evaluate(()=>{
-  const h=xrAssets.host,r=h.renderer,stage=r.stage,actors=[...r.motions.values()],layer=h.layer;
+  const h=(window.premiere??window.xrAssets).host,r=h.renderer,stage=r.stage,actors=[...r.motions.values()],layer=h.layer;
   const original=h.releaseGlContext;
   window.releaseCheck=null;
   h.releaseGlContext=function(){
@@ -130,12 +130,14 @@ async function stop(page){
    original.call(this);
   };
  });
- await page.click('#stop');
- await page.waitForFunction(()=>xrAssets.host.phase==='idle'&&fakeXR.session.ended);
+ if(await page.evaluate(()=>!!window.premiere))await page.evaluate(()=>fakeXR.session.end());
+ else await page.click('#stop');
+ await page.waitForFunction(()=>(window.premiere??window.xrAssets).host.phase==='idle'&&fakeXR.session.ended);
  const released=await page.evaluate(()=>{
-  const h=xrAssets.host;
+  const h=(window.premiere??window.xrAssets).host;
+  const idle=window.premiere?!premiere.scene:!xrAssets.report().scene&&!document.querySelector('#modelQuality').disabled;
   return {check:window.releaseCheck,errors:h.state.current.errors,
-   clean:!h.renderer&&!h.gl&&!h.session&&!h.layer&&!xrAssets.report().scene&&!document.querySelector('#modelQuality').disabled};
+   clean:!h.renderer&&!h.gl&&!h.session&&!h.layer&&idle};
  });
  assert.deepEqual(released.errors,[]);
  assert.equal(released.clean,true);

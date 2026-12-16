@@ -324,7 +324,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(transition?.id!=='ash')this.ashOrigins.delete(actor);
    if(actor.playing!==playing){actor.playing=playing;actor.suspend();}
    const {anchor,height,yaw,surface}=motion.transform;
-   if(progress===0&&phase!=='statue'&&phase!=='awakening'){
+   if(progress===0&&phase!=='statue'&&phase!=='awakening'&&!(this.premiere&&!this.stage?.primed)){
     actor.prewarmFrame?.(view,anchor,height,yaw,frame.time,surface,'upright');
     continue;
    }
@@ -356,6 +356,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     if(scene.stageLight?.enabled)animation.stageLight=scene.stageLight;
     this.stage?.box?.grounding?.apply(scene,actor,animation,motion,motion===scene.motions[0]);
     if(this.premiere&&scene.stageState?.grade){
+     animation.opacity*=scene.entryOpacity??1;
      const {actorFx,fxProgress}=scene.clock;
      if(actorFx){
       const mode={gather:FX_MODE_GATHER,statue:FX_MODE_STATUE,awaken:FX_MODE_AWAKEN,dissolve:FX_MODE_ASCEND}[actorFx];

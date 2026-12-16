@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const path=require('node:path'),assert=require('node:assert/strict');
 const config=require('../../ar/xr/objects/stage/intro.json');
 run('intro-recovery',async({page,frames,pixels,open,ready,save,file,requests})=>{

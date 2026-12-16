@@ -60,6 +60,10 @@ const crystalFragment=`
   color+=mix(ice,gold,phase)*line*(.33+.58*rim+.25*ref);
   color+=vec3(1.,.92,.76)*(1.9*glint+pow(t,8.)*.97);
   color+=gold*exp(-height*6.)*1.04;
+  // Warm satin in the throat grades through rose to cool moonlit tips.
+  float tier=smoothstep(1.,21.,layer);
+  vec3 silk=mix(mix(vec3(.92,.22,.36),violet,tier),mix(gold,ice,tier),smoothstep(.09,.96,t));
+  color=mix(color,silk*(.14+.38*t+.36*rim+.26*glint),.72)+silk*.13*line;
   if(layer<.5)color=mix(gold,vec3(1.),ref)*(.77+bar*1.25+rim);
   gl_FragColor=vec4(color*gain,bloom*fade);
   #include <colorspace_fragment>
@@ -228,7 +232,7 @@ export function createCrown(root,shared){
     orbit.makeRotationY(a);
     arc.makeRotationX(angle);
     const l=length*(1+.041*Math.cos(k*3.42));
-    size.setScalar(l);
+    size.set(l*1.51,l,.83*l);
     tilt.multiplyMatrices(orbit,arc).scale(size);
     const r=band*.021;
     tilt.setPosition(r*Math.sin(a),.017*(3-band),r*Math.cos(a));

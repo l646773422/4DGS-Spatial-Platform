@@ -1,3 +1,4 @@
+import {paintSpread} from './intro-art.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 
 const PI=Math.PI,TAU=2*PI;
@@ -325,7 +326,8 @@ const sheetFragment=`
  varying vec3 pos;
  uniform float clock,fade,gain;
  uniform vec3 ice,gold,violet;
- uniform sampler2D relief;
+ uniform sampler2D relief,spread;
+ uniform float printed;
  void main(){
   vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
   float diffuse=.6+.4*abs(dot(n,normalize(vec3(-.46,1.,.4))));
@@ -357,6 +359,13 @@ const sheetFragment=`
   field+=ink*line*(.34+.32*glint+.68*rift);
   field+=gold*goldEdge*.82;
   paper=mix(paper,field,portal);
+  if(printed>.5){
+   vec2 uv=vec2(mix(coord.x,1.-coord.x,side),coord.y);
+   vec4 print=texture2D(spread,vec2(.5*(uv.x+1.-variant),uv.y));
+   paper=mix(paper,print.rgb,print.a);
+   float sheen=exp(-abs(coord.x-.43-.67*fold)*14.);
+   paper+=gold*fold*sheen*.53;
+  }
   paper*=diffuse*(.5+.5*gutter)*(1.+.05*grain);
   paper+=gold*bevel*.28;
   gl_FragColor=vec4(paper*gain,fade);
@@ -365,7 +374,12 @@ const sheetFragment=`
 
 export function createBinding(root,shared){
  const coverGroup=new T.Group();coverGroup.name='Astrolabe binding';root.add(coverGroup);
- const uniforms={...shared,relief:{value:engravings()},opening:{value:0},cover:{value:0},turn:{value:0},sway:{value:0}};
+ // Allocate the texture before StageSet inventories GPU resources.
+ const paper=document.createElement('canvas');
+ paper.width=1024;paper.height=608;
+ const spread=new T.CanvasTexture(paper);spread.colorSpace=T.SRGBColorSpace;
+ let lastPages,lastArtwork;
+ const uniforms={...shared,printed:{value:0},spread:{value:spread},relief:{value:engravings()},opening:{value:0},cover:{value:0},turn:{value:0},sway:{value:0}};
  const make=(vertexShader,fragmentShader)=>{
   const mat=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite:true,
    transparent:true,side:T.DoubleSide,toneMapped:false});
@@ -380,14 +394,21 @@ export function createBinding(root,shared){
  });
  const pages=new T.Mesh(leaves(),make(sheetVertex,sheetFragment));
  pages.frustumCulled=false;pages.name='Hinged leaves';pages.renderOrder=54;coverGroup.add(pages);
- return ({book,turn,reducedMotion})=>{
+ return ({book,turn,reducedMotion,config={}})=>{
+  const {pages:content,artwork}=config;
+  uniforms.printed.value=content?.length?1:0;
+  if(content?.length&&(lastPages!==content||lastArtwork!==artwork)){
+   paintSpread(paper,config);
+   spread.needsUpdate=true;
+   lastPages=content;lastArtwork=artwork;
+  }
   const open=reducedMotion?1:smooth(book,.12,.51);
   const settle=reducedMotion?0:Math.sin(open*PI);
   const end=reducedMotion?0:smooth(book,.92,1.);
   const t=shared.clock.value;
   coverGroup.position.set(-.654*(1-open),1.22-.594*open-.16*end-.081*settle+.012*Math.sin(t*1.7),.04);
   coverGroup.scale.setScalar(1-.048*settle);
-  coverGroup.rotation.set(1.395-1.058*open+.11*end,-.34*(1-open)+.026*Math.sin(t*.8),.09*settle,'YXZ');
+  coverGroup.rotation.set(1.395-(content?.length ? .73 : 1.058)*open+.11*end,-.34*(1-open)+.026*Math.sin(t*.8),.09*settle,'YXZ');
   left.rotation.z=-PI+(PI-.052)*open;
   right.rotation.z=.052*open;
   spine.rotation.z=(1-open)*.9;

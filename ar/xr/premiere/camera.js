@@ -3,7 +3,8 @@ import {smooth} from './score.js';
 
 // Camera paths are deterministic in stage metres. The XR host never uses them.
 export class TheatreCamera extends CameraRig{
- view(w,h,t){
+ view(w,h,time,line){
+  const t=Math.max(0,time-(line?.mainOffsetSec??0));
   const k=this.mode;
   if(!Number.isInteger(k))return super.view(w,h,t);
   const c=this.camera,still=this.reduced,step=still?0:t;
@@ -30,6 +31,14 @@ export class TheatreCamera extends CameraRig{
    c.position.set(radius*Math.sin(a),1.29+.29*Math.cos(step*.29)-.39*breakdown,radius*Math.cos(a));
    this.focus.set(.18-.58*breakdown,.97+.1*finale,0);
    c.fov=40-intro*3-4*breakdown+4*finale;
+  }
+  // Keep the folio still and centred while it can be touched. Blend back to
+  // the same main camera path as the short show, without moving an XR viewer.
+  if(line?.introDuration&&time<line.introDuration){
+   const mix=1-smooth(line.introDuration-1.5,line.introDuration,time);
+   c.position.lerp({x:0,y:1.55,z:4.2},mix);
+   this.focus.lerp({x:0,y:1.13,z:0},mix);
+   c.fov+=(40-c.fov)*mix;
   }
   c.fov=Math.min(75,c.fov/Math.max(.45,narrow));
   return super.view(w,h,t);

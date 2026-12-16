@@ -1,3 +1,4 @@
+import {presentationLine,mainTrack,trackSlots,MAIN_CUES} from './show-timing.js';
 import {CURVES,compileCurves,curveValue,actionsAt,actionSource,matchesSource} from './show-motion.js';
 import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
@@ -8,7 +9,7 @@ export {actorWorldTransform} from './objects/stage/stage-root.js';
 export const STAGES=defaults.stages;
 export const OBJECT_SPLATS=defaults.objectSplats;
 export const LIMITS=defaults.budget;
-export const CUES=['awaken','petal','freeze','release','dissolve'];
+export const CUES=MAIN_CUES;
 export const EFFECT_TYPES=schema.$defs.effect.properties.type.enum;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const token=key=>String(key).replaceAll('~','~0').replaceAll('/','~1');
@@ -97,18 +98,25 @@ export function showBudget(show,catalog={}){
  const propSplats=counts.reduce((total,n)=>total+(n??0),0);
  const maxSinglePropSplats=Math.max(0,...counts.filter(Number.isFinite));
  const overlayDraws=effects.filter(f=>f.enabled&&['ambient-dust','floor-sigil'].includes(f.type)).length;
- const source=audio.source;
+ const source=mainTrack(audio);
  const pcm=findMeta(catalog.audio,source.mediaId);
  const extent=audio.fit==='loop'||!pcm?show.timeline.duration:Math.max(0,pcm.bytes/192000-audio.offsetSec);
  const windows=Math.min(show.timeline.duration,extent,2*LIMITS.windowSeconds);
- const audioPcmBytes=source.kind==='local-media'?Math.round(windows*48000)*8:
+ let audioPcmBytes=source.kind==='local-media'?Math.round(windows*48000)*8:
   source.kind==='stage'?Math.round((catalog.stageDurations?.[source.stageId]??28)*48000*8):0;
+ const streaming=show.opening?.enabled||audio.transitionCue||show.entryMode==='blackout-drop';
+ if(streaming)audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round(Math.min(16,presentationLine(show).duration)*48000)*8;
  const reasons=[];
  if(counts.some(n=>!Number.isSafeInteger(n)||n<=0))reasons.push('缺少道具点数');
  if(propSplats>LIMITS.props)reasons.push('道具总点数超过 60,000');
  if(maxSinglePropSplats>LIMITS.maxProp)reasons.push('单件道具超过 20,000 点');
  if(overlayDraws>LIMITS.overlay)reasons.push('每眼叠加绘制超过 2 次');
- if(source.kind==='local-media'&&(!pcm||pcm.bytes>180*48000*4))reasons.push('音轨缺失或超过 180 秒');
+ for(const [,track] of trackSlots(audio)){
+  if(track.kind!=='local-media')continue;
+  const meta=findMeta(catalog.audio,track.mediaId);
+  if(!meta||meta.bytes>180*48000*4)reasons.push('音轨缺失或超过 180 秒');
+ }
+ if(audioPcmBytes>18*1024*1024)reasons.push('音频窗口超出主曲预算');
  const picoVerdict=reasons.length?'block':propSplats>LIMITS.props*.75?'warn':'pass';
  if(picoVerdict==='warn')reasons.push('道具点数接近 60,000');
  return {propSplats,maxSinglePropSplats,overlayDraws,audioPcmBytes,picoVerdict,reasons};
@@ -171,26 +179,31 @@ export function validateShowBlueprint(raw,catalog={}){
  }
  if(actor.kind==='catalog'&&catalog.actors&&!findMeta(catalog.actors,actor.assetId))error('/cast/0/source/assetId','unknown actor');
  if(actor.kind==='local-media'&&catalog.sequences&&!findMeta(catalog.sequences,actor.mediaId))error('/cast/0/source/mediaId','missing sequence');
- if(audio.source.kind==='local-media'&&catalog.audio&&!findMeta(catalog.audio,audio.source.mediaId))error('/audio/source/mediaId','missing audio');
+ for(const [slot,track] of trackSlots(audio)){
+  if(track.kind==='local-media'&&catalog.audio&&!findMeta(catalog.audio,track.mediaId))error('/audio/'+slot+'/mediaId','missing audio');
+ }
  const budget=showBudget(raw,catalog);
  if(budget.propSplats>LIMITS.desktop)error('/props','desktop budget exceeds 300,000 splats');
  if(new TextEncoder().encode(JSON.stringify(raw)).length>262144)error('','blueprint exceeds 256 KiB');
- if(!errors.length)assertCueSheet(programmeLine(timeline));
+ if(!errors.length)assertCueSheet(programmeLine(presentationLine(raw)));
  return {ok:!errors.length,errors,budget,warnings};
 }
 
 export function compileCueSheet(show){
  const {timeline}=show;
- const time=v=>resolveAnchor(v,timeline);
+ const presentation=presentationLine(show);
+ const time=v=>resolveAnchor(v,timeline)+presentation.mainOffsetSec;
  const window=item=>({...item,start:time(item.start),end:time(item.end)});
  const placement=item=>({...item,appear:time(item.appear),dissolve:time(item.dissolve)});
  const effects=Object.fromEntries(show.effects.map(f=>[f.type,{...window(f),motif:f.motif==='default'?undefined:f.motif}]));
  const core=effects['star-core'],emblem=effects['floating-emblem'];
- const cutoff=core?.end??0,statue=timeline.awakenAtSec-1.5;
+ if(core&&(presentation.introDuration||presentation.entryMode!=='statue-awaken'))core.enabled=false;
+ if(presentation.introDuration&&effects['twilight-sky'])effects['twilight-sky'].enabled=false;
+ const cutoff=core?.enabled?core.end:0,statue=presentation.awakenAtSec-1.5;
  // A custom v1 window may close after the statue has formed. Keep its authored cutoff.
- const coreLandingSec=Math.min(cutoff+1.2,statue>cutoff?statue:timeline.duration);
- const line=assertCueSheet({...programmeLine(timeline),coreUntilSec:cutoff,coreLandingSec,
-  twilightUntilSec:effects['twilight-sky']?.end??0,petalUntilSec:emblem?.end??timeline.freezeAtSec});
+ const coreLandingSec=Math.min(cutoff+1.2,statue>cutoff?statue:presentation.duration);
+ const line=assertCueSheet({...programmeLine(presentation),coreUntilSec:cutoff,coreLandingSec,
+  twilightUntilSec:effects['twilight-sky']?.end??0,petalUntilSec:emblem?.end??presentation.freezeAtSec});
  const visible=f=>!!f?.enabled&&(f.intensity??1)>0;
  const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
   allowPetalPick:show.interactions.allowPetalPick&&visible(emblem)};
@@ -225,14 +238,15 @@ function starFlight({line,effects,interactions},t,ignitedAt){
 export function evaluateBlueprintAtTime(show,compiled,time,options={}){
  const {pico=false,level=0,ignitedAt=null}=options;
  const t=clamp(time,0,compiled.line.duration);
- const effects={},flight=starFlight(compiled,t,ignitedAt);
+ const prologue=t<compiled.line.introDuration;
+ const effects={},flight=prologue?null:starFlight(compiled,t,ignitedAt);
  for(const [type,f] of Object.entries(compiled.effects)){
-  const opacity=type==='star-core'?(flight?.opacity??0):f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end):0;
+  const opacity=prologue?0:type==='star-core'?(flight?.opacity??0):f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end):0;
   effects[type]={...f,progress:clamp((t-f.start)/(f.end-f.start),0,1),opacity,
    intensity:opacity*(f.intensity??1),color:f.color??show.atmosphere.gold};
  }
- const tables=compiled.tables.map(table=>({...table,opacity:envelope(t,table.appear,table.dissolve)}));
- const props=compiled.props.map(prop=>{
+ const tables=(prologue?[]:compiled.tables).map(table=>({...table,opacity:envelope(t,table.appear,table.dissolve)}));
+ const props=(prologue?[]:compiled.props).map(prop=>{
   const pose=propPose(prop,tables),decor=prop.behavior==='decor';
   let opacity=envelope(t,prop.appear,prop.dissolve);
   if(prop.tableId)opacity=Math.min(opacity,tables.find(x=>x.id===prop.tableId).opacity);
@@ -256,7 +270,7 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
 }
 
 export const FIELD_TIER=Object.freeze({
- 'stage.id':'stage','cast.*.source':'actor','audio.source':'audio','audio.offsetSec':'audio','audio.fit':'audio',
+ 'stage.id':'stage','opening.enabled':'stage','audio.mainTrack':'audio','audio.introTrack':'audio','audio.transitionCue':'audio','cast.*.source':'actor','audio.source':'audio','audio.offsetSec':'audio','audio.fit':'audio',
  tables:'props',props:'props','props.*.assetId':'props','props.*.behavior':'props',
  'interactions.allowPropGrab':'props','effects.*.motif':'spectacle'
 });
@@ -264,12 +278,13 @@ const tiers=['hot','spectacle','props','audio','actor','stage'];
 export function changedTiers(before,after){
  const changed=new Set();
  if(!before)return new Set(['stage']);
+ if(before.entryMode!==after.entryMode)changed.add('stage');
  for(const [path,tier] of Object.entries(FIELD_TIER)){
   const [group,field,key]=path.split('.');
   const select=s=>{
    if(field==='*')return s[group].map(row=>[row.id,row[key]]);
    if(!field)return s[group].map(row=>row.id);
-   return s[group][field];
+   return s[group]?.[field];
   };
   if(JSON.stringify(select(before))!==JSON.stringify(select(after)))changed.add(tier);
  }

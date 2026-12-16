@@ -80,12 +80,16 @@ function transform(field){
  for(let x=0;x<WIDTH;x++)scan(x,WIDTH,HEIGHT);
 }
 
-function raster(title,subtitle){
+function raster(title,subtitle,logo){
  const canvas=document.createElement('canvas');
  canvas.width=WIDTH;canvas.height=HEIGHT;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  ctx.fillStyle='#fff';
- line(ctx,title,165,1172,259,40);
+ if(logo){
+  const scale=Math.min(1180/logo.width,296/logo.height);
+  const w=logo.width*scale,h=logo.height*scale;
+  ctx.drawImage(logo,(WIDTH-w)*.5,165-h*.5,w,h);
+ }else line(ctx,title,165,1172,259,40);
  const subtitleWidth=line(ctx,subtitle,358,860,60,19);
  const n=WIDTH*HEIGHT,alpha=ctx.getImageData(0,0,WIDTH,HEIGHT).data;
  canvas.width=canvas.height=1;
@@ -129,10 +133,11 @@ export function sampleTitle(config){
  if(!config&&initial)return initial;
  const title=String(config?.title??defaultText[0]).trim()||defaultText[0];
  const subtitle=String(config?.subtitle??defaultText[1]).trim();
- const key=JSON.stringify([title,subtitle]);
+ const logo=config?.artwork?.get(config.logo);
+ const key=JSON.stringify([title,subtitle,logo?config.logo:null]);
  let result=cache.get(key);
  if(result)cache.delete(key);
- else result={title,subtitle,...raster(title,subtitle)};
+ else result={title,subtitle,...raster(title,subtitle,logo)};
  cache.set(key,result);
  if(cache.size>3)cache.delete(cache.keys().next().value);
  return result;

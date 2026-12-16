@@ -134,6 +134,8 @@ function update({clock,stageState}){
  }
  if(clock.previewSeekTime==null)$('seek').value=clock.time;
  $('seek').max=d.clock.line.duration;
+ $('controls').classList.toggle('paused',!d.playing);
+ $('skipIntro').hidden=!(clock.time<d.clock.line.introDuration);
  $('now').textContent=clock.time.toFixed(1);
  $('duration').textContent=d.clock.line.duration.toFixed(1);
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
@@ -274,6 +276,15 @@ $('output').addEventListener('pointerdown',()=>{controls();$('extras').hidden=tr
 $('output').addEventListener('click',e=>{
  const s=session?.scene,d=s?.director;
  if(!d?.clock.running)return;
+ if(s.snapshot.opening?.canTurn){
+  const bounds=$('output').getBoundingClientRect(),camera=session.rig.camera;
+  const pos=camera.position.clone(),at=pos.clone().set(2*(e.clientX-bounds.left)/bounds.width-1,
+   1-2*(e.clientY-bounds.top)/bounds.height,.5).unproject(camera);
+  const ray={origin:pos.toArray(),direction:at.sub(pos).normalize().toArray()};
+  s.cardInput?.({active:true,state:s.snapshot.opening,options:{mode:'hybrid'},advance:()=>s.turnCard()},
+   {inputs:[{kind:'controller',pressed:true,ray}],viewerMatrix:camera.matrixWorld.elements},s.snapshot.stageRoot);
+  return;
+ }
  const p=s.core??s.petal;
  const action=s.core?'ignite':s.petal?'petal':'snap';
  s.command({action,position:p??[0,1.4,2]});

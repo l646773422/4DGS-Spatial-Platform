@@ -1,5 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 
+import {lettering,photo,portrait,RADAR_LABELS} from './intro-art.js';
+
 export const BOOK_CARD=Object.freeze({center:Object.freeze([.54,1.59,.14]),width:1.48,height:.90});
 const xyz=v=>v?.x===undefined?v:[v.x,v.y,v.z];
 const valid=v=>v?.length===3&&v.every(Number.isFinite);
@@ -20,67 +22,42 @@ export function bookHit(point,ray){
  return t>0&&inside(origin[0]+d[0]*t,origin[1]+d[1]*t);
 }
 
-const glyphs='0123456789,.—';
-function text(value,fallback){
- const label=typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
- return label||fallback;
-}
-function digits(buffer,num,isRate){
- buffer.fill(-1);
- let s='—';
- if(Number.isFinite(num)&&num>0)s=isRate?num.toFixed(1):String(Math.round(num)).replace(/\B(?=(\d{3})+(?!\d))/g,',');
- if(s.length>buffer.length)s='—';
- for(let i=0;i<s.length;i++)buffer[i]=glyphs.indexOf(s[i]);
-}
-
-// The static text and number glyphs share one atlas. Changes to measured
-// frame rate and active splat count only update two small uniform arrays.
-function paintAtlas(canvas,stage,actor,chapter){
+function paintAtlas(canvas,title,artist,artwork){
  const ctx=canvas.getContext('2d');
- ctx.fillStyle='#000';ctx.fillRect(0,0,1024,768);
- ctx.textBaseline='middle';ctx.textAlign='left';
- const white='#f00',gold='#0f0',ice='#00f';
- function draw(label,x,y,size,width,color=white,face='LuminaSC'){
-  const set=pt=>{ctx.font='600 '+pt+'px "'+face+'", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';};
-  set(size);
-  if(ctx.measureText(label).width>width)set(Math.max(26,Math.floor(size*width/ctx.measureText(label).width)));
-  let visible=label;
-  if(ctx.measureText(label).width>width){
-   const points=Array.from(label);
-   while(points.length&&ctx.measureText(points.join('')+'…').width>width)points.pop();
-   visible=points.join('')+'…';
+ ctx.clearRect(0,0,1024,896);
+ const gold='#ffe0a0',ice='#9de5f3';
+ portrait(ctx,artwork?.get(artist?.portrait),42,43,397,538);
+ ctx.strokeStyle='#ffdfaa88';ctx.lineWidth=2;ctx.strokeRect(42,43,397,538);
+ lettering(ctx,artist?.name?title:'L U M I N A',484,87,479,38,gold,'left');
+ lettering(ctx,artist?.name||title,480,183,489,91,'#fff8ec','left');
+ const tags=artist?.tags??[];
+ const rows=artist?.radar?2:3,cols=Math.ceil(tags.length/rows);
+ for(let i=0;i<tags.length;i++){
+  const w=(artist.radar?240:496)/cols,x=478+(i%cols)*w,y=253+Math.floor(i/cols)*69;
+  ctx.fillStyle='#85ddeb29';ctx.fillRect(x,y,w-9,55);
+  lettering(ctx,tags[i],x+(w-9)/2,y+28,w-20,32,ice);
+ }
+ if(artist?.radar){
+  ctx.strokeStyle='#a2eafb8c';
+  for(let ring=1;ring<=4;ring++){
+   ctx.beginPath();
+   for(let j=0;j<5;j++){
+    const a=j*2*Math.PI/5;
+    ctx.lineTo(842+ring*23*Math.sin(a),371-ring*23*Math.cos(a));
+    if(ring===4)lettering(ctx,RADAR_LABELS[j],842+123*Math.sin(a),371-123*Math.cos(a),69,29,ice);
+   }
+   ctx.closePath();ctx.stroke();
   }
-  ctx.fillStyle=color;ctx.fillText(visible,x,y);
+ }else if(!tags.length){
+  for(let i=0;i<16;i++){
+   ctx.beginPath();ctx.moveTo(477,358+5*i);
+   ctx.bezierCurveTo(649,213+4*i,756,498-4*i,973,289+6*i);ctx.stroke();
+  }
  }
- const line=(x,y,x2,y2,w=2,color=gold)=>{
-  ctx.strokeStyle=color;ctx.lineWidth=w;
-  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke();
- };
- function diamond(x,y,r,color){
-  ctx.fillStyle=color;
-  ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r*.65,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r*.65,y);ctx.fill();
- }
- // A small engraved compass and chapter folio.
- diamond(83,80,25,gold);diamond(83,80,15,'black');diamond(83,80,6,white);
- for(const dx of [-24,24])line(83+dx,80,83+dx*.69,80);
- draw('L U M I N A   /   4 D',126,82,27,380,gold,'Bahnschrift');
- ctx.textAlign='right';draw(chapter,954,80,37,428,gold);ctx.textAlign='left';
- line(67,126,942,126,2,'#007a00');diamond(948,126,7,gold);
- draw(stage,64,217,89,896);
- draw('舞者',67,319,34,98,ice);line(169,301,169,337,2,'#00009b');
- draw(actor,195,319,43,765);
- line(67,379,956,379,2,'#000078');
- draw('高斯点',67,424,31,330,ice);
- draw('实时帧率',626,424,31,300,ice);
- line(574,416,574,530,2,'#000071');
- for(let i=0;i<12;i++){
-  line(68+i*11,573,68+i*11,573-(i%4?7:14),3,i%4?'#000090':ice);
- }
- line(210,570,359,570,2,'#006a00');line(665,570,816,570,2,'#006a00');
- for(let i=0;i<3;i++)diamond(899+20*i,570,8-i*1.5,gold);
- ctx.textAlign='center';
- draw('轻触卡片  ·  翻页',512,569,30,278,gold);
- for(let i=0;i<glyphs.length;i++)draw(glyphs[i],i*64+32,695,59,61,white,'Bahnschrift');
+ lettering(ctx,'轻触翻页',726,546,315,39,gold);
+ const autograph=artwork?.get(artist?.signature);
+ if(autograph)photo(ctx,autograph,0,626,731,267,true);
+ return !!autograph;
 }
 
 const vertexShader=`
@@ -100,7 +77,25 @@ const fragmentShader=`
  uniform sampler2D marks;
  uniform float clock,fade,gain,cardAlpha,waitForTouch,flash;
  uniform vec3 ice,gold,violet;
- uniform float points[13],fps[6];
+ uniform float radar[5],reveal;
+ vec3 chart(vec2 p){
+  vec3 c=vec3(0.);
+  vec2 last=vec2(0.,-1.)*radar[0];
+  for(int i=1;i<=5;i++){
+   float a=float(i)*1.2566371;
+   vec2 next=vec2(sin(a),-cos(a))*radar[i%5];
+   vec2 d=next-last;
+   float dist=length(p-last-d*clamp(dot(p-last,d)/max(.0001,dot(d,d)),0.,1.));
+   c+=ice*exp(-dist*.37)+gold*1.4*exp(-length(p-next)*.24);
+   float det=last.x*next.y-last.y*next.x;
+   if(det>.001){
+    vec2 q=vec2(next.y*p.x-next.x*p.y,last.x*p.y-last.y*p.x)/det;
+    if(min(q.x,q.y)>=0.&&q.x+q.y<=1.)c+=mix(ice,violet,.73)*.56;
+   }
+   last=next;
+  }
+  return c;
+ }
  float aa;
  float line(float d,float w){return 1.-smoothstep(w,w+aa,abs(d));}
  float cut(vec2 p){
@@ -138,29 +133,12 @@ const fragmentShader=`
   }else if(side<0.){
    color+=signet(p-vec2(512.,312.));
   }else{
-   vec2 gradX=dFdx(p)/vec2(1024.,-768.),gradY=dFdy(p)/vec2(1024.,-768.);
-   vec3 ink=textureGrad(marks,vec2(p.x/1024.,1.-p.y/768.),gradX,gradY).rgb;
-   if(p.y>536.&&abs(p.x-512.)<150.){
-    if(waitForTouch<.5){
-     ink=vec3(0.,line(abs(p.x-512.)+abs(p.y-570.)*.62-8.,1.3),0.);
-     ink.g+=line(p.y-570.,.9)*smoothstep(22.,48.,abs(p.x-512.))*.44;
-    }else ink*=1.+.38*pulse;
-   }
-   if(p.y>451.&&p.y<544.){
-    bool rate=p.x>574.;
-    float cell=(p.x-(rate?620.:60.))/(rate?43.:38.);
-    int col=int(floor(cell));
-    if(cell>=0.&&col<(rate?6:13)){
-     float code=rate?fps[min(col,5)]:points[col];
-     if(code>=0.){
-      vec2 q=vec2((code*64.+32.+(fract(cell)-.5)*(rate?43.:38.))/1024.,1.-(695.+p.y-496.)/768.);
-      float glyph=textureGrad(marks,q,gradX,gradY).r;
-      ink.r+=glyph;
-     }
-    }
-   }
-   color+=ink.r*vec3(1.12,1.18,1.22)+ink.g*gold*1.12+ink.b*ice*.97;
-   alpha=mix(alpha,1.,clamp(ink.r+ink.g+ink.b,0.,1.));
+   vec4 ink=texture2D(marks,vec2(p.x/1024.,1.-p.y/896.));
+   if(p.y>511.&&p.x>495.)ink.a*=waitForTouch*(.71+.29*pulse);
+   color=mix(color,ink.rgb*1.1,ink.a);
+   if(reveal>0.&&p.x>701.&&abs(p.y-371.)<118.)
+    color+=chart((p-vec2(842.,371.))/reveal)*reveal;
+   alpha=mix(alpha,1.,ink.a);
   }
   gl_FragColor=vec4(color*gain,alpha*fade*cardAlpha);
   #include <colorspace_fragment>
@@ -168,9 +146,9 @@ const fragmentShader=`
 
 export function createCard(parent,shared){
  const canvas=document.createElement('canvas');
- canvas.width=1024;canvas.height=768;
- const marks=new T.CanvasTexture(canvas);
- const uniforms={...shared,marks:{value:marks},points:{value:new Float32Array(13)},fps:{value:new Float32Array(6)},
+ canvas.width=1024;canvas.height=896;
+ const marks=new T.CanvasTexture(canvas);marks.colorSpace=T.SRGBColorSpace;
+ const uniforms={...shared,marks:{value:marks},radar:{value:new Float32Array(5)},reveal:{value:0},
   cardAlpha:{value:0},waitForTouch:{value:0},flash:{value:0}};
  const shape=new T.Shape(),u=W/2,v=H/2,c=.045;
  shape.moveTo(-u+c,-v);
@@ -181,17 +159,36 @@ export function createCard(parent,shared){
  const mat=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:true,toneMapped:false});
  const mesh=new T.Mesh(g,mat);
  mesh.name='Holographic folio';mesh.renderOrder=66;parent.add(mesh);
- let lastStage,lastActor,lastChapter,lastCount=Symbol(),lastRate=Symbol();
- return ({card,turn=0,waiting,mode,canTurn,reducedMotion,info={}})=>{
+ // The signature lives on a separate transparent plane, across the binding.
+ // Its texture is packed under the printed face and is uploaded only once.
+ const signature=new T.Mesh(new T.PlaneGeometry(1.09,.4),new T.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms,
+  vertexShader:`varying vec2 coord;
+   void main(){coord=vec2(uv.x*.714,uv.y*.301);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform sampler2D marks;
+   uniform float gain,fade,cardAlpha;
+   varying vec2 coord;
+   void main(){
+    vec4 ink=texture2D(marks,coord);
+    gl_FragColor=vec4(ink.rgb*gain,ink.a*fade*cardAlpha);
+    #include <colorspace_fragment>
+   }`
+ }));
+ signature.position.set(-.34,-.35,.024);signature.renderOrder=68;
+ signature.name='Artist autograph';signature.visible=false;mesh.add(signature);
+ let lastTitle,lastArtist,lastArtwork;
+ return ({card,turn=0,waiting,mode,canTurn,reducedMotion,info={},config={},time})=>{
   mesh.visible=card>.002;
   if(!mesh.visible)return;
-  const stage=text(info.stage,'全息舞台'),actor=text(info.actor,'—'),chapter=text(info.chapter,'序章');
-  if(stage!==lastStage||actor!==lastActor||chapter!==lastChapter){
-   paintAtlas(canvas,stage,actor,chapter);marks.needsUpdate=true;
-   lastStage=stage;lastActor=actor;lastChapter=chapter;
+  const title=config.premiere?config.title:info.stage||config.title||'星穹剧场';
+  const {artist,artwork}=config;
+  if(title!==lastTitle||artist!==lastArtist||artwork!==lastArtwork){
+   signature.visible=paintAtlas(canvas,title,artist,artwork);marks.needsUpdate=true;
+   lastTitle=title;lastArtist=artist;lastArtwork=artwork;
+   if(artist?.radar)uniforms.radar.value.set(artist.radar.map(n=>n*.92));
   }
-  if(!Object.is(info.count,lastCount)){lastCount=info.count;digits(uniforms.points.value,info.count,false);}
-  if(!Object.is(info.fps,lastRate)){lastRate=info.fps;digits(uniforms.fps.value,info.fps,true);}
+  uniforms.reveal.value=artist?.radar?(reducedMotion?1:T.MathUtils.smoothstep(time,6.54,7.38)):0;
   // The director enables touch at .65. The animated plate must already
   // occupy BOOK_CARD at that threshold, even if it is still fading in.
   const flip=reducedMotion?0:turn,remaining=reducedMotion?0:1-T.MathUtils.smoothstep(card,0,.65);

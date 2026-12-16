@@ -11,6 +11,9 @@ export const schema = {
         2
       ]
     },
+    "opening": {
+      "$ref": "#/$defs/opening"
+    },
     "entryMode": {
       "enum": [
         "statue-awaken",
@@ -130,6 +133,102 @@ export const schema = {
   },
   "additionalProperties": false,
   "$defs": {
+    "opening": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 90
+        },
+        "logo": {
+          "$ref": "#/$defs/showId"
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/folioPage"
+          }
+        },
+        "artist": {
+          "$ref": "#/$defs/artist"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "folioPage": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "image": {
+          "$ref": "#/$defs/showId"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "artist": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "portrait": {
+          "$ref": "#/$defs/showId"
+        },
+        "signature": {
+          "$ref": "#/$defs/showId"
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          }
+        },
+        "radar": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
     "curves": {
       "type": "object",
       "properties": {
@@ -953,49 +1052,96 @@ export const schema = {
       },
       "additionalProperties": false
     },
+    "mainTrack": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "stage"
+            },
+            "stageId": {
+              "$ref": "#/$defs/stageId"
+            }
+          },
+          "required": [
+            "kind",
+            "stageId"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/localSource"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "auxTrack": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/localSource"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "audio": {
       "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "mainTrack": false
+          },
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "properties": {},
+          "required": [
+            "mainTrack"
+          ]
+        }
+      ],
       "properties": {
         "source": {
-          "oneOf": [
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "stage"
-                },
-                "stageId": {
-                  "$ref": "#/$defs/stageId"
-                }
-              },
-              "required": [
-                "kind",
-                "stageId"
-              ],
-              "patternProperties": {
-                "^x-": {}
-              },
-              "additionalProperties": false
-            },
-            {
-              "$ref": "#/$defs/localSource"
-            },
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "none"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "patternProperties": {
-                "^x-": {}
-              },
-              "additionalProperties": false
-            }
-          ]
+          "$ref": "#/$defs/mainTrack"
+        },
+        "mainTrack": {
+          "$ref": "#/$defs/mainTrack"
+        },
+        "introTrack": {
+          "$ref": "#/$defs/auxTrack"
+        },
+        "transitionCue": {
+          "$ref": "#/$defs/auxTrack"
         },
         "volume": {
           "type": "number",
@@ -1019,7 +1165,6 @@ export const schema = {
         }
       },
       "required": [
-        "source",
         "volume",
         "offsetSec",
         "fit",

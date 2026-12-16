@@ -18,7 +18,8 @@ export class WindowTrack{
    this.prelude=[0,1].map(ch=>prelude.getChannelData(ch).slice(0,this.lead));
   }
  }
- get bytes(){
+ get bytes(){return this.windowBytes+(this.reader.retainedBytes??0);}
+ get windowBytes(){
   let n=this.prelude?2*4*this.lead:0;
   for(const b of this.blocks.values())n+=b.length*8;
   return n;
@@ -40,6 +41,13 @@ export class WindowTrack{
   const signal=this.reader.epoch.signal;
   const first=Math.min(n,Math.max(0,-this.offset-start,this.prelude?this.lead-start:0));
   const block=this.ctx.createBuffer(2,n,HZ);
+  if(this.reader.render){
+   await this.reader.render(block,start,signal);
+   signal.throwIfAborted();
+   this.blocks.set(i,block);
+   this.audio.checkBudget();
+   return;
+  }
   const left=block.getChannelData(0),right=block.getChannelData(1);
   if(this.prelude&&start===0){
    for(let ch=0;ch<2;ch++){

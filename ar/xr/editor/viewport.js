@@ -1,3 +1,4 @@
+import {mainTrack} from '../show-timing.js';
 import {desktop} from '../premiere/runtime.js';
 import {PremiereAudio} from '../premiere/audio.js';
 import {classifyChange,showBudget,LIMITS,STAGES} from '../show-blueprint.js';
@@ -165,7 +166,7 @@ export class Viewport{
   const metrics=renderer.diagnosticsSnapshot(),pcm=this.audio.ledger.main;
   const ms=intervals.slice(-30),fps=Math.round(1000*ms.length/ms.reduce((a,b)=>a+b,0));
   const p95=[...this.sorts].sort((a,b)=>a-b)[Math.ceil(this.sorts.length*.95)-1]??0;
-  const original=this.scene.blueprint.audio.source.kind==='stage';
+  const original=mainTrack(this.scene.blueprint.audio).kind==='stage';
   text('hudPcm',(original?'原声 ':'PCM ')+(pcm/1048576).toFixed(1)+' MiB');
   $('hudPcm').title=original?'内置舞台原声 · 整曲解码':'自定义配乐 · 只保留两个 8 秒窗口';
   text('hudFps','PC '+(fps||'–')+' fps · '+p95.toFixed(1)+' ms');

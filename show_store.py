@@ -200,15 +200,19 @@ class ShowStore:
 
     def _check_resources(self, show, pico):
         actor = show["cast"][0]["source"]
-        audio = show["audio"]["source"]
+        audio = show["audio"]
+        tracks = [audio.get(name) for name in ("introTrack", "transitionCue")]
+        tracks.append(audio.get("mainTrack") or audio.get("source"))
         if actor["kind"] == "catalog":
             actors = read_catalog(self.ar, "content/catalog.json")["items"]
             if not any(a["id"] == actor["assetId"] and a.get("type") == "4dgs" for a in actors):
                 raise ValueError("/cast/0/source/assetId: unknown actor")
-        if actor["kind"] == "local-media" or audio["kind"] == "local-media":
+        sources = [("audio", track) for track in tracks if track] + [("sequences", actor)]
+        needed = [(kind, row["mediaId"]) for kind, row in sources if row["kind"] == "local-media"]
+        if needed:
             media = self.media.listing()
-            for kind, source in (("audio", audio), ("sequences", actor)):
-                if source["kind"] == "local-media" and not any(m["id"] == source["mediaId"] for m in media[kind]):
+            for kind, key in needed:
+                if not any(m["id"] == key for m in media[kind]):
                     raise ValueError(f"Missing media in {kind}")
         counts = [DEFAULTS["objectSplats"]["display-table"]] * len(show["tables"])
         if show["props"]:

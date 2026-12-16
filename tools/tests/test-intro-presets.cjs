@@ -1,6 +1,6 @@
 // Exercise the shipping UI, director, real actor and rendered pixels. --live
 // additionally runs the five auto versions at natural speed for audio timing.
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const config=require('../../ar/xr/objects/stage/intro.json');
 const arg=(key,def)=>process.argv.find(s=>s.startsWith('--'+key+'='))?.split('=')[1]||def;

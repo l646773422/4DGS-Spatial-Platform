@@ -13,10 +13,12 @@ export function sampleCue(line,t,clipLength=line.clipPeriod){
  // short clips. There is no accumulated rate change across the hold.
  if(line.long)actorClipTime=clamp(t-wake,0,Math.max(0,clipLength-.0001));
  if(!line.long&&clipLength>0)actorClipTime*=clipLength/line.clipPeriod;
- const effect=before?(t<wake-1.5?'gather':'statue'):t<wake+.95?'awaken':t>=line.dissolveAtSec?'dissolve':null;
+ const reveal=line.entryMode==='blackout-drop'||line.entryMode==='spotlight-reveal';
+ const effect=reveal&&t<line.dissolveAtSec?null:before?(t<wake-1.5?'gather':'statue'):t<wake+.95?'awaken':t>=line.dissolveAtSec?'dissolve':null;
  const phase=effect==='gather'?clamp((t-(wake-3.7))/2.2,0,1):effect==='awaken'?(t-wake)/.95:
   effect==='dissolve'?clamp((t-line.dissolveAtSec)/(duration-line.dissolveAtSec),0,1):1;
- return {actorClipTime:Math.max(0,actorClipTime),actorFx:effect,fxProgress:phase,hold,
+ return {openingTime:t<line.introDuration?t:null,scoreTimeMain:t-(line.mainOffsetSec??0),
+  actorClipTime:Math.max(0,actorClipTime),actorFx:effect,fxProgress:phase,hold,
   act:line.long?(before?1:t<freeze?2:t<release?3:t<line.finaleAtSec?4:5):before?0:hold?2:t>=release?3:1,ended:t>=duration};
 }
 

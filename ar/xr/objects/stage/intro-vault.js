@@ -101,6 +101,27 @@ const skyFragment=`
 
 // Attach to the same StageRoot as the book. No camera, per-eye render target
 // or XRFrame is stored. All animation depends on the supplied show snapshot.
+const doorVertex=`
+ varying vec2 local;
+ void main(){
+  local=position.xy;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`;
+const doorFragment=`
+ uniform float aperture;
+ varying vec2 local;
+ void main(){
+  vec2 p=vec2(abs(local.x)-aperture*2.88,local.y);
+  float m=max(abs(p.x-1.5)-1.5,abs(p.y)-1.9);
+  float border=exp(-abs(m)*84.)+.35*exp(-abs(m)*12.);
+  float halo=exp(-abs(length(vec2(p.x,p.y))-1.21)*45.);
+  float spine=exp(-abs(p.x-.17)*115.)+.32*exp(-abs(p.x-.22)*63.);
+  float corners=exp(-abs(abs(p.y)+.8*abs(p.x-1.5)-2.74)*56.);
+  vec3 sheen=mix(ice,iris,.5+.5*sin(p.y*1.6+p.x*.6));
+  vec3 c=sheen*(.022+.036*exp(-length(p)*1.5)+.65*halo)+gold*(.37*spine+.52*corners+.67*border);
+  gl_FragColor=vec4(encode(c*gain),tunnelAlpha*(1.-smoothstep(.0,.024,m)));
+ }`;
+
 export function createVault(group){
  let seed=0x5ef9fab3,disposed=false;
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
@@ -113,7 +134,7 @@ export function createVault(group){
  const u={
   ice:{value:colors[0]},iris:{value:colors[1]},gold:{value:colors[2]},
   clock:{value:0},trip:{value:0},still:{value:0},tunnelAlpha:{value:0},vaultAlpha:{value:0},
-  surge:{value:0},gain:{value:1},mist:{value:field},viewport:{value:new T.Vector4(0,0,1024,1024)}
+  aperture:{value:0},surge:{value:0},gain:{value:1},mist:{value:field},viewport:{value:new T.Vector4(0,0,1024,1024)}
  };
  function make(name,geometry,vertex,fragment,order,options={}){
   const {points=false,...props}=options;
@@ -132,6 +153,8 @@ export function createVault(group){
  const sky=make('Umbra',new T.BoxGeometry(2,2,2),skyVertex,skyFragment,-900,
   {side:T.BackSide,blending:T.NormalBlending});
  sky.onBeforeRender=renderer=>renderer.getCurrentViewport(u.viewport.value);
+ const doors=make('Still portal',new T.PlaneGeometry(12,4.1),doorVertex,doorFragment,28,{blending:T.NormalBlending});
+ doors.position.set(0,1.03,-2.36);
  const flow=buildFlow(make,random);
  const dome=buildOculus(make,random);
  const previous=palette.slice();
@@ -160,7 +183,9 @@ export function createVault(group){
    // A room-materialisation cue can have a burst without either backdrop.
    // It must leave passthrough alpha untouched.
    sky.visible=u.tunnelAlpha.value+u.vaultAlpha.value>.001;
-   flow(u.tunnelAlpha.value,stars,lite);
+   doors.visible=!!reducedMotion&&u.tunnelAlpha.value>.001;
+   u.aperture.value=T.MathUtils.smoothstep(tunnel,.17,.94);
+   flow(doors.visible?0:u.tunnelAlpha.value,stars,lite);
    dome(u.vaultAlpha.value,u.surge.value,sky.visible?stars:0,lite,state.preset==='stage-materialize');
   },
   dispose(){

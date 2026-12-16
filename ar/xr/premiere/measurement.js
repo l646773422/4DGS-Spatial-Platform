@@ -95,8 +95,8 @@ export class XRMeasurement{
    budget.maxSortsPerFrame=Math.max(budget.maxSortsPerFrame,layer?.sorts??0);
    budget.maxOverlayDrawsPerEye=Math.max(budget.maxOverlayDrawsPerEye,renderer.overlayDrawCalls??0);
    if(layer?.sorts)this.propSortMs.add(layer.sortMs);
-   if(scene.blueprint?.audio.source.kind==='local-media')
-    budget.peakStreamPcmBytes=Math.max(budget.peakStreamPcmBytes,scene.audio.track?.windows?.bytes??0);
+   const stream=scene.audio?.track?.windows;
+   if(stream)budget.peakStreamPcmBytes=Math.max(budget.peakStreamPcmBytes,stream.windowBytes??stream.bytes??0);
   }
   const line=scene?.director?.clock?.line??shortForm;
   const stable=playing&&clock.time>(line.openingDuration??shortForm.openingDuration)&&clock.time<line.dissolveAtSec;

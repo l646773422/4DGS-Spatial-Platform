@@ -47,12 +47,12 @@ async function run(){
     camera.position.fromArray(eye);camera.lookAt(0,1.117,0);
     renderer.render(scene,camera);
     const {calls,triangles}=renderer.info.render;
-    const {points,fps,marks}=card.material.uniforms;
+    const {points,fps,marks,reveal}=card.material.uniforms;
     return {
      image:save?renderer.domElement.toDataURL().split(',')[1]:null,
      calls,triangles,memory:{...renderer.info.memory},error:gl.getError(),
      position:card.position.toArray(),atlasVersion:marks.value.version,
-     points:[...points.value],fps:[...fps.value],turn:sample.turn
+     telemetry:!!(points||fps),reveal:reveal.value,turn:sample.turn,prisms:scene.getObjectByName('Prismatic fragments').count
     };
    }
    window.test={book,scene,camera,renderer,gl,T,config,info,render};
@@ -84,11 +84,10 @@ async function run(){
   const lite=await shot('lite',{time:2.55,preset:'holo-totem',overrides:{quality:'lite',gain:.86}});
   const frozen=await shot('still',{overrides:{reducedMotion:true}});
   assert.ok(open.calls>=8&&open.calls<=14&&open.triangles<18000);
-  assert.equal(open.memory.textures,2);
+  assert.equal(open.memory.textures,4);
   assert.ok(lite.triangles<open.triangles&&frozen.triangles<lite.triangles);
   assert.deepEqual(open.position,[.54,1.59,.14]);
-  assert.deepEqual(open.points.slice(0,6),[2,2,10,5,7,6]);
-  assert.deepEqual(open.fps.slice(0,4),[5,9,11,9]);
+  assert.equal(open.telemetry,false);assert.equal(open.reveal,0);assert.equal(open.prisms,16);
   const strip=await page.evaluate(()=>{
    const {render,renderer}=window.test;
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -129,6 +128,7 @@ async function run(){
    const paused=diff(still,shot({overrides:{reducedMotion:true,time:11}}));
    const inView=shot({});
    const stereo=diff(shot({eye:[-.032,1.55,4.2]}),shot({eye:[.032,1.55,4.2]}));
+   const counters=diff(inView,shot({overrides:{info:{...info,actor:'PRIVATE',count:456,fps:75}}}));
    const left=render({overrides:{info:{...info,count:1370043,fps:63.1}}});
    const empty=render({overrides:{info:{...info,count:null,fps:NaN}}});
    const tinted=diff(inView,shot({overrides:{config:{...config,colors:['#ff0000','#ccddff','#fafafb']}}}));
@@ -148,7 +148,7 @@ async function run(){
    book.dispose();book.dispose();
    const after={children:scene.children.length,...renderer.info.memory,error:gl.getError()};
    renderer.dispose();
-   return {paused,stereo,left,empty,tinted,replay,hdr,hidden:hidden.calls,after,
+   return {paused,stereo,counters,left,empty,tinted,replay,hdr,hidden:hidden.calls,after,
     initialHit:early.position,particleCounts:[less.triangles,none.triangles]};
   });
   assert.deepEqual(errors,[]);
@@ -159,9 +159,8 @@ async function run(){
   const [less,none]=checks.particleCounts;
   assert.ok(less<open.triangles&&none<less);
   assert.equal(checks.left.atlasVersion,open.atlasVersion);
-  assert.deepEqual(checks.left.points.slice(0,9),[1,10,3,7,0,10,0,4,3]);
-  assert.deepEqual(checks.left.fps.slice(0,4),[6,3,11,1]);
-  assert.equal(checks.empty.fps[0],12);assert.equal(checks.empty.points[0],12);
+  assert.equal(checks.empty.atlasVersion,open.atlasVersion);
+  assert.ok(checks.counters.sum<500&&checks.counters.count<200);
   assert.equal(checks.hidden,0);
   assert.deepEqual(checks.after,{children:0,textures:0,geometries:0,error:0});
   if(checks.hdr)assert.ok(checks.hdr.error===0&&checks.hdr.peak>1&&Number.isFinite(checks.hdr.peak));

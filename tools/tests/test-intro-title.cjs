@@ -163,7 +163,7 @@ async function pixels(){
 (async()=>{
  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const root=path.resolve(__dirname, '../..');
- const dir=path.join(root,'test-results/stage-upgrade/intro-title',process.argv.includes('--software')?'software':'');
+ const dir=path.resolve(root,process.env.STUDIO_OUT||'test-results/stage-upgrade/intro-title',process.argv.includes('--software')?'software':'');
  const server=spawn(process.env.PYTHON||'python',['-u','tools/stages/serve-probe.py','--port','0'],
   {cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore']});
  let browser;
