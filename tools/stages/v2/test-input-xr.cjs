@@ -1,6 +1,6 @@
 'use strict';
 const {run}=require('../studio-test.cjs'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {mockXR}=require('../../test-xr-check-ui.cjs');
+const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 run('v2-xr-input',async({page,origin,save,file,requests})=>{
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2');

@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {run}=require('../studio-test.cjs');
-const {mockXR}=require('../../test-xr-check-ui.cjs');
+const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 
 run('premiere-opaque',async({page,origin,save})=>{
  await page.addInitScript(mockXR);

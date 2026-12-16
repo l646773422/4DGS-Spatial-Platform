@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 (async()=>{
- const load=p=>import(pathToFileURL(path.resolve(__dirname,'..',p)).href),{SpatialPlacement,surfaceFromPlane}=await load('ar/spatial/placement.js'),{identity}=await load('ar/spatial/math.js');
+ const load=p=>import(pathToFileURL(path.resolve(__dirname,'../..',p)).href),{SpatialPlacement,surfaceFromPlane}=await load('ar/spatial/placement.js'),{identity}=await load('ar/spatial/math.js');
  const matrix=identity();matrix[5]=matrix[10]=-1;const plane={id:'floor',spaceId:'a',matrix:Array.from(matrix),polygon:[[-2,0,-2],[2,0,-2],[2,0,2],[-2,0,2]],orientation:'Horizontal'};
  const s=surfaceFromPlane(plane,[0,1,0]);assert.equal(s.normal[1],1);assert.equal(s.orientation,'horizontal');
  const p=new SpatialPlacement();p.reset('a');const input={id:'right',spaceId:'a',ray:{origin:[.3,1,0],direction:[0,-1,0]}};

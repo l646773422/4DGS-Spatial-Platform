@@ -1,7 +1,7 @@
 'use strict';
 const {run}=require('../studio-test.cjs');
 const assert=require('node:assert/strict');
-const {mockXR}=require('../../test-xr-check-ui.cjs');
+const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 run('v2-relic',async({page,origin,pixels,save})=>{
  const goto=async()=>{
   await page.goto(origin+'/ar/xr/premiere.html?profile=v2');

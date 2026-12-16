@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {run}=require('../studio-test.cjs');
-const {mockXR}=require('../../test-xr-check-ui.cjs');
+const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 const stage=process.argv[2]||'celestial-pavilion';
 run('v2-immersive-mirror',async({page,origin,save,file})=>{
  await page.addInitScript(mockXR);

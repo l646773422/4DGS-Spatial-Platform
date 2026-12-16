@@ -25,6 +25,36 @@ import {portalRenderInstances} from './portals.js';
 
 const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
 
+// Choose once per stereo pair, with hysteresis as the viewer approaches.
+// The XR grid (HUD, hands, sky) and the allocated float target stay fixed.
+class ClassicActorBudget {
+ distanceScale=1;
+ late=0;
+ start=0;
+ limitUntil=0;
+ update({viewerMatrix:m,time,visibility},scene){
+  let distance=Infinity;
+  for(const {transform:{anchor:a,height:h}} of scene.motions){
+   const meters=Math.hypot(m[12]-a.x,m[13]-a.y-h*.5,m[14]-a.z);
+   distance=Math.min(distance,meters*1.6/h);
+  }
+  const prev=this.distanceScale;
+  if(distance<(prev===.64?1.05:.9))this.distanceScale=.64;
+  else if(distance<(prev<1?1.85:1.6))this.distanceScale=.8;
+  else this.distanceScale=1;
+  // Four missed deadlines in half a second warrant a temporary step down.
+  // Ignore initial uploads, OS focus changes and the entrance transition.
+  const dt=time-this.last;
+  const active=visibility==='visible'&&scene.display.phase==='visible'&&scene.motions.length;
+  this.last=active?time:undefined;
+  if(!(dt>0&&dt<150)||time-this.start>=500){this.start=time;this.late=0;}
+  if(active&&dt>20&&dt<150&&++this.late>=4){
+   this.limitUntil=time+5000;this.late=0;
+  }
+  return time<this.limitUntil?Math.round(this.distanceScale*800)/1000:this.distanceScale;
+ }
+}
+
 function sceneSpreadBounds(scene){
  let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
  const include=(x,y,z,rx=0,ryBottom=0,ryTop=0)=>{
@@ -54,8 +84,11 @@ function sceneSpreadBounds(scene){
 }
 
 export class XRObjectRenderer extends SpatialOverlayRenderer {
- constructor(gl,modelQuality){
+ constructor(gl,modelQuality,{accumulation,balanced=false}={}){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
+  this.accumulation=accumulation;
+  this.budget=balanced&&accumulation!=='direct'?new ClassicActorBudget():null;
+  this.actorScale=1;
   try{
    this.objects=new ObjectRenderer(gl);
    this.snapImpact=new XRSnapImpactEffect(this);
@@ -232,6 +265,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
+  if(this.budget&&!scene.stageState)this.actorScale=this.budget.update(frame,scene);
   this.renderScene=scene;
   this.renderTime=frame.time;
   if(!this.stage&&!this.stagePending)this.vrEnvironment.sync(scene.environment);
@@ -360,7 +394,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const visibleProps=progress>0?portalRenderInstances(scene.instances,scene.portals):[];
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
-  if(scene.stageState)target.accumulation=scene.stageState.accumulation;
+  target.accumulation=scene.stageState?.accumulation??this.accumulation;
+  if(this.budget&&!scene.stageState)target.actorScale=this.actorScale;
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else this.drawLayers(view,instances,hand,target,drawProps);
@@ -451,7 +486,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    adaptive:this.qualityTimer&&this.renderScene?.stageState?.adaptive?
     {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,
    glLost:!!this.gl?.isContextLost?.(),
-   modelQuality:this.modelQuality,
+   modelQuality:this.modelQuality,actorScale:this.actorScale,
    objectSplats:this.objects?.total??0,
    objectAssets:this.objects?.assets?.size??0,
    vrEnv:{

@@ -19,7 +19,7 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 import {XRCrashRecorder} from './crash-recorder.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v51','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v53','webxr-asset-scene');
 const DEFAULT_LOCAL_SEQ_HINT=$('local-seq-status')?.textContent??'';
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
@@ -130,8 +130,51 @@ if(handSkinSelect){
 
 const decodedAssets=new Map();
 let recorder;
+// Hundreds of low-opacity splats can overlap on skin. Never trade the
+// accumulation precision for frame rate. Direct is for comparison only.
+const accumulation=query.get('path')==='direct'?'direct':'float';
+const quality=$('quality');
+if(/PicoBrowser/i.test(navigator.userAgent)){
+ const balanced=new Option('稳帧 · 72 Hz 目标','balanced',true,true);
+ balanced.title='双眼分辨率 62.5%，人物按距离和帧耗时调整，保留半浮点颜色';
+ quality.prepend(balanced);
+ quality.value='balanced';
+}
+function selectCadence(session,cur){
+ if(!Array.from(session.supportedFrameRates??[]).includes(72)||!session.updateTargetFrameRate)return;
+ if(session.frameRate===72)return;
+ // Don't block the first frame on the runtime switching refresh rates.
+ Promise.resolve().then(()=>session.updateTargetFrameRate(72)).catch(error=>{
+  cur.rateError=error.name;
+ });
+}
+// Keep only counters across frames. A change of gaze direction faster than
+// 45 degrees/second is useful for isolating missed deadlines during turns.
+let lastView=null;
+function measureTurn(frame,cur){
+ const m=frame.viewerMatrix,dt=frame.time-lastView?.time;
+ if(frame.visibility!=='visible'||scene?.display?.phase!=='visible'){lastView=null;return;}
+ if(dt>0&&dt<150){
+  const dot=m[8]*lastView.x+m[9]*lastView.y+m[10]*lastView.z;
+  if(dot<Math.cos(dt*Math.PI/4000)){
+   cur.turnIntervals=(cur.turnIntervals??0)+1;
+   if(dt>20)cur.turnOver20Ms=(cur.turnOver20Ms??0)+1;
+  }
+ }
+ lastView={time:frame.time,x:m[8],y:m[9],z:m[10]};
+}
+function timingSnapshot(){
+ const gaps=(host.intervals??[]).filter(ms=>Number.isFinite(ms)&&ms>0).sort((a,b)=>a-b);
+ const n=gaps.length;
+ if(!n)return null;
+ return {intervalCount:n,meanHz:Math.round(10000*n/gaps.reduce((a,b)=>a+b,0))/10,
+  p95Ms:Math.round(10*gaps[Math.ceil(.95*n)-1])/10,over20Ms:gaps.filter(ms=>ms>20).length,
+  incompleteStereo:diagnostics.current?.incompleteStereo??0,
+  turnIntervals:diagnostics.current?.turnIntervals??0,turnOver20Ms:diagnostics.current?.turnOver20Ms??0};
+}
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
+  if(quality.value==='balanced')selectCadence(host.session,diagnostics.current);
   recorder?.startHeartbeat();
   recorder?.mark('scene-ready',{sessionMode:diagnostics.current?.sessionMode,launchShow,launchRoom,env:vrEnvSelect?.value},true);
   if(traceEnabled){
@@ -199,12 +242,19 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
    scene.suspend();frame={...frame,inputs:[]};
   }
   const result=scene.frame(frame);
+  measureTurn(frame,diagnostics.current);
   trace?.push(frame,result.snapDetected);
   return result;
  },
- hidden(){scene?.suspend();},
+ measure(_time,views){
+  const cur=diagnostics.current;
+  if(cur.tracking&&cur.visibility==='visible'&&cur.viewCount===2&&views!==2)
+   cur.incompleteStereo=(cur.incompleteStereo??0)+1;
+ },
+ hidden(){lastView=null;scene?.suspend();},
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){
+  lastView=null;
   recorder?.mark('session-end',{frames:diagnostics.current?.frames??0,errors:diagnostics.current?.errors?.length??0},true);
   recorder?.stopHeartbeat();
   scene?.dispose();scene=null;
@@ -213,7 +263,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  },
  change:update
 },{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>{
- const renderer=new XRObjectRenderer(gl,$('modelQuality').value);
+ const renderer=new XRObjectRenderer(gl,$('modelQuality').value,{accumulation,balanced:quality.value==='balanced'});
  renderer.readCallbackHz=()=>diagnostics.current?.callbackHz;
  return renderer;
 }});
@@ -230,6 +280,8 @@ recorder=new XRCrashRecorder({
    visibility:cur?.visibility??null,
    frames:cur?.frames??0,
    callbackHz:cur?.callbackHz??null,
+   quality:quality.value,refreshHz:host.session?.frameRate??null,rateError:cur?.rateError??null,
+   accumulation,timing:host.phase==='running'?timingSnapshot():null,
    framebuffer:cur?.framebuffer??null,
    planes:cur?.planeCount??0,
    contextLost:host.contextLost,
@@ -373,8 +425,8 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  launchPreset=practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
  launchRoomHandle=savedPreset?.anchorHandle;
  host.options.roomHandle=launchPreset?.anchorHandle;
- const qVal=$('quality').value;
- host.options.renderScale=qVal==='native'?'native':Number(qVal);
+ const qVal=quality.value;
+ host.options.renderScale=qVal==='native'?'native':qVal==='balanced'?0.625:Number(qVal);
  recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{name:localSequenceEntry.localSequence.name,codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
