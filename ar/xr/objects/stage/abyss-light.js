@@ -301,7 +301,8 @@ export function createAbyssLight(back,uniforms){
    const lite=state.quality==='lite',still=scene.intro?.reducedMotion;
    const tight=lite||state.effects?.beams===false;
    const bands=uniforms.music.value;
-   const energy=still?1:.927+.084*bands.x+.06*bands.w+.23*(state.pulse??0);
+   const frozen=scene.evaluated?.tide&&scene.clock.time>=scene.line.freezeAtSec&&scene.evaluated.tide.bubbleAge<=.42;
+   const energy=still||frozen?1:.927+.084*bands.x+.06*bands.w+.23*(state.pulse??0);
    air.set(still?0:uniforms.clock.value,energy,reveal,tight?0:1);
    shaft.visible=reveal>.09;
    well.visible=!tight;

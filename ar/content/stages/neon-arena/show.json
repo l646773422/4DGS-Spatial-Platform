@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "stage": "neon-arena",
+  "programme": {
+    "title": "心动竞技场",
+    "key": "C# minor",
+    "instrument": "电音合成器 · 心跳鼓",
+    "acts": [
+      "信号入场",
+      "屏息",
+      "决胜时刻"
+    ],
+    "tint": [
+      1.02,
+      0.96,
+      1.02
+    ],
+    "gold": [
+      1.37,
+      0.21,
+      0.68
+    ],
+    "motif": "prism"
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.91,
+    "sourceStageId": "prism-nova"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  },
+  "widgets": [
+    {
+      "id": "arena-scoreboard",
+      "type": "scoreboard",
+      "position": [
+        -2.58,
+        1.82,
+        -2.15
+      ],
+      "yaw": 0.31,
+      "scale": 1.23,
+      "color": [
+        1,
+        0.15,
+        0.48
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    },
+    {
+      "id": "arena-basketball-hoop",
+      "type": "basketball-hoop",
+      "position": [
+        2.87,
+        1.65,
+        -2.29
+      ],
+      "yaw": -0.45,
+      "scale": 1.06,
+      "color": [
+        1,
+        0.25,
+        0.52
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    },
+    {
+      "id": "arena-balloon-cluster",
+      "type": "balloon-cluster",
+      "position": [
+        -3.36,
+        0.02,
+        -1.06
+      ],
+      "yaw": 0.32,
+      "scale": 0.85,
+      "color": [
+        0.94,
+        0.14,
+        0.65
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    },
+    {
+      "id": "arena-crystal-shards",
+      "type": "crystal-shards",
+      "position": [
+        3.12,
+        -0.12,
+        -1.14
+      ],
+      "yaw": -0.58,
+      "scale": 1.12,
+      "color": [
+        0.58,
+        0.14,
+        1
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    },
+    {
+      "id": "arena-halo-ring",
+      "type": "halo-ring",
+      "position": [
+        0,
+        1.67,
+        -3.26
+      ],
+      "yaw": 0,
+      "scale": 1.76,
+      "color": [
+        0.74,
+        0.12,
+        1
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    },
+    {
+      "id": "arena-top-light-rig",
+      "type": "top-light-rig",
+      "position": [
+        0,
+        3.54,
+        -1.76
+      ],
+      "yaw": 0,
+      "scale": 1.18,
+      "color": [
+        1,
+        0.21,
+        0.52
+      ],
+      "intensity": 1,
+      "speed": 1,
+      "appear": "awaken-2",
+      "dissolve": "end",
+      "by": "ai"
+    }
+  ]
+}

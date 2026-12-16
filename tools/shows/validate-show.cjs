@@ -31,7 +31,7 @@ function catalog(){
 
 function lockedChanges(previous,next){
  const errors=[];
- for(const group of ['cast','tables','props','effects','timeline/acts','actionCues','curves/particleDensity','curves/lightIntensity']){
+ for(const group of ['cast','tables','props','widgets','effects','timeline/acts','actionCues','curves/particleDensity','curves/lightIntensity']){
   const items=show=>group.split('/').reduce((parent,key)=>parent?.[key],show)??[];
   for(const [i,item] of items(previous).entries()){
    if(!item.locked)continue;

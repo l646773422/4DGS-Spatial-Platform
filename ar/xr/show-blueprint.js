@@ -1,5 +1,5 @@
 import {presentationLine,mainTrack,trackSlots,MAIN_CUES} from './show-timing.js';
-import {CURVES,compileCurves,curveValue,actionsAt,actionSource,matchesSource} from './show-motion.js';
+import {CURVES,compileCurves,curveValue,actionsAt,tideAt,alignmentAt,actionSource,matchesSource} from './show-motion.js';
 import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
 import {localToWorld} from './objects/stage/stage-root.js';
@@ -9,6 +9,7 @@ export {actorWorldTransform} from './objects/stage/stage-root.js';
 export const STAGES=defaults.stages;
 export const OBJECT_SPLATS=defaults.objectSplats;
 export const LIMITS=defaults.budget;
+export const WIDGET_TRIANGLES=defaults.widgetTriangles;
 export const CUES=MAIN_CUES;
 export const EFFECT_TYPES=schema.$defs.effect.properties.type.enum;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -17,7 +18,7 @@ const validId=new RegExp(schema.$defs.showId.pattern);
 export const isShowId=id=>typeof id==='string'&&validId.test(id);
 const anchorPattern=new RegExp(schema.$defs.time.oneOf[1].pattern);
 
-export function deriveBlueprint({stage:id,programme,shortForm,audio}){
+export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[]}){
  const {title,acts,tint,gold,motif='default'}=programme;
  const {subtitle,description}=STAGES[id];
  const {firstDownbeatSec,...timeline}=shortForm;
@@ -30,7 +31,7 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio}){
   stage:{id,mode:'vr',transition:'blueprint',reducedMotion:false},
   atmosphere:{tint:[...tint],gold:[...gold],lightIntensity:1,desktopOnly:{bloom:true,exposureBias:0}},
   timeline:{...timeline,acts:acts.map((name,i)=>({id:'act-'+(i+1),name,start:boundaries[i],end:boundaries[i+1]}))},
-  cast:base.cast,tables:[],props:[],effects:base.effects,
+  cast:base.cast,tables:[],props:[],widgets:structuredClone(widgets),effects:base.effects,
   audio:{source:{kind:'stage',stageId:id},volume:audio.gain,offsetSec:0,fit:'trim',stingersEnabled:true},
   interactions:base.interactions};
 }
@@ -98,6 +99,8 @@ export function showBudget(show,catalog={}){
  const propSplats=counts.reduce((total,n)=>total+(n??0),0);
  const maxSinglePropSplats=Math.max(0,...counts.filter(Number.isFinite));
  const overlayDraws=effects.filter(f=>f.enabled&&['ambient-dust','floor-sigil'].includes(f.type)).length;
+ const widgetDraws=new Set(show.widgets?.map(w=>w.type)).size;
+ const widgetTriangles=(show.widgets??[]).reduce((sum,w)=>sum+WIDGET_TRIANGLES[w.type],0);
  const source=mainTrack(audio);
  const pcm=findMeta(catalog.audio,source.mediaId);
  const extent=audio.fit==='loop'||!pcm?show.timeline.duration:Math.max(0,pcm.bytes/192000-audio.offsetSec);
@@ -107,6 +110,7 @@ export function showBudget(show,catalog={}){
  const streaming=show.opening?.enabled||audio.transitionCue||show.entryMode==='blackout-drop';
  if(streaming)audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round(Math.min(16,presentationLine(show).duration)*48000)*8;
  const reasons=[];
+ if(widgetDraws>LIMITS.widgetDraws||widgetTriangles>LIMITS.widgetTriangles)reasons.push('舞美组件超过 8 次绘制或 15,000 面');
  if(counts.some(n=>!Number.isSafeInteger(n)||n<=0))reasons.push('缺少道具点数');
  if(propSplats>LIMITS.props)reasons.push('道具总点数超过 60,000');
  if(maxSinglePropSplats>LIMITS.maxProp)reasons.push('单件道具超过 20,000 点');
@@ -119,7 +123,7 @@ export function showBudget(show,catalog={}){
  if(audioPcmBytes>18*1024*1024)reasons.push('音频窗口超出主曲预算');
  const picoVerdict=reasons.length?'block':propSplats>LIMITS.props*.75?'warn':'pass';
  if(picoVerdict==='warn')reasons.push('道具点数接近 60,000');
- return {propSplats,maxSinglePropSplats,overlayDraws,audioPcmBytes,picoVerdict,reasons};
+ return {propSplats,maxSinglePropSplats,overlayDraws,widgetDraws,widgetTriangles,audioPcmBytes,picoVerdict,reasons};
 }
 
 export function validateShowBlueprint(raw,catalog={}){
@@ -134,7 +138,7 @@ export function validateShowBlueprint(raw,catalog={}){
   previous=timeline[key];
  }
  const ids=new Set(),types=new Set();
- for(const [category,items] of Object.entries({cast,tables,props,effects,'timeline/acts':timeline.acts})){
+ for(const [category,items] of Object.entries({cast,tables,props,widgets:raw.widgets??[],effects,'timeline/acts':timeline.acts})){
   items.forEach((item,index)=>{
    const path='/'+category+'/'+index;
    if(ids.has(item.id))error(path+'/id','duplicate id');
@@ -183,6 +187,7 @@ export function validateShowBlueprint(raw,catalog={}){
   if(track.kind==='local-media'&&catalog.audio&&!findMeta(catalog.audio,track.mediaId))error('/audio/'+slot+'/mediaId','missing audio');
  }
  const budget=showBudget(raw,catalog);
+ if(budget.widgetTriangles>LIMITS.widgetTriangles||budget.widgetDraws>LIMITS.widgetDraws)error('/widgets','舞美组件超过 8 次绘制或 15,000 面');
  if(budget.propSplats>LIMITS.desktop)error('/props','desktop budget exceeds 300,000 splats');
  if(new TextEncoder().encode(JSON.stringify(raw)).length>262144)error('','blueprint exceeds 256 KiB');
  if(!errors.length)assertCueSheet(programmeLine(presentationLine(raw)));
@@ -208,7 +213,7 @@ export function compileCueSheet(show){
  const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
   allowPetalPick:show.interactions.allowPetalPick&&visible(emblem)};
  return {line,effects,interactions,curves:compileCurves(show,time),sourceId:actionSource(show.cast[0].source),
-  actionCues:show.actionCues??[],acts:timeline.acts.map(window),tables:show.tables.map(placement),props:show.props.map(placement)};
+  actionCues:show.actionCues??[],acts:timeline.acts.map(window),widgets:(show.widgets??[]).map(placement),tables:show.tables.map(placement),props:show.props.map(placement)};
 }
 
 function envelope(t,a,b){
@@ -257,6 +262,8 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
   }
   return {id:prop.id,...pose,opacity,scale:prop.scale};
  });
+ const widgets=prologue?[]:compiled.widgets.map(w=>({...w,opacity:envelope(t,w.appear,w.dissolve),
+  remaining:Math.max(0,Math.ceil((w.countdown==null?compiled.line.duration:w.appear+w.countdown)-t))}));
  const swarm=effects['particle-swarm'];
  if(swarm&&compiled.curves.particleDensity.length)
   swarm.density=clamp((swarm.density??1)*curveValue(compiled.curves.particleDensity,t),0,2);
@@ -266,7 +273,9 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
  const statueSweep=star?.enabled&&star.intensity!==0&&
   compiled.line.coreLandingSec<=compiled.line.awakenAtSec-1.5?
   clamp((t-compiled.line.awakenAtSec+1.5)/1.5,0,1):1;
- return {time:t,flight,statueSweep,actions,lightIntensity,effects,tables,props,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
+ const tide=show.schemaVersion>=2&&show.stage.id==='abyssal-aurora'?tideAt(compiled.line,t):null;
+ const alignment=show.stage.id==='cyber-observatory'?alignmentAt(compiled,t,options):null;
+ return {time:t,flight,statueSweep,actions,tide,alignment,lightIntensity,effects,tables,props,widgets,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
 }
 
 export const FIELD_TIER=Object.freeze({

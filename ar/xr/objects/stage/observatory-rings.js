@@ -52,29 +52,39 @@ function indexDrive(time,period,teeth){
 
 export function createObservatoryRings(back,uniforms,meshes){
  const byName=new Map(meshes.map(mesh=>[mesh.name,mesh]));
- const rotation=new T.Matrix4();
+ const rotation=new T.Matrix4(),plane=new T.Matrix4(),blendTo=new T.Quaternion();
+ const target=new T.Vector3(0,1,.178).normalize();
  const axes=ORBITS.map(([,sx,sz,speed],i)=>{
   const suffix='ABC'[i];
   const normal=new T.Vector3(-sx,1,-sz).normalize();
   const body=track(back,byName,['Meridian'+suffix,'Dial'+suffix]);
   const sight=i===1?null:track(back,byName,['Carriage'+suffix]);
-  return t=>{
+  const align=new T.Quaternion().setFromUnitVectors(normal,target);
+  return (t,mix)=>{
    const turn=t*speed;
-   rotation.makeRotationAxis(normal,turn);
+   // Rotate the entire calibrated plane, including the sight and its ticks.
+   // In-plane spin alone cannot align rings with different inclinations.
+   blendTo.identity().slerp(align,mix);
+   plane.makeRotationFromQuaternion(blendTo);
+   rotation.makeRotationAxis(normal,turn).premultiply(plane);
    for(const layer of body)layer.apply(rotation);
    if(sight){
     const tick=i===0?-indexDrive(t,2.6,38):indexDrive(t,3.3,48);
-    rotation.makeRotationAxis(normal,turn+tick);
+    rotation.makeRotationAxis(normal,turn+tick).premultiply(plane);
     for(const layer of sight)layer.apply(rotation);
    }
   };
  });
- let previous;
- return {update(state,scene,blend){
+ let previous,previousMix;
+ return {update(state,scene){
   const t=scene.intro?.reducedMotion?0:uniforms.clock.value;
-  if(t===previous)return;
-  previous=t;
-  for(const advance of axes)advance(t);
+  const cue=scene.evaluated?.alignment;
+  // In comfort mode the structures stay fixed. Only their light sights converge.
+  const mix=scene.intro?.reducedMotion?0:cue?.mix??0;
+  if(t===previous&&mix===previousMix)return;
+  previous=t;previousMix=mix;
+  const time=mix?cue.rotationTime:t;
+  axes[0](time,mix);axes[1](time,mix);axes[2](t,0);
   // Windowed reconstruction still owns every object's visibility and shader.
  }};
 }

@@ -29,10 +29,16 @@ async function selection(id,signal,premiere=false){
   files.set(path,file);
  }
  const {resources}=entry;
+ if(!Array.isArray(resources)||resources.some(name=>!files.has(name)||!files.has(files.get(name).license)))
+  throw new Error('Invalid stage resources: '+id);
+ if(id==='neon-arena'){
+  const name=id+'/manifest.json';
+  if(entry.procedural!==name||entry.premiere?.procedural!==name||!resources.includes(name))
+   throw Error('Missing Neon Arena descriptor');
+  return {entry,files,procedural:files.get(name)};
+ }
  const {model,environment}=premiere&&entry.premiere?entry.premiere:entry;
- if(!Array.isArray(resources)||!resources.includes(model)||!resources.includes(environment)||
-    !model?.endsWith('.glb')||!environment?.endsWith('.hdr')||
-    resources.some(name=>!files.has(name)||!files.has(files.get(name).license)))
+ if(!resources.includes(model)||!resources.includes(environment)||!model?.endsWith('.glb')||!environment?.endsWith('.hdr'))
   throw new Error('Invalid stage resources: '+id);
  return {entry,files,model:files.get(model),environment:files.get(environment)};
 }
@@ -241,7 +247,16 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
  available(renderer,signal);
  const trace=premiere?globalThis.premiere?.trace:null;
  trace?.step('asset-catalogue');
- const {entry,model,environment}=await selection(id,signal,premiere);
+ const {entry,model,environment,procedural}=await selection(id,signal,premiere);
+ if(procedural){
+  const descriptor=JSON.parse(new TextDecoder().decode(await verified(procedural,signal)));
+  if(descriptor.schemaVersion!==1||descriptor.stage!==id||descriptor.renderer!=='neon-arena-v1'||
+     descriptor.wall?.panels!==36||descriptor.rig?.heads!==16||descriptor.deck?.radii?.length!==3)
+   throw Error('Invalid Neon Arena descriptor');
+  trace?.step('assets-ready');
+  // The set inventory owns all generated geometry, materials and textures.
+  return {entry,descriptor,scene:new T.Group(),owns:()=>false,dispose(){},ledger:{downloadBytes:procedural.bytes}};
+ }
  trace?.step('model-download',{bytes:model.bytes+environment.bytes});
  let [glb,hdr]=await Promise.all([verified(model,signal),verified(environment,signal)]);
  signal.throwIfAborted();
@@ -280,9 +295,11 @@ export async function readStageProgramme(id,signal){
  if(!entry.show)return null;
  if(entry.show!==id+'/show.json'||!entry.resources.includes(entry.show))throw Error('Unregistered score');
  const show=JSON.parse(new TextDecoder().decode(await verified(files.get(entry.show),signal)));
- const base=new URL(id+'/audio/',catalogURL),audioFiles=new Map();
+ const bank=show.audio?.sourceStageId??id;
+ if(bank!==id&&!(id==='neon-arena'&&bank==='prism-nova'))throw Error('Unregistered stage audio bank');
+ const base=new URL(bank+'/audio/',catalogURL),audioFiles=new Map();
  for(const path of entry.resources){
-  if(path.startsWith(id+'/audio/'))audioFiles.set(new URL(path,catalogURL).href,files.get(path));
+  if(path.startsWith(bank+'/audio/'))audioFiles.set(new URL(path,catalogURL).href,files.get(path));
  }
  return {show,files:audioFiles,base};
 }

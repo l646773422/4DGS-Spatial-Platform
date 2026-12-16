@@ -1,0 +1,5 @@
+Original procedural geometry, lighting and scenic design for the i3DV 4D-Editing-Results project.
+The renderer in ar/xr/objects/stage/neon-arena.js and the stage manifest describe the set in metres.
+These project assets may be used, modified and distributed with the project.
+The music, interaction cues and impulse response reference the project's existing synthesized Prism Nova library.
+See prism-nova/LICENSE.txt. No additional audio or third-party recordings are distributed.

@@ -8,7 +8,8 @@ const collection={
  'prism-nova':['星穹棱镜','冷光沿环形看台流动，棱镜星门在舞台中央开启。'],
  'celestial-pavilion':['天宫镜水','月光映入镜水，风灯和金色花瓣掠过浮台。'],
  'abyssal-aurora':['深渊极光','巨石随极光起伏，一束逆光从深渊升起。'],
- 'cyber-observatory':['赛博星轨','站上星图圆盘，观看三重金属巨环交错运行。']
+ 'cyber-observatory':['赛博星轨','站上星图圆盘，观看三重金属巨环交错运行。'],
+ 'neon-arena':['心动竞技场','紫红弧幕与镜面阶梯随节拍交替发光。']
 };
 const intros={'wormhole-full':'星穹三幕','wormhole-express':'极速跃迁','holo-totem':'星耀圣物','stage-materialize':'原地建台',instant:'直入'};
 const modes={auto:'自动',hybrid:'混合',interactive:'交互'};

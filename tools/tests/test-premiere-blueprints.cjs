@@ -35,7 +35,8 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
  await page.goto(wifi+url);
  await page.waitForSelector('#enter:enabled');
  const list=await page.locator('#venues button').evaluateAll(items=>items.map(b=>b.dataset.show));
- assert.equal(list.length,5);
+ assert.equal(list.length,6);
+ assert.ok(list.includes('neon-arena'));
  assert.equal(list[0],custom.id);
  assert.equal(await page.locator('#title').innerText(),custom.title);
  await screenshot('foyer');
@@ -106,7 +107,7 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   cameras.push(await page.locator('#camera option').first().textContent());
   stages.push(info.stage);await screenshot(id);
  }
- assert.deepEqual(cameras,['月下长镜','星穹长镜','深海长镜','星轨长镜']);
+ assert.deepEqual(cameras,['月下长镜','星穹长镜','深海长镜','星轨长镜','球场全景']);
  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
  await page.addInitScript(mockXR);
  await page.goto(origin+url+'&show='+custom.id);await page.click('#enter');await ready(custom.id);
