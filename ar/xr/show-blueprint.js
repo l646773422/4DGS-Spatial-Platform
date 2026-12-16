@@ -1,4 +1,4 @@
-import {presentationLine,mainTrack,trackSlots,MAIN_CUES} from './show-timing.js';
+import {presentationLine,mainTrack,trackSlots,usesTransition,MAIN_CUES} from './show-timing.js';
 import {CURVES,compileCurves,curveValue,actionsAt,tideAt,alignmentAt,actionSource,matchesSource} from './show-motion.js';
 import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
@@ -107,8 +107,8 @@ export function showBudget(show,catalog={}){
  const windows=Math.min(show.timeline.duration,extent,2*LIMITS.windowSeconds);
  let audioPcmBytes=source.kind==='local-media'?Math.round(windows*48000)*8:
   source.kind==='stage'?Math.round((catalog.stageDurations?.[source.stageId]??28)*48000*8):0;
- const streaming=show.opening?.enabled||audio.transitionCue||show.entryMode==='blackout-drop';
- if(streaming)audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round(Math.min(16,presentationLine(show).duration)*48000)*8;
+ const line=presentationLine(show);
+ if(usesTransition(line,audio))audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round(Math.min(16,line.duration)*48000)*8;
  const reasons=[];
  if(widgetDraws>LIMITS.widgetDraws||widgetTriangles>LIMITS.widgetTriangles)reasons.push('舞美组件超过 8 次绘制或 15,000 面');
  if(counts.some(n=>!Number.isSafeInteger(n)||n<=0))reasons.push('缺少道具点数');

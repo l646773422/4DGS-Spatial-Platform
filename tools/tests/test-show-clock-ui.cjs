@@ -120,7 +120,7 @@ async function run(){
    }
    return reports;
   });
-  const out=path.join(root,'test-results/stage-upgrade');
+  const out=path.resolve(root,process.env.STUDIO_OUT||'test-results/stage-upgrade');
   fs.mkdirSync(out,{recursive:true});
   fs.writeFileSync(path.join(out,'show-clock.json'),JSON.stringify({environment:'Desktop Chrome WebGL2 and Web Audio',audio,actors,errors},null,2));
   for(const actor of actors){

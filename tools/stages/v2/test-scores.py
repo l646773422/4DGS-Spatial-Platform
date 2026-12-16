@@ -1,7 +1,8 @@
 """Verify both delivered encodings, decoded sample counts and worst-case PCM."""
 from audio_tools import FFMPEG,R,pyln,np,sf,signal
 from publish_assets import STAGES,ROOT
-import argparse,json,subprocess
+import argparse,json,os,subprocess
+from pathlib import Path
 def audio(p,n):
     raw=subprocess.check_output([str(FFMPEG),'-loglevel','error','-i',str(p),'-f','f32le','pipe:1'])
     return np.frombuffer(raw,dtype='<f4').reshape(-1,n)
@@ -35,6 +36,6 @@ if __name__=='__main__':
     args=parser.parse_args()
     stages=args.stages or [s['id'] for s in json.loads((STAGES/'catalog.json').read_bytes())['items']]
     stats={s:test(s) for s in stages}
-    dest=ROOT/'test-results/lumina-v2/scores.json'
+    dest=Path(os.environ.get('STUDIO_OUT',ROOT/'test-results/lumina-v2'))/'scores.json'
     dest.parent.mkdir(exist_ok=True,parents=True)
     dest.write_text(json.dumps(stats,indent=2)+'\n','utf8')

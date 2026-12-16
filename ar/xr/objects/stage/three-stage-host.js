@@ -3,6 +3,14 @@ import {viewSpaceLens} from '../../../gaussian-renderer.js';
 import {bindNative,isXRFramebuffer,resetSharedState,selectColorOutput} from '../../../spatial/gl-state.js';
 import {createGraybox} from './graybox.js';
 
+// Three r170 normally flags shaders on first draw. A never-drawn material
+// can be replaced by a live motif edit before then. Attached shaders stay
+// available for asynchronous link diagnostics until the program is released.
+function releaseShaders(gl,program){
+ gl.deleteShader(program.vertexShader);
+ gl.deleteShader(program.fragmentShader);
+}
+
 // No XRManager, animation loop, resize or canvas ownership. All calls borrowing
 // the XRWebGLLayer framebuffer are synchronous, including compile submission.
 export class ThreeStageHost {
@@ -92,7 +100,9 @@ export class ThreeStageHost {
   if(!this.warmed&&this.warmups.size>=2){
    this.warmed=true;
    for(const programs of this.warmups.values()){
-    for(const program of programs)if(program.isReady())programs.delete(program);
+    for(const program of programs){
+     if(!renderer.info.programs.includes(program)||program.isReady())programs.delete(program);
+    }
     if(programs.size)this.warmed=false;
    }
   }
@@ -158,7 +168,10 @@ export class ThreeStageHost {
      }finally{if(parent)parent.visible=visible;}
      for(const mat of materials){
       const program=renderer.properties.get(mat).currentProgram;
-      if(program)programs.add(program);
+      if(program&&!programs.has(program)){
+       releaseShaders(gl,program);
+       programs.add(program);
+      }
      }
     }
     this.warmups.set(key,programs);
@@ -184,14 +197,8 @@ export class ThreeStageHost {
   this.detachReflection();
   if(this.detachOnLoss)this.gl.canvas.removeEventListener('webglcontextlost',this.detachOnLoss);
   this.reflectionView=null;
-  // r170 marks the linked shaders for deletion only on first use. A compiled
-  // variant can stay invisible for the whole show. Mark all remaining shaders
-  // before materials release their programs, even when warm-up was cancelled.
-  // deleteShader is idempotent for an attached, already flagged shader.
-  if(!this.gl.isContextLost())for(const entry of this.renderer.info.programs){
-   this.gl.deleteShader(entry.vertexShader);
-   this.gl.deleteShader(entry.fragmentShader);
-  }
+  // Include variants created outside the warm-up passes.
+  if(!this.gl.isContextLost())for(const entry of this.renderer.info.programs)releaseShaders(this.gl,entry);
   this.box?.dispose();this.warmups?.clear();
   this.renderer.properties.remove(this.xrRT);
   this.renderer.dispose();

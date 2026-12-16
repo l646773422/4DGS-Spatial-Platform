@@ -588,22 +588,20 @@ html, body {
 }
 
 /* PICO Preview Frame Indicator */
-.pico-banner {
-  position: absolute;
-  top: 48px;
-  left: 12px;
-  padding: 4px 11px;
-  border-radius: 14px;
-  background: rgba(107, 213, 255, 0.16);
-  border: 1px solid rgba(107, 213, 255, 0.45);
+.pico-banner { display: none; }
+.pico-banner.show {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
   color: var(--cyan);
-  font: 600 10.5px var(--mono);
-  letter-spacing: 0.04em;
-  display: none;
-  z-index: 5;
-  pointer-events: none;
+  font: 11px/1.4 var(--mono);
 }
-.pico-banner.show { display: inline-flex; align-items: center; gap: 6px; }
+.pico-banner > div { min-width: 0; }
+.pico-banner span { display: block; white-space: nowrap; }
 
 /* RIGHT INSPECTOR */
 .insp-card {
@@ -1109,7 +1107,6 @@ button:disabled, :disabled .insp-range { cursor: default; opacity: .5; }
 .vp-corner-bl { max-width: 45%; text-shadow: 0 1px 7px #02060d, 0 0 12px #02060d; }
 .vp-stage-label, .vp-stage-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewport-wrap { container-type: inline-size; }
-.pico-banner { top: 56px; white-space: nowrap; max-width: calc(100% - 290px); overflow: hidden; text-overflow: ellipsis; }
 #loading, #conflictBanner {
   position: absolute;
   z-index: 15;
@@ -1205,7 +1202,6 @@ textarea.insp-input { width: 100%; padding: 6px; resize: vertical; min-height: 5
 .dropzone small { display: block; margin-top: 5px; color: var(--ink-dim); }
 .process-info { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--cyan); }
 @container (max-width: 890px) {
-  .pico-banner { top: 94px; }
   .vp-hint-br { font-size: 10px; }
 }
 @container (max-width: 670px) {
@@ -1213,10 +1209,9 @@ textarea.insp-input { width: 100%; padding: 6px; resize: vertical; min-height: 5
   .vp-hud-tr { width: 235px; right: 8px; padding: 8px; }
   .vp-bar-tl { right: 249px; left: 8px; }
   .vp-pill-group button, #theatre { padding: 0 6px; }
-  .pico-banner { max-width: calc(100% - 265px); }
 }
 @container (max-width: 575px) {
-  .vp-pill-group button kbd, .pico-banner, .vp-stage-meta { display: none; }
+  .vp-pill-group button kbd, .vp-stage-meta { display: none; }
   .vp-hud-tr { transform-origin: top right; transform: scale(.93); }
 }
 @media (max-width: 1390px) {

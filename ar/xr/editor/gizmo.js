@@ -1,13 +1,14 @@
 import {Raycaster,Vector3,Plane} from '../../vendor/three/build/three.module.min.js';
+import {scenery} from './authoring.js';
 import {propPose} from '../show-blueprint.js';
 import {localToWorld} from '../objects/stage/stage-root.js';
 
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const round=n=>Math.round(n*1000)/1000;
-export const objects=show=>[...show.cast,...show.tables,...show.props];
+export const objects=show=>[...show.cast,...show.tables,...show.props,...(show.widgets??[])];
 export const findItem=(show,id)=>[...objects(show),...show.effects,...show.timeline.acts].find(row=>row.id===id);
 export const isMovable=item=>item&&('height' in item||'assetId' in item||'appear' in item);
-export const hasY=item=>item.behavior==='decor'&&!item.tableId;
+export const hasY=item=>!!scenery[item.type]||item.behavior==='decor'&&!item.tableId;
 export const assetNames={'display-table':'展示桌',yes_hand:'手势',shiba:'柴犬',jake:'杰克',kunkun:'小鸡',squirtle:'小龟'};
 
 export function createObject(show,assetId,name=assetNames[assetId]??assetId){
@@ -61,16 +62,16 @@ export function ground(show,item){
   setTable(show,item,table?.id??null);
   if(table)return;
  }
- if(item.position)item.position[1]=0;
+ if(item.position)item.position[1]=scenery[item.type]?-scenery[item.type].base*item.scale:0;
  if(item.role)item.grounded=true;
 }
 
 export function removeItem(show,id){
  const item=findItem(show,id);
  if(!item||item.locked)throw Error('请先解锁此项');
- const list=item.assetId?show.props:show.tables;
+ const list=scenery[item.type]?show.widgets:item.assetId?show.props:show.tables;
  const index=list.indexOf(item);
- if(index<0)throw Error('只能删除道具或展示桌');
+ if(index<0)throw Error('只能删除道具、展示桌或舞美组件');
  const attached=show.props.filter(p=>p.tableId===id);
  if(attached.some(p=>p.locked))throw Error('桌上有锁定的道具，请先解锁');
  for(const prop of attached){
@@ -132,7 +133,7 @@ export class Gizmo{
   if(!item||item.locked)return;
   this.canvas.setPointerCapture(e.pointerId);
   const axis=target.axis??(this.mode==='move'?'xz':this.mode);
-  if(axis==='scale'&&!item.assetId&&!item.role)return;
+  if(axis==='scale'&&item.scale==null&&!item.role)return;
   const {position,yaw}=propPose(item,editor.show.tables);
   const ref=target.center??position;
   this.drag={start,id:item.id,axis,pointer:e.pointerId,position,ref,
@@ -215,24 +216,26 @@ export class Gizmo{
   const item=findItem(show,editor.selection);
   const selected=isMovable(item);
   for(const row of objects(show)){
-   const actor=!!row.role,table=!actor&&!row.assetId;
-   const current=state.evaluated?.[table?'tables':'props'].find(p=>p.id===row.id);
+   const shape=scenery[row.type],actor=!!row.role,table=!actor&&!row.assetId&&!shape;
+   const current=state.evaluated?.[shape?'widgets':table?'tables':'props']?.find(p=>p.id===row.id);
    if(!actor&&!current?.opacity&&row!==item)continue;
    const pose=row.behavior==='decor'&&current?.opacity?current:propPose(row,show.tables);
-   const size=actor?row.height:table?.75:(this.session.scene.stageProps.decodedAssets.get(row.assetId)?.size??.15)*row.scale;
-   const center=[...pose.position];center[1]+=size/2;
+   const size=shape?shape.size[1]*row.scale:actor?row.height:table?.75:(this.session.scene.stageProps.decodedAssets.get(row.assetId)?.size??.15)*row.scale;
+   const foot=shape?shape.base*row.scale:0;
+   const center=[...pose.position];center[1]+=foot+size/2;
    const p=this.project(center),top=this.project([center[0],center[1]+size/2,center[2]]);
    if(p.z<-1||p.z>1)continue;
    const ry=Math.max(12,pointDistance(top,p));
-   const rx=actor?ry*.48:table?ry*.86:ry;
+   const rx=shape?Math.max(14,ry*shape.size[0]/shape.size[1]):actor?ry*.48:table?ry*.86:ry;
    targets.push({...p,rx,ry,id:row.id,center});
    if(!selected||item.id!==row.id)continue;
    const travel=actor?state.motions[0]?.entry.travelWidth:0;
-   const w=actor?(travel??.7)/2:table?.29:size*.56,d=table?.23:actor?.24:w;
+   const w=shape?shape.size[0]*row.scale/2:actor?(travel??.7)/2:table?.29:size*.56;
+   const d=shape?shape.size[2]*row.scale/2:table?.23:actor?.24:w;
    const project=pos=>this.project(localToWorld({center:pose.position,yaw:pose.yaw},pos));
    const corners=[[-w,-d],[w,-d],[w,d],[-w,d],[-w,-d]];
    const ring=y=>corners.map(([x,z])=>project([x,y,z]));
-   const base=ring(0),cap=ring(size);
+   const base=ring(foot),cap=ring(foot+size);
    const border=actor?'#6bd5ffbf':'#f1d39acc';
    this.line(base,border,1.3);this.line(cap,border,1,[4,4]);
    for(let i=0;i<4;i++)this.line([base[i],cap[i]],border,1,[4,4]);

@@ -38,6 +38,9 @@ export class History{
   const before=this.value,draft=structuredClone(before);
   change(draft);
   if(equal(before,draft))return false;
+  if(draft.schemaVersion===1&&(['opening','entryMode','actionCues','curves','widgets']
+   .some(k=>!equal(draft[k],before[k]))||['introTrack','transitionCue','mainTrack'].some(k=>!equal(draft.audio[k],before.audio[k]))))
+   draft.schemaVersion=2;
   const next=entries(draft);
   for(const [id,old] of entries(before)){
    const item=next.get(id);

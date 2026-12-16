@@ -438,7 +438,7 @@ function bind(){
   if(key==='escape'){document.body.classList.remove('clean');return;}
   const action={h:'clean',i:'replay',k:'skip',enter:'cueNext',m:director().target?'mr':'vr',' ':'play',b:'freeze',x:'lens',s:'snap'}[key];
   if(action){e.preventDefault();$(action).click();}
-  else if(/^[1-4]$/.test(key)){
+  else if(/^[1-9]$/.test(key)){
    const entry=sets.filter(s=>s.id!=='studio')[Number(key)-1];
    if(entry)select(entry.id).catch(fatal);
   }
