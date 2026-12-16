@@ -316,7 +316,7 @@ function localSequenceWarningState(){
  const required=room.required||practice.required;
  const selectedName=localSequenceEntry?.localSequence?.name??null;
  const missing=required&&!localSequenceEntry;
- const mismatch=required&&!!selectedName&&expectedNames.length>0&&!expectedNames.includes(selectedName);
+ const mismatch=required&&!!selectedName&&expectedNames.some(name=>name!==selectedName);
  return {required,missing,mismatch,roomRequired:room.required,practiceRequired:practice.required,expectedNames,selectedName};
 }
 
@@ -329,6 +329,33 @@ function update(){
  $('start-room').textContent=savedPreset?'继续编辑房间':'编辑标定房间';
  $('start-practice-show').hidden=!practicePreset;
  $('start-practice-show').disabled=$('start-vr').disabled||!practicePreset;
+ const seqState=localSequenceWarningState();
+ const targetLabel=seqState.roomRequired&&seqState.practiceRequired?'已存房间布局和练习场预设':
+  seqState.roomRequired?'已存房间布局':'练习场预设';
+ const nameHint=seqState.expectedNames.length?`「${seqState.expectedNames.join(' / ')}」`:'';
+ const seqSection=document.querySelector('.local-sequence');
+ if(seqSection){
+  if(seqState.missing)seqSection.setAttribute('data-missing','true');
+  else seqSection.removeAttribute('data-missing');
+ }
+ const seqAlert=$('local-seq-alert'),seqAlertText=$('local-seq-alert-text');
+ const alertPickFiles=$('alert-pick-files'),alertPickDir=$('alert-pick-dir');
+ if(seqAlert&&seqAlertText){
+  if(seqState.missing){
+   seqAlert.hidden=false;
+   seqAlert.dataset.tone='warn';
+   seqAlertText.textContent=`${targetLabel}包含本地 3DGS 序列${nameHint}。刷新后请重新选择文件。也可以先进入编辑，缺失的序列会跳过，其余布局会保留。`;
+  }else if(seqState.mismatch){
+   seqAlert.hidden=false;
+   seqAlert.dataset.tone='info';
+   const replaced=seqState.expectedNames.filter(name=>name!==seqState.selectedName);
+   seqAlertText.textContent=`已选「${seqState.selectedName}」。加载使用「${replaced.join(' / ')}」的场景时，将用当前文件代替原序列。`;
+  }else{
+   seqAlert.hidden=true;
+   delete seqAlert.dataset.tone;
+  }
+  for(const button of [alertPickFiles,alertPickDir])if(button)button.disabled=busy||!!localCheck;
+ }
  const seqStatus=$('local-seq-status');
  if(seqStatus){
   if(localCheck){
@@ -337,14 +364,20 @@ function update(){
   }else if(localSequenceEntry&&!localSeqError){
    seqStatus.dataset.state='ready';
   }else if(!localSeqError){
-   delete seqStatus.dataset.state;
-   if(DEFAULT_LOCAL_SEQ_HINT)seqStatus.textContent=DEFAULT_LOCAL_SEQ_HINT;
+   if(seqState.missing){
+    seqStatus.dataset.state='warn';
+    seqStatus.textContent=`⚠ ${targetLabel}需要本地 3DGS 序列${nameHint}。请重新选择文件，或进入编辑替换序列。`;
+   }else{
+    delete seqStatus.dataset.state;
+    if(DEFAULT_LOCAL_SEQ_HINT)seqStatus.textContent=DEFAULT_LOCAL_SEQ_HINT;
+   }
   }
  }
  const savedEnv=savedPreset?.environment?.id&&savedPreset.environment.id!=='mr'?environmentFor(environments,savedPreset.environment.id):null;
  const consoleCount=savedPreset?.consoles?.length??0;
+ const missingRoomSeqSuffix=seqState.roomRequired&&!localSequenceEntry?' · ⚠ 缺少本地序列权限':'';
  $('preset-summary').textContent=presetError||(savedPreset?
-  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌${consoleCount?`、${consoleCount} 座操作台`:''} · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}`:
+  `已存房间布局 · ${savedPreset.motions.length} 个动画、${savedPreset.objects.length} 件物品、${savedPreset.tables.length} 张展示桌${consoleCount?`、${consoleCount} 座操作台`:''} · ${effectFor('entrance',savedPreset.effects.entrance).label}入场${savedEnv?` · ${savedEnv.short} VR`:''} · ${savedPreset.opening?'自定义开场牌':'自动开场牌'}${missingRoomSeqSuffix}`:
   '在标定房间摆放并保存后，下次可直接原位演出。');
  $('quality').disabled=$('modelQuality').disabled=stageSelect.disabled=introSelect.disabled=modeSelect.disabled=motionSelect.disabled=busy;
  $('entrance-effect').disabled=$('exit-effect').disabled=busy;
@@ -417,7 +450,7 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=$('quality').value;
  host.options.renderScale=qVal==='native'?'native':Number(qVal);
- recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,localSeq:localSequenceEntry?.localSequence?{name:localSequenceEntry.localSequence.name,codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
+ recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{name:localSequenceEntry.localSequence.name,codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
 addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
@@ -467,6 +500,8 @@ async function selectLocalSequence(fileList){
 }
 $('pick-local-seq-dir').onclick=()=>$('local-seq-dir').click();
 $('pick-local-seq-files').onclick=()=>$('local-seq-files').click();
+if($('alert-pick-files'))$('alert-pick-files').onclick=()=>$('local-seq-files').click();
+if($('alert-pick-dir'))$('alert-pick-dir').onclick=()=>$('local-seq-dir').click();
 $('local-seq-dir').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)selectLocalSequence(files);};
 $('local-seq-files').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)selectLocalSequence(files);};
 $('local-seq-fps').onchange=()=>{

@@ -67,6 +67,7 @@ export class ActorPlayer{
   this.controller=new AbortController();
  }
  async load(content,source=null,pendingError=null){
+  this.loadError=null;
   this.content=content;this.metrics.contentId=content?.id;
   globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,name:content?.name,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
   Object.assign(this.metrics,{loading:true,ready:false,error:null});this.last=null;
@@ -192,6 +193,7 @@ export class ActorPlayer{
  fail(error,stage=this.failureStage){
   if(this.disposed||this.metrics.error)return;
   globalThis.__xrRecorder?.recordError?.(`actor-fail:${stage}`,error,true);
+  this.loadError=error;
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }

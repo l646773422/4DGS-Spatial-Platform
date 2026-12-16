@@ -105,7 +105,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(source)this.prefetch=null;
    await actor.load(content,source);
    signal.throwIfAborted();
-   if(!actor.metrics.ready)throw new Error(actor.metrics.error||'动画加载未完成');
+   if(!actor.metrics.ready)throw actor.loadError??new Error(actor.metrics.error||'动画加载未完成');
    return id;
   }catch(error){abort();throw error;}
   finally{this.loadingMotions--;signal.removeEventListener('abort',abort);}

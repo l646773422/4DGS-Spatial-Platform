@@ -11,10 +11,18 @@
 #launch-plaque:not([hidden]) { display: block; width: 100%; max-width: 640px; height: auto; margin-inline: auto; }
 #status[data-on-plaque] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .local-sequence { padding: 18px 0 24px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.local-sequence[data-missing="true"] { border-top-color: #c4832b; }
 .local-sequence-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .local-sequence-actions label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
 .local-sequence-status { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
-@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } .local-sequence-actions { align-items: stretch; flex-direction: column; } }
+.local-sequence-status[data-state="warn"] { color: var(--orange, #8a4b13); font-weight: 600; }
+.local-sequence-status[data-state="ready"] { color: #1d5e6b; font-weight: 600; }
+.local-sequence-alert { grid-column: 1 / -1; display: grid; gap: 10px; padding: 12px 14px; border-radius: 6px; border: 1px solid #d7a64a; background: rgba(215, 166, 74, 0.12); color: #f6e3a8; }
+.local-sequence-alert[hidden] { display: none; }
+.local-sequence-alert[data-tone="info"] { border-color: #6bc8d4; background: rgba(107, 200, 212, 0.10); color: #cbeff5; }
+.local-sequence-alert-text { margin: 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.local-sequence-alert-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } .local-sequence-actions, .local-sequence-alert-actions { align-items: stretch; flex-direction: column; } }
 .show-option[hidden]{display:none}
 #venueWelcome:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px 0;border-block:1px solid var(--line)}
 #venueWelcome[hidden],#venuePick[hidden]{display:none}
