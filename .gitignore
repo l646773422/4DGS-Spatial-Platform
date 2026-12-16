@@ -1,6 +1,7 @@
 .tls/
 __pycache__/
-tools/__pycache__/
+**/__pycache__/
+*.pyc
 server*.log
 server*.pid
 server*-process.json
@@ -17,7 +18,33 @@ ar/vendor/web-slam/
 ar/relocalize/maps/
 dist/
 uploads/
+output/
+tmp/
 .env
 .env.*
 !.env.example
 .venv/
+web-slam/
+
+# Optional large runtime asset packs (kept locally on disk, excluded from public Git)
+ar/content/menggu-dance/
+ar/content/objects/human_100k/
+ar/content/environments/alps-peak/
+ar/content/environments/sunset-lake/
+ar/content/environments/milky-ridge/
+
+# Prevent binary media & screenshot bloat in docs and local training outputs
+docs/**/evidence/**/*.png
+docs/**/evidence/**/*.jpg
+docs/**/evidence/**/*.jpeg
+docs/**/evidence/**/*.webp
+docs/**/evidence/**/*.gif
+docs/**/evidence/**/*.mp4
+docs/**/evidence/**/*.mov
+docs/**/evidence/**/*.wav
+docs/**/evidence/**/*.mp3
+docs/**/evidence/**/*.gz
+*.gsseq
+*.gseq
+*.gs4d
+*.sog

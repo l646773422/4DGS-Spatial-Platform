@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="color-scheme" content="dark">
+ <meta name="theme-color" content="#0b1117">
+ <title>4DGS 空间主页</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+ <div class="ambient" aria-hidden="true"></div>
+ <div class="shell">
+  <header class="topbar">
+   <a class="brand" href="./">
+    <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+     <rect x="4" y="4" width="28" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".42"/>
+     <path d="M18 7.5 28.5 18 18 28.5 7.5 18Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+     <circle cx="18" cy="18" r="2.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-text"><strong>4DGS</strong><em>空间主页</em></span>
+   </a>
+   <nav class="main-nav" aria-label="主导航">
+    <a href="./" aria-current="page">主页</a>
+    <a href="../xr/">沉浸式交互示例</a>
+    <a href="../xr/premiere.html?profile=v2">星穹剧场</a>
+   </nav>
+   <div class="device-pill" id="device-badge" role="status" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="device-text">正在检测设备能力…</span>
+   </div>
+  </header>
+
+  <main>
+   <section class="hero">
+    <p class="eyebrow">UNIFIED PORTAL · 统一功能入口</p>
+    <h1>选择要进入的空间体验</h1>
+    <p class="lead">将原有 4DGS 房间交互场景与新一代场景特效演示清晰分开。以后新增的功能与实验 Demo 都会统一收纳在这里。</p>
+   </section>
+
+   <section class="portal-grid" aria-label="功能入口">
+    <a class="portal-card card-interactive" href="../xr/">
+     <div class="card-visual visual-blueprint" aria-hidden="true">
+      <div class="grid-plane"></div>
+      <div class="orbit-ring ring-a"></div>
+      <div class="orbit-ring ring-b"></div>
+      <div class="prism-node"><span>4D</span></div>
+      <span class="visual-caption">ROOM ANCHOR · HAND INTERACTION</span>
+     </div>
+     <div class="card-body">
+      <div class="card-meta">
+       <span class="card-index">01</span>
+       <span class="card-tag">经典示例 · 房间摆放与交互</span>
+      </div>
+      <h2>沉浸式交互示例</h2>
+      <p class="card-sub">原 4DGS / 数字资产场景（已恢复至经典结构）</p>
+      <p class="card-desc">在真实房间或 VR 练习场中摆放动态人物、展示桌与可抓取道具，支持响指入场与退场、手势交互，以及本地 .gsseq / .ply / .i3dv 序列加载。</p>
+      <ul class="card-chips">
+       <li>标定房间原位演出</li>
+       <li>手势抓取与响指特效</li>
+       <li>本地 3DGS 序列</li>
+      </ul>
+      <div class="card-cta">
+       <span>进入沉浸式交互示例</span>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+     </div>
+    </a>
+
+    <a class="portal-card card-theatre" href="../xr/premiere.html?profile=v2">
+     <div class="card-visual visual-theatre" aria-hidden="true">
+      <img src="../xr/review/celestial-pavilion.jpg" alt="" loading="eager">
+      <div class="visual-scrim"></div>
+      <span class="visual-caption">LUMINA · FOUR SCORED STAGES</span>
+     </div>
+     <div class="card-body">
+      <div class="card-meta">
+       <span class="card-index">02</span>
+       <span class="card-tag">新场景 · 新特效 Demo</span>
+      </div>
+      <h2>星穹剧场</h2>
+      <p class="card-sub">下一步新场景、新光影与空间特效演出的统一实验舞台</p>
+      <p class="card-desc">内置天宫镜水、星穹棱镜、深渊极光、赛博星轨四座三维舞台，集成空间声场、电影运镜与沉浸式互动演出，支持头显进入与桌面预览。</p>
+      <ul class="card-chips">
+       <li>四座三维光影舞台</li>
+       <li>新场景与新特效演示</li>
+       <li>VR / MR 实时切换</li>
+      </ul>
+      <div class="card-cta">
+       <span>步入星穹剧场</span>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+     </div>
+    </a>
+   </section>
+
+   <section class="utility-bar" aria-label="辅助工具与备用入口">
+    <span class="utility-label">辅助工具</span>
+    <div class="utility-links">
+     <a href="../?experience=ar">普通 AR（手机端）<span>↗</span></a>
+     <a href="../xr-check/">头显能力诊断 · Space Pro <span>↗</span></a>
+     <a href="../xr/player.html">播放诊断 <span>↗</span></a>
+    </div>
+   </section>
+  </main>
+
+  <footer class="foot">
+   <span>统一入口 · 后续新增功能模块将持续接入本页导航</span>
+   <span id="origin-hint"></span>
+  </footer>
+ </div>
+ <script type="module" src="./app.js"></script>
+</body>
+</html>

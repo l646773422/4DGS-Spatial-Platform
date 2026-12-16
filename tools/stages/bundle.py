@@ -30,11 +30,11 @@ def main():
     if 'release.json' not in files or not re.fullmatch(r'4dgs-[a-f0-9]{12}',version):
         parser.error('Run the normal package-ar.py build before creating the ZIP.')
     extra={
-        'Start-Lumina.cmd':ROOT/'Start-Lumina.cmd',
-        'Start-PICO.cmd':ROOT/'Start-PICO.cmd',
+        'Start-Lumina.cmd':ROOT/'scripts'/'Start-Lumina.cmd',
+        'Start-PICO.cmd':ROOT/'scripts'/'Start-PICO.cmd',
         'review.py':ROOT/'tools/stages/review.py',
-        'Start-Premiere.cmd':ROOT/'Start-Premiere.cmd',
-        'Start-PICO-Premiere.cmd':ROOT/'Start-PICO-Premiere.cmd',
+        'Start-Premiere.cmd':ROOT/'scripts'/'Start-Premiere.cmd',
+        'Start-PICO-Premiere.cmd':ROOT/'scripts'/'Start-PICO-Premiere.cmd',
         'README.md':ROOT/'docs/lumina-v2/QUICK-START.md',
         'LEGACY.md':ROOT/'docs/stage-upgrade/QUICK-START.md'
     }

@@ -75,6 +75,72 @@ def load_bench_manifest():
     return _load_bench_manifest_cached(stat.st_mtime_ns)
 
 
+def load_optional_assets():
+    manifest_path = AR_ROOT / "content" / "optional-assets.manifest.json"
+    if not manifest_path.is_file():
+        return {}
+    try:
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def merge_optional_content_catalog(catalog):
+    existing = {item.get("id") for item in catalog.get("items", [])}
+    base = AR_ROOT / "content"
+    for item in load_optional_assets().get("motions", []):
+        if item.get("id") in existing or item.get("type") != "4dgs":
+            continue
+        cfg_rel = item.get("config", "")
+        cfg_path = (base / cfg_rel).resolve()
+        if not cfg_path.is_relative_to(AR_ROOT) or not cfg_path.is_file():
+            continue
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            asset_path = (cfg_path.parent / cfg.get("asset", "")).resolve()
+        except (OSError, json.JSONDecodeError):
+            continue
+        if asset_path.is_relative_to(AR_ROOT) and asset_path.is_file():
+            catalog["items"].append(item)
+            existing.add(item["id"])
+    return catalog
+
+
+def merge_optional_env_catalog(catalog):
+    existing = {item.get("id") for item in catalog.get("items", [])}
+    base = AR_ROOT / "content" / "environments"
+    for item in load_optional_assets().get("environments", []):
+        if item.get("id") in existing:
+            continue
+        faces = item.get("resources", {}).get("faces", {})
+        if len(faces) == 6 and all(
+            (base / face.get("path", "")).resolve().is_relative_to(AR_ROOT)
+            and (base / face.get("path", "")).resolve().is_file()
+            for face in faces.values()
+        ):
+            catalog["items"].append(item)
+            existing.add(item["id"])
+    return catalog
+
+
+def merge_optional_objects_catalog(catalog):
+    existing = {item.get("id") for item in catalog.get("items", [])}
+    base = AR_ROOT / "content" / "objects"
+    for item in load_optional_assets().get("objects", []):
+        if item.get("id") in existing:
+            continue
+        res = item.get("resources", {})
+        if all(
+            k in res
+            and (base / res[k].get("path", "")).resolve().is_relative_to(AR_ROOT)
+            and (base / res[k].get("path", "")).resolve().is_file()
+            for k in ("ply", "obj", "physics", "collider")
+        ):
+            catalog["items"].append(item)
+            existing.add(item["id"])
+    return catalog
+
+
 def sanitize_bench_token(raw, fallback="unknown", max_len=28):
     cleaned = re.sub(r"[^a-z0-9._-]+", "-", str(raw or "").strip().lower()).strip("-._")
     return (cleaned[:max_len] or fallback)
@@ -395,9 +461,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if path in ("/ar", "/4dgs"):
+        if path in ("/ar", "/4dgs", "/ar/home", "/4dgs/home", "/ar/xr", "/4dgs/xr"):
             self.send_response(308)
             self.send_header("Location", path + "/" + ("?" + request_url.query if request_url.query else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path in ("/home", "/home/"):
+            self.send_response(308)
+            self.send_header("Location", "/ar/home/" + ("?" + request_url.query if request_url.query else ""))
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -415,7 +487,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if relative == "content/catalog.json":
                 catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
+                merge_optional_content_catalog(catalog)
                 catalog["items"].extend(self.upload_storage.list_items())
+                self.send_json(200, catalog, head)
+                return
+            if relative == "content/environments/catalog.json":
+                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
+                merge_optional_env_catalog(catalog)
+                self.send_json(200, catalog, head)
+                return
+            if relative == "content/objects/catalog.json":
+                catalog = json.loads((AR_ROOT / relative).read_text(encoding="utf-8"))
+                merge_optional_objects_catalog(catalog)
                 self.send_json(200, catalog, head)
                 return
             if relative.startswith("uploads/"):
@@ -713,6 +796,7 @@ if __name__ == "__main__":
             print(f"LAN: http://{address}:{args.port}/", flush=True)
             print(f"Certificate setup: http://{address}:{args.port}/ar/setup/", flush=True)
             if secure_server:
+                print(f"Home HTTPS: https://{address}:{args.https_port}/ar/home/", flush=True)
                 print(f"AR HTTPS: https://{address}:{args.https_port}/ar/", flush=True)
     try:
         server.serve_forever()

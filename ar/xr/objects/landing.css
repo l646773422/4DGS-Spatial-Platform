@@ -1,5 +1,6 @@
 .asset-intro { grid-template-columns: 1fr; padding-block: 52px 32px; }
 .asset-intro h1 { margin-bottom: 10px; }
+.header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .header-probe { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid #96a997; border-radius: 4px; background: #182226; color: #e6ef90; font: 600 13px "Segoe UI","Microsoft YaHei",sans-serif; text-decoration: none; white-space: nowrap; transition: background .15s; }
 .header-probe:hover { background: #26383e; }
 .header-probe span { font-family: Consolas, monospace; }
@@ -22,10 +23,4 @@
 .local-sequence-alert[data-tone="info"] { border-color: #6bc8d4; background: rgba(107, 200, 212, 0.10); color: #cbeff5; }
 .local-sequence-alert-text { margin: 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .local-sequence-alert-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } .local-sequence-actions, .local-sequence-alert-actions { align-items: stretch; flex-direction: column; } }
-.show-option[hidden]{display:none}
-#venueWelcome:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px 0;border-block:1px solid var(--line)}
-#venueWelcome[hidden],#venuePick[hidden]{display:none}
-#venueWelcome p{font-size:13px;margin:6px 0 0}
-#venueWelcome div:last-child{display:flex;flex-wrap:wrap;gap:10px}
-#venueAr{background:#ffcb80;color:#1e1a17}
+@media (max-width: 560px) { .asset-intro { padding-block: 30px 22px; } .header-actions { gap: 8px; } .header-probe { min-height: 38px; padding: 6px 10px; font-size: 11px; } .local-sequence-actions, .local-sequence-alert-actions { align-items: stretch; flex-direction: column; } }
