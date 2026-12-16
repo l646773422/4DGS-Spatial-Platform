@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../..');
 
 async function run(name,test,viewport={width:1440,height:900}){
- const out=path.join(root,'test-results/show-editor',name);
+ const out=path.join(root,'test-results',(process.env.SHOW_UPGRADE||name.startsWith('upgrade-'))?'show-upgrade':'show-editor',name);
  fs.mkdirSync(out,{recursive:true});
  const server=spawn(process.env.PYTHON||'python',['-u','tools/tests/show-editor-server.py'],{
   cwd:root,windowsHide:true,stdio:['pipe','pipe','inherit']});
@@ -51,7 +51,7 @@ async function run(name,test,viewport={width:1440,height:900}){
    requestAnimationFrame(tick);
   }),n);
   const screenshot=key=>page.screenshot({path:file(key+'.png')});
-  const result=await test({...info,page,browser,root,frame,screenshot,requests,ranges,expected});
+  const result=await test({...info,page,browser,root,file,frame,screenshot,requests,ranges,expected});
   assert.deepEqual(errors,[]);
   assert.equal(expected.size,0);
   save('result',result);console.log(JSON.stringify(result));

@@ -363,6 +363,12 @@ void statueEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,
  }
  // Subtle golden rim glow builds across the marble during snap anticipation.
  vec3 charged=mix(stone,vec3(1.12,.92,.58),uFxPull*.22*(.4+.6*shimmer));
+ // The premiere landing travels along the actual garment, below the face.
+ if(uPremiere==1&&uFxProgress<1.){
+  float trace=p.y+.054*sin(p.x*9.+p.z*4.)-mix(-.12,.93,uFxProgress);
+  float hem=(1.-smoothstep(.68,.8,p.y))*exp2(-abs(trace)*44.);
+  charged+=vec3(.59,.32,.075)*hem;
+ }
  tint=vec4(charged,.94);
 }
 

@@ -1,3 +1,4 @@
+import {softGlowGLSL} from './soft-glow.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 
 // A concave optical well. View-dependent refraction bends the far shells
@@ -18,7 +19,7 @@ export function aperture(center,shared){
     atGlass=position;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
    }`,
-  fragmentShader:`
+  fragmentShader:softGlowGLSL+`
    varying vec3 atGlass;
    uniform float gain,clock,impact;
    uniform vec4 viewport,music;
@@ -53,7 +54,7 @@ export function aperture(center,shared){
     c+=pastel*band*glow*.26;
     c+=vec3(.146,.24,.37)*dust(sampleAt*52.,1.);
     c+=vec3(.7,.47,.31)*dust((uv+direction.xy*.22)*18.,4.);
-    float fringe=exp2(-abs(r-.986)*70.);
+    float fringe=softGlow((r-.986)*52.);
     c+=pastel*(.36+impact*.34)*fringe;
     float horizon=length(sampleAt-vec2(.22,-1.23));
     c+=vec3(.042,.065,.183)*exp2(-abs(horizon-.94)*10.)*min(1.,r*1.3);

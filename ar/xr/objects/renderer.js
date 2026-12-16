@@ -239,7 +239,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   // A negative epoch is diagnostic only. It can never feed a cold-start
   // timer result into AdaptiveQuality's steady-state policy.
   const epoch=scene.stageState?.adaptive?.sampleEpoch;
-  const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu?-1:0));
+  const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu?-1:0),scene.measureSegment);
   try{
    const eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
    if(this.premiere&&this.stage?.warmed&&this.motionFrames[0]?.actor.renderer.lastDrawStats.drawn)
@@ -359,7 +359,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
      const {actorFx,fxProgress}=scene.clock;
      if(actorFx){
       const mode={gather:FX_MODE_GATHER,statue:FX_MODE_STATUE,awaken:FX_MODE_AWAKEN,dissolve:FX_MODE_ASCEND}[actorFx];
-      animation.fx={mode,progress:fxProgress,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
+      const phase=actorFx==='statue'?(scene.evaluated?.statueSweep??fxProgress):fxProgress;
+      animation.fx={mode,progress:phase,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
      }
      animation.stageLight={...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
       premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
@@ -384,7 +385,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    const h=this.premiere.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);
-    const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size:target&&!scene.picoPreview?512:320,mirror});
+    const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size:target&&!scene.picoPreview?512:256,mirror});
     if(result)this.stage.box.setReflection(this.stage.borrowReflection(result.texture));
    }else actor.renderer.device.releaseReflection();
   }
@@ -396,7 +397,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  renderOpaque(view){
   const consoles=this.consoles.drawOpaque(view,this.renderScene,this.renderTime);
-  const hands=this.virtualHands.draw(view);
+  const hands=!this.virtualHands.transparent&&this.virtualHands.draw(view);
   const hasOpaqueDepth=!!(this.stage?.hasOpaqueDepth||consoles||hands);
   return hasOpaqueDepth;
  }
@@ -453,6 +454,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    }
    if(scene.lens?.mode>0)this.lensOverlay.draw(vp,scene.lens);
   }
+  if(this.virtualHands.transparent)this.virtualHands.draw(view,true);
  }
 
  drawLayers(view,instances,hand,target,drawProps){

@@ -117,7 +117,13 @@ export class InputOwnershipStack{
    const st=s.state;
    if(!st.neutral){own(s,0);continue;}
    if(st.latch){
-    own(s,1,hitDock(dock.pose,dock.expanded,s.ray));
+    const hit=hitDock(dock.pose,dock.expanded,s.ray);
+    own(s,1,hit);
+    if(st.latch==='seek'&&hit?.id==='seek'){
+     focused=s;dock.touched=time;
+     if(s.down)view.scrub={id:s.id,fraction:hit.fraction};
+     else view.release=hit.fraction;
+    }else if(st.latch==='seek'&&s.down)view.scrub={id:s.id};
     if(s.open)st.latch=false;
     continue;
    }
@@ -131,7 +137,11 @@ export class InputOwnershipStack{
    if(ui){
     own(s,1,ui);dock.touched=time;
     if(!focused||s.press||s.id===this.router.dominant)focused=s;
-    if(s.press){st.latch=true;emit(s,ui.id,ui.at);}
+    if(s.press&&ui.id!=='title'){
+     st.latch=ui.id;
+     if(ui.id==='seek')view.scrub={id:s.id,fraction:ui.fraction};
+     emit(s,ui.id,ui.at);
+    }
     continue;
    }
    const star=interactions.allowIgnite!==false&&targetHit(s,core,.22);

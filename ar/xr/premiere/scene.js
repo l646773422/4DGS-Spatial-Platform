@@ -67,7 +67,7 @@ class PremiereDirector extends StageDirector{
 
 export class PremiereScene extends XRObjectScene{
  constructor(R,items,options){
-  super(R,items,{...options,environment:{id:'mr'},stageLight:true});
+  super(R,items,{...options,handSkin:options.handSkin??requested.get('handSkin')??'ghost',environment:{id:'mr'},stageLight:true});
   this.profile=profile;
   this.input=new InputOwnershipStack();
   this.venues=venues;
@@ -214,7 +214,7 @@ export class PremiereScene extends XRObjectScene{
   this.closeSandbox();this.stageProps?.dispose();super.dispose();
  }
  replay(){
-  this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=null;
+  this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.dropHeld();this.stageProps?.replay();
   if(this.relic)this.relic.state='ready';
   this.director.replay();
@@ -260,7 +260,8 @@ export class PremiereScene extends XRObjectScene{
    const id=this.venues[(this.venues.indexOf(this.stageConfig.id)+1)%this.venues.length];
    this.switchStage(id).catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
   }else if(action==='ignite'){
-   if(this.ignitedAt!=null||clock.time>=clock.line.awakenAtSec)return;
+   if(this.ignitedAt!=null||clock.time>=clock.line.coreUntilSec||
+      clock.time<=(this.compiled?.effects['star-core']?.start??0))return;
    this.ignitedAt=clock.time;
    this.audio.stinger(0,position??this.core,.5);
   }else if(['wave','petal','snap','charge'].includes(action)){
@@ -304,11 +305,12 @@ export class PremiereScene extends XRObjectScene{
   const {blueprint,compiled}=this;
   const flags=compiled?.interactions;
   const pico=!this.preview||!!this.picoPreview;
-  const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,{pico,level}):null;
+  const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,{pico,level,ignitedAt:this.ignitedAt}):null;
   const initialLevel=d.adaptive.level,evaluation=sample(t,initialLevel);
   const visible=type=>evaluation?.effects[type]?.intensity>.001;
-  const origin=(compiled?visible('star-core'):t<line.awakenAtSec)?guided('core',0,.025,.91):null;
-  this.core=t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt)?origin:null;
+  const coreOrigin=()=>guided('core',0,.025,.91);
+  let origin=(compiled?evaluation.flight:t<line.awakenAtSec)?coreOrigin():null;
+  this.core=(compiled?evaluation.flight?.interactive:t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt))?origin:null;
   const flower=compiled?visible('floating-emblem'):t>=line.petalAtSec&&t<line.petalUntilSec;
   this.petal=flower&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
   const performing=d.clock.running&&t>=line.awakenAtSec&&t<line.dissolveAtSec;
@@ -322,7 +324,14 @@ export class PremiereScene extends XRObjectScene{
   const arriving=!this.preview&&!this.venueChange&&(!this.canPerform||this.media.stageWarmed?.()===false);
   const user=this.input.update(frame,{dock:d.pill,core:this.core,petal:this.petal,performing,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
-  for(const command of user.commands)this.command(command);
+  if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
+   this.scrubbing=user.scrub.id;
+   if(user.scrub.fraction!=null)d.clock.preview(user.scrub.fraction*line.duration);
+  }else if(this.scrubbing){
+   d.clock.commitPreview(user.release==null?undefined:user.release*line.duration);
+   this.scrubbing=null;
+  }
+  for(const command of user.commands)if(command.action!=='seek')this.command(command);
   if(!this.preview&&!this.input.held&&this.heldBody)this.dropHeld();
   this.palmAnchor=user.palm??(this.palmMode?atView(m,0,-.16,.82):null);
   // The legacy gesture recognizers receive no sources. Their scene still owns
@@ -330,7 +339,11 @@ export class PremiereScene extends XRObjectScene{
   const state=super.frame({...frame,inputs:[],planes:[]});
   if(!state.clock)return state;
   const timecode=state.clock,level=state.stageState.adaptive.level;
-  const evaluated=timecode.time===t&&level===initialLevel?evaluation:sample(timecode.time,level);
+  const evaluated=timecode.time===t&&level===initialLevel&&!user.commands.length?evaluation:sample(timecode.time,level);
+  if(evaluated){
+   origin=evaluated.flight?(origin??coreOrigin()):null;
+   this.core=evaluated.flight?.interactive?origin:null;
+  }
   if(evaluated&&state.stageRoot){
    Object.assign(state,this.stageProps.update(frame,state.stageRoot,evaluated,flags.allowPropGrab));
    if(this.heldBody&&this.heldBody.state!=='held')this.dropHeld();
@@ -359,6 +372,7 @@ export class PremiereScene extends XRObjectScene{
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
   const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
+   title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
   const relic=this.relic?.observe();

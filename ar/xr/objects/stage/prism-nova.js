@@ -1,3 +1,4 @@
+import {novaGlow} from './nova-glow.js';
 import {aperture} from './nova-gate.js';
 import {reconstruction} from './reconstruction.js';
 import {gateDetail} from './detail.js';
@@ -267,6 +268,7 @@ export function buildNova(layers,assets){
  const grounding=createGrounding();
  Object.assign(uniforms,grounding.uniforms,{music:{value:new T.Vector4()},impact:{value:0},stageInverse:{value:new T.Matrix4()}});
  const atmosphere=buildAtmosphere(layers);
+ const glow=layers.premiere?novaGlow(back,uniforms):null;
  const meshes=[];
  assets.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
  const parts=new Map(meshes.map(o=>[o.name,o]));
@@ -314,6 +316,7 @@ export function buildNova(layers,assets){
   back.visible=state.reveal>.001;
   for(const wave of waves)wave.apply(T.MathUtils.clamp((state.reveal-wave.start)/wave.length,0,1));
   atmosphere.update(state,scene,blend);
+  if(glow)glow.visible=state.reveal>.9&&!state.effects.bloom;
  }};
 }
 
