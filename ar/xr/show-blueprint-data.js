@@ -14,6 +14,13 @@ export const schema = {
     "opening": {
       "$ref": "#/$defs/opening"
     },
+    "widgets": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "$ref": "#/$defs/widget"
+      }
+    },
     "entryMode": {
       "enum": [
         "statue-awaken",
@@ -133,6 +140,86 @@ export const schema = {
   },
   "additionalProperties": false,
   "$defs": {
+    "widget": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/elementId"
+        },
+        "type": {
+          "enum": [
+            "scoreboard",
+            "halo-ring",
+            "basketball-hoop",
+            "balloon-cluster",
+            "crystal-shards",
+            "top-light-rig"
+          ]
+        },
+        "position": {
+          "$ref": "#/$defs/position"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "countdown": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 180
+        },
+        "appear": {
+          "$ref": "#/$defs/time"
+        },
+        "dissolve": {
+          "$ref": "#/$defs/time"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "by": {
+          "enum": [
+            "human",
+            "ai"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "position",
+        "yaw",
+        "scale",
+        "color",
+        "appear",
+        "dissolve"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
     "opening": {
       "type": "object",
       "properties": {
@@ -390,7 +477,8 @@ export const schema = {
         "celestial-pavilion",
         "prism-nova",
         "abyssal-aurora",
-        "cyber-observatory"
+        "cyber-observatory",
+        "neon-arena"
       ]
     },
     "position": {
@@ -1234,6 +1322,11 @@ export const defaults = {
       "name": "赛博星轨",
       "subtitle": "Cyber Observatory",
       "description": "星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"
+    },
+    "neon-arena": {
+      "name": "心动竞技场",
+      "subtitle": "Neon Arena",
+      "description": "霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"
     }
   },
   "objectSplats": {
@@ -1249,7 +1342,17 @@ export const defaults = {
     "props": 60000,
     "desktop": 300000,
     "overlay": 2,
-    "windowSeconds": 8
+    "windowSeconds": 8,
+    "widgetDraws": 8,
+    "widgetTriangles": 15000
+  },
+  "widgetTriangles": {
+    "scoreboard": 14,
+    "halo-ring": 2,
+    "basketball-hoop": 606,
+    "balloon-cluster": 730,
+    "crystal-shards": 56,
+    "top-light-rig": 348
   },
   "actionCues": [
     {

@@ -381,7 +381,14 @@ export class PremiereScene extends XRObjectScene{
   }
   if(evaluated&&state.stageRoot){
    if(this.audio.chime&&timecode.playing&&Math.abs(timecode.time-line.transitionSec)<.1)
-    this.audio.scoreChime(timecode,line.transitionSec,localToWorld(state.stageRoot,[.74,2.2,.52]));
+    this.audio.scoreVoice(timecode,line.transitionSec,localToWorld(state.stageRoot,[.74,2.2,.52]),this.audio.chime,.82);
+   if(timecode.playing&&evaluated.alignment&&Math.abs(timecode.time-evaluated.alignment.at)<.1)
+    this.audio.scoreVoice(timecode,evaluated.alignment.at,localToWorld(state.stageRoot,[0,2.46,-1]),this.audio.tones.bronze,1);
+   if(timecode.playing&&evaluated.tide){
+    const age=evaluated.tide.bubbleAge;
+    if(Math.abs(age)<.1)this.audio.scoreVoice(timecode,line.releaseAtSec,localToWorld(state.stageRoot,[-.48,.46,1.62]),this.audio.tones.glass,.72);
+    if(Math.abs(age-.42)<.1)this.audio.scoreVoice(timecode,line.releaseAtSec+.42,localToWorld(state.stageRoot,[1.57,2.32,-4.9]),this.audio.tones.echo,1);
+   }
    state.stageState=directStage(state.stageState,evaluated,timecode,this.lastCue,this.intro.reducedMotion);
    Object.assign(state,this.stageProps.update(frame,state.stageRoot,evaluated,flags.allowPropGrab));
    if(this.heldBody&&this.heldBody.state!=='held')this.dropHeld();

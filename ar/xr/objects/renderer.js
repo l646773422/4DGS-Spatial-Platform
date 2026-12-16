@@ -450,7 +450,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(drawConsoles)this.consoles.drawOverlay(vp,frame.viewerMatrix,scene,frame.time);
    if(drawDust){
     const playing=(scene.display.phase==='visible'||scene.display.phase==='awakening')&&scene.playbackRate!==0;
-    const light=this.stage?{...dust,clock:scene.clock.time}:dust;
+    const light=this.stage?{...dust,clock:scene.evaluated?.tide?.flowTime??scene.clock.time}:dust;
     this.overlayDrawCalls+=this.stageLighting.drawDust(vp,frame.viewerMatrix,scene.motions,light,!!this.stage||playing);
    }
    if(scene.lens?.mode>0)this.lensOverlay.draw(vp,scene.lens);

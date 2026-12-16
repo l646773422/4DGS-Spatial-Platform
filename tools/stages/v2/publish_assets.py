@@ -15,7 +15,11 @@ def write_json(path, obj):
 def register(stage, paths, **fields):
     path=STAGES/'catalog.json'
     catalog=json.loads(path.read_bytes())
-    entry=next(x for x in catalog['items'] if x['id']==stage)
+    entry=next((x for x in catalog['items'] if x['id']==stage),None)
+    if entry is None:
+        if not fields.get('procedural'):raise ValueError('Stage must already be registered')
+        entry={'id':stage,'resources':[]}
+        catalog['items'].append(entry)
     records={r['path']:r for r in catalog['files']}
     for f in paths:
         name=f.resolve().relative_to(STAGES.resolve()).as_posix()
@@ -27,4 +31,23 @@ def register(stage, paths, **fields):
     entry.update(fields)
     catalog['files']=list(records.values())
     write_json(path,catalog)
+
+
+
+def register_arena():
+    """Sign the procedural venue and explicitly reuse the shipped Prism Nova audio bank."""
+    stage='neon-arena'
+    root=STAGES/stage
+    catalog=json.loads((STAGES/'catalog.json').read_bytes())
+    source=next(x for x in catalog['items'] if x['id']=='prism-nova')
+    audio=[name for name in source['resources'] if name.startswith('prism-nova/audio/')]
+    descriptor=stage+'/manifest.json'
+    programme=stage+'/show.json'
+    register(stage,[root/'LICENSE.txt',root/'manifest.json',root/'show.json'],
+             name='心动竞技场',procedural=descriptor,premiere=dict(procedural=descriptor),
+             show=programme,resources=[descriptor,programme,*audio])
+
+
+if __name__=='__main__':
+    register_arena()
 

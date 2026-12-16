@@ -2,7 +2,7 @@ import {validateShowBlueprint} from '../show-blueprint.js';
 
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const isRecord=v=>v&&typeof v==='object'&&!Array.isArray(v);
-const groups=show=>[show.cast,show.tables,show.props,show.effects,show.timeline.acts,
+const groups=show=>[show.cast,show.tables,show.props,show.widgets??[],show.effects,show.timeline.acts,
  show.actionCues??[],show.curves?.particleDensity??[],show.curves?.lightIntensity??[]];
 const entries=show=>new Map(groups(show).flat().map(item=>[item.id,item]));
 

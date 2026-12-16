@@ -11,7 +11,12 @@ export class TheatreCamera extends CameraRig{
   const intro=smooth(0,6,step),breakdown=smooth(13,16,step)*(1-smooth(17,20,step));
   const finale=smooth(18,27,step),travel=Math.sin((step-3)*.23);
   const narrow=Math.min(1,w/h/1.2);
-  if(k===1&&this.stage==='celestial-pavilion'){
+  if(k===0&&this.stage==='neon-arena'){
+   const close=intro*(1-smooth(16,19,step)),a=still?0:.079*Math.sin(.29*step);
+   const radius=6.44-1.49*close-.48*breakdown;
+   c.position.set(radius*Math.sin(a),1.58-.31*close,radius*Math.cos(a));
+   this.focus.set(.08-.36*breakdown,1.01,0);c.fov=46-4.5*close;
+  }else if(k===1&&this.stage==='celestial-pavilion'){
    c.position.set(.93+travel*.49,.48+.11*Math.cos(.19*step),8.48-intro*.48);
    this.focus.set(0,.09,0);c.fov=32;
   }else if(k===1){

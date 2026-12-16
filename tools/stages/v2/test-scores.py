@@ -9,7 +9,7 @@ def test(stage):
     root=STAGES/stage
     manifest=json.loads((root/'show.json').read_bytes())
     spec=manifest['audio']
-    folder=root/'audio'
+    folder=STAGES/spec.get('sourceStageId',stage)/'audio'
     ir,sr=sf.read(folder/spec['ir'],dtype='float32')
     assert sr==R and ir.shape[1]==2 and len(ir)<=R*1.6
     result={}

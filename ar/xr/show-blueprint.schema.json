@@ -5,6 +5,7 @@
   "properties": {
     "schemaVersion": {"type":"integer","enum":[1,2]},
     "opening":{"$ref":"#/$defs/opening"},
+    "widgets":{"type":"array","maxItems":24,"items":{"$ref":"#/$defs/widget"}},
     "entryMode": {"enum":["statue-awaken","blackout-drop","spotlight-reveal","wormhole-arrive"]},
     "curves": {"$ref":"#/$defs/curves"},
     "actionCues": {"type":"array","items":{"$ref":"#/$defs/actionCue"},"minItems":0,"maxItems":96},
@@ -43,6 +44,28 @@
   "patternProperties": {"^x-":{}},
   "additionalProperties": false,
   "$defs": {
+    "widget":{
+      "type":"object",
+      "properties":{
+        "id":{"$ref":"#/$defs/elementId"},
+        "type":{"enum":["scoreboard","halo-ring","basketball-hoop","balloon-cluster","crystal-shards","top-light-rig"]},
+        "position":{"$ref":"#/$defs/position"},
+        "yaw":{"type":"number"},
+        "scale":{"type":"number","minimum":0.1,"maximum":5},
+        "color":{"$ref":"#/$defs/color"},
+        "intensity":{"type":"number","minimum":0,"maximum":2},
+        "speed":{"type":"number","minimum":0,"maximum":3},
+        "countdown":{"type":"number","exclusiveMinimum":0,"maximum":180},
+        "appear":{"$ref":"#/$defs/time"},
+        "dissolve":{"$ref":"#/$defs/time"},
+        "locked":{"type":"boolean"},
+        "by":{"enum":["human","ai"]},
+        "notes":{"type":"string","maxLength":2000}
+      },
+      "required":["id","type","position","yaw","scale","color","appear","dissolve"],
+      "patternProperties":{"^x-":{}},
+      "additionalProperties":false
+    },
     "opening": {
       "type": "object",
       "properties": {
@@ -129,7 +152,7 @@
     },
     "elementId": {"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"},
     "assetId": {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"},
-    "stageId": {"enum":["celestial-pavilion","prism-nova","abyssal-aurora","cyber-observatory"]},
+    "stageId": {"enum":["celestial-pavilion","prism-nova","abyssal-aurora","cyber-observatory","neon-arena"]},
     "position": {"type":"array","items":{"type":"number","minimum":-100,"maximum":100},"minItems":3,"maxItems":3},
     "color": {"type":"array","items":{"type":"number","minimum":0,"maximum":2},"minItems":3,"maxItems":3},
     "time": {

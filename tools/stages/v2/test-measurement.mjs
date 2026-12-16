@@ -8,6 +8,7 @@ const scene={stageStatus:'ready',stageConfig:{id:'celestial-pavilion'},snapshot:
  director:{clock:{line:{dissolveAtSec:26.2}},adaptive:{opticsV2:{reflection:true},level:0}},
  audio:{ledger:{peak:12e6}}};
 const renderer={showSplats:14770,overlayDrawCalls:2,propLayer:{sorts:1,sortMs:.7},qualityTimer:{supported:true},
+ stage:{box:{widgets:{stats:{draws:6,triangles:1756}}}},
  diagnosticsSnapshot:()=>({ledger:{trackedBytes:99e6,loadPeakEstimate:122e6}})};
 let t=0;
 for(let i=0;i<=400;i++){
@@ -38,6 +39,8 @@ assert.equal(result.gpuTime.samples,201);
 assert.equal(result.gpuTime.p95Ms,10);
 assert.equal(result.gpuTime.peakMs,16);
 assert.equal(result.picoBudget.maxObjectSplats,14770);
+assert.equal(result.picoBudget.maxWidgetDrawsPerEye,6);
+assert.equal(result.picoBudget.maxWidgetTrianglesPerEye,1756);
 assert.equal(result.picoBudget.maxOverlayDrawsPerEye,2);
 assert.equal(result.picoBudget.maxSortsPerFrame,1);
 assert.equal(result.picoBudget.sortP95Ms,.7);

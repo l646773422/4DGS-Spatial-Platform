@@ -42,7 +42,7 @@ def derive(ar, stage):
         stage=dict(id=stage, mode="vr", transition="blueprint", reducedMotion=False),
         atmosphere=dict(tint=programme["tint"], gold=programme["gold"], lightIntensity=1,
                         desktopOnly=dict(bloom=True, exposureBias=0)),
-        timeline=timeline, cast=template["cast"], tables=[], props=[], effects=template["effects"],
+        timeline=timeline, cast=template["cast"], tables=[], props=[], widgets=spec.get("widgets", []), effects=template["effects"],
         audio=dict(source=dict(kind="stage", stageId=stage), volume=spec["audio"]["gain"],
                    offsetSec=0, fit="trim", stingersEnabled=True),
         interactions=template["interactions"])
@@ -77,7 +77,7 @@ def _check(value, rule, pointer):
             if not (re.fullmatch(pattern, value) if pattern.startswith("^") else re.search(pattern, value)):
                 fail("invalid text or identifier")
     if kind == "array" and "items" in rule:
-        if not rule["minItems"] <= len(value) <= rule["maxItems"]:
+        if not rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", math.inf):
             fail("invalid number of entries")
         for i, entry in enumerate(value):
             _check(entry, rule["items"], f"{pointer}/{i}")
@@ -123,8 +123,12 @@ def validate(show):
 
     ids, types = set(), set()
     tables = {row["id"] for row in show["tables"]}
-    for group in ("cast", "tables", "props", "effects", "timeline/acts"):
-        items = timeline["acts"] if group == "timeline/acts" else show[group]
+    widgets = show.get("widgets", [])
+    triangles = sum(DEFAULTS["widgetTriangles"][w["type"]] for w in widgets)
+    if triangles > DEFAULTS["budget"]["widgetTriangles"] or len({w["type"] for w in widgets}) > DEFAULTS["budget"]["widgetDraws"]:
+        raise ValueError("/widgets: more than 8 draws or 15,000 triangles")
+    for group in ("cast", "tables", "props", "widgets", "effects", "timeline/acts"):
+        items = timeline["acts"] if group == "timeline/acts" else show.get(group, [])
         for i, item in enumerate(items):
             path = f"/{group}/{i}"
             if item["id"] in ids:

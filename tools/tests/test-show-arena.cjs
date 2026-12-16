@@ -1,0 +1,62 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {run}=require('./show-browser.cjs');
+
+run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
+ await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena');
+ await page.waitForSelector('#enter:enabled');
+ assert.equal(await page.locator('#venues button').count(),5);
+ await page.waitForFunction(()=>[...document.images].every(img=>img.complete&&img.naturalWidth));
+ await screenshot('foyer');
+ await page.click('#enter');
+ await page.waitForFunction(()=>premiere.scene?.snapshot?.clock.time>.08);
+ const rows=[];
+ async function capture(t,lite){
+  await page.evaluate(({t,lite})=>{
+   const {scene,session}=premiere;
+   scene.picoPreview=session.renderer.picoPreview=lite;
+   scene.director.playing=false;scene.director.seek(t);
+  },{t,lite});
+  await frame(7);
+  const data=await page.evaluate(async()=>{
+   const {session,scene,audio}=premiere,{box}=session.renderer.stage;
+   const draws=[],a=box.A,board=a.getObjectByName('Widget scoreboard');
+   const geometry=board.geometry;
+   const panel=geometry.attributes.controls;
+   a.traverse(o=>{
+    if(!o.name.startsWith('Widget '))return;
+    o.onBeforeRender=()=>{draws.push({name:o.name,count:o.geometry.instanceCount,
+     triangles:o.geometry.index.count/3*o.geometry.instanceCount});};
+   });
+   await new Promise(requestAnimationFrame);
+   a.traverse(o=>{if(o.name.startsWith('Widget '))o.onBeforeRender=()=>{};});
+   const stats=box.widgets.stats,s=scene.snapshot;
+   return {t:s.clock.time,draws,stats,expected:s.evaluated.widgets[0].remaining,
+    value:panel.getW(0),punch:a.getObjectByName('Arena spotlights').material.uniforms.punch.value,
+    lamps:a.getObjectByName('Arena spotlights').geometry.instanceCount,
+    lost:session.gl.isContextLost(),gl:session.gl.getError(),bloom:session.renderer.desktopOptions.bloom,
+    pcm:audio.ledger.peak,bytes:box.ledger.totalAllocatedBytes};
+  });
+  await screenshot((lite?'direct-':'desktop-')+t);
+  assert.ok(!data.lost&&data.gl===0&&data.pcm<=24*1024**2);
+  assert.equal(data.lamps,16);assert.equal(data.bloom,!lite);
+  assert.equal(data.expected,Math.ceil(28-t));
+  if(t>=6){
+   assert.equal(data.value,data.expected);
+   assert.deepEqual(data.stats,{draws:6,instances:6,triangles:1756,splats:0});
+   assert.equal(data.draws.length,6);
+   assert.equal(data.draws.reduce((n,r)=>n+r.triangles,0),1756);
+  }else assert.equal(data.draws.length,0);
+  rows.push(data);
+ }
+ for(const t of [3.8,6.7,8.3,16.5,18,20.3,24.71,27.1])await capture(t,false);
+ for(const t of [18,18.35,19.14,24.71,8.3])await capture(t,true);
+ assert.equal(rows.at(-1).value,20);
+ assert.ok(rows[8].punch>rows[9].punch);
+ await page.evaluate(()=>premiere.scene.replay());await frame(5);
+ assert.equal(await page.evaluate(()=>premiere.scene.snapshot.evaluated.widgets[0].remaining),28);
+ assert.ok(requests.some(path=>path.endsWith('/neon-arena/manifest.json')));
+ assert.ok(requests.some(path=>path.endsWith('/prism-nova/audio/space.wav')));
+ assert.ok(requests.every(path=>!path.startsWith('/api/')));
+ return {rows};
+},{width:1440,height:810}).catch(error=>{console.error(error);process.exitCode=1;});

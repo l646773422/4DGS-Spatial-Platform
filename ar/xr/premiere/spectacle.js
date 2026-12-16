@@ -350,13 +350,15 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   field.returnMoon.value=moon&&!reduced?Math.min(1,Math.max(0,(t-line.dissolveAtSec)/(line.duration-line.dissolveAtSec))):0;
   field.burst.value=moon&&!reduced&&t>=line.releaseAtSec?Math.sin(Math.PI*Math.min(1,(t-line.releaseAtSec)/.74)):0;
   field.travelWidth.value=state.motions[0]?.entry.travelWidth??1;
-  field.travel.value=turn;field.clearPath.value=safe;
+  const tide=state.evaluated?.tide;
+  field.travel.value=tide?tide.flowTime*(reduced?.13:1):turn;field.clearPath.value=safe;
   field.climax.value=s.climax;
   field.intensity.value=intensity('particle-swarm')*(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);
   if(moon){
    field.intensity.value*=1-.97*s.hold;
    field.intensity.value+=intensity('particle-swarm')*(field.burst.value*.48+field.returnMoon.value*1.23)*s.reveal*light;
   }
+  if(tide)field.intensity.value*=smooth(0,.42,line.releaseAtSec-t)+smooth(.42,.96,tide.bubbleAge);
   const density=fx?.['particle-swarm']?.density??1;
   swarm.geometry.instanceCount=Math.min(384,Math.round(density*(s.quality==='lite'?38:84)*(1+3.57*s.climax)));
   swarm.visible=field.intensity.value>.02&&s.effects.particles&&swarm.geometry.instanceCount>0;

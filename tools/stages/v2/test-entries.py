@@ -44,8 +44,9 @@ for row in json.loads((root/'catalog.json').read_bytes())['items']:
     app.validate_premiere(root,row)
     for field in ['show','premiere']:
         reject('missing '+row['id']+'/'+field,app.validate_premiere,root,{k:v for k,v in row.items() if k!=field})
-    for suffix in ['main.ogg','main.m4a','space.wav','stage.glb','house.hdr']:
+    geometry=['manifest.json'] if row['id']=='neon-arena' else ['stage.glb','house.hdr']
+    for suffix in ['main.ogg','main.m4a','space.wav',*geometry]:
         assets=[name for name in row['resources'] if not name.endswith('/'+suffix)]
         reject('unlisted '+row['id']+'/'+suffix,app.validate_premiere,root,{**row,'resources':assets})
-assert len(cases)==38
+assert len(cases)==44
 print(json.dumps(dict(rejected=cases,count=len(cases)),indent=2))

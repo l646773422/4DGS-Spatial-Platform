@@ -2,6 +2,7 @@ import {zoneState} from './reconstruction.js';
 import {assembleVenue} from './venue.js';
 import {createObservatorySky} from './observatory-sky.js';
 import {createObservatoryLift} from './observatory-lift.js';
+import {createInstruments} from './wing-accents.js';
 import {createObservatoryRings} from './observatory-rings.js';
 
 // The chapter ring is engraved in degrees. Small numerals are made from
@@ -139,10 +140,12 @@ export function buildObservatory(layers,assets){
   lights:[[0xffcd99,2.46,[-4.2,4.1,-2.8]],[0x86ccff,1.68,[3,2,3]]],
   dress(back,u,meshes,lights){
    const sky=createObservatorySky(back,u),lift=createObservatoryLift(back,u);
+   const dial=u.shortForm?createInstruments(back,u):null;
    const rings=createObservatoryRings(back,u,meshes);
    return {update(state,scene,blend){
     lights[0].intensity=2.36+.35*scene.clock.mid+.18*scene.clock.pulse;
     rings.update(state,scene,blend);
+    dial?.(zoneState(state,'wings'),scene);
     sky.update(zoneState(state,'far'),scene,blend);
     lift.update(zoneState(state,'far'),scene,blend);
    }};

@@ -12,7 +12,8 @@ const lenses={
  'celestial-pavilion':['月下长镜','镜水远景','流光近景'],
  'prism-nova':['星穹长镜','棱镜环绕','折光近景'],
  'abyssal-aurora':['深海长镜','极光环绕','潮汐近景'],
- 'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景']
+ 'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景'],
+ 'neon-arena':['球场全景','弧幕环绕','心跳近景']
 };
 const params=new URLSearchParams(location.search);
 const lightEntry=params.get('xrQuality')==='light';

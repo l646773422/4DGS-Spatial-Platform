@@ -272,7 +272,7 @@ export function createAbyssSky(back,uniforms){
  return {update(state,scene){
   group.visible=state.reveal>.001;
   shared.fade.value=T.MathUtils.smoothstep(state.reveal,.05,.94);
-  shared.clock.value=scene.intro?.reducedMotion?0:scene.clock.time;
+  shared.clock.value=scene.intro?.reducedMotion?0:scene.evaluated?.tide?.flowTime??scene.clock.time;
   const lite=state.quality==='lite';
   stars.geometry.setDrawRange(0,lite?2170:5450);
   fabric.geometry.setDrawRange(0,lite?12*(paths[0][0]+paths[1][0]):Infinity);

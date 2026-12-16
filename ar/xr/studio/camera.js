@@ -11,6 +11,11 @@ export const shots=[
 
 // Clear the physical foreground structures and frame each set’s principal light.
 const framing={
+ 'neon-arena':{
+  0:[[0,1.16,4.72],[0,1.28,0],42],
+  1:[[3.4,1.48,2.86],[0,.84,0],42],
+  2:[[-.49,.32,4.01],[0,1.15,0],42]
+ },
  'cyber-observatory':{
   0:[[0,1.34,3.76],[0,1.24,0],45],
   1:[[3.26,.925,2.1],[0,.76,0],36],

@@ -4,7 +4,7 @@ import {inverse4} from '../../../ground.js';
 import {lensGLSL} from './lens.js';
 
 export const MAX_REFLECTION=8192;
-export const mirrorHeights=Object.freeze({'celestial-pavilion':-.38,'prism-nova':0});
+export const mirrorHeights=Object.freeze({'celestial-pavilion':-.38,'prism-nova':0,'neon-arena':0});
 
 export function mirrorView(view,root,h){
  const inverse=inverse4(root);

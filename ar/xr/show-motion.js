@@ -16,6 +16,39 @@ export function compileCurves(show,time){
  return curves;
 }
 
+const ease=x=>{const k=Math.min(1,Math.max(0,x));return k*k*(3-2*k);};
+
+// The first bubbles belong to the feet. Resume the distant currents a little
+// later, subtracting the full hold so a seek never jumps the particle phases.
+export function tideAt(line,t){
+ const {freezeAtSec:freeze,releaseAtSec:release,mainOffsetSec:offset=0}=line;
+ const age=t-release;
+ const flowTime=Math.min(t,freeze)+Math.max(0,age-.42)-offset;
+ return {flowTime,bubbleAge:age,ring:age>=0&&age<1.42?1-ease((age-.46)/.96):0};
+}
+
+// A moving ring needs the approach to the lift as well as the actual hit.
+// Invert sampleCue's clip-rate transform for the selected take.
+export function alignmentAt(compiled,t,{clipLength,sourceSha256}={}){
+ const {line}=compiled;
+ if(t<line.awakenAtSec||t>=line.dissolveAtSec||t>=line.freezeAtSec&&t<line.releaseAtSec)return null;
+ const take=t<line.freezeAtSec?'first':'second';
+ const rate=clipLength>0?clipLength/line.clipPeriod:1;
+ const start=take==='first'?line.awakenAtSec:line.releaseAtSec;
+ const limit=take==='first'?line.freezeAtSec:line.dissolveAtSec;
+ let best=null;
+ for(const cue of compiled.actionCues){
+  if(cue.kind!=='lift'||cue.take!=='both'&&cue.take!==take||!matchesSource(cue,compiled.sourceId,sourceSha256))continue;
+  const at=start+cue.actorClipTime/rate,end=at+60/line.bpm;
+  if(at>=limit||t<at-.76||t>end+.95)continue;
+  const held=t>=at&&t<end;
+  const mix=ease(1-(at-t)/Math.min(.76,Math.max(.001,at-start)))*(1-ease((t-end)/.95));
+  if(best&&best.mix>=mix)continue;
+  best={id:cue.id,take,at,held,mix,rotationTime:(held?at:t+(at-t)*mix)-(line.mainOffsetSec??0)};
+ }
+ return best;
+}
+
 // Each key owns the interpolation leaving it. Hold both endpoints outside the curve.
 export function curveValue(points,t){
  if(!points?.length)return 1;

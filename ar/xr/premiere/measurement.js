@@ -51,7 +51,8 @@ export class XRMeasurement{
   this.playback={firstMs:null,stereo:0,peakScoreSeconds:0,actorDraws:0,waitingForFocus:0};
   this.gpuTime={supported:false,samples:0,peakMs:null};
   this.gpuMs=new Intervals();this.propSortMs=new Intervals();
-  this.picoBudget={maxObjectSplats:0,maxSortsPerFrame:0,maxOverlayDrawsPerEye:0,peakStreamPcmBytes:0};
+  this.picoBudget={maxObjectSplats:0,maxSortsPerFrame:0,maxOverlayDrawsPerEye:0,
+   maxWidgetDrawsPerEye:0,maxWidgetTrianglesPerEye:0,peakStreamPcmBytes:0};
   this.venues=new Map();
   this.segments=Object.fromEntries(['prepare','intro','opening','awaken','release','finale'].map(k=>[k,new Segment()]));
  }
@@ -94,6 +95,11 @@ export class XRMeasurement{
    budget.maxObjectSplats=Math.max(budget.maxObjectSplats,renderer.showSplats??0);
    budget.maxSortsPerFrame=Math.max(budget.maxSortsPerFrame,layer?.sorts??0);
    budget.maxOverlayDrawsPerEye=Math.max(budget.maxOverlayDrawsPerEye,renderer.overlayDrawCalls??0);
+   const widgets=renderer.stage?.box?.widgets?.stats;
+   if(widgets){
+    budget.maxWidgetDrawsPerEye=Math.max(budget.maxWidgetDrawsPerEye,widgets.draws);
+    budget.maxWidgetTrianglesPerEye=Math.max(budget.maxWidgetTrianglesPerEye,widgets.triangles);
+   }
    if(layer?.sorts)this.propSortMs.add(layer.sortMs);
    const stream=scene.audio?.track?.windows;
    if(stream)budget.peakStreamPcmBytes=Math.max(budget.peakStreamPcmBytes,stream.windowBytes??stream.bytes??0);

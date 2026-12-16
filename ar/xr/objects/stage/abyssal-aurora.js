@@ -1,3 +1,4 @@
+import {createTide} from './wing-accents.js';
 import {zoneState} from './reconstruction.js';
 import {assembleVenue} from './venue.js';
 import {createAbyssSky} from './abyss-sky.js';
@@ -111,12 +112,15 @@ export function buildAbyss(layers,assets){
   lights:[[0x80ffe3,2.02,[.3,3.7,-6.8]],[0xa997ff,.68,[-3,2,3]]],
   dress(back,u,meshes,lights){
    const sky=createAbyssSky(back,u),light=createAbyssLight(back,u);
+   const tide=u.shortForm?createTide(back,u):null;
    const monoliths=createAbyssStones(back,u,meshes);
    return {update(state,scene,blend){
     lights[0].intensity=1.96+.46*scene.clock.mid+.14*scene.clock.pulse;
     monoliths.update(state,scene,blend);
     sky.update(zoneState(state,'far'),scene,blend);
-    light.update(zoneState(state,'wings'),scene,blend);
+    const wings=zoneState(state,'wings');
+    light.update(wings,scene,blend);
+    tide?.(wings,scene);
    }};
   }
  });

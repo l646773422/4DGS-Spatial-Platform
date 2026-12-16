@@ -27,7 +27,8 @@ const defaults=Object.keys(STAGES).map(id=>{
  assert.equal(sheet.effects['floating-emblem'].motif,doc.programme.motif);
  return show;
 });
-assert.equal(defaults.length,4);
+assert.equal(defaults.length,5);
+assert.equal(defaults.at(-1).stage.id,'neon-arena');
 const example=readFileSync(new URL('../../docs/show-editor/DESIGN.md',import.meta.url),'utf8').replaceAll('\r\n','\n').split('```json\n')[1]?.split('```')[0];
 const show=JSON.parse(example);
 const valid=validateShowBlueprint(show);

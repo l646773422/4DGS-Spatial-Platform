@@ -57,7 +57,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  };
  const punch=punchPass(uniforms);
  let pill;
- let set,assets,opening,spectacle,mixer,relic;
+ let set,assets,opening,spectacle,mixer,relic,widgets;
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
@@ -75,7 +75,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    A.environment=assets.environment??null;
    if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
    back.add(assets.scene);
-   const build=id==='celestial-pavilion'?(await import('./celestial-pavilion.js')).buildPavilion:
+   const build=id==='neon-arena'?(await import('./neon-arena.js')).buildArena:
+    id==='celestial-pavilion'?(await import('./celestial-pavilion.js')).buildPavilion:
     id==='abyssal-aurora'?(await import('./abyssal-aurora.js')).buildAbyss:
     id==='cyber-observatory'?(await import('./cyber-observatory.js')).buildObservatory:
     (await import('./prism-nova.js')).buildNova;
@@ -93,6 +94,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     const {createSpectacle}=await import('../../premiere/spectacle.js');
     signal.throwIfAborted();
     spectacle=createSpectacle(layers,config.programme);
+    const {createWidgets}=await import('./widgets.js');
+    signal.throwIfAborted();
+    widgets=createWidgets(back);
    }
    if(!premiere||config.opening){
     const {createOpening}=await import('./intro-set.js');
@@ -113,11 +117,11 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
-  ...(premiere?{mixer,spectacle,setReflection(map){
+  ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
-  ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0);},textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
+  ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
    ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
@@ -149,6 +153,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    uniforms.beat.value=clock.pulse;
    uniforms.clock.value=clock.time;
    pill?.update(scene.pill,blend,scene.opening);
+   widgets?.update(scene);
    if(spectacle)this.wrapParticles=spectacle.update(scene,blend);
    opening?.update(root,scene,blend,premiere?(blend==='additive'?.42:1):uniforms.gain.value);
    // Fade the assembled set for instant, run the per-zone blueprint for
@@ -173,7 +178,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }
   },
   dispose(){
-   spectacle?.dispose();set.dispose?.();
+   widgets?.dispose();spectacle?.dispose();set.dispose?.();
    mixer?.stopAllAction();
    mixer?.uncacheRoot(assets.scene);
    assets?.dispose();

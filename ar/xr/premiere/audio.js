@@ -113,11 +113,30 @@ function glassChime(ctx){
  return wave;
 }
 
+function venueVoice(ctx,bronze){
+ const length=bronze?1.24:1.49;
+ const wave=ctx.createBuffer(1,Math.round(length*ctx.sampleRate),ctx.sampleRate);
+ const data=wave.getChannelData(0);
+ for(let i=0;i<data.length;i++){
+  const t=i/wave.sampleRate,u=t/length;
+  if(bronze){
+   const p=t*Math.PI*2*196;
+   data[i]=Math.min(1,t*530)*Math.exp(-3.35*t)*Math.min(1,(length-t)*31)*
+    (.38*Math.sin(p)+.26*Math.sin(2.014*p)+.17*Math.sin(2.706*p)+.13*Math.sin(4.14*p));
+  }else{
+   const p=Math.PI*2*(148*t+11*t*t-5*Math.sin(u*4.7));
+   data[i]=Math.sin(u*Math.PI)**2*(.47*Math.sin(p)+.21*Math.sin(2.008*p));
+  }
+ }
+ return wave;
+}
+
 const formats=['ogg','m4a'];
 export class PremiereAudio extends ShowAudio{
  constructor(){
   super();
   this.contextOptions={sampleRate:48000,latencyHint:'interactive'};
+  this.rung=new Map();this.tones={};
   this.head=[0,1.6,0];this.bank=[];this.peak=0;
   this.lastContact=-Infinity;this.lastPulse=-Infinity;
  }
@@ -177,7 +196,8 @@ export class PremiereAudio extends ShowAudio{
   }
  }
  get ledger(){
-  const main=this.track?.windows?.bytes??bytes(this.track?.buffer),stingers=this.bank.reduce((n,b)=>n+bytes(b),bytes(this.chime));
+  const main=this.track?.windows?.bytes??bytes(this.track?.buffer);
+  const stingers=this.bank.concat(Object.values(this.tones)).reduce((n,b)=>n+bytes(b),bytes(this.chime));
   const impulse=bytes(this.reverb?.buffer),noise=bytes(this.noise);
   const total=main+stingers+impulse+noise;
   return {main,stingers,impulse,noise,total,peak:this.peak,format:this.format,fallbacks:this.fallbacks,
@@ -264,7 +284,7 @@ export class PremiereAudio extends ShowAudio{
   }
   this.mixLevel=settings.volume;
  }
- async loadStingers(stageId,signal,programme){
+ async loadStingers(stageId,signal,programme,story=false){
   const {base,files,show:{audio:spec}}=programme??await loadProgramme(stageId,signal);
   if(!Array.isArray(spec.stingers)||spec.stingers.length<8||spec.stingers.length>12||
      !/^[a-zA-Z0-9_-]+\.wav$/.test(spec.ir))throw Error('Invalid score manifest');
@@ -280,6 +300,9 @@ export class PremiereAudio extends ShowAudio{
   const ir=await decode(this.ctx,new URL(spec.ir,base),signal,files);
   signal.throwIfAborted();
   if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
+  this.tones={};
+  if(story&&stageId==='cyber-observatory')this.tones.bronze=venueVoice(this.ctx,true);
+  if(story&&stageId==='abyssal-aurora')this.tones={glass:glassChime(this.ctx),echo:venueVoice(this.ctx,false)};
   this.reverb.buffer=ir;this.checkBudget();
   this.loaded=true;
  }
@@ -321,14 +344,14 @@ export class PremiereAudio extends ShowAudio{
   else super.pauseTrack();
  }
  clearTrack(){
-  this.chime=null;this.rung=null;
+  this.chime=null;this.rung.clear();
   this.track?.windows?.dispose();
   super.clearTrack();
  }
  releaseVenue(){
   this.job?.abort();this.job=null;
   this.loaded=false;this.stingersEnabled=true;this.mixLevel=null;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
-  this.bank.length=0;
+  this.bank.length=0;this.tones={};
   if(this.reverb){this.reverb.buffer=null;this.wet.gain.value=0;}
   this.lastContact=-Infinity;
  }
@@ -347,12 +370,14 @@ export class PremiereAudio extends ShowAudio{
   if(viewer)for(let i=0;i<3;i++)this.head[i]=viewer[i+12];
   super.updateListener(viewer);
  }
- scoreChime(clock,at,pos){
-  if(!this.chime||this.rung===clock.revision||this.stingersEnabled===false||!this.ready||!clock.playing)return;
+ scoreVoice(clock,at,pos,buffer,level){
+  if(!buffer||this.stingersEnabled===false||!this.ready||!clock.playing)return;
   if(clock.previewSeekTime!=null||clock.time<at-.09||clock.time>at+.065)return;
   if(!this.trackVoice&&clock.time<at)return;
-  this.rung=clock.revision;
-  this.phrase(this.chime,pos,.82,at,'phrase');
+  const last=this.rung.get(buffer);
+  if(last?.at===at&&(last.revision===clock.revision||clock.time>at))return;
+  this.rung.set(buffer,{at,revision:clock.revision});
+  this.phrase(buffer,pos,level,at,'phrase');
  }
  stinger(index,pos,level=.6,scoreTime=null,kind='phrase'){
   if(this.stingersEnabled===false||!this.ready||!this.loaded||!this.bank.length)return null;

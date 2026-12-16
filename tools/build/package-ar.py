@@ -18,7 +18,7 @@ AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory"}
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena"}
 
 
 def resolve_asset(base, value):
@@ -178,12 +178,31 @@ def validate_stage_model(path, triangles):
     return data
 
 
+def validate_arena(base, item):
+    """The runtime generates this set from a signed metre-scale description."""
+    name = "neon-arena/manifest.json"
+    if (item.get("procedural") != name or name not in item["resources"]
+            or item.get("premiere") != {"procedural": name}):
+        raise ValueError("Unlisted arena descriptor")
+    stage = json.loads((base / name).read_bytes())
+    if (stage.get("schemaVersion") != 1 or stage.get("stage") != item["id"]
+            or stage.get("renderer") != "neon-arena-v1" or stage.get("units") != "m"
+            or stage.get("deck") != {"radii": [2.14, 2.47, 2.8], "rise": .151}
+            or stage.get("wall") != {"radius": 5.48, "height": 5.3, "panels": 36}
+            or stage.get("halo") != {"radius": 1.93, "position": [0, 1.67, -3.4]}
+            or stage.get("rig") != {"radius": 3.51, "height": 3.72, "heads": 16}
+            or stage.get("audio") != {"sourceStageId":"prism-nova", "license":"prism-nova/LICENSE.txt"}):
+        raise ValueError("Invalid Neon Arena layout")
+
+
 def validate_premiere(base, item):
     stage=item["id"]
     resources=set(item["resources"])
     if stage in STAGE_IDS and not {"premiere", "show"}.issubset(item):
         raise ValueError(f"Incomplete Premiere assets for {stage}")
-    if "premiere" in item:
+    if stage=="neon-arena":
+        validate_arena(base,item)
+    elif "premiere" in item:
         p=item["premiere"]
         model,env=p["model"],p["environment"]
         if (not {model,env}.issubset(resources) or model!=stage+"/premiere/stage.glb"
@@ -228,8 +247,11 @@ def validate_premiere(base, item):
                 len(set(audio["stingers"]))<8 or show["fullSymphony"]["acts"]!=5):
             raise ValueError("Invalid Premiere programme")
         sounds=[stem+ext for stem in [audio["main"],*audio["stingers"]] for ext in (".ogg",".m4a")]
+        bank = "prism-nova" if stage == "neon-arena" else stage
+        if audio.get("sourceStageId",stage) != bank:
+            raise ValueError("Invalid stage audio bank")
         for f in [*sounds,audio["ir"]]:
-            if "/" in f or stage+"/audio/"+f not in resources:
+            if "/" in f or bank+"/audio/"+f not in resources:
                 raise ValueError("Unlisted music file "+f)
 
 
@@ -249,8 +271,12 @@ def validate_stages():
         model, environment = item.get("model"), item.get("environment")
         if (not isinstance(resources, list) or not resources
                 or any(not isinstance(name, str) or name not in files for name in resources)
-                or len(resources) != len(set(resources))
-                or model not in resources or environment not in resources
+                or len(resources) != len(set(resources))):
+            raise ValueError(f"Missing stage resources: {stage}")
+        if stage == "neon-arena":
+            validate_premiere(base,item)
+            continue
+        if (model not in resources or environment not in resources
                 or not model.startswith(stage + "/") or not model.endswith(".glb")
                 or not environment.startswith(stage + "/") or not environment.endswith(".hdr")):
             raise ValueError(f"Missing stage resources: {stage}")
@@ -281,6 +307,8 @@ def validate_entries():
         image = resolve_asset(AR_ROOT, f"xr/review/{stage}.jpg")
         if not image.read_bytes().startswith(b"\xff\xd8\xff"):
             raise ValueError(f"Invalid review thumbnail: {image}")
+        if stage == "neon-arena" and image.stat().st_size > 250 * 1024:
+            raise ValueError(f"Oversized review thumbnail: {image}")
     for path in AR_ROOT.rglob("*"):
         if path.is_relative_to(AR_ROOT / "content/cast-ext"):
             continue  # This entire optional mount is excluded below.

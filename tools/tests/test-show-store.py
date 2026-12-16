@@ -159,7 +159,7 @@ class ShowTest(unittest.TestCase):
     def test_derived(self):
         data = json.loads(self.compare("/api/shows", 200)[1])
         self.assertFalse(data["writeEnabled"])
-        self.assertEqual(len(data["items"]), 4)
+        self.assertEqual(len(data["items"]), 5)
         for row in data["items"]:
             self.assertTrue(row["builtin"])
             self.assertFalse(row["overridden"])

@@ -114,7 +114,7 @@ export function assembleVenue(layers,assets,style){
   uniforms.stageInverse.value.fromArray(stageRoot.matrix).invert();
   uniforms.music.value.set(clock.bass,clock.mid,clock.high,clock.onset);
   uniforms.impact.value=state.pulse;
-  uniforms.clock.value=scene.intro?.reducedMotion?0:clock.time;
+  uniforms.clock.value=scene.intro?.reducedMotion?0:scene.evaluated?.tide?.flowTime??clock.scoreTimeMain??clock.time;
   back.visible=state.reveal>.001;
   applyWaves(waves,state);
   extras.update(state,scene,blend);

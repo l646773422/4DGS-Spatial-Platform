@@ -156,6 +156,38 @@
         "triangles": 53520
       },
       "show": "cyber-observatory/show.json"
+    },
+    {
+      "id": "neon-arena",
+      "resources": [
+        "neon-arena/manifest.json",
+        "neon-arena/show.json",
+        "prism-nova/audio/main.m4a",
+        "prism-nova/audio/main.ogg",
+        "prism-nova/audio/phrase-01.m4a",
+        "prism-nova/audio/phrase-01.ogg",
+        "prism-nova/audio/phrase-02.m4a",
+        "prism-nova/audio/phrase-02.ogg",
+        "prism-nova/audio/phrase-03.m4a",
+        "prism-nova/audio/phrase-03.ogg",
+        "prism-nova/audio/phrase-04.m4a",
+        "prism-nova/audio/phrase-04.ogg",
+        "prism-nova/audio/phrase-05.m4a",
+        "prism-nova/audio/phrase-05.ogg",
+        "prism-nova/audio/phrase-06.m4a",
+        "prism-nova/audio/phrase-06.ogg",
+        "prism-nova/audio/phrase-07.m4a",
+        "prism-nova/audio/phrase-07.ogg",
+        "prism-nova/audio/phrase-08.m4a",
+        "prism-nova/audio/phrase-08.ogg",
+        "prism-nova/audio/space.wav"
+      ],
+      "name": "心动竞技场",
+      "procedural": "neon-arena/manifest.json",
+      "premiere": {
+        "procedural": "neon-arena/manifest.json"
+      },
+      "show": "neon-arena/show.json"
     }
   ],
   "files": [
@@ -770,6 +802,24 @@
       "bytes": 163820,
       "sha256": "6ecff241e7ce31114b095f5de5437bb5c44c930cc1dbdf418c79620e5d70a144",
       "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "neon-arena/LICENSE.txt",
+      "bytes": 481,
+      "sha256": "a822011735b35759cf6706fca3b0c8e75db27c4eb454890e3b9db760cc688940",
+      "license": "neon-arena/LICENSE.txt"
+    },
+    {
+      "path": "neon-arena/manifest.json",
+      "bytes": 519,
+      "sha256": "e9f19825725b309a0057b0509add4e83c1247b8d7721f0d3de90185cdd9ae087",
+      "license": "neon-arena/LICENSE.txt"
+    },
+    {
+      "path": "neon-arena/show.json",
+      "bytes": 3288,
+      "sha256": "34f4eb627a8005209f37996120426508adb7b4cfa63e3744383fb272c084f14f",
+      "license": "neon-arena/LICENSE.txt"
     }
   ]
 }
