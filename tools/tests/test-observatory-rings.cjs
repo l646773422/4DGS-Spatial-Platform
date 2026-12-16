@@ -1,6 +1,6 @@
 // Compare the standalone Blender export (--preview) and the actual Meshopt
 // release (default), including nested, nonuniform dequantization transforms.
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const preview=process.argv.includes('--preview');
 run(preview?'observatory-rings/preview':'observatory-rings',async({page,root,origin,file,save,check})=>{

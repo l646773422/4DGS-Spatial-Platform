@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const defaults=require('../../ar/xr/objects/stage/intro.json');
 const local='local-3dgs-sequence';
 const sheet={...defaults,title:'夜航 + 06 & 星幕',subtitle:'6DoF # ENCORE',particles:.72,
@@ -60,7 +60,10 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
  await page.waitForFunction(t=>studio.session.scene.director.config.title===t,sheet.title);
  await release('script');
  assert.equal(await page.evaluate(()=>studio.session.scene.director.config.title),sheet.title);
- for(const url of await links())assert.equal(new URL(url).hash,hash);
+ const [initialXR,initialReview]=(await links()).map(url=>new URL(url));
+ assert.equal(initialReview.hash,hash);
+ assert.equal(initialXR.searchParams.get('show'),'prism-nova');
+ assert.equal(initialXR.hash,'');
  await defer('file');await chooseV3();await ready(local);await release('file');
  assert.equal(await page.evaluate(()=>studio.session.scene.motions[0].entry.localSequence.version),3);
  await verified('Delayed file and JSON completion cannot replace newer selections');
@@ -107,16 +110,26 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
 
  await page.evaluate(()=>document.getElementById('mr').click());
  const [xr,review]=await links();
- for(const url of [xr,review]){
-  assert.equal(new URL(url).searchParams.get('room'),'mr');
-  assert.equal(new URL(url).hash,hash);
- }
+ assert.equal(new URL(review).searchParams.get('room'),'mr');
+ assert.equal(new URL(review).hash,hash);
+ assert.equal(new URL(xr).searchParams.get('show'),'celestial-pavilion');
  await page.goto(review);
  await page.waitForFunction(t=>document.getElementById('customTitle')?.textContent.includes(t),sheet.title);
  const forwarded=()=>page.evaluate(()=>['desktop','headset'].map(id=>document.getElementById(id).href));
- for(const url of await forwarded()){
-  assert.equal(new URL(url).searchParams.get('room'),'mr');
-  assert.equal(new URL(url).hash,hash);
+ const [studioLink,theatreLink]=(await forwarded()).map(value=>new URL(value));
+ assert.equal(studioLink.searchParams.get('room'),'mr');
+ assert.equal(studioLink.hash,hash);
+ // ID01 uses the stage's authored Premiere. The custom intro stays local to Studio.
+ assert.equal(theatreLink.href,xr);
+ assert.equal(theatreLink.pathname,'/ar/xr/premiere.html');
+ assert.equal(theatreLink.searchParams.get('profile'),'v2');
+ assert.equal(theatreLink.searchParams.get('show'),studioLink.searchParams.get('stage'));
+ assert.equal(theatreLink.hash,'');
+ await page.selectOption('#actor',local);
+ for(const value of await forwarded()){
+  assert.equal(new URL(value).searchParams.get('content'),local);
+  assert.equal(new URL(value).searchParams.get('room'),'mr');
+  assert.equal(new URL(value).hash,hash);
  }
  await page.evaluate(()=>document.getElementById('resetIntro').click());
  assert.ok((await forwarded()).every(url=>!new URL(url).hash));
@@ -136,9 +149,11 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
  }),[0,true,sheet.title,1]);
  await verified('Local picker recovery starts the linked custom introduction in MR');
 
+ const [localXR,localReview]=await links();
+ for(const link of [localXR,localReview])assert.equal(new URL(link).hash,hash);
  const before=requests.length;
- await page.goto(xr);
- await page.waitForFunction(t=>window.xrObjects&&document.getElementById('venueSummary').textContent.includes(t),sheet.title);
+ await page.goto(localXR);
+ await page.waitForFunction(()=>window.xrObjects&&document.getElementById('local-seq-files'));
  await defer('local-seq-files');
  await page.setInputFiles('#local-seq-files',{name:'latest.ply',mimeType:'application/octet-stream',buffer:Buffer.alloc(160)});
  await page.waitForFunction(()=>xrObjects.report().localSequenceAlert.selectedName==='latest');
@@ -149,8 +164,8 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
  await page.waitForFunction(()=>xrObjects.report().localSequenceAlert.selectedName==='final');
  await release('local-seq-files');
  assert.equal(await page.locator('#local-seq-status').getAttribute('data-state'),'ready');
- assert.equal(await page.evaluate(()=>new URL(document.getElementById('venueReview').href).hash),hash);
+ assert.equal(new URL(page.url()).hash,hash);
  assert.ok(!requests.slice(before).some(url=>url.includes('/vendor/three/')));
  assert.ok(!requests.some(url=>url.includes('private-value')||url.includes('introConfig=')));
- await verified('XR entry keeps the latest sequence and custom title without fetching Three');
+ await verified('Classic XR keeps the latest local selection and the intro fragment without fetching Three');
 },{viewport:{width:890,height:680}}).catch(error=>{console.error(error);process.exitCode=1;});

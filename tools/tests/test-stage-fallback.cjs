@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict');
 
 run('m1-fallback',async({page,origin,save})=>{

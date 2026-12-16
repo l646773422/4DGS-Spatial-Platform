@@ -1,6 +1,9 @@
 # PC 端可视化演出编排台与统一演出蓝图设计方案（v2 — 交叉审阅修订版）
 
-> 状态：v2（已吸纳 [REVIEW-opus-5-5.md](./REVIEW-opus-5-5.md) 全部 6 项 P0、10 项 P1 与 P2 简化建议）  
+> 本文保留初版架构的设计与取舍。当前五座舞台、可选长序和 ShowBlueprint v2 字段见 [AGENTS.md](../../AGENTS.md#35-showblueprint-v2-演出编排)，操作流程见[升级验收清单](SHOW-UPGRADE-ACCEPTANCE.md)。
+
+> 状态：v2（已吸纳 [REVIEW-opus-5-5.md](./REVIEW-opus-5-5.md) 全部 6 项 P0、10 项 P1 与 P2 简化建议）
+>
 > 目标：建立「AI 导演/编剧生成框架 → 人类在 PC 端可视化微调特效/摆位/时间轴/音乐 → PICO 头显即刻佩戴体验」的可靠、零破坏、可验证工作流。
 
 ---

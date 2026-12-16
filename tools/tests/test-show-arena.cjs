@@ -58,5 +58,33 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  assert.ok(requests.some(path=>path.endsWith('/neon-arena/manifest.json')));
  assert.ok(requests.some(path=>path.endsWith('/prism-nova/audio/space.wav')));
  assert.ok(requests.every(path=>!path.startsWith('/api/')));
- return {rows};
+ // The prologue hides all widgets. Their materials must still participate in
+ // the stage warm-up, without drawing or compiling on the first downbeat.
+ await page.evaluate(async()=>{
+  const {scene,session}=premiere;
+  scene.picoPreview=session.renderer.picoPreview=false;
+  await scene.applyBlueprint({...scene.blueprint,opening:{enabled:true},entryMode:'blackout-drop'},{restart:true});
+  scene.director.playing=false;
+  scene.director.seek(12);
+ });
+ await page.waitForFunction(()=>premiere.session.renderer.stage?.primed&&premiere.scene.snapshot?.clock.time===12);
+ async function batches(){
+  return page.evaluate(()=>{
+   const {box,renderer}=premiere.session.renderer.stage;
+   const programs={};
+   box.A.traverse(mesh=>{
+    if(mesh.name.startsWith('Widget '))programs[mesh.name]=renderer.properties.get(mesh.material).currentProgram?.id??null;
+   });
+   return {programs,draws:box.widgets.stats.draws,errors:premiere.session.gl.getError()};
+  });
+ }
+ const hidden=await batches();
+ assert.equal(hidden.errors,0);assert.equal(hidden.draws,0);
+ assert.equal(Object.keys(hidden.programs).length,6);
+ assert.ok(Object.values(hidden.programs).every(Number.isInteger));
+ await page.evaluate(()=>premiere.scene.director.seek(14.25));await frame(7);
+ const live=await batches();
+ assert.equal(live.errors,0);assert.equal(live.draws,6);
+ assert.deepEqual(live.programs,hidden.programs);
+ return {rows,hidden,live};
 },{width:1440,height:810}).catch(error=>{console.error(error);process.exitCode=1;});

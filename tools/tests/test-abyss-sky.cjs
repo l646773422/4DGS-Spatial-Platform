@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 run('abyss-sky',async({page,origin,pixels,save})=>{
  await page.route('**/aurora.html',route=>route.fulfill({contentType:'text/html',
   body:'<canvas id="output" width="1152" height="648"></canvas>'}));

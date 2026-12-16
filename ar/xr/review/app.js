@@ -1,3 +1,4 @@
+import {headsetLink} from './links.js';
 import {loadContentCatalog} from '../../content.js';
 
 const $=id=>document.getElementById(id);
@@ -89,8 +90,7 @@ function sync(){
  $('hint').textContent=premiere?'头显按剧目设置首映，入场预设在桌面看片台生效。':
   s.content===localId?'头显进入房间交互示例。本地序列需在设备上选取。':'头显进入房间交互示例。';
  $('desktop').href='./studio.html?'+q+custom;
- $('headset').href=premiere?'./premiere.html?'+new URLSearchParams({profile:'v2',show:s.stage,motion:s.motion}):
-  './?'+q+custom;
+ $('headset').href=headsetLink(q,custom);
  $('mark').disabled=false;
  history.replaceState(null,'','?'+q+custom);
  reflect();

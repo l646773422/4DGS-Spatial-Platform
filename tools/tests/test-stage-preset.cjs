@@ -35,7 +35,7 @@ const assert=require('node:assert/strict');
   {intro:{...base.intro,mode:'manual'}},{intro:{...base.intro,reducedMotion:1}},
   {intro:{...base.intro,preset:'scan'}},{environment:{...base.environment,transition:'blueprint'}}
  ])assert.throws(()=>migratePreset({...base,...bad}));
- assert.deepEqual(STAGE_IDS,['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory']);
+ assert.deepEqual(STAGE_IDS,['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena']);
  assert.deepEqual(INTRO_PRESETS,['wormhole-full','wormhole-express','holo-totem','stage-materialize','instant']);
  assert.deepEqual(INTRO_MODES,['auto','hybrid','interactive']);
  const entry={id:LOCAL_SEQUENCE_ASSET_ID,kind:'motion',name:'anchor',localSequence:{
@@ -48,6 +48,7 @@ const assert=require('node:assert/strict');
   applyEnvironmentConfig(config){this.vrEnv=config;}
  });
  const signal=new AbortController().signal;
+ let passes=0;
  for(const id of STAGE_IDS.slice(1))for(const preset of INTRO_PRESETS)for(const mode of INTRO_MODES){
   const config={...base,stageConfig:{id,transition:mode==='auto'?'instant':'blueprint'},intro:{preset,mode,reducedMotion:mode==='interactive'}};
   const target=scene();
@@ -62,6 +63,7 @@ const assert=require('node:assert/strict');
   assert.deepEqual(saved.environment,config.environment);
   assert.deepEqual(saved.effects,config.effects);
   assert.deepEqual(saved.motions[0].localSequence,config.motions[0].localSequence);
+  passes++;
  }
  assert.deepEqual(cubemaps,[],'An active stage must not preload the legacy background');
  const override=scene();
@@ -110,5 +112,6 @@ const assert=require('node:assert/strict');
  stage.reset();
  assert.throws(()=>stage.update(next,{...layout,yaw:NaN}),RangeError);
  assert.throws(()=>stage.update(next,{stageCenter:[0,Infinity,1]}),RangeError);
- console.log('PASS: schema v3 migration, 75 stage/intro persistence round trips, explicit off, room coordinates and stable placement');
+ assert.equal(passes,90);
+ console.log('PASS · schema v3 migration, '+passes+' stage/intro persistence round trips, explicit off, room coordinates and stable placement');
 })().catch(e=>{console.error(e);process.exitCode=1;});

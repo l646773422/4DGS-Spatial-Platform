@@ -1,9 +1,9 @@
-// Use a real WebGL2 context and the four released sets. Only the overload
+// Use a real WebGL2 context and all five released sets. Only the overload
 // phase uses synthetic frame intervals, fed to the production governor.
 const assert=require('node:assert/strict');
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const {mockXR}=require('./test-xr-check-ui.cjs');
-const {inspectFrame,stop}=require('./test-stage-switch.cjs');
+const {inspectFrame,stop,attachShowcase}=require('./test-stage-switch.cjs');
 
 function inspect(){
  const {renderer:r,scene,gl}=studio.session;
@@ -14,7 +14,8 @@ function inspect(){
  const rows={};
  const names=['Prism shafts','Far stars and air motes','Amber haze','Gold petals',
   'Pavilion reflection bounds','Abyssal skylight','Suspended ice','Sunken fog',
-  'Transit column','Lift energy and signals','Inner routes','Outer routes'];
+  'Transit column','Lift energy and signals','Inner routes','Outer routes',
+  'Arena spotlights','Arena light shafts'];
  for(const name of names){
   const mesh=A.getObjectByName(name);
   if(!mesh)continue;
@@ -62,7 +63,7 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
   scene.director.playing=false;
   scene.director.seek(2.24);
  });
- const sets=['prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory'];
+ const sets=['prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena'];
  for(const id of sets){
   if(id!==sets[0]){
    await page.evaluate(async id=>{
@@ -111,6 +112,11 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
    assert.ok(full['Sunken fog'].visible&&!beam['Sunken fog'].visible);
    assert.equal(beam['Abyssal skylight'].air,0);
    assert.ok(stars['Suspended ice'].vertices<beam['Suspended ice'].vertices);
+  }else if(id==='neon-arena'){
+   assert.equal(full['Arena spotlights'].instances,16);
+   assert.ok(full['Arena light shafts'].visible);
+   assert.ok(beam['Arena spotlights'].visible&&!beam['Arena light shafts'].visible);
+   assert.deepEqual(min['Arena spotlights'],full['Arena spotlights']);
   }else{
    assert.ok(beam['Transit column'].shaftScale<full['Transit column'].shaftScale);
    for(const name of ['Lift energy and signals','Inner routes','Outer routes']){
@@ -129,6 +135,7 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/?stage=prism-nova&showcase=1&preview=1&content=id01&tier=high&adaptiveMax=2');
  await page.waitForFunction(()=>window.xrAssets&&!document.querySelector('#start-ar').disabled);
+ await page.evaluate(attachShowcase,{stageId:'prism-nova',mode:'direct'});
  await page.click('#start-ar');
  await page.waitForFunction(()=>window.xrAssets.host.renderer?.diagnosticsSnapshot().adaptive?.frames>0);
  const {png,...xr}=await page.evaluate(inspectFrame);

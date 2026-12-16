@@ -1,4 +1,4 @@
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict');
 const stage=process.argv.find(s=>s.startsWith('--stage='))?.slice(8)??'prism-nova';
 run('reconstruction/'+stage,async({open,page,frames,save,pixels,check})=>{
