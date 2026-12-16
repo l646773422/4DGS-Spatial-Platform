@@ -387,17 +387,21 @@ export class PlySequenceController {
     const highMem = !constrained && (globalThis.navigator?.deviceMemory ?? 4) >= 6;
     const capRows = Math.max(decoded0.rows, Math.ceil(decoded0.rows * 1.15));
     const shCapRows = decoded0.shCoeffs > 0 ? Math.max(decoded0.shRows, Math.ceil(decoded0.shRows * 1.15)) : 0;
+    const chunkCapRows = decoded0.chunk4dv ? Math.max(decoded0.chunkRows, Math.ceil(decoded0.chunkRows * 1.15)) : 0;
     const attrBytesPerTexel = decoded0.halfFloat ? 8 : 16;
-    const slotBytes = decoded0.quantized
+    const isCompact = !!(decoded0.quantized || decoded0.chunk4dv);
+    const slotBytes = decoded0.chunk4dv
+      ? (1024 * capRows * 16 + 1280 * chunkCapRows * 16 + 1024 * shCapRows * 4)
+      : decoded0.quantized
       ? (1024 * capRows * 20 + 1024 * shCapRows * 4 + 4096)
       : (1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel);
     const budgetBytes = (phone ? 72 : constrained ? 140 : highMem ? 320 : 200) * 1048576;
     const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
     const maxSlots = phone
-      ? (decoded0.quantized ? 8 : 6)
+      ? (isCompact ? 8 : 6)
       : constrained
-      ? (decoded0.quantized ? 14 : 12)
-      : (decoded0.quantized ? 16 : (decoded0.shCoeffs === 0 ? 20 : 14));
+      ? (isCompact ? 14 : 12)
+      : (isCompact ? 16 : (decoded0.shCoeffs === 0 ? 20 : 14));
     let poolSize;
     if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
       poolSize = phone
@@ -415,6 +419,7 @@ export class PlySequenceController {
       maxSlots: this.sequence.maxSlots ?? null,
       frameCount: N,
       quantized: !!decoded0.quantized,
+      chunk4dv: !!decoded0.chunk4dv,
       halfFloat: !!decoded0.halfFloat,
       constrained,
       phone,

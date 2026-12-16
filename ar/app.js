@@ -78,6 +78,7 @@ function localFileStatus(text){$('localFileStatus').textContent=text;$('localMen
 function sequenceCodecLabel(seq){
  if(!seq)return '';
  if(seq.codec==='i3dv-anchor')return seq.kind==='gsseq'?'gsseq v3 Anchor GPU MLP':'i3DV Anchor GPU MLP';
+ if(seq.codec==='chunk-4dv')return 'gsseq v4 4DV';
  if(seq.codec==='sog-quantized')return 'gsseq v2 SOG';
  return seq.kind==='gsseq'?'gsseq v1 PLY':'PLY 序列';
 }

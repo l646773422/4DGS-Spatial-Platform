@@ -4,6 +4,9 @@ const TEX_WIDTH = 1024;
 const SH_DC = 0.28209479177387814;
 const VALID_REST_COUNTS = [0, 9, 24, 45];
 const SOG2_MAGIC = 0x32474F53;
+const CHUNK4DV_MAGIC = 0x31564434; // '4DV1' little-endian
+const CHUNK4DV_FLOATS = 20;
+const CHUNK4DV_ROW_CHUNKS = 256;
 const SH_BAND_COEFFS = [0, 3, 8, 15];
 const HAS_F16 = typeof Float16Array !== 'undefined';
 const PLY_TYPES = {
@@ -668,6 +671,145 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
   };
 }
 
+function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
+  const t0 = performance.now();
+  if (!buffer || buffer.byteLength < 32) {
+    throw new Error('4DV1 帧数据长度无效');
+  }
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== CHUNK4DV_MAGIC) {
+    throw new Error('无效的 4DV1 帧头');
+  }
+  const count = view.getUint32(4, true);
+  const chunkCount = view.getUint32(8, true);
+  const shBands = view.getUint8(12);
+  const flags = view.getUint8(13);
+  const chunkFloats = view.getUint8(14);
+  const shCoeffs = SH_BAND_COEFFS[shBands];
+  const expectedChunks = Math.ceil(count / 256);
+  if (
+    !Number.isSafeInteger(count) || count <= 0 ||
+    chunkCount !== expectedChunks ||
+    chunkFloats !== CHUNK4DV_FLOATS ||
+    shCoeffs === undefined
+  ) {
+    throw new Error('4DV1 帧头字段无效');
+  }
+
+  const shDim = shCoeffs * 3;
+  const chunksBytes = chunkCount * CHUNK4DV_FLOATS * 4;
+  const packedBytes = count * 16;
+  const rawShBytes = count * shDim;
+  const expectedBytes = 32 + chunksBytes + packedBytes + rawShBytes;
+  if (expectedBytes > buffer.byteLength) {
+    throw new Error(`4DV1 帧数据被截断 (${buffer.byteLength} < ${expectedBytes})`);
+  }
+
+  const chunkRows = Math.max(1, Math.ceil(chunkCount / CHUNK4DV_ROW_CHUNKS));
+  const chunks = new Float32Array(chunkRows * CHUNK4DV_ROW_CHUNKS * CHUNK4DV_FLOATS);
+  let off = 32;
+  chunks.set(new Float32Array(buffer, off, chunkCount * CHUNK4DV_FLOATS));
+  off += chunksBytes;
+
+  const rows = Math.max(1, Math.ceil(count / TEX_WIDTH));
+  const packed = new Uint32Array(rows * TEX_WIDTH * 4);
+  packed.set(new Uint32Array(buffer, off, count * 4));
+  off += packedBytes;
+
+  const hasSh = shCoeffs > 0;
+  const shStride = hasSh ? Math.ceil(shDim / 4) : 1;
+  const shRows = hasSh ? Math.max(1, Math.ceil((count * shStride) / TEX_WIDTH)) : 1;
+  const shData = hasSh ? new Uint8Array(shRows * TEX_WIDTH * 4) : new Uint8Array(4);
+  if (hasSh) {
+    const rawSh = new Uint8Array(buffer, off, rawShBytes);
+    const dstRowBytes = shStride * 4;
+    for (let i = 0; i < count; i++) {
+      const s = i * shDim;
+      const d = i * dstRowBytes;
+      for (let k = 0; k < shDim; k++) shData[d + k] = rawSh[s + k];
+    }
+  }
+
+  let visibleIds = new Uint32Array(count);
+  let sortPositions = new Float32Array(count * 3);
+  let visibleCount = 0;
+  const minAlpha = 1 / 255;
+  const inv2047 = 1 / 2047;
+  const inv1023 = 1 / 1023;
+  const inv255 = 1 / 255;
+
+  for (let i = 0; i < count; i++) {
+    const p4 = i * 4;
+    const alpha = (packed[p4 + 3] & 255) * inv255;
+    if (!(alpha >= minAlpha)) continue;
+
+    const c = (i >>> 8) * CHUNK4DV_FLOATS;
+    const posWord = packed[p4];
+    const x = chunks[c] + (chunks[c + 3] - chunks[c]) * ((posWord >>> 21) * inv2047);
+    const y = chunks[c + 1] + (chunks[c + 4] - chunks[c + 1]) * (((posWord >>> 11) & 1023) * inv1023);
+    const z = chunks[c + 2] + (chunks[c + 5] - chunks[c + 2]) * ((posWord & 2047) * inv2047);
+    if (!Number.isFinite(x + y + z)) continue;
+
+    visibleIds[visibleCount] = i;
+    const p3 = visibleCount * 3;
+    sortPositions[p3] = x;
+    sortPositions[p3 + 1] = y;
+    sortPositions[p3 + 2] = z;
+    visibleCount++;
+  }
+
+  if (visibleCount < count) {
+    visibleIds = visibleIds.slice(0, visibleCount);
+    sortPositions = sortPositions.slice(0, visibleCount * 3);
+  }
+
+  const fillPoint = (idx, out, offset = 0) => {
+    const c = (idx >>> 8) * CHUNK4DV_FLOATS;
+    const p4 = idx * 4;
+    const posWord = packed[p4];
+    out[offset] = chunks[c] + (chunks[c + 3] - chunks[c]) * ((posWord >>> 21) * inv2047);
+    out[offset + 1] = chunks[c + 1] + (chunks[c + 4] - chunks[c + 1]) * (((posWord >>> 11) & 1023) * inv1023);
+    out[offset + 2] = chunks[c + 2] + (chunks[c + 5] - chunks[c + 2]) * ((posWord & 2047) * inv2047);
+    return (packed[p4 + 3] & 255) * inv255;
+  };
+
+  const calibration = needCalibration
+    ? collectCalibration(count, (idx, pt) => fillPoint(idx, pt, 0))
+    : null;
+
+  const sampledGeometry = sampleAshPoints(count, (idx, samples, j) => {
+    samples[j + 6] = fillPoint(idx, samples, j);
+  });
+
+  const t1 = performance.now();
+  const order = sortDepths(visibleIds, sortPositions, visibleCount, cameraBack, decodeScratch);
+  const t2 = performance.now();
+
+  return {
+    chunk4dv: true,
+    count,
+    visibleCount,
+    rows,
+    chunkCount,
+    chunkRows,
+    shCoeffs,
+    shStride,
+    shRows,
+    flags,
+    antialiased: (flags & 2) !== 0,
+    chunks,
+    packed,
+    shData,
+    sortPositions,
+    visibleIds,
+    order,
+    sampledGeometry,
+    calibration,
+    decodeMs: +(t1 - t0).toFixed(2),
+    sortMs: +(t2 - t1).toFixed(2),
+  };
+}
+
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   self.onmessage = async ({ data }) => {
     try {
@@ -677,6 +819,22 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           ? file
           : file.slice(offset, offset + byteLength);
         const buffer = await blob.arrayBuffer();
+        if (codec === 'chunk-4dv') {
+          const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration);
+          self.postMessage(
+            { type: 'decoded', requestId, frameIndex, ...result },
+            [
+              result.chunks.buffer,
+              result.packed.buffer,
+              result.shData.buffer,
+              result.sortPositions.buffer,
+              result.visibleIds.buffer,
+              result.order.buffer,
+              result.sampledGeometry.buffer,
+            ]
+          );
+          return;
+        }
         if (codec === 'sog-quantized') {
           const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration);
           self.postMessage(
@@ -766,5 +924,5 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parsePlyHeader, parsePlyFrame, parseSogQuantizedFrame, sortDepths, calibrateFrame, sampleAshGeometry };
+  module.exports = { parsePlyHeader, parsePlyFrame, parseSogQuantizedFrame, parseChunk4dvFrame, sortDepths, calibrateFrame, sampleAshGeometry };
 }

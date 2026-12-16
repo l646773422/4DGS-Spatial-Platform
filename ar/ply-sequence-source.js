@@ -61,7 +61,8 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   const supported = (
     (header?.version === 1 && header.codec === 'ply') ||
     (header?.version === 2 && header.codec === 'sog-quantized') ||
-    (header?.version === 3 && header.codec === 'i3dv-anchor')
+    (header?.version === 3 && header.codec === 'i3dv-anchor') ||
+    (header?.version === 4 && header.codec === 'chunk-4dv')
   );
   if (!supported || !Array.isArray(header.frames) || !header.frames.length) {
     throw new Error('不支持的 .gsseq 版本或缺少帧列表。');
