@@ -88,11 +88,31 @@ run('upgrade-space',async({page,origin,file})=>{
    }
    if(diff(ghost)>45)eye.edge++;
   }
-  return {images,eyes,passes,defaultSkin,opacity,focus,from,to,committed,err:gl.getError(),
+  tracked=false;
+  const transition=[],root=scene.snapshot.stageRoot;
+  for(const target of [0,1]){
+   scene.command({action:'reality'});
+   for(let k=0;k<300;k++){
+    await step(1);
+    const {clock,stageState:state,stageRoot}=scene.snapshot;
+    if(stageRoot!==root||Math.abs(clock.time-8.3)>1e-4||Math.abs(clock.actorClipTime-2.3)>1e-4)
+     throw Error('Transport or anchor moved during the paused transition');
+    transition.push({target,...state.zones});
+    if(Math.abs(state.house-target)<1e-6)break;
+   }
+   capture(target?'vr-return':'mr');
+  }
+  return {images,eyes,passes,transition,defaultSkin,opacity,focus,from,to,committed,err:gl.getError(),
    lost:gl.isContextLost(),errors:premiere.diagnostics.current.errors};
  });
  for(const [id,image] of Object.entries(result.images))fs.writeFileSync(file(id+'.png'),Buffer.from(image,'base64'));
- delete result.images;console.log(result);
+ delete result.images;
+ for(const target of [0,1]){
+  const samples=result.transition.filter(row=>row.target===target);
+  assert.ok(samples.some(row=>row.edge>.9&&row.far<.1&&row.wings>0&&row.wings<1));
+  assert.ok(samples.every(row=>row.far<=row.wings&&row.wings<=row.edge));
+  assert.equal(samples.at(-1).far,target);assert.equal(samples.at(-1).edge,target);
+ }
  assert.equal(result.defaultSkin,'ghost');assert.equal(result.err,0);assert.ok(!result.lost);
  assert.deepEqual(result.errors,[]);
  assert.equal(result.opacity,0);assert.equal(result.focus,'seek');

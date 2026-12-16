@@ -1,7 +1,7 @@
 import {gateDetail} from './detail.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
-import {reconstruction} from './reconstruction.js';
+import {reconstruction,applyWaves} from './reconstruction.js';
 
 // The imported transform includes Meshopt dequantisation, so all surface
 // coordinates are reconstructed in the authored metre space, not raw GLB units.
@@ -44,7 +44,7 @@ function painted(uniforms,fragment,deck){
  return new T.ShaderMaterial({
   uniforms:{...uniforms},vertexShader:vertex,vertexColors:true,
   defines:uniforms.shortForm?{PREMIERE:1}:{},
-  fragmentShader:(uniforms.shortForm?'uniform vec4 shortForm,uFootWake;uniform float responseAge;\n':'')+common+(deck?groundingGLSL:'')+fragment+`
+  fragmentShader:(uniforms.shortForm?'uniform vec4 shortForm,uFootWake;uniform float responseAge,floorLight,replySide,downbeat;\n':'')+common+(deck?groundingGLSL:'')+fragment+`
   void main(){
    vec3 c=surface();
    gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
@@ -100,7 +100,7 @@ export function assembleVenue(layers,assets,style){
    porcelain(m.material,uniforms,style);
   }
   const [start,length,axis,bias]=style.windows[zone];
-  waves.push({start,length,apply:reconstruction(m,uniforms.stageInverse,axis,bias,style.edge)});
+  waves.push({zone,start,length,apply:reconstruction(m,uniforms.stageInverse,axis,bias,style.edge)});
  }
  const lights=style.lights.map(([color,gain,xyz])=>{
   const lamp=new T.DirectionalLight(color,gain);
@@ -116,7 +116,7 @@ export function assembleVenue(layers,assets,style){
   uniforms.impact.value=state.pulse;
   uniforms.clock.value=scene.intro?.reducedMotion?0:clock.time;
   back.visible=state.reveal>.001;
-  for(const wave of waves)wave.apply(T.MathUtils.clamp((state.reveal-wave.start)/wave.length,0,1));
+  applyWaves(waves,state);
   extras.update(state,scene,blend);
  }};
 }

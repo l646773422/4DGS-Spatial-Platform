@@ -48,3 +48,19 @@ export function reconstruction(mesh,space,axis,bias,color){
  };
 }
 
+
+// During a venue reveal, preserve each mesh's authored reconstruction wave.
+// A reality switch also removes each zone in its own window without rewinding time.
+export function applyWaves(waves,state){
+ for(const {zone,start,length,apply} of waves){
+  const layer=zone<2?'edge':zone<4?'wings':'far';
+  const built=state.zones?state.built:state.reveal;
+  const amount=T.MathUtils.clamp((built-start)/length,0,1);
+  apply(amount*(state.zones?.[layer]??1));
+ }
+}
+
+export function zoneState(state,layer){
+ return state.zones?{...state,reveal:state.built*state.zones[layer]}:state;
+}
+

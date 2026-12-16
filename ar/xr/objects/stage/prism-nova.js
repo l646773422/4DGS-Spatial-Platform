@@ -1,6 +1,7 @@
+import {createRefraction,refractionAt} from './nova-refraction.js';
 import {novaGlow} from './nova-glow.js';
 import {aperture} from './nova-gate.js';
-import {reconstruction} from './reconstruction.js';
+import {reconstruction,applyWaves,zoneState} from './reconstruction.js';
 import {gateDetail} from './detail.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {buildAtmosphere} from './nova-atmosphere.js';
@@ -21,6 +22,7 @@ const common=`
 uniform mat4 stageInverse;
 uniform vec4 music;
 uniform float clock,gain,beat,impact;
+uniform vec3 prism;
 uniform vec4 viewport;
 varying vec3 p,paint;
 varying vec2 panel;
@@ -92,6 +94,13 @@ const wall=`
  c*=1.-detail*.28*max(smoothstep(.33,.49,cells(px.x)),smoothstep(.33,.49,cells(px.y)));
  c+=vec3(.004,.006,.011)*pow(abs(sin(panel.x*3.14159)),2.);
  c*=.92+.15*impact;
+ #ifdef PREMIERE
+ // Low luminance in the travelling corridor. Leave the two wings saturated.
+ float outside=smoothstep(.19,.48,abs(a));
+ c*=.22+.78*outside;
+ c+=prism.z*vec3(.012,.016,.063)*peak(y-1.38,.86)*(1.-outside);
+ c+=vec3(.17,.42,1.)*outside*peak(abs(a)-.83,.09)*exp2(-5.*prism.y)*step(.5,sign(a)*prism.x);
+ #endif
 `;
 const mirror=`
  #ifdef PREMIERE
@@ -184,6 +193,9 @@ const lights=`
   float track=peak(cells(angle*3./turn-speed*.23),.041);
   brightness=.78+track*3.1+.082*music.x;
   c=mix(paint,amber,track*.55);
+  #ifdef PREMIERE
+  brightness*=.62+.38*smoothstep(.72,1.67,abs(p.x))+prism.z*.43;
+  #endif
  #elif defined(EDGE)
   brightness*=.24+.68*smoothstep(.1,.46,abs(phase));
  #elif defined(BALCONY)
@@ -266,8 +278,9 @@ function bearing(back,objects,center){
 export function buildNova(layers,assets){
  const {A,back,uniforms}=layers;
  const grounding=createGrounding();
- Object.assign(uniforms,grounding.uniforms,{music:{value:new T.Vector4()},impact:{value:0},stageInverse:{value:new T.Matrix4()}});
+ Object.assign(uniforms,grounding.uniforms,{prism:{value:new T.Vector3()},music:{value:new T.Vector4()},impact:{value:0},stageInverse:{value:new T.Matrix4()}});
  const atmosphere=buildAtmosphere(layers);
+ const split=layers.premiere?createRefraction(back,uniforms):null;
  const glow=layers.premiere?novaGlow(back,uniforms):null;
  const meshes=[];
  assets.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
@@ -286,12 +299,12 @@ export function buildNova(layers,assets){
    mesh.material=emissive(mesh,uniforms);
   }else alloy(mesh.material,uniforms);
   const [start,length,axis,bias]=windows[zone];
-  waves.push({start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff)});
+  waves.push({zone,start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff)});
  }
  const center=new T.Vector3(0,1.96,-9.13);
  const well=aperture(center,uniforms);
  back.add(well);
- waves.push({start:.5,length:.39,apply:reconstruction(well,uniforms.stageInverse,[0,.224,0],.09,0x8dc6ff)});
+ waves.push({zone:5,start:.5,length:.39,apply:reconstruction(well,uniforms.stageInverse,[0,.224,0],.09,0x8dc6ff)});
  const outer=bearing(back,[parts.get('Orrery'),parts.get('Orbit')],center);
  const inner=bearing(back,[parts.get('Iris')],center);
  const key=new T.DirectionalLight(0xbcdeff,.95);
@@ -314,9 +327,16 @@ export function buildNova(layers,assets){
   key.intensity=1.06+.24*clock.mid;
   rim.intensity=1.24+.31*clock.bass+.52*state.pulse;
   back.visible=state.reveal>.001;
-  for(const wave of waves)wave.apply(T.MathUtils.clamp((state.reveal-wave.start)/wave.length,0,1));
-  atmosphere.update(state,scene,blend);
-  if(glow)glow.visible=state.reveal>.9&&!state.effects.bloom;
+  applyWaves(waves,state);
+  atmosphere.update(zoneState(state,'far'),scene,blend);
+  if(split){
+   const prism=uniforms.prism.value;
+   if(scene.line)prism.fromArray(refractionAt(scene.line,clock.time,state.age,uniforms.replySide.value));
+   else prism.set(0,0,0);
+   split.visible=!!prism.x&&state.reveal>.93&&(state.zones?.wings??1)>.88&&!scene.intro.reducedMotion&&!clock.hold;
+   if(scene.intro.reducedMotion)prism.set(0,0,0);
+  }
+  if(glow)glow.visible=state.reveal>.9&&(state.zones?.far??1)>.9&&!state.effects.bloom;
  }};
 }
 

@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pavilionReflectionGLSL} from './pavilion-sky.js';
-import {lampSites,festivalY,pavilionLampY} from './pavilion-lamps.js';
+import {lampSites,lampHeight,lampAccent,pavilionLampY} from './pavilion-lamps.js';
 
 const REACH=45;
 
@@ -99,6 +99,8 @@ const surface=common+pavilionReflectionGLSL+`
  uniform sampler2D dancerMap;
  uniform float dancerGain,responseAge;
  uniform vec4 shortForm,uFootWake;
+ uniform vec3 waterArc;
+ uniform float replySide;
  #endif
  void main(){
   vec3 p=lakePoint;
@@ -153,6 +155,15 @@ const surface=common+pavilionReflectionGLSL+`
   float grit=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
   c=mix(c,vec3(.009,.021,.032),smoothstep(35.,45.,r));
   #ifdef PREMIERE
+  if(waterArc.z>.001&&r>2.39){
+   float side=abs(waterArc.x)<.1?1.:smoothstep(.18,1.38,p.x*waterArc.x);
+   float a=atan(p.z,abs(p.x))+1.03;
+   float brush=waterArc.y*1.32-.39;
+   float stroke=r-(3.43+.82*a+.46*waterArc.y)+.026*fine.x;
+   float tip=narrow(a-brush,.36)+.5*narrow(a-brush+.24,.44);
+   float line=narrow(stroke,.048)+.31*narrow(stroke+.13,.072);
+   c+=mix(leafGold,vec3(.34,.97,.86),.44)*line*tip*side*waterArc.z*1.93;
+  }
   if(dancerGain>0.&&r>2.398){
    // Along the specular ray, the intersection with deck height must
    // still be outside the jade lip. This also clips the low-angle dead zone.
@@ -170,7 +181,7 @@ const surface=common+pavilionReflectionGLSL+`
    c+=leafGold*uFootWake.w*(.33*narrow(crest,.042)+.17*narrow(crest+.12,.023))*(1.-smoothstep(.2,1.77,uFootWake.z));
   }
   if(responseAge>=0.&&responseAge<1.86){
-   float wave=dist-responseAge*3.17+.017*fine.x;
+   float wave=length(p.xz-vec2(2.1*replySide,-2.6))-responseAge*3.17+.017*fine.x;
    c+=shortForm.w*leafGold*(.46*narrow(wave,.035)+.17*narrow(wave+.21,.017))*(1.-smoothstep(.15,1.86,responseAge));
   }
   #endif
@@ -220,17 +231,18 @@ function proxies(sitesList){
 const reflectionVertex=`
  attribute vec4 site;
  uniform mat4 stageInverse;
- uniform float wick[8];
+ uniform float wick[8],accent[24];
+ varying float reply;
  varying vec3 lakePoint,lakeEye;
  varying vec4 source;
  void main(){
   const float y=-.38;
   lakeEye=(stageInverse*vec4(cameraPosition,1.)).xyz;
-  source=site;
+  source=site;reply=0.;
   vec2 width=vec2(5.05);
   float top=5.64;
   if(site.w>=0.){
-   source.y=wick[int(site.w)];
+   source.y=wick[int(site.w)];reply=accent[int(site.w)];
    width=vec2(1.95);top=source.y+1.36;
   }else if(site.w< -3.){
    width=vec2(1.24);top=.03;
@@ -245,6 +257,7 @@ const reflectionVertex=`
   gl_Position.z-=2e-6*gl_Position.w;
  }`;
 const reflection=common+`
+ varying float reply;
  varying vec4 source;
  // Distance intervals along the incident ray for the six column footings,
  // shaft collars and the swept eaves. The three ranges share inverse slopes.
@@ -358,7 +371,7 @@ const reflection=common+`
   else if(source.w< -1.5)reflected=bridge(p,ray,strength,fine);
   else reflected=pagoda(p,ray,strength,fine);
   float mask=shore(length(p.xz))*smoothstep(.03,.68,tide.w);
-  gl_FragColor=reflected*mask;
+  gl_FragColor=reflected*mask*(1.+reply);
  }`;
 
 export function createPavilionWater(back,uniforms){
@@ -366,7 +379,8 @@ export function createPavilionWater(back,uniforms){
  const tide=new T.Vector4();
  const extended=!!uniforms.shortForm,sites=lampSites(extended);
  const wick=new Float32Array(sites.length);
- const shared={...uniforms,windField:{value:wind},tide:{value:tide},wick:{value:wick}};
+ const accent=new Float32Array(24);
+ const shared={...uniforms,accent:{value:accent},windField:{value:wind},tide:{value:tide},wick:{value:wick}};
  const lake=new T.Mesh(new T.CircleGeometry(1,96).rotateX(-Math.PI/2),new T.ShaderMaterial({
   uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:surface
  }));
@@ -393,7 +407,10 @@ export function createPavilionWater(back,uniforms){
    const still=scene.intro?.reducedMotion;
    const bpm=scene.clock.bpm??120;
    tide.set(REACH*built*built,still?0:time*bpm/240,still?0:uniforms.beat.value,progress);
-   for(let i=0;i<wick.length;i++)wick[i]=extended?festivalY(i,state.festivalTime??scene.clock.time,still):pavilionLampY(i,time);
+   for(let i=0;i<wick.length;i++){
+    wick[i]=extended?lampHeight(i,state,scene.clock.time,still):pavilionLampY(i,time);
+    accent[i]=lampAccent(i,state);
+   }
   }
  };
 }

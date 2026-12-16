@@ -1,3 +1,4 @@
+import {zoneState} from './reconstruction.js';
 import {assembleVenue} from './venue.js';
 import {createObservatorySky} from './observatory-sky.js';
 import {createObservatoryLift} from './observatory-lift.js';
@@ -142,8 +143,8 @@ export function buildObservatory(layers,assets){
    return {update(state,scene,blend){
     lights[0].intensity=2.36+.35*scene.clock.mid+.18*scene.clock.pulse;
     rings.update(state,scene,blend);
-    sky.update(state,scene,blend);
-    lift.update(state,scene,blend);
+    sky.update(zoneState(state,'far'),scene,blend);
+    lift.update(zoneState(state,'far'),scene,blend);
    }};
   }
  });

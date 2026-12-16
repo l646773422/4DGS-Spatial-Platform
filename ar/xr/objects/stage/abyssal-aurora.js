@@ -1,3 +1,4 @@
+import {zoneState} from './reconstruction.js';
 import {assembleVenue} from './venue.js';
 import {createAbyssSky} from './abyss-sky.js';
 import {createAbyssLight} from './abyss-light.js';
@@ -114,8 +115,8 @@ export function buildAbyss(layers,assets){
    return {update(state,scene,blend){
     lights[0].intensity=1.96+.46*scene.clock.mid+.14*scene.clock.pulse;
     monoliths.update(state,scene,blend);
-    sky.update(state,scene,blend);
-    light.update(state,scene,blend);
+    sky.update(zoneState(state,'far'),scene,blend);
+    light.update(zoneState(state,'wings'),scene,blend);
    }};
   }
  });

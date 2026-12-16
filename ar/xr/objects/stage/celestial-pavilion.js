@@ -1,3 +1,4 @@
+import {zoneState} from './reconstruction.js';
 import {assembleVenue} from './venue.js';
 import {createPavilionSky} from './pavilion-sky.js';
 import {createPavilionWater} from './pavilion-water.js';
@@ -50,13 +51,13 @@ const deck=`
    float crest=length(x-uFootWake.xy)-uFootWake.z*3.12;
    c+=gilt*uFootWake.w*(.37*bell(crest,.021)+.14*bell(crest+.12,.016))*exp(-uFootWake.z);
   }
-  float pulseWave=r-2.33*responseAge;
-  float revealRing=r-2.9*max(0.,clock-6.);
+  float pulseWave=length(x-vec2(1.8*replySide,-.82))-2.33*responseAge;
+  float revealRing=r-2.9*max(0.,clock-downbeat);
   float beam=exp(-3.2*dot(x-uContactBody.xy,x-uContactBody.xy));
-  c+=vec3(.24,.52,.63)*beam*(.32+.34*shortForm.y);
+  c+=vec3(.24,.52,.63)*beam*(.32+.34*shortForm.y+.91*floorLight);
   c+=vec3(.036,.019,.007)*shortForm.z;
   if(responseAge>=0.)c+=shortForm.w*gilt*(.96*bell(pulseWave,.022)+.25*bell(pulseWave+.14,.037));
-  if(clock>=6.)c+=shortForm.w*gilt*1.16*bell(revealRing,.05);
+  if(clock>=downbeat)c+=shortForm.w*gilt*1.16*bell(revealRing,.05);
   #endif
   return groundDancer(c,x);
  }`;
@@ -100,7 +101,9 @@ export function buildPavilion(layers,assets){
    return {update(state,scene,blend){
     lights[0].intensity=1.13+.16*scene.clock.mid;
     lights[1].intensity=.58+.18*scene.clock.bass;
-    sky.update(state,scene,blend);water.update(state,scene,blend);lamps.update(state,scene,blend);
+    sky.update(zoneState(state,'far'),scene,blend);
+    water.update(zoneState(state,'edge'),scene,blend);
+    lamps.update(zoneState(state,'wings'),scene,blend);
    }};
   }
  });

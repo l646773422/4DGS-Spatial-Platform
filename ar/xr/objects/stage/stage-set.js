@@ -60,6 +60,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  let set,assets,opening,spectacle,mixer,relic;
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
+  floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
   detailPbr:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
  const layers={A,C,back,front,uniforms,premiere};
@@ -135,6 +136,11 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }else uniforms.base.value.set(0,0);
    if(premiere){
     uniforms.responseAge.value=state.age??-1;
+    uniforms.downbeat.value=scene.line?.awakenAtSec??6;
+    uniforms.floorLight.value=state.floorLight??0;
+    uniforms.replySide.value=state.replySide==='left'?-1:state.replySide==='right'?1:0;
+    if(state.waterArc)uniforms.waterArc.value.fromArray(state.waterArc);
+    else uniforms.waterArc.value.set(0,0,0);
     uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
     mixer?.setTime(scene.intro.reducedMotion?0:clock.stageTime);
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);

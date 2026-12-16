@@ -7,6 +7,41 @@
   },
   "objectSplats": {"display-table":13038,"jake":1691,"kunkun":2148,"shiba":1732,"squirtle":2739,"yes_hand":5402},
   "budget": {"maxProp":20000,"props":60000,"desktop":300000,"overlay":2,"windowSeconds":8},
+  "actionCues": [
+    {"id":"cue-lift","kind":"lift","actorClipTime":0.7,"duration":0.92,"side":"left","take":"both","sourceId":"catalog:id01","sourceSha256":"79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5","by":"ai"},
+    {"id":"cue-sleeve","kind":"sleeve","actorClipTime":2.3,"duration":0.25,"side":"right","take":"both","sourceId":"catalog:id01","sourceSha256":"79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5","by":"ai"},
+    {"id":"cue-low","kind":"low","actorClipTime":5,"duration":0.84,"side":"both","take":"both","sourceId":"catalog:id01","sourceSha256":"79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5","by":"ai"},
+    {"id":"cue-open","kind":"open","actorClipTime":6.7,"duration":1.08,"side":"both","take":"both","sourceId":"catalog:id01","sourceSha256":"79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5","by":"ai"}
+  ],
+  "curves": {
+    "particleDensity": [
+      {"id":"swarm-1","at":"awaken","value":0.28,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-2","at":"petal","value":0.36,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-3","at":"freeze-0.7","value":0.26,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-4","at":"freeze","value":0,"interpolation":"step","by":"ai"},
+      {"id":"swarm-5","at":"release","value":0.88,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-6","at":"release+0.16","value":1.06,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-7","at":"release+0.64","value":0.26,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-8","at":"release+2.3","value":0.18,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-9","at":"release+5","value":0.11,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-10","at":"release+6.7","value":0.22,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-11","at":"dissolve","value":0.31,"interpolation":"smooth","by":"ai"},
+      {"id":"swarm-12","at":"end","value":0.66,"interpolation":"smooth","by":"ai"}
+    ],
+    "lightIntensity": [
+      {"id":"light-1","at":"start","value":0.8,"interpolation":"smooth","by":"ai"},
+      {"id":"light-2","at":"awaken-1.5","value":0.68,"interpolation":"smooth","by":"ai"},
+      {"id":"light-3","at":"awaken","value":0.94,"interpolation":"smooth","by":"ai"},
+      {"id":"light-4","at":"petal","value":0.86,"interpolation":"smooth","by":"ai"},
+      {"id":"light-5","at":"freeze","value":0.58,"interpolation":"step","by":"ai"},
+      {"id":"light-6","at":"release","value":1.1,"interpolation":"smooth","by":"ai"},
+      {"id":"light-7","at":"release+2.3","value":0.92,"interpolation":"smooth","by":"ai"},
+      {"id":"light-8","at":"release+5","value":0.69,"interpolation":"smooth","by":"ai"},
+      {"id":"light-9","at":"release+6.7","value":1.11,"interpolation":"smooth","by":"ai"},
+      {"id":"light-10","at":"dissolve","value":0.91,"interpolation":"smooth","by":"ai"},
+      {"id":"light-11","at":"end","value":0.62,"interpolation":"smooth","by":"ai"}
+    ]
+  },
   "cast": [
     {
       "id": "actor-main",

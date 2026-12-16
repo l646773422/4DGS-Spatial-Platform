@@ -71,7 +71,7 @@ export class ShowTransport{
   if(this.previewSeekTime===null)return;
   this.seek(seconds);this.playing=!!this.wasPlaying&&!this.ended;
  }
- trigger({position,kind='touch',note=0,strength=.65,input}={}){
+ trigger({position,side,replyPosition=position,kind='touch',note=0,strength=.65,input}={}){
   const t=this.time;
   if(!this.running||this.ended||this.previewSeekTime!==null||t<this.line.awakenAtSec||
      t>=this.line.dissolveAtSec||t-this.lastHit<.35)return null;
@@ -82,11 +82,11 @@ export class ShowTransport{
   const at=origin+(Math.floor((t+lead-origin)/eighth+1e-7)+1)*eighth;
   if(at>=this.line.duration)return null;
   this.lastHit=t;
-  const event=Object.freeze({at,kind,note,strength,position:position?[...position]:null,from:t});
+  const event=Object.freeze({at,kind,note,strength,side,revision:this.revision,position:position?[...position]:null,from:t});
   this.pending.push(event);
   this.audio?.stinger?.(6,position,.105,null,'preview');
   this.audio?.pulse?.(input,.23,22);
-  this.audio?.stinger?.(note,position,strength,at);
+  this.audio?.stinger?.(note,replyPosition,strength,at);
   return event;
  }
  tick(frame,{playing=true,timeScale=1,hidden=false}={}){
