@@ -109,7 +109,7 @@ export async function desktop(canvas,options){
    const d=scene.director;
    rig.reduced=scene.intro.reducedMotion;
    if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
-   const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time);
+   const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time,d.clock.line);
    const frame={time,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,
     environmentBlendMode:'alpha-blend',framebufferWidth:width,framebufferHeight:height,
     viewerMatrix:view.matrix,views:[view],inputs:[],planes:[]};

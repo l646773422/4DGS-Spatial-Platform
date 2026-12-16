@@ -101,7 +101,7 @@ const plateFragment=common+display+`
  }`;
 
 const cometVertex=common+`
- uniform float focal;
+ uniform float focal,fromFolio;
  varying vec3 tint;
  varying float energy,sharp;
  float hash(float s){return fract(s*819.3791+fract(s*41.83)*47.983);}
@@ -120,6 +120,14 @@ const cometVertex=common+`
   float haze=(h-.5)*(.085+.21*a);
   vec3 source=vec3(side*radius*(.75+.26*cos(phase)),radius*.45*sin(phase)+haze-.29*(1.-launch),
    -1.04+radius*(.26+.60*cos(phase))+haze);
+  // Reconstruct the physical card perimeter in title-holder coordinates.
+  // Stagger the release, then split into the six existing comet streams.
+  float u=a*4.;
+  vec2 edge=u<1.?vec2(u,0.):u<2.?vec2(1.,u-1.):u<3.?vec2(3.-u,1.):vec2(0.,4.-u);
+  vec3 frame=vec3(.54,.30,-.22)+vec3((edge-.5)*vec2(1.48,.90),.0);
+  frame+=vec3(b-.5,h-.5,a-.5)*.057;
+  float lift=smoothstep(.003,.3+order,progress);
+  source=mix(source,frame,fromFolio*(1.-lift));
   vec3 p=mix(source,goal,travel);
   float bend=4.*travel*(1.-travel);
   p.yz+=bend*vec2(.22*side*sin(phase),.59*cos(phase));
@@ -134,7 +142,7 @@ const cometVertex=common+`
   gl_PointSize=clamp(extent*focal/max(.1,-mv.z),1.35,25.);
   float track=.85+.15*sin(a*17.+seconds*2.3);
   float spark=exp(-abs(position.x-mix(-.21,1.21,smoothstep(.434,.946,progress)))*26.);
-  energy=track*(tail+spark*sharp*1.77+scatter*.75)*smoothstep(.0,.086,progress);
+  energy=track*(tail+spark*sharp*1.77+scatter*.75)*mix(smoothstep(.0,.086,progress),.28+.72*lift,fromFolio);
   tint=mix(mix(ice,amethyst,b),gold,step(.695,a));
  }`;
 const cometFragment=common+display+`
@@ -181,7 +189,7 @@ export function createTitle(group){
  atlas.needsUpdate=true;
  const uniforms={
   atlas:{value:atlas},subWidth:{value:sample.subtitleWidth},
-  progress:{value:0},fade:{value:0},seconds:{value:0},still:{value:0},
+  fromFolio:{value:0},progress:{value:0},fade:{value:0},seconds:{value:0},still:{value:0},
   gain:{value:1},focal:{value:640},
   ice:{value:new T.Color(palette[0])},amethyst:{value:new T.Color(palette[1])},gold:{value:new T.Color(palette[2])}
  };
@@ -207,14 +215,16 @@ export function createTitle(group){
   renderer.getCurrentViewport(viewport);
   uniforms.focal.value=.5*viewport.w*camera.projectionMatrix.elements[5];
  };
- let keyTitle=sample.title,keySubtitle=sample.subtitle;
+ let keyTitle=sample.title,keySubtitle=sample.subtitle,keyLogo;
  let c0=palette[0],c1=palette[1],c2=palette[2];
  return {
   update({config={},time=0,title=0,titleAlpha=1,gain=1,reducedMotion=false,quality='high'}){
    if(disposed)return;
    holder.visible=titleAlpha>.001&&gain>.001;
    if(!holder.visible)return;
-   if(keyTitle!==config.title||keySubtitle!==config.subtitle){
+   const logo=config.artwork?.get(config.logo);
+   if(keyTitle!==config.title||keySubtitle!==config.subtitle||keyLogo!==logo){
+    keyLogo=logo;
     keyTitle=config.title;keySubtitle=config.subtitle;
     const next=sampleTitle(config);
     if(next!==sample){
@@ -230,6 +240,7 @@ export function createTitle(group){
    if(c0!==colors[0])uniforms.ice.value.set(c0=colors[0]??palette[0]);
    if(c1!==colors[1])uniforms.amethyst.value.set(c1=colors[1]??palette[1]);
    if(c2!==colors[2])uniforms.gold.value.set(c2=colors[2]??palette[2]);
+   uniforms.fromFolio.value=config.premiere?1:0;
    const p=reducedMotion?1:title;
    uniforms.seconds.value=time;
    uniforms.progress.value=p;
@@ -238,7 +249,7 @@ export function createTitle(group){
    uniforms.gain.value=gain;
    glow.visible=face.visible=p>.427;
    const count=Math.round((quality==='lite'?2400:COUNT)*Math.max(0,Math.min(1,config.particles??1)));
-   dust.visible=!reducedMotion&&sample.count>0&&count>0&&p>0&&(p<.946||titleAlpha<.999);
+   dust.visible=!reducedMotion&&sample.count>0&&count>0&&(p>0||config.premiere)&&(p<.946||titleAlpha<.999);
    if(dust.visible)geometry.setDrawRange(0,count);
   },
   dispose(){

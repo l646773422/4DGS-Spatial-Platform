@@ -1,3 +1,4 @@
+import {mainTrack} from '../show-timing.js';
 import {STAGES,EFFECT_TYPES,OBJECT_SPLATS,CUES,resolveAnchor,compileCueSheet} from '../show-blueprint.js';
 import {findItem,assetNames,setTable} from './gizmo.js';
 import {fxNames,cueNames,moveCue} from './timeline.js';
@@ -283,7 +284,7 @@ export class Inspector{
      if(s.subtitle===STAGES[previous].subtitle)s.subtitle=STAGES[id].subtitle;
      if(s.description===STAGES[previous].description)s.description=STAGES[id].description;
      s.atmosphere.tint=[...preset.atmosphere.tint];s.atmosphere.gold=[...preset.atmosphere.gold];
-     if(s.audio.source.stageId===previous)s.audio.source.stageId=id;
+     if(mainTrack(s.audio).stageId===previous)mainTrack(s.audio).stageId=id;
      for(const effect of s.effects){
       const next=preset.effects.find(f=>f.type===effect.type);
       if(next?.motif&&!effect.locked)effect.motif=next.motif;
@@ -381,7 +382,7 @@ export class Inspector{
  }
  music(){
   const {show,editor}=this;
-  const {source}=show.audio;
+  const source=mainTrack(show.audio);
   const tracks=this.catalog.audio;
   const options=[['none','无主曲'],...Object.entries(STAGES).map(([id,s])=>['stage/'+id,s.name+' · 原声']),
    ...tracks.map(t=>['local-media/'+t.id,t.originalName+' · '+t.durationSec.toFixed(1)+'s'])];
@@ -401,7 +402,7 @@ export class Inspector{
   return [
    card('主配乐',this.select('音源','audioSource',selected,options,(s,v)=>{
     const [kind,id]=v.split('/');
-    s.audio.source=kind==='stage'?{kind,stageId:id}:kind==='local-media'?{kind,mediaId:id}:{kind};
+    s.audio[s.audio.mainTrack?'mainTrack':'source']=kind==='stage'?{kind,stageId:id}:kind==='local-media'?{kind,mediaId:id}:{kind};
     s.audio.offsetSec=0;
    }),div('insp-actions',upload,editor.api.library.dynamic?button('刷新素材',()=>editor.refreshMedia()):null),
    this.range('主音量','aVol','audio.volume',0,1,.01,1,n=>Math.round(n*100)+'%'),

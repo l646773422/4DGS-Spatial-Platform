@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const {ShowClock}=await import(dir+'show-clock.js');
  const {scoreSamples}=await import(dir+'intro-score.js');
  const config=validateIntro(require(dir+'intro.json'));
- const out=path.resolve('test-results/stage-upgrade/intro-timeline');
+ const out=path.resolve(process.env.STUDIO_OUT||'test-results/stage-upgrade/intro-timeline');
  fs.mkdirSync(out,{recursive:true});
  const clock=new ShowClock(),o=new Opening(clock);
  const report=[];

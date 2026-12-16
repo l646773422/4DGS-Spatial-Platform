@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const {spawn}=require('node:child_process');
 const path=require('node:path');
 const {once}=require('node:events');
@@ -138,7 +138,8 @@ run('intro-vault',async({page,origin,pixels,save,root,file})=>{
   const right=frame({eye:[.032,1.55,4.2],look:[.032,1.117,0]});
   const stereo=diff(left,right);
   const motion=diff(transit,frame({time:2.14,tunnel:.61}));
-  const reduced=diff(frame({reducedMotion:true}),frame({time:3,tunnel:.88,reducedMotion:true}));
+  const reduced=diff(frame({reducedMotion:true}),frame({time:3,reducedMotion:true}));
+  const door=diff(frame({reducedMotion:true,tunnel:.1}),frame({reducedMotion:true,tunnel:.88}));
   const color=diff(transit,frame({colors:['#ff8837','#eed941','#98aafe']}));
   const particles=diff(transit,frame({particles:0}));
   const full=frame({tunnelAlpha:0,vaultAlpha:1});
@@ -161,12 +162,13 @@ run('intro-vault',async({page,origin,pixels,save,root,file})=>{
   vault.dispose();vault.dispose();
   const released={...renderer.info.memory};
   renderer.properties.remove(rt);target.dispose();renderer.dispose();
-  return {replay,stereo,motion,reduced,color,particles,tier,floor,hidden,initial,loaded,released,children:group.children.length};
+  return {replay,stereo,motion,reduced,door,color,particles,tier,floor,hidden,initial,loaded,released,children:group.children.length};
  });
  console.log(JSON.stringify({transit:results.transit,sanctuary:results.sanctuary,checks}));
  save('metrics',{shots,results,checks});
  assert.equal(checks.replay,0);
  assert.equal(checks.reduced,0);
+ assert.ok(checks.door>10000);
  assert.equal(checks.hidden,false);
  assert.equal(checks.floor.calls,1);
  assert.equal(checks.floor.alpha,0);

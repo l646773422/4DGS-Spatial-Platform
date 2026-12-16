@@ -316,7 +316,7 @@ class Editor{
    progress(100,'完成');
    if(current!==this.history)return;
    this.edit(s=>{
-    s.audio.source={kind:'local-media',mediaId:track.id};
+    s.audio[s.audio.mainTrack?'mainTrack':'source']={kind:'local-media',mediaId:track.id};
     s.audio.offsetSec=0;
     if(converted.detected)s.timeline.bpm=track.bpm;
    });

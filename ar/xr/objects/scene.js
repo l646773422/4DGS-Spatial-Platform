@@ -123,11 +123,11 @@ export class XRObjectScene {
   change.wake?.();
  }
 
- async changeVenue(id){
+ async changeVenue(id,{force=false}={}){
   if(!STAGE_IDS.includes(id))throw Error('未知舞台 '+id);
   if(this.disposed)throw new DOMException('Scene closed','AbortError');
   const d=this.director,prior=this.venueChange;
-  if(!prior&&this.stageStatus==='ready'&&this.stageConfig.id===id)return;
+  if(!force&&!prior&&this.stageStatus==='ready'&&this.stageConfig.id===id)return;
   const target=prior?.target??d?.target??1;
   this.cancelVenue();
   if(!d||id==='off'||!this.motions.length){

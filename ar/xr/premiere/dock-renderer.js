@@ -5,7 +5,7 @@ const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function labels(v){
  return {
   title:v.title,play:v.ended?'再演':v.playing?'暂停':'播放',reality:v.opaque?'仅 VR':v.inVR?'切至 MR':'切至 VR',
-  venue:'下一场',more:v.expanded?'收起':'更多',exit:'退出',replay:'重播',mute:v.muted?'开声':'静音',
+  venue:'下一场',more:v.expanded?'收起':'更多',exit:'退出',replay:v.skippable?'跳过序章':'重播',mute:v.muted?'开声':'静音',
   seek:stamp(v.time)+' / '+stamp(v.duration),lens:v.lens?'收镜':'透视镜',palm:v.palm?'归台':'掌上',
   comfort:v.reduced?'标准':'低运动',sandbox:v.sandbox?'收回莲灯':'流金莲灯'
  };

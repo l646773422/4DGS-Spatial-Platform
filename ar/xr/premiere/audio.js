@@ -100,6 +100,19 @@ async function decode(ctx,url,signal,files){
  if(buffer.sampleRate!==48000||buffer.duration<=0)throw Error('Expected 48 kHz audio');
  return buffer;
 }
+// A short glass chime has its own HRTF position. Bake it once while loading
+// the venue, with no oscillator graph or allocations on the render thread.
+function glassChime(ctx){
+ const wave=ctx.createBuffer(1,Math.round(.89*ctx.sampleRate),ctx.sampleRate);
+ const data=wave.getChannelData(0);
+ for(let i=0;i<data.length;i++){
+  const t=i/wave.sampleRate,p=t*2*Math.PI*1046.5;
+  data[i]=Math.min(1,t*500)*Math.exp(-6.4*t)*Math.min(1,(.89-t)*36)*
+   (.47*Math.sin(p)+.24*Math.sin(1.504*p)+.15*Math.sin(2.607*p)+.09*Math.sin(3.29*p));
+ }
+ return wave;
+}
+
 const formats=['ogg','m4a'];
 export class PremiereAudio extends ShowAudio{
  constructor(){
@@ -164,7 +177,7 @@ export class PremiereAudio extends ShowAudio{
   }
  }
  get ledger(){
-  const main=this.track?.windows?.bytes??bytes(this.track?.buffer),stingers=this.bank.reduce((n,b)=>n+bytes(b),0);
+  const main=this.track?.windows?.bytes??bytes(this.track?.buffer),stingers=this.bank.reduce((n,b)=>n+bytes(b),bytes(this.chime));
   const impulse=bytes(this.reverb?.buffer),noise=bytes(this.noise);
   const total=main+stingers+impulse+noise;
   return {main,stingers,impulse,noise,total,peak:this.peak,format:this.format,fallbacks:this.fallbacks,
@@ -175,21 +188,7 @@ export class PremiereAudio extends ShowAudio{
   this.peak=Math.max(total,this.peak);
   if(main>18*MiB||stingers>5*MiB||total>24*MiB)throw Error('PCM budget exceeded');
  }
- async loadMain(source,signal,programme,settings,timeline){
-  this.clearTrack();
-  if(source.kind==='none')return;
-  if(source.kind==='local-media'){
-   const {pcmReader}=await import('./remote-sequence.js');
-   const {reader,meta}=await pcmReader(source.mediaId,signal);
-   signal.throwIfAborted();
-   if(!this.ensureContext())return;
-   const windows=new WindowTrack(this,reader,{...settings,...timeline,gain:settings.volume,downbeat:meta.firstDownbeatSec});
-   const track=this.track={windows,priming:true};
-   await windows.prime(signal);
-   signal.throwIfAborted();
-   track.priming=false;
-   return;
-  }
+ async bufferFor(source,signal,programme){
   const {base,files,show:{audio:spec}}=programme??await loadProgramme(source.stageId,signal);
   if(!(spec.duration>0&&spec.duration<=46.5))throw Error('Invalid score manifest');
   this.format=await this.codec();
@@ -197,6 +196,45 @@ export class PremiereAudio extends ShowAudio{
   const main=await this.read(spec.main,base,this.format,signal,files);
   signal.throwIfAborted();
   if(main.numberOfChannels!==2||Math.abs(main.duration-spec.duration)>.05)throw Error('Incorrect score duration or layout');
+  return {main,spec};
+ }
+ async openWindows(reader,settings,signal){
+  const windows=new WindowTrack(this,reader,settings);
+  const track=this.track={windows,priming:true};
+  try{
+   await windows.prime(signal);
+   signal.throwIfAborted();
+   track.priming=false;
+  }catch(error){
+   if(this.track===track)this.clearTrack();
+   throw error;
+  }
+ }
+ async loadMain(source,signal,programme,settings,timeline){
+  this.clearTrack();
+  if(timeline?.introDuration||settings?.transitionCue||timeline?.entryMode==='blackout-drop'){
+   const {ProgrammeReader}=await import('./programme-track.js');
+   const {pcmReader}=await import('./remote-sequence.js');
+   const local=track=>track?.kind==='local-media'?pcmReader(track.mediaId,signal):null;
+   const intro=timeline.introDuration?await local(settings.introTrack):null;
+   const cue=await local(settings.transitionCue);
+   const main=source.kind==='stage'?{buffer:(await this.bufferFor(source,signal,programme)).main}:await local(source);
+   signal.throwIfAborted();
+   if(!this.ensureContext())return;
+   if(!settings.transitionCue)this.chime=glassChime(this.ctx);
+   const reader=new ProgrammeReader({main,intro,cue},timeline,settings);
+   if(reader.retainedBytes+16*48000*8>18*MiB)throw Error('主曲与序章超出音频预算');
+   return this.openWindows(reader,{duration:timeline.duration,bpm:timeline.bpm,gain:settings.volume,fillToEnd:true},signal);
+  }
+  if(source.kind==='none')return;
+  if(source.kind==='local-media'){
+   const {pcmReader}=await import('./remote-sequence.js');
+   const {reader,meta}=await pcmReader(source.mediaId,signal);
+   signal.throwIfAborted();
+   if(!this.ensureContext())return;
+   return this.openWindows(reader,{...settings,...timeline,gain:settings.volume,downbeat:meta.firstDownbeatSec},signal);
+  }
+  const {main,spec}=await this.bufferFor(source,signal,programme);
   this.track={buffer:main,offset:0,loop:false,gain:clamp(spec.gain??.9,0,1)};
   if(settings)this.setMix(settings,timeline);
   this.checkBudget();
@@ -283,6 +321,7 @@ export class PremiereAudio extends ShowAudio{
   else super.pauseTrack();
  }
  clearTrack(){
+  this.chime=null;this.rung=null;
   this.track?.windows?.dispose();
   super.clearTrack();
  }
@@ -308,11 +347,21 @@ export class PremiereAudio extends ShowAudio{
   if(viewer)for(let i=0;i<3;i++)this.head[i]=viewer[i+12];
   super.updateListener(viewer);
  }
+ scoreChime(clock,at,pos){
+  if(!this.chime||this.rung===clock.revision||this.stingersEnabled===false||!this.ready||!clock.playing)return;
+  if(clock.previewSeekTime!=null||clock.time<at-.09||clock.time>at+.065)return;
+  if(!this.trackVoice&&clock.time<at)return;
+  this.rung=clock.revision;
+  this.phrase(this.chime,pos,.82,at,'phrase');
+ }
  stinger(index,pos,level=.6,scoreTime=null,kind='phrase'){
   if(this.stingersEnabled===false||!this.ready||!this.loaded||!this.bank.length)return null;
+  return this.phrase(this.bank[index%this.bank.length],pos,level,scoreTime,kind);
+ }
+ phrase(buffer,pos,level,scoreTime,kind){
   const v=this.trackVoice;
   const when=scoreTime==null||!v?this.ctx.currentTime:v.at+(scoreTime-v.time)/v.rate;
-  return this.pool.play(this.bank[index%this.bank.length],pos??this.head,this.head,level,when,kind);
+  return this.pool.play(buffer,pos??this.head,this.head,level,when,kind);
  }
  foley(pos,impulse,now=this.ctx?.currentTime){
   if(!this.ready||!(impulse>.06)||now-this.lastContact<.078)return false;

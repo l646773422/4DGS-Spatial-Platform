@@ -1,6 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {createBinding} from './intro-book-binding.js';
 import {createCrown} from './intro-book-crown.js';
+import {createGallery} from './intro-gallery.js';
 import {createCard} from './intro-book-card.js';
 export {BOOK_CARD,bookHit} from './intro-book-card.js';
 
@@ -16,7 +17,7 @@ export function createBook(group){
   ice:{value:new T.Color()},violet:{value:new T.Color()},gold:{value:new T.Color()}};
  const binding=createBinding(root,shared);
  const crown=createCrown(root,shared);
- const card=createCard(root,shared);
+ const card=createCard(root,shared),gallery=createGallery(root,shared);
  let disposed=false;
  const palette=[shared.ice,shared.violet,shared.gold],previous=[];
  return {
@@ -31,7 +32,10 @@ export function createBook(group){
     const color=state.config?.colors?.[i]??defaultColors[i];
     if(color!==previous[i])palette[i].value.set(previous[i]=color);
    }
-   binding(state);crown(state);card(state);
+   const aperture=state.reducedMotion?1:.14+.86*(state.matchCut??1);
+   root.scale.setScalar(aperture);
+   root.position.set(0,1.13*(1-aperture),-.75*(1-aperture));
+   gallery(state);binding(state);crown(state);card(state);
   },
   // The standalone viewer owns this path. Inside StageSet all resources are
   // discoverable from root and released together by the scene inventory.

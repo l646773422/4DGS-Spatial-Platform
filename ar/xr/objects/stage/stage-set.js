@@ -94,10 +94,10 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     signal.throwIfAborted();
     spectacle=createSpectacle(layers,config.programme);
    }
-   if(!premiere){
+   if(!premiere||config.opening){
     const {createOpening}=await import('./intro-set.js');
     signal.throwIfAborted();
-    opening=await createOpening(layers,signal,config);
+    opening=await createOpening(layers,signal,premiere?config.opening:config);
    }
   }
   signal.throwIfAborted();
@@ -150,10 +150,10 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    uniforms.clock.value=clock.time;
    pill?.update(scene.pill,blend,scene.opening);
    if(spectacle)this.wrapParticles=spectacle.update(scene,blend);
-   opening?.update(root,scene,blend,uniforms.gain.value);
+   opening?.update(root,scene,blend,premiere?(blend==='additive'?.42:1):uniforms.gain.value);
    // Fade the assembled set for instant, run the per-zone blueprint for
    // the other presets. Phase the house lights continuously through time 0.
-   if(scene.opening){
+   if(scene.opening&&!premiere){
     const opening=scene.opening;
     const performance={...scene,clock:{...clock,time:opening.time-opening.duration}};
     const build=opening.preset==='instant'?{...state,reveal:state.target}:state;

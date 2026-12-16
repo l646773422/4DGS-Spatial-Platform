@@ -12,7 +12,7 @@ const night=`
  }`;
 const twilight=`
  varying vec3 bearing;
- uniform float score,alpha;
+ uniform float score,alpha,intensity;
  uniform vec3 hue;
  float randomCell(vec3 cell){return fract(sin(dot(cell,vec3(149.55,26.88,81.7)))*4771.433);}
  void main(){
@@ -36,7 +36,7 @@ const twilight=`
    filaments+=exp(-x*237.)*.014+exp(-x*1390.)*.074;
   }
   ink+=hue*filaments*(.2+.8*abs(d.x));
-  gl_FragColor=vec4(ink,alpha);
+  gl_FragColor=vec4(ink*intensity,alpha);
   #include <colorspace_fragment>
  }`;
 const vertex=`
@@ -300,6 +300,8 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   const sky=fx?intensity('twilight-sky'):1-smooth(line.awakenAtSec-2.05,line.awakenAtSec,t);
   heavens.visible=room>.001&&t<line.twilightUntilSec&&blend!=='additive'&&(!fx||sky>.001);
   heavens.material.uniforms.alpha.value=room*sky;
+  heavens.material.uniforms.intensity.value=line.entryMode==='blackout-drop'?
+   1-.988*smooth(line.transitionSec-.48,line.transitionSec,t):1;
   camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
   sign.update(state,q,eye,star,light);
   if(star.visible){
@@ -359,10 +361,13 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   swarm.geometry.instanceCount=Math.min(384,Math.round(density*(s.quality==='lite'?38:84)*(1+3.57*s.climax)));
   swarm.visible=field.intensity.value>.02&&s.effects.particles&&swarm.geometry.instanceCount>0;
   const hold=s.hold??0;
-  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm&&intensity('follow-shaft')>.001;
+  const reveal=line.entryMode==='spotlight-reveal'?
+   smooth(line.awakenAtSec-2.25,line.awakenAtSec-1.42,t)*(1-smooth(line.awakenAtSec,line.awakenAtSec+.44,t)):0;
+  const beam=Math.max(intensity('follow-shaft'),reveal*2.1);
+  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm&&beam>.001;
   const prism=s.id==='prism-nova'&&!!state.blueprint?.curves;
   const fan=moon ? .36+.82*hold : prism ? .32+.42*hold : .72+.43*hold;
-  shaft.material.uniforms.intensity.value=intensity('follow-shaft')*light*room*s.reveal*fan;
+  shaft.material.uniforms.intensity.value=beam*light*room*s.reveal*fan;
   return swarm.visible&&stamp;
  }};
 }
