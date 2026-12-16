@@ -149,6 +149,7 @@ export class ShowAudio {
    const source = ctx.createBufferSource();
    source.buffer = track.buffer;
    source.loop = track.loop;
+   if (track.loopEnd) source.loopEnd = track.loopEnd;
    source.playbackRate.value = rate;
    const analyser = ctx.createAnalyser();
    analyser.fftSize = 4096;
@@ -167,7 +168,7 @@ export class ShowAudio {
     analyser.disconnect();
     volume.disconnect();
    };
-   source.start(when, Math.max(0, position) % track.buffer.duration);
+   source.start(when, Math.max(0, position) % (track.loopEnd || track.buffer.duration));
    this.trackVoice = {source, analyser, volume, at, time, rate};
   }
   const voice = this.trackVoice;

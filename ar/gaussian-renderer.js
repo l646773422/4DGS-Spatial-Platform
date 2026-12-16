@@ -43,6 +43,7 @@ layout(location=0) in uint aId;
 #ifdef STATIC_INSTANCES
 layout(location=1) in uint aObject;
 uniform sampler2D uObjectPoses;
+uniform vec4 uObjectGrade;
 #else
 uniform vec4 uMirrorPlane;
 uniform float uMirrorScale;
@@ -294,6 +295,7 @@ void main(){
  vec4 eyeData=texelFetch(uObjectPoses,ivec2(4,obj),0);
  vec3 eye=eyeData.xyz,pos=po.xyz;
  float alpha=po.w;
+ if(eyeData.w<0.)alpha*=texelFetch(uObjectPoses,ivec2(5,obj),0).x;
  if(uRevealProgress<1.&&eyeData.w>0.){
   vec4 revealAxis=texelFetch(uObjectPoses,ivec2(5,obj),0);
   alpha*=revealAlpha(dot(vec4(pos,1.),revealAxis));
@@ -430,6 +432,7 @@ void main(){
 #elif defined(STATIC_INSTANCES)
  int coeffs=int(abs(eyeData.w))-1;
  if(coeffs>0&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),coeffs);
+ if(eyeData.w!=0.)rgb*=uObjectGrade.rgb*uObjectGrade.w;
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #else
  if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),uSHCoeffs);

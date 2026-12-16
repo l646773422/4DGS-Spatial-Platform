@@ -93,6 +93,12 @@ assert.equal(large.budget.picoVerdict,'block');
 const audio=change(s=>s.audio.source={kind:'local-media',mediaId:'song'});
 const streaming=validateShowBlueprint(audio,{audio:[{id:'song',bytes:180*48000*4}]});
 assert.equal(streaming.budget.audioPcmBytes,2*8*48000*8);
+const brief={audio:[{id:'song',bytes:48000*4}]};
+assert.equal(validateShowBlueprint(audio,brief).budget.audioPcmBytes,48000*8);
+audio.audio.fit='loop';
+assert.equal(validateShowBlueprint(audio,brief).budget.audioPcmBytes,2*8*48000*8);
+audio.audio.fit='pad';audio.audio.offsetSec=-2;
+assert.equal(validateShowBlueprint(audio,brief).budget.audioPcmBytes,3*48000*8);
 const dir=mkdtempSync(join(tmpdir(),'blueprint-'));
 try{
  const file=join(dir,'next.json'),prior=join(dir,'previous.json');

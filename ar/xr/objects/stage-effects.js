@@ -152,7 +152,7 @@ export class XRStageEffects {
   const image=variant==='water'?'ripple':variant==='bow'?'spotlight':'sigil';
   const diameter=transform.height*(variant==='water'?.35+progress:.96);
   this.overlay.gl.depthMask(false);
-  this.overlay.drawTexture(this.texture(image),vp,floorQuad(transform,diameter,transform.yaw+progress*.6),intensity);
+  this.overlay.drawTexture(this.texture(image),vp,floorQuad(transform,diameter,transform.yaw+progress*.6),intensity,effect.color);
   return 1;
  }
 

@@ -519,7 +519,8 @@ export class AnchorSequenceController {
       detail: `${actor.content?.name || this.sequence.name}已就绪 · ${N} 帧 (${this.fps} fps · ${poolSize} 槽位 GPU MLP)`,
     });
 
-    this.pumpPrefetch(0);
+    // For remote clips the first render supplies the show's actual time.
+    if (!this.sequence.reader) this.pumpPrefetch(0);
   }
 
   pumpPrefetch(currentIndex = this.targetFrameHint) {
@@ -900,7 +901,9 @@ export class AnchorSequenceController {
 
     const dir = actor.playbackRate >= 0 ? 1 : -1;
     const targetIdx = Math.min(N - 1, Math.floor(clamped * fps));
-    if (this.sequence.reader && targetIdx !== this.targetFrameHint) {
+    const scheduled = this.findSlotForFrame(targetIdx) || this.uploadJob?.targetFrame === targetIdx ||
+      this.decodedQueue.has(targetIdx) || this.inFlightDecodes.has(targetIdx);
+    if (this.sequence.reader && !scheduled && targetIdx !== this.targetFrameHint) {
       this.sequence.reader.abort();
       this.inFlightDecodes.clear();
       this.decodedQueue.clear();

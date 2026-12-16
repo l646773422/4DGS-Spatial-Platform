@@ -815,10 +815,10 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
     try {
       if (data.type === 'decode') {
         const { requestId, frameIndex, file, offset, byteLength, codec, cameraBack, needCalibration } = data;
-        const blob = offset === 0 && byteLength === file.size
-          ? file
-          : file.slice(offset, offset + byteLength);
-        const buffer = await blob.arrayBuffer();
+        const buffer = data.payload ?? await file.slice(offset, offset + byteLength).arrayBuffer();
+        if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== byteLength) {
+          throw new Error('Invalid frame extent');
+        }
         if (codec === 'chunk-4dv') {
           const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration);
           self.postMessage(

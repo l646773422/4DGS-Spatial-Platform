@@ -1,6 +1,8 @@
 import {LotusRelic} from './relic.js';
+import {StageProps} from './props.js';
+import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,classifyChange,changedTiers} from '../show-blueprint.js';
 import {XRObjectScene} from '../objects/scene.js';
-import {actorWorldTransform} from '../objects/stage/stage-root.js';
+import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
@@ -13,7 +15,7 @@ import {arrivalPanel} from './arrival.js';
 const profile='premiere-v2';
 const requested=new URLSearchParams(globalThis.location?.search);
 const atView=(m,x,y,z)=>[0,1,2].map(i=>m[i+12]+m[i]*x+m[i+4]*y-m[i+8]*z);
-const venues=['celestial-pavilion','prism-nova','abyssal-aurora','cyber-observatory'];
+const venues=Object.keys(STAGES);
 
 class PremiereDirector extends StageDirector{
  constructor(audio,desktop){
@@ -29,7 +31,7 @@ class PremiereDirector extends StageDirector{
   signal.throwIfAborted();
   this.audio.releaseVenue();
   globalThis.premiere?.trace?.step('score-load');
-  this.show=await scoreFor(id,signal,this.audio,this.symphony);
+  this.show=await scoreFor(id,signal,this.audio,this.symphony,this.scene.blueprint,this.scene.compiled);
   signal.throwIfAborted();
   globalThis.premiere?.trace?.step('score-ready');
   this.clock.select(this.show.line,this.length??10);
@@ -69,11 +71,119 @@ export class PremiereScene extends XRObjectScene{
   this.profile=profile;
   this.input=new InputOwnershipStack();
   this.venues=venues;
+  this.resources=options;
+  this.library=options.library;
+  this.editor=options.editor;
+  this.editorPicking=!!this.editor;
   this.presentation=true;
+ }
+ reset(spaceId){
+  this.stageProps?.dispose();this.stageProps=null;
+  super.reset(spaceId);
+  this.practice=[];
+ }
+ setBlueprint(show){
+  const {errors,budget}=validateShowBlueprint(show,{objects:this.resources.objects});
+  if(errors.length)throw Error(errors[0].pointer+' '+errors[0].message);
+  if(!this.preview&&(budget.propSplats>60000||budget.maxSinglePropSplats>20000))
+   throw Error('道具超过 PICO 预算，请在编排台中精简');
+  this.compiled=compileCueSheet(show);
+  this.blueprint=show;
+  this.stageConfig.transition=this.editor?'instant':show.stage.transition;
+  this.intro.reducedMotion=show.stage.reducedMotion||!!this.resources.reduced;
+  if(!this.compiled.interactions.allowPalmMode)this.palmMode=false;
+  if(this.director&&!this.compiled.interactions.allowXrayLens)this.director.viewerLens=false;
+  this.stageProps??=new StageProps(this.physics,this.audio,this.media,this.resources);
+ }
+ async actorFor(show,signal){
+  const source=show.cast[0].source;
+  if(source.kind==='local-media'){
+   const {localEntry}=await import('./remote-sequence.js');
+   return localEntry(source.mediaId,signal);
+  }
+  const item=this.items.find(a=>a.id===source.assetId);
+  if(!item)throw Error('没有找到主演员 '+source.assetId);
+  return item;
+ }
+ applyBlueprint(show,{restart=false}={}){
+  this.queued={show,restart};
+  if(!this.applying){
+   const flush=async()=>{
+    while(this.queued&&!this.disposed){
+     const change=this.queued;this.queued=null;
+     await this.applyChange(change);
+    }
+   };
+   this.applying=flush().finally(()=>{this.applying=null;});
+  }
+  return this.applying;
+ }
+ async applyChange({show,restart}){
+  const prev=this.blueprint;
+  const tier=classifyChange(prev,show),tiers=changedTiers(prev,show);
+  const d=this.director,clock=d.clock;
+  const playing=d.playing,time=clock.time,preview=clock.previewSeekTime;
+  const job=this.editRequest=new AbortController();
+  const signal=job.signal;
+  this.setBlueprint(show);
+  this.lastChange=tier;
+  if(restart||tiers.has('props')||tier==='stage'){
+   this.dropHeld();this.input.reset();this.closeSandbox();this.palmAnchor=null;
+  }
+  if(tier==='stage'){
+   await this.changeVenue(show.stage.id);
+   signal.throwIfAborted();
+  }else{
+   if(JSON.stringify(show.timeline)!==JSON.stringify(prev.timeline)||
+      JSON.stringify(show.effects)!==JSON.stringify(prev.effects)){
+    clock.retime(this.compiled.line);
+    d.show.line=this.compiled.line;
+   }
+   if(tiers.has('audio')){
+    await this.audio.loadMain(show.audio.source,signal,undefined,show.audio,show.timeline);
+    signal.throwIfAborted();
+   }
+   if(tiers.has('audio')||JSON.stringify(prev.audio)!==JSON.stringify(show.audio)||
+      prev.timeline.duration!==show.timeline.duration||prev.timeline.bpm!==show.timeline.bpm)
+    this.audio.setMix(show.audio,show.timeline);
+  }
+  if(tiers.has('props'))await this.stageProps.install(show,signal);
+  signal.throwIfAborted();
+  if(tiers.has('actor')){
+   const entry=await this.actorFor(show,signal);
+   signal.throwIfAborted();
+   await this.previewPerformer(entry);
+   signal.throwIfAborted();
+  }
+  if(restart)this.replay();
+  else if(tier==='stage'||tiers.has('actor')){
+   clock.seek(time);
+   if(preview!==null)clock.preview(preview);
+   d.playing=playing;
+  }
+ }
+ async nextShow(){
+  if(this.switching||this.applying)return;
+  this.switching=true;
+  try{
+   const rows=this.library.items;
+   const id=rows[(rows.findIndex(row=>row.id===this.blueprint.id)+1)%rows.length].id;
+   const {show}=await this.library.get(id);
+   if(!this.disposed)await this.applyBlueprint(show,{restart:true});
+  }finally{this.switching=false;}
+ }
+ get grabTargets(){
+  if(this.compiled?.interactions.allowPropGrab===false)return [];
+  const props=this.stageProps?.targets??[];
+  return this.relic?.position?[...props,{id:'@relic',position:this.relic.position,radius:.11}]:props;
+ }
+ dropHeld(){
+  this.heldBody?.command({action:'drop'});this.heldBody=null;
+  if(this.input)this.input.held=this.input.heldProp=null;
  }
  createDirector(){
   const d=new PremiereDirector(this.audio,this.preview);
-  d.symphony=this.symphony;
+  d.symphony=this.symphony;d.scene=this;
   return d;
  }
  async previewPerformer(entry,progress){
@@ -90,19 +200,22 @@ export class PremiereScene extends XRObjectScene{
   // Stop reporting the last active frame as continuing playback.
   if(this.snapshot?.clock?.playing)
    this.snapshot={...this.snapshot,clock:{...this.snapshot.clock,playing:false},playbackRate:0};
-  this.relic?.command({action:'drop'});
+  this.dropHeld();
  }
  closeSandbox(){
+  if(this.heldBody===this.relic)this.dropHeld();
   this.relic?.dispose();this.relic=null;this.sandbox=false;
-  if(this.input)this.input.held=null;
  }
  dispose(){
   if(this.disposed)return;
   this.releaseTasks?.();
-  this.castRequest?.abort();this.closeSandbox();super.dispose();
+  this.castRequest?.abort();this.editRequest?.abort();this.dropHeld();
+  this.closeSandbox();this.stageProps?.dispose();super.dispose();
  }
  replay(){
   this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=null;
+  this.dropHeld();this.stageProps?.replay();
+  if(this.relic)this.relic.state='ready';
   this.director.replay();
  }
  async switchStage(id){
@@ -119,6 +232,10 @@ export class PremiereScene extends XRObjectScene{
   const d=this.director;
   if(this.disposed||!d||this.venueChange)return;
   const clock=d.clock;
+  const flags=this.compiled?.interactions;
+  const rule={ignite:'allowIgnite',petal:'allowPetalPick',wave:'allowWaveRipple',palm:'allowPalmMode',
+   lens:'allowXrayLens',grab:'allowPropGrab'}[action];
+  if(flags?.[rule]===false)return;
   if(action==='play'){
    if(clock.ended)this.replay();
    else{d.playing=!d.playing;if(!d.playing)clock.suspend();else clock.resume();}
@@ -135,6 +252,10 @@ export class PremiereScene extends XRObjectScene{
    if(this.sandbox)this.closeSandbox();else this.sandbox=true;
   }
   else if(action==='venue'){
+   if(this.library&&this.blueprint){
+    this.nextShow().catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
+    return;
+   }
    const id=this.venues[(this.venues.indexOf(this.stageConfig.id)+1)%this.venues.length];
    this.switchStage(id).catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
   }else if(action==='ignite'){
@@ -149,7 +270,17 @@ export class PremiereScene extends XRObjectScene{
     this.lastCue=event;
    }
    return;
-  }else return this.relic?.command({action,input,position,...data});
+  }else{
+   if(action==='grab'){
+    if(this.heldBody)return;
+    const target=data.propId&&data.propId!=='@relic'?this.stageProps?.bodies.get(data.propId):this.relic;
+    if(!target||target.visible===false)return;
+    this.heldBody=target;
+   }
+   this.heldBody?.command({action,input,position,...data});
+   if(action==='throw'||action==='drop')this.heldBody=null;
+   return;
+  }
   this.audio.pulse(input,.22,21);
  }
  frame(frame){
@@ -157,7 +288,7 @@ export class PremiereScene extends XRObjectScene{
   if(!d)return this.preview?null:arrivalPanel(this,frame,{});
   if(this.spaceId!==frame.spaceId){
    // Reference-space reset invalidates the authored pose, not the decoded actor.
-   this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
+   this.dropHeld();this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
   }
   this.stageOpaque=frame.environmentBlendMode==='opaque';
   const t=d.clock.previewSeekTime??d.clock.time;
@@ -169,25 +300,44 @@ export class PremiereScene extends XRObjectScene{
    return this.cueAnchor.position;
   };
   const line=d.clock.line;
-  const origin=t<line.awakenAtSec?guided('core',0,.025,.91):null;
+  const {blueprint,compiled}=this;
+  const flags=compiled?.interactions;
+  const pico=!this.preview||!!this.picoPreview;
+  const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,{pico,level}):null;
+  const initialLevel=d.adaptive.level,evaluation=sample(t,initialLevel);
+  const visible=type=>evaluation?.effects[type]?.intensity>.001;
+  const origin=(compiled?visible('star-core'):t<line.awakenAtSec)?guided('core',0,.025,.91):null;
   this.core=t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt)?origin:null;
-  this.petal=t>=line.petalAtSec&&t<line.petalUntilSec&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
-  const performing=d.clock.running&&t>=d.clock.line.awakenAtSec&&t<d.clock.line.dissolveAtSec;
-  if(this.sandbox&&this.snapshot?.stageRoot){
+  const flower=compiled?visible('floating-emblem'):t>=line.petalAtSec&&t<line.petalUntilSec;
+  this.petal=flower&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
+  const performing=d.clock.running&&t>=line.awakenAtSec&&t<line.dissolveAtSec;
+  const root=d.updateRoot(frame,this),lampFx=evaluation?.effects['lotus-relic'];
+  const autoLamp=visible('lotus-relic');
+  if((this.sandbox||autoLamp)&&root){
    const lamp=this.relic??=new LotusRelic(this.physics,this.audio);
-   lamp.prepare(frame,atView(m,.22,-.112,.94),this.snapshot.stageRoot.center,this.intro.reducedMotion);
-  }
+   const home=autoLamp?localToWorld(root,lampFx.position??[.45,1,.85]):atView(m,.22,-.112,.94);
+   lamp.prepare(frame,home,root.center,this.intro.reducedMotion);
+  }else if(this.relic)this.closeSandbox();
   const arriving=!this.preview&&!this.venueChange&&(!this.canPerform||this.media.stageWarmed?.()===false);
   const user=this.input.update(frame,{dock:d.pill,core:this.core,petal:this.petal,performing,
-   enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,prop:this.relic?.position});
+   enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   for(const command of user.commands)this.command(command);
-  if(!this.preview&&!this.input.held&&this.relic?.state==='held')this.relic.command({action:'drop'});
+  if(!this.preview&&!this.input.held&&this.heldBody)this.dropHeld();
   this.palmAnchor=user.palm??(this.palmMode?atView(m,0,-.16,.82):null);
   // The legacy gesture recognizers receive no sources. Their scene still owns
   // anchoring, room surfaces, asset lifetimes, physics and the sole director tick.
-  const state=super.frame({...frame,inputs:[]});
+  const state=super.frame({...frame,inputs:[],planes:[]});
   if(!state.clock)return state;
-  const timecode=state.clock;
+  const timecode=state.clock,level=state.stageState.adaptive.level;
+  const evaluated=timecode.time===t&&level===initialLevel?evaluation:sample(timecode.time,level);
+  if(evaluated&&state.stageRoot){
+   Object.assign(state,this.stageProps.update(frame,state.stageRoot,evaluated,flags.allowPropGrab));
+   if(this.heldBody&&this.heldBody.state!=='held')this.dropHeld();
+   const dust=evaluated.effects['ambient-dust'];
+   state.timedDecal=evaluated.effects['floor-sigil'];
+   if(dust?.intensity)state.ambientDust={enabled:true,strength:dust.intensity,color:dust.color,pulse:timecode.pulse};
+   state.blueprint=blueprint;state.evaluated=evaluated;state.picoPreview=!!this.picoPreview;
+  }
   if(timecode.events.length)this.lastSnapTime=time;
   let touch=null;
   if(this.palmAnchor&&state.motions.length){
@@ -210,7 +360,9 @@ export class PremiereScene extends XRObjectScene{
   const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
-  const interaction={relic:this.relic?.observe(),touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
+  const relic=this.relic?.observe();
+  if(relic&&autoLamp){relic.intensity=lampFx.intensity;relic.color=lampFx.color;}
+  const interaction={relic,touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
    lastCue:this.lastCue,palm:this.palmAnchor,owners:user.owners};
   return this.snapshot={...state,line,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),

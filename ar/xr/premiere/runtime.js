@@ -1,4 +1,6 @@
 import R from '../../vendor/objects/rapier.js';
+import {loadCatalog,loadObject} from '../../objects/assets.js';
+import {loadDisplayTable,TABLE_ENTRY} from '../objects/table.js';
 import {loadContentCatalog} from '../../content.js';
 import {AssetSource} from '../../asset-source.js';
 import {beginImmersiveTasks} from '../../task-scheduler.js';
@@ -12,9 +14,10 @@ import {TheatreCamera} from './camera.js';
 import {paintArrival} from './arrival.js';
 export {PremiereFocus} from './arrival.js';
 
-let ready,cast;
+let ready,cast,objects;
 export async function prepare(){
- return ready??=Promise.all([loadContentCatalog(),R.init()]).then(([catalog])=>{
+ return ready??=Promise.all([loadContentCatalog(),loadCatalog(),R.init()]).then(([catalog,props])=>{
+  objects=props;
   cast=catalog.items.filter(a=>a.type==='4dgs').map(a=>({...a,kind:'motion'}));
  }).catch(error=>{ready=null;throw error;});
 }
@@ -29,15 +32,23 @@ export function renderer(gl,target){
 export function mount(options){
  const {media,exit,audio,preview=false,virtual=false,spaceId,stage,reduced,error,notify}=options;
  let actor=cast.find(a=>a.id===(options.content||'id01'))??cast[0];
- const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced}});
+ const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced},
+  load:loadObject,loadTableAsset:loadDisplayTable,tableEntry:TABLE_ENTRY,objects,reduced,
+  library:options.library,editor:!!options.editor});
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
  if(!preview)scene.releaseTasks=beginImmersiveTasks();
  scene.boot=(async()=>{
+  const controller=scene.castRequest=new AbortController();
+  if(!options.castId&&(options.blueprint||options.showId)){
+   const show=options.blueprint??(await options.library.get(options.showId)).show;
+   controller.signal.throwIfAborted();
+   scene.setBlueprint(show);
+   if(!options.content)actor=await scene.actorFor(show,controller.signal);
+  }
   if(options.castId){
    const {castEntry}=await import('./remote-sequence.js');
    if(scene.disposed)return;
-   const controller=scene.castRequest=new AbortController();
    actor=await castEntry(options.castId,controller.signal);
    if(scene.disposed)return;
    scene.symphony=actor.symphony;
@@ -47,15 +58,21 @@ export function mount(options){
    media.prefetchMotion?.(actor,new AssetSource(actor));
   }
   options.trace?.step('select-stage');
-  await scene.selectStage(stage);
+  await scene.selectStage(scene.blueprint?.stage.id??stage);
   if(scene.disposed)return;
   options.trace?.step('stage-ready');
+  if(scene.blueprint)await scene.stageProps.install(scene.blueprint,controller.signal);
+  controller.signal.throwIfAborted();
   notify('舞者就位中…');
   await scene.previewPerformer(actor,progress=>{
    if(options.trace&&scene.loadProgress?.stage!==progress.stage)
     options.trace.step('performer',{task:progress.stage});
    scene.loadProgress=progress;
   });
+  if(!scene.disposed&&options.editor){
+   scene.director.playing=false;
+   scene.director.seek(options.startAt??scene.director.clock.line.petalAtSec+1);
+  }
   if(!scene.disposed)options.trace?.step('performer-ready');
   if(!scene.disposed)notify('');
  })().catch(e=>{if(!scene.disposed&&e.name!=='AbortError')error(e);});
@@ -82,9 +99,13 @@ export async function desktop(canvas,options){
  function draw(time){
   if(session.done)return;
   if(scene.stageStatus==='ready'&&!document.hidden){
-   const {width,height}=fitDesktopSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio);
+   const lite=!!scene.picoPreview;
+   const {width,height}=fitDesktopSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio*(lite?.85:1));
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-   target.resize(width,height,{hdr:true});
+   const post=scene.blueprint?.atmosphere.desktopOnly;
+   r.desktopOptions.bloom=!lite&&(post?.bloom??true);
+   r.desktopOptions.exposure=lite?1:2**(post?.exposureBias??0);
+   target.resize(width,height,{hdr:!lite});
    const d=scene.director;
    rig.reduced=scene.intro.reducedMotion;
    if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
@@ -96,7 +117,7 @@ export async function desktop(canvas,options){
    r.render(frame,state,target.framebuffer);
    const room=(state.stageState.house??state.stageState.reveal)<1||state.lens?
     {matrix:view.matrix,inverseProjection:rig.camera.projectionMatrixInverse.elements}:null;
-   target.resolve({fxaa:true,room});
+   target.resolve({fxaa:!lite,room});
    if(previous&&time>previous){
     session.intervals.push(time-previous);
     if(session.intervals.length>720)session.intervals.shift();

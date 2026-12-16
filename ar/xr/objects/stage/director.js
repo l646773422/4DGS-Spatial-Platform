@@ -107,14 +107,14 @@ export class StageDirector{
    scene.activeLens={mode:1,style:'core',clock:clock.time,radius:.17,center,opacity:1,
     normal:Array.from(m.slice(8,11)),right:Array.from(m.slice(0,3)),up:Array.from(m.slice(4,7))};
   }
-  const desktop=!!scene.preview;
+  const desktop=!!scene.preview&&!scene.picoPreview;
   const excluded=frame.visibility==='hidden'||frame.visibility==='visible-blurred'||frame.roomWait?'hidden':
    scene.stageStatus!=='ready'||scene.media?.stageWarmed?.()===false||scene.media?.stageLoading?.()?'loading':
    op.active||op.state?'opening':this.reveal!==this.target?'transition':
    !this.target?'mr':!active||scene.playbackRate===0?'paused':
    scene.display?.phase&&scene.display.phase!=='visible'?'transition':null;
   const gpu=scene.media?.stageGpu?.();
-  const adaptive=this.adaptive.tick({time:frame.time,desktop,tier:this.quality,excluded,
+  const adaptive=this.adaptive.tick({time:frame.time,desktop,tier:this.quality,excluded,...scene.media?.objectMetrics?.(),
    bloom:desktop&&(scene.media?.stageBloom?.()??true),gpu,
    hz:frame.callbackHz??scene.media?.stageHz?.(),thermal:frame.thermalThrottled});
   const opticsV2=scene.profile==='premiere-v2'?this.adaptive.updateOptics({

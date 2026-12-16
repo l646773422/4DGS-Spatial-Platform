@@ -3,10 +3,11 @@ import {punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 
-function inventory(scenes,assets){
+function inventory(scenes,assets,spectacle){
  const owned=o=>assets?.owns(o);
  const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
  function visit(o){
+  if(spectacle?.owns(o))return;
   if(o.geometry)geometry.add(o.geometry);
   if(o.instanceMatrix)arrays.add(o.instanceMatrix.array);
   if(o.instanceColor)arrays.add(o.instanceColor.array);
@@ -107,19 +108,19 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   inventory(scenes,assets).dispose();
   throw error;
  }
- const resources=inventory(scenes,assets);
+ const resources=inventory(scenes,assets,spectacle);
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
-  ...(premiere?{mixer,setReflection(map){
+  ...(premiere?{mixer,spectacle,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
-  ledger:{geometryBytes,textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
+  ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0);},textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
    ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
-   environmentFallback:assets?.ledger?.environmentFallback??null,totalAllocatedBytes:geometryBytes+textureBytes+environmentBytes},
+   environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},
   update(root,blend,options,time,scene){
    const {clock,stageState:state}=scene;
    for(const group of [back,front]){
@@ -166,7 +167,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }
   },
   dispose(){
-   set.dispose?.();
+   spectacle?.dispose();set.dispose?.();
    mixer?.stopAllAction();
    mixer?.uncacheRoot(assets.scene);
    assets?.dispose();

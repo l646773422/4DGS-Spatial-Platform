@@ -98,7 +98,9 @@ export function showBudget(show,catalog={}){
  const overlayDraws=effects.filter(f=>f.enabled&&['ambient-dust','floor-sigil'].includes(f.type)).length;
  const source=audio.source;
  const pcm=findMeta(catalog.audio,source.mediaId);
- const audioPcmBytes=source.kind==='local-media'?Math.min(pcm?.bytes*2||Infinity,2*LIMITS.windowSeconds*48000*8):
+ const extent=audio.fit==='loop'||!pcm?show.timeline.duration:Math.max(0,pcm.bytes/192000-audio.offsetSec);
+ const windows=Math.min(show.timeline.duration,extent,2*LIMITS.windowSeconds);
+ const audioPcmBytes=source.kind==='local-media'?Math.round(windows*48000)*8:
   source.kind==='stage'?Math.round((catalog.stageDurations?.[source.stageId]??28)*48000*8):0;
  const reasons=[];
  if(counts.some(n=>!Number.isSafeInteger(n)||n<=0))reasons.push('缺少道具点数');

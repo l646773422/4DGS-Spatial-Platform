@@ -191,15 +191,16 @@ const shaftFragment=`
 `+finish;
 
 export function createSpectacle({A,C,front,back,uniforms},programme){
- const score={value:0},hue={value:new T.Vector3(...programme.gold)};
- const shared={...uniforms,score,hue};
+ const score={value:0},meshes=new Set();
+ const shared={...uniforms,score};
+ const tint=(mesh,rgb)=>mesh.material.uniforms.hue.value.fromArray(rgb);
  function create(parent,geometry,fragmentShader,order,options={}){
-  const mat=new T.ShaderMaterial({uniforms:{...shared,alpha:{value:1},intensity:{value:1}},
+  const mat=new T.ShaderMaterial({uniforms:{...shared,hue:{value:new T.Vector3(...programme.gold)},alpha:{value:1},intensity:{value:1}},
    vertexShader:vertex,fragmentShader,transparent:true,side:T.DoubleSide,depthWrite:false,
    toneMapped:false,...options});
   mat.forceSinglePass=true;
   const mesh=new T.Mesh(geometry,mat);
-  mesh.frustumCulled=false;mesh.renderOrder=order;parent.add(mesh);
+  mesh.frustumCulled=false;mesh.renderOrder=order;parent.add(mesh);meshes.add(mesh);
   return mesh;
  }
  const heavens=create(A,new T.BoxGeometry(2,2,2),twilight,-1000,{side:T.BackSide,vertexShader:night});
@@ -211,30 +212,73 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   return create(star,g,amber,74);
  });
  const glow=create(star,new T.PlaneGeometry(.49,.49),halo,77,additive);
- const motif=programme.motif;
- const invitation=create(flower,emblem(motif),motif?amber:leaf,78);
- const satellite=motif==='orbit'?create(flower,new T.SphereGeometry(.014,12,8),amber,77):null;
- const glint=create(flower,new T.PlaneGeometry(.39,.37),halo,79,additive);
+ let invitation,satellite,glint,swarm,field,flowerMotif,swarmMotif;
+ function remove(mesh){
+  if(!mesh||!meshes.delete(mesh))return;
+  mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
+ }
+ function rebuildFlower(motif){
+  remove(invitation);remove(satellite);remove(glint);
+  flowerMotif=motif;
+  invitation=create(flower,emblem(motif),motif?amber:leaf,78);
+  satellite=motif==='orbit'?create(flower,new T.SphereGeometry(.014,12,8),amber,77):null;
+  glint=create(flower,new T.PlaneGeometry(.39,.37),halo,79,additive);
+ }
+ function rebuildSwarm(motif){
+  remove(swarm);
+  swarmMotif=motif;
+  swarm=create(front,scatter(motif),petalsFragment,61,{vertexShader:petalsVertex,
+   defines:motif?{[motif.toUpperCase()]:1}:{}});
+  field=swarm.material.uniforms;
+  Object.assign(field,{travelWidth:{value:0},travel:{value:0},clearPath:{value:0},climax:{value:0}});
+ }
+ function rebuild(effects){
+  const nextFlower=effects?.['floating-emblem']?.motif;
+  const nextSwarm=effects?.['particle-swarm']?.motif;
+  if(flowerMotif!==nextFlower)rebuildFlower(nextFlower);
+  if(swarmMotif!==nextSwarm)rebuildSwarm(nextSwarm);
+ }
+ rebuildFlower(programme.motif);
  const shaft=create(back,new T.PlaneGeometry(4.45,5.3),shaftFragment,29,{...additive,vertexShader:shaftVertex});
- const swarm=create(front,scatter(motif),petalsFragment,61,{vertexShader:petalsVertex,
-  defines:motif?{[motif.toUpperCase()]:1}:{}});
- const field=swarm.material.uniforms;
- Object.assign(field,{travelWidth:{value:0},travel:{value:0},clearPath:{value:0},climax:{value:0}});
+ rebuildSwarm(programme.motif);
  const path=create(C,new T.PlaneGeometry(.18,.18),halo,80,additive);
  const eye=new T.Vector3(),q=new T.Quaternion(),camera=new T.Matrix4(),to=new T.Vector3(),origin=new T.Vector3();
  const set=(obj,opacity)=>{obj.visible=opacity>.001;obj.material.uniforms.alpha.value=opacity;};
  let safe=1,last=null;
- return {update(state,blend){
+ return {rebuild,owns:obj=>meshes.has(obj),
+  get bytes(){
+   let n=0;
+   for(const {geometry:g} of meshes){
+    for(const attr of [...Object.values(g.attributes),g.index])n+=attr?.array?.byteLength??0;
+   }
+   return n;
+  },
+  dispose(){
+   for(const mesh of meshes)remove(mesh);
+   star.removeFromParent();flower.removeFromParent();
+  },
+  update(state,blend){
   const {clock,line,stageState:s,interaction:i,stageRoot}=state;
+  const fx=state.evaluated?.effects;
+  const intensity=type=>fx?(fx[type]?.intensity??0):1;
+  if(fx){
+   rebuild(fx);
+   const color=type=>fx[type]?.color??state.blueprint.atmosphere.gold;
+   tint(heavens,color('twilight-sky'));tint(shaft,color('follow-shaft'));
+   for(const mesh of star.children)tint(mesh,color('star-core'));
+   for(const mesh of flower.children)tint(mesh,color('floating-emblem'));
+   tint(swarm,color('particle-swarm'));tint(path,state.blueprint.atmosphere.gold);
+  }
   const t=clock.time,reduced=state.intro.reducedMotion,turn=t*(reduced?.13:1);
   score.value=turn;
   const room=s.house??1,light=blend==='additive'?.36:1;
   const auto=i.ignitedAt??line.coreUntilSec;
   const flight=smooth(auto,auto+1.2,t);
-  const opacity=smooth(0,.52,t)*(1-smooth(auto+.42,auto+1.2,t))*light;
+  const opacity=(fx?intensity('star-core'):smooth(0,.52,t))*(1-smooth(auto+.42,auto+1.2,t))*light;
   star.visible=!!i.origin&&opacity>.001;
-  heavens.visible=room>.001&&t<line.twilightUntilSec&&blend!=='additive';
-  heavens.material.uniforms.alpha.value=room*(1-smooth(line.awakenAtSec-2.05,line.awakenAtSec,t));
+  const sky=fx?intensity('twilight-sky'):1-smooth(line.awakenAtSec-2.05,line.awakenAtSec,t);
+  heavens.visible=room>.001&&t<line.twilightUntilSec&&blend!=='additive'&&(!fx||sky>.001);
+  heavens.material.uniforms.alpha.value=room*sky;
   camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
   if(star.visible){
    star.position.fromArray(i.origin);star.quaternion.copy(q);
@@ -254,12 +298,12 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
    glow.scale.setScalar(pulse);
    set(bead,opacity);set(glow,.76*opacity);
   }
-  flower.visible=!!i.petal&&t>=line.petalAtSec;
+  flower.visible=!!i.petal&&(fx?intensity('floating-emblem')>.001:t>=line.petalAtSec);
   if(flower.visible){
    flower.position.fromArray(i.petal);flower.quaternion.copy(q);
    invitation.scale.setScalar(.081);
    invitation.rotation.set(.32*Math.sin(turn*2),-.27+.49*Math.sin(turn),-.56+.28*Math.cos(2*turn));
-   const show=smooth(line.petalAtSec,line.petalAtSec+.39,t)*(1-smooth(line.petalUntilSec-.5,line.petalUntilSec,t));
+   const show=fx?intensity('floating-emblem'):smooth(line.petalAtSec,line.petalAtSec+.39,t)*(1-smooth(line.petalUntilSec-.5,line.petalUntilSec,t));
    if(satellite)set(satellite,show);
    set(invitation,show);set(glint,show*(.39+.09*Math.sin(4*turn)));
   }
@@ -278,12 +322,13 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   field.travelWidth.value=state.motions[0]?.entry.travelWidth??1;
   field.travel.value=turn;field.clearPath.value=safe;
   field.climax.value=s.climax;
-  field.intensity.value=(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);
+  field.intensity.value=intensity('particle-swarm')*(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);
   swarm.visible=field.intensity.value>.02&&s.effects.particles;
-  swarm.geometry.instanceCount=Math.round((s.quality==='lite'?38:84)*(1+3.57*s.climax));
+  const density=fx?.['particle-swarm']?.density??1;
+  swarm.geometry.instanceCount=Math.min(384,Math.round(density*(s.quality==='lite'?38:84)*(1+3.57*s.climax)));
   const hold=s.hold??0;
-  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm;
-  shaft.material.uniforms.intensity.value=light*room*s.reveal*(.72+.43*hold);
+  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm&&intensity('follow-shaft')>.001;
+  shaft.material.uniforms.intensity.value=intensity('follow-shaft')*light*room*s.reveal*(.72+.43*hold);
   return swarm.visible&&stamp;
  }};
 }

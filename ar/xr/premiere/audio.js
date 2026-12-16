@@ -1,4 +1,5 @@
 import {ShowAudio} from '../objects/show-audio.js';
+import {WindowTrack,loopFrames} from './window-track.js';
 
 async function loadProgramme(id,signal){
  const {readStageProgramme}=await import('../objects/stage/assets.js');
@@ -174,8 +175,21 @@ export class PremiereAudio extends ShowAudio{
   this.peak=Math.max(total,this.peak);
   if(main>18*MiB||stingers>5*MiB||total>24*MiB)throw Error('PCM budget exceeded');
  }
- async loadMain(source,signal,programme){
+ async loadMain(source,signal,programme,settings,timeline){
   this.clearTrack();
+  if(source.kind==='none')return;
+  if(source.kind==='local-media'){
+   const {pcmReader}=await import('./remote-sequence.js');
+   const {reader,meta}=await pcmReader(source.mediaId,signal);
+   signal.throwIfAborted();
+   if(!this.ensureContext())return;
+   const windows=new WindowTrack(this,reader,{...settings,...timeline,gain:settings.volume,downbeat:meta.firstDownbeatSec});
+   const track=this.track={windows,priming:true};
+   await windows.prime(signal);
+   signal.throwIfAborted();
+   track.priming=false;
+   return;
+  }
   const {base,files,show:{audio:spec}}=programme??await loadProgramme(source.stageId,signal);
   if(!(spec.duration>0&&spec.duration<=46.5))throw Error('Invalid score manifest');
   this.format=await this.codec();
@@ -184,12 +198,33 @@ export class PremiereAudio extends ShowAudio{
   signal.throwIfAborted();
   if(main.numberOfChannels!==2||Math.abs(main.duration-spec.duration)>.05)throw Error('Incorrect score duration or layout');
   this.track={buffer:main,offset:0,loop:false,gain:clamp(spec.gain??.9,0,1)};
+  if(settings)this.setMix(settings,timeline);
   this.checkBudget();
   if(spec.symphony){
    const windows=spec.symphony.open(this,main);
    this.track={windows};await windows.prime(signal);
    signal.throwIfAborted();
   }
+ }
+ setMix(settings,timeline){
+  this.stingersEnabled=settings.stingersEnabled;
+  const track=this.track;
+  if(!track)return;
+  if(track.windows){
+   track.windows.gain=settings.volume;
+   track.windows.retime(timeline.duration,timeline.bpm);
+  }else{
+   track.offset=settings.offsetSec;
+   track.loop=settings.fit==='loop'&&track.buffer.duration-track.offset<timeline.duration;
+   track.loopEnd=track.loop?loopFrames(track.buffer.length,timeline.bpm)/48000:0;
+   track.fade=settings.fit==='trim'&&track.buffer.duration-track.offset>timeline.duration;
+   track.duration=timeline.duration;
+   track.gain=settings.volume;
+  }
+  if(this.trackVoice){
+   move(this.trackVoice.volume.gain,settings.volume,this.ctx.currentTime,.012);
+  }
+  this.mixLevel=settings.volume;
  }
  async loadStingers(stageId,signal,programme){
   const {base,files,show:{audio:spec}}=programme??await loadProgramme(stageId,signal);
@@ -228,10 +263,20 @@ export class PremiereAudio extends ShowAudio{
   }finally{signal?.removeEventListener('abort',cancel);}
  }
  syncTrack(time,rate,display,score){
-  const track=this.track?.windows;
+  const track=this.track;
+  if(track?.priming)return null;
   if(!track)return super.syncTrack(time,rate,display,score);
-  if(!this.ready||rate<=0){track.pause();return null;}
-  return track.sync(time,rate,display);
+  const stream=track.windows;
+  if(stream&&(!this.ready||rate<=0)){stream.pause();return null;}
+  const clock=stream?stream.sync(time,rate,display):super.syncTrack(time,rate,display,score);
+  const level=stream?.gain??track.gain*(track.fade?clamp((track.duration-time)/.8,0,1):1);
+  const voice=this.trackVoice;
+  if(voice&&level!==this.mixLevel){
+   if(this.mixLevel!==null&&this.mixLevel!==undefined||level!==(stream?.gain??track.gain))
+    move(voice.volume.gain,level,this.ctx.currentTime,.012);
+   this.mixLevel=level;
+  }
+  return clock;
  }
  pauseTrack(){
   if(this.track?.windows)this.track.windows.pause();
@@ -243,7 +288,7 @@ export class PremiereAudio extends ShowAudio{
  }
  releaseVenue(){
   this.job?.abort();this.job=null;
-  this.loaded=false;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
+  this.loaded=false;this.stingersEnabled=true;this.mixLevel=null;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
   this.bank.length=0;
   if(this.reverb){this.reverb.buffer=null;this.wet.gain.value=0;}
   this.lastContact=-Infinity;
@@ -264,7 +309,7 @@ export class PremiereAudio extends ShowAudio{
   super.updateListener(viewer);
  }
  stinger(index,pos,level=.6,scoreTime=null,kind='phrase'){
-  if(!this.ready||!this.loaded||!this.bank.length)return null;
+  if(this.stingersEnabled===false||!this.ready||!this.loaded||!this.bank.length)return null;
   const v=this.trackVoice;
   const when=scoreTime==null||!v?this.ctx.currentTime:v.at+(scoreTime-v.time)/v.rate;
   return this.pool.play(this.bank[index%this.bank.length],pos??this.head,this.head,level,when,kind);

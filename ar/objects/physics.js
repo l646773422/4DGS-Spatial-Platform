@@ -46,7 +46,7 @@ function planeBounds(base,other){
   });
 }
 
-function supportDistance(asset,up=[0,1,0]){
+export function supportDistance(asset,up=[0,1,0]){
   if(asset.primitive?.radius)return asset.primitive.radius;
   let support=-Infinity;
   for(const vertices of asset.collider.hulls)for(let i=0;i<vertices.length;i+=3){
@@ -131,6 +131,12 @@ export class ObjectPhysics {
   }
 
   spawn(asset,p,q,sizeScale){
+    const item=this.createBody(asset,p,q,sizeScale);
+    this.instances.push(item);
+    return item;
+  }
+
+  createBody(asset,p,q,sizeScale){
     const {R}=this;
     const description=R.RigidBodyDesc.dynamic().setTranslation(...p).setRotation(quat(q))
       .setLinearDamping(.12).setAngularDamping(.28).setCcdEnabled(true)
@@ -139,7 +145,7 @@ export class ObjectPhysics {
     try{
       const colliders=this.createColliders(asset,body,sizeScale);
       body.recomputeMassPropertiesFromColliders();
-      const item={id:++this.serial,asset,body,colliders,sizeScale};this.instances.push(item);return item;
+      return {id:++this.serial,asset,body,colliders,sizeScale};
     }catch(error){this.world.removeRigidBody(body);throw error;}
   }
 

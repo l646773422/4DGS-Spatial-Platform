@@ -4,7 +4,7 @@ import {rows} from './dock.js';
 function labels(v){
  return {
   play:v.ended?'再演':v.playing?'暂停':'播放',reality:v.opaque?'仅 VR':v.inVR?'切至 MR':'切至 VR',
-  venue:'换台',more:v.expanded?'收起':'更多 ···',exit:'退出',replay:'重播',mute:v.muted?'开声音':'静音',
+  venue:'下一场',more:v.expanded?'收起':'更多 ···',exit:'退出',replay:'重播',mute:v.muted?'开声音':'静音',
   lens:v.lens?'收镜':'透视镜',palm:v.palm?'归台':'掌上',comfort:v.reduced?'标准':'低运动',sandbox:v.sandbox?'收回莲灯':'流金莲灯'
  };
 }

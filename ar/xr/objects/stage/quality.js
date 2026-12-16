@@ -21,7 +21,7 @@ export class AdaptiveQuality{
   this.pressureMs=0;
   this.reason='initial';
   this.desktop=false;
-  this.intervals=[];this.gpu=[];
+  this.intervals=[];this.gpu=[];this.sorts=[];
   this.pause('loading');
  }
 
@@ -61,7 +61,7 @@ export class AdaptiveQuality{
   this.lastTime=null;
   this.status=status;
   this.elapsed=this.warmup=this.healthyMs=this.badWindows=this.pressureMs=0;
-  this.intervals.length=this.gpu.length=0;
+  this.intervals.length=this.gpu.length=this.sorts.length=0;this.sortP95Ms=null;
   this.window=null;
  }
 
@@ -99,21 +99,26 @@ export class AdaptiveQuality{
   const busy=gpu.length>=3&&gpuP95Ms>budget*.96&&gpuMs>budget*.8;
   const healthy=callbackHz>=this.targetHz*.98&&meanHz>this.targetHz*.973&&
    p95Ms<budget*1.1&&p99Ms<budget*1.25&&(!gpu.length||gpuP95Ms<budget*.74);
-  const over=slow||tails||busy;
+  this.sortP95Ms=quantile(this.sorts.sort((a,b)=>a-b),.95);
+  this.sorts.length=0;
+  const pressure=this.objectSplats>60000||this.overlayDrawCalls>2||this.sortP95Ms>1.5;
+  const over=slow||tails||busy||pressure;
   if(this.enabled){
    this.pressureMs=over?this.pressureMs+this.elapsed:0;
    if(this.pressureMs>=18000)this.lockThermal();
    if(!this.holdMs){
     this.badWindows=over?this.badWindows+1:0;
-    this.healthyMs=healthy&&!this.thermalLock?this.healthyMs+this.elapsed:0;
-    if(this.badWindows>=2)this.adjust(this.next(this.level,1),busy?'gpu':slow?'callback':'tail');
+    this.healthyMs=healthy&&!over&&!this.thermalLock?this.healthyMs+this.elapsed:0;
+    if(this.badWindows>=2)this.adjust(this.next(this.level,1),pressure?'objects':busy?'gpu':slow?'callback':'tail');
     else if(this.level&&this.healthyMs>=RECOVERY)this.adjust(this.next(this.level,-1),'recovered');
    }
   }
   intervals.length=gpu.length=0;this.elapsed=0;
  }
 
- tick({time,desktop=false,tier='high',bloom=desktop,excluded=null,hz=null,gpu=null,thermal=false}){
+ tick({time,desktop=false,tier='high',bloom=desktop,excluded=null,hz=null,gpu=null,thermal=false,
+  objectSplats=0,overlayDrawCalls=0,objectSortMs=0}){
+  this.objectSplats=objectSplats;this.overlayDrawCalls=overlayDrawCalls;
   if(thermal)this.lockThermal();
   const lite=tier==='lite';
   bloom=!!bloom&&!lite;
@@ -132,6 +137,7 @@ export class AdaptiveQuality{
    }else if(dt>0){
     this.holdMs=Math.max(0,this.holdMs-dt);
     this.status=!this.enabled?'manual':this.holdMs?'settling':this.thermalLock?'locked':'monitoring';
+    this.sorts.push(objectSortMs);
     this.intervals.push(dt);this.elapsed+=dt;
     if(gpu?.epoch===this.epoch&&Number.isFinite(gpu.ms)&&gpu.ms>0)this.gpu.push(gpu.ms);
     if(this.elapsed>=WINDOW)this.evaluate(hz);
@@ -144,7 +150,7 @@ export class AdaptiveQuality{
     particles:!lite&&level<3,pool:level<4});
   }
   const sampleEpoch=this.allowTimer&&this.override!==false&&this.lastTime!=null&&this.warmup>=WARMUP?this.epoch:0;
-  return Object.freeze({enabled:this.enabled,targetHz:this.targetHz,level,maxLevel:this.maxLevel,
+  return Object.freeze({objectSplats,overlayDrawCalls,objectSortP95Ms:this.sortP95Ms,enabled:this.enabled,targetHz:this.targetHz,level,maxLevel:this.maxLevel,
    status:this.status,reason:this.reason,thermalLock:this.thermalLock,holdMs:this.holdMs,
    changes:this.changes,healthyMs:this.healthyMs,effects:this.effects,sampleEpoch,
    callbackHz:null,p95Ms:null,p99Ms:null,gpuMs:null,gpuP95Ms:null,...this.window});

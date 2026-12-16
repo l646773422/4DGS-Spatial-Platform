@@ -135,7 +135,7 @@ async function stop(page){
  const released=await page.evaluate(()=>{
   const h=xrAssets.host;
   return {check:window.releaseCheck,errors:h.state.current.errors,
-   clean:!h.renderer&&!h.gl&&!h.session&&!h.layer&&!xrAssets.report().scene&&!document.querySelector('#show-stage').disabled};
+   clean:!h.renderer&&!h.gl&&!h.session&&!h.layer&&!xrAssets.report().scene&&!document.querySelector('#modelQuality').disabled};
  });
  assert.deepEqual(released.errors,[]);
  assert.equal(released.clean,true);
@@ -152,14 +152,14 @@ async function enter(page,studio){
  const check=await page.evaluate(()=>{
   const h=xrAssets.host,d=xrAssets.report(),r=h.renderer;
   return {request:fakeXR.requests.at(-1),mode:h.state.current.sessionMode,eyes:h.state.current.eyes,
-   stage:d.scene?.stageConfig.id,status:d.scene?.stageStatus,stageDisabled:document.querySelector('#show-stage').disabled,
+   stage:d.scene?.stageConfig.id,status:d.scene?.stageStatus,qualityDisabled:document.querySelector('#modelQuality').disabled,
    errors:h.state.current.errors,loaded:!!(r?.stage||r?.stagePending||r?.motions.size)};
  });
  assert.deepEqual(check.errors,[]);
  assert.ok(check.request.activated);
  assert.equal(check.mode,'immersive-ar');
  assert.deepEqual(check.eyes,['left','right']);
- assert.equal(check.stageDisabled,true);
+ assert.equal(check.qualityDisabled,true);
  assert.deepEqual([check.stage,check.status,check.loaded],studio?[stageId,'ready',true]:['off','off',false]);
 }
 
@@ -178,6 +178,33 @@ async function cancelActorDownload(page){
   await stop(page);
   console.log('cancelled pending actor download PASS');
  }finally{resume();}
+}
+
+// The classic page no longer exposes the obsolete #show-stage control. Launch
+// its real scene through the same selectStage / previewPerformer API as Premiere.
+async function attachShowcase({stageId,mode}){
+ const {XRObjectScene}=await import('./objects/scene.js');
+ const frame=XRObjectScene.prototype.frame;
+ XRObjectScene.prototype.frame=function(input){
+  const result=frame.call(this,input);
+  if(!this.probeLoad){
+   this.probeLoad=this.selectStage(stageId).then(()=>{
+    if(this.disposed)return;
+    this.director.accumulation=mode;
+    this.director.quality='lite';
+    this.showcase=this.items.find(item=>item.id==='id01');
+   });
+  }
+  if(this.showcase&&result.stageRoot&&!input.roomWait){
+   const entry=this.showcase;
+   this.showcase=null;
+   this.previewPerformer(entry).catch(error=>{
+    if(!this.disposed&&error.name!=='AbortError')throw error;
+   });
+  }
+  return result;
+ };
+ window.detachShowcase=()=>{XRObjectScene.prototype.frame=frame;};
 }
 
 async function run(browser,origin,mode){
@@ -200,6 +227,7 @@ async function run(browser,origin,mode){
    assert.deepEqual(requests.filter(stageRequest),[],'Default XR path should be stage-free');
    console.log('default off PASS');
   }else{
+   await page.evaluate(attachShowcase,{stageId,mode});
    if(mode==='float')await cancelActorDownload(page);
    await enter(page,true);
    const initial=await stageCapture(page,mode+'-studio',mode,true);
@@ -220,7 +248,7 @@ async function run(browser,origin,mode){
    await stageCapture(page,mode+'-reentry',mode,true);
    await stop(page);
    const previous=requests.length;
-   await page.selectOption('#show-stage','off');
+   await page.evaluate(()=>detachShowcase());
    await enter(page,false);
    await stop(page);
    assert.deepEqual(requests.slice(previous).filter(stageRequest),[],'Disabled showcase reloaded stage resources');
