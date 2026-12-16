@@ -6,7 +6,8 @@
 
 1. **先看成片**。双击 [REVIEW.html](REVIEW.html)，在四场 1080p 实录中选片，跳到对应小节，逐场记下意见后点「导出四台记录」。[四场画面速览](evidence/n4/recorded.jpg)
 2. **进场体验**。解压 [便携包，245.54 MiB](../../dist/LUMINA-2.0-Premiere-4dgs-978ac64b1fec-b7777bc9.zip)，桌面双击 `Start-Premiere.cmd`。先看天宫，在第 3 秒前点星核，第 12–16 秒点花瓣，18 秒后用响指或挥手合奏。包内有四场短篇，浏览器可离线使用。本机需要 Python 3.10+ 和硬件加速浏览器。[快速上手](QUICK-START.md)
-3. **佩戴验收**。戴好已授权 USB 调试的 PICO，电脑安装 ADB 后双击 `Start-PICO-Premiere.cmd`。区分透视和仅 VR 两种会话。结束后点「保存本场实测」。[逐项清单](MANUAL-ACCEPTANCE-V2.md)
+3. **PICO 无线体验**。在这台电脑的项目根目录双击 [Start-PICO-WiFi.cmd](../../Start-PICO-WiFi.cmd)。电脑和头显连接同一 Wi-Fi，在 PICO 浏览器打开窗口显示的 HTTPS 地址，当前为 [https://192.168.0.100/](https://192.168.0.100/)。看到「头显就绪」后点「步入星穹剧场」并按系统提示确认。可把根地址加入书签。切换真实透视请使用支持 MR 的会话。
+4. **环境和备选入口**。无线预览使用本机已有的局域网证书和只读服务，电脑需保持开机。新电脑或 IP 变化时请检查证书是否覆盖当前 IP，出现证书警告先核实信任。便携 ZIP 不含本机私钥，包内 `Start-PICO-Premiere.cmd` 保留 USB 调试模式。结束后点「保存本场实测」。[逐项清单](MANUAL-ACCEPTANCE-V2.md)
 
 | 场次 | 音乐 | 实录 | 选景 | 近景 |
 | --- | --- | --- | --- | --- |

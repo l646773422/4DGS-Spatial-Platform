@@ -93,9 +93,11 @@ function close(){
  clearTimeout(fadeTimer);preferences();notice('');
  requestAnimationFrame(paint);
 }
+let startupError='';
 function error(e){
  if(e?.name==='AbortError')return;
  console.error(e);
+ startupError=e.message;
  if(host.phase==='running')host.stop();else close();
  notice(e.message);
 }
@@ -130,6 +132,10 @@ function update({clock,stageState}){
 function options(){
  return {audio,stage:selected[0],castId:params.get('cast'),content:params.get('content'),reduced,error,notify:notice,update,exit:close};
 }
+async function prepareTheatre(){
+ runtime??=await import('./runtime.js');
+ await runtime.prepare();
+}
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  measure(time,views){measurement?.tick(time,views,immersive,host.renderer);},
  ready(media){
@@ -139,24 +145,32 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  },
  frame(frame){return immersive?.frame({...frame,callbackHz:diagnostics.current.callbackHz});},
  hidden(){immersive?.suspend();},
- end(){close();},
+ beforeRelease(){immersive?.dispose();},
+ end(){close();if(startupError)notice(startupError);},
  change(){
   const fail=diagnostics.current?.errors.at(-1);
   if(fail&&host.phase==='idle'){close();notice('头显会话未能启动 · '+fail.message);}
  }
 },{
  renderScale:.85,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
- prepareRenderer:async()=>{runtime=await import('./runtime.js');await runtime.prepare();},
+ prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
 });
 async function start(xr){
  if(busy)return;
+ startupError='';
  busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected[1]+'…');
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
- if(xr){await host.start('premiere',mode);return;}
+ if(xr){
+  // Request XR in the click turn. Overlap the module graph and physics with
+  // system confirmation. The host awaits the same work before creating GL resources.
+  const entering=host.start('premiere',mode);
+  prepareTheatre().catch(()=>{});
+  await entering;return;
+ }
  try{
   runtime=await import('./runtime.js');
   $('theatre').hidden=false;$('foyer').hidden=true;
@@ -194,9 +208,9 @@ addEventListener('keydown',e=>{
  const action={Escape:'exit',' ':'play',m:'mute',r:'replay',v:'reality',l:'lens'}[e.key];
  if(action){e.preventDefault();session.scene.command({action});controls();}
 });
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden){session?.scene.suspend();immersive?.suspend();}
-});
+// The 2D browser window can disappear while an XR layer remains visible.
+// Only the XR session's own visibility / tracking callbacks pause that layer.
+document.addEventListener('visibilitychange',()=>{if(document.hidden)session?.scene.suspend();});
 addEventListener('pagehide',()=>{host.stop();close();audio.dispose();});
 window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report};
 async function capabilities(){

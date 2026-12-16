@@ -1,3 +1,12 @@
+// Immersive WebXR owns presentation. On PICO the document can be visible
+// while its window rAF queue is stopped. Never wait 50 ms per upload there.
+let immersiveTasks=0;
+export function beginImmersiveTasks(){
+ let released=false;
+ immersiveTasks++;
+ return ()=>{if(!released){released=true;immersiveTasks--;}};
+}
+
 // Prefer a paint opportunity, with a bounded new-task fallback. Immersive XR
 // browsers can suspend window.rAF while XRSession.rAF continues rendering.
 // A resolved Promise alone would keep running in the same microtask turn.
@@ -9,7 +18,7 @@ export function yieldToBrowser(signal){
   const finish=()=>{cleanup();resolve();};
   const abort=()=>{cleanup();reject(signal.reason);};
   signal?.addEventListener('abort',abort,{once:true});
-  if(typeof requestAnimationFrame==='function'&&(typeof document==='undefined'||!document.hidden)){
+  if(!immersiveTasks&&typeof requestAnimationFrame==='function'&&(typeof document==='undefined'||!document.hidden)){
    timer=setTimeout(finish,50);
    frame=requestAnimationFrame(()=>{frame=null;clearTimeout(timer);timer=setTimeout(finish,0);});
   }else timer=setTimeout(finish,0);

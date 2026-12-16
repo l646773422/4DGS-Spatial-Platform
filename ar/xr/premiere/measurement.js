@@ -45,7 +45,8 @@ export class XRMeasurement{
  }
  report(session){
   return {mode:session.sessionMode,blend:session.environmentBlendMode,framebuffer:session.framebuffer,
-   startedAt:session.startedAt,eyes:session.eyes,errors:session.errors.map(({name,stage})=>({name,stage})),
+   startedAt:session.startedAt,eyes:session.eyes,invalidTimestamps:session.invalidTimestamps??0,
+   errors:session.errors.map(({name,stage})=>({name,stage})),
    frames:this.frames,stereo:this.stereo,full:this.full.report(),steady:this.steady.report(),
    peakGpu:this.peakGpu,peakLoadEstimate:this.peakLoad,peakPcm:this.peakPcm,venues:Object.fromEntries(this.venues)};
  }

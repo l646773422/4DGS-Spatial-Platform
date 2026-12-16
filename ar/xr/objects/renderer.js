@@ -85,6 +85,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  enablePremiere(optics){
   if(this.motions.size||this.stage)throw Error('Select the Premiere profile before loading');
   this.premiere=optics;
+  this.api.prefetchMotion=(content,source)=>{
+   this.prefetch?.source.abort();
+   this.prefetch={content,source};
+  };
  }
 
  async loadMotion(content,signal,progress){
@@ -97,7 +101,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const abort=()=>this.releaseMotion(id);
   signal.addEventListener('abort',abort,{once:true});
   try{
-   await actor.load(content);
+   const source=this.prefetch?.content===content?this.prefetch.source:null;
+   if(source)this.prefetch=null;
+   await actor.load(content,source);
    signal.throwIfAborted();
    if(!actor.metrics.ready)throw new Error(actor.metrics.error||'动画加载未完成');
    return id;
@@ -434,5 +440,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
 
- dispose(){this.disposed=true;this.unloadStage();for(const id of this.motions?.keys()??[])this.releaseMotion(id);this.consoles?.dispose();this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();super.dispose();}
+ dispose(){
+  this.disposed=true;
+  this.prefetch?.source.abort();this.prefetch=null;
+  this.unloadStage();
+  for(const id of this.motions?.keys()??[])this.releaseMotion(id);
+  this.consoles?.dispose();this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();
+  super.dispose();
+ }
 }

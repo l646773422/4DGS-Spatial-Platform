@@ -116,8 +116,17 @@ export class WebXRSessionHost{
     if(this.roomAnchor){this.roomAnchor.base=null;this.callbacks.hidden?.();}
     else this.invalidateSpace('reference-reset');
    });
-   session.addEventListener('visibilitychange',()=>{record.visibility=session.visibilityState;this.probe?.onVisibility(record.visibility);this.state.event('visibility',{value:record.visibility});if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}this.callbacks.change?.();});
-   session.addEventListener('inputsourceschange',event=>{for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}this.state.event('inputs-changed',{count:session.inputSources.length});});
+   session.addEventListener('visibilitychange',()=>{
+    if(this.session!==session)return;
+    record.visibility=session.visibilityState;this.probe?.onVisibility(record.visibility);this.state.event('visibility',{value:record.visibility});
+    if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}
+    this.callbacks.change?.();
+   });
+   session.addEventListener('inputsourceschange',event=>{
+    if(this.session!==session)return;
+    for(const source of event.removed||[]){this.cancelInput(source);this.cancelledInputs.delete(source);}
+    this.state.event('inputs-changed',{count:session.inputSources.length});
+   });
    const eventInput=event=>{
     const reference=this.roomAnchor?.offset??this.reference;
     const input=this.input(event.frame,event.inputSource,false,reference),viewer=event.frame.getPose(this.viewerSpace,reference);
@@ -150,9 +159,15 @@ export class WebXRSessionHost{
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
    const tick=(time,native)=>{
-    this.rafId=null;
     if(this.session!==session||this.phase!=='running')return;
+    this.rafId=null;
     try{
+     // Some PICO visibility transitions deliver an invalid XR timestamp close
+     // to minus system uptime. Keep genuine stalls in the performance timeline.
+     if(premiere&&(!Number.isFinite(time)||time<0)){
+      record.invalidTimestamps=(record.invalidTimestamps??0)+1;
+      time=Math.max(this.lastTime??0,performance.now());
+     }
      record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
      const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>{
       const list=this.planes(native,this.reference,false);
@@ -165,8 +180,10 @@ export class WebXRSessionHost{
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
       const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
+      const predicted=native.predictedDisplayTime??time;
+      const display=premiere&&(!Number.isFinite(predicted)||predicted<0)?time:predicted;
       const frame={frameId:record.frames,time,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
-       framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:(native.predictedDisplayTime??time)/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
+       framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:display/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
        roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
@@ -186,7 +203,15 @@ export class WebXRSessionHost{
     if(this.session===session&&this.phase==='running')this.rafId=session.requestAnimationFrame(tick);
    };
    this.rafId=session.requestAnimationFrame(tick);this.callbacks.change?.();
-  }catch(error){this.state.error('session-start',error);if(session&&this.session===session){try{await session.end();}catch(endError){this.state.error('session-end',endError);this.phase='stopping';this.callbacks.change?.();return;}if(this.session===session)this.ended(session);}else{this.phase='idle';this.state.end();this.callbacks.change?.();}}
+  }catch(error){
+   // A previous session may have ended while its renderer imports were pending.
+   if(session&&this.session!==session)return;
+   this.state.error('session-start',error);
+   if(session){
+    try{await session.end();}catch(endError){this.state.error('session-end',endError);}
+    if(this.session===session)this.ended(session);
+   }else{this.phase='idle';this.state.end();this.callbacks.change?.();}
+  }
  }
  invalidateSpace(reason){
   const record=this.state.current;if(!this.session||!record)return;
@@ -256,6 +281,15 @@ export class WebXRSessionHost{
    if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
    this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;
   }
-  if(this.session!==session)return;this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});this.session=null;this.phase='idle';this.serial++;this.renderer?.dispose();this.renderer=null;this.layer=null;this.releaseGlContext();this.reference=null;this.viewerSpace=null;this.planeError=false;this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+  if(this.session!==session)return;
+  this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();
+  if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});
+  this.session=null;this.phase='stopping';this.serial++;
+  // Abort pending scene uploads and worker jobs while their GL owner is alive.
+  try{this.callbacks.beforeRelease?.();}catch(error){this.state.error('scene-release',error);}
+  try{this.renderer?.dispose();}catch(error){this.state.error('renderer-release',error);}
+  this.renderer=null;this.layer=null;this.releaseGlContext();
+  this.reference=null;this.viewerSpace=null;this.planeError=false;this.phase='idle';
+  this.state.end();this.callbacks.end?.();this.callbacks.change?.();
  }
 }
