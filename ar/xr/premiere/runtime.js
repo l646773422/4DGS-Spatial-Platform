@@ -1,5 +1,7 @@
 import R from '../../vendor/objects/rapier.js';
 import {loadContentCatalog} from '../../content.js';
+import {AssetSource} from '../../asset-source.js';
+import {beginImmersiveTasks} from '../../task-scheduler.js';
 import {XRObjectRenderer} from '../objects/renderer.js';
 import {PremiereScene} from './scene.js';
 import {PremiereTarget} from './target.js';
@@ -7,16 +9,18 @@ import {fitDesktopSize} from '../objects/stage/desktop-target.js';
 import * as optics from '../objects/stage/optics-v2.js';
 import {pointerRelic} from './relic-pointer.js';
 import {TheatreCamera} from './camera.js';
+import {paintArrival} from './arrival.js';
 
 let ready,cast;
 export async function prepare(){
  return ready??=Promise.all([loadContentCatalog(),R.init()]).then(([catalog])=>{
   cast=catalog.items.filter(a=>a.type==='4dgs').map(a=>({...a,kind:'motion'}));
- });
+ }).catch(error=>{ready=null;throw error;});
 }
 export function renderer(gl,target){
  const r=new XRObjectRenderer(gl,target?'high':'medium');
  if(target){r.desktopTarget=target;r.desktopOptions={bloom:true};}
+ else r.paintHud=paintArrival;
  r.enablePremiere(optics);
  return r;
 }
@@ -27,6 +31,7 @@ export function mount(options){
  const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced}});
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
+ if(!preview)scene.releaseTasks=beginImmersiveTasks();
  scene.boot=(async()=>{
   if(options.castId){
    const {castEntry}=await import('./remote-sequence.js');
@@ -35,11 +40,15 @@ export function mount(options){
    actor=await castEntry(options.castId,controller.signal);
    if(scene.disposed)return;
    scene.symphony=actor.symphony;
+  }else if(!preview&&actor.configUrl){
+   // Overlap the network/cache read only. The stage and dancer still upload
+   // into the shared context in order, with one owner for cancellation.
+   media.prefetchMotion?.(actor,new AssetSource(actor));
   }
   await scene.selectStage(stage);
   if(scene.disposed)return;
   notify('舞者就位中…');
-  await scene.previewPerformer(actor);
+  await scene.previewPerformer(actor,progress=>{scene.loadProgress=progress;});
   if(!scene.disposed)notify('');
  })().catch(e=>{if(!scene.disposed&&e.name!=='AbortError')error(e);});
  return scene;

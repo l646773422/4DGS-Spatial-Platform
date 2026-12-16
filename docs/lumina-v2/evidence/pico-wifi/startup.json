@@ -1,0 +1,336 @@
+{
+  "version": "4dgs-826bb1315b75",
+  "device": "PICO B3110",
+  "programme": "celestial-pavilion",
+  "transport": "HTTPS WLAN",
+  "control": "ADB + Playwright, native WebXR, no reverse route, no simulated pose. OS wake key for unattended sessions; app audio attenuated for test.",
+  "timing": "First playing sample observed by polling, approximately 330 ms granularity. Visibility transitions included. P95 in ms. Rates refer to XR callbacks.",
+  "continuous": [
+    {
+      "loadingSeen": [
+        0,
+        1,
+        2
+      ],
+      "audioSamples": 90,
+      "visibility": [
+        "hidden",
+        "visible"
+      ],
+      "playhead": 28,
+      "firstPlaySampleAfterClickSec": 7.58,
+      "session": {
+        "mode": "immersive-ar",
+        "blend": "alpha-blend",
+        "framebuffer": {
+          "width": 4406,
+          "height": 2040
+        },
+        "startedAt": "2026-12-16T01:06:04.819Z",
+        "eyes": [
+          "left",
+          "right"
+        ],
+        "invalidTimestamps": 1,
+        "errors": [],
+        "frames": 3034,
+        "stereo": 3033,
+        "full": {
+          "count": 3033,
+          "p95": 11.11,
+          "p99": 22.22,
+          "max": 2752.1109999761575,
+          "meanHz": 81.70889204224088,
+          "over13_89": 34
+        },
+        "steady": {
+          "count": 1411,
+          "p95": 11.11,
+          "p99": 11.11,
+          "max": 22.22200000000157,
+          "meanHz": 89.93625425380635,
+          "over13_89": 1
+        },
+        "peakGpu": 85738834,
+        "peakLoadEstimate": 127681874,
+        "peakPcm": 13716480,
+        "venues": {
+          "celestial-pavilion": {
+            "ledger": {
+              "actorBytes": 45161308,
+              "propBytes": 0,
+              "stageBytes": 40577526,
+              "desktopBytes": 0,
+              "trackedBytes": 85738834,
+              "externalLayerEstimate": 71905920,
+              "sharedDeviceBytes": 0,
+              "loadPeakEstimate": 127681874
+            },
+            "pcm": {
+              "main": 10752000,
+              "stingers": 2184960,
+              "impulse": 549120,
+              "noise": 230400,
+              "total": 13716480,
+              "peak": 13716480,
+              "format": "ogg",
+              "fallbacks": 0,
+              "slots": 8,
+              "voices": 0,
+              "stolen": 0
+            },
+            "optics": {
+              "reflection": false,
+              "coreDepth": false,
+              "detailPbr": false
+            },
+            "level": 0
+          }
+        }
+      },
+      "draws": 4612,
+      "glError": 0
+    },
+    {
+      "loadingSeen": [
+        0,
+        1,
+        2
+      ],
+      "audioSamples": 86,
+      "visibility": [
+        "hidden",
+        "visible",
+        "visible-blurred"
+      ],
+      "playhead": 28,
+      "firstPlaySampleAfterClickSec": 8.42,
+      "session": {
+        "mode": "immersive-vr",
+        "blend": "opaque",
+        "framebuffer": {
+          "width": 4406,
+          "height": 2040
+        },
+        "startedAt": "2026-12-16T01:06:45.700Z",
+        "eyes": [
+          "left",
+          "right"
+        ],
+        "invalidTimestamps": 1,
+        "errors": [],
+        "frames": 3127,
+        "stereo": 3126,
+        "full": {
+          "count": 3126,
+          "p95": 11.11,
+          "p99": 11.11,
+          "max": 1340.3899999880814,
+          "meanHz": 85.60094602463293,
+          "over13_89": 25
+        },
+        "steady": {
+          "count": 1414,
+          "p95": 11.11,
+          "p99": 11.11,
+          "max": 22.222999999998137,
+          "meanHz": 89.61971136748717,
+          "over13_89": 6
+        },
+        "peakGpu": 85738834,
+        "peakLoadEstimate": 127681874,
+        "peakPcm": 13716480,
+        "venues": {
+          "celestial-pavilion": {
+            "ledger": {
+              "actorBytes": 45161308,
+              "propBytes": 0,
+              "stageBytes": 40577526,
+              "desktopBytes": 0,
+              "trackedBytes": 85738834,
+              "externalLayerEstimate": 71905920,
+              "sharedDeviceBytes": 0,
+              "loadPeakEstimate": 127681874
+            },
+            "pcm": {
+              "main": 10752000,
+              "stingers": 2184960,
+              "impulse": 549120,
+              "noise": 230400,
+              "total": 13716480,
+              "peak": 13716480,
+              "format": "ogg",
+              "fallbacks": 0,
+              "slots": 8,
+              "voices": 0,
+              "stolen": 0
+            },
+            "optics": {
+              "reflection": false,
+              "coreDepth": false,
+              "detailPbr": false
+            },
+            "level": 0
+          }
+        }
+      },
+      "draws": 4624,
+      "glError": 0
+    }
+  ],
+  "interruptedThenVR": [
+    {
+      "loadingSeen": [
+        0,
+        1
+      ],
+      "audioSamples": 0,
+      "visibility": [
+        "visible"
+      ],
+      "playhead": 0,
+      "session": {
+        "mode": "immersive-ar",
+        "blend": "alpha-blend",
+        "framebuffer": {
+          "width": 4406,
+          "height": 2040
+        },
+        "startedAt": "2026-12-16T01:05:13.390Z",
+        "eyes": [
+          "left",
+          "right"
+        ],
+        "invalidTimestamps": 0,
+        "errors": [],
+        "frames": 173,
+        "stereo": 173,
+        "full": {
+          "count": 172,
+          "p95": 11.11,
+          "p99": 22.22,
+          "max": 22.222999999999956,
+          "meanHz": 88.96548656362533,
+          "over13_89": 2
+        },
+        "steady": {
+          "count": 0,
+          "p95": null,
+          "p99": null,
+          "max": 0,
+          "meanHz": null,
+          "over13_89": 0
+        },
+        "peakGpu": 0,
+        "peakLoadEstimate": 0,
+        "peakPcm": 0,
+        "venues": {}
+      },
+      "draws": 0
+    },
+    {
+      "loadingSeen": [
+        0,
+        1,
+        2
+      ],
+      "audioSamples": 89,
+      "visibility": [
+        "hidden",
+        "visible",
+        "visible-blurred"
+      ],
+      "playhead": 28,
+      "firstPlaySampleAfterClickSec": 7.16,
+      "session": {
+        "mode": "immersive-vr",
+        "blend": "opaque",
+        "framebuffer": {
+          "width": 4406,
+          "height": 2040
+        },
+        "startedAt": "2026-12-16T01:05:18.281Z",
+        "eyes": [
+          "left",
+          "right"
+        ],
+        "invalidTimestamps": 0,
+        "errors": [],
+        "frames": 3096,
+        "stereo": 3096,
+        "full": {
+          "count": 3095,
+          "p95": 11.11,
+          "p99": 11.11,
+          "max": 2289.733,
+          "meanHz": 83.19703043320492,
+          "over13_89": 25
+        },
+        "steady": {
+          "count": 1418,
+          "p95": 11.11,
+          "p99": 11.11,
+          "max": 2289.733,
+          "meanHz": 78.48341265803504,
+          "over13_89": 4
+        },
+        "peakGpu": 85738834,
+        "peakLoadEstimate": 127681874,
+        "peakPcm": 13716480,
+        "venues": {
+          "celestial-pavilion": {
+            "ledger": {
+              "actorBytes": 45161308,
+              "propBytes": 0,
+              "stageBytes": 40577526,
+              "desktopBytes": 0,
+              "trackedBytes": 85738834,
+              "externalLayerEstimate": 71905920,
+              "sharedDeviceBytes": 0,
+              "loadPeakEstimate": 127681874
+            },
+            "pcm": {
+              "main": 10752000,
+              "stingers": 2184960,
+              "impulse": 549120,
+              "noise": 230400,
+              "total": 13716480,
+              "peak": 13716480,
+              "format": "ogg",
+              "fallbacks": 0,
+              "slots": 8,
+              "voices": 0,
+              "stolen": 0
+            },
+            "optics": {
+              "reflection": false,
+              "coreDepth": false,
+              "detailPbr": false
+            },
+            "level": 0
+          }
+        }
+      },
+      "draws": 4636
+    }
+  ],
+  "desktopMock": {
+    "first": {
+      "pixels": [
+        281,
+        284
+      ],
+      "aborted": true,
+      "released": true
+    },
+    "result": {
+      "mode": "immersive-vr",
+      "visibility": "visible",
+      "clocks": 1,
+      "errors": [],
+      "playing": true,
+      "arriving": false,
+      "gl": 0
+    }
+  }
+}

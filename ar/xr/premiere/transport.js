@@ -87,7 +87,7 @@ export class ShowTransport{
   return event;
  }
  tick(frame,{playing=true,timeScale=1,hidden=false}={}){
-  const visible=!hidden&&frame.visibility!=='hidden'&&frame.visibility!=='visible-blurred'&&!frame.roomWait&&!globalThis.document?.hidden;
+  const visible=!hidden&&!frame.roomWait&&(frame.visibility==null?!globalThis.document?.hidden:frame.visibility==='visible');
   const active=this.playing&&!this.ended&&playing&&timeScale>0&&visible&&this.previewSeekTime===null;
   if(this.running&&(!active||timeScale!==this.scale||this.muted!==this.audio?.muted))this.suspend();
   this.running=active;this.scale=timeScale;this.muted=this.audio?.muted;

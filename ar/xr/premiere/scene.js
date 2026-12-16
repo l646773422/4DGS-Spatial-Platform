@@ -7,6 +7,7 @@ import {lighting,scoreFor} from './score.js';
 import {ShowTransport} from './transport.js';
 import {StagePillV2} from './dock.js';
 import {InputOwnershipStack} from './input.js';
+import {arrivalPanel} from './arrival.js';
 
 const profile='premiere-v2';
 const requested=new URLSearchParams(globalThis.location?.search);
@@ -83,7 +84,11 @@ export class PremiereScene extends XRObjectScene{
   this.relic?.dispose();this.relic=null;this.sandbox=false;
   if(this.input)this.input.held=null;
  }
- dispose(){this.castRequest?.abort();this.closeSandbox();super.dispose();}
+ dispose(){
+  if(this.disposed)return;
+  this.releaseTasks?.();
+  this.castRequest?.abort();this.closeSandbox();super.dispose();
+ }
  replay(){
   this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=null;
   this.director.replay();
@@ -163,8 +168,9 @@ export class PremiereScene extends XRObjectScene{
    const lamp=this.relic??=new LotusRelic(this.physics,this.audio);
    lamp.prepare(frame,atView(m,.22,-.112,.94),this.snapshot.stageRoot.center,this.intro.reducedMotion);
   }
+  const arriving=!this.preview&&!this.venueChange&&(!this.canPerform||this.media.stageWarmed?.()===false);
   const user=this.input.update(frame,{dock:d.pill,core:this.core,petal:this.petal,performing,
-   enabled:!this.preview&&this.stageStatus==='ready'&&!this.venueChange,prop:this.relic?.position});
+   enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,prop:this.relic?.position});
   for(const command of user.commands)this.command(command);
   if(!this.preview&&!this.input.held&&this.relic?.state==='held')this.relic.command({action:'drop'});
   this.palmAnchor=user.palm??(this.palmMode?atView(m,0,-.16,.82):null);
@@ -193,12 +199,13 @@ export class PremiereScene extends XRObjectScene{
    state.motions=[{...actor,transform:{...actor.transform,anchor:offset}},...rest];
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
-  const pill=!this.preview&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
+  const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
   const interaction={relic:this.relic?.observe(),touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
    lastCue:this.lastCue,palm:this.palmAnchor,owners:user.owners};
   return this.snapshot={...state,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
-   guides:[],panel:null,snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
+   guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
+   snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
  }
 }
