@@ -21,7 +21,9 @@ header{justify-content:space-between;min-height:clamp(90px,12vh,156px);position:
 .brand svg{color:var(--gold);width:50px;margin:0 15px 0 -6px}
 .brand span{font:16px var(--song);letter-spacing:.32em;padding:3px 0 3px 22px;border-left:1px solid #c4b18769;margin-left:20px}
 nav{gap:26px}
-nav button{height:40px;letter-spacing:.12em;font-size:14px;text-shadow:0 1px 4px black}
+nav button,nav a.home-link{height:40px;letter-spacing:.12em;font-size:14px;text-shadow:0 1px 4px black}
+nav a.home-link{display:inline-flex;align-items:center;padding:0 16px;border-radius:22px;border:1px solid #ded5bc54;color:var(--paper);text-decoration:none;transition:color .2s,border-color .2s,background-color .2s}
+nav a.home-link:hover{color:var(--gold);border-color:var(--gold);background:#f4d6a114}
 #motion{border:1px solid #ded5bc73;padding:0 18px;border-radius:22px}
 #motion[aria-pressed=true]{color:#09121b;background:var(--gold)}
 i{display:inline-flex;align-items:center;gap:3px;margin-right:11px;height:18px}
@@ -88,7 +90,7 @@ input{flex:1;accent-color:var(--gold);cursor:pointer}
  .brand{font-size:16px}
  .brand svg{width:34px;margin-right:7px}
  header{min-height:74px}
- nav{gap:13px}nav button{font-size:12px}#motion{height:32px;padding:0 10px}
+ nav{gap:10px}nav button,nav a.home-link{font-size:12px}#motion,nav a.home-link{height:32px;padding:0 10px}
  section{margin:22vh 0 2vh}
  h1{font-size:13vw}#story{font-size:16px;margin:2vh 0}
  .premiere{font-size:12px}.premiere span{font-size:18px}

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from review import Handler, LocalServer, sources
 
 ROOT = Path(__file__).resolve().parents[2]
-HOME = '/ar/xr/premiere.html?profile=v2'
+HOME = '/ar/home/'
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
 TRACE_FIELDS = set('''run seq at ms event phase doc focus xr mode stage activation where name
     gate loading hud status ready warmed primed tracking frames stereo sinceFrame gap render

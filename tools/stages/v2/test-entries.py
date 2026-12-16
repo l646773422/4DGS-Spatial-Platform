@@ -7,7 +7,7 @@ import json, shutil, sys
 
 tools=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(tools))
-spec=spec_from_file_location('package_ar',tools/'package-ar.py')
+spec=spec_from_file_location('package_ar',tools/'build'/'package-ar.py')
 app=module_from_spec(spec)
 spec.loader.exec_module(app)
 cases=[]
