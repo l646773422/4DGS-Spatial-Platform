@@ -7,12 +7,13 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../../test-results/bench');
 const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 
-function inspectSession(dir, requireTurns = false) {
+function inspectSession(dir, requireTurns = false, requireClear = false) {
   const runId = path.basename(dir);
   const meta = read(path.join(dir, 'session.json'));
   const summary = path.join(dir, 'summary.json');
   const info = { runId, tag: meta.tag, device: meta.device, mode: meta.sessionMode, fixture: meta.fixture,
-    build: meta.build, quality: meta.quality, modelQuality: meta.modelQuality, features: meta.features };
+    build: meta.build, quality: meta.quality, renderScale: meta.layer?.renderScale,
+    modelQuality: meta.modelQuality, features: meta.features };
   if (!fs.existsSync(summary)) return { ...info, issues: ['incomplete-upload'] };
   const s = read(summary);
   const issues = new Set(), scales = new Set(), paths = new Set(), content = new Set();
@@ -44,6 +45,11 @@ function inspectSession(dir, requireTurns = false) {
     }
   }
   if (!count || count !== s.frames || showing < s.playback?.intervals) issues.add('frame-count');
+  if (requireClear) {
+    if (info.quality !== '1' || s.quality !== '1') issues.add('not-clear');
+    if (info.renderScale !== 1 || s.layer?.renderScale !== 1) issues.add('layer-scale');
+    if (scales.size !== 1 || !scales.has(1)) issues.add('actor-scale');
+  }
   if (s.fixture && (content.size !== 1 || !content.has('id01'))) issues.add('fixture');
   return { ...info, frames:count, playback:s.playback, turning:s.turning, refreshHz:s.refreshHz,
     paths:[...paths], scales:[...scales], content:[...content], framebuffer:s.framebuffer, issues:[...issues] };
@@ -51,8 +57,9 @@ function inspectSession(dir, requireTurns = false) {
 
 function main() {
   const prefix = process.argv[2];
-  if (!prefix || prefix.startsWith('--')) throw Error('Usage: node tools/bench/bench-xr.cjs TAG_PREFIX [--json] [--require-turns]');
+  if (!prefix || prefix.startsWith('--')) throw Error('Usage: node tools/bench/bench-xr.cjs TAG_PREFIX [--json] [--require-turns] [--require-clear]');
   const requireTurns = process.argv.includes('--require-turns');
+  const requireClear = process.argv.includes('--require-clear');
   const rows = [];
   for (const d of fs.readdirSync(root, {withFileTypes:true})) {
     if (!d.isDirectory()) continue;
@@ -60,11 +67,11 @@ function main() {
     if (!fs.existsSync(session)) continue;
     const meta = read(session);
     if (meta.kind === 'webxr' && typeof meta.tag === 'string' && meta.tag.startsWith(prefix))
-      rows.push(inspectSession(dir,requireTurns));
+      rows.push(inspectSession(dir,requireTurns,requireClear));
   }
   if (!rows.length) throw Error('No XR sessions for ' + prefix);
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows,null,2));
-  else console.table(rows.map(r => ({ tag:r.tag, fixture:r.fixture, Hz:r.refreshHz,
+  else console.table(rows.map(r => ({ tag:r.tag, fixture:r.fixture, quality:r.quality, renderScale:r.renderScale, Hz:r.refreshHz,
     path:r.paths?.join('/'), scale:r.scales?.join('/'), callbackHz:r.playback?.meanHz,
     p95Ms:r.playback?.p95Ms, over20ms:r.playback?.over20Ms, turns:r.turning?.intervals,
     turnP95Ms:r.turning?.p95Ms, issues:r.issues.join(', ') })));

@@ -19,10 +19,14 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
  },sequence?'local-3dgs-sequence':'id01');
  await page.route('**/ar/report',r=>r.fulfill({status:201,json:{saved:true,id:'mock'}}));
  const runs=[];
- for(const [button,query,pico] of [['room','',false],['vr','',true],['room','',true],['room','?path=direct',false]]){
+ for(const [button,query,pico,override] of [
+  ['room','',false],['vr','',true],['room','',true],
+  ['vr','',true,'balanced'],['room','?path=direct',false],
+ ]){
   await page.goto(origin+'/ar/xr/'+(pico?'?mockPico':query));
   await page.waitForSelector('#start-'+button+':enabled');
-  if(pico&&button==='room')await page.selectOption('#quality','1');
+  assert.equal(await page.inputValue('#quality'),'1','Classic XR defaults to clear 100%');
+  if(override)await page.selectOption('#quality',override);
   if(sequence){
    await page.setInputFiles('#local-seq-files',sequence);
    await page.waitForFunction(()=>xrAssets.report().catalog.some(c=>c.id==='local-3dgs-sequence'));
@@ -112,13 +116,13 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
     gl:gl.getError(),timing:window.__xrRecorder.getSnapshot().timing};
   });
   await page.evaluate(()=>xrAssets.host.stop());
-  runs.push({button,query,pico,...sample});
+  runs.push({button,query,pico,override,...sample});
   console.log(JSON.stringify(runs.at(-1)));
   assert.equal(sample.gl,0);
   assert.equal(sample.mismatched+sample.wrongViewport,0);
   assert.equal(sample.spill,0);
   assert.ok(sample.changed.length===2&&sample.changed.every(n=>n>0));
-  const balanced=pico&&button==='vr';
+  const balanced=override==='balanced';
   assert.equal(sample.hz,balanced?72:90);
   assert.equal(sample.renderScale,balanced?0.625:1);
   assert.deepEqual(sample.scales,balanced?[1,.64,.8,.512]:[1]);

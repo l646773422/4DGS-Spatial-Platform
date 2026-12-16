@@ -19,7 +19,7 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 import {XRCrashRecorder} from './crash-recorder.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v53','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v54','webxr-asset-scene');
 const DEFAULT_LOCAL_SEQ_HINT=$('local-seq-status')?.textContent??'';
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
@@ -139,10 +139,9 @@ let recorder;
 const accumulation=query.get('path')==='direct'||bench?.config.floatAccum===false?'direct':'float';
 const quality=$('quality');
 if(/PicoBrowser/i.test(navigator.userAgent)){
- const balanced=new Option('稳帧 · 72 Hz 目标','balanced',true,true);
+ const balanced=new Option('稳帧 · 72 Hz 目标','balanced');
  balanced.title='双眼分辨率 62.5%，人物按距离和帧耗时调整，保留半浮点颜色';
  quality.prepend(balanced);
- quality.value='balanced';
 }
 function selectCadence(session,cur){
  if(!Array.from(session.supportedFrameRates??[]).includes(72)||!session.updateTargetFrameRate)return;
