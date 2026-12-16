@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {softGlowGLSL} from './soft-glow.js';
 import {additive} from './lens.js';
 import {WIDTH,HEIGHT,COUNT,sampleTitle} from './intro-type.js';
 export {prepareFont} from './intro-type.js';
@@ -13,7 +14,7 @@ const common=`
   vec2 p=(coords-.5)*span;
   return vec3(p,-.081*p.x*p.x);
  }`;
-const display=`
+const display=softGlowGLSL+`
  vec3 outputRGB(vec3 color){
   vec3 c=max(color*gain,vec3(0.));
   // Renderer variants share the same linear palette. Roll off only the
@@ -56,7 +57,7 @@ const plateFragment=common+display+`
   float start=.427+.104*uv.x+(sub?.097:0.);
   float resolve=smoothstep(start,start+.184,progress);
   #ifdef CORONA
-   float haze=exp(-abs(d)*.305)*smoothstep(-21.,-6.,d);
+   float haze=softGlow(d*.29)*smoothstep(-21.,-6.,d);
    float bloom=resolve*haze*(.143+.28*shine);
    // A fine brass fillet, tapered to a four-point star, flanks the subtitle.
    vec2 p=vec2(abs(uv.x-.5),(.7991-uv.y)*.29167);
@@ -142,7 +143,7 @@ const cometFragment=common+display+`
  void main(){
   vec2 q=abs(2.*gl_PointCoord-1.);
   float r2=dot(q,q);
-  float hot=exp(-r2*mix(6.2,53.,sharp));
+  float hot=softGlow(sqrt(r2)*mix(3.2,8.,sharp))*(1.-smoothstep(.72,1.,r2));
   float rays=sharp*exp(-min(q.x,q.y)*23.)*(1.-smoothstep(.02,1.,max(q.x,q.y)));
   float alpha=fade*energy*clamp(hot+rays*.87+.11*exp(-r2*3.),0.,1.);
   gl_FragColor=vec4(outputRGB(tint*tint*1.23+hot*(.12+.38*sharp)),alpha);

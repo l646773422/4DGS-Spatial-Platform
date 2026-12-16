@@ -1,6 +1,6 @@
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../../spatial/webxr-host.js';
-import {XRMeasurement} from './measurement.js';
+import {XRMeasurement,measureSegment} from './measurement.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -188,15 +188,17 @@ function showFrame(frame){
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
+ if(output)output.measureSegment=measureSegment(output.clock,output.state?.arrival||immersive.venueChange);
  return output;
 }
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  trace,
- measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active);trace?.frame(views);},
+ measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);trace?.frame(views);},
  ready(media){
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   measurement=new XRMeasurement();
-  host.renderer.traceWarmGpu=!!trace&&params.get('gpuTimer')!=='off';
+  diagnostics.current.refreshHz=host.session?.frameRate??null;
+  host.renderer.traceWarmGpu=params.get('gpuTimer')!=='off';
   focus=new runtime.PremiereFocus(media);
  },
  frame:showFrame,
@@ -234,7 +236,7 @@ async function start(xr,light=lightEntry){
  if(xr){
   // Keep normal quality by default. A user-initiated retry requests about
   // half as many XR pixels without changing actor precision or the clock.
-  host.options.renderScale=light ? .60 : .85;
+  host.options.renderScale=light?.60:params.get('xrQuality')==='clear'?1:.85;
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);

@@ -9,7 +9,9 @@ export const HAND_SKINS=[
  {id:'frosted',label:'冰晶磨砂'},
 ];
 export const DEFAULT_HAND_SKIN='titanium';
+const ghost={id:'ghost',label:'幽灵轮廓'};
 export function handSkinFor(id){
+ if(id===ghost.id)return ghost;
  return HAND_SKINS.find(skin=>skin.id===id)??HAND_SKINS[0];
 }
 
@@ -39,12 +41,14 @@ layout(location=3) in vec4 weights;
 uniform mat4 viewProjection, bones[${XR_HAND_JOINTS.length}];
 out vec3 worldPosition, worldNormal;
 out float vWristFade, vTipGlow;
+out vec2 palm;
 invariant gl_Position;
 void main(){
  mat4 skin=weights.x*bones[joints.x]+weights.y*bones[joints.y]+weights.z*bones[joints.z]+weights.w*bones[joints.w];
  vec4 world=skin*vec4(position,1.);
  worldPosition=world.xyz;
  worldNormal=mat3(skin)*normal;
+ palm=position.yz-vec2(.009,.009);
  vWristFade=1.-smoothstep(.0565,.0788,position.y);
  float tipWeight=0.;
  for(int i=0;i<4;i++){
@@ -71,6 +75,7 @@ const FRAGMENT=`#version 300 es
 precision highp float;
 in vec3 worldPosition, worldNormal;
 in float vWristFade, vTipGlow;
+in vec2 palm;
 uniform vec3 eye, uKeyDir, uKeyColor, uSkyColor, uGroundColor;
 uniform samplerCube uEnvCube;
 uniform int uSkinMode;
@@ -99,6 +104,14 @@ void main(){
  vec3 N=normalize(worldNormal);
  vec3 V=normalize(eye-worldPosition);
  float ndv=clamp(dot(N,V),0.,1.);
+ if(uSkinMode==2){
+  float edge=pow(1.-ndv,3.2);
+  float d=abs(length(palm)-.0125);
+  float ring=1.-smoothstep(.00048,.00048+max(.00035,fwidth(d)),d);
+  float alpha=clamp(.047+.79*edge+.73*ring+.075*vTipGlow,0.,.93);
+  color=vec4(mix(vec3(.68,.9,1.),vec3(1.),ring),alpha*vWristFade);
+  return;
+ }
  float fresnel=pow(1.-ndv,2.35);
 
  vec3 L1=normalize(uKeyDir);
@@ -283,28 +296,30 @@ export class XRVirtualHands{
   }
  }
 
- draw(view){
-  if(!this.active.length)return false;
+ get transparent(){return this.skin==='ghost';}
+
+ draw(view,overlay=false){
+  if(!this.active.length||this.transparent!==overlay)return false;
   const gl=this.gl,vp=multiply(view.projection,view.viewMatrix);
   this.eyePos[0]=view.matrix[12];this.eyePos[1]=view.matrix[13];this.eyePos[2]=view.matrix[14];
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
 
-  // Pass 1: depth prepass eliminates internal back-face self-overdraw and keeps splat depth ordering clean.
-  gl.colorMask(false,false,false,false);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
-  gl.useProgram(this.depthProgram);gl.uniformMatrix4fv(this.depthViewProjection,false,vp);
-  for(const mesh of this.active){
-   gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(this.depthBones,false,mesh.palette);
-   gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+  // The ghost is composited after both Gaussian layers. Never reserve depth for it.
+  if(!overlay){
+   gl.colorMask(false,false,false,false);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
+   gl.useProgram(this.depthProgram);gl.uniformMatrix4fv(this.depthViewProjection,false,vp);
+   for(const mesh of this.active){
+    gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(this.depthBones,false,mesh.palette);
+    gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+   }
   }
-
-  // Pass 2: live-switchable procedural shader (titanium default vs frosted pearl glass).
   gl.colorMask(true,true,true,true);gl.depthMask(false);gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.program);gl.uniformMatrix4fv(this.viewProjection,false,vp);
   gl.uniform3fv(this.eye,this.eyePos);
   gl.uniform3fv(this.uKeyDir,this.keyDir);gl.uniform3fv(this.uKeyColor,this.keyColor);
   gl.uniform3fv(this.uSkyColor,this.skyColor);gl.uniform3fv(this.uGroundColor,this.groundColor);
-  gl.uniform1i(this.uSkinMode,this.skin==='frosted'?1:0);
+  gl.uniform1i(this.uSkinMode,overlay?2:this.skin==='frosted'?1:0);
   gl.uniform1f(this.uEnvReveal,this.envReveal);gl.uniform1f(this.uEnvYaw,this.envYaw);gl.uniform1f(this.uEnvExposure,this.envExposure);
   gl.activeTexture(gl.TEXTURE0);gl.bindSampler(0,null);gl.bindTexture(gl.TEXTURE_CUBE_MAP,this.envCube||this.fallbackCube);
   for(const mesh of this.active){

@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three/build/three.module.min.js';
 import {lensGLSL,additive} from '../objects/stage/lens.js';
 import {driftingGold} from '../objects/stage/pavilion-lamps-geometry.js';
+import {createSign} from './sign.js';
 import {smooth} from './score.js';
 
 const night=`
@@ -204,6 +205,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   return mesh;
  }
  const heavens=create(A,new T.BoxGeometry(2,2,2),twilight,-1000,{side:T.BackSide,vertexShader:night});
+ const sign=createSign({C,uniforms});
  const star=new T.Group(),flower=new T.Group();
  C.add(star,flower);
  const bead=create(star,new T.IcosahedronGeometry(.033,0),amber,75);
@@ -255,7 +257,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   },
   dispose(){
    for(const mesh of meshes)remove(mesh);
-   star.removeFromParent();flower.removeFromParent();
+   sign.dispose();star.removeFromParent();flower.removeFromParent();
   },
   update(state,blend){
   const {clock,line,stageState:s,interaction:i,stageRoot}=state;
@@ -274,18 +276,24 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   const room=s.house??1,light=blend==='additive'?.36:1;
   const auto=i.ignitedAt??line.coreUntilSec;
   const flight=smooth(auto,auto+1.2,t);
-  const opacity=(fx?intensity('star-core'):smooth(0,.52,t))*(1-smooth(auto+.42,auto+1.2,t))*light;
+  const k=state.evaluated?.flight?.progress??0;
+  const comfort=reduced&&fx?1-smooth(0,.42,k)+smooth(.58,1,k):1;
+  const opacity=(fx?intensity('star-core')*comfort:smooth(0,.52,t)*(1-smooth(auto+.42,auto+1.2,t)))*light;
   star.visible=!!i.origin&&opacity>.001;
   const sky=fx?intensity('twilight-sky'):1-smooth(line.awakenAtSec-2.05,line.awakenAtSec,t);
   heavens.visible=room>.001&&t<line.twilightUntilSec&&blend!=='additive'&&(!fx||sky>.001);
   heavens.material.uniforms.alpha.value=room*sky;
   camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
+  sign.update(state,q,eye,star,light);
   if(star.visible){
-   star.position.fromArray(i.origin);star.quaternion.copy(q);
-   to.fromArray(stageRoot.center);to.y+=.09;
-   star.position.lerp(to,flight);
-   star.position.x+=.51*Math.sin(flight*Math.PI)*(reduced?.12:1);
-   star.position.y+=.21*Math.sin(flight*Math.PI*2)*(reduced?.08:1);
+   star.quaternion.copy(q);
+   if(!fx){
+    star.position.fromArray(i.origin);
+    to.fromArray(stageRoot.center);to.y+=.09;
+    star.position.lerp(to,flight);
+    star.position.x+=.51*Math.sin(flight*Math.PI)*(reduced?.12:1);
+    star.position.y+=.21*Math.sin(flight*Math.PI*2)*(reduced?.08:1);
+   }
    if(eye.distanceTo(star.position)<.72)star.visible=false;
    const spin=turn*1.16;
    bead.rotation.set(spin*.65,spin,.45);

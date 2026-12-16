@@ -163,7 +163,10 @@ export function compileCueSheet(show){
  const placement=item=>({...item,appear:time(item.appear),dissolve:time(item.dissolve)});
  const effects=Object.fromEntries(show.effects.map(f=>[f.type,{...window(f),motif:f.motif==='default'?undefined:f.motif}]));
  const core=effects['star-core'],emblem=effects['floating-emblem'];
- const line=assertCueSheet({...programmeLine(timeline),coreUntilSec:core?.end??0,
+ const cutoff=core?.end??0,statue=timeline.awakenAtSec-1.5;
+ // A custom v1 window may close after the statue has formed. Keep its authored cutoff.
+ const coreLandingSec=Math.min(cutoff+1.2,statue>cutoff?statue:timeline.duration);
+ const line=assertCueSheet({...programmeLine(timeline),coreUntilSec:cutoff,coreLandingSec,
   twilightUntilSec:effects['twilight-sky']?.end??0,petalUntilSec:emblem?.end??timeline.freezeAtSec});
  const visible=f=>!!f?.enabled&&(f.intensity??1)>0;
  const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
@@ -182,11 +185,24 @@ export function propPose(prop,tables){
  return {position:localToWorld({center:table.position,yaw:table.yaw},[x,.75,z]),yaw:yaw+table.yaw};
 }
 
-export function evaluateBlueprintAtTime(show,compiled,time,{pico=false,level=0}={}){
+function starFlight({line,effects,interactions},t,ignitedAt){
+ const core=effects['star-core'];
+ if(!core?.enabled||core.intensity===0||t<=core.start)return null;
+ const manual=interactions.allowIgnite&&ignitedAt!=null&&ignitedAt>=core.start&&ignitedAt<=line.coreUntilSec;
+ const launch=manual?ignitedAt:line.coreUntilSec;
+ const landing=Math.min(launch+1.2,line.coreLandingSec),age=t-landing;
+ if(age>=1.05)return null;
+ return {launch,landing,age,strength:core.intensity??1,interactive:interactions.allowIgnite&&t<launch,
+  progress:clamp((t-launch)/Math.max(.001,landing-launch),0,1),
+  opacity:clamp((t-core.start)/.35,0,1)*(1-clamp(age/.16,0,1)),
+  ripple:age<0?0:1-age/1.05};
+}
+
+export function evaluateBlueprintAtTime(show,compiled,time,{pico=false,level=0,ignitedAt=null}={}){
  const t=clamp(time,0,compiled.line.duration);
- const effects={};
+ const effects={},flight=starFlight(compiled,t,ignitedAt);
  for(const [type,f] of Object.entries(compiled.effects)){
-  const opacity=f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end):0;
+  const opacity=type==='star-core'?(flight?.opacity??0):f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end):0;
   effects[type]={...f,progress:clamp((t-f.start)/(f.end-f.start),0,1),opacity,
    intensity:opacity*(f.intensity??1),color:f.color??show.atmosphere.gold};
  }
@@ -202,7 +218,11 @@ export function evaluateBlueprintAtTime(show,compiled,time,{pico=false,level=0}=
   }
   return {id:prop.id,...pose,opacity,scale:prop.scale};
  });
- return {time:t,effects,tables,props,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
+ const star=compiled.effects['star-core'];
+ const statueSweep=star?.enabled&&star.intensity!==0&&
+  compiled.line.coreLandingSec<=compiled.line.awakenAtSec-1.5?
+  clamp((t-compiled.line.awakenAtSec+1.5)/1.5,0,1):1;
+ return {time:t,flight,statueSweep,effects,tables,props,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
 }
 
 export const FIELD_TIER=Object.freeze({

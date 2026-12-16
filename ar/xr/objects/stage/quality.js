@@ -8,6 +8,7 @@ export class AdaptiveQuality{
  constructor(search=globalThis.location?.search??''){
   const params=new URLSearchParams(search);
   this.opticalOptions={};
+  this.autoMirror=params.get('reflection')==='auto';
   for(const k of ['reflection','coreDepth','detailPbr']){
    if(params.has(k))this.opticalOptions[k]=['1','on'].includes(params.get(k));
   }
@@ -30,7 +31,9 @@ export class AdaptiveQuality{
   const allow=enabled&&!this.thermalLock;
   const wants=k=>this.opticalOptions[k]??desktop;
   const coreDepth=allow&&wants('coreDepth')&&level<2&&!pressure&&(desktop||accumulation!=='direct');
-  const reflection=allow&&wants('reflection')&&level<2&&(desktop||!pressure);
+  const spare=this.autoMirror&&!desktop&&this.window?.gpuSamples>=3&&this.window.gpuP95Ms<10.5&&
+   this.window.meanHz>=70&&this.window.p95Ms<=13.89&&this.window.callbackHz<80;
+  const reflection=allow&&level<2&&(spare||wants('reflection'))&&(desktop||!pressure);
   const detailPbr=allow&&wants('detailPbr')&&level<3&&(desktop||!pressure);
   const old=this.opticsV2;
   if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr)
@@ -169,7 +172,7 @@ export class FrameGpuMeter{
   this.frame=this.completed=this.disjoint=this.dropped=0;
  }
 
- begin(epoch){
+ begin(epoch,segment){
   const {gl,ext}=this;
   if(!this.supported||!epoch||++this.frame%8!==0)return false;
   if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
@@ -183,13 +186,13 @@ export class FrameGpuMeter{
    const ms=gl.getQueryParameter(old.query,gl.QUERY_RESULT)/1e6;
    this.free.push(old.query);
    if(old.epoch===epoch&&Number.isFinite(ms)&&ms>0){
-    this.sample={epoch,ms};this.completed++;
+    this.sample=old.segment===undefined?{epoch,ms}:{epoch,ms,segment:old.segment};this.completed++;
    }else this.dropped++;
   }
   if(this.pending.length>=4){this.dropped++;return false;}
   const query=this.free.pop()??gl.createQuery();
   if(!query){this.dropped++;return false;}
-  this.active={epoch,query};
+  this.active={epoch,query,segment};
   gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
   return true;
  }

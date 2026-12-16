@@ -20,6 +20,29 @@ class Intervals{
  }
 }
 
+export function measureSegment(clock,waiting){
+ if(waiting||!clock)return 'prepare';
+ if(!clock.playing)return null;
+ if(clock.openingTime!=null)return 'intro';
+ const t=clock.scoreTimeMain??clock.time;
+ if(t<6)return 'opening';
+ if(t<10.5)return 'awaken';
+ if(t>=16&&t<19)return 'release';
+ return t>=26.2?'finale':null;
+}
+
+class Segment{
+ constructor(){
+  this.interval=new Intervals();this.gpu=new Intervals();
+  this.frames=this.stereo=this.actorDraws=this.errors=this.incompleteEyes=0;
+ }
+ report(){
+  return {...this.interval.report(),frames:this.frames,stereo:this.stereo,actorDraws:this.actorDraws,
+   incompleteEyes:this.incompleteEyes,errors:this.errors,gpu:{samples:this.gpu.count,
+    p95Ms:this.gpu.percentile(.95),p99Ms:this.gpu.percentile(.99),maxMs:this.gpu.count?this.gpu.max:null}};
+ }
+}
+
 export class XRMeasurement{
  constructor(){
   this.full=new Intervals();this.steady=new Intervals();
@@ -30,8 +53,9 @@ export class XRMeasurement{
   this.gpuMs=new Intervals();this.propSortMs=new Intervals();
   this.picoBudget={maxObjectSplats:0,maxSortsPerFrame:0,maxOverlayDrawsPerEye:0,peakStreamPcmBytes:0};
   this.venues=new Map();
+  this.segments=Object.fromEntries(['prepare','intro','opening','awaken','release','finale'].map(k=>[k,new Segment()]));
  }
- tick(time,rendered,scene,renderer,focused=true){
+ tick(time,rendered,scene,renderer,focused=true,session){
   const clock=scene?.snapshot?.clock,id=scene?.stageConfig?.id;
   this.firstFrame??=time;
   const playing=focused&&rendered===2&&!scene?.venueChange&&clock?.playing&&clock.time>0&&!scene.snapshot.state?.arrival;
@@ -42,12 +66,27 @@ export class XRMeasurement{
    this.playback.peakScoreSeconds=Math.max(this.playback.peakScoreSeconds,clock.time);
    if(renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats?.drawn)this.playback.actorDraws++;
   }
+  const waiting=!clock||!!scene.venueChange||scene.stageStatus!=='ready'||!!scene.snapshot.state?.arrival;
+  const segment=focused||waiting?measureSegment(clock,waiting):null;
+  const part=this.segments[segment];
+  if(part){
+   part.frames++;
+   if(rendered===2)part.stereo++;else part.incompleteEyes++;
+   if(rendered&&renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats?.drawn)part.actorDraws++;
+   const errors=session?.errors??[];
+   part.errors+=this.lastError?errors.length-1-errors.lastIndexOf(this.lastError):errors.length;
+   if(this.previous!==null&&this.lastPart===part&&this.last===id&&time>this.previous)
+    part.interval.add(time-this.previous);
+  }
+  this.lastPart=part;this.lastError=session?.errors?.at(-1);
   const timer=renderer.qualityTimer;
   if(timer?.supported)this.gpuTime.supported=true;
   if(timer?.sample&&timer.sample!==this.lastSample){
    this.lastSample=timer.sample;
    this.gpuTime.samples++;
    this.gpuMs.add(timer.sample.ms);
+   const key=timer.sample.segment===undefined?segment:timer.sample.segment;
+   this.segments[key]?.gpu.add(timer.sample.ms);
    this.gpuTime.peakMs=Math.max(this.gpuTime.peakMs??0,timer.sample.ms);
   }
   if(focused&&rendered===2&&!scene?.venueChange&&scene?.stageStatus==='ready'){
@@ -70,6 +109,7 @@ export class XRMeasurement{
   if(!id||!rendered||scene.venueChange||(!stable&&scene.stageStatus!=='ready'))return;
   if(this.frames%36&&this.venues.has(id))return;
   const {ledger}=renderer.diagnosticsSnapshot(),pcm=scene.audio.ledger;
+  this.actorScale=renderer.actorScale??1;
   this.peakGpu=Math.max(this.peakGpu,ledger.trackedBytes);
   this.peakLoad=Math.max(this.peakLoad,ledger.loadPeakEstimate);
   this.peakPcm=Math.max(this.peakPcm,pcm.peak);
@@ -77,7 +117,8 @@ export class XRMeasurement{
   this.venues.set(id,{ledger,pcm,optics:quality.opticsV2,level:quality.level});
  }
  report(session){
-  return {mode:session.sessionMode,blend:session.environmentBlendMode,framebuffer:session.framebuffer,
+  const segments=Object.fromEntries(Object.entries(this.segments).map(([key,part])=>[key,part.report()]));
+  return {segments,mode:session.sessionMode??session.mode,refreshHz:session.refreshHz??null,actorScale:this.actorScale??null,blend:session.environmentBlendMode,framebuffer:session.framebuffer,
    startedAt:session.startedAt,eyes:session.eyes,invalidTimestamps:session.invalidTimestamps??0,
    errors:session.errors.map(({name,stage})=>({name,stage})),
    frames:this.frames,stereo:this.stereo,full:this.full.report(),steady:this.steady.report(),
