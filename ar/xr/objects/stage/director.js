@@ -66,13 +66,17 @@ export class StageDirector{
   this.clock.suspend();
  }
 
- tick(frame,scene){
+ updateRoot(frame,scene){
   const base=scene.motions[0]?.transform,anchor=base?.anchor;
-  const stageRoot=this.root.update(frame,{
+  return this.root.update(frame,{
    stageCenter:anchor?[anchor.x,anchor.y,anchor.z]:undefined,
    floorY:anchor?.y??scene.room.floors[0]?.plane.matrix[13]??0,
    yaw:base?.yaw,layoutId:base??null
   });
+ }
+
+ tick(frame,scene){
+  const stageRoot=this.updateRoot(frame,scene);
   const visible=scene.canPerform;
   const active=frame.visibility!=='visible-blurred'&&this.playing&&scene.stageStatus==='ready'&&scene.media?.stageWarmed?.()!==false&&visible;
   const dt=this.lastFrame===null?0:clamp((frame.time-this.lastFrame)/1000);

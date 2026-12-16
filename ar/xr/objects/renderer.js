@@ -386,6 +386,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  renderContent(view,frame,scene,target){
   const vp=multiply(view.projection,view.viewMatrix);
   if(!this.stage)this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
+  this.overlayDrawCalls=this.stageEffects.timedDecal(vp,scene.motions[0]?.transform,scene.timedDecal);
   this.stageEffects.draw(view,scene.motions,scene.display.transition,effectProgress(scene.display));
   this.telekinesis.drawFloor(vp,scene.telekinesis,frame.time,false);
   this.portals.draw(vp,frame.viewerMatrix,scene.portals,scene.portalPreview,frame.time,scene.portalHighlight,scene.exitingPortals,scene.portalGlobalReveal??1);
@@ -408,7 +409,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.stage.draw('C',view,target.framebuffer);
    this.stage.native(3,target.framebuffer,view,this.vao);
   }
-  const drawDust=!this.stage&&scene.stageLight?.enabled&&scene.motions.length>0;
+  const dust=this.stage?scene.ambientDust:scene.stageLight;
+  const drawDust=dust?.enabled&&scene.motions.length>0&&!(scene.stageState?.adaptive?.level>=2);
   const drawConsoles=scene.consoles?.length>0||!!scene.consolePreview;
   if(drawDust||scene.lens?.mode>0||drawConsoles){
    const gl=this.gl,v=view.viewport;
@@ -420,7 +422,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(drawConsoles)this.consoles.drawOverlay(vp,frame.viewerMatrix,scene,frame.time);
    if(drawDust){
     const playing=(scene.display.phase==='visible'||scene.display.phase==='awakening')&&scene.playbackRate!==0;
-    this.stageLighting.drawDust(vp,frame.viewerMatrix,scene.motions,scene.stageLight,playing);
+    const light=this.stage?{...dust,clock:scene.clock.time}:dust;
+    this.overlayDrawCalls+=this.stageLighting.drawDust(vp,frame.viewerMatrix,scene.motions,light,!!this.stage||playing);
    }
    if(scene.lens?.mode>0)this.lensOverlay.draw(vp,scene.lens);
   }
@@ -487,6 +490,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,
    glLost:!!this.gl?.isContextLost?.(),
    modelQuality:this.modelQuality,actorScale:this.actorScale,
+   overlayDrawCalls:this.overlayDrawCalls??0,
    objectSplats:this.objects?.total??0,
    objectAssets:this.objects?.assets?.size??0,
    vrEnv:{

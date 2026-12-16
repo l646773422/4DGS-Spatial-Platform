@@ -1,5 +1,6 @@
 import {LotusRelic} from './relic.js';
 import {XRObjectScene} from '../objects/scene.js';
+import {actorWorldTransform} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
@@ -31,7 +32,7 @@ class PremiereDirector extends StageDirector{
   this.show=await scoreFor(id,signal,this.audio,this.symphony);
   signal.throwIfAborted();
   globalThis.premiere?.trace?.step('score-ready');
-  this.clock.select(this.show.line??this.show.shortForm,this.length??10);
+  this.clock.select(this.show.line,this.length??10);
   this.playing=true;
   this.config={profile,id,programme:this.show.programme};
   return this.config;
@@ -39,6 +40,11 @@ class PremiereDirector extends StageDirector{
  replay(){
   this.epoch=0;this.lastSnap=this.snapAt=-Infinity;
   this.playing=true;this.clock.replay();this.adaptive.pause('replay');
+ }
+ updateRoot(frame,scene){
+  const id=scene.stageConfig.id;
+  return this.root.update(frame,{layoutId:(scene.blueprint?.id??id)+':'+id,
+   stageCenter:scene.preview?[0,0,0]:undefined,floorY:0});
  }
  tick(frame,scene){
   const playing=this.playing;
@@ -152,10 +158,6 @@ export class PremiereScene extends XRObjectScene{
   if(this.spaceId!==frame.spaceId){
    // Reference-space reset invalidates the authored pose, not the decoded actor.
    this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
-   const pose=d.root.update(frame);
-   if(pose&&!this.preview)for(const motion of this.motions){
-    const [x,y,z]=pose.center;motion.transform={...motion.transform,anchor:{x,y,z},yaw:pose.yaw};
-   }
   }
   this.stageOpaque=frame.environmentBlendMode==='opaque';
   const t=d.clock.previewSeekTime??d.clock.time;
@@ -166,9 +168,10 @@ export class PremiereScene extends XRObjectScene{
    if(r<.75||r>1.15)this.cueAnchor.position=r<.05?atView(m,x,y,z):add(eye,scale(unit(v),Math.min(1.15,Math.max(.75,r))));
    return this.cueAnchor.position;
   };
-  const origin=t<6?guided('core',0,.025,.91):null;
-  this.core=t<3.45&&(this.ignitedAt==null||t<this.ignitedAt)?origin:null;
-  this.petal=t>=12&&t<16&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
+  const line=d.clock.line;
+  const origin=t<line.awakenAtSec?guided('core',0,.025,.91):null;
+  this.core=t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt)?origin:null;
+  this.petal=t>=line.petalAtSec&&t<line.petalUntilSec&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
   const performing=d.clock.running&&t>=d.clock.line.awakenAtSec&&t<d.clock.line.dissolveAtSec;
   if(this.sandbox&&this.snapshot?.stageRoot){
    const lamp=this.relic??=new LotusRelic(this.physics,this.audio);
@@ -198,11 +201,10 @@ export class PremiereScene extends XRObjectScene{
     const c=Math.cos(transform.yaw),s=Math.sin(transform.yaw);
     if(y>.04&&y<.52&&Math.hypot(x,z)<.38)touch=[c*x-s*z,y,s*x+c*z,1];
    }
-  }else if(state.motions[0]?.entry.id==='id01'){
-   // Centre the measured 1.56 m lateral travel without moving StageRoot.
-   const [actor,...rest]=state.motions,{anchor,yaw}=actor.transform;
-   const offset={...anchor,x:anchor.x+.23*Math.cos(yaw),z:anchor.z-.23*Math.sin(yaw)};
-   state.motions=[{...actor,transform:{...actor.transform,anchor:offset}},...rest];
+  }else if(state.motions.length&&state.stageRoot){
+   const [actor,...rest]=state.motions;
+   const world=actorWorldTransform(state.stageRoot,this.blueprint?.cast[0],actor.entry);
+   state.motions=[{...actor,transform:{...actor.transform,...world}},...rest];
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
   const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
@@ -210,7 +212,7 @@ export class PremiereScene extends XRObjectScene{
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
   const interaction={relic:this.relic?.observe(),touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
    lastCue:this.lastCue,palm:this.palmAnchor,owners:user.owners};
-  return this.snapshot={...state,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
+  return this.snapshot={...state,line,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
    snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
  }

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 import serve
 from upload_storage import CosSettings, CosUploadStorage, LocalUploadStorage, StorageError
 
-spec = importlib.util.spec_from_file_location("upload_checks", ROOT / "tools/test-uploads.py")
+spec = importlib.util.spec_from_file_location("upload_checks", Path(__file__).with_name("test-uploads.py"))
 checks = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checks)
 
