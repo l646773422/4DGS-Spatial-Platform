@@ -1,5 +1,4 @@
-import schema from './show-blueprint.schema.json' with {type:'json'};
-import defaults from './show-defaults.json' with {type:'json'};
+import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
 import {localToWorld} from './objects/stage/stage-root.js';
 

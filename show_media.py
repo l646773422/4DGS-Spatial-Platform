@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 
@@ -170,8 +171,9 @@ class LocalMedia:
         if not self.writable or parent.resolve() != parent:
             raise ValueError("Invalid storage path")
         parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=parent, prefix=".upload-") as tmp:
-            directory = Path(tmp)
+        directory = Path(tempfile.mkdtemp(dir=parent, prefix=".upload-"))
+        moved = False
+        try:
             digest = hashlib.sha256()
             with (directory / "track.pcm").open("wb") as output:
                 remaining = size
@@ -186,4 +188,8 @@ class LocalMedia:
                 raise ValueError("PCM checksum mismatch")
             (directory / "track.json").write_bytes(encode(meta))
             os.replace(directory, parent / identifier)
+            moved = True
+        finally:
+            if not moved and directory.exists():
+                shutil.rmtree(directory, ignore_errors=True)
         return dict(meta, id=identifier)

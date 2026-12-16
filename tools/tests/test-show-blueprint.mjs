@@ -7,6 +7,10 @@ import {
  deriveBlueprint,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,assertCueSheet,
  classifyChange,changedTiers,resolveAnchor,STAGES
 } from '../../ar/xr/show-blueprint.js';
+import {schema as jsSchema,defaults as jsDefaults} from '../../ar/xr/show-blueprint-data.js';
+
+assert.deepEqual(jsSchema,JSON.parse(readFileSync(new URL('../../ar/xr/show-blueprint.schema.json',import.meta.url),'utf8')));
+assert.deepEqual(jsDefaults,JSON.parse(readFileSync(new URL('../../ar/xr/show-defaults.json',import.meta.url),'utf8')));
 
 const defaults=Object.keys(STAGES).map(id=>{
  const doc=JSON.parse(readFileSync(new URL('../../ar/content/stages/'+id+'/show.json',import.meta.url)));
