@@ -45,10 +45,17 @@ export function mount(options){
    // into the shared context in order, with one owner for cancellation.
    media.prefetchMotion?.(actor,new AssetSource(actor));
   }
+  options.trace?.step('select-stage');
   await scene.selectStage(stage);
   if(scene.disposed)return;
+  options.trace?.step('stage-ready');
   notify('舞者就位中…');
-  await scene.previewPerformer(actor,progress=>{scene.loadProgress=progress;});
+  await scene.previewPerformer(actor,progress=>{
+   if(options.trace&&scene.loadProgress?.stage!==progress.stage)
+    options.trace.step('performer',{task:progress.stage});
+   scene.loadProgress=progress;
+  });
+  if(!scene.disposed)options.trace?.step('performer-ready');
   if(!scene.disposed)notify('');
  })().catch(e=>{if(!scene.disposed&&e.name!=='AbortError')error(e);});
  return scene;

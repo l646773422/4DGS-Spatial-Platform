@@ -1,0 +1,1243 @@
+{
+  "base": "38e5234",
+  "date": "2026-12-16",
+  "headset": "B3110",
+  "worn": false,
+  "content": "celestial-pavilion / id01",
+  "transport": "LAN HTTPS",
+  "units": "ms from the click on the headset",
+  "notes": "Ordered browser trace excerpts. OS event times use the headset wall clock. The test harness ended sessions. Stereo counts describe application calls only.",
+  "runs": [
+    {
+      "test": "original-ar-diag",
+      "mode": "immersive-ar",
+      "requestedPlanes": true,
+      "requestedAnchors": true,
+      "requestedHands": true,
+      "os": [
+        [
+          4098,
+          "start-room-capture"
+        ],
+        [
+          4108,
+          "start-room-capture"
+        ]
+      ],
+      "events": [
+        [
+          513,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1090,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          1106,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1106,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          1193,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          1207,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          2240,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          3566,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          4024,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          4240,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          4437,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          4764,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          4933,
+          "stage-ready",
+          "hidden"
+        ],
+        [
+          7022,
+          "performer-ready",
+          "hidden"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 2054,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 80,
+          "stereo": 80,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 1995,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 6000,
+          "gate": "hidden",
+          "loading": "performer",
+          "hud": 1,
+          "status": "ready",
+          "frames": 298,
+          "stereo": 298,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 5944,
+          "sinceFrame": 1237,
+          "errors": 0
+        },
+        {
+          "ms": 8001,
+          "gate": "hidden",
+          "loading": "performer-ready",
+          "hud": 1,
+          "status": "ready",
+          "frames": 298,
+          "stereo": 298,
+          "ready": true,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 7939,
+          "sinceFrame": 3237,
+          "errors": 0
+        },
+        {
+          "ms": 20001,
+          "gate": "hidden",
+          "loading": "performer-ready",
+          "hud": 1,
+          "status": "ready",
+          "frames": 298,
+          "stereo": 298,
+          "ready": true,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 19939,
+          "sinceFrame": 15237,
+          "errors": 0
+        }
+      ],
+      "endMs": 20196,
+      "frames": 298,
+      "stereo": 298,
+      "browserRows": 58,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "ar-without-planes",
+      "mode": "immersive-ar",
+      "requestedPlanes": false,
+      "requestedAnchors": true,
+      "requestedHands": true,
+      "os": [
+        [
+          13260,
+          "sleep"
+        ],
+        [
+          13800,
+          "wake"
+        ]
+      ],
+      "events": [
+        [
+          784,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1273,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          1290,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1290,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          1483,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          1483,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          2865,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          3919,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          4613,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          4843,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          5126,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          5537,
+          "stage-ready",
+          "visible-blurred"
+        ],
+        [
+          8606,
+          "performer-ready",
+          "visible-blurred"
+        ],
+        [
+          13295,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          14821,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          14843,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          14844,
+          "xr-visibility",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 2613,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 97,
+          "stereo": 97,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 2539,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 8651,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 567,
+          "stereo": 567,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 8579,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 15861,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 1071,
+          "stereo": 1069,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 15784,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 17079,
+      "frames": 1124,
+      "stereo": 1122,
+      "browserRows": 59,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "ar-without-anchors",
+      "mode": "immersive-ar",
+      "requestedPlanes": true,
+      "requestedAnchors": false,
+      "requestedHands": true,
+      "os": [
+        [
+          4250,
+          "start-room-capture"
+        ],
+        [
+          4259,
+          "start-room-capture"
+        ],
+        [
+          9776,
+          "sleep"
+        ],
+        [
+          11274,
+          "wake"
+        ]
+      ],
+      "events": [
+        [
+          726,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1253,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          1267,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1267,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          1384,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          1393,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          2484,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          3974,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          4509,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          4710,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          4902,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          4907,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          5227,
+          "stage-ready",
+          "hidden"
+        ],
+        [
+          7269,
+          "performer-ready",
+          "hidden"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 2292,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 89,
+          "stereo": 89,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 2219,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 6003,
+          "gate": "hidden",
+          "loading": "performer",
+          "hud": 1,
+          "status": "ready",
+          "frames": 297,
+          "stereo": 297,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 5923,
+          "sinceFrame": 1099,
+          "errors": 0
+        },
+        {
+          "ms": 8001,
+          "gate": "hidden",
+          "loading": "performer-ready",
+          "hud": 1,
+          "status": "ready",
+          "frames": 297,
+          "stereo": 297,
+          "ready": true,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 7923,
+          "sinceFrame": 3097,
+          "errors": 0
+        },
+        {
+          "ms": 15001,
+          "gate": "hidden",
+          "loading": "performer-ready",
+          "hud": 1,
+          "status": "ready",
+          "frames": 297,
+          "stereo": 297,
+          "ready": true,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 14923,
+          "sinceFrame": 10097,
+          "errors": 0
+        }
+      ],
+      "endMs": 15165,
+      "frames": 297,
+      "stereo": 297,
+      "browserRows": 54,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "original-vr-diag",
+      "mode": "immersive-vr",
+      "requestedPlanes": false,
+      "requestedAnchors": false,
+      "requestedHands": true,
+      "os": [
+        [
+          404,
+          "sleep"
+        ],
+        [
+          1698,
+          "wake"
+        ]
+      ],
+      "events": [
+        [
+          3153,
+          "session-granted",
+          "visible"
+        ],
+        [
+          3211,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          3228,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          3228,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          4470,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          6090,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          6777,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          6990,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          7252,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          7645,
+          "stage-ready",
+          "visible-blurred"
+        ],
+        [
+          10229,
+          "performer-ready",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 4220,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 79,
+          "stereo": 79,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 4139,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 10274,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 565,
+          "stereo": 565,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 10200,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 21306,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 1556,
+          "stereo": 1556,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 21224,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 22127,
+      "frames": 1571,
+      "stereo": 1571,
+      "browserRows": 58,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "vr-warning-control",
+      "mode": "immersive-vr",
+      "requestedPlanes": false,
+      "requestedAnchors": false,
+      "requestedHands": true,
+      "os": [
+        [
+          1275,
+          "gpu-warning-has-focus"
+        ],
+        [
+          5139,
+          "gpu-warning-has-focus"
+        ],
+        [
+          9070,
+          "gpu-warning-has-focus"
+        ],
+        [
+          11707,
+          "back-on-test-warning"
+        ],
+        [
+          11707,
+          "gpu-warning-has-focus"
+        ],
+        [
+          13196,
+          "gpu-warning-has-focus"
+        ],
+        [
+          14624,
+          "gpu-warning-has-focus"
+        ],
+        [
+          16036,
+          "gpu-warning-has-focus"
+        ],
+        [
+          18738,
+          "gpu-warning-has-focus"
+        ],
+        [
+          22685,
+          "gpu-warning-has-focus"
+        ],
+        [
+          26568,
+          "gpu-warning-has-focus"
+        ],
+        [
+          29381,
+          "sleep"
+        ],
+        [
+          30451,
+          "gpu-warning-has-focus"
+        ],
+        [
+          30640,
+          "wake"
+        ],
+        [
+          34348,
+          "gpu-warning-has-focus"
+        ]
+      ],
+      "events": [
+        [
+          1445,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1480,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          1488,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1488,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          2877,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          3978,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          4524,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          4723,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          4895,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          5315,
+          "stage-ready",
+          "visible-blurred"
+        ],
+        [
+          8556,
+          "performer-ready",
+          "visible-blurred"
+        ],
+        [
+          29430,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          32468,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          32496,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          32497,
+          "xr-visibility",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 2689,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 108,
+          "stereo": 108,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 2603,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 8593,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 610,
+          "stereo": 610,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 8523,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 31001,
+          "gate": "hidden",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 2484,
+          "stereo": 2484,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 30936,
+          "sinceFrame": 1574,
+          "errors": 0
+        },
+        {
+          "ms": 35542,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 2754,
+          "stereo": 2754,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 35403,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 36305,
+      "frames": 2770,
+      "stereo": 2770,
+      "browserRows": 77,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "vr-clear-only",
+      "mode": "immersive-vr",
+      "requestedPlanes": false,
+      "requestedAnchors": false,
+      "requestedHands": true,
+      "os": [
+        [
+          6260,
+          "sleep"
+        ],
+        [
+          6511,
+          "wake"
+        ]
+      ],
+      "events": [
+        [
+          740,
+          "session-granted",
+          "visible"
+        ],
+        [
+          759,
+          "control-no-stage",
+          "visible"
+        ],
+        [
+          773,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          774,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          1421,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          1421,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          6290,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          7745,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          7748,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          7748,
+          "xr-visibility",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 10781,
+          "gate": "visible-blurred",
+          "loading": "control-no-stage",
+          "hud": null,
+          "status": null,
+          "frames": 764,
+          "stereo": 764,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": null,
+          "audioTime": 10699,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 11942,
+      "frames": 815,
+      "stereo": 815,
+      "browserRows": 28,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "vr-no-hands",
+      "mode": "immersive-vr",
+      "requestedPlanes": false,
+      "requestedAnchors": false,
+      "requestedHands": false,
+      "os": [],
+      "events": [
+        [
+          1264,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1277,
+          "control-no-stage",
+          "visible"
+        ],
+        [
+          1319,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1319,
+          "xr-visibility",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 11327,
+          "gate": "visible-blurred",
+          "loading": "control-no-stage",
+          "hud": null,
+          "status": null,
+          "frames": 903,
+          "stereo": 903,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": null,
+          "audioTime": 11264,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 11998,
+      "frames": 909,
+      "stereo": 909,
+      "browserRows": 22,
+      "peakSampledScoreMs": 0
+    },
+    {
+      "test": "vr-trace-delivery",
+      "mode": "immersive-vr",
+      "requestedPlanes": false,
+      "requestedAnchors": false,
+      "requestedHands": true,
+      "os": [
+        [
+          200,
+          "gpu-warning-has-focus"
+        ],
+        [
+          1385,
+          "gpu-warning-has-focus"
+        ],
+        [
+          2494,
+          "gpu-warning-has-focus"
+        ],
+        [
+          3597,
+          "gpu-warning-has-focus"
+        ],
+        [
+          4707,
+          "gpu-warning-has-focus"
+        ],
+        [
+          5827,
+          "gpu-warning-has-focus"
+        ],
+        [
+          6963,
+          "gpu-warning-has-focus"
+        ],
+        [
+          8135,
+          "gpu-warning-has-focus"
+        ],
+        [
+          9260,
+          "gpu-warning-has-focus"
+        ],
+        [
+          10388,
+          "gpu-warning-has-focus"
+        ],
+        [
+          11508,
+          "gpu-warning-has-focus"
+        ],
+        [
+          12633,
+          "gpu-warning-has-focus"
+        ]
+      ],
+      "events": [
+        [
+          515,
+          "session-granted",
+          "visible"
+        ],
+        [
+          1071,
+          "renderer-ready",
+          "visible"
+        ],
+        [
+          1085,
+          "xr-visibility",
+          "hidden"
+        ],
+        [
+          1085,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          1197,
+          "xr-visibility",
+          "visible"
+        ],
+        [
+          1204,
+          "xr-visibility",
+          "visible-blurred"
+        ],
+        [
+          2265,
+          "model-download",
+          "visible-blurred"
+        ],
+        [
+          3521,
+          "model-decode",
+          "visible-blurred"
+        ],
+        [
+          4006,
+          "textures-upload",
+          "visible-blurred"
+        ],
+        [
+          4236,
+          "environment-filter",
+          "visible-blurred"
+        ],
+        [
+          4415,
+          "assets-ready",
+          "visible-blurred"
+        ],
+        [
+          4761,
+          "stage-ready",
+          "visible-blurred"
+        ],
+        [
+          7310,
+          "performer-ready",
+          "visible-blurred"
+        ]
+      ],
+      "samples": [
+        {
+          "ms": 2062,
+          "gate": "visible-blurred",
+          "loading": "score-ready",
+          "hud": 1,
+          "status": "loading",
+          "frames": 83,
+          "stereo": 83,
+          "ready": false,
+          "warmed": false,
+          "primed": false,
+          "playing": false,
+          "score": 0,
+          "audioTime": 1995,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 7347,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 533,
+          "stereo": 533,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 7275,
+          "sinceFrame": 0,
+          "errors": 0
+        },
+        {
+          "ms": 12369,
+          "gate": "visible-blurred",
+          "loading": "performer-ready",
+          "hud": null,
+          "status": "ready",
+          "frames": 984,
+          "stereo": 984,
+          "ready": true,
+          "warmed": true,
+          "primed": true,
+          "playing": false,
+          "score": 0,
+          "audioTime": 12299,
+          "sinceFrame": 0,
+          "errors": 0
+        }
+      ],
+      "endMs": 13194,
+      "frames": 1002,
+      "stereo": 1002,
+      "browserRows": 51,
+      "peakSampledScoreMs": 0
+    }
+  ],
+  "traceOffVr": [
+    {
+      "ms": 0,
+      "frames": 7,
+      "visibility": "visible-blurred",
+      "hud": 0,
+      "stage": "loading",
+      "score": 0
+    },
+    {
+      "ms": 3784,
+      "frames": 320,
+      "visibility": "visible-blurred",
+      "hud": 1,
+      "stage": "loading",
+      "score": 0
+    },
+    {
+      "ms": 7581,
+      "frames": 652,
+      "visibility": "visible-blurred",
+      "hud": null,
+      "stage": "ready",
+      "score": 0
+    },
+    {
+      "ms": 11357,
+      "frames": 991,
+      "visibility": "visible-blurred",
+      "hud": null,
+      "stage": "ready",
+      "score": 0
+    },
+    {
+      "ms": 15132,
+      "frames": 1331,
+      "visibility": "visible-blurred",
+      "hud": null,
+      "stage": "ready",
+      "score": 0
+    },
+    {
+      "ms": 16390,
+      "frames": 1444,
+      "visibility": "visible-blurred",
+      "hud": null,
+      "stage": "ready",
+      "score": 0
+    }
+  ],
+  "traceOffTimeOrigin": "first poll, not click"
+}

@@ -239,7 +239,10 @@ function prefilter(renderer,hdr){
 // up everything it allocated before rejecting, including partially uploaded maps.
 export async function loadSetAssets(id,renderer,signal=new AbortController().signal,premiere=false){
  available(renderer,signal);
+ const trace=premiere?globalThis.premiere?.trace:null;
+ trace?.step('asset-catalogue');
  const {entry,model,environment}=await selection(id,signal,premiere);
+ trace?.step('model-download',{bytes:model.bytes+environment.bytes});
  let [glb,hdr]=await Promise.all([verified(model,signal),verified(environment,signal)]);
  signal.throwIfAborted();
  let pmrem,mesh,disposed=false;
@@ -250,13 +253,17 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
   pmrem?.target?.dispose();
  }
  try{
+  trace?.step('model-decode');
   mesh=await decode(glb,renderer,signal);
   glb=null;
+  trace?.step('textures-upload');
   for(const texture of mesh.textures){
    await upload(renderer,signal,()=>renderer.initTexture(texture));
   }
+  trace?.step('environment-filter');
   await upload(renderer,signal,()=>{pmrem=prefilter(renderer,hdr);hdr=null;});
   signal.throwIfAborted();
+  trace?.step('assets-ready');
   return {
    entry,scene:mesh.scene,animations:mesh.animations,environment:pmrem.target?.texture??null,owns:mesh.owns,dispose,
    ledger:{decodedHdrBytes:pmrem.hdrBytes,pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,

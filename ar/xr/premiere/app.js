@@ -17,10 +17,17 @@ const lenses={
  'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景']
 };
 const params=new URLSearchParams(location.search);
+const traceMode=params.get('trace');
+const trace=['1','lan'].includes(traceMode)?
+ new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(([id])=>id===params.get('stage'))??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
 let preferred=null,mode=null,session,immersive,runtime,busy=false,fadeTimer,measurement;
-const report=()=>measurement?.report(diagnostics.current);
+const report=()=>{
+ const result=measurement?.report(diagnostics.current);
+ if(trace?.entries)return {...result,trace:trace.entries};
+ return result;
+};
 $('receipt').onclick=()=>{
  const data=report();
  if(!data)return;
@@ -87,7 +94,7 @@ function close(){
  audio.releaseVenue();
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=false;
- $('receipt').hidden=!measurement;
+ $('receipt').hidden=!measurement&&!trace?.entries;
  $('extras').hidden=true;$('credits').hidden=true;
  document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');
  clearTimeout(fadeTimer);preferences();notice('');
@@ -96,6 +103,7 @@ function close(){
 let startupError='';
 function error(e){
  if(e?.name==='AbortError')return;
+ trace?.error('boot',e);
  console.error(e);
  startupError=e.message;
  if(host.phase==='running')host.stop();else close();
@@ -137,18 +145,28 @@ async function prepareTheatre(){
  await runtime.prepare();
 }
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
- measure(time,views){measurement?.tick(time,views,immersive,host.renderer);},
+ trace,
+ measure(time,views){measurement?.tick(time,views,immersive,host.renderer);trace?.frame(views);},
  ready(media){
+  trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   measurement=new XRMeasurement();
-  immersive=runtime.mount({...options(),media,spaceId:diagnostics.current.spaceId,
+  immersive=runtime.mount({...options(),media,trace,spaceId:diagnostics.current.spaceId,
    virtual:mode==='immersive-vr',exit:()=>host.stop()});
  },
- frame(frame){return immersive?.frame({...frame,callbackHz:diagnostics.current.callbackHz});},
+ frame(frame){trace?.beginFrame();return immersive?.frame({...frame,callbackHz:diagnostics.current.callbackHz});},
  hidden(){immersive?.suspend();},
- beforeRelease(){immersive?.dispose();},
- end(){close();if(startupError)notice(startupError);},
+ beforeRelease(){trace?.mark('release');immersive?.dispose();},
+ end(){
+  const fail=diagnostics.current?.errors.at(-1);
+  if(fail&&trace?.failure!==fail)trace?.error(fail.stage,fail);
+  trace?.stop();close();if(startupError)notice(startupError);
+ },
  change(){
   const fail=diagnostics.current?.errors.at(-1);
+  if(fail&&trace?.active&&trace.failure!==fail){
+   trace.failure=fail;trace.error(fail.stage,fail);
+   if(host.phase==='idle')trace.stop();
+  }
   if(fail&&host.phase==='idle'){close();notice('头显会话未能启动 · '+fail.message);}
  }
 },{
@@ -160,7 +178,7 @@ async function start(xr){
  if(busy)return;
  startupError='';
  busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
- if(xr){measurement=null;mode=xr;$('receipt').hidden=true;}
+ if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected[0]);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected[1]+'…');
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
@@ -168,7 +186,9 @@ async function start(xr){
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);
-  prepareTheatre().catch(()=>{});
+  const preparation=prepareTheatre();
+  if(trace)preparation.then(()=>trace.mark('engine-ready'),e=>trace.error('engine',e));
+  else preparation.catch(()=>{});
   await entering;return;
  }
  try{
@@ -211,13 +231,14 @@ addEventListener('keydown',e=>{
 // The 2D browser window can disappear while an XR layer remains visible.
 // Only the XR session's own visibility / tracking callbacks pause that layer.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)session?.scene.suspend();});
-addEventListener('pagehide',()=>{host.stop();close();audio.dispose();});
-window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report};
+addEventListener('pagehide',()=>{trace?.flush();host.stop();close();audio.dispose();});
+window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace};
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
  const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
  preferred=ar?'immersive-ar':vr?'immersive-vr':null;
  $('device').textContent=ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机';
+ if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
  $('desktop').hidden=!preferred;
  $('enter').disabled=false;
