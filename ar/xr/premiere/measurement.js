@@ -23,11 +23,29 @@ export class XRMeasurement{
   this.full=new Intervals();this.steady=new Intervals();
   this.previous=null;this.wasSteady=false;
   this.frames=this.stereo=this.peakGpu=this.peakLoad=this.peakPcm=0;
+  this.playback={firstMs:null,stereo:0,peakScoreSeconds:0,actorDraws:0,waitingForFocus:0};
+  this.gpuTime={supported:false,samples:0,peakMs:null};
   this.venues=new Map();
  }
- tick(time,rendered,scene,renderer){
+ tick(time,rendered,scene,renderer,focused=true){
   const clock=scene?.snapshot?.clock,id=scene?.stageConfig?.id;
-  const stable=rendered===2&&scene&&!scene.venueChange&&clock?.playing&&clock.time>10.5&&clock.time<scene.director.clock.line.dissolveAtSec;
+  this.firstFrame??=time;
+  const playing=focused&&rendered===2&&!scene?.venueChange&&clock?.playing&&clock.time>0&&!scene.snapshot.state?.arrival;
+  if(!focused)this.playback.waitingForFocus++;
+  if(playing){
+   this.playback.firstMs??=Math.max(0,Math.round(time-this.firstFrame));
+   this.playback.stereo++;
+   this.playback.peakScoreSeconds=Math.max(this.playback.peakScoreSeconds,clock.time);
+   if(renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats?.drawn)this.playback.actorDraws++;
+  }
+  const timer=renderer.qualityTimer;
+  if(timer?.supported)this.gpuTime.supported=true;
+  if(timer?.sample&&timer.sample!==this.lastSample){
+   this.lastSample=timer.sample;
+   this.gpuTime.samples++;
+   this.gpuTime.peakMs=Math.max(this.gpuTime.peakMs??0,timer.sample.ms);
+  }
+  const stable=playing&&clock.time>10.5&&clock.time<scene.director.clock.line.dissolveAtSec;
   if(this.previous!==null&&time>this.previous){
    this.full.add(time-this.previous);
    if(stable&&this.wasSteady&&this.last===id)this.steady.add(time-this.previous);
@@ -48,6 +66,8 @@ export class XRMeasurement{
    startedAt:session.startedAt,eyes:session.eyes,invalidTimestamps:session.invalidTimestamps??0,
    errors:session.errors.map(({name,stage})=>({name,stage})),
    frames:this.frames,stereo:this.stereo,full:this.full.report(),steady:this.steady.report(),
+   playback:{...this.playback},gpuTime:{...this.gpuTime},layerScale:session.layerOptions?.renderScale,
+   requestedViewportScale:session.requestedViewportScale??null,
    peakGpu:this.peakGpu,peakLoadEstimate:this.peakLoad,peakPcm:this.peakPcm,venues:Object.fromEntries(this.venues)};
  }
 }

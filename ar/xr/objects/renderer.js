@@ -1,4 +1,5 @@
 import {SpatialOverlayRenderer} from '../../spatial/webgl-scene.js';
+import {bindNative} from '../../spatial/gl-state.js';
 import {ObjectRenderer} from '../../objects/renderer.js';
 import {inverseRigid,multiply,translated,scaled} from '../../spatial/math.js';
 import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
@@ -170,13 +171,24 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  }
 
  render(frame,scene,framebuffer){
+  this.waitingForFocus=!!scene.focusPanel;
+  // While the OS has focus, submit just one head-relative quad per eye.
+  // During loading keep stage compilation and the first actor draw intact,
+  // but don't render a warmed venue repeatedly behind the arrival panel.
+  if(this.premiere&&!this.desktopTarget&&
+   (scene.focusPanel||scene.state.arrival&&(!this.stage||this.stage.warmed&&!scene.motions?.length)))
+   return this.renderWaitingPanel(frame,scene,framebuffer);
+  if(this.waitingPanel){this.lastHud=null;this.waitingPanel=null;}
   this.virtual=scene.virtual;
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
   this.blendMode=frame.environmentBlendMode??(this.virtual?'opaque':'alpha-blend');
   this.stage?.update(frame,scene,this.blendMode);
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
   if(this.openingHud!==openingHud){this.openingHud=openingHud;this.lastHud=null;}
-  const sampled=this.qualityTimer?.begin(scene.stageState?.adaptive?.sampleEpoch);
+  // A negative epoch is diagnostic only. It can never feed a cold-start
+  // timer result into AdaptiveQuality's steady-state policy.
+  const epoch=scene.stageState?.adaptive?.sampleEpoch;
+  const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu?-1:0));
   try{
    const eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
    if(this.premiere&&this.stage?.warmed&&this.motionFrames[0]?.actor.renderer.lastDrawStats.drawn)
@@ -184,6 +196,32 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    return eyes;
   }
   finally{if(sampled)this.qualityTimer.end();}
+ }
+
+ renderWaitingPanel(frame,scene,fb){
+  this.motionFrames=[];
+  this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
+  const gl=this.gl,label=scene.state.arrival.label;
+  const model=scaled(scene.panel,...scene.panelSize,1);
+  let eyes=0;
+  for(const view of frame.views){
+   const v=view.viewport;
+   if(!v||v.width<=0||v.height<=0)continue;
+   // The native HUD uses texture unit 0 only. No Three state or XR target is retained.
+   bindNative(gl,fb,v,this.vao,1);
+   if(!eyes){
+    if(this.waitingPanel!==label)this.lastHud=null;
+    if(!scene.focusPanel||this.waitingPanel!==label)this.updateHud(scene.state);
+    this.waitingPanel=label;
+   }
+   gl.clearColor(0,0,0,frame.environmentBlendMode==='opaque'?1:0);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+   this.drawTexture(this.hudTexture,multiply(view.projection,view.viewMatrix),model);
+   eyes++;
+  }
+  gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+  return eyes;
  }
 
  clear(framebuffer){

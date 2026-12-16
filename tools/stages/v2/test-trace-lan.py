@@ -8,7 +8,7 @@ import sys
 from threading import Thread
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from premiere_lan import LocalServer, TheatreHandler
+from premiere_lan import HOME, LocalServer, TheatreHandler
 
 with LocalServer(('127.0.0.1', 0), TheatreHandler) as server:
     worker = Thread(target=server.serve_forever, daemon=True)
@@ -28,6 +28,13 @@ with LocalServer(('127.0.0.1', 0), TheatreHandler) as server:
             client.close()
 
     try:
+        query = 'xrQuality=light&trace=lan'
+        for url, destination in [('/', HOME), ('/?' + query, '/ar/xr/premiere.html?profile=v2&' + query)]:
+            client = HTTPConnection(*server.server_address, timeout=2)
+            client.request('GET', url)
+            response = client.getresponse()
+            assert response.status == 302 and response.getheader('Location') == destination
+            client.close()
         assert submit([sample]) == 405
         capture = io.StringIO()
         server.trace_log = logging.Logger('test')
@@ -42,6 +49,8 @@ with LocalServer(('127.0.0.1', 0), TheatreHandler) as server:
         assert not capture.getvalue()
         assert submit([sample]) == 204
         assert json.loads(capture.getvalue()) == sample
+        assert submit([dict(sample, event='eye-output', task='dance', leftLit=220, rightLit=239,
+                            leftAlpha=255, rightAlpha=256)]) == 204
     finally:
         server.shutdown()
         worker.join()

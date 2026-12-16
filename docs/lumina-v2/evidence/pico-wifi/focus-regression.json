@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-16",
+  "environment": "Desktop Chromium with WebGL2 and simulated stereo WebXR. No physical headset.",
+  "venue": "celestial-pavilion",
+  "actor": "id01",
+  "notes": [
+    "Normal (0.85) and light (0.60) over LAN HTTPS. Playback from entry to end without seeking. firstMs is relative to the first XR frame. peakClip is in ms.",
+    "Interruption is a separate scripted focus regression on localhost. Counts describe app callbacks, not compositor display rates."
+  ],
+  "normal": [
+    {
+      "mode": "immersive-ar",
+      "frames": 1368,
+      "stereo": 1368,
+      "end": 28,
+      "gl": 0,
+      "playback": {
+        "firstMs": 2501,
+        "stereo": 1286,
+        "peakScoreSeconds": 27.997982999904632,
+        "actorDraws": 1181,
+        "waitingForFocus": 9
+      },
+      "gpu": {
+        "supported": true,
+        "samples": 156,
+        "peakMs": 23.616128
+      },
+      "errors": [],
+      "peakClip": 10000,
+      "clean": true
+    },
+    {
+      "mode": "immersive-vr",
+      "frames": 1364,
+      "stereo": 1364,
+      "end": 28,
+      "gl": 0,
+      "playback": {
+        "firstMs": 1768,
+        "stereo": 1284,
+        "peakScoreSeconds": 27.978768999952315,
+        "actorDraws": 1179,
+        "waitingForFocus": 9
+      },
+      "gpu": {
+        "supported": true,
+        "samples": 156,
+        "peakMs": 25.059808
+      },
+      "errors": [],
+      "peakClip": 10000,
+      "clean": true
+    }
+  ],
+  "light": [
+    {
+      "scale": 0.6,
+      "mode": "immersive-ar",
+      "frames": 1367,
+      "stereo": 1367,
+      "end": 28,
+      "gl": 0,
+      "playback": {
+        "firstMs": 2560,
+        "stereo": 1284,
+        "peakScoreSeconds": 27.999815666523617,
+        "actorDraws": 1179,
+        "waitingForFocus": 9
+      },
+      "gpu": {
+        "supported": true,
+        "samples": 156,
+        "peakMs": 24.640288
+      },
+      "errors": [],
+      "peakClip": 10000,
+      "clean": true
+    },
+    {
+      "scale": 0.6,
+      "mode": "immersive-vr",
+      "frames": 1366,
+      "stereo": 1366,
+      "end": 28,
+      "gl": 0,
+      "playback": {
+        "firstMs": 1819,
+        "stereo": 1284,
+        "peakScoreSeconds": 27.990250000095365,
+        "actorDraws": 1179,
+        "waitingForFocus": 9
+      },
+      "gpu": {
+        "supported": true,
+        "samples": 156,
+        "peakMs": 25.71264
+      },
+      "errors": [],
+      "peakClip": 10000,
+      "clean": true
+    }
+  ],
+  "interruption": {
+    "blocked": {
+      "eyes": [
+        422,
+        444
+      ],
+      "w": 870,
+      "h": 435,
+      "gl": 0
+    },
+    "startup": {
+      "released": true,
+      "expired": 1,
+      "waiting": true,
+      "playing": 0
+    },
+    "lit": {
+      "eyes": [
+        2820,
+        3009
+      ],
+      "w": 614,
+      "h": 307,
+      "gl": 0
+    },
+    "suspended": {
+      "draws": 0,
+      "preparations": 0,
+      "time": 8,
+      "running": false,
+      "playing": false
+    },
+    "resumed": {
+      "time": 8.15737533333333,
+      "actor": 2.157,
+      "draws": 40,
+      "gl": 0,
+      "playing": true
+    },
+    "sessions": {
+      "requests": [
+        {
+          "mode": "immersive-ar",
+          "required": [
+            "local-floor"
+          ],
+          "optional": [
+            "hand-tracking"
+          ],
+          "activated": true
+        },
+        {
+          "mode": "immersive-ar",
+          "required": [
+            "local-floor"
+          ],
+          "optional": [
+            "hand-tracking"
+          ],
+          "activated": true
+        },
+        {
+          "mode": "immersive-vr",
+          "required": [
+            "local-floor"
+          ],
+          "optional": [
+            "hand-tracking"
+          ],
+          "activated": true
+        }
+      ],
+      "planeReads": 0,
+      "capture": 0,
+      "errors": []
+    },
+    "playback": {
+      "firstMs": 2609,
+      "stereo": 26,
+      "peakScoreSeconds": 8.15737533333333,
+      "actorDraws": 11,
+      "waitingForFocus": 77
+    }
+  }
+}

@@ -1,7 +1,29 @@
 import {rayFromMatrix,distance} from './math.js';
+import {registerXRFramebuffer} from './gl-state.js';
 import {readHandJoints} from './hand-joints.js';
 import {RoomAnchor} from './room-anchor.js';
 import {SpaceProProbe,PROBE_OPTIONAL_FEATURES,PROBE_DEPTH_SENSING} from './space-pro-probe.js';
+
+// The runtime can request lower fill cost before our timing window is full.
+// Agree on a single stereo ratio before getViewport locks the native views.
+function followViewportHint(views,record){
+ if(record.viewportScalingUnavailable||!views.length)return;
+ let ratio=1;
+ for(const view of views){
+  const value=view.recommendedViewportScale;
+  if(!Number.isFinite(value)||value<=0||value>1||typeof view.requestViewportScale!=='function')return;
+  ratio=Math.min(ratio,value);
+ }
+ if(ratio===(record.requestedViewportScale??1))return;
+ try{
+  for(const view of views)view.requestViewportScale(ratio);
+  record.requestedViewportScale=ratio;
+ }catch{
+  // Some runtimes expose the method on layers that cannot be resized.
+  for(const view of views)try{view.requestViewportScale(1);}catch{}
+  record.viewportScalingUnavailable=true;
+ }
+}
 
 // Owns the session, reference space, raw XR objects and framebuffer lifetime.
 // Consumers receive plain frame snapshots; render targets stay in this family.
@@ -62,8 +84,10 @@ export class WebXRSessionHost{
   const premiere=mode==='premiere';
   const hands=mode==='hands'||mode==='room'||premiere;
   if(premiere){
+   // The show is placed from the viewer on local-floor. On PICO even an
+   // optional plane request can transfer the foreground to Room Capture.
    request.requiredFeatures=['local-floor'];
-   request.optionalFeatures=sessionMode==='immersive-ar'?['hand-tracking','plane-detection','anchors']:['hand-tracking'];
+   request.optionalFeatures=['hand-tracking'];
    delete request.domOverlay;
   }else if(hands){
    request.requiredFeatures=['local-floor','hand-tracking'];
@@ -90,7 +114,7 @@ export class WebXRSessionHost{
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
    record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
    record.domOverlay=session.domOverlayState?.type||null;
-   record.roomCapture={available:typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
+   record.roomCapture={available:!premiere&&typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.ensureHealthyCanvas();
    const antialias=false; // XR depth cannot be resolved from multisampled layers.
    const stencil=this.options.stencil===true;
@@ -123,7 +147,9 @@ export class WebXRSessionHost{
     if(this.session!==session)return;
     record.visibility=session.visibilityState;this.probe?.onVisibility(record.visibility);this.state.event('visibility',{value:record.visibility});
     this.callbacks.trace?.mark('xr-visibility');
-    if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}
+    if(record.visibility==='hidden'||(premiere&&record.visibility==='visible-blurred')){
+     this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();
+    }
     this.callbacks.change?.();
    });
    session.addEventListener('inputsourceschange',event=>{
@@ -181,8 +207,11 @@ export class WebXRSessionHost{
      let renderedViews=0;
      const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
      if(viewer&&session.visibilityState!=='hidden'){
+      if(premiere&&session.visibilityState==='visible')followViewportHint(viewer.views,record);
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
-      const planes=record.roomCapture.busy?[]:this.planes(native,reference),inputs=record.roomCapture.busy?[]:Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
+      const planes=record.roomCapture.busy?[]:this.planes(native,reference);
+      const inputs=record.roomCapture.busy||(premiere&&session.visibilityState!=='visible')?[]:
+       Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
       const predicted=native.predictedDisplayTime??time;
       const display=premiere&&(!Number.isFinite(predicted)||predicted<0)?time:predicted;
@@ -193,7 +222,13 @@ export class WebXRSessionHost{
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
       record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
       record.inputs=inputs.map(({id,kind,handedness,targetRayMode,profiles,pressed,ray,grip,buttons})=>({id,kind,handedness,targetRayMode,profiles,pressed,ray:!!ray,grip:!!grip,buttons}));
-      const scene=this.callbacks.frame?.(frame);if(scene){renderedViews=this.renderer.render(frame,scene,this.layer.framebuffer);record.lastRenderedViews=renderedViews;record.renderedViews+=renderedViews;}
+      const scene=this.callbacks.frame?.(frame);
+      if(scene){
+       const fb=this.layer.framebuffer;
+       registerXRFramebuffer(fb);
+       renderedViews=this.renderer.render(frame,scene,fb);
+       record.lastRenderedViews=renderedViews;record.renderedViews+=renderedViews;
+      }
      }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
      this.callbacks.measure?.(time,renderedViews);
      this.consecutiveFrameErrors=0;
@@ -246,6 +281,7 @@ export class WebXRSessionHost{
  owns(session,serial){return this.session===session&&this.serial===serial&&this.phase==='starting';}
  planes(frame,reference=this.reference,recordUpdate=true){
   const record=this.state.current;let detected;
+  if(record?.mode==='premiere')return [];
   try{detected=frame.detectedPlanes;}catch(error){if(!this.planeError){this.planeError=true;this.state.event('plane-api-unavailable',{name:error.name,message:error.message});}}
   if(recordUpdate){record.planeApi=detected!=null;record.planeCount=detected?.size??0;record.planeCountMax=Math.max(record.planeCountMax,record.planeCount);}
   const planes=[];

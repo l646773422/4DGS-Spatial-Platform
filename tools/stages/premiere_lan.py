@@ -12,7 +12,7 @@ from pathlib import Path
 import socket
 import ssl
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from review import Handler, LocalServer, sources
 
@@ -22,7 +22,7 @@ PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16
 TRACE_FIELDS = set('''run seq at ms event phase doc focus xr mode stage activation where name
     gate loading hud status ready warmed primed tracking frames stereo sinceFrame gap render
     playing score source actor drawn audio audioTime contextLost errors width height renderScale
-    planes anchors task bytes'''.split())
+    planes anchors task bytes leftLit rightLit leftAlpha rightAlpha'''.split())
 
 
 def trace_rows(payload):
@@ -106,9 +106,15 @@ class TheatreHandler(Handler):
 
     def send_item(self, body):
         url = urlsplit(self.path)
+        # A diagnostic bookmark must reach the show with tracing intact, even
+        # when the normal landing page has links to several different apps.
         if url.path == '/':
+            diagnostic = parse_qs(url.query).get('trace') == ['lan']
+            location = '/ar/xr/premiere.html?profile=v2' if diagnostic else HOME
+            if url.query:
+                location += ('&' if '?' in location else '?') + url.query
             self.send_response(302)
-            self.send_header('Location', HOME + ('&' + url.query if url.query else ''))
+            self.send_header('Location', location)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', '0')
             self.end_headers()
