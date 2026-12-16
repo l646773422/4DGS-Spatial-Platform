@@ -25,8 +25,9 @@ MIME = {
     '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
     '.jpg':'image/jpeg','.png':'image/png','.ktx2':'image/ktx2','.hdr':'application/octet-stream',
     '.woff2':'font/woff2','.glb':'model/gltf-binary','.ogg':'audio/ogg','.mp3':'audio/mpeg',
+    '.opus':'audio/ogg; codecs=opus','.m4a':'audio/mp4',
     '.wav':'audio/wav','.svg':'image/svg+xml','.mp4':'video/mp4','.webp':'image/webp',
-    **dict.fromkeys(('.tflite','.obj','.task','.ftc','.gsseq','.gseq','.ply','.i3dv','.bin','.data'), 'application/octet-stream')
+    **dict.fromkeys(('.tflite','.obj','.task','.ftc','.pcm','.gsseq','.gseq','.ply','.i3dv','.bin','.data'), 'application/octet-stream')
 }
 
 
@@ -52,6 +53,8 @@ def sources(base):
     else:
         for path in base.rglob('*'):
             name=path.relative_to(base)
+            if name.as_posix().lower().startswith('content/cast-ext/'):
+                continue
             if path.suffix.lower() not in MIME or not path.is_file() or any(k.startswith('.') for k in name.parts):
                 continue
             if path.resolve().is_relative_to(base):
@@ -61,6 +64,45 @@ def sources(base):
         if name not in table:
             raise ValueError('Missing '+name)
     return table, version
+
+
+def mount_cast(table, directory):
+    """Only serve verified programme entries from an explicit local mount."""
+    root=directory.resolve()
+    manifest=root/'catalog.json'
+    if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size>262144:
+        raise ValueError('Invalid cast manifest')
+    catalog=json.loads(manifest.read_bytes())
+    if catalog.get('schemaVersion')!=1 or not catalog.get('items'):
+        raise ValueError('Empty cast manifest')
+    prefix='content/cast-ext/'
+    if any(key.lower().startswith(prefix) for key in table):
+        raise ValueError('Duplicate cast mount')
+    mounted={prefix+'catalog.json':manifest}
+    for item in catalog['items']:
+        ident=item['id']
+        if not re.fullmatch('[a-z][a-z0-9-]{0,47}',ident):
+            raise ValueError('Invalid performer ID')
+        assets={entry['name'] for entry in item['files']}
+        if not any(assets==required for required in [
+                {'actor.gsseq'},{'actor.gsseq','choreography.json','music.m4a','score.pcm'},
+                {'actor.gsseq','choreography.json','music.ogg','score.pcm'}]):
+            raise ValueError('Invalid cast resources')
+        for entry in item['files']:
+            key=ident+'/'+entry['name']
+            path=root/key
+            if (prefix+key in mounted or path.resolve()!=path or not path.is_file()
+                    or path.stat().st_size!=entry['bytes']):
+                raise ValueError('Invalid cast file '+key)
+            checksum=sha256()
+            with path.open('rb') as stream:
+                for chunk in iter(lambda:stream.read(1048576),b''):
+                    checksum.update(chunk)
+            if checksum.hexdigest()!=entry['sha256']:
+                raise ValueError('Cast integrity failure '+key)
+            mounted[prefix+key]=path
+    table.update(mounted)
+    return catalog['items'][0]['id'],sha256(manifest.read_bytes()).hexdigest()[:16]
 
 
 def bounds(header, size):
@@ -149,13 +191,25 @@ class Handler(BaseHTTPRequestHandler):
         if not source:
             self.send_error(404)
             return
-        size=source.stat().st_size
+        stat=source.stat()
+        size=stat.st_size
+        # A representation change must never splice two media streams.
+        etag=f'"{stat.st_ino:x}-{stat.st_mtime_ns:x}-{size:x}"'
+        modified=self.date_time_string(stat.st_mtime)
         header=self.headers.get('Range')
+        if self.headers.get('If-Range') not in (None,etag,modified):
+            header=None
+        if self.headers.get('If-None-Match')==etag and not header:
+            self.send_response(304)
+            self.send_header('ETag',etag)
+            self.end_headers()
+            return
         try:
             start,end=bounds(header,size)
         except ValueError:
             self.send_response(416)
             self.send_header('Content-Range',f'bytes */{size}')
+            self.send_header('Content-Length','0')
             self.end_headers()
             return
         self.send_response(206 if header else 200)
@@ -163,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime)
         self.send_header('X-Lumina-Stage',self.server.version)
         self.send_header('Accept-Ranges','bytes')
+        self.send_header('ETag',etag)
+        self.send_header('Last-Modified',modified)
         self.send_header('Content-Length',str(end-start+1))
         self.send_header('Cache-Control','no-cache')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -240,17 +296,26 @@ def pico_usb(port,open_page=True,command=adb):
 
 
 def main():
+    global HOME
     parser=argparse.ArgumentParser(description=__doc__)
     base=HERE/'4dgs' if (HERE/'4dgs/release.json').is_file() else HERE.parents[1]/'ar'
     parser.add_argument('--root',type=Path,default=base)
     parser.add_argument('--no-browser',action='store_true')
+    parser.add_argument('--cast-ext',type=Path,help='private folder with a verified v5 cast catalog')
     parser.add_argument('--verify',action='store_true')
     parser.add_argument('--pico',action='store_true',help='open the review on an already authorized PICO via adb')
     parser.add_argument('--port',type=int,default=18769)
+    parser.add_argument('--premiere',action='store_true',help='open the standalone Premiere v2 theatre')
     args=parser.parse_args()
+    if args.premiere:
+        HOME='/ar/xr/premiere.html?profile=v2'
     if not 0<=args.port<65536:
         parser.error('Invalid port')
     table,version=sources(args.root.resolve())
+    if args.cast_ext:
+        ident,key=mount_cast(table,args.cast_ext)
+        version+='-cast-'+key
+        HOME='/ar/xr/premiere.html?profile=v2&cast='+ident
     if args.verify:
         print('Verified',version,len(table),'files')
         return

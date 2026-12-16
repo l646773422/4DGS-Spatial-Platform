@@ -57,6 +57,27 @@ export class ThreeStageHost {
   this.box=set;
  }
 
+ // This view never owns a GL name. Detach immediately after Pass A.
+ borrowReflection(texture){
+  if(!this.reflectionView){
+   const view=this.reflectionView=new T.Texture();
+   view.isRenderTargetTexture=true;
+   view.generateMipmaps=false;view.flipY=false;
+   view.minFilter=view.magFilter=T.LinearFilter;
+   this.detachOnLoss=()=>this.detachReflection();
+   this.gl.canvas.addEventListener('webglcontextlost',this.detachOnLoss);
+  }
+  this.renderer.properties.get(this.reflectionView).__webglTexture=texture;
+  this.borrowing=true;
+  return this.reflectionView;
+ }
+ detachReflection(){
+  if(!this.borrowing)return;
+  this.borrowing=false;
+  this.renderer.properties.remove(this.reflectionView);
+  this.box?.setReflection?.(null);
+ }
+
  diagnostics(){
   const {render,memory}=this.renderer.info;
   return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
@@ -90,7 +111,7 @@ export class ThreeStageHost {
  }
 
  draw(pass,view,fb,linear=false){
-  if(!this.active)return;
+  if(!this.active){this.detachReflection();return;}
   if(!fb)throw new Error('A borrowed WebGL framebuffer is required');
   const {renderer,gl,xrRT,camera,box}=this;
   const v=view.viewport;
@@ -118,7 +139,16 @@ export class ThreeStageHost {
    if(!this.warmups.has(key)){
     const programs=new Set();
     for(const scene of pass==='A'?[box.A,box.punch]:[box.C]){
-     for(const mat of renderer.compile(scene,camera)){
+     // Include the stage lights in the cold compilation even when the first
+     // cue hides the building. Three counts lights with traverseVisible.
+     const parent=scene===box.A&&box.compileRoot;
+     const visible=parent?.visible;
+     let materials;
+     try{
+      if(parent)parent.visible=true;
+      materials=renderer.compile(scene,camera);
+     }finally{if(parent)parent.visible=visible;}
+     for(const mat of materials){
       const program=renderer.properties.get(mat).currentProgram;
       if(program)programs.add(program);
      }
@@ -132,6 +162,7 @@ export class ThreeStageHost {
    renderer.render(box[pass],camera);
    if(pass==='A'&&lens)renderer.render(box.punch,camera);
   }finally{
+   this.detachReflection();
    renderer.setRenderTargetFramebuffer(xrRT,undefined);
    // Drop the WebGLState framebuffer cache as well as the RT properties.
    renderer.resetState();
@@ -141,6 +172,17 @@ export class ThreeStageHost {
  dispose(){
   if(this.disposed)return;
   this.disposed=true;
+  this.detachReflection();
+  if(this.detachOnLoss)this.gl.canvas.removeEventListener('webglcontextlost',this.detachOnLoss);
+  this.reflectionView=null;
+  // r170 marks the linked shaders for deletion only on first use. A compiled
+  // variant can stay invisible for the whole show. Mark all remaining shaders
+  // before materials release their programs, even when warm-up was cancelled.
+  // deleteShader is idempotent for an attached, already flagged shader.
+  if(!this.gl.isContextLost())for(const entry of this.renderer.info.programs){
+   this.gl.deleteShader(entry.vertexShader);
+   this.gl.deleteShader(entry.fragmentShader);
+  }
   this.box?.dispose();this.warmups?.clear();
   this.renderer.properties.remove(this.xrRT);
   this.renderer.dispose();

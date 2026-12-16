@@ -42,7 +42,7 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
     ".gsseq": "application/octet-stream", ".gseq": "application/octet-stream",
     ".ktx2": "image/ktx2", ".hdr": "application/octet-stream",
     ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
-    ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav",
+    ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg; codecs=opus", ".m4a": "audio/mp4", ".wav": "audio/wav",
     ".i3dv": "application/octet-stream",
     ".glb": "model/gltf-binary", ".tflite": "application/octet-stream",
     ".ply": "application/octet-stream", ".obj": "text/plain; charset=utf-8",
@@ -447,6 +447,9 @@ class Handler(BaseHTTPRequestHandler):
             if not relative or relative.endswith("/"):
                 relative += "index.html"
             source = (AR_ROOT / relative).resolve()
+            if source.is_relative_to(AR_ROOT / 'content' / 'cast-ext'):
+                self.send_error(404)
+                return
             mime = STATIC_TYPES.get(source.suffix.lower())
             if source.name in ("LICENSE", "PACKAGE-LICENSE", "NOTICE"):
                 mime = "text/plain; charset=utf-8"
@@ -465,11 +468,12 @@ class Handler(BaseHTTPRequestHandler):
     def serve_source(self, source, name, mime, path, ar_prefix, head):
         stat = source.stat()
         size = stat.st_size
-        is_asset = name.endswith(".ftc")
+        is_asset = source.suffix.lower() in (".ftc", ".gsseq", ".ogg", ".opus", ".m4a", ".mp3")
         is_versioned_asset = bool(re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", urlsplit(self.path).query)) and source.suffix.lower() in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm", ".jpg", ".jpeg", ".png", ".webp")
         etag = '"' + file_sha256(str(source), stat.st_mtime_ns, size) + '"'
+        modified = self.date_time_string(stat.st_mtime)
         range_header = self.headers.get("Range") if is_asset else None
-        if self.headers.get("If-Range") not in (None, etag):
+        if self.headers.get("If-Range") not in (None, etag, modified):
             range_header = None
         if etag and self.headers.get("If-None-Match") == etag and not range_header:
             self.send_response(304)
@@ -504,6 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cross-Origin-Opener-Policy", "same-origin")
                 self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         self.send_header("ETag", etag)
+        self.send_header("Last-Modified", modified)
         if is_asset:
             self.send_header("Accept-Ranges", "bytes")
         if range_header:

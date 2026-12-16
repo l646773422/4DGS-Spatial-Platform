@@ -12,6 +12,8 @@ const letterRows = [
 export const FX_MODE_STATUE = 9;
 export const FX_MODE_AWAKEN = 10;
 export const FX_MODE_SPREAD = 11;
+export const FX_MODE_GATHER = 12;
+export const FX_MODE_ASCEND = 13;
 
 export const LENS_MODES = {
  core: { id: 'core', label: '高斯核拆解', code: 1 },
@@ -142,14 +144,34 @@ uniform int uFxMode;
 uniform float uFxProgress,uFxHeight,uFxParticleFraction,uFxClock,uFxPull;
 uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront,uFxOrigin;
 uniform float uStageLight,uStageClock,uStagePulse;
+uniform float uActorExposure,uRimBoost;
+uniform vec3 uStageTint;
+uniform int uTouchCount,uHasGrade,uPremiere;
+uniform vec4 uTouch;
 uniform vec4 uStageKey; // normalized source-space direction, floor proximity
 uniform vec3 uStageRimL,uStageRimR;
 uniform vec2 uStageCenter;
 
+// Space is normalized by performer height. The strongest possible push
+// is .033 of height (4.95 mm on the palm), below the .035 limit.
+void brushHem(inout vec3 pos){
+ mat3 axes=mat3(uFxRight,uFxUp,uFxFront);
+ vec3 local=(pos-uFxPivot)*axes/uFxHeight;
+ vec3 dist=local-uTouch.xyz;
+ float w=exp(-59.*dot(dist,dist))*clamp(uTouch.w,0.,1.)*(1.-smoothstep(.38,.55,local.y));
+ pos+=axes*normalize(dist+vec3(.001,.018,.007))*(uFxHeight*.033*w);
+}
 vec3 applyStageLighting(vec3 rgb,vec3 pos,vec3 eye){
  if(uStageLight<=0.)return rgb;
  mat3 basis=mat3(uFxRight,uFxUp,uFxFront);
  vec3 local=(pos-uFxPivot)*basis/max(uFxHeight,1e-4);
+ // Standalone legacy calibration shaders have zero-initialized uniforms.
+ float boost=uHasGrade==1?uRimBoost:1.;
+ if(uHasGrade==1)rgb*=uActorExposure*mix(uStageTint,vec3(1.),smoothstep(.54,.70,local.y));
+ if(uTouchCount>0){
+  vec3 delta=local-uTouch.xyz;
+  rgb+=vec3(1.,.48,.13)*(.14*uTouch.w*exp(-180.*dot(delta,delta)));
+ }
  vec2 radialXZ=local.xz-uStageCenter;
  float rLen=length(radialXZ);
  vec3 pseudoNormal=rLen>1e-4?normalize(vec3(radialXZ.x/rLen,.14*(local.y-.45),radialXZ.y/rLen)):vec3(0.,1.,0.);
@@ -165,13 +187,13 @@ vec3 applyStageLighting(vec3 rgb,vec3 pos,vec3 eye){
   float guard=1.-.82*smoothstep(.45,.72,local.y);
   float rim=grazing*grazing*guard*smoothstep(.015,.092,rLen);
   float side=smoothstep(-.48,.48,dot(pseudoNormal.xz,vec2(key.z,-key.x)));
-  vec3 edge=mix(uStageRimL,uStageRimR,side)*(.046*rim);
+  vec3 edge=mix(uStageRimL,uStageRimR,side)*(.046*rim*boost);
   float low=(1.-smoothstep(.015,.18,local.y))*uStageKey.w;
   vec3 reflected=mix(uStageRimL,uStageRimR,.32+.36*side)*(.025*low);
   vec3 headroom=clamp(1.-rgb*.86,0.,1.);
   float pulse=1.+.09*clamp(uStagePulse,0.,1.);
   vec3 lift=rgb*(light*.016)+(edge+reflected)*pulse;
-  return rgb+headroom*min(lift,vec3(.073))*min(uStageLight,1.);
+  return rgb+headroom*min(lift,vec3(.073*max(1.,boost)))*min(uStageLight,1.);
  }
  float ndotv=clamp(dot(pseudoNormal,viewLocal),0.,1.);
  float rim=pow(max(1.-ndotv,1e-4),2.15);
@@ -318,6 +340,7 @@ vec3 marbleTone(vec3 baseRgb,float y,vec4 seed){
  float vein=.5+.5*sin(14.*y+6.2831853*seed.y);
  vec3 stone=mix(vec3(.26,.30,.36),vec3(.96,.94,.89),pow(max(luma,1e-4),.76));
  stone+=vec3(.08,.07,.04)*smoothstep(.65,1.,y)+vec3(.12,.09,.03)*vein*smoothstep(.72,.98,luma);
+ if(uPremiere>0)stone=mix(vec3(.044,.19,.222),vec3(.91,1.05,.938),luma)*(.85+.21*vein);
  return stone;
 }
 
@@ -345,10 +368,10 @@ void statueEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,
 
 void awakenEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,float t,vec3 baseRgb,vec3 originP,vec4 seed){
  float dist=length(p-originP);
- float front=mix(-.08,1.95,t);
+ float front=mix(-.08,uPremiere>0?1.19:1.95,t);
  float edge=front-dist-.045*(seed.x-.5);
  float stoneMask=1.-smoothstep(-.055,.065,edge);
- float ring=1.-smoothstep(0.,.105,abs(edge));
+ float ring=(1.-smoothstep(0.,.105,abs(edge)))*(uPremiere==2?.27:1.);
  vec3 stone=marbleTone(baseRgb,p.y,seed);
  if(ring>.01){
   vec3 dir=dist>1e-4?(p-originP)/dist:vec3(0.,1.,0.);
@@ -359,6 +382,23 @@ void awakenEffect(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,
  float totalAlpha=clamp(max(stoneMask*.94,ring*.96),0.,1.);
  vec3 color=ring>stoneMask*.6?mix(stone,glow,clamp(ring*1.25,0.,1.)):stone;
  tint=vec4(color,totalAlpha);
+}
+
+void driftGold(inout vec3 p,inout vec3 scale,inout float alpha,out vec4 tint,float t,vec4 seed,bool ascent,vec3 rgb){
+ float height=clamp(p.y,0.,1.);
+ float delay=(ascent?1.-height:height)*.39+.29*seed.z;
+ float progress=smoothstep(delay,delay+.32,t);
+ float dust=ascent?progress:1.-progress;
+ float spin=6.283185*seed.y+(ascent?2.8:4.5)*dust;
+ float r=(.16+.84*seed.w)*dust;
+ vec3 sweep=vec3(cos(spin)*r,dust*(ascent?.49+.84*seed.y:seed.z-height),sin(spin)*r);
+ p+=sweep*(uPremiere==2?.19:1.);
+ float keep=1.-smoothstep(uFxParticleFraction*.76,uFxParticleFraction,seed.x);
+ float lum=.54+.46*sin(4.*uFxClock+17.*seed.w);
+ alpha=mix(alpha,(.28+.55*lum)*keep,dust)*(ascent?1.-smoothstep(.64,1.,t):smoothstep(0.,.22,t));
+ scale=mix(scale,vec3(uFxHeight*(.0016+.0028*seed.y)),dust);
+ vec3 base=ascent?rgb:marbleTone(rgb,height,seed);
+ tint=vec4(mix(base,mix(vec3(1.23,.57,.1),vec3(1.28,1.09,.69),seed.y),dust),ascent?dust:.94);
 }
 
 void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4 tint,out vec2 bowTurn,vec3 baseRgb){
@@ -377,6 +417,8 @@ void applyActorEffect(inout vec3 pos,inout vec3 scale,inout float alpha,out vec4
   vec4 seed=effectSeed(splatHash(aId));
   vec3 originP=(uFxOrigin-uFxPivot)*basis/uFxHeight;
   switch(uFxMode){
+   case 12:driftGold(p,scale,alpha,tint,t,seed,false,baseRgb);break;
+   case 13:driftGold(p,scale,alpha,tint,t,seed,true,baseRgb);break;
    case 1:scanEffect(p,scale,alpha,tint,t,seed);break;
    case 2:stardustEffect(p,scale,alpha,tint,t,seed);break;
    case 3:portalEffect(p,scale,alpha,tint,t,seed);break;

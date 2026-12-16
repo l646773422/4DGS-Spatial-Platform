@@ -1,0 +1,70 @@
+{
+  "cycles": {
+    "device": "OPTIX NVIDIA GeForce RTX 5070 Ti",
+    "samples": 256,
+    "size": 2048,
+    "blender": "4.5.3 LTS",
+    "stage": "celestial-pavilion",
+    "passes": {
+      "occlusion": {
+        "denoiser": "OIDN",
+        "rms": 0.023991066962480545,
+        "mean": 0.32346847653388977
+      },
+      "irradiance": {
+        "denoiser": "OIDN",
+        "rms": 0.07585793733596802,
+        "mean": 0.16336238384246826
+      }
+    },
+    "panorama": {
+      "resolution": [
+        2048,
+        1024
+      ],
+      "camera": [
+        0.0,
+        0.0,
+        1.3700000047683716
+      ],
+      "samples": 32
+    }
+  },
+  "model": "celestial-pavilion/premiere/stage.glb",
+  "environment": "celestial-pavilion/premiere/house.hdr",
+  "triangles": 49056,
+  "parts": {
+    "Moonstone": 128,
+    "Lotus": 2304,
+    "Collar": 4992,
+    "Inlay": 1024,
+    "Path": 1200,
+    "Plinths": 2016,
+    "Vermilion": 1728,
+    "Filigree": 7320,
+    "Chimes": 288,
+    "Pagodas": 11136,
+    "Spines": 6552,
+    "Lanterns": 1920,
+    "Bridges": 864,
+    "Balusters": 1824,
+    "Coping": 576,
+    "LotusWheel": 4272,
+    "LotusGlass": 912
+  },
+  "slots": {
+    "jade-base": 0,
+    "jade-mr": 1,
+    "jade-normal": 2,
+    "bake": 3,
+    "chased-base": 4,
+    "chased-mr": 5,
+    "chased-normal": 6,
+    "basalt-base": 7,
+    "basalt-mr": 8,
+    "basalt-normal": 9
+  },
+  "animations": [
+    "LotusWheel"
+  ]
+}

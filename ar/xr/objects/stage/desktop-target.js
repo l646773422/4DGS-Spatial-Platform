@@ -26,7 +26,7 @@ out vec4 result;
 
 // Isolate bright linear lights before averaging. A single hot LED still contributes
 // when its other 15 neighbours are dark. No native splats or HUD enter this pass.
-const extract=header+`
+export const extract=header+`
 uniform float threshold, knee;
 void main(){
  ivec2 size=textureSize(image,0);
@@ -58,7 +58,7 @@ void main(){
  result=vec4(c,1.);
 }`;
 
-const tone=header+`
+export const tone=header+`
 uniform sampler2D glow;
 uniform float strength, exposure;
 vec3 acesFilm(vec3 x){
@@ -269,7 +269,7 @@ void main(){
  result.a=1.;
 }`;
 
-function makeProgram(gl,fragment,names){
+export function makeProgram(gl,fragment,names){
  const handle=program(gl,triangle,fragment);
  const u={};
  for(const name of ['image',...names])u[name]=gl.getUniformLocation(handle,name);
@@ -304,7 +304,7 @@ export class DesktopTarget{
   const colorBytes=pixels*4;
   const depthBytes=pixels*4; // One DEPTH_COMPONENT24 renderbuffer, budgeted at 32 bits.
   const linearBytes=this.hdr?pixels*8:0;
-  const bloomBytes=this.hdr?this.ping.width*this.ping.height*8*2:0;
+  const bloomBytes=this.hdr?(this.pyramid?this.pyramid.reduce((sum,b)=>sum+b.width*b.height*8,0):this.ping.width*this.ping.height*8*2):0;
   return {width:this.width,height:this.height,hdr:this.hdr,bloomWidth:this.ping?.width??0,
    bloomHeight:this.ping?.height??0,colorBytes,depthBytes,linearBytes,bloomBytes,
    totalAllocatedBytes:colorBytes+depthBytes+linearBytes+bloomBytes,peakAllocatedBytes:this.peakAllocatedBytes};
@@ -331,6 +331,10 @@ export class DesktopTarget{
    if(hdr&&this.supportsHDR){
     const w=Math.ceil(width/4),h=Math.ceil(height/4);
     this.linear=this.makeBuffer(width,height,gl.RGBA16F,this.depth);
+    if(this.linear&&this.allocatePyramid){
+     this.hdr=this.allocatePyramid();
+     if(!this.hdr){this.hdrFallback='HDR pyramid incomplete';this.releaseHDR();}
+    }else{
     if(this.linear)this.ping=this.makeBuffer(w,h,gl.RGBA16F);
     if(this.ping)this.pong=this.makeBuffer(w,h,gl.RGBA16F);
     this.hdr=!!this.pong;
@@ -341,6 +345,7 @@ export class DesktopTarget{
     }else{
      this.hdrFallback='RGBA16F framebuffer incomplete';
      this.releaseHDR();
+    }
     }
    }else if(hdr)this.hdrFallback='RGBA16F rendering unavailable';
    this.peakAllocatedBytes=Math.max(this.peakAllocatedBytes,this.ledger.totalAllocatedBytes);

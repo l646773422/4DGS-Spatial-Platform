@@ -1,0 +1,14 @@
+{
+  "mode": "immersive-ar",
+  "supported": true,
+  "secure": true,
+  "document": "visible",
+  "focus": true,
+  "ticks": [],
+  "status": "requested",
+  "permission": "unsupported",
+  "gesture": {
+    "trusted": true,
+    "active": true
+  }
+}

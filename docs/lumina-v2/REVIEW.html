@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>LUMINA 2.0 · 四台审片</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#eeeae1;--fog:#a4abb5;--line:#2d333c;--accent:#edcd95;--serif:"STSong","Songti SC","SimSun","Noto Serif CJK SC",serif}
+body{margin:0;background:#0b0e14;color:var(--paper);font:15px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+body>div{max-width:1660px;margin:auto;padding:0 clamp(22px,5.5vw,100px)}
+button,textarea{font:inherit;color:inherit}
+button,a{cursor:pointer;transition:color .15s;outline-offset:5px}
+button{background:none;border:none;padding:0}
+button:hover,a:hover{color:#fff}
+a{color:var(--accent);text-underline-offset:.4em;text-decoration-color:#78603f}
+header,nav,footer,.row,.film,.tag,.case{display:flex;align-items:center}
+header,footer,.row{justify-content:space-between}
+header{height:94px;border-bottom:1px solid var(--line)}
+.tag{font:20px Georgia,serif;letter-spacing:.27em;gap:14px}
+svg{width:41px;color:var(--accent)}
+nav{gap:30px}nav a{text-decoration:none;color:#d1d3d7;font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(265px,23vw,355px);gap:clamp(28px,4vw,75px);margin:40px 0 48px}
+h1,h2,p{margin:0;font-weight:400}
+h1{font:clamp(34px,3vw,56px)/1.35 var(--serif);letter-spacing:.12em}
+.eyebrow{font:12px/1.4 Georgia,serif;color:var(--accent);letter-spacing:.23em}
+#line{margin-top:7px;color:var(--fog);letter-spacing:.05em}
+.time{color:var(--fog);font:13px/1.6 Georgia,serif;letter-spacing:.12em;text-align:right}
+.frame{position:relative;margin:22px 0 17px;aspect-ratio:16/9;background:#06090e}
+#watch{position:absolute;bottom:6%;left:4%;font-size:14px;letter-spacing:.12em;display:flex;gap:14px;align-items:center;text-shadow:0 1px 5px #111;color:#fff}
+#watch[hidden]{display:none}
+#watch svg{width:48px;border:1px solid var(--accent);border-radius:50%;background:#090c14af;padding:14px;transition:background .2s}
+#watch:hover svg{background:#655337}
+video{display:block;width:100%;height:100%;object-fit:contain}
+#chapters{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#chapters button{display:flex;align-items:baseline;gap:.62em;font-size:14px}
+#chapters span{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+aside>h2{font:24px/1.4 var(--serif);letter-spacing:.12em;margin-bottom:12px}
+.film{position:relative;gap:17px;border-top:1px solid var(--line);padding:15px 0;width:100%;text-align:left}
+.film img{width:38%;aspect-ratio:1.68;object-fit:cover;filter:saturate(.75);opacity:.76}
+.film[aria-pressed=true] img,.film:hover img{filter:none;opacity:1}
+.film[aria-pressed=true] img{outline:1px solid var(--accent);outline-offset:3px}
+.film[aria-pressed=true] b{color:var(--accent)}
+.film b{font:19px/1.7 var(--serif);letter-spacing:.075em}
+.film small{display:block;font-size:13px;color:var(--fog)}
+#links{display:flex;flex-wrap:wrap;gap:10px 24px;padding:15px 0;border-top:1px solid var(--line);font-size:14px}
+aside p{color:var(--fog);font-size:13px;line-height:1.9;margin-top:14px}
+.notes{border-top:1px solid var(--line);padding:27px 0 36px}
+.notes h2{font:23px/1.6 var(--serif);letter-spacing:.09em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin:17px 0 0}
+fieldset{border:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:.9rem;margin:0;min-width:0}
+.case{gap:10px}
+input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+textarea{width:100%;min-height:90px;resize:vertical;padding:13px;background:#12161e;border:1px solid #3d4350}
+#export{background:var(--accent);color:#16171b;padding:9px 19px;border-radius:3px;font-size:14px}
+footer{color:var(--fog);font-size:13px;border-top:1px solid var(--line);gap:24px;padding:20px 0 40px}
+@media(max-width:970px){
+ main{grid-template-columns:1fr;gap:28px;margin:25px 0}
+ #list{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+ .grid{grid-template-columns:1fr}header{height:77px}
+}
+@media(max-width:600px){
+ .tag{font-size:17px;gap:8px}.tag svg{width:27px}nav{gap:15px}nav a{font-size:12px}
+ .time{display:none}#line{font-size:13px}h1{font-size:32px}
+ #chapters{display:grid;grid-template-columns:repeat(3,1fr);row-gap:12px}#chapters button{gap:5px;font-size:13px}
+ #list{gap:0 15px}.film{gap:8px;display:block}.film img{width:100%;margin-bottom:5px}
+ .film b{font-size:17px}.film small{font-size:12px}.case{font-size:13px;gap:7px}
+ .notes h2{font-size:19px}.notes .row{gap:12px}#export{font-size:13px;padding:8px 12px}
+ footer{flex-direction:column;align-items:start;gap:8px}
+}
+</style>
+</head>
+<body>
+<div>
+<header>
+ <div class="tag" aria-label="LUMINA 2.0"><svg viewBox="-28 -28 56 56" fill="none" stroke="currentColor"><circle r="19"/><ellipse rx="26" ry="9" transform="rotate(-35)"/><path fill="currentColor" d="M0-13 Q1-1 9 0 Q1 1 0 13 Q-1 1-9 0 Q-1-1 0-13"/></svg>LUMINA</div>
+ <nav><a href="QUICK-START.md">启动指南</a><a href="MANUAL-ACCEPTANCE-V2.md">佩戴验收</a></nav>
+</header>
+<main>
+ <article>
+  <div class="row">
+   <div><h1 id="title">天宫镜水</h1><p id="line"></p></div>
+   <div class="time">1920 × 1080<br>48 kHz · STEREO</div>
+  </div>
+  <div class="frame"><video id="show" playsinline preload="metadata" aria-label="桌面实录"></video><button id="watch"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 1l15 9-15 9z"/></svg>播放全片　28 秒</button></div>
+  <div id="chapters" aria-label="跳至演出节点"></div>
+ </article>
+ <aside>
+  <h2>首映片单</h2>
+  <div id="list"></div>
+  <div id="links"></div>
+  <p>这里播放桌面带声实录。体验触碰、换台或自由移动，请运行 Start-Premiere.cmd。头显验收请使用 Start-PICO-Premiere.cmd。</p>
+ </aside>
+</main>
+<section class="notes">
+ <div class="row"><h2 id="noteTitle"></h2><button id="export">导出四台记录</button></div>
+ <div class="grid">
+  <fieldset aria-label="本场已看过的项目"></fieldset>
+  <textarea aria-label="本场意见" placeholder="记下具体秒数、看到或听到的问题，以及需要复测的操作。"></textarea>
+ </div>
+</section>
+<footer><span id="saved" role="status">勾选与意见只保存在本机浏览器。</span><a href="PROGRESS.md">查看工程与测试记录</a></footer>
+</div>
+<script>
+const films=[
+ ['celestial-pavilion','天宫镜水','水月引','古筝 · 箫'],
+ ['prism-nova','星穹棱镜','折光脉冲','棱晶合成器 · 低音鼓'],
+ ['abyssal-aurora','深渊极光','洄游的光','鲸鸣滑音 · 玻璃泛音'],
+ ['cyber-observatory','赛博星轨','子午线的钟摆','拨弦键盘 · 铜钟']
+];
+const byId=id=>document.getElementById(id),video=byId('show'),memo=document.querySelector('textarea');
+const path=id=>'evidence/n4/'+id+'/';
+const key='lumina.review.v2.1';
+let current,records={};
+try{records=JSON.parse(localStorage.getItem(key))||{};}catch{}
+function store(){
+ try{
+  localStorage.setItem(key,JSON.stringify(records));
+  byId('saved').textContent='四台审片记录已保存在本机。佩戴结论请另见验收清单。';
+ }catch{byId('saved').textContent='浏览器未开放本地存储，请在关闭前导出记录。';}
+}
+const checks=['开场与唤醒','舞步与节拍','剪影与灯光','互动声效与谢幕'];
+const inputs=checks.map(text=>{
+ const label=document.createElement('label'),box=document.createElement('input');
+ label.className='case';box.type='checkbox';label.append(box,text);
+ document.querySelector('fieldset').append(label);
+ box.onchange=()=>{records[current].reviewed[text]=box.checked;store();};
+ return box;
+});
+memo.oninput=()=>{records[current].notes=memo.value;store();};
+function choose(i){
+ const [id,title,music,timbre]=films[i],base=path(id);
+ if(current===id)return;
+ current=id;
+ const row=records[id];
+ byId('title').textContent=title;
+ byId('line').textContent='《'+music+'》　'+timbre;
+ byId('noteTitle').textContent=title+' · 审片记录';
+ memo.value=row.notes;
+ inputs.forEach((box,j)=>box.checked=!!row.reviewed[checks[j]]);
+ video.pause();video.controls=false;byId('watch').hidden=false;
+ video.poster=base+'0-8.5.png';video.src=base+'show.mp4';
+ [...byId('list').children].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+ const links=byId('links');links.replaceChildren();
+ for(const [name,file] of [['多机位选景','previews.jpg'],['台缘特写','close.png'],['实录数据','recording.json']]){
+  const a=document.createElement('a');a.href=base+file;a.textContent=name;a.target='_blank';a.rel='noopener';links.append(a);
+ }
+}
+byId('watch').onclick=()=>video.play();
+video.onclick=()=>{if(!video.controls)video.play();};
+video.onplay=()=>{video.controls=true;byId('watch').hidden=true;};
+films.forEach(([id,title,music],i)=>{
+ if(!records[id]?.reviewed)records[id]={title,reviewed:Object.fromEntries(checks.map(k=>[k,false])),notes:''};
+ const b=document.createElement('button'),art=new Image(),caption=document.createElement('div');
+ b.className='film';b.onclick=()=>choose(i);
+ art.src=path(id)+'0-18.55.png';art.alt='';
+ const name=document.createElement('b'),piece=document.createElement('small');
+ name.textContent=title;piece.textContent=music+' · 28 秒';
+ caption.append(name,piece);b.append(art,caption);byId('list').append(b);
+});
+for(const [t,label] of [[0,'星核'],[6,'唤醒'],[12,'共创'],[16,'定格'],[18,'高潮'],[26,'谢幕']]){
+ const b=document.createElement('button'),time=document.createElement('span');
+ time.textContent='0:'+String(t).padStart(2,'0');b.append(time,label);
+ b.onclick=()=>{video.currentTime=t;video.play().catch(()=>{});};
+ byId('chapters').append(b);
+}
+byId('export').onclick=()=>{
+ const data={source:'桌面实录审片',saved:new Date().toISOString(),films:records};
+ const link=document.createElement('a');link.download='LUMINA-审片记录.json';
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+choose(0);
+</script>
+</body>
+</html>

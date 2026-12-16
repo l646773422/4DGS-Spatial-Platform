@@ -1,0 +1,211 @@
+import {SessionDiagnostics} from '../../spatial/diagnostics.js';
+import {WebXRSessionHost} from '../../spatial/webxr-host.js';
+import {XRMeasurement} from './measurement.js';
+import {PremiereAudio} from './audio.js';
+
+const $=id=>document.getElementById(id);
+const shows=[
+ ['celestial-pavilion','天宫镜水','Celestial Pavilion','月落镜湖，玉影初醒。\n轻触一瓣流金，拨响湖上的弦。'],
+ ['prism-nova','星穹棱镜','Prism Nova','棱镜折开星光，舞步踏亮穹顶。\n伸手接住一束光，加入这场合奏。'],
+ ['abyssal-aurora','深渊极光','Abyssal Aurora','深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。'],
+ ['cyber-observatory','赛博星轨','Cyber Observatory','星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。']
+];
+const lenses={
+ 'celestial-pavilion':['月下长镜','镜水远景','流光近景'],
+ 'prism-nova':['星穹长镜','棱镜环绕','折光近景'],
+ 'abyssal-aurora':['深海长镜','极光环绕','潮汐近景'],
+ 'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景']
+};
+const params=new URLSearchParams(location.search);
+let selected=shows.find(([id])=>id===params.get('stage'))??shows[0];
+const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
+let preferred=null,mode=null,session,immersive,runtime,busy=false,fadeTimer,measurement;
+const report=()=>measurement?.report(diagnostics.current);
+$('receipt').onclick=()=>{
+ const data=report();
+ if(!data)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ link.download='LUMINA-'+data.mode+'-'+Date.now()+'.json';
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),15000);
+};
+let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
+function notice(message){$('notice').textContent=message;$('notice').hidden=!message;}
+function select(row){
+ selected=row;
+ $('title').textContent=row[1];$('english').textContent=row[2].toUpperCase();$('story').textContent=row[3];
+ $('number').textContent='0'+(shows.indexOf(row)+1);
+ for(const [i,b] of Array.from($('venues').children).entries()){
+  b.setAttribute('aria-pressed',String(row===shows[i]));
+  $('art').children[i].classList.toggle('selected',row===shows[i]);
+ }
+}
+shows.forEach((row,i)=>{
+ const img=new Image();img.src='./review/'+row[0]+'.jpg';img.alt='';
+ $('art').append(img);
+ const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
+ b.append(img.cloneNode());
+ const title=document.createElement('span'),num=document.createElement('small');
+ num.textContent='0'+(i+1);title.append(num,row[1]);b.append(title);$('venues').append(b);
+});
+select(selected);
+const dust=$('dust'),ctx=dust.getContext('2d');
+const sparks=Array.from({length:96},()=>Array.from({length:4},Math.random));
+function paint(t){
+ if(!reduced&&!busy&&!document.hidden){
+  if(dust.width!==innerWidth||dust.height!==innerHeight){dust.width=innerWidth;dust.height=innerHeight;}
+  const w=dust.width,h=dust.height;
+  ctx.clearRect(0,0,w,h);
+  for(const [x,y,v,k] of sparks){
+   const b=.5+.45*Math.sin(k*42+t*.001*v);
+   ctx.globalAlpha=b;ctx.fillStyle='#ffdc9f';ctx.shadowBlur=v*7;ctx.shadowColor='#ffbc57';
+   ctx.beginPath();ctx.arc(x*w+15*Math.sin(t*.00023+k*77),((y+1-(t*.00002*(v+.3))%1)%1)*h,.45+v*.94,0,2*Math.PI);ctx.fill();
+  }
+ }
+ if(!busy&&!reduced)requestAnimationFrame(paint);
+}
+function preferences(){
+ document.body.classList.toggle('reduced',reduced);
+ $('motion').setAttribute('aria-pressed',String(reduced));
+ $('sound').setAttribute('aria-pressed',String(!audio.muted));
+ $('sound').querySelector('span').textContent=audio.muted?'声音关闭':'声音开启';
+}
+preferences();requestAnimationFrame(paint);
+$('sound').onclick=()=>{audio.muted=!audio.muted;preferences();};
+$('motion').onclick=()=>{reduced=!reduced;preferences();if(!reduced)requestAnimationFrame(paint);};
+function close(){
+ if(!busy)return;
+ busy=false;
+ const live=session?.scene??immersive;
+ if(live){
+  const row=shows.find(s=>s[0]===live.stageConfig.id);
+  if(row)select(row);
+  reduced=live.intro.reducedMotion;
+ }
+ session?.dispose();session=null;
+ immersive?.dispose();immersive=null;
+ audio.releaseVenue();
+ $('theatre').hidden=true;$('foyer').hidden=false;
+ $('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=false;
+ $('receipt').hidden=!measurement;
+ $('extras').hidden=true;$('credits').hidden=true;
+ document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');
+ clearTimeout(fadeTimer);preferences();notice('');
+ requestAnimationFrame(paint);
+}
+function error(e){
+ if(e?.name==='AbortError')return;
+ console.error(e);
+ if(host.phase==='running')host.stop();else close();
+ notice(e.message);
+}
+function controls(){
+ $('controls').classList.remove('quiet');clearTimeout(fadeTimer);
+ fadeTimer=setTimeout(()=>$('controls').classList.add('quiet'),2600);
+}
+function update({clock,stageState}){
+ const s=session?.scene;
+ if(!s)return;
+ const d=s.director;
+ if($('current').dataset.stage!==stageState.id){
+  $('current').dataset.stage=stageState.id;
+  $('current').textContent=shows.find(row=>row[0]===stageState.id)?.[1]??'';
+  lenses[stageState.id]?.forEach((name,index)=>$('camera').options[index].textContent=name);
+ }
+ if(clock.previewSeekTime==null)$('seek').value=clock.time;
+ $('seek').max=d.clock.line.duration;
+ $('now').textContent=clock.time.toFixed(1);
+ $('duration').textContent=d.clock.line.duration.toFixed(1);
+ $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
+ for(const id of ['play','reality','mute']){
+  const b=document.querySelector('[data-action='+id+']');
+  const label=id==='play'?clock.ended?'再演':d.playing?'暂停':'播放':id==='reality'?s.isInVr?'MR':'VR':audio.muted?'开声音':'静音';
+  if(b.textContent!==label)b.textContent=label;
+ }
+ for(const [id,value] of Object.entries({lens:d.viewerLens,palm:s.palmMode,comfort:s.intro.reducedMotion,sandbox:s.sandbox})){
+  const b=document.querySelector('[data-action='+id+']');
+  if(b.getAttribute('aria-pressed')!==String(!!value))b.setAttribute('aria-pressed',String(!!value));
+ }
+}
+function options(){
+ return {audio,stage:selected[0],castId:params.get('cast'),content:params.get('content'),reduced,error,notify:notice,update,exit:close};
+}
+const host=new WebXRSessionHost($('immersive'),diagnostics,{
+ measure(time,views){measurement?.tick(time,views,immersive,host.renderer);},
+ ready(media){
+  measurement=new XRMeasurement();
+  immersive=runtime.mount({...options(),media,spaceId:diagnostics.current.spaceId,
+   virtual:mode==='immersive-vr',exit:()=>host.stop()});
+ },
+ frame(frame){return immersive?.frame({...frame,callbackHz:diagnostics.current.callbackHz});},
+ hidden(){immersive?.suspend();},
+ end(){close();},
+ change(){
+  const fail=diagnostics.current?.errors.at(-1);
+  if(fail&&host.phase==='idle'){close();notice('头显会话未能启动 · '+fail.message);}
+ }
+},{
+ renderScale:.85,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
+ prepareRenderer:async()=>{runtime=await import('./runtime.js');await runtime.prepare();},
+ rendererFactory:gl=>runtime.renderer(gl)
+});
+async function start(xr){
+ if(busy)return;
+ busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
+ if(xr){measurement=null;mode=xr;$('receipt').hidden=true;}
+ notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected[1]+'…');
+ // Both privileged operations must start before the first asynchronous boundary.
+ audio.unlock();
+ if(xr){await host.start('premiere',mode);return;}
+ try{
+  runtime=await import('./runtime.js');
+  $('theatre').hidden=false;$('foyer').hidden=true;
+  $('camera').selectedIndex=0;
+  session=await runtime.desktop($('output'),options());
+  controls();
+ }catch(e){error(e);}
+}
+$('enter').onclick=()=>start(preferred);
+$('vrOnly').onclick=()=>start('immersive-vr');
+$('desktop').onclick=()=>start(false);
+for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
+ const action=b.dataset.action;
+ if(action==='more'){
+  $('extras').hidden=!$('extras').hidden;
+  b.setAttribute('aria-expanded',String(!$('extras').hidden));
+ }else session?.scene.command({action});
+ controls();
+};
+$('camera').onchange=e=>session?.rig.cut(e.target.selectedIndex);
+$('seek').oninput=e=>session?.scene.director?.clock.preview(+e.target.value);
+$('seek').onchange=e=>session?.scene.director?.clock.commitPreview(+e.target.value);
+$('seek').onpointercancel=()=>session?.scene.director?.clock.commitPreview();
+$('theatre').addEventListener('pointermove',controls);
+$('output').addEventListener('pointerdown',()=>{controls();$('extras').hidden=true;document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');});
+$('output').addEventListener('click',e=>{
+ const s=session?.scene,d=s?.director;
+ if(!d?.clock.running)return;
+ const p=s.core??s.petal;
+ const action=s.core?'ignite':s.petal?'petal':'snap';
+ s.command({action,position:p??[0,1.4,2]});
+});
+addEventListener('keydown',e=>{
+ if(!session||e.target.matches('button,input,select'))return;
+ const action={Escape:'exit',' ':'play',m:'mute',r:'replay',v:'reality',l:'lens'}[e.key];
+ if(action){e.preventDefault();session.scene.command({action});controls();}
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){session?.scene.suspend();immersive?.suspend();}
+});
+addEventListener('pagehide',()=>{host.stop();close();audio.dispose();});
+window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report};
+async function capabilities(){
+ const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
+ const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
+ preferred=ar?'immersive-ar':vr?'immersive-vr':null;
+ $('device').textContent=ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机';
+ $('vrOnly').hidden=!(ar&&vr);
+ $('desktop').hidden=!preferred;
+ $('enter').disabled=false;
+}
+capabilities();

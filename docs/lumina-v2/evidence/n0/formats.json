@@ -1,0 +1,147 @@
+[
+  {
+    "version": 1,
+    "codec": "ply",
+    "bytes": 269046371,
+    "frames": 10,
+    "fps": 25,
+    "duration": 0.4,
+    "samples": [
+      {
+        "index": 0,
+        "active": 103399,
+        "bytes": 25644483
+      },
+      {
+        "index": 5,
+        "active": 106652,
+        "bytes": 26451227
+      },
+      {
+        "index": 9,
+        "active": 115832,
+        "bytes": 28727867
+      }
+    ]
+  },
+  {
+    "version": 2,
+    "codec": "sog-quantized",
+    "bytes": 201997744,
+    "frames": 50,
+    "fps": 25,
+    "duration": 2,
+    "samples": [
+      {
+        "index": 0,
+        "active": 93189,
+        "bytes": 3741844
+      },
+      {
+        "index": 25,
+        "active": 98361,
+        "bytes": 3971236
+      },
+      {
+        "index": 49,
+        "active": 106936,
+        "bytes": 4127376
+      }
+    ]
+  },
+  {
+    "version": 3,
+    "codec": "i3dv-anchor",
+    "bytes": 79781788,
+    "frames": 10,
+    "fps": 25,
+    "duration": 0.4,
+    "samples": [
+      {
+        "index": 0,
+        "active": 315427,
+        "bytes": 7568140,
+        "mlpSHA256": "3d91366a22f9ea8f22f2b9f6e0f26a41efa9df6dabe2c83fb1e5adfef430c589"
+      },
+      {
+        "index": 1,
+        "active": 294087,
+        "bytes": 7703280,
+        "mlpSHA256": "8235fb9de7cd74d1e60c5a1da06ac80f28dcc0c27386f3d87347efec41a15af6"
+      },
+      {
+        "index": 2,
+        "active": 374106,
+        "bytes": 8634276,
+        "mlpSHA256": "a8ebe7c8265666732b665dd66147ee9eca0e392b3117465f9a081586c3115ad7"
+      },
+      {
+        "index": 3,
+        "active": 317565,
+        "bytes": 8285352,
+        "mlpSHA256": "3f3482a9d8077922f088b6b86f54c75c38b525b1d6880ceb3f934bde8bab2b71"
+      },
+      {
+        "index": 4,
+        "active": 343202,
+        "bytes": 8411120,
+        "mlpSHA256": "93dbc9eab31df40fc346adf1d1b1045c5aa583215b06e13895a4a0c92c5c3833"
+      },
+      {
+        "index": 5,
+        "active": 320381,
+        "bytes": 7862816,
+        "mlpSHA256": "ee49bf2850fbee8347d3ca41a684d4cc7a2cfe28195257dc972a69599d9fb251"
+      },
+      {
+        "index": 6,
+        "active": 343270,
+        "bytes": 7758352,
+        "mlpSHA256": "9c543711eb0ca852894571f5432023f53bcb09c744b3faf20c701bf6c948362b"
+      },
+      {
+        "index": 7,
+        "active": 329645,
+        "bytes": 7835612,
+        "mlpSHA256": "aab8fabfd94fca5b846cc97000767f3f09226b92d6f0e65e52b6c7cb19aa659b"
+      },
+      {
+        "index": 8,
+        "active": 295987,
+        "bytes": 7741480,
+        "mlpSHA256": "9a2960917a7fa2e96356687d76104a9a05a272ad882e7d7af3f2b250715ec9bc"
+      },
+      {
+        "index": 9,
+        "active": 347011,
+        "bytes": 7980316,
+        "mlpSHA256": "40e86653372927e75b7f2de5b380aee0750a181de8ed040fb553942288b24139"
+      }
+    ]
+  },
+  {
+    "version": 4,
+    "codec": "chunk-4dv",
+    "bytes": 3594278104,
+    "frames": 400,
+    "fps": 25,
+    "duration": 16,
+    "samples": [
+      {
+        "index": 0,
+        "active": 177388,
+        "bytes": 10876140
+      },
+      {
+        "index": 200,
+        "active": 77252,
+        "bytes": 4736564
+      },
+      {
+        "index": 399,
+        "active": 73478,
+        "bytes": 4505230
+      }
+    ]
+  }
+]

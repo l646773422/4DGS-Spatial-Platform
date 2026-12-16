@@ -110,9 +110,11 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
  const body=uniforms.uContactBody.value;
  const left=uniforms.uContactLeft.value,right=uniforms.uContactRight.value;
  const history=new WeakMap();
+ const wake=new Float32Array(4),stepLeft=new Float32Array(3),stepRight=new Float32Array(3);
+ uniforms.uFootWake={value:wake};
  return {uniforms,
   reset(){
-   body[3]=left[2]=right[2]=0;
+   body[3]=left[2]=right[2]=wake[3]=0;
   },
   apply(scene,actor,animation,motion,primary=true){
    const {stageRoot:root,stageState:state,display,clock}=scene;
@@ -177,6 +179,23 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
     const sequence=actor.plySequence;
     const actual=sequence&&actor.metrics?.currentFrame>=0?actor.metrics.currentFrame/sequence.fps:time;
     contacts(keys,actual,m,root.center,c,s,height,left,right);
+    if(state.opticsV2&&id==='celestial-pavilion'&&!scene.intro?.reducedMotion){
+     // Reconstruct the last strike from immutable keys, including after a seek.
+     let lo=0,hi=keys.length;
+     while(lo<hi){const mid=(lo+hi)>>>1;if(keys[mid].time<=actual)lo=mid+1;else hi=mid;}
+     for(let i=lo-1;i>=0&&actual-keys[i].time<1.77;i--){
+      const key=keys[i],prev=keys[i-1];
+      const start=side=>key[side]?.confidence>.8&&(!(prev?.[side]?.confidence>.8)||key.time-prev.time>.10001);
+      const isLeft=start('left');
+      if(!isLeft&&!start('right'))continue;
+      stepLeft[2]=stepRight[2]=0;
+      contacts(keys,key.time,m,root.center,c,s,height,stepLeft,stepRight);
+      const point=isLeft?stepLeft:stepRight;
+      if(!point[2]||Math.hypot(point[0],point[1])>2.39)continue;
+      wake[0]=point[0];wake[1]=point[1];wake[2]=actual-key.time;wake[3]=point[2];
+      break;
+     }
+    }
     // A bad annotation must not cast a shadow a metre away from the performer.
     for(const foot of [left,right]){
      if(Math.hypot(foot[0]-body[0],foot[1]-body[1])>height*.5)foot[2]=0;

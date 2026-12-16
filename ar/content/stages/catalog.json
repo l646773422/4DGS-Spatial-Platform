@@ -8,9 +8,37 @@
       "environment": "prism-nova/house.hdr",
       "resources": [
         "prism-nova/stage.glb",
-        "prism-nova/house.hdr"
+        "prism-nova/house.hdr",
+        "prism-nova/premiere/stage.glb",
+        "prism-nova/premiere/house.hdr",
+        "prism-nova/show.json",
+        "prism-nova/audio/main.m4a",
+        "prism-nova/audio/main.ogg",
+        "prism-nova/audio/phrase-01.m4a",
+        "prism-nova/audio/phrase-01.ogg",
+        "prism-nova/audio/phrase-02.m4a",
+        "prism-nova/audio/phrase-02.ogg",
+        "prism-nova/audio/phrase-03.m4a",
+        "prism-nova/audio/phrase-03.ogg",
+        "prism-nova/audio/phrase-04.m4a",
+        "prism-nova/audio/phrase-04.ogg",
+        "prism-nova/audio/phrase-05.m4a",
+        "prism-nova/audio/phrase-05.ogg",
+        "prism-nova/audio/phrase-06.m4a",
+        "prism-nova/audio/phrase-06.ogg",
+        "prism-nova/audio/phrase-07.m4a",
+        "prism-nova/audio/phrase-07.ogg",
+        "prism-nova/audio/phrase-08.m4a",
+        "prism-nova/audio/phrase-08.ogg",
+        "prism-nova/audio/space.wav"
       ],
-      "triangles": 54304
+      "triangles": 54304,
+      "premiere": {
+        "model": "prism-nova/premiere/stage.glb",
+        "environment": "prism-nova/premiere/house.hdr",
+        "triangles": 57952
+      },
+      "show": "prism-nova/show.json"
     },
     {
       "id": "celestial-pavilion",
@@ -19,9 +47,37 @@
       "environment": "celestial-pavilion/house.hdr",
       "resources": [
         "celestial-pavilion/stage.glb",
-        "celestial-pavilion/house.hdr"
+        "celestial-pavilion/house.hdr",
+        "celestial-pavilion/show.json",
+        "celestial-pavilion/audio/main.m4a",
+        "celestial-pavilion/audio/main.ogg",
+        "celestial-pavilion/audio/phrase-01.m4a",
+        "celestial-pavilion/audio/phrase-01.ogg",
+        "celestial-pavilion/audio/phrase-02.m4a",
+        "celestial-pavilion/audio/phrase-02.ogg",
+        "celestial-pavilion/audio/phrase-03.m4a",
+        "celestial-pavilion/audio/phrase-03.ogg",
+        "celestial-pavilion/audio/phrase-04.m4a",
+        "celestial-pavilion/audio/phrase-04.ogg",
+        "celestial-pavilion/audio/phrase-05.m4a",
+        "celestial-pavilion/audio/phrase-05.ogg",
+        "celestial-pavilion/audio/phrase-06.m4a",
+        "celestial-pavilion/audio/phrase-06.ogg",
+        "celestial-pavilion/audio/phrase-07.m4a",
+        "celestial-pavilion/audio/phrase-07.ogg",
+        "celestial-pavilion/audio/phrase-08.m4a",
+        "celestial-pavilion/audio/phrase-08.ogg",
+        "celestial-pavilion/audio/space.wav",
+        "celestial-pavilion/premiere/stage.glb",
+        "celestial-pavilion/premiere/house.hdr"
       ],
-      "triangles": 43872
+      "triangles": 43872,
+      "show": "celestial-pavilion/show.json",
+      "premiere": {
+        "model": "celestial-pavilion/premiere/stage.glb",
+        "environment": "celestial-pavilion/premiere/house.hdr",
+        "triangles": 49056
+      }
     },
     {
       "id": "abyssal-aurora",
@@ -30,9 +86,37 @@
       "environment": "abyssal-aurora/house.hdr",
       "resources": [
         "abyssal-aurora/stage.glb",
-        "abyssal-aurora/house.hdr"
+        "abyssal-aurora/house.hdr",
+        "abyssal-aurora/premiere/stage.glb",
+        "abyssal-aurora/premiere/house.hdr",
+        "abyssal-aurora/show.json",
+        "abyssal-aurora/audio/main.m4a",
+        "abyssal-aurora/audio/main.ogg",
+        "abyssal-aurora/audio/phrase-01.m4a",
+        "abyssal-aurora/audio/phrase-01.ogg",
+        "abyssal-aurora/audio/phrase-02.m4a",
+        "abyssal-aurora/audio/phrase-02.ogg",
+        "abyssal-aurora/audio/phrase-03.m4a",
+        "abyssal-aurora/audio/phrase-03.ogg",
+        "abyssal-aurora/audio/phrase-04.m4a",
+        "abyssal-aurora/audio/phrase-04.ogg",
+        "abyssal-aurora/audio/phrase-05.m4a",
+        "abyssal-aurora/audio/phrase-05.ogg",
+        "abyssal-aurora/audio/phrase-06.m4a",
+        "abyssal-aurora/audio/phrase-06.ogg",
+        "abyssal-aurora/audio/phrase-07.m4a",
+        "abyssal-aurora/audio/phrase-07.ogg",
+        "abyssal-aurora/audio/phrase-08.m4a",
+        "abyssal-aurora/audio/phrase-08.ogg",
+        "abyssal-aurora/audio/space.wav"
       ],
-      "triangles": 31230
+      "triangles": 31230,
+      "premiere": {
+        "model": "abyssal-aurora/premiere/stage.glb",
+        "environment": "abyssal-aurora/premiere/house.hdr",
+        "triangles": 34182
+      },
+      "show": "abyssal-aurora/show.json"
     },
     {
       "id": "cyber-observatory",
@@ -41,9 +125,37 @@
       "environment": "cyber-observatory/house.hdr",
       "resources": [
         "cyber-observatory/stage.glb",
-        "cyber-observatory/house.hdr"
+        "cyber-observatory/house.hdr",
+        "cyber-observatory/premiere/stage.glb",
+        "cyber-observatory/premiere/house.hdr",
+        "cyber-observatory/show.json",
+        "cyber-observatory/audio/main.m4a",
+        "cyber-observatory/audio/main.ogg",
+        "cyber-observatory/audio/phrase-01.m4a",
+        "cyber-observatory/audio/phrase-01.ogg",
+        "cyber-observatory/audio/phrase-02.m4a",
+        "cyber-observatory/audio/phrase-02.ogg",
+        "cyber-observatory/audio/phrase-03.m4a",
+        "cyber-observatory/audio/phrase-03.ogg",
+        "cyber-observatory/audio/phrase-04.m4a",
+        "cyber-observatory/audio/phrase-04.ogg",
+        "cyber-observatory/audio/phrase-05.m4a",
+        "cyber-observatory/audio/phrase-05.ogg",
+        "cyber-observatory/audio/phrase-06.m4a",
+        "cyber-observatory/audio/phrase-06.ogg",
+        "cyber-observatory/audio/phrase-07.m4a",
+        "cyber-observatory/audio/phrase-07.ogg",
+        "cyber-observatory/audio/phrase-08.m4a",
+        "cyber-observatory/audio/phrase-08.ogg",
+        "cyber-observatory/audio/space.wav"
       ],
-      "triangles": 44112
+      "triangles": 44112,
+      "premiere": {
+        "model": "cyber-observatory/premiere/stage.glb",
+        "environment": "cyber-observatory/premiere/house.hdr",
+        "triangles": 53520
+      },
+      "show": "cyber-observatory/show.json"
     }
   ],
   "files": [
@@ -61,8 +173,8 @@
     },
     {
       "path": "prism-nova/LICENSE.txt",
-      "bytes": 419,
-      "sha256": "7ec60ac078032a02439e4b5c7bdf2761d62aa4c94a4c7a18584f205c82645e68",
+      "bytes": 554,
+      "sha256": "783271e99b8c88d458c96205c8f6b25e1724c2820f53a56cdbc61aee578fed05",
       "license": "prism-nova/LICENSE.txt"
     },
     {
@@ -91,8 +203,8 @@
     },
     {
       "path": "celestial-pavilion/LICENSE.txt",
-      "bytes": 435,
-      "sha256": "44d68fb13ffab1e3b14afdd8f2b551df885b1d96d39b25a341d99b9d77646f58",
+      "bytes": 570,
+      "sha256": "21fe9d674894404a414df250fd62cb578cfe6172aa6c051cc65560571bfb4d7b",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {
@@ -109,8 +221,8 @@
     },
     {
       "path": "abyssal-aurora/LICENSE.txt",
-      "bytes": 427,
-      "sha256": "18755cb721d38b02af73f22a1bfb70530bcf9e10b6e81a14a6b0e9fb4172e1e7",
+      "bytes": 562,
+      "sha256": "04995b629dcd3cd05682b3dff51dde9afb570031b5f1bff5e121ee599bb71f04",
       "license": "abyssal-aurora/LICENSE.txt"
     },
     {
@@ -127,8 +239,536 @@
     },
     {
       "path": "cyber-observatory/LICENSE.txt",
-      "bytes": 433,
-      "sha256": "39ae6bd64f6377ec88f7758abc0d6501551e6b26b2b598c0d9abcb2187cbf9c9",
+      "bytes": 568,
+      "sha256": "092cb93a7dbb1f9e6cee03dcf0c092a46e6a7310be69b42267aac3d573a889b8",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/show.json",
+      "bytes": 1038,
+      "sha256": "d509d25fa38aebb20a0f7573bf35167f84e7189a0591687dc00cb3cad762e516",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/main.m4a",
+      "bytes": 790227,
+      "sha256": "9532ae05e0e65432712dd3a6ddbb7cafd40814a3c65023048b6f092b67b24dea",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/main.ogg",
+      "bytes": 756683,
+      "sha256": "2589f2bc093c6921b0c801537fe0168e429bbb4b88d0a60c795bd2d7df81f50d",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-01.m4a",
+      "bytes": 32967,
+      "sha256": "571bfd1e3ab25bdf592d531d9c276f7c71531f6df37cacdb2a0d6ed1061f9777",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-01.ogg",
+      "bytes": 48696,
+      "sha256": "537fc7283304b0b5ce1f3d349996b32996e1046c5332bf9f2faa1024f16172b8",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-02.m4a",
+      "bytes": 25270,
+      "sha256": "f4623baee3c2887dd03047d16857631c63d36eb1c0ab1de47913f670c74b1dd6",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-02.ogg",
+      "bytes": 41916,
+      "sha256": "fb4facc6ce9dd3b2d15a72ae995a92806c49d853d874acac2ab38ce1866c7e2d",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-03.m4a",
+      "bytes": 22334,
+      "sha256": "d7d453bbe19677f4e3a4f8f890c3359b657c267b7aacdde0f55c580783ea0d35",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-03.ogg",
+      "bytes": 41323,
+      "sha256": "b4775711c5b3c4beee1c9f14e37d8c58aded204831ccbbc385b6848e135a62f5",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-04.m4a",
+      "bytes": 33233,
+      "sha256": "46c8b9bd47bee3bc6de5c0e463febb11aa315671b43fabd3ac254bacb4a5429b",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-04.ogg",
+      "bytes": 30887,
+      "sha256": "22a701fb2d89b9a8a78c7198b4695141db8279f28d185fd2c2d06ae78d4a5e99",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-05.m4a",
+      "bytes": 34241,
+      "sha256": "cd2c9eb1887a7da51805134cc2454e1c470a215b3762e87e40ff1a2a5aa2441f",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-05.ogg",
+      "bytes": 40278,
+      "sha256": "1530acf20251a6c045cde6544da4d5fcb80682617f37edc500ee471fa36d50d7",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-06.m4a",
+      "bytes": 39374,
+      "sha256": "177bb9d1bda8723615c59cea32f365197748c9e5f085e6ac3975a96c17a74fd7",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-06.ogg",
+      "bytes": 40136,
+      "sha256": "ed0eec1f274e8887f1820b74c69f53b25e7326fbb996dbcae5cdd87ddd1bdd46",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-07.m4a",
+      "bytes": 25498,
+      "sha256": "d257a29ca2547bdbfb77faf505d6379f0a4dada08259cacad3db975150cbb839",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-07.ogg",
+      "bytes": 43762,
+      "sha256": "5b5724ec4c4f7bee8e69e0652889d36414e1f2177ec518adb99c7aa7053626fc",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-08.m4a",
+      "bytes": 31018,
+      "sha256": "f88b91a2da85b4783db13905457c9e481257bdaeb26a5d748e562835351c3a0d",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/phrase-08.ogg",
+      "bytes": 40151,
+      "sha256": "eabaf9f62d3e64a4da9e20cc514557677ea6ec50704ac4a10727898207bc8e2c",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/audio/space.wav",
+      "bytes": 274604,
+      "sha256": "2da2869823fa2f30158a9b66a017e4fca4d1b660558848c8483bd9fa23426fd3",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/premiere/stage.glb",
+      "bytes": 6809856,
+      "sha256": "53f2b841a57ece8314a6027e707b87afba22014744ece2b96b9d82f46c5e2881",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "celestial-pavilion/premiere/house.hdr",
+      "bytes": 3023463,
+      "sha256": "0f0ae65be3436258a42e4dc436fbcbb448eb6671d407a02e69e279bce2f94202",
+      "license": "celestial-pavilion/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/premiere/stage.glb",
+      "bytes": 4434592,
+      "sha256": "7d49d71e4613b987ffd38701759d731012a7ea76c13b25fd9ed5deb004eff707",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/premiere/house.hdr",
+      "bytes": 4315729,
+      "sha256": "029bd7013a5ac1eb652ffbd327f31af689102efb41d564eedbdffc33cb2a90c6",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/premiere/stage.glb",
+      "bytes": 7692428,
+      "sha256": "0cd5314e1b3895cd53a6c19d13e2bd9ac1a09fcfc37d95bd216c4f7def7d12a6",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/premiere/house.hdr",
+      "bytes": 4612716,
+      "sha256": "5b06daf5b58ed44734dd884b674033513ff26e9d458ecdb8e838ca444c59c41b",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/premiere/stage.glb",
+      "bytes": 4568412,
+      "sha256": "bf505352415703ae4c5da018ad5e07af32f7d495cf104f56d3563436e9aa4011",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/premiere/house.hdr",
+      "bytes": 3630378,
+      "sha256": "4c89b451b6db76f86e48ec861a47d38598b4ec7ffa402fff0879667b143ac33c",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/show.json",
+      "bytes": 1046,
+      "sha256": "89e2a11e22758543913cf1f713626fd2b4effcf5be8cf8fda6d9191563eccf91",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/main.m4a",
+      "bytes": 787784,
+      "sha256": "9b89124d9c8b20ba0f40f87b7f82d15d6c5f10d6734b80747578994c222c6329",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/main.ogg",
+      "bytes": 762744,
+      "sha256": "0387f70b740e4f534e5fa5f6c6068fd4601b0e075cea1334de7985f956f6791b",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-01.m4a",
+      "bytes": 14847,
+      "sha256": "1df6338a81d3cd38b9a7d3339618d117de546b1db8e8653af5272ac6ae063e76",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-01.ogg",
+      "bytes": 42373,
+      "sha256": "1fc2133202b136b40ae1073a04912b0f6f870f61b13385095ffaccf5e337523f",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-02.m4a",
+      "bytes": 14225,
+      "sha256": "329d76ce576f9c587894ac52fc84218521cc0a0de92cd806430db9a349284852",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-02.ogg",
+      "bytes": 40794,
+      "sha256": "1710321947062d4f8ec8af20354208e4b6a873f53adb7a1e52b08a1a7f76d580",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-03.m4a",
+      "bytes": 15740,
+      "sha256": "b6c392b2c056fdca3defb56fd03b126fdcd651a097733cb63c46886ebb5f1ce6",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-03.ogg",
+      "bytes": 40142,
+      "sha256": "f135816a8b3c6bb16c41be5117f46d1120c39af2d013cf041a56d134798b77d8",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-04.m4a",
+      "bytes": 13930,
+      "sha256": "c4752ddfc986c97c42ae11bdb2114f5fe91090923b5495a501740b31e3cc2b29",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-04.ogg",
+      "bytes": 39446,
+      "sha256": "3dbf99d6a6b1625347e281d636ea205e8fee4587d0a58b4fe53070be04f7d14c",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-05.m4a",
+      "bytes": 23326,
+      "sha256": "f7c87eb6eea45383ff721d5c79a7c747d5b2967e101533f30d969440cb33a3f8",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-05.ogg",
+      "bytes": 44096,
+      "sha256": "d82336bd5a69b78af3541ca362b9809320aed9522ecbf9b8f8120c18b270e496",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-06.m4a",
+      "bytes": 25750,
+      "sha256": "707f9bd838859ff407e74af563e95e1ca49ea4af9666218470e103b7acefb68b",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-06.ogg",
+      "bytes": 45656,
+      "sha256": "2691c42f7d1c5e0bcd35847680791956ef4861839d1bbef27392e6b5856244ea",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-07.m4a",
+      "bytes": 15358,
+      "sha256": "33a208dabc0c6776138d2679babd1fd3c895066f91d5f73fade5d107bfe6a5ab",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-07.ogg",
+      "bytes": 40860,
+      "sha256": "ae67fa1604388d45da613be1e1602974f37f9d14102ff5ec81c5c66f92c01291",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-08.m4a",
+      "bytes": 15029,
+      "sha256": "7796d160a36209f9cc1937990c66205032e43608317f901c8012e07be69755f8",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/phrase-08.ogg",
+      "bytes": 40517,
+      "sha256": "6ec034f1c74ad518f7398c1e23a4f58b5123d84fa325a6453730a7518e0384a8",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "prism-nova/audio/space.wav",
+      "bytes": 205484,
+      "sha256": "e56fcaadbde07945412ef144e21e89886d27bf1e3e759b08feec1a16cee0b73e",
+      "license": "prism-nova/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/show.json",
+      "bytes": 1054,
+      "sha256": "1c3f0d5436ed37bcb2f011f5147c3b2da260e36dacffd32c74bca94868f53628",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/main.m4a",
+      "bytes": 790070,
+      "sha256": "0539332c5d8c607b96612e84af222cd8eb28e3b88a275856a00e19c0d80a7b20",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/main.ogg",
+      "bytes": 716685,
+      "sha256": "940a928179cf7cd85c1dbabc9e181be48d8819a094d09ddb837e7ccfe6b27160",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-01.m4a",
+      "bytes": 41102,
+      "sha256": "5bd1c0cbe895e949c5386b7ab48a847c2c7fd4f426c3ab194f0d8f3b9da23a61",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-01.ogg",
+      "bytes": 38329,
+      "sha256": "245014fbaec2314be90916c2a6edc9cfee04a89d535072a5253f7317354cbfe7",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-02.m4a",
+      "bytes": 41072,
+      "sha256": "1c743200b24c9b0778658efecbe45726f845558c577bb45d3be8c8036d64a994",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-02.ogg",
+      "bytes": 35895,
+      "sha256": "0f968cb8a88bcc330e2e0afe72c1e2213d2d3e1f3abfa32dfa9e545a9061463c",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-03.m4a",
+      "bytes": 41049,
+      "sha256": "efaaa5cf5753cc67c7a28e5f93c0135f559795d85d9f37f57ff2974701f8cfc9",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-03.ogg",
+      "bytes": 36097,
+      "sha256": "cd603597aa6e45e3974cd1ca6fd9ef50b41f78c6358ce3b2314948801bdd01c4",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-04.m4a",
+      "bytes": 41100,
+      "sha256": "a43db6b4951f41628bc74e346eb5919b7300da6d551ae94811de2361abf99f90",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-04.ogg",
+      "bytes": 35633,
+      "sha256": "0977c1df2989094fef6eb5351c15cac79b5a5edac51ec01e02a7bd1c5371ad54",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-05.m4a",
+      "bytes": 42299,
+      "sha256": "21a1311ebb0f991fe82e0098e7e12d01191b64a940b86c29c4af8dcd32f91864",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-05.ogg",
+      "bytes": 36363,
+      "sha256": "6582800e51d934a91f3fa76ea8511eb333e3a81503301b8c4683850db872a5f3",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-06.m4a",
+      "bytes": 42238,
+      "sha256": "79e76274e40b4e93c311bba4b55bad2841ef4fdbc42fb3374053eeb0cdaef776",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-06.ogg",
+      "bytes": 36858,
+      "sha256": "0ce1e7d701ef03aeaba6ec01511e31cb401b814f7b00e947ea11efe42d7546ec",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-07.m4a",
+      "bytes": 41073,
+      "sha256": "fdd98583ca1eb7b77df75bd1ae62b02a20fd147ba1014e278a85ed8d20eddfee",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-07.ogg",
+      "bytes": 35515,
+      "sha256": "d33fbcb5c6f9e1ebe565afd8a504ca182373dbf88fbb4944a139dbf56c00cbd2",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-08.m4a",
+      "bytes": 41110,
+      "sha256": "8cbc731cdd2fbe4edfe21f9060420403fe8430e84eed66fe1946da8673ae0a8f",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/phrase-08.ogg",
+      "bytes": 34898,
+      "sha256": "8c22a852f2a8df94fe816ff72cf876e4ad8855e6f830ae0ea3170390ed850140",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "abyssal-aurora/audio/space.wav",
+      "bytes": 301484,
+      "sha256": "9753255892a20698c4203ef2ff50b2202ab77f4f7ea40c671ffbad89f85d54b9",
+      "license": "abyssal-aurora/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/show.json",
+      "bytes": 1063,
+      "sha256": "8195be1430259ae6188ee42d952d70d58bf4ea5b3f4f1b15f383cbe39adcd79a",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/main.m4a",
+      "bytes": 789965,
+      "sha256": "c1bdee7362eb875498c6d1613374cbf1b09892f7630a21bf319d2fc58c4f5d50",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/main.ogg",
+      "bytes": 845367,
+      "sha256": "8d9def76bcd0bc3dcb1f5ccc327fac40cb9201321c55751df92e7e689abe0621",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-01.m4a",
+      "bytes": 23058,
+      "sha256": "6ec6f95bc339b3e20d188455c0c33829e6ace8711ff6fdcf6e97c1b7e8c4215a",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-01.ogg",
+      "bytes": 43504,
+      "sha256": "8472b1f248d2d1ab9c0466bf2d5f00219423c48fa2bee03d374f17c1f9ac01fc",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-02.m4a",
+      "bytes": 18510,
+      "sha256": "49c3cfacff5e2cb0c79a8c50ffe1c83bdae3255d1dc11bb88d92c4c513cde280",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-02.ogg",
+      "bytes": 41089,
+      "sha256": "ce56e3414f8c47cd9781f78b9611e347a73c136b3253c05a59831f5a1cee81b8",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-03.m4a",
+      "bytes": 17858,
+      "sha256": "41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-03.ogg",
+      "bytes": 43675,
+      "sha256": "a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-04.m4a",
+      "bytes": 17810,
+      "sha256": "33284835ca5fb11e3475a166b789fcd3942e78c21ce0081f8f054c19e44d0d04",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-04.ogg",
+      "bytes": 54795,
+      "sha256": "34c86c0f52a9de73f35283fb01a64f6e6c17f8416d3bf6a1e1da8343a17a640c",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-05.m4a",
+      "bytes": 27703,
+      "sha256": "a5a402480e50613100da85838df2aaec7e004318b86ff9e5c39ae0575ab8697d",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-05.ogg",
+      "bytes": 42033,
+      "sha256": "01cedd5253914a48659e42eb26949acd433ba32d9db10d8558b89b98485f2cdf",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-06.m4a",
+      "bytes": 32793,
+      "sha256": "1b5e9fa96529128f1d7d82c720339eb5ac7736ce426a6d664e9900473b86e51b",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-06.ogg",
+      "bytes": 41757,
+      "sha256": "3f049ea8a876bff021d7cecf05747b6ade243e5070cb6b60c333b86b535341aa",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-07.m4a",
+      "bytes": 17858,
+      "sha256": "41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-07.ogg",
+      "bytes": 43675,
+      "sha256": "a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-08.m4a",
+      "bytes": 16140,
+      "sha256": "d7402f4e18a22d46d238a56f6b71ff518e5eacf38f05554db8cff2465ae69534",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/phrase-08.ogg",
+      "bytes": 67435,
+      "sha256": "f8b12dd73199ab2ab31843372d6ac21fa8eec3266e6525b039ac409d7aac1352",
+      "license": "cyber-observatory/LICENSE.txt"
+    },
+    {
+      "path": "cyber-observatory/audio/space.wav",
+      "bytes": 163820,
+      "sha256": "6ecff241e7ce31114b095f5de5437bb5c44c930cc1dbdf418c79620e5d70a144",
       "license": "cyber-observatory/LICENSE.txt"
     }
   ]

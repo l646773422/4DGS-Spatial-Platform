@@ -1,0 +1,34 @@
+{
+  "actor": {
+    "id": "anchor",
+    "frames": 10,
+    "duration": 0.4,
+    "bytes": [
+      {
+        "name": "actor.gsseq",
+        "bytes": 79783430,
+        "sha256": "059a327b1a311a4552b90c015a8c5aae832192abc4e711944b70d37da519fa34"
+      }
+    ],
+    "firstBlock": 7568140,
+    "maxBlock": 8388608,
+    "references": 0,
+    "distinct": 10
+  },
+  "repeated": {
+    "id": "repeat",
+    "frames": 5,
+    "duration": 0.2,
+    "bytes": [
+      {
+        "name": "actor.gsseq",
+        "bytes": 37803129,
+        "sha256": "55762bc7211a054f348881999ae8a95dc46758f4e8aae0637aa09bcf90300592"
+      }
+    ],
+    "firstBlock": 7568140,
+    "maxBlock": 7703280,
+    "references": 2,
+    "distinct": 2
+  }
+}

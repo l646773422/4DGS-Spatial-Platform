@@ -1,0 +1,281 @@
+import {ShowAudio} from '../objects/show-audio.js';
+
+const MiB=1024*1024,MASTER=10**(-3/20),FADE=.006;
+const bytes=b=>b?b.length*b.numberOfChannels*4:0;
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const distance=(p,q)=>Math.max(.32,Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]));
+const abort=()=>new DOMException('Superseded score','AbortError');
+function move(param,value,t,seconds=FADE){
+ if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(t);
+ else{param.cancelScheduledValues(t);param.setValueAtTime(param.value,t);}
+ param.linearRampToValueAtTime(value,t+seconds);
+}
+function point(panner,p,when){
+ for(let i=0;i<3;i++)panner[['positionX','positionY','positionZ'][i]].setValueAtTime(p[i],when);
+}
+
+export class HRTFPannerPool{
+ constructor(ctx,bus){
+  this.ctx=ctx;
+  this.nodes=new Set();
+  this.stolen=this.ignored=0;
+  this.slots=Array.from({length:8},()=>{
+   const volume=ctx.createGain(),air=ctx.createBiquadFilter(),pan=ctx.createPanner();
+   pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=.8;
+   pan.rolloffFactor=.82;pan.maxDistance=18;
+   air.type='lowpass';air.Q.value=.28;volume.gain.value=0;
+   volume.connect(air);air.connect(pan);pan.connect(bus);
+   return {volume,air,pan,voice:null};
+  });
+ }
+ retire(slot,t){
+  const current=slot.voice;
+  if(!current)return;
+  move(slot.volume.gain,0,t);
+  current.source.stop(t+FADE);
+  slot.releaseUntil=t+FADE;
+  slot.voice=null;
+ }
+ play(buffer,pos,listener,level=1,when=this.ctx.currentTime,kind='phrase'){
+  if(!buffer||!pos||!(level>0))return null;
+  const ctx=this.ctx,now=ctx.currentTime,d=distance(pos,listener),priority=level/d;
+  let slot=this.slots.find(s=>!s.voice);
+  if(!slot){
+   slot=this.slots.reduce((best,s)=>s.voice.priority<best.voice.priority?s:best);
+   if(slot.voice.priority>priority){this.ignored++;return null;}
+   this.stolen++;
+   this.retire(slot,now);
+   when=Math.max(when,now+FADE);
+  }
+  const start=Math.max(when,now,slot.releaseUntil??0);
+  const source=ctx.createBufferSource();
+  const voice={source,priority,start,kind};
+  slot.voice=voice;
+  const {volume,air,pan}=slot;
+  for(const k of ['positionX','positionY','positionZ'])pan[k].cancelScheduledValues(now);
+  point(pan,pos,start);
+  air.frequency.cancelScheduledValues(now);
+  air.frequency.setValueAtTime(clamp(18000/(1+.09*d*d),1700,19000),start);
+  volume.gain.setValueAtTime(0,start);
+  volume.gain.linearRampToValueAtTime(clamp(level,0,1.25),start+.003);
+  source.buffer=buffer;source.connect(volume);
+  this.nodes.add(source);
+  source.onended=()=>{
+   source.disconnect();this.nodes.delete(source);
+   if(slot.voice===voice)slot.voice=null;
+  };
+  source.start(start);
+  return start;
+ }
+ cancel(kind){
+  for(const s of this.slots)if(s.voice&&(!kind||kind===s.voice.kind))this.retire(s,this.ctx.currentTime);
+ }
+ dispose(){
+  for(const node of this.nodes){node.onended=null;node.stop();node.disconnect();}
+  this.nodes.clear();
+  for(const {volume,air,pan} of this.slots){volume.disconnect();air.disconnect();pan.disconnect();}
+  this.slots.length=0;
+ }
+}
+
+async function decode(ctx,url,signal,files){
+ const file=files?.get(url.href);
+ if(files&&!file)throw Error('Unregistered audio');
+ const response=await fetch(url,{signal});
+ if(!response.ok)throw Error('Audio '+response.status+' '+url);
+ const data=await response.arrayBuffer();
+ signal?.throwIfAborted();
+ if(file){
+  const hash=await crypto.subtle.digest('SHA-256',data);
+  if(data.byteLength!==file.bytes||Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==file.sha256)
+   throw Error('Audio integrity check failed');
+ }
+ const buffer=await ctx.decodeAudioData(data);
+ signal?.throwIfAborted();
+ if(buffer.sampleRate!==48000||buffer.duration<=0)throw Error('Expected 48 kHz audio');
+ return buffer;
+}
+const formats=['ogg','m4a'];
+export class PremiereAudio extends ShowAudio{
+ constructor(){
+  super();
+  this.contextOptions={sampleRate:48000,latencyHint:'interactive'};
+  this.head=[0,1.6,0];this.bank=[];this.peak=0;
+  this.lastContact=-Infinity;this.lastPulse=-Infinity;
+ }
+ get muted(){return this._muted;}
+ set muted(value){
+  this._muted=!!value;
+  if(!this.ctx)return;
+  move(this.master.gain,this._muted?0:MASTER,this.ctx.currentTime,.012);
+  if(this._muted){
+   this.pauseTrack();this.pool?.cancel();
+   this.stopCharge(true);this.stopAmbience(true);
+  }
+ }
+ ensureContext(){
+  if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
+  const ctx=super.ensureContext();
+  if(!ctx)return null;
+  this.master.disconnect();
+  this.master.gain.value=this.muted?0:MASTER;
+  const comp=this.compressor=ctx.createDynamicsCompressor();
+  comp.threshold.value=-5;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.13;
+  this.master.connect(comp);comp.connect(ctx.destination);
+  const hp=this.musicBus=ctx.createBiquadFilter();
+  hp.type='highpass';hp.frequency.value=16;hp.Q.value=.45;
+  const bass=this.bass=ctx.createBiquadFilter();
+  bass.type='lowshelf';bass.frequency.value=155;
+  hp.connect(bass);bass.connect(this.master);
+  const effects=this.effects=ctx.createGain();
+  effects.connect(this.master);
+  this.pool=new HRTFPannerPool(ctx,effects);
+  const wet=this.wet=ctx.createGain(),reverb=this.reverb=ctx.createConvolver();
+  wet.gain.value=0;reverb.normalize=false;
+  bass.connect(reverb);effects.connect(reverb);reverb.connect(wet);wet.connect(this.master);
+  return ctx;
+ }
+ async codec(){
+  const ctx=this.ensureContext();
+  if(!ctx)throw Error('Web Audio unavailable');
+  return this.probing??=(async()=>{
+   for(const ext of formats){
+    try{
+     const buffer=await decode(ctx,new URL('./audio/probe.'+ext,import.meta.url));
+     if(buffer.length>=400&&buffer.duration<.08)return ext;
+    }catch{}
+   }
+   throw Error('Opus/AAC decoder unavailable');
+  })();
+ }
+ async read(name,base,ext,signal){
+  if(!/^[a-zA-Z0-9_-]+$/.test(name))throw Error('Invalid audio entry');
+  try{return await decode(this.ctx,new URL(name+'.'+ext,base),signal,this.files);}
+  catch(error){
+   signal.throwIfAborted();
+   const other=ext==='ogg'?'m4a':'ogg';
+   const buffer=await decode(this.ctx,new URL(name+'.'+other,base),signal,this.files);
+   this.fallbacks++;return buffer;
+  }
+ }
+ get ledger(){
+  const main=this.track?.windows?.bytes??bytes(this.track?.buffer),stingers=this.bank.reduce((n,b)=>n+bytes(b),0);
+  const impulse=bytes(this.reverb?.buffer),noise=bytes(this.noise);
+  const total=main+stingers+impulse+noise;
+  return {main,stingers,impulse,noise,total,peak:this.peak,format:this.format,fallbacks:this.fallbacks,
+   slots:this.pool?.slots.length??0,voices:this.pool?.nodes.size??0,stolen:this.pool?.stolen??0};
+ }
+ checkBudget(){
+  const {main,stingers,total}=this.ledger;
+  this.peak=Math.max(total,this.peak);
+  if(main>18*MiB||stingers>5*MiB||total>24*MiB)throw Error('PCM budget exceeded');
+ }
+ async loadVenue(spec,base,signal){
+  signal?.throwIfAborted();
+  this.releaseVenue();
+  const job=this.job=new AbortController();
+  const cancel=()=>job.abort();
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{
+   if(!Array.isArray(spec.stingers)||spec.stingers.length<8||spec.stingers.length>12||
+      !/^[a-zA-Z0-9_-]+\.wav$/.test(spec.ir)||!(spec.duration>0&&spec.duration<=46.5))throw Error('Invalid score manifest');
+   this.ensureContext();
+   const ext=await this.codec();
+   job.signal.throwIfAborted();
+   this.format=ext;this.fallbacks=0;this.files=spec.files;
+   const main=await this.read(spec.main,base,ext,job.signal);
+   if(main.numberOfChannels!==2||Math.abs(main.duration-spec.duration)>.05)throw Error('Incorrect score duration or layout');
+   if(this.job!==job)throw abort();
+   this.track={buffer:main,offset:0,loop:false,gain:clamp(spec.gain??.9,0,1)};
+   this.checkBudget();
+   if(spec.symphony){
+    const windows=spec.symphony.open(this,main);
+    this.track={windows};await windows.prime(job.signal);
+    job.signal.throwIfAborted();
+   }
+   // Serialize decodes so a cancelled selection cannot leave a full bank in flight.
+   for(const name of spec.stingers){
+    const note=await this.read(name,base,ext,job.signal);
+    if(this.job!==job)throw abort();
+    if(note.duration<.59||note.duration>1.53)throw Error('Incorrect phrase duration');
+    this.bank.push(note);this.checkBudget();
+   }
+   const ir=await decode(this.ctx,new URL(spec.ir,base),job.signal,this.files);
+   if(this.job!==job)throw abort();
+   if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
+   this.reverb.buffer=ir;
+   this.checkBudget();
+   this.loaded=true;return this.ledger;
+  }catch(e){
+   if(this.job===job)this.releaseVenue();
+   throw e;
+  }finally{signal?.removeEventListener('abort',cancel);}
+ }
+ syncTrack(time,rate,display,score){
+  const track=this.track?.windows;
+  if(!track)return super.syncTrack(time,rate,display,score);
+  if(!this.ready||rate<=0){track.pause();return null;}
+  return track.sync(time,rate,display);
+ }
+ pauseTrack(){
+  if(this.track?.windows)this.track.windows.pause();
+  else super.pauseTrack();
+ }
+ clearTrack(){
+  this.track?.windows?.dispose();
+  super.clearTrack();
+ }
+ releaseVenue(){
+  this.job?.abort();this.job=null;
+  this.loaded=false;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
+  this.bank.length=0;this.files=null;
+  if(this.reverb){this.reverb.buffer=null;this.wet.gain.value=0;}
+  this.lastContact=-Infinity;
+ }
+ setSpace(reveal,palm=false,reduced=false){
+  if(!this.ctx)return;
+  this.reduced=!!reduced;
+  const now=this.ctx.currentTime;
+  const key=[Math.round(clamp(reveal,0,1)*50),palm,reduced].join('/');
+  if(key===this.spaceKey)return;
+  this.spaceKey=key;
+  this.wet.gain.setTargetAtTime(.06+.30*clamp(reveal,0,1),now,.065);
+  this.musicBus.frequency.setTargetAtTime(palm?280:16,now,.04);
+  this.bass.gain.setTargetAtTime(reduced?-7:0,now,.035);
+ }
+ updateListener(viewer){
+  if(viewer)for(let i=0;i<3;i++)this.head[i]=viewer[i+12];
+  super.updateListener(viewer);
+ }
+ stinger(index,pos,level=.6,scoreTime=null,kind='phrase'){
+  if(!this.ready||!this.loaded||!this.bank.length)return null;
+  const v=this.trackVoice;
+  const when=scoreTime==null||!v?this.ctx.currentTime:v.at+(scoreTime-v.time)/v.rate;
+  return this.pool.play(this.bank[index%this.bank.length],pos??this.head,this.head,level,when,kind);
+ }
+ foley(pos,impulse,now=this.ctx?.currentTime){
+  if(!this.ready||!(impulse>.06)||now-this.lastContact<.078)return false;
+  this.lastContact=now;
+  return this.stinger(impulse>.45?7:6,pos,clamp(Math.sqrt(impulse)*.4,.04,.48),null,'foley')!=null;
+ }
+ pulse(input,amplitude=.38,duration=24,now=performance.now()){
+  if(!input||now-this.lastPulse<75)return false;
+  const pad=input.gamepad??input.inputSource?.gamepad;
+  const strength=clamp(amplitude,0,.75)*(this.reduced?.28:1);
+  const ms=clamp(duration,5,58);
+  try{
+   let result;
+   if(pad?.hapticActuators?.[0]?.pulse)result=pad.hapticActuators[0].pulse(strength,ms);
+   else if(pad?.vibrationActuator?.playEffect)result=pad.vibrationActuator.playEffect('dual-rumble',
+    {duration:ms,weakMagnitude:strength,strongMagnitude:strength*.4});
+   else return false;
+   result?.catch?.(()=>{});this.lastPulse=now;return true;
+  }catch{return false;}
+ }
+ dispose(){
+  this.releaseVenue();this.pool?.dispose();this.pool=null;
+  for(const n of [this.musicBus,this.bass,this.reverb,this.wet,this.effects,this.compressor])n?.disconnect();
+  super.dispose();this.probing=null;this.spaceKey=null;
+  this.musicBus=this.bass=this.reverb=this.wet=this.effects=this.compressor=null;
+ }
+}

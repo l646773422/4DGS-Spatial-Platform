@@ -184,7 +184,7 @@ export class XRObjectScene {
   try{
    const {StageDirector}=await import('./stage/director.js');
    signal.throwIfAborted();
-   this.director??=new StageDirector(this.audio);
+   this.director??=this.createDirector?.()??new StageDirector(this.audio);
    const config=await this.director.mount(id,signal);
    signal.throwIfAborted();
    if(config&&this.introConfig)this.director.config=this.introConfig;
@@ -1238,7 +1238,7 @@ export class XRObjectScene {
    pendingKind==='motion'&&!this.virtual?horizontal.filter(p=>p.id!=='reference-floor'):horizontal;
   const portalPlanes=this.pendingPortal?roomPlanes.filter(p=>p.label?.toLowerCase()!=='ceiling'):[];
   this.eligiblePlanes=validPlanes.length;
-  const pill=this.director?.pill.update(frame,{
+  const pill=this.director?.pill.update?.(frame,{
    enabled:!this.preview&&!this.venueChange&&this.presentation&&this.stageStatus==='ready'&&this.canPerform,
    blocked:!!(presetBusy||this.showEnding||this.held||this.heldPortal||this.pending||this.pendingPortal||
     this.snapFeedback||this.lensState.ring||this.performance.palm||this.telekinesis?.phase==='locked'||frame.visibility==='visible-blurred'),

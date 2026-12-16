@@ -1,0 +1,6 @@
+{"test": "stage-assets", "command": ["node", "tools/test-stage-assets.cjs"], "exit": 0, "seconds": 1.46, "logDigest": "918c1adfa50f915c0ad402e3f732a949b26c5b4de93f3d618025195e118048ca"}
+{"test": "desktop-target", "command": ["node", "tools/test-desktop-target.cjs"], "exit": 0, "seconds": 1.07, "logDigest": "f9cdeb3d07f47e53edf35dfa0e31cd08b8893bbdd3f2db6f8699460d41c880e7"}
+{"test": "adaptive-quality", "command": ["node", "tools/test-adaptive-quality.cjs"], "exit": 0, "seconds": 0.07, "logDigest": "a434ac03c36841ad599606196c5f6bc34f5f557c3e20ac73e62369134a4de3e9"}
+{"test": "pavilion-lamps", "command": ["node", "tools/test-pavilion-lamps.cjs"], "exit": 0, "seconds": 1.34, "logDigest": "71322436f17ac6c24a1f4c36dcca3811d233c2b9f78e114c41b233a9ae3f5618"}
+{"test": "pavilion-water", "command": ["node", "tools/test-pavilion-water.cjs"], "exit": 0, "seconds": 1.95, "logDigest": "088eed44af0fd1cfbec6edec449ecfcfc879565a2eb6ab0c47258bf4a5fac377"}
+{"test": "hybrid", "command": ["node", "tools/test-three-hybrid.cjs"], "exit": 0, "seconds": 31.11, "logDigest": "1464fab933a45202fa8629e01e0e95f7e6ff634d381107bd70c059d33e4d166d"}

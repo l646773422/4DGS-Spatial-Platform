@@ -1,0 +1,39 @@
+"""Rebuild every score in a fresh process, comparing every byte outside the working tree."""
+import argparse, json, shutil, subprocess, sys, tempfile
+from pathlib import Path
+from hashlib import sha256
+import publish_assets as assets
+
+def recompose(stage,destination):
+    base=assets.STAGES
+    target=destination/stage
+    target.mkdir()
+    shutil.copyfile(base/stage/'LICENSE.txt',target/'LICENSE.txt')
+    assets.STAGES=destination
+    import score
+    score.publish(stage)
+    for src in sorted(p for p in target.rglob('*') if p.is_file()):
+        published=base/src.relative_to(destination)
+        assert src.read_bytes()==published.read_bytes(),str(src)
+    print(stage,'verified',len(list(target.rglob('*.*'))),'files')
+
+def check():
+    with tempfile.TemporaryDirectory() as scratch:
+        path=Path(scratch).resolve()
+        catalog=assets.STAGES/'catalog.json'
+        shutil.copyfile(catalog,path/'catalog.json')
+        for item in json.loads(catalog.read_bytes())['items']:
+            subprocess.run([sys.executable,__file__,'--stage',item['id'],'--output',str(path)],check=True)
+        assert (path/'catalog.json').read_bytes()==catalog.read_bytes()
+        print('Manifest SHA256',sha256(catalog.read_bytes()).hexdigest())
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stage')
+    parser.add_argument('--output',type=Path)
+    opts=parser.parse_args()
+    if opts.stage:
+        assert opts.output.parent.resolve()==Path(tempfile.gettempdir()).resolve()
+        recompose(opts.stage,opts.output)
+    else:
+        check()

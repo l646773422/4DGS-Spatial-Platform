@@ -182,7 +182,7 @@ export function createCard(parent,shared){
  const mesh=new T.Mesh(g,mat);
  mesh.name='Holographic folio';mesh.renderOrder=66;parent.add(mesh);
  let lastStage,lastActor,lastChapter,lastCount=Symbol(),lastRate=Symbol();
- return ({card,turn=0,waiting,reducedMotion,info={}})=>{
+ return ({card,turn=0,waiting,mode,canTurn,reducedMotion,info={}})=>{
   mesh.visible=card>.002;
   if(!mesh.visible)return;
   const stage=text(info.stage,'全息舞台'),actor=text(info.actor,'—'),chapter=text(info.chapter,'序章');
@@ -196,7 +196,7 @@ export function createCard(parent,shared){
   // occupy BOOK_CARD at that threshold, even if it is still fading in.
   const flip=reducedMotion?0:turn,remaining=reducedMotion?0:1-T.MathUtils.smoothstep(card,0,.65);
   const arch=Math.sin(Math.PI*flip);
-  uniforms.waitForTouch.value=waiting?1:0;
+  uniforms.waitForTouch.value=canTurn&&(waiting||mode==='hybrid'&&card>.65)?1:0;
   uniforms.flash.value=Math.sin(turn*Math.PI);
   uniforms.cardAlpha.value=card;
   mesh.rotation.set(-remaining*.83+.1*arch,-.29*remaining+flip*Math.PI*2,.14*remaining);

@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>双眼光学探针 · LUMINA</title>
+<link rel="icon" href="data:,">
+<style>body{background:#101421;color:#f1eac8;font:16px system-ui}canvas{width:min(100%,1024px)}pre{white-space:pre-wrap}</style>
+<canvas width="1024" height="512"></canvas><pre>正在载入两组独立 Anchor 缓存…</pre>
+<script type="module">
+ import {probe} from './optics.js';
+ const out=document.querySelector('pre');
+ window.runProbe=async options=>{
+  try{
+   const result=await probe(document.querySelector('canvas'),options);
+   out.textContent=JSON.stringify(result.report,null,2);
+   return result;
+  }catch(e){out.textContent=e.stack;throw e;}
+ };
+</script>

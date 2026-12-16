@@ -1,0 +1,39 @@
+{
+  "stage": "prism-nova",
+  "w": 1024,
+  "h": 512,
+  "height": 0.15,
+  "drift": [
+    0,
+    0
+  ],
+  "delta": [
+    3251,
+    3404
+  ],
+  "above": [
+    0,
+    0
+  ],
+  "strength": [
+    187290,
+    196477
+  ],
+  "active": {
+    "reflection": true,
+    "coreDepth": true,
+    "detailPbr": false
+  },
+  "errors": [],
+  "glError": 0,
+  "ledger": {
+    "actorBytes": 42733320,
+    "propBytes": 0,
+    "stageBytes": 37743814,
+    "desktopBytes": 0,
+    "trackedBytes": 83569614,
+    "externalLayerEstimate": 3145728,
+    "sharedDeviceBytes": 3092480,
+    "loadPeakEstimate": 125512654
+  }
+}

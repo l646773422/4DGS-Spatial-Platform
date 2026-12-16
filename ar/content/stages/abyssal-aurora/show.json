@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "stage": "abyssal-aurora",
+  "programme": {
+    "title": "洄游的光",
+    "key": "F Lydian",
+    "instrument": "鲸鸣滑音 · 玻璃泛音",
+    "acts": [
+      "下潜",
+      "无重",
+      "潮汐回旋"
+    ],
+    "tint": [
+      0.86,
+      1.075,
+      1.055
+    ],
+    "gold": [
+      0.19,
+      1.03,
+      0.83
+    ],
+    "motif": "tide"
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.91
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  }
+}

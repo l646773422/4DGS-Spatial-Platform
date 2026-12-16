@@ -33,8 +33,13 @@ def main():
         'Start-Lumina.cmd':ROOT/'Start-Lumina.cmd',
         'Start-PICO.cmd':ROOT/'Start-PICO.cmd',
         'review.py':ROOT/'tools/stages/review.py',
-        'README.md':ROOT/'docs/stage-upgrade/QUICK-START.md'
+        'Start-Premiere.cmd':ROOT/'Start-Premiere.cmd',
+        'Start-PICO-Premiere.cmd':ROOT/'Start-PICO-Premiere.cmd',
+        'README.md':ROOT/'docs/lumina-v2/QUICK-START.md',
+        'LEGACY.md':ROOT/'docs/stage-upgrade/QUICK-START.md'
     }
+    if 'xr/premiere.html' not in files or any(k.lower().startswith('content/cast-ext/') for k in files):
+        parser.error('Missing Premiere or private files in release.')
     if any(p.suffix.lower() in {'.gsseq','.gseq','.blend','.pem','.key'} for p in files.values()):
         parser.error('Local recording or private asset in release.')
     # Recompute the version from the same ordered manifest as package-ar.py.
@@ -44,7 +49,7 @@ def main():
         parser.error('Manifest version mismatch')
     entries={**extra,**{'4dgs/'+name:p for name,p in files.items()}}
     launcher=sha256(''.join(name+':'+digest(p)+'\n' for name,p in extra.items()).encode()).hexdigest()[:8]
-    target=ROOT/'dist'/f'LUMINA-Stage-Review-{version}-{launcher}.zip'
+    target=ROOT/'dist'/f'LUMINA-2.0-Premiere-{version}-{launcher}.zip'
     out=RESULTS/'bundle'/target.stem
     out.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(prefix='review-',dir=target.parent) as folder:
@@ -70,6 +75,8 @@ def main():
         if args.test:
             subprocess.run([sys.executable,'review.py','--verify'],cwd=unpacked,env=environment(),check=True)
             subprocess.run(['node','tools/stages/test-review-server.cjs','--root='+str(unpacked),'--out='+str(out)],
+                           cwd=ROOT,env=environment(),check=True,timeout=240)
+            subprocess.run(['node','tools/stages/v2/test-release.cjs','--root='+str(unpacked),'--out='+str(out)],
                            cwd=ROOT,env=environment(),check=True,timeout=240)
         checksum=digest(path)
         if target.exists():

@@ -1,5 +1,6 @@
 import {aperture} from './nova-gate.js';
 import {reconstruction} from './reconstruction.js';
+import {gateDetail} from './detail.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {buildAtmosphere} from './nova-atmosphere.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
@@ -92,6 +93,11 @@ const wall=`
  c*=.92+.15*impact;
 `;
 const mirror=`
+ #ifdef PREMIERE
+ uniform sampler2D dancerMap;
+ uniform float dancerGain,responseAge;
+ uniform vec4 shortForm;
+ #endif
  ${groundingGLSL}
  vec3 floorColor(){
   vec2 x=p.xz;
@@ -138,6 +144,25 @@ const mirror=`
   c+=mix(iris,frost,flow)*(ink(r-2.752,.011)*(.74+flow*1.45)+peak(r-2.75,.047)*.05);
   c+=amber*.53*ink(r-3.092,.004)*smoothstep(.345,.39,cells(a*12./turn));
   c+=frost*.023*impact*peak(r-2.32,.44);
+  #ifdef PREMIERE
+  if(dancerGain>0.){
+   vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw;
+   // The eye-specific reflection texture carries premultiplied display RGB.
+   // A narrow anisotropic lobe follows the direction of the brushed film.
+   vec2 size=vec2(.00032,.00142)*(.7+.4*r);
+   uv+=size*(.43*brushed);
+   vec4 polished=texture2D(dancerMap,uv)*.64+
+    (texture2D(dancerMap,uv+size)+texture2D(dancerMap,uv-size))*.18;
+   vec3 spec=pow(clamp(polished.rgb/max(polished.a,.002),vec3(0.),vec3(1.)),vec3(2.2));
+   float clear=1.-smoothstep(2.47,3.17,r);
+   c=mix(c,spec*vec3(.78,.87,1.09),polished.a*clear*(.44+.51*fres));
+  }
+  c+=shortForm.z*vec3(.046,.036,.142)*peak(r-2.8,.67);
+  if(responseAge>=0.){
+   float wave=r-3.35*responseAge;
+   c+=shortForm.w*(frost*peak(wave,.034)+iris*.62*peak(wave+.17,.071));
+  }
+  #endif
   return groundDancer(c,x);
  }
 `;
@@ -179,7 +204,7 @@ function emissive(part,uniforms){
  const shader=part.name==='Ribbon'?wall:deck?'vec3 c=floorColor();':lights;
  return new T.ShaderMaterial({
   uniforms:{...uniforms},vertexColors:true,vertexShader:vertex,
-  defines:{[filter]:1},
+  defines:{[filter]:1,...(uniforms.shortForm?{PREMIERE:1}:{})},
   fragmentShader:common+(deck?mirror:'')+'\nvoid main(){\n'+shader+finish+'\n}'
  });
 }
@@ -187,6 +212,7 @@ function alloy(mat,uniforms){
  mat.envMapIntensity=.65;
  mat.aoMapIntensity=.62;
  mat.onBeforeCompile=shader=>{
+  gateDetail(shader,uniforms);
   const {gain,viewport,stageInverse}=uniforms;
   Object.assign(shader.uniforms,{gain,viewport,stageInverse});
   shader.vertexShader='varying vec3 framePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(
@@ -208,6 +234,12 @@ function alloy(mat,uniforms){
     float width=abs(dot(normal,normalize(vViewPosition)));
     float nearGround=1.-smoothstep(-.53,.02,framePos.y);
     outgoingLight*=dim*gain*(.37+.31*pow(1.-width,2.))*(1.-.82*nearGround);
+    ${uniforms.shortForm?`
+    float trim=exp2(-abs(framePos.y+.09)*4.)*(1.-smoothstep(3.56,4.,length(framePos.xz)));
+    vec3 face=inverseTransformDirection(normal,viewMatrix);
+    float glint=pow(clamp(dot(face,normalize(vec3(.22,.28,.93))),0.,1.),18.);
+    outgoingLight+=trim*gain*(vec3(.006,.011,.029)+vec3(.04,.096,.13)*glint*metalnessFactor);
+    `:''}
     outgoingLight+=vec3(.001,.0017,.004)*gain;
     #include <opaque_fragment>`)
    .replace('#include <dithering_fragment>',`

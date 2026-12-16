@@ -1,0 +1,36 @@
+{
+  "duration": 6,
+  "frames": 361,
+  "uniqueFrames": 10,
+  "glError": 0,
+  "memory": {
+    "actors": [
+      120533248,
+      120500480
+    ],
+    "sharedDeviceBytes": 4194304,
+    "pcmBytes": 576000
+  },
+  "audio": "Original legacy intro-score, real Web Audio output",
+  "rate": 24000,
+  "channels": 1,
+  "rms": 0.13645148111835936,
+  "streams": [
+    {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1024,
+      "height": 512,
+      "duration": "6.033333",
+      "nb_frames": "160"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "sample_rate": "48000",
+      "channels": 2,
+      "duration": "6.029333",
+      "nb_frames": "283"
+    }
+  ]
+}

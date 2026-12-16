@@ -1,0 +1,7 @@
+{"test": "show-clock-ui", "command": ["node", "tools/test-show-clock-ui.cjs"], "exit": 0, "seconds": 5.68, "logDigest": "8872c07ce13e8a90182f10310868c6bf0134a25b5fb58e3de2042bf474e2b6bf"}
+{"test": "intro-timeline", "command": ["node", "tools/test-intro-timeline.cjs"], "exit": 0, "seconds": 0.24, "logDigest": "1b0ab8658744e012c95a6e3e3cf8c8b1219ddfa875b094941af7e0bae68e0e9b"}
+{"test": "intro-book", "command": ["node", "tools/test-intro-book.cjs"], "exit": 0, "seconds": 1.59, "logDigest": "d041d9d975dc4f58f38bf2b9cf9328434b798f064f1130c202a5eaa39c574df3"}
+{"test": "celestial-pavilion-float", "command": ["node", "tools/test-intro-presets.cjs", "--stage=celestial-pavilion", "--tier=high", "--path=float"], "exit": 0, "seconds": 17.01, "logDigest": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"}
+{"test": "celestial-pavilion-intro", "command": ["node", "tools/test-intro-xr.cjs", "--stage=celestial-pavilion"], "exit": 0, "seconds": 32.2, "logDigest": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"}
+{"test": "celestial-pavilion-pill-direct", "command": ["node", "tools/test-stage-pill.cjs", "--stage=celestial-pavilion", "--path=direct", "--spatial"], "exit": 0, "seconds": 25.78, "logDigest": "278c03932c0a2018e510d22a5dc0cff9cb23f494eb18fb097a5ceadc656cb2df"}
+{"test": "release-scripts", "command": ["python", "tools/stages/test-review.py"], "exit": 0, "seconds": 0.23, "logDigest": "f326c95357747dd871f8c34fb0700e87ed81bcedb47e9cf62ece7641428c2b1b"}

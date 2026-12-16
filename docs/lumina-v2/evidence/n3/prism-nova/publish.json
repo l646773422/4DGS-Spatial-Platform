@@ -1,0 +1,71 @@
+{
+  "cycles": {
+    "device": "OPTIX NVIDIA GeForce RTX 5070 Ti",
+    "samples": 256,
+    "size": 2048,
+    "blender": "4.5.3 LTS",
+    "stage": "prism-nova",
+    "passes": {
+      "occlusion": {
+        "denoiser": "OIDN",
+        "rms": 0.025202732533216476,
+        "mean": 0.13750407099723816
+      },
+      "irradiance": {
+        "denoiser": "OIDN",
+        "rms": 0.06254224479198456,
+        "mean": 0.09675663709640503
+      }
+    },
+    "panorama": {
+      "resolution": [
+        2048,
+        1024
+      ],
+      "camera": [
+        0.0,
+        0.0,
+        1.3700000047683716
+      ],
+      "samples": 32
+    }
+  },
+  "model": "prism-nova/premiere/stage.glb",
+  "environment": "prism-nova/premiere/house.hdr",
+  "triangles": 57952,
+  "parts": {
+    "Mirror": 144,
+    "Dais": 9920,
+    "Racetrack": 1728,
+    "Access": 3424,
+    "Aisle": 1056,
+    "Wings": 2496,
+    "Meters": 864,
+    "Carriers": 4416,
+    "Ribbon": 48,
+    "Edge": 1440,
+    "Bridge": 520,
+    "Orrery": 2496,
+    "Orbit": 2016,
+    "Iris": 3360,
+    "Grid": 7200,
+    "MovingHeads": 4272,
+    "Optics": 3120,
+    "Gallery": 3912,
+    "Balcony": 1872,
+    "CrownDrive": 3072,
+    "CrownPrisms": 576
+  },
+  "slots": {
+    "glass-base": 0,
+    "glass-mr": 1,
+    "glass-normal": 2,
+    "bake": 3,
+    "brushed-base": 4,
+    "brushed-mr": 5,
+    "brushed-normal": 6
+  },
+  "animations": [
+    "CrownDrive"
+  ]
+}

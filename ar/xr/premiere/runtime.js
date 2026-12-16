@@ -1,0 +1,94 @@
+import R from '../../vendor/objects/rapier.js';
+import {loadContentCatalog} from '../../content.js';
+import {XRObjectRenderer} from '../objects/renderer.js';
+import {PremiereScene} from './scene.js';
+import {PremiereTarget} from './target.js';
+import {fitDesktopSize} from '../objects/stage/desktop-target.js';
+import * as optics from '../objects/stage/optics-v2.js';
+import {pointerRelic} from './relic-pointer.js';
+import {TheatreCamera} from './camera.js';
+
+let ready,cast;
+export async function prepare(){
+ return ready??=Promise.all([loadContentCatalog(),R.init()]).then(([catalog])=>{
+  cast=catalog.items.filter(a=>a.type==='4dgs').map(a=>({...a,kind:'motion'}));
+ });
+}
+export function renderer(gl,target){
+ const r=new XRObjectRenderer(gl,target?'high':'medium');
+ if(target){r.desktopTarget=target;r.desktopOptions={bloom:true};}
+ r.enablePremiere(optics);
+ return r;
+}
+
+export function mount(options){
+ const {media,exit,audio,preview=false,virtual=false,spaceId,stage,reduced,error,notify}=options;
+ let actor=cast.find(a=>a.id===(options.content||'id01'))??cast[0];
+ const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced}});
+ scene.reset(spaceId);
+ scene.presentation=true;scene.onError=error;
+ scene.boot=(async()=>{
+  if(options.castId){
+   const {castEntry}=await import('./remote-sequence.js');
+   if(scene.disposed)return;
+   const controller=scene.castRequest=new AbortController();
+   actor=await castEntry(options.castId,controller.signal);
+   if(scene.disposed)return;
+   scene.symphony=actor.symphony;
+  }
+  await scene.selectStage(stage);
+  if(scene.disposed)return;
+  notify('舞者就位中…');
+  await scene.previewPerformer(actor);
+  if(!scene.disposed)notify('');
+ })().catch(e=>{if(!scene.disposed&&e.name!=='AbortError')error(e);});
+ return scene;
+}
+
+export async function desktop(canvas,options){
+ await prepare();
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,depth:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+ if(!gl||gl.isContextLost())throw Error('请启用浏览器硬件加速和 WebGL 2');
+ const target=new PremiereTarget(gl),r=renderer(gl,target),rig=new TheatreCamera(canvas,()=>{});
+ const scene=mount({...options,preview:true,media:r.api,spaceId:'desktop'});
+ const removePointer=pointerRelic(canvas,rig,scene);
+ const session={renderer:r,scene,target,rig,gl,frameId:0,intervals:[],dispose};
+ let raf,previous;
+ const lost=e=>{e.preventDefault();options.error(Error('图形上下文丢失，请重新进入剧场'));};
+ function dispose(){
+  if(session.done)return;
+  session.done=true;removePointer();
+  canvas.removeEventListener('webglcontextlost',lost);
+  cancelAnimationFrame(raf);scene.dispose();r.dispose();target.dispose();
+ }
+ canvas.addEventListener('webglcontextlost',lost);
+ function draw(time){
+  if(session.done)return;
+  if(scene.stageStatus==='ready'&&!document.hidden){
+   const {width,height}=fitDesktopSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio);
+   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+   target.resize(width,height,{hdr:true});
+   const d=scene.director;
+   rig.reduced=scene.intro.reducedMotion;
+   if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
+   const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time);
+   const frame={time,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,
+    environmentBlendMode:'alpha-blend',framebufferWidth:width,framebufferHeight:height,
+    viewerMatrix:view.matrix,views:[view],inputs:[],planes:[]};
+   const state=scene.frame(frame);
+   r.render(frame,state,target.framebuffer);
+   const room=(state.stageState.house??state.stageState.reveal)<1||state.lens?
+    {matrix:view.matrix,inverseProjection:rig.camera.projectionMatrixInverse.elements}:null;
+   target.resolve({fxaa:true,room});
+   if(previous&&time>previous){
+    session.intervals.push(time-previous);
+    if(session.intervals.length>720)session.intervals.shift();
+   }
+   previous=time;
+   options.update(state);
+  }else previous=null;
+  raf=requestAnimationFrame(t=>{try{draw(t);}catch(e){options.error(e);}});
+ }
+ draw(performance.now());
+ return session;
+}

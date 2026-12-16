@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pavilionReflectionGLSL} from './pavilion-sky.js';
-import {PAVILION_LAMPS,pavilionLampY} from './pavilion-lamps.js';
+import {lampSites,festivalY,pavilionLampY} from './pavilion-lamps.js';
 
 const REACH=45;
 
@@ -95,6 +95,11 @@ const vertex=`
   gl_Position=projectionMatrix*modelViewMatrix*vec4(lakePoint,1.);
  }`;
 const surface=common+pavilionReflectionGLSL+`
+ #ifdef PREMIERE
+ uniform sampler2D dancerMap;
+ uniform float dancerGain,responseAge;
+ uniform vec4 shortForm,uFootWake;
+ #endif
  void main(){
   vec3 p=lakePoint;
   vec4 fine;
@@ -147,6 +152,28 @@ const surface=common+pavilionReflectionGLSL+`
   c+=leafGold*narrow(r-tide.x+.19,.078)*(1.-tide.w)*.17;
   float grit=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
   c=mix(c,vec3(.009,.021,.032),smoothstep(35.,45.,r));
+  #ifdef PREMIERE
+  if(dancerGain>0.&&r>2.398){
+   // Along the specular ray, the intersection with deck height must
+   // still be outside the jade lip. This also clips the low-angle dead zone.
+   vec2 atLip=p.xz+(lakeEye.xz-p.xz)*(-level)/max(.001,lakeEye.y-level);
+   float clearLip=smoothstep(2.398,2.472,length(atLip));
+   vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw+n.xz*vec2(.026,.055);
+   vec4 ghost=texture2D(dancerMap,clamp(uv,vec2(.002),vec2(.998)));
+   vec3 rgb=ghost.rgb/max(ghost.a,.002);
+   vec3 reflected=pow(clamp(rgb,vec3(0.),vec3(1.)),vec3(2.2))*vec3(.72,.91,1.12);
+   float visibility=clearLip*(1.-smoothstep(6.,15.,r))*(.51+.48*fresnel);
+   c=mix(c,reflected,clamp(ghost.a*visibility,0.,.87));
+  }
+  if(uFootWake.w>0.){
+   float crest=length(p.xz-uFootWake.xy)-uFootWake.z*3.12+.018*fine.z;
+   c+=leafGold*uFootWake.w*(.33*narrow(crest,.042)+.17*narrow(crest+.12,.023))*(1.-smoothstep(.2,1.77,uFootWake.z));
+  }
+  if(responseAge>=0.&&responseAge<1.86){
+   float wave=dist-responseAge*3.17+.017*fine.x;
+   c+=shortForm.w*leafGold*(.46*narrow(wave,.035)+.17*narrow(wave+.21,.017))*(1.-smoothstep(.15,1.86,responseAge));
+  }
+  #endif
   vec3 display=seaDisplay(c);
   display+=grit*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));
   float alpha=mix(shore(r),1.,smoothstep(.75,.86,tide.w))*smoothstep(.0,.12,tide.w);
@@ -157,7 +184,7 @@ const surface=common+pavilionReflectionGLSL+`
 // a ray toward each virtual object below the plane and slide the box vertex
 // back to the real surface. This gives per-eye parallax and allows the usual
 // depth buffer to reject pixels hidden by the jade platform and architecture.
-function proxies(){
+function proxies(sitesList){
  const box=new T.BoxGeometry(1,1,1);
  const {position}=box.attributes;
  const pos=[],sites=[],index=[];
@@ -181,7 +208,7 @@ function proxies(){
   const theta=Math.PI*(1+2*i)/6;
   add(Math.sin(theta)*7.4,0,-Math.cos(theta)*7.4,-1);
  }
- for(let i=0;i<PAVILION_LAMPS.length;i++)add(...PAVILION_LAMPS[i],i);
+ for(let i=0;i<sitesList.length;i++)add(...sitesList[i],i);
  box.dispose();
  const batch=new T.BufferGeometry();
  batch.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -337,14 +364,15 @@ const reflection=common+`
 export function createPavilionWater(back,uniforms){
  const wind=windField();
  const tide=new T.Vector4();
- const wick=new Float32Array(PAVILION_LAMPS.length);
+ const extended=!!uniforms.shortForm,sites=lampSites(extended);
+ const wick=new Float32Array(sites.length);
  const shared={...uniforms,windField:{value:wind},tide:{value:tide},wick:{value:wick}};
  const lake=new T.Mesh(new T.CircleGeometry(1,96).rotateX(-Math.PI/2),new T.ShaderMaterial({
-  uniforms:shared,vertexShader:vertex,fragmentShader:surface
+  uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:surface
  }));
  lake.name='Mirror pool';lake.frustumCulled=false;lake.renderOrder=10;
- const reflected=new T.Mesh(proxies(),new T.ShaderMaterial({
-  uniforms:shared,vertexShader:reflectionVertex,fragmentShader:reflection,
+ const reflected=new T.Mesh(proxies(sites),new T.ShaderMaterial({
+  uniforms:shared,vertexShader:extended?reflectionVertex.replace('wick[8]','wick[24]'):reflectionVertex,fragmentShader:reflection,
   transparent:true,depthWrite:false,blending:T.CustomBlending,
   blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
   blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
@@ -359,12 +387,13 @@ export function createPavilionWater(back,uniforms){
    lake.visible=progress>.001;
    reflected.visible=progress>.15;
    const start=state.quality==='lite'||state.effects?.beams===false?22*36:0;
-   reflected.geometry.setDrawRange(start,reflected.geometry.index.count-start);
+   const inactive=extended&&(state.festivalTime??scene.clock.time)<18?16*36:0;
+   reflected.geometry.setDrawRange(start,reflected.geometry.index.count-start-inactive);
    const time=uniforms.clock.value;
    const still=scene.intro?.reducedMotion;
    const bpm=scene.clock.bpm??120;
    tide.set(REACH*built*built,still?0:time*bpm/240,still?0:uniforms.beat.value,progress);
-   for(let i=0;i<wick.length;i++)wick[i]=pavilionLampY(i,time);
+   for(let i=0;i<wick.length;i++)wick[i]=extended?festivalY(i,state.festivalTime??scene.clock.time,still):pavilionLampY(i,time);
   }
  };
 }

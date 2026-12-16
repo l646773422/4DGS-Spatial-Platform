@@ -1,0 +1,820 @@
+{
+  "platform": "Chrome desktop HDR 1920 × 1080",
+  "probe": true,
+  "durationMs": 101169,
+  "frames": 5744,
+  "errors": [],
+  "glChecks": 199,
+  "peakGpu": 164322410,
+  "peakLoad": 206265450,
+  "peakPcm": 13827840,
+  "wall": {
+    "n": 6003,
+    "p95": 16.80000000000291,
+    "p99": 16.900000000001455,
+    "max": 183.3000000000029,
+    "over50": 10
+  },
+  "rendered": {
+    "n": 5585,
+    "p95": 16.80000000000291,
+    "p99": 16.900000000001455,
+    "max": 1133.2999999999884,
+    "over50": 12
+  },
+  "steady": {
+    "n": 2826,
+    "p95": 16.80000000000291,
+    "p99": 16.80000000000291,
+    "max": 17,
+    "over50": 0
+  },
+  "final": {
+    "traces": {},
+    "counts": {
+      "Texture": 0,
+      "Framebuffer": 0,
+      "Renderbuffer": 0,
+      "Program": 0,
+      "Shader": 0,
+      "Buffer": 0,
+      "VertexArray": 0,
+      "Sampler": 0,
+      "Query": 0,
+      "TransformFeedback": 0
+    },
+    "created": {
+      "Texture": 288,
+      "Framebuffer": 56,
+      "Renderbuffer": 2,
+      "Program": 358,
+      "Shader": 716,
+      "Buffer": 3138,
+      "VertexArray": 1010,
+      "Sampler": 0,
+      "Query": 0,
+      "TransformFeedback": 0
+    },
+    "peaks": {
+      "Texture": 69,
+      "Framebuffer": 10,
+      "Renderbuffer": 2,
+      "Program": 48,
+      "Shader": 70,
+      "Buffer": 255,
+      "VertexArray": 109,
+      "Sampler": 0,
+      "Query": 0,
+      "TransformFeedback": 0
+    },
+    "lost": 0,
+    "contexts": 1
+  },
+  "after": {
+    "main": 0,
+    "stingers": 0,
+    "impulse": 0,
+    "noise": 230400,
+    "total": 230400,
+    "peak": 13827840,
+    "format": "ogg",
+    "fallbacks": 0,
+    "slots": 8,
+    "voices": 0,
+    "stolen": 0
+  },
+  "rows": [
+    {
+      "i": 0,
+      "stage": "celestial-pavilion",
+      "elapsed": 4981,
+      "changeMs": 0,
+      "frames": 291,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 58552116,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 38702400,
+        "trackedBytes": 162694866,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 204637906
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 4615988,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 58552116,
+        "peakAllocatedBytes": 58552116,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 68,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 38,
+        "Shader": 18,
+        "Buffer": 196,
+        "VertexArray": 67,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 33369398,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 1,
+      "stage": "prism-nova",
+      "elapsed": 13582,
+      "changeMs": 3713,
+      "frames": 485,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 36674862,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161488698,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 203431738
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 410880,
+        "noise": 230400,
+        "total": 13635840,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 65,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 48,
+        "Shader": 32,
+        "Buffer": 189,
+        "VertexArray": 71,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 31495764,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 2,
+      "stage": "abyssal-aurora",
+      "elapsed": 22282,
+      "changeMs": 3815,
+      "frames": 485,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 37244352,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161009612,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 202952652
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 68,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 16,
+        "Buffer": 199,
+        "VertexArray": 74,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 32723105,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 3,
+      "stage": "cyber-observatory",
+      "elapsed": 30966,
+      "changeMs": 3764,
+      "frames": 488,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 38051298,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161816558,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 203759598
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 327552,
+        "noise": 230400,
+        "total": 13552512,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 67,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 18,
+        "Buffer": 190,
+        "VertexArray": 72,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 33907719,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 4,
+      "stage": "celestial-pavilion",
+      "elapsed": 39533,
+      "changeMs": 3665,
+      "frames": 479,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 38702400,
+        "trackedBytes": 164322410,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 206265450
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 69,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 39,
+        "Shader": 18,
+        "Buffer": 196,
+        "VertexArray": 74,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 35431051,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 5,
+      "stage": "prism-nova",
+      "elapsed": 47983,
+      "changeMs": 3564,
+      "frames": 479,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 36674862,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161488698,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 203431738
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 410880,
+        "noise": 230400,
+        "total": 13635840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 65,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 48,
+        "Shader": 32,
+        "Buffer": 189,
+        "VertexArray": 71,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 32892978,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 6,
+      "stage": "abyssal-aurora",
+      "elapsed": 56634,
+      "changeMs": 3764,
+      "frames": 478,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 37244352,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161009612,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 202952652
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 68,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 16,
+        "Buffer": 199,
+        "VertexArray": 74,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 33485751,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 7,
+      "stage": "cyber-observatory",
+      "elapsed": 65518,
+      "changeMs": 3993,
+      "frames": 479,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 38051298,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161816558,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 203759598
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 327552,
+        "noise": 230400,
+        "total": 13552512,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 67,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 18,
+        "Buffer": 190,
+        "VertexArray": 72,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 34169311,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 8,
+      "stage": "celestial-pavilion",
+      "elapsed": 74385,
+      "changeMs": 3941,
+      "frames": 481,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 38702400,
+        "trackedBytes": 164322410,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 206265450
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 69,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 39,
+        "Shader": 18,
+        "Buffer": 196,
+        "VertexArray": 74,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 36287067,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 9,
+      "stage": "prism-nova",
+      "elapsed": 83068,
+      "changeMs": 3777,
+      "frames": 479,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 36674862,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161488698,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 25931776,
+        "loadPeakEstimate": 203431738
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 410880,
+        "noise": 230400,
+        "total": 13635840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 65,
+        "Framebuffer": 10,
+        "Renderbuffer": 2,
+        "Program": 48,
+        "Shader": 32,
+        "Buffer": 189,
+        "VertexArray": 71,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 33393570,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 10,
+      "stage": "abyssal-aurora",
+      "elapsed": 92036,
+      "changeMs": 4030,
+      "frames": 481,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 37244352,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161009612,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 202952652
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 68,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 16,
+        "Buffer": 199,
+        "VertexArray": 74,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 34281826,
+      "bodies": 0,
+      "colliders": 1
+    },
+    {
+      "i": 11,
+      "stage": "cyber-observatory",
+      "elapsed": 101169,
+      "changeMs": 4201,
+      "frames": 481,
+      "impacts": {
+        "grabs": 1,
+        "throws": 1,
+        "drops": 0,
+        "impacts": 0,
+        "shield": 0
+      },
+      "ledger": {
+        "actorBytes": 60179660,
+        "propBytes": 0,
+        "stageBytes": 38051298,
+        "desktopBytes": 38702400,
+        "trackedBytes": 161816558,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 24883200,
+        "loadPeakEstimate": 203759598
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 327552,
+        "noise": 230400,
+        "total": 13552512,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "actor": {
+        "allocatedTextureBytes": 53936128,
+        "allocatedBufferBytes": 6243532,
+        "allocatedDepthBytes": 0,
+        "accumulationColorBytes": 0,
+        "totalAllocatedBytes": 60179660,
+        "peakAllocatedBytes": 60179660,
+        "reallocCount": 0
+      },
+      "resources": {
+        "Texture": 67,
+        "Framebuffer": 9,
+        "Renderbuffer": 2,
+        "Program": 36,
+        "Shader": 18,
+        "Buffer": 190,
+        "VertexArray": 72,
+        "Sampler": 0,
+        "Query": 0,
+        "TransformFeedback": 0
+      },
+      "heap": 34993431,
+      "bodies": 0,
+      "colliders": 1
+    }
+  ]
+}

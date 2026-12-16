@@ -242,6 +242,9 @@ export class PlySequenceController {
   }
 
   registerSlotInSortWorker(slot, targetFrame, decoded) {
+    // Copy only the small deterministic subset before transferring the full sort arrays.
+    const optics = this.actor.renderer.optics;
+    if (optics) slot.resource.subset = optics.select(decoded.visibleIds, decoded.sortPositions, null, slot.resource.subset);
     this.sortWorker.postMessage(
       {
         type: 'register',
@@ -954,6 +957,7 @@ export class PlySequenceController {
     });
 
     return {
+      slot: this.activeSlot?.resource,
       model,
       local: 0,
       time: actor.time,

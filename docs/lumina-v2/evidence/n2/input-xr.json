@@ -1,0 +1,594 @@
+{
+  "request": {
+    "unlock": true,
+    "mode": "immersive-ar",
+    "required": [
+      "local-floor"
+    ],
+    "optional": [
+      "hand-tracking",
+      "plane-detection",
+      "anchors"
+    ],
+    "activated": true
+  },
+  "log": [
+    {
+      "work": {
+        "kind": "controller",
+        "side": "right",
+        "actions": [
+          "ignite",
+          "play",
+          "more"
+        ]
+      },
+      "result": [
+        {
+          "action": "ignite",
+          "playing": true,
+          "menu": false,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": false,
+          "menu": false,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "more",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        }
+      ]
+    },
+    {
+      "work": {
+        "side": "left",
+        "kind": "hand",
+        "actions": [
+          "mute",
+          "lens",
+          "comfort",
+          "palm",
+          "sandbox",
+          "reality",
+          "play",
+          "play"
+        ]
+      },
+      "result": [
+        {
+          "action": "mute",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "lens",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "comfort",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "palm",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "sandbox",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "reality",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": true,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        }
+      ]
+    },
+    {
+      "work": {
+        "side": "right",
+        "kind": "hand",
+        "actions": [
+          "mute",
+          "lens",
+          "comfort",
+          "palm",
+          "sandbox",
+          "reality",
+          "play",
+          "play"
+        ]
+      },
+      "result": [
+        {
+          "action": "mute",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "lens",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "comfort",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "palm",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "sandbox",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "reality",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": true,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        }
+      ]
+    },
+    {
+      "work": {
+        "side": "left",
+        "kind": "controller",
+        "actions": [
+          "mute",
+          "lens",
+          "comfort",
+          "palm",
+          "sandbox",
+          "reality",
+          "play",
+          "play"
+        ]
+      },
+      "result": [
+        {
+          "action": "mute",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "lens",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "comfort",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "palm",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "sandbox",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "reality",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": true,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": false,
+          "menu": true,
+          "muted": true,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        }
+      ]
+    },
+    {
+      "work": {
+        "side": "right",
+        "kind": "controller",
+        "actions": [
+          "mute",
+          "lens",
+          "comfort",
+          "palm",
+          "sandbox",
+          "reality",
+          "play",
+          "play"
+        ]
+      },
+      "result": [
+        {
+          "action": "mute",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": true,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "lens",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": true,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "comfort",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": true,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "palm",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": true,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "sandbox",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 0,
+          "lit": true
+        },
+        {
+          "action": "reality",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": true,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        },
+        {
+          "action": "play",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": true
+        }
+      ]
+    },
+    {
+      "work": {
+        "kind": "controller",
+        "side": "right",
+        "actions": [
+          "replay",
+          "venue"
+        ]
+      },
+      "result": [
+        {
+          "action": "replay",
+          "playing": true,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": false
+        },
+        {
+          "action": "venue",
+          "playing": false,
+          "menu": true,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 0,
+          "lit": false
+        }
+      ]
+    },
+    {
+      "work": {
+        "kind": "controller",
+        "side": "right",
+        "actions": [
+          "exit"
+        ]
+      },
+      "result": [
+        {
+          "action": "exit",
+          "playing": true,
+          "menu": false,
+          "muted": false,
+          "lens": false,
+          "reduced": false,
+          "palm": false,
+          "sandbox": false,
+          "target": 1,
+          "lit": false
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "views": 2,
+    "errors": [],
+    "counts": {
+      "actorBytes": 42723364,
+      "propBytes": 0,
+      "stageBytes": 11165310,
+      "desktopBytes": 0,
+      "trackedBytes": 53888674,
+      "externalLayerEstimate": 4194304,
+      "sharedDeviceBytes": 0
+    }
+  }
+}

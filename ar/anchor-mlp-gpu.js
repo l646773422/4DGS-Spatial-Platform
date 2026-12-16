@@ -385,7 +385,8 @@ export class AnchorMlpGpuEngine {
   ensureHiddenCapacity(anchorRows64) {
     if (this.hiddenCapRows >= anchorRows64 && this.offHiddenTex) return;
     const gl = this.gl;
-    const cap = Math.max(anchorRows64, Math.ceil(anchorRows64 * 1.15));
+    const peak = this.renderer.optics?.peakAnchors;
+    const cap = peak ? Math.max(anchorRows64, Math.ceil(peak / 64)) : Math.ceil(anchorRows64 * 1.15);
     for (const tex of [this.offHiddenTex, this.covHiddenTex, this.colorBaseTex, this.opaBaseTex]) {
       this.renderer.deleteOwnedTexture(tex);
     }
@@ -422,11 +423,12 @@ export class AnchorMlpGpuEngine {
 
   ensureSplatCapacity(splatRows) {
     if (this.splatCapRows >= splatRows && this.posTex) {
-      this.activeResource.textures[1] = this.renderer.ensureStaticVelGate(splatRows);
+      if (!this.renderer.optics) this.activeResource.textures[1] = this.renderer.ensureStaticVelGate(splatRows);
       return;
     }
     const gl = this.gl;
-    const cap = Math.max(splatRows, Math.ceil(splatRows * 1.15));
+    const peak = this.renderer.optics?.peakAnchors;
+    const cap = peak ? Math.max(splatRows, Math.ceil(10 * peak / SPLAT_WIDTH)) : Math.ceil(splatRows * 1.15);
     globalThis.__xrRecorder?.mark?.('anchor-mlp-alloc-splat',{splatRows,cap,hiddenCapRows:this.hiddenCapRows},true);
     for (const tex of [this.posTex, this.quatTex, this.scaleTex, this.colorAlphaTex]) {
       this.renderer.deleteOwnedTexture(tex);
@@ -464,7 +466,9 @@ export class AnchorMlpGpuEngine {
     }
 
     this.activeResource.textures[0] = this.posTex;
-    this.activeResource.textures[1] = this.renderer.ensureStaticVelGate(cap);
+    // ANCHOR_COLOR_ALPHA reads no velocity. Reuse the complete inert 1x1
+    // binding on Premiere, retaining the historical allocation on legacy.
+    this.activeResource.textures[1] = this.renderer.optics ? this.dummyShTex : this.renderer.ensureStaticVelGate(cap);
     this.activeResource.textures[2] = this.quatTex;
     this.activeResource.textures[3] = this.scaleTex;
     this.activeResource.textures[4] = this.colorAlphaTex;
@@ -622,11 +626,9 @@ export class AnchorMlpGpuEngine {
     this.offHiddenTex = this.covHiddenTex = this.colorBaseTex = this.opaBaseTex = null;
     this.posTex = this.quatTex = this.scaleTex = this.colorAlphaTex = this.dummyShTex = null;
     if (this.activeResource && !this.activeResource.released) {
-      this.activeResource.released = true;
-      gl.deleteBuffer(this.activeResource.index);
-      gl.deleteBuffer(this.activeResource.stagingIndex);
-      gl.deleteVertexArray(this.activeResource.vao);
-      gl.deleteVertexArray(this.activeResource.stagingVao);
+      // Texture ownership stays with the MLP. The actor owns the order VAOs.
+      this.activeResource.textures = [];
+      this.renderer.releaseResidents([this.activeResource]);
     }
     for (const fbo of [this.fboHidden, this.fboGeometry, this.fboAppHidden, this.fboAppSplat]) {
       if (fbo) gl.deleteFramebuffer(fbo);

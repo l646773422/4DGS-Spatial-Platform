@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "stage": "celestial-pavilion",
+  "programme": {
+    "title": "水月引",
+    "key": "D major pentatonic",
+    "instrument": "古筝 · 箫",
+    "acts": [
+      "月下独白",
+      "屏息剪影",
+      "万象流金"
+    ],
+    "tint": [
+      1.04,
+      0.998,
+      0.949
+    ],
+    "gold": [
+      1,
+      0.61,
+      0.19
+    ]
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.91
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  }
+}

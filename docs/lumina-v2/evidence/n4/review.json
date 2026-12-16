@@ -1,0 +1,38 @@
+{
+  "runs": [
+    {
+      "stage": "天宫镜水",
+      "width": 1920,
+      "height": 1080,
+      "duration": 28.1,
+      "at": 16.164302,
+      "decodedAudio": 193466
+    },
+    {
+      "stage": "星穹棱镜",
+      "width": 1920,
+      "height": 1080,
+      "duration": 28.075,
+      "at": 16.163573,
+      "decodedAudio": 181206
+    },
+    {
+      "stage": "深渊极光",
+      "width": 1920,
+      "height": 1080,
+      "duration": 28.132167,
+      "at": 16.166586,
+      "decodedAudio": 180234
+    },
+    {
+      "stage": "赛博星轨",
+      "width": 1920,
+      "height": 1080,
+      "duration": 28.1,
+      "at": 16.153559,
+      "decodedAudio": 180524
+    }
+  ],
+  "errors": [],
+  "checkedNotes": true
+}

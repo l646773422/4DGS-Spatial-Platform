@@ -1,0 +1,362 @@
+{
+  "run": "20261215T180536636949Z",
+  "version": "4dgs-978ac64b1fec",
+  "sealed": {
+    "legacySources": 106,
+    "entrances": [
+      "ar/xr/index.html",
+      "ar/xr/review.html",
+      "Start-Lumina.cmd",
+      "Start-PICO.cmd",
+      "tools/stages/canary.js"
+    ],
+    "changed": []
+  },
+  "domains": {
+    "actor-slots": [
+      {
+        "case": "actor-slots-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-codecs.cjs"
+        ],
+        "exit": 0,
+        "seconds": 0.551,
+        "logSHA256": "26b629ec47d0c70e59f251cc6ff26ba0ad145051a0036fc2b914f4a0b96d69e6",
+        "evidence": {}
+      },
+      {
+        "case": "actor-slots-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-variants.cjs"
+        ],
+        "exit": 0,
+        "seconds": 9.604,
+        "logSHA256": "0352e7d103468acfc6e3ff688e389691bce26d439aa6870a3c1b3813afa463cd",
+        "evidence": {
+          "network.json": "0938af28290a21656d731563e0e79b20bb8cd6c30841b872dfe2c6b8f4961940",
+          "variants.json": "ff1fe1a03ec11c3c1b3fd0faa26b54a1c4f07b33018a3ae66327e85836fb08d6"
+        }
+      }
+    ],
+    "mirror": [
+      {
+        "case": "mirror-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-mirror.mjs"
+        ],
+        "exit": 0,
+        "seconds": 0.206,
+        "logSHA256": "81cb91a1a9ff1dae9627e111bce0413713ff7e05bd20172a0beb33f53a644e18",
+        "evidence": {}
+      },
+      {
+        "case": "mirror-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-reflection.cjs",
+          "celestial-pavilion"
+        ],
+        "exit": 0,
+        "seconds": 7.85,
+        "logSHA256": "bbf543dfd20b020c384c92dbdcfd6ebe4c5710bb0ce8df0571eee688218408cd",
+        "evidence": {
+          "network.json": "f06a5d200b5e5103143be08848209ac5764fd631ad4b9e9f52bbda3dcd41ab91",
+          "reflection.json": "651d09920f0670e9b4599f2278b73dcfc6300ddd17777bcdda23137197696365"
+        }
+      },
+      {
+        "case": "mirror-3",
+        "command": [
+          "node",
+          "tools/stages/v2/test-reflection.cjs",
+          "prism-nova"
+        ],
+        "exit": 0,
+        "seconds": 7.477,
+        "logSHA256": "7af9ea0945f9656580be0689d7c77bf31772506d2904ea2db503fc74dbcd1f0f",
+        "evidence": {
+          "network.json": "ca78b03f644112144aa5fc9e58dfc27548ebec44cdeeed304d643025ae5ec817",
+          "reflection.json": "487442cca69ae68ca422d4221b65a1c11a53b5f58727fa750d996d88fbdade93"
+        }
+      }
+    ],
+    "depth-lens-canary": [
+      {
+        "case": "depth-lens-canary-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-optics.cjs"
+        ],
+        "exit": 0,
+        "seconds": 5.127,
+        "logSHA256": "b2a10d84c1292704598870b8840ba2603388317922a8d58779ebc507f2b5c0fc",
+        "evidence": {
+          "network.json": "00132147f59aef5af826c8565077a7498456c286ab592b31b359e277f87a5cd2",
+          "optics.json": "10d1b120ea2b8ae74f79ac56d283f418a70d194e5ce75e34bf415ba63ac81590"
+        }
+      }
+    ],
+    "audio": [
+      {
+        "case": "audio-1",
+        "command": [
+          "audio-python",
+          "tools/stages/v2/test-rebuild.py"
+        ],
+        "exit": 0,
+        "seconds": 21.587,
+        "logSHA256": "a577003d6b8c64fe93e0860f62d9d340831f0ba10c1ffa30f0e59cb675ae6e5d",
+        "evidence": {}
+      },
+      {
+        "case": "audio-2",
+        "command": [
+          "audio-python",
+          "tools/stages/v2/test-scores.py"
+        ],
+        "exit": 0,
+        "seconds": 4.333,
+        "logSHA256": "946afb3639527a8c2381674b45ac75730ddfcef671e6687fed6f73c4e9b63ac7",
+        "evidence": {}
+      },
+      {
+        "case": "audio-3",
+        "command": [
+          "node",
+          "tools/stages/v2/test-audio.cjs"
+        ],
+        "exit": 0,
+        "seconds": 5.757,
+        "logSHA256": "d475ef3fcbf2a37a6c45419d8d3210cfd7984edeffdc081b01c29500d940ad47",
+        "evidence": {
+          "audio.json": "7f035997e4583c7016fe9848d5a24dd30db8bae5a2773d2c30df19dc3840df78",
+          "network.json": "3f1ef74fe9e9b72196299f8847cd81ad8f427a0b6960a8c789bcb2f6c1fd525e"
+        }
+      }
+    ],
+    "clocks": [
+      {
+        "case": "clocks-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-transport.mjs"
+        ],
+        "exit": 0,
+        "seconds": 0.041,
+        "logSHA256": "11adadc7d453d352cfa64f3822e557c815dd75da94a14618eacd4cbc6c6396ea",
+        "evidence": {}
+      },
+      {
+        "case": "clocks-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-measurement.mjs"
+        ],
+        "exit": 0,
+        "seconds": 0.042,
+        "logSHA256": "866f6d016001b1100ab7da4be0d5bd96b2dd560e05e6e2902fad7d8fc858ebb2",
+        "evidence": {}
+      }
+    ],
+    "input": [
+      {
+        "case": "input-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-input.mjs"
+        ],
+        "exit": 0,
+        "seconds": 0.048,
+        "logSHA256": "2ea97c44d9849fd1918c7b482606eb311c615934dc8d84dd3cd56c42d6a7d899",
+        "evidence": {}
+      },
+      {
+        "case": "input-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-input-xr.cjs"
+        ],
+        "exit": 0,
+        "seconds": 15.406,
+        "logSHA256": "2e94cedc6e3aa7ee951fc98b951a209a0eabbd511e2216fa2f37b78c5d85bf4c",
+        "evidence": {
+          "input-xr.json": "366f8a21038b2372ede09f810ed9c6385ceb06b94d210239e9fcb8bdac623921",
+          "network.json": "a983668273165d9367fe24efac127c7b642d3b86da81b5af45c63c6b0407f254"
+        }
+      }
+    ],
+    "interaction": [
+      {
+        "case": "interaction-1",
+        "command": [
+          "node",
+          "tools/stages/v2/test-premiere.cjs"
+        ],
+        "exit": 0,
+        "seconds": 13.265,
+        "logSHA256": "5666186849000b4913eb627971f667c3d1bd5831156e4880af09204db2cb54bf",
+        "evidence": {
+          "desktop.json": "caa825659a6ffb12672ca391a8bf62c716e37fbf81ac7a71ac8bad957ff45fd2",
+          "network.json": "b13b2b4f319b24ee3b54ab862b4358f7e8940aeadb7917b9ce3feaf07c620b20"
+        }
+      },
+      {
+        "case": "interaction-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-relic.cjs"
+        ],
+        "exit": 0,
+        "seconds": 16.445,
+        "logSHA256": "ce91fd435626e173b16fb463cec47e556ed568778229f980fce8cf944466466b",
+        "evidence": {
+          "desktop.json": "9862d88ed699ef6f1c9f992bea9bd627e39763dec7bbfc712b173aaa9269a0f7",
+          "network.json": "b84c5c02b94155e231b355ab49bf82c09353dc56281dd2ecd594ea17d584c9a6",
+          "relic.json": "4fd19f15c24f0491ca6f67cf4389333bc66bcea0cd7b2c81bbb995461a51b08b"
+        }
+      }
+    ],
+    "stream": [
+      {
+        "case": "stream-1",
+        "command": [
+          "python",
+          "tools/stages/v2/test-range.py"
+        ],
+        "exit": 0,
+        "seconds": 2.255,
+        "logSHA256": "c21619d04d9cc688830a67db049f3e24f91dad2a5168d523f3c6e1cce2639f0a",
+        "evidence": {}
+      },
+      {
+        "case": "stream-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-stream.cjs"
+        ],
+        "exit": 0,
+        "seconds": 7.565,
+        "logSHA256": "868b160b6d8fa35194d4bfa547727ecba8b023cb21d6667998b75ea01aaad640",
+        "evidence": {
+          "negative.json": "88667fb4f0fc2db354557141df97328eb3ae2b6ad402b451ddd61dfbab41ee95",
+          "pack.json": "7d52d1227da4e40a306beb7ffc70984a3c8af87d4a969c21a836827da704c3a0",
+          "playback.json": "b631619bf0ab90287e82b04275d9d9c31ef34b884ed9d8a741215f300c2a4ac2"
+        }
+      },
+      {
+        "case": "stream-3",
+        "command": [
+          "node",
+          "tools/stages/v2/test-symphony.cjs"
+        ],
+        "exit": 0,
+        "seconds": 57.953,
+        "logSHA256": "37a579a461ae39fd99f484c03c5c15539e0c91daa34d1853e7b65934683c3f5c",
+        "evidence": {
+          "symphony.json": "65ea22456210aa13e3192f54e1d8e8f1ee5da6f8431eb66e66bc639c7fca5b72"
+        }
+      }
+    ],
+    "stage": [
+      {
+        "case": "stage-1",
+        "command": [
+          "audio-python",
+          "tools/stages/v2/test-publish.py"
+        ],
+        "exit": 0,
+        "seconds": 6.139,
+        "logSHA256": "8beac9f42136d59806adfea6775a8204fa8c3f231ece98716fd36fe413f45078",
+        "evidence": {}
+      },
+      {
+        "case": "stage-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-pbr.cjs",
+          "celestial-pavilion"
+        ],
+        "exit": 0,
+        "seconds": 11.54,
+        "logSHA256": "b7eac3b16f160f697f4a2d8e6ca8d1468f70d3b9b8f3f27474a208c5c20399d9",
+        "evidence": {
+          "network.json": "9d958413b153b86df3252aeb58aa9f3e62adf5ec6d19df405781e2e1805b5a71",
+          "pbr.json": "64a76d7cd0ce54e6ae53252a9e6759348f4f15b662388fd53e1e21794f3d8739"
+        }
+      },
+      {
+        "case": "stage-3",
+        "command": [
+          "node",
+          "tools/stages/v2/test-pbr.cjs",
+          "prism-nova"
+        ],
+        "exit": 0,
+        "seconds": 12.265,
+        "logSHA256": "cddb69921b3043b65e7947365b6382e9a1b53a7b4459fee72a45fdf7e61c7d0b",
+        "evidence": {
+          "network.json": "0ff23bb0cb4e7167a1060cfbb1ffd56f925e1319d70334998330970a6cf8a2cc",
+          "pbr.json": "d03d93c05f0554f575adf0a66fae49343af431a75b06021431724b80e3fe2360"
+        }
+      },
+      {
+        "case": "stage-4",
+        "command": [
+          "node",
+          "tools/stages/v2/test-pbr.cjs",
+          "abyssal-aurora"
+        ],
+        "exit": 0,
+        "seconds": 11.84,
+        "logSHA256": "0af70f5d1a99b4605235816acdd118684c88becc37945e7dbe606a90e8656b88",
+        "evidence": {
+          "network.json": "cf057bbac14d2b74e3036ce569848daba725d0f55db27cbdbdab05cb631c8854",
+          "pbr.json": "6d2e2de83a06ce8789eff67bfae8a8b8561df809902ea024bcd11bb5357072e3"
+        }
+      },
+      {
+        "case": "stage-5",
+        "command": [
+          "node",
+          "tools/stages/v2/test-pbr.cjs",
+          "cyber-observatory"
+        ],
+        "exit": 0,
+        "seconds": 12.361,
+        "logSHA256": "10172e4144e0c0e9c0d5db373b0e35f8a7fb4db082232a050396dac2109bfa38",
+        "evidence": {
+          "network.json": "453bcbbbb1fc46d467ce2cfb36ed7a615ac3be69458eaac5651861ff1f1383ef",
+          "pbr.json": "10d18bfe93a526082c7b5983ea302de446d74a319fc854a87f84085c8cd6ec7a"
+        }
+      }
+    ],
+    "portable": [
+      {
+        "case": "portable-1",
+        "command": [
+          "python",
+          "tools/stages/bundle.py",
+          "--test"
+        ],
+        "exit": 0,
+        "seconds": 45.042,
+        "logSHA256": "7dc395d8b82f767029816c095bc8187ef3b02211bcce0540bae43b919abc3fd5",
+        "evidence": {}
+      },
+      {
+        "case": "portable-2",
+        "command": [
+          "node",
+          "tools/stages/v2/test-review.cjs"
+        ],
+        "exit": 0,
+        "seconds": 5.617,
+        "logSHA256": "1784d484cf73c6b1e221735cf1b725664901e594d0cd50170c39430ebb78a70d",
+        "evidence": {}
+      }
+    ]
+  }
+}

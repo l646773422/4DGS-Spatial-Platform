@@ -1,0 +1,150 @@
+{
+  "path": "PICO browser, flat desktop HDR, no XR",
+  "rows": [
+    {
+      "stage": "celestial-pavilion",
+      "width": 960,
+      "height": 540,
+      "time": 10.805645333333333,
+      "source": "audio",
+      "frames": 305,
+      "elapsed": 3409.399999976158,
+      "p95": 11.200000000000728,
+      "ledger": {
+        "actorBytes": 58514940,
+        "propBytes": 0,
+        "stageBytes": 39508574,
+        "desktopBytes": 9676080,
+        "trackedBytes": 113920394,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 155863434
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2184960,
+        "impulse": 549120,
+        "noise": 230400,
+        "total": 13716480,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": true,
+      "gl": 0,
+      "lost": false
+    },
+    {
+      "stage": "prism-nova",
+      "width": 960,
+      "height": 540,
+      "time": 10.802197333351216,
+      "source": "audio",
+      "frames": 306,
+      "elapsed": 3411.800000011921,
+      "p95": 11.200000000000728,
+      "ledger": {
+        "actorBytes": 59355320,
+        "propBytes": 0,
+        "stageBytes": 36674862,
+        "desktopBytes": 9676080,
+        "trackedBytes": 111927062,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 153870102
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 410880,
+        "noise": 230400,
+        "total": 13635840,
+        "peak": 13716480,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": true,
+      "gl": 0,
+      "lost": false
+    },
+    {
+      "stage": "abyssal-aurora",
+      "width": 960,
+      "height": 540,
+      "time": 10.800858333345257,
+      "source": "audio",
+      "frames": 306,
+      "elapsed": 3408.7999999821186,
+      "p95": 11.200000000004366,
+      "ledger": {
+        "actorBytes": 59355320,
+        "propBytes": 0,
+        "stageBytes": 37244352,
+        "desktopBytes": 9676080,
+        "trackedBytes": 112496552,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 154439592
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 602880,
+        "noise": 230400,
+        "total": 13827840,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": true,
+      "gl": 0,
+      "lost": false
+    },
+    {
+      "stage": "cyber-observatory",
+      "width": 960,
+      "height": 540,
+      "time": 10.812766333345266,
+      "source": "audio",
+      "frames": 306,
+      "elapsed": 3406.4000000059605,
+      "p95": 11.200000000004366,
+      "ledger": {
+        "actorBytes": 59355320,
+        "propBytes": 0,
+        "stageBytes": 38051298,
+        "desktopBytes": 9676080,
+        "trackedBytes": 113303498,
+        "externalLayerEstimate": 0,
+        "sharedDeviceBytes": 6220800,
+        "loadPeakEstimate": 155246538
+      },
+      "pcm": {
+        "main": 10752000,
+        "stingers": 2242560,
+        "impulse": 327552,
+        "noise": 230400,
+        "total": 13552512,
+        "peak": 13827840,
+        "format": "ogg",
+        "fallbacks": 0,
+        "slots": 8,
+        "voices": 0,
+        "stolen": 0
+      },
+      "active": true,
+      "gl": 0,
+      "lost": false
+    }
+  ],
+  "errors": []
+}

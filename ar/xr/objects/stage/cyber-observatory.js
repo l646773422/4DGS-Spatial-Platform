@@ -98,6 +98,14 @@ const deck=`
   c+=vec3(1.,.274,.045)*head*smoothstep(1.665,1.94,r);
   c+=vec3(.071,.111,.152)*fres*(.48+.18*stone(x*6.)+.27*bell(ray.x+.36,.22));
   c*=.944+.114*grain(floor(x*528.));
+  #ifdef PREMIERE
+  float sector=hatch(a*12.-clock*.5);
+  c+=shortForm.z*vec3(.42,.176,.047)*bell(sector,.073)*smoothstep(.92,1.85,r);
+  if(responseAge>=0.&&responseAge<1.65){
+   float sweep=hatch(a-responseAge*.55);
+   c+=shortForm.w*vec3(.76,.35,.118)*bell(sweep,.016)*smoothstep(.14,1.1,r)*(1.-responseAge*.6);
+  }
+  #endif
   return groundDancer(c,x);
  }`;
 const glow=`

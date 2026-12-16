@@ -1,0 +1,74 @@
+{
+  "cycles": {
+    "device": "OPTIX NVIDIA GeForce RTX 5070 Ti",
+    "samples": 256,
+    "size": 2048,
+    "blender": "4.5.3 LTS",
+    "stage": "abyssal-aurora",
+    "passes": {
+      "occlusion": {
+        "denoiser": "OIDN",
+        "rms": 0.0337335541844368,
+        "mean": 0.3237934410572052
+      },
+      "irradiance": {
+        "denoiser": "OIDN",
+        "rms": 0.06915311515331268,
+        "mean": 0.22567419707775116
+      }
+    },
+    "panorama": {
+      "resolution": [
+        2048,
+        1024
+      ],
+      "camera": [
+        0.0,
+        0.0,
+        1.3700000047683716
+      ],
+      "samples": 32
+    }
+  },
+  "model": "abyssal-aurora/premiere/stage.glb",
+  "environment": "abyssal-aurora/premiere/house.hdr",
+  "triangles": 34182,
+  "parts": {
+    "Astrolith": 12,
+    "Cradle": 2160,
+    "Asterisms": 960,
+    "Fault": 504,
+    "Channels": 912,
+    "Vault": 1502,
+    "Fillets": 3840,
+    "Signals": 1788,
+    "Canticle": 448,
+    "Keels": 2736,
+    "Intaglio": 1296,
+    "MonolithA": 3360,
+    "RuneA": 384,
+    "MonolithB": 3360,
+    "RuneB": 400,
+    "MonolithC": 3360,
+    "RuneC": 416,
+    "MonolithD": 3360,
+    "RuneD": 432,
+    "WhaleSpine": 504,
+    "WhaleVeins": 2448
+  },
+  "slots": {
+    "brushed-base": 0,
+    "brushed-mr": 1,
+    "brushed-normal": 2,
+    "bake": 3,
+    "jade-base": 4,
+    "jade-mr": 5,
+    "jade-normal": 6,
+    "basalt-base": 7,
+    "basalt-mr": 8,
+    "basalt-normal": 9
+  },
+  "animations": [
+    "WhaleSpine"
+  ]
+}

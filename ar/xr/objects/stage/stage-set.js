@@ -56,15 +56,19 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  };
  const punch=punchPass(uniforms);
  let pill;
- let set,assets,opening;
- const layers={A,C,back,front,uniforms};
+ let set,assets,opening,spectacle,mixer,relic;
+ const premiere=config?.profile==='premiere-v2';
+ if(premiere)Object.assign(uniforms,{
+  detailPbr:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
+ });
+ const layers={A,C,back,front,uniforms,premiere};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
   else{
    const {loadSetAssets}=await import('./assets.js');
    signal.throwIfAborted();
-   assets=await loadSetAssets(id,renderer,signal);
+   assets=await loadSetAssets(id,renderer,signal,premiere);
    signal.throwIfAborted();
    A.environment=assets.environment??null;
    if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
@@ -75,13 +79,30 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     (await import('./prism-nova.js')).buildNova;
    signal.throwIfAborted();
    set=build(layers,assets);
-   const {createOpening}=await import('./intro-set.js');
-   signal.throwIfAborted();
-   opening=await createOpening(layers,signal,config);
+   if(premiere&&assets.animations?.length){
+    mixer=new T.AnimationMixer(assets.scene);
+    for(const clip of assets.animations)mixer.clipAction(clip).play();
+   }
+   if(premiere){
+    const {lotusLamp}=await import('../../premiere/lotus.js');
+    relic=lotusLamp(A,C);
+   }
+   if(premiere&&config.programme){
+    const {createSpectacle}=await import('../../premiere/spectacle.js');
+    signal.throwIfAborted();
+    spectacle=createSpectacle(layers,config.programme);
+   }
+   if(!premiere){
+    const {createOpening}=await import('./intro-set.js');
+    signal.throwIfAborted();
+    opening=await createOpening(layers,signal,config);
+   }
   }
   signal.throwIfAborted();
-  if(!desktop)pill=createPillRenderer(C);
+  if(!desktop)pill=premiere?(await import('../../premiere/dock-renderer.js')).createDock(C):createPillRenderer(C);
  }catch(error){
+  mixer?.stopAllAction();
+  mixer?.uncacheRoot(assets.scene);
   assets?.dispose();
   inventory(scenes,assets).dispose();
   throw error;
@@ -90,8 +111,13 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
-  A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
+  ...(premiere?{mixer,setReflection(map){
+   uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
+  }}:{}),
+  compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
   ledger:{geometryBytes,textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
+   ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
+    loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
    environmentFallback:assets?.ledger?.environmentFallback??null,totalAllocatedBytes:geometryBytes+textureBytes+environmentBytes},
   update(root,blend,options,time,scene){
@@ -106,10 +132,17 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
     uniforms.base.value.set(x*c-z*s,x*s+z*c);
    }else uniforms.base.value.set(0,0);
+   if(premiere){
+    uniforms.responseAge.value=state.age??-1;
+    uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
+    mixer?.setTime(scene.intro.reducedMotion?0:clock.stageTime);
+    uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
+   }
    uniforms.gain.value=state.light*(blend==='additive'?.12:1);
    uniforms.beat.value=clock.pulse;
    uniforms.clock.value=clock.time;
    pill?.update(scene.pill,blend,scene.opening);
+   if(spectacle)this.wrapParticles=spectacle.update(scene,blend);
    opening?.update(root,scene,blend,uniforms.gain.value);
    // Fade the assembled set for instant, run the per-zone blueprint for
    // the other presets. Phase the house lights continuously through time 0.
@@ -119,7 +152,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     const build=opening.preset==='instant'?{...state,reveal:state.target}:state;
     set.update(build,performance,blend);
    }else set.update(state,scene,blend);
-   this.hasOpaqueDepth=back.visible||(scene.opening?.bookAlpha??0)>0;
+   const lampVisible=relic?.(scene.interaction,scene.intro?.reducedMotion);
+   this.hasOpaqueDepth=!!lampVisible||back.visible||(scene.opening?.bookAlpha??0)>0;
   },
   eye(view,lens,inv){
    const v=view.viewport;
@@ -133,6 +167,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   },
   dispose(){
    set.dispose?.();
+   mixer?.stopAllAction();
+   mixer?.uncacheRoot(assets.scene);
    assets?.dispose();
    resources.dispose();
    for(const s of scenes)s.clear();

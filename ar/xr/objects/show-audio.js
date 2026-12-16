@@ -40,7 +40,7 @@ export class ShowAudio {
   if (this.ctx && this.ctx.state !== 'closed') return this.ctx;
   const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!Ctor) return null;
-  this.ctx = new Ctor();
+  this.ctx = this.contextOptions ? new Ctor(this.contextOptions) : new Ctor();
   this.master = this.ctx.createGain();
   this.master.gain.value = this.muted ? 0 : 0.85;
   this.master.connect(this.ctx.destination);
@@ -161,7 +161,7 @@ export class ShowAudio {
    volume.gain.linearRampToValueAtTime(track.gain, when + 0.006);
    source.connect(analyser);
    analyser.connect(volume);
-   volume.connect(this.master);
+   volume.connect(this.musicBus ?? this.master);
    source.onended = () => {
     source.disconnect();
     analyser.disconnect();

@@ -1,0 +1,1387 @@
+{
+  "guard": {
+    "legacySources": 106,
+    "entrances": [
+      "ar/xr/index.html",
+      "ar/xr/review.html",
+      "Start-Lumina.cmd",
+      "Start-PICO.cmd",
+      "tools/stages/canary.js"
+    ],
+    "changed": []
+  },
+  "suites": {
+    "legacy": {
+      "total": 60,
+      "passed": 60,
+      "missing": [],
+      "failed": [],
+      "retried": [
+        "test-bench-kernel.cjs"
+      ],
+      "cases": {
+        "test-anchor-gsseq-v3.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 5.14,
+            "logSHA256": "ee7f7aeca982277d3b6b11bda3e36565e93b237a0cd9a26791a174f7545f9980",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ar-entry-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 7.36,
+            "logSHA256": "b785edcac49d759c557fb445f61f87180a82ec78cfe9c095c4ba57a704dddb66",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ar-human.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 11.32,
+            "logSHA256": "7ecee6477fde2682fbf8060a0ecdfd7ffeb683ddb2312d584fdadf60c164b1c9",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ar-placement.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 5.69,
+            "logSHA256": "c3b0d70ca5dc49435440feb74bd9691f42fa72229946a0f828661358c817cee7",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ar-release.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 56.72,
+            "logSHA256": "ef74962238ab689e6e2293cdbc20260407e473b2c206c19e8104b820f18527a8",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ar.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 2.56,
+            "logSHA256": "a7313b41d8be388d58f0128a791a63e18781fd9720e00529c5d216f3b1190c77",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-bench-kernel.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 1,
+            "seconds": 32.45,
+            "logSHA256": "afe62720c63f764a2d8708ae4cbcd3c3a1a743b83ded5e3ea86ec6d6192c5033",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          },
+          {
+            "run": "20261215T165626711237Z-all",
+            "status": 0,
+            "seconds": 74.73,
+            "logSHA256": "d10a9d422ebe4cb3d1b9bbf9647d9d0c18e5707bb598d9922461925f18ed4f4c",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-compact-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 9.49,
+            "logSHA256": "d006cb943d7e60b68617a08822cf5692fa1bbff3b802dd1475a02b6df38068ba",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-content-catalog.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.05,
+            "logSHA256": "4b455f1ceff8b6462bce04e508b06784d9f8e677c21aa1ba3e47708fdc92c566",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-content-retry-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 33.28,
+            "logSHA256": "0c031f0a98443aaee79597b31c4826440c52f4125c343d8596967e339ea30ad0",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-cos-storage.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 1.32,
+            "logSHA256": "b8c800a87d583c1d1429625db858079c760e8b45e7f7c214ae968bae2cabab5e",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-decode-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 12.93,
+            "logSHA256": "fbbe15e7f55cb3f3beb68f3bc24f0d4b534917e5d44fbb3a698d5b4ba6ea3e5c",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-decode-webkit.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 2.95,
+            "logSHA256": "5928c271426c59d02e587284e9b30525e925908aac27aaaa6a9e9ec123930308",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-decode.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 9.95,
+            "logSHA256": "7049745fda704a76cfe9962a2697b56e46ef927c0fbbf57b7b72905366fe2bc4",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-experience.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.05,
+            "logSHA256": "bc2569cdc99d3b28b72ba40a65b9381d4c7cf8d7eaffdba8a527ecd7b68f34b0",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-gaussian-clip-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 2.22,
+            "logSHA256": "60251c7ad514cd80a621ca04d924d13b89f902f95d67c7b8453d8a77c4e9c37d",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ground.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.05,
+            "logSHA256": "d2c55efd97b306e716d38b35e0519154df871099552b7691b9b92f504432bb7e",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-load-progress.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.06,
+            "logSHA256": "4055204dd179de9ee9c9fb0e656e5e305aa2da14fed6b789abde131b9395c041",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-load-retry.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.61,
+            "logSHA256": "96c50c1b14ab20161929d876eb517fb233f3a790b050c726649b2da58788615c",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-loading-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 21.43,
+            "logSHA256": "85b0ea4a6f5291b81756ae88ffe29b4d2030b5e33d997d6df2172832d70e7f3a",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-local-ftc-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 21.66,
+            "logSHA256": "6ef6684687faed7151bc2edc1c7f26d77204523dd9724d2e4e9f8acab30d3c7f",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-local-ftc.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.08,
+            "logSHA256": "04274abea55ea33ae4382436867097a2790e97c118ab93ac1a0a289b4e38220a",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-mobile-gsseq-ar.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 6.88,
+            "logSHA256": "cdd50002a08b58676ced0a7a5894d0d4d48c817a06c0b54ebfea0e4da959b5aa",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-mobile-map.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 10.25,
+            "logSHA256": "4a37da9725b75401fa2f75175a59214c24e3f973ecc0541df540cce2bab0b9c4",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-mobile-objects-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 20.97,
+            "logSHA256": "2f46158effd4a39c0fd7c66f9ee8b51db5ae9969d0178334c7e81cc60919efa5",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-mobile-objects.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.29,
+            "logSHA256": "4736a226b49ff3d144ac092bc4902ec2cc01dec76adf95986db3dee330e44181",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-package-ar.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.33,
+            "logSHA256": "67aa92d40f67d1ff334b9b241a74e2d24759c132ca91b81cb7cc71847655a0a5",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-player.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 14.75,
+            "logSHA256": "8c60c3d57117409b076616875805fc3ce0dae099f282299e904c126122ab5aac",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ply-sequence-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 21.98,
+            "logSHA256": "4f29d1d8678a909f5a7e47e9598ede895f2acd93773df4a7dfd24f7e47fb30bd",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-ply-sequence.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 2.82,
+            "logSHA256": "a2d548e2cff3dd1c594c2d96da0c216546a9fd48ed84302c44ee1fcfc2895852",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-pose-stabilizer.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.04,
+            "logSHA256": "17422e3b9152793c85a9b738c755697d2c4cb1d81c1c8323aa1b214a3a01df0d",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-serve.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.83,
+            "logSHA256": "7e1df23b10f33d3afc4fb6cf9e8b0aa97110de86addb60fc3b210d3adf97f29f",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-sort.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.05,
+            "logSHA256": "d4fa5b06fc5c6d0079c0a9582cfe3f222ec49a76cef04c7f5d5c502af3d265f5",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-startup-status.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.04,
+            "logSHA256": "117fcaf3f4045933d0f331173169928338f7c17fcd3940e94de6a852eceda915",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-startup-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 26.69,
+            "logSHA256": "c1ef2965b6cc38330afd63db2edf18541466c6b550b5ce7dfa973b6e6609b6c6",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-surface-discovery.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.06,
+            "logSHA256": "7d4ebf97b0c063db7e701adc6b5be64c8040e72f32671f760ff449623664a2fc",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-surface-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 19.46,
+            "logSHA256": "d8308f55f794d9716fc968a763a5ac21a7a615144ee651a2102e0168255e354d",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-surfaces.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.05,
+            "logSHA256": "fe3b5b056e97808f6492801723f1412cab7b50339cde37eb36d42a581690e8ad",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-task-scheduler.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.59,
+            "logSHA256": "03b2de4745245ec7132d97ba03750dec9196d868e31086bf492d18aacb1da124",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-upload-paused-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 1.8,
+            "logSHA256": "3b74e2c785d803688a9536e8e582002237eefc2685bd20ff9e73962be0b065e4",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-upload-progress.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.75,
+            "logSHA256": "3d4bf9969306bc2c7bc48c56be493c8cec4640db7e613a93d02d4c5f68dc92c1",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-upload-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 6.17,
+            "logSHA256": "8d2adb0bb3cede0c72e2be3361ef64e1140c4ba28055ff58253754a69ebbf1db",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-uploads-paused.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.75,
+            "logSHA256": "acc0aa1c926f29c3575fb82324a4f6dadd6f9edec139105e95971d03e2fdea3b",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-uploads.py": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 1.25,
+            "logSHA256": "455a549d701bca55680bd4b2d8afee059cc1e940c3d0b3d828937b0952953692",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-viewer-quality-effects.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 31.17,
+            "logSHA256": "90d09b1c64e72e9f57168df0622f16fc6c3ea1704835ad53ff6b148c23a07b9a",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-check-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 3.68,
+            "logSHA256": "787784b999c3e34734b88ac8463805e331a8122f3e84d4082288e9e333787bad",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-check.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.04,
+            "logSHA256": "bc5ef4eac4669dcce8f5c1a0c3857165a41c12826d9ece74305177a40b155bd2",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-flick.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.15,
+            "logSHA256": "6fcedc558de89f0efbb43f795e18061364bae918c2591b2be92275b895d88bf6",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-objects-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 145.73,
+            "logSHA256": "116cea4ca14c908c5d93666594f5fabdd182a04eb355ae648e518f12bdf9daab",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-placement.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.04,
+            "logSHA256": "d32d57ebf8ad453c250a104d83bdbcecff38bc8b2b98c548a6313bde43d72dbe",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-player-ui.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 69.71,
+            "logSHA256": "b4e97481f38c14236e31bbc1afbee73641990ce39563b1667016d281f2f9e5fe",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-reality-switch.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.18,
+            "logSHA256": "8f42ceb6b2b91916f235ca54322bf4a513ee0603e5a1f7df156b4fc1f16cf72a",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-room-capture.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 1.65,
+            "logSHA256": "7632977ec8856a9dc9cf226e70edff8cb0cf65e16ded7de28d13287591dd5442",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-scene-preset.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.16,
+            "logSHA256": "6ea377a49d9d1db6a98153eb8a2edb3e92c750b2b417d344916e70090bae3aa5",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-show-v2.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.19,
+            "logSHA256": "0ef6a5109535fcb7280b5762ae86799e2065ec5aa29ae7bcab49c35e5ce72fa7",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-snap.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.19,
+            "logSHA256": "1bdb9cb45b873e0d31a85f400ef9ae9bb9d7c5f0df5c8737cfd011f3b34ca408",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-stability-and-snap-exit.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.17,
+            "logSHA256": "e4dea0f1980b1e9492e5befb183b3c01df781aa16c6ef7c329ec736391b6ac3a",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-tabletop.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.17,
+            "logSHA256": "3a9d64b6274871d1e43331935a55ca4c779310736e01812b2d0d966b7e2c26b2",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-telekinesis.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.21,
+            "logSHA256": "83ecc7ff662a4b92a17fbb259c72aeef5eb306bd3b9110cd5c3c1546cbd52be8",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ],
+        "test-xr-vr-environment.cjs": [
+          {
+            "run": "20261215T163317598337Z-all",
+            "status": 0,
+            "seconds": 0.25,
+            "logSHA256": "cd3a4f372c553ca81dfca2882bf0d91c1880aada1e3936a88443f2e649314f40",
+            "arSHA256": "b73c23dc5e89429d54095eb5e361d07292e01654cd47be7b85767604bed2ce04"
+          }
+        ]
+      }
+    },
+    "stage": {
+      "total": 79,
+      "passed": 79,
+      "missing": [],
+      "failed": [],
+      "retried": [
+        "stage-jitter"
+      ],
+      "cases": {
+        "abyss-light": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.22,
+            "logSHA256": "65a8a87abb354ce4debfd1ff3560c1f8cfbc82f885a114bcc99d2b77c763cc09"
+          }
+        ],
+        "abyss-sky": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.21,
+            "logSHA256": "36fc9ea638c111d1e67cae39ce898541e204be874d74aa9261f5362961a76968"
+          }
+        ],
+        "abyss-stones": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.53,
+            "logSHA256": "e0ce2c31bf181cb973c738501dc88f9dd60873c431fa171165883a6a41d0ec2c"
+          }
+        ],
+        "abyssal-aurora-budget-uncapped": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 24.44,
+            "logSHA256": "05ce85f1096940bef23604fbd398504455d59a8323b43169a9c208c396d8ba25"
+          }
+        ],
+        "abyssal-aurora-budget-vsync": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 43.29,
+            "logSHA256": "a4a80ad3aa8339d8493752787f5846fc4890e69c8cfbd78f67302c13856aa3c7"
+          }
+        ],
+        "abyssal-aurora-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 17.6,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "abyssal-aurora-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 17.37,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "abyssal-aurora-intro": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 31.6,
+            "logSHA256": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+          }
+        ],
+        "abyssal-aurora-live": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 38.02,
+            "logSHA256": "e2603e79307015d61f08ef01f84114f60f33ea3958392da75a99fa52353dc674"
+          }
+        ],
+        "abyssal-aurora-pill-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 25.33,
+            "logSHA256": "c1e5500be166a512dea8f4c6be7c8126c1d21ab065e666a458f08ae82d19b9e1"
+          }
+        ],
+        "abyssal-aurora-pill-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 28.9,
+            "logSHA256": "1aa9f132dbe6cf7cd734a166670ba31f55f316f53576833b795d18b501edbb6c"
+          }
+        ],
+        "abyssal-aurora-switch": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 22.01,
+            "logSHA256": "c97bc6c2f0a2d29e2687616b0a81d3f26df062a7015dcae7a0035eb300f02da3"
+          }
+        ],
+        "abyssal-aurora-wave": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 8.53,
+            "logSHA256": "5af777e884b5d537ad2f4dc0d2b67786ab4eec366ef6bdd6baa1f591ad715c8c"
+          }
+        ],
+        "actor-contract": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.88,
+            "logSHA256": "b740448920a11e7eeb659c64008e16830f247b7790c5949da43473824013e800"
+          }
+        ],
+        "adaptive-quality": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.13,
+            "logSHA256": "a434ac03c36841ad599606196c5f6bc34f5f557c3e20ac73e62369134a4de3e9"
+          }
+        ],
+        "adaptive-webgl": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 31.66,
+            "logSHA256": "12cc432d7d1f1c6064251643cc394185beb591df97669ffcc977d68d06fd0c12"
+          }
+        ],
+        "baseline": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 20.63,
+            "logSHA256": "13a84354833853447544851578c500f03a03c0110a5781c944144d21b16be574"
+          }
+        ],
+        "celestial-pavilion-budget-uncapped": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 24.31,
+            "logSHA256": "bd8528de192d6cf778d84d14d888fb145a18079da5556c69b6e12d9b5d0ac33a"
+          }
+        ],
+        "celestial-pavilion-budget-vsync": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 43.24,
+            "logSHA256": "fd0fb42527563473bc062d3cea9a6fc08c70b9bcff6533e2b296807e47504efe"
+          }
+        ],
+        "celestial-pavilion-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 19.95,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "celestial-pavilion-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 17.44,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "celestial-pavilion-intro": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 31.69,
+            "logSHA256": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+          }
+        ],
+        "celestial-pavilion-live": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 38.31,
+            "logSHA256": "df0ab7d9c10317e6d6abe33777e426ff355f91992a50f5f5df03d747c588ccd4"
+          }
+        ],
+        "celestial-pavilion-pill-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 25.36,
+            "logSHA256": "1af26cafa58c2c132fa0c266bf1f6dc09b5686e00198a057dbee0e3293b9fc11"
+          }
+        ],
+        "celestial-pavilion-pill-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 25.41,
+            "logSHA256": "c5c553161add07738e92e47e480ec0afa12942a9f6a45c3bf1e1f7e548284436"
+          }
+        ],
+        "celestial-pavilion-switch": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 22.33,
+            "logSHA256": "690967a29042069cb92c5955413cfc86290315e9a7f93b21fb99ea035bed48be"
+          }
+        ],
+        "celestial-pavilion-wave": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 8.78,
+            "logSHA256": "473782cdcff4589129b0a1a31a8a374b3d594d14c763253f5210860d54f449d1"
+          }
+        ],
+        "cyber-observatory-budget-uncapped": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 24.28,
+            "logSHA256": "21df5c75c7b41333d778a8fc18239a0f4504c833f7486d58cc89798985f9b0a8"
+          }
+        ],
+        "cyber-observatory-budget-vsync": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 43.23,
+            "logSHA256": "4d8aa6cf9e6bf4c23ec012fb78f6893ca2d3dd364d8fca177b6f6a6b658883e9"
+          }
+        ],
+        "cyber-observatory-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 19.73,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "cyber-observatory-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 18.24,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "cyber-observatory-intro": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 33.25,
+            "logSHA256": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+          }
+        ],
+        "cyber-observatory-live": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 38.1,
+            "logSHA256": "e5e4ef9881908841ca2528ffbd1220570e420459e53e1d7096359710864666b4"
+          }
+        ],
+        "cyber-observatory-pill-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 26.08,
+            "logSHA256": "f65e5f431699bb5c5b7301f8c311553b649436f679846899c2fb515ec5b7227f"
+          }
+        ],
+        "cyber-observatory-pill-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 25.17,
+            "logSHA256": "4af3e07714b16555ede0c03f9622474737c0e5ad21158952f89f01d9d8cd8733"
+          }
+        ],
+        "cyber-observatory-switch": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 30.91,
+            "logSHA256": "7fe0bbed5118ab0fa411544a5e1549576fa918079febbab80f9120442b8293c0"
+          }
+        ],
+        "cyber-observatory-wave": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 13.74,
+            "logSHA256": "e62b4d7b144f951312dd5fbae902b7e485ced543b7f444e4ff5514f078b3eb2c"
+          }
+        ],
+        "depth-proxy": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 7.28,
+            "logSHA256": "8d2b23b930ec40ffb44f1b04955a73cb7a3099fe4231085afd3bed933551aa9d"
+          }
+        ],
+        "desktop-target": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 5.35,
+            "logSHA256": "f9cdeb3d07f47e53edf35dfa0e31cd08b8893bbdd3f2db6f8699460d41c880e7"
+          }
+        ],
+        "hybrid": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 32.09,
+            "logSHA256": "1464fab933a45202fa8629e01e0e95f7e6ff634d381107bd70c059d33e4d166d"
+          }
+        ],
+        "intro-book": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.85,
+            "logSHA256": "45a5f4a12159ca3dd19ee459764e372754bc8b1b4ef0b39d17cd878077316d07"
+          }
+        ],
+        "intro-input": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.24,
+            "logSHA256": "1b0ab8658744e012c95a6e3e3cf8c8b1219ddfa875b094941af7e0bae68e0e9b"
+          }
+        ],
+        "intro-recovery": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 14.36,
+            "logSHA256": "60cfe8152d02087f776dcc400edc2e7201fb47a7ae220fb58e08d75c8311d30d"
+          }
+        ],
+        "intro-timeline": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.47,
+            "logSHA256": "1b0ab8658744e012c95a6e3e3cf8c8b1219ddfa875b094941af7e0bae68e0e9b"
+          }
+        ],
+        "intro-title": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.69,
+            "logSHA256": "6679024b1f70e0e883fa8b22171403bc303fc03390634dc9f3f1b8772aa205d3"
+          }
+        ],
+        "intro-vault": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.05,
+            "logSHA256": "de54b44b30a0ef44f76e41f75f2f20ae33d7acfd07f168b961205fcf3d7abf65"
+          }
+        ],
+        "jitter-browser": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 11.11,
+            "logSHA256": "26f9a5b636d7bf3ba78273b057c74bd4c4adc54becd9ffa209a5423d9dfc39ea"
+          }
+        ],
+        "nova-atmosphere": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.37,
+            "logSHA256": "d7eb86663b896afc2cfbabacd0deb2072156ba7f1f4585d5a044b1a409929f9e"
+          }
+        ],
+        "observatory-lift": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.33,
+            "logSHA256": "49895ea23039bb1110dfca75a6e845eeccab59cecbbbd315ee24ef4ec7fd7e80"
+          }
+        ],
+        "observatory-rings": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.37,
+            "logSHA256": "d81d7f70b868ff65bd6822a82ea7c972f5fdb2fdc27bde273a27e415c890a087"
+          }
+        ],
+        "observatory-sky": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 2.64,
+            "logSHA256": "3858ccffb02301f2bdbb2982c6b5fdeac1e62620120685d4578e3ec6c91224b8"
+          }
+        ],
+        "pavilion-lamps": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.4,
+            "logSHA256": "1dd4699af86172d8e551354b97acb98e1e429a0328c5093eb05a253c55a7d719"
+          }
+        ],
+        "pavilion-sky": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.57,
+            "logSHA256": "5b9f97dd814094c5a1554e4a559c88dca67b5c0cceeb6a8c6150b2999a20768e"
+          }
+        ],
+        "pavilion-water": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.89,
+            "logSHA256": "088eed44af0fd1cfbec6edec449ecfcfc879565a2eb6ab0c47258bf4a5fac377"
+          }
+        ],
+        "pico-launch": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.2,
+            "logSHA256": "111dfe75809c89ab4d716c2cc896d7572b04bf209d6baf59ea41a6cf3112694a"
+          }
+        ],
+        "prism-nova-budget-uncapped": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 24.45,
+            "logSHA256": "ebaa377a3aea704b1f86114bebb29bd4d3c919e8fb570544fe5c584d57a265c5"
+          }
+        ],
+        "prism-nova-budget-vsync": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 43.39,
+            "logSHA256": "d057c6e8c8edf324effd0965f2cc3e1ebd7340eb0b2cf0e77a5ce36ac93d7ea4"
+          }
+        ],
+        "prism-nova-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 16.93,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "prism-nova-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 18.28,
+            "logSHA256": "d125b314993e173bcec02111cd027ae0caab43c4b3a8cbeb60e3a82e4d3798c2"
+          }
+        ],
+        "prism-nova-intro": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 32.42,
+            "logSHA256": "8df55a64e16eff67981d59b271b5fe705afbb75881eb796b78667aabb7616e0b"
+          }
+        ],
+        "prism-nova-live": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 38.05,
+            "logSHA256": "3f6408a5d184968859f80eb3ba65a662b65837993b45ecc7c9e8d9f38e106ff4"
+          }
+        ],
+        "prism-nova-pill-direct": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 49.27,
+            "logSHA256": "4424ff3245b7ddd45d1af3467f6f6a0605f906f888ef8b1f749c8a6e6f2a732d"
+          }
+        ],
+        "prism-nova-pill-float": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 49.22,
+            "logSHA256": "3820e5ef86fa0ada4d65c2409aa509b1d15bba7bd21bd6f16936417aa266fa93"
+          }
+        ],
+        "prism-nova-switch": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 23.56,
+            "logSHA256": "7795df18794d4649116116ecabe4bff16d545593645564e8a1e48c49ceed91e4"
+          }
+        ],
+        "prism-nova-wave": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 9.08,
+            "logSHA256": "85b5049fc8c67aef759aeb6002342f815ba4e9211dba01f24658c16a905ee8ae"
+          }
+        ],
+        "release-scripts": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.23,
+            "logSHA256": "53a7042a88655cdaf8fdd32db6683630ee5b8ca4d34c66570bf0b01a48e10786"
+          }
+        ],
+        "release-server": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 20.03,
+            "logSHA256": "6221e033c2dbc770661443a00b94a1a87264dae3b783f816757d66118ed82af9"
+          }
+        ],
+        "show-clock": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.08,
+            "logSHA256": "c24de61675574988c3111971b62449785a57cf03c834683eecc539067e3434d2"
+          }
+        ],
+        "show-clock-ui": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 8.27,
+            "logSHA256": "8d6a3cb7ba87cc5450086d90874abc0ce384911d42ab3d9893577050894a6d3e"
+          }
+        ],
+        "stage-assets": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 3.02,
+            "logSHA256": "918c1adfa50f915c0ad402e3f732a949b26c5b4de93f3d618025195e118048ca"
+          }
+        ],
+        "stage-director": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.08,
+            "logSHA256": "f4ec902dd196257ad33191183656ba8355d90205e229c80e3edd3bc9b4b532bc"
+          }
+        ],
+        "stage-fallback": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 1.8,
+            "logSHA256": "bfc031a27c75450a4fce43f4b7c54e975fc79df27e8519015cb4a9df26d120ed"
+          }
+        ],
+        "stage-grounding": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 7.39,
+            "logSHA256": "510dbfd48e031aa482aafec645cd52dabbb2f626fb764c648b90063fb384ef86"
+          }
+        ],
+        "stage-import": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 15.94,
+            "logSHA256": "d7c15278511a50585ca87c1e774805ab74a0069305dd71cc638ebe2021b6f417"
+          }
+        ],
+        "stage-jitter": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 1,
+            "seconds": 0.06,
+            "logSHA256": "610274459a4312c862c2fae0ed1ae64e8ac110ee7844da6e314343489d63fccd"
+          },
+          {
+            "run": "20261215T163343885489Z",
+            "status": 0,
+            "seconds": 0.13,
+            "logSHA256": "38a98f0424349d172798db4677f847e49152ad68312dcb0f38878115ec7c1f7c"
+          }
+        ],
+        "stage-preset": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 0.07,
+            "logSHA256": "efa1022d5628020cc7b3c9cfd2c182ea00a97dbbb8860b64a70aaa99ad11ce94"
+          }
+        ],
+        "stage-review": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 9.34,
+            "logSHA256": "fa56fdfc734c3df1bad5de8ecb07b0c9283b369d3bea8804dbd6b03bae7007bf"
+          }
+        ],
+        "stage-studio": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 33.95,
+            "logSHA256": "ef5577c4a4f59443872571ac255c5d950da5dea185a4d0c320976ecd6c72398e"
+          }
+        ],
+        "studio": [
+          {
+            "run": "20261215T163320988946Z",
+            "status": 0,
+            "seconds": 36.35,
+            "logSHA256": "ef5577c4a4f59443872571ac255c5d950da5dea185a4d0c320976ecd6c72398e"
+          }
+        ]
+      }
+    },
+    "actorsAfter": {
+      "total": 10,
+      "passed": 10,
+      "missing": [],
+      "failed": [],
+      "retried": [
+        "test-local-ftc-ui.cjs",
+        "test-xr-player-ui.cjs"
+      ],
+      "cases": {
+        "test-anchor-gsseq-v3.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 5.53,
+            "logSHA256": "fe4bdbf94e3b992ae47ff6277763eb9de7d20a2971c1dcd5ea3c28b3c968868f",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-ar-release.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 61.19,
+            "logSHA256": "61b7533d281dd1b014932b3206d1970d174e60ffb768d45418b3f9add769fbd0",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-content-retry-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 33.19,
+            "logSHA256": "0c031f0a98443aaee79597b31c4826440c52f4125c343d8596967e339ea30ad0",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-decode-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 13.26,
+            "logSHA256": "3bfaf433dc393f19bd80147e34b02976b09e629284f8126f761583caf91a32dd",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-gaussian-clip-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 2.3,
+            "logSHA256": "60251c7ad514cd80a621ca04d924d13b89f902f95d67c7b8453d8a77c4e9c37d",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-local-ftc-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 1,
+            "seconds": 48.04,
+            "logSHA256": "3bdafa0632f9b01a7401f3ddd6f8c98f89c8de44302ba1029b215095bee57127",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          },
+          {
+            "run": "20261215T164956106925Z-all",
+            "status": 0,
+            "seconds": 21.79,
+            "logSHA256": "6ef6684687faed7151bc2edc1c7f26d77204523dd9724d2e4e9f8acab30d3c7f",
+            "arSHA256": "ce14c950dd1d4437ccfb10d11ccb9790f622735b4a509db4ee1440d08af15c44"
+          }
+        ],
+        "test-mobile-gsseq-ar.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 10.88,
+            "logSHA256": "a901aed76c25537b19256e399a51174938505417fcada94be3414e78c0af536c",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-ply-sequence-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 22.72,
+            "logSHA256": "161329f08fd8d03f0489a619fab43068930d827bd7c15feb1fb7b7ef7d2332be",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-viewer-quality-effects.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 0,
+            "seconds": 31.26,
+            "logSHA256": "90d09b1c64e72e9f57168df0622f16fc6c3ea1704835ad53ff6b148c23a07b9a",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          }
+        ],
+        "test-xr-player-ui.cjs": [
+          {
+            "run": "20261215T164506924365Z-all",
+            "status": 1,
+            "seconds": 69.49,
+            "logSHA256": "6c31180a0d98e6a398c6264fa3ddb8546102739a18c0607c8193b0ebd7a563fe",
+            "arSHA256": "ef1da613f51afd090140a9c241191ba0dca37e4f26213e05f6584758f9b1d725"
+          },
+          {
+            "run": "20261215T164635966785Z-all",
+            "status": 0,
+            "seconds": 54.08,
+            "logSHA256": "b4e97481f38c14236e31bbc1afbee73641990ce39563b1667016d281f2f9e5fe",
+            "arSHA256": "28857a463167ca297ec8c42c2de08cab4902a41b5eb890e57faf54b35b0dec7e"
+          }
+        ]
+      }
+    },
+    "hybridAfter": {
+      "total": 4,
+      "passed": 4,
+      "missing": [],
+      "failed": [],
+      "retried": [
+        "stage-grounding"
+      ],
+      "cases": {
+        "adaptive-webgl": [
+          {
+            "run": "20261215T163949965433Z",
+            "status": 0,
+            "seconds": 28.16,
+            "logSHA256": "a764f8104e889995b96da9fa35a0cf696966494a449cf4a6c7c018b4d74509f8"
+          }
+        ],
+        "hybrid": [
+          {
+            "run": "20261215T163949965433Z",
+            "status": 0,
+            "seconds": 31.38,
+            "logSHA256": "1464fab933a45202fa8629e01e0e95f7e6ff634d381107bd70c059d33e4d166d"
+          }
+        ],
+        "stage-fallback": [
+          {
+            "run": "20261215T163949965433Z",
+            "status": 0,
+            "seconds": 1.43,
+            "logSHA256": "bfc031a27c75450a4fce43f4b7c54e975fc79df27e8519015cb4a9df26d120ed"
+          }
+        ],
+        "stage-grounding": [
+          {
+            "run": "20261215T163949965433Z",
+            "status": 1,
+            "seconds": 0.99,
+            "logSHA256": "e84f93f1be9d566857b982187758fbc4e1ec4a8025fbdf5a9b8588c6c280ecf7"
+          },
+          {
+            "run": "20261215T164104484205Z",
+            "status": 0,
+            "seconds": 7.35,
+            "logSHA256": "66ac63810f1681566d2221d254df766cb37bf57eb23e4fefcc89c6cbcf301629"
+          }
+        ]
+      }
+    }
+  }
+}
