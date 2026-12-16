@@ -19,8 +19,9 @@ import uuid
 import webbrowser
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1]))
-import show_store
+if not (HERE/'show_http.py').is_file():
+    sys.path.insert(0, str(HERE.parents[1]))
+from show_http import send_file
 
 HOME = '/ar/xr/review.html'
 MIME = {
@@ -182,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         mime=MIME.get(source.suffix.lower()) or mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
-        show_store.send_file(self, source, mime, not body, headers={'X-Lumina-Stage': self.server.version})
+        send_file(self, source, mime, not body, headers={'X-Lumina-Stage': self.server.version})
 
 
 def automatic_port(addr):

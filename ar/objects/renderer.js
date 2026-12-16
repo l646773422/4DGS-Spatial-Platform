@@ -43,6 +43,37 @@ function modelMatrixInto(instance,local,out){
   return mul4Into(instance.fixedPose??poseMatrix(instance.body),local,out);
 }
 
+function projectDepths(position,count,rows,off,depths,index,range){
+  const m2=rows[off+2],m6=rows[off+6],m10=rows[off+10],m14=rows[off+14];
+  let min=range[0],max=range[1];
+  for(let i=0,p=0;i<count;i++,p+=4){
+    const z=m2*position[p]+m6*position[p+1]+m10*position[p+2]+m14;
+    depths[index+i]=z;
+    if(z<min)min=z;
+    if(z>max)max=z;
+  }
+  range[0]=min;range[1]=max;
+}
+
+function countDepthBins(depths,count,min,invSpan,bins,offsets){
+  offsets.fill(0);
+  for(let i=0;i<count;i++){
+    const t=(depths[i]-min)*invSpan;
+    const bin=t>=0?(t<BUCKETS-1?t|0:BUCKETS-1):0;
+    bins[i]=bin;offsets[bin]++;
+  }
+  for(let i=0,next=0;i<BUCKETS;i++){
+    const size=offsets[i];offsets[i]=next;next+=size;
+  }
+}
+
+function scatterOrder(bins,index,count,offsets,sorted,start,pose){
+  for(let i=0;i<count;i++){
+    const j=offsets[bins[index+i]]++<<1;
+    sorted[j]=start+i;sorted[j+1]=pose;
+  }
+}
+
 export class ObjectRenderer {
   constructor(gl){
     this.gl=gl;this.halfFloat=HAS_F16;this.antialiasedOverride=null;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
@@ -53,7 +84,7 @@ export class ObjectRenderer {
     this.localMatScratch=new Float32Array(16);this.modelMatScratch=new Float32Array(16);this.mvScratch=new Float32Array(16);
     this.lastHandCount=0;this.lastHandJointLen=-1;this.lastHandJoints=new Float64Array(0);this.lastHandMask=new Uint8Array(0);this.lastHandColor=new Float64Array(3);
     this.handPositions=new Float32Array(WIDTH*4);this.handSizes=new Float32Array(WIDTH*4);this.handColors=new Float32Array(WIDTH*4);
-    this.buckets=new Uint32Array(BUCKETS);
+    this.buckets=new Uint32Array(BUCKETS);this.depthRange=new Float64Array(2);
     this.program=gl.createProgram();
     for(const [kind,source] of [[gl.VERTEX_SHADER,gaussianVertex.replace('#version 300 es','#version 300 es\n#define STATIC_INSTANCES')],[gl.FRAGMENT_SHADER,gaussianFragment]]){
       const shader=gl.createShader(kind);
@@ -316,38 +347,24 @@ export class ObjectRenderer {
     if(!reuseSort){
       const sortStart=performance.now();
       const depths=this.depths,bins=this.bins,sorted=this.sorted,offsets=this.buckets;
-      let index=0,min=Infinity,max=-Infinity;
+      const range=this.depthRange;
+      range[0]=Infinity;range[1]=-Infinity;
+      let index=0;
       for(let k=0;k<poseCount;k++){
-        const item=k<instances.length?instances[k]:null,off=k*POSE_WIDTH*4;
-        const m2=rows[off+2],m6=rows[off+6],m10=rows[off+10],m14=rows[off+14];
-        const position=item?item.asset.gaussians.position:this.handPositions;
-        const itemCount=item?item.asset.gaussians.count:handCount;
-        for(let i=0,p4=0;i<itemCount;i++,p4+=4,index++){
-          const z=m2*position[p4]+m6*position[p4+1]+m10*position[p4+2]+m14;
-          depths[index]=z;
-          if(z<min)min=z;
-          if(z>max)max=z;
-        }
+        const points=k<instances.length?instances[k].asset.gaussians:null;
+        const itemCount=points?points.count:handCount;
+        projectDepths(points?points.position:this.handPositions,itemCount,rows,k*POSE_WIDTH*4,depths,index,range);
+        index+=itemCount;
       }
-      const depthSpan=count>0?(max-min):0;
+      const depthSpan=count>0?range[1]-range[0]:0;
       ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
-      offsets.fill(0);
-      const invSpan=(BUCKETS-1)/Math.max(1e-5,max-min);
-      this.depthMin=min;this.invSpan=invSpan;
-      for(let i=0;i<count;i++){
-        const t=(depths[i]-min)*invSpan;
-        const bin=t>=0?(t<BUCKETS-1?t|0:BUCKETS-1):0;
-        bins[i]=bin;offsets[bin]++;
-      }
-      for(let i=0,next=0;i<BUCKETS;i++){const size=offsets[i];offsets[i]=next;next+=size;}
-      let idx=0;
+      this.depthMin=range[0];this.invSpan=(BUCKETS-1)/Math.max(1e-5,depthSpan);
+      countDepthBins(depths,count,this.depthMin,this.invSpan,bins,offsets);
+      index=0;
       for(let k=0;k<poseCount;k++){
-        const start=starts[k];
         const itemCount=k<instances.length?instances[k].asset.gaussians.count:handCount;
-        for(let i=0;i<itemCount;i++){
-          const j=offsets[bins[idx++]]++<<1;
-          sorted[j]=start+i;sorted[j+1]=k;
-        }
+        scatterOrder(bins,index,itemCount,offsets,sorted,starts[k],k);
+        index+=itemCount;
       }
       const orderStart=performance.now();
       ds.sortMs=orderStart-sortStart;

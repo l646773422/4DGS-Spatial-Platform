@@ -1,3 +1,5 @@
+import {shortForm} from './cue-sheet.js';
+
 // Bounded, 0.01 ms buckets. Keep the raw sum and maximum
 // so late callbacks, including visibility gaps, never disappear from the report.
 class Intervals{
@@ -25,6 +27,8 @@ export class XRMeasurement{
   this.frames=this.stereo=this.peakGpu=this.peakLoad=this.peakPcm=0;
   this.playback={firstMs:null,stereo:0,peakScoreSeconds:0,actorDraws:0,waitingForFocus:0};
   this.gpuTime={supported:false,samples:0,peakMs:null};
+  this.gpuMs=new Intervals();this.propSortMs=new Intervals();
+  this.picoBudget={maxObjectSplats:0,maxSortsPerFrame:0,maxOverlayDrawsPerEye:0,peakStreamPcmBytes:0};
   this.venues=new Map();
  }
  tick(time,rendered,scene,renderer,focused=true){
@@ -43,9 +47,20 @@ export class XRMeasurement{
   if(timer?.sample&&timer.sample!==this.lastSample){
    this.lastSample=timer.sample;
    this.gpuTime.samples++;
+   this.gpuMs.add(timer.sample.ms);
    this.gpuTime.peakMs=Math.max(this.gpuTime.peakMs??0,timer.sample.ms);
   }
-  const stable=playing&&clock.time>10.5&&clock.time<scene.director.clock.line.dissolveAtSec;
+  if(focused&&rendered===2&&!scene?.venueChange&&scene?.stageStatus==='ready'){
+   const budget=this.picoBudget,layer=renderer.propLayer;
+   budget.maxObjectSplats=Math.max(budget.maxObjectSplats,renderer.showSplats??0);
+   budget.maxSortsPerFrame=Math.max(budget.maxSortsPerFrame,layer?.sorts??0);
+   budget.maxOverlayDrawsPerEye=Math.max(budget.maxOverlayDrawsPerEye,renderer.overlayDrawCalls??0);
+   if(layer?.sorts)this.propSortMs.add(layer.sortMs);
+   if(scene.blueprint?.audio.source.kind==='local-media')
+    budget.peakStreamPcmBytes=Math.max(budget.peakStreamPcmBytes,scene.audio.track?.windows?.bytes??0);
+  }
+  const line=scene?.director?.clock?.line??shortForm;
+  const stable=playing&&clock.time>(line.openingDuration??shortForm.openingDuration)&&clock.time<line.dissolveAtSec;
   if(this.previous!==null&&time>this.previous){
    this.full.add(time-this.previous);
    if(stable&&this.wasSteady&&this.last===id)this.steady.add(time-this.previous);
@@ -66,7 +81,9 @@ export class XRMeasurement{
    startedAt:session.startedAt,eyes:session.eyes,invalidTimestamps:session.invalidTimestamps??0,
    errors:session.errors.map(({name,stage})=>({name,stage})),
    frames:this.frames,stereo:this.stereo,full:this.full.report(),steady:this.steady.report(),
-   playback:{...this.playback},gpuTime:{...this.gpuTime},layerScale:session.layerOptions?.renderScale,
+   playback:{...this.playback},gpuTime:{...this.gpuTime,p95Ms:this.gpuMs.percentile(.95)},
+   picoBudget:{...this.picoBudget,sortSamples:this.propSortMs.count,sortP95Ms:this.propSortMs.percentile(.95)},
+   layerScale:session.layerOptions?.renderScale,
    requestedViewportScale:session.requestedViewportScale??null,
    peakGpu:this.peakGpu,peakLoadEstimate:this.peakLoad,peakPcm:this.peakPcm,venues:Object.fromEntries(this.venues)};
  }

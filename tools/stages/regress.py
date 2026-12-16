@@ -49,7 +49,8 @@ def environment():
 def snapshot(target, names):
     # Many legacy scripts write to ../test-results relative to __dirname, others
     # use cwd. Give both an isolated copy. Never copy credentials, Git or uploads.
-    for name in ("serve.py", "ftc_uploads.py", "upload_storage.py", "4D-Editing-Results.html"):
+    for name in ("serve.py", "ftc_uploads.py", "upload_storage.py", "4D-Editing-Results.html",
+                 "show_store.py", "show_http.py", "show_blueprint.py", "show_media.py"):
         shutil.copy2(ROOT / name, target / name)
     if "player" in names:
         (target / "backup").mkdir()
@@ -79,7 +80,8 @@ def snapshot(target, names):
 
 
 def invoke(test, cwd, output, env, timeout):
-    cmd = [sys.executable if test.endswith(".py") else "node", "tools/" + test]
+    folder = "build" if test == "package-ar.py" else "tests"
+    cmd = [sys.executable if test.endswith(".py") else "node", str(Path("tools", folder, test))]
     if test == "test-upload-ui.cjs":
         cmd.append("ar/content/id01/model.ftc")
     if test == "test-ar.cjs":

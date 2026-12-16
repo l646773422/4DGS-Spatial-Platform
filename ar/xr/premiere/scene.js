@@ -105,8 +105,8 @@ export class PremiereScene extends XRObjectScene{
   if(!item)throw Error('没有找到主演员 '+source.assetId);
   return item;
  }
- applyBlueprint(show,{restart=false}={}){
-  this.queued={show,restart};
+ applyBlueprint(show,{restart=false,reloadActor=false}={}){
+  this.queued={show,restart,reloadActor:reloadActor||!!this.queued?.reloadActor};
   if(!this.applying){
    const flush=async()=>{
     while(this.queued&&!this.disposed){
@@ -118,9 +118,10 @@ export class PremiereScene extends XRObjectScene{
   }
   return this.applying;
  }
- async applyChange({show,restart}){
+ async applyChange({show,restart,reloadActor}){
   const prev=this.blueprint;
   const tier=classifyChange(prev,show),tiers=changedTiers(prev,show);
+  if(reloadActor)tiers.add('actor');
   const d=this.director,clock=d.clock;
   const playing=d.playing,time=clock.time,preview=clock.previewSeekTime;
   const job=this.editRequest=new AbortController();

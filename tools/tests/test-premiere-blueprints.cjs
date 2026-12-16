@@ -94,7 +94,7 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   return {pos:body.body.translation(),home:body.home,sleep:body.body.isSleeping()};
  });
  assert.ok(reset.sleep&&Math.hypot(...['x','y','z'].map((k,i)=>reset.pos[k]-reset.home[i]))<1e-5);
- const stages=[];
+ const stages=[],cameras=[];
  for(const id of list.slice(1)){
   await page.evaluate(()=>premiere.scene.command({action:'venue'}));await ready(id);
   await page.evaluate(()=>{const d=premiere.scene.director;d.playing=false;d.seek(13.2);});
@@ -102,29 +102,53 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   const info=await probe();
   assert.equal(info.stage,id);assert.equal(info.gl,0);assert.equal(info.glLost,false);
   assert.equal(info.objectAtlasSplats,0);assert.equal(info.ready,true);
+  assert.equal(await page.locator('#current').getAttribute('data-stage'),id);
+  cameras.push(await page.locator('#camera option').first().textContent());
   stages.push(info.stage);await screenshot(id);
  }
+ assert.deepEqual(cameras,['月下长镜','星穹长镜','深海长镜','星轨长镜']);
  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
  await page.addInitScript(mockXR);
  await page.goto(origin+url+'&show='+custom.id);await page.click('#enter');await ready(custom.id);
- const xr=await page.evaluate(async()=>{
+ const measure=()=>page.evaluate(async()=>{
   const s=premiere.scene,d=s.director,renderer=premiere.host.renderer;
   d.playing=false;d.seek(10);
   const samples=[];
   for(let i=0;i<32;i++){
    fakeXR.viewerYaw+=.006;
-   await new Promise(r=>requestAnimationFrame(r));
+   const previous=renderer.propLayer;
+   for(let tick=0;renderer.propLayer===previous;tick++){
+    if(tick>60)throw Error('Stereo frames stalled');
+    await new Promise(r=>requestAnimationFrame(r));
+   }
    const stats=renderer.diagnosticsSnapshot();
    samples.push({sorts:stats.objectSorts,ms:stats.objectSortMs,overlays:stats.overlayDrawCalls});
   }
   const sorted=samples.map(row=>row.ms).sort((a,b)=>a-b);
-  return {sortP95Ms:sorted[Math.ceil(sorted.length*.95)-1],sorts:Math.max(...samples.map(x=>x.sorts)),eyes:premiere.diagnostics.current.lastRenderedViews,
+  return {sortMs:samples.map(sample=>Number(sample.ms.toFixed(3))),sortP95Ms:sorted[Math.ceil(sorted.length*.95)-1],sorts:Math.max(...samples.map(x=>x.sorts)),eyes:premiere.diagnostics.current.lastRenderedViews,
    overlays:samples.at(-1).overlays,gl:fakeXR.layer.gl.getError(),errors:premiere.diagnostics.current.errors,
-   center:s.snapshot.stageRoot.center,decorY:s.snapshot.evaluated.props[1].position[1]};
+   budget:premiere.report().picoBudget,center:s.snapshot.stageRoot.center,decorY:s.snapshot.evaluated.props[1].position[1]};
  });
+ const xr=await measure();
  assert.equal(xr.gl,0);assert.equal(xr.eyes,2);assert.deepEqual(xr.errors,[]);
- assert.ok(xr.sortP95Ms<=1.5,'Prop sort p95 > 1.5 ms on this Chrome host');
+ assert.ok(xr.sortP95Ms<=1.5,'Prop sort p95 exceeded 1.5 ms '+JSON.stringify(xr));
  assert.equal(xr.sorts,1);assert.equal(xr.overlays,2);assert.equal(xr.decorY,.3);
+ assert.equal(xr.budget.maxObjectSplats,16502);assert.equal(xr.budget.maxSortsPerFrame,1);
+ assert.equal(xr.budget.maxOverlayDrawsPerEye,2);assert.equal(xr.budget.peakStreamPcmBytes,6144000);
+ assert.ok(xr.budget.sortSamples>0&&Number.isFinite(xr.budget.sortP95Ms));
+ await page.evaluate(async()=>{
+  const scene=premiere.scene,show=structuredClone(scene.blueprint);
+  for(const [i,x] of [-2.4,-1.1,2.4].entries()){
+   show.tables.push({...show.tables[0],id:'table-'+i,position:[x,0,0]});
+   if(i!==1)show.props.push({...show.props[1],id:'statue-'+i,position:[x,.75,0]});
+  }
+  await scene.applyBlueprint(show);
+ });
+ const nearlyFull=await measure();
+ assert.equal(nearlyFull.budget.maxObjectSplats,59080);
+ assert.equal(nearlyFull.gl,0);assert.equal(nearlyFull.eyes,2);assert.deepEqual(nearlyFull.errors,[]);
+ assert.equal(nearlyFull.sorts,1);assert.equal(nearlyFull.budget.maxSortsPerFrame,1);
+ assert.ok(nearlyFull.sortP95Ms<=1.5,'59,080 splats exceeded 1.5 ms '+JSON.stringify(nearlyFull));
  assert.ok(ranges.length>=4&&ranges.every(r=>r.status===206&&r.etag&&r.range));
- return {stages,pivotError,actual,xr,rangeCount:ranges.length};
+ return {stages,cameras,pivotError,actual,xr,nearlyFull,rangeCount:ranges.length};
 }).catch(error=>{console.error(error);process.exitCode=1;});

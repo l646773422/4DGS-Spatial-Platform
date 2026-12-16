@@ -80,6 +80,18 @@ assert.equal(loopFrames(5*hz,120,.5),4.5*hz);
  track.dispose();
 }
 {
+ // Encoders may drop one AAC frame. A v5 choreography still owns the last
+ // instant of its score, with no wrap to sample zero or premature voice stop.
+ const {track}=music(9-1024/hz,{duration:9,fillToEnd:true});
+ await track.prime(signal);
+ assert.equal(track.length,9*hz);
+ const tail=track.blocks.get(1).getChannelData(0);
+ assert.equal(tail.length,hz);
+ assert.equal(tail.at(-1025),.5);
+ assert.ok(tail.slice(-1024).every(v=>v===0));
+ track.dispose();
+}
+{
  const {track}=music(.002,{fit:'loop',duration:180});
  await track.prime(signal);
  for(let time=16;time<180;time+=8){

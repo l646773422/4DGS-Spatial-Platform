@@ -7,9 +7,9 @@ export function loopFrames(samples,bpm,downbeat=0){
 }
 
 export class WindowTrack{
- constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89,fit='pad',bpm=120,downbeat=0}){
+ constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89,fit='pad',bpm=120,downbeat=0,fillToEnd=false}){
   this.audio=audio;this.ctx=audio.ctx;this.reader=reader;
-  this.fit=fit;this.downbeat=downbeat;
+  this.fit=fit;this.downbeat=downbeat;this.fillToEnd=fillToEnd;
   this.lead=Math.round(lead*HZ);this.gain=gain;
   this.offset=Math.round(offsetSec*HZ);
   this.blocks=new Map();
@@ -27,9 +27,9 @@ export class WindowTrack{
   const samples=this.reader.size/4,durationFrames=Math.round(duration*HZ);
   const loop=this.fit==='loop'&&samples-this.offset<durationFrames;
   const period=loop?loopFrames(samples,bpm,this.downbeat):samples;
-  const length=loop?durationFrames:Math.min(durationFrames,Math.max(this.lead,samples-this.offset));
+  const length=loop||this.fillToEnd?durationFrames:Math.min(durationFrames,Math.max(this.lead,samples-this.offset));
   const fade=this.fit==='trim'&&samples-this.offset>durationFrames;
-  if(length===this.length&&period===this.period&&fade===this.fade)return;
+  if(length===this.length&&period===this.period&&fade===this.fade&&loop===this.loop)return;
   if(this.length!==undefined){this.pause();this.blocks.clear();}
   this.period=period;
   this.loop=loop;this.length=length;this.fade=fade;
@@ -49,14 +49,15 @@ export class WindowTrack{
    }
   }
   let cursor=first;
-  while(cursor<n){
+  const end=this.loop?n:Math.min(n,this.period-start-this.offset);
+  while(cursor<end){
    // Short loops repeat the samples already read into this window.
    if(this.loop&&cursor-first>=this.period){
     for(let j=cursor;j<n;j++){left[j]=left[j-this.period];right[j]=right[j-this.period];}
     break;
    }
    const at=(start+this.offset+cursor)%this.period;
-   const count=Math.min(this.period-at,n-cursor,this.period-(cursor-first));
+   const count=Math.min(this.period-at,end-cursor,this.period-(cursor-first));
    const bytes=await this.reader.read(at*4,count*4,signal);
    signal.throwIfAborted();
    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);

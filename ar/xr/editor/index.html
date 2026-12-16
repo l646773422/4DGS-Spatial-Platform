@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070b11">
+<title>LUMINA · 演出编排台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./editor.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<div class="workbench" id="workbench" aria-busy="true">
+
+  <header class="topbar">
+    <div class="top-left">
+      <a class="home-btn" href="../../home/" title="返回统一主页">← 主页</a>
+      <div class="brand">
+        <svg viewBox="-28 -28 56 56" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.4">
+            <ellipse rx="22" ry="10" transform="rotate(-38)"/>
+            <ellipse rx="22" ry="10" transform="rotate(38)"/>
+          </g>
+          <path d="M0 -24Q2 -2 14 0Q2 2 0 24Q-2 2 -14 0Q-2 -2 0 -24" fill="currentColor"/>
+        </svg>
+        <span class="brand-title">LUMINA · 演出编排台</span>
+      </div>
+      <span id="access" class="session-pill">正在连接</span>
+      <div class="show-picker">
+        <span class="dirty-dot" id="dirtyDot" title="有未保存改动"></span>
+        <select id="showSelect" aria-label="选择剧目"></select>
+      </div>
+      <button class="btn" id="btnDuplicate" title="基于当前剧目另存为新副本">复制剧目</button>
+      <button class="btn ghost" id="btnReset" title="删除覆盖草稿并还原内置默认">恢复默认</button>
+    </div>
+
+    <div class="top-center">
+      <button class="btn icon-only" id="btnUndo" title="撤销 (Ctrl+Z)" disabled>↶</button>
+      <button class="btn icon-only" id="btnRedo" title="重做 (Ctrl+Y)" disabled>↷</button>
+      <div class="collab-badge" id="collabBadge" title="AI 导演初稿与人类锁定项状态">
+        <span class="dot"></span>
+        <span id="collabText">协作备注</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button class="btn" id="btnExportJson" title="预览当前 ShowBlueprint v1 JSON">蓝图 JSON</button>
+      <button class="btn" id="btnSave">保存草稿</button>
+      <button class="btn primary" id="btnPushPico">设为 PICO 默认首映</button>
+    </div>
+  </header>
+
+  <aside class="panel panel-left">
+    <div class="panel-header">
+      <h2>场景大纲 <span>OUTLINE</span></h2>
+      <button id="jumpEffects" title="滚动至特效积木" aria-controls="outlineTree">特效 ↓</button>
+      <span style="font:10.5px var(--mono);color:var(--ink-faint)" id="revLabel">rev.0</span>
+    </div>
+    <div class="panel-scroll" id="outlineTree"></div>
+
+    <div class="asset-drawer">
+      <div class="asset-drawer-title">
+        <span>＋ 一键摆入 3DGS 素材</span>
+        <span style="font:10px var(--mono);color:var(--ink-faint)">StageRoot</span>
+      </div>
+      <div class="asset-grid" id="assetShelf"></div>
+    </div>
+
+    <div class="notes-box">
+      <label for="notesInput">
+        <span>✦ AI 导演与协作备注</span>
+        <span style="font:10px var(--mono);opacity:.7">保存时同步</span>
+      </label>
+      <textarea id="notesInput" placeholder="写给 AI 导演的调整意见，或记录编排意图…"></textarea>
+    </div>
+  </aside>
+
+  <main class="viewport-wrap">
+    <canvas id="output" tabindex="0" aria-label="实时演出视口"></canvas>
+    <canvas id="gizmoOverlay" aria-hidden="true"></canvas>
+    <div id="loading" role="status">载入剧目与灯光…</div>
+    <button id="conflictBanner" hidden>磁盘上的剧目已更改 · 比较版本</button>
+
+    <div class="vp-bar-tl">
+      <div class="vp-pill-group" id="gizmoGroup">
+        <button data-gizmo="move" class="active" title="地面 XZ 移动">移动 <kbd>W</kbd></button>
+        <button data-gizmo="rotate" title="绕 Y 轴旋转">旋转 <kbd>E</kbd></button>
+        <button data-gizmo="scale" title="等比缩放">缩放 <kbd>R</kbd></button>
+        <button id="btnGround" title="吸附至地面或下方展示桌">贴地 <kbd>G</kbd></button>
+      </div>
+      <div class="vp-pill-group" id="camGroup">
+        <button data-cam="free" class="active">自由视角</button>
+        <button data-cam="cinema">运镜预览</button>
+        <button id="btnCamReset" title="复位机位">复位</button>
+      </div>
+      <div class="vp-pill-group" id="testGroup">
+        <button id="tryGrab" aria-pressed="false" title="切换至抓取和抛掷测试，暂停编辑拾取">试抓</button>
+        <a id="theatre" href="../premiere.html?profile=v2" target="_blank" rel="noopener">剧场 ↗</a>
+      </div>
+    </div>
+
+    <div class="pico-banner" id="picoBanner">
+      PICO · 中画质 / 85% / 无泛光 / 320px 反射 / 装饰静止
+    </div>
+
+    <div class="vp-hud-tr">
+      <div class="hud-top">
+        <div class="hud-title">
+          <span class="verdict-dot" id="verdictDot"></span>
+          <span id="verdictLabel">PICO 预算</span>
+        </div>
+        <div class="mode-switch" id="qualitySwitch">
+          <button data-tier="desktop" class="active">桌面</button>
+          <button data-tier="pico">PICO 档</button>
+        </div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-head"><span>道具点数</span><strong id="hudSplats">0 / 60k</strong></div>
+        <div class="meter-bar"><div class="meter-fill" id="barSplats" ></div></div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-head"><span>叠加绘制 / 眼</span><strong id="hudDraws">0 / 2</strong></div>
+        <div class="meter-bar"><div class="meter-fill" id="barDraws" ></div></div>
+      </div>
+      <div id="budgetDetail" hidden></div>
+      <div class="hud-foot">
+        <span id="hudPcm">PCM —</span>
+        <span id="hudFps">FPS —</span>
+      </div>
+    </div>
+
+    <div class="vp-corner-bl">
+      <div class="vp-stage-label" id="vpTitle"></div>
+      <div class="vp-stage-meta" id="vpSub"></div>
+    </div>
+
+    <div class="vp-hint-br">拖动空白处环视 · 右键平移 · 滚轮缩放 · 空格播放</div>
+  </main>
+
+  <aside class="panel panel-right">
+    <div class="panel-header">
+      <h2 id="inspHeader">属性检查器 <span>INSPECTOR</span></h2>
+      <span id="inspBadge"></span>
+    </div>
+    <div class="panel-scroll" id="inspectorBody"></div>
+  </aside>
+
+  <section class="timeline-dock">
+    <div class="tl-transport">
+      <div class="tl-left">
+        <button class="btn icon-only" id="btnRewind" title="回到起点">⏮</button>
+        <button class="btn" id="btnPlay" style="min-width:68px">▶ 播放</button>
+        <div class="timecode"><b id="tcNow">00:00.00</b> <span>/ <span id="tcDur">00:28.00</span></span></div>
+        <span class="act-badge" id="actBadge">预演</span>
+      </div>
+      <div class="tl-mid">
+        <button class="btn ghost" id="editTimeline">编辑时长与节点</button>
+        <span class="tl-tip">拖动菱形调整节点 · 拖动色条边缘改变时间窗</span>
+      </div>
+      <div class="tl-right">
+        <button class="btn active" id="btnBeatGrid">120 BPM 网格</button>
+        <button class="btn active" id="btnSnap">吸附 0.1s</button>
+      </div>
+    </div>
+
+    <div class="tl-body">
+      <div class="tl-labels">
+        <div class="tl-label-head"><span>TIMELINE TRACKS</span><span id="bpmTag">120 BPM</span></div>
+        <div class="tl-track-label"><span>分幕 &amp; 关键节点</span><small>5 cues</small></div>
+        <div class="tl-track-label"><span>演员素材覆盖度</span><small id="clipTag"></small></div>
+        <div class="tl-track-label fx-lbl"><span>特效积木时间窗</span><small id="fxCountTag"></small></div>
+        <div class="tl-track-label prop-lbl"><span>道具与展示桌显隐</span><small id="propCountTag"></small></div>
+      </div>
+
+      <div class="tl-lanes-wrap" id="tlLanes">
+        <div class="tl-ruler" id="tlRuler"></div>
+        <div class="tl-lane" id="laneActs"></div>
+        <div class="tl-lane" id="laneCoverage"></div>
+        <div class="tl-lane" id="laneEffects"></div>
+        <div class="tl-lane" id="laneProps"></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog class="modal" id="audioModal" aria-labelledby="audioTitle">
+  <h3 id="audioTitle">上传自定义配乐</h3>
+  <p>浏览器将音频转为 48 kHz 双声道 PCM，并估算起拍与速度。服务仅保存转换后的音频，头显按 8 秒分窗读取。</p>
+  <input id="musicFile" type="file" accept="audio/*" hidden>
+  <button class="dropzone" id="audioDrop">选择或拖放一首配乐
+    <small>WAV · MP3 · AAC · Ogg，最长 180 秒</small>
+  </button>
+  <div id="audioProcBox" hidden>
+    <div class="process-info"><span id="audioProcStep"></span><span id="audioProcPct"></span></div>
+    <div class="progress-track"><div class="progress-fill" id="audioProcBar"></div></div>
+  </div>
+  <div class="modal-actions"><button class="btn" id="btnCloseAudio">关闭</button></div>
+</dialog>
+
+<dialog class="modal wide" id="jsonModal" aria-labelledby="jsonTitle">
+  <h3 id="jsonTitle">演出蓝图 · ShowBlueprint v1</h3>
+  <p>蓝图保存相对时间锚点、锁定项与协作备注。导入后可在本地预览，音频与演员序列需要同名的本机素材。</p>
+  <pre id="jsonPre"></pre>
+  <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+  <div class="modal-actions">
+    <button class="btn" id="btnImport">导入 JSON</button>
+    <button class="btn" id="btnCopyJson">复制</button>
+    <button class="btn" id="btnDownload">导出 JSON</button>
+    <button class="btn primary" id="btnCloseJson">完成</button>
+  </div>
+</dialog>
+
+<dialog class="modal wide" id="conflictModal" aria-labelledby="conflictTitle">
+  <h3 id="conflictTitle">剧目版本已更改</h3>
+  <p id="comparison"></p>
+  <pre id="differences"></pre>
+  <div class="modal-actions">
+    <button class="btn" id="later">稍后处理</button>
+    <button class="btn" id="reloadRemote">加载磁盘版本</button>
+    <button class="btn" id="keepLocal">本地另存为副本</button>
+    <button class="btn primary" id="mergeRemote">合并改动</button>
+  </div>
+</dialog>
+</body>
+</html>

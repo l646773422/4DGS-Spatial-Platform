@@ -44,12 +44,13 @@ export function lighting(clock,show,scene){
  const reduced=scene.intro.reducedMotion;
  const hold=smooth(f-.38,f,t)*(1-smooth(r,r+.35,t));
  const climax=smooth(r-.04,r+.6,t)*(1-smooth(end,duration,t));
- const dawn=smooth(.26,w-.48,t);
+ const lead=Math.min(1,w/2);
+ const dawn=smooth(.26*lead,w-.48*lead,t);
  const atmosphere=scene.blueprint?.atmosphere;
  const tint=atmosphere?.tint??show.programme?.tint??[1,1,1];
  const strength=atmosphere?.lightIntensity??1;
  const rising=scene.ignitedAt!=null&&scene.ignitedAt<=t?smooth(scene.ignitedAt,scene.ignitedAt+1.84,t):0;
- const built=Math.max(smooth(.78,w-.45,t),.78*rising);
+ const built=Math.max(smooth(.78*lead,w-.45*lead,t),.78*rising);
  const last=scene.lastCue,age=last?t-last.at:-1;
  const response=age>=0&&age<1.8?Math.sin(Math.min(1,age*5)*Math.PI/2)*Math.exp(-age*3):0;
  const opening=smooth(0,.47,t)*(1-smooth(w,Math.max(w+.001,show.line.openingDuration),t));

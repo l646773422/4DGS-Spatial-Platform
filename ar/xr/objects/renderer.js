@@ -132,7 +132,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
   const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry);
-  if(this.premiere)actor.createOptics=r=>new this.premiere.ActorOptics(r,{desktop:!!this.desktopTarget});
+  if(this.premiere)actor.createOptics=r=>new this.premiere.ActorOptics(r,{desktop:!!this.desktopTarget&&!this.picoPreview});
   this.motions.set(id,actor);
   this.loadingMotions=(this.loadingMotions??0)+1;
   const abort=()=>this.releaseMotion(id);
