@@ -1,152 +1,84 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>3DGS / 4DGS Kernel Benchmark</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
-    body { margin: 0; padding: 16px; background: #0f1218; color: #e8edf5; }
-    h1 { margin: 0 0 8px; font-size: 18px; }
-    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-    select, input, button { background: #1c2230; color: #e8edf5; border: 1px solid #303b52; border-radius: 6px; padding: 6px 10px; font-size: 13px; }
-    button { background: #2d6cdf; border-color: #3d7cf0; cursor: pointer; font-weight: 600; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .meta { font-size: 12px; color: #9aa7bd; margin-bottom: 10px; line-height: 1.5; }
-    .grid { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
-    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-    canvas { width: 270px; height: 480px; background: #05070b; border: 1px solid #263044; border-radius: 8px; display: block; }
-    pre { background: #141924; border: 1px solid #263044; border-radius: 8px; padding: 10px; margin: 0; max-height: 480px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
-    th, td { border: 1px solid #263044; padding: 5px 8px; text-align: left; }
-    th { background: #171d2a; }
-  </style>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#0a1016">
+ <title>性能 Bench · 4DGS</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <h1>3DGS / 4DGS Kernel Benchmark Harness (v2)</h1>
-  <div class="meta" id="envMeta">正在检测 WebGL2 / GPU 能力…</div>
-  <div class="bar">
-    <label>档位
-      <select id="tier">
-        <option value="smoke">smoke</option>
-        <option value="standard" selected>standard</option>
-        <option value="full">full</option>
-      </select>
+ <main>
+  <header><a href="../home/">← 返回主页</a><span>4DGS / BENCH</span></header>
+  <h1>性能 Bench</h1>
+  <div class="setup">
+   <label>测试标签 <input id="tag" maxlength="64" placeholder="例如 近景转头" autocomplete="off"></label>
+   <span>报告保存到当前服务器的 <code>test-results/bench/</code></span>
+  </div>
+  <details class="tuning" id="tuning">
+   <summary>渲染开关 <span id="changeCount">沿用播放默认值</span></summary>
+   <p>仅影响本次 Bench。优先保持其他设置一致，每次只改一项。更换画质或关闭半浮点累加后，请同时检查颜色和遮挡。</p>
+   <fieldset id="switches"></fieldset>
+   <button id="defaults" type="button">恢复默认值</button>
+  </details>
+  <div class="modes">
+   <section>
+    <h2>沉浸式实测</h2>
+    <p>在头显中进入交互示例，使用已保存的房间或 VR 练习场。可以选择自己的本地舞者序列。</p>
+    <ol>
+     <li>进入后正常播放，先静止观看，再左右转头。</li>
+     <li>靠近人物，观察画面变化。退出沉浸模式后查看结果。</li>
+    </ol>
+    <p>记录双眼提交、帧间隔、转头长帧和画质档位。每 10 秒保存一次性能数据，不上传本地序列。</p>
+    <label class="fixture">实测场景
+     <select id="fixture">
+      <option value="">自由操作</option>
+      <option value="near">透视近景 · ID01 · 1.1 m</option>
+      <option value="far">透视全身 · ID01 · 2.5 m</option>
+     </select>
     </label>
-    <label>管线 <input id="pipelines" value="ftc,gsseq-v2,gsseq-v1,static" size="26" /></label>
-    <label>标签 <input id="tag" value="manual" size="12" /></label>
-    <label><input type="checkbox" id="autoReport" checked /> 自动上报服务端</label>
-    <button id="runBtn">开始运行</button>
+    <a class="action" id="xrBench" href="../xr/?bench=1">打开头显实测 <span>↗</span></a>
+   </section>
+   <section>
+    <h2>内核基准</h2>
+    <p>在当前浏览器按固定轨迹离屏绘制，适合比较设备和版本。双眼场景由脚本模拟。</p>
+    <fieldset id="controls">
+     <label>测试规模 <select id="tier">
+      <option value="smoke">快速 · 基础场景</option>
+      <option value="standard">标准 · 含近景和快速转向</option>
+      <option value="full">完整 · 含压力测试</option>
+     </select></label>
+     <div id="pipelines" role="group" aria-label="测试管线">
+      <label><input type="checkbox" value="ftc" checked>FTC</label>
+      <label><input type="checkbox" value="gsseq-v1">GSSEQ v1</label>
+      <label><input type="checkbox" value="gsseq-v2">GSSEQ v2</label>
+      <label><input type="checkbox" value="gsseq-v3">GSSEQ v3</label>
+      <label><input type="checkbox" value="gsseq-v4">GSSEQ v4</label>
+      <label><input type="checkbox" value="static">静态 3DGS</label>
+     </div>
+     <label><input type="checkbox" id="autoReport" checked>自动保存到服务器</label>
+    </fieldset>
+    <button class="action" id="runBtn" disabled>开始内核测试</button>
+   </section>
   </div>
-  <div class="grid">
-    <canvas id="glCanvas" width="270" height="480"></canvas>
-    <pre id="logBox"></pre>
-  </div>
+  <details class="tuning" id="compare">
+   <summary>逐项性能回溯 <span>自动 A/B 对照</span></summary>
+   <p>按固定轨迹分别关闭和开启所选功能。每组从默认设置出发，自动匹配管线，逐次保存到服务器。全部项目耗时较长，请保持页面在前台。</p>
+   <fieldset id="plan">
+    <label>对照项 <select id="feature"><option value="all">全部内核项</option></select></label>
+    <label>轮数 <select id="pairs"><option value="1">1 对 · 初筛</option><option value="5">5 对 · 交错复测</option></select></label>
+    <button id="compareBtn" disabled>开始回溯</button>
+   </fieldset>
+   <p>头显刷新率与人物动态分辨率请在上方「渲染开关」中单独切换，再进入头显实测。</p>
+  </details>
+  <div id="progress" role="status" hidden><span></span> <button id="stopAfter">当前项完成后停止</button></div>
+  <div class="notice" role="status"><span id="status">正在检测 WebGL2…</span><button id="retry" hidden>重新保存</button></div>
+  <p id="envMeta"></p>
   <div id="tableBox"></div>
-
-  <script type="module">
-    import { KernelBenchHarness, probeEnvironment, uploadBenchReportToServer } from './harness.js';
-
-    const params = new URLSearchParams(location.search);
-    const canvas = document.getElementById('glCanvas');
-    const logBox = document.getElementById('logBox');
-    const envMeta = document.getElementById('envMeta');
-    const tableBox = document.getElementById('tableBox');
-    const runBtn = document.getElementById('runBtn');
-
-    function appendLog(msg) {
-      const ts = new Date().toISOString().slice(11, 23);
-      logBox.textContent += `[${ts}] ${msg}\n`;
-      logBox.scrollTop = logBox.scrollHeight;
-    }
-
-    const harness = new KernelBenchHarness(canvas, { onLog: appendLog });
-    const env = probeEnvironment(harness.gl);
-    envMeta.textContent = `GPU: ${env.gpu.renderer || 'unknown'} | Hardware=${env.gpu.hardwareConfirmed} | TimerQuery=${env.gpu.timerQuerySupported} (${env.gpu.queryCounterBits}b) | Float16=${env.float16Array} | COI=${env.crossOriginIsolated} | Mobile=${env.isMobile}`;
-
-    if (params.get('tier')) document.getElementById('tier').value = params.get('tier');
-    if (params.get('pipelines')) document.getElementById('pipelines').value = params.get('pipelines');
-    if (params.get('tag')) document.getElementById('tag').value = params.get('tag');
-
-    function renderTable(report) {
-      const rows = report.results.map(r => {
-        if (r.skipped) return `<tr><td>${r.pipeline}</td><td>${r.scenarioId}</td><td colspan="6">SKIPPED (${r.skipped})</td></tr>`;
-        const m = r.metrics;
-        const g = m.gpuRenderPassMs?.p50 != null ? `${m.gpuRenderPassMs.p50.toFixed(2)} / ${m.gpuRenderPassMs.p95.toFixed(2)}` : `null (${r.gpuCapabilityTier})`;
-        return `<tr>
-          <td>${r.pipeline}</td>
-          <td>${r.scenarioId}</td>
-          <td>${r.mode}</td>
-          <td>${m.cpuFrameMs?.p50?.toFixed(2) ?? '-'} / ${m.cpuFrameMs?.p95?.toFixed(2) ?? '-'}</td>
-          <td>${g}</td>
-          <td>${m.sortWorkerMs?.p50?.toFixed(2) ?? '-'}</td>
-          <td>${m.sortAngleDeg?.p95?.toFixed(2) ?? '-'}°</td>
-          <td>${r.workloadGuard?.framesMeasured ?? 0}</td>
-        </tr>`;
-      }).join('');
-      tableBox.innerHTML = `<table>
-        <thead><tr><th>Pipeline</th><th>Scenario</th><th>Mode</th><th>CPU p50/p95 (ms)</th><th>GPU p50/p95 (ms)</th><th>Sort p50 (ms)</th><th>Angle p95</th><th>Frames</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-    }
-
-    let lastReport = null;
-
-    async function executeRun(opts) {
-      runBtn.disabled = true;
-      logBox.textContent = '';
-      appendLog(`Starting suite: ${JSON.stringify(opts)}`);
-      const report = await harness.runSuite(opts);
-      lastReport = report;
-      renderTable(report);
-      appendLog(`Finished: ${report.results.length} scenarios, glErrors=${report.glErrors.length}`);
-      if (opts.autoReport) {
-        const device = env.isMobile ? 'mobile' : 'desktop';
-        const saved = await uploadBenchReportToServer(report, { device, tag: opts.tag || 'bench' });
-        appendLog(`Uploaded report -> ${saved.dir}`);
-        report.serverUpload = saved;
-      }
-      runBtn.disabled = false;
-      return report;
-    }
-
-    runBtn.addEventListener('click', () => {
-      executeRun({
-        tier: document.getElementById('tier').value,
-        pipelines: document.getElementById('pipelines').value.split(',').map(s => s.trim()).filter(Boolean),
-        tag: document.getElementById('tag').value.trim() || 'manual',
-        autoReport: document.getElementById('autoReport').checked,
-        durationScale: Number(params.get('durationScale')) || 1.0,
-        cold: params.get('cold') === '1',
-        gsseqRegime: params.get('regime') || 'streaming',
-        injectFault: params.get('inject') || null,
-      }).catch(err => {
-        appendLog(`ERROR: ${err.message}`);
-        runBtn.disabled = false;
-      });
-    });
-
-    window.__kernelBench = {
-      probeEnv: () => probeEnvironment(harness.gl),
-      run: opts => executeRun(opts),
-      getLastResult: () => lastReport,
-    };
-
-    if (params.get('autorun') === '1') {
-      executeRun({
-        tier: params.get('tier') || 'standard',
-        pipelines: (params.get('pipelines') || 'ftc,gsseq-v2,gsseq-v1,static').split(',').map(s => s.trim()).filter(Boolean),
-        scenarioFilter: params.get('scenarios') ? params.get('scenarios').split(',').map(s => s.trim()).filter(Boolean) : null,
-        durationScale: Number(params.get('durationScale')) || 1.0,
-        seed: Number(params.get('seed')) || 42,
-        cold: params.get('cold') === '1',
-        gsseqRegime: params.get('regime') || 'streaming',
-        injectFault: params.get('inject') || null,
-        captureCheckpoints: params.get('checkpoints') !== '0',
-        autoReport: params.get('report') !== '0',
-        tag: params.get('tag') || 'autorun',
-      }).catch(err => appendLog(`AUTORUN ERROR: ${err.message}`));
-    }
-  </script>
+  <details id="log"><summary>运行日志</summary><pre id="logBox"></pre></details>
+  <canvas id="glCanvas" width="270" height="480" hidden></canvas>
+ </main>
+ <script type="module" src="./app.js"></script>
 </body>
 </html>

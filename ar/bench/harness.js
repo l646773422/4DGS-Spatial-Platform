@@ -3,6 +3,7 @@
 // 3-layer event capture (frameSamples / sortEvents / pipelineEvents), state-converged checkpoints,
 // and direct multipart reporting to serve.py (/ar/bench/report).
 
+import { profile } from './features.js';
 import { ActorPlayer } from '../actor.js';
 import { lookAt } from '../gl-renderer.js';
 import { ObjectRenderer } from '../objects/renderer.js';
@@ -27,6 +28,16 @@ function nextRaf() {
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// A headset can suspend the document after the last measured frame and
+// resume past the deadline. The interval histogram cannot see that gap.
+function sampleInterrupted(frames, wallSec, expectedMs, events) {
+  const wallMs = wallSec * 1000;
+  const last = frames.at(-1)?.tMs;
+  return !Number.isFinite(last) || frames[0].tMs > 250 || wallMs - last > 250 ||
+    (expectedMs != null && (wallMs > expectedMs * 1.1 || last < expectedMs * .9)) ||
+    frames.some(f => f.frameIntervalMs > 250) || events.some(e => e.kind === 'visibility-warning');
 }
 
 function percentile(sorted, p) {
@@ -233,7 +244,9 @@ export class KernelBenchHarness {
       lastFrame = actor.prepareFrame(cpView, ANCHOR_ORIGIN, ACTOR_HEIGHT, 0, now);
       if (pipeline === 'ftc') {
         const entry = actor.resident?.entries?.[targetSegmentIdx];
-        const meta = actor.renderer?.resource?.orderMeta;
+        // ActorPlayer binds the frame's slot explicitly, including when the
+        // renderer has no default resident (shared XR rendering device).
+        const meta = lastFrame?.slot?.orderMeta;
         const dirDot = dot3(actor.camera?.back, meta?.cameraBack);
         const timeDiff = meta ? Math.abs((meta.time ?? -999) - targetLocalTime) : Infinity;
         if (
@@ -253,7 +266,7 @@ export class KernelBenchHarness {
         const dirDot = dot3(actor.camera?.back, active?.sortedBack);
         if (
           active && !active.uploading && active.frameIndex === targetFrameIdx &&
-          ctrl.pendingSortResults.size === 0 && !ctrl.sortBusy && (dirDot ?? -1) >= 0.999
+          !ctrl.pendingSortResults?.size && !ctrl.sortBusy && (dirDot ?? -1) >= 0.999
         ) {
           settled = true;
           break;
@@ -318,7 +331,7 @@ export class KernelBenchHarness {
     };
   }
 
-  async settleStaticCheckpoint(renderer, instances, cp, { stereo = false, resolution, injectFault = null } = {}) {
+  async settleStaticCheckpoint(renderer, instances, cp, { stereo = false, resolution, injectFault = null, withHand = false } = {}) {
     // Prime with far opposite pose so reuseSort 5e-4 tolerance cannot leak previous order.
     const farEye = [-cp.eye[0] - 1.5, cp.eye[1] + 0.8, -cp.eye[2] - 1.5];
     const farView = lookAt(farEye, cp.target);
@@ -331,14 +344,15 @@ export class KernelBenchHarness {
 
     this.fbo.clear(0, 0, 0, 0);
     const reveal = injectFault === 'degrade-shader' ? 0.5 : (cp.revealProgress ?? 1);
+    const hand = withHand ? makeSyntheticHand(cp.time ?? 0) : null;
     const drawInstances = cp.zeroInstances ? [] : instances;
     if (stereo) {
       const { leftView, rightView } = stereoViews(cp.eye, cp.target, resolution.ipd);
       const proj = makeProjection(resolution.eyeWidth, resolution.eyeHeight, resolution.fov);
-      renderer.draw(proj, leftView, drawInstances, null, this.fbo.target({ x: 0, y: 0, width: resolution.eyeWidth, height: resolution.eyeHeight }), reveal);
-      renderer.draw(proj, rightView, drawInstances, null, this.fbo.target({ x: resolution.eyeWidth, y: 0, width: resolution.eyeWidth, height: resolution.eyeHeight }), reveal);
+      renderer.draw(proj, leftView, drawInstances, hand, this.fbo.target({ x: 0, y: 0, width: resolution.eyeWidth, height: resolution.eyeHeight }), reveal);
+      renderer.draw(proj, rightView, drawInstances, hand, this.fbo.target({ x: resolution.eyeWidth, y: 0, width: resolution.eyeWidth, height: resolution.eyeHeight }), reveal);
     } else {
-      renderer.draw(projMono, cpView, drawInstances, null, this.fbo.target(), reveal);
+      renderer.draw(projMono, cpView, drawInstances, hand, this.fbo.target(), reveal);
     }
 
     const glErr = this.checkGlError(`checkpoint:static:${cp.id}`);
@@ -399,8 +413,8 @@ export class KernelBenchHarness {
 
     const firstPose = scenario.poseAt(0);
     const warmup = await this.waitWarmupActor(actor, pipeline, firstPose, {
-      minMs: scenario.id === 'canary-anchor' ? 500 : 1800,
-      minFrames: scenario.id === 'canary-anchor' ? 15 : 30,
+      minMs: scenario.formal ? 2000 : scenario.id === 'canary-anchor' ? 500 : 1800,
+      minFrames: !scenario.formal && scenario.id === 'canary-anchor' ? 15 : 30,
       maxMs: 6000,
     });
     // Reset events collected during warmup.
@@ -491,7 +505,7 @@ export class KernelBenchHarness {
         preparedFrame = actor.prepareFrame(centerView, ANCHOR_ORIGIN, ACTOR_HEIGHT, 0, now, null, 'surface', pose.zeroInstances ? 0 : 1);
         cpuUpdateMs = performance.now() - tPrep0;
         if (actor.plySequence) {
-          cpuUploadSubmitMs = (actor.plySequence.lastPrepareStats.stepUploadMs || 0) + (actor.plySequence.lastPrepareStats.applySortMs || 0);
+          cpuUploadSubmitMs = (actor.plySequence.lastPrepareStats?.stepUploadMs || 0) + (actor.plySequence.lastPrepareStats?.applySortMs || 0);
         }
 
         const tDraw0 = performance.now();
@@ -510,7 +524,7 @@ export class KernelBenchHarness {
         preparedFrame = actor.prepareFrame(view, ANCHOR_ORIGIN, ACTOR_HEIGHT, 0, now, null, 'surface', pose.zeroInstances ? 0 : 1);
         cpuUpdateMs = performance.now() - tPrep0;
         if (actor.plySequence) {
-          cpuUploadSubmitMs = (actor.plySequence.lastPrepareStats.stepUploadMs || 0) + (actor.plySequence.lastPrepareStats.applySortMs || 0);
+          cpuUploadSubmitMs = (actor.plySequence.lastPrepareStats?.stepUploadMs || 0) + (actor.plySequence.lastPrepareStats?.applySortMs || 0);
         }
         const tDraw0 = performance.now();
         this.fbo.clear(0, 0, 0, 0);
@@ -556,12 +570,15 @@ export class KernelBenchHarness {
       // Workload consistency tracking.
       const presentedFrame = pipeline === 'ftc'
         ? Math.round((preparedFrame?.time ?? 0) * 30)
-        : (actor.plySequence?.lastPrepareStats?.presentedFrame ?? 0);
+        : (actor.plySequence?.lastPrepareStats?.presentedFrame ?? actor.metrics.currentFrame ?? 0);
       if (lastPresentedFrame !== null && presentedFrame !== lastPresentedFrame) {
         presentedFrameChanges++;
       }
       lastPresentedFrame = presentedFrame;
-      const repeatedUnready = Boolean(actor.plySequence?.lastPrepareStats?.repeatedDueToUnready);
+      const targetFrame = pipeline === 'gsseq-v3'
+        ? Math.floor(actor.time * actor.plySequence.fps) % actor.plySequence.frameCount
+        : actor.plySequence?.lastPrepareStats?.targetFrame ?? presentedFrame;
+      const repeatedUnready = Boolean(actor.plySequence?.lastPrepareStats?.repeatedDueToUnready ?? (presentedFrame !== targetFrame));
       if (repeatedUnready) unreadyRepeatFrames++;
       if (frameIntervalMs !== null && actor.playing) {
         expectedPlaybackSec += Math.min(0.1, frameIntervalMs / 1000) * Math.abs(actor.playbackRate);
@@ -584,14 +601,24 @@ export class KernelBenchHarness {
         sortAngleDeg,
         orderPurpose: meta?.purpose || null,
         presentedFrame,
-        targetFrame: actor.plySequence?.lastPrepareStats?.targetFrame ?? presentedFrame,
+        targetFrame,
         repeatedUnready,
         stepUploadBytes: actor.plySequence?.lastPrepareStats?.stepUploadBytes ?? 0,
       });
       frameIdx++;
     }
 
+    const totalWallSec = Math.max(0.001, (performance.now() - startTime) / 1000);
     await this.timerPool.drain(300);
+
+    // Checkpoint seeks must not affect the timed playback or workload guard.
+    const actualPlaybackDelta = Math.abs((actor.playbackPosition || 0) - initialPlaybackPos);
+    const effective = {
+      floatAccum: actor.renderer.lastDrawStats.floatAccum ?? null,
+      mip: actor.renderer.antialiasedOverride ?? !!actor.plySequence?.activeSlot?.resource?.antialiased,
+      ...(pipeline === 'gsseq-v3' ? { mlpExpands: actor.metrics.mlpExpands,
+        appearanceUpdates: actor.metrics.mlpAppearanceUpdates, appearanceHz: actor.metrics.appearanceHz } : {}),
+    };
 
     // Restore any fault injection overrides before checkpoints unless degrade-shader (tested in checkpoint!).
     actor.sortHz = origSortHz;
@@ -618,8 +645,6 @@ export class KernelBenchHarness {
       }
     }
 
-    const totalWallSec = Math.max(0.001, (performance.now() - startTime) / 1000);
-    const actualPlaybackDelta = Math.abs((actor.playbackPosition || 0) - initialPlaybackPos);
     const playbackAdvanceRatio = expectedPlaybackSec > 0.1
       ? +(actualPlaybackDelta / expectedPlaybackSec).toFixed(4)
       : 1;
@@ -643,7 +668,8 @@ export class KernelBenchHarness {
       resolution: { width: res.width, height: res.height },
       kDraws,
       injectFault: injectFault || null,
-      warmup,
+      warmup, effective,
+      interrupted: sampleInterrupted(frameSamples, totalWallSec, isModeB ? null : targetDurationMs, pipelineEvents),
       wallDurationSec: +totalWallSec.toFixed(3),
       gpuCapabilityTier: gpuTier,
       gpuTimerStats: { ...this.timerPool.stats, validityRate: +this.timerPool.getValidityRate().toFixed(4) },
@@ -705,13 +731,13 @@ export class KernelBenchHarness {
     this.fbo.resize(res.width, res.height);
     this.timerPool.reset();
 
-    // Warmup until shader + atlas + JIT hot (>= 20 frames and >= 500ms).
+    // Give each formal paired trial a separate 2 s / 30 frame warmup.
     const warmStart = performance.now();
     let warmFrames = 0;
     const warmPose = scenario.poseAt(0);
     const warmView = lookAt(warmPose.eye, warmPose.target);
     const warmProj = makeProjection(res.width, res.height, res.fov);
-    while (warmFrames < 20 || performance.now() - warmStart < 500) {
+    while (warmFrames < (scenario.formal ? 30 : 20) || performance.now() - warmStart < (scenario.formal ? 2000 : 500)) {
       await nextRaf();
       this.fbo.clear(0, 0, 0, 0);
       renderer.draw(warmProj, warmView, instances, null, this.fbo.target());
@@ -745,6 +771,9 @@ export class KernelBenchHarness {
 
       const frameIntervalMs = frameIdx === 0 ? null : now - prevRaf;
       prevRaf = now;
+      if (document.visibilityState !== 'visible') {
+        pipelineEvents.push({ kind: 'visibility-warning', state: document.visibilityState, at: now });
+      }
       const pose = scenario.poseAt(elapsedSec, frameIdx);
       const drawInstances = pose.zeroInstances ? [] : instances;
       const hand = withHand ? makeSyntheticHand(elapsedSec) : null;
@@ -835,6 +864,7 @@ export class KernelBenchHarness {
       frameIdx++;
     }
 
+    const totalWallSec = Math.max(0.001, (performance.now() - startTime) / 1000);
     await this.timerPool.drain(300);
 
     const gpuRawMs = this.timerPool.samples.map(s => s.ms / Math.max(1, s.meta?.kDraws || 1));
@@ -844,6 +874,7 @@ export class KernelBenchHarness {
     if (captureCheckpoints && scenario.checkpoints?.length) {
       for (const cp of scenario.checkpoints) {
         checkpoints.push(await this.settleStaticCheckpoint(renderer, instances, cp, {
+          withHand,
           stereo: scenario.stereo,
           resolution: res,
           injectFault,
@@ -851,7 +882,6 @@ export class KernelBenchHarness {
       }
     }
 
-    const totalWallSec = Math.max(0.001, (performance.now() - startTime) / 1000);
     const validFrames = frameSamples.filter(f => f.frameIntervalMs !== null);
     const jank16 = validFrames.filter(f => f.frameIntervalMs > 16.7).length;
     const jank33 = validFrames.filter(f => f.frameIntervalMs > 33.3).length;
@@ -868,7 +898,9 @@ export class KernelBenchHarness {
       withHand,
       extraMeta,
       injectFault: injectFault || null,
-      warmup: { warmupMs: +(performance.now() - warmStart).toFixed(2), warmupFrames: warmFrames, converged: true },
+      effective: { shHalf: renderer.halfFloat, mip: renderer.antialiasedOverride ?? instances.some(i => i.asset.gaussians.antialiased) },
+      interrupted: sampleInterrupted(frameSamples, totalWallSec, isModeB ? null : targetDurationMs, pipelineEvents),
+      warmup: { warmupMs: +(startTime - warmStart).toFixed(2), warmupFrames: warmFrames, converged: true },
       wallDurationSec: +totalWallSec.toFixed(3),
       gpuCapabilityTier: gpuTier,
       gpuTimerStats: { ...this.timerPool.stats, validityRate: +this.timerPool.getValidityRate().toFixed(4) },
@@ -923,6 +955,7 @@ export class KernelBenchHarness {
     } = options;
 
     const env = probeEnvironment(this.gl);
+    const features = profile(options.features);
     if (!allowSoftwareGpu && env.gpu.isSoftware) {
       throw new Error(`Software WebGL detected (${env.gpu.renderer}). Pass allowSoftwareGpu=true only for diagnostics.`);
     }
@@ -930,6 +963,7 @@ export class KernelBenchHarness {
     const manifest = await loadBenchManifest();
     const assetById = new Map(manifest.assets.map(a => [a.id, a]));
     const selected = selectScenarios({ tier, pipelines, scenarioFilter, isMobile: env.isMobile });
+    if (options.trial?.pairs === 5) for (const sc of selected) sc.formal = true;
     const canaryDef = selected.find(s => s.id === 'canary-anchor');
     const regularScenarios = seededShuffle(selected.filter(s => s.id !== 'canary-anchor'), seed);
 
@@ -946,15 +980,19 @@ export class KernelBenchHarness {
 
       if (pipeline === 'static') {
         const humanEntry = assetById.get('static-human-100k');
+        if (!humanEntry?.exists) {
+          for (const sc of pipeScenarios) results.push({ pipeline, scenarioId: sc.id, skipped: 'asset-missing' });
+          continue;
+        }
         const smallIds = ['static-jake', 'static-kunkun', 'static-shiba', 'static-squirtle', 'static-yes-hand'];
         const tCold0 = performance.now();
-        const humanLoaded = await loadStaticPlyAsset(humanEntry, { cold });
+        const humanLoaded = await loadStaticPlyAsset(humanEntry, { cold, plyFast: features.plyFast, alignFixture: !!options.alignFixture });
         const smallLoaded = [];
         for (const id of smallIds) {
           const entry = assetById.get(id);
-          if (entry?.exists) smallLoaded.push(await loadStaticPlyAsset(entry, { cold }));
+          if (entry?.exists) smallLoaded.push(await loadStaticPlyAsset(entry, { cold, plyFast: features.plyFast }));
         }
-        const renderer = new ObjectRenderer(this.gl);
+        const renderer = new ObjectRenderer(this.gl, features);
         const tAdd0 = performance.now();
         renderer.addAll([humanLoaded.asset, ...smallLoaded.map(s => s.asset)]);
         const addAllMs = performance.now() - tAdd0;
@@ -971,8 +1009,10 @@ export class KernelBenchHarness {
         coldStarts.push({
           pipeline: 'static',
           assetId: humanEntry.id,
+          etag: humanLoaded.etag,
           cold,
           fetchMs: +humanLoaded.fetchMs.toFixed(2),
+          plyReader: humanLoaded.plyReader,
           parseMs: +humanLoaded.parseMs.toFixed(2),
           addAllMs: +addAllMs.toFixed(2),
           syncGetErrorMs: +renderer.lastAddAllGetErrorMs.toFixed(2),
@@ -1009,10 +1049,10 @@ export class KernelBenchHarness {
                 results.push(r);
               }
             } else if (sc.id === 'stress-scale-assets') {
-              const distRenderer = new ObjectRenderer(this.gl);
+              const distRenderer = new ObjectRenderer(this.gl, features);
               const distinctAssets = [humanLoaded.asset];
               for (let c = 1; c < sc.distinctAssetCopies; c++) {
-                const loadedCopy = await loadStaticPlyAsset(humanEntry, { cold: false, cloneIndex: c });
+                const loadedCopy = await loadStaticPlyAsset(humanEntry, { cold: false, cloneIndex: c, plyFast: features.plyFast });
                 distinctAssets.push(loadedCopy.asset);
               }
               const addTimes = [];
@@ -1035,7 +1075,7 @@ export class KernelBenchHarness {
               const r = await this.runStaticScenario(renderer, baseInstances, sc, { durationScale, injectFault, captureCheckpoints });
               results.push(r);
               if (sc.id === 'core-stereo') {
-                const rHand = await this.runStaticScenario(renderer, baseInstances, sc, { durationScale: durationScale * 0.5, injectFault, captureCheckpoints: false, withHand: true });
+                const rHand = await this.runStaticScenario(renderer, baseInstances, sc, { durationScale: sc.formal ? durationScale : durationScale * 0.5, injectFault, captureCheckpoints, withHand: true });
                 rHand.scenarioId = 'core-stereo-with-hand';
                 results.push(rHand);
               }
@@ -1054,7 +1094,7 @@ export class KernelBenchHarness {
         continue;
       }
 
-      // Dynamic actor pipelines: ftc, gsseq-v2, gsseq-v1
+      // Dynamic actor pipelines: FTC and GSSEQ v1–v4
       let actor = null;
       let mixedStatic = null;
       try {
@@ -1067,15 +1107,15 @@ export class KernelBenchHarness {
           assetEntry = assetById.get(tier === 'full' ? 'ftc-id01' : 'ftc-id01');
           const src = await loadFtcBenchSource(assetEntry, { cold });
           fetchMs = src.fetchMs;
-          actor = new ActorPlayer(this.gl, () => {}, 'high');
+          actor = new ActorPlayer(this.gl, () => {}, 'high', null, features);
           const tLoad0 = performance.now();
           await actor.load(src.content, createFtcDirectSource(src.config, src.buffer));
           if (!actor.metrics.ready || actor.metrics.error) {
             throw new Error(`FTC load failed: ${actor.metrics.error || 'not ready'}`);
           }
-          loadExtra = { decodeAndUploadMs: +(performance.now() - tLoad0).toFixed(2), bytes: src.bytes, etag: src.etag };
+          loadExtra = { shHalf: features.shHalf && env.float16Array && actor.resident.entries.some(e => e.live.shCoeffs > 0), decodeAndUploadMs: +(performance.now() - tLoad0).toFixed(2), bytes: src.bytes, etag: src.etag };
         } else {
-          assetEntry = assetById.get(pipeline === 'gsseq-v2' ? 'gsseq-v2-latin' : 'gsseq-v1-latin');
+          assetEntry = assetById.get(pipeline + '-latin');
           if (!assetEntry?.exists) {
             this.log(`[${pipeline}] Skipped: asset missing (${assetEntry?.path})`);
             for (const sc of pipeScenarios) {
@@ -1088,11 +1128,11 @@ export class KernelBenchHarness {
 
           const maxFrames = env.isMobile
             ? (assetEntry.mobileFrames || 6)
-            : (tier === 'full' ? assetEntry.frames : (assetEntry.standardFrames || assetEntry.frames));
+            : (tier === 'full' && pipeline !== 'gsseq-v4' ? assetEntry.frames : (assetEntry.standardFrames || assetEntry.frames));
           const controlledMaxSlots = gsseqRegime === 'streaming' ? (assetEntry.controlledMaxSlots || null) : null;
           const seqSrc = await loadGsseqRangeSequence(assetEntry, { maxFrames, controlledMaxSlots, cold });
           fetchMs = seqSrc.networkSliceMs;
-          actor = new ActorPlayer(this.gl, () => {}, 'high');
+          actor = new ActorPlayer(this.gl, () => {}, 'high', null, features);
           const tLoad0 = performance.now();
           await actor.load(seqSrc.content);
           if (!actor.metrics.ready || actor.metrics.error || !actor.plySequence) {
@@ -1148,9 +1188,9 @@ export class KernelBenchHarness {
             const loaded = [];
             for (const id of smallIds) {
               const e = assetById.get(id);
-              if (e?.exists) loaded.push(await loadStaticPlyAsset(e, { cold: false }));
+              if (e?.exists) loaded.push(await loadStaticPlyAsset(e, { cold: false, plyFast: features.plyFast }));
             }
-            const sr = new ObjectRenderer(this.gl);
+            const sr = new ObjectRenderer(this.gl, features);
             sr.addAll(loaded.map(x => x.asset));
             const insts = loaded.map((x, idx) => ({ asset: x.asset, body: makeStaticBody((idx - 2) * 0.45, 0, 0.65, 0), sizeScale: 0.35 }));
             mixedStatic = { renderer: sr, instances: insts };
@@ -1197,7 +1237,9 @@ export class KernelBenchHarness {
       schemaVersion: 2,
       createdAt: new Date().toISOString(),
       environment: env,
-      options: { tier, pipelines, scenarioFilter, durationScale, seed, cold, gsseqRegime, injectFault },
+      features,
+      trial: options.trial ?? null,
+      options: { tier, pipelines, scenarioFilter, durationScale, seed, cold, gsseqRegime, injectFault, alignFixture: !!options.alignFixture },
       coldStarts,
       containerChecks,
       results,
@@ -1211,53 +1253,4 @@ export class KernelBenchHarness {
   }
 }
 
-export async function uploadBenchReportToServer(report, { device = 'browser', tag = 'run' } = {}) {
-  const initResp = await fetch('/ar/bench/report/init', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device, tag }),
-  });
-  if (!initResp.ok) throw new Error(`report/init failed (${initResp.status})`);
-  const { runId, dir } = await initResp.json();
-
-  // Strip large PNG dataUrls & raw frame streams from summary.json, upload them separately.
-  const summaryResults = [];
-  const rawRunsPayload = [];
-  for (const r of report.results) {
-    const { streams, checkpoints, ...rest } = r;
-    const slimCheckpoints = [];
-    for (const cp of checkpoints || []) {
-      const { pngDataUrl, ...cpMeta } = cp;
-      if (pngDataUrl) {
-        const bin = Uint8Array.from(atob(pngDataUrl.split(',')[1]), c => c.charCodeAt(0));
-        const pngPath = `golden/${r.pipeline}-${r.scenarioId}-${cp.id}.png`;
-        await fetch(`/ar/bench/report/${encodeURIComponent(runId)}/file?path=${encodeURIComponent(pngPath)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'image/png' },
-          body: bin,
-        });
-        cpMeta.pngPath = pngPath;
-      }
-      slimCheckpoints.push(cpMeta);
-    }
-    summaryResults.push({ ...rest, checkpoints: slimCheckpoints });
-    if (streams) rawRunsPayload.push({ pipeline: r.pipeline, scenarioId: r.scenarioId, streams });
-  }
-
-  const summary = { ...report, results: summaryResults };
-  const sumResp = await fetch(`/ar/bench/report/${encodeURIComponent(runId)}/file?path=summary.json`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(summary, null, 2),
-  });
-  if (!sumResp.ok) throw new Error(`summary.json upload failed (${sumResp.status})`);
-
-  const streamResp = await fetch(`/ar/bench/report/${encodeURIComponent(runId)}/file?path=runs/run-1.json`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ runId, createdAt: report.createdAt, streams: rawRunsPayload }),
-  });
-  if (!streamResp.ok) throw new Error(`runs/run-1.json upload failed (${streamResp.status})`);
-
-  return { runId, dir };
-}
+export { uploadBenchReportToServer } from './report.js';

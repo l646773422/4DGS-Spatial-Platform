@@ -207,6 +207,7 @@ export class PlySequenceController {
       });
       workerEntry.worker.postMessage({
         type: 'decode',
+        ...(this.actor.bench?.plyHalf === false ? { forceFloat32: true } : {}),
         requestId,
         frameIndex,
         codec: frame.codec || this.sequence.codec || 'ply',

@@ -1,17 +1,16 @@
-# AI-to-AI 内核性能 Benchmark 执行手册（Runbook）
-
-> **受众：后续接手性能优化或基准验证的 AI Agent。**  
-> **人类用户不会手动运行 Benchmark 命令。** 每一次性能优化从基线采集、代码改动、回归验证到 A/B 裁决，必须由 AI Agent 端到端独立执行，并直接基于归档报告给出可审计的结论。
+# 性能 Bench 与真机验收手册
 
 设计原理与架构背景见 [DESIGN.md](./DESIGN.md)。
 
 ---
 
-## 1. 铁律（Agent 强制约束）
+## 1. 性能变更准入
+
+**所有性能优化须通过目标真机 Bench 才能接收。** 桌面 CLI 的 `WIN` 只用于筛选。第 6 节规定了真机复测流程。提交证据包含源码版本与本地差异、真机型号、系统与浏览器、档位、素材、批次号、主指标、工作量、画质与验收状态。
 
 1. **先采基线再改代码**：未在改动前跑出 baseline 归档目录（或未用双 worktree 交错 ABBA 对比），不得宣称优化带来性能收益。
-2. **严禁使用软渲染数据**：本机配有真实硬件 GPU（如 RTX 5070 Ti）。`tools/bench-kernel.cjs` 默认自动拒绝 SwiftShader / WARP / llvmpipe，**严禁传 `--allow-software-gl` 用于正式性能结论**。
-3. **改 FTC 源头必须重建生成产物**：修改 `src/worker.js` 或 `4D-Editing-Results.html` 后，必须先运行 `python tools/build-ar-core.py`，否则 `bench-kernel.cjs` 会在启动校验阶段报错退出。
+2. **严禁使用软渲染数据**：本机配有真实硬件 GPU（如 RTX 5070 Ti）。`tools/bench/bench-kernel.cjs` 默认自动拒绝 SwiftShader / WARP / llvmpipe，**严禁传 `--allow-software-gl` 用于正式性能结论**。
+3. **改 FTC 源头必须重建生成产物**：修改 `src/worker.js` 或 `4D-Editing-Results.html` 后，必须先运行 `python tools/build/embed-worker.py` 和 `python tools/build/build-ar-core.py`，否则 `bench-kernel.cjs` 会在启动校验阶段报错退出。
 4. **独立起 `serve.py` 必加 `--local-storage`**：手动拉起服务时务必使用 `python serve.py --host 127.0.0.1 --port <port> --local-storage`（不加该参数会加载 `.env` / COS 配置导致启动失败或阻塞）。
 5. **严禁伪造“假胜利”**：
    - `INCONCLUSIVE` / `UNDERPOWERED` **不是** `WIN`；
@@ -27,33 +26,34 @@
 
 ### 阶段 0：快速确认基准自身健康（仅在改动过 bench/埋点时运行）
 ```powershell
-node tools/test-bench-kernel.cjs
+node tools/tests/test-bench-kernel.cjs
 ```
 预期：Test 1（`serve.py` Range 206 + 分片上报）、Test 2（PNG 像素指标）及 M1–M5 五项自验证全部 PASS。
 
 ### 阶段 1：改动前采集基线（按优化目标锁定管线）
 ```powershell
 # 示例：针对特定管线的标准档 3 轮初筛基线
-node tools/bench-kernel.cjs --tag base-myopt --tier standard --pipelines ftc,static --runs 3
+node tools/bench/bench-kernel.cjs --tag base-myopt --tier standard --pipelines ftc,static --runs 3
 
 # 或全 4 条管线标准档
-node tools/bench-kernel.cjs --tag base-myopt --tier standard --runs 3
+node tools/bench/bench-kernel.cjs --tag base-myopt --tier standard --runs 3
 ```
 记录终端输出的归档目录：`test-results/bench/<YYYYMMDD-HHMMSS>-pc-base-myopt`。
 
 ### 阶段 2：实施优化 + 功能回归校验
 ```powershell
 # 若修改了 src/worker.js 或 4D-Editing-Results.html，务必先重建生成产物
-python tools/build-ar-core.py
+python tools/build/embed-worker.py
+python tools/build/build-ar-core.py
 
 # 跑仓库既有回归测试
-node tools/test-ply-sequence.cjs
-python tools/test-uploads.py
+node tools/tests/test-ply-sequence.cjs
+python tools/tests/test-uploads.py
 ```
 
 ### 阶段 3：改动后初筛对比（3 轮趋势筛查）
 ```powershell
-node tools/bench-kernel.cjs `
+node tools/bench/bench-kernel.cjs `
   --tag cand-myopt `
   --tier standard `
   --pipelines ftc,static `
@@ -77,7 +77,7 @@ $pBase = Start-Process python -ArgumentList 'serve.py','--host','127.0.0.1','--p
 $pCand = Start-Process python -ArgumentList 'serve.py','--host','127.0.0.1','--port','18802','--local-storage' -WorkingDirectory '.' -PassThru -WindowStyle Hidden
 
 # 3. 执行 5 对（或 --pairs 7）ABBA 交错配对运行并自动生成对比裁决
-node tools/bench-kernel.cjs `
+node tools/bench/bench-kernel.cjs `
   --tag verify-myopt `
   --origin http://127.0.0.1:18801 `
   --ab-origin-b http://127.0.0.1:18802 `
@@ -113,7 +113,7 @@ AI 在做单点优化时，不要盲跑全量 4 管线全场景，优先按目�
 
 ## 4. CLI 完整参数参考
 
-### 4.1 `tools/bench-kernel.cjs`
+### 4.1 `tools/bench/bench-kernel.cjs`
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--tag <name>` | `bench` | 归档目录名后缀 |
@@ -137,9 +137,9 @@ AI 在做单点优化时，不要盲跑全量 4 管线全场景，优先按目�
 | `--lossy` | 关 | 允许有损画质权衡（画质超阈值时判 `TRADEOFF` 而非 `REGRESS`，硬断言仍不可豁免） |
 | `--inject <fault>` | 无 | 仅限自验证故障注入：`low-sort-hz` / `throttle-upload` / `degrade-shader` |
 
-### 4.2 `tools/bench-compare.cjs`（离线重新对比已有归档）
+### 4.2 `tools/bench/bench-compare.cjs`（离线重新对比已有归档）
 ```powershell
-node tools/bench-compare.cjs `
+node tools/bench/bench-compare.cjs `
   test-results/bench/<baselineDir> `
   test-results/bench/<candidateDir> `
   --primary gpuRenderPassMs,cpuFrameMs `
@@ -159,7 +159,7 @@ node tools/bench-compare.cjs `
 
 | `overallVerdict` | 含义 | AI 下一步动作 |
 | --- | --- | --- |
-| **`WIN`** | 主指标通过 95% Bootstrap CI + 双阈值（`≥3%` 且 `≥0.10ms`），工作量一致，所有硬断言与画质护栏通过 | 可以采纳优化并提交，把对比数据写入总结 |
+| **`WIN`** | 主指标通过 95% Bootstrap CI + 双阈值（`≥3%` 且 `≥0.10ms`），工作量一致，所有硬断言与画质护栏通过 | 仅通过当前环境的分析，仍须通过第 6 节的目标真机验收 |
 | **`TRADEOFF`** | 主指标显著改善，但显存/排序陈旧度/`--lossy` 画质付出代价 | **必须向用户如实汇报收益与代价**，等待用户拍板是否接受权衡 |
 | **`INCONCLUSIVE`** | 轮次不足（`UNDERPOWERED`）、变化小于噪声带或 95% CI 跨零 | 若是 3 轮初筛，升级为 `--pairs 5` 或 `--pairs 7` ABBA 交错复测；若交错复测仍跨零，视为无有效收益并放弃或重新设计优化 |
 | **`REGRESS`** | 主指标退化、工作量缩水、排序陈旧度恶化、硬断言失败或非 `--lossy` 画质告警 | **禁止宣称收益**，优先查 `overallHardFailures` / `overallWorkloadFailures` / `overallQualityAlerts` 与 `diffs/*.png` 修复根因 |
@@ -167,20 +167,52 @@ node tools/bench-compare.cjs `
 
 ---
 
-## 6. 手机 / PICO 真机测试协议（局域网 HTTPS）
+## 6. 目标真机验收
 
-当需要验证移动端 / 头显 Adreno/Mali GPU 瓶颈时：
-1. 启动局域网 HTTPS 服务（如 `start-lan.ps1` 或 `python serve.py --host 0.0.0.0 --port 8765 --https-port 8443 --cert .tls/cert.pem --key .tls/key.pem --local-storage`）；
-2. 在手机/头显浏览器打开（或通过 ADB 拉起）：
-   `https://<LAN-IP>:8443/ar/bench/?autorun=1&tier=standard&tag=pico-base&report=1`
-3. 跑完后页面自动分片上传至开发机 `test-results/bench/<YYYYMMDD-HHMMSS>-mobile-pico-base-<id>/`；
-4. 移动端无 `EXT_disjoint_timer_query_webgl2` 时，自动降级为 **Tier B**（`gpuRenderPassMs = null`），AI 应结合 `frameIntervalMs`、`jankOver16msRatio`、`cpuFrameMs` 及分辨率扫描趋势判断填充率与 CPU 瓶颈。
+可参照 [2026-12-16 PICO 回溯记录](PICO-2026-12-16.md) 区分单对初筛、交错复测、画质差异、采样中断和佩戴验收。
+
+### 6.1 内核测试
+
+1. 启动局域网 HTTPS 服务，用目标设备浏览器打开 `https://<LAN-IP>:8443/ar/home/` → 辅助工具 → 性能 Bench。填入可追踪版本的标签。手动开关不写入播放偏好。
+2. 展开「逐项性能回溯」，从全部内核项初筛或单个项目开始。自动模式独立于上方的手调选项，固定其他默认值，A 关闭、B 开启。每轮保存完整归档。正式复测选五对，顺序为 AB、BA、AB、BA、AB。保持前台，不同时运行其他负载，留意电量与热降频。
+3. 在服务器执行 `node tools/bench/bench-device.cjs <批次号>`，查看 `test-results/bench/device-<批次号>/compare-summary.json`。使用 `--require-win` 时，任一项目未达 `DEVICE_WIN` 都返回非零退出码。仅 PICO 内核批次可走此检查。其他目标机需要在对应真机上按同等规则评审证据。
+4. 工具核对头显浏览器与硬件 GPU 信息、同页批次、素材、A/B 配置、前台、实际绘制、分片、检查点、像素差异和工作量。只有五对完整标准时长数据才可判胜。预设主指标的配对 bootstrap 95% 区间须不跨零，变化 ≥3%，时间差还须 ≥0.10 ms，次指标不得显著回退。单对或缩短时长只记初筛。设备标识是浏览器自报信息，还须由操作者确认真机与实际运行状态。
+5. 五对复测每个场景预热至少 2 秒、30 帧。每次首尾各跑 45 帧固定负载，按桌面基准的 12% 漂移阈值核对 GPU P50，无 GPU 计时扩展时用 CPU P50。缺少首尾对照、预热不足、计时缺失或漂移超标时不能通过。检查报告的 `pending` 和 `canaries`。计时精度不足时只记录诊断数据。
+6. 无 GPU 计时扩展时保持 `gpuRenderPassMs=null`。CPU 提交时间、Worker 耗时、应用回调间隔、显存分项分别解释。锁刷新率时，无法从相同的帧间隔推出相同的 GPU 成本。画质变化需另行评审，尤其是半浮点累加与 Mip-Splatting。
+
+| 开关 | 主要对照内容 |
+|---|---|
+| `radix`、`visibility` | FTC 直方图排序与可见性筛选，分别恢复旧基数排序、指数复核 |
+| `scatter`、`reuse`、`handCache` | 静态直接写入、排序复用、合成手部的双眼缓存 |
+| `poseBuffers`、`poseUpload` | 姿态数组重用、纹理局部更新 |
+| `plyFast` | 在两侧使用同一份补齐头部的静态 PLY，载荷字节不变。原始文件未对齐时仍使用 DataView |
+| `shHalf`、`shHalfFtc`、`plyHalf` | 球谐半精度开关分别测静态和 FTC。v1 的半精度属性另测。检查设备支持与实际分配字节 |
+| `floatAccum`、`mip` | 人物半浮点离屏累加、按资产标记启用的抗锯齿强制关/开 |
+| `appearance` | GSSEQ v3 外观更新限频与每帧更新。保持精确排序和 GPU MLP |
+| `cadence`、`adaptive` | 仅沉浸式稳帧档。系统默认刷新率对请求 72 Hz、固定人物分辨率对动态缩放 |
+
+内核可单选 FTC、静态或 GSSEQ v1–v4。v3 和 v4 通过 Range 读取有限帧数，实际帧数与槽位保存在 `coldStarts`。编码格式、排序正确性、深度遮挡与双目一致性不作为牺牲正确性的提速开关。
+
+### 6.2 沉浸式与佩戴验收
+
+固定透视场景使用内置 ID01。选「透视全身」在 2.5 m 处对比刷新率，选「透视近景」在 1.1 m 处对比动态分辨率，均使用稳帧档。点击「打开头显实测」后点「透视实测」。这两种场景跳过平面扫描，保留原房间。对比半浮点与直接绘制时，两侧都关闭动态分辨率，避免同时变更两项。需要验证日常使用时，再选择「自由操作」。
+
+使用「渲染开关 → 打开头显实测」。同一设备、同一场景、同一素材与画质，用成对标签标明 A、B。确认帧缓冲、实际刷新率、半浮点路径和人物缩放。每侧先稳定播放，再左右转头、靠近人物，必要时使用透视镜、手部遮挡与 VR 环境切换。正常退出等待保存。重复至少五对。若设备两侧刷新率相同或动态分辨率从未触发，记为未形成有效对照。
+
+对比 `summary.json` 中的 `playback`、`turning`、P95/P99、长帧与双眼缺失数。按 `runs/frames-*.json` 的 `columns` 解读逐帧行。需要转头验证时，零转头样本不能通过。遇到崩溃先查最后成功的分片，缺少汇总只可用于定位。应用回调无法证明合成器最终显示完整。涉及 HUD、双眼颜色、漏出透视背景或撕裂时需要佩戴者确认。仅当目标设备、受影响模式与场景全部通过，才接收性能优化。
+
+用同一标签前缀区分一轮测试，例如 `near-01-A` 和 `near-01-B`。在服务器运行下列命令汇总同组报告。检查器从逐帧文件读取实际绘制路径、人物缩放和双眼数。缺分片、缺播放样本或设备不符时返回非零。加 `--require-turns` 后还会拒绝零转头样本。成功只代表记录可供评审。
+
+```powershell
+node tools/bench/bench-xr.cjs near-01-
+node tools/bench/bench-xr.cjs near-01- --require-turns --json
+```
 
 ---
 
 ## 7. 常见故障速排
 
-- **报错 `ar/generated/ftc-core.js is out of sync`**：运行 `python tools/build-ar-core.py` 同步生成产物。
+- **报错 `ar/generated/ftc-core.js is out of sync`**：运行 `python tools/build/build-ar-core.py` 同步生成产物。
 - **报错 `Server at http://127.0.0.1:... did not become healthy`**：确认未遗漏 `--local-storage`，且 Python 进程可正常启动 `serve.py`。
 - **报错 `PLY 解码 Worker 出错`**：检查 `serve.py` 中 `/ar/bench/?coi=1` 对应的 Worker COEP 响应头是否被改动；临时排查可传 `--no-coi`。
 - **报错 `Refusing software WebGL renderer`**：检查 `CHROME_EXECUTABLE` 是否指向真实 Chrome/Edge，不要传 SwiftShader 参数。

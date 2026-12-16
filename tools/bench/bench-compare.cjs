@@ -155,6 +155,9 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
   if (base.summary.canaryDrift?.drifted || cand.summary.canaryDrift?.drifted) {
     envIssues.push('Canary thermal drift exceeded threshold during run');
   }
+  if ([base,cand].some(a => [a.summary,...a.runs].some(r => r.results?.some(x => x.interrupted)))) {
+    envIssues.push('Sampling was interrupted');
+  }
 
   const sameDevice = baseGpu && candGpu && baseGpu === candGpu;
   const scenarioPairs = [];
@@ -332,6 +335,7 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
     paired,
     envIssues,
     overallVerdict,
+    acceptance: 'REQUIRES_DEVICE_BENCH',
     overallHardFailures,
     overallWorkloadFailures,
     overallQualityAlerts,
@@ -356,6 +360,7 @@ function fmtDelta(stat, unit = 'ms') {
 function formatMarkdownReport(cmp) {
   const lines = [
     `# Benchmark A/B Comparison Report`,
+    'This diagnostic comparison cannot approve a performance change. A separate on-device Bench is required.',
     ``,
     `- **Overall Verdict**: \`${cmp.overallVerdict}\``,
     `- **Baseline**: \`${cmp.baselineDir}\``,
@@ -394,6 +399,7 @@ function formatHtmlReport(cmp) {
   table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #2b3548;padding:6px 8px;text-align:left}
   th{background:#182030}.win{color:#4ade80;font-weight:700}.reg{color:#f87171;font-weight:700}.warn{color:#facc15;font-weight:700}.neu{color:#94a3b8}</style>
   </head><body><h1>Verdict: ${cmp.overallVerdict}</h1>
+  <p>A separate on-device Bench is required for acceptance.</p>
   <p>Baseline: <code>${cmp.baselineDir}</code><br/>Candidate: <code>${cmp.candidateDir}</code></p>
   <table><thead><tr><th>Pipeline</th><th>Scenario</th><th>Verdict</th><th>GPU p50</th><th>CPU p50</th><th>Sort p50</th><th>Angle p95</th><th>Alerts</th></tr></thead>
   <tbody>${rows}</tbody></table></body></html>`;
