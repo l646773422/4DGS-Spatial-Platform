@@ -67,7 +67,7 @@ class TheatreServer(LocalServer):
             pass
 
 
-class TheatreHandler(Handler):
+class TheatreHandler(show_store.CloseWriteRequests, Handler):
     def parse_request(self):
         if not BaseHTTPRequestHandler.parse_request(self):
             return False
@@ -119,6 +119,9 @@ class TheatreHandler(Handler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', '0')
             self.end_headers()
+            return
+        store = getattr(self.server, 'shows', None)
+        if store and store.read(self, unquote(url.path), not body):
             return
         relative = unquote(url.path).lstrip('/')
         if relative.startswith(('ar/', '4dgs/')):
@@ -174,6 +177,8 @@ def main():
             print(f'Optional diagnostic URL suffix ?trace=lan writes timings to {path}', flush=True)
         server.files = {name: path for name, path in table.items()
                         if not name.startswith(('setup/', 'relocalize/', 'vendor/web-slam/', 'uploads/'))}
+        server.shows = show_store.ShowStore(ROOT)
+        server.shows.media.listing()
         server.version = version
         server.tls = context
         worker = Thread(target=server.serve_forever, daemon=True)

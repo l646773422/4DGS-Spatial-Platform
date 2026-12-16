@@ -6,6 +6,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
+import secrets
 import socket
 import ssl
 import shutil
@@ -73,7 +74,7 @@ def sanitize_bench_token(raw, fallback="unknown", max_len=28):
     return (cleaned[:max_len] or fallback)
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def parse_request(self):
@@ -84,6 +85,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return False
         return True
+
+    def send_response(self, code, message=None):
+        if code >= 400 and self.command in ("PUT", "DELETE", "POST"):
+            self.close_connection = True
+        super().send_response(code, message)
 
     def do_HEAD(self):
         self.read_request(head=True)
@@ -105,9 +111,21 @@ class Handler(BaseHTTPRequestHandler):
     def uploads_enabled(self):
         return getattr(self.server, "uploads_enabled", False)
 
+    def do_PUT(self):
+        store = getattr(self.server, "shows", None)
+        if not store:
+            self.send_error(403)
+            return
+        store.write(self, unquote(urlsplit(self.path).path))
+
+    do_DELETE = do_PUT
+
     def do_POST(self):
         request_url = urlsplit(self.path)
         req_path = unquote(request_url.path)
+        if req_path.startswith("/api/local-media"):
+            self.do_PUT()
+            return
         if req_path in ("/ar/api/uploads", "/4dgs/api/uploads"):
             self.upload_ftc()
             return
@@ -351,6 +369,9 @@ class Handler(BaseHTTPRequestHandler):
     def send_file(self, head=False):
         request_url = urlsplit(self.path)
         path = unquote(request_url.path)
+        store = getattr(self.server, "shows", None)
+        if store and store.read(self, path, head):
+            return
         if path == "/health":
             body = json.dumps({"service": "luca4d-lan", "status": "ok",
                 "httpsPort": getattr(self.server, "https_port", None),
@@ -368,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if path in ("/ar", "/4dgs", "/ar/home", "/4dgs/home", "/ar/xr", "/4dgs/xr"):
+        if path in ("/ar", "/4dgs", "/ar/home", "/4dgs/home", "/ar/xr", "/4dgs/xr", "/ar/xr/editor", "/4dgs/xr/editor"):
             self.send_response(308)
             self.send_header("Location", path + "/" + ("?" + request_url.query if request_url.query else ""))
             self.send_header("Content-Length", "0")
@@ -611,6 +632,7 @@ if __name__ == "__main__":
     parser.add_argument("--keep-awake", action="store_true", help="Keep this Windows server process awake without keeping the display on")
     parser.add_argument("--enable-uploads", action="store_true", help="Explicitly re-enable paused FTC uploads")
     parser.add_argument("--local-storage", action="store_true", help="Use the local content library without loading COS/dotenv configuration")
+    parser.add_argument("--allow-lan-edit", action="store_true", help="Print a LAN link containing the editor token")
     args = parser.parse_args()
     try:
         upload_storage = LocalUploadStorage(UPLOAD_ROOT) if args.local_storage else storage_from_environment(ROOT)
@@ -622,6 +644,8 @@ if __name__ == "__main__":
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    token = secrets.token_hex(16)
+    server.shows = show_store.ShowStore(ROOT, edit_token=token)
     server.upload_storage = upload_storage
     server.uploads_enabled = args.enable_uploads
     server.https_port = args.https_port
@@ -633,18 +657,28 @@ if __name__ == "__main__":
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args.cert, args.key)
         secure_server = ThreadingHTTPServer((args.host, args.https_port), Handler)
+        secure_server.shows = server.shows
         secure_server.upload_storage = upload_storage
         secure_server.uploads_enabled = args.enable_uploads
         secure_server.is_tls = True
         secure_server.https_port = args.https_port
         secure_server.socket = context.wrap_socket(secure_server.socket, server_side=True)
         threading.Thread(target=secure_server.serve_forever, daemon=True).start()
-    print(f"4DGS LAN server: http://127.0.0.1:{args.port}/", flush=True)
+    server.shows.media.listing()
+    editor = f"/ar/xr/editor/#token={token}"
+    url = f"http://127.0.0.1:{server.server_port}{editor}"
+    session = dict(url=url, port=server.server_port, pid=os.getpid())
+    show_store.atomic_write(ROOT / "test-results/editor-session.json", show_store.encode(session))
+    print(f"4DGS LAN server: http://127.0.0.1:{server.server_port}/", flush=True)
+    print(f"Local Show Editor: {url}", flush=True)
     print(f"Upload storage: {upload_storage.kind}", flush=True)
     for address in sorted(set(socket.gethostbyname_ex(socket.gethostname())[2])):
         if not address.startswith(("127.", "169.254.")):
             print(f"LAN: http://{address}:{args.port}/", flush=True)
             print(f"Certificate setup: http://{address}:{args.port}/ar/setup/", flush=True)
+            if args.allow_lan_edit:
+                base = f"https://{address}:{args.https_port}" if secure_server else f"http://{address}:{server.server_port}"
+                print(f"LAN Show Editor (private): {base}{editor}", flush=True)
             if secure_server:
                 print(f"Home HTTPS: https://{address}:{args.https_port}/ar/home/", flush=True)
                 print(f"AR HTTPS: https://{address}:{args.https_port}/ar/", flush=True)

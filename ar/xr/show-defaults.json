@@ -1,0 +1,110 @@
+{
+  "stages": {
+    "celestial-pavilion": {"name":"天宫镜水","subtitle":"Celestial Pavilion","description":"月落镜湖，玉影初醒。\n轻触一瓣流金，拨响湖上的弦。"},
+    "prism-nova": {"name":"星穹棱镜","subtitle":"Prism Nova","description":"棱镜折开星光，舞步踏亮穹顶。\n伸手接住一束光，加入这场合奏。"},
+    "abyssal-aurora": {"name":"深渊极光","subtitle":"Abyssal Aurora","description":"深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。"},
+    "cyber-observatory": {"name":"赛博星轨","subtitle":"Cyber Observatory","description":"星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"}
+  },
+  "objectSplats": {"display-table":13038,"jake":1691,"kunkun":2148,"shiba":1732,"squirtle":2739,"yes_hand":5402},
+  "budget": {"maxProp":20000,"props":60000,"desktop":300000,"overlay":2,"windowSeconds":8},
+  "cast": [
+    {
+      "id": "actor-main",
+      "role": "primary",
+      "source": {"kind":"catalog","assetId":"id01"},
+      "position": [0,0,0],
+      "yaw": 0,
+      "height": 1.6,
+      "grounded": true,
+      "by": "ai",
+      "locked": false
+    }
+  ],
+  "effects": [
+    {
+      "id": "fx-twilight-sky",
+      "type": "twilight-sky",
+      "enabled": true,
+      "start": 0,
+      "end": "awaken+0.1",
+      "intensity": 1,
+      "by": "ai"
+    },
+    {
+      "id": "fx-star-core",
+      "type": "star-core",
+      "enabled": true,
+      "start": 0,
+      "end": "awaken-2.55",
+      "intensity": 1,
+      "by": "ai"
+    },
+    {
+      "id": "fx-floating-emblem",
+      "type": "floating-emblem",
+      "enabled": true,
+      "start": "petal",
+      "end": "freeze",
+      "intensity": 1,
+      "by": "ai",
+      "motif": "default"
+    },
+    {
+      "id": "fx-follow-shaft",
+      "type": "follow-shaft",
+      "enabled": true,
+      "start": "awaken",
+      "end": "dissolve",
+      "intensity": 1,
+      "by": "ai"
+    },
+    {
+      "id": "fx-particle-swarm",
+      "type": "particle-swarm",
+      "enabled": true,
+      "start": "awaken",
+      "end": "end",
+      "intensity": 1,
+      "by": "ai",
+      "motif": "default",
+      "density": 1
+    },
+    {
+      "id": "fx-floor-sigil",
+      "type": "floor-sigil",
+      "enabled": false,
+      "start": "awaken",
+      "end": "dissolve",
+      "intensity": 0.85,
+      "by": "ai",
+      "variant": "portal"
+    },
+    {
+      "id": "fx-ambient-dust",
+      "type": "ambient-dust",
+      "enabled": false,
+      "start": 0,
+      "end": "end",
+      "intensity": 0.8,
+      "by": "ai"
+    },
+    {
+      "id": "fx-lotus-relic",
+      "type": "lotus-relic",
+      "enabled": false,
+      "start": "awaken",
+      "end": "end",
+      "intensity": 1,
+      "by": "ai",
+      "position": [0.45,1,0.85]
+    }
+  ],
+  "interactions": {
+    "allowIgnite": true,
+    "allowPetalPick": true,
+    "allowWaveRipple": true,
+    "allowPalmMode": true,
+    "allowXrayLens": true,
+    "allowPropGrab": true
+  }
+}
