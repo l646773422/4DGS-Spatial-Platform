@@ -314,7 +314,7 @@ export class AnchorSequenceController {
     const minIntervalMs = 1000 / this.appearanceHz;
     const elapsed = now - this.lastAppearanceAt;
     const timerDue = elapsed >= minIntervalMs || elapsed < 0;
-    if (forceAppearance || immediateMotion || (timerDue && fineMotion)) {
+    if (forceAppearance || this.actor.bench?.appearance===false || immediateMotion || (timerDue && fineMotion)) {
       const t0 = performance.now();
       this.actor.renderer.updateAnchorAppearance(slot.resource, eye);
       this.lastAppearanceMs = +(performance.now() - t0).toFixed(2);

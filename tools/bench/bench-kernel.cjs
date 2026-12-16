@@ -66,6 +66,11 @@ function collectSourceFingerprints() {
   const files = [
     'ar/gaussian-renderer.js',
     'ar/objects/renderer.js',
+    'ar/objects/ply.js',
+    'ar/bench/harness.js',
+    'ar/bench/features.js',
+    'ar/bench/ftc-reference.js',
+    'ar/anchor-sequence-player.js',
     'ar/actor.js',
     'ar/generated/ftc-core.js',
     'ar/generated/ftc-worker.js',
@@ -432,7 +437,6 @@ async function main() {
       const cmp = compareBenchArchives(dirA, dirB, {
         primaryMetrics: opts.primaryMetrics,
         lossy: opts.lossy,
-        minRunsForVerdict: Math.min(opts.pairs, 5),
         paired: true,
         outDir: cmpDir,
       });

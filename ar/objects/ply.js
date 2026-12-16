@@ -1,6 +1,6 @@
 const SH_DC=.28209479177387814;
 
-export function readPly(buffer){
+export function readPly(buffer,alignedFastPath=true){
   const data=new DataView(buffer);
   const scan=new TextDecoder().decode(buffer.slice(0,8192));
   const end=/end_header\r?\n/.exec(scan);
@@ -26,7 +26,7 @@ export function readPly(buffer){
   const model={count,shCoeffs:coeffs,antialiased,position:new Float32Array(count*4),rotation:new Float32Array(count*4),
     size:new Float32Array(count*4),color:new Float32Array(count*4),sh:coeffs?new Float32Array(count*48):new Float32Array(0)};
   const pos=model.position,rot=model.rotation,sz=model.size,col=model.color,shOut=model.sh;
-  if(start%4===0){
+  if(alignedFastPath&&start%4===0){
     const floats=new Float32Array(buffer,start,count*props.length),numProps=props.length;
     const fx=ox>>2,fy=oy>>2,fz=oz>>2,fr0=or0>>2,fr1=or1>>2,fr2=or2>>2,fr3=or3>>2;
     const fs0=os0>>2,fs1=os1>>2,fs2=os2>>2,fc0=oc0>>2,fc1=oc1>>2,fc2=oc2>>2,fopa=oopa>>2;

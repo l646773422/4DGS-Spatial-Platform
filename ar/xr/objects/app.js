@@ -27,6 +27,10 @@ const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[...[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true})),CONSOLE_ENTRY];
 const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
+const bench=query.get('bench')==='1'
+ ?(await import('../../bench/xr-session.js')).setupXRBench(query.get('tag')?.trim().slice(0,64)||'manual')
+ :null;
+let benchRun=null;
 let activePreferred=preferred,localSequenceEntry=null,localSeqError='',localCheck=null;
 const snapMode=query.get('snap')==='quick'?'quick':'charge';
 const lensSource=query.get('lens')??'hand',lensStyle=query.get('lensStyle')??'core';
@@ -132,7 +136,7 @@ const decodedAssets=new Map();
 let recorder;
 // Hundreds of low-opacity splats can overlap on skin. Never trade the
 // accumulation precision for frame rate. Direct is for comparison only.
-const accumulation=query.get('path')==='direct'?'direct':'float';
+const accumulation=query.get('path')==='direct'||bench?.config.floatAccum===false?'direct':'float';
 const quality=$('quality');
 if(/PicoBrowser/i.test(navigator.userAgent)){
  const balanced=new Option('稳帧 · 72 Hz 目标','balanced',true,true);
@@ -174,7 +178,12 @@ function timingSnapshot(){
 }
 const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  ready(api){
-  if(quality.value==='balanced')selectCadence(host.session,diagnostics.current);
+  if(quality.value==='balanced'&&bench?.config.cadence!==false)selectCadence(host.session,diagnostics.current);
+  benchRun=bench?.start({
+   build:diagnostics.build,mode:diagnostics.current.mode,sessionMode:diagnostics.current.sessionMode,
+   quality:quality.value,modelQuality:$('modelQuality').value,layer:diagnostics.current.layerOptions,
+   accumulation,show:launchShow,localCodec:localSequenceEntry?.localSequence?.codec??null,
+  });
   recorder?.startHeartbeat();
   recorder?.mark('scene-ready',{sessionMode:diagnostics.current?.sessionMode,launchShow,launchRoom,env:vrEnvSelect?.value},true);
   if(traceEnabled){
@@ -246,15 +255,18 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   trace?.push(frame,result.snapDetected);
   return result;
  },
- measure(_time,views){
+ measure(time,views){
   const cur=diagnostics.current;
   if(cur.tracking&&cur.visibility==='visible'&&cur.viewCount===2&&views!==2)
    cur.incompleteStereo=(cur.incompleteStereo??0)+1;
+  benchRun?.sample(time,views,host,scene);
  },
- hidden(){lastView=null;scene?.suspend();},
+ hidden(){lastView=null;benchRun?.suspend();scene?.suspend();},
  reset(){scene?.reset(diagnostics.current.spaceId);},
  end(){
   lastView=null;
+  benchRun?.finish(diagnostics.current);
+  benchRun=null;
   recorder?.mark('session-end',{frames:diagnostics.current?.frames??0,errors:diagnostics.current?.errors?.length??0},true);
   recorder?.stopHeartbeat();
   scene?.dispose();scene=null;
@@ -263,7 +275,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  },
  change:update
 },{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>{
- const renderer=new XRObjectRenderer(gl,$('modelQuality').value,{accumulation,balanced:quality.value==='balanced'});
+ const renderer=new XRObjectRenderer(gl,$('modelQuality').value,{accumulation,balanced:quality.value==='balanced',bench:bench?.config});
  renderer.readCallbackHz=()=>diagnostics.current?.callbackHz;
  return renderer;
 }});
@@ -422,7 +434,9 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  launchRoom=['room','new','show'].includes(mode);
  launchShow=mode==='show'||mode==='practice-show';
  const practice=mode==='vr'||mode==='practice-show';
- launchPreset=practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset;
+ const fixture=mode==='ar'?bench?.preset:null;
+ host.options.skipOptionalPlanes=!!fixture;
+ launchPreset=fixture??(practice?practicePreset:mode==='ar'||mode==='new'?null:savedPreset);
  launchRoomHandle=savedPreset?.anchorHandle;
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=quality.value;

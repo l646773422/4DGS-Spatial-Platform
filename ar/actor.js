@@ -55,7 +55,8 @@ function reserveRequestedFrame(stream,index){
 }
 
 export class ActorPlayer{
- constructor(gl,onProgress=()=>{},modelQuality='high',sampleGeometry=null){
+ constructor(gl,onProgress=()=>{},modelQuality='high',sampleGeometry=null,bench=null){
+  this.bench=bench;
   this.gl=gl;this.renderer=null;this.onProgress=onProgress;
   this.sampleGeometry=sampleGeometry;
   this.modelQuality=Object.hasOwn(sortRates,modelQuality)?modelQuality:'high';
@@ -76,6 +77,11 @@ export class ActorPlayer{
    if(!this.renderer||this.renderer.controller.signal.aborted){
     this.failureStage='render';
     this.renderer=new ARGaussianRenderer(this.gl,this.sampleGeometry);this.renderer.sortHz=this.sortHz;
+    if(this.bench){
+     this.renderer.antialiasedOverride=this.bench.mip??null;
+     this.renderer.floatAccum=this.bench.floatAccum!==false;
+     this.renderer.shHalf=this.bench.shHalf!==false;
+    }
     this.sortedSlot=null;
     if(this.createOptics)this.renderer.optics=this.createOptics(this.renderer);
    }
@@ -137,7 +143,10 @@ export class ActorPlayer{
     if(this.disposed)return;
     const clip=file?file.slice(s.byteStart,s.byteEnd):await copyBufferRange(buffer,s.byteStart,s.byteEnd,this.attemptController.signal);
     if(this.disposed)return;
-    await this.resident.prepare(clip,s.duration,{modelQuality:this.modelQuality,calibrationBasis:file?config:undefined});
+    const options={modelQuality:this.modelQuality,calibrationBasis:file?config:undefined};
+    if(this.bench&&(this.bench.radix===false||this.bench.visibility===false))
+     options.referenceSort={radix:this.bench.radix===false,scan:this.bench.visibility===false};
+    await this.resident.prepare(clip,s.duration,options);
    }
    if(this.disposed)return;
    if(file)Object.assign(this.config,finishFtcCalibration(this.calibrationFrames,this.config));
