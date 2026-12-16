@@ -1,5 +1,10 @@
 """Read-only Premiere over Wi-Fi, using the project's LAN TLS certificate."""
 import argparse
+import json
+from logging import Logger
+from logging.handlers import RotatingFileHandler
+from math import isfinite
+import re
 from http.client import HTTPSConnection, HTTPException
 from http.server import BaseHTTPRequestHandler
 from ipaddress import IPv4Address, IPv4Network
@@ -14,6 +19,29 @@ from review import Handler, LocalServer, sources
 ROOT = Path(__file__).resolve().parents[2]
 HOME = '/ar/xr/premiere.html?profile=v2'
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
+TRACE_FIELDS = set('''run seq at ms event phase doc focus xr mode stage activation where name
+    gate loading hud status ready warmed primed tracking frames stereo sinceFrame gap render
+    playing score source actor drawn audio audioTime contextLost errors width height renderScale
+    planes anchors task bytes'''.split())
+
+
+def trace_rows(payload):
+    rows = json.loads(payload)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 64:
+        raise ValueError('Invalid batch')
+    for row in rows:
+        if not isinstance(row, dict) or row.keys() - TRACE_FIELDS:
+            raise ValueError('Invalid fields')
+        if not isinstance(row.get('event'), str) or not all(
+                type(row.get(k)) is int for k in ('run', 'seq', 'at', 'ms')):
+            raise ValueError('Missing trace identity')
+        for value in row.values():
+            if isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,40}', value):
+                continue
+            if value is None or isinstance(value, (int, float)) and abs(value) < 1e16 and isfinite(value):
+                continue
+            raise ValueError('Invalid trace value')
+    return rows
 
 
 def lan_ip(requested=None):
@@ -47,10 +75,34 @@ class TheatreHandler(Handler):
         if host != f'{ip}:{port}' and not (port == 443 and host == ip):
             self.send_error(403)
             return False
+        if (self.command == 'POST' and self.path == '/_premiere_trace'
+                and getattr(self.server, 'trace_log', None)):
+            if (self.headers.get('Origin') != 'https://' + host
+                    or self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin'
+                    or self.headers.get_content_type() != 'application/json'
+                    or 'Transfer-Encoding' in self.headers):
+                self.send_error(403)
+                return False
+            return True
         if self.command not in ('GET', 'HEAD'):
             self.send_error(405)
             return False
         return True
+
+    def do_POST(self):
+        # Only the opt-in, same-origin diagnostic route can reach this method.
+        try:
+            count = int(self.headers['Content-Length'])
+            if not 0 < count <= 32768:
+                raise ValueError()
+            rows = trace_rows(self.rfile.read(count))
+        except (ValueError, TypeError, RecursionError):
+            self.send_error(400)
+            return
+        for row in rows:
+            self.server.trace_log.info(json.dumps(row, separators=(',', ':')))
+        self.send_response(204)
+        self.end_headers()
 
     def send_item(self, body):
         url = urlsplit(self.path)
@@ -80,6 +132,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ip')
     parser.add_argument('--port', type=int, default=443)
+    parser.add_argument('--trace', action='store_true', help='Accept opt-in Premiere timings from ?trace=lan')
     args = parser.parse_args()
     ip = lan_ip(args.ip)
     tls = ROOT / '.tls'
@@ -98,6 +151,13 @@ def main():
         print(f'Already running. Open https://{ip}{suffix}/ in PICO Browser.')
         return
     with listener as server:
+        if args.trace:
+            path = ROOT / 'test-results/lumina-v2/pico/wifi-trace.jsonl'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            server.trace_log = Logger('premiere-trace')
+            server.trace_log.addHandler(RotatingFileHandler(
+                path, maxBytes=2*1024*1024, backupCount=1, encoding='utf-8'))
+            print(f'Optional diagnostic URL suffix ?trace=lan writes timings to {path}', flush=True)
         server.files = {name: path for name, path in table.items()
                         if not name.startswith(('setup/', 'relocalize/', 'vendor/web-slam/', 'uploads/'))}
         server.version = version

@@ -85,6 +85,8 @@ export class WebXRSessionHost{
    session=await navigator.xr.requestSession(sessionMode,request);this.session=session;
    session.addEventListener('end',()=>{globalThis.__xrRecorder?.mark?.('xr-native-end-event',{phase:this.phase,frames:record.frames,visibility:record.visibility},true);this.ended(session);});
    if(serial!==this.serial){await session.end();return;}
+   this.callbacks.trace?.mark('session-granted',{planes:request.optionalFeatures.includes('plane-detection'),
+    anchors:request.optionalFeatures.includes('anchors')});
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
    record.environmentBlendMode=session.environmentBlendMode||'unreported';record.visibility=session.visibilityState;
    record.domOverlay=session.domOverlayState?.type||null;
@@ -102,6 +104,7 @@ export class WebXRSessionHost{
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias,stencil,
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
    record.layerOptions={stencil,antialias:this.layer.antialias??antialias,renderScale};
+   this.callbacks.trace?.mark('layer-ready',{renderScale});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
@@ -119,6 +122,7 @@ export class WebXRSessionHost{
    session.addEventListener('visibilitychange',()=>{
     if(this.session!==session)return;
     record.visibility=session.visibilityState;this.probe?.onVisibility(record.visibility);this.state.event('visibility',{value:record.visibility});
+    this.callbacks.trace?.mark('xr-visibility');
     if(record.visibility==='hidden'){this.cancelInputs();this.renderer?.suspend?.();this.callbacks.hidden?.();}
     this.callbacks.change?.();
    });

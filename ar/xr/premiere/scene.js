@@ -27,8 +27,10 @@ class PremiereDirector extends StageDirector{
  async mount(id,signal){
   signal.throwIfAborted();
   this.audio.releaseVenue();
+  globalThis.premiere?.trace?.step('score-load');
   this.show=await scoreFor(id,signal,this.audio,this.symphony);
   signal.throwIfAborted();
+  globalThis.premiere?.trace?.step('score-ready');
   this.clock.select(this.show.line??this.show.shortForm,this.length??10);
   this.playing=true;
   this.config={profile,id,programme:this.show.programme};
