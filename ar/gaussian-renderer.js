@@ -36,7 +36,7 @@ export function viewSpaceLens(view,lens){
 }
 export const gaussianVertex=`#version 300 es
 precision highp float;precision highp int;
-#ifdef SOG_QUANTIZED
+#if defined(SOG_QUANTIZED) || defined(CHUNK_4DV)
 precision highp usampler2D;
 #endif
 layout(location=0) in uint aId;
@@ -60,6 +60,9 @@ uniform usampler2D uSogMeans,uSogQuat,uSogScale,uSogSh0,uSogShN;
 uniform sampler2D uSogLut;
 uniform vec3 uSogMeansMin,uSogMeansMax;
 uniform int uSogQuatEncoding,uSogFlags;
+#elif defined(CHUNK_4DV)
+uniform usampler2D u4dvPacked,u4dvSh;
+uniform sampler2D u4dvChunks;
 #else
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 #endif
@@ -116,6 +119,51 @@ vec3 shadingSog(vec3 d,int shLabel,int coeffs){
   uvec4 t9=sogShTexel(base,9),t10=sogShTexel(base,10),t11=sogShTexel(base,11);
   vec3 s8=sogShColor(t6.r,t6.g,t6.b),s9=sogShColor(t6.a,t7.r,t7.g),s10=sogShColor(t7.b,t7.a,t8.r),s11=sogShColor(t8.g,t8.b,t8.a);
   vec3 s12=sogShColor(t9.r,t9.g,t9.b),s13=sogShColor(t9.a,t10.r,t10.g),s14=sogShColor(t10.b,t10.a,t11.r);
+  c+=-.5900435899*s8*y*(3.*x*x-y*y)+2.8906114426*s9*x*y*z
+   -.4570457995*s10*y*(4.*z*z-x*x-y*y)+.3731763326*s11*z*(2.*z*z-3.*x*x-3.*y*y)
+   -.4570457995*s12*x*(4.*z*z-x*x-y*y)+1.4453057213*s13*z*(x*x-y*y)
+   -.5900435899*s14*x*(x*x-3.*y*y);
+ }
+ return c;
+}
+#elif defined(CHUNK_4DV)
+vec3 unpack4dv3(uint b){
+ return vec3(float(b>>21u)/2047.,float((b>>11u)&1023u)/1023.,float(b&2047u)/2047.);
+}
+vec4 decode4dvQuat(uint b){
+ vec3 s=(vec3(float((b>>20u)&1023u),float((b>>10u)&1023u),float(b&1023u))/1023.-.5)*1.41421356237;
+ float m=sqrt(max(0.,1.-dot(s,s)));
+ uint k=b>>30u;
+ if(k==0u)return vec4(m,s);
+ if(k==1u)return vec4(s.x,m,s.yz);
+ if(k==2u)return vec4(s.xy,m,s.z);
+ return vec4(s,m);
+}
+uvec4 sh4dvTexel(int base,int off){
+ int a=base+off;
+ return texelFetch(u4dvSh,ivec2(a&1023,a>>10),0);
+}
+vec3 sh4dvColor(uint r,uint g,uint b,float lo,float sc){
+ return vec3(lo)+vec3(float(r),float(g),float(b))*sc;
+}
+vec3 shading4dv(vec3 d,int base,int coeffs,float lo,float hi){
+ if(coeffs<=0)return vec3(0.);
+ float x=d.x,y=d.y,z=d.z,sc=(hi-lo)/255.;
+ uvec4 t0=sh4dvTexel(base,0),t1=sh4dvTexel(base,1),t2=sh4dvTexel(base,2);
+ vec3 s0=sh4dvColor(t0.r,t0.g,t0.b,lo,sc),s1=sh4dvColor(t0.a,t1.r,t1.g,lo,sc),s2=sh4dvColor(t1.b,t1.a,t2.r,lo,sc);
+ vec3 c=.4886025119*(-s0*y+s1*z-s2*x);
+ if(coeffs>=8){
+  vec3 s3=sh4dvColor(t2.g,t2.b,t2.a,lo,sc);
+  uvec4 t3=sh4dvTexel(base,3),t4=sh4dvTexel(base,4),t5=sh4dvTexel(base,5);
+  vec3 s4=sh4dvColor(t3.r,t3.g,t3.b,lo,sc),s5=sh4dvColor(t3.a,t4.r,t4.g,lo,sc),s6=sh4dvColor(t4.b,t4.a,t5.r,lo,sc),s7=sh4dvColor(t5.g,t5.b,t5.a,lo,sc);
+  c+=1.0925484306*s3*x*y-1.0925484306*s4*y*z
+   +.3153915653*s5*(2.*z*z-x*x-y*y)-1.0925484306*s6*x*z+.5462742153*s7*(x*x-y*y);
+ }
+ if(coeffs>=15){
+  uvec4 t6=sh4dvTexel(base,6),t7=sh4dvTexel(base,7),t8=sh4dvTexel(base,8);
+  uvec4 t9=sh4dvTexel(base,9),t10=sh4dvTexel(base,10),t11=sh4dvTexel(base,11);
+  vec3 s8=sh4dvColor(t6.r,t6.g,t6.b,lo,sc),s9=sh4dvColor(t6.a,t7.r,t7.g,lo,sc),s10=sh4dvColor(t7.b,t7.a,t8.r,lo,sc),s11=sh4dvColor(t8.g,t8.b,t8.a,lo,sc);
+  vec3 s12=sh4dvColor(t9.r,t9.g,t9.b,lo,sc),s13=sh4dvColor(t9.a,t10.r,t10.g,lo,sc),s14=sh4dvColor(t10.b,t10.a,t11.r,lo,sc);
   c+=-.5900435899*s8*y*(3.*x*x-y*y)+2.8906114426*s9*x*y*z
    -.4570457995*s10*y*(4.*z*z-x*x-y*y)+.3731763326*s11*z*(2.*z*z-3.*x*x-3.*y*y)
    -.4570457995*s12*x*(4.*z*z-x*x-y*y)+1.4453057213*s13*z*(x*x-y*y)
@@ -194,6 +242,27 @@ void main(){
   texelFetch(uSogLut,ivec2(int(c0.z),0),0).g,
   0.
  );
+ vec3 eye=uEye;
+ if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
+ vec2 ashColor=vec2(0.);
+ if(uAshProgress>0.&&alpha>=1./255.)applyAsh(pos,ss.xyz,alpha,ashColor);
+ vec4 effectTint=vec4(0.);
+ vec2 bowTurn=vec2(1.,0.);
+ if(uTouchCount>0)brushHem(pos);
+ if(uFxMode!=0&&alpha>=1./255.)applyActorEffect(pos,ss.xyz,alpha,effectTint,bowTurn,cc.rgb);
+ mat4 modelView=uModelView;
+#elif defined(CHUNK_4DV)
+ uint chunkId=aId>>8u;
+ ivec2 cuv=ivec2(int(chunkId&255u)*5,int(chunkId>>8u));
+ vec4 c0=texelFetch(u4dvChunks,cuv,0),c1=texelFetch(u4dvChunks,cuv+ivec2(1,0),0);
+ vec4 c2=texelFetch(u4dvChunks,cuv+ivec2(2,0),0),c3=texelFetch(u4dvChunks,cuv+ivec2(3,0),0),c4=texelFetch(u4dvChunks,cuv+ivec2(4,0),0);
+ uvec4 pk=texelFetch(u4dvPacked,uv,0);
+ float alpha=float(pk.w&255u)/255.;
+ if(alpha<1./255.)return;
+ vec3 pos=mix(c0.xyz,vec3(c0.w,c1.xy),unpack4dv3(pk.x));
+ vec4 ss=vec4(exp(mix(vec3(c1.zw,c2.x),c2.yzw,unpack4dv3(pk.z))),0.);
+ vec3 rawCol=vec3(float(pk.w>>24u),float((pk.w>>16u)&255u),float((pk.w>>8u)&255u))/255.;
+ vec4 cc=vec4(mix(c3.xyz,vec3(c3.w,c4.xy),rawCol),0.);
  vec3 eye=uEye;
  if(uRevealProgress<1.)alpha*=revealAlpha(dot(pos-uRevealPivot,uRevealUp)/uRevealHeight);
  vec2 ashColor=vec2(0.);
@@ -287,6 +356,8 @@ void main(){
 #ifdef SOG_QUANTIZED
  uvec4 qm=texelFetch(uSogQuat,uv,0);
  mat3 r=axes(decodeSogQuat(qm));
+#elif defined(CHUNK_4DV)
+ mat3 r=axes(decode4dvQuat(pk.y));
 #else
  mat3 r=axes(texelFetch(uQuat,uv,0));
 #endif
@@ -348,6 +419,14 @@ void main(){
  rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
  rgb=mix(rgb,effectTint.rgb,effectTint.a);
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
+#elif defined(CHUNK_4DV)
+ if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.){
+  rgb+=shading4dv(normalize(pos-eye),int(aId)*uSHStride,uSHCoeffs,c4.z,c4.w);
+ }
+ if(uStageLight>0.&&ashColor.x<1.)rgb=applyStageLighting(rgb,pos,eye);
+ rgb=mix(rgb,vec3(ashColor.y),ashColor.x);
+ rgb=mix(rgb,effectTint.rgb,effectTint.a);
+ rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #elif defined(STATIC_INSTANCES)
  int coeffs=int(abs(eyeData.w))-1;
  if(coeffs>0&&lensTint.a<1.)rgb+=shading(normalize(pos-eye),coeffs);
@@ -367,6 +446,7 @@ void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;ou
 const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
+const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
 const accumCompositeVertex=`#version 300 es
 void main(){
  vec2 p=vec2((gl_VertexID&1)==0?-1.:3.,(gl_VertexID&2)==0?-1.:3.);
@@ -665,7 +745,7 @@ export class ActorGpuSlot extends TextureOwner{
   this.controller=new AbortController();this.pending=new Set();this.residents=new Set();
   this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
   this.anchorSlots=new Set();this.anchorEngine=null;
-  this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;
+  this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.chunk4dvProgram=null;this.chunk4dvUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;
   this.floatAccum=true;
   this.device=GaussianSharedDevice.acquire(gl);
   this.contextSerial=this.device.contextSerial;
@@ -691,6 +771,13 @@ export class ActorGpuSlot extends TextureOwner{
   const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,'#version 300 es\n#define SOG_QUANTIZED\n');
   const {program,uniforms}=this._compileProgram(vertexSource,[...SOG_TEXTURES,'uSogMeansMin','uSogMeansMax','uSogQuatEncoding','uSogFlags',...SHARED_UNIFORMS]);
   this.sogProgram=program;this.sogUniforms=uniforms;
+  return program;
+ }
+ ensureChunk4dvProgram(){
+  if(this.chunk4dvProgram)return this.chunk4dvProgram;
+  const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,'#version 300 es\n#define CHUNK_4DV\n');
+  const {program,uniforms}=this._compileProgram(vertexSource,[...CHUNK4DV_TEXTURES,...SHARED_UNIFORMS]);
+  this.chunk4dvProgram=program;this.chunk4dvUniforms=uniforms;
   return program;
  }
  ensureAnchorProgram(){
@@ -856,12 +943,12 @@ export class ActorGpuSlot extends TextureOwner{
   gl.bindTexture(gl.TEXTURE_2D,null);
   const previous=this.staticVelGate;
   this.staticVelGate=next;this.staticVelGateRows=capRows;
-  for(const slot of this.staticSlots)if(!slot.released&&!slot.quantized)slot.textures[1]=next;
+  for(const slot of this.staticSlots)if(!slot.released&&!slot.quantized&&!slot.chunk4dv)slot.textures[1]=next;
   if(previous){this.deleteOwnedTexture(previous);this.reallocCount++;}
   return next;
  }
  createStaticSlot(){
-  const slot=this.cloneResidentOrder({isStaticSlot:true,quantized:false,halfFloat:false,count:0,capacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
+  const slot=this.cloneResidentOrder({isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
   this.staticSlots.add(slot);
   return slot;
  }
@@ -918,16 +1005,54 @@ export class ActorGpuSlot extends TextureOwner{
   const gl=this.gl,signal=this.controller.signal;
   signal.throwIfAborted();
   if(slot.released)throw new DOMException('Scene changed','AbortError');
-  const quantized=!!frame.quantized;
+  const quantized=!!frame.quantized,chunk4dv=!!frame.chunk4dv;
   this.pending.add(slot);
   try{
-   if(!!slot.quantized!==quantized){
+   if(!!slot.quantized!==quantized||!!slot.chunk4dv!==chunk4dv){
     for(const t of slot.textures)if(t&&t!==this.staticVelGate)this.deleteOwnedTexture(t);
     slot.textures=[null,null,null,null,null,null];
-    slot.capacityRows=0;slot.shCapacityRows=0;slot.quantized=quantized;slot.halfFloat=false;
+    slot.capacityRows=0;slot.chunkCapacityRows=0;slot.shCapacityRows=0;slot.quantized=quantized;slot.chunk4dv=chunk4dv;slot.halfFloat=false;
    }
    let uploads;
-   if(quantized){
+   if(chunk4dv){
+    this.ensureChunk4dvProgram();
+    const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows;
+    const reallocChunks=!slot.textures[1]||slot.chunkCapacityRows<frame.chunkRows;
+    const needShAlloc=frame.shCoeffs===0?(!slot.textures[2]||slot.shCapacityRows>0):(!slot.textures[2]||slot.shCapacityRows<frame.shRows);
+    const allocatedAny=reallocBase||reallocChunks||needShAlloc;
+    if(allocatedAny)checkPendingError(gl);
+    if(reallocBase){
+     if(slot.textures[0])this.reallocCount++;
+     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+     this.restoreUnpack();
+     this.deleteOwnedTexture(slot.textures[0]);
+     slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA32UI,16);
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     slot.capacityRows=capRows;
+    }
+    if(reallocChunks){
+     if(slot.textures[1])this.reallocCount++;
+     const chunkCap=Math.max(frame.chunkRows,Math.ceil(frame.chunkRows*1.15));
+     this.restoreUnpack();
+     this.deleteOwnedTexture(slot.textures[1]);
+     slot.textures[1]=this.allocTexture(1280,chunkCap,gl.RGBA32F,16);
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     slot.chunkCapacityRows=chunkCap;
+    }
+    this._allocSlotShTexture(slot,2,frame.shCoeffs,frame.shRows,needShAlloc,gl.RGBA8UI,4,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    if(allocatedAny){
+     const errT0=performance.now();
+     const allocErr=gl.getError();
+     this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
+     if(allocErr!==gl.NO_ERROR)throw new Error(`4DV 序列帧 GPU 纹理分配失败 (${allocErr})`);
+    }
+    slot.quantized=false;slot.chunk4dv=true;slot.halfFloat=false;
+    uploads=[
+     [0,frame.packed,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_INT,128],
+     [1,frame.chunks,1280,frame.chunkRows,gl.RGBA,gl.FLOAT,64],
+    ];
+    if(frame.shCoeffs>0)uploads.push([2,frame.shData,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256]);
+   }else if(quantized){
     this.ensureSogProgram();
     const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows;
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[4]||slot.shCapacityRows>0):(!slot.textures[4]||slot.shCapacityRows<frame.shRows);
@@ -1259,19 +1384,20 @@ export class ActorGpuSlot extends TextureOwner{
   gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const isSog=!!r.quantized;
+  const isChunk4dv=!!r.chunk4dv;
   const isAnchor=!!r.anchorColorAlpha;
-  let prog=isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program);
-  let u=isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms);
-  const texNames=isSog?SOG_TEXTURES:FLOAT_TEXTURES;
+  let prog=isChunk4dv?this.ensureChunk4dvProgram():(isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program));
+  let u=isChunk4dv?this.chunk4dvUniforms:(isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms));
+  const texNames=isChunk4dv?CHUNK4DV_TEXTURES:(isSog?SOG_TEXTURES:FLOAT_TEXTURES);
   if(depth){
-   const variant=isSog?'SOG_QUANTIZED':isAnchor?'ANCHOR_COLOR_ALPHA':'';
+   const variant=isChunk4dv?'CHUNK_4DV':isSog?'SOG_QUANTIZED':isAnchor?'ANCHOR_COLOR_ALPHA':'';
    ({program:prog,uniforms:u}=this.optics.depthProgram(this.device,variant,gaussianVertex,Object.keys(u)));
    gl.colorMask(false,false,false,false);gl.enable(gl.DEPTH_TEST);
    gl.depthFunc(gl.LESS);gl.depthMask(true);gl.disable(gl.BLEND);
   }
   gl.useProgram(prog);
   if(depth)this.optics.depthLens(gl,u,projection,viewport,viewLens);
-  for(let i=0;i<6;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[texNames[i]],i);}
+  for(let i=0;i<texNames.length;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[texNames[i]],i);}
   if(isSog){
    gl.uniform3fv(u.uSogMeansMin,r.sogMeansMin);gl.uniform3fv(u.uSogMeansMax,r.sogMeansMax);
    gl.uniform1i(u.uSogQuatEncoding,r.sogQuatEncoding);gl.uniform1i(u.uSogFlags,r.sogFlags);
@@ -1353,7 +1479,7 @@ export class ActorGpuSlot extends TextureOwner{
   if(depth||mirror)return target;
   this.drawnFrames++;
   if(usedFloatAccum)this.device._compositeFloatAccum(target,viewport);
-  ds.drawn=true;ds.points=r.active;ds.programKind=isSog?'sog':(isAnchor?'anchor':'float');
+  ds.drawn=true;ds.points=r.active;ds.programKind=isChunk4dv?'chunk4dv':(isSog?'sog':(isAnchor?'anchor':'float'));
   ds.floatAccum=usedFloatAccum;
   ds.width=viewport.width;ds.height=viewport.height;ds.orderMeta=r.orderMeta||null;
   ds.submitMs=performance.now()-drawStart;
@@ -1367,7 +1493,7 @@ export class ActorGpuSlot extends TextureOwner{
   this.optics?.dispose();this.optics=null;
   if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}
   this.resource=this.program=this.uniforms=this.sogProgram=this.sogUniforms=null;
-  this.anchorProgram=this.anchorUniforms=null;
+  this.chunk4dvProgram=this.chunk4dvUniforms=this.anchorProgram=this.anchorUniforms=null;
   this.device.release();
  }
 }
