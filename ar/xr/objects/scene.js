@@ -238,7 +238,7 @@ export class XRObjectScene {
   this.restoreController=controller;this.menu='preset-load';this.showWarmupSince=null;
   globalThis.__xrRecorder?.mark?.('preset-load-begin',{show:this.show,anchored:this.anchored,env:this.preset?.environment?.id,motions:this.preset?.motions?.length??0,objects:this.preset?.objects?.length??0,tables:this.preset?.tables?.length??0},true);
   try{
-   await restorePreset(this,this.preset,controller.signal);
+   const restored=await restorePreset(this,this.preset,controller.signal);
    controller.signal.throwIfAborted();
    this.hands.clear();this.snapHand=null;this.snapFeedback=null;
    if(this.show){
@@ -253,8 +253,16 @@ export class XRObjectScene {
    }else{
     this.menu='home';this.display={phase:'visible',progress:1,transition:null};
    }
-   this.status='已加载保存的场景';
-   globalThis.__xrRecorder?.mark?.('preset-load-done',{menu:this.menu,motions:this.motions.length,objects:this.physics.instances.length,tables:this.tables.length},true);
+   const skipped=restored?.skippedLocalMotions??[];
+   if(skipped.length>0){
+    const label=skipped[0];
+    this.status=this.show
+     ?`已跳过缺失的本地序列「${label}」，其余资产已就绪`
+     :`已跳过缺失的本地序列「${label}」，其余布局已恢复，可重新摆放或保存覆盖`;
+   }else{
+    this.status='已加载保存的场景';
+   }
+   globalThis.__xrRecorder?.mark?.('preset-load-done',{menu:this.menu,motions:this.motions.length,objects:this.physics.instances.length,tables:this.tables.length,skippedLocalMotions:skipped.length},true);
   }catch(error){
    if(!controller.signal.aborted){this.menu='preset-error';this.status=error.message;globalThis.__xrRecorder?.recordError?.('preset-load',error,true);}
   }finally{if(this.restoreController===controller)this.restoreController=null;}

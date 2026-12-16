@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 
 (async()=>{
- const [{default:R},{XRObjectScene},{capturePreset,validatePreset,liftCorruptedFloorPreset},{demoObject},{TABLE_ENTRY},{translated},{isFloor,findRoomFloor,rectangularPlane},{buttons}]=await Promise.all([
+ const [{default:R},{XRObjectScene},{capturePreset,validatePreset,liftCorruptedFloorPreset,inspectPresetLocalSequence,LOCAL_SEQUENCE_ASSET_ID},{demoObject},{TABLE_ENTRY},{translated},{isFloor,findRoomFloor,rectangularPlane},{buttons},{openingStatus}]=await Promise.all([
   import('../ar/vendor/objects/rapier.js'),import('../ar/xr/objects/scene.js'),import('../ar/xr/objects/scene-preset.js'),
-  import('../ar/objects/assets.js'),import('../ar/xr/objects/table.js'),import('../ar/spatial/math.js'),import('../ar/xr/objects/room.js'),import('../ar/xr/objects/panel.js')
+  import('../ar/objects/assets.js'),import('../ar/xr/objects/table.js'),import('../ar/spatial/math.js'),import('../ar/xr/objects/room.js'),import('../ar/xr/objects/panel.js'),import('../ar/xr/objects/curtain.js')
  ]);
  await R.init();
  const cup=demoObject('cup'),ball=demoObject('ball'),entries=[cup,ball].map(({id,name})=>({id,name,kind:'object'}));
@@ -173,6 +173,93 @@ const assert=require('node:assert/strict');
   assert.equal(liftCorruptedFloorPreset(roomPreset),roomPreset,'Valid floor-relative presets are left unchanged');
 
   assert.throws(()=>validatePreset({...preset,tables:[]}));
-  console.log('PASS: relative transforms, resized and rotated props, duplicate actors, table ownership, failed loads, retry and cancellation');
+
+  // Local 3DGS sequence preset metadata, inspection, and graceful missing-file restoration
+  {
+   const localEntry={
+    id:LOCAL_SEQUENCE_ASSET_ID,kind:'motion',name:'Latin_Test · 本地',defaultHeight:1.6,
+    localSequence:{name:'Latin_Test',kind:'gsseq',frames:new Array(50),fps:25},
+   };
+   const seqEditor=new XRObjectScene(R,[...entries,localEntry],{...options});scenes.push(seqEditor);
+   frame(seqEditor);
+   seqEditor.physics.spawn(cup,[0,.06,-1.2],[0,0,0,1],1);
+   const seqTransform={surface:{right:[1,0,0],normal:[0,1,0],front:[0,0,1],origin:{x:0,y:0,z:-1.5}},height:1.6,yaw:0,anchor:{x:0,y:0,z:-1.5}};
+   seqEditor.motions.push({entry:localEntry,token:Symbol(),transform:seqTransform,onFloor:true});
+   const localPreset=JSON.parse(JSON.stringify(capturePreset(seqEditor)));
+   assert.deepEqual(localPreset.motions[0].localSequence,{name:'Latin_Test',kind:'gsseq',frames:50,fps:25});
+   assert.equal(validatePreset(localPreset),localPreset);
+   assert.deepEqual(inspectPresetLocalSequence(localPreset),{required:true,count:1,names:['Latin_Test'],kind:'gsseq'});
+
+   const legacyLocalPreset=structuredClone(localPreset);
+   delete legacyLocalPreset.motions[0].localSequence;
+   assert.equal(validatePreset(legacyLocalPreset),legacyLocalPreset);
+   assert.deepEqual(inspectPresetLocalSequence(legacyLocalPreset),{required:true,count:1,names:[],kind:null});
+   assert.deepEqual(inspectPresetLocalSequence(preset),{required:false,count:0,names:[],kind:null});
+
+   // 1) Edit mode with other props & missing local-3dgs-sequence -> succeeds into home with warning status
+   const editMissingWithProp=make({preset:localPreset,show:false});scenes.push(editMissingWithProp);
+   frame(editMissingWithProp);await flush();
+   assert.equal(editMissingWithProp.menu,'home');
+   assert.equal(editMissingWithProp.physics.instances.length,1);
+   assert.equal(editMissingWithProp.motions.length,0);
+   assert.match(editMissingWithProp.status,/已跳过缺失的本地序列.*Latin_Test/);
+
+   // 2) Edit mode with ONLY missing local-3dgs-sequence -> enters empty home editor instead of preset-error
+   const localOnlyPreset={...localPreset,objects:[],tables:[]};
+   const editMissingOnly=make({preset:localOnlyPreset,show:false});scenes.push(editMissingOnly);
+   frame(editMissingOnly);await flush();
+   assert.equal(editMissingOnly.menu,'home');
+   assert.equal(editMissingOnly.count,0);
+   assert.match(editMissingOnly.status,/已跳过缺失的本地序列.*Latin_Test/);
+
+   // 3) Show mode with other revealable assets & missing local sequence -> enters show with warning status
+   const showMissingWithProp=make({preset:localPreset,show:true});scenes.push(showMissingWithProp);
+   frame(showMissingWithProp);await flush();
+   assert.equal(showMissingWithProp.menu,'show');
+   assert.equal(showMissingWithProp.physics.instances.length,1);
+   assert.equal(showMissingWithProp.motions.length,0);
+   assert.match(showMissingWithProp.status,/已跳过缺失的本地序列.*Latin_Test/);
+
+   // 4) Show mode with ONLY missing local sequence -> actionable error on HUD and opening plaque
+   const showMissingOnly=make({preset:localOnlyPreset,show:true});scenes.push(showMissingOnly);
+   frame(showMissingOnly);await flush();
+   assert.equal(showMissingOnly.menu,'preset-error');
+   assert.match(showMissingOnly.status,/未选择或文件已删除/);
+   assert.match(showMissingOnly.status,/Latin_Test/);
+   assert.equal(openingStatus(showMissingOnly.ui),showMissingOnly.status);
+
+   // 5) Deleted/unreadable local sequence file during loadMotion in edit mode -> skips gracefully
+   const unreadableScene=new XRObjectScene(R,[...entries,localEntry],{
+    ...options,
+    media:{
+     ...options.media,
+     loadMotion:async entry=>{
+      if(entry.id===LOCAL_SEQUENCE_ASSET_ID)throw new DOMException('file deleted','NotReadableError');
+      return Symbol();
+     },
+    },
+   });
+   scenes.push(unreadableScene);
+   unreadableScene.preset=localPreset;
+   frame(unreadableScene);await flush();
+   assert.equal(unreadableScene.menu,'home');
+   assert.equal(unreadableScene.physics.instances.length,1);
+   assert.equal(unreadableScene.motions.length,0);
+   assert.match(unreadableScene.status,/已跳过缺失的本地序列.*Latin_Test/);
+
+   // A selected file with a corrupt frame or a failed GPU upload needs its real diagnostic.
+   for(const error of [new Error('4DV1 帧数据被截断'),new Error('GPU 纹理分配失败'),new DOMException('cancelled','AbortError')]){
+    const failed=new XRObjectScene(R,[...entries,localEntry],{
+     ...options,preset:localPreset,media:{...options.media,loadMotion:async()=>{throw error;}},
+    });
+    scenes.push(failed);
+    frame(failed);await flush();
+    assert.equal(failed.menu,'preset-error');
+    assert.equal(failed.status,error.message);
+    assert.equal(failed.physics.instances.length,0);
+   }
+  }
+
+  console.log('PASS: relative transforms, resized and rotated props, duplicate actors, table ownership, failed loads, retry and cancellation, local-sequence fallback');
  }finally{for(const scene of scenes)scene.dispose();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -145,7 +145,7 @@ export class AnchorSequenceController {
         if (!pending) return;
         this.pendingDecodes.delete(data.requestId);
         entry.busyCount = Math.max(0, entry.busyCount - 1);
-        if (data.type === 'error') pending.reject(new Error(data.message || 'Anchor 解码失败'));
+        if (data.type === 'error') pending.reject(Object.assign(new Error(data.message || 'Anchor 解码失败'), { name: data.errorName || 'Error' }));
         else pending.resolve(data);
       };
       this.decodeWorkers.push(entry);

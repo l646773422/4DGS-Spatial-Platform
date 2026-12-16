@@ -10,6 +10,7 @@ import {serializePortals,restorePortals} from './portals.js';
 export const PRESET_KEY='4dgs-xr-vr-scene';
 export const ROOM_PRESET_KEY='4dgs-xr-anchored-room';
 export const LOCAL_SEQUENCE_ASSET_ID='local-3dgs-sequence';
+const FILE_ACCESS_ERRORS=new Set(['NotReadableError','NotFoundError','NotAllowedError','SecurityError']);
 export const MAX_PROPS=32;
 export const PRESET_SCHEMA_VERSION=3;
 export const STAGE_IDS=Object.freeze(['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory']);
@@ -219,19 +220,43 @@ export async function restorePreset(scene,preset,signal){
   if(deferInstall&&staticAssets.length)scene.media.installAll(staticAssets);
 
   const loadedMotions=[];
+  const skippedLocalMotions=[];
   for(const saved of activePreset.motions){
-   const entry=entryFor('motion',saved.asset);
+   const entry=scene.items.find(item=>item.kind==='motion'&&item.id===saved.asset);
+   if(!entry){
+    if(saved.asset===LOCAL_SEQUENCE_ASSET_ID){
+     skippedLocalMotions.push(saved.localSequence?.name||'本地 3DGS 序列');
+     continue;
+    }
+    throw new Error(`找不到资产 ${saved.asset}`);
+   }
    scene.status=`正在加载 ${entry.name}`;
    const matrix=multiply(origin,saved.pose);
    const surface=surfaceFromPlane({id:'preset',spaceId:scene.spaceId,matrix,orientation:'horizontal'},origin.slice(12,15));
    const transform={anchor:{...surface.origin},surface,height:saved.height,yaw:saved.yaw+yawOf(origin)};
-   const token=await scene.media.loadMotion(entry,signal,progress=>{
-    if(!signal.aborted&&progress.detail)scene.status=`${entry.name} · ${progress.detail}`;
-   });
+   let token;
+   try{
+    token=await scene.media.loadMotion(entry,signal,progress=>{
+     if(!signal.aborted&&progress.detail)scene.status=`${entry.name} · ${progress.detail}`;
+    });
+   }catch(error){
+    if(!signal.aborted&&saved.asset===LOCAL_SEQUENCE_ASSET_ID&&FILE_ACCESS_ERRORS.has(error?.name)){
+     skippedLocalMotions.push(saved.localSequence?.name||entry.localSequence?.name||'本地 3DGS 序列');
+     continue;
+    }
+    throw error;
+   }
    const motion={id:++scene.motionSerial,kind:'motion',entry,transform,token,onFloor:saved.onFloor};
    motions.push(motion);
    loadedMotions.push(motion);
    signal.throwIfAborted();
+  }
+
+  if(skippedLocalMotions.length>0&&scene.show){
+   const hasRevealable=loadedMotions.length+activePreset.objects.length>0||tables.length>0;
+   if(!hasRevealable){
+    throw new Error(`本地 3DGS 序列「${skippedLocalMotions[0]}」未选择或文件已删除。请退出会话后在入口页重新选择本地文件，或点「继续编辑房间」替换资产。`);
+   }
   }
 
   for(const table of tables)scene.room.update([tabletop(table.id,table.fixedPose,table.sizeScale)]);
@@ -252,6 +277,7 @@ export async function restorePreset(scene,preset,signal){
   scene.motions=loadedMotions;
   scene.portals=restorePortals(activePreset.portals,origin);
   scene.openingLayout=activePreset.opening?{pose:multiply(origin,activePreset.opening.pose),scale:activePreset.opening.scale}:null;
+  return {skippedLocalMotions};
  }catch(error){
   for(const motion of motions)scene.media.releaseMotion(motion.token);
   if(!signal.aborted){

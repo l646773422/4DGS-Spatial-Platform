@@ -41,6 +41,13 @@
   <section class="launch" aria-label="进入场景">
    <p id="status" role="status" aria-live="polite">正在检查头显…</p>
    <canvas id="launch-plaque" width="1024" height="640" aria-hidden="true" hidden></canvas>
+   <div class="local-sequence-alert" id="local-seq-alert" role="alert" hidden>
+    <p class="local-sequence-alert-text" id="local-seq-alert-text"></p>
+    <div class="local-sequence-alert-actions">
+     <button id="alert-pick-files" type="button">重新选择序列文件</button>
+     <button id="alert-pick-dir" type="button">重新选择文件夹</button>
+    </div>
+   </div>
    <div class="launch-actions"><button class="primary" id="start-room" disabled>编辑标定房间</button><button id="start-show" disabled>加载并演出</button><button id="stop" hidden>结束会话</button></div>
    <p class="launch-note" id="preset-summary">正在读取房间布局…</p>
   </section>

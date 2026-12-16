@@ -915,6 +915,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
     } catch (error) {
       self.postMessage({
         type: 'error',
+        errorName: error?.name,
         requestId: data?.requestId,
         frameIndex: data?.frameIndex,
         message: error?.message || String(error),

@@ -661,6 +661,137 @@ function driveHands() {
       console.log('PASS [/ar/xr/ v2 show + spread]:', JSON.stringify(showV2));
     }
 
+    // -------------------------------------------------------------------------
+    // 6. Missing/deleted local-3dgs-sequence preset upfront alert + non-blocking enter
+    // -------------------------------------------------------------------------
+    {
+      const alertPage = await browser.newPage({ viewport: { width: 1000, height: 840 }, ignoreHTTPSErrors: true });
+      alertPage.setDefaultTimeout(60000);
+      alertPage.on('pageerror', e => errors.push(`local-seq-alert: ${e.message}`));
+      await alertPage.addInitScript(mockXR);
+      await alertPage.addInitScript(() => {
+        localStorage.setItem('4dgs-xr-vr-scene', JSON.stringify({
+          version: 1,
+          effects: { entrance: 'scan', exit: 'ash' },
+          tables: [],
+          objects: [{
+            asset: 'cup',
+            size: 1,
+            pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.4, 0, -1.5, 1],
+            table: null,
+          }],
+          motions: [{
+            asset: 'local-3dgs-sequence',
+            localSequence: { name: 'Deleted_Test_Seq', kind: 'gsseq', frames: 50, fps: 25 },
+            pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -2.0, 1],
+            height: 1.6,
+            yaw: 0,
+            onFloor: true,
+          }],
+        }));
+      });
+
+      await alertPage.goto(`${origin}/ar/xr/`);
+      await alertPage.locator('#start-vr:enabled').waitFor();
+      await alertPage.locator('#start-practice-show:enabled').waitFor();
+
+      const beforeSelect = await alertPage.evaluate(() => {
+        const alertEl = document.getElementById('local-seq-alert');
+        const statusEl = document.getElementById('local-seq-status');
+        return {
+          alertVisible: alertEl && !alertEl.hidden,
+          alertTone: alertEl?.dataset?.tone,
+          alertText: alertEl?.textContent || '',
+          statusState: statusEl?.dataset?.state,
+          statusText: statusEl?.textContent || '',
+          startVrDisabled: document.getElementById('start-vr').disabled,
+          startPracticeDisabled: document.getElementById('start-practice-show').disabled,
+          reportAlert: xrAssets.report().localSequenceAlert,
+        };
+      });
+      assert.equal(beforeSelect.alertVisible, true);
+      assert.equal(beforeSelect.alertTone, 'warn');
+      assert.ok(beforeSelect.alertText.includes('Deleted_Test_Seq'), beforeSelect.alertText);
+      assert.equal(beforeSelect.statusState, 'warn');
+      assert.ok(beforeSelect.statusText.includes('Deleted_Test_Seq'), beforeSelect.statusText);
+      assert.equal(beforeSelect.startVrDisabled, false, 'Must NOT block entering VR when local sequence file is missing/deleted');
+      assert.equal(beforeSelect.startPracticeDisabled, false, 'Must NOT block launching show when other assets exist');
+      assert.equal(beforeSelect.reportAlert.missing, true);
+
+      // Verify zero horizontal overflow at narrow viewports while alert is visible
+      for (const width of [320, 430]) {
+        await alertPage.setViewportSize({ width, height: 850 });
+        assert.equal(await alertPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `No horizontal overflow at ${width}px with local-seq alert`);
+      }
+      await alertPage.setViewportSize({ width: 1000, height: 840 });
+
+      // Enter VR WITHOUT selecting any file -> skips missing local sequence gracefully & keeps cup
+      await alertPage.click('#start-vr');
+      await alertPage.waitForFunction(() => xrAssets.host.phase === 'running' && xrAssets.report().scene?.menu === 'home');
+      const enteredWithoutSeq = await alertPage.evaluate(() => ({
+        scene: xrAssets.report().scene,
+        glErr: xrAssets.host.gl.getError(),
+      }));
+      assert.equal(enteredWithoutSeq.scene.objects.length, 1);
+      assert.equal(enteredWithoutSeq.scene.motions.length, 0);
+      assert.ok(enteredWithoutSeq.scene.presetStatus.includes('Deleted_Test_Seq'), enteredWithoutSeq.scene.presetStatus);
+      assert.equal(enteredWithoutSeq.glErr, 0);
+
+      await alertPage.click('#stop');
+      await alertPage.waitForFunction(() => xrAssets.host.phase === 'idle');
+
+      // Now select a different .gsseq file -> alert clears missing state and shows info mismatch notice
+      await alertPage.setInputFiles('#local-seq-files', gsseqPath);
+      await alertPage.waitForFunction(() => document.getElementById('local-seq-status').textContent.includes('10 帧'));
+      const afterMismatchSelect = await alertPage.evaluate(() => {
+        const alertEl = document.getElementById('local-seq-alert');
+        return {
+          alertVisible: alertEl && !alertEl.hidden,
+          alertTone: alertEl?.dataset?.tone,
+          alertText: alertEl?.textContent || '',
+          reportAlert: xrAssets.report().localSequenceAlert,
+        };
+      });
+      assert.equal(afterMismatchSelect.reportAlert.missing, false);
+      assert.equal(afterMismatchSelect.reportAlert.mismatch, true);
+      assert.equal(afterMismatchSelect.alertVisible, true);
+      assert.equal(afterMismatchSelect.alertTone, 'info');
+      assert.ok(afterMismatchSelect.alertText.includes('latin_250_259') && afterMismatchSelect.alertText.includes('Deleted_Test_Seq'));
+
+      // Update saved preset name to match selected file -> alert hides completely
+      const afterMatchedPreset = await alertPage.evaluate(() => {
+        const preset = JSON.parse(localStorage.getItem('4dgs-xr-vr-scene'));
+        preset.motions[0].localSequence.name = 'latin_250_259';
+        localStorage.setItem('4dgs-xr-vr-scene', JSON.stringify(preset));
+        window.dispatchEvent(new StorageEvent('storage', { key: '4dgs-xr-vr-scene' }));
+        const alertEl = document.getElementById('local-seq-alert');
+        return {
+          alertHidden: Boolean(alertEl?.hidden),
+          reportAlert: xrAssets.report().localSequenceAlert,
+        };
+      });
+      assert.equal(afterMatchedPreset.reportAlert.missing, false);
+      assert.equal(afterMatchedPreset.reportAlert.mismatch, false);
+      assert.equal(afterMatchedPreset.alertHidden, true);
+
+      // Matching the practice preset must not hide a different file required by the room.
+      const otherRoom = await alertPage.evaluate(() => {
+        const room = JSON.parse(localStorage.getItem('4dgs-xr-vr-scene'));
+        room.version = 2;
+        room.anchorHandle = 'test-anchor';
+        room.motions[0].localSequence.name = 'Room_Seq';
+        localStorage.setItem('4dgs-xr-anchored-room', JSON.stringify(room));
+        window.dispatchEvent(new StorageEvent('storage', { key: '4dgs-xr-anchored-room' }));
+        return xrAssets.report().localSequenceAlert;
+      });
+      assert.equal(otherRoom.mismatch, true);
+      assert.equal(await alertPage.locator('#local-seq-alert').isVisible(), true);
+      assert.match(await alertPage.locator('#local-seq-alert-text').innerText(), /Room_Seq/);
+
+      await alertPage.close();
+      console.log('PASS [/ar/xr/ missing local-sequence alert + non-blocking enter]');
+    }
+
     assert.deepEqual(errors, []);
     assert.ok(requests.every(u => !u.includes('.ply') && !u.includes('.gsseq')), 'Local sequences must never be requested over network');
     console.log('PASS: test-ply-sequence-ui.cjs');
