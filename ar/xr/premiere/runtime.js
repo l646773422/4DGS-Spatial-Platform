@@ -43,7 +43,7 @@ export function mount(options){
   if(!options.castId&&(options.blueprint||options.showId)){
    const show=options.blueprint??(await options.library.get(options.showId)).show;
    controller.signal.throwIfAborted();
-   scene.setBlueprint(show);
+   await scene.installBlueprint(show,controller.signal);
    if(!options.content)actor=await scene.actorFor(show,controller.signal);
   }
   if(options.castId){

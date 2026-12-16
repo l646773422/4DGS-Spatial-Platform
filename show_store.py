@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 from show_blueprint import DEFAULTS, LIMITS, MAX_SHOW, STAGES, derive, valid_id, validate
 from show_http import byte_range, send_file
+from show_image import MAX_IMAGE, image_slots
 from show_media import LocalMedia, MAX_PCM, atomic_write, bounded_json, encode
 
 
@@ -209,8 +210,13 @@ class ShowStore:
                 raise ValueError("/cast/0/source/assetId: unknown actor")
         sources = [("audio", track) for track in tracks if track] + [("sequences", actor)]
         needed = [(kind, row["mediaId"]) for kind, row in sources if row["kind"] == "local-media"]
-        if needed:
+        images = [(pointer, key) for pointer, key in image_slots(show) if key]
+        if needed or images:
             media = self.media.listing()
+            available = {image["id"] for image in media["images"]}
+            for pointer, key in images:
+                if key not in available:
+                    raise ValueError(f"{pointer}: missing image")
             for kind, key in needed:
                 if not any(m["id"] == key for m in media[kind]):
                     raise ValueError(f"Missing media in {kind}")
@@ -235,8 +241,8 @@ class ShowStore:
         try:
             if media:
                 source = self.media.source(media[1])
-                mime = "application/json" if source.suffix == ".json" else "application/octet-stream"
-                send_file(handler, source, mime, head)
+                mime = {".json": "application/json", ".png": "image/png"}.get(source.suffix, "application/octet-stream")
+                send_file(handler, source, mime, head, hash_content=source.suffix == ".png")
                 return True
             if path == "/api/local-media":
                 data = self.media.listing()
@@ -315,11 +321,17 @@ class ShowStore:
             if not handler._check_same_origin():
                 return
             if handler.command == "POST":
-                if path != "/api/local-media/audio":
+                if path == "/api/local-media/images":
+                    if handler.headers.get_content_type() != "image/png":
+                        raise RequestError(415, "Expected image/png")
+                    kind, header, limit = "images", "X-Image-Meta", MAX_IMAGE
+                elif path == "/api/local-media/audio":
+                    kind, header, limit = "audio", "X-Track-Meta", MAX_PCM
+                else:
                     raise RequestError(404, "Unknown route")
-                size = _read_body(handler, MAX_PCM)
-                meta = json.loads(unquote(handler.headers.get("X-Track-Meta", "")))
-                data = self.media.upload(meta, size, handler.rfile)
+                size = _read_body(handler, limit)
+                meta = json.loads(unquote(handler.headers.get(header, "")))
+                data = self.media.upload(meta, size, handler.rfile, kind=kind)
                 status = 201
             else:
                 if handler.command == "DELETE":

@@ -50,7 +50,7 @@ def snapshot(target, names):
     # Many legacy scripts write to ../test-results relative to __dirname, others
     # use cwd. Give both an isolated copy. Never copy credentials, Git or uploads.
     for name in ("serve.py", "ftc_uploads.py", "upload_storage.py", "4D-Editing-Results.html",
-                 "show_store.py", "show_http.py", "show_blueprint.py", "show_media.py"):
+                 "show_store.py", "show_http.py", "show_blueprint.py", "show_media.py", "show_image.py"):
         shutil.copy2(ROOT / name, target / name)
     if "player" in names:
         (target / "backup").mkdir()

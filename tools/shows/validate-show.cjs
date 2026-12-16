@@ -26,7 +26,8 @@ function catalog(){
    return fs.existsSync(file)?[{...load(file),id:d.name}]:[];
   });
  };
- return {actors,objects,audio:local('audio','track.json'),sequences:local('sequences','manifest.json')};
+ return {actors,objects,audio:local('audio','track.json'),images:local('images','image.json'),
+  sequences:local('sequences','manifest.json')};
 }
 
 function lockedChanges(previous,next){

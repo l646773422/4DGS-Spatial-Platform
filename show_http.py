@@ -1,4 +1,5 @@
 """Range and validator handling shared by the LAN services and the standalone player."""
+import hashlib
 import os
 import re
 
@@ -27,11 +28,17 @@ def byte_range(size, header):
     return start, end
 
 
-def send_file(handler, source, mime, head=False, *, cache="no-cache", headers=None, ranges=True, digest=None):
+def send_file(handler, source, mime, head=False, *, cache="no-cache", headers=None, ranges=True, digest=None,
+              hash_content=False):
     # Stat the open descriptor so a replacement cannot mix the old ETag with new bytes.
     with source.open("rb") as stream:
         stat = os.fstat(stream.fileno())
         size = stat.st_size
+        if hash_content:
+            checksum = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(128 * 1024), b""):
+                checksum.update(chunk)
+            digest = checksum.hexdigest()
         etag = f'"{digest}"' if digest else f'"{fingerprint(stat)}"'
         modified = handler.date_time_string(stat.st_mtime)
         interval = handler.headers.get("Range") if ranges else None

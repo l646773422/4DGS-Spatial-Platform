@@ -5,7 +5,9 @@ from hashlib import sha256
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import struct
 import sys
+import zlib
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -126,7 +128,8 @@ class ShowTest(unittest.TestCase):
 
     def test_authorization(self):
         for path, method in (("/api/shows/test", "PUT"), ("/api/shows/test", "DELETE"),
-                             ("/api/show-default", "PUT"), ("/api/local-media/audio", "POST")):
+                             ("/api/show-default", "PUT"), ("/api/local-media/audio", "POST"),
+                             ("/api/local-media/images", "POST")):
             for headers in ({}, {"Authorization": "Bearer incorrect"},
                             {**self.auth, "Origin": "http://untrusted.invalid"}):
                 self.assertEqual(request(self.pc, path, method, headers, b"{}")[0], 403)
@@ -225,6 +228,61 @@ class ShowTest(unittest.TestCase):
         self.assertEqual(self.write("/api/shows/heavy", dict(show, id="heavy", tables=tables[:5]))[0], 201)
         self.assertEqual(self.write("/api/show-default", {"id": "heavy"})[0], 400)
         self.assertEqual(self.show(), (show, tag))
+
+    def test_images(self):
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+        def png(width, rows):
+            header = struct.pack(">IIBBBBB", width, 1, 8, 6, 0, 0, 0)
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+        payload = png(1, b"\0\xab\xbc\xcd\x80")
+
+        def upload(data=payload, mime="image/png", **changes):
+            meta = dict(bytes=len(data), width=1, height=1, originalName="剧照.png", sha256=sha256(data).hexdigest())
+            headers = {**self.auth, "Content-Type": mime, "X-Image-Meta": quote(encode(dict(meta, **changes)))}
+            return request(self.pc, "/api/local-media/images", "POST", headers, data)
+
+        for bad in (b"<svg/>", payload[:-2], payload + b"\0", payload[:29] + b"oops" + payload[33:],
+                    png(1, b"\0" * 8000000), png(1, b"\5test"), png(1, b"\0")):
+            self.assertEqual(upload(bad)[0], 400)
+        self.assertEqual(upload(png(1025, bytes(4101)), width=1025)[0], 400)
+        self.assertEqual(upload(width=2)[0], 400)
+        self.assertEqual(upload(sha256="0" * 64)[0], 400)
+        self.assertEqual(upload(mime="text/plain")[0], 415)
+        folder = self.root / "local-media/images"
+        self.assertFalse(list(folder.glob("*")))
+        code, _, raw = upload()
+        self.assertEqual(code, 201)
+        image = json.loads(raw)
+        self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["images"], [image])
+        path = "/ar/content/local-media/images/" + image["id"] + "/image.png"
+        headers, data = self.compare(path, 200)
+        self.assertEqual(data, payload)
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertEqual(headers["ETag"], '"' + image["sha256"] + '"')
+        self.compare(path, 304, {"If-None-Match": headers["ETag"]})
+        self.assertEqual(self.compare(path.replace("/ar/", "/4dgs/"), 206, {"Range": "bytes=0-7"})[1], payload[:8])
+        self.compare(path, 200, method="HEAD")
+        self.compare(path.replace("image.png", "other.png"), 400)
+        show, tag = self.show()
+        show["opening"] = dict(enabled=True, logo=image["id"], pages=[dict(image=image["id"])],
+                               artist=dict(signature=image["id"], portrait=image["id"]))
+        self.assertEqual(self.write("/api/shows/" + show["id"], show, tag)[0], 200)
+        show, tag = self.show()
+        for field, key in (("logo", "logo"), ("artist", "signature"), ("artist", "portrait"), ("pages", "image")):
+            obj = show["opening"] if field == "logo" else show["opening"][field]
+            if field == "pages":
+                obj = obj[0]
+            obj[key] = "missing"
+            code, _, error = self.write("/api/shows/" + show["id"], show, tag)
+            self.assertEqual(code, 400)
+            self.assertIn(key, json.loads(error)["error"])
+            obj[key] = image["id"]
+        (folder / image["id"] / "image.png").write_bytes(payload + b"\0")
+        self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["images"], [])
 
     def test_media(self):
         pcm = bytes(range(192)) * 1000

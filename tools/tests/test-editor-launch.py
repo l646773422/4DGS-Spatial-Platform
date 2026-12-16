@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def copy_runtime(root):
-    files = ["serve.py", "show_store.py", "show_blueprint.py", "show_media.py", "show_http.py",
+    files = ["serve.py", "show_store.py", "show_blueprint.py", "show_media.py", "show_image.py", "show_http.py",
              "ftc_uploads.py", "upload_storage.py", "start-lan.ps1", "stop-lan.ps1", "ar/xr/show-blueprint.schema.json",
              "ar/xr/show-defaults.json", "ar/xr/editor/index.html"]
     files.extend(p.relative_to(ROOT) for p in (ROOT / "ar/content/stages").glob("*/show.json"))
@@ -42,7 +42,8 @@ def verify(info, old=None):
         with urlopen(Request(base + "/api/shows", headers=headers), timeout=4) as response:
             library = json.load(response)
             assert library["writeEnabled"] == (candidate == token)
-            assert len(library["items"]) == 4
+            assert sorted(item["id"] for item in library["items"]) == [
+                "abyssal-aurora", "celestial-pavilion", "cyber-observatory", "neon-arena", "prism-nova"]
     return token
 
 

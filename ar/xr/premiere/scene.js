@@ -1,3 +1,4 @@
+import {loadArtwork,releaseArtwork} from './artwork.js';
 import {entranceConfig,sampleEntrance,entryLighting,arrivalOpacity} from './entrance.js';
 import {mainTrack} from '../show-timing.js';
 import {LotusRelic} from './relic.js';
@@ -38,7 +39,7 @@ class PremiereDirector extends StageDirector{
   globalThis.premiere?.trace?.step('score-ready');
   this.clock.select(this.show.line,this.length??10);
   this.playing=true;
-  const opening=await entranceConfig(this.scene.blueprint,this.show.line,signal);
+  const opening=await entranceConfig(this.scene.blueprint,this.show.line,signal,this.scene.artwork);
   signal.throwIfAborted();
   this.config={profile,id,programme:this.show.programme,opening};
   return this.config;
@@ -79,6 +80,7 @@ export class PremiereScene extends XRObjectScene{
   this.venues=venues;
   this.resources=options;
   this.library=options.library;
+  this.artwork=new Map();
   this.editor=options.editor;
   this.editorPicking=!!this.editor;
   this.presentation=true;
@@ -87,6 +89,22 @@ export class PremiereScene extends XRObjectScene{
   this.stageProps?.dispose();this.stageProps=null;
   super.reset(spaceId);
   this.practice=[];
+ }
+ async installBlueprint(show,signal){
+  const previous=this.artwork;
+  const next=await loadArtwork(show,previous,signal);
+  try{
+   signal.throwIfAborted();
+   this.setBlueprint(show);
+  }catch(error){
+   releaseArtwork(next,previous);
+   throw error;
+  }
+  if(next!==previous){
+   this.artwork=next;
+   if(this.director?.config?.opening)this.director.config.opening.artwork=next;
+   releaseArtwork(previous,next);
+  }
  }
  setBlueprint(show){
   const {errors,budget}=validateShowBlueprint(show,{objects:this.resources.objects});
@@ -132,7 +150,8 @@ export class PremiereScene extends XRObjectScene{
   const playing=d.playing,time=clock.time,preview=clock.previewSeekTime;
   const job=this.editRequest=new AbortController();
   const signal=job.signal;
-  this.setBlueprint(show);
+  await this.installBlueprint(show,signal);
+  signal.throwIfAborted();
   this.lastChange=tier;
   if(restart||tiers.has('props')||tier==='stage'){
    this.dropHeld();this.input.reset();this.closeSandbox();this.palmAnchor=null;
@@ -227,6 +246,7 @@ export class PremiereScene extends XRObjectScene{
   this.releaseTasks?.();
   this.castRequest?.abort();this.editRequest?.abort();this.dropHeld();
   this.closeSandbox();this.stageProps?.dispose();super.dispose();
+  releaseArtwork(this.artwork);this.artwork.clear();
  }
  replay(){
   this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
@@ -395,7 +415,7 @@ export class PremiereScene extends XRObjectScene{
    const dust=evaluated.effects['ambient-dust'];
    state.timedDecal=evaluated.effects['floor-sigil'];
    if(dust?.intensity)state.ambientDust={enabled:true,strength:dust.intensity,color:dust.color,pulse:timecode.pulse};
-   state.blueprint=blueprint;state.evaluated=evaluated;state.picoPreview=!!this.picoPreview;
+   state.blueprint=blueprint;state.artwork=this.artwork;state.evaluated=evaluated;state.picoPreview=!!this.picoPreview;
   }
   if(timecode.events.length)this.lastSnapTime=time;
   let touch=null;
