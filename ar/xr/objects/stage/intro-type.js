@@ -89,6 +89,11 @@ function raster(title,subtitle,logo){
   const scale=Math.min(1180/logo.width,296/logo.height);
   const w=logo.width*scale,h=logo.height*scale;
   ctx.drawImage(logo,(WIDTH-w)*.5,165-h*.5,w,h);
+  // An opaque photo would produce a featureless rectangle of stars.
+  const mask=ctx.getImageData((WIDTH-w)*.5,165-h*.5,Math.max(1,w),Math.max(1,h)).data;
+  let ink=0;
+  for(let i=3;i<mask.length;i+=4)if(mask[i]>140)ink++;
+  if(!ink||ink>=mask.length*.245)return raster(title,subtitle,null);
  }else line(ctx,title,165,1172,259,40);
  const subtitleWidth=line(ctx,subtitle,358,860,60,19);
  const n=WIDTH*HEIGHT,alpha=ctx.getImageData(0,0,WIDTH,HEIGHT).data;

@@ -1,4 +1,4 @@
-"""Manifest-backed, range-addressable audio and Gaussian sequences."""
+"""Manifest-backed, range-addressable audio, artwork and Gaussian sequences."""
 import hashlib
 import json
 import math
@@ -12,10 +12,12 @@ import threading
 
 from show_blueprint import valid_id
 from show_http import fingerprint
+from show_image import check_image, validate_png
 
 MAX_PCM = 180 * 48000 * 4
 CODECS = {1: "ply", 2: "sog-quantized", 3: "i3dv-anchor", 4: "chunk-4dv", 5: "i3dv-anchor"}
-FILES = {"audio": ("track.json", "track.pcm"), "sequences": ("manifest.json", "actor.gsseq")}
+FILES = {"audio": ("track.json", "track.pcm"), "images": ("image.json", "image.png"),
+         "sequences": ("manifest.json", "actor.gsseq")}
 
 
 def encode(data):
@@ -121,7 +123,7 @@ class LocalMedia:
                 self._scanning = False
 
     def listing(self):
-        result = {"audio": [], "sequences": []}
+        result = {kind: [] for kind in FILES}
         missing = []
         for kind, (info, name) in FILES.items():
             for directory in self._dirs(kind):
@@ -136,6 +138,10 @@ class LocalMedia:
                         meta = bounded_json(directory / info, 8192)
                     if kind == "audio":
                         meta = check_audio(meta, stat.st_size)
+                    elif kind == "images":
+                        if not isinstance(meta, dict) or meta.get("fingerprint") != fingerprint(stat):
+                            raise ValueError("Image has changed")
+                        meta = check_image(meta, stat.st_size)
                     elif (not isinstance(meta, dict) or meta.get("bytes") != stat.st_size
                           or meta.get("fingerprint", fingerprint(stat)) != fingerprint(stat)
                           or type(meta.get("version")) is not int or meta["version"] not in CODECS
@@ -164,10 +170,16 @@ class LocalMedia:
             raise ValueError("Invalid media path")
         return path
 
-    def upload(self, meta, size, stream):
-        meta = check_audio(meta, size)
-        identifier = "track-" + secrets.token_hex(10)
-        parent = self.root / "audio"
+    def upload(self, meta, size, stream, *, kind="audio"):
+        if kind == "images":
+            meta = check_image(meta, size)
+        elif kind == "audio":
+            meta = check_audio(meta, size)
+        else:
+            raise ValueError("Unknown upload type")
+        info, name = FILES[kind]
+        identifier = Path(name).stem + "-" + secrets.token_hex(10)
+        parent = self.root / kind
         if not self.writable or parent.resolve() != parent:
             raise ValueError("Invalid storage path")
         parent.mkdir(parents=True, exist_ok=True)
@@ -175,18 +187,23 @@ class LocalMedia:
         moved = False
         try:
             digest = hashlib.sha256()
-            with (directory / "track.pcm").open("wb") as output:
+            path = directory / name
+            with path.open("wb") as output:
                 remaining = size
                 while remaining:
                     data = stream.read(min(remaining, 256 * 1024))
                     if not data:
-                        raise ValueError("Truncated audio")
+                        raise ValueError("Truncated media")
                     output.write(data)
                     digest.update(data)
                     remaining -= len(data)
             if digest.hexdigest() != meta["sha256"]:
-                raise ValueError("PCM checksum mismatch")
-            (directory / "track.json").write_bytes(encode(meta))
+                raise ValueError("Media checksum mismatch")
+            stored = meta
+            if kind == "images":
+                validate_png(path.read_bytes(), meta)
+                stored = dict(meta, fingerprint=fingerprint(path.stat()))
+            (directory / info).write_bytes(encode(stored))
             os.replace(directory, parent / identifier)
             moved = True
         finally:

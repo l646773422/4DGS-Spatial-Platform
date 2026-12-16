@@ -1,10 +1,10 @@
 import {loadIntro,sampleIntro} from '../objects/stage/opening.js';
 import {smooth} from './score.js';
 
-export async function entranceConfig(show,line,signal){
+export async function entranceConfig(show,line,signal,artwork){
  if(!show||!line.introDuration&&line.entryMode!=='wormhole-arrive')return null;
  const original=await loadIntro(signal);
- return {...original,...credits(show),bpm:line.bpm,premiere:true};
+ return {...original,...credits(show),artwork,bpm:line.bpm,premiere:true};
 }
 
 function credits(show){

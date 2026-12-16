@@ -126,6 +126,13 @@ export function showBudget(show,catalog={}){
  return {propSplats,maxSinglePropSplats,overlayDraws,widgetDraws,widgetTriangles,audioPcmBytes,picoVerdict,reasons};
 }
 
+export function imageSlots({opening}){
+ if(!opening)return [];
+ return [['/opening/logo',opening.logo],['/opening/artist/portrait',opening.artist?.portrait],
+  ['/opening/artist/signature',opening.artist?.signature],
+  ...(opening.pages??[]).map((page,i)=>['/opening/pages/'+i+'/image',page.image])].filter(([,id])=>id);
+}
+
 export function validateShowBlueprint(raw,catalog={}){
  const errors=[],warnings=[];
  const error=(pointer,message)=>errors.push({pointer,message});
@@ -185,6 +192,9 @@ export function validateShowBlueprint(raw,catalog={}){
  if(actor.kind==='local-media'&&catalog.sequences&&!findMeta(catalog.sequences,actor.mediaId))error('/cast/0/source/mediaId','missing sequence');
  for(const [slot,track] of trackSlots(audio)){
   if(track.kind==='local-media'&&catalog.audio&&!findMeta(catalog.audio,track.mediaId))error('/audio/'+slot+'/mediaId','missing audio');
+ }
+ if(catalog.images)for(const [pointer,id] of imageSlots(raw)){
+  if(!findMeta(catalog.images,id))error(pointer,'missing image');
  }
  const budget=showBudget(raw,catalog);
  if(budget.widgetTriangles>LIMITS.widgetTriangles||budget.widgetDraws>LIMITS.widgetDraws)error('/widgets','舞美组件超过 8 次绘制或 15,000 面');

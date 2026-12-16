@@ -30,7 +30,7 @@ export class ShowApi{
  async open(){
   const [library,actors,objects]=await Promise.all([openLibrary(this.#token),loadContentCatalog(),loadCatalog()]);
   this.library=library;
-  this.catalog={actors:actors.items.filter(a=>a.type==='4dgs'),objects,audio:[],sequences:[]};
+  this.catalog={actors:actors.items.filter(a=>a.type==='4dgs'),objects,audio:[],images:[],sequences:[]};
   await this.media();
   return this;
  }
@@ -47,8 +47,8 @@ export class ShowApi{
   const id=++this.#mediaRequest;
   const response=await fetch('/api/local-media',{cache:'no-store',mode:'same-origin',redirect:'error'});
   if(!response.ok)throw Error('无法读取本机素材库');
-  const {audio,sequences}=await response.json();
-  if(id===this.#mediaRequest)Object.assign(this.catalog,{audio,sequences});
+  const {audio,sequences,images=[]}=await response.json();
+  if(id===this.#mediaRequest)Object.assign(this.catalog,{audio,sequences,images});
  }
  async #write(path,method,body,headers={}){
   if(!this.writable)throw Error('只读会话，可导出 JSON。请使用控制台含令牌的编排台链接保存');
@@ -72,6 +72,10 @@ export class ShowApi{
  restore(id,etag){return this.#write(endpoint(id),'DELETE',null,{'If-Match':etag});}
  setDefault(id,etag){
   return this.#write('/api/show-default','PUT',JSON.stringify({id}),{'Content-Type':'application/json','If-Match':etag});
+ }
+ uploadImage({data,meta}){
+  return this.#write('/api/local-media/images','POST',data,
+   {'Content-Type':'image/png','X-Image-Meta':encodeURIComponent(JSON.stringify(meta))});
  }
  upload({data,meta}){
   return this.#write('/api/local-media/audio','POST',data,
