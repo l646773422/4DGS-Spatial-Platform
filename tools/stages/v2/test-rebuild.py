@@ -10,8 +10,18 @@ def recompose(stage,destination):
     target.mkdir()
     shutil.copyfile(base/stage/'LICENSE.txt',target/'LICENSE.txt')
     assets.STAGES=destination
-    import score
-    score.publish(stage)
+    if stage=='neon-arena':
+        # Its descriptor is authored, not synthesized. Re-sign it against
+        # the already rebuilt bank and compare the resulting catalog.
+        for name in ('manifest.json','show.json'):
+            shutil.copyfile(base/stage/name,target/name)
+        manifest=json.loads((target/'show.json').read_bytes())
+        assert manifest['audio']['sourceStageId']=='prism-nova'
+        assert (destination/'prism-nova/audio/main.ogg').is_file()
+        assets.register_arena()
+    else:
+        import score
+        score.publish(stage)
     for src in sorted(p for p in target.rglob('*') if p.is_file()):
         published=base/src.relative_to(destination)
         assert src.read_bytes()==published.read_bytes(),str(src)

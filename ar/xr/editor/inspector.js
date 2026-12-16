@@ -1,8 +1,12 @@
-import {mainTrack} from '../show-timing.js';
+import {mainTrack,presentationLine,presentationTime} from '../show-timing.js';
 import {STAGES,EFFECT_TYPES,OBJECT_SPLATS,CUES,resolveAnchor,compileCueSheet} from '../show-blueprint.js';
 import {findItem,assetNames,setTable} from './gizmo.js';
 import {fxNames,cueNames,moveCue} from './timeline.js';
 import {TapTempo} from './audio-prep.js';
+import {field,setField,node,div,span,valueText,button,setA11y,badge,row,card,note,rawTime} from './controls.js';
+import {sections,scenery,setTrack} from './authoring.js';
+import {auxiliaryTracks,programmePanel} from './programme.js';
+import {curvePanel,actionPanel,widgetLibrary,widgetPanel} from './score-inspector.js';
 
 const $=id=>document.getElementById(id);
 const limits={x:.29,z:.23};
@@ -11,45 +15,9 @@ const toHex=rgb=>'#'+rgb.map(c=>Math.round(Math.min(1,c)*255).toString(16).padSt
 const fromHex=color=>color.slice(1).match(/../g).map(s=>Number((parseInt(s,16)/255).toFixed(5)));
 const swatches=['#fcdfae','#ffb49d','#c6b4fc','#8fc8fe','#7addcb','#ffffff'];
 const metaOf=(catalog,id)=>catalog.find(m=>m.id===id);
-const field=(obj,path)=>path.split('.').reduce((v,key)=>v?.[key],obj);
-const setField=(obj,path,v)=>{
- const keys=path.split('.'),key=keys.pop();
- for(const k of keys)obj=obj[k]??=k==='decorMotion'?{floatAmp:0,spinSpeed:0}:{};
- obj[key]=v;
-};
-function node(tag,cls,...children){
- const el=document.createElement(tag);
- el.className=cls;
- el.append(...children.flat().filter(c=>c!=null));
- return el;
-}
-const div=(cls,...args)=>node('div',cls,...args);
-const span=(cls,...args)=>node('span',cls,...args);
-const valueText=value=>span('insp-val',value);
-function button(title,handler,id='',cls='btn'){
- const el=node('button',cls,title);
- if(id)el.id=id;
- el.onclick=handler;
- return el;
-}
-function setA11y(el,label){
- el.setAttribute('aria-label',label);
- return el;
-}
-function badge(text,kind=''){return span('tag '+kind,text);}
-function row(label,...rest){return div('insp-row',span('insp-label',label),...rest);}
-function card(title,...rows){
- return node('fieldset','insp-card',div('insp-card-title',span('',title)),...rows);
-}
-function note(text,warn=false){return div('callout'+(warn?' warn':''),text);}
 const propName=p=>p.name||assetNames[p.assetId]||p.assetId||'展示桌';
-const trackItems=show=>[...show.cast,...show.tables,...show.props,...show.effects,...show.timeline.acts,
+const trackItems=show=>[...show.cast,...show.tables,...show.props,...(show.widgets??[]),...(show.actionCues??[]),...show.effects,...show.timeline.acts,
  ...(show.curves?.particleDensity??[]),...(show.curves?.lightIntensity??[])];
-function rawTime(text){
- if(!text.trim())throw Error('时间不能为空');
- return Number.isFinite(Number(text))?Number(text):text.trim();
-}
-
 export function resizeTimeline(show,duration){
  const line=show.timeline;
  if(duration>=5&&duration<line.dissolveAtSec+.2){
@@ -80,6 +48,7 @@ export class Inspector{
    this.tree.lastElementChild?.scrollIntoView({block:'start'});
    this.tree.lastElementChild?.querySelector('.tree-item, button')?.focus({preventScroll:true});
   };
+  for(const btn of $('authoring').children)btn.onclick=()=>editor.select(btn.dataset.select);
   this.shelf();
  }
  get show(){return this.editor.show;}
@@ -192,7 +161,7 @@ export class Inspector{
   const value=field(this.target,path);
   const input=this.input(label,id,value,(target,n)=>setField(target,path,n),{parse:rawTime});
   input.classList.add('time');input.dataset.path=path;
-  return row(label,input,valueText(+resolveAnchor(value,this.show.timeline).toFixed(2)+'s'));
+  return row(label,input,valueText(+presentationTime(this.show,resolveAnchor(value,this.show.timeline)).toFixed(2)+'s'));
  }
  window(prefix){
   return card('显隐时间窗',this.time('出现',prefix+'Appear','appear'),this.time('消散',prefix+'Dissolve','dissolve'),
@@ -239,7 +208,7 @@ export class Inspector{
    leaf(actor.id,'人',actor.name||'主演员',actor.source.assetId??actor.source.mediaId,tag(actor)));
   const music=group('声音与编排','02');
   music.append(leaf('@music','♫','配乐与头显交互',null,badge(show.timeline.bpm+' BPM','decor')),
-   leaf('@timeline','◷','时间轴与分幕',null,badge(show.timeline.duration+'s','ai')));
+   leaf('@timeline','◷','时间轴与分幕',null,badge(+presentationLine(show).duration.toFixed(2)+'s','ai')));
   const props=group('展示桌与道具',show.props.length+show.tables.length,
    button('＋ 展示桌',()=>this.editor.add('display-table','展示桌'),'addTable','mini-add'));
   for(const row of [...show.tables,...show.props]){
@@ -264,7 +233,15 @@ export class Inspector{
    eye.title=(effect.enabled?'关闭':'启用')+fxNames[type];setA11y(eye,eye.title);
    effects.append(leaf(effect.id,glyphs[index],fxNames[type],null,[effect.locked?tag(effect):null,eye].filter(Boolean),!effect.enabled));
   });
-  tree.replaceChildren(set,music,props,effects);
+  const collection=[set,music];
+  if(show.widgets?.length){
+   const widgets=group('动态舞美',show.widgets.length,button('＋ 舞美',()=>this.editor.select('@widgets'),'','mini-add'));
+   for(const w of show.widgets)widgets.append(leaf(w.id,'◈',scenery[w.type].name,null,tag(w)));
+   collection.push(widgets);
+  }
+  tree.replaceChildren(...collection,props,effects);
+  for(const btn of $('authoring').children)btn.setAttribute('aria-pressed',String(this.selection===btn.dataset.select||
+   btn.dataset.select==='@widgets'&&!!scenery[this.target.type]));
   tree.scrollTop=old;
   if(reveal)tree.querySelector('.selected')?.scrollIntoView({block:'nearest'});
   const locked=trackItems(show).filter(row=>row.locked).length;
@@ -400,10 +377,10 @@ export class Inspector{
    allowPalmMode:'双掌托起舞台',allowXrayLens:'双指透视镜',allowPropGrab:'抓取道具'};
   const flags=compileCueSheet(show).interactions;
   return [
-   card('主配乐',this.select('音源','audioSource',selected,options,(s,v)=>{
+   auxiliaryTracks(this),
+   card('主舞台曲',this.select('音源','audioSource',selected,options,(s,v)=>{
     const [kind,id]=v.split('/');
-    s.audio[s.audio.mainTrack?'mainTrack':'source']=kind==='stage'?{kind,stageId:id}:kind==='local-media'?{kind,mediaId:id}:{kind};
-    s.audio.offsetSec=0;
+    setTrack(s,'mainTrack',kind==='stage'?{kind,stageId:id}:kind==='local-media'?{kind,mediaId:id}:{kind});
    }),div('insp-actions',upload,editor.api.library.dynamic?button('刷新素材',()=>editor.refreshMedia()):null),
    this.range('主音量','aVol','audio.volume',0,1,.01,1,n=>Math.round(n*100)+'%'),
    this.choices('时长适配','fit',show.audio.fit,[['trim','淡出'],['loop','循环'],['pad','补静音']],(s,v)=>{s.audio.fit=v;}),
@@ -418,21 +395,29 @@ export class Inspector{
     flags[key]!==show.interactions[key]?note('对应特效已关闭，该目标不会响应。',true):null]).flat())
   ];
  }
+ durationHint(){
+  const line=presentationLine(this.show);
+  return line.introDuration?'下方填写原始主场秒数。长序替换开场，苏醒在 14 秒，播放总长 '+Number(line.duration.toFixed(2))+' 秒。':
+   '主场 5 至 180 秒。缩短到消散节点之前时，按比例调整节点与时间窗。';
+ }
  timeline(){
   const line=this.show.timeline;
   const duration=this.input('演出时长','duration',line.duration,(s,t)=>resizeTimeline(s,t),{type:'number',min:5,max:180});
   const cues=CUES.map(cue=>row(cueNames[cue],this.input(cueNames[cue],cue+'AtSec',line[cue+'AtSec'],
    (s,v)=>moveCue(s.timeline,cue,v),{type:'number',min:0,max:line.duration})));
-  return [card('演出参数',row('时长 / s',duration),
+  this.durationNote=note(this.durationHint());
+  return [card('演出参数',row('主场 / s',duration),
    this.number('BPM','tlBpm','timeline.bpm',40,220),
    this.number('素材周期','clipPeriod','timeline.clipPeriod',.001,180),
    this.number('开场时长','openingDuration','timeline.openingDuration',.001,180),
-   note('总时长 5 至 180 秒。缩短到消散节点之前时，按比例调整节点与时间窗。')),
+   this.durationNote),
   card('主节点 · 秒',cues,note('相邻节点至少相隔 0.2 秒。拖动时间轴上的菱形可同步调整。')),
   card('分幕',line.acts.map((act,i)=>button((i+1)+' · '+act.name,()=>this.editor.select(act.id),'','btn ghost')))];
  }
  refreshEntries(){
+  if(['@curves','@actions'].includes(this.selection)){this.render();return;}
   if(this.selection==='@timeline'){
+   this.durationNote.textContent=this.durationHint();
    const {timeline}=this.show;
    for(const prop of ['duration','openingDuration',...CUES.map(c=>c+'AtSec')]){
     const el=$(prop);
@@ -443,19 +428,20 @@ export class Inspector{
   for(const el of this.body.querySelectorAll('input.time')){
    const value=field(this.target,el.dataset.path);
    el.value=value;
-   el.nextElementSibling.textContent=+resolveAnchor(value,this.show.timeline).toFixed(2)+'s';
+   el.nextElementSibling.textContent=+presentationTime(this.show,resolveAnchor(value,this.show.timeline)).toFixed(2)+'s';
   }
  }
  render(){
   const id=this.selection,body=this.body,top=this.last===id?body.scrollTop:0;
   const item=findItem(this.show,id);
-  const name=id==='@stage'?'舞台与光影':id==='@music'?'配乐与交互':id==='@timeline'?'时间轴':
-   item?.type?'特效积木':item?.assetId?'道具':item?.role?'主演员':item?.appear!=null?'展示桌':'分幕';
+  const section=sections[id],widget=scenery[item?.type];
+  const name=section?section[0]:widget?'舞美组件':item?.type?'特效积木':item?.assetId?'道具':item?.role?'主演员':item?.appear!=null?'展示桌':'分幕';
   $('inspHeader').replaceChildren(name+' ',span('','INSPECTOR'));
   $('inspBadge').replaceChildren(item?badge(item.locked?'已锁定':item.by==='ai'?'AI':'人工',item.locked?'lock':item.by??'human'):
-   badge(id==='@music'?'AUDIO':id==='@timeline'?'CUES':'STAGE','ai'));
-  const entries=id==='@stage'?this.stage():id==='@music'?this.music():id==='@timeline'?this.timeline():
-   item.type?this.effect(item):item.assetId?this.prop(item):item.role?this.actor(item):item.appear!=null?this.table(item):
+   badge(section?.[1]??'STAGE','ai'));
+  const renderers={'@stage':()=>this.stage(),'@music':()=>this.music(),'@timeline':()=>this.timeline(),
+   '@opening':programmePanel,'@curves':curvePanel,'@actions':actionPanel,'@widgets':widgetLibrary};
+  const entries=section?renderers[id](this):widget?widgetPanel(this,item):item.type?this.effect(item):item.assetId?this.prop(item):item.role?this.actor(item):item.appear!=null?this.table(item):
     [card('分幕设置',this.entry('幕名','actName','name'),this.time('开始','actStart','start'),
      this.time('结束','actEnd','end'),button('返回时间轴',()=>this.editor.select('@timeline')))];
   if(item){

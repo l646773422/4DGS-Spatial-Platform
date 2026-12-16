@@ -1,6 +1,6 @@
 import {loadArtwork,releaseArtwork} from './artwork.js';
 import {entranceConfig,sampleEntrance,entryLighting,arrivalOpacity} from './entrance.js';
-import {mainTrack} from '../show-timing.js';
+import {mainTrack,usesTransition} from '../show-timing.js';
 import {LotusRelic} from './relic.js';
 import {StageProps} from './props.js';
 import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,classifyChange,changedTiers} from '../show-blueprint.js';
@@ -165,7 +165,7 @@ export class PremiereScene extends XRObjectScene{
     clock.retime(this.compiled.line);
     d.show.line=this.compiled.line;
    }
-   const composed=this.compiled.line.introDuration||show.audio.transitionCue||show.entryMode==='blackout-drop';
+   const composed=usesTransition(this.compiled.line,show.audio);
    const remix=composed&&['duration','bpm','awakenAtSec'].some(k=>show.timeline[k]!==prev.timeline[k]);
    if(tiers.has('audio')||remix){
     await this.audio.loadMain(mainTrack(show.audio),signal,undefined,show.audio,this.compiled.line);

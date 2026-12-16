@@ -7,6 +7,7 @@
 <title>LUMINA · 演出编排台</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./editor.css">
+<link rel="stylesheet" href="./programme.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
     </div>
 
     <div class="top-right">
-      <button class="btn" id="btnExportJson" title="预览当前 ShowBlueprint v1 JSON">蓝图 JSON</button>
+      <button class="btn" id="btnExportJson" title="预览当前 ShowBlueprint JSON">蓝图 JSON</button>
       <button class="btn" id="btnSave">保存草稿</button>
       <button class="btn primary" id="btnPushPico">设为 PICO 默认首映</button>
     </div>
@@ -56,6 +57,12 @@
       <button id="jumpEffects" title="滚动至特效积木" aria-controls="outlineTree">特效 ↓</button>
       <span style="font:10.5px var(--mono);color:var(--ink-faint)" id="revLabel">rev.0</span>
     </div>
+    <nav id="authoring" aria-label="演出编排工具">
+      <button data-select="@opening" title="序章、书页与艺人档案">序章</button>
+      <button data-select="@actions" title="标记演员动作">动作</button>
+      <button data-select="@curves" title="粒子与灯光关键帧">曲线</button>
+      <button data-select="@widgets" title="摆入动态舞美组件">舞美</button>
+    </nav>
     <div class="panel-scroll" id="outlineTree"></div>
 
     <div class="asset-drawer">
@@ -99,10 +106,6 @@
       </div>
     </div>
 
-    <div class="pico-banner" id="picoBanner">
-      PICO · 中画质 / 85% / 无泛光 / 320px 反射 / 装饰静止
-    </div>
-
     <div class="vp-hud-tr">
       <div class="hud-top">
         <div class="hud-title">
@@ -122,10 +125,17 @@
         <div class="meter-head"><span>叠加绘制 / 眼</span><strong id="hudDraws">0 / 2</strong></div>
         <div class="meter-bar"><div class="meter-fill" id="barDraws" ></div></div>
       </div>
+      <div class="hud-foot" id="widgetFoot" hidden>
+        <span>舞美组件 / 眼</span><strong id="hudWidgets"></strong>
+      </div>
       <div id="budgetDetail" hidden></div>
       <div class="hud-foot">
         <span id="hudPcm">PCM —</span>
         <span id="hudFps">FPS —</span>
+      </div>
+      <div class="pico-banner" id="picoBanner">
+        <div><strong>Direct LDR · 85%</strong><span id="picoPath">解析光晕</span></div>
+        <button id="previewMirror" aria-pressed="false" title="在支持镜面的舞台预览 256 像素倒影">倒影关</button>
       </div>
     </div>
 
@@ -155,21 +165,31 @@
       </div>
       <div class="tl-mid">
         <button class="btn ghost" id="editTimeline">编辑时长与节点</button>
-        <span class="tl-tip">拖动菱形调整节点 · 拖动色条边缘改变时间窗</span>
+        <div class="track-tabs" aria-label="时间轴视图">
+          <button data-view="scene" aria-pressed="true">场景</button>
+          <button data-view="score" aria-pressed="false">三段音轨</button>
+          <button data-view="curves" aria-pressed="false">关键帧</button>
+        </div>
+        <span class="tl-tip" id="trackHelp">拖动菱形调整节点 · 拖动色条调整时间窗</span>
       </div>
       <div class="tl-right">
         <button class="btn active" id="btnBeatGrid">120 BPM 网格</button>
-        <button class="btn active" id="btnSnap">吸附 0.1s</button>
+        <button class="btn active" id="btnSnap" aria-pressed="true" title="按当前 BPM 的四分之一拍吸附，基准为苏醒首拍">吸附 ¼ 拍</button>
       </div>
     </div>
 
-    <div class="tl-body">
+    <div class="tl-body" id="trackBody" data-view="scene">
       <div class="tl-labels">
         <div class="tl-label-head"><span>TIMELINE TRACKS</span><span id="bpmTag">120 BPM</span></div>
         <div class="tl-track-label"><span>分幕 &amp; 关键节点</span><small>5 cues</small></div>
-        <div class="tl-track-label"><span>演员素材覆盖度</span><small id="clipTag"></small></div>
+        <div class="tl-track-label"><span>演员与动作</span><small id="clipTag"></small></div>
         <div class="tl-track-label fx-lbl"><span>特效积木时间窗</span><small id="fxCountTag"></small></div>
-        <div class="tl-track-label prop-lbl"><span>道具与展示桌显隐</span><small id="propCountTag"></small></div>
+        <div class="tl-track-label prop-lbl"><span>道具与舞美</span><small id="propCountTag"></small></div>
+        <div class="tl-track-label score-lane"><span>序章曲</span><small id="introTag"></small></div>
+        <div class="tl-track-label score-lane"><span>转场提示音</span><small id="cueTag"></small></div>
+        <div class="tl-track-label score-lane"><span>主舞台曲</span><small id="mainTag"></small></div>
+        <div class="tl-track-label curve-lane density"><span>粒子密度</span><small id="densityTag"></small></div>
+        <div class="tl-track-label curve-lane lighting"><span>灯组强度</span><small id="lightTag"></small></div>
       </div>
 
       <div class="tl-lanes-wrap" id="tlLanes">
@@ -178,6 +198,11 @@
         <div class="tl-lane" id="laneCoverage"></div>
         <div class="tl-lane" id="laneEffects"></div>
         <div class="tl-lane" id="laneProps"></div>
+        <div class="tl-lane score-lane" id="laneIntro"></div>
+        <div class="tl-lane score-lane" id="laneTransition"></div>
+        <div class="tl-lane score-lane" id="laneMain"></div>
+        <div class="tl-lane curve-lane density" data-curve="particleDensity"></div>
+        <div class="tl-lane curve-lane lighting" data-curve="lightIntensity"></div>
         <div class="playhead" id="playhead"></div>
       </div>
     </div>
@@ -201,8 +226,8 @@
 </dialog>
 
 <dialog class="modal wide" id="jsonModal" aria-labelledby="jsonTitle">
-  <h3 id="jsonTitle">演出蓝图 · ShowBlueprint v1</h3>
-  <p>蓝图保存相对时间锚点、锁定项与协作备注。导入后可在本地预览，音频与演员序列需要同名的本机素材。</p>
+  <h3 id="jsonTitle">演出蓝图 · ShowBlueprint v2</h3>
+  <p>蓝图保存相对时间锚点、锁定项与协作备注。导入后可在本地预览，图片、音频和演员序列需要同步对应的本机素材。</p>
   <pre id="jsonPre"></pre>
   <input type="file" id="jsonFile" accept=".json,application/json" hidden>
   <div class="modal-actions">

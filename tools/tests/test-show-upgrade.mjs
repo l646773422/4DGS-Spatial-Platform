@@ -87,4 +87,16 @@ for(const part of Object.values(report.segments)){
  assert.equal(part.gpu.samples,1);
  assert.equal(part.gpu.p95Ms,5);
 }
+const warm=new XRMeasurement();
+scene.stageStatus='loading';
+for(const t of [0,490.7,501.81,513.81,764.12])warm.tick(t,2,scene,renderer);
+const prep=warm.report({errors:[]}).segments.prepare;
+assert.equal(prep.p95,490.7);
+assert.equal(prep.p99,490.7);
+assert.equal(prep.over11_11,3);
+assert.equal(prep.over13_89,2);
+for(let i=1;i<=4100;i++)warm.tick(764.12+300*i,2,scene,renderer);
+const long=warm.report({errors:[]});
+assert.equal(long.segments.prepare.p99,'>=250');
+assert.equal(long.segments.prepare.max,490.7);
 console.log('PASS · hands, opt-in mirror, segment tails, delayed GPU and errors');

@@ -7,9 +7,10 @@ import {createObject,findItem,ground,isMovable,removeItem} from './gizmo.js';
 import {prepareAudio} from './audio-prep.js';
 import {builtInShow} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
+import {sections,setTrack,tracks} from './authoring.js';
 
 const $=id=>document.getElementById(id);
-const selectedSection=id=>['@stage','@music','@timeline'].includes(id);
+const selectedSection=id=>Object.hasOwn(sections,id);
 const json=show=>JSON.stringify(show,null,2)+'\n';
 function compareFields(old,local,remote,path=''){
  const same=JSON.stringify;
@@ -67,6 +68,7 @@ class Editor{
  load(show,etag,fresh=false){
   this.history=new History(show,{catalog:this.api.catalog,fresh});
   this.etag=etag;this.selection='@stage';
+  this.timeline.setView('scene');
   this.conflict(false);
   const url=new URL(location.href);
   if(!fresh)url.searchParams.set('show',show.id);
@@ -122,7 +124,8 @@ class Editor{
   if(!['selection','notes'].includes(source))this.viewport.request(show,source==='history');
  }
  select(id){
-  if(id===this.selection)return;
+  this.timeline.setView(id==='@curves'?'curves':['@opening','@music'].includes(id)?'score':'scene');
+  if(id===this.selection){this.timeline.render();return;}
   this.history.end();this.selection=id;this.render('selection');
  }
  edit(fn,key=null,source=null){
@@ -159,7 +162,7 @@ class Editor{
   this.edit(s=>removeItem(s,id));
  }
  ground(){
-  if(!isMovable(findItem(this.show,this.selection)))return this.notice('请先在大纲或舞台选中演员、展示桌或道具');
+  if(!isMovable(findItem(this.show,this.selection)))return this.notice('请先选中演员、展示桌、道具或舞美组件');
   if(this.edit(s=>ground(s,findItem(s,this.selection)))){
    this.notice(findItem(this.show,this.selection).tableId?'已吸附到桌面槽位':'已贴合舞台地面');
   }
@@ -283,8 +286,10 @@ class Editor{
   try{await this.api.media();this.render('selection');this.notice('已刷新本地素材');}
   catch(e){this.notice(e.message,true);}
  }
- openAudio(){
+ openAudio(slot='mainTrack'){
   if(!this.api.writable)return;
+  this.audioSlot=slot;
+  $('audioTitle').textContent='上传'+tracks[slot];
   $('audioProcBox').hidden=true;
   $('musicFile').value='';
   $('audioModal').showModal();
@@ -301,6 +306,7 @@ class Editor{
  async upload(file){
   if(!file||this.uploading||!this.api.writable)return;
   this.uploading=true;
+  const slot=this.audioSlot;
   const current=this.history;
   const progress=(percentage,title)=>{
    $('audioProcStep').textContent=title;$('audioProcPct').textContent=percentage+'%';
@@ -316,12 +322,11 @@ class Editor{
    progress(100,'完成');
    if(current!==this.history)return;
    this.edit(s=>{
-    s.audio[s.audio.mainTrack?'mainTrack':'source']={kind:'local-media',mediaId:track.id};
-    s.audio.offsetSec=0;
-    if(converted.detected)s.timeline.bpm=track.bpm;
+    setTrack(s,slot,{kind:'local-media',mediaId:track.id});
+    if(slot==='mainTrack'&&converted.detected)s.timeline.bpm=track.bpm;
    });
    $('audioModal').close();
-   this.notice('配乐已就绪 · '+(converted.detected?track.bpm+' BPM，可对齐苏醒拍':'节拍不明确，可用 Tap Tempo 测拍'));
+   this.notice(tracks[slot]+'已就绪 · '+(slot!=='mainTrack'?track.originalName:converted.detected?track.bpm+' BPM，可对齐苏醒拍':'节拍不明确，可用 Tap Tempo 测拍'));
   }catch(error){progress(0,error.message);}
   finally{this.uploading=false;$('audioDrop').disabled=$('btnCloseAudio').disabled=false;}
  }
@@ -363,6 +368,7 @@ class Editor{
   $('editTimeline').onclick=()=>this.select('@timeline');
   $('conflictBanner').onclick=()=>this.compare().catch(e=>this.notice(e.message,true));
   $('btnExportJson').onclick=()=>{
+   $('jsonTitle').textContent='演出蓝图 · ShowBlueprint v'+this.show.schemaVersion;
    $('jsonPre').textContent=json(this.show);$('jsonModal').showModal();
   };
   $('btnCloseJson').onclick=()=>$('jsonModal').close();
@@ -400,7 +406,7 @@ class Editor{
    if(key===' '&&!e.defaultPrevented){e.preventDefault();if(!e.repeat)this.viewport.play();}
    if(['w','e','r'].includes(key))this.viewport.tool({w:'move',e:'rotate',r:'scale'}[key]);
    if(key==='g')this.ground();
-   if(key==='delete'&&[...this.show.tables,...this.show.props].some(i=>i.id===this.selection))this.remove(this.selection);
+   if(key==='delete'&&[...this.show.tables,...this.show.props,...(this.show.widgets??[])].some(i=>i.id===this.selection))this.remove(this.selection);
   });
   addEventListener('resize',()=>this.timeline.render());
   addEventListener('beforeunload',e=>{

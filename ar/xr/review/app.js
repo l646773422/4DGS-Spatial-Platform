@@ -85,10 +85,12 @@ function sync(){
  const interactive=durations[s.intro].card!=null;
  $('modeHelp').textContent=mode!=='hybrid'||interactive?modeHelp[mode]:
   '连续播放，可用响指或回车提前推进。';
- $('hint').textContent=s.content===localId?'进入后选择本地序列，文件不会上传。':
-  room==='mr'?'桌面使用模拟房间，头显请选择透视会话。':'在头显中切换 VR 与 MR 需要透视会话。';
+ const premiere=s.content==='id01';
+ $('hint').textContent=premiere?'头显按剧目设置首映，入场预设在桌面看片台生效。':
+  s.content===localId?'头显进入房间交互示例。本地序列需在设备上选取。':'头显进入房间交互示例。';
  $('desktop').href='./studio.html?'+q+custom;
- $('headset').href='./?'+q+'&showcase=1'+custom;
+ $('headset').href=premiere?'./premiere.html?'+new URLSearchParams({profile:'v2',show:s.stage,motion:s.motion}):
+  './?'+q+custom;
  $('mark').disabled=false;
  history.replaceState(null,'','?'+q+custom);
  reflect();

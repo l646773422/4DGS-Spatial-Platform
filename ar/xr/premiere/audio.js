@@ -1,4 +1,5 @@
 import {ShowAudio} from '../objects/show-audio.js';
+import {usesTransition} from '../show-timing.js';
 import {WindowTrack,loopFrames} from './window-track.js';
 
 async function loadProgramme(id,signal){
@@ -232,7 +233,7 @@ export class PremiereAudio extends ShowAudio{
  }
  async loadMain(source,signal,programme,settings,timeline){
   this.clearTrack();
-  if(timeline?.introDuration||settings?.transitionCue||timeline?.entryMode==='blackout-drop'){
+  if(usesTransition(timeline,settings)){
    const {ProgrammeReader}=await import('./programme-track.js');
    const {pcmReader}=await import('./remote-sequence.js');
    const local=track=>track?.kind==='local-media'?pcmReader(track.mediaId,signal):null;

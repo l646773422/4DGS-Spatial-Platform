@@ -1,5 +1,8 @@
 import {CUES,resolveAnchor} from '../show-blueprint.js';
 import {findItem,assetNames} from './gizmo.js';
+import {presentationLine} from '../show-timing.js';
+import {addKey,quantize,scenery} from './authoring.js';
+import {drawAudio,drawCurves,drawMarkers} from './score-lanes.js';
 
 export const fxNames={'twilight-sky':'星夜穹顶','star-core':'星核引导','floating-emblem':'悬空信物',
  'follow-shaft':'跟随光柱','particle-swarm':'环绕粒子群','floor-sigil':'地面阵法',
@@ -65,7 +68,21 @@ function place(parent,cls,text,left,width){
 export class Timeline{
  constructor(editor){
   this.editor=editor;this.grid=true;this.snap=true;
+  this.view='scene';
   this.lanes=$('tlLanes');
+  for(const btn of document.querySelectorAll('.track-tabs button'))btn.onclick=()=>{
+   this.setView(btn.dataset.view);
+   if(this.view==='curves')editor.select('@curves');
+   else if(this.view==='score')editor.select('@music');
+   this.render();
+  };
+  this.lanes.ondblclick=e=>{
+   // Scrubbing captures the pointer on the container, so dblclick can
+   // target it even when both presses were on the same curve.
+   const hit=document.elementFromPoint(e.clientX,e.clientY);
+   const lane=hit?.closest('[data-curve]');
+   if(lane&&!hit.closest('[data-key]'))this.insertKey(lane.dataset.curve,this.toTime(e.clientX),this.valueAt(lane,e),this.snap&&!e.altKey);
+  };
   this.lanes.addEventListener('pointerdown',e=>this.down(e));
   this.lanes.addEventListener('pointermove',e=>this.move(e));
   for(const name of ['pointerup','lostpointercapture','pointercancel'])
@@ -78,21 +95,61 @@ export class Timeline{
   $('btnSnap').onclick=()=>{
    this.snap=!this.snap;
    $('btnSnap').classList.toggle('active',this.snap);
+   $('btnSnap').setAttribute('aria-pressed',String(this.snap));
+   $('btnSnap').textContent=this.snap?'吸附 ¼ 拍':'自由拖动';
   };
   $('btnRewind').onclick=()=>editor.viewport.rewind();
   $('btnPlay').onclick=()=>editor.viewport.play();
   this.lanes.onkeydown=e=>{
+   if(e.target.dataset.key&&['Enter',' '].includes(e.key)){
+    e.preventDefault();this.chooseKey(e.target.closest('[data-curve]').dataset.curve,e.target.dataset.key);return;
+   }
+   if(e.target.dataset.marker&&['Enter',' '].includes(e.key)){
+    e.preventDefault();this.chooseAction(e.target);return;
+   }
    const cue=e.target.dataset.cue;
    if(!cue||!['ArrowLeft','ArrowRight'].includes(e.key))return;
    e.preventDefault();
-   const dt=(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?1:.1);
+   if(cue==='awaken'&&editor.show.opening?.enabled)return;
+   const dt=(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?1:this.snap?15/editor.show.timeline.bpm:.01);
    editor.edit(s=>moveCue(s.timeline,cue,s.timeline[cue+'AtSec']+dt));
    this.lanes.querySelector('[data-cue="'+cue+'"]')?.focus();
   };
  }
+ setView(view){
+  this.view=view;
+  $('trackBody').dataset.view=view;
+  for(const btn of document.querySelectorAll('.track-tabs button'))btn.setAttribute('aria-pressed',String(btn.dataset.view===view));
+  $('trackHelp').textContent={scene:'拖动菱形调整节点 · 拖动色条调整时间窗',
+   score:'转场跟随苏醒首拍 · 点击任意轨道定位',curves:'双击加帧 · 拖动改时刻与强度'}[view];
+ }
+ chooseAction(el){
+  const {editor}=this;
+  editor.inspector.cueId=el.dataset.marker;
+  editor.select('@actions');editor.inspector.render();
+  editor.viewport.seek(+el.dataset.time);
+  this.render();
+ }
+ chooseKey(name,id){
+  const {editor}=this;
+  this.setView('curves');
+  editor.inspector.curve=name;editor.inspector.curveId=id;
+  editor.select('@curves');editor.inspector.render();this.render();
+ }
+ insertKey(name,t,value,snap=this.snap){
+  const {editor}=this;
+  const line=presentationLine(editor.show);
+  const at=round(clamp(quantize(t,line,snap)-line.mainOffsetSec,0,editor.show.timeline.duration));
+  let key;
+  if(editor.edit(show=>{key=addKey(show,name,at,value);}))this.chooseKey(name,key.id);
+ }
+ valueAt(lane,e){
+  const {top,height}=lane.querySelector('.curve-plot').getBoundingClientRect();
+  return Math.round(100*clamp(2*(1-(e.clientY-top)/height),0,2))/100;
+ }
  toTime(clientX){
   const rect=this.lanes.getBoundingClientRect();
-  const {duration}=this.editor.show.timeline;
+  const {duration}=this.line;
   return clamp((clientX-rect.left)/rect.width*duration,0,duration);
  }
  down(e){
@@ -101,12 +158,22 @@ export class Timeline{
   const bar=e.target.closest('[data-item]');
   const {editor}=this;
   const start=this.toTime(e.clientX);
-  const drag={pointer:e.pointerId,start,cue};
-  if(bar){
+  const line=this.line;
+  if(cue==='awaken'&&line.introDuration){editor.viewport.seek(line.awakenAtSec);return;}
+  const drag={pointer:e.pointerId,start,cue,line};
+  const key=e.target.closest('[data-key]'),marker=e.target.closest('[data-marker]');
+  if(marker){e.preventDefault();this.chooseAction(marker);return;}
+  if(key){
+   const lane=key.closest('[data-curve]'),name=lane.dataset.curve,id=key.dataset.key;
+   const p=editor.show.curves[name].find(row=>row.id===id);
+   this.chooseKey(name,id);
+   if(p.locked)return;
+   Object.assign(drag,{name,id,lane,at:p.at});
+  }else if(bar){
    const id=bar.dataset.item,row=findItem(editor.show,id);
    editor.select(id);
    if(row.locked)return;
-   const keys=row.type?['start','end']:['appear','dissolve'];
+   const keys='start' in row?['start','end']:['appear','dissolve'];
    const raw=keys.map(k=>row[k]);
    Object.assign(drag,{id,keys,raw,bounds:raw.map(t=>resolveAnchor(t,editor.show.timeline)),edge:e.target.dataset.edge});
   }else if(!cue){
@@ -121,17 +188,24 @@ export class Timeline{
   if(!drag||e.pointerId!==drag.pointer)return;
   const t=this.toTime(e.clientX);
   if(drag.seek){this.editor.viewport.preview(t);return;}
-  const snap=n=>this.snap?Math.round(n*10)/10:round(n);
+  const offset=drag.line.mainOffsetSec;
+  const snap=n=>quantize(n,drag.line,this.snap&&!e.altKey)-offset;
   this.editor.edit(show=>{
    const line=show.timeline;
    if(drag.cue){moveCue(line,drag.cue,snap(t));return;}
+   if(drag.name){
+    const key=show.curves[drag.name].find(p=>p.id===drag.id);
+    key.at=shiftAnchor(drag.at,clamp(snap(t),0,line.duration),line);
+    key.value=this.valueAt(drag.lane,e);
+    return;
+   }
    const item=findItem(show,drag.id);
    const [a,b]=drag.bounds,[from,to]=drag.keys;
    const gap=Math.min(.1,b-a);
    if(drag.edge==='l')item[from]=shiftAnchor(drag.raw[0],clamp(snap(t),0,b-gap),line);
    else if(drag.edge==='r')item[to]=shiftAnchor(drag.raw[1],clamp(snap(t),a+gap,line.duration),line);
    else{
-    const delta=clamp(snap(t-drag.start),-a,line.duration-b);
+    const delta=clamp(snap(a+offset+t-drag.start)-a,-a,line.duration-b);
     item[from]=shiftAnchor(drag.raw[0],a+delta,line);
     item[to]=shiftAnchor(drag.raw[1],b+delta,line);
    }
@@ -152,11 +226,12 @@ export class Timeline{
   ruler.replaceChildren();
   for(let i=0;i<duration;i+=step)place(ruler,'tl-tick',i+'s',100*i/duration);
   if(this.grid){
-   const beat=60/bpm,factor=beat/duration*ruler.clientWidth<5?4:1;
+   const beat=60/bpm,px=beat/duration*ruler.clientWidth;
+   const factor=px<5?4:px>=12?.25:1;
    for(let i=Math.ceil(-awakenAtSec/(beat*factor));;i++){
     const t=awakenAtSec+i*beat*factor;
     if(t>=duration)break;
-    place(ruler,'tl-beat'+(i*factor%4?'':' downbeat'),'',100*t/duration);
+    place(ruler,'tl-beat'+(i*factor%1?' quarter':i*factor%4?'':' downbeat'),'',100*t/duration);
    }
   }
   $('bpmTag').textContent=bpm+' BPM';
@@ -165,15 +240,17 @@ export class Timeline{
  drawBars(lane,items,line){
   const segments=items.map(item=>{
    const a=item.start??item.appear,b=item.end??item.dissolve;
-   return {item,a,b,start:resolveAnchor(a,line),end:resolveAnchor(b,line)};
+   const at=value=>clamp(resolveAnchor(value,this.editor.show.timeline)+line.mainOffsetSec,0,line.duration);
+   return {item,a,b,start:at(a),end:at(b)};
   });
   const top=lane.scrollTop;
   lane.replaceChildren();
   const rows=packRows(segments);
   rows.forEach((row,index)=>{
    for(const {item,a,b,start,end} of row){
-    const name=fxNames[item.type]??item.name??assetNames[item.assetId]??'展示桌';
-    const kind=item.type?(['ambient-dust','follow-shaft','twilight-sky','floor-sigil'].includes(item.type)?'fx alt':'fx'):
+    if(end<=start)continue;
+    const name=scenery[item.type]?.name??fxNames[item.type]??item.name??assetNames[item.assetId]??'展示桌';
+    const kind=scenery[item.type]?'widget':item.type?(['ambient-dust','follow-shaft','twilight-sky','floor-sigil'].includes(item.type)?'fx alt':'fx'):
      item.assetId?'prop':'table';
     const el=place(lane,'clip-bar '+kind+(item.id===this.editor.selection?' selected':''),'',
      100*start/line.duration,100*(end-start)/line.duration);
@@ -189,7 +266,8 @@ export class Timeline{
   if(!rows.length)place(lane,'empty-lane',lane.id==='laneProps'?'在左侧素材架添加展示桌或道具':'从大纲启用特效');
  }
  render(){
-  const {show}=this.editor,line=show.timeline,{duration}=line;
+  const {show}=this.editor,line=presentationLine(show),{duration}=line;
+  this.line=line;
   $('tcDur').textContent=timecode(duration);
   this.drawRuler(line);
   const acts=$('laneActs'),clip=$('laneCoverage');
@@ -197,7 +275,9 @@ export class Timeline{
   const scale=acts.clientWidth/duration;
   const pins=CUES.map(cue=>line[cue+'AtSec']*scale);
   line.acts.forEach((act,i)=>{
-   const a=resolveAnchor(act.start,line),b=resolveAnchor(act.end,line);
+   const at=v=>clamp(resolveAnchor(v,show.timeline)+line.mainOffsetSec,0,duration);
+   const a=at(act.start),b=at(act.end);
+   if(b<=a) return;
    const strip=place(acts,'act-seg a'+i%3,'',100*a/duration,100*(b-a)/duration);
    let x=a*scale+8,left=x,width=0;
    for(const pin of [...pins,b*scale+28]){
@@ -206,14 +286,21 @@ export class Timeline{
     if(pin>b*scale)break;
     x=Math.max(x,pin+34);
    }
-   const label=place(strip,'act-title','第 '+(i+1)+' 幕 · '+act.name);
+   if(width<34)return;
+   const label=place(strip,'act-title',width<76?act.name:'第 '+(i+1)+' 幕 · '+act.name);
    label.style.left=(left-a*scale)+'px';label.style.maxWidth=width+'px';
   });
+  if(line.introDuration){
+   const intro=place(acts,'act-seg prologue','序章 · 14 s',0,100*line.introDuration/duration);
+   intro.title='虫洞 · 翻书 · 艺人卡 · 粒子标题';
+  }
   let last=-Infinity;
   for(const cue of CUES){
    const time=line[cue+'AtSec'],label=cueNames[cue]+' '+round(time)+'s';
    const pin=place(acts,'cue-pin'+(this.drag?.cue===cue?' dragging':''),'',100*time/duration);
-   pin.dataset.cue=cue;pin.title=label;pin.tabIndex=0;
+   const fixed=!!line.introDuration&&cue==='awaken';
+   pin.dataset.cue=cue;pin.title=fixed?'长序首拍固定在 14 秒':label;pin.tabIndex=0;
+   if(fixed)pin.setAttribute('aria-disabled','true');
    pin.setAttribute('role','slider');pin.setAttribute('aria-label',cueNames[cue]);
    pin.setAttribute('aria-valuenow',time);pin.setAttribute('aria-valuemax',duration);
    place(pin,'cue-diamond','');
@@ -228,17 +315,22 @@ export class Timeline{
    const segment=place(clip,'cov-seg '+type,title,100*start/duration,100*(end-start)/duration);
    segment.title=title;
   }
-  const active=show.effects.filter(f=>f.enabled),props=[...show.tables,...show.props];
+  drawMarkers(this.editor,clip,duration);
+  if(this.view==='score'){drawAudio(this.editor,line);return;}
+  if(this.view==='curves'){drawCurves(this.editor,line);return;}
+  const active=show.effects.filter(f=>f.enabled&&!(f.type==='star-core'&&(line.introDuration||line.entryMode!=='statue-awaken'))&&
+   !(f.type==='twilight-sky'&&line.introDuration));
+  const props=[...show.tables,...show.props,...(show.widgets??[])];
   $('fxCountTag').textContent=active.length+' / 8';
   $('propCountTag').textContent=props.length+' 件';
   this.drawBars($('laneEffects'),active,line);
   this.drawBars($('laneProps'),props,line);
  }
  tick({clock,evaluated}){
-  const line=this.editor.show.timeline;
+  const line=this.line??presentationLine(this.editor.show);
   $('tcNow').textContent=timecode(clock.time);
   $('playhead').style.left=100*clock.time/line.duration+'%';
-  $('actBadge').textContent=evaluated?.act?.name??(clock.ended?'谢幕':'预演');
+  $('actBadge').textContent=clock.time<line.introDuration?'序章':evaluated?.act?.name??(clock.ended?'谢幕':'预演');
   const play=clock.ended?'↺ 重播':clock.playing?'Ⅱ 暂停':'▶ 播放';
   if($('btnPlay').textContent!==play)$('btnPlay').textContent=play;
  }

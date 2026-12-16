@@ -36,7 +36,7 @@ h1{font-size:clamp(28px,3vw,54px);font-weight:640;line-height:1.28;letter-spacin
 .arrows{gap:10px;position:absolute;right:28px;bottom:32px}
 .arrows button{width:41px;height:41px;border:1px solid #ffffff57;border-radius:50%;background:#16171990;backdrop-filter:blur(7px)}
 .arrows button:hover{background:var(--paper);color:#161619}
-.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
 .strip button{flex-direction:column;align-items:flex-start;gap:10px;text-align:left;min-width:0;color:#c4c8d0;font-size:14px}
 .strip .thumb{position:relative;isolation:isolate;width:100%;overflow:hidden;aspect-ratio:2.04;border-radius:8px;background:#1c1d23}
 .strip img{filter:brightness(.75);transition:filter .2s,transform .4s}
@@ -121,7 +121,7 @@ textarea{font:inherit;line-height:1.8;padding:12px;resize:vertical}
  .imageNumber{top:14px;left:15px;font-size:11px;padding:3px 6px}.identity{left:16px;right:12px;bottom:18px}
  #english{font-size:10px;letter-spacing:2px}h1{font-size:clamp(20px,5.4vw,29px);margin:5px 0 0}
  .arrows{right:10px;bottom:auto;top:11px;gap:6px}.arrows button{height:32px;width:32px}
- .strip{gap:7px}.strip .thumb{aspect-ratio:1.45;border-radius:5px}.strip button{gap:7px;font-size:12px}
+ .strip{gap:7px;grid-template-columns:repeat(3,minmax(0,1fr))}.strip .thumb{aspect-ratio:1.45;border-radius:5px}.strip button{gap:7px;font-size:12px}
  .strip button[aria-pressed=true] .thumb::after{width:16px;height:16px;bottom:4px;right:4px;font-size:10px}
  #setup{display:flex;gap:15px;padding:17px}.launch{grid-template-columns:1fr}
  h2{font-size:18px}footer{min-height:72px;font-size:12px}

@@ -1,22 +1,32 @@
 import {shortForm} from './cue-sheet.js';
 
-// Bounded, 0.01 ms buckets. Keep the raw sum and maximum
-// so late callbacks, including visibility gaps, never disappear from the report.
+// 0.01 ms buckets. The long tail includes first-use shader builds and
+// visibility gaps, which can dominate the short preparation segment.
+const MAX_STALLS=4096;
 class Intervals{
- constructor(){this.bins=new Uint32Array(25001);this.count=this.ms=this.max=this.late=0;}
+ constructor(){
+  this.bins=new Uint32Array(25000);this.stalls=[];
+  this.count=this.ms=this.max=this.late=this.late90=0;
+ }
  add(ms){
-  this.bins[Math.min(25000,Math.round(ms*100))]++;
+  const bin=Math.round(ms*100);
+  if(bin<this.bins.length)this.bins[bin]++;
+  else if(this.stalls.length<=MAX_STALLS)this.stalls.push(bin);
   this.count++;this.ms+=ms;this.max=Math.max(this.max,ms);
   if(ms>13.89)this.late++;
+  if(bin>1111)this.late90++;
  }
  percentile(q){
   if(!this.count)return null;
   let left=Math.ceil(q*this.count);
-  for(let i=0;i<this.bins.length;i++)if((left-=this.bins[i])<=0)return i===25000?'>=250':i/100;
+  for(let i=0;i<this.bins.length;i++)if((left-=this.bins[i])<=0)return i/100;
+  // Preserve the lower bound after an exceptionally long stalled session.
+  if(this.stalls.length>MAX_STALLS)return '>=250';
+  return this.stalls.sort((a,b)=>a-b)[left-1]/100;
  }
  report(){
   return {count:this.count,p95:this.percentile(.95),p99:this.percentile(.99),max:this.max,
-   meanHz:this.ms?1000*this.count/this.ms:null,over13_89:this.late};
+   meanHz:this.ms?1000*this.count/this.ms:null,over13_89:this.late,over11_11:this.late90};
  }
 }
 

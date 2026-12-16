@@ -1,4 +1,5 @@
-import {mainTrack} from '../show-timing.js';
+import {mainTrack,presentationLine} from '../show-timing.js';
+import {mirrorHeights} from '../objects/stage/optics-v2.js';
 import {desktop} from '../premiere/runtime.js';
 import {PremiereAudio} from '../premiere/audio.js';
 import {classifyChange,showBudget,LIMITS,STAGES} from '../show-blueprint.js';
@@ -42,9 +43,9 @@ export class Viewport{
  }
  async mount(){
   const {editor}=this;
-  const show=editor.show;
+  const show=editor.show,line=presentationLine(show);
   this.session=await desktop($('output'),{blueprint:show,editor:true,audio:this.audio,
-   startAt:Math.min(show.timeline.petalAtSec+1.2,show.timeline.freezeAtSec-.2),
+   startAt:Math.min(line.petalAtSec+1.2,line.freezeAtSec-.2),
    notify:m=>this.loading(m),error:e=>this.fail(e),update:s=>this.tick(s)});
   const {rig}=this.session;
   this.gizmo=new Gizmo(editor,this.session);
@@ -80,7 +81,12 @@ export class Viewport{
   await this.scene.boot;
   if(this.fault)return;
   this.ready=true;
-  this.director.adaptive.opticalOptions.reflection=true;
+  this.mirror=false;
+  $('previewMirror').onclick=()=>{
+   this.mirror=!this.mirror;
+   this.director.adaptive.opticalOptions.reflection=this.mirror;
+   $('previewMirror').setAttribute('aria-pressed',String(this.mirror));
+  };
   if(editor.show!==show||this.pico)this.request(editor.show);
   editor.timeline.render();
   editor.buttons();
@@ -97,6 +103,12 @@ export class Viewport{
   if(!this.ready)return;
   void this.audio.unlock();
   this.scene.command({action:'play'});
+ }
+ seek(t,cinema=false){
+  if(!this.ready)return;
+  if(cinema)this.session.rig.cut(0);
+  this.director.playing=false;
+  this.director.seek(t);
  }
  preview(t){this.director?.clock.preview(t);}
  commitPreview(){this.director?.clock.commitPreview();}
@@ -125,6 +137,7 @@ export class Viewport{
    scene.picoPreview=session.renderer.picoPreview=this.pico;
    session.renderer.modelQuality=this.pico?'medium':'high';
    scene.director.accumulation=this.pico?'direct':'float';
+   scene.director.adaptive.opticalOptions.reflection=!this.pico||this.mirror;
    scene.director.adaptive.pause('profile');
    this.sorts.length=0;
   }
@@ -145,6 +158,8 @@ export class Viewport{
   text('vpSub',STAGES[show.stage.id].subtitle.toUpperCase()+' · STAGE ROOT (0, 0, 0)');
   text('hudSplats',propSplats.toLocaleString('en-US')+' / 60k');
   text('hudDraws',overlayDraws+' / '+LIMITS.overlay);
+  $('widgetFoot').hidden=!budget.widgetDraws;
+  text('hudWidgets',budget.widgetDraws+' / 8 绘制 · '+budget.widgetTriangles.toLocaleString('en-US')+' 面');
   meter('Splats',propSplats,LIMITS.props);meter('Draws',overlayDraws,LIMITS.overlay);
   $('verdictDot').className='verdict-dot '+v;
   text('verdictLabel',v==='block'?'PICO 超标':v==='warn'?'PICO 临界':'PICO 预算内');
@@ -163,6 +178,14 @@ export class Viewport{
   if(this.sorts.length>90)this.sorts.shift();
   if(now-this.lastSample<300)return;
   this.lastSample=now;
+  if(this.pico){
+   const {opticsV2,id}=state.stageState;
+   const mirror=Number.isFinite(mirrorHeights[id]);
+   $('previewMirror').disabled=!mirror;
+   text('previewMirror',!mirror?'无镜面':opticsV2?.reflection?'倒影 256 px':this.mirror?'倒影保护中':'倒影关');
+   text('picoPath','解析光晕 · '+(state.opening?'序章':state.evaluated?.act?.name??'主场'));
+   $('picoBanner').title='模拟 PICO · 中画质 · 无全屏 Bloom · 核心深度关闭 · 静止装饰 · 真机帧率另测';
+  }
   const metrics=renderer.diagnosticsSnapshot(),pcm=this.audio.ledger.main;
   const ms=intervals.slice(-30),fps=Math.round(1000*ms.length/ms.reduce((a,b)=>a+b,0));
   const p95=[...this.sorts].sort((a,b)=>a-b)[Math.ceil(this.sorts.length*.95)-1]??0;

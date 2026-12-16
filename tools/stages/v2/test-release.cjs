@@ -58,34 +58,42 @@ const run=async()=>{
   await phone.goto(origin+'/ar/',{waitUntil:'networkidle'});
   assert.ok(phoneFiles.length>1&&!phoneFiles.some(u=>/\/three\/|\/stages\/|\/premiere[./]|\.(ogg|m4a|glb|hdr)$/.test(u)));
   report.phoneFiles=phoneFiles;await phone.close();
-  for(const prefix of ['/','/4dgs/','/ar/']){
+  const stages=['celestial-pavilion','prism-nova','abyssal-aurora','cyber-observatory','neon-arena'];
+ for(const prefix of ['/','/4dgs/','/ar/']){
+   const start=requests.length;
    const response=await page.goto(origin+prefix+'xr/premiere.html?profile=v2');
    assert.equal(response.headers()['x-lumina-stage'],release.version);
    await page.waitForSelector('#enter:enabled');
-   assert.equal(await page.locator('.programme').count(),4);
+   assert.equal(await page.locator('.programme').count(),stages.length);
    report.prefixes.push(prefix);
+   assert.ok(!requests.slice(start).some(u=>/\/three\/|\.wasm|\.glb|\.hdr/.test(u)));
+   await page.click('#enter');
+   for(const id of stages){
+    if(id!==stages[0])await page.evaluate(()=>premiere.scene.command({action:'venue'}));
+    await page.waitForFunction(id=>premiere.scene?.stageConfig?.id===id&&!premiere.scene.venueChange&&premiere.scene.snapshot?.clock.time>.12,id,{timeout:50000});
+    await page.evaluate(()=>premiere.scene.director.seek(12.5));
+    await page.waitForFunction(()=>premiere.scene.petal&&premiere.audio.trackVoice);
+    await page.click('#output',{position:{x:720,y:395}});
+    const result=await page.evaluate(()=>{
+     const {scene,audio,session}=premiere;
+     return {id:scene.stageConfig.id,profile:scene.profile,gl:session.gl.getError(),pcm:audio.ledger,
+      widgets:session.renderer.stage.box.widgets?.stats,mixer:session.renderer.stage.box.mixer?.time,hit:scene.pickedAt,cameras:[...document.querySelector('#camera').options].map(o=>o.textContent)};
+    });
+    assert.equal(result.gl,0);assert.equal(result.profile,'premiere-v2');assert.equal(result.id,id);
+    assert.ok(result.hit>=12&&result.pcm.peak<=24*1048576);
+    if(id==='neon-arena'){
+     assert.deepEqual(result.widgets,{draws:6,instances:6,triangles:1756,splats:0});
+     assert.ok(requests.slice(start).includes(prefix+'content/stages/'+id+'/manifest.json'));
+    }else{
+     assert.ok(result.mixer>=12);
+     assert.ok(requests.slice(start).includes(prefix+'content/stages/'+id+'/premiere/stage.glb'));
+    }
+    report.stages.push({...result,prefix});
+   }
+   assert.equal(new Set(report.stages.slice(-stages.length).map(s=>s.cameras[0])).size,stages.length);
+   await page.evaluate(()=>premiere.scene.command({action:'exit'}));
+   await page.waitForSelector('#foyer');
   }
-  assert.ok(!requests.some(u=>/\/three\/|\.wasm|\.glb|\.hdr/.test(u)));
-  await page.click('#enter');
-  for(const id of ['celestial-pavilion','prism-nova','abyssal-aurora','cyber-observatory']){
-   if(report.stages.length)await page.evaluate(()=>premiere.scene.command({action:'venue'}));
-   await page.waitForFunction(id=>premiere.scene?.stageConfig?.id===id&&!premiere.scene.venueChange&&premiere.scene.snapshot?.clock.time>.12,id,{timeout:50000});
-   await page.evaluate(()=>premiere.scene.director.seek(12.5));
-   await page.waitForFunction(()=>premiere.scene.petal&&premiere.audio.trackVoice);
-   await page.click('#output',{position:{x:720,y:395}});
-   const result=await page.evaluate(()=>{
-    const {scene,audio,session}=premiere;
-    return {id:scene.stageConfig.id,profile:scene.profile,gl:session.gl.getError(),pcm:audio.ledger,
-     mixer:session.renderer.stage.box.mixer?.time,hit:scene.pickedAt,cameras:[...document.querySelector('#camera').options].map(o=>o.textContent)};
-   });
-   assert.equal(result.gl,0);assert.equal(result.profile,'premiere-v2');assert.equal(result.id,id);
-   assert.ok(result.hit>=12&&result.mixer>=12&&result.pcm.peak<24*1048576);
-   assert.ok(requests.some(x=>x.includes(id+'/premiere/stage.glb')));
-   report.stages.push(result);
-  }
-  assert.equal(new Set(report.stages.map(s=>s.cameras[0])).size,4);
-  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
-  await page.waitForSelector('#foyer');
   report.requests=requests.length;
   assert.deepEqual(report.errors,[]);
   console.log('PASS Premiere',release.version,report.stages.length,'stages',report.requests,'local requests');
