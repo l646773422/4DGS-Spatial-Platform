@@ -87,7 +87,7 @@ export function airParticles(layers,name,count,body,fragment){
 
 // Integrate a finite shaft in local metres. Clamp its interval at the
 // dancer plane in each pass instead of drawing two whole overlapping cones.
-export function airBeam(layers,{from,to,radius,color,phase,density}){
+export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06}){
  const start=new T.Vector3(...from),end=new T.Vector3(...to);
  const axis=end.clone().sub(start),length=axis.length();
  axis.normalize();
@@ -101,7 +101,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density}){
  }
  const u=layers.uniforms;
  Object.assign(u,{beamStart:{value:start},beamAxis:{value:axis},beamShape:{value:new T.Vector4(radius,length,phase,density)},
-  beamColor:{value:new T.Vector3(...color)}});
+  beamOpacity:{value:opacity},beamColor:{value:new T.Vector3(...color)}});
  const vertexShader=`varying vec3 wall;
   varying vec2 zClip;
   void main(){
@@ -111,6 +111,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density}){
  const fragmentShader=plane+lensGLSL+displayGLSL+`
   uniform vec3 beamStart,beamAxis,beamColor;
   uniform vec4 beamShape;
+  uniform float beamOpacity;
   varying vec3 wall;
   varying vec2 zClip;
   void main(){
@@ -136,7 +137,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density}){
    float g=beamShape.z;
    float hg=(1.-g*g)/pow(max(.04,1.+g*g+2.*g*k),1.5);
    float optical=beamShape.w*max(0.,hi-lo)*profile*(.23+.44*hg);
-   gl_FragColor=vec4(displayRGB(beamColor),min(.06,optical)*airLight);
+   gl_FragColor=vec4(displayRGB(beamColor),min(beamOpacity,optical)*airLight);
   }`;
  return split(layers,'Sun shaft',geo,vertexShader,fragmentShader);
 }

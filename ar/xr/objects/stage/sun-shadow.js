@@ -49,6 +49,14 @@ export const shadowGLSL=`
  uniform highp sampler2D sunMap;
  uniform mat4 shadowClip;
  uniform float mappedSun;
+ float shadowCoverage(vec2 uv,float w){
+  if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return 0.;
+  float tr=textureLod(sunMap,uv+w*vec2(-.94,-.37),0.).r+
+           textureLod(sunMap,uv+w*vec2(.46,-.82),0.).r+
+           textureLod(sunMap,uv+w*vec2(.83,.48),0.).r+
+           textureLod(sunMap,uv+w*vec2(-.27,.91),0.).r;
+  return 1.-.25*tr;
+ }
  float actorShade(vec3 p,vec3 sun,float reach){
   if(uContactBody.w<=0.||sun.y<=0.)return 0.;
   vec3 rel=p-vec3(uContactBody.x,0.,uContactBody.y);
@@ -61,12 +69,7 @@ export const shadowGLSL=`
    return .52*fade*exp2(-q*q-d*d*.23);
   }
   vec2 uv=.5+.5*(shadowClip*vec4(p,1.)).xy;
-  if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return 0.;
   float w=(.01+.00466*max(0.,d))*uContactBody.z*.67;
-  float tr=textureLod(sunMap,uv+w*vec2(-.94,-.37),0.).r+
-           textureLod(sunMap,uv+w*vec2(.46,-.82),0.).r+
-           textureLod(sunMap,uv+w*vec2(.83,.48),0.).r+
-           textureLod(sunMap,uv+w*vec2(-.27,.91),0.).r;
-  return (1.-.25*tr)*fade;
+  return shadowCoverage(uv,w)*fade;
  }
 `;

@@ -24,6 +24,15 @@ export const reliefGLSL=`
  }
  float sq(float x){return x*x;}
  float bell(float x){return exp2(-x*x);}
+ float microGlints(vec2 uv,vec3 n,vec3 v,vec3 light,float rarity){
+  float radius=max(length(dFdx(uv)),length(dFdy(uv)));
+  float attenuation=1.-smoothstep(.64,2.05,radius);
+  float crystalSeed=hash21(floor(uv));
+  float intensity=smoothstep(rarity,1.,crystalSeed);
+  vec3 h=normalize(light+v);
+  float flash=bell((dot(h,n)-crystalSeed)*39.);
+  return intensity*flash*attenuation*bell(length(fract(uv)-.5)*3.6);
+ }
  float ridgeNoise(vec2 p){
   float f=0.;
   mat2 m=mat2(1.71,1.19,-1.19,1.71);

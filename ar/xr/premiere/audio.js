@@ -300,7 +300,8 @@ export class PremiereAudio extends ShowAudio{
   }
   const ir=await decode(this.ctx,new URL(spec.ir,base),signal,files);
   signal.throwIfAborted();
-  if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
+  const limit=stageId==='dunhuang-grotto'?1.8+1/ir.sampleRate:1.6;
+  if(ir.duration>limit||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
   this.tones={};
   if(story&&stageId==='cyber-observatory')this.tones.bronze=venueVoice(this.ctx,true);
   if(story&&stageId==='abyssal-aurora')this.tones={glass:glassChime(this.ctx),echo:venueVoice(this.ctx,false)};

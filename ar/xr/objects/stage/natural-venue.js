@@ -163,7 +163,7 @@ export async function naturalVenue(layers,assets,signal,style){
   light.frontFill=style.fill;
   light.strength*=style.incident?.(u,style.profile,scene)??1;
  }
- return assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
+ const venue=assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
   dress(back,uniforms,meshes){
    const sky=style.sky?atmosphere(layers,style.sky):null;
    const update=style.air(layers,meshes);
@@ -186,4 +186,6 @@ export async function naturalVenue(layers,assets,signal,style){
    }};
   }
  });
+ venue.animationTime=style.animationTime??(clock=>clock.stageTime??clock.time);
+ return venue;
 }
