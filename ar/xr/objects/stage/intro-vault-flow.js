@@ -31,13 +31,27 @@ function shells(){
 
 const spine=`
  vec3 centerline(float dist){
-  float s=dist*.13;
-  float bow=smoothstep(1.,12.,dist)*(1.-smoothstep(17.,28.,dist));
-  return vec3(.43*sin(s+clock*.26)*bow,
-   1.55-.1031*dist+.32*cos(s+clock*.19)*bow,4.2-dist);
+  float s=dist*.11;
+  float bow=smoothstep(2.,13.,dist)*(1.-smoothstep(18.,28.,dist));
+  return vec3(.22*sin(s+clock*.18)*bow,
+   1.55-.082*dist+.18*cos(s+clock*.14)*bow,4.2-dist);
  }
- float passage(){return smoothstep(.04,.49,trip);}
- float surgeOut(){return smoothstep(.76,1.,trip);}
+ // Silky PICO-style traversal curve:
+ // 0.00..0.32: slow breathing expansion of a compact distant nebula portal
+ // 0.32..0.76: smooth velvety cloud surge sweeping softly past the viewer
+ // 0.76..1.00: gentle deceleration & cloud parting into pure dark space
+ float warpDistance(){
+  float s1=smoothstep(.24,.84,trip);
+  float s2=smoothstep(.34,.72,trip);
+  return trip*1.1+5.6*s1+3.4*s2;
+ }
+ float warpSpeed(){
+  float accel=smoothstep(.22,.52,trip);
+  float decel=1.-smoothstep(.60,.94,trip);
+  return pow(clamp(accel*decel,0.,1.),1.2);
+ }
+ float portalBloom(){return smoothstep(.02,.62,trip);}
+ float exitPart(){return smoothstep(.68,.98,trip);}
 `;
 
 const vertex=spine+`
@@ -46,75 +60,79 @@ const vertex=spine+`
  varying vec4 motion;
  void main(){
   float layer=position.z;
-  float dist=mix(mix(10.2,-4.,passage()),28.,position.y);
-  float t=trip*9.+clock*.63;
+  float bloom=portalBloom();
+  float part=exitPart();
+  float dist=mix(mix(16.2,-3.8,smoothstep(.16,.74,trip)),28.,position.y);
+  float t=warpDistance()*.92+clock*.18;
   float wave=dist+t;
   float a=position.x*tau;
-  float twist=layer<.5?.054:layer<1.5?.125:.215;
+  float twist=layer<.5?.042:layer<1.5?.095:.14;
   float direction=layer>1.5?-1.:1.;
-  a+=twist*(dist+direction*t*.77)+.18*sin(wave*.32+layer);
-  float radius=2.11-.25*layer+.13*sin(a*3.-wave*.39)+.17*sin(a*2.+wave*.48);
-  radius+=.058*cos(7.*a+wave*.41);
-  radius=mix(radius,1.27+.035*sin(3.*a),smoothstep(15.,27.,dist));
-  radius*=1.-.48*smoothstep(26.8,28.,dist);
-  radius*=1.+.64*surgeOut();
+  a+=twist*(dist+direction*t*.62)+.16*sin(wave*.24+layer);
+  // Start as a compact distant cloud ring (~1/8 viewport), swell smoothly to engulf, then part open.
+  float baseR=mix(.56,2.35,pow(bloom,1.25))-.18*layer;
+  float radius=baseR+.16*sin(a*3.-wave*.28)+.14*cos(a*2.+wave*.34);
+  radius+=.07*sin(5.*a+wave*.31);
+  radius=mix(radius,mix(.32,1.15,bloom)+.04*sin(3.*a),smoothstep(16.,27.5,dist));
+  radius*=1.-.42*smoothstep(26.5,28.,dist);
+  radius*=1.+1.95*part*part;
   vec3 p=centerline(dist)+vec3(cos(a),sin(a),0.)*radius;
   vec4 v=modelViewMatrix*vec4(p,1.);
   surface=vec4(position.x,dist,layer,rim);
-  motion=vec4(position.y,t,length(v.xyz),.5+.5*cos(a+.26*dist+.87*t));
+  motion=vec4(position.y,t,length(v.xyz),.5+.5*cos(a+.22*dist+.64*t));
   gl_Position=projectionMatrix*v;
  }`;
 
-const fragment=`
+const fragment=spine+`
  varying vec4 surface;
  varying vec4 motion;
  void main(){
   float u=surface.x,s=surface.y,layer=surface.z,rim=surface.w;
   float d=motion.x,t=motion.y;
-  float speed=layer<.5?.75:layer<1.5?1.16:1.39;
-  float flow=s+t*speed;
+  float speed=warpSpeed();
+  float bloom=portalBloom();
+  float part=exitPart();
+  float flowRate=layer<.5?.62:layer<1.5?.92:1.12;
+  float flow=s+t*flowRate;
   float spin=layer>1.5?-1.:1.;
-  vec2 coord=vec2(2.*u-.032*spin*t+.014*s,flow*.087);
+  vec2 coord=vec2(2.*u-.024*spin*t+.012*s,flow*.068);
   vec3 noise=texture2D(mist,coord).rgb;
-  vec2 uv=vec2(4.*u+.077*spin*t-.037*s,flow*.164);
-  vec3 fine=texture2D(mist,uv+.11*noise.rb).rgb;
-  float zone=smoothstep(0.,.86,motion.w+.22*noise.b);
-  vec3 blue=ice*vec3(.09,.34,.94);
-  vec3 purple=iris*vec3(.93,.23,1.);
-  vec3 base=mix(blue,purple,zone);
-  vec3 lightEdge=mix(ice,iris,zone);
-  float glow=peak(s-26.42,1.16);
-  float shade=.22+.78*smoothstep(.25,1.,noise.r+.27*fine.g);
-  float travel=flow*1.08+noise.b*2.36+fine.r*.64;
-  float filaments=peak(sin(travel+.41*noise.g),4.5);
+  vec2 uv=vec2(4.*u+.052*spin*t-.028*s,flow*.128);
+  vec3 fine=texture2D(mist,uv+.14*noise.rb).rgb;
+  // Soft smoky nebula palette: deep indigo -> soft violet -> subtle aqua/rose iridescent crests.
+  float zone=smoothstep(.08,.92,motion.w+.26*noise.b);
+  vec3 deepIndigo=vec3(.07,.06,.24);
+  vec3 softViolet=iris*vec3(.52,.22,.78);
+  vec3 aquaMist=ice*vec3(.32,.84,.96);
+  vec3 rosePearl=vec3(.78,.42,.74);
+  vec3 base=mix(deepIndigo,softViolet,zone);
+  vec3 irid=mix(aquaMist,rosePearl,smoothstep(.28,.78,fine.g));
+  float billow=smoothstep(.16,.92,.58*noise.r+.32*fine.r+.18*fine.g);
+  float wisp=pow(max(0.,sin(flow*.72+noise.b*2.6+fine.r*.9)*.5+.5),2.2);
   vec3 c;
   float alpha=1.;
   if(layer<.5){
-   // Broad turbulent walls, with narrow iridescent rifts in the cloud.
-   float pocket=pow(.5+.5*cos(travel),2.);
-   float cloud=shade*(.54*noise.r+.34*fine.r+.12*fine.g);
-   float curl=peak(noise.r-.41-.18*fine.r,11.);
-   c=base*cloud*(.046+.47*pocket+.15*filaments);
-   c+=lightEdge*shade*(.085*curl+.043*filaments*fine.g);
-   c+=mix(base,lightEdge,.42)*glow*(.17+.64*shade);
-   c+=lightEdge*(.39+shade)*peak(s-26.98,8.);
-   c*=1.-smoothstep(27.08,28.,s);
-   c*=smoothstep(1.4,10.,s);
+   // Broad velvety nebula clouds with gentle iridescent cresting.
+   float rimGlow=peak(s-24.8,1.35)*.48;
+   c=base*billow*(.22+.62*wisp);
+   c+=irid*billow*pow(fine.r,1.8)*(.12+.28*speed+.22*wisp);
+   c+=mix(softViolet,aquaMist,.45)*rimGlow*billow;
+   // Feather softly at both outer mouth and inner dark pupil — zero hard edges.
+   float mouth=smoothstep(.04,.34,d);
+   float pupil=1.-smoothstep(25.2,28.,s);
+   float nearFade=smoothstep(1.2,7.5,s);
+   alpha=mouth*pupil*nearFade*billow*(.32+.68*bloom)*(1.-.85*part);
   }else{
-   // The countersweeping layers occupy only curved sectors of the view.
-   vec2 warp=vec2(rim,flow*.05)+.054*noise.bg;
-   float edge=sin(rim*3.14159);
-   float ribbon=warp.x-.48-.16*(noise.b-.5)-.06*fine.r;
-   float line=peak(ribbon,layer<1.5?38.:18.);
-   float spectral=peak(ribbon-.082,54.)+.32*peak(ribbon+.12,29.);
-   float head=pow(.5+.5*sin(flow*.79+u*tau*3.),5.);
-   float sparkle=.61*line+.36*spectral;
-   float weight=(layer<1.5?.84:.61)*edge*shade;
-   c=base*(.21*edge+sparkle*.45)+lightEdge*line*(.4+1.75*head);
-   c+=gold*(.13+head)*spectral*smoothstep(.64,.84,noise.b);
-   alpha=weight*(.46+.54*head)*smoothstep(.4,6.,s)*(1.-smoothstep(20.,27.,s));
+   // Overlapping silky translucent cloud veils (no sharp neon wireframe lines).
+   float edge=pow(sin(rim*3.14159),1.4);
+   float veil=smoothstep(.22,.88,noise.r*.65+fine.b*.45);
+   float shimmer=pow(.5+.5*sin(flow*.58+u*tau*2.+noise.b*2.),2.5);
+   c=mix(base,irid,.42+.35*shimmer)*veil*(.24+.48*speed);
+   c+=gold*shimmer*pow(fine.g,3.)*.12*speed;
+   float depthFade=smoothstep(.8,6.5,s)*(1.-smoothstep(19.5,27.,s))*smoothstep(.06,.34,d);
+   alpha=edge*veil*depthFade*(.28+.52*speed)*(1.-part);
   }
-  alpha*=smoothstep(.0,.07,d)*smoothstep(.65,1.91,motion.z);
+  alpha*=smoothstep(.75,2.2,motion.z)*smoothstep(.0,.08,trip);
   gl_FragColor=light(c,tunnelAlpha*alpha);
  }`;
 
@@ -135,49 +153,58 @@ const streakVertex=spine+`
  varying vec4 glow;
  void main(){
   float lane=floor(seed.w*3.);
-  float speed=(.75+.32*lane)*(.69+.48*seed.z);
-  float clocked=(trip*1.13+clock*.047)*speed;
+  float laneSpeed=(.65+.26*lane)*(.72+.42*seed.z);
+  float speed=warpSpeed();
+  float part=exitPart();
+  float clocked=(warpDistance()*.085+clock*.014)*laneSpeed;
   float f=fract(seed.x-clocked);
-  float s=.24+f*27.;
-  float a=tau*seed.y-.036*clock+.035*s;
-  float radius=(.42+.75*seed.z)+lane*.72;
+  float s=.6+f*26.;
+  float a=tau*seed.y-.018*clock+.018*s;
+  float radius=(.82+.95*seed.z)+lane*.78+.6*part;
   vec3 across=vec3(cos(a),sin(a),0.);
   vec3 p=centerline(s)+across*radius;
-  float rush=passage()*(1.-still);
-  float streak=(.065+1.16*rush)*(.27+.73*seed.z)*speed;
+  float rush=speed*(1.-still);
+  // Gentle celestial star-glints with delicate short coma — never harsh laser rods.
+  float streak=(.055+.78*rush)*(.45+.55*seed.z)*laneSpeed;
   vec3 tail=centerline(s+streak)+across*radius;
   vec3 headView=(modelViewMatrix*vec4(p,1.)).xyz;
   vec3 tailView=(modelViewMatrix*vec4(tail,1.)).xyz;
   vec2 axis=headView.xy*tailView.z-tailView.xy*headView.z;
   axis/=max(1e-5,length(axis));
   vec2 normal=vec2(-axis.y,axis.x);
-  float width=(1.73+1.61*seed.z)*min(1.7,viewport.w/640.);
+  float width=(1.45+1.35*seed.z)*min(1.6,viewport.w/640.);
   vec4 clip=projectionMatrix*vec4(mix(headView,tailView,position.y),1.);
   clip.xy+=clip.w*(normal*position.x+axis*(position.y*2.-1.))*width/viewport.zw;
   gl_Position=clip;
   local=position.xy;
-  float weight=smoothstep(.035,.15,f)*(1.-smoothstep(.8,1.,f));
-  weight*=smoothstep(1.1,2.5,length(headView));
-  weight*=smoothstep(.027,.104,length(headView.xy)/max(.1,-headView.z));
-  vec3 tint=mix(ice,iris,seed.y);
-  if(seed.w>.972)tint=gold;
-  glow=vec4(tint*(1.+2.*seed.z),weight*(.22+.55*seed.z*seed.z)*tunnelAlpha);
+  // Restrained PICO star budget: only ~8-24 delicate twinkling stars visible at once.
+  float density=smoothstep(.05,.52,trip)*(1.-.65*part);
+  float sparseGate=smoothstep(.88-.72*density,.96-.72*density,seed.z);
+  float weight=smoothstep(.05,.18,f)*(1.-smoothstep(.76,1.,f))*sparseGate;
+  weight*=smoothstep(1.3,2.8,length(headView));
+  weight*=smoothstep(.05,.16,length(headView.xy)/max(.1,-headView.z));
+  vec3 tint=mix(ice,iris,.42+.45*seed.y);
+  if(seed.w>.92)tint=mix(gold,vec3(1.),.35);
+  glow=vec4(tint*(.85+1.35*seed.z),weight*(.32+.52*seed.z*seed.z)*tunnelAlpha);
  }`;
 
 const streakFragment=`
  varying vec2 local;
  varying vec4 glow;
  void main(){
-  float energy=peak(local.x,1.89)*smoothstep(0.,.065,local.y)*sq(1.-local.y);
-  gl_FragColor=light(glow.rgb,glow.a*energy);
+  // Soft glowing star head with a silky tapering tail
+  float core=peak(local.x,2.4)*peak(local.y*3.2,2.2);
+  float tail=peak(local.x,2.6)*smoothstep(0.,.08,local.y)*pow(max(0.,1.-local.y),2.6)*.65;
+  gl_FragColor=light(glow.rgb,glow.a*(core+tail));
  }`;
 
 export function buildFlow(make,random){
  const tube=make('Twilight vortex',shells(),vertex,fragment,-890);
- const stars=make('Warp particles',streaks(random,1520),streakVertex,streakFragment,-880);
- return (alpha,particles,lite)=>{
+ const stars=make('Warp particles',streaks(random,96),streakVertex,streakFragment,-880);
+ return (alpha,particles,lite,minimal=false)=>{
   tube.visible=alpha>.001;
   stars.visible=tube.visible&&particles>0;
-  stars.geometry.instanceCount=Math.round((lite?710:1520)*particles);
+  const maxCount=minimal?(lite?32:56):(lite?56:96);
+  stars.geometry.instanceCount=Math.round(maxCount*particles);
  };
 }

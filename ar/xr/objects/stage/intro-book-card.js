@@ -188,7 +188,8 @@ export function createCard(parent,shared){
    lastTitle=title;lastArtist=artist;lastArtwork=artwork;
    if(artist?.radar)uniforms.radar.value.set(artist.radar.map(n=>n*.92));
   }
-  uniforms.reveal.value=artist?.radar?(reducedMotion?1:T.MathUtils.smoothstep(time,6.54,7.38)):0;
+  const cardAt=config?.presets?.['wormhole-full']?.card??6.25;
+  uniforms.reveal.value=artist?.radar?(reducedMotion?1:T.MathUtils.smoothstep(time,cardAt+.28,cardAt+1.12)):0;
   // The director enables touch at .65. The animated plate must already
   // occupy BOOK_CARD at that threshold, even if it is still fading in.
   const flip=reducedMotion?0:turn,remaining=reducedMotion?0:1-T.MathUtils.smoothstep(card,0,.65);

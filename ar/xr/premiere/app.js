@@ -142,7 +142,7 @@ function update({clock,stageState}){
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  for(const id of ['play','reality','mute']){
   const b=document.querySelector('[data-action='+id+']');
-  const label=id==='play'?clock.ended?'再演':d.playing?'暂停':'播放':id==='reality'?s.isInVr?'MR':'VR':audio.muted?'开声音':'静音';
+  const label=id==='play'?s.standby?'开演':clock.ended?'再演':d.playing?'暂停':'播放':id==='reality'?s.isInVr?'MR':'VR':audio.muted?'开声音':'静音';
   if(b.textContent!==label)b.textContent=label;
  }
  for(const [id,value] of Object.entries({lens:d.viewerLens,palm:s.palmMode,comfort:s.intro.reducedMotion,sandbox:s.sandbox})){
@@ -276,6 +276,7 @@ $('theatre').addEventListener('pointermove',controls);
 $('output').addEventListener('pointerdown',()=>{controls();$('extras').hidden=true;document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');});
 $('output').addEventListener('click',e=>{
  const s=session?.scene,d=s?.director;
+ if(s?.standby){s.command({action:'startPlaque'});controls();return;}
  if(!d?.clock.running)return;
  if(s.snapshot.opening?.canTurn){
   const bounds=$('output').getBoundingClientRect(),camera=session.rig.camera;

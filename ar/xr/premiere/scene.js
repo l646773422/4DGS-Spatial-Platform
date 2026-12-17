@@ -1,5 +1,6 @@
 import {loadArtwork,releaseArtwork} from './artwork.js';
 import {entranceConfig,sampleEntrance,entryLighting,arrivalOpacity} from './entrance.js';
+import {PLAQUE_LOCAL} from '../objects/stage/intro-plaque.js';
 import {mainTrack,usesTransition} from '../show-timing.js';
 import {LotusRelic} from './relic.js';
 import {StageProps} from './props.js';
@@ -38,7 +39,13 @@ class PremiereDirector extends StageDirector{
   signal.throwIfAborted();
   globalThis.premiere?.trace?.step('score-ready');
   this.clock.select(this.show.line,this.length??10);
-  this.playing=true;
+  if(this.scene.wantsStandby()){
+   this.scene.standby=true;this.scene.standbyClock=0;this.scene.plaqueIgnitedAt=null;
+   this.playing=false;
+  }else{
+   this.scene.standby=false;
+   this.playing=true;
+  }
   const opening=await entranceConfig(this.scene.blueprint,this.show.line,signal,this.scene.artwork);
   signal.throwIfAborted();
   this.config={profile,id,programme:this.show.programme,opening};
@@ -55,7 +62,7 @@ class PremiereDirector extends StageDirector{
  }
  tick(frame,scene){
   const playing=this.playing;
-  if(scene.venueChange)this.playing=false;
+  if(scene.venueChange||scene.standby)this.playing=false;
   const state=super.tick(frame,scene);
   this.playing=playing;
   const {clock}=state;
@@ -67,7 +74,7 @@ class PremiereDirector extends StageDirector{
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);
   const stageState=Object.freeze({...base,...light,reveal,house:base.reveal,
    light:base.light*light.light,pulse:Math.max(base.pulse,light.response)});
-  return {...state,stageState,opening,entryOpacity:arrivalOpacity(this.show.line,clock.time),actorTime:clock.actorClipTime};
+  return {...state,stageState,opening,entryOpacity:arrivalOpacity(this.show.line,clock.time,opening),actorTime:clock.actorClipTime};
  }
  dispose(){super.dispose();this.audio.releaseVenue();}
 }
@@ -84,6 +91,24 @@ export class PremiereScene extends XRObjectScene{
   this.editor=options.editor;
   this.editorPicking=!!this.editor;
   this.presentation=true;
+  this.standby=false;
+  this.standbyClock=0;
+  this.plaqueIgnitedAt=null;
+  this.lastFrameTime=0;
+ }
+ wantsStandby(show=this.blueprint){
+  return !this.editor&&requested.get('autoplay')!=='1'&&show?.opening?.startMode==='interactive';
+ }
+ startFromPlaque(position){
+  if(!this.standby)return false;
+  this.standby=false;
+  this.plaqueIgnitedAt=this.lastFrameTime||performance.now();
+  this.audio.unlock?.();
+  const root=this.snapshot?.stageRoot;
+  const at=position??(root?localToWorld(root,PLAQUE_LOCAL):[0,1.46,1.78]);
+  this.audio.stinger(6,at,.28);
+  if(this.director){this.director.playing=true;}
+  return true;
  }
  reset(spaceId){
   this.stageProps?.dispose();this.stageProps=null;
@@ -218,9 +243,14 @@ export class PremiereScene extends XRObjectScene{
   await super.previewPerformer(entry,progress);
   if(this.disposed||this.motions[0]?.entry!==entry)return;
   const d=this.director;
+  const alreadyIgnited=!this.standby&&this.plaqueIgnitedAt!=null;
+  const resumeAt=alreadyIgnited?d.clock.time:0;
   d.length=this.media.readMotion(this.motions[0].token)?.duration||10;
   d.clock.select(d.clock.line,d.length);
-  this.replay();
+  if(alreadyIgnited){
+   d.clock.seek(resumeAt);
+   d.playing=true;
+  }else this.replay();
  }
  suspend(){
   super.suspend();this.input?.reset();this.palmAnchor=null;
@@ -251,9 +281,15 @@ export class PremiereScene extends XRObjectScene{
  replay(){
   this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.turnAt=-Infinity;this.cardHeld=false;
+  this.plaqueIgnitedAt=null;
   this.dropHeld();this.stageProps?.replay();
   if(this.relic)this.relic.state='ready';
   this.director.replay();
+  if(this.wantsStandby()){
+   this.standby=true;
+   this.standbyClock=0;
+   this.director.playing=false;
+  }else this.standby=false;
  }
  async switchStage(id){
   if(!venues.includes(id)||this.disposed)return;
@@ -273,10 +309,16 @@ export class PremiereScene extends XRObjectScene{
   const rule={ignite:'allowIgnite',petal:'allowPetalPick',wave:'allowWaveRipple',palm:'allowPalmMode',
    lens:'allowXrayLens',grab:'allowPropGrab'}[action];
   if(flags?.[rule]===false)return;
+  if(action==='startPlaque'){
+   this.startFromPlaque(position);
+   return;
+  }
   if(action==='play'){
+   if(this.standby){this.startFromPlaque(position);return;}
    if(clock.ended)this.replay();
    else{d.playing=!d.playing;if(!d.playing)clock.suspend();else clock.resume();}
-  }else if(action==='skip'&&clock.time<clock.line.introDuration){
+  }else if(action==='skip'&&(clock.time<clock.line.introDuration||this.standby)){
+   this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
   else if(action==='reality')this.toggleReality({source:'pill'});
@@ -330,7 +372,13 @@ export class PremiereScene extends XRObjectScene{
  }
  frame(frame){
   const d=this.director,time=frame.time,m=frame.viewerMatrix;
+  const prevTime=this.lastFrameTime;
+  this.lastFrameTime=time;
+  if(this.standby&&prevTime>0&&time>prevTime)this.standbyClock+=Math.min(.05,(time-prevTime)/1000);
   if(!d)return this.preview?null:arrivalPanel(this,frame,{});
+  if(this.standby&&(d.clock.previewSeekTime!=null||d.clock.time>.01||d.playing)){
+   this.standby=false;
+  }
   if(this.spaceId!==frame.spaceId){
    // Reference-space reset invalidates the authored pose, not the decoded actor.
    this.dropHeld();this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
@@ -374,7 +422,8 @@ export class PremiereScene extends XRObjectScene{
   const cardOwner=opening?.canTurn?this.cardInput?.(cardState,frame,root):null;
   this.cardHeld=!!cardState.active&&cardState.held;
   const inputs=cardOwner==null?frame:{...frame,inputs:frame.inputs.filter(input=>input.id!==cardOwner)};
-  const user=this.input.update(inputs,{dock:d.pill,core:this.core,petal:this.petal,performing,
+  const plaque=this.standby&&root?localToWorld(root,PLAQUE_LOCAL):null;
+  const user=this.input.update(inputs,{dock:d.pill,core:this.core,petal:this.petal,performing,standby:this.standby,plaque,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
    this.scrubbing=user.scrub.id;

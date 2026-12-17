@@ -402,7 +402,7 @@ export function createBinding(root,shared){
    spread.needsUpdate=true;
    lastPages=content;lastArtwork=artwork;
   }
-  const open=reducedMotion?1:smooth(book,.12,.51);
+  const open=reducedMotion?1:smooth(book,.22,.48);
   const settle=reducedMotion?0:Math.sin(open*PI);
   const end=reducedMotion?0:smooth(book,.92,1.);
   const t=shared.clock.value;
@@ -414,7 +414,7 @@ export function createBinding(root,shared){
   spine.rotation.z=(1-open)*.9;
   pages.visible=open>.073;
   uniforms.cover.value=open;
-  uniforms.opening.value=reducedMotion?1:smooth(book,.145,.55);
+  uniforms.opening.value=reducedMotion?1:smooth(book,.24,.54);
   uniforms.turn.value=reducedMotion?(turn>=.5?1:0):turn;
   uniforms.sway.value=.38*t;
  };

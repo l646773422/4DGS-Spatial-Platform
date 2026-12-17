@@ -10,32 +10,32 @@ const base=deriveBlueprint(JSON.parse(readFileSync(new URL('../../ar/content/sta
 const show={...base,opening:{enabled:true,pages:[{title:'水月',body:'长袖映月'}]}};
 const short=compileCueSheet(base),sheet=compileCueSheet(show);
 assert.equal(short.line.duration,28);
-assert.equal(sheet.line.duration,36);
-assert.equal(sheet.line.awakenAtSec,14);
-assert.equal(sheet.line.firstDownbeatSec,14);
-assert.equal(sheet.line.releaseAtSec,26);
-assert.equal(sheet.line.freezeAtSec,24);
+assert.equal(sheet.line.duration,42);
+assert.equal(sheet.line.awakenAtSec,20);
+assert.equal(sheet.line.firstDownbeatSec,20);
+assert.equal(sheet.line.releaseAtSec,32);
+assert.equal(sheet.line.freezeAtSec,30);
 assert.ok(!sheet.interactions.allowIgnite);
 assert.equal(classifyChange(base,show),'stage');
 assert.ok(validateShowBlueprint(show).ok);
-for(let i=0;i<14*60;i++){
+for(let i=0;i<20*60;i++){
  const t=i/60,frame=evaluateBlueprintAtTime(show,sheet,t);
  assert.equal(frame.flight,null);assert.equal(frame.effects['star-core'].intensity,0);
  assert.ok(!Object.values(frame.effects).some(e=>e.intensity));
  assert.equal(sampleCue(sheet.line,t).actorClipTime,0);
 }
-for(const t of [14,14.7,16.3,24,25.9,26,26.7,28.3,34.2,36]){
- const a=evaluateBlueprintAtTime(show,sheet,t),b=evaluateBlueprintAtTime(base,short,t-8);
- assert.equal(a.lightIntensity,b.lightIntensity);
- assert.equal(a.effects['particle-swarm'].density,b.effects['particle-swarm'].density);
- assert.equal(sampleCue(sheet.line,t).actorClipTime,sampleCue(short.line,t-8).actorClipTime);
+for(const t of [20,20.7,22.3,30,31.9,32,32.7,34.3,40.2,42]){
+ const a=evaluateBlueprintAtTime(show,sheet,t),b=evaluateBlueprintAtTime(base,short,t-14);
+ assert.ok(Math.abs(a.lightIntensity-b.lightIntensity)<1e-12);
+ assert.ok(Math.abs(a.effects['particle-swarm'].density-b.effects['particle-swarm'].density)<1e-12);
+ assert.ok(Math.abs(sampleCue(sheet.line,t).actorClipTime-sampleCue(short.line,t-14).actorClipTime)<1e-12);
 }
 const clock=new ShowTransport(null,sheet.line);
 const tick=t=>clock.tick({time:t*1000});
-tick(0);assert.equal(tick(8).openingTime,8);
-assert.equal(tick(14).openingTime,null);assert.equal(tick(14).scoreTimeMain,6);
-clock.preview(3.8);assert.equal(tick(15).openingTime,3.8);
-clock.commitPreview(14);assert.equal(tick(16).actorClipTime,0);
+tick(0);assert.equal(tick(10).openingTime,10);
+assert.equal(tick(20).openingTime,null);assert.equal(tick(20).scoreTimeMain,6);
+clock.preview(3.8);assert.equal(tick(21).openingTime,3.8);
+clock.commitPreview(20);assert.equal(tick(22).actorClipTime,0);
 for(const [field,value] of [['logo','../bad'],['artist',{radar:[1,2]}],['artist',{tags:['A'.repeat(123)]}],['pages',[{image:'x.png'}]]]){
  const opening={...show.opening,[field]:value};
  assert.ok(!validateShowBlueprint({...show,opening}).ok);
@@ -47,7 +47,7 @@ for(const mode of ['blackout-drop','spotlight-reveal','wormhole-arrive']){
  assert.ok(!cut.interactions.allowIgnite);
  assert.equal(evaluateBlueprintAtTime(alt,cut,1).flight,null);
 }
-console.log('PASS · optional 14 s prologue, skip and seek, no repeated star, preserved main cue offsets');
+console.log('PASS · optional 20 s prologue, skip and seek, no repeated star, preserved main cue offsets');
 
 const frames=48000;
 function signalTrack(hz,seconds){
@@ -61,13 +61,13 @@ function signalTrack(hz,seconds){
   return bytes;
  }}};
 }
-const tracks={intro:signalTrack(150,14),cue:signalTrack(750,2),main:signalTrack(310,28)};
+const tracks={intro:signalTrack(150,20),cue:signalTrack(750,2),main:signalTrack(310,28)};
 const reader=new ProgrammeReader(tracks,sheet.line,base.audio);
 const ctx={createBuffer(ch,length){
  const data=[new Float32Array(length),new Float32Array(length)];
  return {length,duration:length/frames,getChannelData:i=>data[i]};
 }};
-const stream=new WindowTrack({ctx,checkBudget(){}},reader,{duration:36,fillToEnd:true});
+const stream=new WindowTrack({ctx,checkBudget(){}},reader,{duration:42,fillToEnd:true});
 await stream.prime(new AbortController().signal);
 assert.equal(stream.bytes,6144000);
 function frequency(t){
@@ -80,7 +80,9 @@ function frequency(t){
  }
  return n*5;
 }
-for(const [t,hz] of [[1,150],[12.8,150],[13.2,750],[14,310]])assert.ok(Math.abs(frequency(t)-hz)<=5,t);
+assert.ok(Math.abs(frequency(1)-150)<=5,1);
+await stream.fill(2);
+for(const [t,hz] of [[18.2,150],[19.0,750],[20,310]])assert.ok(Math.abs(frequency(t)-hz)<=5,t);
 stream.dispose();
 assert.equal(stream.bytes,0);
 const silence=new ProgrammeReader({},sheet.line,{...base.audio,introTrack:{kind:'none'}});
@@ -88,6 +90,6 @@ const block=ctx.createBuffer(2,frames);
 await silence.render(block,0,new AbortController().signal);
 assert.ok(!block.getChannelData(0).some(Boolean));
 const synth=new ProgrammeReader({},sheet.line,base.audio);
-await synth.render(block,0,new AbortController().signal);
+await synth.render(block,frames,new AbortController().signal);
 assert.ok(block.getChannelData(0).some(Boolean));
 console.log('PASS · one shared pair of stereo windows, three frequencies, explicit silence and fallback');

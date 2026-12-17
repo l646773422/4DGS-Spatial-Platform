@@ -25,16 +25,16 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
     err:session.gl.getError(),lost:session.gl.isContextLost(),pcm:audio.ledger.peak,blocks:audio.track.windows?.blocks.size};
   });
   assert.equal(row.err,0);assert.ok(!row.lost&&row.primed&&!row.flight&&!row.core);
-  assert.equal(row.compiled,row.wake===14?36:28);assert.ok(Math.abs(row.t-t)<.001);
+  assert.equal(row.compiled,row.wake===20?42:28);assert.ok(Math.abs(row.t-t)<.001);
   assert.ok(row.pcm<=24*1024**2);
   return row;
  };
  const poses=[];
- for(const t of [1.6,3.8,4.3,5.8,6.96,8.62,9.2,10.4,11.9,13.5,14,14.7,26.7]){
+ for(const t of [1.8,3.6,5.2,6.8,10.5,13.4,15.4,16.8,17.8,18.9,19.6,20,20.7,32.7]){
   poses.push(await seek(t));
   await screenshot('intro-'+t.toFixed(2));
  }
- await seek(6.44);
+ await seek(13.2);
  const hit=await page.evaluate(()=>{
   const {session,scene}=premiere,c=session.rig.camera,root=scene.snapshot.stageRoot;
   const p=c.position.clone().set(.54,1.59,.14).applyAxisAngle(c.up,root.yaw);
@@ -48,12 +48,12 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  const turned=await page.evaluate(()=>{
   const s=premiere.scene;return {at:s.turnAt,repeated:s.turnCard(),canTurn:s.snapshot.opening.canTurn};
  });
- assert.ok(turned.at>6.3&&turned.at<7.89&&!turned.repeated&&!turned.canTurn);
+ assert.ok(turned.at>12.8&&turned.at<15.2&&!turned.repeated&&!turned.canTurn);
  await screenshot('turning');
  await seek(5);
  await page.click('#skipIntro');
  await frame(3);
- assert.ok(Math.abs(await page.evaluate(()=>premiere.scene.snapshot.clock.time)-14)<.01);
+ assert.ok(Math.abs(await page.evaluate(()=>premiere.scene.snapshot.clock.time)-20)<.01);
  const live=await page.evaluate(async()=>{
   const {scene,audio,session}=premiere;scene.replay();
   const chapters=new Set(),chimes=[];
@@ -64,7 +64,7 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
   };
   let ticks=0,at=-1,maxWindows=0,firstActor,backwards=0,stars=0,gl=0,main=0;
   const start=performance.now();
-  while(performance.now()-start<30000){
+  while(performance.now()-start<35000){
    await new Promise(requestAnimationFrame);
    const s=scene.snapshot,t=s.clock.time;
    if(at>t)backwards++;
@@ -75,15 +75,15 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
    if(s.clock.source==='audio')main++;
    maxWindows=Math.max(maxWindows,audio.track?.windows?.blocks.size??0);
    ticks++;gl|=session.gl.getError();
-   if(t>=14.43)break;
+   if(t>=20.43)break;
   }
   audio.phrase=phrase;
   return {chimes,ticks,at,backwards,maxWindows,stars,firstActor,chapters:[...chapters],main,gl,ledger:audio.ledger};
  });
- assert.ok(live.at>=14.4&&live.firstActor>=14&&live.firstActor<14.35);
+ assert.ok(live.at>=20.4&&live.firstActor>=20&&live.firstActor<20.35);
  assert.ok(live.main>100&&live.maxWindows===2&&live.ledger.peak<=24*1024**2);
  assert.deepEqual([live.backwards,live.stars,live.gl],[0,0,0]);
- assert.deepEqual(live.chimes.map(n=>n.time),[13.03]);
+ assert.deepEqual(live.chimes.map(n=>n.time),[18.75]);
  await page.evaluate(()=>{premiere.scene.intro.reducedMotion=true;});
  await seek(.65);await screenshot('still-shut');
  await seek(3.31);await screenshot('still-open');

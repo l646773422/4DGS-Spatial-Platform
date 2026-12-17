@@ -226,6 +226,20 @@ export const schema = {
         "enabled": {
           "type": "boolean"
         },
+        "startMode": {
+          "enum": [
+            "interactive",
+            "auto"
+          ]
+        },
+        "variant": {
+          "enum": [
+            "default",
+            "antigravity",
+            "codex",
+            "codebuddy"
+          ]
+        },
         "title": {
           "type": "string",
           "maxLength": 64

@@ -49,7 +49,7 @@ function tile(random){
 }
 
 const common=`
- uniform float clock,trip,tunnelAlpha,vaultAlpha,surge,gain,still;
+ uniform float clock,trip,tunnelAlpha,vaultAlpha,standbyAlpha,surge,gain,still,minimal;
  uniform vec3 ice,iris,gold;
  uniform vec4 viewport;
  uniform sampler2D mist;
@@ -89,13 +89,18 @@ const skyFragment=`
   float band=peak(d.y+.22*d.x+.18*d.z+.28*cloud.b,3.7);
   float density=band*(.18+.76*cloud.r+.15*wisps.g);
   float center=length(d.xy+vec2(0.,.103));
-  float shade=mix(1.,.25,vaultAlpha*peak(center,3.4));
-  vec3 c=vec3(.001,.0011,.0052);
-  c+=mix(ice*vec3(.023,.037,.117),iris*vec3(.093,.03,.095),cloud.g)*density*shade;
-  c+=iris*.032*(.3+.7*wisps.r)*peak(d.y+.49,.89)*vaultAlpha*shade;
-  c*=1.-.87*peak(center,8.)*tunnelAlpha;
+  float shade=mix(1.,.22,vaultAlpha*peak(center,3.4));
+  // Deep velvety cosmic black backdrop (90% pure dark negative space in premiere mode).
+  float wash=mix(.55,.12,minimal);
+  vec3 c=vec3(.0004,.0005,.0018);
+  c+=mix(ice*vec3(.018,.032,.105),iris*vec3(.078,.026,.092),cloud.g)*density*shade*wash;
+  // Subtle low dark-violet mist floor haze in the book sanctuary.
+  c+=iris*vec3(.048,.022,.072)*(.35+.65*wisps.r)*peak(d.y+.52,1.35)*vaultAlpha*mix(1.,.55,minimal);
+  // Quiet dark pupil in the center of the distant nebula portal.
+  float pupil=smoothstep(.04,.42,trip)*(1.-smoothstep(.68,.95,trip))*tunnelAlpha;
+  c*=1.-.85*peak(center,9.)*pupil;
   c+=mix(ice,gold,.23)*surge*(.008+.145*peak(center,4.));
-  float coverage=clamp(tunnelAlpha+vaultAlpha,0.,1.);
+  float coverage=clamp(tunnelAlpha+vaultAlpha+standbyAlpha,0.,1.);
   gl_FragColor=vec4(max(vec3(0.),encode(c*gain)+ign()*mix(.0039,.00028,hdr())),coverage);
  }`;
 
@@ -133,7 +138,7 @@ export function createVault(group){
  const colors=palette.map(hex=>new T.Color(hex));
  const u={
   ice:{value:colors[0]},iris:{value:colors[1]},gold:{value:colors[2]},
-  clock:{value:0},trip:{value:0},still:{value:0},tunnelAlpha:{value:0},vaultAlpha:{value:0},
+  clock:{value:0},trip:{value:0},still:{value:0},minimal:{value:0},tunnelAlpha:{value:0},vaultAlpha:{value:0},standbyAlpha:{value:0},
   aperture:{value:0},surge:{value:0},gain:{value:1},mist:{value:field},viewport:{value:new T.Vector4(0,0,1024,1024)}
  };
  function make(name,geometry,vertex,fragment,order,options={}){
@@ -161,13 +166,14 @@ export function createVault(group){
  return {
   update(state){
    if(disposed)return;
-   const {time,tunnel,tunnelAlpha,vaultAlpha,burst,config,reducedMotion,quality,gain}=state;
+   const {time,tunnel,tunnelAlpha,vaultAlpha,standbyAlpha,standbyClock,burst,config,reducedMotion,quality,gain}=state;
    const stars=unit(config?.particles??1);
    const lite=quality==='lite';
    u.tunnelAlpha.value=unit(tunnelAlpha);
    u.vaultAlpha.value=unit(vaultAlpha);
+   u.standbyAlpha.value=unit(standbyAlpha);
    u.surge.value=unit(burst)*(reducedMotion?.18:1);
-   root.visible=u.tunnelAlpha.value+u.vaultAlpha.value+u.surge.value>.001;
+   root.visible=u.tunnelAlpha.value+u.vaultAlpha.value+u.standbyAlpha.value+u.surge.value>.001;
    if(!root.visible)return;
    for(let i=0;i<3;i++){
     const hex=config?.colors?.[i]??palette[i];
@@ -178,15 +184,17 @@ export function createVault(group){
    }
    u.gain.value=unit(gain??1);
    u.still.value=reducedMotion?1:0;
-   u.clock.value=reducedMotion?0:time;
+   u.minimal.value=config?.premiere?1:0;
+   const useStandbyClock=u.standbyAlpha.value>.01&&u.tunnelAlpha.value<.01&&standbyClock!=null;
+   u.clock.value=reducedMotion?0:useStandbyClock?standbyClock:time;
    u.trip.value=reducedMotion?.45:unit(tunnel);
    // A room-materialisation cue can have a burst without either backdrop.
    // It must leave passthrough alpha untouched.
-   sky.visible=u.tunnelAlpha.value+u.vaultAlpha.value>.001;
+   sky.visible=u.tunnelAlpha.value+u.vaultAlpha.value+u.standbyAlpha.value>.001;
    doors.visible=!!reducedMotion&&u.tunnelAlpha.value>.001;
    u.aperture.value=T.MathUtils.smoothstep(tunnel,.17,.94);
-   flow(doors.visible?0:u.tunnelAlpha.value,stars,lite);
-   dome(u.vaultAlpha.value,u.surge.value,sky.visible?stars:0,lite,state.preset==='stage-materialize');
+   flow(doors.visible?0:u.tunnelAlpha.value,stars,lite,!!config?.premiere);
+   dome(u.vaultAlpha.value,u.surge.value,sky.visible?stars:0,lite,state.preset==='stage-materialize',u.standbyAlpha.value,!!config?.premiere);
   },
   dispose(){
    if(disposed)return;
