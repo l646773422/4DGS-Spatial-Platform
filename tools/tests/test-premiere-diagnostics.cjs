@@ -89,6 +89,7 @@ run('premiere-diagnostics',async ctx=>{
  assert.equal(fault.firstFatal.message,'first bad eye');assert.match(fault.firstFatal.cause.stack,/driver fault/);
  assert.ok(fault.secondary.some(e=>e.message==='late dispose'));
  assert.equal(fault.context.showId,show.id);assert.equal(fault.context.revision,show.revision);
+ if(require('node:fs').existsSync('.git'))assert.match(fault.context.serverRevision,/^[a-f0-9]{40,64}$/);
  assert.equal(fault.context.source,'catalog');assert.ok(fault.context.mediaDigest);
  assert.deepEqual(fault.context.framebuffer,{width:1024,height:512});
  assert.deepEqual(fault.context.viewports.map(v=>v.width),[500,524]);
@@ -112,6 +113,7 @@ run('premiere-diagnostics',async ctx=>{
  assert.ok((await page.innerText('#noticeText')).includes(second));
  assert.match(await page.innerText('#noticeText'),/first bad eye/);
  const recovered=await exportReport();
+ await page.waitForFunction(()=>document.querySelector('#faultDelivery')?.textContent==='已送达电脑');
  assert.equal(recovered.runId,second);assert.deepEqual(recovered.frameRing,fault.frameRing);
  assert.deepEqual(recovered.firstFatal,fault.firstFatal);
  await page.locator('#dismissNotice').focus();await page.keyboard.press('Enter');
@@ -161,11 +163,13 @@ run('premiere-diagnostics',async ctx=>{
   await page.click('#enter');
   await page.waitForSelector('#exportFault:visible');
   const denied=await exportReport();
+  assert.equal(await page.innerText('#faultDelivery'),'仅存本机');
   assert.equal(denied.stopReason,'startup-failure');
   assert.equal(denied.firstFatal.name,'NotAllowedError');
   await page.waitForLoadState('networkidle');
   await page.reload();await ready();
   assert.equal((await exportReport()).runId,denied.runId);
+  assert.equal(await page.innerText('#faultDelivery'),'仅存本机');
  }
  assert.deepEqual(readOnlyPosts,[]);
  return {runs:6,transient:clean.errors.length,consecutive:failure.errors.length,rows:rows.length,

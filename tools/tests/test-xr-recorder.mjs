@@ -239,3 +239,23 @@ test('a report-capable desktop sends only the fatal packet and retries it withou
  await reopened.retryPending();
  assert.equal(h.requests.length,before+1);
 });
+
+test('delivery state distinguishes volatile, local, unconfirmed and acknowledged reports',async t=>{
+ const h=harness(t);
+ const local=h.create('premiere',null);
+ local.startRun(context);
+ assert.equal(local.deliveryFor(local.runId),'local');
+ const r=h.create(),changes=[];
+ r.onDelivery=id=>changes.push(r.deliveryFor(id));
+ h.respond(()=>new Response('{}',{status:201}));
+ r.startRun(context);await settle();
+ assert.equal(r.deliveryFor(r.runId),'pending');
+ h.respond(h.ack);
+ await r.retryPending();
+ assert.equal(r.deliveryFor(r.runId),'delivered');
+ assert.equal(h.create().deliveryFor(r.runId),'delivered');
+ assert.ok(changes.includes('delivered'));
+ h.storage.setItem=()=>{throw Error('quota');};
+ local.startRun(context);
+ assert.equal(local.deliveryFor(local.runId),'memory');
+});
