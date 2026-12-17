@@ -85,6 +85,7 @@ export async function desktop(canvas,options){
  if(!gl||gl.isContextLost())throw Error('请启用浏览器硬件加速和 WebGL 2');
  const target=new PremiereTarget(gl),r=renderer(gl,target),rig=new TheatreCamera(canvas,()=>{});
  const scene=mount({...options,preview:true,media:r.api,spaceId:'desktop'});
+ scene.realityConsole?.attach(canvas,rig);
  const removePointer=pointerRelic(canvas,rig,scene);
  const session={renderer:r,scene,target,rig,gl,frameId:0,intervals:[],dispose};
  let raf,previous;
