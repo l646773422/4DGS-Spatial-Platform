@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -55,6 +56,21 @@ public final class StorageTest {
             var digest = Integrity.sha();
             file.digest(digest, ByteBuffer.allocate(1));
             if (!sha.equals(Integrity.hex(digest.digest()))) throw new AssertionError("Logical digest");
+            ByteBuffer received = ByteBuffer.allocate(4);
+            var slow = new WritableByteChannel() {
+                private boolean stalled = true;
+                public boolean isOpen() { return true; }
+                public void close() {}
+                public int write(ByteBuffer data) {
+                    if (stalled) { stalled = false; return 0; }
+                    received.put(data.get());
+                    return 1;
+                }
+            };
+            long[] buffered = {0};
+            file.transfer(0, 4, slow, (n, fallback) -> { if (fallback) buffered[0] += n; });
+            if (buffered[0] != 4 || !hash(received.array()).equals(sha))
+                throw new AssertionError("Short-write fallback lost data");
             try {
                 new LogicalFile(4, "text/plain", sha, List.of(s1, s1));
                 throw new AssertionError("Overlap accepted");

@@ -17,7 +17,9 @@ class HttpTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         root = Path(temporary.name)
-        cls.block = random.Random(4).randbytes(8 * 1024 * 1024)
+        cls.chunk = 8 * 1024 * 1024
+        # A distinct byte shift per span makes 32-bit truncation observable at 4 GiB.
+        cls.block = random.Random(4).randbytes(cls.chunk + 512)
         cls.small = b"hello, offline browser"
         rows = []
         for name, data in [("payload", cls.block), ("hello", cls.small)]:
@@ -30,10 +32,10 @@ class HttpTest(unittest.TestCase):
                      cls.etag, "hello", 0, len(cls.small), 0))
         rows.append(("file", "/ar/xr/premiere.html", len(cls.small), "text/html", cls.etag, "hello", 0, len(cls.small), 0))
         cls.large = "/ar/content/local-media/sequences/latin/actor.gsseq"
-        cls.size = len(cls.block) * 513
+        cls.size = cls.chunk * 513
         row = ["file", cls.large, cls.size, "application/octet-stream", "e" * 64]
         for i in range(513):
-            row.extend(["payload", i * len(cls.block), len(cls.block), 0])
+            row.extend(["payload", i * cls.chunk, cls.chunk, i])
         rows.append(row)
         context = serve(root, rows)
         cls.url = urllib.parse.urlsplit(context.__enter__())
@@ -88,20 +90,27 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(response.read(16), self.block[:16])
         response.close()
         client.close()
+
         def check(interval):
             start, n = interval
-            at = start % len(self.block)
-            data = self.block[at:at+n]
-            data += self.block[:n-len(data)]
+            span, at = divmod(start, self.chunk)
+            first = min(n, self.chunk - at)
+            data = self.block[span+at:span+at+first]
+            data += self.block[span+1:span+1+n-first]
             end = start + n - 1
             headers = {"Range": f"bytes={start}-{end}", "If-Range": h["ETag"]}
             out = self.request(self.large, headers=headers, status=206, expected=data)
             self.assertEqual(out["Content-Range"], f"bytes {start}-{end}/{self.size}")
-        cases = [(0, 1), (2**31-2, 12), (2**32-4, 12), (self.size-1, 1), (2**32-1000, len(self.block))]
+        cases = [(0, 1), (2**31-2, 12), (2**32-4, 12), (self.size-1, 1), (2**32-1000, self.chunk)]
         rng = random.Random(27)
         cases.extend((rng.randrange(self.size - 1024), 1024) for _ in range(24))
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             list(pool.map(check, cases))
+        last = self.block[-64:]
+        self.assertNotEqual(last, self.block[self.chunk-64:self.chunk])
+        self.request(self.large, headers={"Range": "bytes=-64"}, status=206, expected=last)
+        self.request(self.large, headers={"Range": f"bytes={self.size-64}-"}, status=206, expected=last)
+        self.request(self.large, headers={"Range": f"bytes={self.size}-"}, status=416)
 
     def test_isolation(self):
         page = self.request()
