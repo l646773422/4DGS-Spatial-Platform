@@ -1,0 +1,26 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.lumina.offline'
+    compileSdk 34
+    buildToolsVersion '34.0.0'
+    defaultConfig {
+        applicationId project.findProperty('packageId') ?: 'org.lumina.offline'
+        minSdk 28
+        targetSdk 34
+        versionCode (project.findProperty('releaseCode') ?: '1').toInteger()
+        versionName '1.' + versionCode
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources {
+        noCompress += ['bin', 'gsseq', 'pcm', 'ftc']
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
