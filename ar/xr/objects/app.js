@@ -19,7 +19,7 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 import {XRCrashRecorder} from './crash-recorder.js';
 
 const $=id=>document.getElementById(id);
-const diagnostics=new SessionDiagnostics('webxr-assets-v54','webxr-asset-scene');
+const diagnostics=new SessionDiagnostics('webxr-assets-v55','webxr-asset-scene');
 const DEFAULT_LOCAL_SEQ_HINT=$('local-seq-status')?.textContent??'';
 const showAudio=new ShowAudio();
 $('xr-build').textContent=diagnostics.build;
@@ -134,15 +134,20 @@ if(handSkinSelect){
 
 const decodedAssets=new Map();
 let recorder;
-// Hundreds of low-opacity splats can overlap on skin. Never trade the
-// accumulation precision for frame rate. Direct is for comparison only.
-const accumulation=query.get('path')==='direct'||bench?.config.floatAccum===false?'direct':'float';
+const isPico=/PicoBrowser/i.test(navigator.userAgent);
 const quality=$('quality');
-if(/PicoBrowser/i.test(navigator.userAgent)){
+if(isPico){
  const balanced=new Option('稳帧 · 72 Hz 目标','balanced');
  balanced.title='双眼分辨率 62.5%，人物按距离和帧耗时调整，保留半浮点颜色';
  quality.prepend(balanced);
 }
+// Classic XR on PICO at 100% resolution must draw directly to the XR stereo
+// layer (pre-02c01c9 path) to avoid 2x per-frame RGBA16F depth-blit stalls.
+// Balanced mode (0.625 + 72 Hz) and explicit ?path=float still use RGBA16F.
+const activeAccumulation=()=>query.get('path')==='float'||bench?.config.floatAccum===true
+ ?'float'
+ :(query.get('path')==='direct'||bench?.config.floatAccum===false||(isPico&&quality.value!=='balanced'))
+  ?'direct':'float';
 function selectCadence(session,cur){
  if(!Array.from(session.supportedFrameRates??[]).includes(72)||!session.updateTargetFrameRate)return;
  if(session.frameRate===72)return;
@@ -181,7 +186,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   benchRun=bench?.start({
    build:diagnostics.build,mode:diagnostics.current.mode,sessionMode:diagnostics.current.sessionMode,
    quality:quality.value,modelQuality:$('modelQuality').value,layer:diagnostics.current.layerOptions,
-   accumulation,show:launchShow,localCodec:localSequenceEntry?.localSequence?.codec??null,
+   accumulation:activeAccumulation(),show:launchShow,localCodec:localSequenceEntry?.localSequence?.codec??null,
   });
   recorder?.startHeartbeat();
   recorder?.mark('scene-ready',{sessionMode:diagnostics.current?.sessionMode,launchShow,launchRoom,env:vrEnvSelect?.value},true);
@@ -274,7 +279,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
  },
  change:update
 },{isRoomFloor:isFloor,findRoomFloor,ignoreDepthValues:true,trackHandMeshes:()=>Boolean(scene?.virtualHand||scene?.wantsVirtualHands),rendererFactory:gl=>{
- const renderer=new XRObjectRenderer(gl,$('modelQuality').value,{accumulation,balanced:quality.value==='balanced',bench:bench?.config});
+ const renderer=new XRObjectRenderer(gl,$('modelQuality').value,{accumulation:activeAccumulation(),balanced:quality.value==='balanced',bench:bench?.config});
  renderer.readCallbackHz=()=>diagnostics.current?.callbackHz;
  return renderer;
 }});
@@ -292,7 +297,7 @@ recorder=new XRCrashRecorder({
    frames:cur?.frames??0,
    callbackHz:cur?.callbackHz??null,
    quality:quality.value,refreshHz:host.session?.frameRate??null,rateError:cur?.rateError??null,
-   accumulation,timing:host.phase==='running'?timingSnapshot():null,
+   accumulation:activeAccumulation(),timing:host.phase==='running'?timingSnapshot():null,
    framebuffer:cur?.framebuffer??null,
    planes:cur?.planeCount??0,
    contextLost:host.contextLost,

@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id);
 const library=await openLibrary();
 const params=new URLSearchParams(location.search);
 const isPico=/PicoBrowser/i.test(navigator.userAgent);
-const defaultXrScale=isPico?.625:.85;
+const defaultXrScale=.85;
 function selectCadence(session,cur){
  if(!isPico||params.get('xrRate')==='native')return;
  if(!Array.from(session?.supportedFrameRates??[]).includes(72)||!session.updateTargetFrameRate)return;
@@ -292,10 +292,8 @@ async function start(xr,light=lightEntry){
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
  if(xr){
-  // Match classic XR's verified 72 Hz PICO balanced scale (0.625) by default on
-  // PicoBrowser while preserving explicit quality overrides and non-PICO defaults.
   const xrQuality=params.get('xrQuality');
-  host.options.renderScale=light?.60:xrQuality==='clear'?1:xrQuality==='high'?.85:defaultXrScale;
+  host.options.renderScale=light?.60:xrQuality==='clear'?1:defaultXrScale;
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);

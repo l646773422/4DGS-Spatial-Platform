@@ -20,7 +20,6 @@ import {arrivalPanel} from './arrival.js';
 
 const profile='premiere-v2';
 const requested=new URLSearchParams(globalThis.location?.search);
-const isPico=/PicoBrowser/i.test(globalThis.navigator?.userAgent??'');
 const atView=(m,x,y,z)=>[0,1,2].map(i=>m[i+12]+m[i]*x+m[i+4]*y-m[i+8]*z);
 const venues=Object.keys(STAGES);
 
@@ -31,10 +30,7 @@ class PremiereDirector extends StageDirector{
   this.clock.dispose();
   this.opening.clock=this.clock=new ShowTransport(audio);
   this.pill=new StagePillV2(()=>this.scene.standby);
-  this.accumulation=requested.get('path')??(desktop||isPico?'float':'direct');
-  if(!desktop&&isPico&&requested.get('xrQuality')!=='high'&&requested.get('xrQuality')!=='clear'){
-   this.quality='lite';
-  }
+  this.accumulation=requested.get('path')??(desktop?'float':'direct');
   this.desktop=desktop;
  }
  async mount(id,signal){
