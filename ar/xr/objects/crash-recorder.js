@@ -46,6 +46,7 @@ export class XRCrashRecorder{
   this.getSnapshot=getSnapshot??(()=>({}));
   this.sessionId=identifier();
   this.store=new ReportStore(app);
+  this.store.onChange=id=>this.onDelivery?.(id);
   this.finished=true;
  }
  install(){
@@ -62,6 +63,13 @@ export class XRCrashRecorder{
  }
  recoverPreviousCrash(){return this.store.previous();}
  reportFor(runId){return this.store.entries.get(runId)?.report??null;}
+ deliveryFor(runId){
+  const entry=this.store.entries.get(runId);
+  if(!entry)return null;
+  if(entry.pending)return 'pending';
+  if(entry.attempts)return 'delivered';
+  return entry.persisted?'local':'memory';
+ }
  retryPending(){return this.store.retry(this.reportUrl??this.faultUrl);}
  destination(report){return this.reportUrl??(report.firstFatal?this.faultUrl:null);}
  startRun(context,frames){

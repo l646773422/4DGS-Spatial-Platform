@@ -10,6 +10,7 @@ import secrets
 import socket
 import ssl
 import shutil
+import subprocess
 import tempfile
 import threading
 import uuid
@@ -74,8 +75,24 @@ def sanitize_bench_token(raw, fallback="unknown", max_len=28):
     return (cleaned[:max_len] or fallback)
 
 
+def server_revision():
+    """Capture the service checkout once. Portable copies may have no Git installation."""
+    if not (ROOT / ".git").exists():
+        return None
+    try:
+        result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT,
+                                capture_output=True, timeout=2, check=True,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    revision = result.stdout.strip()
+    if re.fullmatch(rb"[0-9a-f]{40,64}", revision):
+        return revision.decode("ascii")
+
+
 class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
     report_enabled = True
+    server_revision = server_revision()
     protocol_version = "HTTP/1.1"
 
     def parse_request(self):
