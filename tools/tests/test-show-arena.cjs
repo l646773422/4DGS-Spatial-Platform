@@ -15,9 +15,12 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
   await page.evaluate(({t,lite})=>{
    const {scene,session}=premiere;
    scene.picoPreview=session.renderer.picoPreview=lite;
+   scene.director.quality=lite?'lite':'high';
    scene.director.playing=false;scene.director.seek(t);
   },{t,lite});
   await frame(7);
+  // Switching from HDR to direct output compiles a separate shader set.
+  await page.waitForFunction(()=>premiere.session.renderer.stage.warmed);
   const data=await page.evaluate(async()=>{
    const {session,scene,audio}=premiere,{box}=session.renderer.stage;
    const draws=[],a=box.A,board=a.getObjectByName('Widget scoreboard');
@@ -31,9 +34,14 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
    await new Promise(requestAnimationFrame);
    a.traverse(o=>{if(o.name.startsWith('Widget '))o.onBeforeRender=()=>{};});
    const stats=box.widgets.stats,s=scene.snapshot;
-   return {t:s.clock.time,draws,stats,expected:s.evaluated.widgets[0].remaining,
+   const {calls,triangles}=session.renderer.stage.diagnostics();
+   const parts=['Bronze arcade','Velvet folds','Solar frame','Gold pendants','Stage mist','Gold motes',
+    'Arena light shafts','Stage light pools'];
+   const visible=parts.filter(name=>a.getObjectByName(name)?.visible);
+   return {t:s.clock.time,draws,stats,calls,triangles,visible,expected:s.evaluated.widgets[0].remaining,
     value:panel.getW(0),punch:a.getObjectByName('Arena spotlights').material.uniforms.punch.value,
     lamps:a.getObjectByName('Arena spotlights').geometry.instanceCount,
+    pendants:a.getObjectByName('Gold pendants').geometry.instanceCount,
     lost:session.gl.isContextLost(),gl:session.gl.getError(),bloom:session.renderer.desktopOptions.bloom,
     pcm:audio.ledger.peak,bytes:box.ledger.totalAllocatedBytes};
   });
@@ -42,6 +50,13 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
   assert.equal(data.lamps,16);assert.equal(data.bloom,!lite);
   assert.equal(data.expected,Math.ceil(28-t));
   if(t>=6){
+   assert.ok(data.calls<=32&&data.triangles<=48000);
+   assert.deepEqual(data.visible.slice(0,4),['Bronze arcade','Velvet folds','Solar frame','Gold pendants']);
+   assert.equal(data.visible.includes('Gold motes'),!lite);
+   assert.equal(data.visible.includes('Stage mist'),!lite);
+   assert.equal(data.visible.includes('Arena light shafts'),!lite);
+   assert.equal(data.visible.includes('Stage light pools'),!lite);
+   assert.equal(data.pendants,lite?8:40);
    assert.equal(data.value,data.expected);
    assert.deepEqual(data.stats,{draws:6,instances:6,triangles:1756,splats:0});
    assert.equal(data.draws.length,6);
@@ -53,6 +68,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  for(const t of [18,18.35,19.14,24.71,8.3])await capture(t,true);
  assert.equal(rows.at(-1).value,20);
  assert.ok(rows[8].punch>rows[9].punch);
+ assert.ok(rows.at(-1).triangles<rows[2].triangles);
  await page.evaluate(()=>premiere.scene.replay());await frame(5);
  assert.equal(await page.evaluate(()=>premiere.scene.snapshot.evaluated.widgets[0].remaining),28);
  assert.ok(requests.some(path=>path.endsWith('/neon-arena/manifest.json')));
@@ -63,6 +79,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  await page.evaluate(async()=>{
   const {scene,session}=premiere;
   scene.picoPreview=session.renderer.picoPreview=false;
+  scene.director.quality='high';
   await scene.applyBlueprint({...scene.blueprint,opening:{enabled:true},entryMode:'blackout-drop'},{restart:true});
   scene.director.playing=false;
   scene.director.seek(12);
@@ -82,7 +99,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  assert.equal(hidden.errors,0);assert.equal(hidden.draws,0);
  assert.equal(Object.keys(hidden.programs).length,6);
  assert.ok(Object.values(hidden.programs).every(Number.isInteger));
- await page.evaluate(()=>premiere.scene.director.seek(14.25));await frame(7);
+ await page.evaluate(()=>premiere.scene.director.seek(premiere.scene.compiled.line.awakenAtSec+.25));await frame(7);
  const live=await batches();
  assert.equal(live.errors,0);assert.equal(live.draws,6);
  assert.deepEqual(live.programs,hidden.programs);

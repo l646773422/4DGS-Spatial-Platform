@@ -1,92 +1,115 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
-import {softGlowGLSL} from './soft-glow.js';
 
-// The yoke of each fixture follows the same axis as its shaft. All sixteen
-// heads, their beams and the two overhead rails are four physical batches.
+// The lens and its shaft aim along the same axis. Project the shaft's cross
+// section perpendicular to the eye so a side view never collapses to a line.
 const vertex=`
- uniform float seconds,punch;
- uniform vec3 rig;
+ uniform float seconds,punch,chorus;
+ uniform mat4 stageInverse;
+ attribute vec3 pin;
+ uniform float headCount;
  varying vec3 viewN,eye;
- varying vec2 local;
- varying float flash,phase;
+ varying vec2 local,deck;
+ varying float flash,phase,scarlet;
  void main(){
   float id=float(gl_InstanceID);
-  float a=(id/(rig.z-1.)-.5)*3.87;
-  float u=sin(a),v=cos(a);
-  vec3 anchor=vec3(u*rig.x,rig.y,-v*rig.x);
-  float pan=.36*sin(seconds*.97+id*2.04);
-  vec3 target=vec3(u*(1.64+.68*sin(seconds*.87+id*.41))+pan,.12,-1.21-.79*cos(id*2.19));
-  vec3 axis=normalize(anchor-target);
+  float pair=abs(id-.5*(headCount-1.));
+  float side=sign(pin.x);
+  scarlet=step(1.45,mod(pair,3.));
+  phase=pair*1.63+side*.43;
+  float swing=.31*sin(seconds*.59+phase);
+  float x=.56+.34*abs(pin.x)+swing+.36*scarlet;
+  if(pair<1.)x=1.36+.26*sin(seconds*.48);
+  vec3 focus=vec3(side*x,.002,-.61+.69*cos(phase+seconds*.32));
+  vec3 axis=normalize(pin-focus);
   vec3 right=normalize(cross(axis,vec3(0.,0.,1.)));
   mat3 basis=mat3(right,axis,cross(right,axis));
-  phase=id*.72;
-  flash=.29+.76*punch+.6*pow(.5+.5*cos(phase*2.1-seconds*3.57),4.);
-  vec3 p=position;
-  local=uv;
-  #ifdef SHAFT
-  float fall=1.-uv.y;
-  p=vec3(uv.x-.5,0.,0.)*(.26+1.32*fall)+vec3(0.,-.18-fall*length(anchor-target),0.);
+  flash=.69+.17*sin(phase*1.22-seconds*1.4)+.16*punch+.11*chorus;
+  vec3 p;
+  #if defined(FOOTPRINT)
+   local=uv*2.-1.;
+   vec2 along=normalize(axis.xz);
+   mat2 rotate=mat2(along,vec2(-along.y,along.x));
+   deck=focus.xz+rotate*(local*vec2(.93/axis.y,.77));
+   p=vec3(deck.x,focus.y,deck.y);
+  #elif defined(SHAFT)
+   float t=1.-uv.y;
+   vec3 viewer=(stageInverse*vec4(cameraPosition,1.)).xyz;
+   vec3 crossView=normalize(cross(axis,viewer-pin)+vec3(.00001));
+   p=mix(pin-axis*.181,focus,t)+crossView*(uv.x-.5)*(.36+1.69*t);
+   local=uv;
   #else
-  local=vec2(position.y,length(position.xz));
+   local=vec2(position.y,length(position.xz));
+   p=pin+basis*position;
   #endif
-  vec4 mv=modelViewMatrix*vec4(anchor+basis*p,1.);
+  vec4 mv=modelViewMatrix*vec4(p,1.);
   viewN=normalMatrix*basis*normal;
   eye=-mv.xyz;
   gl_Position=projectionMatrix*mv;
  }`;
-const fragment=softGlowGLSL+`
- uniform float gain,levels,hold;
+
+const fragment=`
+ uniform float gain,levels,hold,seconds;
+ uniform sampler2D grainMap;
  varying vec3 viewN,eye;
- varying vec2 local;
- varying float flash,phase;
+ uniform vec4 steps;
+ varying vec2 local,deck;
+ varying float flash,phase,scarlet;
  void main(){
-  vec3 hue=mix(vec3(.69,.074,.94),vec3(1.,.11,.36),.5+.5*cos(phase*4.));
-  #ifdef SHAFT
-   float x=abs(local.x-.5),y=local.y;
-   float haze=exp(-x*x*15.)*smoothstep(.08,.73,y);
-   float flare=softGlow(x*6.)*softGlow((y-.99)*49.);
-   vec3 c=mix(hue,vec3(1.),.34)*(.066*haze+1.14*flare);
-   gl_FragColor=vec4(c*flash*gain,levels*(1.-.79*hold));
+  vec3 hue=mix(vec3(1.,.56,.23),vec3(1.,.049,.024),scarlet);
+  #if defined(FOOTPRINT)
+   float radius=length(deck);
+   float edge=1.-smoothstep(steps.x-.37,steps.x-.25,radius);
+   float d=dot(local,local);
+   float spot=exp2(-d*5.9)*(1.-smoothstep(.56,1.,d));
+   float rough=texture2D(grainMap,deck*vec2(.56,1.63)).r;
+   float alpha=edge*spot*levels*flash*(1.-.85*hold)*(.033+.044*rough);
+   gl_FragColor=vec4(hue*gain,alpha);
+  #elif defined(SHAFT)
+   float x=abs(local.x*2.-1.),y=local.y;
+   float veil=texture2D(grainMap,vec2(local.x*.38+phase,1.2*y-.058*seconds)).b;
+   float feather=1.-smoothstep(.39,1.,x);
+   float core=exp2(-x*x*9.);
+   float haze=(.26*feather+.68*core)*smoothstep(.01,.44,y)*(.3+.74*y*y);
+   float flare=exp2(-13.*x*x-1877.*(1.-y)*(1.-y));
+   vec3 c=hue*haze*(.09+.13*veil)+mix(hue,vec3(1.),.27)*flare*1.02;
+   gl_FragColor=vec4(c*flash*gain,levels*(1.-.72*hold));
   #else
    vec3 n=normalize(viewN);
-   float edge=pow(1.-abs(dot(n,normalize(eye))),2.);
-   float rim=softGlow((local.x+.145)*114.);
-   float diode=(1.-smoothstep(-.179,-.171,local.x))*step(local.y,.119);
-   vec3 c=vec3(.021,.017,.047)+edge*(.051+.11*hue)+hue*.67*rim;
-   c+=mix(hue,vec3(1.),.78)*diode*(1.68+flash);
-   c+=hue*softGlow((local.x-.067)*196.)*.28;
+   float edge=pow(max(0.,1.-abs(dot(n,normalize(eye)))),2.);
+   float rim=1.-smoothstep(.003,.011,abs(local.x+.149));
+   float diode=(1.-smoothstep(-.178,-.171,local.x))*step(local.y,.119);
+   vec3 c=vec3(.007,.009,.016)+edge*vec3(.083,.066,.058)+vec3(.58,.237,.047)*rim;
+   c+=mix(hue,vec3(1.),.29)*diode*(1.46+1.45*flash);
+   c+=vec3(.23,.134,.057)*(1.-smoothstep(.003,.009,abs(local.x-.068)));
    gl_FragColor=vec4(c*gain*levels,1.);
   #endif
   #include <colorspace_fragment>
  }`;
 
-export function arenaLights(back,u,{radius,height,heads}){
- const part=(label,g,beam)=>{
+export function arenaLights(back,u,pins){
+ const uniforms={...u,levels:{value:0},headCount:{value:pins.length}};
+ const pin=new T.InstancedBufferAttribute(new Float32Array(pins.flat()),3);
+ function part(label,g,pass){
   const material=new T.ShaderMaterial({
    uniforms,vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide,
-   ...(beam?{...additive,defines:{SHAFT:1}}:{})
+   ...(pass?{...additive,defines:{[pass]:1}}:{})
   });
   material.forceSinglePass=true;
   const instanced=new T.InstancedBufferGeometry();
-  instanced.attributes=g.attributes;instanced.index=g.index;instanced.instanceCount=heads;
+  instanced.attributes=g.attributes;instanced.index=g.index;instanced.instanceCount=pins.length;
+  instanced.setAttribute('pin',pin);
   const mesh=new T.Mesh(instanced,material);
-  mesh.name=label;mesh.renderOrder=beam?21:1;mesh.frustumCulled=false;
+  mesh.name=label;mesh.renderOrder=pass?21:1;mesh.frustumCulled=false;
   back.add(mesh);return mesh;
- };
- const uniforms={...u,levels:{value:0},rig:{value:new T.Vector3(radius,height,heads)}};
+ }
  const shape=[[0,-.184],[.119,-.184],[.136,-.174],[.142,-.134],[.126,-.106],[.102,.143],[.069,.17],[0,.17]];
- const lamp=part('Arena spotlights',new T.LatheGeometry(shape.map(p=>new T.Vector2(...p)),16),false);
- const cones=part('Arena light shafts',new T.PlaneGeometry(1,1),true);
- const metal=new T.MeshBasicMaterial({color:0x42244d});
- const rails=[0,.23].map(dy=>{
-  const g=new T.TorusGeometry(radius,.039,6,88,3.95).rotateZ((Math.PI-3.95)/2).rotateX(-Math.PI/2);
-  const rail=new T.Mesh(g,metal);rail.position.y=height+.13+dy;back.add(rail);return rail;
- });
+ const lamp=part('Arena spotlights',new T.LatheGeometry(shape.map(p=>new T.Vector2(...p)),12));
+ const cones=part('Arena light shafts',new T.PlaneGeometry(1,1),'SHAFT');
+ const spots=part('Stage light pools',new T.PlaneGeometry(1,1),'FOOTPRINT');
  return (fade,enabled)=>{
   uniforms.levels.value=fade;
-  for(const rail of rails)rail.visible=fade>.11;
   lamp.visible=fade>.016;
-  cones.visible=lamp.visible&&enabled;
+  cones.visible=spots.visible=lamp.visible&&enabled;
  };
 }
