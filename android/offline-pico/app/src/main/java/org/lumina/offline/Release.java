@@ -81,6 +81,8 @@ final class Release {
                 throw new IOException("Invalid APK asset");
             }
         }
+        if (!(media.isEmpty() ? "apk" : "dir").equals(manifest.getString("format")))
+            throw new IOException("清单中的分发方式与资源不符");
         JSONObject active = active();
         if (active.optLong("release") > version || (active.optLong("release") == version
                 && !digest.equals(active.optString("digest")))) throw new IOException("拒绝覆盖已激活的演出版本");
@@ -121,6 +123,22 @@ final class Release {
         return digest.equals(state.optString("digest")) && identity().equals(state.optString("identity"));
     }
 
+    File importFolder() {
+        File root = context.getExternalFilesDir("import");
+        return root == null ? null : new File(root, Long.toString(version));
+    }
+
+    MediaImport.Source staged() throws IOException {
+        File folder = importFolder();
+        if (folder == null || !folder.isDirectory()) throw new IOException("请先从电脑传送本版本的演出");
+        File base = folder.getCanonicalFile();
+        return name -> {
+            File file = new File(base, name);
+            if (!file.equals(file.getCanonicalFile()) || !file.isFile()) throw new IOException("缺少 " + name);
+            return new FileInputStream(file);
+        };
+    }
+
     void install(MediaImport.Source source, MediaImport.Progress progress) throws Exception {
         byte[] bytes = Integrity.bounded(source.open(MANIFEST), LIMIT);
         Integrity.verify(key, bytes, Integrity.bounded(source.open(SIGNATURE), 128));
@@ -136,7 +154,7 @@ final class Release {
                 MessageDigest hash = Integrity.sha();
                 file.digest(hash, buffer);
                 if (!file.etag.equals("\"" + Integrity.hex(hash.digest()) + "\""))
-                    throw new IOException("内容校验失败，请重新导入或安装");
+                    throw new IOException("演出内容校验失败，请重新导入对应分片或重新安装");
             }
         }
         JSONObject state = active();

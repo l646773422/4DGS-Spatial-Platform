@@ -41,10 +41,11 @@ final class MediaImport {
         byte[] buffer = new byte[256 * 1024];
         for (Piece piece : pieces) {
             progress.update(done, total, remaining);
-            if (!valid(piece, buffer)) {
+            if (!valid(piece, buffer, progress, done, total, remaining)) {
+                File part = new File(piece.file.getPath() + ".part");
+                Files.deleteIfExists(part.toPath());
                 if (piece.file.getParentFile().getUsableSpace() < piece.size + 32 * 1024 * 1024)
                     throw new IOException("可用空间不足，请至少留出当前分片和 32 MiB 的空间");
-                File part = new File(piece.file.getPath() + ".part");
                 MessageDigest hash = Integrity.sha();
                 try {
                     try (InputStream in = source.open(piece.name); FileOutputStream out = new FileOutputStream(part)) {
@@ -74,11 +75,15 @@ final class MediaImport {
         progress.update(done, total, 0);
     }
 
-    private static boolean valid(Piece piece, byte[] buffer) throws IOException {
+    private static boolean valid(Piece piece, byte[] buffer, Progress progress, long done,
+                                 long total, int remaining) throws IOException {
         if (!piece.file.isFile() || piece.file.length() != piece.size) return false;
         MessageDigest hash = Integrity.sha();
         try (InputStream in = new FileInputStream(piece.file)) {
-            for (int n; (n = in.read(buffer)) > 0;) hash.update(buffer, 0, n);
+            for (int n; (n = in.read(buffer)) > 0;) {
+                hash.update(buffer, 0, n);
+                progress.update(done, total, remaining);
+            }
         }
         return Integrity.hex(hash.digest()).equals(piece.sha);
     }

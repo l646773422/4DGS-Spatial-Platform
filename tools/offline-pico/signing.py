@@ -1,6 +1,7 @@
 """Keep the installer identity and independent content key outside every release."""
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -76,3 +77,13 @@ def verify_apk(apk):
         raise ValueError("APK signature verification failed: " + (result.stderr + result.stdout).strip())
     line = next(text for text in result.stdout.splitlines() if "certificate SHA-256 digest:" in text)
     return line.split(":")[-1].strip()
+
+
+def apk_identity(apk):
+    tools, _ = sdk()
+    output = subprocess.check_output([tools / ("aapt2" + EXE), "dump", "badging", apk],
+                                     encoding="utf-8", errors="replace")
+    match = re.search(r"^package: name='([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)' versionCode='([0-9]+)'", output)
+    if not match:
+        raise ValueError("Missing Android package identity")
+    return match[1], int(match[2])

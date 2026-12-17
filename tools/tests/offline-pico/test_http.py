@@ -26,6 +26,9 @@ class HttpTest(unittest.TestCase):
         cls.path = "/ar/content/catalog.json"
         cls.etag = hashlib.sha256(cls.small).hexdigest()
         rows.append(("file", cls.path, len(cls.small), "application/json", cls.etag, "hello", 0, len(cls.small), 0))
+        rows.append(("file", "/ar/xr/offline/basis-worker.js", len(cls.small), "text/javascript",
+                     cls.etag, "hello", 0, len(cls.small), 0))
+        rows.append(("file", "/ar/xr/premiere.html", len(cls.small), "text/html", cls.etag, "hello", 0, len(cls.small), 0))
         cls.large = "/ar/content/local-media/sequences/latin/actor.gsseq"
         cls.size = len(cls.block) * 513
         row = ["file", cls.large, cls.size, "application/octet-stream", "e" * 64]
@@ -64,7 +67,8 @@ class HttpTest(unittest.TestCase):
             self.assertIsNone(h["X-Report-Endpoint"])
             self.assertEqual(h["Accept-Ranges"], "bytes")
             self.assertEqual(int(h["Content-Length"]), len(self.small))
-            self.request(method=method, headers={"If-None-Match": tag}, status=304)
+            for value in (tag, "*", '"other", W/' + tag):
+                self.request(method=method, headers={"If-None-Match": value}, status=304)
         self.request(method="HEAD", headers={"Range": "bytes=1-3"})
         for value in ('"other"', "W/" + tag):
             self.request(headers={"Range": "bytes=1-5", "If-Range": value})
@@ -100,6 +104,17 @@ class HttpTest(unittest.TestCase):
             list(pool.map(check, cases))
 
     def test_isolation(self):
+        page = self.request()
+        self.assertIn("frame-ancestors 'none'", page["Content-Security-Policy"])
+        self.assertNotIn("'unsafe-eval'", page["Content-Security-Policy"])
+        self.assertEqual(page["Referrer-Policy"], "no-referrer")
+        self.assertEqual(page["Cross-Origin-Resource-Policy"], "same-origin")
+        worker = self.request("/ar/xr/offline/basis-worker.js")
+        self.assertIn("connect-src 'none'", worker["Content-Security-Policy"])
+        self.assertIn("'unsafe-eval'", worker["Content-Security-Policy"])
+        self.request("/ar/xr/premiere.html?profile=v2&all=1&show=latin-neon-arena&xrQuality=clear")
+        for option in ("cast=id01", "trace=lan", "autoplay=1", "path=other", "xrQuality=light"):
+            self.request("/ar/xr/premiere.html?" + option, status=404)
         for method in ("POST", "OPTIONS", "PUT", "PATCH", "DELETE", "TRACE", "CONNECT"):
             self.request(method=method, status=405)
         for headers in [{"Host": "localhost"}, {"Origin": "https://other.example"},

@@ -51,7 +51,9 @@ public final class ShowService extends Service {
         try {
             JSONObject result = new JSONObject().put("events", new JSONArray(EVENTS));
             if (http != null) result.put("requests", http.requests.get())
-                    .put("directBytes", http.fastBytes.get()).put("bufferedBytes", http.bufferedBytes.get());
+                    .put("directBytes", http.fastBytes.get()).put("bufferedBytes", http.bufferedBytes.get())
+                    .put("ranges", http.rangeCount.get()).put("fallbacks", http.fallbackCount.get())
+                    .put("maxRequestMs", http.maxRequestMs.get());
             return result.toString(2);
         } catch (org.json.JSONException e) {
             return "{}";
@@ -177,7 +179,8 @@ public final class ShowService extends Service {
         if (server != null) {
             server.close();
             event("stopped requests=" + server.requests + " direct=" + server.fastBytes
-                    + " buffered=" + server.bufferedBytes);
+                    + " buffered=" + server.bufferedBytes + " ranges=" + server.rangeCount
+                    + " fallbacks=" + server.fallbackCount + " maxMs=" + server.maxRequestMs);
             server = null;
         }
         if (snapshot != null) snapshot.close();

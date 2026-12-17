@@ -60,8 +60,14 @@ async function inspect(meta){
    const decoded=decode[seq.codec](buffer);
    if(decoded.anchorCount!=null&&decoded.survivingSplats!==header.expectedSurviving)
     throw Error('Incorrect surviving anchor count');
-   for(const values of [decoded.chunks,decoded.lut,decoded.meansMin,decoded.meansMax,decoded.weights]){
+   for(const values of [decoded.chunks,decoded.lut,decoded.meansMin,decoded.meansMax,decoded.weights,decoded.anchorPos]){
     if(values?.some(v=>!Number.isFinite(v)))throw Error('Non-finite frame data');
+   }
+   if(decoded.anchorFeat?.some(v=>(v&0x7c00)===0x7c00))throw Error('Non-finite Anchor feature');
+   if(decoded.shNCount){
+    for(let p=3;p<decoded.count*4;p+=4){
+     if(decoded.meansLabel[p]>=decoded.shNCount)throw Error('SOG codebook index out of bounds');
+    }
    }
    samples.push(sample);
    largest=Math.max(largest,buffer.byteLength);
@@ -70,7 +76,7 @@ async function inspect(meta){
  const layout=sequencePeaks(seq,samples);
  const plan=sequencePlan(seq,layout,planOptions);
  if(plan.overBudget||plan.maxDimension>target.maxTextureSize)throw Error('PICO peak allocation exceeds budget');
- return {seq,report:{id:meta.id,version:seq.version,frames:samples.length,largest,layout,plan,
+ return {seq,sha256:meta.sha256,report:{id:meta.id,version:seq.version,frames:samples.length,largest,layout,plan,
   highLoad:layout.peakPoints>180000||layout.shCoeffs>=8&&layout.peakPoints>120000}};
 }
 
@@ -86,7 +92,7 @@ async function validate(){
   compileCueSheet(show);
   const actor=sequences.get(show.cast[0].source.mediaId);
   const result=await runPremierePreflight({showRow:show,library:{dynamic:true,get:async()=>({show})},
-   actorOverride:actor?{localSequence:actor.seq,sha256:catalog.sequences.find(s=>s.id===show.cast[0].source.mediaId).sha256}:null,
+   actorOverride:actor?{localSequence:actor.seq,sha256:actor.sha256}:null,
    catalog,isXr:true,maxTextureSize:target.maxTextureSize,forceFloat32:!target.halfFloat,signal:new AbortController().signal});
   if(!['ok','warn'].includes(result.status))throw Error(show.id+' '+result.summary);
   const fx=catalog.soundBytes[show.stage.id];

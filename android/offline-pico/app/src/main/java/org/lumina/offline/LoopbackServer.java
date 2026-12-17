@@ -28,6 +28,7 @@ final class LoopbackServer implements Closeable {
     private final Map<SocketChannel, Long> connections = new ConcurrentHashMap<>();
     private volatile long activity = System.nanoTime();
     final AtomicLong fastBytes = new AtomicLong(), bufferedBytes = new AtomicLong(), requests = new AtomicLong();
+    final AtomicLong fallbackCount = new AtomicLong(), rangeCount = new AtomicLong(), maxRequestMs = new AtomicLong();
 
     LoopbackServer(Map<String, LogicalFile> files, int preferredPort) throws IOException {
         this.files = new HashMap<>(files);
@@ -87,6 +88,7 @@ final class LoopbackServer implements Closeable {
     }
 
     private void handle(SocketChannel client) {
+        long start = System.nanoTime();
         try {
             HttpRequest request;
             try {
@@ -95,13 +97,25 @@ final class LoopbackServer implements Closeable {
                 HttpRequest.respond(client, "400 Bad Request", 0, "");
                 return;
             }
-            if (request.serve(client, host, prefix, files, (count, fallback) -> {
-                (fallback ? bufferedBytes : fastBytes).addAndGet(count);
-                activity = System.nanoTime();
-                connections.replace(client, activity);
-            })) {
-                activity = System.nanoTime();
+            LogicalFile.Progress transfer = new LogicalFile.Progress() {
+                private boolean counted;
+
+                @Override public void sent(long count, boolean fallback) {
+                    if (fallback && !counted) {
+                        fallbackCount.incrementAndGet();
+                        counted = true;
+                    }
+                    (fallback ? bufferedBytes : fastBytes).addAndGet(count);
+                    activity = System.nanoTime();
+                    connections.replace(client, activity);
+                }
+            };
+            if (request.serve(client, host, prefix, files, transfer)) {
+                long end = System.nanoTime();
+                activity = end;
                 requests.incrementAndGet();
+                if (request.partial()) rangeCount.incrementAndGet();
+                maxRequestMs.accumulateAndGet(TimeUnit.NANOSECONDS.toMillis(end - start), Math::max);
             }
         } catch (IOException disconnected) {
             // The browser cancels speculative ranges when the selected show changes.

@@ -8,7 +8,7 @@ import {targetHit} from './input.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 import {XRCrashRecorder} from '../objects/crash-recorder.js';
 import {loadPremiereCatalog,runPremierePreflight} from './preflight.js';
-import {offline,diagnosticField} from '../offline/api.js';
+import {offline,singleShow,diagnosticField} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
@@ -227,7 +227,7 @@ function select(row){
  refreshPreflight();
 }
 $('venues').dataset.count=String(shows.length);
-if(offline&&shows.length===1){
+if(singleShow){
  $('venues').hidden=true;
  for(const button of document.querySelectorAll('[data-action="venue"]'))button.hidden=true;
 }

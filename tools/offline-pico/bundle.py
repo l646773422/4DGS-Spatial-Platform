@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 from snapshot import Asset, TARGET, encode, sha256, unique
-from signing import identity, sign_apk, sign_manifest, verify_apk, verify_manifest
+from signing import apk_identity, identity, sign_apk, sign_manifest, verify_apk, verify_manifest
 from build_host import build_shell
 
 MIB = 1 << 20
@@ -197,8 +197,8 @@ def data_offset(stream, entry):
 
 def verify_bundle(folder, expected_manifest=None):
     apk = folder / "Show.apk"
-    if apk.stat().st_size > LIMIT:
-        raise ValueError("Signed APK exceeds the size limit")
+    if not apk.is_file() or apk.resolve() != apk or apk.stat().st_size > LIMIT:
+        raise ValueError("Missing, linked or oversized APK")
     certificate = verify_apk(apk)
     with zipfile.ZipFile(apk) as archive, apk.open("rb") as raw, tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
@@ -207,8 +207,9 @@ def verify_bundle(folder, expected_manifest=None):
             raise ValueError("Unexpected ZIP structure")
         for name in META:
             item = archive.getinfo(PREFIX + name)
-            if item.file_size > 4 * MIB:
-                raise ValueError("Excessive metadata")
+            if (item.file_size > 4 * MIB or item.compress_type != zipfile.ZIP_STORED
+                    or data_offset(raw, item) % 4096):
+                raise ValueError("Invalid APK metadata size, compression or alignment")
             (directory / name).write_bytes(archive.read(item))
         verify_manifest(directory)
         data = (directory / META[0]).read_bytes()
@@ -217,9 +218,13 @@ def verify_bundle(folder, expected_manifest=None):
         doc = json.loads(data, object_pairs_hook=unique)
         if doc["keyId"] != sha256(directory / META[2]) or doc["schemaVersion"] != 1 or doc["runtimeApi"] != 1:
             raise ValueError("Unknown manifest or signing key")
+        if apk_identity(apk) != (doc["packageId"], doc["release"]) or doc["format"] not in ("dir", "apk"):
+            raise ValueError("Manifest disagrees with the Android application ID, version or delivery format")
         if doc["format"] == "dir":
             for name in META[:2]:
-                if (folder / name).read_bytes() != (directory / name).read_bytes():
+                copy = folder / name
+                if (copy.resolve() != copy or copy.stat().st_size != (directory / name).stat().st_size
+                        or copy.read_bytes() != (directory / name).read_bytes()):
                     raise ValueError(f"Wrong companion {name}")
         blobs, media = {}, []
         for row in doc["blobs"]:
@@ -242,11 +247,14 @@ def verify_bundle(folder, expected_manifest=None):
             else:
                 raise ValueError("Unknown storage type")
             blobs[key] = (source, offset, size)
+        if bool(media) != (doc["format"] == "dir") or len({row["name"] for row in media}) != len(media):
+            raise ValueError("Missing or duplicate companion blobs")
         seen, paths = set(), set()
         for entry in doc["files"]:
             path = entry["path"]
-            if path.casefold() in paths:
-                raise ValueError(f"Repeated path: {path}")
+            if (path.casefold() in paths or not re.fullmatch(r"/(?:ar|api)/[a-zA-Z0-9_./~-]+", path)
+                    or "/." in path or "//" in path or not 0 < entry["bytes"] < 2**53):
+                raise ValueError(f"Repeated or invalid path: {path}")
             paths.add(path.casefold())
             logical = hashlib.sha256()
             at = 0
@@ -266,7 +274,16 @@ def verify_bundle(folder, expected_manifest=None):
                 raise ValueError(f"Logical SHA-256 mismatch for {path}")
         if seen != set(blobs):
             raise ValueError("Unreferenced data")
-        return dict(packageId=doc["packageId"], release=doc["release"], format=doc["format"],
-                    apkBytes=apk.stat().st_size, apkSha256=sha256(apk), certificateSha256=certificate,
-                    manifestSha256=hashlib.sha256(data).hexdigest(), signatureSha256=sha256(directory / META[1]),
-                    files=len(paths), storedAligned=len(blobs) - len(media), media=media)
+        checks = dict(packageId=doc["packageId"], release=doc["release"], format=doc["format"],
+                      apkBytes=apk.stat().st_size, apkSha256=sha256(apk), certificateSha256=certificate,
+                      manifestSha256=hashlib.sha256(data).hexdigest(), signatureSha256=sha256(directory / META[1]),
+                      files=len(paths), storedAligned=len(blobs) - len(media), media=media)
+        receipt = folder / "receipt.json"
+        if receipt.exists():
+            if receipt.resolve() != receipt or receipt.stat().st_size > 4 * MIB:
+                raise ValueError("Invalid release receipt")
+            actual = json.loads(receipt.read_bytes(), object_pairs_hook=unique)
+            for key in checks:
+                if checks[key] != actual.get(key):
+                    raise ValueError("Release receipt mismatch: " + key)
+        return checks
