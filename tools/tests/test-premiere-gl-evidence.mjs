@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {ThreeStageHost} from '../../ar/xr/objects/stage/three-stage-host.js';
+import {XRObjectRenderer} from '../../ar/xr/objects/renderer.js';
 import {FrameEvidence} from '../../ar/xr/premiere/frame-evidence.js';
 import {checkPendingError} from '../../ar/spatial/gl-state.js';
 
@@ -55,4 +56,19 @@ test('opt-in GL samples are sparse, and a stereo frame reads each boundary at mo
  assert.ok(point.gl.some(row=>row.code===1285));
  assert.equal(point.gl.filter(row=>row.after==='A').length,1);
  assert.equal(point.gl.filter(row=>row.after==='C').length,1);
+});
+
+test('eye submissions use the uploaded order or expanded anchor index even if the player clock advanced',()=>{
+ const eyes=[],evidence={draw:(eye,frame)=>eyes.push([eye,frame])};
+ const stage=Object.create(XRObjectRenderer.prototype);
+ const renderer={lastDrawStats:{programKind:'sog',orderMeta:{frameIndex:17}}};
+ const actor={renderer,metrics:{currentFrame:48,drawnFrames:0},drawView(){this.metrics.drawnFrames++;}};
+ const layer={actor,animation:{slot:{}},primary:true};
+ stage.drawActor({eye:'left'},layer,{},evidence);
+ renderer.lastDrawStats={programKind:'anchor',orderMeta:null};
+ renderer.anchorEngine={expandedFrameIndex:19};
+ stage.drawActor({eye:'right'},layer,{},evidence);
+ actor.drawView=()=>{};
+ stage.drawActor({eye:'right'},layer,{},evidence);
+ assert.deepEqual(eyes,[['left',17],['right',19]]);
 });
