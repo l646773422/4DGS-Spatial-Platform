@@ -1,5 +1,5 @@
 import {capacityRows,velocityRows} from './sequence-layout.js';
-import {resetUnpackState,checkPendingError} from './spatial/gl-state.js';
+import {resetUnpackState,checkPendingError,gpuError} from './spatial/gl-state.js';
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
 import {yieldToBrowser} from './task-scheduler.js';
@@ -902,7 +902,7 @@ export class ActorGpuSlot extends TextureOwner{
    const errStart=performance.now();
    const error=gl.getError();
    this.lastUploadStats.syncGetErrorMs=performance.now()-errStart;
-   if(error!==gl.NO_ERROR)throw new Error(`人物 GPU 上传失败 (${error})`);
+   if(error!==gl.NO_ERROR)throw gpuError(`人物 GPU 上传失败 (${error})`,error,'ftc-upload');
    return r;
   }catch(error){this.releaseResidents([r]);throw error;}
   finally{this.pending.delete(r);gl.bindTexture(gl.TEXTURE_2D,null);}
@@ -1067,7 +1067,7 @@ export class ActorGpuSlot extends TextureOwner{
     const reallocChunks=!slot.textures[1]||slot.chunkCapacityRows<frame.chunkRows;
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[2]||slot.shCapacityRows>0):(!slot.textures[2]||slot.shCapacityRows<frame.shRows);
     const allocatedAny=reallocBase||reallocChunks||needShAlloc;
-    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
      const capRows=capacityRows(frame.rows);
@@ -1091,7 +1091,7 @@ export class ActorGpuSlot extends TextureOwner{
      const errT0=performance.now();
      const allocErr=gl.getError();
      this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
-     if(allocErr!==gl.NO_ERROR)throw new Error(`4DV 序列帧 GPU 纹理分配失败 (${allocErr})`);
+     if(allocErr!==gl.NO_ERROR)throw gpuError(`4DV 序列帧 GPU 纹理分配失败 (${allocErr})`,allocErr,'allocation',allocation);
     }
     slot.quantized=false;slot.chunk4dv=true;slot.halfFloat=false;
     uploads=[
@@ -1105,7 +1105,7 @@ export class ActorGpuSlot extends TextureOwner{
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[4]||slot.shCapacityRows>0):(!slot.textures[4]||slot.shCapacityRows<frame.shRows);
     const needLut=!slot.textures[5];
     const allocatedAny=reallocBase||needShAlloc||needLut;
-    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
      const capRows=capacityRows(frame.rows);
@@ -1129,7 +1129,7 @@ export class ActorGpuSlot extends TextureOwner{
      const errT0=performance.now();
      const allocErr=gl.getError();
      this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
-     if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
+     if(allocErr!==gl.NO_ERROR)throw gpuError(`序列帧 GPU 纹理分配失败 (${allocErr})`,allocErr,'allocation',allocation);
     }
     slot.quantized=true;slot.halfFloat=false;
     uploads=[
@@ -1145,7 +1145,7 @@ export class ActorGpuSlot extends TextureOwner{
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[5]||slot.shCapacityRows>0):(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat);
     const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
     const allocatedAny=reallocBase||needShAlloc||!this.staticVelGate||this.staticVelGateRows<frame.rows;
-    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
     slot.textures[1]=this.ensureStaticVelGate(frame.rows);
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
@@ -1170,7 +1170,7 @@ export class ActorGpuSlot extends TextureOwner{
      const errT0=performance.now();
      const allocErr=gl.getError();
      this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
-     if(allocErr!==gl.NO_ERROR)throw new Error(`序列帧 GPU 纹理分配失败 (${allocErr})`);
+     if(allocErr!==gl.NO_ERROR)throw gpuError(`序列帧 GPU 纹理分配失败 (${allocErr})`,allocErr,'allocation',allocation);
     }
     slot.quantized=false;slot.halfFloat=halfFloat;
     const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;
@@ -1218,7 +1218,12 @@ export class ActorGpuSlot extends TextureOwner{
      slot.sogQuatEncoding=frame.quatEncoding;slot.sogFlags=frame.flags;
     }
     this.uploadOrderImmediate(slot,frame.order,slot.orderMeta);
-    if(checkError){const errT0=performance.now();const error=gl.getError();this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;if(error!==gl.NO_ERROR)throw new Error(`序列帧 GPU 上传失败 (${error})`);}
+    if(checkError){
+     const errT0=performance.now(),error=gl.getError();
+     this.lastUploadStats.syncGetErrorMs=performance.now()-errT0;
+     if(error!==gl.NO_ERROR)throw gpuError(`序列帧 GPU 上传失败 (${error})`,error,'upload',{
+      slotId:job.slot.slotId,frameIndex:job.frame.frameIndex,uploadGen:job.slot.orderMeta?.uploadGen});
+    }
     this.pending.delete(slot);job.done=true;
    }
    return {done:job.done,completed:job.completed,total:job.total,stepBytes,stepMs};
@@ -1258,7 +1263,7 @@ export class ActorGpuSlot extends TextureOwner{
    const needCrop=!slot.cropTex||slot.cropCapRows<frame.splatRows;
    const needWeights=!slot.weightsTex;
    const allocatedAny=needPos||needFeat||needCrop||needWeights;
-   if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
+   if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
    if(allocatedAny)this.restoreUnpack();
    if(needPos){
     if(slot.anchorPosTex)this.reallocCount++;
@@ -1287,7 +1292,7 @@ export class ActorGpuSlot extends TextureOwner{
    if(allocatedAny){
     gl.bindTexture(gl.TEXTURE_2D,null);
     const allocErr=gl.getError();
-    if(allocErr!==gl.NO_ERROR)throw new Error(`Anchor 帧 GPU 纹理分配失败 (${allocErr})`);
+    if(allocErr!==gl.NO_ERROR)throw gpuError(`Anchor 帧 GPU 纹理分配失败 (${allocErr})`,allocErr,'allocation',allocation);
    }
    const uploads=[
     [slot.anchorPosTex,frame.anchorPos,ANCHOR_POS_WIDTH,frame.posRows,gl.RGBA,gl.FLOAT,128],
@@ -1326,7 +1331,11 @@ export class ActorGpuSlot extends TextureOwner{
     slot.survivingSplats=frame.survivingSplats;
     slot.sampledGeometry=frame.sampledGeometry;
     slot.order=frame.order;
-    if(checkError){const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`Anchor 帧 GPU 上传失败 (${error})`);}
+    if(checkError){
+     const error=gl.getError();
+     if(error!==gl.NO_ERROR)throw gpuError(`Anchor 帧 GPU 上传失败 (${error})`,error,'upload',{
+      slotId:job.slot.slotId,frameIndex:job.frame.frameIndex,uploadGen:job.slot.uploadGen});
+    }
     this.pending.delete(slot);job.done=true;
    }
    return {done:job.done,completed:job.completed,total:job.total};

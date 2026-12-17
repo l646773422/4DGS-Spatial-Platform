@@ -7,7 +7,8 @@ const rounded=value=>Number.isFinite(value)?Math.round(value*1000)/1000:null;
 const bit=eye=>eye==='left'?1:eye==='right'?2:4;
 
 export class FrameEvidence{
- constructor(readClock,checkpoint){
+ constructor(readClock,checkpoint,glProbe){
+  this.glProbe=glProbe;
   this.readClock=readClock;
   this.checkpoint=checkpoint;
   this.window=Array.from({length:WINDOW},()=>({}));
@@ -26,19 +27,26 @@ export class FrameEvidence{
   row.intervalMs=this.previousNow==null?null:rounded(now-this.previousNow);
   row.predictedDisplayTime=rounded(predictedDisplayTime);
   row.visibility=visibility;
-  row.pose=false;
+  row.pose=false;row.gl=undefined;
   row.clockIn=row.clockOut=rounded(clock?.time);
   row.actorClipTime=row.targetFrame=row.drawnFrame=null;
   row.lastCompletedStep=row.errorAfterStep=null;
   row.eyeMask=row.actorEyeMask=row.renderedViews=row.consecutiveFrameErrors=0;
-  this.playing=false;
+  this.playing=false;this.clip=null;
   this.frameCount=0;
   this.awaken=clock?.line?.awakenAtSec;
   this.previousNow=now;
  }
  get lastCompletedStep(){return this.row?.lastCompletedStep??this.lastStep;}
  pose(valid){if(this.row)this.row.pose=valid;}
- step(name){if(this.row)this.row.lastCompletedStep=name;}
+ step(name){
+  if(!this.row)return;
+  this.row.lastCompletedStep=name;
+  const samples=this.row.gl;
+  if(!samples||name==='rAF'||samples.some(s=>s.after===name))return;
+  const gl=this.glProbe();
+  if(gl)samples.push({after:name,code:gl.getError()});
+ }
  failure(count){
   if(!this.row)return;
   this.row.consecutiveFrameErrors=count;
@@ -47,9 +55,14 @@ export class FrameEvidence{
  scene(scene){
   if(!this.row||!scene)return;
   const {clock}=scene;
-  this.step('scene');
-  if(!clock)return;
+  if(!clock){this.step('scene');return;}
   this.row.clockOut=rounded(clock.time);
+  if(this.glProbe){
+   const delta=this.row.clockOut-this.awaken;
+   const tag=delta>=.5?'awaken+0.5':delta>=0?'awaken':'awaken-0.5';
+   if(delta>=-.5&&delta<=1.5&&!this.marks.has(tag))this.row.gl=[];
+  }
+  this.step('scene');
   this.clip=scene.actorTime??clock.actorClipTime;
   this.row.actorClipTime=rounded(this.clip);
   this.playing=clock.playing;

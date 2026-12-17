@@ -62,8 +62,17 @@ export function bindNative(gl,fb,v,vao,units){
  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
 }
 
+export function gpuError(message,glError,stage,target={}){
+ const error=new Error(message);
+ const {slotId,frameIndex,uploadGen}=target;
+ error.context={stage,glError,slotId,frameIndex,uploadGen,
+  lastCompletedStep:globalThis.__xrRecorder?.frames?.lastCompletedStep};
+ return error;
+}
+
 // Only for cold allocation/upload diagnostics. Never silently drain another pass's error.
-export function checkPendingError(gl){
+export function checkPendingError(gl,allocation){
  const error=gl.getError();
- if(error!==gl.NO_ERROR)throw new Error('Pre-existing WebGL error before allocation or depth probe: '+error);
+ if(error!==gl.NO_ERROR)throw gpuError('Pre-existing WebGL error before allocation or depth probe: '+error,
+  error,allocation?'before-allocation':'before-depth-probe',allocation);
 }

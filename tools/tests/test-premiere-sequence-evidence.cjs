@@ -27,7 +27,7 @@ function clip(){
 run('premiere-sequence-evidence',async ctx=>{
  const {page,origin}=ctx,show=await install(ctx);
  await page.addInitScript(mockXR);
- await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+show.id);
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2&glTrace=1&show='+show.id);
  await page.waitForSelector('#enter:enabled');
  const failures=await page.evaluate(async()=>{
   const {PlySequenceController}=await import('/ar/ply-sequence-player.js');
@@ -99,6 +99,9 @@ run('premiere-sequence-evidence',async ctx=>{
  assert.equal(report.firstFatal.context.statusMessage,'injected graphics reset');
  assert.ok(report.firstFatal.context.lastAllocation?.slotId!=null);
  assert.equal(report.firstFatal.context.lastCompletedStep,'rAF');
+ const sampled=report.checkpoints.filter(p=>p.gl?.length);
+ assert.ok(sampled.length>0&&sampled.flatMap(p=>p.gl).every(s=>s.code===0));
+ assert.ok(sampled.some(p=>p.gl.some(s=>s.after==='actor')));
  const motion=report.snapshot.renderer.motions[0];
  assert.equal(motion.frame,17);assert.equal(motion.clockTarget,17);
  assert.equal(motion.queue.active,17);assert.ok(motion.queue.lastDecode.frameIndex>=0);

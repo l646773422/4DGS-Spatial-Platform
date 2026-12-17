@@ -37,10 +37,7 @@ export class ThreeStageHost {
   renderer.toneMapping=T.NoToneMapping;
   // Compile diagnostics run once per new program, never per frame.
   renderer.debug.checkShaderErrors=production;
-  if(production)renderer.debug.onShaderError=(ctx,program,vertex,fragment)=>{
-   this.error=Error([ctx.getProgramInfoLog(program),ctx.getShaderInfoLog(vertex),ctx.getShaderInfoLog(fragment)]
-    .filter(Boolean).join('\n')||'Stage shader compilation failed');
-  };
+  if(production)renderer.debug.onShaderError=this.shaderError.bind(this);
   renderer.info.autoReset=false;
   // r170 setPixelRatio calls setSize even for a no-op. The initial ratio is 1.
   if(renderer.getPixelRatio()!==1)renderer.setPixelRatio(1);
@@ -86,13 +83,23 @@ export class ThreeStageHost {
   this.box?.setReflection?.(null);
  }
 
+ shaderError(ctx,program,vertex,fragment){
+  if(this.error)return;
+  const record=this.renderer.info.programs.find(item=>item.program===program);
+  const error=Error([ctx.getProgramInfoLog(program),ctx.getShaderInfoLog(vertex),ctx.getShaderInfoLog(fragment)]
+   .filter(Boolean).join('\n')||'Stage shader compilation failed');
+  error.context={stage:'shader-link',stageId:this.id,frameId:this.frameId,pass:this.pass,eye:this.eye,
+   programId:record?.id,programName:record?.name,variant:this.variant};
+  this.error=error;
+ }
  diagnostics(){
   const {render,memory}=this.renderer.info;
   return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
-   geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger};
+   geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger,lastProgram:this.lastProgram};
  }
 
  update(frame,scene,blend){
+  this.frameId=frame.frameId;
   const {renderer,xrRT,box}=this;
   renderer.info.reset();
   // Pinned r170's compileAsync schedules an uncancellable poll that may
@@ -131,6 +138,7 @@ export class ThreeStageHost {
  draw(pass,view,fb,linear=false){
   if(!this.active){this.detachReflection();return;}
   if(!fb)throw new Error('A borrowed WebGL framebuffer is required');
+  this.pass=pass;this.eye=view.eye;
   const {renderer,gl,xrRT,camera,box}=this;
   const v=view.viewport;
   camera.matrixWorld.fromArray(view.matrix);
@@ -153,7 +161,7 @@ export class ThreeStageHost {
    if(pass==='C')this.canary?.verify(2,fb,view,null);
    // Compile per output colour space, under the actual borrowed target.
    // No framebuffer or XRFrame escapes the synchronous draw.
-   const key=pass+(linear?'Linear':'Display');
+   const key=this.variant=pass+(linear?'Linear':'Display');
    if(!this.warmups.has(key)){
     const programs=new Set();
     for(const scene of pass==='A'?[box.A,box.punch]:[box.C]){
@@ -181,7 +189,16 @@ export class ThreeStageHost {
    // Do not force a synchronous link by drawing immediately after submitting a new variant.
    if(this.production&&!this.warmed)return;
    renderer.render(box[pass],camera);
-   if(pass==='A'&&lens)renderer.render(box.punch,camera);
+   if(pass==='A'&&lens&&!this.error)renderer.render(box.punch,camera);
+   if(this.error)throw this.error;
+   const programs=renderer.info.programs;
+   if(this.production&&programs.length!==this.programCount){
+    this.programCount=programs.length;
+    const program=programs[programs.length-1];
+    this.lastProgram={count:this.programCount,frameId:this.frameId,pass,eye:view.eye,variant:key,
+     programId:program?.id,programName:program?.name};
+    globalThis.__xrRecorder?.mark?.('stage-programs',this.lastProgram);
+   }
   }finally{
    this.detachReflection();
    renderer.setRenderTargetFramebuffer(xrRT,undefined);
