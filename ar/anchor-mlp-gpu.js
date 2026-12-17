@@ -2,6 +2,8 @@
 // Runs view-independent geometry MLPs (offsets + covariance + appearance L1 base) on frame switch,
 // and view-dependent appearance MLPs (color + opacity) at low frequency (e.g. 10 Hz) on primary eye.
 
+import {capacityRows} from './sequence-layout.js';
+
 const HIDDEN_WIDTH = 832; // 64 anchors/row * 13 vec4 chunks (50 hidden units padded to 52)
 const SPLAT_WIDTH = 1024;
 const ANCHOR_POS_WIDTH = 1024;
@@ -386,7 +388,7 @@ export class AnchorMlpGpuEngine {
     if (this.hiddenCapRows >= anchorRows64 && this.offHiddenTex) return;
     const gl = this.gl;
     const peak = this.renderer.optics?.peakAnchors;
-    const cap = peak ? Math.max(anchorRows64, Math.ceil(peak / 64)) : Math.ceil(anchorRows64 * 1.15);
+    const cap = peak ? Math.max(anchorRows64, Math.ceil(peak / 64)) : capacityRows(anchorRows64);
     for (const tex of [this.offHiddenTex, this.covHiddenTex, this.colorBaseTex, this.opaBaseTex]) {
       this.renderer.deleteOwnedTexture(tex);
     }
@@ -428,7 +430,7 @@ export class AnchorMlpGpuEngine {
     }
     const gl = this.gl;
     const peak = this.renderer.optics?.peakAnchors;
-    const cap = peak ? Math.max(splatRows, Math.ceil(10 * peak / SPLAT_WIDTH)) : Math.ceil(splatRows * 1.15);
+    const cap = peak ? Math.max(splatRows, Math.ceil(10 * peak / SPLAT_WIDTH)) : capacityRows(splatRows);
     globalThis.__xrRecorder?.mark?.('anchor-mlp-alloc-splat',{splatRows,cap,hiddenCapRows:this.hiddenCapRows},true);
     for (const tex of [this.posTex, this.quatTex, this.scaleTex, this.colorAlphaTex]) {
       this.renderer.deleteOwnedTexture(tex);

@@ -1,4 +1,5 @@
 import {actorTransform, localCamera} from './actor.js';
+import {isMobilePhone, isConstrainedXrDevice, sequencePeaks, sequencePlan} from './sequence-layout.js';
 import {fitSogFloor, contactPatches} from './sog-floor.js';
 
 export const URGENT_ACTIVE_DOT = 0.94;
@@ -9,19 +10,6 @@ export const SWITCH_MIN_DOT = 0.85;
 export const SWITCH_HOLD_MAX_MS = 120;
 export const UPCOMING_LOOKAHEAD = 3;
 export const MAX_PENDING_SORTS = 4;
-
-function isMobilePhone() {
-  const ua = globalThis.navigator?.userAgent || '';
-  if (/PICO|Quest|Oculus|VR|Headset/i.test(ua)) return false;
-  const isIpadOs = /Macintosh/i.test(ua) && (globalThis.navigator?.maxTouchPoints || 0) > 1;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isIpadOs;
-}
-
-function isConstrainedXrDevice() {
-  const ua = globalThis.navigator?.userAgent || '';
-  const mem = globalThis.navigator?.deviceMemory;
-  return isMobilePhone() || /PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
-}
 
 export class PlySequenceController {
   constructor(actor, sequence) {
@@ -134,7 +122,7 @@ export class PlySequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./ply-sequence-worker.js?v=44', import.meta.url);
+    const workerUrl = new URL('./ply-sequence-worker.js?v=45', import.meta.url);
     const phone = isMobilePhone();
     const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? 2 : 4);
     const decodeCount = phone ? 1 : Math.min(maxDecode, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
@@ -273,8 +261,8 @@ export class PlySequenceController {
     slot.uploadGen++;
     this.pendingSortResults.delete(slot.slotId);
     const targetFrame = decoded.frameIndex;
-    this.registerSlotInSortWorker(slot, targetFrame, decoded);
     try {
+      this.registerSlotInSortWorker(slot, targetFrame, decoded);
       const uploadedAt0 = performance.now();
       slot.resource.orderMeta = {
         requestId: 0,
@@ -394,63 +382,15 @@ export class PlySequenceController {
       local: true,
     };
 
-    const highMem = !constrained && (globalThis.navigator?.deviceMemory ?? 4) >= 6;
-    let peakPoints = decoded0.count;
-    for (const f of this.sequence.frames) {
-      if (Number.isFinite(f.points) && f.points > peakPoints) peakPoints = f.points;
-    }
-    const peakRows = Math.max(decoded0.rows, Math.ceil(peakPoints / 1024));
-    const capRows = Math.max(peakRows, Math.ceil(peakRows * 1.15));
-    const peakShRows = decoded0.shCoeffs > 0
-      ? (decoded0.chunk4dv
-        ? Math.max(decoded0.shRows, Math.ceil((peakPoints * decoded0.shCoeffs * 3) / 4096))
-        : decoded0.quantized
-        ? decoded0.shRows
-        : Math.max(decoded0.shRows, Math.ceil((peakPoints * decoded0.shStride) / 1024)))
-      : 0;
-    const shCapRows = peakShRows > 0 ? Math.max(peakShRows, Math.ceil(peakShRows * 1.15)) : 0;
-    const peakChunkRows = decoded0.chunk4dv
-      ? Math.max(decoded0.chunkRows, Math.ceil(Math.ceil(peakPoints / 256) / 256))
-      : 0;
-    const chunkCapRows = peakChunkRows > 0 ? Math.max(peakChunkRows, Math.ceil(peakChunkRows * 1.15)) : 0;
-    const attrBytesPerTexel = decoded0.halfFloat ? 8 : 16;
-    const isCompact = !!(decoded0.quantized || decoded0.chunk4dv);
-    const slotBytes = decoded0.chunk4dv
-      ? (1024 * capRows * 16 + 1280 * chunkCapRows * 16 + 1024 * shCapRows * 4)
-      : decoded0.quantized
-      ? (1024 * capRows * 20 + 1024 * shCapRows * 4 + 4096)
-      : (1024 * capRows * (16 + 3 * attrBytesPerTexel) + 1024 * shCapRows * attrBytesPerTexel);
-    const budgetBytes = (phone ? 72 : constrained ? 140 : highMem ? 320 : 200) * 1048576;
-    const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
-    const maxSlots = phone
-      ? (isCompact ? 8 : 6)
-      : constrained
-      ? (isCompact ? 14 : 12)
-      : (isCompact ? 16 : (decoded0.shCoeffs === 0 ? 20 : 14));
-    let poolSize;
-    if (Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1) {
-      poolSize = phone
-        ? Math.min(N, this.sequence.maxSlots, maxSlots, budgetSlots)
-        : Math.min(N, this.sequence.maxSlots);
-    } else {
-      poolSize = Math.min(N, maxSlots, budgetSlots);
-    }
+    const peaks = sequencePeaks(this.sequence, initialDecoded);
+    const plan = sequencePlan(this.sequence, peaks, { phone, constrained, halfFloat: decoded0.halfFloat });
+    const { poolSize } = plan;
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
     this.poolTopology = {
-      poolSize,
-      decodeCount: this.decodeWorkers.length,
-      budgetBytes,
-      slotBytes,
-      peakPoints,
-      maxSlots: this.sequence.maxSlots ?? null,
-      frameCount: N,
-      quantized: !!decoded0.quantized,
-      chunk4dv: !!decoded0.chunk4dv,
-      halfFloat: !!decoded0.halfFloat,
-      constrained,
-      phone,
+      ...plan, ...peaks, decodeCount: this.decodeWorkers.length, frameCount: N, maxSlots: this.sequence.maxSlots ?? null,
+      quantized: !!decoded0.quantized, chunk4dv: !!decoded0.chunk4dv, constrained, phone,
     };
-    globalThis.__xrRecorder?.mark?.('ply-seq-pool',{name:this.sequence.name,frames:N,poolSize,slotMiB:+(slotBytes/1048576).toFixed(2),quantized:!!decoded0.quantized,chunk4dv:!!decoded0.chunk4dv,halfFloat:!!decoded0.halfFloat,points:decoded0.count,peakPoints,shCoeffs:decoded0.shCoeffs,constrained},true);
+    globalThis.__xrRecorder?.mark?.('ply-seq-pool', this.poolTopology, true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({
@@ -460,7 +400,7 @@ export class PlySequenceController {
         sortedBack: null,
         uploading: false,
         uploadGen: 0,
-        resource: actor.renderer.createStaticSlot(),
+        resource: actor.renderer.createStaticSlot(i),
       });
     }
 
@@ -598,8 +538,8 @@ export class PlySequenceController {
         slot.uploading = true;
         slot.uploadGen++;
         this.pendingSortResults.delete(slot.slotId);
-        this.registerSlotInSortWorker(slot, targetFrame, decoded);
         try {
+          this.registerSlotInSortWorker(slot, targetFrame, decoded);
           const tMeta = performance.now();
           slot.resource.orderMeta = {
             requestId: 0,

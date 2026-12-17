@@ -2,110 +2,13 @@
 
 const TEX_WIDTH = 1024;
 const SH_DC = 0.28209479177387814;
-const VALID_REST_COUNTS = [0, 9, 24, 45];
-const SOG2_MAGIC = 0x32474F53;
-const CHUNK4DV_MAGIC = 0x31564434; // '4DV1' little-endian
+let format = typeof module !== 'undefined' ? require('./sequence-format.js') : null;
 const CHUNK4DV_FLOATS = 20;
 const CHUNK4DV_ROW_CHUNKS = 256;
-const SH_BAND_COEFFS = [0, 3, 8, 15];
 const HAS_F16 = typeof Float16Array !== 'undefined';
-const PLY_TYPES = {
-  float: [4, 'f32'],
-  float32: [4, 'f32'],
-  double: [8, 'f64'],
-  float64: [8, 'f64'],
-  uchar: [1, 'u8'],
-  uint8: [1, 'u8'],
-  char: [1, 'i8'],
-  int8: [1, 'i8'],
-  ushort: [2, 'u16'],
-  uint16: [2, 'u16'],
-  short: [2, 'i16'],
-  int16: [2, 'i16'],
-  uint: [4, 'u32'],
-  uint32: [4, 'u32'],
-  int: [4, 'i32'],
-  int32: [4, 'i32'],
-};
-
 const slots = new Map();
 const sortScratch = {};
 let decodeScratch = {};
-
-function parsePlyHeader(buffer) {
-  const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 16384));
-  let scan = '';
-  for (let i = 0; i < bytes.length; i++) scan += String.fromCharCode(bytes[i]);
-  const end = /end_header\r?\n/.exec(scan);
-  if (!end || !scan.startsWith('ply') || !scan.includes('format binary_little_endian 1.0')) {
-    throw new Error('只支持小端二进制高斯 PLY');
-  }
-  const header = scan.slice(0, end.index);
-  const vertex = /^element vertex (\d+)\r?$/m.exec(header);
-  if (!vertex) throw new Error('PLY 缺少顶点定义');
-  const count = Number(vertex[1]);
-  if (!Number.isSafeInteger(count) || count <= 0) throw new Error('PLY 顶点数无效');
-
-  const vertexSection = header.slice(vertex.index + vertex[0].length).split(/\r?\n(?=element )/)[0];
-  const lines = vertexSection.match(/^property [^\r\n]+/gm) || [];
-  const props = [];
-  let stride = 0;
-  let allFloat32 = true;
-  for (const line of lines) {
-    const match = /^property\s+(\S+)\s+(\S+)\s*$/.exec(line.trim());
-    if (!match) throw new Error(`PLY 属性无法解析: ${line}`);
-    const typeInfo = PLY_TYPES[match[1]];
-    if (!typeInfo) throw new Error(`PLY 属性类型不受支持: ${match[1]}`);
-    const [size, kind] = typeInfo;
-    if (kind !== 'f32') allFloat32 = false;
-    props.push({ name: match[2], kind, offset: stride, index: props.length });
-    stride += size;
-  }
-
-  const start = end.index + end[0].length;
-  if (!stride || start + stride * count > buffer.byteLength) {
-    throw new Error('PLY 顶点格式或数据长度不正确');
-  }
-
-  const byName = new Map(props.map(p => [p.name, p]));
-  const need = names => names.map(name => {
-    const prop = byName.get(name);
-    if (!prop) throw new Error(`PLY 缺少必要字段 ${name}`);
-    return prop;
-  });
-
-  const restProps = [];
-  for (const p of props) {
-    const m = /^f_rest_(\d+)$/.exec(p.name);
-    if (m) restProps.push({ restIdx: Number(m[1]), prop: p });
-  }
-  restProps.sort((a, b) => a.restIdx - b.restIdx);
-  const rest = restProps.length;
-  if (!VALID_REST_COUNTS.includes(rest)) {
-    throw new Error(`PLY 球谐阶数不受支持 (f_rest=${rest})`);
-  }
-  for (let i = 0; i < rest; i++) {
-    if (restProps[i].restIdx !== i) throw new Error(`PLY 缺少 f_rest_${i}`);
-  }
-
-  return {
-    count,
-    start,
-    stride,
-    numProps: props.length,
-    allFloat32,
-    byName,
-    xyz: need(['x', 'y', 'z']),
-    rot: need(['rot_0', 'rot_1', 'rot_2', 'rot_3']),
-    scale: need(['scale_0', 'scale_1', 'scale_2']),
-    dc: need(['f_dc_0', 'f_dc_1', 'f_dc_2']),
-    opacity: need(['opacity'])[0],
-    shProps: restProps.map(r => r.prop),
-    shCoeffs: rest / 3,
-    shStride: rest > 0 ? Math.ceil(rest / 4) : 1,
-    antialiased: /^comment\s+antialias(?:ed)?(?:\s+(?:1|true))?\s*$/im.test(header),
-  };
-}
 
 function readProp(data, row, prop) {
   const off = row + prop.offset;
@@ -267,7 +170,7 @@ function sampleAshGeometry(count, posOpa) {
 
 function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false) {
   const t0 = performance.now();
-  const meta = parsePlyHeader(buffer);
+  const meta = format.parsePlyHeader(buffer);
   const { count, start, stride, numProps, allFloat32, shCoeffs, shStride } = meta;
   const rows = Math.max(1, Math.ceil(count / TEX_WIDTH));
   const texels = rows * TEX_WIDTH;
@@ -553,31 +456,8 @@ function occupiedSogCells(count, labels, sh0, lut) {
 
 function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, filterIsolated = false) {
   const t0 = performance.now();
-  if (!buffer || buffer.byteLength < 48 + 4096) {
-    throw new Error('SOG2 帧数据长度无效');
-  }
+  const { count, shNCount, shCoeffs, quatEncoding, flags, hasShN, rawShStride } = format.parseSogHeader(buffer);
   const view = new DataView(buffer);
-  if (view.getUint32(0, true) !== SOG2_MAGIC) {
-    throw new Error('无效的 SOG2 量化帧头');
-  }
-  const count = view.getUint32(4, true);
-  const shNCount = view.getUint32(8, true);
-  const shBands = view.getUint8(12);
-  const quatEncoding = view.getUint8(13);
-  const flags = view.getUint8(14);
-  const shCoeffs = SH_BAND_COEFFS[shBands];
-  if (!Number.isSafeInteger(count) || count <= 0 || shCoeffs === undefined || (quatEncoding !== 0 && quatEncoding !== 1)) {
-    throw new Error('SOG2 帧头字段无效');
-  }
-  const hasShN = shCoeffs > 0 && shNCount > 0;
-  if (shCoeffs > 0 && !(shNCount > 0)) {
-    throw new Error('SOG2 缺少高阶球谐码本数量');
-  }
-  const rawShStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
-  const expectedBytes = 48 + 4096 + count * 20 + (hasShN ? shNCount * rawShStride * 4 : 0);
-  if (expectedBytes > buffer.byteLength) {
-    throw new Error(`SOG2 帧数据被截断 (${buffer.byteLength} < ${expectedBytes})`);
-  }
 
   const meansMin = new Float32Array([
     view.getFloat32(16, true),
@@ -708,37 +588,7 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
 
 function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
   const t0 = performance.now();
-  if (!buffer || buffer.byteLength < 32) {
-    throw new Error('4DV1 帧数据长度无效');
-  }
-  const view = new DataView(buffer);
-  if (view.getUint32(0, true) !== CHUNK4DV_MAGIC) {
-    throw new Error('无效的 4DV1 帧头');
-  }
-  const count = view.getUint32(4, true);
-  const chunkCount = view.getUint32(8, true);
-  const shBands = view.getUint8(12);
-  const flags = view.getUint8(13);
-  const chunkFloats = view.getUint8(14);
-  const shCoeffs = SH_BAND_COEFFS[shBands];
-  const expectedChunks = Math.ceil(count / 256);
-  if (
-    !Number.isSafeInteger(count) || count <= 0 ||
-    chunkCount !== expectedChunks ||
-    chunkFloats !== CHUNK4DV_FLOATS ||
-    shCoeffs === undefined
-  ) {
-    throw new Error('4DV1 帧头字段无效');
-  }
-
-  const shDim = shCoeffs * 3;
-  const chunksBytes = chunkCount * CHUNK4DV_FLOATS * 4;
-  const packedBytes = count * 16;
-  const rawShBytes = count * shDim;
-  const expectedBytes = 32 + chunksBytes + packedBytes + rawShBytes;
-  if (expectedBytes > buffer.byteLength) {
-    throw new Error(`4DV1 帧数据被截断 (${buffer.byteLength} < ${expectedBytes})`);
-  }
+  const { count, chunkCount, flags, shCoeffs, shDim, chunksBytes, packedBytes, rawShBytes } = format.parseChunkHeader(buffer);
 
   const chunkRows = Math.max(1, Math.ceil(chunkCount / CHUNK4DV_ROW_CHUNKS));
   const chunks = new Float32Array(chunkRows * CHUNK4DV_ROW_CHUNKS * CHUNK4DV_FLOATS);
@@ -849,6 +699,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   self.onmessage = async ({ data }) => {
     try {
       if (data.type === 'decode') {
+        format ??= await import('./sequence-format.js');
         const { requestId, frameIndex, file, offset, byteLength, codec, cameraBack, needCalibration } = data;
         const buffer = data.payload ?? await file.slice(offset, offset + byteLength).arrayBuffer();
         if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== byteLength) {
@@ -960,5 +811,5 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parsePlyHeader, parsePlyFrame, parseSogQuantizedFrame, parseChunk4dvFrame, sortDepths, calibrateFrame, sampleAshGeometry };
+  module.exports = { parsePlyHeader: format.parsePlyHeader, parsePlyFrame, parseSogQuantizedFrame, parseChunk4dvFrame, sortDepths, calibrateFrame, sampleAshGeometry };
 }

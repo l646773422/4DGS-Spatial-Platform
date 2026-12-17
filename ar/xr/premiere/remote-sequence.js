@@ -1,5 +1,6 @@
 import {isShowId} from '../show-blueprint.js';
-const BLOCK=8*1024*1024,WEIGHTS=87040;
+import {ANCHOR_WEIGHT_BYTES as WEIGHTS} from '../../sequence-format.js';
+const BLOCK=8*1024*1024;
 const ID=/^[a-z][a-z0-9-]{0,47}$/;
 const HASH=/^[a-f0-9]{64}$/;
 const int=Number.isSafeInteger;
@@ -70,7 +71,7 @@ export class RangeSource{
     response.status===200?'Range ignored or programme changed (200)':'Media HTTP '+response.status);
    const etag=response.headers.get('ETag');
    if(response.headers.get('Content-Range')!=='bytes '+start+'-'+end+'/'+this.size||
-      !etag?.startsWith('"')||!etag.endsWith('"')||this.etag&&this.etag!==etag||
+      !/^"[^"\x00-\x20\x7f]*"$/.test(etag)||this.etag&&this.etag!==etag||
       !['identity',null].includes(response.headers.get('Content-Encoding')))
     return rejectBody(response,'Invalid Content-Range or ETag');
    this.etag=etag;
@@ -109,10 +110,12 @@ export class RangeFile extends RangeSource{
  }
 }
 
-export async function localEntry(id,signal){
+export async function localEntry(id,signal,meta){
  if(!isShowId(id))throw Error('Invalid sequence id');
- const listing=await documentAt(new URL('/api/local-media',local),signal);
- const meta=listing.sequences.find(row=>row.id===id);
+ if(!meta){
+  const listing=await documentAt(new URL('/api/local-media',local),signal);
+  meta=listing.sequences.find(row=>row.id===id);
+ }
  if(!meta)throw Error('找不到序列 '+id+'，请检查文件或等待索引完成');
  const url=new URL('sequences/'+id+'/actor.gsseq',local);
  const entry={id:'local-'+id,sha256:meta.sha256,name:id,type:'4dgs',kind:'motion',defaultHeight:1.6};
@@ -126,7 +129,7 @@ export async function localEntry(id,signal){
  signal.throwIfAborted();
  signal.addEventListener('abort',abort,{once:true});
  try{
-  const index=await inspectGsseqFile(file);
+  const index=await inspectGsseqFile(file,{signal});
   signal.throwIfAborted();
   if(index.version!==meta.version||index.codec!==meta.codec)throw Error('序列已变更，请刷新');
   // Workers receive transferable frame buffers. A structured clone would lose slice().

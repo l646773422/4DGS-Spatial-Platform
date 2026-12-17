@@ -38,11 +38,13 @@ function computeFrameStep(frames) {
   return diffs[Math.floor(diffs.length / 2)];
 }
 
-export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
+export async function inspectGsseqFile(file, { fpsOverride = null, signal } = {}) {
   if (!file || file.size < 16) {
     throw new Error('序列文件无效或为空。');
   }
+  signal?.throwIfAborted();
   const prefix = await file.slice(0, 8).arrayBuffer();
+  signal?.throwIfAborted();
   const view = new DataView(prefix);
   if (prefix.byteLength !== 8 || view.getUint32(0, true) !== GSEQ_MAGIC) {
     throw new Error('文件不是有效的 .gsseq 序列包。');
@@ -51,9 +53,10 @@ export async function inspectGsseqFile(file, { fpsOverride = null } = {}) {
   if (!Number.isSafeInteger(headerLen) || headerLen < 4 || headerLen > MAX_GSEQ_HEADER_BYTES || 8 + headerLen > file.size) {
     throw new Error('.gsseq 文件头长度无效或文件已截断。');
   }
+  const rawHeader = await file.slice(8, 8 + headerLen).arrayBuffer();
+  signal?.throwIfAborted();
   let header;
   try {
-    const rawHeader = await file.slice(8, 8 + headerLen).arrayBuffer();
     header = JSON.parse(new TextDecoder().decode(rawHeader));
   } catch {
     throw new Error('.gsseq 文件头 JSON 解析失败。');
