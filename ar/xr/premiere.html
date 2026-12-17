@@ -29,6 +29,13 @@
    <button id="vrOnly" hidden>仅 VR</button>
    <button id="desktop" hidden>桌面预览</button>
   </div>
+  <div id="castBar">
+   <label for="castSelect">舞者</label>
+   <select id="castSelect" aria-label="选择舞者或序列"><option value="">随剧目默认</option></select>
+   <button id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
+   <input id="localSeqInput" type="file" accept=".gsseq,.ply,.i3dv" multiple hidden>
+   <span id="castStatus"></span>
+  </div>
   <div id="device"></div>
   <button id="receipt" hidden>保存本场实测</button>
  </section>

@@ -44,9 +44,19 @@ export function mount(options){
    const show=options.blueprint??(await options.library.get(options.showId)).show;
    controller.signal.throwIfAborted();
    await scene.installBlueprint(show,controller.signal);
-   if(!options.content)actor=await scene.actorFor(show,controller.signal);
+   if(!options.content&&!options.localActor)actor=await scene.actorFor(show,controller.signal);
   }
-  if(options.castId){
+  if(options.localActor){
+   if(options.localActor.localSequence){
+    actor=options.localActor;
+   }else if(options.localActor.kind==='local-media'){
+    const {localEntry}=await import('./remote-sequence.js');
+    actor=await localEntry(options.localActor.mediaId,controller.signal);
+    if(actor.localSequence?.codec==='sog-quantized')actor.localSequence.filterIsolated=true;
+   }else if(options.localActor.kind==='catalog'){
+    actor=cast.find(a=>a.id===options.localActor.assetId)??actor;
+   }
+  }else if(options.castId){
    const {castEntry}=await import('./remote-sequence.js');
    if(scene.disposed)return;
    actor=await castEntry(options.castId,controller.signal);

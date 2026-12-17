@@ -5,6 +5,7 @@ import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
 import {targetHit} from './input.js';
+import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
@@ -152,8 +153,16 @@ function update({clock,stageState,zone}){
   if(b.getAttribute('aria-pressed')!==String(!!value))b.setAttribute('aria-pressed',String(!!value));
  }
 }
+function selectedActor(){
+ const v=$('castSelect')?.value;
+ if(!v)return null;
+ if(v==='file')return pickedFileActor;
+ if(v.startsWith('seq:'))return {kind:'local-media',mediaId:v.slice(4)};
+ if(v.startsWith('cat:'))return {kind:'catalog',assetId:v.slice(4)};
+ return null;
+}
 function options(){
- return {audio,library,stage:selected.stageId,showId:selected.id,castId:params.get('cast'),content:params.get('content'),reduced,error,notify:notice,update,exit:close};
+ return {audio,library,stage:selected.stageId,showId:selected.id,castId:params.get('cast'),content:params.get('content'),localActor:selectedActor(),reduced,error,notify:notice,update,exit:close};
 }
 async function prepareTheatre(){
  runtime??=await import('./runtime.js');
@@ -321,4 +330,55 @@ async function capabilities(){
  $('desktop').hidden=!preferred;
  $('enter').disabled=false;
 }
+let pickedFileActor=null;
+async function populateCastPicker(){
+ const sel=$('castSelect');
+ if(!sel)return;
+ try{
+  const res=await fetch(new URL('../../content/catalog.json',import.meta.url),{cache:'no-store'});
+  if(res.ok){
+   const cat=await res.json();
+   for(const item of (cat.items||[]).filter(a=>a.type==='4dgs')){
+    sel.add(new Option('内置 · '+(item.name||item.id),'cat:'+item.id));
+   }
+  }
+ }catch{}
+ try{
+  const res=await fetch('/api/local-media',{cache:'no-store'});
+  if(res.ok){
+   const data=await res.json();
+   for(const seq of data.sequences||[]){
+    sel.add(new Option('本地库 · '+seq.id,'seq:'+seq.id));
+   }
+  }
+ }catch{}
+}
+if($('pickLocalSeq'))$('pickLocalSeq').onclick=()=>$('localSeqInput').click();
+if($('localSeqInput'))$('localSeqInput').onchange=async e=>{
+ const files=[...e.target.files];
+ e.target.value='';
+ if(!files.length)return;
+ const status=$('castStatus'),sel=$('castSelect');
+ status.textContent='正在读取本机序列…';
+ try{
+  const seq=await inspectLocalPlySequence(files);
+  if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=true;
+  pickedFileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
+   defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
+  let opt=[...sel.options].find(o=>o.value==='file');
+  if(!opt){opt=new Option('','file');sel.add(opt);}
+  opt.textContent='本机文件 · '+seq.name;
+  sel.value='file';
+  status.textContent=describeSequence(seq);
+ }catch(err){
+  status.textContent='读取失败：'+(err?.message||err);
+ }
+};
+if($('castSelect'))$('castSelect').onchange=()=>{
+ const v=$('castSelect').value,status=$('castStatus');
+ if(!v)status.textContent='';
+ else if(v==='file'&&pickedFileActor)status.textContent=describeSequence(pickedFileActor.localSequence);
+ else status.textContent='已指定覆盖剧目默认舞者';
+};
+populateCastPicker();
 capabilities();
