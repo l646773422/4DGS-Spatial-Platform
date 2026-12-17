@@ -696,6 +696,7 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
 }
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+  self.onmessageerror = () => self.postMessage({ type: 'messageerror', message: 'Worker 无法读取请求' });
   self.onmessage = async ({ data }) => {
     try {
       if (data.type === 'decode') {
@@ -799,13 +800,14 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
         slots.clear();
       }
     } catch (error) {
-      self.postMessage({
-        type: 'error',
-        errorName: error?.name,
-        requestId: data?.requestId,
-        frameIndex: data?.frameIndex,
-        message: error?.message || String(error),
-      });
+      const { type: stage, requestId, frameIndex, byteLength, slotId, uploadGen } = data ?? {};
+      const detail = { type: 'error', stage, requestId, frameIndex, byteLength, slotId, uploadGen,
+        errorName: error?.name, message: error?.message || String(error), stack: error?.stack };
+      if (error?.cause != null) {
+        try { detail.cause = (await import('./spatial/error-detail.js')).errorDetail(stage, error.cause); }
+        catch { detail.cause = { message: String(error.cause) }; }
+      }
+      self.postMessage(detail);
     }
   };
 }

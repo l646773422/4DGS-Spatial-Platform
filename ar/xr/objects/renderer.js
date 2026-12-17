@@ -503,7 +503,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  diagnosticsSnapshot(){
   const motions=[],devices=new Set();
   for(const actor of this.motions.values()){
-   const m=actor.metrics||{};
+   const m=actor.metrics||{},sequence=actor.sequenceState?.();
    const device=actor.renderer?.device;
    const includeShared=!this.premiere&&!devices.has(device);
    if(device&&!actor.renderer.disposed)devices.add(device);
@@ -511,7 +511,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     contentId:m.contentId,ready:m.ready,loading:m.loading,stage:m.loadingStage,
     frame:m.currentFrame,frameCount:m.frameCount,points:m.points,anchors:m.anchors,
     ledger:actor.renderer?.getMemoryLedger?.(includeShared),mlpExpandMs:m.mlpExpandMs,mlpAppearanceMs:m.mlpAppearanceMs,
-    pool:m.poolTopology,slots:actor.renderer?.sequenceAllocations?.(),lastAllocation:actor.renderer?.lastAllocation,
+    pool:m.poolTopology,slots:sequence?.slots,lastAllocation:sequence?.lastAllocation,
+    queue:sequence?.queue,prepare:sequence?.prepare,stats:sequence?.stats,clockTarget:sequence?.clockTarget,
     float:actor.renderer?.lastDrawStats?.floatAccum,depthProbe:actor.renderer?.depthProbe,
     accumAllocations:actor.renderer?.accumAllocations,gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
     error:m.error,recoveries:m.recoveries,

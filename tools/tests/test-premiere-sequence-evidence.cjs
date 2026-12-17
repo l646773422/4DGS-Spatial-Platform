@@ -29,6 +29,30 @@ run('premiere-sequence-evidence',async ctx=>{
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+show.id);
  await page.waitForSelector('#enter:enabled');
+ const failures=await page.evaluate(async()=>{
+  const {PlySequenceController}=await import('/ar/ply-sequence-player.js');
+  const {AnchorSequenceController}=await import('/ar/anchor-sequence-player.js');
+  const result=[];
+  for(const Player of [PlySequenceController,AnchorSequenceController]){
+   const codec=Player===PlySequenceController?'chunk-4dv':'i3dv-anchor';
+   const bytes=new Uint8Array(64);
+   bytes.set(new TextEncoder().encode(codec==='chunk-4dv'?'4DV1':'I3V1'));
+   const file=new File([bytes],'test.gsseq');
+   const player=new Player({metrics:{ready:false}},{codec,frames:[{file,offset:0,byteLength:64}]});
+   player.spawnWorkers();
+   try{await player.decodeFrame(0,[0,0,1]);}
+   catch(error){result.push({stack:error.stack,context:error.context});}
+   finally{player.dispose();}
+  }
+  return result;
+ });
+ assert.equal(failures.length,2);
+ for(const {stack,context} of failures){
+  assert.match(stack,/sequence-format\.js/);
+  assert.match(stack,/sequence-worker\.js/);
+  assert.equal(context.workerId,'decode-0');assert.equal(context.requestId,1);
+  assert.equal(context.byteLength,64);assert.equal(context.frameIndex,0);
+ }
  await page.setInputFiles('#localSeqInput',{name:'sensitive name.gsseq',mimeType:'application/octet-stream',buffer:clip()});
  await page.waitForFunction(()=>premiere.preflight?.selection?.source==='file');
  assert.equal(await page.evaluate(()=>premiere.preflight.result.metrics.estimatedPoolSlots),2);
@@ -75,10 +99,14 @@ run('premiere-sequence-evidence',async ctx=>{
  assert.equal(report.firstFatal.context.statusMessage,'injected graphics reset');
  assert.ok(report.firstFatal.context.lastAllocation?.slotId!=null);
  assert.equal(report.firstFatal.context.lastCompletedStep,'rAF');
+ const motion=report.snapshot.renderer.motions[0];
+ assert.equal(motion.frame,17);assert.equal(motion.clockTarget,17);
+ assert.equal(motion.queue.active,17);assert.ok(motion.queue.lastDecode.frameIndex>=0);
+ assert.ok(motion.slots.some(slot=>slot.reallocations>0));
  const stall=report.checkpoints.find(p=>p.tag==='actor-stall');
  assert.equal(stall.drawnFrame,17);assert.ok(stall.targetFrame>=60&&stall.lagFrames>10&&stall.durationMs>=1000);
  assert.equal(stall.actorEyeMask,3);assert.equal(stall.eyeMask,3);
  assert.doesNotMatch(JSON.stringify(report),/sensitive name|sensitive artist/);
  assert.match(report.context.mediaDigest,/^sample:/);
- return {growth:growth.growth,events:report.checkpoints.map(p=>p.tag),stall,rows:report.frameRing.rows.length};
+ return {workerOrigins:failures.length,growth:growth.growth,events:report.checkpoints.map(p=>p.tag),stall,rows:report.frameRing.rows.length};
 }).catch(error=>{console.error(error);process.exitCode=1;});
