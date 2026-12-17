@@ -63,7 +63,10 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
     }
    }
    const centers=back.getObjectByName('Honey glass').material.uniforms.wick.value;
-   const aligned=centers.every((p,i)=>p.y===pavilionLampY(i,time));
+   const aligned=centers.every((p,i)=>{
+    const [x,,z]=PAVILION_LAMPS[i],y=pavilionLampY(i,time)+.351;
+    return Math.abs(Math.hypot(p.x-x,p.y-y,p.z-z)-.351)<1e-7;
+   });
    // In the front, rear and oblique inspection shots, a raised hand
    // must have clearance from lamps that are closer than the dancer.
    const person=new T.Vector3(0,.97,0).applyMatrix4(stage.matrixWorld).applyMatrix4(camera.matrixWorldInverse);

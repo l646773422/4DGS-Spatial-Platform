@@ -47,7 +47,7 @@ const metal=`
 // Two curved whorls. Tangent span narrows to a single gilded point.
 // UV follows the leaf ribs instead of being projected onto a billboard.
 function petals(count,outer){
- const xyz=[],uv=[],index=[],nx=14,ny=11;
+ const xyz=[],uv=[],index=[],nx=12,ny=9;
  for(let i=0;i<count;i++){
   const offset=xyz.length/3,a=tau*(i+(outer?.5:0))/count;
   for(let j=0;j<=ny;j++)for(let k=0;k<=nx;k++){
@@ -78,10 +78,10 @@ export function lotusLamp(A,C){
   const mesh=new T.Mesh(geometry,materials.get(part));
   lamp.add(mesh);return mesh;
  }
- const lathe=(profile,part)=>add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64),part);
+ const lathe=(profile,part)=>add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),48),part);
  lathe([[0,-LOTUS_BASE],[.045,-LOTUS_BASE],[.049,-.056],[.049,-.053],[.035,-.047],[.035,-.041],[.057,-.027],[.05,-.022],[0,-.022]],4);
  for(const [r,h,w] of [[.048,-.055,.002],[.036,-.046,.0015],[.05,-.03,.0025],[.039,.01,.0013]]){
-  const lip=add(new T.TorusGeometry(r,w,6,64),0);
+  const lip=add(new T.TorusGeometry(r,w,6,48),0);
   lip.rotation.x=Math.PI*.5;lip.position.y=h;
  }
  add(petals(12,true),1);add(petals(8,false),2);

@@ -85,8 +85,8 @@ export function lampHousing(){
   }
  }
  // Oil reservoir, wick and faceted flame are visible through the panes.
- spin(8,[[-.193,.043],[-.147,.046,bronze],[-.104,.087,gold],[-.085,.078,bronze],[-.085,0,gold]]);
- spin(8,[[-.085,.012],[-.073,.013,bronze],[-.054,.029,flame],[-.028,.038,flame],[.012,.023,flame],[.081,0,flame]]);
+ spin(6,[[-.193,.043],[-.147,.046,bronze],[-.104,.087,gold],[-.085,.078,bronze],[-.085,0,gold]]);
+ spin(6,[[-.085,.012],[-.073,.013,bronze],[-.054,.029,flame],[-.028,.038,flame],[.012,.023,flame],[.081,0,flame]]);
  // Interleaved golden collar, jade bead, knot and red silk tuft.
  spin(8,[
   [-.508,0],[-.498,.027,cord],[-.384,.014,cord],[-.38,.018,gold],[-.369,.018,bronze],
