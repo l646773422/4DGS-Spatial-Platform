@@ -8,9 +8,10 @@ const {install}=require('./test-theatre-browser.cjs');
 run('premiere-diagnostics',async ctx=>{
  const {page,origin,frame}=ctx,show=await install(ctx);
  await page.addInitScript(mockXR);
- const sent=[];
+ const sent=[],readOnlyPosts=[];
  page.on('request',r=>{
   if(r.method()==='POST'&&r.url()===origin+'/ar/report')sent.push(r.postDataJSON());
+  if(r.method()==='POST'&&[ctx.wifi,ctx.static].includes(new URL(r.url()).origin))readOnlyPosts.push(r.url());
  });
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+show.id+'&crashLog=1#token=sentinel-secret');
  async function enter(xr=true){
@@ -143,5 +144,20 @@ run('premiere-diagnostics',async ctx=>{
  }
  const immersive=await actorFailure(true),desktop=await actorFailure(false);
  assert.equal(new Set([first,second,immersive,desktop]).size,4);
- return {runs:4,transient:clean.errors.length,consecutive:failure.errors.length,rows:rows.length,postFailureDraws:0,recovered:true};
+ for(const base of [ctx.wifi,ctx.static]){
+  await page.goto(base+'/ar/xr/premiere.html?profile=v2&show=neon-arena&crashLog=1');
+  await ready();
+  await page.evaluate(()=>{fakeXR.denyAll=true;});
+  await page.click('#enter');
+  await page.waitForSelector('#exportFault:visible');
+  const denied=await exportReport();
+  assert.equal(denied.stopReason,'startup-failure');
+  assert.equal(denied.firstFatal.name,'NotAllowedError');
+  await page.waitForLoadState('networkidle');
+  await page.reload();await ready();
+  assert.equal((await exportReport()).runId,denied.runId);
+ }
+ assert.deepEqual(readOnlyPosts,[]);
+ return {runs:6,transient:clean.errors.length,consecutive:failure.errors.length,rows:rows.length,
+  postFailureDraws:0,recovered:true,readOnlyPosts:readOnlyPosts.length};
 }).catch(error=>{console.error(error);process.exitCode=1;});
