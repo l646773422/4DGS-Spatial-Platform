@@ -1,0 +1,13 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.5.1'
+    }
+}
+
+allprojects {
+    layout.buildDirectory.set(new File(findProperty('workDir') ?: System.getProperty('java.io.tmpdir') + '/lumina-android', project.name))
+}
