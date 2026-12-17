@@ -184,7 +184,7 @@ async function cancelActorDownload(page){
 
 // The classic page no longer exposes the obsolete #show-stage control. Launch
 // its real scene through the same selectStage / previewPerformer API as Premiere.
-async function attachShowcase({stageId,mode}){
+async function attachShowcase({stageId,mode,intro}){
  const {XRObjectScene}=await import('./objects/scene.js');
  const frame=XRObjectScene.prototype.frame;
  XRObjectScene.prototype.frame=function(input){
@@ -195,6 +195,11 @@ async function attachShowcase({stageId,mode}){
     this.director.accumulation=mode;
     this.director.quality='lite';
     this.showcase=this.items.find(item=>item.id==='id01');
+    if(intro){
+     Object.assign(this.intro,intro);
+     this.showcaseEntry=this.showcase;
+     window.xrObjects.scene=this;
+    }
    });
   }
   if(this.showcase&&result.stageRoot&&!input.roomWait){
@@ -206,7 +211,10 @@ async function attachShowcase({stageId,mode}){
   }
   return result;
  };
- window.detachShowcase=()=>{XRObjectScene.prototype.frame=frame;};
+ window.detachShowcase=()=>{
+  XRObjectScene.prototype.frame=frame;
+  if(intro)delete window.xrObjects.scene;
+ };
 }
 
 async function run(browser,origin,mode){
