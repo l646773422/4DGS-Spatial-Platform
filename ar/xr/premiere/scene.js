@@ -27,7 +27,7 @@ class PremiereDirector extends StageDirector{
   this.audio=audio;
   this.clock.dispose();
   this.opening.clock=this.clock=new ShowTransport(audio);
-  this.pill=new StagePillV2();
+  this.pill=new StagePillV2(()=>this.scene.standby);
   this.accumulation=requested.get('path')??(desktop?'float':'direct');
   this.desktop=desktop;
  }
