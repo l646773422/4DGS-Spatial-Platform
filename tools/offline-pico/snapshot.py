@@ -318,13 +318,14 @@ def run_node(*arguments):
 def check_shows(shows, catalog, paths):
     with tempfile.TemporaryDirectory(prefix="lumina-validation-") as temp:
         directory = Path(temp)
-        index = directory / "catalog.json"
+        # A leading underscore cannot collide with a valid show ID.
+        index = directory / "_catalog.json"
         index.write_bytes(encode(catalog))
         for show in shows:
             item = directory / (show["id"] + ".json")
             item.write_bytes(encode(show))
             run_node(TOOLS.parent / "shows/validate-show.cjs", item, "--catalog", index)
-        job = directory / "job.json"
+        job = directory / "_job.json"
         job.write_bytes(encode(dict(shows=shows, catalog=catalog, paths=paths, target=TARGET)))
         return run_node(TOOLS / "validate.mjs", job)
 
