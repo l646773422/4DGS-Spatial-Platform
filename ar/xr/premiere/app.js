@@ -259,7 +259,8 @@ function close(record){
  const row=shows.find(s=>s.id===(live?.blueprint?.id??activeSelection?.showId))??selected;
  if(live)reduced=live.intro.reducedMotion;
  if(record.firstFatal)release(record,'trace-error',()=>trace?.error(record.firstFatal.stage,record.firstFatal));
- release(record,'desktop-release',()=>session?.dispose());session=null;
+ const secondary=(stage,error)=>record.secondary.push(errorDetail(stage,error));
+ release(record,'desktop-release',()=>session?.dispose(secondary));session=null;
  immersive=null;
  release(record,'audio-release',()=>audio.releaseVenue());
  release(record,'trace-stop',()=>trace?.stop());
@@ -279,7 +280,10 @@ function stopDesktop(reason='user-exit',error,stage=reason){
  if(!busy||activeSelection?.deviceMode!=='desktop')return;
  const record={stopReason:reason,stopIntent:{reason,frameId:session?.frameId??0,...timestamp()},
   secondary:[],firstFatal:error?errorDetail(stage,error):null};
- if(error)recorder.recordError(stage,error,false);
+ if(error){
+  record.firstFatal.frameId=record.stopIntent.frameId;
+  recorder.recordError(stage,record.firstFatal,false);
+ }
  recorder.stopIntent(record);
  close(record);
 }
@@ -430,8 +434,9 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  rendererFactory:gl=>runtime.renderer(gl)
 });
 const reportEndpoint=library.reportEnabled?new URL('../../report',import.meta.url).href:null;
-if(reportEndpoint&&(isPico||params.get('crashLog')==='1')){
- recorder.reportUrl=reportEndpoint;
+if(reportEndpoint){
+ recorder.faultUrl=reportEndpoint;
+ if(isPico||params.get('crashLog')==='1')recorder.reportUrl=reportEndpoint;
  recorder.retryPending();
 }
 recorder.getSnapshot=()=>{

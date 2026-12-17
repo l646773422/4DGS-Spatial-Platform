@@ -215,3 +215,27 @@ test('actor release errors cannot suppress the original midshow failure or skip 
  assert.equal(report.firstFatal.message,'bad frame');
  assert.deepEqual(report.secondary.map(e=>e.message),['release worker','release gpu']);
 });
+
+test('a report-capable desktop sends only the fatal packet and retries it without enabling routine telemetry',async t=>{
+ const h=harness(t);
+ h.respond(()=>new Response('',{status:503}));
+ const r=h.create('premiere',null);
+ r.faultUrl='/ar/report';
+ r.startRun({...context,mode:'desktop'});
+ r.recordError('frame',Error('transient'),false);
+ r.finish({stopReason:'user-exit'});
+ assert.equal(h.requests.length,0);
+ r.startRun({...context,mode:'desktop'});
+ const id=r.runId;
+ r.finish(failure());
+ await settle();
+ assert.ok(h.requests.length>0);
+ assert.ok(h.requests.every(req=>req.report.runId===id&&req.report.firstFatal));
+ const before=h.requests.length,reopened=h.create('premiere',null);
+ reopened.faultUrl='/ar/report';
+ h.respond(h.ack);
+ await reopened.retryPending();
+ assert.equal(h.requests.length,before+1);
+ await reopened.retryPending();
+ assert.equal(h.requests.length,before+1);
+});
