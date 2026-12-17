@@ -98,6 +98,7 @@ export class ProgrammeReader{
     cursor+=count;
    }
   }
+  this.part='intro';
   if(begin>start){
    if(intro)await add(intro,0,transition,0,.85,'pad',frames(.26));
    else if(!settings.introTrack){
@@ -108,6 +109,7 @@ export class ProgrammeReader{
     }
    }
   }
+  this.part='main';
   await add(main,begin,end,frames(settings.offsetSec)+(begin?frames(line.awakenAtSec-line.mainOffsetSec):0),
    1,line.continuous?'loop':settings.fit,settings.fit==='trim'?frames(.8):480);
   if(!begin&&drop){
@@ -117,6 +119,10 @@ export class ProgrammeReader{
     left[i]*=dip;right[i]*=dip;
    }
   }
-  if(cue)await add(cue,transition,wake,0,.86,'trim',frames(.08));
+  if(cue){
+   this.part='transition';
+   await add(cue,transition,wake,0,.86,'trim',frames(.08));
+  }
+  this.part=null;
  }
 }

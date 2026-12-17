@@ -37,6 +37,16 @@ run('premiere-diagnostics',async ctx=>{
   };
  });
  await page.waitForFunction(()=>premiere.diagnostics.current.errors.length===1&&premiere.host.consecutiveFrameErrors===0);
+ const audioFailure=await page.evaluate(async()=>{
+  const {audio}=premiere;
+  const stream=audio.track.windows;
+  stream.pause();stream.blocks.clear();
+  stream.reader.render=async()=>{throw Error('PCM range dropped');};
+  stream.request(3);await stream.pending;
+  return audio.diagnosticsSnapshot().firstStreamError;
+ });
+ assert.equal(audioFailure.stage,'fill');assert.equal(audioFailure.context.windowIndex,3);
+ assert.equal(audioFailure.message,'PCM range dropped');
  await page.evaluate(()=>premiere.host.stop('user-exit'));await ready();
  assert.equal(await page.isVisible('#notice'),false,'recovered frame must not show a crash');
  const clean=await page.evaluate(()=>premiere.diagnostics.current);
@@ -84,6 +94,9 @@ run('premiere-diagnostics',async ctx=>{
  assert.equal(fault.context.renderScale,.85);
  assert.ok(fault.context.started.wallMs>0&&fault.context.started.nowMs>=0);
  assert.ok(fault.snapshot.renderer.motions.length,'snapshot must precede renderer disposal');
+ assert.equal(fault.snapshot.audio.firstStreamError,null);
+ assert.ok(fault.snapshot.audio.pcm.total>0);
+ assert.match(fault.firstFatal.stack,/webxr-host\.js:\d+:\d+/);
  const {columns,rows}=fault.frameRing;
  const decoded=rows.map(row=>Object.fromEntries(columns.map((name,i)=>[name,row[i]])));
  assert.ok(decoded.some(row=>row.eyeMask===3&&row.lastCompletedStep==='rAF'&&row.renderedViews===2));
