@@ -10,9 +10,10 @@ run('upgrade-space',async({page,origin,file})=>{
  await page.click('#enter');
  await page.waitForFunction(()=>premiere.scene?.snapshot?.clock.time>.12,null,{timeout:50000});
  const result=await page.evaluate(async()=>{
-  const {keyCenter,rows}=await import('/ar/xr/premiere/dock.js');
+  const {anchorDock,keyCenter,rows}=await import('/ar/xr/premiere/dock.js');
+  const {consoleButtonWorld}=await import('/ar/xr/objects/console.js');
   const {loadHandProfile}=await import('/ar/xr/objects/virtual-hand.js');
-  const {multiply,inverseRigid}=await import('/ar/spatial/math.js');
+  const {multiply,inverseRigid,translated}=await import('/ar/spatial/math.js');
   const scene=premiere.scene,d=scene.director,f=fakeXR,source=f.session.inputSources[0];
   const hands=premiere.host.renderer.virtualHands;
   const step=async(n=3)=>{
@@ -36,15 +37,15 @@ run('upgrade-space',async({page,origin,file})=>{
   source.gripSpace=undefined;
   f.aimAt([2,2,-1]);await step();
   const defaultSkin=scene.handSkin;
-  const start=performance.now();
-  while(scene.snapshot.pill.opacity>0&&performance.now()-start<5000)await step();
-  const opacity=scene.snapshot.pill.opacity;
+  d.playing=false;d.seek(8.3);await step();
   capture('hidden');
-  const seek=keyCenter(d.pill.pose,'seek'),width=rows[0].cells.find(c=>c.id==='seek').width*.89;
-  const aim=fraction=>f.aimAt(seek.map((x,i)=>x+d.pill.pose.right[i]*(fraction-.5)*width));
+  // Drag through the former seek target. A hidden dock must neither focus nor scrub.
+  const old=anchorDock(translated(0,1.6,0));
+  const seek=keyCenter(old,'seek'),width=rows[0].cells.find(c=>c.id==='seek').width*.89;
+  const aim=fraction=>f.aimAt(seek.map((x,i)=>x+old.right[i]*(fraction-.5)*width));
   aim(.2);await step(18);
-  capture('focused');
-  const focus=scene.snapshot.pill.focus;
+  capture('aim-without-dock');
+  const hidden=scene.snapshot.pill===null&&d.pill.pose===null;
   const press=down=>source.gamepad.buttons[0]={pressed:down,value:+down};
   press(true);await step();
   const from=d.clock.previewSeekTime;
@@ -91,7 +92,17 @@ run('upgrade-space',async({page,origin,file})=>{
   tracked=false;
   const transition=[],root=scene.snapshot.stageRoot;
   for(const target of [0,1]){
-   scene.command({action:'reality'});
+   // Press with an index finger, then with the palm in passthrough.
+   await step();
+   while(performance.now()<scene.snapshot.consoles[0].cooldownUntil)await step();
+   const {center,normal}=consoleButtonWorld(scene.snapshot.consoles[0]);
+   const at=n=>center.map((v,i)=>v+n*normal[i]);
+   const tip=at(target ? .15 : -.026),palm=at(target ? -.026 : .14);
+   f.setHand({wrist:palm,'index-finger-phalanx-proximal':palm,'pinky-finger-phalanx-proximal':palm,
+    'thumb-tip':[tip[0]+.06,tip[1],tip[2]],'index-finger-tip':tip});
+   await step(2);
+   f.setHand(null);
+   if(scene.isInVr!==!!target)throw Error('Physical console press failed');
    for(let k=0;k<300;k++){
     await step(1);
     const {clock,stageState:state,stageRoot}=scene.snapshot;
@@ -102,7 +113,7 @@ run('upgrade-space',async({page,origin,file})=>{
    }
    capture(target?'vr-return':'mr');
   }
-  return {images,eyes,passes,transition,defaultSkin,opacity,focus,from,to,committed,err:gl.getError(),
+  return {images,eyes,passes,transition,defaultSkin,hidden,from,to,committed,err:gl.getError(),
    lost:gl.isContextLost(),errors:premiere.diagnostics.current.errors};
  });
  for(const [id,image] of Object.entries(result.images))fs.writeFileSync(file(id+'.png'),Buffer.from(image,'base64'));
@@ -115,8 +126,8 @@ run('upgrade-space',async({page,origin,file})=>{
  }
  assert.equal(result.defaultSkin,'ghost');assert.equal(result.err,0);assert.ok(!result.lost);
  assert.deepEqual(result.errors,[]);
- assert.equal(result.opacity,0);assert.equal(result.focus,'seek');
- assert.ok(Math.abs(result.from-5.6)<.05&&Math.abs(result.to-18.48)<.05&&Math.abs(result.committed-result.to)<1);
+ assert.ok(result.hidden);
+ assert.deepEqual([result.from,result.to,result.committed],[null,null,8.3]);
  assert.ok(result.passes.ghost.overlay>=2&&result.passes.ghost.depth===0);
  for(const skin of ['titanium','frosted'])assert.ok(result.passes[skin].depth>=2&&result.passes[skin].overlay===0);
  for(const eye of result.eyes)assert.ok(eye.coverage>500&&eye.retained>eye.coverage*.5&&eye.edge>25&&eye.silk>40);

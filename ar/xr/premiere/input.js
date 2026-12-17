@@ -89,7 +89,7 @@ function snap(s,time){
  }
 }
 export class InputOwnershipStack{
- constructor(){this.router=new AmbidextrousInputRouter();this.reset();}
+ constructor(realityConsole){this.realityConsole=realityConsole;this.router=new AmbidextrousInputRouter();this.reset();}
  reset(){
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
@@ -117,7 +117,10 @@ export class InputOwnershipStack{
   for(const s of samples){
    const st=s.state;
    if(!st.neutral){own(s,0);continue;}
+   const cap=this.realityConsole?.capture(s);
+   if(cap){own(s,1,cap);continue;}
    if(st.latch){
+    if(!dock.pose){st.latch=false;continue;}
     const hit=hitDock(dock.pose,dock.expanded,s.ray);
     own(s,1,hit);
     if(st.latch==='seek'&&hit?.id==='seek'){

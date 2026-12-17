@@ -10,17 +10,17 @@ run('v2-relic',async({page,origin,pixels,save})=>{
   await page.evaluate(()=>{const d=premiere.scene.director;d.playing=false;d.seek(10);});
  };
  await goto();
- await page.click('[data-action=more]');
- await page.click('[data-action=sandbox]');
+ assert.equal(await page.isVisible('#controls'),false);
+ await page.evaluate(()=>premiere.scene.command({action:'sandbox'}));
  assert.equal(await page.locator('#extras').isVisible(),false);
  await page.waitForFunction(()=>premiere.scene.relic?.state==='ready');
  await page.waitForTimeout(370);
  const location=()=>page.evaluate(()=>premiere.scene.snapshot.interaction.relic.position);
  const home=await location();
  assert.ok(Math.abs(home[1]-.061)<1e-5&&home[0]>0&&home[2]>0);
- await page.selectOption('#camera',{index:1});await page.waitForTimeout(450);
+ await page.evaluate(()=>{premiere.session.rig.free();premiere.session.rig.camera.position.set(1.2,1.7,3.9);});await page.waitForTimeout(350);
  assert.deepEqual(await location(),home);
- await page.selectOption('#camera',{index:0});await page.waitForTimeout(250);
+ await page.evaluate(()=>premiere.session.rig.cut(0));await page.waitForTimeout(250);
  await pixels('lotus');
  const {x,y,target}=await page.evaluate(async()=>{
   const {Vector3}=await import('/ar/vendor/three/build/three.module.min.js');
@@ -54,8 +54,7 @@ run('v2-relic',async({page,origin,pixels,save})=>{
  assert.ok(Math.hypot(authored[0]+.9,authored[1]-.061,authored[2]-.8)<1e-5);
  await page.addInitScript(mockXR);await goto();
  const xr=await page.evaluate(async()=>{
-  const {keyCenter}=await import('/ar/xr/premiere/dock.js');
-  const {scene,diagnostics,host}=premiere,{physics:p,director:d}=scene;
+  const {scene,diagnostics,host}=premiere,{physics:p}=scene;
   const f=fakeXR,source=f.session.inputSources[0];
   source.gripSpace=undefined;
   const count=()=>[p.world.bodies.len(),p.world.colliders.len()];
@@ -68,15 +67,16 @@ run('v2-relic',async({page,origin,pixels,save})=>{
    throw Error('No frames');
   };
   const press=async down=>{source.gamepad.buttons[0]={pressed:down,value:+down};await step(3);};
-  const act=async key=>{
-   f.aimAt(keyCenter(d.pill.pose,key));await step();await press(true);await press(false);
+  const act=async action=>{
+   if(scene.snapshot.pill)throw Error('Dock visible during performance');
+   scene.command({action});await step();
   };
   const grab=async()=>{
    f.aimAt(scene.relic.position);await step(3);await press(true);
    if(scene.relic.state!=='held')throw Error('Failed grab '+JSON.stringify(scene.snapshot.interaction.owners));
   };
   const base=count();
-  await act('more');await act('sandbox');
+  await act('sandbox');
   const active=count(),lamp=scene.relic;
   const sensor=lamp.shield.isSensor();
   const groups=[lamp.shield.collisionGroups(),lamp.hull.collisionGroups(),lamp.deck.collisionGroups()];
