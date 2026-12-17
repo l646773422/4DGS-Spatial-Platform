@@ -114,7 +114,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    loadEnvironment:(env,signal)=>this.stage||this.stagePending?Promise.resolve(null):this.vrEnvironment.load(env,signal),
    environmentStatus:()=>({status:this.vrEnvironment.status,activeId:this.vrEnvironment.activeId,loadingId:this.vrEnvironment.loadingId,faceSize:this.vrEnvironment.loadedFaceSize??0,error:this.vrEnvironment.error,failedIds:[...this.vrEnvironment.failedIds]}),
    loadMotion:(content,signal,progress)=>this.loadMotion(content,signal,progress),
-   releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),readMotion:id=>this.motions.get(id)?.metrics};
+   releaseMotion:id=>this.releaseMotion(id),restartMotion:id=>this.motions.get(id)?.seek(0),
+   readMotion:id=>this.motions.get(id)?.metrics,motionError:id=>this.motions.get(id)?.loadError};
  }
 
  // Profile selection happens once, before loading any actors or sets.
@@ -236,6 +237,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
   this.blendMode=frame.environmentBlendMode??(this.virtual?'opaque':'alpha-blend');
   this.stage?.update(frame,scene,this.blendMode);
+  if(this.stage)frame.evidence?.step('stage.update');
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
   if(this.openingHud!==openingHud){this.openingHud=openingHud;this.lastHud=null;}
   // A negative epoch is diagnostic only. It can never feed a cold-start
@@ -269,9 +271,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    }
    gl.clearColor(0,0,0,frame.environmentBlendMode==='opaque'?1:0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   frame.evidence?.step('clear');
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
    this.drawTexture(this.hudTexture,multiply(view.projection,view.viewMatrix),model);
-   eyes++;
+   frame.evidence?.eye(view.eye);eyes++;
   }
   gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);
   return eyes;
@@ -320,6 +323,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    const actor=this.motions.get(motion.token);
    if(!actor)continue;
    actor.playbackRate=scene.playbackRate??1;
+   if(motion===scene.motions[0])frame.evidence?.target(actor.metrics);
    // During a cold swap, the director still owns the paused time while
    // the outgoing GL host has already been released.
    if(scene.stageState||this.stage?.production)actor.setExternalClock(scene.actorTime??null);
@@ -397,6 +401,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    }else actor.renderer.device.releaseReflection();
   }
   this.stage.draw('A',view,target?.stageFramebuffer??fb,!!target?.hdr);
+  frame.evidence?.step('A');
   target?.finishStage(scene.stageState?.effects?.bloom===false?
    {...this.desktopOptions,bloom:false}:this.desktopOptions);
   this.stage.native(1,fb,view,this.vao);
@@ -427,13 +432,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else if(layer&&this.motionFrames.length===1&&instances.length){
-   const {position:[x,y,z],actor,animation}=this.motionFrames[0],m=layer.viewer;
+   const {position:[x,y,z]}=this.motionFrames[0],m=layer.viewer;
    layer.depth=m[2]*x+m[6]*y+m[10]*z+m[14];
    layer.behind=true;drawProps(instances,hand);
-   const wrap=this.desktopTarget?.lightWrap;
-   actor.drawView(view.projection,view.viewMatrix,animation,wrap?{...target,wrap}:target);
+   this.drawActor(view,this.motionFrames[0],target,frame.evidence);
    layer.behind=false;drawProps(instances,hand);
-  }else this.drawLayers(view,instances,hand,target,drawProps);
+  }else this.drawLayers(view,instances,hand,target,drawProps,frame.evidence);
   if(this.stage){
    const primary=this.motionFrames[0],state=scene.stageState;
    if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
@@ -441,6 +445,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...target,pass:'depth'});
    }
    this.stage.draw('C',view,target.framebuffer);
+   frame.evidence?.step('C');
    this.stage.native(3,target.framebuffer,view,this.vao);
   }
   const dust=this.stage?scene.ambientDust:scene.stageLight;
@@ -464,7 +469,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(this.virtualHands.transparent)this.virtualHands.draw(view,true);
  }
 
- drawLayers(view,instances,hand,target,drawProps){
+ drawActor(view,layer,target,evidence){
+  const {actor,animation,primary}=layer;
+  const wrap=primary&&this.desktopTarget?.lightWrap;
+  const before=actor.metrics?.drawnFrames;
+  actor.drawView(view.projection,view.viewMatrix,animation,wrap?{...target,wrap}:target);
+  if(evidence&&primary&&actor.metrics.drawnFrames>before)
+   evidence.draw(view.eye,animation.slot?.frameIndex??actor.metrics.currentFrame);
+ }
+
+ drawLayers(view,instances,hand,target,drawProps,evidence){
   const m=view.viewMatrix,depth=([x,y,z])=>m[2]*x+m[6]*y+m[10]*z+m[14];
   const layers=[...this.motionFrames,...instances.map(instance=>{
    if(instance.fixedPose)return {instance,position:instance.fixedPose.slice(12,15)};
@@ -478,8 +492,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    else if(layer.hand)activeHand=layer.hand;
    else{
     drawProps(props,activeHand);props=[];activeHand=null;
-    const wrap=layer.primary&&this.desktopTarget?.lightWrap;
-    layer.actor.drawView(view.projection,m,layer.animation,wrap?{...target,wrap}:target);
+    this.drawActor(view,layer,target,evidence);
    }
   }
   drawProps(props,activeHand);

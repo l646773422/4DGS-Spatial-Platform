@@ -404,6 +404,7 @@ export class PremiereScene extends XRObjectScene{
   this.audio.pulse(input,.22,21);
  }
  frame(frame){
+  if(this.disposed)return null;
   const d=this.director,time=frame.time,m=frame.viewerMatrix;
   const prevTime=this.lastFrameTime;
   this.lastFrameTime=time;
@@ -431,11 +432,13 @@ export class PremiereScene extends XRObjectScene{
   const pico=!this.preview||!!this.picoPreview;
   const motion=this.motions[0];
   const motionMetrics=motion&&this.media.readMotion(motion.token);
-  if(motionMetrics?.error&&this.reportedActorError!==motion.token){
-   this.reportedActorError=motion.token;
-   const actorErr=new Error('舞者序列播放中断：'+motionMetrics.error);
-   globalThis.__xrRecorder?.recordError?.('actor-midshow',actorErr,true);
-   this.onError?.(actorErr);
+  if(motionMetrics?.error){
+   if(this.reportedActorError!==motion.token){
+    this.reportedActorError=motion.token;
+    const error=this.media.motionError?.(motion.token)??motionMetrics.error;
+    this.onError?.(typeof error==='string'?Error(error):error,'actor-midshow');
+   }
+   return null;
   }
   const sourceSha256=motion?.entry.sha256??motionMetrics?.sha256;
   const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,
@@ -472,6 +475,7 @@ export class PremiereScene extends XRObjectScene{
   for(const command of user.commands){
    if(command.action==='replay'&&t<line.introDuration)command.action='skip';
    if(command.action!=='seek')this.command(command);
+   if(this.disposed||command.action==='exit')return null;
    if(standby!==this.standby)break;
   }
   if(this.standby)user.palm=user.ring=null;

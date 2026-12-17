@@ -56,6 +56,7 @@ export class SpatialOverlayRenderer{
  clear(framebuffer){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
  render(frame,scene,framebuffer){
   const gl=this.gl;this.beforeRender?.(frame,scene);
+  frame.evidence?.step('beforeRender');
   this.afterPrepare?.(frame,framebuffer);
   const maxEye={width:0,height:0};
   for(const {viewport:v} of frame.views)if(v){
@@ -65,6 +66,7 @@ export class SpatialOverlayRenderer{
   if(scene.panel)this.updateHud(scene.state,scene.hover);
   else this.lastHud=null;
   this.clear(framebuffer);
+  frame.evidence?.step('clear');
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){
    const v=view.viewport;if(!v||v.width<=0||v.height<=0)continue;gl.viewport(v.x,v.y,v.width,v.height);gl.enable(gl.SCISSOR_TEST);gl.scissor(v.x,v.y,v.width,v.height);
@@ -92,7 +94,8 @@ export class SpatialOverlayRenderer{
     this.drawTexture(this.hudTexture,vp,scaled(scene.panel,width,height,1),scene.panelOpacity);
    }
    for(const ray of scene.rays)if(ray.panelHit)this.drawRay(vp,frame,ray);
-   if(this.eyeMarkers)this.drawTexture(this.eyeTextures[view.eye]||this.eyeTextures.none,vp,scaled(multiply(frame.viewerMatrix,translated(view.eye==='left'?-.2:.2,.32,-.8)),.23,.072,1));count++;
+   if(this.eyeMarkers)this.drawTexture(this.eyeTextures[view.eye]||this.eyeTextures.none,vp,scaled(multiply(frame.viewerMatrix,translated(view.eye==='left'?-.2:.2,.32,-.8)),.23,.072,1));
+   frame.evidence?.eye(view.eye);count++;
   }
   gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);return count;
  }

@@ -98,7 +98,7 @@ test('UTF-8 reports retain cause, run and frame evidence but never a local filen
  r.mark('upload',{name:'Private Name.gsseq',filename:'personal.ply',url:location.href,token:'secret'});
  const record=failure();
  record.firstFatal.message='缺少帧 PrivateName.gsseq https://loopback/ar?a=1&token=secret#secret';
- record.firstFatal.stack='stage '+('新🌐'.repeat(20000));
+ record.firstFatal.stack='stage https://loopback/ar/xr/objects/renderer.js:134:9\n    at next (https://loopback/ar/xr/app.js?token=secret#secret:96:5)\n'+('新🌐'.repeat(20000));
  for(let i=0;i<20;i++)r.recordError('decode',Error('损坏'.repeat(800)),false);
  r.stopIntent(record);r.finish(record);
  await settle();
@@ -109,7 +109,8 @@ test('UTF-8 reports retain cause, run and frame evidence but never a local filen
  }
  for(const raw of h.data.values())assert.doesNotMatch(raw,/secret|Private|personal|\uFFFD/);
  const report=h.create().recoverPreviousCrash();
- assert.match(report.firstFatal.stack,/^stage/);
+ assert.match(report.firstFatal.stack,/^stage https:\/\/loopback\/ar\/xr\/objects\/renderer\.js:134:9/);
+ assert.match(report.firstFatal.stack,/app\.js:96:5\)/);
  assert.equal(report.firstFatal.cause.message,'cause');
  assert.equal(report.context.showId,context.showId);assert.equal(report.truncated,true);
 });

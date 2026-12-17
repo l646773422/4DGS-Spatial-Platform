@@ -271,8 +271,7 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
   lastView=null;
   benchRun?.finish(diagnostics.current);
   benchRun=null;
-  recorder?.mark('session-end',{frames:diagnostics.current?.frames??0,errors:diagnostics.current?.errors?.length??0},true);
-  recorder?.stopHeartbeat();
+  recorder?.finish(diagnostics.current);
   scene?.dispose();scene=null;
   decodedAssets.clear();
   if(trace)$('trace-status').textContent=trace.samples.length?`已采样 ${trace.samples.length} 帧，可以保存。`:'没有追踪到左手，可以重新进入采样。';
@@ -286,7 +285,6 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
 
 recorder=new XRCrashRecorder({
  build:diagnostics.build,
- reportUrl:new URL('../../report',import.meta.url).href,
  getSnapshot:()=>{
   const cur=diagnostics.current;
   return {
@@ -445,7 +443,8 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=quality.value;
  host.options.renderScale=qVal==='native'?'native':qVal==='balanced'?0.625:Number(qVal);
- recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{name:localSequenceEntry.localSequence.name,codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
+ recorder?.startRun({mode:practice?'immersive-vr':'immersive-ar',renderScale:host.options.renderScale});
+ recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');
 };
 addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
@@ -482,7 +481,7 @@ async function selectLocalSequence(fileList){
   localSequenceEntry={id:'local-3dgs-sequence',kind:'motion',type:'4dgs',name:`${seq.name} · 本地`,defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
   catalog.unshift(localSequenceEntry);
   activePreferred=localSequenceEntry.id;
-  recorder?.mark('local-seq-selected',{name:seq.name,kind:seq.kind,version:seq.version,codec:seq.codec,frames:seq.frames.length,fps:seq.fps,totalMiB:+(seq.totalBytes/1048576).toFixed(1),maxSlots:seq.maxSlots},true);
+  recorder?.mark('local-seq-selected',{kind:seq.kind,version:seq.version,codec:seq.codec,frames:seq.frames.length,fps:seq.fps,totalMiB:+(seq.totalBytes/1048576).toFixed(1),maxSlots:seq.maxSlots},true);
   $('local-seq-status').textContent=`${describeSequence(seq)} · 进入场景后在「放置数字资产 → 播放动画」选择。`;
  }catch(error){
   if(localCheck!==request)return;
@@ -514,7 +513,14 @@ await Promise.allSettled([
   catalog.push(...items.map(item=>({...item,kind:'object'})));
   if(Object.keys(TABLE_SLOTS).every(id=>items.some(item=>item.id===id)))catalog.push(TABLE_ENTRY);
  },()=>{partialCatalog=true;}),
- loadContentCatalog().then(({items})=>catalog.push(...items.filter(item=>item.type==='4dgs').map(item=>({...item,kind:'motion'}))),()=>{partialCatalog=true;}),
+ loadContentCatalog(async(url,options)=>{
+  const response=await fetch(url,options);
+  if(response.headers.get('X-Report-Endpoint')==='1'){
+   recorder.reportUrl=new URL('../../report',import.meta.url).href;
+   recorder.retryPending();
+  }
+  return response;
+ }).then(({items})=>catalog.push(...items.filter(item=>item.type==='4dgs').map(item=>({...item,kind:'motion'}))),()=>{partialCatalog=true;}),
  loadEnvironmentCatalog().then(list=>{populateEnvironments(list);update();},()=>{})
 ]);
 Object.assign(diagnostics.available,{secure:isSecureContext,xr:!!navigator.xr,...support});

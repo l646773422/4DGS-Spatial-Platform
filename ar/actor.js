@@ -70,7 +70,7 @@ export class ActorPlayer{
  async load(content,source=null,pendingError=null){
   this.loadError=null;
   this.content=content;this.metrics.contentId=content?.id;
-  globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,name:content?.name,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
+  globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
   Object.assign(this.metrics,{loading:true,ready:false,error:null});this.last=null;
   while(!this.disposed)try{
    if(pendingError)throw pendingError;
