@@ -147,7 +147,103 @@ def ice_dance():
     return render(a, ir), ir, bank
 
 
-SCORES = {'snowfield-sunrise': ice_dance}
+def fiddle(note, length, slide=0, energy=1):
+    t = timeline(length)
+    # Slightly detuned double stops and the open skin resonator of a bowed lute.
+    motion = ramp(t/.19)*np.sin(TAU*5.24*t+.42*np.sin(7.3*t))
+    pitch = note+slide*np.exp(-t*19.)+.125*motion+.067*np.sin(3.45*t)
+    cycles = np.cumsum(440*2**((pitch-69)/12))/R
+    y = np.zeros_like(t)
+    for k in range(1, 29):
+        f = hz(note)*k
+        body = .28+1.4*np.exp(-((f-358)/136)**2)+.81*np.exp(-((f-921)/231)**2)
+        body += .52*np.exp(-((f-2274)/486)**2)
+        p = TAU*k*cycles*np.sqrt(1+.000041*k*k)
+        y += body*(np.sin(p)+.18*np.sin(p*1.0028+.21))/k**1.23
+    bow = .058*air(t, 510, 4110)*(.43+np.exp(-t*13))
+    contour = (.84+.13*np.cos(5.1*t)+.051*np.sin(10.3*t))*ramp(t/.068)
+    return finish(t, contour*np.tanh((y+bow)*energy), min(.196, length*.36))
+
+
+def overtone(tonic, length, formants):
+    t = timeline(length)
+    f = hz(tonic)
+    sweep = np.interp(t/length, np.linspace(0., 1., len(formants)), formants)
+    phase = TAU*f*t+.068*np.sin(16*t)
+    y = .32*np.sin(phase)+.12*np.sin(2*phase)
+    for k in range(3, 23):
+        filt = np.exp(-((k-sweep)/.775)**2)*.36+.42/k
+        y += filt*np.sin(k*phase+.3*np.cos(.5*k))
+    y *= (.86+.07*np.sin(TAU*2.3*t)+.021*air(t, 84, 855))*ramp(t/.46)
+    return finish(t, y, .55)
+
+
+def hoof():
+    t = timeline(.69)
+    y = np.zeros_like(t)
+    for at, f in [(0., 314), (.038, 453)]:
+        loc = np.maximum(0., t-at)
+        impact = np.sin(TAU*f*loc)+.35*np.sin(TAU*f*1.513*loc)
+        y += (impact+.41*air(t, 710, 2440))*np.exp(-loc*69)*ramp(loc/.001)
+    return finish(t, y+.29*np.roll(y, 22922))
+
+
+def cry(length, start, end):
+    t = timeline(length)
+    phase = np.cumsum(start+(end-start)*ramp(t/length)+23*np.sin(TAU*8.4*t))/R
+    y = np.sin(TAU*phase)+.35*np.sin(TAU*phase*2.004)+.11*air(t, 770, 2900)
+    return finish(t, y*ramp(t/.042)*np.sin(t/length*np.pi)**1.25, .14)
+
+
+def long_wind():
+    a = Arrangement()
+    ir = chamber(.77, [.087], 4130, .024)
+    ir[round(.4*R)] = [10**(-22/20), .028]
+    ir[round(.417*R)] = [.024, 10**(-22/20)]
+    t = timeline(28)
+    gust = .54+.26*np.sin(.91*t+.4)+.14*np.sin(.43*t-1.1)+.06*np.sin(1.57*t)
+    for side in (-.72, .72):
+        a.place(0., finish(t, air(t, 110, 1570)*(.24+gust)*.037, .7), 1., side)
+    a.place(.57, cry(1.29, 517, 317), .068, -.62)
+    a.place(.28, fiddle(38, 5.67, .04), .21, .28)
+    for at, n, length, glide in [(.82, 57, 2.21, -2), (2.9, 62, 1.6, -1.), (4.4, 61, .63, 1), (4.89, 57, 1.08, .68)]:
+        a.place(at, fiddle(n, length, glide), .41, -.23)
+    a.place(4.46, wind_sweep(1.53), .084, .46)
+    a.place(16.17, cry(1.06, 1302, 811), .056, .65)
+    a.place(15.98, fiddle(50, 1.96, -.71), .23, .16)
+    a.place(16.6, wind_sweep(1.29), .034, -.26)
+    notes = [(0., 62, .91), (.83, 64, .49), (1.24, 66, .84), (2., 69, 1.54), (3.37, 66, .61),
+             (3.92, 64, .72), (4.51, 62, 1.06), (5.49, 57, .53), (5.96, 59, 1.1),
+             (6.98, 62, .51), (7.36, 64, .82), (8.046, 57, .86), (8.86, 62, 1.12)]
+    for rep, start in enumerate((6., 18.)):
+        a.place(start-.32, fiddle(57, .418, -1.41), .32, -.16)
+        a.place(start-.334, hoof(), .13, .27)
+        a.place(start, overtone(38, 4.77, [5, 5, 6, 8, 8, 9, 10]), .286, .2)
+        a.place(start+4.54, overtone(33, 5.4, [8, 9, 12, 12, 11, 9, 8, 8]), .217, -.11)
+        for i, (dt, key, length) in enumerate(notes):
+            if rep and i in (2, 4, 8, 9, 10):
+                key = {2:69, 4:71, 8:52, 9:57, 10:59}[i]
+            a.place(start+dt, fiddle(key, length, -.97 if i%4==0 else .38), .46, -.22)
+            if i%3==0:
+                a.place(start+dt+.026, fiddle(key-12, length*.91, -.66), .21, .53)
+        for i, root in enumerate([38, 33, 35, 31, 38]):
+            s = start+i*2
+            a.place(s, fiddle(root, 2.02, .32, .74), .234, .17)
+            for j in range(4):
+                when = s+.5*j
+                a.place(when, drum(root), .308 if j%2==0 else .19)
+                a.place(when+.328, drum(root+7), .063)
+                for k, amp in enumerate([.111, .049, .093]):
+                    a.place(when+k/6+rng.uniform(-.007, .006), hoof(), amp, (-.32, .18, .41)[k])
+                a.place(when+.166, wash(.124, 4440, 10840), .034, -.46)
+            a.place(s+1.335, conga(133), .116, .11)
+            a.place(s+1.669, conga(145), .151, -.19)
+    bank = [fiddle(69, .87, -1.), fiddle(62, 1.12, -.6), cry(.95, 1512, 937),
+            cry(1.19, 469, 251), wind_sweep(1.16), wind_sweep(.97, 788, 6710), hoof(), drum(38)]
+    return render(a, ir, .18), ir, bank
+
+
+SCORES = {'snowfield-sunrise': ice_dance, 'steppe-horizon': long_wind}
 
 
 def publish(stage):

@@ -13,6 +13,7 @@ from triptych import RECIPES, tools_dir
 from v2.publish_assets import register, write_json, STAGES
 
 MOTORS={
+    'steppe-horizon':('PrayerWheel','WindHorse',-24),
     'snowfield-sunrise':('IceChimes','ChimePrisms',36),
     'celestial-pavilion':('LotusWheel','LotusGlass',48),
     'prism-nova':('CrownDrive','CrownPrisms',-32),

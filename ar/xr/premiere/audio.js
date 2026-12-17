@@ -350,6 +350,7 @@ export class PremiereAudio extends ShowAudio{
   super.clearTrack();
  }
  releaseVenue(){
+  this.stopAmbience(true);
   this.job?.abort();this.job=null;
   this.loaded=false;this.stingersEnabled=true;this.mixLevel=null;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
   this.bank.length=0;this.tones={};
