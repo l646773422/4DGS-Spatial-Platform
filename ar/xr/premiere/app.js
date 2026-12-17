@@ -364,6 +364,9 @@ function options(){
  const {stageId,showId,castId,content,blueprint,actor}=activeSelection;
  const runId=recorder.runId;
  return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,
+  onPlaybackAction(action,clockTime){
+   if(busy&&recorder.runId===runId)recorder.mark('playback-action',{action,clockTime,showId:activeSelection.showId});
+  },
   onShowChange:next=>{
    if(!busy||recorder.runId!==runId)return;
    activeSelection=next;
