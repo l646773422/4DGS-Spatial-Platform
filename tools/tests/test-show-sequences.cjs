@@ -68,7 +68,8 @@ run('show-sequences',async({page,root,origin,library,frame,ranges,token})=>{
   results.push(sample);
  }
  await page.mouse.move(125,160);
- await page.click('[data-action="exit"]');
+ assert.equal(await page.isVisible('#controls'),false);
+ await page.keyboard.press('Escape');
  await page.waitForFunction(()=>!premiere.scene);
  await page.goto(origin+'/ar/xr/editor/#token='+token);
  await page.waitForFunction(()=>window.showEditor?.ready);
