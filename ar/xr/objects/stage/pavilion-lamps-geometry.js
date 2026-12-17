@@ -42,7 +42,7 @@ export function lampPanes(){
 
 export function lampHousing(){
  const {face,quad,finish}=body();
- const gold=0,bronze=1,enamel=2,flame=3,cord=4,jade=5;
+ const gold=0,bronze=1,enamel=2,cord=4,jade=5;
  // Each row gives height, radius, finish on the strip below it, then
  // corner flare and rise for the upturned octagonal eaves.
  function spin(n,rows){
@@ -56,38 +56,24 @@ export function lampHousing(){
    if(b[1])face(p(a,i),p(b,i+1),p(b,i),k);
   }
  }
- spin(16,[
-  [.192,0],[.192,.157,bronze],[.204,.163,gold],[.192,.202,enamel,.019,.026],
-  [.202,.204,gold,.019,.026],[.215,.182,bronze,.014,.02],
-  [.264,.067,enamel,.003,.008],[.269,.064,gold],[.269,0,bronze]
- ]);
  spin(8,[
-  [.26,.057],[.281,.037,bronze],[.287,.045,gold],[.291,.022,bronze],
-  [.312,.028,jade],[.33,.017,jade],[.351,0,gold]
+  [.192,0],[.192,.157,bronze],[.2,.211,gold,.011,.014],
+  [.216,.199,enamel,.011,.014],[.265,.061,enamel],[.27,.057,gold]
  ]);
- spin(8,[
-  [-.249,0],[-.246,.087,bronze],[-.234,.113,gold],[-.217,.172,enamel],
-  [-.202,.174,gold],[-.194,.157,bronze],[-.192,0,gold]
- ]);
- // Raised, bent metal ribs follow the true curvature of the glass.
+ spin(6,[[.26,.062],[.284,.027,bronze],[.31,.032,jade],[.335,.014,jade],[.351,0,gold]]);
+ spin(8,[[-.249,0],[-.24,.1,bronze],[-.217,.172,enamel],[-.2,.174,gold],[-.192,.131,bronze],[-.192,0,gold]]);
+ // Silk is diffusion-opaque. The wick is shaded into it and the bent
+ // external ribs still cast a silhouette at the edge of the hanging lamp.
  for(let i=0;i<8;i++){
   const a=around(i);
-  const rib=([y,r])=>[polar(a-.044,r-.001,y),polar(a,r+.011,y),polar(a+.044,r-.001,y)];
+  const rib=([y,r])=>[polar(a-.043,r+.004,y),polar(a+.043,r+.004,y)];
   for(let j=1;j<envelope.length;j++){
    const lo=rib(envelope[j-1]),hi=rib(envelope[j]);
    quad(lo[0],lo[1],hi[1],hi[0],bronze);
-   quad(lo[1],lo[2],hi[2],hi[1],gold);
   }
  }
- // Oil reservoir, wick and faceted flame are visible through the panes.
- spin(8,[[-.193,.043],[-.147,.046,bronze],[-.104,.087,gold],[-.085,.078,bronze],[-.085,0,gold]]);
- spin(8,[[-.085,.012],[-.073,.013,bronze],[-.054,.029,flame],[-.028,.038,flame],[.012,.023,flame],[.081,0,flame]]);
- // Interleaved golden collar, jade bead, knot and red silk tuft.
- spin(8,[
-  [-.508,0],[-.498,.027,cord],[-.384,.014,cord],[-.38,.018,gold],[-.369,.018,bronze],
-  [-.35,.026,cord],[-.332,.011,cord],[-.312,.023,jade],[-.291,.024,jade],
-  [-.283,.009,gold],[-.245,.006,bronze]
- ]);
+ spin(6,[[-.508,0],[-.498,.026,cord],[-.356,.014,cord],[-.348,.027,gold],
+  [-.33,.011,cord],[-.306,.023,jade],[-.286,.009,jade],[-.245,.006,bronze]]);
  return finish();
 }
 

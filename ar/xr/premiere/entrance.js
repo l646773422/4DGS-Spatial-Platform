@@ -108,6 +108,10 @@ export function sampleEntrance(config,scene,clock,tier){
    sample.burst=0;
   }
  }
+ if(line.entryMode==='theatre-lights'){
+  sample.stage=sample.actor=0;
+  sample.dark=1;
+ }
  const cardLimit=full?(config.presets['wormhole-full'].title-.6):7.89;
  return {...sample,variant,standbyAlpha,standbyClock:standbyClock+(plaqueAlpha>0?burstElapsed:0),
   plaqueAlpha,plaqueDissolve,standby:false,quality:tier,mode:'hybrid',
@@ -118,6 +122,14 @@ export function sampleEntrance(config,scene,clock,tier){
 export function entryLighting(light,line,clock,opening){
  if(opening?.standby)return {...light,built:0,light:0,grade:{...light.grade,exposure:0}};
  const t=clock.time,w=line.awakenAtSec;
+ if(line.entryMode==='theatre-lights'){
+  // Place the entire set in the dark. Only illumination changes after the downbeat.
+  const age=t-w;
+  const theatreCues=[smooth(.101,1.1,age),smooth(.9,2.1,age),smooth(1.8,3,age),smooth(2.6,3.8,age)];
+  const spot=theatreCues[0],power=light.grade.exposure*spot;
+  return {...light,theatreCues,built:age>=0?1:0,light:power,opening:0,
+   grade:{...light.grade,exposure:.92*power,rimBoost:1.62*spot,frontFill:.54*spot}};
+ }
  if(t>=w&&!opening)return light;
  const drop=line.entryMode==='blackout-drop';
  if(!opening&&!drop&&line.entryMode!=='spotlight-reveal')return light;
@@ -129,6 +141,7 @@ export function entryLighting(light,line,clock,opening){
 
 export function arrivalOpacity(line,t,opening=null){
  if(opening?.standby)return 0;
+ if(line.entryMode==='theatre-lights')return t>=line.awakenAtSec?1:0;
  if(opening?.preset==='standby')return opening.actor;
  if(t>=line.awakenAtSec)return 1;
  if(line.introDuration)return smooth(line.awakenAtSec-.7,line.awakenAtSec,t);

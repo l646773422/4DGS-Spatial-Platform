@@ -6,34 +6,33 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 const shared=`
  uniform sampler2D pavilionAtlas;
  uniform float pavilionWind;
- const vec3 pavMoon=vec3(-0.1737117,0.0814580,-0.9814219);
+ const vec3 pavMoon=normalize(vec3(-.105,.169,-1.));
  float pavBell(float d){return exp2(-d*d);}
  vec3 pavNoise(vec2 p){
   // 32 repeats of a 128px-periodic wash across the atlas.
   return textureLod(pavilionAtlas,vec2(p.x/32.,p.y),0.).gba;
  }
  float pavQuiet(vec3 d){
-  return 1.-.53*pavBell(length(d.xy*vec2(3.94,4.7)))*(1.-smoothstep(-.91,-.69,d.z));
+  return 1.-.116*pavBell(length(d.xy*vec2(3.94,4.7)))*(1.-smoothstep(-.91,-.69,d.z));
  }
  vec3 pavHeavens(vec3 d){
-  float horizon=pavBell(d.y*4.7);
-  float quiet=pavQuiet(d);
-  vec3 c=vec3(.0009,.0028,.010)+vec3(.012,.026,.058)*horizon*quiet;
-  c+=vec3(.009,.024,.036)*pavBell((d.y+.05)*11.)*quiet;
+  float horizon=pavBell(d.y*5.1);
+  vec3 c=vec3(.0014,.0034,.0124)+vec3(.019,.041,.082)*horizon;
+  c+=vec3(.016,.039,.056)*pavBell((d.y-.032)*13.);
   vec3 offset=d-pavMoon;
-  float r=length(offset)/.0819;
-  c+=vec3(.117,.066,.031)*exp2(-max(0.,r-1.)*2.5);
-  c+=vec3(.077,.051,.022)*pavBell((r-1.)*9.);
+  float r=length(offset)/.0665;
+  c+=vec3(.051,.076,.12)*exp2(-.26*r*r);
+  c+=vec3(.091,.119,.16)*exp2(-max(0.,r-1.)*3.6);
   if(r<1.06){
-   vec2 uv=offset.xy*6.3;
+   vec2 uv=offset.xy*7.46;
    vec3 stone=pavNoise(uv+vec2(.48,.32));
    vec3 detail=pavNoise(uv*2.4+stone.gb*.1);
-   float maria=smoothstep(.36,.63,stone.r*.64+detail.r*.22+stone.g*.14);
-   float relief=.70+.34*maria+.11*stone.b+.13*detail.g;
-   vec3 cream=mix(vec3(1.64,.82,.36),vec3(2.34,1.4,.77),stone.r);
-   cream*=relief*(1.-.14*r*r);
-   cream+=vec3(1.12,.71,.37)*pavBell((r-.982)*25.);
-   c=mix(c,cream,1.-smoothstep(.992,1.008,r));
+   float maria=smoothstep(.36,.67,stone.r*.64+detail.r*.22+stone.g*.14);
+   float relief=.61+.43*maria+.105*stone.b+.17*detail.g;
+   vec3 disc=mix(vec3(.65,.79,.97),vec3(1.17,1.31,1.51),stone.r);
+   disc*=relief*(1.-.2*r*r);
+   disc+=vec3(.36,.45,.59)*pavBell((r-.982)*25.);
+   c=mix(c,disc,1.-smoothstep(.985,1.014,r));
   }
   return c;
  }
@@ -41,12 +40,10 @@ const shared=`
   return textureLod(pavilionAtlas,vec2(u,(layer+.5)/128.),0.);
  }
  vec3 pavInk(float layer,float h,float summit,float shade){
-  float edge=1.-exp2(-max(0.,summit-h)*16.);
-  vec3 shadeFar=vec3(.009,.023,.046);
-  vec3 shadeNear=vec3(.0015,.005,.013);
-  vec3 ink=mix(shadeFar,shadeNear,layer*.5);
-  float mist=(.54-.047*layer)*edge;
-  return mix(ink*(.36+1.33*shade),vec3(.033,.071,.113),mist);
+  float edge=1.-exp2(-max(0.,summit-h)*14.);
+  vec3 ink=mix(vec3(.021,.043,.082),vec3(.003,.009,.022),layer*.5);
+  float mist=(.39-.103*layer)*edge;
+  return mix(ink*(.75+.56*shade),vec3(.068,.126,.175),mist);
  }`;
 
 // Water receives linear radiance. The caller owns exposure and attenuation.
@@ -139,17 +136,20 @@ function atlas(){
    const ink=Float32Array.from({length:size},()=>random()-.5);
    for(let i=0;i<w;i++){
     const u=size*i/w,j=Math.floor(u),v=u-j;
-    ridge[i]+=(ink[j]*(1-v)+ink[(j+1)%size]*v)*.057*(32/size)**.72;
+    ridge[i]+=(ink[j]*(1-v)+ink[(j+1)%size]*v)*.064*(32/size)**.59;
    }
   }
   for(let i=0;i<w;i++){
    const a=(i/w-.5)*Math.PI*2;
-   const wings=T.MathUtils.smoothstep(Math.abs(a),.075,.44);
-   const moonGap=T.MathUtils.smoothstep(Math.abs(a+.19),.078,.214);
-   // Leave a continuous channel of open water below the moon. Low
-   // ridges otherwise stack like three dams through its reflected disk.
-   const channel=T.MathUtils.smoothstep(Math.abs(a+.194+layer*.026),.059,.158);
-   const top=.004+(.013+.011*layer)*channel+Math.max(0,ridge[i])*(.028+.88*wings*moonGap);
+   // Overlapping saddles. The nearest shore falls away towards the centre.
+   const shoulder=(centre,spread)=>Math.exp(-(((a-centre)/spread)**2));
+   const wings=T.MathUtils.smoothstep(Math.abs(a),.09,.42);
+   const spur=layer===0?.091*shoulder(.136,.104)+.047*shoulder(-.243,.064):
+    layer===1?.073*shoulder(-.216,.052)+.068*shoulder(.204,.095):
+     .026*shoulder(-.235,.124)+.054*shoulder(.211,.092);
+   // Keep the valley below the reflected moon as seen from the house.
+   const valley=1-[.27,.48,.53][layer]*shoulder(-.126,.098);
+   const top=([.069,.037,.004][layer]+spur+Math.max(0,ridge[i])*(.28+.68*wings))*valley;
    pixels[4*(layer*w+i)]=255*top/.32;
   }
  }
@@ -170,7 +170,7 @@ const output=`
   vec3 mapped=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
   vec3 result=linearToOutputTexel(vec4(mix(c,mapped,sdr),1.)).rgb;
   float grit=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-  return vec4(max(vec3(0.),result+grit*mix(.00048,.00392,sdr)),pavilionFade*a);
+  return vec4(max(vec3(0.),result+grit*step(.0001,gain)*mix(.00048,.00392,sdr)),pavilionFade*a);
  }`;
 const skyVertex=`
  varying vec3 direction;
@@ -183,13 +183,22 @@ const skyFragment=shared+output+`
  void main(){
   vec3 d=normalize(direction);
   vec3 c=pavHeavens(d);
-  vec2 uv=vec2(d.x-d.z*.52+pavilionWind*.002,d.y*4.8);
+  // Seed point stars in direction space. No parallax or crawling at the seam.
+  vec3 cell=d*82.,index=floor(cell);
+  vec3 seed=fract(index*vec3(.1031,.103,.0973));
+  seed+=dot(seed,seed.yzx+33.33);
+  seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+  vec3 delta=fract(cell)-(.18+.64*seed);
+  float sparkle=exp2(-dot(delta,delta)*309.)*smoothstep(.41,.91,seed.x);
+  float veil=smoothstep(.09,.32,d.y)*smoothstep(.087,.2,length(d-pavMoon));
+  c+=mix(vec3(.32,.57,.91),vec3(1.,.82,.62),seed.z)*sparkle*veil*(.65+.16*sin(pavilionWind*1.1+19.*seed.y));
+  vec2 uv=vec2(d.x-d.z*.52+pavilionWind*.0015,d.y*3.6);
   vec3 clouds=pavNoise(uv);
   vec3 stroke=pavNoise(vec2(uv.x*2.,uv.y*4.+clouds.g*.17));
   float pigment=smoothstep(.42,.76,clouds.r*.72+stroke.g*.28);
   float horizon=pavBell((d.y-.08)*4.5);
-  c*=.84+.22*clouds.g+.085*stroke.r;
-  c=mix(c,vec3(.052,.091,.146)*pavQuiet(d),.19*pigment*horizon);
+  c*=.81+.28*clouds.g+.093*stroke.r;
+  c=mix(c,vec3(.058,.088,.144)*pavQuiet(d),.17*pigment*horizon*smoothstep(.069,.164,length(d-pavMoon)));
   gl_FragColor=pavDisplay(c,1.);
  }`;
 
@@ -245,25 +254,28 @@ const ringFragment=shared+output+`
   vec3 smear=pavNoise(vec2(u*8.+t*.003,h*11.+level*.27));
   vec3 fiber=pavNoise(vec2(u*26.-t*.002,h*24.+smear.g*.22));
   #ifdef MIST
-   float mist=pavBell((h-.07+.036*(smear.r-.5))*22.);
+   float mist=pavBell((h-.103+.026*(smear.r-.5))*19.);
    float air=smoothstep(.34,.78,.57*smear.g+.43*fiber.r);
    float wisp=pavBell((h-.114+.053*smear.g)*52.)*smear.r*fiber.g;
    vec3 c=vec3(.053,.115,.152)*quiet;
-   c+=vec3(.044,.029,.018)*pavBell((d.x+.177)*9.)*max(-d.z,0.);
-   gl_FragColor=pavDisplay(c,(mist*air*.54+wisp*.59)*smoothstep(-.013,.02,h));
+   c+=vec3(.046,.069,.098)*pavBell((d.x+.105)*8.)*max(-d.z,0.);
+   gl_FragColor=pavDisplay(c,(mist*air*.26+wisp*.26)*smoothstep(-.013,.02,h));
   #else
    float summit=.32*pavProfile(u,level).r;
    float distance=summit-h;
-   float aa=max(.0007,.71*fwidth(distance))+.0007*smear.g;
+   float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
    float silhouette=smoothstep(-aa,aa,distance)*smoothstep(-.036,.024,h)*smoothstep(.008,.044,summit);
-   float vertical=u*44.+h*1.46+.042*smear.r;
-   vec3 rock=pavNoise(vec2(vertical,h*1.71));
+   float vertical=u*113.+h*3.4+.177*smear.r;
+   vec3 rock=pavNoise(vec2(vertical,h*2.71));
    float facet=pavProfile(u-.00068,level).r-pavProfile(u+.00068,level).r;
    float shade=clamp(.59-2.28*facet+.81*(rock.r-.5)+.17*(rock.b-.5),0.,1.);
    vec3 c=pavInk(level,h,summit,shade);
-   float ink=pavBell((distance-.006)*93.);
-   c*=1.-.13*ink;
-   float air=pavBell((h-.029+.027*smear.g)*24.)*(.19+.42*fiber.r);
+   float ink=pavBell((distance-.012)*65.);
+   vec3 gully=pavNoise(vec2(vertical*1.7+.26*rock.r,h*6.29));
+   float ridge=pow(clamp(.3+3.1*facet+.4*gully.g+.27*(rock.g-.5),0.,1.),2.);
+   c*=.81-.047*ink+.15*fiber.r+.43*ridge;
+   c+=vec3(.019,.035,.061)*pavBell((d.x+.105)*7.)*max(-d.z,0.)*(1.-level*.27);
+   float air=pavBell((h-.069+.018*smear.g)*20.)*(.12+.23*fiber.r);
    c=mix(c,vec3(.039,.067,.103),air);
    gl_FragColor=pavDisplay(c*quiet,silhouette);
   #endif
@@ -295,7 +307,7 @@ export function createPavilionSky(back,uniforms){
  }
  return {update(state,scene){
   group.visible=state.reveal>.001;
-  skyGain.value=Math.max(uniforms.gain.value,(state.hold??0)*.76);
+  skyGain.value=Math.max(uniforms.gain.value,(state.hold??0)*.76)*(state.theatreCues?.[3]??1);
   fade.value=T.MathUtils.smoothstep(state.reveal,.08,.99);
   uniforms.pavilionWind.value=scene.intro?.reducedMotion?0:scene.clock.time;
  }};

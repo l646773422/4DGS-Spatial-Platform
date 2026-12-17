@@ -31,7 +31,7 @@ run('v2-cadence',async({page,origin,save})=>{
     if(time>.1)frames.push([time,now-prev,elapsed]);
     if(voice!==audio.trackVoice&&time<27.99)reject(Error('Music interrupted'));
     if(time>=stats.length*.5)stats.push([time,s.clock.actorClipTime,renderer.diagnosticsSnapshot().ledger.trackedBytes]);
-    if(time>=12.22&&time<=15&&!scene.pickedAt)scene.command({action:'petal',position:scene.petal});
+    if(time>=12.22&&time<=15&&!scene.lastCue)scene.command({action:'wave',position:[-.4,1.2,-.5]});
     if(s.clock.events.length)events.push(...s.clock.events);
     if(time>=27.999)resolve();
     prev=now;return r;
@@ -48,6 +48,7 @@ run('v2-cadence',async({page,origin,save})=>{
  },xr);
  save(xr?'stereo':'desktop',r);
  console.log(r.platform,r.full,r.steady,r.stalls.slice(0,10),r.cold.slice(0,18),r.events.length);
- assert.equal(r.events[0]?.at,12.25+Math.floor((r.events[0]?.at-12.25)/.25)*.25);assert.equal(r.gl,0);assert.deepEqual(r.errors,[]);
+ assert.equal(r.events.length,1);assert.equal(r.events[0].kind,'wave');
+ assert.ok(r.events[0].at>=12.25&&r.events[0].at%.25===0);assert.equal(r.gl,0);assert.deepEqual(r.errors,[]);
  assert.ok(Math.max(...r.stats.map(a=>a[2]))<215*1048576&&r.pcm.peak<24*1048576);
 },{viewport:{width:1920,height:1080}}).catch(e=>{console.error(e);process.exitCode=1});

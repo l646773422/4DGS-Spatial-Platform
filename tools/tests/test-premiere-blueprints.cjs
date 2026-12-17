@@ -104,10 +104,11 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   assert.equal(info.stage,id);assert.equal(info.gl,0);assert.equal(info.glLost,false);
   assert.equal(info.objectAtlasSplats,0);assert.equal(info.ready,true);
   assert.equal(await page.locator('#current').getAttribute('data-stage'),id);
-  cameras.push(await page.locator('#camera option').first().textContent());
+  assert.equal(await page.locator('#camera').count(),0);
+  cameras.push(await page.evaluate(()=>premiere.session.rig.camera.position.toArray()));
   stages.push(info.stage);await screenshot(id);
  }
- assert.deepEqual(cameras,['月下长镜','星穹长镜','深海长镜','星轨长镜','球场全景']);
+ assert.deepEqual(cameras,stages.map(()=>[0,1.55,4.2]));
  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
  await page.addInitScript(mockXR);
  await page.goto(origin+url+'&show='+custom.id);await page.click('#enter');await ready(custom.id);

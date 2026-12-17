@@ -1,245 +1,153 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {makeCloudTexture} from './openings/antigravity/noise.js';
 
-export const PLAQUE_LOCAL = Object.freeze([0, 1.46, 1.78]);
-const WIDTH = 1.44, HEIGHT = 0.74;
-const PALETTE = ['#89edff', '#bd9aff', '#ffe3ac'];
+export const PLAQUE_LOCAL=Object.freeze([0,1.46,1.78]);
+const W=1792,H=1024;
+const serif='"LuminaSC","Noto Serif CJK SC","Songti SC","SimSun",serif';
 
-function paintPlaque(canvas, {title = '星穹剧场', subtitle = '', artist} = {}) {
- const g = canvas.getContext('2d');
- const w = canvas.width, h = canvas.height;
- g.clearRect(0, 0, w, h);
-
- const r = 36;
- const rounded = (x, y, rw, rh, rad) => {
-  g.beginPath();
-  g.roundRect(x, y, rw, rh, rad);
- };
-
- // Minimalist deep obsidian frosted glass card
- const bg = g.createLinearGradient(0, 20, 0, h - 20);
- bg.addColorStop(0, 'rgba(10, 14, 28, 0.78)');
- bg.addColorStop(0.5, 'rgba(6, 9, 20, 0.76)');
- bg.addColorStop(1, 'rgba(8, 12, 24, 0.80)');
- rounded(20, 20, w - 40, h - 40, r);
- g.fillStyle = bg;
- g.fill();
-
- // Delicate hairline border
- rounded(20, 20, w - 40, h - 40, r);
- g.lineWidth = 1.8;
- g.strokeStyle = 'rgba(255, 227, 172, 0.38)';
- g.stroke();
-
- rounded(32, 32, w - 64, h - 64, r - 10);
- g.lineWidth = 1.0;
- g.strokeStyle = 'rgba(160, 215, 255, 0.16)';
- g.stroke();
-
- const star = (cx, cy, size, fill) => {
-  g.save();
-  g.translate(cx, cy);
-  g.fillStyle = fill;
-  g.beginPath();
-  for (let i = 0; i < 8; i++) {
-   const a = (i * Math.PI) / 4;
-   const rad = i % 2 === 0 ? size : size * 0.24;
-   if (i === 0) g.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-   else g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-  }
-  g.closePath();
-  g.fill();
-  g.restore();
- };
-
- // Eyebrow
- g.textAlign = 'center';
- g.textBaseline = 'middle';
- g.fillStyle = 'rgba(255, 227, 172, 0.72)';
- g.font = '500 20px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
- g.fillText('L U M I N A   ·   星 穹 剧 场', w * 0.5, 96);
-
- // Main Title
- const cleanTitle = String(title || '星穹剧场').trim();
- let titleSize = cleanTitle.length > 8 ? 62 : cleanTitle.length > 5 ? 76 : 90;
- g.font = `600 ${titleSize}px "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei", serif`;
- while (g.measureText(cleanTitle).width > w - 160 && titleSize > 42) {
-  titleSize -= 4;
-  g.font = `600 ${titleSize}px "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei", serif`;
+function inscription(g,text,y,font,tracking,limit,stroke=0){
+ g.font=font;
+ const letters=Array.from(text),widths=letters.map(ch=>g.measureText(ch).width);
+ const w=widths.reduce((n,v)=>n+v,0)+tracking*(letters.length-1);
+ const box=g.measureText(text),baseline=(box.actualBoundingBoxAscent-box.actualBoundingBoxDescent)/2;
+ const scale=Math.min(1,limit/Math.max(w,1));
+ g.save();g.translate(W/2,y);g.scale(scale,scale);
+ if(stroke){g.lineWidth=stroke;g.strokeStyle='red';g.lineJoin='round';}
+ for(let i=0,x=-w/2;i<letters.length;i++){
+  if(stroke)g.strokeText(letters[i],x,baseline);
+  g.fillText(letters[i],x,baseline);
+  x+=widths[i]+tracking;
  }
+ g.restore();
+}
+
+function paint(canvas,{title,subtitle,artist}){
+ const g=canvas.getContext('2d');
+ g.clearRect(0,0,W,H);
+ g.fillStyle='red';
+ inscription(g,'LUMINA · 星穹剧场',205,'400 30px Georgia,'+serif,10,970,.42);
+ inscription(g,String(title||'星穹剧场').trim(),414,'600 190px '+serif,48,1460);
+ const sub=[subtitle?.trim().toUpperCase(),artist?.name?.trim()].filter(Boolean).join('  ·  ');
+ if(sub)inscription(g,sub,632,'400 33px Georgia,'+serif,10,1360);
+ inscription(g,'打响指 · 启幕',817,'400 36px '+serif,8,800,.45);
  g.save();
- g.shadowColor = 'rgba(170, 220, 255, 0.24)';
- g.shadowBlur = 16;
- g.fillStyle = '#f8f9fc';
- g.fillText(cleanTitle, w * 0.5, 216);
+ g.translate(W/2,562);
+ for(const side of [-1,1]){
+  const taper=g.createLinearGradient(0,0,side*412,0);
+  taper.addColorStop(0,'red');taper.addColorStop(1,'rgba(255,0,0,0)');
+  g.fillStyle=taper;
+  g.fillRect(side*23,-1,side*389,2);
+ }
+ g.fillStyle='red';
+ for(const [y,r] of [[0,8],[191,15]]){
+  g.beginPath();
+  g.moveTo(0,y-r);
+  g.quadraticCurveTo(1,y-1,r,y);
+  g.quadraticCurveTo(1,y+1,0,y+r);
+  g.quadraticCurveTo(-1,y+1,-r,y);
+  g.quadraticCurveTo(-1,y-1,0,y-r);
+  g.fill();
+ }
  g.restore();
 
- // Subtitle / Artist
- const subParts = [];
- if (subtitle) subParts.push(String(subtitle).trim().toUpperCase());
- if (artist?.name) subParts.push(String(artist.name).trim());
- const subText = subParts.join('  ·  ') || 'IMMERSIVE SPATIAL STAGE';
- g.fillStyle = 'rgba(196, 218, 245, 0.72)';
- g.font = '400 22px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
- g.fillText(subText.slice(0, 48), w * 0.5, 294);
-
- // Hairline divider
- const lineGrad = g.createLinearGradient(w * 0.26, 0, w * 0.74, 0);
- lineGrad.addColorStop(0, 'rgba(255, 227, 172, 0)');
- lineGrad.addColorStop(0.5, 'rgba(255, 227, 172, 0.45)');
- lineGrad.addColorStop(1, 'rgba(255, 227, 172, 0)');
- g.strokeStyle = lineGrad;
- g.lineWidth = 1.2;
- g.beginPath();
- g.moveTo(w * 0.26, 344);
- g.lineTo(w * 0.74, 344);
- g.stroke();
- star(w * 0.5, 344, 7, 'rgba(255, 227, 172, 0.75)');
-
- // Quiet CTA pill
- const pillW = 490, pillH = 62, pillX = (w - pillW) * 0.5, pillY = 392;
- rounded(pillX, pillY, pillW, pillH, 31);
- g.fillStyle = 'rgba(255, 255, 255, 0.05)';
- g.fill();
- g.lineWidth = 1.3;
- g.strokeStyle = 'rgba(200, 225, 255, 0.42)';
- g.stroke();
-
- g.fillStyle = 'rgba(244, 248, 255, 0.92)';
- g.font = '500 24px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
- g.fillText('打响指  ·  捏合  ·  点击  启幕', w * 0.5, pillY + pillH * 0.5 + 1);
+ // As in the grotto inscription, the red channel is ink and green is diffusion.
+ g.save();
+ g.globalCompositeOperation='lighter';g.shadowOffsetX=W;
+ g.shadowBlur=27;g.shadowColor='lime';g.drawImage(canvas,-W,0);
+ g.globalCompositeOperation='destination-over';g.fillStyle='black';g.fillRect(0,0,W,H);
+ g.restore();
 }
 
-function curvedPlate() {
- const g = new T.PlaneGeometry(WIDTH, HEIGHT, 24, 1);
- const pos = g.attributes.position;
- for (let i = 0; i < pos.count; i++) {
-  const x = pos.getX(i);
-  pos.setZ(i, -0.042 * x * x);
+const fragmentShader=`
+ varying vec2 st;
+ uniform sampler2D ink,cloud;
+ uniform float alpha,clock,dissolve,gain;
+ uniform bool still,lite;
+
+ float defocus(vec2 p,float blur){
+  float bias=blur*3.0;
+  float a=texture2D(ink,p,bias).r;
+  if(blur<.001)return mix(a,smoothstep(.03,.81,a),.36);
+  if(lite)return a;
+  vec2 d=blur*vec2(.0035,.006);
+  return .4*a+.15*(texture2D(ink,p+d,bias).r+texture2D(ink,p-d,bias).r
+   +texture2D(ink,p+vec2(d.x,-d.y),bias).r+texture2D(ink,p-vec2(d.x,-d.y),bias).r);
  }
- pos.needsUpdate = true;
- return g;
-}
 
-const cardVertex = `
- uniform float clock, dissolve, still;
- varying vec2 vUv;
- void main() {
-  vUv = uv;
-  vec3 p = position;
-  float ease = dissolve * dissolve * (3. - 2. * dissolve);
-  float drift = still > .5 ? 0. : sin(clock * 1.1) * .010;
-  // Gentle serene recession into deep darkness — no violent pop.
-  p *= 1. - ease * .035;
-  p.y += drift;
-  p.z -= ease * .16;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+ void main(){
+  vec2 p=st-.5;
+  float u=smoothstep(0.,1.,dissolve),blur=still?0.:u;
+  float halo=texture2D(ink,st).g;
+  float coverage=mix(defocus(st,blur),halo,blur*blur);
+  float vapor=0.;
+  if(blur>.001){
+   vec2 flow=st*vec2(1.52,.79)-vec2(0.,u*.15);
+   vec2 bend=texture2D(cloud,flow).ra-.5;
+   vec2 fog=texture2D(cloud,flow*1.8+.34*bend).rg;
+   float front=u+4.*u*(1.-u)*(.68*bend.x+.42*(fog.x-.5)+.21*p.y);
+   float lift=smoothstep(.08,.76,front);
+   vec2 source=st-(vec2(.09*p.x,.22)+bend*vec2(.22,.34))*u*u;
+   float mist=texture2D(ink,source,2.*u).g;
+   vapor=mist*lift*(.34+.96*fog.x+.48*fog.y);
+   coverage*=1.-lift;
+   halo*=1.-lift;
+  }
+  float edge=1.-smoothstep(.429,.495,max(abs(p.x),abs(p.y)));
+  float breath=still?.65:.64+.36*sin(clock*1.7);
+  float sweep=p.x+.083*p.y+.85-fract(clock*.105)*1.7;
+  float sheen=still?0.:exp(-sweep*sweep*166.);
+  float star=length((p+vec2(0.,.235))*vec2(1.75,1.));
+  float title=smoothstep(.49,.52,st.y)*(1.-smoothstep(.7,.73,st.y));
+  vec3 pearl=mix(vec3(.52,.64,.72),vec3(1.,1.,.98),smoothstep(.48,.68,st.y));
+  vec3 pigment=mix(vec3(.62,.465,.27),vec3(.47,.32,.145),smoothstep(.69,.76,st.y));
+  pigment=mix(pigment,pearl,title);
+  pigment=mix(pigment,vec3(.59,.49,.34)*(.76+.4*breath),1.-smoothstep(.24,.3,st.y));
+  pigment+=vec3(.18,.16,.13)*sheen;
+  vec3 light=vec3(.62,.77,1.)*(vapor+halo*(.039+.089*sheen));
+  light+=vec3(1.,.65,.29)*exp(-star*87.)*(.14+.32*breath);
+  light+=vec3(.003,.006,.013)*exp(-p.x*p.x*18.-(p.y-.09)*(p.y-.09)*26.);
+  float fade=alpha*(1.-u)*edge;
+  vec3 color=linearToOutputTexel(vec4(pigment*gain,1.)).rgb;
+  gl_FragColor=vec4((color*coverage+light*gain)*fade,coverage*fade);
  }`;
 
-const cardFragment = `
- uniform sampler2D map;
- uniform float clock, alpha, dissolve, gain, still;
- uniform vec3 ice, gold;
- varying vec2 vUv;
- void main() {
-  vec4 tex = texture2D(map, vUv);
-  if (tex.a < .004) discard;
-  float ease = dissolve * dissolve * (3. - 2. * dissolve);
-  float sweepPos = fract(clock * .16) * 2.6 - .8;
-  float sweep = exp(-pow((vUv.x + vUv.y * .18 - sweepPos) * 7., 2.)) * (1. - still) * (1. - ease);
-  vec2 ctaDist = (vUv - vec2(.5, .218)) * vec2(3.3, 11.0);
-  float ctaGlow = exp(-dot(ctaDist, ctaDist) * .9) * (.55 + .45 * sin(clock * 2.2)) * (1. - ease);
-  vec3 col = tex.rgb;
-  col += mix(ice, gold, .48) * sweep * .09;
-  col += mix(ice, gold, .35) * ctaGlow * .10;
-  // Soft cinema fade cleanly into pure black
-  float fade = pow(clamp(1. - ease, 0., 1.), 1.65);
-  float outAlpha = tex.a * alpha * fade;
-  if (outAlpha < .004) discard;
-  gl_FragColor = vec4(col * gain * (.45 + .55 * fade), outAlpha);
-  #include <colorspace_fragment>
- }`;
-
-export function createPlaque(group) {
- const root = new T.Group();
- root.name = 'Opening plaque';
- root.visible = false;
- root.position.fromArray(PLAQUE_LOCAL);
- root.rotation.x = -0.03;
- group.add(root);
-
- const canvas = document.createElement('canvas');
- canvas.width = 1024;
- canvas.height = 544;
- const texture = new T.CanvasTexture(canvas);
- texture.colorSpace = T.SRGBColorSpace;
- texture.minFilter = T.LinearMipmapLinearFilter;
- texture.magFilter = T.LinearFilter;
-
- const colors = PALETTE.map(hex => new T.Color(hex));
- const uniforms = {
-  map: {value: texture},
-  clock: {value: 0},
-  alpha: {value: 0},
-  dissolve: {value: 0},
-  gain: {value: 1},
-  still: {value: 0},
-  ice: {value: colors[0]},
-  gold: {value: colors[2]}
- };
-
- const plateMat = new T.ShaderMaterial({
-  name: 'Opening plaque glass',
-  uniforms,
-  vertexShader: cardVertex,
-  fragmentShader: cardFragment,
-  transparent: true,
-  depthWrite: false,
-  side: T.DoubleSide,
-  toneMapped: false
+export function createPlaque(group){
+ const canvas=document.createElement('canvas');
+ canvas.width=W;canvas.height=H;
+ const ink=new T.CanvasTexture(canvas),cloud=makeCloudTexture(T,128);
+ ink.name='Opening inscription';ink.minFilter=T.LinearMipmapLinearFilter;
+ const uniforms={ink:{value:ink},cloud:{value:cloud},clock:{value:0},alpha:{value:0},
+  dissolve:{value:0},gain:{value:1},still:{value:false},lite:{value:false}};
+ const material=new T.ShaderMaterial({
+  name:'Opening inscription',uniforms,transparent:true,depthWrite:false,
+  toneMapped:false,premultipliedAlpha:true,fragmentShader,
+  vertexShader:`varying vec2 st;
+   void main(){
+    st=uv;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`
  });
- plateMat.forceSinglePass = true;
- const plate = new T.Mesh(curvedPlate(), plateMat);
- plate.name = 'Opening plaque card';
- plate.renderOrder = 80;
- plate.frustumCulled = false;
- root.add(plate);
-
- let key = '', disposed = false;
- const previous = PALETTE.slice();
+ const mesh=new T.Mesh(new T.PlaneGeometry(2.66,2.66*H/W),material);
+ mesh.name='Opening plaque';mesh.position.fromArray(PLAQUE_LOCAL);mesh.rotation.x=-.03;
+ mesh.visible=false;mesh.renderOrder=80;mesh.frustumCulled=false;group.add(mesh);
+ let key;
  return {
-  update(state) {
-   if (disposed) return;
-   const alpha = Math.max(0, Math.min(1, state?.plaqueAlpha ?? 0));
-   root.visible = alpha > 0.002;
-   if (!root.visible) return;
-   const cfg = state.config ?? {};
-   const nextKey = `${cfg.title ?? ''}|${cfg.subtitle ?? ''}|${cfg.artist?.name ?? ''}`;
-   if (nextKey !== key) {
-    key = nextKey;
-    paintPlaque(canvas, cfg);
-    texture.needsUpdate = true;
+  update(state){
+   mesh.visible=state.plaqueAlpha>.002&&(state.plaqueDissolve??0)<1;
+   if(!mesh.visible)return;
+   const cfg=state.config??{},next=[cfg.title,cfg.subtitle,cfg.artist?.name].join('|');
+   if(key!==next){
+    key=next;paint(canvas,cfg);ink.needsUpdate=true;
    }
-   for (let i = 0; i < 3; i++) {
-    const hex = cfg.colors?.[i] ?? PALETTE[i];
-    if (hex !== previous[i]) {
-     colors[i].set(hex);
-     previous[i] = hex;
-    }
-   }
-   uniforms.alpha.value = alpha;
-   uniforms.dissolve.value = Math.max(0, Math.min(1, state.plaqueDissolve ?? 0));
-   uniforms.clock.value = state.reducedMotion ? 0 : (state.standbyClock ?? state.time ?? 0);
-   uniforms.still.value = state.reducedMotion ? 1 : 0;
-   uniforms.gain.value = state.gain ?? 1;
+   uniforms.alpha.value=state.plaqueAlpha;
+   uniforms.dissolve.value=state.plaqueDissolve??0;
+   uniforms.clock.value=state.standbyClock??state.time??0;
+   uniforms.still.value=!!state.reducedMotion;
+   uniforms.lite.value=state.quality==='lite';
+   uniforms.gain.value=state.gain??1;
   },
-  dispose() {
-   if (disposed) return;
-   disposed = true;
-   root.removeFromParent();
-   plate.geometry.dispose();
-   plateMat.dispose();
-   texture.dispose();
-   root.clear();
+  dispose(){
+   mesh.removeFromParent();mesh.geometry.dispose();material.dispose();ink.dispose();cloud.dispose();
   }
  };
 }

@@ -55,6 +55,11 @@ export function applyWaves(waves,state){
  for(const {zone,start,length,apply} of waves){
   const layer=zone<2?'edge':zone<4?'wings':'far';
   const built=state.zones?state.built:state.reveal;
+  if(state.theatreCues){
+   // In the theatre preset the complete set is lit in place, even in lite mode.
+   apply(built>0&&(state.zones?.[layer]??1)>0?1:0);
+   continue;
+  }
   const amount=T.MathUtils.clamp((built-start)/length,0,1);
   apply(amount*(state.zones?.[layer]??1));
  }

@@ -6,7 +6,7 @@ function labels(v){
  return {
   title:v.title,play:v.ended?'再演':v.playing?'暂停':'播放',reality:v.opaque?'仅 VR':v.inVR?'切至 MR':'切至 VR',
   venue:'下一场',more:v.expanded?'收起':'更多',exit:'退出',replay:v.skippable?'跳过序章':'重播',mute:v.muted?'开声':'静音',
-  seek:stamp(v.time)+' / '+stamp(v.duration),lens:v.lens?'收镜':'透视镜',palm:v.palm?'归台':'掌上',
+  seek:stamp(v.time)+' / '+(v.continuous?'∞':stamp(v.duration)),lens:v.lens?'收镜':'透视镜',palm:v.palm?'归台':'掌上',
   comfort:v.reduced?'标准':'低运动',sandbox:v.sandbox?'收回莲灯':'流金莲灯'
  };
 }
@@ -66,7 +66,7 @@ function build(parent,row){
   mesh.visible=!row.y||state.expanded;
   if(!mesh.visible)return;
   material.uniforms.alpha.value=state.opacity*(blend==='additive'?.68:1);
-  progress.value=state.duration?state.time/state.duration:0;
+  progress.value=state.duration?Math.min(1,state.time/state.duration):0;
   const key=row.cells.map(({id})=>l[id]+(id===state.focus?'*':'')).join();
   if(key===last)return;
   last=key;

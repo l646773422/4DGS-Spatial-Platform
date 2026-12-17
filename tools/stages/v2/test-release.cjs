@@ -72,15 +72,16 @@ const run=async()=>{
     if(id!==stages[0])await page.evaluate(()=>premiere.scene.command({action:'venue'}));
     await page.waitForFunction(id=>premiere.scene?.stageConfig?.id===id&&!premiere.scene.venueChange&&premiere.scene.snapshot?.clock.time>.12,id,{timeout:50000});
     await page.evaluate(()=>premiere.scene.director.seek(12.5));
-    await page.waitForFunction(()=>premiere.scene.petal&&premiere.audio.trackVoice);
+    await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>=12.5&&premiere.audio.trackVoice);
     await page.click('#output',{position:{x:720,y:395}});
     const result=await page.evaluate(()=>{
      const {scene,audio,session}=premiere;
      return {id:scene.stageConfig.id,profile:scene.profile,gl:session.gl.getError(),pcm:audio.ledger,
-      widgets:session.renderer.stage.box.widgets?.stats,mixer:session.renderer.stage.box.mixer?.time,hit:scene.pickedAt,cameras:[...document.querySelector('#camera').options].map(o=>o.textContent)};
+      widgets:session.renderer.stage.box.widgets?.stats,mixer:session.renderer.stage.box.mixer?.time,hit:!!(scene.petal||scene.lastCue),camera:session.rig.camera.position.toArray(),selector:!!document.querySelector('#camera')};
     });
     assert.equal(result.gl,0);assert.equal(result.profile,'premiere-v2');assert.equal(result.id,id);
-    assert.ok(result.hit>=12&&result.pcm.peak<=24*1048576);
+    assert.ok(!result.hit&&!result.selector&&result.pcm.peak<=24*1048576);
+    assert.deepEqual(result.camera,[0,1.55,4.2]);
     if(id==='neon-arena'){
      assert.deepEqual(result.widgets,{draws:6,instances:6,triangles:1756,splats:0});
      assert.ok(requests.slice(start).includes(prefix+'content/stages/'+id+'/manifest.json'));
@@ -90,7 +91,7 @@ const run=async()=>{
     }
     report.stages.push({...result,prefix});
    }
-   assert.equal(new Set(report.stages.slice(-stages.length).map(s=>s.cameras[0])).size,stages.length);
+   assert.deepEqual(report.stages.slice(-stages.length).map(s=>s.id),stages);
    await page.evaluate(()=>premiere.scene.command({action:'exit'}));
    await page.waitForSelector('#foyer');
   }

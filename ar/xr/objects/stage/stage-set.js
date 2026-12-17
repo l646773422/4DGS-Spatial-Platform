@@ -53,10 +53,11 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const uniforms={
   viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
+  theatreCues:{value:new T.Vector4(1,1,1,1)},
   clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
  };
  const punch=punchPass(uniforms);
- let pill;
+ let pill,guide;
  let set,assets,opening,spectacle,mixer,relic,widgets;
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
@@ -105,6 +106,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }
   }
   signal.throwIfAborted();
+  if(!desktop&&premiere)guide=(await import('../../premiere/viewing-guide.js')).createViewingGuide(front);
   if(!desktop)pill=premiere?(await import('../../premiere/dock-renderer.js')).createDock(C):createPillRenderer(C);
  }catch(error){
   mixer?.stopAllAction();
@@ -149,6 +151,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     mixer?.setTime(scene.intro.reducedMotion?0:clock.stageTime);
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
    }
+   if(state.theatreCues)uniforms.theatreCues.value.fromArray(state.theatreCues);
+   else uniforms.theatreCues.value.set(1,1,1,1);
+   guide?.(scene.zone,time);
    uniforms.gain.value=state.light*(blend==='additive'?.12:1);
    uniforms.beat.value=clock.pulse;
    uniforms.clock.value=clock.time;

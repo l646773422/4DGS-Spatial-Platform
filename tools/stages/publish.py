@@ -13,7 +13,7 @@ BASE = ROOT/'ar/content/stages'
 TRANSFORM = TOOLS/'node_modules/.bin/gltf-transform.cmd'
 BASIS = TOOLS/'node_modules/@gpu-tex-enc/basis/bin/win32-x64/basisu.exe'
 NAMES = {'prism-nova':'星穹棱镜竞技场','celestial-pavilion':'天宫镜水·流金浮台','abyssal-aurora':'深渊极光圣殿','cyber-observatory':'赛博星轨天文台'}
-PACKED = ('Nickel','Carbon','Obsidian','Serpentine','Ormolu','Slate','Basalt','Magnetite','Cobalt','Titanium','Enamel','Copper')
+PACKED = ('Nickel','Carbon','Obsidian','Serpentine','Ormolu','Slate','Basalt','Magnetite','Cobalt','Titanium','Enamel','Copper','Lacquer')
 
 
 def align(data, fill=b'\0'):

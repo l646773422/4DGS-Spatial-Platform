@@ -33,7 +33,7 @@ run('upgrade-xr-intro',async({page,origin,file,token})=>{
   await page.goto(origin+'/ar/xr/premiere.html?'+q);
   await page.click('#enter');
   const until=(fn,ms=20000)=>page.waitForFunction(fn,undefined,{timeout:ms});
-  await until(()=>premiere.host.renderer?.renderScene?.opening?.time>.45,60000);
+  await until(()=>premiere.host.renderer?.renderScene?.opening?.tunnelAlpha>.8,60000);
   if(mode==='float')assert.ok((await snap('tunnel')).state.tunnelAlpha>.8);
   await until(()=>premiere.host.renderer.renderScene.opening?.canTurn);
   await page.evaluate(()=>premiere.scene.command({action:'play'}));

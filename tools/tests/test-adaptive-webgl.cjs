@@ -106,7 +106,8 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
    assert.ok(stars['Far stars and air motes'].vertices<beam['Far stars and air motes'].vertices);
   }else if(id==='celestial-pavilion'){
    assert.ok(beam['Amber haze'].hazeExtent<full['Amber haze'].hazeExtent);
-   assert.ok(beam['Pavilion reflection bounds'].vertices<full['Pavilion reflection bounds'].vertices);
+   const work=rows=>rows['Pavilion reflection bounds'].instances*rows['Pavilion reflection bounds'].vertices;
+   assert.ok(work(beam)>0&&work(beam)<work(full));
    assert.ok(stars['Gold petals'].instances<beam['Gold petals'].instances);
   }else if(id==='abyssal-aurora'){
    assert.ok(full['Sunken fog'].visible&&!beam['Sunken fog'].visible);

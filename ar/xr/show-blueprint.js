@@ -108,7 +108,7 @@ export function showBudget(show,catalog={}){
  let audioPcmBytes=source.kind==='local-media'?Math.round(windows*48000)*8:
   source.kind==='stage'?Math.round((catalog.stageDurations?.[source.stageId]??28)*48000*8):0;
  const line=presentationLine(show);
- if(usesTransition(line,audio))audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round(Math.min(16,line.duration)*48000)*8;
+ if(usesTransition(line,audio))audioPcmBytes=(source.kind==='stage'?audioPcmBytes:0)+Math.round((line.continuous?16:Math.min(16,line.duration))*48000)*8;
  const reasons=[];
  if(widgetDraws>LIMITS.widgetDraws||widgetTriangles>LIMITS.widgetTriangles)reasons.push('舞美组件超过 8 次绘制或 15,000 面');
  if(counts.some(n=>!Number.isSafeInteger(n)||n<=0))reasons.push('缺少道具点数');
@@ -208,12 +208,16 @@ export function compileCueSheet(show){
  const {timeline}=show;
  const presentation=presentationLine(show);
  const time=v=>resolveAnchor(v,timeline)+presentation.mainOffsetSec;
- const window=item=>({...item,start:time(item.start),end:time(item.end)});
- const placement=item=>({...item,appear:time(item.appear),dissolve:time(item.dissolve)});
+ // In an endless performance there is no closing cue. Preserve explicitly timed exits.
+ const persists=value=>!!timeline.continuous&&(value==='end'||value==='dissolve');
+ const window=item=>({...item,start:time(item.start),end:time(item.end),persists:persists(item.end)});
+ const placement=item=>({...item,appear:time(item.appear),dissolve:time(item.dissolve),persists:persists(item.dissolve)});
  const effects=Object.fromEntries(show.effects.map(f=>[f.type,{...window(f),motif:f.motif==='default'?undefined:f.motif}]));
  const core=effects['star-core'],emblem=effects['floating-emblem'];
  if(core&&(presentation.introDuration||presentation.entryMode!=='statue-awaken'))core.enabled=false;
- if(presentation.introDuration&&effects['twilight-sky'])effects['twilight-sky'].enabled=false;
+ // Old blueprints still round-trip the retired emblem, including its metadata.
+ if(emblem)emblem.enabled=false;
+ if((presentation.introDuration||presentation.entryMode==='theatre-lights')&&effects['twilight-sky'])effects['twilight-sky'].enabled=false;
  const cutoff=core?.enabled?core.end:0,statue=presentation.awakenAtSec-1.5;
  // A custom v1 window may close after the statue has formed. Keep its authored cutoff.
  const coreLandingSec=Math.min(cutoff+1.2,statue>cutoff?statue:presentation.duration);
@@ -221,13 +225,13 @@ export function compileCueSheet(show){
   twilightUntilSec:effects['twilight-sky']?.end??0,petalUntilSec:emblem?.end??presentation.freezeAtSec});
  const visible=f=>!!f?.enabled&&(f.intensity??1)>0;
  const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
-  allowPetalPick:show.interactions.allowPetalPick&&visible(emblem)};
+  allowPetalPick:false};
  return {line,effects,interactions,curves:compileCurves(show,time),sourceId:actionSource(show.cast[0].source),
   actionCues:show.actionCues??[],acts:timeline.acts.map(window),widgets:(show.widgets??[]).map(placement),tables:show.tables.map(placement),props:show.props.map(placement)};
 }
 
-function envelope(t,a,b){
- return clamp(Math.min(t-a,b-t)/.35,0,1);
+function envelope(t,a,b,persists){
+ return clamp(Math.min(t-a,persists?Infinity:b-t)/.35,0,1);
 }
 
 export function propPose(prop,tables){
@@ -252,18 +256,18 @@ function starFlight({line,effects,interactions},t,ignitedAt){
 
 export function evaluateBlueprintAtTime(show,compiled,time,options={}){
  const {pico=false,level=0,ignitedAt=null}=options;
- const t=clamp(time,0,compiled.line.duration);
+ const t=clamp(time,0,compiled.line.continuous?Infinity:compiled.line.duration);
  const prologue=t<compiled.line.introDuration;
  const effects={},flight=prologue?null:starFlight(compiled,t,ignitedAt);
  for(const [type,f] of Object.entries(compiled.effects)){
-  const opacity=prologue?0:type==='star-core'?(flight?.opacity??0):f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end):0;
+  const opacity=prologue?0:type==='star-core'?(flight?.opacity??0):f.enabled&&!(type==='ambient-dust'&&level>=2)?envelope(t,f.start,f.end,f.persists):0;
   effects[type]={...f,progress:clamp((t-f.start)/(f.end-f.start),0,1),opacity,
    intensity:opacity*(f.intensity??1),color:f.color??show.atmosphere.gold};
  }
- const tables=(prologue?[]:compiled.tables).map(table=>({...table,opacity:envelope(t,table.appear,table.dissolve)}));
+ const tables=(prologue?[]:compiled.tables).map(table=>({...table,opacity:envelope(t,table.appear,table.dissolve,table.persists)}));
  const props=(prologue?[]:compiled.props).map(prop=>{
   const pose=propPose(prop,tables),decor=prop.behavior==='decor';
-  let opacity=envelope(t,prop.appear,prop.dissolve);
+  let opacity=envelope(t,prop.appear,prop.dissolve,prop.persists);
   if(prop.tableId)opacity=Math.min(opacity,tables.find(x=>x.id===prop.tableId).opacity);
   if(decor&&level>=3)opacity=0;
   if(decor&&prop.decorMotion&&!pico&&level<2){
@@ -272,7 +276,7 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
   }
   return {id:prop.id,...pose,opacity,scale:prop.scale};
  });
- const widgets=prologue?[]:compiled.widgets.map(w=>({...w,opacity:envelope(t,w.appear,w.dissolve),
+ const widgets=prologue?[]:compiled.widgets.map(w=>({...w,opacity:envelope(t,w.appear,w.dissolve,w.persists),
   remaining:Math.max(0,Math.ceil((w.countdown==null?compiled.line.duration:w.appear+w.countdown)-t))}));
  const swarm=effects['particle-swarm'];
  if(swarm&&compiled.curves.particleDensity.length)
@@ -285,11 +289,11 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
   clamp((t-compiled.line.awakenAtSec+1.5)/1.5,0,1):1;
  const tide=show.schemaVersion>=2&&show.stage.id==='abyssal-aurora'?tideAt(compiled.line,t):null;
  const alignment=show.stage.id==='cyber-observatory'?alignmentAt(compiled,t,options):null;
- return {time:t,flight,statueSweep,actions,tide,alignment,lightIntensity,effects,tables,props,widgets,act:compiled.acts.find(a=>t>=a.start&&t<a.end)};
+ return {time:t,flight,statueSweep,actions,tide,alignment,lightIntensity,effects,tables,props,widgets,act:compiled.acts.find(a=>t>=a.start&&(a.persists&&a.end===compiled.line.duration||t<a.end))};
 }
 
 export const FIELD_TIER=Object.freeze({
- 'stage.id':'stage','opening.enabled':'stage','opening.startMode':'stage','opening.variant':'stage','audio.mainTrack':'audio','audio.introTrack':'audio','audio.transitionCue':'audio','cast.*.source':'actor','audio.source':'audio','audio.offsetSec':'audio','audio.fit':'audio',
+ 'timeline.continuous':'audio','stage.id':'stage','opening.enabled':'stage','opening.startMode':'stage','opening.variant':'stage','audio.mainTrack':'audio','audio.introTrack':'audio','audio.transitionCue':'audio','cast.*.source':'actor','audio.source':'audio','audio.offsetSec':'audio','audio.fit':'audio',
  tables:'props',props:'props','props.*.assetId':'props','props.*.behavior':'props',
  'interactions.allowPropGrab':'props','effects.*.motif':'spectacle'
 });

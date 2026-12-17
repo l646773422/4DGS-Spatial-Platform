@@ -1,46 +1,66 @@
 import {CameraRig} from '../studio/camera.js';
 import {smooth} from './score.js';
+import {SEAT,FOCUS,SEAT_RADIUS} from './viewing-zone.js';
 
-// Camera paths are deterministic in stage metres. The XR host never uses them.
+const BASE_FOV=49;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
 export class TheatreCamera extends CameraRig{
- view(w,h,time,line){
-  const t=Math.max(0,time-(line?.mainOffsetSec??0));
-  const k=this.mode;
-  if(!Number.isInteger(k))return super.view(w,h,t);
-  const c=this.camera,still=this.reduced,step=still?0:t;
-  const intro=smooth(0,6,step),breakdown=smooth(13,16,step)*(1-smooth(17,20,step));
-  const finale=smooth(18,27,step),travel=Math.sin((step-3)*.23);
-  const narrow=Math.min(1,w/h/1.2);
-  if(k===0&&this.stage==='neon-arena'){
-   const close=intro*(1-smooth(16,19,step)),a=still?0:.079*Math.sin(.29*step);
-   const radius=6.44-1.49*close-.48*breakdown;
-   c.position.set(radius*Math.sin(a),1.58-.31*close,radius*Math.cos(a));
-   this.focus.set(.08-.36*breakdown,1.01,0);c.fov=46-4.5*close;
-  }else if(k===1&&this.stage==='celestial-pavilion'){
-   c.position.set(.93+travel*.49,.48+.11*Math.cos(.19*step),8.48-intro*.48);
-   this.focus.set(0,.09,0);c.fov=32;
-  }else if(k===1){
-   const distance=this.stage==='prism-nova'?6.18:this.stage==='abyssal-aurora'?5.7:5.28;
-   const a=still?.17:.41*Math.sin(.18*step-.37);
-   c.position.set(distance*Math.sin(a),1.19+travel*.31,distance*Math.cos(a));
-   this.focus.set(0,.67,0);c.fov=38;
-  }else if(k===2){
-   const u=(step-6)%12;
-   const pan=.43+.16*smooth(.3,2.6,u)-.43*smooth(2.6,5.1,u)-.91*smooth(5.8,8.5,u)+1.18*smooth(11.,12.,u);
-   const a=still?0:.21*Math.sin(.225*step);
-   c.position.set(3.43*Math.sin(a),1.12+travel*.19,3.43*Math.cos(a));
-   this.focus.set(still?0:pan,.96,0);c.fov=still?38:31.5;
-  }else{
-   const radius=5.62-intro*1.51+finale*.86-.42*breakdown;
-   const a=still?0:.098*Math.sin(.24*step-.3)-.095*breakdown;
-   c.position.set(radius*Math.sin(a),1.29+.29*Math.cos(step*.29)-.39*breakdown,radius*Math.cos(a));
-   this.focus.set(.18-.58*breakdown,.97+.1*finale,0);
-   c.fov=40-intro*3-4*breakdown+4*finale;
+ constructor(canvas,notify,editor=false){
+  super(canvas,notify);
+  this.canvas=canvas;this.editor=editor;
+  canvas.ondblclick=()=>this.resetSeat();
+ }
+ cut(){
+  this.mode=0;this.returning=null;
+  this.camera.position.fromArray(SEAT);
+  this.focus.fromArray(FOCUS);
+  this.camera.fov=BASE_FOV;
+  this.notify(0,'观影位');
+ }
+ free(){
+  this.returning=null;
+  super.free();
+ }
+ resetSeat(){
+  if(this.reduced||this.editor||this.mode===0){this.cut();return;}
+  this.returning={time:performance.now(),eye:this.camera.position.clone(),target:this.focus.clone()};
+ }
+ constrain(){
+  if(this.editor)return super.constrain();
+  const p=this.camera.position;
+  // Allow an excursion past the comfort arc, then progressively resist input.
+  const r=Math.hypot(p.x,p.z-SEAT[2]);
+  if(r>SEAT_RADIUS){
+   const k=(SEAT_RADIUS+.68*Math.tanh((r-SEAT_RADIUS)/.68))/r;
+   p.x*=k;p.z=SEAT[2]+k*(p.z-SEAT[2]);
   }
+  p.y=clamp(p.y,.66,2.46);p.z=Math.max(2.53,p.z);
+  this.focus.x=clamp(this.focus.x,-.96,.96);
+  this.focus.y=clamp(this.focus.y,.5,2);
+  this.focus.z=clamp(this.focus.z,-.64,.64);
+ }
+ view(w,h,time,line){
+  const c=this.camera,still=this.reduced;
+  if(!this.editor&&time<line?.introDuration&&this.mode!==0)this.cut();
+  if(this.returning){
+   const {time:at,eye,target}=this.returning,k=smooth(0,450,performance.now()-at);
+   c.position.fromArray(SEAT).lerp(eye,1-k);
+   this.focus.fromArray(FOCUS).lerp(target,1-k);
+   if(k===1)this.cut();
+  }
+  if(this.mode!==0)return super.view(w,h,time);
+  const narrow=Math.min(1,w/h/1.2);
+  c.position.fromArray(SEAT);
+  this.focus.fromArray(FOCUS);
+  c.fov=BASE_FOV;
   // Gentle silky cinema FOV breath during the nebula traversal, rock-steady
   // framing during the grotto/folio hover, then soft transition into the main stage.
   if(line?.introDuration&&time<line.introDuration){
-   const mix=1-smooth(line.introDuration-1.1,line.introDuration,time);
+   // The desktop host samples the view before advancing the score. Settle
+   // during the final blackout so even the first downbeat frame is at rest.
+   const settle=line.introDuration-(line.entryMode==='theatre-lights'?.2:0);
+   const mix=1-smooth(line.introDuration-1.1,settle,time);
    if(line.introDuration>=24){
     const speed=still?0:(time<4.1?smooth(2.4,4.1,time):Math.pow(1-smooth(4.1,10.6,time),1.35));
     const tremor=speed*.0038*(1-smooth(4.5,6.4,time));
@@ -65,6 +85,10 @@ export class TheatreCamera extends CameraRig{
    }
   }
   c.fov=Math.min(75,c.fov/Math.max(.45,narrow));
-  return super.view(w,h,t);
+  return super.view(w,h,time);
+ }
+ dispose(){
+  const el=this.canvas;
+  el.oncontextmenu=el.onpointerdown=el.onlostpointercapture=el.onpointermove=el.onwheel=el.ondblclick=null;
  }
 }

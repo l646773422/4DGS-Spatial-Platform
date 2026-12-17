@@ -1,6 +1,6 @@
 {
   "stages": {
-    "celestial-pavilion": {"name":"天宫镜水","subtitle":"Celestial Pavilion","description":"月落镜湖，玉影初醒。\n轻触一瓣流金，拨响湖上的弦。"},
+    "celestial-pavilion": {"name":"天宫镜水","subtitle":"Celestial Pavilion","description":"月落镜湖，玉影初醒。\n挥手拂过花雨，听风铃在湖上回响。"},
     "prism-nova": {"name":"星穹棱镜","subtitle":"Prism Nova","description":"棱镜折开星光，舞步踏亮穹顶。\n伸手接住一束光，加入这场合奏。"},
     "abyssal-aurora": {"name":"深渊极光","subtitle":"Abyssal Aurora","description":"深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。"},
     "cyber-observatory": {"name":"赛博星轨","subtitle":"Cyber Observatory","description":"星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"},
@@ -79,7 +79,7 @@
     {
       "id": "fx-floating-emblem",
       "type": "floating-emblem",
-      "enabled": true,
+      "enabled": false,
       "start": "petal",
       "end": "freeze",
       "intensity": 1,

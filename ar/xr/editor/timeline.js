@@ -29,6 +29,7 @@ export function packRows(segments){
 
 export function coverage(timeline,clip=timeline.clipPeriod){
  const {awakenAtSec:w,freezeAtSec:f,releaseAtSec:r,dissolveAtSec:d,clipPeriod}=timeline;
+ if(timeline.continuous)return [{type:'loop',start:w,end:timeline.duration,title:'原速循环 · 每 '+round(clip)+'s 重播动作'}];
  const rows=[];
  function take(start,end,title){
   const cut=Math.min(end,start+clipPeriod);
@@ -268,7 +269,7 @@ export class Timeline{
  render(){
   const {show}=this.editor,line=presentationLine(show),{duration}=line;
   this.line=line;
-  $('tcDur').textContent=timecode(duration);
+  $('tcDur').textContent=line.continuous?'∞':timecode(duration);
   this.drawRuler(line);
   const acts=$('laneActs'),clip=$('laneCoverage');
   acts.replaceChildren();clip.replaceChildren();
@@ -318,10 +319,10 @@ export class Timeline{
   drawMarkers(this.editor,clip,duration);
   if(this.view==='score'){drawAudio(this.editor,line);return;}
   if(this.view==='curves'){drawCurves(this.editor,line);return;}
-  const active=show.effects.filter(f=>f.enabled&&!(f.type==='star-core'&&(line.introDuration||line.entryMode!=='statue-awaken'))&&
-   !(f.type==='twilight-sky'&&line.introDuration));
+  const active=show.effects.filter(f=>f.enabled&&f.type!=='floating-emblem'&&!(f.type==='star-core'&&(line.introDuration||line.entryMode!=='statue-awaken'))&&
+   !(f.type==='twilight-sky'&&(line.introDuration||line.entryMode==='theatre-lights')));
   const props=[...show.tables,...show.props,...(show.widgets??[])];
-  $('fxCountTag').textContent=active.length+' / 8';
+  $('fxCountTag').textContent=active.length+' / 7';
   $('propCountTag').textContent=props.length+' 件';
   this.drawBars($('laneEffects'),active,line);
   this.drawBars($('laneProps'),props,line);
@@ -329,8 +330,8 @@ export class Timeline{
  tick({clock,evaluated}){
   const line=this.line??presentationLine(this.editor.show);
   $('tcNow').textContent=timecode(clock.time);
-  $('playhead').style.left=100*clock.time/line.duration+'%';
-  $('actBadge').textContent=clock.time<line.introDuration?'序章':evaluated?.act?.name??(clock.ended?'谢幕':'预演');
+  $('playhead').style.left=100*Math.min(1,clock.time/line.duration)+'%';
+  $('actBadge').textContent=clock.time<line.introDuration?'序章':line.continuous&&clock.time>=line.awakenAtSec?'循环起舞':evaluated?.act?.name??(clock.ended?'谢幕':'预演');
   const play=clock.ended?'↺ 重播':clock.playing?'Ⅱ 暂停':'▶ 播放';
   if($('btnPlay').textContent!==play)$('btnPlay').textContent=play;
  }

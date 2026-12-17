@@ -7,8 +7,9 @@ export function loopFrames(samples,bpm,downbeat=0){
 }
 
 export class WindowTrack{
- constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89,fit='pad',bpm=120,downbeat=0,fillToEnd=false}){
+ constructor(audio,reader,{duration,offsetSec=0,lead=0,prelude,gain=.89,fit='pad',bpm=120,downbeat=0,fillToEnd=false,continuous=false}){
   this.audio=audio;this.ctx=audio.ctx;this.reader=reader;
+  this.continuous=continuous;
   this.fit=fit;this.downbeat=downbeat;this.fillToEnd=fillToEnd;
   this.lead=Math.round(lead*HZ);this.gain=gain;
   this.offset=Math.round(offsetSec*HZ);
@@ -25,7 +26,7 @@ export class WindowTrack{
   return n;
  }
  retime(duration,bpm){
-  const samples=this.reader.size/4,durationFrames=Math.round(duration*HZ);
+  const samples=this.reader.size/4,durationFrames=this.continuous?Infinity:Math.round(duration*HZ);
   const loop=this.fit==='loop'&&samples-this.offset<durationFrames;
   const period=loop?loopFrames(samples,bpm,this.downbeat):samples;
   const length=loop||this.fillToEnd?durationFrames:Math.min(durationFrames,Math.max(this.lead,samples-this.offset));

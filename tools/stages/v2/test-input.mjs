@@ -47,7 +47,11 @@ for(const side of ['left','right']){
   }
   dock.place({viewerMatrix:viewerMatrix.map((a,i)=>[0,10].includes(i)?-a:a),spaceId:'r',time});
   assert.equal(dock.pose,fixed);
-  for(const [action,more] of [['ignite',{core:away}],['petal',{petal:away}],['grab',{prop:away}]]){
+  // An obsolete invitation supplied by a v1 caller must never take a press.
+  tick([make(away,false)],16,{petal:away});
+  assert.ok(!actions(tick([make(away,true)],16,{petal:away})).includes('petal'));
+  tick();
+  for(const [action,more] of [['ignite',{core:away}],['grab',{prop:away}]]){
    tick([make(away,false)],16,more);
    assert.deepEqual(actions(tick([make(away,true)],16,more)),[action]);
    if(action==='grab'){
@@ -87,4 +91,4 @@ tick([controller(exit,false,'left')]);
 assert.deepEqual(actions(tick([controller(exit,true,'left')])),['exit']);
 tick();assert.deepEqual(actions(tick([controller(exit,true,'left')])),[]);
 assert.deepEqual(actions(tick([controller(away,true)],16,{performing:false})),[]);
-console.log('PASS · L/R × hands/single trigger, 44 UI paths, props, petal, star, palm, lens lockout, wave, fused snap, reconnect');
+console.log('PASS · L/R × hands/single trigger, 44 UI paths, props, retired emblem, star, palm, lens lockout, wave, fused snap, reconnect');

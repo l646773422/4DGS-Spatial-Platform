@@ -8,7 +8,7 @@ from struct import pack
 from subprocess import run
 import sys
 
-from publish import ROOT, NAMES, BASIS, TRANSFORM, align, glb
+from publish import ROOT, NAMES, BASIS, TRANSFORM, align, glb, attach
 from v2.finishes import FAMILIES, generate
 from v2.publish_assets import register, write_json, STAGES
 
@@ -117,7 +117,7 @@ class Model:
         path.write_bytes(header+body+pack('<I4s',len(self.raw),b'BIN\0')+self.raw)
 
 
-def publish(stage):
+def publish(stage,also_classic=False):
     folder=ROOT/'dist/stage-v2'/stage
     receipt=json.loads((folder/'cycles.json').read_bytes())
     if receipt['samples']<256 or receipt['stage']!=stage or receipt['panorama']['resolution']!=[2048,1024]:
@@ -137,6 +137,15 @@ def publish(stage):
     model.motor(stage)
     counts=triangle_count(doc)
     model.save(folder/'stage.glb')
+    if stage=='celestial-pavilion' and (sum(counts.values())>65000 or (folder/'stage.glb').stat().st_size>8*1024**2):
+        raise ValueError('Pavilion exceeds the mobile geometry or download budget')
+    classic={}
+    if also_classic:
+        if stage!='celestial-pavilion' or not (folder/'classic.hdr').is_file():
+            raise ValueError('Build the pavilion and its lightweight environment first')
+        # Reuse exactly the same geometry, but only the baked lightmap in the classic player.
+        low=attach(folder/'compressed.glb',folder/'bake.ktx2',folder/'classic.glb')
+        classic['triangles']=sum(low.values())
     target=STAGES/stage/'premiere'
     target.mkdir(parents=True,exist_ok=True)
     paths=[]
@@ -145,7 +154,12 @@ def publish(stage):
         paths.append(target/filename)
     base=stage+'/premiere/'
     info=dict(model=base+'stage.glb',environment=base+'house.hdr',triangles=sum(counts.values()))
-    register(stage,paths,premiere=info)
+    if also_classic:
+        for extension in ('glb','hdr'):
+            dest=target.parent/('stage.glb' if extension=='glb' else 'house.hdr')
+            copyfile(folder/('classic.'+extension),dest)
+            paths.append(dest)
+    register(stage,paths,premiere=info,**classic)
     result=dict(cycles=receipt,**info,parts=counts,slots=model.slots,animations=[a['name'] for a in doc['animations']])
     write_json(folder/'publish.json',result)
     print(json.dumps(result))
@@ -154,5 +168,7 @@ def publish(stage):
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('stage',choices=NAMES)
-    publish(cli.parse_args().stage)
+    cli.add_argument('--also-classic',action='store_true',help='Rebuild the matching lightweight pavilion')
+    args=cli.parse_args()
+    publish(args.stage,args.also_classic)
 

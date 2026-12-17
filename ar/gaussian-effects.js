@@ -144,7 +144,7 @@ uniform int uFxMode;
 uniform float uFxProgress,uFxHeight,uFxParticleFraction,uFxClock,uFxPull;
 uniform vec3 uFxPivot,uFxUp,uFxRight,uFxFront,uFxOrigin;
 uniform float uStageLight,uStageClock,uStagePulse;
-uniform float uActorExposure,uRimBoost;
+uniform float uActorExposure,uActorFill,uRimBoost;
 uniform vec3 uStageTint;
 uniform int uTouchCount,uHasGrade,uPremiere;
 uniform vec4 uTouch;
@@ -162,12 +162,16 @@ void brushHem(inout vec3 pos){
  pos+=axes*normalize(dist+vec3(.001,.018,.007))*(uFxHeight*.033*w);
 }
 vec3 applyStageLighting(vec3 rgb,vec3 pos,vec3 eye){
+ if(uHasGrade==1&&uActorExposure<=0.)return vec3(0.);
  if(uStageLight<=0.)return rgb;
  mat3 basis=mat3(uFxRight,uFxUp,uFxFront);
  vec3 local=(pos-uFxPivot)*basis/max(uFxHeight,1e-4);
  // Standalone legacy calibration shaders have zero-initialized uniforms.
  float boost=uHasGrade==1?uRimBoost:1.;
  if(uHasGrade==1)rgb*=uActorExposure*mix(uStageTint,vec3(1.),smoothstep(.54,.70,local.y));
+ // A soft, neutral front fill opens the captured midtones without clipping
+ // pale silk or adding a halo outside the reconstructed silhouette.
+ if(uActorFill>0.)rgb+=rgb*max(vec3(0.),1.-rgb)*uActorFill*(.58+.42*smoothstep(.18,.72,local.y));
  if(uTouchCount>0){
   vec3 delta=local-uTouch.xyz;
   rgb+=vec3(1.,.48,.13)*(.14*uTouch.w*exp(-180.*dot(delta,delta)));

@@ -8,7 +8,7 @@ const base=portable?path.resolve(__dirname,'../../../test-results/lumina-v2/n4/u
 async function completeShow(){
  const {session,scene,audio}=premiere,{gl,renderer}=session,d=scene.director;
  const start=session.frameId,began=performance.now(),frames=[],events=[];
- const voice=audio.trackVoice,actions=[[1.5,'ignite'],[12.85,'petal'],[19.1,'wave'],[22.45,'snap']];
+ const voice=audio.trackVoice,actions=[[1.5,'ignite'],[12.85,'wave'],[19.1,'snap'],[22.45,'charge']];
  const visibility=[],changes=[],stalls=[];
  const onVisibility=()=>visibility.push([performance.now()-began,document.visibilityState,audio.ctx.state,d.clock.time]);
  document.addEventListener('visibilitychange',onVisibility);audio.ctx.addEventListener('statechange',onVisibility);
@@ -27,7 +27,7 @@ async function completeShow(){
   }
   last=stamp;
   if(actions.length&&t>=actions[0][0]){
-   const [,action]=actions.shift();scene.command({action,position:scene.core??scene.petal??[0,1.4,2]});
+   const [,action]=actions.shift();scene.command({action,position:scene.core??[0,1.4,2]});
   }
 
   events.push(...hits.map(e=>({at:e.at,kind:e.kind,observed:t})));

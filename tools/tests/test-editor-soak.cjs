@@ -89,6 +89,14 @@ run('upgrade-soak',async({page,origin,token,frame,screenshot,file})=>{
   await ready(id,false);await frame(8);
   warm.push(await page.evaluate(()=>liveResources(showEditor.session.gl)));
  }
+ // The first long opening also initializes the session's alternate actor
+ // pipeline. Warm it once before measuring both directions of the swap.
+ await page.click('[data-select="@opening"]');
+ for(const long of [true,false]){
+  await page.click('#openingEnabled');await ready('neon-arena',long);
+  await page.evaluate(()=>showEditor.session.scene.director.seek(2.4));
+  await frame(8);warm.push(await page.evaluate(()=>liveResources(showEditor.session.gl)));
+ }
  await check('neon-arena',false);
  let long=false;
  for(let i=0;i<20;i++){

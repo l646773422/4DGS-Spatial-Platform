@@ -14,6 +14,7 @@ import {lighting,scoreFor,directStage} from './score.js';
 import {ShowTransport} from './transport.js';
 import {StagePillV2} from './dock.js';
 import {InputOwnershipStack} from './input.js';
+import {viewingZone} from './viewing-zone.js';
 import {arrivalPanel} from './arrival.js';
 
 const profile='premiere-v2';
@@ -73,7 +74,7 @@ class PremiereDirector extends StageDirector{
   const reveal=base.reveal*light.built;
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);
   const stageState=Object.freeze({...base,...light,reveal,house:base.reveal,
-   light:base.light*light.light,pulse:Math.max(base.pulse,light.response)});
+   light:base.light*light.light,pulse:base.pulse});
   return {...state,stageState,opening,entryOpacity:arrivalOpacity(this.show.line,clock.time,opening),actorTime:clock.actorClipTime};
  }
  dispose(){super.dispose();this.audio.releaseVenue();}
@@ -279,7 +280,7 @@ export class PremiereScene extends XRObjectScene{
   releaseArtwork(this.artwork);this.artwork.clear();
  }
  replay(){
-  this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
+  this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.turnAt=-Infinity;this.cardHeld=false;
   this.plaqueIgnitedAt=null;
   this.dropHeld();this.stageProps?.replay();
@@ -296,7 +297,7 @@ export class PremiereScene extends XRObjectScene{
   const d=this.director;
   if(d){d.playing=false;d.clock.suspend();}
   this.input.reset();this.palmAnchor=null;this.closeSandbox();
-  this.ignitedAt=this.pickedAt=this.lastCue=this.cueAnchor=null;
+  this.ignitedAt=this.lastCue=this.cueAnchor=null;
   await this.changeVenue(id);
   if(!this.disposed&&this.director)this.replay();
  }
@@ -306,7 +307,7 @@ export class PremiereScene extends XRObjectScene{
   if(this.disposed||!d||this.venueChange)return;
   const clock=d.clock;
   const flags=this.compiled?.interactions;
-  const rule={ignite:'allowIgnite',petal:'allowPetalPick',wave:'allowWaveRipple',palm:'allowPalmMode',
+  const rule={ignite:'allowIgnite',wave:'allowWaveRipple',palm:'allowPalmMode',
    lens:'allowXrayLens',grab:'allowPropGrab'}[action];
   if(flags?.[rule]===false)return;
   if(action==='startPlaque'){
@@ -344,18 +345,15 @@ export class PremiereScene extends XRObjectScene{
       clock.time<=(this.compiled?.effects['star-core']?.start??0))return;
    this.ignitedAt=clock.time;
    this.audio.stinger(0,position??this.core,.5);
-  }else if(['wave','petal','snap','charge'].includes(action)){
-   const source=input?.joints?.[8]??input?.ray?.origin??position??this.petal;
+  }else if(['wave','snap','charge'].includes(action)){
+   const source=input?.joints?.[8]??input?.ray?.origin??position;
    const root=this.snapshot?.stageRoot;
    const x=root&&source?Math.cos(root.yaw)*(source[0]-root.center[0])-Math.sin(root.yaw)*(source[2]-root.center[2]):0;
    const side=input?.handedness==='left'||input?.handedness!=='right'&&x<0?'left':'right';
    const replyPosition=root?localToWorld(root,[side==='left'?-2.1:2.1,1.1,-2.65]):source;
    const event=clock.trigger({position:source,side,replyPosition,kind:action,input,
-    note:{wave:4,petal:1,snap:2,charge:5}[action],strength:action==='charge'?.9:.62});
-   if(event){
-    if(action==='petal')this.pickedAt=clock.time;
-    this.lastCue=event;
-   }
+    note:action==='wave'?0:7,strength:action==='charge'?.44:.32});
+   if(event)this.lastCue=event;
    return;
   }else{
    if(action==='grab'){
@@ -405,9 +403,7 @@ export class PremiereScene extends XRObjectScene{
   const coreOrigin=()=>guided('core',0,.025,.91);
   let origin=(compiled?evaluation.flight:t<line.awakenAtSec)?coreOrigin():null;
   this.core=(compiled?evaluation.flight?.interactive:t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt))?origin:null;
-  const flower=compiled?visible('floating-emblem'):t>=line.petalAtSec&&t<line.petalUntilSec;
-  this.petal=flower&&(this.pickedAt==null||t<this.pickedAt)?guided('petal',.24,.035+.03*Math.sin(t*2),.86):null;
-  const performing=d.clock.running&&t>=line.awakenAtSec&&t<line.dissolveAtSec;
+  const performing=d.clock.running&&t>=line.awakenAtSec&&(line.continuous||t<line.dissolveAtSec);
   const root=d.updateRoot(frame,this),lampFx=evaluation?.effects['lotus-relic'];
   const autoLamp=visible('lotus-relic');
   if((this.sandbox||autoLamp)&&root){
@@ -423,7 +419,7 @@ export class PremiereScene extends XRObjectScene{
   this.cardHeld=!!cardState.active&&cardState.held;
   const inputs=cardOwner==null?frame:{...frame,inputs:frame.inputs.filter(input=>input.id!==cardOwner)};
   const plaque=this.standby&&root?localToWorld(root,PLAQUE_LOCAL):null;
-  const user=this.input.update(inputs,{dock:d.pill,core:this.core,petal:this.petal,performing,standby:this.standby,plaque,
+  const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby:this.standby,plaque,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
    this.scrubbing=user.scrub.id;
@@ -466,7 +462,6 @@ export class PremiereScene extends XRObjectScene{
    if(dust?.intensity)state.ambientDust={enabled:true,strength:dust.intensity,color:dust.color,pulse:timecode.pulse};
    state.blueprint=blueprint;state.artwork=this.artwork;state.evaluated=evaluated;state.picoPreview=!!this.picoPreview;
   }
-  if(timecode.events.length)this.lastSnapTime=time;
   let touch=null;
   if(this.palmAnchor&&state.motions.length){
    const [actor,...rest]=state.motions;
@@ -486,14 +481,16 @@ export class PremiereScene extends XRObjectScene{
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
   const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
-   skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,
+   skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
   const relic=this.relic?.observe();
   if(relic&&autoLamp){relic.intensity=lampFx.intensity;relic.color=lampFx.color;}
-  const interaction={relic,touch,origin,viewer:m,core:this.core,petal:this.petal,ignitedAt:this.ignitedAt,pickedAt:this.pickedAt,
+  const interaction={relic,touch,origin,viewer:m,core:this.core,ignitedAt:this.ignitedAt,
    lastCue:this.lastCue?.revision===timecode.revision?this.lastCue:null,palm:this.palmAnchor,owners:user.owners};
-  return this.snapshot={...state,line,profile,pill,rays:user.rays,handInputs:frame.inputs,interaction,
+  const zone=!this.editor&&!arriving&&!this.standby&&timecode.time>=line.awakenAtSec?
+   viewingZone(state.stageRoot,m):null;
+  return this.snapshot={...state,line,profile,pill,zone,rays:user.rays,handInputs:frame.inputs,interaction,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
    snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
  }

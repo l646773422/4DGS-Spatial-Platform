@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
-const {analyze,timingIssues}=require('./stages/analyze-jitter.cjs');
-const {validateProbe}=require('./stages/assert-probe.cjs');
+const {analyze,timingIssues}=require('../stages/analyze-jitter.cjs');
+const {validateProbe}=require('../stages/assert-probe.cjs');
 
 function fixture(){
  const intervals=Array(360).fill(11);
@@ -47,7 +47,7 @@ reject(r=>{r.p95=10;},'summary-mismatch');
 reject(r=>{r.intervals.pop();},'incomplete-trace');
 reject(r=>{delete r.intervals;},'no-frame-trace');
 
-const {runs}=require('../docs/stage-upgrade/evidence/probe-runs.json');
+const {runs}=require('../../docs/stage-upgrade/evidence/probe-runs.json');
 const direct=analyze(runs['pico-browser-stage-direct-default']);
 assert.ok(direct.issues.includes('no-frame-trace'));
 assert.equal(direct.minimumOverBudget,19);
@@ -60,7 +60,7 @@ async function browserInterruption(){
  const {spawn}=require('node:child_process');
  const path=require('node:path');
  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
- const {captureProbe,output}=require('./stages/pico.cjs');
+ const {captureProbe,output}=require('../stages/pico.cjs');
  const server=spawn(process.env.PYTHON||'python',['-u','tools/stages/serve-probe.py','--port','0'],
   {cwd:path.resolve(__dirname, '../..'),windowsHide:true,stdio:['ignore','pipe','ignore']});
  let browser;

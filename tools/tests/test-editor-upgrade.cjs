@@ -42,8 +42,8 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  assert.equal(await page.innerText('#cueTag'),'未启用');
  assert.equal(await page.locator('.audio-clip').count(),1);
  await click('#openingEnabled');
- assert.equal(await page.innerText('#cueTag'),'0.97 s');
- assert.equal(await page.innerText('#tcDur'),'00:36.00');
+ assert.equal(await page.innerText('#cueTag'),'1.25 s');
+ assert.equal(await page.innerText('#tcDur'),'00:42.00');
  await select('#entryMode','blackout-drop');
  await field('#openingTitle','流光');await field('#openingSubtitle','序曲');
  await field('#artistName','舞者');await field('#artistTags','水袖、独舞');
@@ -57,11 +57,11 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  await ready();
  const logo=(await value()).opening.logo;
  for(const id of ['portrait','signature','still0','still1'])await select('#'+id,logo);
- await click('[data-jump="7.36"]');
+ await click('[data-jump="13.4"]');
  await page.evaluate(()=>{document.querySelector('#inspectorBody').scrollTop=0;});
  await frame(5);
  await assertLayout();await screenshot('artist');
- await click('[data-jump="11.4"]');
+ await click('[data-jump="17.2"]');
  await screenshot('logo');
  const tour=await value();
  assert.deepEqual(tour.opening.artist.radar,[21,35,49,63,77]);
@@ -70,7 +70,7 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  assert.equal(tour.opening.pages[0].body,'灯起，水面荡开。');
  assert.equal(await page.locator('.audio-clip').count(),3);
  assert.equal(await page.innerText('#cueTag'),'1.85 s');
- assert.equal(await page.innerText('#introTag'),'12.15 s');
+ assert.equal(await page.innerText('#introTag'),'18.15 s');
  await click('[data-select="@music"]');
  for(const [i,id] of ['introTrackUpload','transitionCueUpload','btnOpenAudioModal'].entries()){
   await page.click('#'+id);
@@ -88,7 +88,7 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  await assertLayout();await screenshot('tracks');
  await click('[data-select="@actions"]');
  await click('[data-marker="cue-lift"][data-take="second"]');
- assert.ok(Math.abs(await page.evaluate(()=>showEditor.session.scene.director.clock.time)-26.7)<.01);
+ assert.ok(Math.abs(await page.evaluate(()=>showEditor.session.scene.director.clock.time)-32.7)<.01);
  await click('#addAction');
  await select('#actionKind','sleeve');await select('#actionSide','right');await select('#actionTake','second');
  await field('#clipTime',1.125);await field('#actionDuration',.38);
@@ -101,12 +101,12 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  await click('[data-select="@curves"]');
  const lane='[data-curve="particleDensity"]';
  const area=await page.locator(lane+' .curve-plot').boundingBox();
- const point=(time,v)=>[area.x+time/36*area.width,area.y+(1-v/2)*area.height];
- await page.mouse.dblclick(...point(22.26,1.4));await ready();
+ const point=(time,v)=>[area.x+time/42*area.width,area.y+(1-v/2)*area.height];
+ await page.mouse.dblclick(...point(28.26,1.4));await ready();
  const key=(await value()).curves.particleDensity.at(-1);
  assert.equal(key.at,14.25);
  const dot=await page.locator('[data-key="'+key.id+'"]').boundingBox();
- await drag(dot.x+dot.width/2,dot.y+dot.height/2,...point(23.14,.6));
+ await drag(dot.x+dot.width/2,dot.y+dot.height/2,...point(29.14,.6));
  const edited=(await value()).curves.particleDensity.at(-1);
  assert.equal(edited.at,15.125);
  assert.ok(Math.abs(edited.value-.6)<.08);
@@ -172,7 +172,7 @@ run('upgrade-editor',async({page,origin,wifi,token,frame,screenshot})=>{
  await page.reload();await ready();
  assert.deepEqual(await value(),saved);
  await click('[data-select="@curves"]');
- await page.evaluate(()=>showEditor.session.scene.director.seek(26.5));
+ await page.evaluate(()=>showEditor.session.scene.director.seek(32.5));
  await frame(6);
  const restored=await probe();
  for(const report of [pico,mirror,restored]){

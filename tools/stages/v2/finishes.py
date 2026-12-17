@@ -6,7 +6,7 @@ from scipy.ndimage import gaussian_filter
 FAMILIES={
     'Ormolu':'chased','Copper':'chased','Titanium':'brushed','Nickel':'brushed',
     'Obsidian':'glass','Carbon':'glass','Magnetite':'brushed','Basalt':'basalt',
-    'Enamel':'glass','Serpentine':'jade','Slate':'basalt','Cobalt':'jade'
+    'Enamel':'glass','Serpentine':'jade','Slate':'basalt','Cobalt':'jade','Lacquer':'lacquer'
 }
 
 
@@ -65,6 +65,14 @@ def tiles(root, family, size=512):
         relief+=.27*grain(2.1)-.87*pits
         albedo+=.029*fine-.23*pits
         gloss+=.13*pits
+    if family=='lacquer':
+        # Long wood fibres below a translucent lacquer, rubbed through at tiny pores.
+        grain_axis=grain((29,1.5))+.32*grain((12,.62))
+        pores=np.maximum(grain((4,.6))-1.42,0)
+        bands=np.sin(2*np.pi*u*19+1.32*cloud+.27*grain_axis)
+        relief=.085*grain_axis+.032*fine+.06*bands-.31*pores
+        albedo=.88+.052*cloud+.023*grain_axis+.026*bands-.079*pores
+        gloss=.91+.064*cloud+.03*grain_axis+.12*pores
     if family=='jade':
         vein=stroke(grain(39)+.32*grain(9)+.081*grain(2),.093)
         relief+=.29*vein+.125*grain(3)

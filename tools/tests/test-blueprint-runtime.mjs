@@ -206,7 +206,7 @@ d.playing=false;d.seek(13);
 await next(s=>{s.effects[4].motif='orbit';s.effects[1].enabled=s.effects[2].enabled=false;});
 state=render();effects.update(state,'alpha-blend');
 assert.ok(released);assert.equal(scene.lastChange,'spectacle');assert.notEqual(groups.front.children[0],mesh);
-assert.equal(scene.petal,null);d.seek(1);render();assert.equal(scene.core,null);
+assert.ok(!scene.petal&&!state.interaction.petal);d.seek(1);render();assert.equal(scene.core,null);
 assert.deepEqual(counts,{stage:1,cast:1,props:1,objects:1,audio:1});
 d.seek(13);
 await next(s=>{s.props[0].behavior='decor';});

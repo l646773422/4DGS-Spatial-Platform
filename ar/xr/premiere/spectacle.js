@@ -72,39 +72,6 @@ const amber=head+lensGLSL+`
   float sparkle=max(0.,dot(normalize(n),normalize(vec3(-.61,.44,.88))));
   gl_FragColor=vec4(light+hue*(.21+.34*side+pow(sparkle,5.)),alpha);
 `+finish;
-const leaf=head+lensGLSL+`
- void main(){
-  if(insideLens())discard;
-  float u=st.x+.12*st.y;
-  float veins=exp(-abs(sin(26.*(st.y-.29*abs(u))))*7.);
-  float line=exp(-abs(u)*46.);
-  vec3 base=mix(vec3(1.,.69,.27),hue*vec3(.62,.22,.04),.48+.43*u);
-  base*=.61+.28*abs(dot(normalize(n),normalize(eye)));
-  base+=hue*(.065*veins+.56*line+.75*pow(abs(u),5.))+.018;
-  base+=vec3(.31,.32,.11)*smoothstep(.5,.95,st.y);
-  gl_FragColor=vec4(base,alpha);
-`+finish;
-
-// Edge-curled petal with a raised midrib, folded sides and a pointed base.
-function silk(){
- const g=new T.PlaneGeometry(1,1,16,26),p=g.attributes.position;
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i)*2,t=p.getY(i)+.5;
-  const w=Math.pow(Math.max(.000005,Math.sin(Math.PI*t)),.67)*(.28+.14*t);
-  p.setXYZ(i,x*w+.14*t*t,t-.5-.046*Math.exp(-x*x*35)*t**9,
-   .126*x*x+.08*Math.abs(x)+.194*t*t-.125*t+.061*x*Math.sin(5*t));
- }
- g.computeVertexNormals();return g;
-}
-function emblem(motif){
- switch(motif){
-  case 'prism':return new T.OctahedronGeometry(.49,0).scale(.71,1.31,.76);
-  case 'tide':return new T.SphereGeometry(.39,18,12).scale(.87,1.2,.87);
-  case 'orbit':return new T.TorusGeometry(.37,.038,8,48);
-  default:return silk();
- }
-}
-
 function scatter(motif){
  const gold=driftingGold(490);
  if(!motif)return gold;
@@ -183,13 +150,19 @@ const petalsFragment=lensGLSL+`
 // neither eye tints the performer as the fan crosses the dancer's silhouette.
 const shaftVertex=`
  uniform vec4 uContactBody;
+ uniform bool overhead;
  varying vec2 ray;
  void main(){
   ray=uv;
   vec3 p=position;
   p.y+=2.65;
-  p.x+=uContactBody.x*1.16-.24*p.y;
-  p.z+=uContactBody.y-.46-.12*p.y;
+  if(overhead){
+   p.x+=uContactBody.x;
+   p.z+=uContactBody.y-.36;
+  }else{
+   p.x+=uContactBody.x*1.16-.24*p.y;
+   p.z+=uContactBody.y-.46-.12*p.y;
+  }
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
  }`;
 const shaftFragment=`
@@ -197,8 +170,24 @@ const shaftFragment=`
  uniform vec4 shortForm;
  uniform vec3 hue;
  uniform float intensity,score;
+ uniform bool overhead;
  void main(){
-  float y=ray.y,x=(ray.x-.5)/(.19-.109*y);
+  float y=ray.y;
+  if(overhead){
+   float x=(ray.x-.5)/max(.048,.238-.25*y);
+   float cone=exp(-1.7*x*x)*.53+exp(-.81*x*x)*.21;
+   float gobo=.966+.021*sin(21.*x+2.*sin(13.*x))+.012*cos(47.*x);
+   float scatter=smoothstep(0.,.11,y)*(.144+.133*y)*gobo;
+   float haze=exp(-1.7*x*x-59.*(y-.12)*(y-.12))*.054*smoothstep(.0,.058,y);
+   vec3 beam=mix(vec3(.84,.86,.89),vec3(.65,.78,1.),smoothstep(.03,.56,y));
+   // Attenuate in linear light before encoding. Multiplying the display
+   // value by this small factor would almost erase the shaft in Direct.
+   float flux=intensity*(cone*scatter+haze)*(1.-smoothstep(.77,1.,y));
+   gl_FragColor=vec4(beam*flux,1.);
+   #include <colorspace_fragment>
+   return;
+  }
+  float x=(ray.x-.5)/(.19-.109*y);
   float feather=exp(-x*x*.96);
   float grain=sin(x*26.+sin(x*15.)+score*.23)*.027;
   float halo=exp(-(x*x*1.44+pow(abs(y-.179)*4.7,2.)));
@@ -223,25 +212,18 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
  }
  const heavens=create(A,new T.BoxGeometry(2,2,2),twilight,-1000,{side:T.BackSide,vertexShader:night});
  const sign=createSign({C,uniforms});
- const star=new T.Group(),flower=new T.Group();
- C.add(star,flower);
+ const star=new T.Group();
+ C.add(star);
  const bead=create(star,new T.IcosahedronGeometry(.033,0),amber,75);
  const loops=Array.from({length:3},(_,i)=>{
   const g=new T.TorusGeometry(.058+i*.009,.00085,6,96);
   return create(star,g,amber,74);
  });
  const glow=create(star,new T.PlaneGeometry(.49,.49),halo,77,additive);
- let invitation,satellite,glint,swarm,field,flowerMotif,swarmMotif;
+ let swarm,field,swarmMotif;
  function remove(mesh){
   if(!mesh||!meshes.delete(mesh))return;
   mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
- }
- function rebuildFlower(motif){
-  remove(invitation);remove(satellite);remove(glint);
-  flowerMotif=motif;
-  invitation=create(flower,emblem(motif),motif?amber:leaf,78);
-  satellite=motif==='orbit'?create(flower,new T.SphereGeometry(.014,12,8),amber,77):null;
-  glint=create(flower,new T.PlaneGeometry(.39,.37),halo,79,additive);
  }
  function rebuildSwarm(motif){
   remove(swarm);
@@ -252,15 +234,12 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   Object.assign(field,{returnMoon:{value:0},burst:{value:0},travelWidth:{value:0},travel:{value:0},clearPath:{value:0},climax:{value:0}});
  }
  function rebuild(effects){
-  const nextFlower=effects?.['floating-emblem']?.motif;
   const nextSwarm=effects?.['particle-swarm']?.motif;
-  if(flowerMotif!==nextFlower)rebuildFlower(nextFlower);
   if(swarmMotif!==nextSwarm)rebuildSwarm(nextSwarm);
  }
- rebuildFlower(programme.motif);
  const shaft=create(back,new T.PlaneGeometry(4.45,5.3),shaftFragment,29,{...additive,vertexShader:shaftVertex});
+ shaft.material.uniforms.overhead={value:false};
  rebuildSwarm(programme.motif);
- const path=create(C,new T.PlaneGeometry(.18,.18),halo,80,additive);
  const eye=new T.Vector3(),q=new T.Quaternion(),camera=new T.Matrix4(),to=new T.Vector3();
  const set=(obj,opacity)=>{obj.visible=opacity>.001;obj.material.uniforms.alpha.value=opacity;};
  let safe=1,last=null;
@@ -274,7 +253,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   },
   dispose(){
    for(const mesh of meshes)remove(mesh);
-   sign.dispose();star.removeFromParent();flower.removeFromParent();
+   sign.dispose();star.removeFromParent();
   },
   update(state,blend){
   const {clock,line,stageState:s,interaction:i,stageRoot}=state;
@@ -285,8 +264,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
    const color=type=>fx[type]?.color??state.blueprint.atmosphere.gold;
    tint(heavens,color('twilight-sky'));tint(shaft,color('follow-shaft'));
    for(const mesh of star.children)tint(mesh,color('star-core'));
-   for(const mesh of flower.children)tint(mesh,color('floating-emblem'));
-   tint(swarm,color('particle-swarm'));tint(path,state.blueprint.atmosphere.gold);
+   tint(swarm,color('particle-swarm'));
   }
   const t=clock.time,reduced=state.intro.reducedMotion,turn=t*(reduced?.13:1);
   score.value=turn;
@@ -325,40 +303,25 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
    glow.scale.setScalar(pulse);
    set(bead,opacity);set(glow,.76*opacity);
   }
-  flower.visible=!!i.petal&&(fx?intensity('floating-emblem')>.001:t>=line.petalAtSec);
-  if(flower.visible){
-   flower.position.fromArray(i.petal);flower.quaternion.copy(q);
-   invitation.scale.setScalar(.081);
-   invitation.rotation.set(.32*Math.sin(turn*2),-.27+.49*Math.sin(turn),-.56+.28*Math.cos(2*turn));
-   const show=fx?intensity('floating-emblem'):smooth(line.petalAtSec,line.petalAtSec+.39,t)*(1-smooth(line.petalUntilSec-.5,line.petalUntilSec,t));
-   if(satellite)set(satellite,show);
-   set(invitation,show);set(glint,show*(.39+.09*Math.sin(4*turn)));
-  }
-  const cue=i.lastCue;
-  path.visible=false;
-  if(cue?.position&&t>=cue.from&&t<cue.at&&cue.at>cue.from){
-   const u=(t-cue.from)/(cue.at-cue.from);
-   path.position.fromArray(cue.position);path.quaternion.copy(q);
-   const distance=eye.distanceTo(path.position);
-   path.scale.setScalar(Math.min(1,Math.max(.21,distance*.98))*(1+.38*u));
-   set(path,distance>.09?.82*(1-u*u):0);
-  }
   const dt=Math.abs(t-(last??t));last=t;
   const stamp=!!s.opticsV2.coreDepth&&!i.palm;
   safe=stamp&&!fx?Math.max(0,safe-Math.min(1,dt*2.4)):1;
   const moon=s.id==='celestial-pavilion'&&!!state.blueprint?.curves;
-  field.returnMoon.value=moon&&!reduced?Math.min(1,Math.max(0,(t-line.dissolveAtSec)/(line.duration-line.dissolveAtSec))):0;
-  field.burst.value=moon&&!reduced&&t>=line.releaseAtSec?Math.sin(Math.PI*Math.min(1,(t-line.releaseAtSec)/.74)):0;
+  field.returnMoon.value=moon&&!line.continuous&&!reduced?Math.min(1,Math.max(0,(t-line.dissolveAtSec)/(line.duration-line.dissolveAtSec))):0;
+  const release=moon&&!line.continuous&&!reduced&&t>=line.releaseAtSec?Math.sin(Math.PI*Math.min(1,(t-line.releaseAtSec)/.74)):0;
+  const breeze=s.response??0;
+  field.burst.value=Math.max(release,.38*breeze);
   field.travelWidth.value=state.motions[0]?.entry.travelWidth??1;
   const tide=state.evaluated?.tide;
   field.travel.value=tide?tide.flowTime*(reduced?.13:1):turn;field.clearPath.value=safe;
   field.climax.value=s.climax;
-  field.intensity.value=intensity('particle-swarm')*(.51*s.opening+.25+.86*s.climax+.42*s.response)*s.reveal*light*(reduced?.48:1);
+  field.intensity.value=intensity('particle-swarm')*(.51*s.opening+.25+.86*s.climax+.42*breeze)*s.reveal*light*(reduced?.48:1);
   if(moon){
    field.intensity.value*=1-.97*s.hold;
    field.intensity.value+=intensity('particle-swarm')*(field.burst.value*.48+field.returnMoon.value*1.23)*s.reveal*light;
   }
-  if(tide)field.intensity.value*=smooth(0,.42,line.releaseAtSec-t)+smooth(.42,.96,tide.bubbleAge);
+  if(s.theatreCues)field.intensity.value*=s.theatreCues[2];
+  if(tide&&!line.continuous)field.intensity.value*=smooth(0,.42,line.releaseAtSec-t)+smooth(.42,.96,tide.bubbleAge);
   const density=fx?.['particle-swarm']?.density??1;
   swarm.geometry.instanceCount=Math.min(384,Math.round(density*(s.quality==='lite'?38:84)*(1+3.57*s.climax)));
   swarm.visible=field.intensity.value>.02&&s.effects.particles&&swarm.geometry.instanceCount>0;
@@ -366,9 +329,11 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   const reveal=line.entryMode==='spotlight-reveal'?
    smooth(line.awakenAtSec-2.25,line.awakenAtSec-1.42,t)*(1-smooth(line.awakenAtSec,line.awakenAtSec+.44,t)):0;
   const beam=Math.max(intensity('follow-shaft'),reveal*2.1);
-  shaft.visible=s.reveal>.015&&s.effects.beams&&!i.palm&&beam>.001;
+  const cues=s.theatreCues;
+  shaft.material.uniforms.overhead.value=!!cues;
+  shaft.visible=s.reveal>.015&&(!!cues||s.effects.beams)&&!i.palm&&beam>.001;
   const prism=s.id==='prism-nova'&&!!state.blueprint?.curves;
-  const fan=moon ? .36+.82*hold : prism ? .32+.42*hold : .72+.43*hold;
+  const fan=cues?cues[0]*(1-.88*cues[2]):moon ? .36+.82*hold : prism ? .32+.42*hold : .72+.43*hold;
   shaft.material.uniforms.intensity.value=beam*light*room*s.reveal*fan;
   return swarm.visible&&stamp;
  }};

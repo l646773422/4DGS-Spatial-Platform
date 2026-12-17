@@ -29,8 +29,8 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   }));
   proxy.position.y=-.38;proxy.rotation.x=-Math.PI/2;
   A.add(proxy);
-  const camera=new T.PerspectiveCamera(39,width/height,.04,60);
-  const frame=({time=3,reveal=1,gain=1,reducedMotion=false,eye=[0,1.6,4.2],look=[0,1.117,0],hdr=true,fov=39,mirror=false}={})=>{
+  const camera=new T.PerspectiveCamera(49,width/height,.04,60);
+  const frame=({time=3,reveal=1,gain=1,reducedMotion=false,eye=[0,1.55,4.2],look=[0,1.25,0],hdr=true,fov=49,mirror=false}={})=>{
    target.resize(width,height,{hdr});
    renderer.resetState();
    camera.position.fromArray(eye);camera.lookAt(...look);camera.fov=fov;
@@ -75,7 +75,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
     const luma=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
     rgb+=luma;
     const x=(i/4%width)/width,y=1-Math.floor(i/4/width)/height;
-    if(Math.abs(x-.5)<.049&&Math.abs(y-.34)<.079){face+=luma;n++;}
+    if(Math.abs(x-.5)<.049&&Math.abs(y-.51)<.045){face+=luma;n++;}
     if(max===255)clipped++;
     if(luma>165){moon++;sumX+=x;sumY+=y;}
     alpha+=data[i+3];
@@ -91,8 +91,8 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   const {frame,renderer,target,rt,u,initial,group,proxy,width,height,initMs}=inspectInk;
   const diff=(a,b)=>a.reduce((s,v,i)=>s+(Math.abs(v-b[i])>3?1:0),0);
   const front=frame(),repeat=diff(front,frame());
-  const left=frame({eye:[-.032,1.6,4.2],look:[-.032,1.117,0]});
-  const right=frame({eye:[.032,1.6,4.2],look:[.032,1.117,0]});
+  const left=frame({eye:[-.032,1.55,4.2],look:[-.032,1.25,0]});
+  const right=frame({eye:[.032,1.55,4.2],look:[.032,1.25,0]});
   const stereo=diff(left,right);
   const animated=diff(front,frame({time:8}));
   const still=diff(frame({reducedMotion:true}),frame({time:8,reducedMotion:true}));
@@ -102,7 +102,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   // elevation. Ignore its upper edge, beyond the finite test plane.
   const reflection=frame({mirror:true});
   let reflected=0,mid=0,minimum=width;
-  for(let row=Math.round(height*.408);row<height*.536;row++){
+  for(let row=Math.round(height*.574);row<height*.648;row++){
    let span=0;
    for(let x=0;x<width;x++){
     const k=((height-1-row)*width+x)*4;
@@ -126,7 +126,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
  assert.equal(checks.mr,false);
  assert.ok(checks.fade>80&&checks.fade<160);
  assert.ok(Math.abs(checks.reflectionX-results.moon.x)<.01);
- assert.ok(checks.reflectionSpan>.075);
+ assert.ok(checks.reflectionSpan>.054);
  assert.deepEqual(checks.released,checks.initial);
  assert.equal(checks.loaded.textures,1);
  assert.ok(checks.stereo>500&&checks.animated>500);
@@ -135,8 +135,8 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   assert.ok(result.clipped<.02&&result.alpha===255);
  }
  for(const status of [results.moon,results.display]){
-  assert.ok(status.moon>.02&&status.moon<.06);
-  assert.ok(status.x>.27&&status.x<.39&&status.y>.12&&status.y<.32);
+  assert.ok(status.moon>.008&&status.moon<.026);
+  assert.ok(status.x>.415&&status.x<.45&&status.y>.18&&status.y<.28);
   assert.ok(status.face<65);
  }
  assert.ok(results.moon.hdr&&!results.display.hdr);
