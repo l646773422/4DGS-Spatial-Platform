@@ -4,6 +4,10 @@ const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 const assert=require('node:assert/strict');
 
 run('premiere-focus',async({page,origin,requests,save})=>{
+ const modelMethods=[];
+ page.on('request',request=>{
+  if(/model\.ftc/.test(request.url()))modelMethods.push(request.method());
+ });
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&trace=1');
  await page.waitForSelector('#vrOnly:visible');
@@ -35,7 +39,9 @@ run('premiere-focus',async({page,origin,requests,save})=>{
  assert.ok(blocked.eyes.every(n=>n>50)&&!blocked.gl);
  assert.ok(await page.evaluate(()=>!premiere.scene&&!premiere.host.renderer.stage));
  await page.waitForSelector('#retryLight:visible',{timeout:18000});
- assert.ok(!requests.some(url=>/stage\.glb|house\.hdr|model\.ftc|main\.ogg/.test(url)));
+ assert.ok(!requests.some(url=>/stage\.glb|house\.hdr|main\.ogg/.test(url)));
+ assert.deepEqual([...new Set(modelMethods)],['HEAD'],'FTC preflight may check metadata but cannot download the model');
+ assert.equal(await page.evaluate(()=>premiere.recorder.reportFor(premiere.recorder.runId).stopReason),'focus-timeout');
  assert.match(await page.locator('#notice').innerText(),/系统窗口/);
  const startup=await page.evaluate(()=>{
   const {host,trace}=premiere;
@@ -127,7 +133,8 @@ run('premiere-focus',async({page,origin,requests,save})=>{
  const sessions=await page.evaluate(async()=>{
   await premiere.host.stop();
   return {requests:fakeXR.requests,planeReads:fakeXR.planeReads,capture:fakeXR.captureCalls,
-   errors:premiere.diagnostics.history.flatMap(s=>s.errors)};
+   stops:premiere.diagnostics.history.map(s=>s.stopReason),
+   errors:premiere.diagnostics.history.map(s=>s.errors.map(e=>e.stage))};
  });
  assert.deepEqual(sessions.requests.map(r=>r.mode),['immersive-ar','immersive-ar','immersive-vr']);
  for(const request of sessions.requests){
@@ -136,7 +143,8 @@ run('premiere-focus',async({page,origin,requests,save})=>{
   assert.ok(request.activated);
  }
  assert.equal(sessions.planeReads+sessions.capture,0);
- assert.deepEqual(sessions.errors,[]);
+ assert.deepEqual(sessions.stops,['focus-timeout','user-exit','user-exit']);
+ assert.deepEqual(sessions.errors,[['focus-timeout'],[],[]]);
  save('focus',{blocked,startup,lit,suspended,resumed,sessions,playback});
  console.log('PASS',JSON.stringify({blocked,startup,lit,suspended,resumed,sessions}));
 }).catch(error=>{console.error(error);process.exitCode=1;});
