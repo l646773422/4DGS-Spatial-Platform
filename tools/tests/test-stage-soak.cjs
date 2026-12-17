@@ -1,8 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
-const {run}=require('./stages/studio-test.cjs');
-const {install,monitorGL}=require('./stages/soak-driver.cjs');
+const {run}=require('../stages/studio-test.cjs');
+const {install,monitorGL}=require('../stages/soak-driver.cjs');
 const {setTimeout:delay}=require('node:timers/promises');
 const {gzipSync}=require('node:zlib');
 const root=path.resolve(__dirname, '../..');
@@ -18,7 +18,7 @@ function fingerprint(){
  const digest=file=>createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex');
  const files=['ar/xr/studio/app.js','ar/xr/objects/app.js','ar/xr/objects/scene.js','ar/xr/objects/renderer.js',
   'ar/actor.js','ar/gaussian-renderer.js','ar/anchor-sequence-player.js','ar/content/stages/catalog.json',
-  'tools/stages/soak-driver.cjs','tools/test-stage-soak.cjs',
+  'tools/stages/soak-driver.cjs','tools/tests/test-stage-soak.cjs',
   ...fs.readdirSync(path.join(root,'ar/xr/objects/stage')).filter(f=>/\.(js|json)$/.test(f)).sort().map(f=>'ar/xr/objects/stage/'+f)];
  return Object.fromEntries(files.map(file=>[file,digest(file)]));
 }
@@ -83,7 +83,7 @@ async function record(page,out,check){
   fs.writeFileSync(trace+'.gz',gzipSync(fs.readFileSync(trace)));
   console.log('End',JSON.stringify({...release,afterGC:release.afterGC?.gl}));
  }
- const {report}=require('./stages/soak-report.cjs');
+ const {report}=require('../stages/soak-report.cjs');
  const result=report(out);
  console.log('Result',result.status,result.periodMs);
  assert.equal(result.status,'pass');
@@ -91,8 +91,8 @@ async function record(page,out,check){
 async function main(){
  assert.ok(args.every(a=>['--desktop','--mock-xr','--pico','--full','--smoke'].includes(a))&&
   args.filter(a=>['--desktop','--mock-xr','--pico'].includes(a)).length<=1&&
-  args.filter(a=>['--full','--smoke'].includes(a)).length===1,'Usage: node tools/test-stage-soak.cjs [--desktop|--mock-xr|--pico] (--smoke|--full)');
- if(mode==='pico')return require('./stages/soak-pico.cjs').attach({name,query,record,root});
+  args.filter(a=>['--full','--smoke'].includes(a)).length===1,'Usage: node tools/tests/test-stage-soak.cjs [--desktop|--mock-xr|--pico] (--smoke|--full)');
+ if(mode==='pico')return require('../stages/soak-pico.cjs').attach({name,query,record,root});
  await run(name,async({page,open,origin,out,check})=>{
   await page.addInitScript(monitorGL);
   if(mode==='desktop'){
@@ -101,10 +101,15 @@ async function main(){
   }else{
    await page.addInitScript(require('./test-xr-check-ui.cjs').mockXR);
    await page.goto(origin+'/ar/xr/?'+query);
-   const {candidate}=require('./stages/soak-pico.cjs');
+   const {candidate}=require('../stages/soak-pico.cjs');
    assert.ok(candidate(page.url(),query,new URL(origin).port));
    assert.ok(!candidate(page.url().replace('soak=1','soak=0'),query,new URL(origin).port));
    await page.waitForFunction(()=>window.xrObjects&&!document.querySelector('#start-ar').disabled);
+   const params=new URLSearchParams(query);
+   await page.evaluate(require('./test-stage-switch.cjs').attachShowcase,{
+    stageId:params.get('stage'),mode:params.get('path'),
+    intro:{preset:params.get('intro'),mode:params.get('mode')}
+   });
    await page.click('#start-ar');
    await page.waitForFunction(()=>{
     const h=xrObjects.host;
@@ -116,6 +121,7 @@ async function main(){
   if(mode==='mock-xr'){
    await page.click('#stop');
    await page.waitForFunction(()=>xrObjects.host.phase==='idle');
+   await page.evaluate(()=>window.detachShowcase());
   }
  },{viewport:{width:1920,height:1080},args:['--enable-precise-memory-info']});
 }

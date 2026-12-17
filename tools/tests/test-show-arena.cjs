@@ -99,7 +99,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  assert.equal(hidden.errors,0);assert.equal(hidden.draws,0);
  assert.equal(Object.keys(hidden.programs).length,6);
  assert.ok(Object.values(hidden.programs).every(Number.isInteger));
- await page.evaluate(()=>premiere.scene.director.seek(premiere.scene.compiled.line.awakenAtSec+.25));await frame(7);
+ await page.evaluate(()=>premiere.scene.director.seek(premiere.scene.snapshot.line.awakenAtSec+.25));await frame(7);
  const live=await batches();
  assert.equal(live.errors,0);assert.equal(live.draws,6);
  assert.deepEqual(live.programs,hidden.programs);
