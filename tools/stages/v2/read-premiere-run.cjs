@@ -27,8 +27,11 @@ function summarize(items,{run,show,frames=false}={}){
  const rows=eligible.filter(p=>p.runId===runId).sort((a,b)=>a.seq-b.seq);
  const full=rows.filter(p=>p.context);
  const last=full.at(-1);
- const survival=new Map(),samples=new Map();
+ const survival=new Map(),samples=new Map(),actions=new Map();
  for(const row of rows){
+  for(const mark of row.breadcrumbs??[]){
+   if(mark.tag==='playback-action')actions.set(JSON.stringify(mark),mark);
+  }
   const markers=row.trigger==='survival'?[row.point]:row.survival??[];
   for(const sample of markers)if(sample?.delaySec)survival.set(sample.delaySec,sample);
   const ring=row.frameRing;
@@ -49,7 +52,10 @@ function summarize(items,{run,show,frames=false}={}){
   stopReason:last.stopReason??null,stopIntent:last.stopIntent,nativeEnd:last.nativeEnd,released:last.released,
   firstFatal,secondary:last.secondary,firstFailedFrame:samples.get(firstFatal?.frameId)??null,
   checkpoints:last.checkpoints,frameCount:decoded.length,lastFrame:decoded.at(-1),clockTime,clockSource,
-  actorError,sequence,audio,lastAllocation:last.lastAllocation,glLost:renderer?.glLost,lastProgram:renderer?.stage?.lastProgram,
+  quality:{modelQuality:renderer?.modelQuality,actorScale:renderer?.actorScale,
+   adaptiveLevel:renderer?.adaptive?.level,floatAccum:sequence?.float},
+  actions:[...actions.values()],actorError,sequence,audio,lastAllocation:last.lastAllocation,
+  glLost:renderer?.glLost,lastProgram:renderer?.stage?.lastProgram,
   survival:[...survival.values()].sort((a,b)=>a.delaySec-b.delaySec),
   truncated:full.some(p=>p.truncated),...(frames?{frames:decoded}:{})};
 }

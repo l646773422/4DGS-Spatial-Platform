@@ -105,6 +105,7 @@ export class PremiereScene extends XRObjectScene{
  }
  startFromPlaque(position){
   if(!this.standby)return false;
+  this.onPlaybackAction?.('plaque-ignite',this.director?.clock.time);
   this.standby=false;
   this.plaqueIgnitedAt=this.lastFrameTime;
   this.nextSnapAt=this.lastFrameTime+1200;
@@ -303,6 +304,7 @@ export class PremiereScene extends XRObjectScene{
   releaseArtwork(this.artwork);this.artwork.clear();
  }
  replay(){
+  this.onPlaybackAction?.('replay',this.director.clock.time);
   this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.lastSnapTime=this.nextSnapAt=-Infinity;
   this.turnAt=-Infinity;this.cardHeld=false;
@@ -349,8 +351,13 @@ export class PremiereScene extends XRObjectScene{
   if(action==='play'){
    if(this.standby){this.startFromPlaque(position);return;}
    if(clock.ended)this.replay();
-   else{d.playing=!d.playing;if(!d.playing)clock.suspend();else clock.resume();}
+   else{
+    d.playing=!d.playing;
+    if(!d.playing)clock.suspend();else clock.resume();
+    this.onPlaybackAction?.(d.playing?'resume':'pause',clock.time);
+   }
   }else if(action==='skip'&&clock.time<clock.line.introDuration){
+   this.onPlaybackAction?.('skip-intro',clock.time);
    this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
@@ -369,6 +376,7 @@ export class PremiereScene extends XRObjectScene{
    if(this.sandbox)this.closeSandbox();else this.sandbox=true;
   }
   else if(action==='venue'){
+   this.onPlaybackAction?.('venue',clock.time);
    if(this.library&&this.blueprint){
     this.nextShow().catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
     return;
@@ -379,6 +387,7 @@ export class PremiereScene extends XRObjectScene{
    if(this.ignitedAt!=null||clock.time>=clock.line.coreUntilSec||
       clock.time<=(this.compiled?.effects['star-core']?.start??0))return;
    this.ignitedAt=clock.time;
+   this.onPlaybackAction?.('core-ignite',clock.time);
    this.audio.stinger(0,position??this.core,.5);
   }else if(['wave','snap','charge'].includes(action)){
    const source=input?.joints?.[8]??input?.ray?.origin??position;

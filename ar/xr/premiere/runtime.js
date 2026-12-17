@@ -38,6 +38,7 @@ export function mount(options){
   library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
+ scene.onPlaybackAction=options.onPlaybackAction;
  if(!preview)scene.releaseTasks=beginImmersiveTasks();
  scene.boot=(async()=>{
   const controller=scene.castRequest=new AbortController();

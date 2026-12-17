@@ -48,11 +48,17 @@ run('premiere-diagnostics',async ctx=>{
  });
  assert.equal(audioFailure.stage,'fill');assert.equal(audioFailure.context.windowIndex,3);
  assert.equal(audioFailure.message,'PCM range dropped');
+ await page.evaluate(()=>{
+  for(const action of ['snap','play','play','skip'])premiere.scene.command({action});
+ });
  await page.evaluate(()=>premiere.host.stop('user-exit'));await ready();
  assert.equal(await page.isVisible('#notice'),false,'recovered frame must not show a crash');
  const clean=await page.evaluate(()=>premiere.diagnostics.current);
  assert.equal(clean.firstFatal,null);
  assert.equal(clean.stopReason,'user-exit');
+ const cues=await page.evaluate(id=>premiere.recorder.reportFor(id).breadcrumbs
+  .filter(b=>b.tag==='playback-action').map(b=>b.data.action),first);
+ assert.deepEqual(cues.slice(-4),['plaque-ignite','pause','resume','skip-intro']);
  assert.ok(first);
 
  const second=await enter();

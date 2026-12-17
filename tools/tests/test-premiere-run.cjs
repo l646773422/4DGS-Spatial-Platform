@@ -22,6 +22,10 @@ assert.equal(result.firstFatal.message,'first');
 assert.deepEqual(result.firstFailedFrame,{frameId:110,targetFrame:48,drawnFrame:17});
 assert.equal(result.frames.length,2);
 assert.equal(result.checkpoints[0].tag,'actor-stall');
+const marked=summarize([packet('mark',1,50,{breadcrumbs:[{tag:'playback-action',data:{action:'plaque-ignite'}}],
+ snapshot:{renderer:{modelQuality:'high',actorScale:1,adaptive:{level:0},motions:[{float:false}]}}})]);
+assert.deepEqual(marked.quality,{modelQuality:'high',actorScale:1,adaptiveLevel:0,floatAccum:false});
+assert.equal(marked.actions[0].data.action,'plaque-ignite');
 assert.throws(()=>summarize(rows,{show:'missing'}),/没有匹配/);
 assert.throws(()=>summarize([marker]),/没有匹配/);
 assert.equal(summarize([packet('new',2,30,{stopReason:'native-end',released:{wallMs:30}})]).status,'native-end');

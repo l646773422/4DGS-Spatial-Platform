@@ -46,6 +46,7 @@ node tools/stages/v2/read-premiere-run.cjs ".\test-results\LUMINA-fault-$run.jso
 ```
 
 - 核对 `build` 为 `premiere-v2-evidence-2`。`context` 记录剧目修订、来源与摘要、模式、实际帧缓冲和双眼视口。`context.serverRevision` 是服务启动时的 Git 提交号，无法取得时省略。它不会反映启动后的修改或未提交的文件。`sample:` 表示抽样指纹。用 `context.started.wallMs + 帧.nowMs - context.started.nowMs` 估算设备墙钟毫秒，对照检查点和日志。日志含设备信息，仅本地保留。
+- `actions` 汇总互动点火、暂停、继续、跳序、重播和换场的记录。`quality` 列出记录中的模型质量、演员比例、自适应级别和浮点累积状态。缺少字段时该值未知。
 - 先看 `stopReason`、`stopIntent`、`nativeEnd`、`firstFatal` 与 `firstFailedFrame`。`frame-errors` 锁定连续三帧失败的第一帧，`secondary` 记录清理异常。`native-end` 表示原生会话先结束。`incomplete`、缺少存活标记或单次已恢复的帧错都不足以认定原生崩溃。
 - `frames` 的 `eyeMask` 表示完成绘制的眼睛，`actorEyeMask` 表示实际提交主演绘制的眼睛，左为 1、右为 2、两眼为 3。`drawnFrame` 为空时没有确认提交的序列帧。对照 `targetFrame`、`lastCompletedStep`、`errorAfterStep`、`sequence.queue` 和 `lastAllocation`，检查第 17 帧之后的读取、解码、排序、扩容与绘制。`actor-stall` 表示演出推进时持续至少一秒落后超过十帧，单独出现不能确定原因。
 - 核对同一渲染进程的 PID、Activity 结束、`PrimaryMainFrameRenderProcessGone` 和 `SIGTRAP` 时间。`released` 后的 `survival` 计划在 1、5、10、15 秒触发，以实际 `elapsedMs` 为准。计时器被系统暂停也会造成延迟。若另需定位 GL 错误，单独复测时加 `&glTrace=1`，该读取可能影响时序。
