@@ -474,8 +474,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const wrap=primary&&this.desktopTarget?.lightWrap;
   const before=actor.metrics?.drawnFrames;
   actor.drawView(view.projection,view.viewMatrix,animation,wrap?{...target,wrap}:target);
-  if(evidence&&primary&&actor.metrics.drawnFrames>before)
-   evidence.draw(view.eye,animation.slot?.frameIndex??actor.metrics.currentFrame);
+  if(evidence&&primary&&actor.metrics.drawnFrames>before){
+   const stats=actor.renderer.lastDrawStats;
+   const index=stats.programKind==='anchor'?actor.renderer.anchorEngine?.expandedFrameIndex:stats.orderMeta?.frameIndex;
+   evidence.draw(view.eye,index>=0?index:null);
+  }
  }
 
  drawLayers(view,instances,hand,target,drawProps,evidence){
