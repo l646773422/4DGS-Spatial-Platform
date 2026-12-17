@@ -1,8 +1,8 @@
-import {openAsBlob,readFileSync,statSync} from 'node:fs';
+import {closeSync,fstatSync,openSync,readFileSync,readSync,statSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {validateShowBlueprint,compileCueSheet} from '../../ar/xr/show-blueprint.js';
 import {runPremierePreflight} from '../../ar/xr/premiere/preflight.js';
-import {RemoteSequence} from '../../ar/xr/premiere/remote-sequence.js';
+import {RangeFile,RemoteSequence} from '../../ar/xr/premiere/remote-sequence.js';
 import {inspectGsseqFile} from '../../ar/ply-sequence-source.js';
 import {parseFrameHeader} from '../../ar/sequence-format.js';
 import {sequencePeaks,sequencePlan} from '../../ar/sequence-layout.js';
@@ -28,20 +28,35 @@ globalThis.fetch=async(url,{method='GET',signal}={})=>{
 };
 const planOptions={premiere:true,headset:true,phone:false,constrained:true,halfFloat:target.halfFloat};
 
-async function inspect(meta){
- const file=await openAsBlob(paths[meta.id]);
- file.name='actor.gsseq';
- let seq;
- if(meta.version===5){
-  const url=new URL('../../ar/content/local-media/sequences/'+meta.id+'/actor.gsseq',import.meta.url);
-  const reader=new RemoteSequence(url,file.size);
-  reader.read=async(start,n,signal)=>{
+// On Windows Node 24, fs.openAsBlob reports file size modulo 4 GiB. Keep the
+// production RangeFile slicing contract and use positioned reads for each block.
+const handles=[];
+function localReader(meta){
+ const fd=openSync(paths[meta.id],'r');
+ handles.push(fd);
+ const {size}=fstatSync(fd);
+ if(size!==meta.bytes)throw Error('Sequence size changed during validation');
+ const url=new URL('../../ar/content/local-media/sequences/'+meta.id+'/actor.gsseq',import.meta.url);
+ const Reader=meta.version===5?RemoteSequence:RangeFile;
+ const file=new Reader(url,size);
+ file.read=async(start,n,signal=file.epoch.signal)=>{
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(n)||start<0||n<=0||n>8388608||start>size-n)
+   throw RangeError('Invalid local media range');
+  const bytes=new Uint8Array(n);
+  for(let done=0;done<n;){
    signal.throwIfAborted();
-   if(start<0||n<=0||n>8388608||start+n>file.size)throw Error('Invalid v5 read');
-   return new Uint8Array(await file.slice(start,start+n).arrayBuffer());
-  };
-  seq=await reader.open(new AbortController().signal);
- }else seq=await inspectGsseqFile(file);
+   const count=readSync(fd,bytes,done,n-done,start+done);
+   if(!count)throw Error('Sequence truncated during validation');
+   done+=count;
+  }
+  return bytes;
+ };
+ return file;
+}
+
+async function inspect(meta){
+ const file=localReader(meta);
+ const seq=meta.version===5?await file.open(new AbortController().signal):await inspectGsseqFile(file);
  const samples=[];
  let largest=0;
  for(const [i,frame] of seq.frames.entries()){
@@ -104,4 +119,5 @@ async function validate(){
  console.log(JSON.stringify({shows:reports,sequences:[...sequences.values()].map(value=>value.report)}));
 }
 
-validate().catch(error=>{console.error(error.message);process.exitCode=1;});
+validate().finally(()=>handles.forEach(fd=>closeSync(fd)))
+ .catch(error=>{console.error(error.message);process.exitCode=1;});
