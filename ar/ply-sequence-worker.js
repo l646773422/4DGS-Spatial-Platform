@@ -518,7 +518,40 @@ function decodeSogAxis(q16, minVal, span) {
   return v >= 0 ? Math.exp(v) - 1 : 1 - Math.exp(-v);
 }
 
-function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
+// Opt-in for cropped solo captures. The top four bits address a 16³ grid
+// with a one-cell border. Retain the entire neighbourhood of each dense
+// cell, including faint cloth, shoe tips and samples across cell seams.
+const CELL_ROW = 18, CELL_LAYER = CELL_ROW * CELL_ROW;
+function sogCell(labels, i) {
+  return 1 + (labels[i] >>> 12) + CELL_ROW * (1 + (labels[i + 1] >>> 12))
+    + CELL_LAYER * (1 + (labels[i + 2] >>> 12));
+}
+
+function occupiedSogCells(count, labels, sh0, lut) {
+  const sizes = new Uint32Array(CELL_LAYER * CELL_ROW);
+  const solid = new Uint8Array(sizes.length), keep = new Uint8Array(sizes.length);
+  let visible = 0;
+  for (let i = 0; i < count * 4; i += 4) {
+    const alpha = lut[sh0[i + 3] * 4 + 3];
+    if (!(alpha >= 1 / 255)) continue;
+    const cell = sogCell(labels, i);
+    sizes[cell]++;
+    visible++;
+    if (alpha < .15 || solid[cell] >= 12 || ++solid[cell] < 12) continue;
+    for (let z = -CELL_LAYER; z <= CELL_LAYER; z += CELL_LAYER) {
+      for (let y = -CELL_ROW; y <= CELL_ROW; y += CELL_ROW) {
+        const k = cell + z + y;
+        keep[k - 1] = keep[k] = keep[k + 1] = 1;
+      }
+    }
+  }
+  let rejected = 0;
+  for (let i = 0; i < sizes.length; i++) if (!keep[i]) rejected += sizes[i];
+  // A sparse or multi-part capture must never lose a large region.
+  return rejected > 0 && rejected <= visible * .005 ? keep : null;
+}
+
+function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, filterIsolated = false) {
   const t0 = performance.now();
   if (!buffer || buffer.byteLength < 48 + 4096) {
     throw new Error('SOG2 帧数据长度无效');
@@ -592,12 +625,14 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
   const min0 = meansMin[0], min1 = meansMin[1], min2 = meansMin[2];
   const span0 = meansMax[0] - min0, span1 = meansMax[1] - min1, span2 = meansMax[2] - min2;
   const inv65535 = 1 / 65535;
+  const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0, lut) : null;
 
   for (let i = 0; i < count; i++) {
     const p4 = i * 4;
     const alpha = lut[sh0[p4 + 3] * 4 + 3];
     if (!(alpha >= minAlpha)) continue;
 
+    if (occupied && !occupied[sogCell(meansLabel, p4)]) continue;
     const vx = min0 + meansLabel[p4] * inv65535 * span0;
     const vy = min1 + meansLabel[p4 + 1] * inv65535 * span1;
     const vz = min2 + meansLabel[p4 + 2] * inv65535 * span2;
@@ -634,7 +669,7 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     samples[j] = decodeSogAxis(meansLabel[p4], min0, span0);
     samples[j + 1] = decodeSogAxis(meansLabel[p4 + 1], min1, span1);
     samples[j + 2] = decodeSogAxis(meansLabel[p4 + 2], min2, span2);
-    samples[j + 6] = lut[sh0[p4 + 3] * 4 + 3];
+    samples[j + 6] = occupied && !occupied[sogCell(meansLabel, p4)] ? 0 : lut[sh0[p4 + 3] * 4 + 3];
   });
 
   const t1 = performance.now();
@@ -836,7 +871,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           return;
         }
         if (codec === 'sog-quantized') {
-          const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration);
+          const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration, data.filterIsolated);
           self.postMessage(
             { type: 'decoded', requestId, frameIndex, ...result },
             [

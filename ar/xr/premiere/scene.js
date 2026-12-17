@@ -156,7 +156,10 @@ export class PremiereScene extends XRObjectScene{
   const source=show.cast[0].source;
   if(source.kind==='local-media'){
    const {localEntry}=await import('./remote-sequence.js');
-   return localEntry(source.mediaId,signal);
+   const entry=await localEntry(source.mediaId,signal);
+   if(entry.localSequence?.codec==='sog-quantized'&&show.cast[0]['x-filter-isolated-splats']===true)
+    entry.localSequence.filterIsolated=true;
+   return entry;
   }
   const item=this.items.find(a=>a.id===source.assetId);
   if(!item)throw Error('没有找到主演员 '+source.assetId);

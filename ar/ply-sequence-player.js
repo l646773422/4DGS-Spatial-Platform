@@ -217,6 +217,7 @@ export class PlySequenceController {
         requestId,
         frameIndex,
         codec: frame.codec || this.sequence.codec || 'ply',
+        filterIsolated: this.sequence.filterIsolated === true,
         file: frame.file,
         offset: frame.offset,
         byteLength: frame.byteLength,
