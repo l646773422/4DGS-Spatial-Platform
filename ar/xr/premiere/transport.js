@@ -102,6 +102,7 @@ export class ShowTransport{
   if(this.running&&(!active||timeScale!==this.scale||this.muted!==this.audio?.muted))this.suspend();
   this.running=active;this.scale=timeScale;this.muted=this.audio?.muted;
   const raw=this.clock.tick(frame,{playing:active,timeScale,hidden:!visible,bpm:this.line.bpm});
+  frame.evidence?.step('audio');
   const time=Math.min(this.previewSeekTime??raw.time,limit(this.line));
   const cue=sampleCue(this.line,time,this.clipLength);
   const events=[];

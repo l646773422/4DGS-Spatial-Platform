@@ -115,7 +115,7 @@ export class WebXRSessionHost{
    request.depthSensing=PROBE_DEPTH_SENSING;
   }
   const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});
-  record.sessionMode=sessionMode;this.callbacks.change?.();
+  record.sessionMode=sessionMode;record.runId=globalThis.__xrRecorder?.runId;this.callbacks.change?.();
   let session;
   try{
    // Invoked before the first await: retains the original button's user activation.
@@ -210,11 +210,14 @@ export class WebXRSessionHost{
    this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;this.consecutiveFrameErrors=0;
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
+   const evidence=this.callbacks.evidence?.();
    let firstFrameError;
    const active=()=>this.session===session&&this.phase==='running';
    const tick=(time,native)=>{
     if(this.session!==session||this.phase!=='running')return;
     this.rafId=null;
+    record.lastRenderedViews=0;
+    evidence?.begin(record.frames+1,native.predictedDisplayTime??time,session.visibilityState);
     try{
      // Some PICO visibility transitions deliver an invalid XR timestamp close
      // to minus system uptime. Keep genuine stalls in the performance timeline.
@@ -230,6 +233,7 @@ export class WebXRSessionHost{
      const reference=anchored??this.reference;
      let renderedViews=0;
      const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
+     evidence?.pose(!!viewer);
      if(viewer&&session.visibilityState!=='hidden'){
       if(premiere&&session.visibilityState==='visible')followViewportHint(viewer.views,record);
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
@@ -239,25 +243,29 @@ export class WebXRSessionHost{
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
       const predicted=native.predictedDisplayTime??time;
       const display=premiere&&(!Number.isFinite(predicted)||predicted<0)?time:predicted;
-      const frame={frameId:record.frames,time,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
+      const frame={frameId:record.frames,time,evidence,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
        framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:display/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
        roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
       record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
       record.inputs=inputs.map(({id,kind,handedness,targetRayMode,profiles,pressed,ray,grip,buttons})=>({id,kind,handedness,targetRayMode,profiles,pressed,ray:!!ray,grip:!!grip,buttons}));
+      evidence?.step('input');
+      globalThis.__xrRecorder?.captureViews?.(frame);
       const scene=this.callbacks.frame?.(frame);
       if(!active())return;
       if(scene){
+       evidence?.scene(scene);
        const fb=this.layer.framebuffer;
        registerXRFramebuffer(fb);
        renderedViews=this.renderer.render(frame,scene,fb);
        if(!active())return;
        record.lastRenderedViews=renderedViews;record.renderedViews+=renderedViews;
       }
-     }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
+     }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);evidence?.step('clear');this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
      if(!active())return;
      this.callbacks.measure?.(time,renderedViews);
+     evidence?.step('measure');
      this.consecutiveFrameErrors=0;
      firstFrameError=null;
      if(time-this.lastUi>250){this.lastUi=time;const sorted=[...this.intervals].sort((a,b)=>a-b);const median=sorted[Math.floor(sorted.length/2)];record.callbackHz=median>0?Math.round(1000/median):null;this.callbacks.change?.();}
@@ -267,6 +275,7 @@ export class WebXRSessionHost{
      const detail=this.state.error('frame',error);
      if(lost)detail.context={...detail.context,...this.contextLoss(error?.message)};
      this.consecutiveFrameErrors++;
+     evidence?.failure(this.consecutiveFrameErrors);
      firstFrameError??=detail;
      if(lost||this.roomAnchor?.error||this.consecutiveFrameErrors>=3){
       this.stop(lost?'contextlost':this.roomAnchor?.error?'room-anchor':'frame-errors',lost?detail:firstFrameError);
@@ -275,8 +284,9 @@ export class WebXRSessionHost{
      this.callbacks.change?.();
     }
     if(!active())return;
-    try{this.rafId=session.requestAnimationFrame(tick);}
-    catch(error){this.stop('raf-failure',error,'rAF');}
+    try{this.rafId=session.requestAnimationFrame(tick);evidence?.step('rAF');}
+    catch(error){this.stop('raf-failure',error,'rAF');return;}
+    evidence?.end(this.consecutiveFrameErrors);
    };
    this.rafId=session.requestAnimationFrame(tick);this.callbacks.change?.();
   }catch(error){

@@ -134,7 +134,7 @@ export class XRMeasurement{
  }
  report(session){
   const segments=Object.fromEntries(Object.entries(this.segments).map(([key,part])=>[key,part.report()]));
-  return {segments,mode:session.sessionMode??session.mode,refreshHz:session.refreshHz??null,actorScale:this.actorScale??null,blend:session.environmentBlendMode,framebuffer:session.framebuffer,
+  return {segments,runId:session.runId,stopReason:session.stopReason,mode:session.sessionMode??session.mode,refreshHz:session.refreshHz??null,actorScale:this.actorScale??null,blend:session.environmentBlendMode,framebuffer:session.framebuffer,
    startedAt:session.startedAt,eyes:session.eyes,invalidTimestamps:session.invalidTimestamps??0,
    errors:session.errors.map(({name,stage})=>({name,stage})),
    frames:this.frames,stereo:this.stereo,full:this.full.report(),steady:this.steady.report(),
