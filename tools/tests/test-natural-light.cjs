@@ -19,6 +19,8 @@ const assert=require('node:assert/strict');
  assert.equal(standby.light,.06);assert.equal(standby.built,1);
  assert.deepEqual(standby.theatreCues,[0,0,0,0]);
  assert.ok(at(5).theatreCues[3]>.75);
+ assert.equal(at(6).grade.exposure,1);
+ assert.equal(at(6).theatreCues[0],1);
  assert.equal(arrivalOpacity(line,0,{standby:true}),0);
  assert.equal(arrivalOpacity(line,.01),1);
  assert.equal(sampleCue(line,5.9).actorFx,null);

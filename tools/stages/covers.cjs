@@ -1,9 +1,11 @@
 // Render original actor-free covers using the production scene and camera.
+const {locate}=require('../tests/triptych-tools.cjs');
 const {run}=require('./studio-test.cjs');
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
 run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
- const dir=path.join(root,'dist/stage-tools'),bin=fs.readdirSync(dir).find(s=>s.startsWith('ffmpeg-'));
+ const dir=process.env.STAGE_TOOLS_DIR||locate('stage-tools');
+ const bin=dir&&fs.readdirSync(dir).find(s=>s.startsWith('ffmpeg-'));
  const ff=process.env.FFMPEG??(bin?path.join(dir,bin,'bin/ffmpeg.exe'):'ffmpeg');
  const out=path.join(root,'ar/xr/review');
  fs.mkdirSync(out,{recursive:true});
@@ -14,10 +16,13 @@ run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
   'celestial-pavilion':[[0,1.42,4.74],[0,1.29,0],48,7.4],
   'abyssal-aurora':[[0,1.41,4.54],[0,1.33,0],52,12.7],
   'cyber-observatory':[[0,1.53,4.28],[0,1.37,0],49,6.24],
-  'neon-arena':[[0,1.16,4.72],[0,1.28,0],42,9.8]
+  'neon-arena':[[0,1.16,4.72],[0,1.28,0],42,9.8],
+  'snowfield-sunrise':[[0,1.55,4.2],[0,1.25,0],49,10.2]
  };
- const results={};
+ const results={},requested=process.argv.slice(2);
+ for(const id of requested)assert.ok(Object.hasOwn(params,id),'Unknown stage '+id);
  for(const [id,setup] of Object.entries(params)){
+  if(requested.length&&!requested.includes(id))continue;
   await page.evaluate(async([id,[pos,focus,fov,time]])=>{
    if(studio.diagnostics().stage?.id!==id)await studio.select(id);
    const s=studio.session.scene,d=s.director;
@@ -33,8 +38,13 @@ run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
   assert.equal(await page.evaluate(()=>studio.session.renderer.motionFrames.length),0);
   await pixels(id);
   results[id]=await page.evaluate(()=>studio.diagnostics());
-  execFileSync(ff,['-nostdin','-v','error','-y','-i',file(id+'.png'),'-vf','scale=1600:-2:flags=lanczos',
-   '-q:v','3','-frames:v','1',path.join(out,id+'.jpg')],{windowsHide:true});
+  const cover=path.join(out,id+'.jpg');
+  for(let q=2;q<=12;q++){
+   execFileSync(ff,['-nostdin','-v','error','-y','-i',file(id+'.png'),'-vf','scale=1600:-2:flags=lanczos',
+    '-q:v',String(q),'-frames:v','1',cover],{windowsHide:true});
+   if(fs.statSync(cover).size<=200000)break;
+  }
+  assert.ok(fs.statSync(cover).size<=200000,'Cover too large');
   console.log(id,results[id].stage.calls);
  }
  save('camera',results);

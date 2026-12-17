@@ -8,7 +8,8 @@ export const BUILDERS=Object.freeze({
  'celestial-pavilion':async()=>(await import('./celestial-pavilion.js')).buildPavilion,
  'abyssal-aurora':async()=>(await import('./abyssal-aurora.js')).buildAbyss,
  'cyber-observatory':async()=>(await import('./cyber-observatory.js')).buildObservatory,
- 'neon-arena':async()=>(await import('./neon-arena.js')).buildArena
+ 'neon-arena':async()=>(await import('./neon-arena.js')).buildArena,
+ 'snowfield-sunrise':async()=>(await import('./snowfield-sunrise.js')).buildSnowfield
 });
 
 function inventory(scenes,assets,spectacle){

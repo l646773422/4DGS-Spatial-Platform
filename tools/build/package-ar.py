@@ -18,7 +18,7 @@ AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena"}
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise"}
 
 
 TRIPTYCH = {"snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}

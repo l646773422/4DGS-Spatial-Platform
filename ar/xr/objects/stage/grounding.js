@@ -107,7 +107,7 @@ function contacts(keys,time,model,root,c,s,height,left,right){
 }
 
 export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTint=violet,
-                                key=[-.58,.73,.54],strength=.90}={}){
+                                key=[-.58,.73,.54],strength=.90,lightRig}={}){
  const uniforms={uContactBody:vector(4),uContactLeft:vector(3),uContactRight:vector(3),
   uPoolL:vector(3),uPoolR:vector(3)};
  const body=uniforms.uContactBody.value;
@@ -126,7 +126,7 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
    animation.stageLight=null;
    const {anchor,height}=motion.transform;
    const visible=display.phase==='statue'||display.phase==='awakening'?1:clamp(display.progress);
-   const amount=visible*clamp(state.reveal);
+   const amount=visible*clamp(state.reveal)*(lightRig?(scene.entryOpacity??1):1);
    if(!(height>0&&amount>0))return;
    const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
    const lift=Math.abs(anchor.y-root.center[1])/height;
@@ -134,10 +134,10 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
    const pulse=clamp(clock?.pulse??0);
    const gain=clamp(state.light??1);
    if(gain>0){
-    // Aim from front-left, with all three components rotating with StageRoot.
     animation.stageLight={strength:strength*amount*gain,pulse,
      directionWorld:[key[0]*c+key[2]*s,key[1],-key[0]*s+key[2]*c],
      rimLeft:coolTint,rimRight:warmTint,bounce:grounded};
+    if(lightRig)lightRig(animation.stageLight,state,scene);
    }
    const {config}=actor,{model:m,time,sampledGeometry}=animation;
    const {pivot,sourceRight:r,sourceFront:f}=config;
@@ -207,6 +207,16 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
    // A bad annotation must not cast a shadow a metre away from the performer.
    for(const foot of [left,right]){
     if(foot[2]&&Math.hypot(foot[0]-body[0],foot[1]-body[1])>height*.5)foot[2]=0;
+   }
+   if(lightRig&&!scene.intro?.reducedMotion){
+    const foot=left[2]>right[2]?left:right;
+    if(dt<0||dt>.17){pose.strike=null;pose.planted=false;}
+    if(foot[2]>.14&&!pose.planted&&dt>=0&&dt<.17)pose.strike=[foot[0],foot[1],time,foot[2]];
+    pose.planted=foot[2]>.14;
+    if(pose.strike){
+     const [px,pz,at,power]=pose.strike;
+     wake[0]=px;wake[1]=pz;wake[2]=time-at;wake[3]=power;
+    }
    }
   }
  };

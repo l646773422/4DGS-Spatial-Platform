@@ -42,8 +42,8 @@ def verify(info, old=None):
         with urlopen(Request(base + "/api/shows", headers=headers), timeout=4) as response:
             library = json.load(response)
             assert library["writeEnabled"] == (candidate == token)
-            assert sorted(item["id"] for item in library["items"]) == [
-                "abyssal-aurora", "celestial-pavilion", "cyber-observatory", "neon-arena", "prism-nova"]
+            stages = json.loads((ROOT / "ar/xr/show-defaults.json").read_bytes())["stages"]
+            assert sorted(item["id"] for item in library["items"]) == sorted(stages)
     return token
 
 

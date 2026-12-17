@@ -31,7 +31,7 @@ export async function createOpening({A,C},signal,config){
    if(shown)part.update(state);
   };
  };
- const plaque=layer(createPlaque);
+ const plaque=layer(group=>createPlaque(group,config?.plaqueOnly));
  if(config?.plaqueOnly)return {update(pose,scene,blend,gain){
   const state=scene.opening;
   root.visible=!!state;

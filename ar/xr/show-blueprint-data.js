@@ -494,7 +494,8 @@ export const schema = {
         "prism-nova",
         "abyssal-aurora",
         "cyber-observatory",
-        "neon-arena"
+        "neon-arena",
+        "snowfield-sunrise"
       ]
     },
     "position": {
@@ -1347,6 +1348,11 @@ export const defaults = {
       "name": "心动竞技场",
       "subtitle": "Neon Arena",
       "description": "霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"
+    },
+    "snowfield-sunrise": {
+      "name": "雪原日出",
+      "subtitle": "Snowfield Sunrise",
+      "description": "冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"
     }
   },
   "firstLight": {

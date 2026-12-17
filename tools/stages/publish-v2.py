@@ -13,6 +13,7 @@ from triptych import RECIPES, tools_dir
 from v2.publish_assets import register, write_json, STAGES
 
 MOTORS={
+    'snowfield-sunrise':('IceChimes','ChimePrisms',36),
     'celestial-pavilion':('LotusWheel','LotusGlass',48),
     'prism-nova':('CrownDrive','CrownPrisms',-32),
     'abyssal-aurora':('WhaleSpine','WhaleVeins',64),
@@ -178,7 +179,9 @@ def encode_map(folder,name,role,basis):
     if role=='base':
         opts=['-q','196','-comp_level','2','-mip_srgb']
     else:
-        opts=['-uastc','-uastc_level','2','-uastc_rdo_l','1.4','-uastc_rdo_m','-ktx2_zstandard_level','15']
+        rate={'normal':'6','mr':'4','bake':'3'}[role]
+        opts=['-uastc','-uastc_level','2','-uastc_rdo_l',rate,'-uastc_rdo_b','1.6',
+              '-uastc_rdo_m','-ktx2_zstandard_level','15']
         opts+=['-normal_map','-mip_renorm'] if role=='normal' else ['-linear','-mip_linear']
     digest=sha256(source.read_bytes()+repr(opts).encode()).hexdigest()
     if stamp.exists() and target.exists() and stamp.read_text()==digest:return
@@ -197,7 +200,7 @@ def pack_natural(stage,tools):
     transform=tools/'node_modules/.bin/gltf-transform.cmd'
     basis=tools/'node_modules/@gpu-tex-enc/basis/bin/win32-x64/basisu.exe'
     run([transform,'meshopt','house.glb','compressed.glb','--level','high','--quantize-position','16',
-         '--quantize-normal','12','--quantize-texcoord','15'],cwd=folder,check=True)
+         '--quantization-volume','scene','--quantize-normal','12','--quantize-texcoord','15'],cwd=folder,check=True)
     doc,binary=glb(folder/'compressed.glb')
     if 'EXT_meshopt_compression' not in doc['extensionsRequired'] or doc.get('textures'):
         raise ValueError('Expected Meshopt geometry without embedded preview images')
