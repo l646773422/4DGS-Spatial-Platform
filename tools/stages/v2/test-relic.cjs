@@ -28,8 +28,7 @@ run('v2-relic',async({page,origin,pixels,save})=>{
  assert.ok(desktop.impacts>=1);
  await page.addInitScript(mockXR);await goto();
  const xr=await page.evaluate(async()=>{
-  const {keyCenter}=await import('/ar/xr/premiere/dock.js');
-  const {scene,diagnostics,host}=premiere,{physics:p,director:d}=scene;
+  const {scene,diagnostics,host}=premiere,{physics:p}=scene;
   const f=fakeXR,source=f.session.inputSources[0];
   source.gripSpace=undefined;
   const count=()=>[p.world.bodies.len(),p.world.colliders.len()];
@@ -42,15 +41,16 @@ run('v2-relic',async({page,origin,pixels,save})=>{
    throw Error('No frames');
   };
   const press=async down=>{source.gamepad.buttons[0]={pressed:down,value:+down};await step(3);};
-  const act=async key=>{
-   f.aimAt(keyCenter(d.pill.pose,key));await step();await press(true);await press(false);
+  const act=async action=>{
+   if(scene.snapshot.pill)throw Error('Dock visible during performance');
+   scene.command({action});await step();
   };
   const grab=async()=>{
    f.aimAt(scene.relic.position);await step(3);await press(true);
    if(scene.relic.state!=='held')throw Error('Failed grab '+JSON.stringify(scene.snapshot.interaction.owners));
   };
   const base=count();
-  await act('more');await act('sandbox');
+  await act('sandbox');
   const active=count(),lamp=scene.relic;
   const sensor=lamp.shield.isSensor();
   const groups=[lamp.shield.collisionGroups(),lamp.hull.collisionGroups(),lamp.deck.collisionGroups()];
