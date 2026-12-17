@@ -312,7 +312,7 @@ export class ActorPlayer{
   const stage=frame.stageLight?.strength>0?{...frame.stageLight,pivot:this.config.pivot,up:this.config.sourceUp,
    right:this.config.sourceRight,front:this.config.sourceFront,height:this.config.referenceHeight}:null;
   if(stage?.directionWorld)stage.direction=assetDirection(frame.model,stage.directionWorld);
-  const result=this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,target?.pass==='reflection'?null:frame.lens??null,stage,slot??null);
+  const result=this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,target?.pass==='reflection'||target?.pass==='shadow'?null:frame.lens??null,stage,slot??null);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
   return result;
  }

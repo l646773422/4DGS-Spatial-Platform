@@ -20,15 +20,15 @@ const defaults=Object.keys(STAGES).map(id=>{
  assert.equal(result.budget.picoVerdict,'pass');
  const sheet=compileCueSheet(show);
  assertCueSheet(sheet.line);
- assert.equal(sheet.line.coreUntilSec,3.45);
+ assert.equal(sheet.line.coreUntilSec,show.entryMode==='first-light'?0:3.45);
  assert.equal(sheet.line.firstDownbeatSec,doc.shortForm.awakenAtSec);
  assert.equal(sheet.line.petalUntilSec,doc.shortForm.freezeAtSec);
  assert.equal(sheet.effects['particle-swarm'].motif,doc.programme.motif);
  assert.equal(sheet.effects['floating-emblem'].motif,doc.programme.motif);
  return show;
 });
-assert.equal(defaults.length,5);
-assert.equal(defaults.at(-1).stage.id,'neon-arena');
+assert.deepEqual(defaults.map(show=>show.stage.id),jsSchema.$defs.stageId.enum);
+assert.equal(defaults[4].stage.id,'neon-arena');
 const example=readFileSync(new URL('../../docs/show-editor/DESIGN.md',import.meta.url),'utf8').replaceAll('\r\n','\n').split('```json\n')[1]?.split('```')[0];
 const show=JSON.parse(example);
 const valid=validateShowBlueprint(show);

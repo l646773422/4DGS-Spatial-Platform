@@ -2,7 +2,7 @@ import {errorDetail,timestamp} from '../../spatial/error-detail.js';
 import {FrameEvidence} from './frame-evidence.js';
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../../spatial/webxr-host.js';
-import {XRMeasurement,measureSegment} from './measurement.js';
+import {XRMeasurement} from './measurement.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -72,10 +72,12 @@ function selectCadence(session,cur){
   if(cur)cur.rateError=error.name;
  });
 }
-const FEATURED=['opening-antigravity','latin-neon-arena'];
+const FEATURED=['opening-antigravity','latin-neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
 const requestedShow=params.get('show')??params.get('stage');
-const featured=FEATURED.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
-const shows=params.get('all')==='1'||!featured.length||(requestedShow&&!featured.some(row=>row.id===requestedShow))
+const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
+const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
+const curated=featured.some(row=>FEATURED.includes(row.id)&&!Object.hasOwn(STAGES,row.id));
+const shows=params.get('all')==='1'||!curated||(requestedShow&&!featured.some(row=>row.id===requestedShow))
  ?library.items:featured;
 const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
@@ -106,7 +108,7 @@ function syncEntry(){
  $('enter').disabled=!ready(preferred?'xr':'desktop');
  $('desktop').disabled=!ready('desktop');
  $('vrOnly').disabled=retry.disabled=!ready('xr');
- for(const el of [$('castSelect'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
+ for(const el of [$('castSelect'),$('pickLatin'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
  for(const el of $('venues').children)el.disabled=busy;
 }
 function renderPreflight(state){
@@ -199,6 +201,8 @@ function syncCastUI(){
   sel.add(pending);
  }
  sel.value=st.value;
+ $('pickLatin').hidden=selected.stageId!=='snowfield-sunrise'||st.value==='seq:latin-solo'||
+  !(catalog?.sequences??[]).some(seq=>seq.id==='latin-solo');
  if(!status)return;
  if(!st.value)status.textContent=catalog?.mediaError?'本地媒体目录读取失败，可重新预检':'';
  else if(st.value==='file'&&st.fileActor)status.textContent=describeSequence(st.fileActor.localSequence);
@@ -233,7 +237,10 @@ shows.forEach((row,i)=>{
  const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
  b.dataset.show=row.id;b.append(img.cloneNode());
  const title=document.createElement('span'),num=document.createElement('small');
- num.textContent=String(i+1).padStart(2,'0')+(i===0?' · 首映':'');title.append(num,row.title);b.append(title);$('venues').append(b);
+ const stage=STAGES[row.stageId].name;
+ num.textContent=String(i+1).padStart(2,'0')+' · '+(row.id===library.defaultShowId?'首映':stage);
+ b.title=stage+' · '+row.title;
+ title.append(num,row.title);b.append(title);$('venues').append(b);
 });
 if(selected)select(selected);
 const dust=$('dust'),ctx=dust.getContext('2d');
@@ -413,7 +420,7 @@ function showFrame(frame){
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
- if(output)output.measureSegment=measureSegment(output.clock,output.state?.arrival||immersive.venueChange);
+ if(output)output.measureSegment=measurement.tag(output.clock,output.line,output.state?.arrival||immersive.venueChange);
  return output;
 }
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
@@ -425,6 +432,8 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   recorder.mark('xr-ready',{showId:selected?.id,stageId:selected?.stageId,mode,scale:host.options.renderScale,w:host.layer?.framebufferWidth,h:host.layer?.framebufferHeight},true);
   recorder.startHeartbeat();
   measurement=new XRMeasurement();
+  const renderer=host.renderer;
+  renderer.resourceEvent=measurement.resource.bind(measurement,renderer);
   diagnostics.current.refreshHz=host.session?.frameRate??null;
   selectCadence(host.session,diagnostics.current);
   host.renderer.traceWarmGpu=params.get('gpuTimer')!=='off';
@@ -600,6 +609,11 @@ async function populateCastPicker(){
  syncCastUI();
  return refreshPreflight();
 }
+$('pickLatin').onclick=()=>{
+ if(busy||!pickerReady)return;
+ $('castSelect').value='seq:latin-solo';
+ $('castSelect').dispatchEvent(new Event('change'));
+};
 $('pickLocalSeq').onclick=()=>{if(!busy)$('localSeqInput').click();};
 $('localSeqInput').onchange=async e=>{
  const files=[...e.target.files];
@@ -610,7 +624,7 @@ $('localSeqInput').onchange=async e=>{
  try{
   const seq=await inspectLocalPlySequence(files);
   if(id!==generation||busy)return;
-  if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=true;
+  if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=params.get('filterIsolated')!=='0';
   const st=castState(showId);
   st.fileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
    defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};

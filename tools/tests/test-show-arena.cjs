@@ -5,7 +5,8 @@ const {run}=require('./show-browser.cjs');
 run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
  await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena');
  await page.waitForSelector('#enter:enabled');
- assert.equal(await page.locator('#venues button').count(),5);
+ const {STAGES}=await import('../../ar/xr/show-blueprint.js');
+ assert.equal(await page.locator('#venues button').count(),Object.keys(STAGES).length);
  await page.waitForFunction(()=>[...document.images].every(img=>img.complete&&img.naturalWidth));
  await screenshot('foyer');
  await page.click('#enter');

@@ -18,7 +18,22 @@ AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena"}
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}
+
+
+TRIPTYCH = {"snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}
+
+
+def validate_triptych_budget(stages):
+    total = 0
+    for stage, sizes in stages.items():
+        if sizes["cover"] > 200000 or max(sizes.values()) > 13 * 1024**2 // 2:
+            raise ValueError(f"Oversized stage file in {stage}")
+        if sum(sizes.values()) > 14 * 1024**2:
+            raise ValueError(f"Stage exceeds 14 MiB: {stage}")
+        total += sum(sizes.values())
+    if total > 36 * 1024**2:
+        raise ValueError("Stage triptych exceeds 36 MiB")
 
 
 def resolve_asset(base, value):
@@ -209,6 +224,10 @@ def validate_premiere(base, item):
                 or env!=stage+"/premiere/house.hdr"):
             raise ValueError("Invalid Premiere model reference")
         data=validate_stage_model(base/model,p["triangles"])
+        if stage in TRIPTYCH:
+            if (any(p[key] != item[key] for key in ("model", "environment", "triangles"))
+                    or p["triangles"] > 55000 or "KHR_texture_basisu" not in data["extensionsRequired"]):
+                raise ValueError(f"Expected one mobile KTX2 stage for {stage}")
         with (base/env).open("rb") as stream:
             header=stream.read(512)
             if not header.startswith(b"#?RADIANCE") or b"-Y 1024 +X 2048" not in header:
@@ -219,6 +238,8 @@ def validate_premiere(base, item):
         for mesh in data["meshes"]:
             for part in mesh["primitives"]:
                 m=data["materials"][part["material"]]
+                if stage in TRIPTYCH and ("occlusionTexture" not in m or "TANGENT" not in part["attributes"]):
+                    raise ValueError("Missing baked surface or tangent")
                 if "occlusionTexture" not in m:
                     continue
                 surfaces+=1
@@ -232,7 +253,7 @@ def validate_premiere(base, item):
                         source=texture["extensions"]["KHR_texture_basisu"]["source"]
                         if data["images"][source]["mimeType"]!="image/ktx2":
                             raise ValueError("Invalid KTX2 reference")
-                    elif slot is ao or slot is m["normalTexture"]:
+                    elif stage in TRIPTYCH or slot is ao or slot is m["normalTexture"]:
                         raise ValueError("Missing compressed surface")
         if not surfaces:
             raise ValueError("Missing PBR surfaces")
@@ -285,6 +306,13 @@ def validate_stages():
         with (base / environment).open("rb") as stream:
             if not stream.read(512).startswith(b"#?RADIANCE"):
                 raise ValueError(f"Invalid HDR environment: {environment}")
+    budgets = {}
+    for stage in ids & TRIPTYCH:
+        sizes = {name: entry["bytes"] for name, entry in files.items() if name.startswith(stage + "/")}
+        sizes["cover"] = resolve_asset(AR_ROOT, f"xr/review/{stage}.jpg").stat().st_size
+        sizes["lock"] = (ROOT / "tools/stages/sources" / stage / "assets.lock.json").stat().st_size
+        budgets[stage] = sizes
+    validate_triptych_budget(budgets)
     if not STAGE_IDS.issubset(ids):
         raise ValueError(f"Missing stages: {sorted(STAGE_IDS - ids)}")
     font = "_shared/lumina-sc.woff2"
