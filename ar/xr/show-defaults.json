@@ -5,7 +5,8 @@
     "abyssal-aurora": {"name":"深渊极光","subtitle":"Abyssal Aurora","description":"深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。"},
     "cyber-observatory": {"name":"赛博星轨","subtitle":"Cyber Observatory","description":"星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"},
     "neon-arena": {"name":"心动竞技场","subtitle":"Neon Arena","description":"霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"},
-    "snowfield-sunrise": {"name":"雪原日出","subtitle":"Snowfield Sunrise","description":"冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"}
+    "snowfield-sunrise": {"name":"雪原日出","subtitle":"Snowfield Sunrise","description":"冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"},
+    "steppe-horizon": {"name":"辽阔草原","subtitle":"Steppe Horizon","description":"一道云隙移过草海，照见敖包上翻飞的旧经幡。\n马头琴拉出长音，草浪从舞者脚下漫向天边。"}
   },
   "firstLight": {
     "opening":{"enabled":false,"startMode":"interactive"},

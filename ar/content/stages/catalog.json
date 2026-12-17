@@ -225,6 +225,43 @@
       "model": "snowfield-sunrise/premiere/stage.glb",
       "environment": "snowfield-sunrise/premiere/house.hdr",
       "triangles": 40868
+    },
+    {
+      "id": "steppe-horizon",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "steppe-horizon/show.json",
+        "steppe-horizon/premiere/stage.glb",
+        "steppe-horizon/premiere/house.hdr"
+      ],
+      "name": "辽阔草原",
+      "show": "steppe-horizon/show.json",
+      "premiere": {
+        "model": "steppe-horizon/premiere/stage.glb",
+        "environment": "steppe-horizon/premiere/house.hdr",
+        "triangles": 43162
+      },
+      "model": "steppe-horizon/premiere/stage.glb",
+      "environment": "steppe-horizon/premiere/house.hdr",
+      "triangles": 43162
     }
   ],
   "files": [
@@ -995,6 +1032,144 @@
       "bytes": 578,
       "sha256": "6ca11805395612c5d5eca020d738bcde9a4ba85268c3c5386bd722a220f4fd36",
       "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/main.ogg",
+      "bytes": 655748,
+      "sha256": "f50bd2d73da82ca9bd860ecd316252b97b4d2f206f7b242b871549fdb0105f4d",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/main.m4a",
+      "bytes": 790781,
+      "sha256": "d8e91626e067785c4704cb8997ed792732c84b64c64f7bf2942fe532a1a0ec8f",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-01.ogg",
+      "bytes": 23887,
+      "sha256": "9c0da34537041f6161b463f307cef419825ce4c9c371e9400fb78cedd3eda38a",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-01.m4a",
+      "bytes": 25193,
+      "sha256": "484fe88ff0262c641d83ba81f3bf40e2fee8d23afb49d095c0796370686a102e",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-02.ogg",
+      "bytes": 30824,
+      "sha256": "209922baedd4183da04108f2d4472a275e87643665042550760e06781c009fdd",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-02.m4a",
+      "bytes": 32196,
+      "sha256": "e7b38a83d168b415826f4ccbbeb116eac6151de67d1b6ad8b15608dab93c9c04",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-03.ogg",
+      "bytes": 24012,
+      "sha256": "51b4db8ce412753026c23d4c15ac8496cd1d9a13d7f7f52821d0e3f4449596c5",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-03.m4a",
+      "bytes": 27087,
+      "sha256": "25b7eee24e16a489982bb395a4c4eeb222cedc007ea0dccb4dcde84bf0a6ced3",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-04.ogg",
+      "bytes": 29365,
+      "sha256": "c13eacfc8ddcf0b476fa3d804e78838e511b99149962f971ba3bd1a30a0c6280",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-04.m4a",
+      "bytes": 33821,
+      "sha256": "a3cae92276c59ee1b38ab33ee93ab827e67d1b5425e01578b39331488c5f7c9c",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-05.ogg",
+      "bytes": 27342,
+      "sha256": "e43afec09d9661e10ebc287991c368645b000776dc24e7eff886aa22718e1fe6",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-05.m4a",
+      "bytes": 33473,
+      "sha256": "f31eeda1a979baa2b28efff79684fcc6205d91c0d1f82f44c25219f9d61c597a",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-06.ogg",
+      "bytes": 23450,
+      "sha256": "a6f7195c4147dc1e0ccc98520987da215c0cb00941cccbbacf1b417aa047ae52",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-06.m4a",
+      "bytes": 28170,
+      "sha256": "03cac96d2b210d01be6a0f6ceabb930e7444cecdf8a5337ef2bfa546e302813c",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-07.ogg",
+      "bytes": 20001,
+      "sha256": "dc91b2df42d69cf7d2550a67ba075f0ed45253823018af2c86873159453f628d",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-07.m4a",
+      "bytes": 9702,
+      "sha256": "7e94c0bcd65362a58d7f9f2bb11c3bb8d04956e0743e75178a0f3dc154dc6eaa",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-08.ogg",
+      "bytes": 18598,
+      "sha256": "b4c9f1abd250be0dd3546078a737b3878a6468cba583bf1da75ff8fe301fe0b1",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/phrase-08.m4a",
+      "bytes": 6909,
+      "sha256": "8e590c54bb1547798af723247564703fcb5bd82047ac3916d9a2231ac3e6d0ee",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/audio/space.wav",
+      "bytes": 147884,
+      "sha256": "57c2ea0d6c1e25ae3e55aeda5f3816f3eb51a4fed0f7216678d52b9b563822ac",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/show.json",
+      "bytes": 1145,
+      "sha256": "a3d861120eaa5ba2a14e9051dfe4588b59c5e11a12e29bf6e3cfc76dcde25650",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/premiere/stage.glb",
+      "bytes": 6563320,
+      "sha256": "66970458e0905ffad90566060fae9085ddd42c2f193ea8e803dcc60d3716a531",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/premiere/house.hdr",
+      "bytes": 3739167,
+      "sha256": "1571a69218e54831cb0296dc97dac5a290530ee7a00d11db951095ea65163486",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "steppe-horizon/LICENSE.txt",
+      "bytes": 561,
+      "sha256": "bf160046b1cb0642184734bd56cfb49261e66f2566bfc4b8cb53b71ed38b0417",
+      "license": "steppe-horizon/LICENSE.txt"
     }
   ]
 }

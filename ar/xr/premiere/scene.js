@@ -9,6 +9,7 @@ import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,cla
 import {XRObjectScene} from '../objects/scene.js';
 import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
+import {gust} from '../objects/stage/wind-field.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
 import {lighting,scoreFor,directStage} from './score.js';
@@ -74,6 +75,14 @@ class PremiereDirector extends StageDirector{
   const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening,this.show.programme);
   const reveal=base.reveal*light.built;
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);
+  if(this.config?.id==='steppe-horizon'){
+   const track=scene.blueprint?.audio;
+   const source=track&&mainTrack(track);
+   const native=!track||source.kind==='stage'&&source.stageId===this.config.id;
+   const level=native&&clock.playing&&clock.time>=this.show.line.introDuration?
+    (.061+.337*gust(clock.scoreTimeMain-.23))*reveal*(track?.volume??1):0;
+   this.audio.updateEnvironmentAmbience?.('mountain',level);
+  }
   const stageState=Object.freeze({...base,...light,reveal,house:base.reveal,
    light:base.light*light.light,pulse:base.pulse});
   return {...state,stageState,opening,entryOpacity:arrivalOpacity(this.show.line,clock.time,opening),actorTime:clock.actorClipTime};

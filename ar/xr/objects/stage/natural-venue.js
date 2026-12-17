@@ -5,7 +5,7 @@ import {updateAir} from './air-split.js';
 import {windGLSL} from './wind-field.js';
 import {displayGLSL,reliefGLSL} from './display.js';
 import {shadowReceiver,shadowGLSL} from './sun-shadow.js';
-import {naturalLightGLSL,prepareSky,skySlice} from './natural-light.js';
+import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT} from './natural-light.js';
 
 const unit=value=>({value});
 const windows=[
@@ -152,9 +152,9 @@ export async function naturalVenue(layers,assets,signal,style){
   style.profile=Float32Array.from(data,T.DataUtils.fromHalfFloat);
  }
  if(style.skyLUT){
-  const sky=await prepareSky(signal);
+  const sky=style.fixedAltitude?skyViewLUT([style.fixedAltitude]):await prepareSky(signal);
   signal.throwIfAborted();
-  u.skyLUT=unit(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,384,T.RGBAFormat));
+  u.skyLUT=unit(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat));
  }
  const shadow=shadowReceiver(u,key);
  const material=(mesh,uniforms)=>pbrSurface(mesh,uniforms,style.surfaces[mesh.userData.finish],style.common??'');
@@ -179,7 +179,7 @@ export async function naturalVenue(layers,assets,signal,style){
     u.gain.value/=Math.max(.001,state.daylight??1);
     u.lightLevel.value=state.daylight??1;
     const altitude=style.light(u,state,scene);
-    if(style.skyLUT)u.skyLayer.value.fromArray(skySlice(altitude));
+    if(style.skyLUT&&!style.fixedAltitude)u.skyLayer.value.fromArray(skySlice(altitude));
     if(sky)sky.visible=(state.zones?.far??state.reveal)>.001;
     updateAir(u,scene);
     update(state,scene);

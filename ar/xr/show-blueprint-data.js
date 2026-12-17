@@ -495,7 +495,8 @@ export const schema = {
         "abyssal-aurora",
         "cyber-observatory",
         "neon-arena",
-        "snowfield-sunrise"
+        "snowfield-sunrise",
+        "steppe-horizon"
       ]
     },
     "position": {
@@ -1353,6 +1354,11 @@ export const defaults = {
       "name": "雪原日出",
       "subtitle": "Snowfield Sunrise",
       "description": "冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"
+    },
+    "steppe-horizon": {
+      "name": "辽阔草原",
+      "subtitle": "Steppe Horizon",
+      "description": "一道云隙移过草海，照见敖包上翻飞的旧经幡。\n马头琴拉出长音，草浪从舞者脚下漫向天边。"
     }
   },
   "firstLight": {

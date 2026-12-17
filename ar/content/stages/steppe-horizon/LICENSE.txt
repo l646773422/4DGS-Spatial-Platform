@@ -1,0 +1,11 @@
+steppe-horizon
+
+Original staging, geometry arrangements, baked lighting, music and sound design by LUMINA.
+This work incorporates the following CC0-1.0 materials from Poly Haven.
+https://polyhaven.com/license
+
+mpumalanga_veld by Greg Zaal  https://polyhaven.com/a/mpumalanga_veld
+brown_mud_dry by Rob Tuytel  https://polyhaven.com/a/brown_mud_dry
+sparse_grass by Amal Kumar  https://polyhaven.com/a/sparse_grass
+aerial_grass_rock by Rob Tuytel  https://polyhaven.com/a/aerial_grass_rock
+rock_moss_set_02 by Kless Gyzen  https://polyhaven.com/a/rock_moss_set_02
