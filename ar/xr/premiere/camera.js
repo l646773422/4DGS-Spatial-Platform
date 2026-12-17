@@ -42,15 +42,14 @@ export class TheatreCamera extends CameraRig{
   if(line?.introDuration&&time<line.introDuration){
    const mix=1-smooth(line.introDuration-1.1,line.introDuration,time);
    if(line.introDuration>=24){
-    const accel=smooth(1.8,5.4,time),decel=1-smooth(8.8,12.8,time);
-    const speed=still?0:Math.pow(Math.max(0,accel*decel),1.15);
-    const tremor=speed*.0055;
+    const speed=still?0:(time<4.1?smooth(2.4,4.1,time):Math.pow(1-smooth(4.1,10.6,time),1.35));
+    const tremor=speed*.0038*(1-smooth(4.5,6.4,time));
     const tx=still?0:Math.sin(time*17.3)*tremor;
     const ty=still?0:Math.cos(time*13.7)*tremor*.7;
-    const sway=still?0:smooth(12.8,14.5,time)*Math.sin(time*.35)*.06;
+    const sway=still?0:smooth(10.6,12.6,time)*Math.sin(time*.35)*.06;
     c.position.lerp({x:tx+sway,y:1.55+ty,z:4.2},mix);
     this.focus.lerp({x:0,y:1.46,z:0},mix);
-    const introFov=still?42:42+12.0*speed;
+    const introFov=42+4.5*speed;
     c.fov+=(introFov-c.fov)*mix;
    }else{
     const warpU=Math.max(0,Math.min(1,(time-1.15)/4.45));
