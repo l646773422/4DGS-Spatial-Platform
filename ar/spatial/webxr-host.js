@@ -217,15 +217,17 @@ export class WebXRSessionHost{
     if(this.session!==session||this.phase!=='running')return;
     this.rafId=null;
     record.lastRenderedViews=0;
-    evidence?.begin(record.frames+1,native.predictedDisplayTime??time,session.visibilityState);
     try{
+     record.frames++;
+     const predicted=native.predictedDisplayTime??time;
+     evidence?.begin(record.frames,predicted,session.visibilityState);
      // Some PICO visibility transitions deliver an invalid XR timestamp close
      // to minus system uptime. Keep genuine stalls in the performance timeline.
      if(premiere&&(!Number.isFinite(time)||time<0)){
       record.invalidTimestamps=(record.invalidTimestamps??0)+1;
       time=Math.max(this.lastTime??0,performance.now());
      }
-     record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
+     if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
      const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>{
       const list=this.planes(native,this.reference,false);
       return this.options.findRoomFloor?this.options.findRoomFloor(list):list.find(this.options.isRoomFloor);
@@ -241,7 +243,6 @@ export class WebXRSessionHost{
       const inputs=record.roomCapture.busy||(premiere&&session.visibilityState!=='visible')?[]:
        Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
-      const predicted=native.predictedDisplayTime??time;
       const display=premiere&&(!Number.isFinite(predicted)||predicted<0)?time:predicted;
       const frame={frameId:record.frames,time,evidence,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
        framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:display/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,

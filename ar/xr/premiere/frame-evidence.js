@@ -100,8 +100,9 @@ export class FrameEvidence{
   }
   const n=this.frameCount;
   const lag=target!=null&&this.lastDrawn!=null&&n?(target-this.lastDrawn+n)%n:0;
-  // Small negative drift around frame zero is a leading frame, not a full-loop stall.
-  if(!this.playing||!row.pose||row.visibility!=='visible'||lag<=10||lag>=n-1||row.actorClipTime<this.lastClip){
+  // A small lead across the loop seam looks like an almost full cycle of lag.
+  const ahead=n-lag<=Math.min(10,Math.floor(n/4));
+  if(!this.playing||!row.pose||row.visibility!=='visible'||lag<=10||ahead||this.clip<=this.lastClip){
    this.lagStart=null;this.alerted=false;
   }else{
    this.lagStart??=nowMs;
@@ -111,7 +112,7 @@ export class FrameEvidence{
     this.checkpoint('actor-stall',{...row,lastDrawnFrame:this.lastDrawn,lagFrames:lag,durationMs});
    }
   }
-  this.lastClip=row.actorClipTime;
+  this.lastClip=this.clip;
  }
  end(errors=0){
   const row=this.row;
@@ -135,9 +136,9 @@ export class FrameEvidence{
   this.end();
   this.frozen=true;
  }
- pack(limit=WINDOW+TAIL){
+ pack(){
   const rows=this.window.concat(this.tail).filter(r=>r.frameId!=null).sort((a,b)=>a.frameId-b.frameId)
-   .slice(-limit).map(r=>columns.map(key=>r[key]));
+   .map(r=>columns.map(key=>r[key]));
   return {columns,rows};
  }
 }
