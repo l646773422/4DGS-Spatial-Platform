@@ -236,8 +236,12 @@ export class WebXRSessionHost{
     }catch(error){
      this.state.error('frame',error);this.callbacks.change?.();
      this.consecutiveFrameErrors++;
+     globalThis.__xrRecorder?.recordError?.('frame',error,true);
      const fatal=this.contextLost||this.gl?.isContextLost?.()||Boolean(this.roomAnchor?.error)||this.consecutiveFrameErrors>=3;
-     if(fatal){this.stop();return;}
+     if(fatal){
+      globalThis.__xrRecorder?.mark?.('xr-fatal-stop',{consecutiveFrameErrors:this.consecutiveFrameErrors,contextLost:this.contextLost,glLost:!!this.gl?.isContextLost?.(),roomAnchorError:this.roomAnchor?.error?.message||null},true);
+      this.stop();return;
+     }
     }
     if(this.session===session&&this.phase==='running')this.rafId=session.requestAnimationFrame(tick);
    };
@@ -309,7 +313,9 @@ export class WebXRSessionHost{
  }
  cancelInputs(){for(const source of [...this.pressedInputs])this.cancelInput(source);}
  async stop(){
-  if(this.phase==='idle'||this.phase==='stopping')return;this.serial++;this.phase='stopping';this.callbacks.change?.();
+  if(this.phase==='idle'||this.phase==='stopping')return;
+  globalThis.__xrRecorder?.mark?.('xr-host-stop',{phase:this.phase,frames:this.state.current?.frames??0,errors:this.state.current?.errors?.length??0},true);
+  this.serial++;this.phase='stopping';this.callbacks.change?.();
   if(!this.session)return;const session=this.session;
   if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
   this.roomAnchor?.dispose();this.roomAnchor=null;

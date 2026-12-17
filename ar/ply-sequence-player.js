@@ -395,9 +395,24 @@ export class PlySequenceController {
     };
 
     const highMem = !constrained && (globalThis.navigator?.deviceMemory ?? 4) >= 6;
-    const capRows = Math.max(decoded0.rows, Math.ceil(decoded0.rows * 1.15));
-    const shCapRows = decoded0.shCoeffs > 0 ? Math.max(decoded0.shRows, Math.ceil(decoded0.shRows * 1.15)) : 0;
-    const chunkCapRows = decoded0.chunk4dv ? Math.max(decoded0.chunkRows, Math.ceil(decoded0.chunkRows * 1.15)) : 0;
+    let peakPoints = decoded0.count;
+    for (const f of this.sequence.frames) {
+      if (Number.isFinite(f.points) && f.points > peakPoints) peakPoints = f.points;
+    }
+    const peakRows = Math.max(decoded0.rows, Math.ceil(peakPoints / 1024));
+    const capRows = Math.max(peakRows, Math.ceil(peakRows * 1.15));
+    const peakShRows = decoded0.shCoeffs > 0
+      ? (decoded0.chunk4dv
+        ? Math.max(decoded0.shRows, Math.ceil((peakPoints * decoded0.shCoeffs * 3) / 4096))
+        : decoded0.quantized
+        ? decoded0.shRows
+        : Math.max(decoded0.shRows, Math.ceil((peakPoints * decoded0.shStride) / 1024)))
+      : 0;
+    const shCapRows = peakShRows > 0 ? Math.max(peakShRows, Math.ceil(peakShRows * 1.15)) : 0;
+    const peakChunkRows = decoded0.chunk4dv
+      ? Math.max(decoded0.chunkRows, Math.ceil(Math.ceil(peakPoints / 256) / 256))
+      : 0;
+    const chunkCapRows = peakChunkRows > 0 ? Math.max(peakChunkRows, Math.ceil(peakChunkRows * 1.15)) : 0;
     const attrBytesPerTexel = decoded0.halfFloat ? 8 : 16;
     const isCompact = !!(decoded0.quantized || decoded0.chunk4dv);
     const slotBytes = decoded0.chunk4dv
@@ -426,6 +441,7 @@ export class PlySequenceController {
       decodeCount: this.decodeWorkers.length,
       budgetBytes,
       slotBytes,
+      peakPoints,
       maxSlots: this.sequence.maxSlots ?? null,
       frameCount: N,
       quantized: !!decoded0.quantized,
@@ -434,7 +450,7 @@ export class PlySequenceController {
       constrained,
       phone,
     };
-    globalThis.__xrRecorder?.mark?.('ply-seq-pool',{name:this.sequence.name,frames:N,poolSize,slotMiB:+(slotBytes/1048576).toFixed(2),quantized:!!decoded0.quantized,halfFloat:!!decoded0.halfFloat,points:decoded0.count,shCoeffs:decoded0.shCoeffs,constrained},true);
+    globalThis.__xrRecorder?.mark?.('ply-seq-pool',{name:this.sequence.name,frames:N,poolSize,slotMiB:+(slotBytes/1048576).toFixed(2),quantized:!!decoded0.quantized,chunk4dv:!!decoded0.chunk4dv,halfFloat:!!decoded0.halfFloat,points:decoded0.count,peakPoints,shCoeffs:decoded0.shCoeffs,constrained},true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({

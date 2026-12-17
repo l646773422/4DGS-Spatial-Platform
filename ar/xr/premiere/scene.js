@@ -421,7 +421,14 @@ export class PremiereScene extends XRObjectScene{
   const flags=compiled?.interactions;
   const pico=!this.preview||!!this.picoPreview;
   const motion=this.motions[0];
-  const sourceSha256=motion?.entry.sha256??(motion&&this.media.readMotion(motion.token)?.sha256);
+  const motionMetrics=motion&&this.media.readMotion(motion.token);
+  if(motionMetrics?.error&&this.reportedActorError!==motion.token){
+   this.reportedActorError=motion.token;
+   const actorErr=new Error('舞者序列播放中断：'+motionMetrics.error);
+   globalThis.__xrRecorder?.recordError?.('actor-midshow',actorErr,true);
+   this.onError?.(actorErr);
+  }
+  const sourceSha256=motion?.entry.sha256??motionMetrics?.sha256;
   const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,
    {pico,level,ignitedAt:this.ignitedAt,clipLength:d.clock.clipLength,sourceSha256}):null;
   const initialLevel=d.adaptive.level,evaluation=sample(t,initialLevel);
