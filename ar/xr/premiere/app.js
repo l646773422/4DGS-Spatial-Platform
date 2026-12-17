@@ -461,11 +461,12 @@ async function start(xr,light=lightEntry){
  retry.hidden=true;
  busy=true;syncEntry();
  const scale=light?.60:params.get('xrQuality')==='clear'?1:defaultXrScale;
- const frames=new FrameEvidence(()=> (session?.scene??immersive)?.director?.clock,
-  (tag,data)=>recorder.checkpoint(tag,data));
+ const glProbe=params.get('glTrace')==='1'?()=>session?.gl??host.gl:null;
+ const frames=new FrameEvidence(()=>(session?.scene??immersive)?.director?.clock,
+  (tag,data)=>recorder.checkpoint(tag,data),glProbe);
  audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),mode:xr||'desktop',
-  renderScale:xr?scale:null},frames);
+  renderScale:xr?scale:null,glTrace:!!glProbe},frames);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
