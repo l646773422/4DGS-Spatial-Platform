@@ -52,7 +52,7 @@ async function run(name,test,viewport={width:1440,height:900}){
    requestAnimationFrame(tick);
   }),n);
   const screenshot=key=>page.screenshot({path:file(key+'.png')});
-  const result=await test({...info,page,browser,root,file,frame,screenshot,requests,ranges,expected});
+  const result=await test({...info,page,browser,root,file,frame,screenshot,save,requests,ranges,expected});
   assert.deepEqual(errors,[]);
   assert.equal(expected.size,0);
   save('result',result);console.log(JSON.stringify(result));

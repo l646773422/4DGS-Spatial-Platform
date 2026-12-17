@@ -146,14 +146,21 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    await actor.load(content,source);
    signal.throwIfAborted();
    if(!actor.metrics.ready)throw actor.loadError??new Error(actor.metrics.error||'动画加载未完成');
+   this.resourceEvent?.('actor-upload',content.id);
    return id;
   }catch(error){abort();throw error;}
   finally{this.loadingMotions--;signal.removeEventListener('abort',abort);}
  }
 
- releaseMotion(id){this.motions.get(id)?.dispose();this.motions.delete(id);}
+ releaseMotion(id){
+  const actor=this.motions.get(id);
+  if(!actor)return;
+  actor.dispose();this.motions.delete(id);
+  this.resourceEvent?.('actor-release',actor.metrics?.contentId);
+ }
 
  unloadStage(keepClock=false){
+  const id=this.stage?.id;
   this.qualityTimer?.dispose();this.qualityTimer=null;
   this.stageSerial=(this.stageSerial??0)+1;
   this.stagePending=false;
@@ -163,6 +170,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    actor.renderer?.device?.releaseReflection();
    actor.renderer?.optics?.releaseShadow();
   }
+  if(id)this.resourceEvent?.('stage-release',id);
   if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
  }
 
@@ -200,6 +208,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
    this.qualityTimer=new FrameGpuMeter(this.gl);
    this.stage=host;
+   this.resourceEvent?.('stage-prefilter',id);
    return {name:host.box.name,cardInput:host.box.cardInput};
   }catch(error){host?.dispose();throw error;}
   finally{

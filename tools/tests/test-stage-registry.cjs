@@ -12,6 +12,13 @@ const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]
  const {STAGE_IDS}=await import('../../ar/xr/objects/scene-preset.js');
  const {BUILDERS}=await import('../../ar/xr/objects/stage/stage-set.js');
  const expected=Object.keys(STAGES).sort();
+ const triptych=['snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
+ const featured=read('ar/xr/premiere/app.js').match(/const FEATURED=\[([^;]+)\];/)[1];
+ for(const id of triptych){
+  assert.ok(expected.includes(id),id);
+  assert.ok(featured.includes("'"+id+"'"),id+' missing in foyer');
+  assert.ok(existsSync(resolve(root,'ar/xr/review',id+'.jpg')),id+' missing cover');
+ }
  const check=(name,items)=>assert.deepEqual(items.slice().sort(),expected,name);
  assert.throws(()=>check('missing',expected.slice(1)),assert.AssertionError);
  assert.throws(()=>check('duplicate',[...expected,expected[0]]),assert.AssertionError);
@@ -30,7 +37,8 @@ const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]
   assert.equal(typeof await BUILDERS[id](),'function',id);
   const show=deriveBlueprint(json('ar/content/stages/'+id+'/show.json'));
   assert.deepEqual(validateShowBlueprint(show).errors,[]);
-  if(show.entryMode==='first-light'){
+  if(triptych.includes(id)){
+   assert.equal(show.entryMode,'first-light');
    assert.ok(show.timeline.continuous&&show.opening.startMode==='interactive'&&!show.opening.enabled);
    assert.ok(show.effects.every(e=>!e.enabled));
    assert.ok(existsSync(resolve(root,'tools/stages/sources',id,'assets.lock.json')));

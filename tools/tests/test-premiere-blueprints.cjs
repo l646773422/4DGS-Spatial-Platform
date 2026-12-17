@@ -35,7 +35,8 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
  await page.goto(wifi+url);
  await page.waitForSelector('#enter:enabled');
  const list=await page.locator('#venues button').evaluateAll(items=>items.map(b=>b.dataset.show));
- assert.equal(list.length,6);
+ const {STAGES}=await import('../../ar/xr/show-blueprint.js');
+ assert.equal(list.length,Object.keys(STAGES).length+1);
  assert.ok(list.includes('neon-arena'));
  assert.equal(list[0],custom.id);
  assert.equal(await page.locator('#title').innerText(),custom.title);
@@ -44,7 +45,7 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   if(window.premiere&&!premiere.scene&&!document.querySelector('#notice').hidden&&!document.querySelector('#enter').disabled)
    throw Error(document.querySelector('#notice').textContent);
   const s=window.premiere?.scene;
-  return s?.snapshot?.blueprint?.id===id&&!s.applying&&!s.switching&&s.snapshot.clock.time>.1;
+  return s?.snapshot?.blueprint?.id===id&&!s.applying&&!s.switching&&(s.snapshot.clock.time>.1||s.standby&&s.canPerform);
  },id,{timeout:60000});
  await page.click('#enter');await ready(custom.id);
  const probe=async()=>page.evaluate(()=>{
@@ -98,6 +99,10 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
  const stages=[],cameras=[];
  for(const id of list.slice(1)){
   await page.evaluate(()=>premiere.scene.command({action:'venue'}));await ready(id);
+  if(await page.evaluate(()=>premiere.scene.standby)){
+   await page.evaluate(()=>premiere.scene.command({action:'snap'}));
+   await page.waitForFunction(()=>!premiere.scene.standby&&premiere.scene.snapshot.clock.time>.1);
+  }
   await page.evaluate(()=>{const d=premiere.scene.director;d.playing=false;d.seek(13.2);});
   await frame(5);
   const info=await probe();

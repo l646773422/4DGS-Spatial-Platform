@@ -49,23 +49,23 @@ run('review',async({origin,page,save,file,requests,ready,root,check,browser})=>{
   }
   return records;
  });
- assert.equal(new Set(matrix.map(JSON.stringify)).size,75);save('links',matrix);
+ assert.equal(new Set(matrix.map(JSON.stringify)).size,120);save('links',matrix);
  await click('#prev');await click('#next');
  await click('#mark');await page.selectOption('#result','issue');await page.fill('#notes','check α');await click('#save');
- await nav(page.url());assert.equal(await page.textContent('#count'),'1 / 75');
+ await nav(page.url());assert.equal(await page.textContent('#count'),'1 / 120');
  await click('#pending');
  const next=new URL(page.url()).searchParams;
  assert.equal(next.get('stage'), 'prism-nova');assert.equal(next.get('mode'),'auto');
  await act('room','mr');await page.selectOption('#tier','lite');
- await click('#log');await page.selectOption('#filter','neon-arena');await shot('matrix');
- await act('device','pico');assert.match(await page.textContent('#scope'),/0 \/ 75/);
+ await click('#log');await page.selectOption('#filter','dunhuang-grotto');await shot('matrix');
+ await act('device','pico');assert.match(await page.textContent('#scope'),/0 \/ 120/);
  await act('device','desktop');
  const [dl]=await Promise.all([page.waitForEvent('download'),click('#download')]);
  await dl.saveAs(file('download.json'));
  const logs=JSON.parse(fs.readFileSync(file('download.json')));
- assert.equal(logs.entries['desktop/neon-arena/instant/interactive'].notes,'check α');
+ assert.equal(logs.entries['desktop/dunhuang-grotto/instant/interactive'].notes,'check α');
  await click('#cases [data-status="issue"]');
- assert.equal(await page.textContent('#name'),'心动竞技场');
+ assert.equal(await page.textContent('#name'),'盛唐敦煌');
  assert.equal(await page.inputValue('#tier'),'high');assert.equal(new URL(page.url()).searchParams.get('room'),'vr');
  assert.ok(!requests.some(s=>s.includes('/vendor/three/')||/\.(glb|gsseq|ftc|hdr)($|\?)/.test(s)),'launcher fetched unselected heavy assets');
  await act('room','mr');await act('mode','auto');
@@ -80,7 +80,7 @@ run('review',async({origin,page,save,file,requests,ready,root,check,browser})=>{
  await page.waitForFunction(()=>studio.session.scene.director.opening.events.at(-1)?.kind==='complete');
  const report=await page.evaluate(()=>({diag:studio.diagnostics(),state:studio.session.renderer.renderScene.stageState,
   intro:studio.session.scene.intro,selector:document.getElementById('actor').value}));
- assert.equal(report.diag.stage.id,'neon-arena');
+ assert.equal(report.diag.stage.id,'dunhuang-grotto');
  assert.equal(report.state.target,0);assert.equal(report.state.quality,'lite');assert.equal(report.state.accumulation,'direct');
  assert.equal(report.intro.reducedMotion,true);assert.equal(report.diag.adaptive.enabled,false);
  save('local',report);await shot('studio-local');
@@ -155,5 +155,5 @@ run('review',async({origin,page,save,file,requests,ready,root,check,browser})=>{
  assert.ok(await page.isHidden('#custom'));
  await check();
  console.log('PASS custom title forwarding, settings restoration and malformed link fallback');
- console.log('PASS six layouts, 75 cases, five v2 destinations, local review records and export, v3 MR desktop and mock XR');
+ console.log('PASS six layouts, 120 cases, eight v2 destinations, local review records and export, v3 MR desktop and mock XR');
 },{viewport:{width:1440,height:900}}).catch(e=>{console.error(e);process.exitCode=1;});
