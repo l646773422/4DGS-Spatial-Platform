@@ -31,10 +31,10 @@ export function renderer(gl,target){
 
 export function mount(options){
  const {media,exit,audio,preview=false,virtual=false,spaceId,stage,reduced,error,notify}=options;
- let actor=cast.find(a=>a.id===(options.content||'id01'))??cast[0];
+ let actor=options.checkedActor??cast.find(a=>a.id===(options.content||'id01'))??cast[0];
  const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced},
   load:loadObject,loadTableAsset:loadDisplayTable,tableEntry:TABLE_ENTRY,objects,reduced,
-  library:options.library,editor:!!options.editor});
+  library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
  if(!preview)scene.releaseTasks=beginImmersiveTasks();
@@ -44,9 +44,11 @@ export function mount(options){
    const show=options.blueprint??(await options.library.get(options.showId)).show;
    controller.signal.throwIfAborted();
    await scene.installBlueprint(show,controller.signal);
-   if(!options.content&&!options.localActor)actor=await scene.actorFor(show,controller.signal);
+   if(!options.checkedActor&&!options.content&&!options.localActor)actor=await scene.actorFor(show,controller.signal);
   }
-  if(options.localActor){
+  if(options.checkedActor){
+   scene.symphony=actor.symphony;
+  }else if(options.localActor){
    if(options.localActor.localSequence){
     actor=options.localActor;
    }else if(options.localActor.kind==='local-media'){
@@ -62,7 +64,8 @@ export function mount(options){
    actor=await castEntry(options.castId,controller.signal);
    if(scene.disposed)return;
    scene.symphony=actor.symphony;
-  }else if(!preview&&actor.configUrl){
+  }
+  if(!preview&&actor.configUrl){
    // Overlap the network/cache read only. The stage and dancer still upload
    // into the shared context in order, with one owner for cancellation.
    media.prefetchMotion?.(actor,new AssetSource(actor));

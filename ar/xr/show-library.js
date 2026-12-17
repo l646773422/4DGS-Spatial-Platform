@@ -6,35 +6,35 @@ async function read(url,options){
  return {show:await response.json(),etag:response.headers.get('ETag')};
 }
 
-export async function builtInShow(id){
+export async function builtInShow(id,{signal}={}){
  if(!Object.hasOwn(STAGES,id))throw Error('未知舞台');
  const url=new URL('../content/stages/'+id+'/show.json',import.meta.url);
- return deriveBlueprint((await read(url)).show);
+ return deriveBlueprint((await read(url,{signal})).show);
 }
 
-export async function readLibrary(token){
+export async function readLibrary(token,signal){
  const headers=token?{Authorization:'Bearer '+token}:{};
- const {show:data}=await read('/api/shows',{headers});
+ const {show:data}=await read('/api/shows',{headers,signal});
  const {items,defaultShowId}=data;
  items.sort((a,b)=>Number(b.id===defaultShowId)-Number(a.id===defaultShowId));
- return {...data,dynamic:true,async get(id){
+ return {...data,dynamic:true,async get(id,signal){
   if(!isShowId(id))throw Error('无效的剧目编号');
-  const result=await read('/api/shows/'+id);
+  const result=await read('/api/shows/'+id,{signal});
   const {errors}=validateShowBlueprint(result.show);
   if(errors.length)throw Error('蓝图错误 '+errors[0].pointer+' '+errors[0].message);
   return result;
  }};
 }
 
-export async function openLibrary(token){
+export async function openLibrary(token,signal){
  const catalog=new URL('../content/catalog.json',import.meta.url);
- const response=await fetch(catalog,{method:'HEAD',cache:'no-cache'});
+ const response=await fetch(catalog,{method:'HEAD',cache:'no-cache',signal});
  if(response.headers.get('X-Show-Store')==='1'){
-  const lib=await readLibrary(token);
+  const lib=await readLibrary(token,signal);
   lib.reportEnabled=response.headers.get('X-Report-Endpoint')==='1';
   return lib;
  }
- const builtins=await Promise.all(Object.keys(STAGES).map(builtInShow));
+ const builtins=await Promise.all(Object.keys(STAGES).map(id=>builtInShow(id,{signal})));
  const items=builtins.map(({id,title,subtitle,description})=>({id,title,subtitle,description,
   stageId:id,revision:0,builtin:true,overridden:false,etag:null}));
  return {items,defaultShowId:items[0].id,writeEnabled:false,dynamic:false,async get(id){
