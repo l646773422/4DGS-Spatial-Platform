@@ -87,3 +87,18 @@ test('missing draws do not masquerade as frame zero',()=>{
  const row=unpack()[0];
  assert.equal(row.actorEyeMask,0);assert.equal(row.drawnFrame,null);assert.equal(row.targetFrame,5);
 });
+
+test('a frozen clip and a player a few frames ahead do not count as a sustained stall',()=>{
+ const {draw,marks}=setup();
+ for(let i=0;i<60;i++)draw(26+i/30,17,{clip:2});
+ for(let i=0;i<80;i++){
+  const clip=8.5+i/30;
+  draw(28+i/30,(Math.floor(clip*25)+3)%250,{clip});
+ }
+ assert.equal(marks.filter(m=>m.tag==='actor-stall').length,0);
+ for(let i=0;i<60;i++)draw(31+i/30,17,{clip:6+i/30});
+ const stalls=marks.filter(m=>m.tag==='actor-stall');
+ assert.equal(stalls.length,1);
+ assert.equal(stalls[0].lastDrawnFrame,17);
+ assert.ok(stalls[0].lagFrames>125);
+});

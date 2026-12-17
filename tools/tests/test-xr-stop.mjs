@@ -147,3 +147,14 @@ test('context loss retains status, stage and actual intent when session.end reje
  assert.equal(diag.current.secondary[0].message,'already ended');
  assert.equal(host.phase,'idle');
 });
+
+test('a throwing XR timestamp getter stays inside the frame boundary',async t=>{
+ const {host,diag,session,errors}=fixture(t,{evidence:()=>({begin(){},failure(){},step(){},end(){}})});
+ await host.start('premiere');
+ for(let i=0;i<3;i++)session.tick(i*16,{get predictedDisplayTime(){throw Error('invalid native frame');}});
+ assert.equal(errors.length,3);
+ assert.equal(diag.current.stopReason,'frame-errors');
+ assert.equal(diag.current.firstFatal.frameId,1);
+ assert.equal(diag.current.stopIntent.frameId,3);
+ assert.equal(host.phase,'idle');
+});

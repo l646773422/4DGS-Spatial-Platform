@@ -156,3 +156,40 @@ test('survival markers belong to the released run even after entering another sh
  assert.equal(r.reportFor(first).context.showId,'test-show');
  assert.equal(r.reportFor(first).firstFatal.message,'first error');
 });
+
+test('a retry from an older tab cannot overwrite a newer fault for the same run',async t=>{
+ const h=harness(t);
+ h.respond(()=>new Response('',{status:503}));
+ const live=h.create();
+ live.startRun(context);await settle();
+ const stale=h.create();
+ live.stopIntent(failure());live.finish(failure());await settle();
+ const count=h.requests.length;
+ await stale.retryPending();
+ assert.equal(h.requests.length,count);
+ assert.equal(h.create().recoverPreviousCrash().firstFatal.message,'first error');
+});
+
+test('bare credentials are removed even without URL punctuation',async t=>{
+ const h=harness(t),r=h.create();
+ r.startRun(context);
+ r.recordError('audio',Error('Bearer sensitiveValue'));
+ await settle();
+ for(const raw of h.data.values())assert.doesNotMatch(raw,/sensitiveValue/);
+ for(const {body} of h.requests)assert.doesNotMatch(body,/sensitiveValue/);
+});
+
+test('entrance checkpoints retain the earlier rows if the process is lost before another heartbeat',async t=>{
+ const h=harness(t),r=h.create('premiere',null);
+ const rows=Array.from({length:301},(_,i)=>[i+1,5600123.331+i,11.523,5600134.021+i,'visible',true,
+  23+i/120,23+(i+1)/120,i/120-1,i%250,i%250,'rAF',3,3,2,0,null]);
+ const frames={pack:(limit=rows.length)=>({columns:['frameId'],rows:rows.slice(-limit)}),freeze(){}};
+ r.startRun(context,frames);
+ r.flush('heartbeat');
+ r.checkpoint('awaken+0.5',{frameId:301});
+ r.checkpoint('first-growth',{frameIndex:41,slotId:1});
+ const saved=h.create().recoverPreviousCrash();
+ assert.equal(saved.frameRing.rows.length,301);
+ assert.equal(saved.frameRing.rows[0][0],1);
+ assert.ok(Buffer.byteLength(JSON.stringify(saved))<=60000);
+});
