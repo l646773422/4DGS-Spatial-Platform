@@ -106,7 +106,7 @@ function paintPlaque(canvas, {title = '星穹剧场', subtitle = '', artist} = {
 
  g.fillStyle = 'rgba(244, 248, 255, 0.92)';
  g.font = '500 24px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
- g.fillText('打响指  ·  捏合  ·  点击  启幕', w * 0.5, pillY + pillH * 0.5 + 1);
+ g.fillText('打响指 · 启幕', w * 0.5, pillY + pillH * 0.5 + 1);
 }
 
 function curvedPlate() {

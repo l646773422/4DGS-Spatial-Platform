@@ -100,7 +100,6 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.lensOverlay=new XRLensOverlay(this);
    this.consoles=new XRConsoleRenderer(this);
    this.realityRip=new XRRealityRipEffect(this);
-   this.handGuide=new XRHandGuide(this);
    this.virtualHands=new XRVirtualHands(gl);
    this.vrEnvironment=new XRVREnvironmentRenderer(this);
   }catch(error){this.consoles?.dispose();this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
@@ -120,6 +119,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  enablePremiere(optics){
   if(this.motions.size||this.stage)throw Error('Select the Premiere profile before loading');
   this.premiere=optics;
+  if(!this.desktopTarget)this.snapCharge.ensureProgram();
   this.api.installShowAssets=assets=>this.installShowAssets(assets);
   this.api.objectMetrics=()=>({objectSplats:this.showSplats??0,overlayDrawCalls:this.overlayDrawCalls??0,
    objectSortMs:this.propLayer?.sortMs??0});
@@ -546,7 +546,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.telekinesis.drawPalm(vp,frame.viewerMatrix,scene.telekinesis,frame.time);
  }
 
- drawRay(vp,frame,ray){this.handGuide.draw(vp,frame.viewerMatrix,ray);}
+ drawRay(vp,frame,ray){
+  if(this.premiere)return;
+  this.handGuide??=new XRHandGuide(this);
+  this.handGuide.draw(vp,frame.viewerMatrix,ray);
+ }
 
  dispose(){
   this.disposed=true;

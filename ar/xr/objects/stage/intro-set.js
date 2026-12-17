@@ -62,6 +62,11 @@ export async function createOpening({A,C},signal,config){
  const background=curtain(A,-1000),fade=curtain(C,-1000);
  return {
   cardInput:(op,frame,pose)=>consultCard(op,frame,pose,bookHit),
+  dispose(){
+   // Variants are built after the stage's resource inventory is captured.
+   for(const {part} of variantLayers.values())part.dispose();
+   variantLayers.clear();
+  },
   update(pose,scene,blend,gain){
    const state=scene.opening;
    root.visible=!!state;

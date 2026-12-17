@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three/build/three.module.min.js';
-import {rows} from './dock.js';
+import {rows,standbyControls} from './dock.js';
 
 const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function labels(v){
@@ -67,7 +67,7 @@ function build(parent,row){
   if(!mesh.visible)return;
   material.uniforms.alpha.value=state.opacity*(blend==='additive'?.68:1);
   progress.value=state.duration?state.time/state.duration:0;
-  const key=row.cells.map(({id})=>l[id]+(id===state.focus?'*':'')).join();
+  const key=state.standby+row.cells.map(({id})=>l[id]+(id===state.focus?'*':'')).join();
   if(key===last)return;
   last=key;
   const fill=c.createLinearGradient(0,0,0,h);
@@ -78,6 +78,7 @@ function build(parent,row){
   for(const {id,left,width} of row.cells){
    const x=(.5+(left+width/2)/row.width)*w,size=width/row.width*w;
    c.save();c.translate(x,h/2);
+   if(state.standby&&id!=='title'&&!standbyControls.has(id))c.globalAlpha=.27;
    if(id===state.focus||id==='play'){
     c.fillStyle=id===state.focus?'#ffffffee':'#ffffff94';
     c.beginPath();c.roundRect(-size/2+8,-55,size-16,110,55);c.fill();
