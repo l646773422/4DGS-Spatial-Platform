@@ -32,9 +32,14 @@ export function createBook(group){
     const color=state.config?.colors?.[i]??defaultColors[i];
     if(color!==previous[i])palette[i].value.set(previous[i]=color);
    }
-   const aperture=state.reducedMotion?1:.14+.86*(state.matchCut??1);
-   root.scale.setScalar(aperture);
-   root.position.set(0,1.13*(1-aperture),-.75*(1-aperture));
+   const m=state.reducedMotion?1:Math.max(0,Math.min(1,state.matchCut??1));
+   const arrive=1-Math.pow(1-m,3.0);
+   const remain=1-arrive;
+   const scale=.54+.46*arrive;
+   root.scale.setScalar(scale);
+   // Float calmly forward out of the parting nebula mist and come to a serene stop.
+   root.position.set(.12*remain,.34*remain,-5.6*remain);
+   root.rotation.set(-.12*remain,.36*remain,.04*remain);
    gallery(state);binding(state);crown(state);card(state);
   },
   // The standalone viewer owns this path. Inside StageSet all resources are

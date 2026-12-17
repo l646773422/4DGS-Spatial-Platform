@@ -93,7 +93,7 @@ export class InputOwnershipStack{
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,petal,performing,prop,props,interactions={},enabled=true}){
+ update(frame,{dock,core,petal,performing,standby=false,plaque=null,prop,props,interactions={},enabled=true}){
   const {time,viewerMatrix}=frame;
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={},rays=[];
@@ -150,6 +150,14 @@ export class InputOwnershipStack{
     if(s.press||star.touch)emit(s,'ignite',star.at);
     continue;
    }
+   if(standby){
+    const hitPlaque=targetHit(s,plaque,.62);
+    if(hitPlaque){
+     own(s,3,hitPlaque);
+     if(s.press||hitPlaque.touch)emit(s,'startPlaque',hitPlaque.at);
+     continue;
+    }
+   }
    available.push(s);
   }
   const left=available.find(s=>s.kind==='hand'&&s.side==='left');
@@ -180,6 +188,17 @@ export class InputOwnershipStack{
     if(s.press){
      this.held=s.id;this.heldProp=object.propId;st.range=gap(s.ray.origin,object.at);
      emit(s,'grab',object.at);
+    }
+    continue;
+   }
+   if(standby){
+    const gesture=snap(s,time);
+    if(gesture){
+     own(s,5);
+     if(gesture==='snap'||gesture==='charge')emit(s,'startPlaque',s.j[4]);
+     else view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',progress:Math.min(1,(time-st.since)/950)};
+    }else if(s.kind==='controller'&&s.press){
+     own(s,5);emit(s,'startPlaque',s.ray.origin);
     }
     continue;
    }

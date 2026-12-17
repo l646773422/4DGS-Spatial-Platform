@@ -2,7 +2,17 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {prepareFont,createTitle} from './intro-title.js';
 import {createBook,bookHit} from './intro-book.js';
 import {createVault} from './intro-vault.js';
+import {createPlaque} from './intro-plaque.js';
 import {consultCard} from './intro-input.js';
+import {createOpeningVariant as createAntigravityOpening} from './openings/antigravity/index.js';
+import {createOpeningVariant as createCodexOpening} from './openings/codex/index.js';
+import {createOpeningVariant as createCodebuddyOpening} from './openings/codebuddy/index.js';
+
+const VARIANT_FACTORIES={
+ antigravity:createAntigravityOpening,
+ codex:createCodexOpening,
+ codebuddy:createCodebuddyOpening
+};
 
 // The vault has its own transform. Hiding the stage during Act I must
 // never hide the book, and head tracking must never move the whole set.
@@ -20,7 +30,20 @@ export async function createOpening({A,C},signal,config){
    if(shown)part.update(state);
   };
  };
- const vault=layer(createVault),book=layer(createBook),title=layer(createTitle);
+ const vault=layer(createVault),book=layer(createBook),title=layer(createTitle),plaque=layer(createPlaque);
+ const variantLayers=new Map();
+ const getVariant=key=>{
+  let entry=variantLayers.get(key);
+  if(!entry){
+   const group=new T.Group();
+   group.name='Opening variant · '+key;
+   root.add(group);
+   const part=VARIANT_FACTORIES[key](group,{THREE:T,createTitle});
+   entry={group,part};
+   variantLayers.set(key,entry);
+  }
+  return entry;
+ };
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  function curtain(scene,order){
@@ -52,10 +75,24 @@ export async function createOpening({A,C},signal,config){
    if(!state)return;
    root.position.fromArray(pose.center);root.rotation.y=pose.yaw;
    const params={...state,gain};
-   // Cull the last dim shock front before the full arena becomes visible.
-   vault(state.tunnelAlpha+state.vaultAlpha>.005||state.burst>.052,params);
-   book(state.bookAlpha>.001,params);
-   title(state.titleAlpha>.001,params);
+   const variantKey=state.variant&&VARIANT_FACTORIES[state.variant]?state.variant:null;
+   if(variantKey){
+    vault(false,params);
+    book(false,params);
+    title(false,params);
+    for(const [k,v] of variantLayers)if(k!==variantKey)v.group.visible=false;
+    const active=getVariant(variantKey);
+    const showVariant=state.standby||(state.tunnelAlpha??0)+(state.vaultAlpha??0)+(state.standbyAlpha??0)+(state.bookAlpha??0)+(state.titleAlpha??0)>.001;
+    active.group.visible=showVariant;
+    if(showVariant)active.part.update(params);
+   }else{
+    for(const v of variantLayers.values())v.group.visible=false;
+    // Cull the last dim shock front before the full arena becomes visible.
+    vault((state.tunnelAlpha??0)+(state.vaultAlpha??0)+(state.standbyAlpha??0)>.005||(state.burst??0)>.052,params);
+    book((state.bookAlpha??0)>.001,params);
+    title((state.titleAlpha??0)>.001,params);
+   }
+   plaque((state.plaqueAlpha??0)>.001,params);
   }
  };
 }

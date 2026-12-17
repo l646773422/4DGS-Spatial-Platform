@@ -397,7 +397,7 @@ export class Inspector{
  }
  durationHint(){
   const line=presentationLine(this.show);
-  return line.introDuration?'下方填写原始主场秒数。长序替换开场，苏醒在 14 秒，播放总长 '+Number(line.duration.toFixed(2))+' 秒。':
+  return line.introDuration?'下方填写原始主场秒数。长序替换开场，苏醒在 '+line.introDuration+' 秒，播放总长 '+Number(line.duration.toFixed(2))+' 秒。':
    '主场 5 至 180 秒。缩短到消散节点之前时，按比例调整节点与时间窗。';
  }
  timeline(){

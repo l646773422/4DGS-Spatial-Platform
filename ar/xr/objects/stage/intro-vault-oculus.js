@@ -147,7 +147,7 @@ const moteVertex=`
   gl_PointSize=clamp(.5*viewport.w*projectionMatrix[1][1]*diameter,2.4,18.);
   vec3 tint=mix(iris,ice,seed.z);
   if(seed.z>.83)tint=gold;
-  float weight=mix(vaultAlpha*.72,min(1.,vaultAlpha+tunnelAlpha*.67),far);
+  float weight=mix(vaultAlpha*mix(.72,.28,minimal)+standbyAlpha*.12,min(1.,vaultAlpha*mix(1.,.55,minimal)+tunnelAlpha*mix(.78,.28,minimal)+standbyAlpha*.42),far);
   float clear=smoothstep(.12,.51,length(v.xy)/max(.1,-v.z));
   weight*=mix(.13,1.,clear)*smoothstep(.83,2.12,range)*(.41+.59*flutter);
   glow=vec4(tint*(.39+2.75*bright),weight*(.65+bright));
@@ -200,12 +200,27 @@ export function buildOculus(make,random){
  light.position.set(0,1.25,-.18);
  const motes=make('Stardust',field(random),moteVertex,moteFragment,-850,{points:true});
  const wave=make('Chime',new T.SphereGeometry(1,64,36),burstVertex,burstFragment,-840,{side:T.BackSide});
- return (alpha,surge,particles,lite,atFeet)=>{
-  ribs.visible=light.visible=crown.visible=lake.visible=alpha>.001;
+ return (alpha,surge,particles,lite,atFeet,standby=0,minimal=false)=>{
+  // In PICO-inspired cinema premiere mode, remove busy dome ribs and floor target ring:
+  // keep pure dark negative space + ONE soft slightly tilted overhead spotlight cone + sparse stars.
+  ribs.visible=lake.visible=!minimal&&alpha>.001;
+  crown.visible=light.visible=alpha>.001;
+  if(minimal){
+   crown.position.set(-.18,2.42,-.24);
+   crown.scale.setScalar(.54);
+   light.position.set(-.12,1.28,-.22);
+   light.rotation.z=-.12;
+  }else{
+   crown.position.set(0,2.36,-.17);
+   crown.scale.setScalar(.84);
+   light.position.set(0,1.25,-.18);
+   light.rotation.z=0;
+  }
   wave.visible=surge>.001;
   wave.position.set(0,atFeet?.06:1.25,atFeet?0:-.34);
   wave.scale.y=atFeet?.15:1;
   motes.visible=particles>0;
-  motes.geometry.setDrawRange(0,Math.round(particles*(lite?1050:2500)));
+  const density=minimal?(standby>.01&&alpha<.01?.14:.26):(standby>.01&&alpha<.01?.32:1);
+  motes.geometry.setDrawRange(0,Math.round(particles*density*(lite?1050:2500)));
  };
 }

@@ -37,13 +37,33 @@ export class TheatreCamera extends CameraRig{
    this.focus.set(.18-.58*breakdown,.97+.1*finale,0);
    c.fov=40-intro*3-4*breakdown+4*finale;
   }
-  // Keep the folio still and centred while it can be touched. Blend back to
-  // the same main camera path as the short show, without moving an XR viewer.
+  // Gentle silky cinema FOV breath during the nebula traversal, rock-steady
+  // framing during the grotto/folio hover, then soft transition into the main stage.
   if(line?.introDuration&&time<line.introDuration){
-   const mix=1-smooth(line.introDuration-1.5,line.introDuration,time);
-   c.position.lerp({x:0,y:1.55,z:4.2},mix);
-   this.focus.lerp({x:0,y:1.13,z:0},mix);
-   c.fov+=(40-c.fov)*mix;
+   const mix=1-smooth(line.introDuration-1.1,line.introDuration,time);
+   if(line.introDuration>=24){
+    const accel=smooth(1.8,5.4,time),decel=1-smooth(8.8,12.8,time);
+    const speed=still?0:Math.pow(Math.max(0,accel*decel),1.15);
+    const tremor=speed*.0055;
+    const tx=still?0:Math.sin(time*17.3)*tremor;
+    const ty=still?0:Math.cos(time*13.7)*tremor*.7;
+    const sway=still?0:smooth(12.8,14.5,time)*Math.sin(time*.35)*.06;
+    c.position.lerp({x:tx+sway,y:1.55+ty,z:4.2},mix);
+    this.focus.lerp({x:0,y:1.46,z:0},mix);
+    const introFov=still?42:42+12.0*speed;
+    c.fov+=(introFov-c.fov)*mix;
+   }else{
+    const warpU=Math.max(0,Math.min(1,(time-1.15)/4.45));
+    const accel=smooth(.22,.52,warpU),decel=1-smooth(.60,.94,warpU);
+    const speed=still?0:Math.pow(Math.max(0,accel*decel),1.2);
+    const arrive=smooth(1.15,6.2,time);
+    const driftZ=still?4.2:4.42-.22*arrive-.06*speed;
+    const driftY=still?1.55:1.54+.01*arrive+.015*speed;
+    c.position.lerp({x:0,y:driftY,z:driftZ},mix);
+    this.focus.lerp({x:0,y:1.13+.03*(1-arrive),z:0},mix);
+    const introFov=still?40:39+1.0*arrive+6.0*speed;
+    c.fov+=(introFov-c.fov)*mix;
+   }
   }
   c.fov=Math.min(75,c.fov/Math.max(.45,narrow));
   return super.view(w,h,t);

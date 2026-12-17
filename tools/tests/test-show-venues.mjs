@@ -17,7 +17,7 @@ assert.equal(sea(18).tide.bubbleAge,0);
 assert.equal(sea(18.31).tide.flowTime,16);
 assert.ok(sea(18.7).tide.flowTime>16);
 assert.equal(sea(17).tide.flowTime,16);
-assert.equal(view({...abyss,opening:{enabled:true}})(26).tide.flowTime,16);
+assert.equal(view({...abyss,opening:{enabled:true}})(32).tide.flowTime,16);
 const space=view(orbit);
 for(const at of [6.7,18.7]){
  const beat=60/orbit.timeline.bpm;
@@ -35,5 +35,5 @@ for(const at of [6.7,18.7]){
 assert.equal(space(16).alignment,null);
 assert.equal(space(19.4,{clipLength:5}).alignment.at,19.4);
 assert.equal(view({...orbit,actionCues:[]})(6.7).alignment,null);
-assert.ok(view({...orbit,opening:{enabled:true}})(14.7).alignment.held);
+assert.ok(view({...orbit,opening:{enabled:true}})(20.7).alignment.held);
 console.log('PASS · frozen sea, delayed currents, clip-aware one-beat alignment on both takes');

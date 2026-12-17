@@ -291,7 +291,7 @@ export class Timeline{
    label.style.left=(left-a*scale)+'px';label.style.maxWidth=width+'px';
   });
   if(line.introDuration){
-   const intro=place(acts,'act-seg prologue','序章 · 14 s',0,100*line.introDuration/duration);
+   const intro=place(acts,'act-seg prologue','序章 · '+line.introDuration+' s',0,100*line.introDuration/duration);
    intro.title='虫洞 · 翻书 · 艺人卡 · 粒子标题';
   }
   let last=-Infinity;
@@ -299,7 +299,7 @@ export class Timeline{
    const time=line[cue+'AtSec'],label=cueNames[cue]+' '+round(time)+'s';
    const pin=place(acts,'cue-pin'+(this.drag?.cue===cue?' dragging':''),'',100*time/duration);
    const fixed=!!line.introDuration&&cue==='awaken';
-   pin.dataset.cue=cue;pin.title=fixed?'长序首拍固定在 14 秒':label;pin.tabIndex=0;
+   pin.dataset.cue=cue;pin.title=fixed?'长序首拍固定在 '+line.introDuration+' 秒':label;pin.tabIndex=0;
    if(fixed)pin.setAttribute('aria-disabled','true');
    pin.setAttribute('role','slider');pin.setAttribute('aria-label',cueNames[cue]);
    pin.setAttribute('aria-valuenow',time);pin.setAttribute('aria-valuemax',duration);

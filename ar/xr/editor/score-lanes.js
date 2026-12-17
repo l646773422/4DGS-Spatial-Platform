@@ -17,7 +17,7 @@ export function drawAudio(editor,line){
   $(tag).textContent=end>start?seconds(end-start):'未启用';
   $(lane).replaceChildren();
   if(end<=start){
-   $(lane).append(div('empty-lane',slot==='introTrack'?'开启 14 秒序章后播放':'沿用主曲，可在配乐中添加提示音'));
+   $(lane).append(div('empty-lane',slot==='introTrack'?'开启 20 秒序章后播放':'沿用主曲，可在配乐中添加提示音'));
    return;
   }
   const bar=div('audio-clip',name);

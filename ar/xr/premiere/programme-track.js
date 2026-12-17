@@ -6,15 +6,15 @@ const tau=2*Math.PI;
 
 // A seekable, quiet fallback for the vault, folio and title. Generate only the
 // current window, directly into the same stereo bus as the other two tracks.
-function prelude(left,right,start,n,bpm){
+function prelude(left,right,start,n,bpm,endSec=18.75){
  const interval=60/bpm,scale=[220,277.18,329.63,415.3,493.88,554.37,659.26,830.61];
  for(let j=0;j<n;j++){
   const t=(start+j)/HZ,beat=Math.floor(t/interval),u=t-beat*interval;
-  const freq=scale[(beat*3+(t>=8.58?1:0))%8];
+  const freq=scale[(beat*3+(t>=15.8?1:0))%8];
   const p=tau*freq*u;
   const note=.095*clamp(u*360)*Math.exp(-u*6)*(Math.sin(p)+.24*Math.sin(2.003*p));
   const bed=.035*(Math.sin(t*tau*110)+Math.sin(t*tau*164.81));
-  const depth=clamp(t*3)*clamp((13.2-t)*2);
+  const depth=clamp((t-.55)*1.2)*clamp((endSec-.35-t)*1.8);
   const pan=.35*Math.sin(beat);
   left[j]+=depth*(bed+note*(1-pan));right[j]+=depth*(bed+note*(1+pan));
  }
@@ -68,7 +68,7 @@ export class ProgrammeReader{
    if(intro)await add(intro,0,transition,0,.85,'pad',frames(.26));
    else if(!settings.introTrack){
     const length=Math.min(n,transition-start);
-    prelude(left,right,start,length,line.bpm);
+    prelude(left,right,start,length,line.bpm,line.transitionSec);
     for(let i=Math.max(0,length-frames(.26));i<length;i++){
      const weight=clamp((transition-start-i)/frames(.26));left[i]*=weight;right[i]*=weight;
     }

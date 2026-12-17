@@ -77,7 +77,9 @@ export function programmePanel(panel){
   return row(name,input);
  };
  const preview=div('insp-actions preview-cuts');
- const cuts=config.enabled?[[1.6,'洞口'],[5.9,'书页'],[7.36,'艺人卡'],[11.4,'片名']]:[
+ const isTunnelVariant=config.enabled&&config.variant&&config.variant!=='default';
+ const cuts=isTunnelVariant?[[3.0,'起步加速'],[7.0,'高速穿梭'],[11.8,'驶入洞窟'],[15.5,'日光洞窟'],[20.2,'片名']]
+  :config.enabled?[[2.4,'星云洞口'],[6.8,'典籍悬停'],[13.4,'艺人卡'],[17.2,'片名']]:[
   [Math.min(1.7,line.awakenAtSec/2),line.entryMode==='statue-awaken'?'主题签':'开场'],[line.awakenAtSec,'苏醒']];
  for(const [t,label] of cuts){
   const seek=button(label,()=>editor.viewport.seek(t,true),'','btn ghost');
@@ -96,13 +98,29 @@ export function programmePanel(panel){
    entry('正文','pageBody'+i,'body',240,s=>page(s,i),data,{type:'area'}),
    imageField(panel,'剧照','still'+i,data.image,(s,id)=>assign(page(s,i),'image',id)));
  });
+ const enabledToggle=setA11y(button('',()=>editor.edit(s=>{
+  const op=opening(s),next=!op.enabled;
+  op.enabled=next;
+  if(next&&!op.startMode)op.startMode='interactive';
+ }),'openingEnabled','toggle-pill'+(config.enabled?' on':'')),'完整长序 · 20 秒');
+ enabledToggle.setAttribute('role','switch');
+ enabledToggle.setAttribute('aria-checked',String(!!config.enabled));
  return [
   card('开场导演 · 共 '+Number(line.duration.toFixed(2))+' 秒',
-   panel.toggle('完整长序 · 14 秒','openingEnabled','opening.enabled',!!config.enabled),
+   row('完整长序 · 20 秒',enabledToggle),
+   panel.select('起演方式','openingStartMode',config.startMode??'auto',[
+    ['interactive','开场牌待机（响指 / 点击触发）'],['auto','自动直接开演']
+   ],(s,v)=>{opening(s).startMode=v;}),
+   panel.select('开场方案','openingVariant',config.variant??'default',[
+    ['default','默认星云典籍（20 秒）'],
+    ['antigravity','星际洞窟 · Antigravity版（24 秒）'],
+    ['codex','星际洞窟 · Codex版（24 秒）'],
+    ['codebuddy','星际洞窟 · CodeBuddy版（24 秒）']
+   ],(s,v)=>{opening(s).variant=v;}),
    panel.select('入场方式','entryMode',show.entryMode??'statue-awaken',[
     ['statue-awaken','玉像苏醒'],['blackout-drop','暗场骤亮'],['spotlight-reveal','追光显影'],['wormhole-arrive','虫洞抵达']
    ],(s,v)=>{s.entryMode=v;}),
-   preview,note(config.enabled?'长序替换原开场，14 秒直入首拍。书页、艺人卡与粒子标题在此生效。':
+   preview,note(config.enabled?'长序替换原开场，20 秒电影节奏直入首拍。选「开场牌待机」时进场先呈纯黑深空与极简开场牌，打响指或点击后柔和隐退并开启星云穿越。':
     line.entryMode==='statue-awaken'?'短场默认由星核引导。艺人肖像与签名也用于月签。':'此入场方式跳过星核引导，直接衔接首拍。')),
   card('片名与图形',entry('片名','openingTitle','title',64,opening,config),
    entry('副题','openingSubtitle','subtitle',90,opening,config),

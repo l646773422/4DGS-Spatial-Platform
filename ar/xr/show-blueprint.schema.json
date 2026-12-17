@@ -70,6 +70,8 @@
       "type": "object",
       "properties": {
         "enabled":{"type":"boolean"},
+        "startMode":{"enum":["interactive","auto"]},
+        "variant":{"enum":["default","antigravity","codex","codebuddy"]},
         "title":{"type":"string","maxLength":64},
         "subtitle":{"type":"string","maxLength":90},
         "logo":{"$ref":"#/$defs/showId"},
