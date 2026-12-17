@@ -4,7 +4,16 @@
     "prism-nova": {"name":"星穹棱镜","subtitle":"Prism Nova","description":"棱镜折开星光，舞步踏亮穹顶。\n伸手接住一束光，加入这场合奏。"},
     "abyssal-aurora": {"name":"深渊极光","subtitle":"Abyssal Aurora","description":"深海静下来，极光漫过石柱。\n挥动指尖，让海底响起回声。"},
     "cyber-observatory": {"name":"赛博星轨","subtitle":"Cyber Observatory","description":"星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"},
-    "neon-arena": {"name":"心动竞技场","subtitle":"Neon Arena","description":"霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"}
+    "neon-arena": {"name":"心动竞技场","subtitle":"Neon Arena","description":"霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"},
+    "snowfield-sunrise": {"name":"雪原日出","subtitle":"Snowfield Sunrise","description":"冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"},
+    "steppe-horizon": {"name":"辽阔草原","subtitle":"Steppe Horizon","description":"一道云隙移过草海，照见敖包上翻飞的旧经幡。\n马头琴拉出长音，草浪从舞者脚下漫向天边。"},
+    "dunhuang-grotto": {"name":"盛唐敦煌","subtitle":"Dunhuang Grotto","description":"一盏供灯照着覆莲台，琵琶声引来明窗天光。\n循着两壁飞天仰望，三兔共耳的莲花正在藻井中旋转。"}
+  },
+  "firstLight": {
+    "opening":{"enabled":false,"startMode":"interactive"},
+    "curves":{"particleDensity":[],"lightIntensity":[]},
+    "actionCues":[],
+    "interactions":{"allowIgnite":false,"allowPetalPick":false,"allowWaveRipple":true,"allowPalmMode":false,"allowXrayLens":false,"allowPropGrab":false}
   },
   "objectSplats": {"display-table":13038,"jake":1691,"kunkun":2148,"shiba":1732,"squirtle":2739,"yes_hand":5402},
   "budget": {"maxProp":20000,"props":60000,"desktop":300000,"overlay":2,"windowSeconds":8,"widgetDraws":8,"widgetTriangles":15000},

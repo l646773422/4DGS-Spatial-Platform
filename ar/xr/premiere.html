@@ -17,7 +17,7 @@
    <svg viewBox="-28 -28 56 56" aria-hidden="true"><g fill="none" stroke="currentColor"><ellipse rx="22" ry="11" transform="rotate(-40)"/><ellipse rx="22" ry="11" transform="rotate(40)"/><circle r="22" stroke-width=".6" stroke-dasharray="30 8 1 5"/></g><path d="M0 -26Q2 -2 15 0Q2 2 0 26Q-2 2 -15 0Q-2 -2 0 -26" fill="currentColor"/></svg>
    LUMINA <span>星穹剧场</span>
   </div>
-  <nav><a class="home-link" href="../home/">← 主页</a><button id="sound" aria-pressed="true"><i><b></b><b></b><b></b><b></b></i><span>声音开启</span></button><button id="motion" aria-pressed="false">低运动</button></nav>
+  <nav><a class="home-link" href="../home/">← 主页</a><button id="sound" aria-label="声音" aria-pressed="true"><i><b></b><b></b><b></b><b></b></i><span>声音开启</span></button><button id="motion" aria-pressed="false">低运动</button></nav>
  </header>
  <section>
   <div class="premiere"><span id="number">01</span> <em></em> 空间首映</div>
@@ -32,6 +32,7 @@
   <div id="castBar">
    <label for="castSelect">舞者</label>
    <select disabled id="castSelect" aria-label="选择舞者或序列"><option value="">随剧目默认</option></select>
+   <button disabled id="pickLatin" type="button" hidden>使用拉丁独舞</button>
    <button disabled id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
    <input id="localSeqInput" type="file" accept=".gsseq,.ply,.i3dv" multiple hidden>
    <span id="castStatus"></span>

@@ -13,7 +13,7 @@
 | **统一空间主页** | `/ar/home/` | 全部设备 | 总导航入口，自动检测设备 WebXR 能力，一键进入各项体验 |
 | **沉浸式交互示例** | `/ar/xr/` | PICO 等 WebXR 头显 | 经典 4DGS 房间交互：标定房间原位演出、展示桌与可抓取静态 3DGS 道具、响指入场退场、雪景 VR 维度转场、本地 `.gsseq / .ply / .i3dv` 序列直读 |
 | **演出编排台** | `/ar/xr/editor/` | PC | 拖动演员、道具与动态舞美，编排长序、动作、关键帧和三段音轨，预览 PICO 画面与预算 |
-| **星穹剧场** | `/ar/xr/premiere.html?profile=v2` | WebXR 头显 / 桌面 | 在大厅选择本机剧目，或观看天宫镜水、星穹棱镜、深渊极光、赛博星轨和心动竞技场五套内置演出 |
+| **星穹剧场** | `/ar/xr/premiere.html?profile=v2` | WebXR 头显 / 桌面 | 在大厅选择本机剧目，或观看雪原日出、辽阔草原、盛唐敦煌等八套内置演出 |
 | **普通 AR** | `/ar/?experience=ar` | 手机 / 桌面 | 移动端平面放置 AR 与桌面预览，同样支持本地 `.ftc` / `.gsseq` / `.ply` / `.i3dv` 播放 |
 | **性能 Bench** | `/ar/bench/` | 头显 / 桌面 | 主页下方「辅助工具」中的真机 WebXR 采样与固定轨迹内核基准，报告保存在局域网服务器 |
 
@@ -68,6 +68,13 @@ cd 4D-Editing-Results
 | 深渊极光 | 洄游的光 | 定格时微粒悬停，释放后第一圈气泡从脚下升起 |
 | 赛博星轨 | 子午线的钟摆 | 举臂时双环对齐停一拍，校准光标与铜钟同步 |
 | 心动竞技场 | Neon Arena | 黑镜圆台、弧形 LED 墙、节拍顶灯与可回拨的倒计时牌 |
+| 雪原日出 | 冰原烈焰 | 第一声响板落下，阳光穿过垭口，在蓝冰上投下舞者的长影。回头可见落月 |
+| 辽阔草原 | 长风 | 云隙照亮草坪，风过草浪，经幡和风马旗随风扬起 |
+| 盛唐敦煌 | 反弹琵琶 | 明窗穿过尘埃，舞者的影子投在壁龛上。抬头看三兔共耳藻井 |
+
+打开 `/ar/xr/premiere.html?profile=v2&show=snowfield-sunrise`，点「步入星穹剧场」，响指或按 `S` 揭幕。三台均使用「破晓」入场，首拍后持续循环，再次响指回到候场。另两台的 `show` 分别填 `steppe-horizon` 和 `dunhuang-grotto`。
+
+雪原默认使用内置舞者。要用自己的拉丁实拍，可在大厅点「打开本机序列」选取 `.gsseq`。也可将文件放在 `local-media/sequences/latin-solo/actor.gsseq`，主服务索引后重新打开雪原，点「使用拉丁独舞」。选择只在当前页面生效。
 
 在支持透视的会话中可以切换 VR 和 MR。幽灵手允许透过掌心查看舞者。播控条在播放时失焦且无操作约 3 秒后淡出，重新指向即可找回。只想看第五台时可打开 `/ar/xr/premiere.html?profile=v2&show=neon-arena`。
 
@@ -75,7 +82,7 @@ cd 4D-Editing-Results
 
 1. 用启动时打印的本机编辑链接进入「演出编排台」，在剧目下拉框选《水月引》（天宫镜水舞台），点「复制剧目」并改名。通过主页进入的新会话默认只读，仍可预览、导入和导出蓝图。
 2. 在「舞台与光影」切换舞台、调整颜色。添加一张展示桌和一件柴犬道具，选中柴犬，按 `W` 拖到桌旁，按 `G` 贴桌。将行为改为「可抓取」，点「试抓」体验抛接。`E` 绕竖轴旋转，`R` 调整演员或道具大小。
-3. 选「序章」开启 14 秒长序，依次预览洞口、书页、艺人卡和片名。长序替换原有 6 秒开场，默认整场变为 36 秒，14 秒直接进入主舞台。可选玉像苏醒、暗场骤亮、追光显影或虫洞抵达。自备剧照、肖像、签名和透明 Logo 只用获授权的图片。缺图时显示剪影，未填五维数值就不画雷达图。
+3. 选「序章」开启 14 秒长序，依次预览洞口、书页、艺人卡和片名。长序替换原有 6 秒开场，默认整场变为 36 秒，14 秒直接进入主舞台。可选玉像苏醒、暗场骤亮、追光显影、虫洞抵达或破晓。自备剧照、肖像、签名和透明 Logo 只用获授权的图片。缺图时显示剪影，未填五维数值就不画雷达图。
 4. 选「动作」核对举臂和送袖的素材秒数，选「曲线」双击轨道加帧、拖动调整倍率。把灯组关键帧放在 `release+0.375`，移动「释放」节点时它会跟着移动。吸附以首拍为基准，120 BPM 时每格 0.125 秒。按住 `Alt` 临时关闭吸附，按空格播放或暂停。
 5. 在「三段音轨」配置序章曲、转场提示音和主舞台曲，可用 Tap Tempo 测拍。选「舞美」添加电子计分牌、柔光环、篮球架、气球簇、水晶碎片或顶灯阵列，调整位置、颜色和显隐窗口。
 6. 在「PICO 档」检查没有全屏 Bloom 时的灯环、脚底与文字，查看预算。桌子与道具总计最多 60,000 个高斯点，单件最多 20,000 点。舞美组件使用独立网格预算。先「保存草稿」，再按需「设为 PICO 默认首映」。刷新头显大厅后即可看到已保存的剧目。
@@ -138,11 +145,25 @@ cd 4D-Editing-Results
 - 默认 4DGS 人物示例：`ar/content/id01/`
 - 展示桌与 5 件可抓取静态 3DGS 道具：`ar/content/objects/`
 - VR 16K 雪景天空盒：`ar/content/environments/snow-sunrise/`
-- `ar/content/stages/` 包含五座舞台。心动竞技场由程序生成，复用星穹棱镜的离线音频与混响。
+- `ar/content/stages/` 包含八座舞台。心动竞技场由程序生成，复用星穹棱镜的离线音频与混响。
 
 体积较大的可选扩展资产（如 `menggu-dance`、额外三套 16K 天空盒 `alps-peak` / `sunset-lake` / `milky-ridge`、`human_100k`）不随 Git 分发；获取扩展包后解压到 `ar/content/` 对应目录，`serve.py` 会依据 [ar/content/optional-assets.manifest.json](ar/content/optional-assets.manifest.json) 自动识别并加载。
 
 ---
+
+### 重建雪原、草原和敦煌舞台
+
+日常播放直接使用仓库内的 GLB、HDR 和音频。仅重建时需要 Windows 工具目录。构建脚本先找当前工作区的 `dist/stage-tools/`，再找 Git 主工作区的同名目录，也接受 `--tools-dir`。目录内包含 Blender 4.5.3、ffmpeg 9.1、`@gltf-transform/cli`、`@gpu-tex-enc/basis`、`sharp` 和 `lumina-audio` Python 环境，依赖见 [音频工具清单](tools/stages/v2/audio-requirements.txt)。
+
+```powershell
+python tools/stages/triptych.py snowfield-sunrise
+$env:STUDIO_OUT = 'test-results/triptych/covers'
+node tools/stages/covers.cjs snowfield-sunrise
+```
+
+另两台将参数改成 `steppe-horizon` 或 `dunhuang-grotto`。首次重建按锁文件校验并缓存 Poly Haven 原料到 `dist/stage-cache/`，之后加 `--offline` 即可断网重建。默认用 OptiX，CPU 模式加 `--device CPU`。烘焙中间产物保留在 `dist/stage-v2/`。
+
+运行 `node tools/tests/test-triptych-visual.cjs` 和 `node tools/tests/test-triptych-xr.cjs` 可分别复查桌面与模拟双眼。两者使用 Playwright、Chrome 和原片 `dist/LatinSolo_Cropped_v2.gsseq`，也支持 `PLAYWRIGHT_MODULE`、`CHROME_EXECUTABLE` 和 `LATIN_GSSEQ` 指定路径。输出在 `test-results/triptych/`。PICO 帧率和佩戴体验需另做[真机验收](docs/benchmark/RUNBOOK.md)。
 
 ## 参与协作与 AI Agent 指引
 

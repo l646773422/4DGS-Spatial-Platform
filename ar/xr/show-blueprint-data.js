@@ -27,7 +27,8 @@ export const schema = {
         "blackout-drop",
         "spotlight-reveal",
         "wormhole-arrive",
-        "theatre-lights"
+        "theatre-lights",
+        "first-light"
       ]
     },
     "curves": {
@@ -493,7 +494,10 @@ export const schema = {
         "prism-nova",
         "abyssal-aurora",
         "cyber-observatory",
-        "neon-arena"
+        "neon-arena",
+        "snowfield-sunrise",
+        "steppe-horizon",
+        "dunhuang-grotto"
       ]
     },
     "position": {
@@ -1346,6 +1350,40 @@ export const defaults = {
       "name": "心动竞技场",
       "subtitle": "Neon Arena",
       "description": "霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"
+    },
+    "snowfield-sunrise": {
+      "name": "雪原日出",
+      "subtitle": "Snowfield Sunrise",
+      "description": "冰封湖面上，天色刚泛蓝。\n第一声响板落下，阳光穿过山口，沿着脚尖照亮冰纹。"
+    },
+    "steppe-horizon": {
+      "name": "辽阔草原",
+      "subtitle": "Steppe Horizon",
+      "description": "一道云隙移过草海，照见敖包上翻飞的旧经幡。\n马头琴拉出长音，草浪从舞者脚下漫向天边。"
+    },
+    "dunhuang-grotto": {
+      "name": "盛唐敦煌",
+      "subtitle": "Dunhuang Grotto",
+      "description": "一盏供灯照着覆莲台，琵琶声引来明窗天光。\n循着两壁飞天仰望，三兔共耳的莲花正在藻井中旋转。"
+    }
+  },
+  "firstLight": {
+    "opening": {
+      "enabled": false,
+      "startMode": "interactive"
+    },
+    "curves": {
+      "particleDensity": [],
+      "lightIntensity": []
+    },
+    "actionCues": [],
+    "interactions": {
+      "allowIgnite": false,
+      "allowPetalPick": false,
+      "allowWaveRipple": true,
+      "allowPalmMode": false,
+      "allowXrayLens": false,
+      "allowPropGrab": false
     }
   },
   "objectSplats": {

@@ -88,18 +88,18 @@ def denoise(build, image, name):
         bpy.data.cameras.remove(cam)
 
 
-def panorama(build):
+def panorama(build,*,rotation=0,location=(0,0,1.37),samples=32):
     scene=build.scene
     cam=bpy.data.cameras.new('Environment probe')
     cam.type='PANO'
     cam.panorama_type='EQUIRECTANGULAR'
     obj=bpy.data.objects.new('Panorama',cam)
     scene.collection.objects.link(obj)
-    obj.location=(0,0,1.37)
-    obj.rotation_euler=(pi/2,0,0)
+    obj.location=location
+    obj.rotation_euler=(pi/2,0,rotation)
     scene.camera=obj
     scene.render.resolution_x,scene.render.resolution_y=2048,1024
-    scene.cycles.samples=min(32,build.args.samples)
+    scene.cycles.samples=min(samples,build.args.samples)
     scene.render.image_settings.file_format='HDR'
     scene.render.filepath=str(build.output/'house.hdr')
     if 'FINISHED' not in bpy.ops.render.render(write_still=True):

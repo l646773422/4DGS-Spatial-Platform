@@ -1,6 +1,6 @@
 import {RADAR_LABELS} from '../objects/stage/intro-art.js';
 import {imageURL} from '../premiere/artwork.js';
-import {presentationLine,prologueDuration,usesTransition} from '../show-timing.js';
+import {isNaturalReveal,presentationLine,prologueDuration,usesTransition} from '../show-timing.js';
 import {node,div,span,button,row,card,note,setA11y} from './controls.js';
 import {IMAGE_TYPES,prepareImage} from './image-prep.js';
 import {setTrack,tracks} from './authoring.js';
@@ -81,8 +81,10 @@ export function programmePanel(panel){
  const cuts=isTunnelVariant?[[3.0,'起步加速'],[7.0,'高速穿梭'],[11.8,'驶入洞窟'],[15.5,'日光洞窟'],[20.2,'片名']]
   :config.enabled?[[2.4,'星云洞口'],[6.8,'典籍悬停'],[13.4,'艺人卡'],[17.2,'片名']]:[
   [Math.min(1.7,line.awakenAtSec/2),line.entryMode==='statue-awaken'?'主题签':'开场'],[line.awakenAtSec,'苏醒']];
- if(line.entryMode==='theatre-lights'){
-  for(const [age,name] of [[.8,'追光'],[1.8,'宫灯'],[2.6,'水榭'],[3.8,'月夜']])cuts.push([line.awakenAtSec+age,name]);
+ if(isNaturalReveal(line.entryMode)){
+  const phases=line.entryMode==='first-light'?[[.8,'初光'],[1.8,'实景'],[3,'全场']]:
+   [[.8,'追光'],[1.8,'宫灯'],[2.6,'水榭'],[3.8,'月夜']];
+  for(const [age,name] of phases)cuts.push([line.awakenAtSec+age,name]);
  }
  for(const [t,label] of cuts){
   const seek=button(label,()=>editor.viewport.seek(t,true),'','btn ghost');
@@ -123,7 +125,7 @@ export function programmePanel(panel){
    ],(s,v)=>{opening(s).variant=v;}),
    panel.select('入场方式','entryMode',show.entryMode??'statue-awaken',[
     ['statue-awaken','玉像苏醒'],['blackout-drop','暗场骤亮'],['spotlight-reveal','追光显影'],['wormhole-arrive','虫洞抵达'],
-    ['theatre-lights','剧场逐盏亮灯']
+    ['theatre-lights','剧场逐盏亮灯'],['first-light','破晓 · 天光']
    ],(s,v)=>{s.entryMode=v;}),
    panel.select('主场播放','continuous',line.continuous?'loop':'once',[
     ['once','单场 · 定格与谢幕'],['loop','持续 · 循环起舞']

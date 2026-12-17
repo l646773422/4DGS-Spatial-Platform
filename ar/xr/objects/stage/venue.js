@@ -92,7 +92,8 @@ export function assembleVenue(layers,assets,style){
  for(const m of meshes){
   const {zone,finish}=m.userData;
   const deck=finish==='Deck';
-  if(deck||finish==='Glow'||style.surfaces?.[finish]){
+  if(style.material)m.material=style.material(m,uniforms);
+  else if(deck||finish==='Glow'||style.surfaces?.[finish]){
    const fragment=deck?style.deck:style.surfaces?.[finish]??style.glow;
    m.material=painted(uniforms,fragment,deck);
   }else if(!materials.has(m.material)){
@@ -108,7 +109,7 @@ export function assembleVenue(layers,assets,style){
  });
  A.environmentIntensity=style.environment;
  const extras=style.dress(back,uniforms,meshes,lights);
- return {grounding,update(state,scene,blend){
+ return {grounding,shadow:style.shadow,update(state,scene,blend){
   const {clock,stageRoot}=scene;
   grounding.reset();
   uniforms.stageInverse.value.fromArray(stageRoot.matrix).invert();

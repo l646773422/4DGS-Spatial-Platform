@@ -1,0 +1,46 @@
+// The desktop linear target is tone mapped after bloom. Direct needs the
+// same curve here, before sRGB conversion. Dither stays fixed per eye.
+export const displayGLSL=`
+ vec3 displayRGB(vec3 radiance){
+  vec3 c=max(radiance,vec3(0.));
+  float sdr=step(.3,linearToOutputTexel(vec4(.25)).r);
+  vec3 aces=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  float noise=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
+  return max(vec3(0.),linearToOutputTexel(vec4(mix(c,aces,sdr),1.)).rgb+noise*sdr/255.);
+ }
+`;
+
+export const reliefGLSL=`
+ float hash21(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+ }
+ float rockNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f*=f*(3.-2.*f);
+  return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),
+             mix(hash21(i+vec2(0.,1.)),hash21(i+1.),f.x),f.y);
+ }
+ float sq(float x){return x*x;}
+ float bell(float x){return exp2(-x*x);}
+ float microGlints(vec2 uv,vec3 n,vec3 v,vec3 light,float rarity){
+  float radius=max(length(dFdx(uv)),length(dFdy(uv)));
+  float attenuation=1.-smoothstep(.64,2.05,radius);
+  float crystalSeed=hash21(floor(uv));
+  float intensity=smoothstep(rarity,1.,crystalSeed);
+  vec3 h=normalize(light+v);
+  float flash=bell((dot(h,n)-crystalSeed)*39.);
+  return intensity*flash*attenuation*bell(length(fract(uv)-.5)*3.6);
+ }
+ float ridgeNoise(vec2 p){
+  float f=0.;
+  mat2 m=mat2(1.71,1.19,-1.19,1.71);
+  for(int i=0;i<4;i++){f+=abs(rockNoise(p)-.5)*exp2(-float(i));p=m*p;}
+  return f;
+ }
+ float softLine(float d,float w){
+  float px=max(1e-5,fwidth(d));
+  return (1.-smoothstep(w,w+px,abs(d)))*min(1.,1.8*w/px);
+ }
+`;

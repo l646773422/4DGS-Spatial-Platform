@@ -147,20 +147,31 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    await actor.load(content,source);
    signal.throwIfAborted();
    if(!actor.metrics.ready)throw actor.loadError??new Error(actor.metrics.error||'动画加载未完成');
+   this.resourceEvent?.('actor-upload',content.id);
    return id;
   }catch(error){abort();throw error;}
   finally{this.loadingMotions--;signal.removeEventListener('abort',abort);}
  }
 
- releaseMotion(id){this.motions.get(id)?.dispose();this.motions.delete(id);}
+ releaseMotion(id){
+  const actor=this.motions.get(id);
+  if(!actor)return;
+  actor.dispose();this.motions.delete(id);
+  this.resourceEvent?.('actor-release',actor.metrics?.contentId);
+ }
 
  unloadStage(keepClock=false){
+  const id=this.stage?.id;
   this.qualityTimer?.dispose();this.qualityTimer=null;
   this.stageSerial=(this.stageSerial??0)+1;
   this.stagePending=false;
   this.loadingStage?.dispose();this.loadingStage=null;
   this.stage?.dispose();this.stage=null;
-  if(this.premiere)for(const actor of this.motions.values())actor.renderer?.device?.releaseReflection();
+  if(this.premiere)for(const actor of this.motions.values()){
+   actor.renderer?.device?.releaseReflection();
+   actor.renderer?.optics?.releaseShadow();
+  }
+  if(id)this.resourceEvent?.('stage-release',id);
   if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
  }
 
@@ -198,6 +209,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
    this.qualityTimer=new FrameGpuMeter(this.gl);
    this.stage=host;
+   this.resourceEvent?.('stage-prefilter',id);
    return {name:host.box.name,cardInput:host.box.cardInput};
   }catch(error){host?.dispose();throw error;}
   finally{
@@ -393,6 +405,14 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const primary=this.motionFrames[0],optics=scene.stageState?.opticsV2;
   if(this.premiere&&primary?.primary&&this.stage.active&&this.stage.warmed){
    const {actor,animation}=primary;
+   const {shadow}=this.stage.box;
+   if(shadow&&optics?.sunShadow&&scene.stageState.reveal>0&&animation.opacity>0){
+    if(primary.shadow===undefined){
+     const light=shadow.camera(scene.stageRoot.matrix);
+     primary.shadow=light&&actor.drawView(light.projection,light.view,animation,{pass:'shadow'})||null;
+    }
+    if(primary.shadow)this.stage.borrowShadow(primary.shadow.texture);
+   }else actor.renderer.optics?.releaseShadow();
    const h=this.premiere.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);

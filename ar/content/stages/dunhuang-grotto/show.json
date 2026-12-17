@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "stage": "dunhuang-grotto",
+  "programme": {
+    "title": "反弹琵琶",
+    "key": "D pentatonic",
+    "instrument": "琵琶 · 古筝 · 编磬 · 铜钵",
+    "acts": [
+      "窟中一灯",
+      "天光入窟",
+      "飞天流金"
+    ],
+    "tint": [
+      1.03,
+      0.99,
+      0.94
+    ],
+    "gold": [
+      1,
+      0.68,
+      0.3
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.05,
+    "silhouette": 0.135,
+    "rimBoost": 1.4
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  }
+}

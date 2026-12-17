@@ -58,7 +58,8 @@ const run=async()=>{
   await phone.goto(origin+'/ar/',{waitUntil:'networkidle'});
   assert.ok(phoneFiles.length>1&&!phoneFiles.some(u=>/\/three\/|\/stages\/|\/premiere[./]|\.(ogg|m4a|glb|hdr)$/.test(u)));
   report.phoneFiles=phoneFiles;await phone.close();
-  const stages=['celestial-pavilion','prism-nova','abyssal-aurora','cyber-observatory','neon-arena'];
+  const {STAGES}=await import('../../../ar/xr/show-blueprint.js');
+  const stages=Object.keys(STAGES);
  for(const prefix of ['/','/4dgs/','/ar/']){
    const start=requests.length;
    const response=await page.goto(origin+prefix+'xr/premiere.html?profile=v2');
@@ -70,14 +71,18 @@ const run=async()=>{
    await page.click('#enter');
    for(const id of stages){
     if(id!==stages[0])await page.evaluate(()=>premiere.scene.command({action:'venue'}));
-    await page.waitForFunction(id=>premiere.scene?.stageConfig?.id===id&&!premiere.scene.venueChange&&premiere.scene.snapshot?.clock.time>.12,id,{timeout:50000});
+    await page.waitForFunction(id=>premiere.scene?.stageConfig?.id===id&&!premiere.scene.venueChange&&(premiere.scene.snapshot?.clock.time>.12||premiere.scene.standby&&premiere.scene.canPerform),id,{timeout:50000});
+    if(await page.evaluate(()=>premiere.scene.standby)){
+     await page.keyboard.press('s');
+     await page.waitForFunction(()=>!premiere.scene.standby&&premiere.scene.snapshot.clock.time>.12);
+    }
     await page.evaluate(()=>premiere.scene.director.seek(12.5));
     await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>=12.5&&premiere.audio.trackVoice);
     await page.click('#output',{position:{x:720,y:395}});
     const result=await page.evaluate(()=>{
      const {scene,audio,session}=premiere;
      return {id:scene.stageConfig.id,profile:scene.profile,gl:session.gl.getError(),pcm:audio.ledger,
-      widgets:session.renderer.stage.box.widgets?.stats,mixer:session.renderer.stage.box.mixer?.time,hit:!!(scene.petal||scene.lastCue),camera:session.rig.camera.position.toArray(),selector:!!document.querySelector('#camera')};
+      age:scene.snapshot.stageState.solarAge,widgets:session.renderer.stage.box.widgets?.stats,mixer:session.renderer.stage.box.mixer?.time,hit:!!(scene.petal||scene.lastCue),camera:session.rig.camera.position.toArray(),selector:!!document.querySelector('#camera')};
     });
     assert.equal(result.gl,0);assert.equal(result.profile,'premiere-v2');assert.equal(result.id,id);
     assert.ok(!result.hit&&!result.selector&&result.pcm.peak<=24*1048576);
@@ -86,7 +91,8 @@ const run=async()=>{
      assert.deepEqual(result.widgets,{draws:6,instances:6,triangles:1756,splats:0});
      assert.ok(requests.slice(start).includes(prefix+'content/stages/'+id+'/manifest.json'));
     }else{
-     assert.ok(result.mixer>=12);
+     if(id==='dunhuang-grotto')assert.ok(Math.abs(result.mixer-(result.age-2.6))<1e-4);
+     else assert.ok(result.mixer>=12);
      assert.ok(requests.slice(start).includes(prefix+'content/stages/'+id+'/premiere/stage.glb'));
     }
     report.stages.push({...result,prefix});

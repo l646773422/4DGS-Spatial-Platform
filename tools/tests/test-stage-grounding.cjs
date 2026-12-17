@@ -308,7 +308,8 @@ async function pixels(){
  await units();
  if(process.argv.includes('--unit'))return;
  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
- const root=path.resolve(__dirname, '../..'),dir=path.join(root,'test-results/stage-upgrade/grounding');
+ const root=path.resolve(__dirname, '../..');
+ const dir=path.join(process.env.STUDIO_OUT||path.join(root,'test-results/stage-upgrade'),'grounding');
  const server=spawn(process.env.PYTHON||'python',['-u','tools/stages/serve-probe.py','--port','0'],
   {cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore']});
  let browser;

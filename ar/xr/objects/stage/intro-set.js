@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {isNaturalReveal} from '../../show-timing.js';
 import {prepareFont,createTitle} from './intro-title.js';
 import {createBook,bookHit} from './intro-book.js';
 import {createVault} from './intro-vault.js';
@@ -30,7 +31,15 @@ export async function createOpening({A,C},signal,config){
    if(shown)part.update(state);
   };
  };
- const vault=layer(createVault),book=layer(createBook),title=layer(createTitle),plaque=layer(createPlaque);
+ const plaque=layer(group=>createPlaque(group,config?.plaqueOnly));
+ if(config?.plaqueOnly)return {update(pose,scene,blend,gain){
+  const state=scene.opening;
+  root.visible=!!state;
+  if(!state)return;
+  root.position.fromArray(pose.center);root.rotation.y=pose.yaw;
+  plaque(state.plaqueAlpha>.001,{...state,gain});
+ }};
+ const vault=layer(createVault),book=layer(createBook),title=layer(createTitle);
  const variantLayers=new Map();
  const getVariant=key=>{
   let entry=variantLayers.get(key);
@@ -81,7 +90,7 @@ export async function createOpening({A,C},signal,config){
    const enclosed=state&&scene.stageState.target===1&&state.preset!=='stage-materialize'&&blend!=='additive';
    // Let the unlit curtain go fully black between the plaque, prologue and
    // first spotlight. Retain the original blue backing under the lit scenes.
-   const ambient=state&&scene.line?.entryMode==='theatre-lights'?
+   const ambient=state&&isNaturalReveal(scene.line?.entryMode)?
     Math.max(state.tunnelAlpha??0,state.vaultAlpha??0,state.bookAlpha??0,state.titleAlpha??0):1;
    background(instant?0:enclosed?1:dark,ambient);
    fade(instant?dark:0);
