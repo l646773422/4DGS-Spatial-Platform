@@ -4,6 +4,7 @@ import {PLAQUE_LOCAL} from '../objects/stage/intro-plaque.js';
 import {mainTrack,usesTransition} from '../show-timing.js';
 import {LotusRelic} from './relic.js';
 import {StageProps} from './props.js';
+import {RealityConsole} from './reality-console.js';
 import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,classifyChange,changedTiers} from '../show-blueprint.js';
 import {XRObjectScene} from '../objects/scene.js';
 import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
@@ -83,7 +84,8 @@ export class PremiereScene extends XRObjectScene{
  constructor(R,items,options){
   super(R,items,{...options,handSkin:options.handSkin??requested.get('handSkin')??'ghost',environment:{id:'mr'},stageLight:true});
   this.profile=profile;
-  this.input=new InputOwnershipStack();
+  if(!options.editor)this.realityConsole=new RealityConsole(this);
+  this.input=new InputOwnershipStack(this.realityConsole);
   this.venues=venues;
   this.resources=options;
   this.library=options.library;
@@ -273,6 +275,7 @@ export class PremiereScene extends XRObjectScene{
  }
  dispose(){
   if(this.disposed)return;
+  this.realityConsole?.dispose();
   this.releaseTasks?.();
   this.castRequest?.abort();this.editRequest?.abort();this.dropHeld();
   this.closeSandbox();this.stageProps?.dispose();super.dispose();
@@ -321,8 +324,11 @@ export class PremiereScene extends XRObjectScene{
    this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
-  else if(action==='reality')this.toggleReality({source:'pill'});
-  else if(action==='more')d.pill.expanded=!d.pill.expanded;
+  else if(action==='reality'){
+   const {source='pill',origin}=data;
+   this.toggleReality({source,origin});
+   if(source==='console')this.audio.playConsolePress?.(origin,this.isInVr);
+  }else if(action==='more')d.pill.expanded=!d.pill.expanded;
   else if(action==='comfort')this.intro.reducedMotion=!this.intro.reducedMotion;
   else if(action==='mute'){
    this.audio.muted=!this.audio.muted;
@@ -442,6 +448,7 @@ export class PremiereScene extends XRObjectScene{
   // anchoring, room surfaces, asset lifetimes, physics and the sole director tick.
   const state=super.frame({...frame,inputs:[],planes:[]});
   if(!state.clock)return state;
+  this.realityConsole?.update(frame,state);
   const timecode=state.clock,level=state.stageState.adaptive.level;
   const evaluated=timecode.time===t&&level===initialLevel&&!user.commands.length?evaluation:sample(timecode.time,level);
   if(evaluated){

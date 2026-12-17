@@ -298,7 +298,7 @@ export class XRConsoleRenderer {
  }
 
  accentFor(scene) {
-  return scene?.isInVr ? [1.18, 0.76, 0.22] : [0.18, 0.88, 1.18];
+  return scene?.consoleAccent ?? (scene?.isInVr ? [1.18, 0.76, 0.22] : [0.18, 0.88, 1.18]);
  }
 
  drawConsoleMesh(vp, eyePos, item, scene, time, alpha = 1) {
@@ -311,7 +311,8 @@ export class XRConsoleRenderer {
   gl.uniform1f(u.uPress, item.press ?? 0);
   gl.uniform3f(u.uDeckNormal, CONSOLE_DECK_NORMAL[0], CONSOLE_DECK_NORMAL[1], CONSOLE_DECK_NORMAL[2]);
   gl.uniform3f(u.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
-  gl.uniform3f(u.uAccent, accent[0], accent[1], accent[2]);
+  const gain = scene?.consoleAccent ? 1 / (1 + 0.5 * pulse + 0.18 * item.press + 0.08 * item.hover) : 1;
+  gl.uniform3f(u.uAccent, accent[0] * gain, accent[1] * gain, accent[2] * gain);
   gl.uniform1f(u.uHover, item.hover ?? 0);
   gl.uniform1f(u.uPulse, pulse);
   gl.uniform1f(u.uTime, (time ?? 0) / 1000);
@@ -369,16 +370,18 @@ export class XRConsoleRenderer {
    }
 
    if (!list?.length) return;
-   const labelTex = this.labelTexture(scene);
    const accent = this.accentFor(scene);
    for (const item of list) {
     const s = item.sizeScale ?? 1;
     const btn = consoleButtonWorld(item);
-    const billboard = new Float32Array(viewerMatrix);
-    billboard[12] = btn.center[0];
-    billboard[13] = btn.center[1] + 0.145 * s + (item.hover ?? 0) * 0.012 * s;
-    billboard[14] = btn.center[2];
-    this.overlay.drawTexture(labelTex, vp, scaled(billboard, 0.32 * s, 0.09 * s, 1), 0.92);
+    const opacity = item.labelOpacity ?? 1;
+    if (opacity > 0) {
+     const billboard = new Float32Array(viewerMatrix);
+     billboard[12] = btn.center[0];
+     billboard[13] = btn.center[1] + 0.145 * s + (item.hover ?? 0) * 0.012 * s;
+     billboard[14] = btn.center[2];
+     this.overlay.drawTexture(this.labelTexture(scene), vp, scaled(billboard, 0.32 * s, 0.09 * s, 1), 0.92 * opacity);
+    }
 
     if (item.pulseAt > -Infinity) {
      const progress = (time - item.pulseAt) / 520;
