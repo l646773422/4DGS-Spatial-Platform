@@ -403,7 +403,7 @@ function update(){
   $('save-trace').disabled=busy||savingTrace||!trace?.samples.length;
  }
  $('stop').hidden=!busy;$('stop').disabled=host.phase==='stopping';
- const error=record?.errors.at(-1);
+ const error=record?.firstFatal;
  const status=$('status'),plaque=$('launch-plaque');
  let showLoading=launchShow&&host.phase==='starting';
  status.textContent=host.phase==='running'?sessionStatus():
@@ -461,7 +461,7 @@ $('save-trace').onclick=async()=>{
  }catch(error){$('trace-status').textContent=`保存失败，请重试 · ${error.message}`;}
  finally{savingTrace=false;update();}
 };
-addEventListener('pagehide',()=>host.stop());
+addEventListener('pagehide',()=>host.stop('pagehide'));
 $('ordinaryAr').href=experienceUrl(location.href,'ar');
 async function selectLocalSequence(fileList){
  if(host.phase!=='idle')return;
