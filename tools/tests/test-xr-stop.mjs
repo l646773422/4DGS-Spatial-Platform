@@ -104,6 +104,21 @@ test('pagehide while requestSession is pending cannot take over the next run',as
  assert.deepEqual(order,['released']);
 });
 
+test('user cancellation waits for the native prompt to settle before retry',async t=>{
+ const {host,diag,session}=fixture(t);
+ let grant;
+ navigator.xr.requestSession=()=>new Promise(resolve=>grant=resolve);
+ const pending=host.start('premiere');
+ await host.stop('user-exit');
+ assert.equal(host.phase,'stopping');
+ let ended=0;
+ session.end=async()=>{ended++;};
+ grant(session);await pending;
+ assert.equal(ended,1);assert.equal(host.phase,'idle');
+ assert.equal(diag.current.stopReason,'user-exit');
+ assert.equal(diag.current.firstFatal,null);
+});
+
 test('startup rejection and rAF failure are terminal even before a third frame',async t=>{
  const {host,diag,session,tick}=fixture(t);
  const request=navigator.xr.requestSession;
