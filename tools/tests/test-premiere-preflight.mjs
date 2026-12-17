@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
+import {readFile} from 'node:fs/promises';
+import {deriveBlueprint} from '../../ar/xr/show-blueprint.js';
 import {sequencePlan} from '../../ar/sequence-layout.js';
 import {inspectLocalPlySequence} from '../../ar/ply-sequence-source.js';
-import {probeLocalSequence,probeServerSequence} from '../../ar/xr/premiere/preflight.js';
+import {probeLocalSequence,probeServerSequence,runPremierePreflight} from '../../ar/xr/premiere/preflight.js';
 
 const load=createRequire(import.meta.url);
 const plyWorker=load('../../ar/ply-sequence-worker.js');
@@ -210,4 +212,57 @@ test('reject mismatched v5 weight references',async t=>{
 test('reject corrupt last frame even when other frames are larger',async()=>{
  const buf=pack(2,[sog(10),sog(),sog(),sog(),sog(1,3)]);
  assert.equal((await probe(buf)).status,'error');
+});
+
+const base=new URL('../../ar/content/',import.meta.url);
+const json=async path=>JSON.parse(await readFile(new URL(path,base)));
+const originalShow=deriveBlueprint(await json('stages/celestial-pavilion/show.json'));
+const item={id:'id01',type:'4dgs',configUrl:new URL('id01/config.json',base).href};
+function check(show,options={}){
+ return runPremierePreflight({showRow:show,library:{dynamic:true,get:async()=>({show,etag:'"original"'})},
+  catalog:{actors:[item],objects:[],images:[],audio:[],sequences:[]},catalogItems:[item],...options});
+}
+test('unknown URL values cannot silently select the default dancer',async()=>{
+ for(const opts of [{content:'missing'},{castId:'!bad'},{actorOverride:{kind:'other'}}])
+  assert.equal((await check(originalShow,opts)).status,'error');
+});
+test('validate FTC configuration and check that its asset exists',async t=>{
+ const config=await json('id01/config.json');
+ let valid=false,model=false;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).includes('config.json'))return Response.json(valid?config:{...config,referenceHeight:0});
+  return new Response(null,{status:model?200:404,headers:{'Content-Length':'4096'}});
+ });
+ assert.equal((await check(originalShow)).status,'error');
+ valid=true;
+ assert.equal((await check(originalShow)).status,'error');
+ model=true;
+ const result=await check(originalShow);
+ assert.equal(result.status,'ok');
+ assert.equal(result.selection.etag,'"original"');
+ assert.equal(result.selection.actor.sha256,config.sha256);
+});
+test('catalog failure is distinct from a missing clip or soundtrack',async()=>{
+ const show=structuredClone(originalShow);
+ show.cast[0].source={kind:'local-media',mediaId:'clip'};
+ const catalog={actors:[item],objects:[],images:[],audio:[],sequences:[]};
+ assert.equal((await check(show,{catalog})).status,'error');
+ assert.equal((await check(show,{catalog:{...catalog,mediaError:'offline'}})).status,'unknown');
+ show.audio.source={kind:'local-media',mediaId:'missing'};
+ const actorOverride={localSequence:await inspectLocalPlySequence([new File([pack(2,[sog()])],'file.gsseq')])};
+ const audio=await check(show,{catalog,actorOverride});
+ assert.equal(audio.status,'error');assert.match(audio.summary,/audio/);
+ catalog.audio.push({id:'missing',bytes:384000});
+ assert.equal((await check(show,{catalog,actorOverride})).status,'ok');
+ show.opening={enabled:true,logo:'absent'};
+ assert.match((await check(show,{catalog,actorOverride})).summary,/logo/);
+});
+test('a headset prop limit cannot block the desktop copy',async()=>{
+ const show=structuredClone(originalShow);
+ show.props=[{id:'prop',assetId:'shiba',scale:1,appear:0,dissolve:'end',behavior:'decor',tableId:null,position:[1,0,0],yaw:0}];
+ const catalog={objects:[{id:'shiba',splats:22000}],audio:[],images:[],sequences:[]};
+ const actorOverride={localSequence:await inspectLocalPlySequence([new File([pack(2,[sog()])],'file.gsseq')])};
+ const result=await check(show,{catalog,actorOverride,isXr:true});
+ assert.equal(result.status,'error');
+ assert.notEqual(result.modes.desktop.status,'error');
 });
