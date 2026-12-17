@@ -45,12 +45,15 @@ function lockedChanges(previous,next){
 
 async function main(args){
  const {validateShowBlueprint}=await import('../../ar/xr/show-blueprint.js');
+ const option=args.indexOf('--catalog');
+ const snapshot=option===-1?null:args.splice(option,2)[1];
  const index=args.indexOf('--against');
  const previous=index===-1?null:args.splice(index,2)[1];
- if(args.length!==1||index!==-1&&!previous)throw Error('Usage: node tools/shows/validate-show.cjs <file> [--against <prev.json>]');
+ if(args.length!==1||index!==-1&&!previous||option!==-1&&!snapshot)
+  throw Error('Usage: node tools/shows/validate-show.cjs <file> [--against <prev.json>] [--catalog <catalog.json>]');
  if(fs.statSync(args[0]).size>262144)throw Error('/ exceeds 256 KiB');
  const next=load(args[0]);
- const {errors,budget,warnings=[]}=validateShowBlueprint(next,catalog());
+ const {errors,budget,warnings=[]}=validateShowBlueprint(next,snapshot?load(snapshot):catalog());
  if(previous&&errors.length===0){
   const before=load(previous);
   const prior=validateShowBlueprint(before);

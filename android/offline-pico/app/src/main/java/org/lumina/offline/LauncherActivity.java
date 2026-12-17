@@ -152,7 +152,16 @@ public final class LauncherActivity extends Activity {
                     verified = true;
                 }
                 boolean ok = verified;
-                if (ok) item.mount().close();
+                if (ok && !ShowService.running()) {
+                    try (Release.Snapshot snapshot = item.mount();
+                         LoopbackServer probe = new LoopbackServer(snapshot.files, 0)) {
+                        probe.start();
+                        ShowService.selfTest(probe, snapshot.files);
+                        ShowService.event("launcher verified release=" + item.version
+                                + " HEAD=200 JS=200 media=206 direct=" + probe.fastBytes
+                                + " buffered=" + probe.bufferedBytes);
+                    }
+                }
                 long total = 0;
                 for (MediaImport.Piece piece : item.media.values()) total += piece.size;
                 String size = total == 0 ? "内置演出" : item.media.size() + " 片 · " + mib(total) + " MiB";

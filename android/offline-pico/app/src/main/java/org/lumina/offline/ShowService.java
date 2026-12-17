@@ -133,7 +133,7 @@ public final class ShowService extends Service {
         } else main.postDelayed(this::checkIdle, 15000);
     }
 
-    private static void selfTest(LoopbackServer server, Map<String, LogicalFile> files) throws IOException {
+    static void selfTest(LoopbackServer server, Map<String, LogicalFile> files) throws IOException {
         String media = "/ar/content/id01/model.ftc";
         for (String path : files.keySet()) {
             if (path.endsWith("/actor.gsseq")) { media = path; break; }

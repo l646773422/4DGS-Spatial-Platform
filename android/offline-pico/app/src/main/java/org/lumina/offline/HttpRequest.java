@@ -18,11 +18,15 @@ final class HttpRequest {
     private static final String SECURITY =
             "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
             "Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n" +
-            "Permissions-Policy: xr-spatial-tracking=(self), camera=(self), microphone=()\r\n" +
-            "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; " +
+            "Permissions-Policy: xr-spatial-tracking=(self), camera=(self), microphone=()\r\n";
+    private static final String PAGE_POLICY =
+            "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; " +
             "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; " +
             "connect-src 'self' blob: data:; media-src 'self' blob: data:; " +
             "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n";
+    private static final String BASIS_POLICY =
+            "Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; " +
+            "connect-src 'none'; worker-src 'none'; frame-ancestors 'none'\r\n";
 
     private final String method, target;
     private final Map<String, String> headers = new HashMap<>();
@@ -120,6 +124,7 @@ final class HttpRequest {
             return false;
         }
         String fields = "Content-Type: " + file.mime + "\r\nAccept-Ranges: bytes\r\nETag: " + file.etag + "\r\n";
+        fields += path.equals("/ar/xr/offline/basis-worker.js") ? BASIS_POLICY : PAGE_POLICY;
         if (path.equals("/ar/content/catalog.json")) fields += "X-Show-Store: 1\r\n";
         String condition = headers.get("if-none-match");
         if (file.etag.equals(condition) || "*".equals(condition)) {

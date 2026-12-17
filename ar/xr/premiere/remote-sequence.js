@@ -1,4 +1,5 @@
 import {isShowId} from '../show-blueprint.js';
+import {apiURL} from '../offline/api.js';
 import {ANCHOR_WEIGHT_BYTES as WEIGHTS} from '../../sequence-format.js';
 const BLOCK=8*1024*1024;
 const ID=/^[a-z][a-z0-9-]{0,47}$/;
@@ -113,7 +114,7 @@ export class RangeFile extends RangeSource{
 export async function localEntry(id,signal,meta){
  if(!isShowId(id))throw Error('Invalid sequence id');
  if(!meta){
-  const listing=await documentAt(new URL('/api/local-media',local),signal);
+  const listing=await documentAt(new URL(apiURL('local-media'),local),signal);
   meta=listing.sequences.find(row=>row.id===id);
  }
  if(!meta)throw Error('找不到序列 '+id+'，请检查文件或等待索引完成');
