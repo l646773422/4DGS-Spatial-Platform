@@ -30,10 +30,20 @@ function notice(message,level='info'){
  el.dataset.level=level;
  el.hidden=!message;
 }
+const deliveryText={local:'仅存本机',memory:'仅保留在本页，请立即导出',pending:'上报未确认',delivered:'已送达电脑'};
+function refreshDelivery(){
+ if(!faultRunId)return;
+ const status=recorder.deliveryFor(faultRunId);
+ $('exportFault').hidden=$('faultDelivery').hidden=!status;
+ $('faultDelivery').textContent=deliveryText[status]??'';
+}
+recorder.onDelivery=id=>{
+ if(id===faultRunId||faultRunId&&!recorder.reportFor(faultRunId))refreshDelivery();
+};
 function showFault(record){
  if(!record)return;
  faultRunId=record.runId;
- $('exportFault').hidden=false;
+ refreshDelivery();
  const failure=record.firstFatal;
  const title=failure?(record.stopReason==='startup-failure'?'演出未能启动':'演出异常退出'):'上次演出没有结束记录，原因待确认';
  const at=record.snapshot?.clockTime;
@@ -470,7 +480,7 @@ async function start(xr,light=lightEntry){
  const frames=new FrameEvidence(()=>(session?.scene??immersive)?.director?.clock,
   (tag,data)=>recorder.checkpoint(tag,data),glProbe);
  audio.beginRun();
- const runId=recorder.startRun({...selectedContext(activeSelection),mode:xr||'desktop',
+ const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
   renderScale:xr?scale:null,glTrace:!!glProbe},frames);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');

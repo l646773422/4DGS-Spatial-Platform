@@ -122,6 +122,7 @@ export class ReportStore{
    this.storage.setItem(this.prefix+report.runId,JSON.stringify({report,pending,attempts}));
    entry.persisted=true;
   }catch{entry.persisted=false;}
+  this.onChange?.(entry.report.runId);
  }
  put(payload,url,keepalive=false,marker=null){
   const report=compactReport(payload);

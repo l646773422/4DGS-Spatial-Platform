@@ -32,6 +32,8 @@ export async function openLibrary(token,signal){
  if(response.headers.get('X-Show-Store')==='1'){
   const lib=await readLibrary(token,signal);
   lib.reportEnabled=response.headers.get('X-Report-Endpoint')==='1';
+  const revision=response.headers.get('X-Server-Revision');
+  if(/^[a-f0-9]{40,64}$/.test(revision))lib.serverRevision=revision;
   return lib;
  }
  const builtins=await Promise.all(Object.keys(STAGES).map(id=>builtInShow(id,{signal})));

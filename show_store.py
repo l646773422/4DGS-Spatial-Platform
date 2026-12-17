@@ -109,6 +109,8 @@ def send_json(handler, status, data, head=False, etag=None):
         handler.send_header("X-Show-Store", "1")
     if getattr(handler, "report_enabled", False):
         handler.send_header("X-Report-Endpoint", "1")
+        if head and getattr(handler, "server_revision", None):
+            handler.send_header("X-Server-Revision", handler.server_revision)
     if etag:
         handler.send_header("ETag", etag)
     handler.end_headers()

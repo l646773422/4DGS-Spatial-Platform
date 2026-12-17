@@ -12,7 +12,7 @@ curl.exe --silent --show-error --head http://127.0.0.1:8765/ar/content/catalog.j
 adb devices -l
 ```
 
-应返回 200 且两个能力头均为 1。旧服务在媒体可写时也可能返回这两个头，须确认服务已加载新代码。头显应信任同一主服务的 HTTPS 证书。独立 443 服务和静态站不收报告，故障可从原浏览器导出。
+应返回 200 且两个能力头均为 1。主服务从 Git 工作区启动时还会返回 `X-Server-Revision`，应与准备时记录的提交号一致。旧服务在媒体可写时也可能返回前两个头，须确认服务已加载新代码。头显应信任同一主服务的 HTTPS 证书。独立 443 服务和静态站不收报告，故障可从原浏览器导出。
 
 ## 只跑一次
 
@@ -34,7 +34,7 @@ adb devices -l
 
 ## 还原与判读
 
-主服务将接收的 JSON 写入 `test-results/ar-reports/`。先用第一条命令核对剧目、版本、素材指纹和本次开始时间，再用确定的 `runId` 导出帧明细。若只有浏览器下载的 `LUMINA-fault-<runId>.json`，以该文件为输入即可。
+主服务将接收的 JSON 写入 `test-results/ar-reports/`。先用第一条命令核对剧目、版本、素材指纹和本次开始时间，再用确定的 `runId` 导出帧明细。只有服务器确认保存后，大厅才显示「已送达电脑」。看到「上报未确认」或「仅存本机」时先导出。若只有浏览器下载的 `LUMINA-fault-<runId>.json`，以该文件为输入即可。
 
 ```powershell
 node tools/stages/v2/read-premiere-run.cjs --show latin-neon-arena
@@ -45,7 +45,7 @@ node tools/stages/v2/read-premiere-run.cjs --run $run --frames |
 node tools/stages/v2/read-premiere-run.cjs ".\test-results\LUMINA-fault-$run.json" --frames
 ```
 
-- 核对 `build` 为 `premiere-v2-evidence-2`。`context` 记录剧目修订、来源与摘要、模式、实际帧缓冲和双眼视口。`sample:` 表示抽样指纹。用 `context.started.wallMs + 帧.nowMs - context.started.nowMs` 估算设备墙钟毫秒，对照检查点和日志。日志含设备信息，仅本地保留。
+- 核对 `build` 为 `premiere-v2-evidence-2`。`context` 记录剧目修订、来源与摘要、模式、实际帧缓冲和双眼视口。`context.serverRevision` 是服务启动时的 Git 提交号，无法取得时省略。它不会反映启动后的修改或未提交的文件。`sample:` 表示抽样指纹。用 `context.started.wallMs + 帧.nowMs - context.started.nowMs` 估算设备墙钟毫秒，对照检查点和日志。日志含设备信息，仅本地保留。
 - 先看 `stopReason`、`stopIntent`、`nativeEnd`、`firstFatal` 与 `firstFailedFrame`。`frame-errors` 锁定连续三帧失败的第一帧，`secondary` 记录清理异常。`native-end` 表示原生会话先结束。`incomplete`、缺少存活标记或单次已恢复的帧错都不足以认定原生崩溃。
 - `frames` 的 `eyeMask` 表示完成绘制的眼睛，`actorEyeMask` 表示实际提交主演绘制的眼睛，左为 1、右为 2、两眼为 3。`drawnFrame` 为空时没有确认提交的序列帧。对照 `targetFrame`、`lastCompletedStep`、`errorAfterStep`、`sequence.queue` 和 `lastAllocation`，检查第 17 帧之后的读取、解码、排序、扩容与绘制。`actor-stall` 表示演出推进时持续至少一秒落后超过十帧，单独出现不能确定原因。
 - 核对同一渲染进程的 PID、Activity 结束、`PrimaryMainFrameRenderProcessGone` 和 `SIGTRAP` 时间。`released` 后的 `survival` 计划在 1、5、10、15 秒触发，以实际 `elapsedMs` 为准。计时器被系统暂停也会造成延迟。若另需定位 GL 错误，单独复测时加 `&glTrace=1`，该读取可能影响时序。
