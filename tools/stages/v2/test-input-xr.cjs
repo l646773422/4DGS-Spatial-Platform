@@ -50,7 +50,7 @@ run('v2-xr-input',async({page,origin,save,file,requests})=>{
      f.aimAt(at);await step();
      const aim=scene.snapshot.pill.focus;
      if(action!=='ignite'&&aim!==action)throw Error('Expected '+action+' but aimed at '+aim);
-     if(scene.snapshot.rays.length!==1)throw Error('Missing laser');
+     if(scene.snapshot.rays.length)throw Error('Unexpected guide ray');
      set(true);await step();set(false);await step();
      items.push({action,playing:d.playing,menu:d.pill.expanded,muted:scene.audio.muted,lens:d.viewerLens,
       reduced:scene.intro.reducedMotion,palm:!!scene.palmMode,sandbox:!!scene.sandbox,target:d.target,lit:scene.ignitedAt!=null});
@@ -90,6 +90,42 @@ run('v2-xr-input',async({page,origin,save,file,requests})=>{
   await check({...c,actions:['replay','venue']});
   await page.waitForFunction(()=>!premiere.scene.venueChange&&premiere.scene.stageConfig.id==='prism-nova'&&premiere.scene.snapshot.clock.time>.15);
   await capture('switched');
+  const steps=await page.evaluate(async()=>{
+   const scene=premiere.scene,f=fakeXR;
+   await scene.applyBlueprint({...scene.blueprint,opening:{enabled:true,variant:'antigravity',startMode:'interactive'}},{restart:true});
+   const step=async n=>{
+    const target=premiere.diagnostics.current.frames+n;
+    const deadline=performance.now()+5000;
+    while(premiere.diagnostics.current.frames<target){
+     if(performance.now()>deadline)throw Error('No XR frames for snap');
+     await new Promise(requestAnimationFrame);
+    }
+    if(scene.snapshot.rays.length)throw Error('Unexpected standby ray');
+   };
+   const fingers=async(mode,n=3)=>{
+    f.setHand({wrist:[.2,1.28,-.42],'thumb-tip':[.21,1.27,-.43],
+     'index-finger-tip':[mode==='pinch'?.22:.28,1.27,-.43],
+     'middle-finger-tip':[mode==='snap'?.219:.31,1.27,-.43]});
+    await step(n);
+   };
+   const record=()=>[scene.standby,scene.snapshot.clock.playing];
+   f.aimAt([0,1.46,-2.42]);
+   await step(5);
+   f.session.press();await step(3);f.session.release();await step(3);
+   const states=[record()];
+   await fingers('open');await fingers('pinch');await fingers('open');
+   states.push(record());
+   for(const delay of [0,1250,850]){
+    if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+    await fingers('snap',2);
+    if(delay===850)await new Promise(resolve=>setTimeout(resolve,1050));
+    await fingers('open');
+    states.push(record());
+   }
+   f.setHand(null);await step(3);
+   return states;
+  });
+  assert.deepEqual(steps,[[true,false],[true,false],[false,true],[true,false],[false,true]]);
   const metrics=await page.evaluate(()=>({views:premiere.diagnostics.current.viewCount,errors:premiere.diagnostics.current.errors,
    counts:premiere.host.renderer.diagnosticsSnapshot().ledger}));
   assert.equal(metrics.views,2);assert.deepEqual(metrics.errors,[]);
@@ -100,7 +136,7 @@ run('v2-xr-input',async({page,origin,save,file,requests})=>{
   assert.ok(measurement.frames>100&&measurement.stereo>50&&measurement.full.count>50);
   assert.ok(measurement.peakPcm>10e6&&measurement.peakGpu>20e6);
   assert.ok(!/viewerPosition|planeId|joints|inputSources|viewMatrix/.test(JSON.stringify(measurement)));
-  save('input-xr',{request,log,metrics,measurement});console.log('PASS',request,metrics);
+  save('input-xr',{request,log,steps,metrics,measurement});console.log('PASS',request,steps,metrics);
  }catch(e){
   console.log(await page.evaluate(()=>[premiere.host.phase,premiere.diagnostics.current?.errors.slice(-1),premiere.scene?.stageStatus,premiere.scene?.snapshot?.clock.time]));
   throw e;

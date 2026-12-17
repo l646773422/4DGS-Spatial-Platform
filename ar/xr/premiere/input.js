@@ -1,6 +1,6 @@
 import {add,sub,scale,unit,norm,dot,cross} from '../../objects/hand-space.js';
 import {twoHandLensRing} from '../objects/xray-lens.js';
-import {hitDock} from './dock.js';
+import {hitDock,standbyControls} from './dock.js';
 
 const point=p=>p?.length===3&&p.every(Number.isFinite);
 const mid=(a,b)=>scale(add(a,b),.5);
@@ -74,17 +74,18 @@ export class AmbidextrousInputRouter{
  }
 }
 
+const SNAP_MS=260,CHARGE_MS=950;
 function snap(s,time){
  const st=s.state;
  if(!Number.isFinite(s.middle)||s.spread<.034||time-st.snapAt<450){st.since=null;return;}
  if(s.middle<.021)st.since??=time;
  if(st.since==null)return;
  const dt=time-st.since;
- if(s.middle<.041)return dt>=950?'charged':'charging';
+ if(s.middle<.041)return dt>=CHARGE_MS?'charged':'charging';
  st.since=null;
- if(dt<260||dt>=950){
+ if(dt<SNAP_MS||dt>=CHARGE_MS){
   st.snapAt=time;
-  return dt<260?'snap':'charge';
+  return dt<SNAP_MS?'snap':'charge';
  }
 }
 export class InputOwnershipStack{
@@ -93,11 +94,11 @@ export class InputOwnershipStack{
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,petal,performing,standby=false,plaque=null,prop,props,interactions={},enabled=true}){
+ update(frame,{dock,core,petal,performing,standby=false,prop,props,interactions={},enabled=true}){
   const {time,viewerMatrix}=frame;
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
-  const commands=[],owners={},rays=[];
-  const view={commands,owners,rays,palm:null,ring:null};
+  const commands=[],owners={};
+  const view={commands,owners,rays:[],palm:null,ring:null};
   if(frame.spaceId!==this.space||time<this.last||this.last!=null&&time-this.last>230)this.reset();
   this.space=frame.spaceId;this.last=time;
   dock.focus=null;
@@ -133,8 +134,18 @@ export class InputOwnershipStack{
     if(s.open)this.held=this.heldProp=null;
     continue;
    }
+   const gesture=s.kind==='hand'&&snap(s,time);
+   if(gesture){
+    own(s,5);
+    if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
+    else if(time-st.since>=SNAP_MS){
+     view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',
+      progress:Math.min(1,(time-st.since-SNAP_MS)/(CHARGE_MS-SNAP_MS))};
+    }
+    continue;
+   }
    const ui=hitDock(dock.pose,dock.expanded,s.ray);
-   if(ui){
+   if(ui&&(!standby||standbyControls.has(ui.id))){
     own(s,1,ui);dock.touched=time;
     if(!focused||s.press||s.id===this.router.dominant)focused=s;
     if(s.press&&ui.id!=='title'){
@@ -144,19 +155,12 @@ export class InputOwnershipStack{
     }
     continue;
    }
+   if(standby)continue;
    const star=interactions.allowIgnite!==false&&targetHit(s,core,.22);
    if(star){
     own(s,3,star);
     if(s.press||star.touch)emit(s,'ignite',star.at);
     continue;
-   }
-   if(standby){
-    const hitPlaque=targetHit(s,plaque,.62);
-    if(hitPlaque){
-     own(s,3,hitPlaque);
-     if(s.press||hitPlaque.touch)emit(s,'startPlaque',hitPlaque.at);
-     continue;
-    }
    }
    available.push(s);
   }
@@ -191,17 +195,6 @@ export class InputOwnershipStack{
     }
     continue;
    }
-   if(standby){
-    const gesture=snap(s,time);
-    if(gesture){
-     own(s,5);
-     if(gesture==='snap'||gesture==='charge')emit(s,'startPlaque',s.j[4]);
-     else view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',progress:Math.min(1,(time-st.since)/950)};
-    }else if(s.kind==='controller'&&s.press){
-     own(s,5);emit(s,'startPlaque',s.ray.origin);
-    }
-    continue;
-   }
    if(!performing){st.since=null;continue;}
    const flower=interactions.allowPetalPick!==false&&targetHit(s,petal,.118);
    if(flower){
@@ -209,24 +202,12 @@ export class InputOwnershipStack{
     if(s.press||flower.touch)emit(s,'petal',flower.at);
     continue;
    }
-   const gesture=snap(s,time);
-   if(gesture){
-    own(s,5);
-    if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
-    else view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',progress:Math.min(1,(time-st.since)/950)};
-   }else if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
+   if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
              norm(s.velocity)<9&&time-st.waveAt>=450){
     own(s,5);st.waveAt=time;emit(s,'wave',s.tip??s.ray.origin);
-   }else if(s.kind==='controller'&&s.press){
-    own(s,5);emit(s,'snap',s.ray.origin);
    }
   }
   dock.focus=focused?.hit.id??null;
-  const aim=focused??samples.find(s=>s.id===this.router.dominant)??samples.find(s=>s.hit)??samples[0];
-  if(aim&&owners[aim.id]!==4&&(aim.kind==='controller'||aim.hit||aim.down)){
-   rays.push({origin:aim.ray.origin,end:aim.hit?.at??rayAt(aim.ray,1.6),
-    panelHit:owners[aim.id]===1?'button':null,assetHit:!!aim.hit,pinched:aim.down,pinchPulse:+aim.press});
-  }
   return view;
  }
 }

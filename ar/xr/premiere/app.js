@@ -4,6 +4,7 @@ import {XRMeasurement,measureSegment} from './measurement.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
+import {targetHit} from './input.js';
 
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
@@ -136,7 +137,8 @@ function update({clock,stageState}){
  if(clock.previewSeekTime==null)$('seek').value=clock.time;
  $('seek').max=d.clock.line.duration;
  $('controls').classList.toggle('paused',!d.playing);
- $('skipIntro').hidden=!(clock.time<d.clock.line.introDuration);
+ $('skipIntro').hidden=s.standby||!(clock.time<d.clock.line.introDuration);
+ $('seek').disabled=s.standby;
  $('now').textContent=clock.time.toFixed(1);
  $('duration').textContent=d.clock.line.duration.toFixed(1);
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
@@ -276,23 +278,26 @@ $('theatre').addEventListener('pointermove',controls);
 $('output').addEventListener('pointerdown',()=>{controls();$('extras').hidden=true;document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');});
 $('output').addEventListener('click',e=>{
  const s=session?.scene,d=s?.director;
- if(s?.standby){s.command({action:'startPlaque'});controls();return;}
- if(!d?.clock.running)return;
+ if(!d?.clock.running||s.standby||!(s.snapshot.opening?.canTurn||s.core||s.petal))return;
+ const bounds=$('output').getBoundingClientRect(),camera=session.rig.camera;
+ const pos=camera.position.clone(),at=pos.clone().set(2*(e.clientX-bounds.left)/bounds.width-1,
+  1-2*(e.clientY-bounds.top)/bounds.height,.5).unproject(camera);
+ const ray={origin:pos.toArray(),direction:at.sub(pos).normalize().toArray()};
  if(s.snapshot.opening?.canTurn){
-  const bounds=$('output').getBoundingClientRect(),camera=session.rig.camera;
-  const pos=camera.position.clone(),at=pos.clone().set(2*(e.clientX-bounds.left)/bounds.width-1,
-   1-2*(e.clientY-bounds.top)/bounds.height,.5).unproject(camera);
-  const ray={origin:pos.toArray(),direction:at.sub(pos).normalize().toArray()};
   s.cardInput?.({active:true,state:s.snapshot.opening,options:{mode:'hybrid'},advance:()=>s.turnCard()},
    {inputs:[{kind:'controller',pressed:true,ray}],viewerMatrix:camera.matrixWorld.elements},s.snapshot.stageRoot);
   return;
  }
  const p=s.core??s.petal;
- const action=s.core?'ignite':s.petal?'petal':'snap';
- s.command({action,position:p??[0,1.4,2]});
+ if(targetHit({ray},p,s.core?.22:.118))s.command({action:s.core?'ignite':'petal',position:p});
 });
 addEventListener('keydown',e=>{
- if(!session||e.target.matches('button,input,select'))return;
+ if(!session||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+ if(e.key.toLowerCase()==='s'&&!e.target.matches('input,select,textarea')){
+  if(!e.repeat)session.scene.command({action:'snap'});
+  e.preventDefault();controls();return;
+ }
+ if(e.target.matches('button,input,select'))return;
  const action={Escape:'exit',' ':'play',m:'mute',r:'replay',v:'reality',l:'lens'}[e.key];
  if(action){e.preventDefault();session.scene.command({action});controls();}
 });
