@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import R from '../../ar/vendor/objects/rapier.js';
+import {translated,distance} from '../../ar/spatial/math.js';
+import {add,sub,unit,scale} from '../../ar/objects/hand-space.js';
+import {consoleButtonWorld} from '../../ar/xr/objects/console.js';
+import {deriveBlueprint} from '../../ar/xr/show-blueprint.js';
+import {PremiereScene} from '../../ar/xr/premiere/scene.js';
+
+await R.init();
+globalThis.fetch=async url=>new Response(await readFile(url));
+const get=path=>readFile(new URL('../../ar/content/'+path,import.meta.url),'utf8').then(JSON.parse);
+const actor={...(await get('catalog.json')).items[0],kind:'motion'};
+const show=deriveBlueprint(await get('stages/celestial-pavilion/show.json'));
+show.opening={enabled:true,startMode:'interactive',variant:'antigravity'};
+const presses=[],pulses=[];
+const media={loadStage(){},loadMotion(){return 1;},readMotion(){return {duration:10};},releaseMotion(){},installShowAssets(){}};
+const audio={loadMain(){},loadStingers(){},setMix(){},releaseVenue(){},setSpace(){},stinger(){},
+ updateListener(){},updateSnapCharge(){},stopCharge(){},playConsolePress:(origin,vr)=>presses.push({origin,vr}),
+ pulse:input=>{if(input)pulses.push(input.id);}};
+
+async function mount(options={}){
+ const scene=new PremiereScene(R,[actor],{audio,media,...options});
+ scene.reset('seat');scene.setBlueprint(show);
+ await scene.selectStage(show.stage.id);
+ await scene.stageProps.install(show,new AbortController().signal);
+ await scene.previewPerformer(actor);
+ return scene;
+}
+let time=200;
+const scene=await mount(),d=scene.director;
+const frame={spaceId:'seat',planes:[],visibility:'visible',viewerMatrix:translated(0,1.55,4.2),environmentBlendMode:'alpha-blend'};
+const tick=(inputs=[],dt=16)=>scene.frame({...frame,time:time+=dt,inputs});
+assert.equal(tick().pill.opacity,1);
+assert.equal(tick([],3600).consoles.length,0);
+assert.equal(scene.standby,true);
+scene.startFromPlaque();
+d.playing=false;
+d.seek(23.99);
+assert.equal(tick().pill,null);
+assert.equal(tick().consoles.length,0);
+d.seek(26);
+const vr=tick();
+assert.equal(vr.consoles.length,1);
+const [item]=vr.consoles;
+const pose=Array.from(item.fixedPose),[x,y,z]=pose.slice(12,15);
+assert.ok(distance([x,y,z],[.53,0,3.75])<1e-5);
+const button=consoleButtonWorld(item);
+assert.ok(Math.abs(button.center[1]-.9164)<.001);
+assert.ok(button.normal[0]<0&&button.normal[2]>0);
+frame.viewerMatrix=translated(-.14,1.6,4.31);
+assert.deepEqual(Array.from(tick().consoles[0].fixedPose),pose);
+const at=length=>add(button.center,scale(button.normal,length));
+function hand(length,palm=false){
+ const joints=[];
+ joints[8]=at(palm ? .16 : length);
+ joints[4]=add(joints[8],[.065,0,0]);
+ if(palm)joints[0]=joints[5]=joints[17]=at(length);
+ return {id:'hand',kind:'hand',handedness:'right',joints};
+}
+for(let k=0;k<5;k++)tick([hand(.04)]);
+assert.ok(item.hover>.25&&!item.press);
+const down=tick([hand(-.026)],20);
+assert.ok(item.press>.68&&item.pulseAt===time);
+assert.equal(down.interaction.owners['right-hand-hand'],1);
+assert.equal(down.isInVr,false);
+assert.ok(distance(presses[0].origin,button.center)<1e-5);
+for(let k=0;k<20;k++)tick([hand(-.026)],100);
+assert.equal(scene.isInVr,false);
+assert.equal(scene.snapshot.stageState.house,0);
+assert.equal(scene.snapshot.consoles.length,1);
+for(let k=0;k<6;k++)tick([],70);
+assert.ok(item.press<.02&&item.hover<.02);
+tick([hand(-.026,true)],20);
+assert.equal(scene.isInVr,true);
+const origin=[.19,1.39,4.05];
+const controller=pressed=>({kind:'controller',handedness:'left',id:'pad',buttons:[{pressed}],
+ ray:{origin,direction:unit(sub(button.center,origin))}});
+for(let k=0;k<12;k++)tick([controller(false)],100);
+assert.ok(item.hover>.3);
+tick([controller(true)]);
+assert.equal(scene.isInVr,false);
+assert.ok(item.press>.68);
+for(let k=0;k<13;k++)tick([controller(true)],100);
+assert.equal(scene.isInVr,false);
+tick([controller(false)]);
+tick([controller(true)]);
+assert.equal(scene.isInVr,true);
+assert.deepEqual(presses.map(p=>p.vr),[false,true,false,true]);
+assert.deepEqual(pulses,['hand','hand','pad','pad']);
+assert.equal(d.clock.time,26);
+assert.equal(scene.snapshot.pill,null);
+d.seek(6);
+assert.equal(tick([hand(-.026)]).consoles.length,0);
+assert.equal(scene.realityConsole.allowed,false);
+d.seek(24);
+assert.equal(tick().consoles.length,1);
+frame.environmentBlendMode='opaque';
+assert.equal(tick([hand(-.026)]).isInVr,true);
+assert.equal(presses.length,4);
+frame.environmentBlendMode='alpha-blend';
+scene.replay();
+assert.equal(tick().consoles.length,0);
+assert.equal(scene.snapshot.pill.opacity,1);
+scene.startFromPlaque();d.playing=false;d.seek(26);
+d.root.reset();
+frame.viewerMatrix=[0,0,-1,0,0,1,0,0,1,0,0,0,2,1.55,1.5,1];
+const rotated=tick().consoles[0];
+assert.ok(distance(rotated.fixedPose.slice(12,15),[1.55,0,.97])<1e-5);
+scene.dispose();
+assert.equal(scene.realityConsole.consoles.length,0);
+
+const editor=await mount({preview:true,editor:true});
+editor.director.seek(26);
+assert.equal(editor.frame({...frame,time:time+16,inputs:[]}).consoles.length,0);
+editor.dispose();
+console.log('PASS · standby, opening, fixed seat, finger and palm press, held triggers, MR return, replay and editor isolation');

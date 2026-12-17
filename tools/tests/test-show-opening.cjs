@@ -51,7 +51,12 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  assert.ok(turned.at>12.8&&turned.at<15.2&&!turned.repeated&&!turned.canTurn);
  await screenshot('turning');
  await seek(5);
- await page.click('#skipIntro');
+ assert.equal(await page.isVisible('#skipIntro'),false);
+ await page.evaluate(()=>{
+  const {scene}=premiere;
+  scene.command({action:'skip'});
+  scene.director.playing=false;
+ });
  await frame(3);
  assert.ok(Math.abs(await page.evaluate(()=>premiere.scene.snapshot.clock.time)-20)<.01);
  const live=await page.evaluate(async()=>{

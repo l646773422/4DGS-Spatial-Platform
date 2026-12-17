@@ -16,7 +16,7 @@ const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(row=>row.id===(params.get('show')??params.get('stage')))??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
-let preferred=null,mode=null,session,immersive,runtime,busy=false,fadeTimer,measurement;
+let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement;
 let focus;
 const retry=document.createElement('button');
 retry.id='retryLight';retry.textContent='低负载重试';retry.hidden=true;
@@ -96,9 +96,8 @@ function close(){
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=false;
  $('receipt').hidden=!measurement&&!trace?.entries;
- $('extras').hidden=true;$('credits').hidden=true;
- document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');
- clearTimeout(fadeTimer);preferences();notice('');
+ controls();$('credits').hidden=true;
+ preferences();notice('');
  requestAnimationFrame(paint);
 }
 let startupError='';
@@ -111,12 +110,16 @@ function error(e){
  notice(e.message);
 }
 function controls(){
- $('controls').classList.remove('quiet');clearTimeout(fadeTimer);
- fadeTimer=setTimeout(()=>$('controls').classList.add('quiet'),2600);
+ const hidden=!session?.scene.standby;
+ if($('controls').hidden===hidden)return;
+ $('controls').hidden=hidden;
+ if(hidden)closeExtras();
 }
 function update({clock,stageState,zone}){
  const s=session?.scene;
  if(!s)return;
+ controls();
+ $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  const d=s.director;
  const stage=s.blueprint?.stage.id??stageState.id;
  const id=s.blueprint?.id??stage;
@@ -138,10 +141,10 @@ function update({clock,stageState,zone}){
  $('seek').disabled=s.standby;
  $('now').textContent=clock.time.toFixed(1);
  $('duration').textContent=d.clock.line.continuous?'∞':d.clock.line.duration.toFixed(1);
- $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
- for(const id of ['play','reality','mute']){
+ if(!s.standby)return;
+ for(const id of ['reality','mute']){
   const b=document.querySelector('[data-action='+id+']');
-  const label=id==='play'?s.standby?'开演':clock.ended?'再演':d.playing?'暂停':'播放':id==='reality'?s.isInVr?'MR':'VR':audio.muted?'开声音':'静音';
+  const label=id==='reality'?s.isInVr?'MR':'VR':audio.muted?'开声音':'静音';
   if(b.textContent!==label)b.textContent=label;
  }
  for(const [id,value] of Object.entries({lens:d.viewerLens,palm:s.palmMode,comfort:s.intro.reducedMotion,sandbox:s.sandbox})){
