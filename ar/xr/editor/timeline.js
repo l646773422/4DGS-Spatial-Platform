@@ -1,6 +1,6 @@
 import {CUES,resolveAnchor} from '../show-blueprint.js';
 import {findItem,assetNames} from './gizmo.js';
-import {presentationLine} from '../show-timing.js';
+import {isNaturalReveal,presentationLine} from '../show-timing.js';
 import {addKey,quantize,scenery} from './authoring.js';
 import {drawAudio,drawCurves,drawMarkers} from './score-lanes.js';
 
@@ -320,7 +320,7 @@ export class Timeline{
   if(this.view==='score'){drawAudio(this.editor,line);return;}
   if(this.view==='curves'){drawCurves(this.editor,line);return;}
   const active=show.effects.filter(f=>f.enabled&&f.type!=='floating-emblem'&&!(f.type==='star-core'&&(line.introDuration||line.entryMode!=='statue-awaken'))&&
-   !(f.type==='twilight-sky'&&(line.introDuration||line.entryMode==='theatre-lights')));
+   !(f.type==='twilight-sky'&&(line.introDuration||isNaturalReveal(line.entryMode))));
   const props=[...show.tables,...show.props,...(show.widgets??[])];
   $('fxCountTag').textContent=active.length+' / 7';
   $('propCountTag').textContent=props.length+' 件';

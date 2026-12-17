@@ -229,7 +229,7 @@ function close({keepNotice=false}={}){
  const live=session?.scene??immersive;
  if(live){
   const row=shows.find(s=>s.id===(live.blueprint?.id??live.stageConfig.id));
-  if(row)select(row);
+  if(row&&row!==selected)select(row);
   reduced=live.intro.reducedMotion;
  }
  session?.dispose();session=null;

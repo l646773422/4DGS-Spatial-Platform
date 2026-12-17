@@ -386,7 +386,7 @@ export class PlySequenceController {
     if (this.disposed) return;
 
     const decoded0 = initialDecoded[0];
-    this.sogFloor = this.sequence.reader ? fitSogFloor(this.sequence, initialDecoded) : null;
+    this.sogFloor = (this.sequence.reader || this.sequence.fitSogFloor === true) ? fitSogFloor(this.sequence, initialDecoded) : null;
     actor.config = {
       ...(this.sogFloor ?? decoded0.calibration),
       groundingTime: 0,

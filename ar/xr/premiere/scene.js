@@ -71,7 +71,7 @@ class PremiereDirector extends StageDirector{
   if(!this.show||!this.show.programme)return {...state,actorTime:clock.actorClipTime};
   const base=state.stageState;
   const opening=sampleEntrance(this.config?.opening,scene,clock,base.quality);
-  const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening);
+  const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening,this.show.programme);
   const reveal=base.reveal*light.built;
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);
   const stageState=Object.freeze({...base,...light,reveal,house:base.reveal,
@@ -117,7 +117,9 @@ export class PremiereScene extends XRObjectScene{
  }
  returnToOpening(){
   if(this.standby||!this.wantsStandby())return;
+  const age=this.snapshot?.stageState?.solarAge;
   this.replay();
+  if(age!=null&&!this.intro.reducedMotion)this.returnAge=Math.min(4,age);
   this.nextSnapAt=this.lastFrameTime+800;
   this.audio.stinger(1,this.snapshot?.stageRoot?.center??[0,1,0],.18);
  }
@@ -294,6 +296,7 @@ export class PremiereScene extends XRObjectScene{
   releaseArtwork(this.artwork);this.artwork.clear();
  }
  replay(){
+  this.returnAge=null;
   this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.lastSnapTime=this.nextSnapAt=-Infinity;
   this.turnAt=-Infinity;this.cardHeld=false;

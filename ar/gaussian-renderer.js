@@ -317,11 +317,15 @@ void main(){
 #endif
  if(alpha<1./255.)return;
 #ifndef STATIC_INSTANCES
+#ifdef SUN_SHADOW
+ ss.xyz*=uMirrorScale;
+#else
  if(uMirrorScale>0.){
   if(dot(uMirrorPlane,vec4(pos,1.))<.01)return;
   ss.xyz*=2.65;
   alpha*=uMirrorScale;
  }
+#endif
 #endif
  vec4 p=modelView*vec4(pos,1.);
  vec4 lensTint=vec4(0.);
@@ -1369,7 +1373,10 @@ export class ActorGpuSlot extends TextureOwner{
   if(device.borrower)throw new Error('Nested Gaussian submission');
   device.borrower=this;
   try{
-   if(target?.pass==='reflection'){
+   if(target?.pass==='shadow'){
+    target=this.optics.beginShadow(device,r);
+    if(!target)return;
+   }else if(target?.pass==='reflection'){
     target=this.optics.beginReflection(device,r,view,model,time,target);
     if(!target)return;
    }
@@ -1381,8 +1388,9 @@ export class ActorGpuSlot extends TextureOwner{
   }
  }
  _submit(r,projection,view,model,eye,time,opacity,target,reveal,ash,fx,lens,stage){
-  const depth=target?.pass==='depth',mirror=target?.pass==='reflection';
-  const gl=this.gl,ashProgress=ash?.progress??0,ds=depth||mirror?{}:this.lastDrawStats;
+  const depth=target?.pass==='depth',mirror=target?.pass==='reflection',shadow=target?.pass==='shadow';
+  const subset=mirror||shadow;
+  const gl=this.gl,ashProgress=ash?.progress??0,ds=depth||subset?{}:this.lastDrawStats;
   ds.drawn=false;ds.points=0;ds.orderMeta=null;ds.submitMs=0;
   if(!r?.active||ashProgress>=1)return;
   const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=FX_MODE_ASCEND?fx.mode:0;
@@ -1395,7 +1403,7 @@ export class ActorGpuSlot extends TextureOwner{
   const viewLens=viewSpaceLens(view,lens);
   const lensMode=viewLens?.mode??0;
   const viewport=target?.viewport??{x:0,y:0,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
-  const usedFloatAccum=!depth&&!mirror&&this._beginFloatAccum(target,viewport);
+  const usedFloatAccum=!depth&&!subset&&this._beginFloatAccum(target,viewport);
   if(!usedFloatAccum){
    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
    if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
@@ -1409,11 +1417,14 @@ export class ActorGpuSlot extends TextureOwner{
   let prog=isChunk4dv?this.ensureChunk4dvProgram():(isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program));
   let u=isChunk4dv?this.chunk4dvUniforms:(isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms));
   const texNames=isChunk4dv?CHUNK4DV_TEXTURES:(isSog?SOG_TEXTURES:FLOAT_TEXTURES);
-  if(depth){
+  if(depth||shadow){
    const variant=isChunk4dv?'CHUNK_4DV':isSog?'SOG_QUANTIZED':isAnchor?'ANCHOR_COLOR_ALPHA':'';
-   ({program:prog,uniforms:u}=this.optics.depthProgram(this.device,variant,gaussianVertex,Object.keys(u)));
-   gl.colorMask(false,false,false,false);gl.enable(gl.DEPTH_TEST);
-   gl.depthFunc(gl.LESS);gl.depthMask(true);gl.disable(gl.BLEND);
+   ({program:prog,uniforms:u}=this.optics.coverageProgram(this.device,variant,gaussianVertex,Object.keys(u),shadow));
+   if(shadow)gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);
+   else{
+    gl.colorMask(false,false,false,false);gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);gl.depthMask(true);gl.disable(gl.BLEND);
+   }
   }
   gl.useProgram(prog);
   if(depth)this.optics.depthLens(gl,u,projection,viewport,viewLens);
@@ -1432,7 +1443,7 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform1f(u.uOpacity,opacity);
   // Programs are shared, so explicitly reset dormant effects and axes, too.
   gl.uniform4fv(u.uMirrorPlane,mirror?target.plane:ZERO4);
-  gl.uniform1f(u.uMirrorScale,mirror?target.energy:0);
+  gl.uniform1f(u.uMirrorScale,shadow?target.scale:mirror?target.energy:0);
   gl.uniform1f(u.uRevealProgress,reveal?.progress??1);
   gl.uniform1f(u.uRevealHeight,reveal?.height??1);
   gl.uniform3fv(u.uRevealUp,reveal?.up??ZERO3);gl.uniform3fv(u.uRevealPivot,reveal?.pivot??ZERO3);
@@ -1496,10 +1507,10 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform3fv(u.uLensNormal,viewLens?.normal??ZERO3);
   gl.uniform1f(u.uLensRadius,viewLens?.radius??0);
   gl.uniform1f(u.uLensClock,viewLens?.clock??0);
-  const vao=depth?this.optics.depthVao(gl,r):mirror?target.vao:r.vao;
-  const count=depth?Math.ceil(r.active/4):mirror?target.count:r.active;
+  const vao=depth?this.optics.depthVao(gl,r):subset?target.vao:r.vao;
+  const count=depth?Math.ceil(r.active/4):subset?target.count:r.active;
   gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
-  if(depth||mirror)return target;
+  if(depth||subset)return target;
   this.drawnFrames++;
   if(usedFloatAccum)this.device._compositeFloatAccum(target,viewport);
   ds.drawn=true;ds.points=r.active;ds.programKind=isChunk4dv?'chunk4dv':(isSog?'sog':(isAnchor?'anchor':'float'));

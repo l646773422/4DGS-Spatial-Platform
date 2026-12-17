@@ -66,23 +66,31 @@ export class ThreeStageHost {
  }
 
  // This view never owns a GL name. Detach immediately after Pass A.
- borrowReflection(texture){
-  if(!this.reflectionView){
-   const view=this.reflectionView=new T.Texture();
+ borrowTexture(texture,slot){
+  if(!this[slot]){
+   const view=this[slot]=new T.Texture();
    view.isRenderTargetTexture=true;
    view.generateMipmaps=false;view.flipY=false;
    view.minFilter=view.magFilter=T.LinearFilter;
-   this.detachOnLoss=()=>this.detachReflection();
-   this.gl.canvas.addEventListener('webglcontextlost',this.detachOnLoss);
+   if(!this.detachOnLoss){
+    this.detachOnLoss=()=>this.detachBorrowedTextures();
+    this.gl.canvas.addEventListener('webglcontextlost',this.detachOnLoss);
+   }
   }
-  this.renderer.properties.get(this.reflectionView).__webglTexture=texture;
+  this.renderer.properties.get(this[slot]).__webglTexture=texture;
   this.borrowing=true;
-  return this.reflectionView;
+  return this[slot];
  }
- detachReflection(){
+ borrowReflection(texture){return this.borrowTexture(texture,'reflectionView');}
+ borrowShadow(texture){
+  this.box.shadow.bind(this.borrowTexture(texture,'shadowView'));
+ }
+ detachBorrowedTextures(){
   if(!this.borrowing)return;
   this.borrowing=false;
-  this.renderer.properties.remove(this.reflectionView);
+  if(this.reflectionView)this.renderer.properties.remove(this.reflectionView);
+  if(this.shadowView)this.renderer.properties.remove(this.shadowView);
+  this.box?.shadow?.bind(null);
   this.box?.setReflection?.(null);
  }
 
@@ -129,7 +137,7 @@ export class ThreeStageHost {
  }
 
  draw(pass,view,fb,linear=false){
-  if(!this.active){this.detachReflection();return;}
+  if(!this.active){this.detachBorrowedTextures();return;}
   if(!fb)throw new Error('A borrowed WebGL framebuffer is required');
   const {renderer,gl,xrRT,camera,box}=this;
   const v=view.viewport;
@@ -184,7 +192,7 @@ export class ThreeStageHost {
    renderer.render(box[pass],camera);
    if(pass==='A'&&lens)renderer.render(box.punch,camera);
   }finally{
-   this.detachReflection();
+   this.detachBorrowedTextures();
    renderer.setRenderTargetFramebuffer(xrRT,undefined);
    // Drop the WebGLState framebuffer cache as well as the RT properties.
    renderer.resetState();
@@ -195,9 +203,9 @@ export class ThreeStageHost {
   if(this.disposed)return;
   this.disposed=true;
   if(this.canaryTarget)this.gl.deleteFramebuffer(this.canaryTarget);
-  this.detachReflection();
+  this.detachBorrowedTextures();
   if(this.detachOnLoss)this.gl.canvas.removeEventListener('webglcontextlost',this.detachOnLoss);
-  this.reflectionView=null;
+  this.shadowView=this.reflectionView=null;
   // Include variants created outside the warm-up passes.
   if(!this.gl.isContextLost())for(const entry of this.renderer.info.programs)releaseShaders(this.gl,entry);
   this.box?.dispose();this.warmups?.clear();

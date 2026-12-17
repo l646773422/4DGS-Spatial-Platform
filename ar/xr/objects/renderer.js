@@ -159,7 +159,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stagePending=false;
   this.loadingStage?.dispose();this.loadingStage=null;
   this.stage?.dispose();this.stage=null;
-  if(this.premiere)for(const actor of this.motions.values())actor.renderer?.device?.releaseReflection();
+  if(this.premiere)for(const actor of this.motions.values()){
+   actor.renderer?.device?.releaseReflection();
+   actor.renderer?.optics?.releaseShadow();
+  }
   if(!keepClock)for(const actor of this.motions?.values()??[])actor.setExternalClock?.(null);
  }
 
@@ -389,6 +392,14 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const primary=this.motionFrames[0],optics=scene.stageState?.opticsV2;
   if(this.premiere&&primary?.primary&&this.stage.active&&this.stage.warmed){
    const {actor,animation}=primary;
+   const {shadow}=this.stage.box;
+   if(shadow&&optics?.sunShadow&&scene.stageState.reveal>0&&animation.opacity>0){
+    if(primary.shadow===undefined){
+     const light=shadow.camera(scene.stageRoot.matrix);
+     primary.shadow=light&&actor.drawView(light.projection,light.view,animation,{pass:'shadow'})||null;
+    }
+    if(primary.shadow)this.stage.borrowShadow(primary.shadow.texture);
+   }else actor.renderer.optics?.releaseShadow();
    const h=this.premiere.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);

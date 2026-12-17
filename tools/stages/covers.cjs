@@ -13,7 +13,8 @@ run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
   'prism-nova':[[0,1.56,4.38],[0,1.24,0],53,10.42],
   'celestial-pavilion':[[0,1.42,4.74],[0,1.29,0],48,7.4],
   'abyssal-aurora':[[0,1.41,4.54],[0,1.33,0],52,12.7],
-  'cyber-observatory':[[0,1.53,4.28],[0,1.37,0],49,6.24]
+  'cyber-observatory':[[0,1.53,4.28],[0,1.37,0],49,6.24],
+  'neon-arena':[[0,1.16,4.72],[0,1.28,0],42,9.8]
  };
  const results={};
  for(const [id,setup] of Object.entries(params)){

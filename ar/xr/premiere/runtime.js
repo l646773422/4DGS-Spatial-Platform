@@ -48,7 +48,9 @@ export function mount(options){
   }
   if(options.localActor){
    if(options.localActor.localSequence){
-    actor=options.localActor;
+    const {localSequence}=options.localActor;
+    actor=localSequence.codec==='sog-quantized'?
+     {...options.localActor,localSequence:{...localSequence,fitSogFloor:true}}:options.localActor;
    }else if(options.localActor.kind==='local-media'){
     const {localEntry}=await import('./remote-sequence.js');
     actor=await localEntry(options.localActor.mediaId,controller.signal);

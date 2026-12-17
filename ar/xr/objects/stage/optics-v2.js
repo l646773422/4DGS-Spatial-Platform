@@ -1,8 +1,10 @@
 // Loaded only for Premiere. No readbacks or Three dependency in ActorPlayer.
 import {multiply,identity} from '../../../gl-renderer.js';
 import {inverse4} from '../../../ground.js';
+import {shadowFragment} from './sun-shadow.js';
 import {lensGLSL} from './lens.js';
 
+const WHITE=new Float32Array([1,1,1,1]);
 export const MAX_REFLECTION=8192;
 export const mirrorHeights=Object.freeze({'celestial-pavilion':-.38,'prism-nova':0,'neon-arena':0});
 
@@ -113,7 +115,7 @@ export class ActorOptics{
   this.limit=desktop?MAX_REFLECTION:6144;
   this.sorter=new MirrorSort();
   this.stampVaos=new Map();
-  this.depthVariants=new Map();
+  this.coverageVariants=new Map();
  }
  // A short looping capture must fit in full. Evicting frame zero on each
  // turn turns camera movement into a continuous 190 MB/s decode and upload.
@@ -130,10 +132,7 @@ export class ActorOptics{
   return frames.length;
  }
  select(ids,xyz,m,prior){return selectSubset(ids,xyz,m,prior,this.limit);}
- beginReflection(device,r,view,model,time,{mirror,size}){
-  const subset=r?.subset;
-  if(!subset?.ids.length||!r.active)return null;
-  const gl=device.gl;
+ uploadSubset(gl,ids,count){
   if(!this.index){
    this.index=gl.createBuffer();
    this.vao=makeVao(gl,this.index,4);
@@ -141,11 +140,49 @@ export class ActorOptics{
    this.actor.bufferBytes+=this.limit*4;
    this.actor._updatePeakGpuBytes();
   }
-  const count=subset.ids.length;
-  const order=this.sorter.sort(subset,multiply(view,model),time);
   gl.bindBuffer(gl.ARRAY_BUFFER,this.index);
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,order,0,count);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,ids,0,count);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
+ }
+ beginShadow(device,r){
+  const subset=r?.subset;
+  if(!subset?.ids.length||!r.active)return null;
+  const gl=device.gl,size=256,count=subset.ids.length;
+  this.uploadSubset(gl,subset.ids,count);
+  if(!this.shadow){
+   device.restoreUnpack();
+   const texture=device.allocTexture(size,size,gl.R8,1);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   const framebuffer=gl.createFramebuffer();
+   this.shadow={texture,framebuffer,viewport:{x:0,y:0,width:size,height:size}};
+   gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+    this.releaseShadow();throw Error('Incomplete sunlight target');
+   }
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadow.framebuffer);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);
+  gl.clearBufferfv(gl.COLOR,0,WHITE);
+  return {...this.shadow,pass:'shadow',vao:this.vao,count,scale:Math.min(4.5,Math.sqrt(subset.stride))};
+ }
+ releaseShadow(){
+  if(!this.shadow)return;
+  const {device,gl}=this.actor;
+  if(!device.retired){
+   device.deleteOwnedTexture(this.shadow.texture);
+   gl.deleteFramebuffer(this.shadow.framebuffer);
+  }
+  this.shadow=null;
+ }
+ beginReflection(device,r,view,model,time,{mirror,size}){
+  const subset=r?.subset;
+  if(!subset?.ids.length||!r.active)return null;
+  const gl=device.gl,count=subset.ids.length;
+  this.uploadSubset(gl,this.sorter.sort(subset,multiply(view,model),time),count);
   const local=multiply(mirror.inverse,model);
   const plane=[local[1],local[5],local[9],local[13]-mirror.h];
   const rt=device.reflectionTarget(size);
@@ -155,14 +192,15 @@ export class ActorOptics{
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   return {...rt,pass:'reflection',vao:this.vao,count,plane,energy:.78*Math.min(1,subset.stride/(2.65*2.65))};
  }
- depthProgram(device,variant,vertex,uniforms){
-  if(!this.depthVariants.has(variant)){
-   const defines='#define CORE_STAMP\n'+(variant?'#define '+variant+'\n':'');
+ coverageProgram(device,variant,vertex,uniforms,shadow){
+  const mode=shadow?'SUN_SHADOW':'CORE_STAMP',key=mode+variant;
+  if(!this.coverageVariants.has(key)){
+   const defines='#define '+mode+'\n'+(variant?'#define '+variant+'\n':'');
    const source=vertex.replace('\n','\n'+defines);
-   const compiled=device._compileProgram(source,[...uniforms,'viewport','inverseProjection','center','axis','radius'],stampFragment);
-   this.depthVariants.set(variant,compiled);
+   const compiled=device._compileProgram(source,[...uniforms,'viewport','inverseProjection','center','axis','radius'],shadow?shadowFragment:stampFragment);
+   this.coverageVariants.set(key,compiled);
   }
-  return this.depthVariants.get(variant);
+  return this.coverageVariants.get(key);
  }
  depthVao(gl,r){
   if(!this.stampVaos.has(r.index))this.stampVaos.set(r.index,makeVao(gl,r.index,16));
@@ -182,6 +220,7 @@ export class ActorOptics{
   }
  }
  dispose(){
+  this.releaseShadow();
   const {gl}=this.actor;
   if(this.index){
    gl.deleteBuffer(this.index);gl.deleteVertexArray(this.vao);
@@ -189,7 +228,7 @@ export class ActorOptics{
    this.index=this.vao=null;
   }
   for(const vao of this.stampVaos.values())gl.deleteVertexArray(vao);
-  this.stampVaos.clear();this.depthVariants.clear();
+  this.stampVaos.clear();this.coverageVariants.clear();
  }
 }
 

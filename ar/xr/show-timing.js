@@ -1,4 +1,5 @@
 // A prologue replaces the short opening. All authored anchors remain on the main score.
+export const isNaturalReveal=mode=>mode==='theatre-lights'||mode==='first-light';
 export const PROLOGUE=20;
 export const VARIANT_PROLOGUE=24;
 export const MAIN_CUES=['awaken','petal','freeze','release','dissolve'];

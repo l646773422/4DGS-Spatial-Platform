@@ -2,6 +2,7 @@ import {distance} from '../../spatial/math.js';
 import {dot,norm,scale,sub} from '../../objects/hand-space.js';
 import {aimConsoleButton,consoleButtonWorld,consolePose,createConsole,updateConsoles,CONSOLE_COOLDOWN_MS} from '../objects/console.js';
 import {localToWorld,STAGE_VIEW_DISTANCE} from '../objects/stage/stage-root.js';
+import {isNaturalReveal} from '../show-timing.js';
 import {smooth} from './score.js';
 
 const seat=[0,1.55,STAGE_VIEW_DISTANCE];
@@ -67,7 +68,7 @@ export class RealityConsole{
  update(frame,state){
   const s=this.scene,{clock,stageRoot:root,stageState}=state;
   const age=clock.time-s.director.clock.line.awakenAtSec;
-  const darkStage=s.director.clock.line.entryMode==='theatre-lights'&&(stageState.theatreCues?.[1]??0)<.12;
+  const darkStage=isNaturalReveal(s.director.clock.line.entryMode)&&(stageState.theatreCues?.[1]??0)<.12;
   // "built" describes the opening. "reveal" also drops to zero in MR.
   if(!root||s.standby||s.venueChange||s.stageStatus!=='ready'||!s.canPerform||age<0||stageState.built===0||darkStage){
    if(this.root)this.hide();

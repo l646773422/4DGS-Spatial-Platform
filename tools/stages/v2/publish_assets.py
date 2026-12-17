@@ -17,7 +17,8 @@ def register(stage, paths, **fields):
     catalog=json.loads(path.read_bytes())
     entry=next((x for x in catalog['items'] if x['id']==stage),None)
     if entry is None:
-        if not fields.get('procedural'):raise ValueError('Stage must already be registered')
+        new_model = {"name", "model", "environment", "triangles", "premiere", "show"} <= fields.keys()
+        if not fields.get('procedural') and not new_model:raise ValueError('Incomplete stage registration')
         entry={'id':stage,'resources':[]}
         catalog['items'].append(entry)
     records={r['path']:r for r in catalog['files']}
