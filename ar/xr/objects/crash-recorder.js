@@ -4,6 +4,8 @@
 // and persists the latest snapshot to localStorage so even an instant native
 // OOM/GPU-process kill leaves forensic evidence on the server and on reload.
 
+import {diagnosticField,offline} from '../offline/api.js';
+
 const STORAGE_KEY = '4dgs-xr-flight-recorder-v1';
 const MAX_BREADCRUMBS = 50;
 const HEARTBEAT_MS = 3000;
@@ -104,7 +106,7 @@ export class XRCrashRecorder {
     globalThis.addEventListener('pagehide', this._onPageHide);
 
     this.mark('boot', {
-      href: globalThis.location?.href,
+      href: offline ? undefined : globalThis.location?.href,
       deviceMemory: globalThis.navigator?.deviceMemory ?? null,
       hardwareConcurrency: globalThis.navigator?.hardwareConcurrency ?? null,
       hasFloat16Array: typeof Float16Array !== 'undefined',
@@ -119,6 +121,7 @@ export class XRCrashRecorder {
       if (!raw) return;
       const prev = JSON.parse(raw);
       if (prev && prev.sessionId && prev.sessionId !== this.sessionId && !prev.cleanExit) {
+        if (offline) { this.previous = prev; return; }
         this.sendPayload({
           kind: 'xr-crash-survivor',
           schemaVersion: 1,
@@ -229,7 +232,7 @@ export class XRCrashRecorder {
         errors: this.errors.slice(-6),
         breadcrumbs: this.breadcrumbs.slice(-25),
       };
-      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(compact));
+      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(compact, offline ? diagnosticField : null));
     } catch {}
   }
 

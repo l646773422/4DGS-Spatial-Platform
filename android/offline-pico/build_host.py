@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
+from xml.sax.saxutils import quoteattr
 
 PROJECT = Path(__file__).resolve().parent
 SOURCE = PROJECT / "app/src/main"
@@ -39,7 +40,7 @@ def sdk():
     return tools, platform
 
 
-def build_shell(work, package_id, release, label):
+def build_shell(work, package_id, release, label, title=None):
     if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", package_id) or not 1 <= release <= 2100000000:
         raise ValueError("Invalid Android package ID or versionCode")
     tools, platform = sdk()
@@ -49,6 +50,8 @@ def build_shell(work, package_id, release, label):
     classes.mkdir()
     generated.mkdir()
     xml = (SOURCE / "AndroidManifest.xml").read_text("utf-8")
+    if title:
+        xml = xml.replace('"@string/app_name"', quoteattr("星穹剧场 · " + title[:20]))
     (work / "AndroidManifest.xml").write_text(xml.replace("<manifest ", '<manifest package="org.lumina.offline" '), "utf-8")
     resources = work / "res.zip"
     shell = work / "shell.apk"

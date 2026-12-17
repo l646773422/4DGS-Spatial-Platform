@@ -2,6 +2,8 @@
 // Uses Cache Storage API (supports large 40+ MB blobs on PICO/Chromium without HTTP disk-cache eviction)
 // with an IndexedDB fallback, and gracefully becomes a no-op when neither API is available (e.g. Node tests).
 
+import {offline} from './xr/offline/api.js';
+
 export const ASSET_CACHE_NAME = '4dgs-assets-v1';
 const IDB_NAME = '4dgs-assets-db-v1';
 const IDB_STORE = 'blobs';
@@ -38,7 +40,7 @@ function openIndexedDB() {
 }
 
 export async function readCachedBytes(key) {
- if (!key) return null;
+ if (offline || !key) return null;
  const cache = await openCacheStorage();
  if (cache) {
   try {
@@ -61,7 +63,7 @@ export async function readCachedBytes(key) {
 }
 
 export async function writeCachedBytes(key, buffer, contentType = 'application/octet-stream') {
- if (!key || !(buffer instanceof ArrayBuffer) || buffer.byteLength === 0) return false;
+ if (offline || !key || !(buffer instanceof ArrayBuffer) || buffer.byteLength === 0) return false;
  const cache = await openCacheStorage();
  if (cache) {
   try {

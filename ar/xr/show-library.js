@@ -1,4 +1,5 @@
 import {STAGES,deriveBlueprint,isShowId,validateShowBlueprint} from './show-blueprint.js';
+import {apiURL,offline} from './offline/api.js';
 
 async function read(url,options){
  const response=await fetch(url,{mode:'same-origin',redirect:'error',cache:'no-store',...options});
@@ -14,12 +15,12 @@ export async function builtInShow(id){
 
 export async function readLibrary(token){
  const headers=token?{Authorization:'Bearer '+token}:{};
- const {show:data}=await read('/api/shows',{headers});
+ const {show:data}=await read(apiURL('shows'),{headers});
  const {items,defaultShowId}=data;
  items.sort((a,b)=>Number(b.id===defaultShowId)-Number(a.id===defaultShowId));
  return {...data,dynamic:true,async get(id){
   if(!isShowId(id))throw Error('无效的剧目编号');
-  const result=await read('/api/shows/'+id);
+  const result=await read(apiURL('shows/'+id));
   const {errors}=validateShowBlueprint(result.show);
   if(errors.length)throw Error('蓝图错误 '+errors[0].pointer+' '+errors[0].message);
   return result;
@@ -31,9 +32,10 @@ export async function openLibrary(token){
  const response=await fetch(catalog,{method:'HEAD',cache:'no-cache'});
  if(response.headers.get('X-Show-Store')==='1'){
   const lib=await readLibrary(token);
-  lib.reportEnabled=response.headers.get('X-Report-Endpoint')==='1';
+  lib.reportEnabled=!offline&&response.headers.get('X-Report-Endpoint')==='1';
   return lib;
  }
+ if(offline)throw Error('离线服务不可用，请从桌面图标重开剧场');
  const builtins=await Promise.all(Object.keys(STAGES).map(builtInShow));
  const items=builtins.map(({id,title,subtitle,description})=>({id,title,subtitle,description,
   stageId:id,revision:0,builtin:true,overridden:false,etag:null}));
