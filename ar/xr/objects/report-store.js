@@ -4,7 +4,7 @@ const size=report=>encoder.encode(JSON.stringify(report)).byteLength;
 const privateKey=/^(?:authorization|token|password|cookie|file|originalName|filename|localPath|href)$/i;
 
 function redact(value){
- if(!/[.:#=?]/.test(value))return value;
+ if(!/[.:#=?]|Bearer\s/i.test(value))return value;
  let text=value.replace(/(https?:\/\/[^\s?#)]+)([?#][^\s)]*)/gi,(_,path,query)=>
   path+(query.match(/:\d+:\d+$/)?.[0]??''))
   .replace(/(?:file:\/\/|\b[a-z]:[\\/])[^\r\n)]*/gi,'[local]')
@@ -104,7 +104,10 @@ export class ReportStore{
   for(const [i,{report}] of latest.entries()){
    if(i<MAX_RUNS&&Math.abs(Date.now()-report.wallMs)<TTL_MS)continue;
    this.entries.delete(report.runId);
-   try{this.storage?.removeItem(this.prefix+report.runId);}catch{}
+   try{
+    const key=this.prefix+report.runId;
+    if(JSON.parse(this.storage.getItem(key))?.report?.seq===report.seq)this.storage.removeItem(key);
+   }catch{}
   }
  }
  previous(){
@@ -131,8 +134,17 @@ export class ReportStore{
   else this.write(entry);
   return report;
  }
+ isCurrent(entry){
+  if(this.entries.get(entry.report.runId)!==entry)return false;
+  if(!entry.persisted)return true;
+  try{
+   const latest=JSON.parse(this.storage.getItem(this.prefix+entry.report.runId));
+   return latest?.report?.seq===entry.report.seq&&latest.pending;
+  }catch{return false;}
+ }
  async send(entry,url,keepalive=false,marker=null){
   if(!url||!entry.pending||entry.sending||entry.attempts>=MAX_ATTEMPTS)return;
+  if(!this.isCurrent(entry))return;
   entry.sending=true;
   entry.attempts++;
   this.write(entry);
@@ -142,11 +154,7 @@ export class ReportStore{
    if(response.status!==201)return;
    const ack=await response.json();
    if(ack.saved!==true||!ack.id||typeof ack.id!=='string')return;
-   if(this.entries.get(entry.report.runId)!==entry)return;
-   if(entry.persisted){
-    const latest=JSON.parse(this.storage.getItem(this.prefix+entry.report.runId));
-    if(latest?.report?.seq!==entry.report.seq)return;
-   }
+   if(!this.isCurrent(entry))return;
    entry.pending=false;
    this.write(entry);
   }catch{}finally{entry.sending=false;}

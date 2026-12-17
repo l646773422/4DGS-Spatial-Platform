@@ -179,7 +179,7 @@ export class XRCrashRecorder{
    runId:this.runId,seq:++this.seq,trigger,...timestamp(),context:this.context,
    memory:readMemory(),glCaps:this.glCaps,lastAllocation:this.lastAllocation,
    breadcrumbs:this.breadcrumbs,errors:this.errors,checkpoints:this.checkpoints,
-   frameRing:this.frames?.pack(this.stop||trigger==='actor-stall'||trigger==='heartbeat'?undefined:16),
+   frameRing:this.frames?.pack(),
    survival:[],firstFatal:null,stopReason:null,stopIntent:null,secondary:[],
    snapshot:this.stop?.snapshot??this.snapshot(),...this.stop};
   return this.store.put(report,this.reportUrl,keepalive);
