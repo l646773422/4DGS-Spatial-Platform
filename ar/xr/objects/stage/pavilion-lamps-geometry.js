@@ -65,6 +65,11 @@ export function lampHousing(){
   [.26,.057],[.281,.037,bronze],[.287,.045,gold],[.291,.022,bronze],
   [.312,.028,jade],[.33,.017,jade],[.351,0,gold]
  ]);
+ const eyelet=(i,r)=>[r*Math.cos(around(i)),.351+r*Math.sin(around(i)),0];
+ for(let i=0;i<8;i++){
+  const a=eyelet(i,.023),b=eyelet(i+1,.023),c=eyelet(i+1,.017),d=eyelet(i,.017);
+  quad(a,b,c,d,gold);quad(d,c,b,a,gold);
+ }
  spin(8,[
   [-.249,0],[-.246,.087,bronze],[-.234,.113,gold],[-.217,.172,enamel],
   [-.202,.174,gold],[-.194,.157,bronze],[-.192,0,gold]
