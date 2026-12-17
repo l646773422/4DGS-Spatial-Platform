@@ -1,0 +1,134 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {run}=require('./show-browser.cjs');
+const {mockXR}=require('./test-xr-check-ui.cjs');
+const {install}=require('./test-theatre-browser.cjs');
+
+run('premiere-diagnostics',async ctx=>{
+ const {page,origin,frame}=ctx,show=await install(ctx);
+ await page.addInitScript(mockXR);
+ const sent=[];
+ page.on('request',r=>{
+  if(r.method()==='POST'&&r.url()===origin+'/ar/report')sent.push(r.postDataJSON());
+ });
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+show.id+'&crashLog=1#token=sentinel-secret');
+ async function enter(xr=true){
+  await page.click(xr?'#enter':'#desktop');
+  await page.waitForFunction(()=>premiere.scene?.snapshot?.clock&&premiere.scene.canPerform&&premiere.scene.standby,
+   null,{timeout:60000});
+  await page.evaluate(()=>premiere.scene.boot);
+  await frame(6);
+  return page.evaluate(()=>premiere.recorder.runId);
+ }
+ const ready=()=>page.waitForSelector('#enter:enabled');
+ const exportReport=async()=>{
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click('#exportFault')]);
+  const raw=await fs.readFile(await download.path(),'utf8');
+  assert.doesNotMatch(raw,/sentinel-secret|[?&#]token=/);
+  return JSON.parse(raw);
+ };
+ const first=await enter();
+ await page.evaluate(()=>{
+  const {host}=premiere,renderer=host.renderer,render=renderer.render;
+  renderer.render=function(){
+   this.render=render;
+   throw Error('temporary frame');
+  };
+ });
+ await page.waitForFunction(()=>premiere.diagnostics.current.errors.length===1&&premiere.host.consecutiveFrameErrors===0);
+ await page.evaluate(()=>premiere.host.stop('user-exit'));await ready();
+ assert.equal(await page.isVisible('#notice'),false,'recovered frame must not show a crash');
+ const clean=await page.evaluate(()=>premiere.diagnostics.current);
+ assert.equal(clean.firstFatal,null);
+ assert.equal(clean.stopReason,'user-exit');
+ assert.ok(first);
+
+ const second=await enter();
+ assert.notEqual(first,second);
+ await page.evaluate(()=>{
+  const d=premiere.scene.director;d.playing=false;d.seek(23.52);
+ });
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===23.52);
+ await page.evaluate(()=>premiere.scene.director.seek(24.02));
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===24.02);
+ await frame(5);
+ await page.evaluate(()=>{
+  const renderer=premiere.host.renderer;
+  let count=0;
+  const original=renderer.renderContent,dispose=renderer.dispose;
+  renderer.renderContent=function(view,...args){
+   if(view.eye==='right'){
+    if(!count++)throw Error('first bad eye',{cause:Error('driver fault')});
+    throw Error('later bad eye '+count);
+   }
+   return original.call(this,view,...args);
+  };
+  renderer.dispose=function(){dispose.call(this);throw Error('late dispose');};
+ });
+ await ready();
+ const failure=await page.evaluate(()=>premiere.diagnostics.current);
+ assert.equal(failure.stopReason,'frame-errors');
+ assert.equal(failure.errors.length,3);
+ assert.match(await page.innerText('#noticeText'),/first bad eye/);
+ assert.ok(await page.evaluate(runId=>Object.keys(localStorage).some(key=>key.includes(runId)),second));
+ const fault=await exportReport();
+ assert.equal(fault.runId,second);assert.equal(fault.app,'premiere');
+ assert.equal(fault.stopReason,'frame-errors');
+ assert.equal(fault.firstFatal.message,'first bad eye');assert.match(fault.firstFatal.cause.stack,/driver fault/);
+ assert.ok(fault.secondary.some(e=>e.message==='late dispose'));
+ assert.equal(fault.context.showId,show.id);assert.equal(fault.context.revision,show.revision);
+ assert.equal(fault.context.source,'catalog');assert.ok(fault.context.mediaDigest);
+ assert.deepEqual(fault.context.framebuffer,{width:1024,height:512});
+ assert.deepEqual(fault.context.viewports.map(v=>v.width),[500,524]);
+ assert.equal(fault.context.renderScale,.85);
+ assert.ok(fault.context.started.wallMs>0&&fault.context.started.nowMs>=0);
+ assert.ok(fault.snapshot.renderer.motions.length,'snapshot must precede renderer disposal');
+ const {columns,rows}=fault.frameRing;
+ const decoded=rows.map(row=>Object.fromEntries(columns.map((name,i)=>[name,row[i]])));
+ assert.ok(decoded.some(row=>row.eyeMask===3&&row.lastCompletedStep==='rAF'&&row.renderedViews===2));
+ assert.deepEqual(decoded.slice(-3).map(r=>r.consecutiveFrameErrors),[1,2,3]);
+ assert.ok(decoded.slice(-3).every(row=>row.eyeMask===1&&row.renderedViews===1&&row.clockOut===24.02));
+ assert.equal(decoded.at(-3).frameId,fault.firstFatal.frameId);
+ assert.ok(fault.checkpoints.some(c=>c.tag==='awaken'));
+ assert.ok(fault.checkpoints.some(c=>c.tag==='awaken-0.5'));
+ await page.waitForFunction(id=>premiere.recorder.reportFor(id)?.survival?.some(s=>s.delaySec===1),second);
+ await page.evaluate(()=>sessionStorage.clear());
+ await page.reload();await ready();
+ assert.ok((await page.innerText('#noticeText')).includes(second));
+ assert.match(await page.innerText('#noticeText'),/first bad eye/);
+ const recovered=await exportReport();
+ assert.equal(recovered.runId,second);assert.deepEqual(recovered.frameRing,fault.frameRing);
+ assert.deepEqual(recovered.firstFatal,fault.firstFatal);
+ await page.locator('#dismissNotice').focus();await page.keyboard.press('Enter');
+ assert.equal(await page.isVisible('#notice'),false);
+ assert.ok(sent.some(p=>p.runId===second&&p.firstFatal?.message==='first bad eye'));
+ assert.doesNotMatch(JSON.stringify(sent),/sentinel-secret/);
+
+ async function actorFailure(xr){
+  const id=await enter(xr);
+  await page.evaluate(()=>{
+   const {scene,host,session}=premiere,renderer=session?.renderer??host.renderer;
+   const actor=renderer.motions.values().next().value;
+   const base=Object.getPrototypeOf(Object.getPrototypeOf(scene));
+   const render=renderer.render,superFrame=base.frame;
+   window.postFailure={scene:0,render:0};
+   base.frame=function(...args){
+    if(this===scene)postFailure.scene++;
+    return superFrame.apply(this,args);
+   };
+   renderer.render=function(...args){postFailure.render++;return render.apply(this,args);};
+   actor.fail(Error('sequence failed',{cause:Error('decode origin')}));
+  });
+  await ready();
+  assert.deepEqual(await page.evaluate(()=>postFailure),{scene:0,render:0});
+  const record=await exportReport();
+  assert.equal(record.runId,id);assert.equal(record.stopReason,'actor-midshow');
+  assert.equal(record.firstFatal.message,'sequence failed');assert.match(record.firstFatal.cause.stack,/decode origin/);
+  assert.equal(record.snapshot.actorError,'sequence failed');
+  return id;
+ }
+ const immersive=await actorFailure(true),desktop=await actorFailure(false);
+ assert.equal(new Set([first,second,immersive,desktop]).size,4);
+ return {runs:4,transient:clean.errors.length,consecutive:failure.errors.length,rows:rows.length,postFailureDraws:0,recovered:true};
+}).catch(error=>{console.error(error);process.exitCode=1;});
