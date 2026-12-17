@@ -8,7 +8,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export class TheatreCamera extends CameraRig{
  constructor(canvas,notify,editor=false){
   super(canvas,notify);
-  this.canvas=canvas;this.editor=editor;
+  this.canvas=canvas;this.editor=editor;this.apron=0;
   canvas.ondblclick=()=>this.resetSeat();
  }
  cut(){

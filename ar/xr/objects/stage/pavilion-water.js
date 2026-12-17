@@ -1,6 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pavilionReflectionGLSL} from './pavilion-sky.js';
 import {PAVILION_LAMPS,lampField} from './pavilion-lamps.js';
+import {pavilionBreeze} from './pavilion-life.js';
 
 const REACH=45;
 
@@ -49,6 +50,8 @@ const common=`
  uniform vec4 viewport,theatreCues;
  uniform sampler2D windField;
  uniform vec2 tide; // reach and reveal
+ uniform vec4 ripple;
+ uniform float breeze;
  varying vec3 lakePoint,lakeEye;
  const float level=-.38;
  const vec3 amber=vec3(1.,.398,.105);
@@ -62,8 +65,14 @@ const common=`
   vec2 crossWind=mat2(.824,.566,-.566,.824)*uv;
   vec4 b=texture2D(windField,crossWind*vec2(.166,.23)+.17*a.rg-vec2(.008,.014)*t,-.64)-.5;
   vec4 c=texture2D(windField,uv*vec2(.38,.52)+.21*a.ba+.058*b.rg+vec2(.015,.03)*t,-.75)-.5;
-  float wind=.79+.49*a.r-.28*a.g;
+  float wind=.79+.49*a.r-.28*a.g+.065*breeze;
   vec2 slope=(a.rg*.034+a.ba*.022+b.rg*.049+b.ba*.029+c.rg*.052+c.ba*.023)*wind;
+  vec2 delta=uv-ripple.xy;
+  if(ripple.w>0.&&dot(delta,delta)<.56){
+   float r=max(.001,length(delta)),d=r-ripple.z+.008*c.r;
+   float crest=sin(91.*d)*exp2(-213.*d*d);
+   slope+=delta/r*(ripple.w*crest*.022);
+  }
   fine=vec4(a.b+b.g+c.r,b.b+a.g+c.a,b.a-a.r+c.g,a.a+b.b+c.b);
   return normalize(vec3(slope.x,1.,slope.y));
  }
@@ -150,6 +159,11 @@ const surface=common+pavilionReflectionGLSL+architecture+`
   float lunar=pavBell(length((d-pavMoon).xy*vec2(9.,5.)))*max(0.,-d.z);
   c+=theatreCues.w*fresnel*(sky*mix(.81,fragments,glint)
     +vec3(.15,.22,.28)*lunar*smoothstep(.28,.87,fine.y));
+  if(ripple.w>0.&&distance(p.xz,ripple.xy)<.76){
+   float rd=length(p.xz-ripple.xy)-ripple.z+.012*fine.x;
+   float arc=narrow(rd,.012)+.43*narrow(rd+.073,.008);
+   c+=vec3(.022,.041,.047)*arc*ripple.w*smoothstep(-.34,.57,fine.y)*theatreCues.z;
+  }
   c=colonnade(c,p,ray,fresnel,fine);
   // Reflected marble nosing and indirect near-shore warmth from its cove.
   vec2 slope=ray.xz/max(.024,ray.y);
@@ -198,33 +212,35 @@ const reflectionVertex=`
   gl_Position.z-=2.e-6*gl_Position.w;
  }`;
 
+const drops=[[-2.49,-3.44],[2.63,-2.77],[-3.52,.41],[3.52,1.89],[-.64,-5.9],[4.27,-3.41]];
+
 const reflection=common+`
  varying float power;
  varying vec3 source;
  void main(){
-  vec4 ripple;
-  vec3 n=waves(lakePoint,ripple),ray=reproject(n);
+  vec4 fine;
+  vec3 n=waves(lakePoint,fine),ray=reproject(n);
   vec3 delta=source-lakePoint;
   float along=dot(ray,delta);
   vec3 perp=delta-ray*along;
   float y=perp.y/max(.01,length(ray.xz));
-  float x=sqrt(max(.0,dot(perp,perp)-y*y))+.049*ripple.x;
+  float x=sqrt(max(.0,dot(perp,perp)-y*y))+.049*fine.x;
   vec2 uv=vec2(x/.14,y/.214);
   float core=dot(uv,uv);
   float flame=exp2(-core*.87);
   float glow=exp2(-core*.124)*.117;
-  float gleam=narrow(x,.097)*narrow(y,.72)*(.07+.58*smoothstep(.25,.71,ripple.y));
+  float gleam=narrow(x,.097)*narrow(y,.72)*(.07+.58*smoothstep(.25,.71,fine.y));
   float view=clamp(dot(normalize(lakeEye-lakePoint),n),0.,1.);
-  float light=(flame*1.73+glow+gleam)*wet(view)*(.72+.44*ripple.b);
+  float light=(flame*1.73+glow+gleam)*wet(view)*(.72+.44*fine.b);
   float mask=smoothstep(.0,.18,along)*shore(length(lakePoint.xz))*smoothstep(.03,.68,tide.y);
   vec3 c=mix(amber,vec3(1.,.68,.26),flame*.67)*light*power;
   gl_FragColor=vec4(seaDisplay(c)*mask,0.);
  }`;
 
 export function createPavilionWater(back,uniforms,lamps){
- const tide=new T.Vector2(),field=lamps??lampField(uniforms);
+ const tide=new T.Vector2(),ripple=new T.Vector4(),field=lamps??lampField(uniforms);
  const shared={theatreCues:{value:new T.Vector4(1,1,1,1)},...uniforms,dimmer:field.dimmer,
-  windField:{value:windField()},tide:{value:tide},wick:field.wick};
+  windField:{value:windField()},tide:{value:tide},wick:field.wick,ripple:{value:ripple},breeze:{value:0}};
  const lake=new T.Mesh(new T.CircleGeometry(1,96).rotateX(-Math.PI/2),new T.ShaderMaterial({
   uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:surface
  }));
@@ -242,7 +258,7 @@ export function createPavilionWater(back,uniforms,lamps){
  reflected.frustumCulled=false;reflected.renderOrder=1;
  back.add(lake,reflected);
  return {
-  update(state){
+  update(state,scene){
    const progress=T.MathUtils.clamp(state.reveal,0,1);
    const built=Math.min(1,progress*1.33);
    lake.visible=progress>.001;
@@ -251,8 +267,14 @@ export function createPavilionWater(back,uniforms,lamps){
    // pairs recede into mist when the adaptive beam budget is reduced.
    const reduced=state.quality==='lite'||state.effects?.beams===false;
    bounds.instanceCount=reduced?12:PAVILION_LAMPS.length;
+   const time=uniforms.clock.value,still=!!scene?.intro?.reducedMotion;
    tide.set(REACH*built*built,progress);
-   if(!lamps)field.update(state);
+   shared.breeze.value=still?0:pavilionBreeze(time);
+   const event=Math.max(0,time/3.86+.34),index=Math.floor(event),age=event-index;
+   const [x,z]=drops[index%drops.length];
+   const fade=T.MathUtils.smoothstep(age,0,.1)*(1-T.MathUtils.smoothstep(age,.18,.78));
+   ripple.set(x,z,.052+.81*age,still||state.quality==='lite'?0:fade);
+   if(!lamps)field.update(state,still);
   }
  };
 }

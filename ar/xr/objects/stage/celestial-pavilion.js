@@ -3,6 +3,7 @@ import {assembleVenue} from './venue.js';
 import {createPavilionSky} from './pavilion-sky.js';
 import {createPavilionWater} from './pavilion-water.js';
 import {createPavilionLamps,lampField} from './pavilion-lamps.js';
+import {createPavilionLife} from './pavilion-life.js';
 
 // Honed blue-grey flagstones. Joints, veins and lamp throw are measured in
 // stage metres, so a moving eye only changes the specular part of the stone.
@@ -99,12 +100,14 @@ export function buildPavilion(layers,assets){
    const field=lampField(u);
    const water=createPavilionWater(back,u,field);
    const lamps=createPavilionLamps(back,u,field);
+   const life=createPavilionLife(back,u);
    return {update(state,scene,blend){
     lights[0].intensity=1.56+.06*scene.clock.mid;
     lights[1].intensity=.48+.04*scene.clock.bass;
     sky.update(zoneState(state,'far'),scene,blend);
     water.update(zoneState(state,'edge'),scene,blend);
     lamps.update(zoneState(state,'wings'),scene,blend);
+    life.update(zoneState(state,'edge'),scene,blend);
    }};
   }
  });

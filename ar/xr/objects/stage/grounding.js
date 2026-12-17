@@ -7,7 +7,7 @@ uniform vec3 uContactLeft,uContactRight,uPoolL,uPoolR;
 float contactFoot(vec2 p,vec3 foot){
  if(foot.z<=0.)return 0.;
  vec2 d=(p-foot.xy)*uContactBody.z;
- // Only calibrated contacts can tighten the soft penumbra.
+ // Measured support patches stay softer than fully labelled contacts.
  vec2 q=d*mix(vec2(10.,8.),vec2(21.,13.),foot.z);
  return foot.z*exp2(-dot(q,q));
 }
@@ -74,7 +74,16 @@ function lowerBody(samples,time,config,state){
 // {time, left: {position:[x,y,z], confidence}, right: {...}}. Positions are
 // absolute source-space soles, like pivot. Omit a side for a missing label.
 // Do not extrapolate, interpolate across tracking gaps, or infer contact from
-// an elevated foot. Uncalibrated assets always use just the broad shadow.
+// an elevated foot. Keep the broad shadow in the absence of reliable support.
+function placeContact(out,x,y,z,weight,model,root,c,s,height){
+ const dx=model[0]*x+model[4]*y+model[8]*z+model[12]-root[0];
+ const dy=model[1]*x+model[5]*y+model[9]*z+model[13]-root[1];
+ const dz=model[2]*x+model[6]*y+model[10]*z+model[14]-root[2];
+ if(!(Math.abs(dy)<height*.046&&Number.isFinite(dx+dz)))return;
+ out[0]=dx*c-dz*s;out[1]=dx*s+dz*c;
+ out[2]=weight*clamp(1.5-Math.abs(dy)/height*33.);
+}
+
 function contacts(keys,time,model,root,c,s,height,left,right){
  let lo=0,hi=keys.length;
  while(lo<hi){
@@ -92,13 +101,7 @@ function contacts(keys,time,model,root,c,s,height,left,right){
   const confidence=Math.min(a?.confidence,b?.confidence);
   if(!(confidence>.8&&confidence<=1&&a.position?.length===3&&b.position?.length===3))return;
   const mix=i=>a.position[i]*(1-t)+b.position[i]*t;
-  const x=mix(0),y=mix(1),z=mix(2);
-  const dx=model[0]*x+model[4]*y+model[8]*z+model[12]-root[0];
-  const dy=model[1]*x+model[5]*y+model[9]*z+model[13]-root[1];
-  const dz=model[2]*x+model[6]*y+model[10]*z+model[14]-root[2];
-  if(!(Math.abs(dy)<height*.046&&Number.isFinite(dx+dz)))return;
-  out[0]=dx*c-dz*s;out[1]=dx*s+dz*c;
-  out[2]=clamp((confidence-.8)*5)*clamp(1.5-Math.abs(dy)/height*33.);
+  placeContact(out,mix(0),mix(1),mix(2),clamp((confidence-.8)*5),model,root,c,s,height);
  }
  apply('left',left);apply('right',right);
 }
@@ -196,10 +199,14 @@ export function createGrounding({id='prism-nova',left:coolTint=cool,right:warmTi
       break;
      }
     }
-    // A bad annotation must not cast a shadow a metre away from the performer.
-    for(const foot of [left,right]){
-     if(Math.hypot(foot[0]-body[0],foot[1]-body[1])>height*.5)foot[2]=0;
+   }else if(animation.contactPatches){
+    for(const [i,{x,z,weight}] of animation.contactPatches.entries()){
+     placeContact(i?right:left,x,pivot[1],z,weight,m,root.center,c,s,height);
     }
+   }
+   // A bad annotation must not cast a shadow a metre away from the performer.
+   for(const foot of [left,right]){
+    if(foot[2]&&Math.hypot(foot[0]-body[0],foot[1]-body[1])>height*.5)foot[2]=0;
    }
   }
  };

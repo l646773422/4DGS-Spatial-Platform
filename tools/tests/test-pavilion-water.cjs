@@ -4,10 +4,11 @@ const {spawn}=require('node:child_process');
 
 async function pixels(){
  const path='/ar/xr/objects/stage/';
- const [T,{createPavilionWater},{createPavilionSky},{createPavilionLamps,PAVILION_LAMPS},
-  {ThreeStageHost},{DesktopTarget}]=await Promise.all([
+ const [T,{createPavilionWater},{createPavilionSky},{createPavilionLamps,PAVILION_LAMPS,lampField},
+  {ThreeStageHost},{DesktopTarget},{createPavilionLife}]=await Promise.all([
   import('/ar/vendor/three/build/three.module.min.js'),import(path+'pavilion-water.js'),import(path+'pavilion-sky.js'),
-  import(path+'pavilion-lamps.js'),import(path+'three-stage-host.js'),import(path+'desktop-target.js')
+  import(path+'pavilion-lamps.js'),import(path+'three-stage-host.js'),import(path+'desktop-target.js'),
+  import(path+'pavilion-life.js')
  ]);
  const check=(v,s)=>{if(!v)throw Error(s);};
  const w=1280,h=720;
@@ -23,8 +24,10 @@ async function pixels(){
  const uniforms={stageInverse:{value:new T.Matrix4()},viewport:{value:new T.Vector4(0,0,w,h)},
   gain:{value:1},clock:{value:0},music:{value:new T.Vector4()},beat:{value:.4},impact:{value:0}};
  const sky=createPavilionSky(back,uniforms);
- const lamps=createPavilionLamps(back,uniforms);
- const water=createPavilionWater(back,uniforms);
+ const field=lampField(uniforms);
+ const lamps=createPavilionLamps(back,uniforms,field);
+ const water=createPavilionWater(back,uniforms,field);
+ const life=createPavilionLife(back,uniforms);
  const surface=back.getObjectByName('Mirror pool'),images={},frames={};
  const model=back.getObjectByName('Pavilion reflection bounds');
  const plinth=new T.Mesh(new T.CylinderGeometry(2.46,2.93,.39,96),new T.MeshBasicMaterial({color:0x10252b}));
@@ -70,7 +73,20 @@ async function pixels(){
   const frame={clock:{time,bpm},intro:{reducedMotion:still}};
   sky.update({reveal:props?reveal:0},frame);
   lamps.update({reveal:props?reveal:0},frame);
-  water.update({reveal,quality},frame);
+  water.update({reveal:options.lifeOnly?0:reveal,quality},frame);
+  life.update({reveal:props||options.lifeOnly?reveal:0,quality,effects:options.effects},frame);
+  if(props&&reveal>.1){
+   const {wick,tilt}=back.getObjectByName('Gilt ribs and silk').material.uniforms;
+   wick.value.forEach((v,i)=>{
+    const [x,y,z]=PAVILION_LAMPS[i];
+    const {x:sx,y:cx,z:sz,w:cz}=tilt.value[i];
+    const pivot=new T.Vector3(-sz*cx,cz*cx,sx).multiplyScalar(.267).add(v);
+    const anchor=new T.Vector3(x,y+.267,z);
+    check(pivot.distanceTo(anchor)<1e-6,'displaced lantern eyelet');
+    check(v.distanceTo(model.material.uniforms.wick.value[i])<1e-6,'reflection off lamp');
+    if(!still&&Math.abs(v.x-x)>.008)result.swing=true;
+   });
+  }
   plinth.visible=trail.visible=props;
   if(!reflect)model.visible=false;
   target.resize(w,h,{hdr});
@@ -111,7 +127,7 @@ async function pixels(){
    center:+(xWeighted/Math.max(1,warm)).toFixed(2),opaque,total,spark,
    draws:info.render.calls,triangles:info.render.triangles,error,...info.memory};
   check(error===gl.NO_ERROR,'GL regression '+name);
-  if(!props)check(out.draws<=2&&out.triangles<1000,'water budget exceeded');
+  if(!props&&!options.lifeOnly)check(out.draws<=2&&out.triangles<1000,'water budget exceeded');
   if(options.capture!==false)images[name]=canvas.toDataURL().split(',')[1];
   return px;
  }
@@ -161,6 +177,15 @@ async function pixels(){
  result.frozen=diff(frozen,still);
  const beat=await draw('beat',{...high,props:false,bpm:87,capture:false});
  result.beat=diff(pool,beat);
+ const bank={props:false,lifeOnly:true,position:[.1,1.45,6.8],aim:[0,.04,0],fov:44,capture:false};
+ const bankA=await draw('bank',bank);
+ const bankB=await draw('breeze',{...bank,time:3.71});
+ result.breeze=diff(bankA,bankB);
+ const quiet=await draw('quiet',{...bank,time:10,still:true});
+ result.rest=diff(quiet,await draw('rest',{...bank,time:30,still:true}));
+ await draw('bankLite',{...bank,quality:'lite'});
+ await draw('bankLow',{...bank,effects:{particles:false,beams:false}});
+ await draw('bankHidden',{...bank,reveal:0});
  host.dispose();target.dispose();
  result.after={...host.renderer.info.memory};
  check(result.after.textures===before.textures&&result.after.geometries===before.geometries,'dispose leaked');
@@ -217,6 +242,13 @@ async function pixels(){
   assert.ok(result.local.mean<.2);
   assert.equal(result.frozen.mean,0);
   assert.equal(result.beat.significant,0);
-  console.log('PASS physical water, stage transform, eyes, steady water, motion reduction, depth and disposal');
+  assert.ok(result.breeze.significant>500);
+  assert.equal(result.rest.mean,0);
+  assert.equal(result.frames.bankHidden.draws,0);
+  assert.equal(result.swing,true);
+  assert.equal(result.frames.bankLow.draws,2);
+  assert.ok(result.frames.bank.draws<=3&&result.frames.bank.triangles<6000);
+  assert.ok(result.frames.bankLite.triangles<result.frames.bank.triangles*.7);
+  console.log('PASS physical water, stage transform, eyes, steady water, breeze, motion reduction, depth and disposal');
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

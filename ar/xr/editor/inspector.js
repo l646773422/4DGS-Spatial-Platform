@@ -139,10 +139,11 @@ export class Inspector{
  coordinates(prefix,{y=false}={}){
   const item=this.target;
   const grid=div('vec3-grid');
-  const position=item.position??this.editor.presets[this.show.stage.id].effects.find(f=>f.type===item.type)?.position;
+  const preset=this.editor.presets[this.show.stage.id].effects.find(f=>f.type===item.type)?.position;
+  const position=item.position??preset;
   for(const [i,axis] of ['x','y','z'].entries()){
    const slot=item.slot,limit=slot?limits[axis]:100;
-   const value=slot?(axis==='y'?.75:slot[axis]):position[i];
+   const value=slot?(axis==='y'?.75:slot[axis]):axis==='y'&&item.type==='lotus-relic'?preset[1]:position[i];
    const el=this.input(axis.toUpperCase(),prefix+axis,Number(value.toFixed(3)),(row,n)=>{
     if(row.slot)row.slot[axis]=n;
     else (row.position??=[...position])[i]=n;
@@ -353,7 +354,7 @@ export class Inspector{
    type==='particle-swarm'?this.range('密度','fxDensity','density',0,2,.02):null,
    type==='floor-sigil'?this.select('样式','fxVariant',item.variant??'portal',[['portal','传送阵'],['water','涟漪'],['bow','光池']],
     (fx,v)=>{fx.variant=v;}):null,
-   type==='lotus-relic'?this.coordinates('fx',{y:true}):null,
+   type==='lotus-relic'?this.coordinates('fx'):null,
    follow?note('关闭此特效后，「'+follow+'」手势也会停用。'):null,
    type==='ambient-dust'?note('每眼增加一次绘制。自适应画质达到 L2 时自动关闭。'):null),
    note('时间窗首尾各有 0.35 秒淡入淡出。用 petal、dissolve-1 等锚点让窗口跟随菱形节点。')];

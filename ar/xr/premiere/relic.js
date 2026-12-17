@@ -1,8 +1,14 @@
 import {add,scale,sub,norm,unit} from '../../objects/hand-space.js';
+import {Quaternion} from '../../vendor/three/build/three.module.min.js';
+import {localToWorld} from '../objects/stage/stage-root.js';
+import {defaults} from '../show-blueprint-data.js';
 
 const vec=([x,y,z])=>({x,y,z});
 const xyz=({x,y,z})=>[x,y,z];
 const LIMIT=.75;
+const lampHome=defaults.effects.find(f=>f.type==='lotus-relic').position;
+export const LOTUS_BASE=lampHome[1];
+const upright=new Quaternion();
 export const RELIC_GROUPS=Object.freeze({relic:0x02000c00,shield:0x04000200,deck:0x08000200});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
@@ -59,36 +65,58 @@ export class LotusRelic extends GrabbableBody{
   const {R,world}=this,groups=RELIC_GROUPS;
   this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setCcdEnabled(true)
    .setLinearDamping(.21).setAngularDamping(2.1).setGravityScale(0));
-  this.hull=world.createCollider(R.ColliderDesc.cylinder(.061,.101).setMass(.32).setFriction(.52)
+  this.hull=world.createCollider(R.ColliderDesc.cylinder(LOTUS_BASE,.101).setMass(.32).setFriction(.52)
    .setCollisionGroups(groups.relic).setRestitution(.32),this.body);
   this.shield=world.createCollider(R.ColliderDesc.capsule(.54,.435).setSensor(true).setCollisionGroups(groups.shield));
   this.deck=world.createCollider(R.ColliderDesc.cuboid(7,.035,7).setCollisionGroups(groups.deck));
-  this.contactAt=-Infinity;this.waveAt=-Infinity;
+  this.reset();
  }
- prepare(frame,home,center,reduced){
+ reset(){
+  this.state='ready';this.owner=this.home=this.wave=null;
+  this.contactAt=this.waveAt=-Infinity;this.inside=false;
+ }
+ prepare(frame,root,position,reduced){
   const {time}=frame,b=this.body;
   this.now=time;this.eye=Array.from(frame.viewerMatrix.slice(12,15));
-  this.center=center;
-  this.shield.setTranslation(vec(add(center,[0,.95,0])));
-  this.deck.setTranslation(vec(add(center,[0,-.035,0])));
-  if(this.state==='free'&&(time-this.released>4200||norm(sub(this.position,this.eye))>9)){
-   this.state='ready';this.owner=null;
+  const [x,,z]=position??lampHome;
+  if(this.root!==root||x!==this.x||z!==this.z||!this.home){
+   this.root=root;this.x=x;this.z=z;
+   this.home=localToWorld(root,[x,LOTUS_BASE,z]);
+   this.settled=false;
   }
-  if(this.state==='ready'){
-   b.setTranslation(vec(add(home,[0,reduced?0:.014*Math.sin(.002*time),0])),true);
-   b.setGravityScale(0,true);
-   b.setLinvel(vec([0,0,0]),true);b.setAngvel(vec([0,0,0]),true);
-   const a=reduced?0:time*.00023;
-   b.setRotation({x:0,y:Math.sin(a),z:0,w:Math.cos(a)},true);
-  }else if(this.state==='held'){
-   this.follow(home,5);
+  const home=this.home;
+  if(this.center!==root.center){
+   this.center=root.center;
+   this.shield.setTranslation(vec(add(this.center,[0,.95,0])));
+   this.deck.setTranslation(vec(add(this.center,[0,-.035,0])));
   }
+  if(this.state==='free'&&(time-this.released>4200||norm(sub(this.position,this.center))>5.5)){
+   this.state='returning';this.owner=null;
+   this.returnStart=time;this.from=this.position;
+   this.fromRotation=new Quaternion().copy(b.rotation());
+   this.rotation=new Quaternion();
+   b.setGravityScale(0,false);b.sleep();
+  }
+  if(this.state==='returning'){
+   const u=clamp((time-this.returnStart)/(reduced?300:700),0,1);
+   const f=u*u*(3-2*u);
+   const p=add(this.from,scale(sub(home,this.from),f));
+   p[1]+=(reduced?.24:.8)*f*(1-f);
+   b.setTranslation(vec(p),false);
+   b.setRotation(this.rotation.slerpQuaternions(this.fromRotation,upright,f),false);
+   if(u===1)this.state='ready';
+  }
+  if(this.state==='ready'&&!this.settled){
+   b.setTranslation(vec(home),false);b.setRotation(upright,false);
+   b.setGravityScale(0,false);b.sleep();
+  }else if(this.state==='held')this.follow(home,5);
+  this.settled=this.state==='ready';
   this.position=xyz(b.translation());
  }
  observe(){
   const {world,body:b,shield,hull,deck,now}=this;
   const p=this.position=xyz(b.translation());
-  const inside=world.intersectionPair(shield,hull);
+  const inside=this.state==='free'&&world.intersectionPair(shield,hull);
   if(this.state==='free'){
    if(inside){
     const offset=[p[0]-this.center[0],0,p[2]-this.center[2]];
@@ -112,7 +140,7 @@ export class LotusRelic extends GrabbableBody{
   }
   this.inside=inside;
   const q=b.rotation();
-  return {position:p,rotation:[q.x,q.y,q.z,q.w],state:this.state,visible:norm(sub(this.eye,p))>.58,
+  return {position:p,rotation:[q.x,q.y,q.z,q.w],state:this.state,floor:this.center[1],visible:norm(sub(this.eye,p))>.58,
    wave:this.wave,age:(now-this.waveAt)*.001,seconds:now*.001};
  }
  dispose(){

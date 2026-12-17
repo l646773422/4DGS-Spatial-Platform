@@ -104,5 +104,31 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  const drop=modes.find(m=>m.mode==='blackout-drop'&&m.t===5.48);
  assert.ok(Math.abs(drop.wake-drop.transition-1.85)<.001&&drop.opacity===0);
  assert.ok(modes.some(m=>m.mode==='spotlight-reveal'&&m.opacity>0&&m.opacity<1));
+ await page.evaluate(async()=>{
+  const s=premiere.scene;
+  await s.applyBlueprint({...s.blueprint,opening:{enabled:true,variant:'antigravity',startMode:'interactive'}},{restart:true});
+ });
+ await page.waitForFunction(()=>premiere.scene.snapshot.opening?.plaqueAlpha===1);
+ await page.mouse.click(640,360);await frame(3);
+ assert.ok(await page.evaluate(()=>premiere.scene.standby&&premiere.scene.snapshot.clock.time===0));
+ await page.keyboard.press('s');
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>1.25);
+ await page.evaluate(()=>premiere.scene.director.seek(14));
+ await frame(6);
+ await page.focus('#seek');
+ await page.keyboard.press('s');
+ await page.waitForFunction(()=>premiere.scene.standby&&premiere.scene.standbyClock>.85);
+ assert.ok(await page.evaluate(()=>!premiere.audio.trackVoice&&premiere.scene.snapshot.clock.time===0));
+ await page.focus('#camera');
+ await page.keyboard.press('Shift+s');
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>.1);
+ assert.equal(await page.evaluate(()=>premiere.scene.snapshot.line.awakenAtSec),24);
+ const remaining=await page.evaluate(()=>{
+  const {renderer,gl}=premiere.session;
+  const info=renderer.stage.renderer.info;
+  premiere.scene.command({action:'exit'});
+  return [info.memory.geometries,info.memory.textures,gl.getError()];
+ });
+ assert.deepEqual(remaining,[0,0,0]);
  return {poses,turned,live,modes};
 },{width:1280,height:720}).catch(e=>{console.error(e);process.exitCode=1;});

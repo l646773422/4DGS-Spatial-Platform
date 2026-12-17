@@ -183,7 +183,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }
   },
   dispose(){
-   widgets?.dispose();spectacle?.dispose();set.dispose?.();
+   opening?.dispose();widgets?.dispose();spectacle?.dispose();set.dispose?.();
    mixer?.stopAllAction();
    mixer?.uncacheRoot(assets.scene);
    assets?.dispose();
