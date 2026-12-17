@@ -300,7 +300,7 @@ $('output').addEventListener('click',e=>{
 });
 addEventListener('keydown',e=>{
  if(!session||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
- if(e.key.toLowerCase()==='s'&&!e.target.matches('input,select,textarea')){
+ if(e.key.toLowerCase()==='s'&&!e.target.matches('input:not([type=range]),textarea,[contenteditable]')){
   if(!e.repeat)session.scene.command({action:'snap'});
   e.preventDefault();controls();return;
  }

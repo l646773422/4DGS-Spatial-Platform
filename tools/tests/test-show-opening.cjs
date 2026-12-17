@@ -115,9 +115,11 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>1.25);
  await page.evaluate(()=>premiere.scene.director.seek(14));
  await frame(6);
+ await page.focus('#seek');
  await page.keyboard.press('s');
  await page.waitForFunction(()=>premiere.scene.standby&&premiere.scene.standbyClock>.85);
  assert.ok(await page.evaluate(()=>!premiere.audio.trackVoice&&premiere.scene.snapshot.clock.time===0));
+ await page.focus('#camera');
  await page.keyboard.press('Shift+s');
  await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>.1);
  assert.equal(await page.evaluate(()=>premiere.scene.snapshot.line.awakenAtSec),24);
