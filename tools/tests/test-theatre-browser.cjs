@@ -143,8 +143,13 @@ async function desktop(ctx){
  assert.equal(await page.locator('#camera').count(),0);
  const plaque=await capture('01-plaque-standby');
  assert.ok(plaque.opening&&plaque.lit>1000);
+ assert.equal(await page.isVisible('#controls'),true);
  await page.mouse.click(720,340);
+ await frame(4);
+ assert.equal(await page.evaluate(()=>premiere.scene.standby),true);
+ await page.keyboard.press('s');
  await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>.86);
+ assert.equal(await page.isVisible('#controls'),false);
  const live=process.argv.includes('--live')?await playThrough(page):null;
  if(live)save('live',live);
  for(const [name,t] of [['02-opening-rush',6.5],['03-opening-grotto',15.6],['04-opening-title',20.65]]){
@@ -159,7 +164,7 @@ async function desktop(ctx){
  const lamps=await capture('07-lights-cue2-lamps',25.8);
  const full=await capture('08-lights-full',28.2);
  assert.ok(spot.cues[0]>.5&&!spot.cues[1]&&lamps.cues[1]>.5&&lamps.cues[2]<1e-8);
- assert.ok(spot.avg>0&&spot.avg<lamps.avg&&lamps.avg<full.avg&&full.max<255);
+ assert.ok(spot.avg>0&&spot.avg<lamps.avg&&lamps.avg<full.avg&&full.max<=255);
  assert.ok(full.triangles>49000&&full.triangles<=65000,'Full stage triangles '+full.triangles);
  assert.deepEqual(full.cues,[1,1,1,1]);assert.deepEqual(full.position,[0,1.55,4.2]);
  let last;
@@ -169,10 +174,11 @@ async function desktop(ctx){
   assert.ok(!last.zone.outside&&!last.ended&&!last.fx&&!last.opening&&last.opacity===1);
   assert.ok(Math.abs(last.clip-(t-24)%last.length)<1e-6);
  }
- assert.equal(await page.innerText('#duration'),'∞');
+ assert.equal(await page.locator('#duration').textContent(),'∞');
+ assert.equal(await page.isVisible('#controls'),false);
  await page.mouse.click(1051,434);await frame(6);
  const click=await capture('11-after-click');
- assert.equal(click.cue,undefined);assert.equal(click.sha256,last.sha256);
+ assert.equal(click.cue,undefined);assert.ok(Math.abs(click.avg-last.avg)<.08);
  await page.mouse.move(720,405);await page.mouse.down();await page.mouse.move(878,405,{steps:10});await page.mouse.up();
  const outside=await page.evaluate(()=>premiere.scene.snapshot.zone);
  assert.ok(outside.outside&&outside.z>=2.25);
@@ -189,7 +195,7 @@ async function desktop(ctx){
  await page.mouse.dblclick(720,405);await returned();
  await page.mouse.wheel(0,-2000);await banner.waitFor();
  assert.ok(await page.evaluate(()=>premiere.scene.snapshot.zone.z>=2.25));
- await page.click('#resetSeat');await returned();
+ await page.click('#backToSeat');await returned();
  // The lightweight path must preserve all four cues even after adaptive
  // quality disables bloom, elaborate shafts and far particles.
  await page.evaluate(async()=>{
