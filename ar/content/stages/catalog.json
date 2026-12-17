@@ -262,6 +262,43 @@
       "model": "steppe-horizon/premiere/stage.glb",
       "environment": "steppe-horizon/premiere/house.hdr",
       "triangles": 43162
+    },
+    {
+      "id": "dunhuang-grotto",
+      "resources": [
+        "dunhuang-grotto/audio/main.ogg",
+        "dunhuang-grotto/audio/main.m4a",
+        "dunhuang-grotto/audio/phrase-01.ogg",
+        "dunhuang-grotto/audio/phrase-01.m4a",
+        "dunhuang-grotto/audio/phrase-02.ogg",
+        "dunhuang-grotto/audio/phrase-02.m4a",
+        "dunhuang-grotto/audio/phrase-03.ogg",
+        "dunhuang-grotto/audio/phrase-03.m4a",
+        "dunhuang-grotto/audio/phrase-04.ogg",
+        "dunhuang-grotto/audio/phrase-04.m4a",
+        "dunhuang-grotto/audio/phrase-05.ogg",
+        "dunhuang-grotto/audio/phrase-05.m4a",
+        "dunhuang-grotto/audio/phrase-06.ogg",
+        "dunhuang-grotto/audio/phrase-06.m4a",
+        "dunhuang-grotto/audio/phrase-07.ogg",
+        "dunhuang-grotto/audio/phrase-07.m4a",
+        "dunhuang-grotto/audio/phrase-08.ogg",
+        "dunhuang-grotto/audio/phrase-08.m4a",
+        "dunhuang-grotto/audio/space.wav",
+        "dunhuang-grotto/show.json",
+        "dunhuang-grotto/premiere/stage.glb",
+        "dunhuang-grotto/premiere/house.hdr"
+      ],
+      "name": "盛唐敦煌",
+      "show": "dunhuang-grotto/show.json",
+      "premiere": {
+        "model": "dunhuang-grotto/premiere/stage.glb",
+        "environment": "dunhuang-grotto/premiere/house.hdr",
+        "triangles": 41462
+      },
+      "model": "dunhuang-grotto/premiere/stage.glb",
+      "environment": "dunhuang-grotto/premiere/house.hdr",
+      "triangles": 41462
     }
   ],
   "files": [
@@ -1170,6 +1207,144 @@
       "bytes": 561,
       "sha256": "bf160046b1cb0642184734bd56cfb49261e66f2566bfc4b8cb53b71ed38b0417",
       "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/main.ogg",
+      "bytes": 766266,
+      "sha256": "814bc03d2b0a44e91be6e816a96c11775a923111827af1138ff7436d76c8477f",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/main.m4a",
+      "bytes": 791477,
+      "sha256": "3a60936d2c78dde6345c2f88cde94a1f34a9cdd08fd7f177e913c2c7bc67fa5b",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-01.ogg",
+      "bytes": 34824,
+      "sha256": "6a37b0d159dae776bf33205b74f591e5187a3da4d4c3ffb005198890893c42c5",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-01.m4a",
+      "bytes": 19776,
+      "sha256": "9d562b41d106dccfd0c67dbf17a600a72eaab710211caceb740d0dcdf9386397",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-02.ogg",
+      "bytes": 36284,
+      "sha256": "481160f3e6fa1e1847cffdf88982c429730e9651b1a9c4a10f731a2abc387d69",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-02.m4a",
+      "bytes": 18862,
+      "sha256": "1c750cf2bd7db4fdf5eb110f9e2222d3e2360ee7bd999b3dc4ffa986dd40d160",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-03.ogg",
+      "bytes": 34070,
+      "sha256": "74d387dcbae2afc633932dc449826aff016ecf4b341f98b341947a96a3823231",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-03.m4a",
+      "bytes": 16966,
+      "sha256": "0c8f93617e5f7075a58d9a3dc1491f05a4c4cc50acbf0f9aa9e183e7470c1fb9",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-04.ogg",
+      "bytes": 33761,
+      "sha256": "4ab972a4c364929d7e9bd98220c283b062342c58f24a6220678224db88cd0932",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-04.m4a",
+      "bytes": 17408,
+      "sha256": "6d562ee0cc4a83bc9037bf282b478957d0bf84bdb5e2c70342d8e6df0aa00cb1",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-05.ogg",
+      "bytes": 39934,
+      "sha256": "df6fa293aba67888d6a5375bafd64c7648278daf56d73c45f31ecccd31dcb6cb",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-05.m4a",
+      "bytes": 24960,
+      "sha256": "60b58398b3b07c7ef47a452a28b63439293c150b9ca1f6e5991a7b19c1ea730f",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-06.ogg",
+      "bytes": 38463,
+      "sha256": "b3321841d35de54e75e69e3acb11a87543d9db1ae8d9ac4f6d915b7a77b9486d",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-06.m4a",
+      "bytes": 27444,
+      "sha256": "0c810a4601355645cb9094e1bc1ec76fbf5675f09ede6b23aa350df32984d0d9",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-07.ogg",
+      "bytes": 28919,
+      "sha256": "57e9f3f012dbb0efad0872fac2e48293ff18a4c2e02b096d2eaa0d3ca84d5ad7",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-07.m4a",
+      "bytes": 11833,
+      "sha256": "e018b2f0f8ba5bc3f3359413dfe4310d7ce2c1df8efe738bd9c7125739d2ea7a",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-08.ogg",
+      "bytes": 33873,
+      "sha256": "48b115c2fb9846b3f09046c45d09b50ed9873dc15c0a8ba567e8d8e6b938eea8",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/phrase-08.m4a",
+      "bytes": 17631,
+      "sha256": "9be1b0103e43b58a1cd740819bee669004ab001c1328e9b76005fd118888e96f",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/audio/space.wav",
+      "bytes": 345644,
+      "sha256": "515bb291263f8a40768c2b909cc9104d97bfa8b57678c6bd26dca5c889f68045",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/show.json",
+      "bytes": 1174,
+      "sha256": "8aba6e566a8d1a5b7a1d50da91a4ead2fbe85a3811fbe1416ade92a48957957c",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/premiere/stage.glb",
+      "bytes": 6672408,
+      "sha256": "87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/premiere/house.hdr",
+      "bytes": 3286282,
+      "sha256": "3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6",
+      "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "dunhuang-grotto/LICENSE.txt",
+      "bytes": 604,
+      "sha256": "c4ca433c6359ba9e83b337cd3ef4cf9cb0f071eafc904dc7c91c4ca8c871b895",
+      "license": "dunhuang-grotto/LICENSE.txt"
     }
   ]
 }

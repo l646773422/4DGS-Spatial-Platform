@@ -11,21 +11,12 @@ export const snowLight=solarSky+`
   float edge=.024+.64*min(.04,fwidth(delta));
   return sunVisibleAt(skyline,q,sun)*smoothstep(-edge,edge,delta);
  }
- float microGlints(vec2 uv,vec3 n,vec3 v){
-  float radius=max(length(dFdx(uv)),length(dFdy(uv)));
-  float attenuation=1.-smoothstep(.64,2.05,radius);
-  float crystalSeed=hash21(floor(uv));
-  float intensity=smoothstep(.897,1.,crystalSeed);
-  vec3 h=normalize(sun+v);
-  float flash=bell((dot(h,n)-crystalSeed)*39.);
-  return intensity*flash*attenuation*bell(length(fract(uv)-.5)*3.6);
- }
  vec3 powderLight(vec3 v,vec3 n,vec3 pack,vec3 atlas,float amount){
   vec3 bounced=skyFill()*(.55+.45*atlas.g);
   float cosine=max(0.,dot(n,sun));
   float back=pow(max(0.,dot(-v,sun)),6.);
   float fringe=back*(1.-max(0.,dot(v,n)))*(.15+.85*pack.b);
-  float sparkle=microGlints(p.xz/.006,n,v);
+  float sparkle=microGlints(p.xz/.006,n,v,sun,.897);
   float rough=mix(.17,.61,pack.g);
   vec3 direct=sunGold*(1.15*cosine+.047+.12*ggx(n,v,sun,rough)+sparkle*1.9);
   direct+=vec3(1.,.615,.309)*fringe*.49;
@@ -87,7 +78,7 @@ const frozen=`
   vec3 h=normalize(v+sun);
   float grains=rockNoise(p.xz*vec2(48.,126.));
   float smear=bell(h.x*6.3)*bell(h.z*1.37)*(.32+.68*grains);
-  float highlight=ggx(n,v,sun,.08)*.084+.76*smear+microGlints(p.xz/.006,n,v)*2.;
+  float highlight=ggx(n,v,sun,.08)*.084+.76*smear+microGlints(p.xz/.006,n,v,sun,.897)*2.;
   c+=sunGold*heating*(highlight+.013+.019*grains)*(1.+.26*gesture.w);
   if(dancerGain>0.&&length(p.xz)<2.5){
    vec2 at=(gl_FragCoord.xy-viewport.xy)/viewport.zw+n.xz*.018;

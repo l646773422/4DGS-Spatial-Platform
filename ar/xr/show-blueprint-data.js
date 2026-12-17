@@ -496,7 +496,8 @@ export const schema = {
         "cyber-observatory",
         "neon-arena",
         "snowfield-sunrise",
-        "steppe-horizon"
+        "steppe-horizon",
+        "dunhuang-grotto"
       ]
     },
     "position": {
@@ -1359,6 +1360,11 @@ export const defaults = {
       "name": "辽阔草原",
       "subtitle": "Steppe Horizon",
       "description": "一道云隙移过草海，照见敖包上翻飞的旧经幡。\n马头琴拉出长音，草浪从舞者脚下漫向天边。"
+    },
+    "dunhuang-grotto": {
+      "name": "盛唐敦煌",
+      "subtitle": "Dunhuang Grotto",
+      "description": "一盏供灯照着覆莲台，琵琶声引来明窗天光。\n循着两壁飞天仰望，三兔共耳的莲花正在藻井中旋转。"
     }
   },
   "firstLight": {

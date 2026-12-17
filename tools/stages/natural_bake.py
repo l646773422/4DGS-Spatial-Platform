@@ -105,6 +105,18 @@ def horizon(objects, azimuth, pos):
     return np.clip(angle / limit, 0, 1)
 
 
+def grotto_irradiance(ao, bands):
+    # Keep local gradients and seams, smooth residual uncorrelated Monte
+    # Carlo noise only on contiguous areas of a lightmap chart.
+    light = channels(ao, bands[:, :, 0], bands[:, :, 1])
+    for _ in range(4):
+        avg = sum(np.roll(light, dx, axis) for dx in (-1, 1) for axis in (0, 1))*.25
+        light = np.where(abs(light-avg)<.043, (avg+light)*.5, light)
+    steps = np.asarray([31, 47, 47], dtype='f')
+    light = np.round(light*steps)/steps
+    return channels(light[:, :, 0], light[:, :, 1], light[:, :, 2], 1)
+
+
 class Venue(Build):
     def __init__(self, stage, title, pivot, azimuth=None):
         super().__init__(stage)
@@ -219,7 +231,10 @@ class Venue(Build):
             scene.cycles.diffuse_bounces = 2
         def pack(ao, sky, pos):
             if self.azimuth is None:
-                return channels(ao[:, :, 0], np.sqrt(sky[:, :, 1]*.25), np.sqrt(sky[:, :, 0]*.25), 1)
+                # Store the two ends of the colour-temperature range. Square root
+                # encoding keeps the dim recesses distinct from unlit corners.
+                light = np.sqrt(np.clip(sky[:, :, (2, 0)]*.25, 0, 1))
+                return grotto_irradiance(np.clip(ao[:, :, 0], 0, 1), light)
             print('STEP horizon', self.azimuth, flush=True)
             occlusion = np.clip(ao[:, :, 0], 0, 1)
             visibility = np.clip(sky[:, :, 1], 0, 1)

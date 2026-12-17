@@ -48,6 +48,8 @@ def build(stage, tools, device, offline, steps):
     env = dict(os.environ, STAGE_TOOLS=str(tools), PYTHONUTF8="1")
     if "bake" in steps:
         fetch(stage, offline=offline)
+        if stage == 'dunhuang-grotto':
+            run(['node', HERE / 'grotto-art.cjs'], cwd=ROOT, env=env, check=True)
         blender = next(tools.glob("blender-4.5.*/blender.exe"))
         script = HERE / ("build_" + stage.replace("-", "_") + ".py")
         run([blender, "--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",

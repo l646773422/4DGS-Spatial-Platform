@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {readdirSync,readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
 const root=resolve(__dirname,'../../ar/xr/objects/stage');
-const target=/^(?:snow|steppe|dunhuang|natural-|sun-shadow|air-split|wind-field|display)/;
+const target=/^(?:snow|steppe|dunhuang|grotto-|natural-|sun-shadow|air-split|wind-field|display)/;
 const edge='([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)';
 const literal=new RegExp('smoothstep\\s*\\(\\s*'+edge+'\\s*,\\s*'+edge+'\\s*,','g');
 function lint(source,file){

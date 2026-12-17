@@ -18,7 +18,8 @@ run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
   'cyber-observatory':[[0,1.53,4.28],[0,1.37,0],49,6.24],
   'neon-arena':[[0,1.16,4.72],[0,1.28,0],42,9.8],
   'snowfield-sunrise':[[0,1.55,4.2],[0,1.25,0],49,10.2],
-  'steppe-horizon':[[0,1.55,4.2],[0,1.25,0],49,10.2]
+  'steppe-horizon':[[0,1.55,4.2],[0,1.25,0],49,10.2],
+  'dunhuang-grotto':[[0,1.55,4.2],[0,1.25,0],49,10.2]
  };
  const results={},requested=process.argv.slice(2);
  for(const id of requested)assert.ok(Object.hasOwn(params,id),'Unknown stage '+id);

@@ -13,6 +13,7 @@ from triptych import RECIPES, tools_dir
 from v2.publish_assets import register, write_json, STAGES
 
 MOTORS={
+    'dunhuang-grotto':('ThreeHares','CaissonLotus',90),
     'steppe-horizon':('PrayerWheel','WindHorse',-24),
     'snowfield-sunrise':('IceChimes','ChimePrisms',36),
     'celestial-pavilion':('LotusWheel','LotusGlass',48),
@@ -221,6 +222,8 @@ def pack_natural(stage,tools):
             if 'TANGENT' not in part['attributes']:raise ValueError('Missing tangent '+mesh['name'])
     if (folder/'rings.json').is_file():
         doc['scenes'][0].setdefault('extras',{})['rings']=json.loads((folder/'rings.json').read_bytes())
+    if 'lamps' in receipt:
+        doc['scenes'][0].setdefault('extras',{})['lamps']=receipt['lamps']
     model.motor(stage,receipt.get('pivot'))
     counts=triangle_count(doc)
     model.save(folder/'stage.glb')

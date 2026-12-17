@@ -10,7 +10,8 @@ export const BUILDERS=Object.freeze({
  'cyber-observatory':async()=>(await import('./cyber-observatory.js')).buildObservatory,
  'neon-arena':async()=>(await import('./neon-arena.js')).buildArena,
  'snowfield-sunrise':async()=>(await import('./snowfield-sunrise.js')).buildSnowfield,
- 'steppe-horizon':async()=>(await import('./steppe-horizon.js')).buildSteppe
+ 'steppe-horizon':async()=>(await import('./steppe-horizon.js')).buildSteppe,
+ 'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
 });
 
 function inventory(scenes,assets,spectacle){
@@ -95,7 +96,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    const build=await BUILDERS[id]();
    signal.throwIfAborted();
    set=await build(layers,assets,signal);
-   if(premiere&&assets.animations?.length){
+   if((premiere||set.animationTime)&&assets.animations?.length){
     mixer=new T.AnimationMixer(assets.scene);
     for(const clip of assets.animations)mixer.clipAction(clip).play();
    }
@@ -160,9 +161,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     if(state.waterArc)uniforms.waterArc.value.fromArray(state.waterArc);
     else uniforms.waterArc.value.set(0,0,0);
     uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
-    mixer?.setTime(scene.intro.reducedMotion?0:clock.stageTime);
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
    }
+   mixer?.setTime(scene.intro?.reducedMotion?0:(set.animationTime?.(clock,state)??clock.stageTime));
    if(state.theatreCues)uniforms.theatreCues.value.fromArray(state.theatreCues);
    else uniforms.theatreCues.value.set(1,1,1,1);
    guide?.(scene.zone,time);

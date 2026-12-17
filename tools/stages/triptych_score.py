@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent/'v2'))
 from audio_tools import encode, master, np, pyln, R, signal, sf, timeline
-from instruments import Arrangement, air, bell, drum, finish, hz, ramp, TAU, wash
+from instruments import Arrangement, air, bell, drum, finish, hz, ramp, TAU, wash, zheng
 from publish_assets import STAGES, ROOT, write_json
 
 rng = np.random.default_rng(9702)
@@ -243,7 +243,96 @@ def long_wind():
     return render(a, ir, .18), ir, bank
 
 
-SCORES = {'snowfield-sunrise': ice_dance, 'steppe-horizon': long_wind}
+def pipa(note, length=.83, stroke=1, bend=0):
+    # A near-bridge plectrum alternates direction. The soundboard excites
+    # its own modes on impact, separately from the bent string.
+    t = timeline(length)
+    f = hz(note)
+    pitch = .18*np.exp(-t*86)+bend*(ramp((t-.06)/.1)-ramp((t-.22)/.12))
+    phase = TAU*f*np.cumsum(2**(pitch/12))/R
+    tone = np.zeros_like(t)
+    for k in range(1, min(32, int(13900/f))):
+        power = np.sin(k*np.pi*(.101+.023*stroke))/k**1.23
+        power *= 1+.61*np.exp(-((f*k-1680)/660)**2)
+        tone += power*np.sin(phase*k*np.sqrt(1+.000158*k*k))*np.exp(-t*(5.8+.77*k+.024*k*k))
+    nail = air(t, 2100, 8850)*np.exp(-t*382)
+    body = sum(np.sin(TAU*g*t)*np.exp(-w*t) for g, w in ((181, 29), (339, 46), (463, 51), (956, 65)))
+    return finish(t, np.tanh(.93*tone+.081*nail+.074*body), .038)
+
+
+def bronze(note, length=3.24, bowl=False):
+    t = timeline(length)
+    series = [1, 2.674, 4.975, 7.968, 11.38] if bowl else [1, 1.542, 2.143, 3.216, 4.032, 6.54]
+    y = np.zeros_like(t)
+    for i, ratio in enumerate(series):
+        phase = TAU*hz(note)*ratio*t
+        buzz = .62 if bowl else 1.88
+        y += (np.cos(phase)+.61*np.cos(phase+TAU*buzz*t))*np.exp(-(1.22+i*.72)*t)/(1+i)**1.31
+    attack = .068 if bowl else .0075
+    return finish(t, y*ramp(t/attack)+.094*air(t, 620, 6120)*np.exp(-t*162), .24)
+
+
+def lute_at_dawn():
+    # 8 m between the walls. Every extra traverse of the chamber returns
+    # a quieter tap on the other side. The bass lasts beyond the nail noise.
+    ir = chamber(1.8, [.014, .021, .029, .034, .052, .063, .097], 6660, .52)
+    for i in range(1, 16):
+        ir[round((.008+i*8/343)*R), i%2] += .163*.79**i
+    ir += .54*signal.sosfilt(signal.butter(2, 352, fs=R, output='sos'), ir, axis=0)
+    a = Arrangement()
+    a.place(.092, bronze(66), .174, -.31)
+    a.place(.66, bronze(38, 5.04, True), .12, .27)
+    a.place(3.18, zheng(57, .52), .189, .38)
+    a.place(3.94, zheng(62, harmonic=True), .23, .36)
+    a.place(4.75, zheng(69), .166, .42)
+    a.place(16., bronze(45, 6, True), .21, -.31)
+    a.place(16.27, bronze(78), .065, .55)
+    a.place(17.1, zheng(50, .9), .167, .4)
+    for start, length in ((.002, 5.92), (16.18, 1.77)):
+        t = timeline(length)
+        a.place(start, air(t, 240, 1270)*np.sin(t*np.pi/length)**2, .0054, -.43)
+        for dt in np.arange(.11, length-.15, .19):
+            if rng.random() < .26:
+                a.place(start+dt, wash(.061, 490, 4840), .016, -.65)
+
+    # Two pentatonic answers. The second has a tremolo above the zither
+    # while the first leaves the same notes suspended under the vault.
+    theme = [(0., 74), (.5, 71), (.75, 69), (1.25, 66), (1.5, 69),
+             (2., 71), (2.375, 69), (2.5, 66), (3., 64), (3.5, 62),
+             (4., 57), (4.75, 62), (5., 64), (5.25, 66), (5.75, 69),
+             (6., 71), (6.5, 74), (6.75, 76), (7., 78), (7.75, 76),
+             (8., 74), (8.5, 69), (8.75, 66), (9., 62)]
+    for take, start in enumerate((6., 18.)):
+        a.roll(start-.366, [50, 57, 62, 66, 69], .216, .341)
+        for bar, root in enumerate([38, 35, 40, 33, 38]):
+            s = start+2*bar
+            a.place(s, drum(root), .243)
+            a.place(s+.75, drum(root+7), .091, -.16)
+            a.place(s+1.5, wood(912, .094, True), .104, .37)
+            a.place(s+.18, zheng(root+12), .21, .42)
+            a.place(s+1.01, zheng(root+19, .34), .196, .52)
+            if bar in (1, 3):
+                a.place(s, bronze(root+36), .062, .67)
+            for i, n in enumerate([45, 50, 57, 62]):
+                a.place(s+.019*i, pipa(n, .578, -1), .231-.022*i, -.34+.095*i)
+        for i, (dt, note) in enumerate(theme):
+            if take and i in (3, 8, 11, 15, 22):
+                note = {3:64, 8:69, 11:66, 15:74, 22:64}[i]
+            when = start+dt
+            turn = i in (0, 5, 8, 18, 20, 23)
+            if turn and take:
+                for j in range(5):
+                    a.place(when+j*.075, pipa(note, .208, (-1)**j), .276+.08*np.cos(j*1.38), -.21)
+            else:
+                a.place(when, pipa(note, stroke=(-1)**i, bend=1.9 if turn and i>0 else 0), .438, -.21)
+            if turn:
+                a.place(when+.112, zheng(note-12, .72, harmonic=True), .211, .6)
+    bank = [bronze(69), bronze(74), bronze(45, bowl=True), bronze(50, bowl=True),
+            bell(83), bell(88), pipa(69, 1.03, -1), zheng(62, .58)]
+    return render(a, ir, .33), ir, bank
+
+
+SCORES = {'snowfield-sunrise': ice_dance, 'steppe-horizon': long_wind, 'dunhuang-grotto': lute_at_dawn}
 
 
 def publish(stage):
@@ -262,7 +351,9 @@ def publish(stage):
     stats = dict(lufs=pyln.Meter(R).integrated_loudness(song),
                  truePeakDb=20*np.log10(abs(signal.resample_poly(song, 4, 1, axis=0)).max()),
                  stereoCorrelation=np.corrcoef(song.T)[0, 1], irSeconds=len(ir)/R)
-    write_json(ROOT/'dist/stage-v2'/stage/'music.json', stats)
+    metrics = ROOT/'dist/stage-v2'/stage
+    metrics.mkdir(parents=True, exist_ok=True)
+    write_json(metrics/'music.json', stats)
     print(stage, stats)
 
 
