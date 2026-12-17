@@ -9,13 +9,17 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
-const shows=library.items;
 const params=new URLSearchParams(location.search);
+const FEATURED=['opening-antigravity','latin-neon-arena'];
+const requestedShow=params.get('show')??params.get('stage');
+const featured=FEATURED.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
+const shows=params.get('all')==='1'||!featured.length||(requestedShow&&!featured.some(row=>row.id===requestedShow))
+ ?library.items:featured;
 const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
 const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
-let selected=shows.find(row=>row.id===(params.get('show')??params.get('stage')))??shows[0];
+let selected=shows.find(row=>row.id===requestedShow)??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
 let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement;
 let focus;
@@ -37,6 +41,39 @@ $('receipt').onclick=()=>{
 };
 let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 function notice(message){$('notice').textContent=message;$('notice').hidden=!message;}
+const castByShow=new Map();
+function castState(id=selected?.id){
+ if(!id)return {value:'',fileActor:null};
+ let st=castByShow.get(id);
+ if(!st){st={value:'',fileActor:null};castByShow.set(id,st);}
+ return st;
+}
+function syncCastUI(){
+ const sel=$('castSelect'),status=$('castStatus');
+ if(!sel||!selected)return;
+ const st=castState(selected.id);
+ let fileOpt=[...sel.options].find(o=>o.value==='file');
+ if(st.fileActor){
+  if(!fileOpt){fileOpt=new Option('','file');sel.add(fileOpt);}
+  fileOpt.textContent='本机文件 · '+st.fileActor.name;
+ }else if(fileOpt){
+  fileOpt.remove();
+ }
+ sel.value=[...sel.options].some(o=>o.value===st.value)?st.value:'';
+ if(sel.value!==st.value)st.value=sel.value;
+ if(!status)return;
+ if(!st.value)status.textContent='';
+ else if(st.value==='file'&&st.fileActor)status.textContent=describeSequence(st.fileActor.localSequence);
+ else status.textContent='已指定当前剧目舞者';
+}
+function selectedActor(){
+ const st=castState(selected?.id);
+ if(!st.value)return null;
+ if(st.value==='file')return st.fileActor;
+ if(st.value.startsWith('seq:'))return {kind:'local-media',mediaId:st.value.slice(4)};
+ if(st.value.startsWith('cat:'))return {kind:'catalog',assetId:st.value.slice(4)};
+ return null;
+}
 function select(row){
  selected=row;
  $('title').textContent=row.title;
@@ -48,7 +85,9 @@ function select(row){
   b.setAttribute('aria-pressed',String(row===shows[i]));
   $('art').children[i].classList.toggle('selected',row===shows[i]);
  }
+ syncCastUI();
 }
+$('venues').dataset.count=String(shows.length);
 shows.forEach((row,i)=>{
  const img=new Image();img.src='./review/'+row.stageId+'.jpg';img.alt='';
  $('art').append(img);
@@ -152,14 +191,6 @@ function update({clock,stageState,zone}){
   const b=document.querySelector('[data-action='+id+']');
   if(b.getAttribute('aria-pressed')!==String(!!value))b.setAttribute('aria-pressed',String(!!value));
  }
-}
-function selectedActor(){
- const v=$('castSelect')?.value;
- if(!v)return null;
- if(v==='file')return pickedFileActor;
- if(v.startsWith('seq:'))return {kind:'local-media',mediaId:v.slice(4)};
- if(v.startsWith('cat:'))return {kind:'catalog',assetId:v.slice(4)};
- return null;
 }
 function options(){
  return {audio,library,stage:selected.stageId,showId:selected.id,castId:params.get('cast'),content:params.get('content'),localActor:selectedActor(),reduced,error,notify:notice,update,exit:close};
@@ -330,7 +361,6 @@ async function capabilities(){
  $('desktop').hidden=!preferred;
  $('enter').disabled=false;
 }
-let pickedFileActor=null;
 async function populateCastPicker(){
  const sel=$('castSelect');
  if(!sel)return;
@@ -352,33 +382,31 @@ async function populateCastPicker(){
    }
   }
  }catch{}
+ syncCastUI();
 }
 if($('pickLocalSeq'))$('pickLocalSeq').onclick=()=>$('localSeqInput').click();
 if($('localSeqInput'))$('localSeqInput').onchange=async e=>{
  const files=[...e.target.files];
  e.target.value='';
- if(!files.length)return;
- const status=$('castStatus'),sel=$('castSelect');
+ if(!files.length||!selected)return;
+ const showId=selected.id,status=$('castStatus');
  status.textContent='正在读取本机序列…';
  try{
   const seq=await inspectLocalPlySequence(files);
   if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=true;
-  pickedFileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
+  const st=castState(showId);
+  st.fileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
    defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
-  let opt=[...sel.options].find(o=>o.value==='file');
-  if(!opt){opt=new Option('','file');sel.add(opt);}
-  opt.textContent='本机文件 · '+seq.name;
-  sel.value='file';
-  status.textContent=describeSequence(seq);
+  st.value='file';
+  if(selected?.id===showId)syncCastUI();
  }catch(err){
-  status.textContent='读取失败：'+(err?.message||err);
+  if(selected?.id===showId)status.textContent='读取失败：'+(err?.message||err);
  }
 };
 if($('castSelect'))$('castSelect').onchange=()=>{
- const v=$('castSelect').value,status=$('castStatus');
- if(!v)status.textContent='';
- else if(v==='file'&&pickedFileActor)status.textContent=describeSequence(pickedFileActor.localSequence);
- else status.textContent='已指定覆盖剧目默认舞者';
+ if(!selected)return;
+ castState(selected.id).value=$('castSelect').value;
+ syncCastUI();
 };
 populateCastPicker();
 capabilities();
