@@ -1,6 +1,7 @@
 // Loaded only for Premiere. No readbacks or Three dependency in ActorPlayer.
 import {multiply,identity} from '../../../gl-renderer.js';
 import {inverse4} from '../../../ground.js';
+import {anchorLoop} from '../../../sequence-layout.js';
 import {lensGLSL} from './lens.js';
 
 export const MAX_REFLECTION=8192;
@@ -119,15 +120,10 @@ export class ActorOptics{
  // turn turns camera movement into a continuous 190 MB/s decode and upload.
  reserveAnchorLoop(frames,first){
   if(!this.headset)return Infinity;
-  const peak=frames.reduce((n,f)=>Math.max(n,f.anchors||0),first.anchorCount);
-  if(frames.length>10||peak>first.anchorCount*1.16||frames.some(f=>!(f.anchors>0)))return 4;
-  const bytes=frames.reduce((sum,{anchors:n})=>sum+Math.ceil(n/1024)*16384+
-   Math.ceil(n/64)*8192+Math.ceil(10*n/1024)*4096+87040,0);
-  const expanded=Math.ceil(peak/64)*832*32+Math.ceil(peak*10/1024)*1024*44;
-  if(bytes+expanded>101*1048576)return 4;
-  this.tightLoop=true;
-  this.peakAnchors=peak;
-  return frames.length;
+  const loop=anchorLoop(frames,first.anchorCount);
+  this.tightLoop=!!loop;
+  this.peakAnchors=loop?.peak;
+  return loop?frames.length:4;
  }
  select(ids,xyz,m,prior){return selectSubset(ids,xyz,m,prior,this.limit);}
  beginReflection(device,r,view,model,time,{mirror,size}){

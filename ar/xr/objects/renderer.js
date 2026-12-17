@@ -498,6 +498,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     contentId:m.contentId,ready:m.ready,loading:m.loading,stage:m.loadingStage,
     frame:m.currentFrame,frameCount:m.frameCount,points:m.points,anchors:m.anchors,
     ledger:actor.renderer?.getMemoryLedger?.(includeShared),mlpExpandMs:m.mlpExpandMs,mlpAppearanceMs:m.mlpAppearanceMs,
+    pool:m.poolTopology,slots:actor.renderer?.sequenceAllocations?.(),lastAllocation:actor.renderer?.lastAllocation,
     float:actor.renderer?.lastDrawStats?.floatAccum,depthProbe:actor.renderer?.depthProbe,
     accumAllocations:actor.renderer?.accumAllocations,gpuMiB:m.gpuTextureMiB,sortMs:m.sortMs,drawnFrames:m.drawnFrames,
     error:m.error,recoveries:m.recoveries,

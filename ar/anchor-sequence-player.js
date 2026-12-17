@@ -1,6 +1,6 @@
 import {actorTransform, localCamera} from './actor.js';
 
-const DEFAULT_ANCHOR_SLOTS = 10;
+import {isMobilePhone, isConstrainedXrDevice, sequencePeaks, sequencePlan} from './sequence-layout.js';
 const DEFAULT_APPEARANCE_HZ = 30;
 const EYE_MOVE_EPS_SQ = 1e-4; // ~1 cm fine deadzone for 30 Hz cadence
 const EYE_DIR_FINE_COS = Math.cos((0.4 * Math.PI) / 180); // ~0.4 deg fine deadzone
@@ -8,19 +8,6 @@ const APPEARANCE_IMMEDIATE_ANGLE_DEG = 3.0; // Bypass 30 Hz timer immediately on
 const APPEARANCE_IMMEDIATE_DIST = 0.08; // Bypass 30 Hz timer immediately on >= 0.08 local displacement
 
 const MOBILE_APPEARANCE_HZ = { low: 10, medium: 15, high: 20 };
-
-function isMobilePhone() {
-  const ua = globalThis.navigator?.userAgent || '';
-  if (/PICO|Quest|Oculus|VR|Headset/i.test(ua)) return false;
-  const isIpadOs = /Macintosh/i.test(ua) && (globalThis.navigator?.maxTouchPoints || 0) > 1;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isIpadOs;
-}
-
-function isConstrainedXrDevice() {
-  const ua = globalThis.navigator?.userAgent || '';
-  const mem = globalThis.navigator?.deviceMemory;
-  return isMobilePhone() || /PICO|Quest|Oculus|VR/i.test(ua) || (Number.isFinite(mem) && mem <= 6);
-}
 
 function modelCenterFromConfig(config) {
   const pivot = config?.pivot || [0, 0, 0];
@@ -120,7 +107,7 @@ export class AnchorSequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./anchor-sequence-worker.js?v=2', import.meta.url);
+    const workerUrl = new URL('./anchor-sequence-worker.js?v=3', import.meta.url);
     const phone = isMobilePhone();
     const constrained = isConstrainedXrDevice();
     const decodeCount = constrained
@@ -258,8 +245,8 @@ export class AnchorSequenceController {
     slot.resource.frameIndex = -1;
     slot.resource.uploadGen = slot.uploadGen;
     const targetFrame = decoded.frameIndex;
-    this.registerSlotInSortWorker(slot, targetFrame, decoded);
     try {
+      this.registerSlotInSortWorker(slot, targetFrame, decoded);
       await this.actor.renderer.uploadAnchorSlot(slot.resource, decoded, onProgress);
       if (this.disposed) return;
       slot.frameIndex = targetFrame;
@@ -423,26 +410,15 @@ export class AnchorSequenceController {
       local: true,
     };
 
-    const configuredSlots = Number.isSafeInteger(this.sequence.maxSlots) && this.sequence.maxSlots >= 1
-      ? this.sequence.maxSlots
-      : DEFAULT_ANCHOR_SLOTS;
-    // Premiere reserves space for the second actor and stage on a headset.
     const optics = actor.renderer.optics;
-    const limit = optics?.reserveAnchorLoop(this.sequence.frames, decoded0) ?? Infinity;
-    let poolSize = Math.min(N, configuredSlots, limit);
-    if (constrained && !optics?.tightLoop) {
-      const posCap = Math.max(decoded0.posRows, Math.ceil(decoded0.posRows * 1.15));
-      const featCap = Math.max(decoded0.featRows, Math.ceil(decoded0.featRows * 1.15));
-      const splatCap = Math.max(decoded0.splatRows, Math.ceil(decoded0.splatRows * 1.15));
-      const slotBytes = 1024 * posCap * 16 + 1024 * featCap * 8 + 1024 * splatCap * 4 + 16 * 340 * 16;
-      const engineBytes = 4 * 832 * featCap * 8 + 1024 * splatCap * (16 + 16 + 8 + 8 + 4);
-      const totalBudgetMiB = phone ? 72 : 120;
-      const budgetBytes = Math.max(slotBytes * 2, totalBudgetMiB * 1048576 - engineBytes);
-      const budgetSlots = Math.max(2, Math.floor(budgetBytes / Math.max(1, slotBytes)));
-      poolSize = Math.min(poolSize, budgetSlots, phone ? 5 : configuredSlots);
-    }
+    optics?.reserveAnchorLoop(this.sequence.frames, decoded0);
+    const peaks = sequencePeaks(this.sequence, initialDecoded);
+    const plan = sequencePlan(this.sequence, peaks, { phone, constrained, premiere: !!optics, headset: !!optics?.headset,
+      positionBytes: actor.renderer.anchorEngine?.posBytesPerTexel });
+    const { poolSize } = plan;
     const initialBuffer = Math.min(initialDecodeCount, poolSize);
-    globalThis.__xrRecorder?.mark?.('anchor-seq-pool',{name:this.sequence.name,frames:N,poolSize,anchors:decoded0.anchorCount,splats:decoded0.survivingSplats,constrained},true);
+    this.poolTopology = { ...plan, ...peaks, frameCount: N, maxSlots: this.sequence.maxSlots ?? null, constrained, phone };
+    globalThis.__xrRecorder?.mark?.('anchor-seq-pool', this.poolTopology, true);
 
     for (let i = 0; i < poolSize; i++) {
       this.slots.push({
@@ -452,7 +428,7 @@ export class AnchorSequenceController {
         sortedBack: null,
         uploading: false,
         uploadGen: 0,
-        resource: actor.renderer.createAnchorSlot(),
+        resource: actor.renderer.createAnchorSlot(i),
       });
     }
 
@@ -499,6 +475,7 @@ export class AnchorSequenceController {
       anchors: decoded0.anchorCount,
       points: decoded0.survivingSplats,
       modelCount: decoded0.totalSlots,
+      poolTopology: this.poolTopology,
       shCoeffs: 0,
       sortMs: decoded0.sortMs,
       appearanceHz: this.appearanceHz,
@@ -596,8 +573,8 @@ export class AnchorSequenceController {
         slot.uploadGen++;
         slot.resource.frameIndex = -1;
         slot.resource.uploadGen = slot.uploadGen;
-        this.registerSlotInSortWorker(slot, targetFrame, decoded);
         try {
+          this.registerSlotInSortWorker(slot, targetFrame, decoded);
           const glJob = renderer.beginAnchorSlotUpload(slot.resource, decoded);
           this.uploadJob = { slot, targetFrame, cameraBack, glJob };
         } catch (error) {

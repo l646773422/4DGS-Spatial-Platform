@@ -1,3 +1,4 @@
+import {capacityRows,velocityRows} from './sequence-layout.js';
 import {resetUnpackState,checkPendingError} from './spatial/gl-state.js';
 // FTC renderer for the SDK's WebGL2 context: never resize or clear camera color.
 import {multiply} from './gl-renderer.js';
@@ -954,7 +955,7 @@ export class ActorGpuSlot extends TextureOwner{
  }
  ensureStaticVelGate(rows){
   if(this.staticVelGate&&this.staticVelGateRows>=rows)return this.staticVelGate;
-  const gl=this.gl,capRows=Math.max(rows,Math.ceil(rows*1.25));
+  const gl=this.gl,capRows=velocityRows(rows);
   const data=new Float32Array(1024*capRows*4);
   for(let i=3;i<data.length;i+=4)data[i]=1;
   this.restoreUnpack();
@@ -967,8 +968,33 @@ export class ActorGpuSlot extends TextureOwner{
   if(previous){this.deleteOwnedTexture(previous);this.reallocCount++;}
   return next;
  }
- createStaticSlot(){
-  const slot=this.cloneResidentOrder({isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
+ slotRows(slot){
+  return slot.isAnchorSlot?{position:slot.posCapRows,features:slot.featCapRows,crop:slot.cropCapRows}:
+   {base:slot.capacityRows,chunks:slot.chunkCapacityRows,sh:slot.shCapacityRows};
+ }
+ beginAllocation(slot,frame){
+  const entry={slotId:slot.slotId,frameIndex:frame.frameIndex,uploadGen:slot.orderMeta?.uploadGen??slot.uploadGen,
+   oldRows:this.slotRows(slot),at:performance.now(),allocatedBefore:this.gpuBytes};
+  this.lastAllocation=entry;
+  return entry;
+ }
+ endAllocation(slot,entry,error){
+  if(!entry)return;
+  const newRows=this.slotRows(slot),grew=Object.keys(newRows).some(k=>newRows[k]>entry.oldRows[k]);
+  const reallocation=!!slot.allocation&&grew;
+  if(reallocation&&!error)slot.reallocations=(slot.reallocations||0)+1;
+  const elapsed=performance.now()-entry.at;
+  slot.allocationMs=(slot.allocationMs||0)+elapsed;
+  this.lastAllocation=slot.allocation={...entry,newRows,allocatedAfter:this.gpuBytes,ms:elapsed,
+   reallocation,reallocations:slot.reallocations||0,error:error?.message};
+  globalThis.__xrRecorder?.allocation?.(slot.allocation);
+ }
+ sequenceAllocations(){
+  return [...this.staticSlots,...this.anchorSlots].map(slot=>({...slot.allocation,
+   totalMs:slot.allocationMs,orderBytes:(slot.orderCapacity||0)+(slot.stagingCapacity||0)}));
+ }
+ createStaticSlot(slotId){
+  const slot=this.cloneResidentOrder({slotId,isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
   this.staticSlots.add(slot);
   return slot;
  }
@@ -1014,7 +1040,7 @@ export class ActorGpuSlot extends TextureOwner{
   }else if(needShAlloc){
    if(slot.textures[texIdx])this.reallocCount++;
    this.deleteOwnedTexture(slot.textures[texIdx]);
-   const shCap=Math.max(shRows,Math.ceil(shRows*1.15));
+   const shCap=capacityRows(shRows);
    this.restoreUnpack();
    slot.textures[texIdx]=this.allocTexture(1024,shCap,internalFormat,bytesPerTexel);
    gl.bindTexture(gl.TEXTURE_2D,null);
@@ -1026,6 +1052,7 @@ export class ActorGpuSlot extends TextureOwner{
   signal.throwIfAborted();
   if(slot.released)throw new DOMException('Scene changed','AbortError');
   const quantized=!!frame.quantized,chunk4dv=!!frame.chunk4dv;
+  let allocation;
   this.pending.add(slot);
   try{
    if(!!slot.quantized!==quantized||!!slot.chunk4dv!==chunk4dv){
@@ -1040,10 +1067,10 @@ export class ActorGpuSlot extends TextureOwner{
     const reallocChunks=!slot.textures[1]||slot.chunkCapacityRows<frame.chunkRows;
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[2]||slot.shCapacityRows>0):(!slot.textures[2]||slot.shCapacityRows<frame.shRows);
     const allocatedAny=reallocBase||reallocChunks||needShAlloc;
-    if(allocatedAny)checkPendingError(gl);
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+     const capRows=capacityRows(frame.rows);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[0]);
      slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA32UI,16);
@@ -1052,7 +1079,7 @@ export class ActorGpuSlot extends TextureOwner{
     }
     if(reallocChunks){
      if(slot.textures[1])this.reallocCount++;
-     const chunkCap=Math.max(frame.chunkRows,Math.ceil(frame.chunkRows*1.15));
+     const chunkCap=capacityRows(frame.chunkRows);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[1]);
      slot.textures[1]=this.allocTexture(1280,chunkCap,gl.RGBA32F,16);
@@ -1078,10 +1105,10 @@ export class ActorGpuSlot extends TextureOwner{
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[4]||slot.shCapacityRows>0):(!slot.textures[4]||slot.shCapacityRows<frame.shRows);
     const needLut=!slot.textures[5];
     const allocatedAny=reallocBase||needShAlloc||needLut;
-    if(allocatedAny)checkPendingError(gl);
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+     const capRows=capacityRows(frame.rows);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[0]);
      slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA16UI,8);
@@ -1118,11 +1145,11 @@ export class ActorGpuSlot extends TextureOwner{
     const needShAlloc=frame.shCoeffs===0?(!slot.textures[5]||slot.shCapacityRows>0):(!slot.textures[5]||slot.shCapacityRows<frame.shRows||slot.halfFloat!==halfFloat);
     const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows||slot.halfFloat!==halfFloat;
     const allocatedAny=reallocBase||needShAlloc||!this.staticVelGate||this.staticVelGateRows<frame.rows;
-    if(allocatedAny)checkPendingError(gl);
+    if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
     slot.textures[1]=this.ensureStaticVelGate(frame.rows);
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=Math.max(frame.rows,Math.ceil(frame.rows*1.15));
+     const capRows=capacityRows(frame.rows);
      this.restoreUnpack();
      if(!slot.textures[0]||slot.capacityRows<frame.rows){
       this.deleteOwnedTexture(slot.textures[0]);
@@ -1157,8 +1184,10 @@ export class ActorGpuSlot extends TextureOwner{
     if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),1024,frame.shRows,gl.RGBA,attrType,128]);
    }
    const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);
+   this.endAllocation(slot,allocation);
    return {slot,frame,uploads,uIdx:0,row:0,completed:0,total,done:false};
   }catch(error){
+   this.endAllocation(slot,allocation,error);
    this.pending.delete(slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
   }
  }
@@ -1206,9 +1235,9 @@ export class ActorGpuSlot extends TextureOwner{
   }
   return slot;
  }
- createAnchorSlot(){
+ createAnchorSlot(slotId){
   const slot={
-   isAnchorSlot:true,released:false,anchorCount:0,survivingSplats:0,
+   slotId,isAnchorSlot:true,released:false,anchorCount:0,survivingSplats:0,
    posCapRows:0,featCapRows:0,cropCapRows:0,
    anchorPosTex:null,anchorFeatTex:null,cropTex:null,weightsTex:null,
    sampledGeometry:null,order:null,frameIndex:-1,uploadGen:0,
@@ -1221,6 +1250,7 @@ export class ActorGpuSlot extends TextureOwner{
   signal.throwIfAborted();
   if(slot.released)throw new DOMException('Scene changed','AbortError');
   this.ensureAnchorEngine();
+  let allocation;
   this.pending.add(slot);
   try{
    const needPos=!slot.anchorPosTex||slot.posCapRows<frame.posRows;
@@ -1228,22 +1258,25 @@ export class ActorGpuSlot extends TextureOwner{
    const needCrop=!slot.cropTex||slot.cropCapRows<frame.splatRows;
    const needWeights=!slot.weightsTex;
    const allocatedAny=needPos||needFeat||needCrop||needWeights;
-   if(allocatedAny)checkPendingError(gl);
+   if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl);}
    if(allocatedAny)this.restoreUnpack();
    if(needPos){
-    const cap=this.optics?.tightLoop?frame.posRows:Math.ceil(frame.posRows*1.15);
+    if(slot.anchorPosTex)this.reallocCount++;
+    const cap=this.optics?.tightLoop?frame.posRows:capacityRows(frame.posRows);
     this.deleteOwnedTexture(slot.anchorPosTex);
     slot.anchorPosTex=this.allocTexture(ANCHOR_POS_WIDTH,cap,gl.RGBA32F,16);
     slot.posCapRows=cap;
    }
    if(needFeat){
-    const cap=this.optics?.tightLoop?frame.featRows:Math.ceil(frame.featRows*1.15);
+    if(slot.anchorFeatTex)this.reallocCount++;
+    const cap=this.optics?.tightLoop?frame.featRows:capacityRows(frame.featRows);
     this.deleteOwnedTexture(slot.anchorFeatTex);
     slot.anchorFeatTex=this.allocTexture(ANCHOR_FEAT_WIDTH,cap,gl.RGBA16F,8);
     slot.featCapRows=cap;
    }
    if(needCrop){
-    const cap=this.optics?.tightLoop?frame.splatRows:Math.ceil(frame.splatRows*1.15);
+    if(slot.cropTex)this.reallocCount++;
+    const cap=this.optics?.tightLoop?frame.splatRows:capacityRows(frame.splatRows);
     this.deleteOwnedTexture(slot.cropTex);
     slot.cropTex=this.allocTexture(SPLAT_WIDTH,cap,gl.RGBA8,4);
     slot.cropCapRows=cap;
@@ -1263,8 +1296,10 @@ export class ActorGpuSlot extends TextureOwner{
     [slot.weightsTex,frame.weights,WEIGHT_WIDTH,WEIGHT_HEIGHT,gl.RGBA,gl.FLOAT,WEIGHT_HEIGHT],
    ];
    const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);
+   this.endAllocation(slot,allocation);
    return {slot,frame,uploads,uIdx:0,row:0,completed:0,total,done:false};
   }catch(error){
+   this.endAllocation(slot,allocation,error);
    this.pending.delete(slot);gl.bindTexture(gl.TEXTURE_2D,null);throw error;
   }
  }

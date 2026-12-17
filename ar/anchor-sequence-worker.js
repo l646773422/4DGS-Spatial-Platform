@@ -2,7 +2,7 @@
 
 const I3V1_MAGIC = 0x31563349; // 'I3V1'
 const I3A1_MAGIC = 0x31413349; // 'I3A1'
-const FLAG_HAS_SORT_DELTAS = 1;
+let format = typeof module !== 'undefined' ? require('./sequence-format.js') : null;
 const FEATURE_COUNT = 50;
 const SLOT_COUNT = 10;
 const ANCHOR_SIZE = 59;
@@ -193,30 +193,7 @@ function sortSplatsExact(visibleIds, sortPositions, count, cameraBack, scratch =
 
 function parseI3a1Frame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
   const t0 = performance.now();
-  if (buffer.byteLength < I3A1_HEADER_BYTES) throw new Error('I3A1 帧数据过短');
-  const view = new DataView(buffer);
-  const magic = view.getUint32(0, true);
-  if (magic !== I3A1_MAGIC) throw new Error('无效的 I3A1 魔数');
-  const anchorCount = view.getUint32(4, true);
-  const expectedSurviving = view.getUint32(8, true);
-  const featCount = view.getUint32(12, true);
-  const slotCount = view.getUint32(16, true);
-  const flags = view.getUint32(20, true);
-  const maxDelta = view.getFloat32(24, true);
-  if (!anchorCount || featCount !== FEATURE_COUNT || slotCount !== SLOT_COUNT) {
-    throw new Error(`不支持的 I3A1 帧参数: anchors=${anchorCount}, features=${featCount}, slots=${slotCount}`);
-  }
-
-  const posBytes = anchorCount * 12;
-  const featBytes = anchorCount * 128;
-  const cropBytes = anchorCount * SLOT_COUNT * 4;
-  const weightsBytes = WEIGHT_FLOATS * 4;
-  const hasSortDeltas = Boolean((flags & FLAG_HAS_SORT_DELTAS) && maxDelta > 0);
-  const sortDeltaBytes = hasSortDeltas ? expectedSurviving * 4 : 0;
-  const totalExpected = I3A1_HEADER_BYTES + posBytes + featBytes + cropBytes + weightsBytes + sortDeltaBytes;
-  if (buffer.byteLength < totalExpected) {
-    throw new Error(`I3A1 帧长度不足: ${buffer.byteLength} < ${totalExpected}`);
-  }
+  const { anchorCount, expectedSurviving, maxDelta, posBytes, featBytes, cropBytes, weightsBytes, hasSortDeltas } = format.parseI3a1Header(buffer);
 
   const posOff = I3A1_HEADER_BYTES;
   const featOff = posOff + posBytes;
@@ -333,15 +310,7 @@ function parseI3a1Frame(buffer, cameraBack = [0, 0, 1], needCalibration = false)
 
 function parseI3v1Frame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
   const t0 = performance.now();
-  if (buffer.byteLength < 16) throw new Error('i3DV 文件过短');
-  const view = new DataView(buffer);
-  if (view.getUint32(0, true) !== I3V1_MAGIC) throw new Error('无效的 I3V1 魔数');
-  const anchorCount = view.getUint32(4, true);
-  const featCount = view.getUint32(8, true);
-  const slotCount = view.getUint32(12, true);
-  if (!anchorCount || featCount !== FEATURE_COUNT || slotCount !== SLOT_COUNT) {
-    throw new Error(`不支持的 i3DV 参数: anchors=${anchorCount}, features=${featCount}, slots=${slotCount}`);
-  }
+  const { anchorCount } = format.parseI3v1Header(buffer);
 
   let offset = 16;
   const take = length => {
@@ -497,6 +466,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
     try {
       if (data.type === 'decode' || data.type === 'decode-remote') {
         const { requestId, frameIndex, file, offset, byteLength, cameraBack, needCalibration } = data;
+        format ??= await import('./sequence-format.js');
         let buffer;
         if (data.type === 'decode-remote') {
           if (!(data.payload instanceof ArrayBuffer) || data.payload.byteLength > 32 * 1048576)

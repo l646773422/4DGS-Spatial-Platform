@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
+import {sequencePlan} from '../../ar/sequence-layout.js';
 import {inspectLocalPlySequence} from '../../ar/ply-sequence-source.js';
 import {probeLocalSequence,probeServerSequence} from '../../ar/xr/premiere/preflight.js';
 
@@ -144,4 +145,69 @@ test('SH3 textures pad each point to 12 texels',async()=>{
  assert.equal(metrics.plan.rows.sh,14);
  assert.equal(metrics.plan.textureBytes,2*1024*16+2*1280*16+14*1024*4);
  assert.equal(metrics.plan.indexBytes,8192);
+});
+
+test('a packed 32-byte header is not an Anchor frame',async()=>{
+ await assert.rejects(probe(pack(3,[anchor().subarray(0,32)])),/越界/);
+});
+test('PLY precision, speed texture and buffer sizes use the selected path',async()=>{
+ const data=pack(1,[ply({rest:9})]);
+ const fp32=await probe(data,'x.gsseq',{forceFloat32:true});
+ assert.equal(fp32.metrics.plan.textureBytes,2*1024*(16+48+16));
+ assert.equal(fp32.metrics.plan.sharedBytes,2*1024*16);
+ const fp16=sequencePlan({codec:'ply',frames:[{}]},{peakPoints:1,shCoeffs:3},{halfFloat:true});
+ assert.equal(fp16.textureBytes,2*1024*(16+24+8));
+ assert.equal(fp16.poolSize,1);
+});
+test('device pool and texture limits apply independently of the slot hint',async()=>{
+ const seq={frames:Array(50).fill({}),codec:'sog-quantized',maxSlots:50};
+ const peaks={peakPoints:272706,shCoeffs:0,shNCount:0};
+ const pico=sequencePlan(seq,peaks,{constrained:true,phone:false});
+ assert.equal(pico.poolSize,14);
+ assert.equal(pico.slotBytes,6311940+2*272706*4);
+ assert.equal(pico.budgetBytes,140*1048576);
+ const phone=sequencePlan(seq,peaks,{phone:true});
+ assert.equal(phone.budgetBytes,72*1048576);
+ assert.equal(phone.poolSize,8);
+ const over=sequencePlan(seq,{...peaks,peakPoints:4000000},{phone:true});
+ assert.equal(over.poolSize,2);assert.equal(over.overBudget,true);
+ const result=await probe(pack(4,[chunk()]),'x.gsseq',{maxTextureSize:1024});
+ assert.equal(result.status,'error');
+});
+test('headset Anchor budgets use the candidate count and reserve only small complete loops',()=>{
+ const frames=Array(40).fill({anchors:36000,points:8});
+ const seq={codec:'i3dv-anchor',maxSlots:10,frames};
+ const peaks={firstAnchors:36000,peakAnchors:36000,peakPoints:8};
+ const options={premiere:true,headset:true,phone:false};
+ const plan=sequencePlan(seq,peaks,options);
+ assert.equal(plan.budgetBytes,120*1048576);
+ assert.equal(plan.poolSize,4);
+ assert.deepEqual(plan.rows,{position:42,features:648,crop:405});
+ assert.equal(plan.sharedBytes,832*648*32+1024*405*36+16+360000*8);
+ const tight=sequencePlan({...seq,frames:frames.slice(0,10)},peaks,options);
+ assert.equal(tight.poolSize,10);
+ assert.deepEqual(tight.rows,{position:36,features:563,crop:352});
+});
+function v5(previousWeights='a'){
+ const first=anchor(1,1),second=first.subarray(0,212);
+ const row={anchors:1,points:1,weights:'a'.repeat(64),sha256:'b'.repeat(64)};
+ return pack(5,[first,second],{blockBytes:8388608,frames:[
+  {...row,sourceFrame:0,offset:0,byteLength:first.length,previous:false},
+  {...row,sourceFrame:1,offset:first.length,byteLength:second.length,previous:true,weights:previousWeights.repeat(64)},
+ ]});
+}
+test('v5 validates previous weight references and defers hash checks',async t=>{
+ const buf=v5();ranges(t,buf);
+ const result=await server(buf,5);
+ assert.notEqual(result.status,'error',result.summary);
+ assert.equal(result.metrics.checkedFrames,2);
+ assert.ok(result.issues.some(issue=>issue.text.includes('SHA-256')));
+});
+test('reject mismatched v5 weight references',async t=>{
+ const buf=v5('c');ranges(t,buf);
+ assert.equal((await server(buf,5)).status,'error');
+});
+test('reject corrupt last frame even when other frames are larger',async()=>{
+ const buf=pack(2,[sog(10),sog(),sog(),sog(),sog(1,3)]);
+ assert.equal((await probe(buf)).status,'error');
 });
