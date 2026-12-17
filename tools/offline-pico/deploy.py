@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from bundle import verify_bundle, META
 from signing import EXE
@@ -53,7 +54,19 @@ class Device:
     def stage(self, bundle, info):
         package = info["packageId"]
         folder = f"/sdcard/Android/data/{package}/files/import/{info['release']}"
-        self.shell("mkdir", "-p", folder)
+        # A shell-created directory on Swan is owned by UID 2000 and mode 2770.
+        # The launcher creates its own import directory with the installed app's UID.
+        activity = package + "/org.lumina.offline.LauncherActivity"
+        self.shell("am", "start", "-W", "-n", activity)
+        for _ in range(40):
+            if self.shell("test", "-d", folder, "&&", "echo", "ready", "||", "echo", "pending") == "ready":
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError("Launcher did not prepare an import directory. Use the system picker")
+        uid = self.shell("stat", "-c", "%u", folder)
+        if not uid.isdigit() or int(uid) < 10000 or uid != self.shell("stat", "-c", "%u", folder.rsplit("/", 1)[0]):
+            raise RuntimeError("The app does not own its staging directory. Use a new version or the system picker")
         names = [item["name"] for item in info["media"]] + [META[1], META[0]]
         for name in names:
             path, remote = bundle / name, folder + "/" + name
@@ -63,6 +76,7 @@ class Device:
             if self.file_sha(remote) != digest:
                 raise ValueError(f"Staged file differs. Refusing to replace {name}")
             print("Verified on device", name)
+        self.shell("am", "start", "-W", "-n", activity)
         print("Staged. Open the app and select 导入电脑已传送的演出 to activate this release.")
 
 
