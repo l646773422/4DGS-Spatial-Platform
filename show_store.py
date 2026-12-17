@@ -104,8 +104,11 @@ def send_json(handler, status, data, head=False, etag=None):
     handler.send_header("Cache-Control", "no-store")
     handler.send_header("X-Content-Type-Options", "nosniff")
     handler.send_header("Content-Length", str(len(body)))
-    if getattr(handler.server, "shows", None):
+    shows = getattr(handler.server, "shows", None)
+    if shows:
         handler.send_header("X-Show-Store", "1")
+        if getattr(shows.media, "writable", False):
+            handler.send_header("X-Report-Endpoint", "1")
     if etag:
         handler.send_header("ETag", etag)
     handler.end_headers()

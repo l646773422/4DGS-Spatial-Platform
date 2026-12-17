@@ -232,7 +232,7 @@ void main(){
  vec3 hitPos=uEyePos+worldDir*floorDist;
  float stageDist=length(hitPos.xz-uStageCenter.xz);
  vec3 tripod=vec3(uStageCenter.x,uFloorY+max(uTripodHeight,.2),uStageCenter.z);
- float belowHorizon=smoothstep(-.003,-.035,worldDir.y)*step(.02,uEyePos.y-uFloorY);
+ float belowHorizon=(1.-smoothstep(-.035,-.003,worldDir.y))*step(.02,uEyePos.y-uFloorY);
  float groundWeight=(uHasTexture==1&&uGrounded==1)
   ?belowHorizon*(1.-smoothstep(5.5,24.,stageDist)):0.;
  vec3 sampleDir=normalize(mix(worldDir,normalize(hitPos-tripod),groundWeight));

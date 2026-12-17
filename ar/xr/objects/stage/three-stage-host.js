@@ -157,15 +157,16 @@ export class ThreeStageHost {
    if(!this.warmups.has(key)){
     const programs=new Set();
     for(const scene of pass==='A'?[box.A,box.punch]:[box.C]){
-     // Include the stage lights in the cold compilation even when the first
-     // cue hides the building. Three counts lights with traverseVisible.
-     const parent=scene===box.A&&box.compileRoot;
-     const visible=parent?.visible;
+     // Include stage lights and initially-hidden reveal meshes/guides in cold
+     // compilation so no shader compiles mid-show when the opening unveils.
+     const hidden=[];
      let materials;
      try{
-      if(parent)parent.visible=true;
+      scene.traverse(node=>{
+       if(!node.visible){hidden.push(node);node.visible=true;}
+      });
       materials=renderer.compile(scene,camera);
-     }finally{if(parent)parent.visible=visible;}
+     }finally{for(const node of hidden)node.visible=false;}
      for(const mat of materials){
       const program=renderer.properties.get(mat).currentProgram;
       if(program&&!programs.has(program)){

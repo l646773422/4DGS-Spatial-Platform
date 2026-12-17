@@ -29,7 +29,11 @@ export async function readLibrary(token){
 export async function openLibrary(token){
  const catalog=new URL('../content/catalog.json',import.meta.url);
  const response=await fetch(catalog,{method:'HEAD',cache:'no-cache'});
- if(response.headers.get('X-Show-Store')==='1')return readLibrary(token);
+ if(response.headers.get('X-Show-Store')==='1'){
+  const lib=await readLibrary(token);
+  lib.reportEnabled=response.headers.get('X-Report-Endpoint')==='1';
+  return lib;
+ }
  const builtins=await Promise.all(Object.keys(STAGES).map(builtInShow));
  const items=builtins.map(({id,title,subtitle,description})=>({id,title,subtitle,description,
   stageId:id,revision:0,builtin:true,overridden:false,etag:null}));
