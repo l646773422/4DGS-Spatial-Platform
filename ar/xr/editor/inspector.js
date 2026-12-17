@@ -208,7 +208,7 @@ export class Inspector{
    leaf(actor.id,'人',actor.name||'主演员',actor.source.assetId??actor.source.mediaId,tag(actor)));
   const music=group('声音与编排','02');
   music.append(leaf('@music','♫','配乐与头显交互',null,badge(show.timeline.bpm+' BPM','decor')),
-   leaf('@timeline','◷','时间轴与分幕',null,badge(+presentationLine(show).duration.toFixed(2)+'s','ai')));
+   leaf('@timeline','◷','时间轴与分幕',null,badge(show.timeline.continuous?'∞':+presentationLine(show).duration.toFixed(2)+'s','ai')));
   const props=group('展示桌与道具',show.props.length+show.tables.length,
    button('＋ 展示桌',()=>this.editor.add('display-table','展示桌'),'addTable','mini-add'));
   for(const row of [...show.tables,...show.props]){
@@ -217,8 +217,9 @@ export class Inspector{
    props.append(leaf(row.id,row.assetId?'✦':'▱',name,row.tableId?'桌面 · '+row.tableId:null,row.locked?tag(row):type));
   }
   if(!show.tables.length&&!show.props.length)props.append(div('tree-empty','点击下方素材摆入舞台'));
-  const effects=group('特效积木',show.effects.filter(f=>f.enabled).length+' / 8');
+  const effects=group('特效积木',show.effects.filter(f=>f.enabled&&f.type!=='floating-emblem').length+' / 7');
   EFFECT_TYPES.forEach((type,index)=>{
+   if(type==='floating-emblem')return;
    const effect=show.effects.find(f=>f.type===type);
    if(!effect){
     const add=button('＋ '+fxNames[type],()=>this.editor.addEffect(type),'','btn ghost');
@@ -339,8 +340,8 @@ export class Inspector{
  }
  effect(item){
   const {type}=item;
-  const motif=type==='floating-emblem'||type==='particle-swarm';
-  const follow=type==='star-core'?'点火':type==='floating-emblem'?'摘取信物':null;
+  const motif=type==='particle-swarm';
+  const follow=type==='star-core'?'点火':null;
   const color=item.color??this.show.atmosphere.gold;
   return [card(fxNames[type],this.toggle('启用','fxEn','enabled'),
    this.time('起始锚点','fxStart','start'),this.time('结束锚点','fxEnd','end'),
@@ -373,7 +374,7 @@ export class Inspector{
    editor.edit(s=>{s.timeline.bpm=bpm;},'tap','field');
    $('aBpm').value=bpm;
   },'btnTapTempo');
-  const switches={allowIgnite:'星核点火',allowPetalPick:'摘取信物',allowWaveRipple:'挥手波纹',
+  const switches={allowIgnite:'星核点火',allowWaveRipple:'挥手唤花',
    allowPalmMode:'双掌托起舞台',allowXrayLens:'双指透视镜',allowPropGrab:'抓取道具'};
   const flags=compileCueSheet(show).interactions;
   return [
@@ -383,7 +384,7 @@ export class Inspector{
     setTrack(s,'mainTrack',kind==='stage'?{kind,stageId:id}:kind==='local-media'?{kind,mediaId:id}:{kind});
    }),div('insp-actions',upload,editor.api.library.dynamic?button('刷新素材',()=>editor.refreshMedia()):null),
    this.range('主音量','aVol','audio.volume',0,1,.01,1,n=>Math.round(n*100)+'%'),
-   this.choices('时长适配','fit',show.audio.fit,[['trim','淡出'],['loop','循环'],['pad','补静音']],(s,v)=>{s.audio.fit=v;}),
+   show.timeline.continuous?note('持续演出时，主曲随舞者循环，序章和过渡音只播放一次。'):this.choices('时长适配','fit',show.audio.fit,[['trim','淡出'],['loop','循环'],['pad','补静音']],(s,v)=>{s.audio.fit=v;}),
    this.number('偏移 / s','aOffset','audio.offsetSec',-180,180),
    this.toggle('舞台音效与混响','aStingers','audio.stingersEnabled'),
    note('正偏移从曲中起播，负偏移留出静音。长曲末尾淡出 0.8 秒，短曲可按小节循环。')),
@@ -397,6 +398,7 @@ export class Inspector{
  }
  durationHint(){
   const line=presentationLine(this.show);
+  if(line.continuous)return '序章和入场只播放一次。首拍后按素材原速持续起舞，跳过定格和谢幕。时间轴显示首轮编排。';
   return line.introDuration?'下方填写原始主场秒数。长序替换开场，苏醒在 '+line.introDuration+' 秒，播放总长 '+Number(line.duration.toFixed(2))+' 秒。':
    '主场 5 至 180 秒。缩短到消散节点之前时，按比例调整节点与时间窗。';
  }

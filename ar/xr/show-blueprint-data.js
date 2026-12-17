@@ -26,7 +26,8 @@ export const schema = {
         "statue-awaken",
         "blackout-drop",
         "spotlight-reveal",
-        "wormhole-arrive"
+        "wormhole-arrive",
+        "theatre-lights"
       ]
     },
     "curves": {
@@ -712,6 +713,10 @@ export const schema = {
           "minimum": 40,
           "maximum": 220
         },
+        "continuous": {
+          "type": "boolean",
+          "default": false
+        },
         "clipPeriod": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -1320,7 +1325,7 @@ export const defaults = {
     "celestial-pavilion": {
       "name": "天宫镜水",
       "subtitle": "Celestial Pavilion",
-      "description": "月落镜湖，玉影初醒。\n轻触一瓣流金，拨响湖上的弦。"
+      "description": "月落镜湖，玉影初醒。\n挥手拂过花雨，听风铃在湖上回响。"
     },
     "prism-nova": {
       "name": "星穹棱镜",
@@ -1623,7 +1628,7 @@ export const defaults = {
     {
       "id": "fx-floating-emblem",
       "type": "floating-emblem",
-      "enabled": true,
+      "enabled": false,
       "start": "petal",
       "end": "freeze",
       "intensity": 1,

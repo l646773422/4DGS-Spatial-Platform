@@ -446,7 +446,7 @@ void main(){
 export const gaussianFragment=`#version 300 es
 precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -1477,6 +1477,7 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform1i(u.uHasGrade,1);
   gl.uniform1i(u.uPremiere,stage?.premiere??0);
   gl.uniform1f(u.uActorExposure,light?.exposure??1);
+  gl.uniform1f(u.uActorFill,light?.frontFill??0);
   gl.uniform1f(u.uRimBoost,light?.rimBoost??1);
   gl.uniform3fv(u.uStageTint,light?.tint??NEUTRAL);
   gl.uniform1i(u.uTouchCount,light?.touch?1:0);

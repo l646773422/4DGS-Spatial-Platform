@@ -242,10 +242,10 @@ export class PremiereAudio extends ShowAudio{
    const main=source.kind==='stage'?{buffer:(await this.bufferFor(source,signal,programme)).main}:await local(source);
    signal.throwIfAborted();
    if(!this.ensureContext())return;
-   if(!settings.transitionCue)this.chime=glassChime(this.ctx);
+   if(!settings.transitionCue&&(timeline.introDuration||timeline.entryMode==='blackout-drop'))this.chime=glassChime(this.ctx);
    const reader=new ProgrammeReader({main,intro,cue},timeline,settings);
    if(reader.retainedBytes+16*48000*8>18*MiB)throw Error('主曲与序章超出音频预算');
-   return this.openWindows(reader,{duration:timeline.duration,bpm:timeline.bpm,gain:settings.volume,fillToEnd:true},signal);
+   return this.openWindows(reader,{duration:timeline.duration,bpm:timeline.bpm,continuous:timeline.continuous,gain:settings.volume,fillToEnd:true},signal);
   }
   if(source.kind==='none')return;
   if(source.kind==='local-media'){

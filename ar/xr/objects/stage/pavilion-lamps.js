@@ -2,220 +2,131 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
 import {lampHousing,lampPanes,driftingGold} from './pavilion-lamps-geometry.js';
 
-// Flame centres in stage metres, shared by the physical lamps and the
-// specular projection on the lake. Keep the second pair low, beyond the
-// stone plinth's silhouette as seen from the main camera.
+// Match the cantilevers and eave hooks in build_celestial_pavilion.py.
+// Stable ordering lets the two shores light from near to far.
 export const PAVILION_LAMPS=Object.freeze([
- [-1.38,.72,-2.39],[1.43,1.23,-2.39],
- [-4.61,.43,-4.17],[4.56,.36,-4.06],
- [-5.51,1.79,-7.82],[5.43,1.61,-7.82],
- [-3.96,.82,1.56],[3.83,.71,1.14]
-].map(Object.freeze));
+ [2.17,.94,-1.58],[4.68,1.74,0],[4.68,1.74,-2.4],[4.68,1.74,-4.8],
+ [5.72,2.06,-6.08],[4,2.06,-7.8],[4.68,1.74,-10.8],[4.68,1.74,-13.2],[4.68,1.74,-15.6]
+].flatMap(([x,y,z])=>[[-x,y,z],[x,y,z]]).map(Object.freeze));
+const count=PAVILION_LAMPS.length;
 
-export function pavilionLampY(i,time){
- return PAVILION_LAMPS[i][1]+.055*Math.sin(time*.59+2.39*i)+.015*Math.sin(time*.97+i*1.21);
+export function lampLevel(i,state){
+ const v=state.theatreCues?.[1]??1;
+ const start=.66*Math.floor(i/2)/(count/2-1)+.026*(i%2);
+ return T.MathUtils.smoothstep(v,start,start+.314);
 }
 
+// A short pendulum pivots about the metal socket. Its reflected wick and
+// rendered housing use the very same transform and the same lamp dimmer.
+export function lampField(uniforms){
+ const positions=PAVILION_LAMPS.map(p=>new T.Vector3(...p));
+ const levels=new Float32Array(count);
+ return {
+  wick:{value:positions},dimmer:{value:levels},
+  update(state){
+   for(let i=0;i<count;i++){
+    const [x,y,z]=PAVILION_LAMPS[i],phase=uniforms.clock.value*.88+i*2.63;
+    const a=.038*Math.sin(phase)+.017*Math.sin(phase*1.71);
+    positions[i].set(x+.267*Math.sin(a),y+.267*(1-Math.cos(a)),z);
+    levels[i]=lampLevel(i,state);
+   }
+  }
+ };
+}
 
-// The two inner lamps frame the principal's full travelling range. The
-// additional sixteen start below the lake, joining the original eight.
-const festival=PAVILION_LAMPS.map(p=>[...p]);
-festival[0]=[-2.13,1.04,-2.68];festival[1]=[2.16,1.21,-2.84];
-for(let i=0;i<16;i++){
- const sign=i%2?1:-1,k=i>>1;
- festival.push([sign*(3.45+(k*1.67)%5.27),-.91,-3.1-(k*2.05+i*.89)%6.56]);
-}
-export function lampSites(v2){return v2?festival:PAVILION_LAMPS;}
-export function festivalY(i,t,reduced){
- const x=Math.max(0,t-18-i%5*.19);
- const rise=Math.min(1,x/1.25);
- const lift=(.15+.039*((i*11)%9))*x+(i>=8?1.31*rise*rise*(3.-2.*rise):0);
- const base=festival[i][1];
- return base+lift*(reduced?.54:1)+(reduced?0:.051*Math.sin(t*.65+2.39*i));
-}
-export function lampAccent(i,state){
-  const light=state.lamp?.[(i<4?0:2)+i%2]??0;
-  return light*(i<2?1:i<4?.73:1);
-}
-export function lampHeight(i,state,time,still){
- return festivalY(i,state.festivalTime??time,still)+(still?0:.092)*lampAccent(i,state);
-}
 const lampVertex=`
  uniform float clock;
- uniform vec3 wick[8];
- uniform float accent[24];
- varying float reply;
+ uniform vec3 wick[${count}];
+ uniform float dimmer[${count}];
  attribute float part;
- varying vec3 objectPoint,normV,rounded,eye;
+ varying vec3 objectPoint,normV,eye;
  varying vec2 panel;
  varying float kind,candle;
  void main(){
-  reply=accent[gl_InstanceID];
-  float i=float(gl_InstanceID),phase=clock*.88+2.63*i;
-  float a=.405+i*.887+.21*sin(clock*.32+i);
+  int id=gl_InstanceID;
+  float i=float(id),phase=clock*.88+i*2.63;
+  float a=.405+i*.887+.07*sin(clock*.32+i);
   mat2 orbit=mat2(cos(a),-sin(a),sin(a),cos(a));
-  vec3 q=position;
-  if(q.y<-.251){
-   float drop=-q.y-.251;
-   q.xz+=drop*drop*vec2(.56*sin(phase),.22*cos(phase*1.35));
-  }
-  if(abs(part-3.)<.1){
-   float tip=smoothstep(-.064,.076,q.y);
-   q.x+=tip*(.017*sin(phase*3.3)+.009*cos(phase*1.45));
-   q.y+=tip*(.012*cos(phase*4.15)-.005*sin(phase*6.));
-  }
-  candle=.93+.049*cos(phase*3.3)+.021*sin(phase*6.);
+  float b=.038*sin(phase)+.017*sin(phase*1.71);
+  mat2 swing=mat2(cos(b),sin(b),-sin(b),cos(b));
+  vec3 q=position,n=normal;
+  if(q.y<-.251)q.x+=.43*(q.y+.251)*(q.y+.251)*sin(phase-.87);
   objectPoint=q;panel=uv;kind=part;
-  vec3 n=normal;
-  q.xz=orbit*q.xz;
-  n.xz=orbit*n.xz;
+  candle=dimmer[id]*(.957+.029*cos(phase*3.3)+.014*sin(phase*6.));
+  q.xz=orbit*q.xz;n.xz=orbit*n.xz;
+  q.xy=swing*q.xy;n.xy=swing*n.xy;
   normV=normalMatrix*n;
-  // The blown panes have an arched shoulder, while the ribs, cap and
-  // foot retain their crisp hammered planes.
-  rounded=normalMatrix*vec3(q.x,.29*q.y,q.z);
-  vec4 mv=modelViewMatrix*vec4(wick[gl_InstanceID]+q,1.);
+  vec4 mv=modelViewMatrix*vec4(wick[id]+.76*q,1.);
   eye=-mv.xyz;
   gl_Position=projectionMatrix*mv;
  }`;
 const surface=`
- uniform float clock,gain,show;
- varying float reply;
- uniform vec4 music;
- varying vec3 objectPoint,normV,rounded,eye;
+ uniform float gain,show;
+ varying vec3 objectPoint,normV,eye;
  varying vec2 panel;
  varying float kind,candle;
- const vec3 fire=vec3(1.,.368,.063);
- const vec3 moon=vec3(.29,.42,.59);
- const vec3 brass=vec3(.86,.485,.178);
- const float tau=6.2831853;
- float ink(float distanceToLine,float thickness){
-  float px=max(.00001,fwidth(distanceToLine));
-  return (1.-smoothstep(thickness,thickness+px,abs(distanceToLine)))*min(1.,thickness*1.8/px);
- }
  float peak(float d,float s){d/=s;return exp2(-d*d);}
  void main(){
-  vec3 v=normalize(eye),n=normalize(normV);
-  #ifdef GLASS
-   n=normalize(mix(n,normalize(rounded),.71));
-  #endif
-  float f=clamp(dot(n,v),.0,1.),rim=pow(1.-f,3.);
-  vec3 r=reflect(-v,n),p=objectPoint;
-  float a=atan(p.x,p.z+1.e-6);
-  float warm=dot(n,normalize(vec3(.42,.1,.7)))*.5+.5;
-  float cool=dot(n,normalize(vec3(-.82,.67,.17)))*.5+.5;
-  float top=peak(r.y-.68,.14);
-  float stripe=peak(r.x+.33-.13*r.z,.085);
-  float leak=1.-smoothstep(.16,.24,abs(p.y));
+  vec3 v=normalize(eye),n=normalize(normV),p=objectPoint;
+  float rim=pow(1.-clamp(dot(n,v),.0,1.),3.);
+  vec3 r=reflect(-v,n);
+  float stripe=peak(r.x+.33-.13*r.z,.13);
+  float top=peak(r.y-.68,.19);
   vec3 c;
-  float alpha=1.;
-  #ifdef GLASS
-   // Eight thin translucent panes. At oblique angles the moonlight
-   // reflection replaces the view of the physical wick inside.
+  #ifdef PAPER
    vec2 u=panel-.5;
    float border=min(panel.x,1.-panel.x);
-   float hour=abs(u.y);
-   float centre=exp2(-u.y*u.y*15.);
-   float shadow=.71+.29*smoothstep(.0,.24,border);
-   float flameCore=peak(u.y+.026,.187)*pow(f,3.67);
-   float light=(.072+.37*centre+.82*flameCore)*shadow*candle;
-   light*=.96+.063*music.x+.017*music.y;
-   // The amber veil thins towards the silhouette, catching long, cool
-   // reflections of the horizon along either side of the polished glass.
-   float reflectLine=peak(f-.393-.067*u.y,.036)+.64*peak(f-.469-.067*u.y,.009);
-   float roll=sin(64.*a+14.*p.y+sin(27.*p.y));
-   float skyline=peak(r.y-.41+.05*roll,.06);
-   c=light*vec3(1.14,.318,.043)+vec3(.092,.012,.002);
-   c+=flameCore*vec3(.28,.256,.075);
-   c+=moon*(.31*rim+.054*top+.063*stripe+.41*reflectLine+.074*skyline);
-   c+=brass*(stripe*.061+rim*.081+.102*roll*reflectLine);
-   // Gilded lattice and a lotus design cut into the corner foil.
-   float d=min(border*.34,.5-hour);
-   float bars=.64*ink(d-.021,.003)+.49*ink(d-.033,.00125);
-   float arch=hour-(.326-.123*abs(sin(u.x*3.141593)));
-   float arc=ink(arch,.004)+.65*ink(arch-.036,.0022);
-   float curve=length(vec2(u.x*.345,hour-.316));
-   float jewel=ink(curve-.043,.003)+ink(curve-.019,.008);
-   float opening=1.-smoothstep(.123,.14,abs(u.x));
-   float petal=abs(u.x)*.342-abs(.032*sin((hour-.185)*24.));
-   float buds=ink(petal,.003)*smoothstep(.175,.193,hour)*(1.-smoothstep(.287,.309,hour));
-   float vein=ink(u.x,.006)*(1.-smoothstep(.02,.045,abs(hour-.22)));
-   float fret=clamp(bars+.91*arc+opening*(jewel+buds+vein),0.,1.);
-   float rib=1.-smoothstep(.006,.02,border);
-   c=mix(c,vec3(.052,.014,.004)+brass*.16*stripe,max(fret*.91,rib));
-   c+=brass*ink(d-.016,.001)*.18;
-   alpha=clamp(.56+.37*hour+.39*rim+.31*fret+.17*rib,.43,.96);
+   float silk=.64+.36*smoothstep(.0,.28,border);
+   float crest=abs(u.y)+.037*cos(6.283*u.x);
+   float fret=.38*peak(crest-.344,.012)+.32*peak(crest-.315,.006);
+   float ribs=.185*peak(sin(38.*u.y),.325);
+   float fiber=.04*sin(633.*u.y+2.*sin(58.*u.x))+.025*sin(187.*u.x);
+   float veil=(1.-fret-ribs+fiber)*silk;
+   float wax=peak(u.y+.057,.218)*(1.-.69*rim);
+   c=mix(vec3(.34,.051,.009),vec3(1.38,.481,.091),wax);
+   c+=vec3(.76,.57,.22)*peak(u.y+.074,.146)*(1.-rim);
+   c*=veil*(1.-.51*smoothstep(.34,.5,abs(u.y)));
+   c+=vec3(.11,.041,.011)*stripe;
   #else
-   float under=.4+.6*max(0.,n.y);
-   float burn=.7*leak+.31*warm+.14*music.x;
-   float brushed=sin(310.*p.y+7.*a)*.037;
-   float radius=length(p.xz);
-   float wave=peak(sin(5.*r.x+4.*r.y-2.*r.z)+.29,.26);
-   float azimuth=a*8./tau;
-   float seam=abs(fract(azimuth+.5)-.5);
-   vec3 glint=brass*(.017+.069*warm+.37*top+.78*stripe+.26*rim+.33*wave);
-   glint+=moon*(.016+.13*cool*cool*cool)*under;
-   glint+=fire*(.007+.039*burn)*candle;
-   if(kind<.5){
-    c=glint*(1.+brushed);
-    float channel=ink(abs(p.y)-.208,.00135);
-    c*=1.-.51*channel;
-    if(abs(p.y)<.192&&radius>.132){
-     c*=.68+.81*peak(seam,.014);
-     c+=fire*.4*ink(seam-.046,.005);
-    }
-   }
-   else if(kind<1.5)c=glint*.21+vec3(.046,.014,.004)*under;
-   else if(kind<2.5){
-    float ribs=peak(seam,.064);
-    float tiles=ink(fract(radius*52.)-.5,.044);
-    float eaves=ink(radius-.173,.0018);
-    float curl=ink(seam-.22-.11*sin(67.*radius),.0069);
-    c=vec3(.002,.007,.011)*under+moon*(.012*cool+.095*rim+.078*stripe+.061*ribs)*under;
-    c*=1.-.36*tiles;
-    c+=brass*(.147*eaves+.27*ink(seam,.009)+.066*curl);
-    c+=fire*.036*leak;
-   }else if(kind<3.5){
-    float core=peak(p.y+.041,.053)*(.35+.65*f);
-    c=mix(vec3(1.47,.296,.017),vec3(3.35,1.84,.52),core)*candle*(.94+.12*music.x);
-   }else if(kind<4.5){
-    float silk=.63+.27*sin(21.*a+28.*p.y)+.12*cos(43.*a+11.*p.y);
-    c=vec3(.18,.018,.006)*(.3+.73*warm+rim*.45)*silk+glint*.043;
-   }else{
-    c=vec3(.007,.062,.056)*(.17+.76*cool)+moon*(.46*stripe+.107*top+.19*rim);
-    c+=vec3(.009,.14,.092)*peak(f-.67,.12);
-   }
+   float warm=.45+.55*max(0.,dot(n,normalize(vec3(.46,.1,.86))));
+   vec3 brass=vec3(.91,.45,.12)*(.085*warm+.31*top+.41*stripe+.16*rim);
+   brass+=vec3(.057,.081,.118)*max(n.y,0.);
+   if(kind<.5)c=brass;
+   else if(kind<1.5)c=brass*.24+vec3(.047,.013,.004);
+   else if(kind<2.5)c=vec3(.007,.014,.019)+brass*.17+vec3(.015,.031,.051)*(rim+top);
+   else if(kind<4.5)c=vec3(.27,.023,.005)*warm*(.74+.26*sin(21.*p.x+18.*p.y))+brass*.09;
+   else c=vec3(.009,.082,.074)*warm+vec3(.28,.49,.43)*stripe;
   #endif
-  gl_FragColor=vec4(c*gain*(1.+reply),alpha*show);
+  gl_FragColor=vec4(c*gain*candle,show);
   #include <colorspace_fragment>
  }`;
 
 const hazeVertex=`
- uniform float hazeExtent,accent[24];
- varying float reply;
- uniform vec3 wick[8];
+ uniform float hazeExtent;
+ uniform float dimmer[${count}];
+ uniform vec3 wick[${count}];
  varying vec2 coord;
+ varying float power;
  void main(){
-  reply=accent[gl_InstanceID];
+  power=dimmer[gl_InstanceID];
   coord=uv*2.-1.;
   vec4 p=modelViewMatrix*vec4(wick[gl_InstanceID],1.);
-  p.xy+=position.xy*hazeExtent*(1.+reply*.32);
+  p.xy+=position.xy*hazeExtent;
   gl_Position=projectionMatrix*p;
  }`;
 const hazeFragment=`
- varying float reply;
+ varying float power;
  uniform float show,gain;
- uniform vec4 music;
  varying vec2 coord;
  void main(){
   float rr=dot(coord,coord);
-  float a=(.24*exp2(-rr*5.7)+.24*exp2(-rr*14.))*(1.-smoothstep(.34,1.,rr));
-  a*=.087+.913*smoothstep(.026,.113,rr);
-  gl_FragColor=vec4(vec3(.74,.254,.046)*gain,a*show*(.91+.09*music.x+reply*.64));
+  float a=(.082*exp2(-rr*6.)+.19*exp2(-rr*32.))*(1.-smoothstep(.43,1.,rr));
+  gl_FragColor=vec4(vec3(1.,.36,.061)*gain,a*show*power);
   #include <colorspace_fragment>
  }`;
 
 const petalVertex=`
- uniform float clock;
+ uniform float clock,breeze;
  attribute vec4 seed;
  varying vec3 nV,eye;
  varying float weight,tint,turn;
@@ -227,15 +138,15 @@ const petalVertex=`
   float sway=clock*(.53+.25*seed.z)+seed.x*24.;
   float r=2.92+seed.w*4.16+.26*cos(sway);
   vec3 center=vec3(sin(a)*r,3.94-4.29*phase,cos(a)*r);
-  center.x+=.24*sin(2.7*phase+sway);
-  center.y+=.14*sin(.87*sway);
+  center.x+=(.24+.19*breeze)*sin(2.7*phase+sway);
+  center.y+=.14*sin(.87*sway)+breeze*(.12+.26*seed.z);
   float clear=smoothstep(.12,.255,abs(center.x)/max(.36,4.2-center.z));
   vec3 fromMain=center-vec3(.0,1.6,4.2);
-  float moon=smoothstep(.089,.139,length(normalize(fromMain)-normalize(vec3(-.177,.083,-1.))));
+  float moon=smoothstep(.089,.139,length(normalize(fromMain)-normalize(vec3(-.105,.169,-1.))));
   float foreground=smoothstep(1.8,3.7,length(fromMain));
   float interior=smoothstep(1.72,2.69,length(center.xz));
   weight=smoothstep(.0,.18,phase)*(1.-smoothstep(.86,1.,phase))*clear*moon*interior*foreground;
-  float size=(.043+.073*seed.z)*(.25+.75*weight);
+  float size=(.035+.048*seed.z)*(.25+.75*weight);
   mat2 pitch=rot(.68*sin(1.7*sway)+.6),yaw=rot(sway*1.28),roll=rot(a+phase*9.2);
   vec3 q=position*size,n=normal;
   q.yz=pitch*q.yz;n.yz=pitch*n.yz;
@@ -266,17 +177,13 @@ const petalFragment=`
   #include <colorspace_fragment>
  }`;
 
-export function createPavilionLamps(back,uniforms){
+export function createPavilionLamps(back,uniforms,field=lampField(uniforms)){
  const root=new T.Group();
  root.name='Gilded offering lamps';root.visible=false;back.add(root);
- const extended=!!uniforms.shortForm;
- const wick=lampSites(extended).map(p=>new T.Vector3(...p));
- const accent=new Float32Array(24);
- const shared={accent:{value:accent},clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:{value:wick},show:{value:0},hazeExtent:{value:1}};
- const count=wick.length;
+ const shared={dimmer:field.dimmer,clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:field.wick,
+  show:{value:0},hazeExtent:{value:1},breeze:{value:0}};
  function batch(name,g,vertexShader,fragmentShader,order,options={}){
   g.instanceCount=count;
-  if(extended)vertexShader=vertexShader.replace('wick[8]','wick[24]');
   const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:shared,
    transparent:true,toneMapped:false,...options});
   mat.forceSinglePass=true;
@@ -285,27 +192,25 @@ export function createPavilionLamps(back,uniforms){
   root.add(mesh);return mesh;
  }
  batch('Gilt ribs and silk',lampHousing(),lampVertex,surface,18);
- batch('Honey glass',lampPanes(),lampVertex,surface,19,{defines:{GLASS:1},depthWrite:false});
- const quad=new T.PlaneGeometry(1.18,1.23);
+ batch('Silk shades',lampPanes(),lampVertex,surface,19,{defines:{PAPER:1}});
+ const quad=new T.PlaneGeometry(1.32,1.39);
  const halo=new T.InstancedBufferGeometry();
  halo.index=quad.index;halo.attributes=quad.attributes;
  batch('Amber haze',halo,hazeVertex,hazeFragment,20,additive);
  const petals=batch('Gold petals',driftingGold(128),petalVertex,petalFragment,21,{side:T.DoubleSide,depthWrite:false});
  return {
-  update(state,scene,blend){
-   const t=uniforms.clock.value;
+  update(state,scene){
    shared.show.value=T.MathUtils.smoothstep(state.reveal,.03,.94);
    root.visible=shared.show.value>.001;
    if(!root.visible)return;
-   for(let i=0;i<count;i++){
-    wick[i].y=extended?lampHeight(i,state,scene.clock.time,scene.intro.reducedMotion):pavilionLampY(i,t);
-    accent[i]=lampAccent(i,state);
-   }
-   if(extended)for(const obj of root.children)if(obj!==petals)obj.geometry.instanceCount=(state.festivalTime??scene.clock.time)<18?8:count;
+   field.update(state);
    shared.hazeExtent.value=state.effects?.beams===false ? .70 : 1;
+   // These petals remain in the lite tier when the denser swarm is culled.
+   shared.breeze.value=state.response??0;
    const density=scene.evaluated?.effects['particle-swarm']?.density;
-   petals.geometry.instanceCount=Math.round((state.quality==='lite'?80:128)*Math.min(1,density??1));
-   petals.visible=petals.geometry.instanceCount>0&&(!scene.evaluated||scene.evaluated.effects['particle-swarm']?.intensity>0);
+   petals.geometry.instanceCount=Math.round((state.quality==='lite'?48:80)*Math.min(1,density??1));
+   petals.visible=petals.geometry.instanceCount>0&&(state.theatreCues?.[2]??1)>.55&&
+    (!scene.evaluated||scene.evaluated.effects['particle-swarm']?.intensity>0);
   }
  };
 }

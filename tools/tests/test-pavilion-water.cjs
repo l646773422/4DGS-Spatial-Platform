@@ -4,7 +4,7 @@ const {spawn}=require('node:child_process');
 
 async function pixels(){
  const path='/ar/xr/objects/stage/';
- const [T,{createPavilionWater},{createPavilionSky},{createPavilionLamps,PAVILION_LAMPS,pavilionLampY},
+ const [T,{createPavilionWater},{createPavilionSky},{createPavilionLamps,PAVILION_LAMPS},
   {ThreeStageHost},{DesktopTarget}]=await Promise.all([
   import('/ar/vendor/three/build/three.module.min.js'),import(path+'pavilion-water.js'),import(path+'pavilion-sky.js'),
   import(path+'pavilion-lamps.js'),import(path+'three-stage-host.js'),import(path+'desktop-target.js')
@@ -27,30 +27,27 @@ async function pixels(){
  const water=createPavilionWater(back,uniforms);
  const surface=back.getObjectByName('Mirror pool'),images={},frames={};
  const model=back.getObjectByName('Pavilion reflection bounds');
- const plinth=new T.Mesh(new T.CylinderGeometry(2.42,2.31,.27,96),new T.MeshBasicMaterial({color:0x10252b}));
- plinth.position.y=-.135;back.add(plinth);
+ const plinth=new T.Mesh(new T.CylinderGeometry(2.46,2.93,.39,96),new T.MeshBasicMaterial({color:0x10252b}));
+ plinth.position.y=-.195;back.add(plinth);
  const camera=new T.PerspectiveCamera(39,w/h,.05,60);
  const result={gpu:gpu?gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL):'unknown',frames};
  // Validate each projected contact against a vertex of the actual GLB.
  // Stage mesh quantization and the Blender-to-glTF axis change are included.
  const {loadSetAssets}=await import(path+'assets.js');
  const assets=await loadSetAssets('celestial-pavilion',host.renderer);
- const footpath=assets.scene.getObjectByName('Path');
- footpath.updateWorldMatrix(true,false);
- const verts=footpath.geometry.attributes.position;
+ const hooks=assets.scene.getObjectByName('Gilt_joinery')??assets.scene.getObjectByName('Gilt joinery');
+ hooks.updateWorldMatrix(true,false);
+ const verts=hooks.geometry.attributes.position;
  const positions=Array.from({length:verts.count},(_,i)=>
-  new T.Vector3().fromBufferAttribute(verts,i).applyMatrix4(footpath.matrixWorld));
- const sites=model.geometry.attributes.site;
- const steps=new Map();
- for(let i=0;i<sites.count;i++){
-  if(sites.getW(i)> -3)continue;
-  const pos=new T.Vector3().fromBufferAttribute(sites,i);
-  const errorMM=1000*Math.min(...positions.map(q=>q.distanceTo(pos)));
-  steps.set(pos.toArray().join(','),errorMM);
- }
- result.contacts={matched:steps.size,worstMM:Math.max(...steps.values())};
- const trail=new T.Mesh(footpath.geometry.clone(),new T.MeshBasicMaterial({color:0x385867}));
- trail.applyMatrix4(footpath.matrixWorld);back.add(trail);
+  new T.Vector3().fromBufferAttribute(verts,i).applyMatrix4(hooks.matrixWorld));
+ // A suspension point is the axis of the 9 mm hanger just above the lamp.
+ const errors=PAVILION_LAMPS.map(([x,y,z])=>{
+  const p=new T.Vector3(x,y+.263,z);
+  return Math.min(...positions.map(q=>Math.abs(q.distanceTo(p)-.009)))*1000;
+ });
+ result.contacts={matched:errors.length,worstMM:Math.max(...errors)};
+ const trail=new T.Mesh(hooks.geometry.clone(),new T.MeshBasicMaterial({color:0x88613f}));
+ trail.applyMatrix4(hooks.matrixWorld);back.add(trail);
  assets.dispose();
  const before={...host.renderer.info.memory};
  host.box={A,C:new T.Scene(),punch:new T.Scene(),update(){},eye(){},dispose(){
@@ -139,8 +136,8 @@ async function pixels(){
  const bare=await draw('bare',{...high,props:false,reflect:false});
  result.lampChecks=[];
  for(let i=0;i<PAVILION_LAMPS.length;i++){
-  const light=PAVILION_LAMPS[i];
-  const virtual=new T.Vector3(light[0],-.76-pavilionLampY(i,2.21),light[2]).project(camera);
+  const {x:wx,y:wy,z:wz}=model.material.uniforms.wick.value[i];
+  const virtual=new T.Vector3(wx,-.76-wy,wz).project(camera);
   const x=Math.round((virtual.x+1)*w*.5),y=Math.round((virtual.y+1)*h*.5);
   if(x<10||x>=w-10||y<10||y>=h-10)continue;
   let peak=0;
@@ -200,18 +197,18 @@ async function pixels(){
   for(const [name,png] of Object.entries(images))fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(png,'base64'));
   fs.writeFileSync(path.join(dir,'metrics.json'),JSON.stringify(result,null,2)+'\n');
   console.log(result.gpu,result.proxy,result.stereo,result.beat,result.local,result.frozen);
-  console.log('Stepping stone errors',result.contacts,'Projected wicks',result.lampChecks);
+  console.log('Hanger alignment errors',result.contacts,'Projected wicks',result.lampChecks);
   console.table(result.frames);
   assert.deepEqual(errors,[]);
   assert.ok(requests.every(r=>r.startsWith(prefix+'/')));
   assert.equal(result.error,0);
   assert.equal(result.frames.pool.draws,2);
-  assert.equal(result.contacts.matched,20);
+  assert.equal(result.contacts.matched,18);
   assert.ok(result.contacts.worstMM<2);
-  assert.equal(result.lampChecks.length,8);
+  assert.equal(result.lampChecks.length,18);
   assert.ok(result.lampChecks.every(s=>s.peak>50));
-  assert.equal(result.frames.lite.triangles,264);
-  assert.equal(result.frames.pool.triangles,528);
+  assert.equal(result.frames.lite.triangles,96+12*12);
+  assert.equal(result.frames.pool.triangles,312);
   assert.equal(result.frames.hidden.draws,0);
   assert.equal(result.frames.hidden.total,0);
   assert.equal(result.proxy.alpha,0);
@@ -219,7 +216,7 @@ async function pixels(){
   assert.ok(result.stereo.significant>5000);
   assert.ok(result.local.mean<.2);
   assert.equal(result.frozen.mean,0);
-  assert.ok(result.beat.significant>1000);
-  console.log('PASS physical water, stage transform, eyes, tempo, motion reduction, depth and disposal');
+  assert.equal(result.beat.significant,0);
+  console.log('PASS physical water, stage transform, eyes, steady water, motion reduction, depth and disposal');
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

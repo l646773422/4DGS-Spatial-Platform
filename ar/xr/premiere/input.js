@@ -93,7 +93,7 @@ export class InputOwnershipStack{
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,petal,performing,standby=false,plaque=null,prop,props,interactions={},enabled=true}){
+ update(frame,{dock,core,performing,standby=false,plaque=null,prop,props,interactions={},enabled=true}){
   const {time,viewerMatrix}=frame;
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={},rays=[];
@@ -203,12 +203,6 @@ export class InputOwnershipStack{
     continue;
    }
    if(!performing){st.since=null;continue;}
-   const flower=interactions.allowPetalPick!==false&&targetHit(s,petal,.118);
-   if(flower){
-    own(s,5,flower);st.since=null;
-    if(s.press||flower.touch)emit(s,'petal',flower.at);
-    continue;
-   }
    const gesture=snap(s,time);
    if(gesture){
     own(s,5);

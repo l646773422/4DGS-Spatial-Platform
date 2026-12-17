@@ -38,7 +38,7 @@ export class History{
   const before=this.value,draft=structuredClone(before);
   change(draft);
   if(equal(before,draft))return false;
-  if(draft.schemaVersion===1&&(['opening','entryMode','actionCues','curves','widgets']
+  if(draft.schemaVersion===1&&(before.timeline.continuous!==draft.timeline.continuous||['opening','entryMode','actionCues','curves','widgets']
    .some(k=>!equal(draft[k],before[k]))||['introTrack','transitionCue','mainTrack'].some(k=>!equal(draft.audio[k],before.audio[k]))))
    draft.schemaVersion=2;
   const next=entries(draft);

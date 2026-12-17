@@ -5,19 +5,11 @@ def machinery(build):
     if build.name=='celestial-pavilion':
         frame_ring=build.add('LotusWheel','Ormolu',1)
         inlay=build.add('LotusGlass','Glow',1)
-        frame_ring.band(2.492,-.179,.024,.028,'bb7943',.004,n=144)
-        for i in range(36):
-            a=tau*i/36
-            root=at(2.49,-.18,a)
-            tip=at(2.676,-.132 if i%3==0 else -.183,a+.023)
-            for side in [-1,1]:
-                knuckle=at(2.586,-.155,a+side*.028)
-                frame_ring.beam(root,knuckle,.012,'ffd58a')
-                frame_ring.beam(knuckle,tip,.009,'eca952')
-            inlay.pipe(root,tip,.006,'f8cf8f',n=5)
-            if i%3==0:
-                frame_ring.pipe(tip,tip-Y*.114,.004,'b17b46')
-                inlay.box(tip-Y*.115,(.022,.053,.022),'ffb64d',frame(a),.005)
+        # A fret sleeve runs inside the middle step, visible through the recessed channel.
+        frame_ring.rail([(2.673,-.212),(2.673,-.186)],'895b3a',112,closed=False)
+        for i in range(48):
+            a=tau*i/48
+            inlay.rail([(2.676,-.207),(2.676,-.196)],'eaa768',3,a,a+.087,closed=False)
     elif build.name=='prism-nova':
         rim=build.add('CrownDrive','Nickel',4)
         neon=build.add('CrownPrisms','Glow',4)

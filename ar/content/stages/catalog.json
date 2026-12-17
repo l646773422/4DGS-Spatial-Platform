@@ -71,12 +71,12 @@
         "celestial-pavilion/premiere/stage.glb",
         "celestial-pavilion/premiere/house.hdr"
       ],
-      "triangles": 43872,
+      "triangles": 49660,
       "show": "celestial-pavilion/show.json",
       "premiere": {
         "model": "celestial-pavilion/premiere/stage.glb",
         "environment": "celestial-pavilion/premiere/house.hdr",
-        "triangles": 49056
+        "triangles": 49660
       }
     },
     {
@@ -223,14 +223,14 @@
     },
     {
       "path": "celestial-pavilion/stage.glb",
-      "bytes": 4398676,
-      "sha256": "ff811a9cee70359c0221e4154a23a5c939a2b473f9e89379172c3193214f438e",
+      "bytes": 4577656,
+      "sha256": "bd3b3981789e7795d4dbb0ebf430d1c41d7da16bbbe352daf4c40481f9ce54b8",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {
       "path": "celestial-pavilion/house.hdr",
-      "bytes": 138021,
-      "sha256": "569994666365ceee3503a8a9025ef62d78e79b855112570df59dfbd4e4ecb7a6",
+      "bytes": 115838,
+      "sha256": "3b0bf75aee360edbb865965411dbadc1fc8084fe936b10b1fd100733d1b53624",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {
@@ -397,14 +397,14 @@
     },
     {
       "path": "celestial-pavilion/premiere/stage.glb",
-      "bytes": 6809856,
-      "sha256": "53f2b841a57ece8314a6027e707b87afba22014744ece2b96b9d82f46c5e2881",
+      "bytes": 7784896,
+      "sha256": "4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {
       "path": "celestial-pavilion/premiere/house.hdr",
-      "bytes": 3023463,
-      "sha256": "0f0ae65be3436258a42e4dc436fbcbb448eb6671d407a02e69e279bce2f94202",
+      "bytes": 3017346,
+      "sha256": "a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {

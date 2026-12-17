@@ -44,19 +44,23 @@ export async function createOpening({A,C},signal,config){
   }
   return entry;
  };
+ // Build the selected variant before the stage inventory is collected.
+ // Its geometries, programs and textures must be released on every venue swap.
+ if(VARIANT_FACTORIES[config?.variant])getVariant(config.variant);
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  function curtain(scene,order){
   const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
    transparent:true,depthTest:scene===A,depthWrite:false,
-   uniforms:{opacity:{value:1}},
+   uniforms:{opacity:{value:1},ambient:{value:1}},
    vertexShader:'void main(){gl_Position=vec4(position.xy,1.,1.);}',
-   fragmentShader:'uniform float opacity;void main(){gl_FragColor=vec4(.001,.002,.006,opacity);}'
+   fragmentShader:'uniform float opacity,ambient;void main(){gl_FragColor=vec4(vec3(.001,.002,.006)*ambient,opacity);}'
   }));
   mesh.renderOrder=order;mesh.frustumCulled=false;scene.add(mesh);
-  return a=>{
+  return (a,ambient=1)=>{
    mesh.visible=a>.001;
    mesh.material.uniforms.opacity.value=a;
+   mesh.material.uniforms.ambient.value=ambient;
   };
  }
  const background=curtain(A,-1000),fade=curtain(C,-1000);
@@ -70,7 +74,11 @@ export async function createOpening({A,C},signal,config){
    // Only materialisation is meant to begin in the room. A half-built
    // arena must not expose the passthrough camera behind the dancer.
    const enclosed=state&&scene.stageState.target===1&&state.preset!=='stage-materialize'&&blend!=='additive';
-   background(instant?0:enclosed?1:dark);
+   // Let the unlit curtain go fully black between the plaque, prologue and
+   // first spotlight. Retain the original blue backing under the lit scenes.
+   const ambient=state&&scene.line?.entryMode==='theatre-lights'?
+    Math.max(state.tunnelAlpha??0,state.vaultAlpha??0,state.bookAlpha??0,state.titleAlpha??0):1;
+   background(instant?0:enclosed?1:dark,ambient);
    fade(instant?dark:0);
    if(!state)return;
    root.position.fromArray(pose.center);root.rotation.y=pose.yaw;

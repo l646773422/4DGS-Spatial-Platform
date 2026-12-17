@@ -1,6 +1,6 @@
 import {RADAR_LABELS} from '../objects/stage/intro-art.js';
 import {imageURL} from '../premiere/artwork.js';
-import {presentationLine,usesTransition} from '../show-timing.js';
+import {presentationLine,prologueDuration,usesTransition} from '../show-timing.js';
 import {node,div,span,button,row,card,note,setA11y} from './controls.js';
 import {IMAGE_TYPES,prepareImage} from './image-prep.js';
 import {setTrack,tracks} from './authoring.js';
@@ -81,6 +81,9 @@ export function programmePanel(panel){
  const cuts=isTunnelVariant?[[3.0,'起步加速'],[7.0,'高速穿梭'],[11.8,'驶入洞窟'],[15.5,'日光洞窟'],[20.2,'片名']]
   :config.enabled?[[2.4,'星云洞口'],[6.8,'典籍悬停'],[13.4,'艺人卡'],[17.2,'片名']]:[
   [Math.min(1.7,line.awakenAtSec/2),line.entryMode==='statue-awaken'?'主题签':'开场'],[line.awakenAtSec,'苏醒']];
+ if(line.entryMode==='theatre-lights'){
+  for(const [age,name] of [[.8,'追光'],[1.8,'宫灯'],[2.6,'水榭'],[3.8,'月夜']])cuts.push([line.awakenAtSec+age,name]);
+ }
  for(const [t,label] of cuts){
   const seek=button(label,()=>editor.viewport.seek(t,true),'','btn ghost');
   seek.dataset.jump=t;preview.append(seek);
@@ -98,16 +101,17 @@ export function programmePanel(panel){
    entry('正文','pageBody'+i,'body',240,s=>page(s,i),data,{type:'area'}),
    imageField(panel,'剧照','still'+i,data.image,(s,id)=>assign(page(s,i),'image',id)));
  });
+ const lengthLabel='完整长序 · '+prologueDuration({...config,enabled:true})+' 秒';
  const enabledToggle=setA11y(button('',()=>editor.edit(s=>{
   const op=opening(s),next=!op.enabled;
   op.enabled=next;
   if(next&&!op.startMode)op.startMode='interactive';
- }),'openingEnabled','toggle-pill'+(config.enabled?' on':'')),'完整长序 · 20 秒');
+ }),'openingEnabled','toggle-pill'+(config.enabled?' on':'')),lengthLabel);
  enabledToggle.setAttribute('role','switch');
  enabledToggle.setAttribute('aria-checked',String(!!config.enabled));
  return [
-  card('开场导演 · 共 '+Number(line.duration.toFixed(2))+' 秒',
-   row('完整长序 · 20 秒',enabledToggle),
+  card('开场导演 · '+(line.continuous?'持续演出':'共 '+Number(line.duration.toFixed(2))+' 秒'),
+   row(lengthLabel,enabledToggle),
    panel.select('起演方式','openingStartMode',config.startMode??'auto',[
     ['interactive','开场牌待机（响指 / 点击触发）'],['auto','自动直接开演']
    ],(s,v)=>{opening(s).startMode=v;}),
@@ -118,9 +122,16 @@ export function programmePanel(panel){
     ['codebuddy','星际洞窟 · CodeBuddy版（24 秒）']
    ],(s,v)=>{opening(s).variant=v;}),
    panel.select('入场方式','entryMode',show.entryMode??'statue-awaken',[
-    ['statue-awaken','玉像苏醒'],['blackout-drop','暗场骤亮'],['spotlight-reveal','追光显影'],['wormhole-arrive','虫洞抵达']
+    ['statue-awaken','玉像苏醒'],['blackout-drop','暗场骤亮'],['spotlight-reveal','追光显影'],['wormhole-arrive','虫洞抵达'],
+    ['theatre-lights','剧场逐盏亮灯']
    ],(s,v)=>{s.entryMode=v;}),
-   preview,note(config.enabled?'长序替换原开场，20 秒电影节奏直入首拍。选「开场牌待机」时进场先呈纯黑深空与极简开场牌，打响指或点击后柔和隐退并开启星云穿越。':
+   panel.select('主场播放','continuous',line.continuous?'loop':'once',[
+    ['once','单场 · 定格与谢幕'],['loop','持续 · 循环起舞']
+   ],(s,v)=>{
+    s.timeline.continuous=v==='loop';
+    if(s.timeline.continuous)s.audio.fit='loop';
+   }),
+   preview,note(config.enabled?'序章播放 '+line.introDuration+' 秒后进入首拍。选「开场牌待机」时，点击或响指即可启幕。':
     line.entryMode==='statue-awaken'?'短场默认由星核引导。艺人肖像与签名也用于月签。':'此入场方式跳过星核引导，直接衔接首拍。')),
   card('片名与图形',entry('片名','openingTitle','title',64,opening,config),
    entry('副题','openingSubtitle','subtitle',90,opening,config),

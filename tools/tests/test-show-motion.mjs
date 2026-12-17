@@ -88,7 +88,9 @@ const respond=t=>{
  return directStage({...state,house:1},frame(base,clock.time),clock,cue,false);
 };
 assert.deepEqual(respond(12.21).lamp,[0,0,0,0]);
-assert.ok(respond(12.32).lamp[0]>0);
+const reply=respond(12.32);
+assert.ok(reply.response>0); // The petal breeze still follows the quantised chime.
+assert.deepEqual(reply.lamp,[0,0,0,0]);
 transport.seek(12.32);assert.deepEqual(respond(12.32).lamp,[0,0,0,0]);
 assert.ok(cancelled.includes('phrase'));
 assert.equal(refractionAt(line,18.249)[2],0);

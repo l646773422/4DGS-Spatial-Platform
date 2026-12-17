@@ -16,7 +16,7 @@ const vertex=`
  }`;
 const common=`
  uniform mat4 stageInverse;
- uniform vec4 viewport,music;
+ uniform vec4 viewport,music,theatreCues;
  uniform float clock,beat,gain,impact;
  varying vec3 p,paint;
  const float tau=6.28318530718;
@@ -38,7 +38,7 @@ const common=`
 `;
 const dither=`
  float ign=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor.rgb+=ign*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));`;
+ gl_FragColor.rgb+=ign*step(.0001,gain)*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));`;
 
 function painted(uniforms,fragment,deck){
  return new T.ShaderMaterial({
@@ -58,11 +58,11 @@ function porcelain(mat,uniforms,style){
  mat.onBeforeCompile=shader=>{
   gateDetail(shader,uniforms);
   const {gain,viewport,stageInverse,music,clock}=uniforms;
-  Object.assign(shader.uniforms,{gain,viewport,stageInverse,music,clock});
+  Object.assign(shader.uniforms,{gain,viewport,stageInverse,music,clock,theatreCues:uniforms.theatreCues});
   shader.vertexShader='varying vec3 sitePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(
    '#include <project_vertex>',`sitePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;
    #include <project_vertex>`);
-  shader.fragmentShader='uniform float gain,clock;uniform vec4 viewport,music;varying vec3 sitePos;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float gain,clock;uniform vec4 viewport,music,theatreCues;varying vec3 sitePos;\n'+shader.fragmentShader
    .replace('#include <aomap_fragment>',`
     #ifdef USE_AOMAP
      vec3 atlas=texture2D(aoMap,vAoMapUv,1.1).rgb;

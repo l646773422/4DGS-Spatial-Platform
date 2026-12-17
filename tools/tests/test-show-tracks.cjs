@@ -11,7 +11,7 @@ run('upgrade-tracks',async({page,origin,wifi,token,ranges})=>{
   method,body,headers:{...headers,Authorization:'Bearer '+token}
  });
  const ids=[];
- for(const [slot,hz,seconds] of [['introTrack',150,14],['transitionCue',750,1],['mainTrack',310,28]]){
+ for(const [slot,hz,seconds] of [['introTrack',150,20],['transitionCue',750,1],['mainTrack',310,28]]){
   const pcm=Buffer.alloc(seconds*192000);
   for(let i=0;i<pcm.length;i+=4){
    const n=Math.round(4800*Math.sin(2*Math.PI*hz*i/192000));
@@ -45,8 +45,9 @@ run('upgrade-tracks',async({page,origin,wifi,token,ranges})=>{
    }
    return {t,hz:count*5,error,windows:stream.blocks.size};
   }
-  const poses=[1,12.7,13.24,14.2].map(sample);
-  for(const t of [24.25,3.1,16.9,33.1]){
+  const {awakenAtSec,transitionSec}=scene.snapshot.line;
+  const poses=[1,12.7].map(sample);
+  for(const t of [transitionSec+.24,awakenAtSec+.2,24.25,3.1,awakenAtSec+2.9,33.1]){
    d.seek(t);
    const i=Math.floor(t/8),start=performance.now();
    while(!stream.blocks.has(i)||d.clock.time<t+.1){

@@ -8,13 +8,6 @@ import {PremiereAudio} from './audio.js';
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
 const shows=library.items;
-const lenses={
- 'celestial-pavilion':['月下长镜','镜水远景','流光近景'],
- 'prism-nova':['星穹长镜','棱镜环绕','折光近景'],
- 'abyssal-aurora':['深海长镜','极光环绕','潮汐近景'],
- 'cyber-observatory':['星轨长镜','天幕环绕','脉冲近景'],
- 'neon-arena':['球场全景','弧幕环绕','心跳近景']
-};
 const params=new URLSearchParams(location.search);
 const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
@@ -120,7 +113,7 @@ function controls(){
  $('controls').classList.remove('quiet');clearTimeout(fadeTimer);
  fadeTimer=setTimeout(()=>$('controls').classList.add('quiet'),2600);
 }
-function update({clock,stageState}){
+function update({clock,stageState,zone}){
  const s=session?.scene;
  if(!s)return;
  const d=s.director;
@@ -131,14 +124,18 @@ function update({clock,stageState}){
   current.dataset.show=id;
   current.dataset.stage=stage;
   current.textContent=s.blueprint?.title??STAGES[stage]?.name??'';
-  lenses[stage]?.forEach((name,index)=>$('camera').options[index].textContent=name);
  }
- if(clock.previewSeekTime==null)$('seek').value=clock.time;
+ const notice=$('seatNotice'),away=!!zone?.outside;
+ if(away===notice.hasAttribute('inert')){
+  notice.toggleAttribute('inert',!away);
+  notice.setAttribute('aria-hidden',String(!away));
+ }
+ if(clock.previewSeekTime==null)$('seek').value=Math.min(clock.time,d.clock.line.duration);
  $('seek').max=d.clock.line.duration;
  $('controls').classList.toggle('paused',!d.playing);
  $('skipIntro').hidden=!(clock.time<d.clock.line.introDuration);
  $('now').textContent=clock.time.toFixed(1);
- $('duration').textContent=d.clock.line.duration.toFixed(1);
+ $('duration').textContent=d.clock.line.continuous?'∞':d.clock.line.duration.toFixed(1);
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  for(const id of ['play','reality','mute']){
   const b=document.querySelector('[data-action='+id+']');
@@ -251,7 +248,6 @@ async function start(xr,light=lightEntry){
  try{
   runtime=await import('./runtime.js');
   $('theatre').hidden=false;$('foyer').hidden=true;
-  $('camera').selectedIndex=0;
   session=await runtime.desktop($('output'),options());
   controls();
  }catch(e){error(e);}
@@ -268,7 +264,7 @@ for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  }else session?.scene.command({action});
  controls();
 };
-$('camera').onchange=e=>session?.rig.cut(e.target.selectedIndex);
+$('resetSeat').onclick=$('backToSeat').onclick=()=>session?.rig.resetSeat();
 $('seek').oninput=e=>session?.scene.director?.clock.preview(+e.target.value);
 $('seek').onchange=e=>session?.scene.director?.clock.commitPreview(+e.target.value);
 $('seek').onpointercancel=()=>session?.scene.director?.clock.commitPreview();
@@ -285,11 +281,7 @@ $('output').addEventListener('click',e=>{
   const ray={origin:pos.toArray(),direction:at.sub(pos).normalize().toArray()};
   s.cardInput?.({active:true,state:s.snapshot.opening,options:{mode:'hybrid'},advance:()=>s.turnCard()},
    {inputs:[{kind:'controller',pressed:true,ray}],viewerMatrix:camera.matrixWorld.elements},s.snapshot.stageRoot);
-  return;
  }
- const p=s.core??s.petal;
- const action=s.core?'ignite':s.petal?'petal':'snap';
- s.command({action,position:p??[0,1.4,2]});
 });
 addEventListener('keydown',e=>{
  if(!session||e.target.matches('button,input,select'))return;

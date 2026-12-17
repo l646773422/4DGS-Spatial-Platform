@@ -83,7 +83,7 @@ export async function desktop(canvas,options){
  await prepare();
  const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,depth:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
  if(!gl||gl.isContextLost())throw Error('请启用浏览器硬件加速和 WebGL 2');
- const target=new PremiereTarget(gl),r=renderer(gl,target),rig=new TheatreCamera(canvas,()=>{});
+ const target=new PremiereTarget(gl),r=renderer(gl,target),rig=new TheatreCamera(canvas,()=>{},!!options.editor);
  const scene=mount({...options,preview:true,media:r.api,spaceId:'desktop'});
  const removePointer=pointerRelic(canvas,rig,scene);
  const session={renderer:r,scene,target,rig,gl,frameId:0,intervals:[],dispose};
@@ -91,7 +91,7 @@ export async function desktop(canvas,options){
  const lost=e=>{e.preventDefault();options.error(Error('图形上下文丢失，请重新进入剧场'));};
  function dispose(){
   if(session.done)return;
-  session.done=true;removePointer();
+  session.done=true;removePointer();rig.dispose();
   canvas.removeEventListener('webglcontextlost',lost);
   cancelAnimationFrame(raf);scene.dispose();r.dispose();target.dispose();
  }

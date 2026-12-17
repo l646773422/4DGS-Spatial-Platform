@@ -29,7 +29,7 @@ export function mainTime(show,t){
 
 // A normal short show plays the original score until a cue is explicitly configured.
 export function usesTransition(line,audio){
- return !!(line?.introDuration||line?.entryMode==='blackout-drop'||audio?.transitionCue);
+ return !!(line?.continuous||line?.introDuration||line?.entryMode==='blackout-drop'||audio?.transitionCue);
 }
 
 export function mainTrack(audio){return audio.mainTrack??audio.source;}

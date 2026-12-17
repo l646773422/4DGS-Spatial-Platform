@@ -5,7 +5,7 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
  await page.goto(origin+'/ar/content/catalog.json');
  const layout=await page.evaluate(async withSky=>{
   const T=await import('/ar/vendor/three/build/three.module.min.js');
-  const {createPavilionLamps,PAVILION_LAMPS,pavilionLampY}=await import('/ar/xr/objects/stage/pavilion-lamps.js');
+  const {createPavilionLamps,PAVILION_LAMPS,lampLevel}=await import('/ar/xr/objects/stage/pavilion-lamps.js');
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
   renderer.setClearColor(0x040b16,1);renderer.setSize(1600,900);
   const scene=new T.Scene(),stage=new T.Group(),back=new T.Group();
@@ -20,13 +20,13 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
    sky=createPavilionSky(stage,uniforms);
   }
   const gl=renderer.getContext();
-  function render({reveal=1,quality='high',time=3.61,eye=[0,1.6,4.2],target=[0,1.117,0],lamp=null,
-   angle=0,elevation=0,fov=39,save=false,background=false,yaw=0,gain=1,hdr=false,beat=.15}={}){
+  function render({reveal=1,quality='high',time=3.61,eye=[0,1.55,4.2],target=[0,1.25,0],lamp=null,
+   angle=0,elevation=0,fov=49,save=false,background=false,yaw=0,gain=1,hdr=false,beat=.15}={}){
    uniforms.clock.value=time;
    uniforms.gain.value=gain;uniforms.music.value.set(beat,.2,.09,0);
    if(lamp!==null){
-    const [x,,z]=PAVILION_LAMPS[lamp],y=pavilionLampY(lamp,time);
-    eye=[x+1.58*Math.sin(angle),y+elevation,z+1.58*Math.cos(angle)];
+    const [x,y,z]=PAVILION_LAMPS[lamp];
+    eye=[x+1.22*Math.sin(angle),y+elevation,z+1.22*Math.cos(angle)];
     target=[x,y-.069,z];
    }
    const state={reveal,quality},frame={clock:{time},intro:{}};
@@ -62,9 +62,12 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
      peak=Math.max(peak,r);
     }
    }
-   const centers=back.getObjectByName('Honey glass').material.uniforms.wick.value;
-   const aligned=centers.every((p,i)=>p.y===pavilionLampY(i,time));
-   // In the front, rear and oblique inspection shots, a raised hand
+   const centers=back.getObjectByName('Silk shades').material.uniforms.wick.value;
+   const aligned=centers.every((p,i)=>{
+    const [x,y,z]=PAVILION_LAMPS[i];
+    return Math.abs(Math.hypot(p.x-x,p.y-y-.267,p.z-z)-.267)<1e-6;
+   });
+   // Across the audience area, a raised hand
    // must have clearance from lamps that are closer than the dancer.
    const person=new T.Vector3(0,.97,0).applyMatrix4(stage.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
    let margin=Infinity;
@@ -80,12 +83,17 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
     image:save?renderer.domElement.toDataURL().split(',')[1]:null};
   }
   window.rig={renderer,scene,stage,back,render,gl};
-  return PAVILION_LAMPS.map(([x,y,z],i)=>{
-   const offsets=Array.from({length:240},(_,t)=>pavilionLampY(i,t*.1)-y);
-   return {x,y,z,r:Math.hypot(x,z),low:y+Math.min(...offsets)-.508,high:y+Math.max(...offsets)+.351};
-  });
+  return PAVILION_LAMPS.map(([x,y,z],i)=>({
+   x,y,z,r:Math.hypot(x,z),low:y-.508*.76,high:y+.267,
+   ignition:[0,.23,.51,.81,1].map(v=>lampLevel(i,{theatreCues:[1,v,0,0]}))
+  }));
  },process.argv.includes('--sky'));
- assert.equal(layout.length,8);
+ assert.equal(layout.length,18);
+ for(const [i,{ignition}] of layout.entries()){
+  assert.equal(ignition[0],0);assert.equal(ignition.at(-1),1);
+  if(i)assert.ok(ignition.every((v,j)=>v<=layout[i-1].ignition[j]));
+ }
+ assert.ok(layout[0].ignition[1]>0&&layout.at(-1).ignition[2]===0);
  assert.ok(layout.every(l=>l.r>2.65&&l.low>-.38));
  const stats={layout};
  async function view(name,args={},save=true){
@@ -97,12 +105,16 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
   return r;
  }
  const front=await view('front');
- const close=await view('close',{lamp:0});
+ const close=await view('close',{lamp:0,fov:39});
  await view('low',{lamp:5,angle:.81,elevation:-.46});
  await view('roof',{lamp:7,angle:-.55,elevation:.71});
  await view('side',{eye:[4.22,1.44,.08]});
- const reverse=await view('reverse',{eye:[3.6,1.5,-3.4],target:[0,1.1,0],fov:65});
- const fifth=await view('fifth',{eye:[-3.56,2.78,-3.38],target:[0,.53,0],fov:46});
+ await view('reverse',{eye:[3.6,1.5,-3.4],target:[0,1.1,0],fov:65});
+ await view('fifth',{eye:[-3.56,2.78,-3.38],target:[0,.53,0],fov:46});
+ const house=[front];
+ for(const [i,eye] of [[1.35,1.55,4.2],[-1.35,1.55,4.2],[0,.85,2.85],[0,2.2,5.55]].entries()){
+  house.push(await view('edge-'+i,{eye}));
+ }
  const lite=await view('lite',{quality:'lite'});
  const fade=await view('fade',{reveal:.39});
  const hidden=await view('hidden',{reveal:0},false);
@@ -137,14 +149,14 @@ run('pavilion-lamps',async({page,origin,file,save,check})=>{
  save('checks',{...stats,changes});
  assert.ok(front.calls<=5&&front.calls>=3&&front.triangles<=8000,JSON.stringify(front));
  assert.equal(front.memory.textures,0);
- for(const shot of [front,reverse,fifth])assert.ok(shot.margin>0,JSON.stringify(shot));
+ for(const shot of house)assert.ok(shot.margin>0,JSON.stringify(shot));
  assert.ok(front.mid===0&&front.colored>550&&front.red>front.blue*1.8);
  assert.ok(close.colored>60000&&close.white<close.colored*.001&&close.aligned);
  assert.ok(lite.petals<front.petals&&lite.triangles<front.triangles);
  assert.ok(fade.red<front.red&&fade.red>0);
  assert.equal(hidden.calls,0);
  if(hdr)assert.ok(hdr.peak>.9&&Number.isFinite(hdr.peak));
- assert.ok(changes.animated>3000&&changes.beat>50&&changes.yaw>3000);
+ assert.ok(changes.animated>3000&&changes.beat===0&&changes.yaw>3000);
  assert.ok(changes.left>500&&changes.right>500&&changes.replay<25);
  assert.deepEqual(changes.release,{geometries:0,textures:0});
  console.log(JSON.stringify({draws:front.calls,triangles:front.triangles,lite:lite.triangles,white:close.white,hdr:hdr?.peak,changes}));

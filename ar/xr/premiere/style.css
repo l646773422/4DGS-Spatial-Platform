@@ -65,9 +65,16 @@ footer{margin:0 0 clamp(34px,6vh,95px)}
 input{flex:1;accent-color:var(--gold);cursor:pointer}
 .operations{justify-content:space-between;gap:4px}
 .operations strong{font:17px var(--song);letter-spacing:.22em;color:var(--gold)}
-#theatre button,#theatre select{background:#ffffff08;font-size:14px;border-radius:8px;padding:9px 13px;margin-top:6px}
+#theatre button{background:#ffffff08;font-size:14px;border-radius:8px;padding:9px 13px;margin-top:6px}
 #theatre button:hover,#theatre [aria-pressed=true]{background:var(--gold);color:#101722}
-#theatre option{color:#151927}
+#seatNotice{position:fixed;top:max(4vh,env(safe-area-inset-top));left:50%;transform:translate(-50%,-8px);opacity:0;visibility:hidden;
+ display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 12px 8px 22px;width:max-content;max-width:94vw;
+ background:linear-gradient(105deg,#241d14bb,#392914ca);backdrop-filter:blur(12px);border:1px solid #dabc7c54;border-radius:10px;
+ font-size:clamp(13px,1.2vw,16px);letter-spacing:.045em;color:#f0dcb4;box-shadow:0 4px 24px #0004;
+ transition:opacity .34s,transform .34s,visibility 0s .34s}
+#seatNotice[aria-hidden=false]{opacity:1;transform:translate(-50%,0);visibility:visible;transition-delay:0s}
+#theatre #backToSeat{margin:0;white-space:nowrap;color:#ffe4a7;border:1px solid #e5c28355;background:#deab4c18}
+#theatre #backToSeat:hover{background:var(--gold);color:#201907}
 #extras{position:absolute;bottom:calc(100% + 8px);right:0;background:#0c1018ee;border-radius:10px;padding:8px 12px 14px}
 #credits{bottom:24vh;display:flex;gap:20px}
 #credits button{background:#111625e6;border:1px solid var(--gold);padding:16px 26px;font-size:17px;letter-spacing:.12em}
@@ -103,7 +110,7 @@ input{flex:1;accent-color:var(--gold);cursor:pointer}
  footer{margin-bottom:3vh}
  #venues{gap:0 14px}
  #controls{padding:8px}
- #theatre button,#theatre select{font-size:13px;padding:8px}
+ #theatre button{font-size:13px;padding:8px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 body.reduced *{transition:none!important;animation:none!important}

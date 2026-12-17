@@ -1,8 +1,14 @@
+import {shortForm} from './cue-sheet.js';
 import {loopFrames} from './window-track.js';
 
 const HZ=48000,frames=t=>Math.round(t*HZ);
 const clamp=x=>Math.min(1,Math.max(0,x));
 const tau=2*Math.PI;
+
+// Both five-bar phrases in the stage masters have a pickup. Crossfade into that
+// pickup before each downbeat, bypassing the freeze bar and the closing silence.
+const firstTake=frames(shortForm.awakenAtSec),secondTake=frames(shortForm.releaseAtSec);
+const takeLength=frames(shortForm.clipPeriod),pickup=frames(.38);
 
 // A seekable, quiet fallback for the vault, folio and title. Generate only the
 // current window, directly into the same stereo bus as the other two tracks.
@@ -36,7 +42,7 @@ export class ProgrammeReader{
  async render(block,start,signal){
   const {main,intro,cue,line,settings}=this;
   const left=block.getChannelData(0),right=block.getChannelData(1);
-  const n=block.length,wake=frames(line.awakenAtSec),end=frames(line.duration);
+  const n=block.length,wake=frames(line.awakenAtSec),end=line.continuous?Infinity:frames(line.duration);
   const drop=line.entryMode==='blackout-drop';
   const transition=frames(line.transitionSec),begin=line.introDuration?wake:0;
   async function add(track,from,to,offset,level,fit='pad',fade=480){
@@ -44,22 +50,50 @@ export class ProgrammeReader{
    const {buffer,reader,meta}=track;
    const samples=buffer?.length??reader.size/4;
    const loop=fit==='loop'&&samples-offset<to-from;
+   const phrases=loop&&line.continuous&&buffer&&offset>=0&&samples>=secondTake+takeLength;
    const period=loop?loopFrames(samples,line.bpm,meta?.firstDownbeatSec):samples;
    const last=Math.min(start+n,to,loop?Infinity:from+samples-offset);
    const first=Math.max(start,from,from-offset);
    const repeated=reader&&loop&&period<=HZ/2&&first<last?await reader.read(0,period*4,signal):null;
    for(let cursor=first;cursor<last;){
-    const at=(cursor-from+offset)%period;
-    const count=Math.min(last-cursor,period-at,HZ/2);
+    const elapsed=cursor-from+offset;
+    let at=elapsed%period,available=period-at,next=0;
+    if(phrases){
+     if(elapsed<firstTake)available=firstTake-elapsed;
+     else{
+      const phase=(elapsed-firstTake)%(2*takeLength);
+      at=(phase<takeLength?firstTake:secondTake)+phase%takeLength;
+      next=phase<takeLength?secondTake:firstTake;
+      available=takeLength-phase%takeLength;
+     }
+    }
+    const count=Math.min(last-cursor,available,HZ/2);
     const chunk=repeated??(reader?await reader.read(at*4,count*4,signal):null);
+    // A local PCM cut may not fall at a zero crossing. Ease the first few
+    // milliseconds from the preceding sample without shifting the beat grid.
+    const ramp=loop&&line.continuous&&!phrases?Math.min(192,period>>2):0;
+    const seam=reader&&at<ramp&&elapsed>=period?
+     repeated??await reader.read((period-1)*4,4,signal):null;
     signal.throwIfAborted();
     const view=chunk&&new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
     const l=buffer?.getChannelData(0),r=buffer?.getChannelData(1);
+    const tail=seam&&new DataView(seam.buffer,seam.byteOffset+seam.byteLength-4,4);
     for(let j=0;j<count;j++){
      const k=cursor+j,i=k-start,index=(repeated?at+j:j)*4;
      const gain=level*clamp((k-from)/192)*clamp((to-k)/fade);
-     left[i]+=gain*(view?view.getInt16(index,true)/32768:l[at+j]);
-     right[i]+=gain*(view?view.getInt16(index+2,true)/32768:r[at+j]);
+     let a=view?view.getInt16(index,true)/32768:l[at+j];
+     let b=view?view.getInt16(index+2,true)/32768:r[at+j];
+     const remaining=available-j;
+     if(next&&remaining<pickup){
+      const mix=.5+.5*Math.cos(Math.PI*remaining/pickup);
+      a+=(l[next-remaining]-a)*mix;
+      b+=(r[next-remaining]-b)*mix;
+     }else if(at+j<ramp&&elapsed>=period){
+      const mix=1-(at+j)/ramp;
+      a+=((tail?tail.getInt16(0,true)/32768:l[period-1])-a)*mix;
+      b+=((tail?tail.getInt16(2,true)/32768:r[period-1])-b)*mix;
+     }
+     left[i]+=gain*a;right[i]+=gain*b;
     }
     cursor+=count;
    }
@@ -75,7 +109,7 @@ export class ProgrammeReader{
    }
   }
   await add(main,begin,end,frames(settings.offsetSec)+(begin?frames(line.awakenAtSec-line.mainOffsetSec):0),
-   1,settings.fit,settings.fit==='trim'?frames(.8):480);
+   1,line.continuous?'loop':settings.fit,settings.fit==='trim'?frames(.8):480);
   if(!begin&&drop){
    for(let i=Math.max(0,transition-start);i<Math.min(n,wake-start);i++){
     const k=i+start;

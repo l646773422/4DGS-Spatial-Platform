@@ -358,6 +358,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     if(this.premiere&&scene.stageState?.grade){
      animation.opacity*=scene.entryOpacity??1;
      const {actorFx,fxProgress}=scene.clock;
+     if(scene.stageState.theatreCues){
+      animation.fx=null;
+      animation.revealProgress=1;
+     }
      if(actorFx){
       const mode={gather:FX_MODE_GATHER,statue:FX_MODE_STATUE,awaken:FX_MODE_AWAKEN,dissolve:FX_MODE_ASCEND}[actorFx];
       const phase=actorFx==='statue'?(scene.evaluated?.statueSweep??fxProgress):fxProgress;
