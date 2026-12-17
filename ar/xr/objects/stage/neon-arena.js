@@ -8,6 +8,16 @@ import {velvet,arcade,solarFrame} from './arena-decor.js';
 import {arenaAtmosphere} from './arena-atmosphere.js';
 import {surfaceVertex,deckFragment,wallFragment,metalFragment,haloFragment} from './arena-surfaces.js';
 
+const enclosureVertex=`
+ void main(){
+  gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww;
+ }`;
+const enclosureFragment=`
+ uniform float enclosureAlpha;
+ void main(){
+  gl_FragColor=vec4(0.,0.,0.,enclosureAlpha);
+ }`;
+
 function terraces({radii,rise}){
  const profile=[new T.Vector2(0,0)];
  for(const [index,r] of radii.entries()){
@@ -35,6 +45,15 @@ export function buildArena({back,uniforms:u,premiere},assets){
   material.forceSinglePass=true;
   const mesh=new T.Mesh(geometry,material);mesh.name=name;back.add(mesh);return mesh;
  }
+ const enclosureAlpha={value:1};
+ const enclosureMat=new T.ShaderMaterial({
+  uniforms:{enclosureAlpha},vertexShader:enclosureVertex,fragmentShader:enclosureFragment,
+  transparent:true,depthWrite:false,side:T.DoubleSide
+ });
+ enclosureMat.forceSinglePass=true;
+ const enclosure=new T.Mesh(new T.BoxGeometry(2,2,2),enclosureMat);
+ enclosure.name='Arena enclosure';enclosure.renderOrder=-999;enclosure.frustumCulled=false;
+ back.add(enclosure);
  const floor=add('Walnut dance floor',terraces(deck),deckFragment);
  const screen=add('Velvet folds',velvet(wall),wallFragment);
  const {geometry,anchors,pins}=arcade(wall,rig);
@@ -64,6 +83,8 @@ export function buildArena({back,uniforms:u,premiere},assets){
   u.punch.value=(still?.16:1)*Math.max(pulse,clock.pulse??0,clock.onset??0);
   u.chorus.value=state.climax??0;u.hold.value=state.hold??0;u.signal.value=state.response??0;
   back.visible=state.reveal>.001;
+  enclosureAlpha.value=T.MathUtils.smoothstep(state.reveal,.02,.35);
+  enclosure.visible=enclosureAlpha.value>.001;
   applyWaves(waves,state);
   const far=zoneState(state,'far').reveal,wings=zoneState(state,'wings').reveal;
   const lite=state.quality==='lite';

@@ -45,13 +45,15 @@ class ClassicActorBudget {
   // Four missed deadlines in half a second warrant a temporary step down.
   // Ignore initial uploads, OS focus changes and the entrance transition.
   const dt=time-this.last;
-  const active=visibility==='visible'&&scene.display.phase==='visible'&&scene.motions.length;
+  const active=visibility==='visible'&&scene.display.phase==='visible'&&!scene.standby&&scene.motions.length;
   this.last=active?time:undefined;
   if(!(dt>0&&dt<150)||time-this.start>=500){this.start=time;this.late=0;}
   if(active&&dt>20&&dt<150&&++this.late>=4){
    this.limitUntil=time+5000;this.late=0;
   }
-  return time<this.limitUntil?Math.round(this.distanceScale*800)/1000:this.distanceScale;
+  const base=scene.stageState?Math.min(this.distanceScale,.8):this.distanceScale;
+  const pressure=time<this.limitUntil||(scene.stageState?.adaptive?.level>=1);
+  return pressure?Math.round(base*800)/1000:base;
  }
 }
 
@@ -283,7 +285,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  beforeRender(frame,scene){
   this.motionFrames=[];
-  if(this.budget&&!scene.stageState)this.actorScale=this.budget.update(frame,scene);
+  if(this.budget)this.actorScale=this.budget.update(frame,scene);
   this.renderScene=scene;
   this.renderTime=frame.time;
   if(!this.stage&&!this.stagePending)this.vrEnvironment.sync(scene.environment);
@@ -420,7 +422,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
   target.accumulation=scene.stageState?.accumulation??this.accumulation;
-  if(this.budget&&!scene.stageState)target.actorScale=this.actorScale;
+  if(this.budget&&target.accumulation!=='direct')target.actorScale=this.actorScale;
   const layer=this.propLayer;
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
   if(!this.motionFrames.length)drawProps(instances,hand);
