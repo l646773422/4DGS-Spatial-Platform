@@ -125,7 +125,10 @@ final class Release {
 
     File importFolder() {
         File root = context.getExternalFilesDir("import");
-        return root == null ? null : new File(root, Long.toString(version));
+        if (root == null) return null;
+        File folder = new File(root, Long.toString(version));
+        if (!folder.isDirectory() && !folder.mkdir()) return null;
+        return folder.canRead() && folder.canExecute() ? folder : null;
     }
 
     MediaImport.Source staged() throws IOException {

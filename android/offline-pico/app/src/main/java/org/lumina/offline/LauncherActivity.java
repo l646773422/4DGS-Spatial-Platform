@@ -332,6 +332,11 @@ public final class LauncherActivity extends Activity {
         refresh();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        refresh();
+    }
+
     @Override protected void onPause() { visible = false; super.onPause(); }
 
     @Override protected void onDestroy() {
