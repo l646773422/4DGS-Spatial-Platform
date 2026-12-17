@@ -88,8 +88,8 @@ run('upgrade-theatre-xr',async ctx=>{
  const home=await travel(0);
  assert.ok(!home.visible);await shot('returned');
  await page.evaluate(()=>premiere.scene.command({action:'play'}));await frame(6);
- await snap();
- await page.waitForFunction(()=>premiere.scene.lastCue?.kind==='snap'&&premiere.scene.snapshot.stageState.response>0,null,{timeout:3000});
+ await page.evaluate(()=>premiere.scene.command({action:'wave',position:[-.42,1.3,-.6]}));
+ await page.waitForFunction(()=>premiere.scene.lastCue?.kind==='wave'&&premiere.scene.snapshot.stageState.response>0,null,{timeout:3000});
  const response=await page.evaluate(()=>{
   const s=premiere.scene.snapshot;
   const petals=premiere.host.renderer.stage.box.A.getObjectByName('Gold petals');
@@ -98,14 +98,18 @@ run('upgrade-theatre-xr',async ctx=>{
  });
  assert.ok(response.clock&&!response.opening&&!response.petal&&response.time>75);
  assert.ok(response.breeze>0&&response.breeze===response.level);
- await page.waitForTimeout(450);
- await page.evaluate(()=>premiere.scene.command({action:'wave',position:[-.42,1.3,-.6]}));
- await page.waitForFunction(()=>premiere.scene.lastCue?.kind==='wave'&&premiere.scene.snapshot.stageState.response>0);
  await shot('wave');
  await page.evaluate(()=>premiere.scene.command({action:'sandbox'}));
  await page.waitForFunction(()=>premiere.scene.sandbox&&premiere.scene.snapshot.interaction.relic);
  await page.evaluate(()=>premiere.scene.command({action:'sandbox'}));
  await page.waitForFunction(()=>!premiere.scene.sandbox&&!premiere.scene.snapshot.interaction.relic);
+ // Snapping during performance returns cleanly to standby opening, and snapping again re-opens.
+ await page.waitForTimeout(1250);
+ await snap();
+ await page.waitForFunction(()=>premiere.scene.standby===true,null,{timeout:3000});
+ await page.waitForTimeout(850);
+ await snap();
+ await page.waitForFunction(()=>premiere.scene.standby===false&&premiere.scene.director.playing===true,null,{timeout:3000});
  await stop(page);
  return {samples,away,right,left,home,response};
 }).catch(error=>{console.error(error);process.exitCode=1;});

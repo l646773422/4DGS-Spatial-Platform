@@ -18,7 +18,7 @@ function shore(){
  const roll=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
  const reeds=[],pads=[],lights=[];
  // Each round visits every bank, keeping the silhouette intact at lower density.
- for(let j=0;j<19;j++)for(const [x,z,size] of banks){
+ for(let j=0;j<18;j++)for(const [x,z,size] of banks){
   const angle=roll()*tau,d=roll()*.34*size,a=x+Math.cos(angle)*d,b=z+Math.sin(angle)*d;
   const plume=j===0||j%7===0&&roll()<.64;
   const height=size*(plume?.53+.54*roll():.16+.52*roll());
