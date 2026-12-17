@@ -139,6 +139,7 @@ run('premiere-console',async({origin,token,page,frame,file})=>{
  assert.equal(await page.$eval('#output',el=>el.style.cursor),'');
  await page.keyboard.press('Escape');
  await page.waitForSelector('#foyer:visible');
+ await page.waitForSelector('#enter:enabled');
  assert.ok(await page.evaluate(()=>consoleReleased()));
 
  await start('prism-nova');
@@ -155,6 +156,7 @@ run('premiere-console',async({origin,token,page,frame,file})=>{
  await page.evaluate(()=>{const d=premiere.scene.director;d.seek(d.clock.line.duration);});
  await page.click('#credits [data-action=exit]');
  await page.waitForSelector('#foyer:visible');
+ await page.waitForSelector('#enter:enabled');
 
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+show.id);

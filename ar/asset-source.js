@@ -59,7 +59,7 @@ export class AssetSource{
    const content=this.content;
    if(!this.config){
    this.report('config',{detail:`正在读取${content.name}配置…`});
-   const data=await this.request(content.configUrl,'config',cache==='reload'?'reload':'no-cache',response=>response.json());
+   const data=content.checkedConfig??await this.request(content.configUrl,'config',cache==='reload'?'reload':'no-cache',response=>response.json());
    try{this.config=validateActorConfig(data);}catch(error){throw new LoadFailure(error.message,{stage:'config',cause:error});}
    this.report('config',{state:'done',detail:'模型地址与展示配置已读取'});
    }

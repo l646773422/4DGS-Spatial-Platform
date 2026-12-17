@@ -1,7 +1,11 @@
-import {validateShowBlueprint} from '../show-blueprint.js';
+import {imageSlots,validateShowBlueprint} from '../show-blueprint.js';
+import {trackSlots} from '../show-timing.js';
+import {loadCatalog} from '../../objects/assets.js';
+import {loadContentCatalog,validateActorConfig} from '../../content.js';
 import {ANCHOR_WEIGHT_BYTES,parseFrameHeader,SH_BAND_COEFFS} from '../../sequence-format.js';
 import {sequencePeaks,sequencePlan} from '../../sequence-layout.js';
-import {localEntry} from './remote-sequence.js';
+import {castEntry,localEntry,sha256} from './remote-sequence.js';
+import {apiURL} from '../offline/api.js';
 
 const MiB=1048576;
 const mib=bytes=>+(bytes/MiB).toFixed(2);
@@ -57,10 +61,10 @@ async function inspectSequence(seq,signal){
  return {...seq,layout:sequencePeaks(seq,samples),checkedFrames:samples.length};
 }
 
-function evaluateSequence(seq,{isXr=true,forceFloat32=false,maxTextureSize}={}){
+function evaluateSequence(seq,{isXr=true,forceFloat32=false,maxTextureSize,positionBytes}={}){
  const {codec,version,frames,fps,totalBytes,layout,checkedFrames}=seq;
  const {peakPoints,firstPoints,peakAnchors,shCoeffs}=layout;
- const plan=sequencePlan(seq,layout,{premiere:true,headset:isXr,halfFloat:!forceFloat32&&typeof Float16Array!=='undefined'});
+ const plan=sequencePlan(seq,layout,{premiere:true,headset:isXr,positionBytes,halfFloat:!forceFloat32&&typeof Float16Array!=='undefined'});
  const shBands=SH_BAND_COEFFS.indexOf(shCoeffs);
  const issues=[];
  const warn=text=>issues.push({level:'warn',text});
@@ -85,6 +89,27 @@ function evaluateSequence(seq,{isXr=true,forceFloat32=false,maxTextureSize}={}){
    ' · '+plan.poolSize+' 槽合计约 '+mib(plan.estimatedBytes)+' MiB',
   metrics:{codec,version,frames:frames.length,checkedFrames,fps,firstPoints,peakPoints,peakAnchors,shBands,
    peakSlotMiB:mib(plan.slotBytes),estimatedPoolSlots:plan.poolSize,totalMiB:mib(totalBytes),calibrated:!!seq.actorCalibration,plan}};
+}
+
+async function fingerprint({actor,seq},signal){
+ if(/^[a-f0-9]{64}$/i.test(actor.sha256))return 'sha256:'+actor.sha256.slice(0,20);
+ if(!seq)return null;
+ const metadata=[seq.version,seq.frames.length,seq.fps,seq.totalBytes,seq.reader?.etag];
+ const parts=[JSON.stringify(metadata)];
+ if(!seq.reader){
+  for(const i of new Set([0,Math.floor(seq.frames.length/2),seq.frames.length-1])){
+   const {file,offset,byteLength}=seq.frames[i];
+   const end=offset+byteLength;
+   parts.push(await file.slice(Math.max(offset,end-1024),end).arrayBuffer());
+   signal.throwIfAborted();
+  }
+ }
+ const bytes=await new Blob(parts).arrayBuffer();
+ if(globalThis.crypto?.subtle)return 'sample:'+(await sha256(bytes)).slice(0,20);
+ // HTTP LAN previews lack Web Crypto. A sample fingerprint only correlates runs.
+ let hash=2166136261;
+ for(const byte of new Uint8Array(bytes))hash=Math.imul(hash^byte,16777619);
+ return 'sample-fnv:'+(hash>>>0).toString(16);
 }
 
 async function checkedSequence(entry,signal){
@@ -114,57 +139,110 @@ export async function probeServerSequence(mediaId,meta,options={}){
  }catch(err){return failed(err,options.signal);}
 }
 
-export async function runPremierePreflight({showRow,library,actorOverride=null,catalogItems=[],localMediaSequences=[],isXr=true,signal}={}){
- if(!showRow)return {status:'error',headline:'无法播放',summary:'未选择剧目',issues:[{level:'error',text:'未选择剧目'}],metrics:null};
- let show;
- try{
-  const loaded=await library.get(showRow.id);
-  signal?.throwIfAborted?.();
-  show=loaded?.show;
- }catch(err){
-  if(err?.name==='AbortError')throw err;
-  const msg=`无法读取剧目「${showRow.title||showRow.id}」配置：${err?.message||err}`;
-  return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
- }
- const {errors,budget}=validateShowBlueprint(show);
- if(errors.length){
-  const msg=`剧目蓝图校验失败：${errors[0].pointer} ${errors[0].message}`;
-  return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
- }
- if(isXr&&(budget.propSplats>60000||budget.maxSinglePropSplats>20000)){
-  const msg='剧目道具超过 PICO 显存预算（>6万总点或>2万单件），请在编排台精简';
-  return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
- }
+export async function loadPremiereCatalog(library,signal){
+ const media=async()=>{
+  if(!library.dynamic)return {sequences:[],audio:[],images:[]};
+  const response=await fetch(apiURL('local-media'),{signal,cache:'no-store'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();
+  if(!['sequences','audio','images'].every(k=>Array.isArray(data[k])))throw Error('目录格式错误');
+  return data;
+ };
+ const [content,props,local]=await Promise.allSettled([
+  loadContentCatalog((url,options)=>fetch(url,{...options,signal})),loadCatalog(signal),media()
+ ]);
+ const catalog={actors:content.value?.items.filter(a=>a.type==='4dgs')??[],objects:props.value??[],
+  ...local.value,mediaError:local.reason?.message};
+ if(content.reason||props.reason)catalog.error=(content.reason??props.reason).message;
+ return catalog;
+}
 
- if(actorOverride?.localSequence){
-  return probeLocalSequence(actorOverride.localSequence,{isXr,signal});
+async function catalogActor(source,catalog,signal){
+ const item=catalog.actors.find(a=>a.id===source.assetId);
+ if(!item)throw Error('内容库未找到舞者「'+source.assetId+'」');
+ const url=new URL(item.configUrl??item.config,new URL('../../content/catalog.json',import.meta.url));
+ if(url.origin!==new URL(import.meta.url).origin)throw Error('内容配置必须同源');
+ const opts={signal,mode:'same-origin',redirect:'error',cache:'no-cache'};
+ const response=await fetch(url,opts);
+ if(!response.ok)throw Error('舞者配置读取失败 · HTTP '+response.status);
+ const config=validateActorConfig(await response.json());
+ const asset=new URL(config.asset,url);
+ if(asset.origin!==url.origin)throw Error('模型必须与内容配置同源');
+ asset.searchParams.set('v',config.sha256.toLowerCase());
+ const head=await fetch(asset,{...opts,method:'HEAD'});
+ const size=head.headers.get('Content-Length');
+ if(!head.ok||size!==null&&Number(size)<8)throw Error('FTC 模型不可读 · HTTP '+head.status);
+ return {...item,kind:'motion',configUrl:url.href,checkedConfig:config,sha256:config.sha256};
+}
+
+async function checkedActor(source,catalog,library,signal,filterIsolated){
+ if(source.kind==='catalog')return {actor:await catalogActor(source,catalog,signal)};
+ if(source.kind==='cast')return checkedSequence(await castEntry(source.id,signal),signal);
+ if(source.localSequence)return checkedSequence(source,signal);
+ if(source.kind!=='local-media')throw Error('不支持的舞者来源');
+ if(!library.dynamic)throw Error('静态站点不支持服务器本地序列');
+ const meta=catalog.sequences.find(row=>row.id===source.mediaId);
+ if(!meta)throw Error('本地媒体库未找到序列「'+source.mediaId+'」');
+ const entry=await localEntry(source.mediaId,signal,meta);
+ if(entry.localSequence?.codec==='sog-quantized'&&filterIsolated)entry.localSequence.filterIsolated=true;
+ return checkedSequence(entry,signal);
+}
+
+function forDevice({seq,actor},validation,options){
+ const {budget,warnings=[]}=validation;
+ const result=seq?evaluateSequence(seq,options):{
+  status:'ok',headline:'配置检查通过',summary:'内置舞者 · '+(actor.name||actor.id),
+  issues:[{level:'info',text:'已检查 FTC 标定和模型可读性，实际解码在入场时完成'}],
+  metrics:{codec:'ftc',version:1,calibrated:true}
+ };
+ if(result.status==='error')return result;
+ for(const warning of warnings)result.issues.push({level:'info',text:warning.message});
+ if(budget){
+  const blocked=options.isXr&&budget.picoVerdict==='block';
+  for(const reason of budget.reasons)result.issues.push({level:blocked?'error':'warn',text:'PICO · '+reason});
+  if(blocked){
+   result.status='error';result.headline='超出 PICO 预算';result.summary=budget.reasons[0];
+  }else if(budget.reasons.length)result.status='warn';
+  result.metrics.budget=budget;
  }
- const effectiveSource=actorOverride?.kind
-  ?actorOverride
-  :show.cast?.[0]?.source;
- if(!effectiveSource){
-  const msg='剧目缺少主演员配置';
-  return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
- }
- if(effectiveSource.kind==='local-media'){
-  if(!library.dynamic){
-   const msg=`离线静态模式不支持服务器本地序列「${effectiveSource.mediaId}」，请切换内置舞者或打开本机序列`;
-   return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
+ return result;
+}
+
+export async function runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,
+ isXr=true,signal:parent,maxTextureSize,positionBytes,forceFloat32=false}={}){
+ const timeout=AbortSignal.timeout(20000);
+ const signal=parent?AbortSignal.any([parent,timeout]):timeout;
+ try{
+  if(!showRow)return problem('未选择剧目');
+  const loaded=castId?null:await library.get(showRow.id,signal);
+  signal.throwIfAborted();
+  const show=loaded?.show;
+  if(!castId&&show?.id!==showRow.id)return problem('剧目编号已变化，请重新选择');
+  catalog??=await loadPremiereCatalog(library,signal);
+  signal.throwIfAborted();
+  if(catalog.error)return problem('读取内容目录失败 · '+catalog.error,'unknown');
+  const source=actorOverride??(castId?{kind:'cast',id:castId}:content?{kind:'catalog',assetId:content}:show?.cast?.[0]?.source);
+  if(!source)return problem('剧目缺少主演员配置');
+  const needsMedia=source.kind==='local-media'||show&&(imageSlots(show).length||
+   trackSlots(show.audio).some(([,s])=>s.kind==='local-media'));
+  if(catalog.mediaError&&needsMedia)return problem('本地媒体目录读取失败 · '+catalog.mediaError,'unknown');
+  // An override replaces the original reference. Other props, images and tracks still belong to this show.
+  const validation=show?validateShowBlueprint(show,{objects:catalog.objects,audio:catalog.audio,images:catalog.images}):{};
+  if(validation.errors?.length){
+   const issues=validation.errors.map(e=>({level:'error',text:e.pointer+' '+e.message}));
+   return {...problem(issues[0].text),issues};
   }
-  const meta=localMediaSequences.find(s=>s.id===effectiveSource.mediaId);
-  return probeServerSequence(effectiveSource.mediaId,meta,{isXr,signal});
+  const checked=await checkedActor(source,catalog,library,signal,!!actorOverride||show?.cast[0]['x-filter-isolated-splats']===true);
+  signal.throwIfAborted();
+  const {actor}=checked,mediaDigest=await fingerprint(checked,signal);
+  signal.throwIfAborted();
+  const selection=Object.freeze({showId:showRow.id,stageId:show?.stage.id??showRow.stageId,blueprint:show,
+   revision:show?.revision??null,etag:loaded?.etag??null,source:source.localSequence?'file':source.kind,castId,content,actor,
+   file:source.localSequence?.frames[0].file,mediaDigest});
+  const evaluate=isXr=>forDevice(checked,validation,{isXr,maxTextureSize,positionBytes,forceFloat32});
+  const modes={desktop:evaluate(false),xr:evaluate(true)};
+  return {...modes[isXr?'xr':'desktop'],modes,selection};
+ }catch(error){
+  return failed(error,parent);
  }
- if(effectiveSource.kind==='catalog'){
-  const item=catalogItems.find(a=>a.id===effectiveSource.assetId);
-  if(!item){
-   const msg=`内容库未找到内置舞者「${effectiveSource.assetId}」`;
-   return {status:'error',headline:'无法播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
-  }
-  return {
-   status:'ok',headline:'预检通过 · 可正常播放',
-   summary:`内置舞者 · ${item.name||item.id}（已验证）`,
-   issues:[],metrics:{codec:'ftc',version:1,calibrated:true}
-  };
- }
- return {status:'ok',headline:'预检通过 · 可正常播放',summary:'已就绪',issues:[],metrics:null};
 }
