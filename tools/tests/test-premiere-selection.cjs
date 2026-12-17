@@ -35,6 +35,7 @@ run('premiere-selection',async({origin,page,frame})=>{
   const fetchNow=window.fetch;
   let once=true;
   window.fetch=async(url,options)=>{
+   if(window.mediaOffline&&String(url).endsWith('/api/local-media'))throw TypeError('network offline');
    if(once&&String(url).includes('/api/shows/celestial-pavilion')){
     once=false;await new Promise(resolve=>window.releaseLibrary=resolve);
    }
@@ -54,6 +55,18 @@ run('premiere-selection',async({origin,page,frame})=>{
  const status=async(name,count)=>page.waitForFunction(([name,count])=>document.getElementById('castPreflight').dataset.status===name&&
   (!count||premiere.preflight.result.metrics?.peakPoints===count),[name,count]);
  await status('ok');
+ await page.evaluate(()=>{
+  const select=document.getElementById('castSelect');
+  select.add(new Option('offline clip','seq:offline'));
+  select.value='seq:offline';select.onchange();
+  window.mediaOffline=true;
+ });
+ await status('error');
+ await page.locator('#castPreflight button').click();await status('unknown');await blocked();
+ assert.equal(await page.inputValue('#castSelect'),'seq:offline');
+ await page.evaluate(()=>window.mediaOffline=false);
+ await page.locator('#castPreflight button').click();await status('error');
+ assert.equal(await page.inputValue('#castSelect'),'seq:offline');
  const choose=async(key,count,opts={})=>{
   await page.evaluate(arg=>choose(arg),{key,count,...opts});
   if(opts.holdAt!=null)await page.waitForFunction(key=>isWaiting(key),key);
@@ -62,8 +75,12 @@ run('premiere-selection',async({origin,page,frame})=>{
  await blocked();
  await choose('b',3,{holdAt:512});await status('checking');await blocked();
  await page.evaluate(()=>releaseFile('b'));await status('ok',3);
+ const digest=()=>page.evaluate(()=>premiere.preflight.selection.mediaDigest);
+ const firstDigest=await digest();
+ assert.match(firstDigest,/^sample:[a-f0-9]{20}$/);
  await choose('c',4,{holdAt:0,bad:true});await blocked();
  await choose('d',5);await status('ok',5);
+ assert.notEqual(await digest(),firstDigest);
  await page.evaluate(()=>releaseFile('c'));await frame(4);await status('ok',5);
  await choose('e',6,{holdAt:512});await blocked();
  await choose('f',7,{bad:true});await status('error');
