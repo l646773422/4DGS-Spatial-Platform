@@ -4,6 +4,7 @@ import {loadDisplayTable,TABLE_ENTRY} from '../objects/table.js';
 import {loadContentCatalog} from '../../content.js';
 import {AssetSource} from '../../asset-source.js';
 import {beginImmersiveTasks} from '../../task-scheduler.js';
+import {releaseAll} from '../../spatial/error-detail.js';
 import {XRObjectRenderer} from '../objects/renderer.js';
 import {PremiereScene} from './scene.js';
 import {PremiereTarget} from './target.js';
@@ -110,11 +111,18 @@ export async function desktop(canvas,options){
    lastAllocation:globalThis.__xrRecorder?.lastAllocation};
   options.error(error,'contextlost');
  };
- function dispose(){
+ function dispose(secondary){
   if(session.done)return;
-  session.done=true;removePointer();rig.dispose();
-  canvas.removeEventListener('webglcontextlost',lost);
-  cancelAnimationFrame(raf);scene.dispose();r.dispose();target.dispose();
+  session.done=true;
+  releaseAll([
+   ['desktop-rAF',()=>cancelAnimationFrame(raf)],
+   ['desktop-context',()=>canvas.removeEventListener('webglcontextlost',lost)],
+   ['desktop-pointer',removePointer],
+   ['desktop-camera',()=>rig.dispose()],
+   ['desktop-scene',()=>scene.dispose()],
+   ['desktop-renderer',()=>r.dispose()],
+   ['desktop-target',()=>target.dispose()]
+  ],secondary);
  }
  canvas.addEventListener('webglcontextlost',lost);
  function draw(time){

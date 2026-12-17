@@ -38,10 +38,11 @@ function readGlCaps(gl) {
 }
 
 export class XRCrashRecorder{
- constructor({app='objects',build,reportUrl,getSnapshot}={}){
+ constructor({app='objects',build,reportUrl,faultUrl,getSnapshot}={}){
   this.app=app;
   this.build=build||'unknown';
   this.reportUrl=reportUrl??null;
+  this.faultUrl=faultUrl??null;
   this.getSnapshot=getSnapshot??(()=>({}));
   this.sessionId=identifier();
   this.store=new ReportStore(app);
@@ -61,7 +62,8 @@ export class XRCrashRecorder{
  }
  recoverPreviousCrash(){return this.store.previous();}
  reportFor(runId){return this.store.entries.get(runId)?.report??null;}
- retryPending(){return this.store.retry(this.reportUrl);}
+ retryPending(){return this.store.retry(this.reportUrl??this.faultUrl);}
+ destination(report){return this.reportUrl??(report.firstFatal?this.faultUrl:null);}
  startRun(context,frames){
   this.stopHeartbeat();
   this.runId=identifier();
@@ -70,6 +72,7 @@ export class XRCrashRecorder{
   this.finished=false;
   this.breadcrumbs=[];
   this.errors=[];
+  this.secondary=[];
   this.checkpoints=[];
   this.stop=null;
   this.glCaps=null;
@@ -123,6 +126,9 @@ export class XRCrashRecorder{
   if(this.errors.length>12)this.errors.shift();
   if(flushNow&&!this.stop)this.flush('error:'+stage);
  }
+ recordSecondary(stage,error){
+  if(!this.finished&&this.secondary.length<12)this.secondary.push(errorDetail(stage,error));
+ }
  startHeartbeat(){
   this.stopHeartbeat();
   this.heartbeatTimer=setInterval(()=>{
@@ -143,13 +149,13 @@ export class XRCrashRecorder{
   this.frames?.freeze();
   this.stop={stopReason:record.stopReason,stopIntent:record.stopIntent??null,
    firstFatal:snapshotData(record.firstFatal??null),snapshot:snapshotData(this.snapshot()),
-   secondary:[],nativeEnd:record.nativeEnd??null};
+   secondary:this.secondary,nativeEnd:record.nativeEnd??null};
   this.flush('stop-intent',true);
  }
  finish(record){
   if(this.finished)return;
   this.stopIntent(record);
-  this.stop.secondary=record.secondary??[];
+  this.stop.secondary=this.secondary.concat(record.secondary??[]);
   this.stop.nativeEnd=record.nativeEnd??null;
   this.stop.released=timestamp();
   const report=this.flush('released',true);
@@ -171,7 +177,7 @@ export class XRCrashRecorder{
   const point={delaySec,...at,elapsedMs:Math.round(at.nowMs-report.released.nowMs)};
   const {app,build,sessionId,runId,kind,schemaVersion}=report;
   const marker={app,build,sessionId,runId,kind,schemaVersion,seq,...at,trigger:'survival',point};
-  this.store.put({...report,...at,seq,survival:[...report.survival,point]},this.reportUrl,false,marker);
+  this.store.put({...report,...at,seq,survival:[...report.survival,point]},this.destination(report),false,marker);
  }
  flush(trigger,keepalive=false){
   if(this.finished)return;
@@ -180,8 +186,8 @@ export class XRCrashRecorder{
    memory:readMemory(),glCaps:this.glCaps,lastAllocation:this.lastAllocation,
    breadcrumbs:this.breadcrumbs,errors:this.errors,checkpoints:this.checkpoints,
    frameRing:this.frames?.pack(),
-   survival:[],firstFatal:null,stopReason:null,stopIntent:null,secondary:[],
+   survival:[],firstFatal:null,stopReason:null,stopIntent:null,secondary:this.secondary,
    snapshot:this.stop?.snapshot??this.snapshot(),...this.stop};
-  return this.store.put(report,this.reportUrl,keepalive);
+  return this.store.put(report,this.destination(report),keepalive);
  }
 }

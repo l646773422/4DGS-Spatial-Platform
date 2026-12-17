@@ -14,3 +14,14 @@ export function errorDetail(stage,error,depth=0){
 export function timestamp(){
  return {wallMs:Date.now(),nowMs:Math.round(performance.now()*100)/100};
 }
+
+export function releaseAll(steps,secondary){
+ let first;
+ for(const [stage,release] of steps){
+  try{release();}catch(error){
+   if(secondary)secondary(stage,error);
+   else first??=error;
+  }
+ }
+ if(first)throw first;
+}
