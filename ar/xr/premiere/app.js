@@ -463,6 +463,7 @@ async function start(xr,light=lightEntry){
  const scale=light?.60:params.get('xrQuality')==='clear'?1:defaultXrScale;
  const frames=new FrameEvidence(()=> (session?.scene??immersive)?.director?.clock,
   (tag,data)=>recorder.checkpoint(tag,data));
+ audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),mode:xr||'desktop',
   renderScale:xr?scale:null},frames);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
