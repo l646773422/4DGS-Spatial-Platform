@@ -36,11 +36,10 @@
 </main>
 <div id="theatre" hidden>
  <canvas id="output" aria-label="演出画面"></canvas>
- <div id="credits" hidden><button data-action="replay">再演一场</button><button data-action="venue">下一出剧目</button></div>
- <div id="controls">
+ <div id="controls" hidden>
   <div class="scrub"><span id="now">00.0</span><input type="range" id="seek" aria-label="预览时间" min="0" max="28" step=".01" value="0"><span id="duration">28.0</span></div>
   <div class="operations">
-   <button data-action="play">暂停</button><button id="skipIntro" data-action="skip" hidden>跳过序章</button><button data-action="replay">重播</button><button data-action="mute">静音</button>
+   <button data-action="play">开演</button><button id="skipIntro" data-action="skip" hidden>跳过序章</button><button data-action="replay">重播</button><button data-action="mute">静音</button>
    <strong id="current"></strong>
    <select id="camera" aria-label="镜头"><option>月下长镜</option><option>镜水远景</option><option>流光近景</option></select>
    <button data-action="reality">MR</button><button data-action="venue">下一场</button><button data-action="more" aria-expanded="false">更多</button><button data-action="exit">退出</button>
@@ -49,6 +48,7 @@
    <button data-action="lens">透视镜</button><button data-action="palm">掌上</button><button data-action="comfort">低运动</button><button data-action="sandbox" title="沙盒 · 拖动后松手投出">流金莲灯</button>
   </div>
  </div>
+ <div id="credits" hidden><button data-action="replay">再演一场</button><button data-action="venue">下一出剧目</button><button data-action="exit">退出</button></div>
 </div>
 <canvas id="immersive" hidden></canvas>
 <div role="status" id="notice" hidden></div>

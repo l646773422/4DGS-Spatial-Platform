@@ -117,6 +117,7 @@ export class InputOwnershipStack{
    const st=s.state;
    if(!st.neutral){own(s,0);continue;}
    if(st.latch){
+    if(!dock.pose){st.latch=false;continue;}
     const hit=hitDock(dock.pose,dock.expanded,s.ray);
     own(s,1,hit);
     if(st.latch==='seek'&&hit?.id==='seek'){
