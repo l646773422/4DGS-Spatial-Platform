@@ -1,15 +1,15 @@
 """Publish one Premiere stage. Use the audio-requirements environment for NumPy/SciPy."""
 import argparse
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
 from shutil import copyfile
 from struct import pack
 from subprocess import run
-import sys
 
 from publish import ROOT, NAMES, BASIS, TRANSFORM, align, glb, attach
-from v2.finishes import FAMILIES, generate
+from triptych import RECIPES, tools_dir
 from v2.publish_assets import register, write_json, STAGES
 
 MOTORS={
@@ -75,6 +75,7 @@ class Model:
         return slot
 
     def surfaces(self,folder):
+        from v2.finishes import FAMILIES
         for m in self.doc['materials']:
             name=m['name']
             family=FAMILIES.get(name)
@@ -89,7 +90,7 @@ class Model:
                 if tex=='mr':pbr['roughnessFactor']=min(1,pbr.get('roughnessFactor',1)*1.11)
             m['occlusionTexture']=dict(index=self.texture(folder,'bake'),texCoord=1)
 
-    def motor(self,stage):
+    def motor(self,stage,pivot=None):
         shell,lamps,period=MOTORS[stage]
         nodes=self.doc['nodes']
         roots=self.doc['scenes'][self.doc.get('scene',0)]['nodes']
@@ -97,7 +98,11 @@ class Model:
         if len(children)!=2:raise ValueError('Missing gear or inlay')
         for i in children:roots.remove(i)
         # Preserve Meshopt dequantisation under a real parent with a metre-space pivot.
-        hub=self.append('nodes',dict(name='ShowSpindle',children=children))
+        spindle=dict(name='ShowSpindle',children=children)
+        if pivot is not None:
+            offset=self.append('nodes',dict(name='Bearing',translation=[-v for v in pivot],children=children))
+            spindle.update(translation=pivot,children=[offset])
+        hub=self.append('nodes',spindle)
         roots.append(hub)
         def values(rows,kind,**opts):
             data=[x for row in rows for x in row]
@@ -118,6 +123,7 @@ class Model:
 
 
 def publish(stage,also_classic=False):
+    from v2.finishes import FAMILIES, generate
     folder=ROOT/'dist/stage-v2'/stage
     receipt=json.loads((folder/'cycles.json').read_bytes())
     if receipt['samples']<256 or receipt['stage']!=stage or receipt['panorama']['resolution']!=[2048,1024]:
@@ -165,10 +171,74 @@ def publish(stage,also_classic=False):
     print(json.dumps(result))
 
 
+def encode_map(folder,name,role,basis):
+    source=folder/(name+'.png')
+    target=folder/(name+'.ktx2')
+    stamp=target.with_suffix('.sha256')
+    if role=='base':
+        opts=['-q','196','-comp_level','2','-mip_srgb']
+    else:
+        opts=['-uastc','-uastc_level','2','-uastc_rdo_l','1.4','-uastc_rdo_m','-ktx2_zstandard_level','15']
+        opts+=['-normal_map','-mip_renorm'] if role=='normal' else ['-linear','-mip_linear']
+    digest=sha256(source.read_bytes()+repr(opts).encode()).hexdigest()
+    if stamp.exists() and target.exists() and stamp.read_text()==digest:return
+    run([basis,'-file',source.name,'-ktx2','-mipmap',*opts,'-output_file',target.name],
+        cwd=folder,check=True)
+    stamp.write_text(digest)
+
+
+def pack_natural(stage,tools):
+    folder=ROOT/'dist/stage-v2'/stage
+    receipt=json.loads((folder/'cycles.json').read_bytes())
+    if (receipt['samples']<256 or receipt['size']!=2048 or receipt['stage']!=stage
+        or receipt['panorama']['resolution']!=[2048,1024] or receipt['maxRadius']>22
+        or any(receipt['passes'][p]['denoiser']!='OIDN' for p in ('occlusion','irradiance'))):
+        raise ValueError('Expected production bake with physical radius <= 22 m')
+    transform=tools/'node_modules/.bin/gltf-transform.cmd'
+    basis=tools/'node_modules/@gpu-tex-enc/basis/bin/win32-x64/basisu.exe'
+    run([transform,'meshopt','house.glb','compressed.glb','--level','high','--quantize-position','16',
+         '--quantize-normal','12','--quantize-texcoord','15'],cwd=folder,check=True)
+    doc,binary=glb(folder/'compressed.glb')
+    if 'EXT_meshopt_compression' not in doc['extensionsRequired'] or doc.get('textures'):
+        raise ValueError('Expected Meshopt geometry without embedded preview images')
+    model=Model(doc,binary)
+    encode_map(folder,'bake','bake',basis)
+    maps=receipt['materials']
+    for m in doc['materials']:
+        pbr=m.setdefault('pbrMetallicRoughness',{})
+        for role,container,key in [('base',pbr,'baseColorTexture'),('mr',pbr,'metallicRoughnessTexture'),
+                                   ('normal',m,'normalTexture')]:
+            name=maps[m['name']][role]
+            encode_map(folder,name,role,basis)
+            container[key]=dict(index=model.texture(folder,name))
+        m['occlusionTexture']=dict(index=model.texture(folder,'bake'),texCoord=1)
+    for mesh in doc['meshes']:
+        for part in mesh['primitives']:
+            if 'TANGENT' not in part['attributes']:raise ValueError('Missing tangent '+mesh['name'])
+    if (folder/'rings.json').is_file():
+        doc['scenes'][0].setdefault('extras',{})['rings']=json.loads((folder/'rings.json').read_bytes())
+    model.motor(stage,receipt.get('pivot'))
+    counts=triangle_count(doc)
+    model.save(folder/'stage.glb')
+    total=sum(counts.values())
+    sizes={name:(folder/name).stat().st_size for name in ('stage.glb','house.hdr')}
+    if total>55000 or max(sizes.values())>6.5*1024**2:
+        raise ValueError(f'Mobile budget exceeded: {total} triangles, {sizes}')
+    target=STAGES/stage/'premiere'
+    target.mkdir(parents=True,exist_ok=True)
+    for name in sizes:copyfile(folder/name,target/name)
+    info=dict(model=stage+'/premiere/stage.glb',environment=stage+'/premiere/house.hdr',
+              triangles=total,name=receipt['name'],parts=counts,slots=model.slots,sizes=sizes)
+    write_json(folder/'publish.json',dict(cycles=receipt,**info))
+    print(json.dumps(info))
+
+
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('stage',choices=NAMES)
+    cli.add_argument('stage',choices=[*NAMES,*RECIPES])
+    cli.add_argument('--tools-dir')
     cli.add_argument('--also-classic',action='store_true',help='Rebuild the matching lightweight pavilion')
     args=cli.parse_args()
-    publish(args.stage,args.also_classic)
+    if args.stage in RECIPES:pack_natural(args.stage,tools_dir(args.tools_dir))
+    else:publish(args.stage,args.also_classic)
 

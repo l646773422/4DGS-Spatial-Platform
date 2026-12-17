@@ -1,4 +1,4 @@
-import {presentationLine,mainTrack,trackSlots,usesTransition,MAIN_CUES} from './show-timing.js';
+import {isNaturalReveal,presentationLine,mainTrack,trackSlots,usesTransition,MAIN_CUES} from './show-timing.js';
 import {CURVES,compileCurves,curveValue,actionsAt,tideAt,alignmentAt,actionSource,matchesSource} from './show-motion.js';
 import {schema,defaults} from './show-blueprint-data.js';
 import {assertCueSheet,programmeLine} from './premiere/cue-sheet.js';
@@ -24,15 +24,20 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[]})
  const {firstDownbeatSec,...timeline}=shortForm;
  const boundaries=[0,'petal','release','end'];
  const base=structuredClone(defaults);
+ const entryMode=programme.entryMode??'statue-awaken',dawn=entryMode==='first-light';
+ if(dawn){
+  Object.assign(base,base.firstLight);
+  for(const effect of base.effects)effect.enabled=false;
+ }
  for(const fx of base.effects)if(fx.motif)fx.motif=motif;
  return {schemaVersion:2,id,revision:0,title,subtitle,description,notes:'',
-  entryMode:'statue-awaken',actionCues:base.actionCues,curves:base.curves,
+  entryMode,...(dawn?{opening:base.opening}:{}),actionCues:base.actionCues,curves:base.curves,
   meta:{baseStageId:id,author:'ai',tags:[]},
   stage:{id,mode:'vr',transition:'blueprint',reducedMotion:false},
   atmosphere:{tint:[...tint],gold:[...gold],lightIntensity:1,desktopOnly:{bloom:true,exposureBias:0}},
   timeline:{...timeline,acts:acts.map((name,i)=>({id:'act-'+(i+1),name,start:boundaries[i],end:boundaries[i+1]}))},
   cast:base.cast,tables:[],props:[],widgets:structuredClone(widgets),effects:base.effects,
-  audio:{source:{kind:'stage',stageId:id},volume:audio.gain,offsetSec:0,fit:'trim',stingersEnabled:true},
+  audio:{source:{kind:'stage',stageId:id},volume:audio.gain,offsetSec:0,fit:dawn?'loop':'trim',stingersEnabled:true},
   interactions:base.interactions};
 }
 
@@ -217,7 +222,7 @@ export function compileCueSheet(show){
  if(core&&(presentation.introDuration||presentation.entryMode!=='statue-awaken'))core.enabled=false;
  // Old blueprints still round-trip the retired emblem, including its metadata.
  if(emblem)emblem.enabled=false;
- if((presentation.introDuration||presentation.entryMode==='theatre-lights')&&effects['twilight-sky'])effects['twilight-sky'].enabled=false;
+ if((presentation.introDuration||isNaturalReveal(presentation.entryMode))&&effects['twilight-sky'])effects['twilight-sky'].enabled=false;
  const cutoff=core?.enabled?core.end:0,statue=presentation.awakenAtSec-1.5;
  // A custom v1 window may close after the statue has formed. Keep its authored cutoff.
  const coreLandingSec=Math.min(cutoff+1.2,statue>cutoff?statue:presentation.duration);

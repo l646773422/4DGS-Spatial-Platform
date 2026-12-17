@@ -6,6 +6,12 @@
     "cyber-observatory": {"name":"赛博星轨","subtitle":"Cyber Observatory","description":"星环转动，时针与鼓点重合。\n轻拨一道星轨，改变银河的节奏。"},
     "neon-arena": {"name":"心动竞技场","subtitle":"Neon Arena","description":"霓虹灯环点亮黑镜球场，倒计时与鼓点同步。\n看灯阵沿弧幕依次亮起，迎接最后一拍。"}
   },
+  "firstLight": {
+    "opening":{"enabled":false,"startMode":"interactive"},
+    "curves":{"particleDensity":[],"lightIntensity":[]},
+    "actionCues":[],
+    "interactions":{"allowIgnite":false,"allowPetalPick":false,"allowWaveRipple":true,"allowPalmMode":false,"allowXrayLens":false,"allowPropGrab":false}
+  },
   "objectSplats": {"display-table":13038,"jake":1691,"kunkun":2148,"shiba":1732,"squirtle":2739,"yes_hand":5402},
   "budget": {"maxProp":20000,"props":60000,"desktop":300000,"overlay":2,"windowSeconds":8,"widgetDraws":8,"widgetTriangles":15000},
   "widgetTriangles": {"scoreboard":14,"halo-ring":2,"basketball-hoop":606,"balloon-cluster":730,"crystal-shards":56,"top-light-rig":348},

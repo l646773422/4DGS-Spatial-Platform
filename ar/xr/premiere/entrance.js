@@ -1,10 +1,12 @@
+import {isNaturalReveal} from '../show-timing.js';
 import {loadIntro,sampleIntro} from '../objects/stage/opening.js';
 import {smooth} from './score.js';
 
 export async function entranceConfig(show,line,signal,artwork){
  if(!show||!line.introDuration&&line.entryMode!=='wormhole-arrive'&&show.opening?.startMode!=='interactive')return null;
  const original=await loadIntro(signal);
- return {...original,...credits(show),artwork,bpm:line.bpm,premiere:true};
+ return {...original,...credits(show),artwork,bpm:line.bpm,premiere:true,
+  plaqueOnly:line.entryMode==='first-light'&&!line.introDuration};
 }
 
 function credits(show){
@@ -27,6 +29,7 @@ export function sampleEntrance(config,scene,clock,tier){
  if(standby){
   return {
    preset:'standby',variant,config:labels,time:0,standbyClock,duration:line.introDuration||.82,
+   returnAge:scene.returnAge==null?undefined:scene.returnAge-(scene.returnAge+line.awakenAtSec)*smooth(0,.74,standbyClock),
    stage:0,actor:0,tunnel:0,tunnelAlpha:0,vaultAlpha:0,standbyAlpha:1,
    plaqueAlpha:smooth(0,.48,standbyClock),plaqueDissolve:0,book:0,bookAlpha:0,card:0,turn:0,
    title:0,titleAlpha:0,burst:0,dark:1,standby:true,quality:tier,mode:'hybrid',
@@ -108,7 +111,7 @@ export function sampleEntrance(config,scene,clock,tier){
    sample.burst=0;
   }
  }
- if(line.entryMode==='theatre-lights'){
+ if(isNaturalReveal(line.entryMode)){
   sample.stage=sample.actor=0;
   sample.dark=1;
  }
@@ -119,7 +122,21 @@ export function sampleEntrance(config,scene,clock,tier){
   reducedMotion:scene.intro.reducedMotion,info:{stage:show.title,chapter:sample.chapter}};
 }
 
-export function entryLighting(light,line,clock,opening){
+export function entryLighting(light,line,clock,opening,programme={}){
+ if(line.entryMode==='first-light'){
+  const w=line.awakenAtSec;
+  const standby=opening?.standby,prologue=line.introDuration>0;
+  const age=standby?(opening.returnAge??-w):clock.time-w;
+  const sky=smooth(prologue?-.8:-w,.6,age);
+  const spot=smooth(-.35,.9,age),set=smooth(.6,2.1,age),full=smooth(1.6,3,age);
+  const level=programme.predawn??0;
+  const power=level+(1-level)*(.23*sky+.47*spot+.16*set+.14*full);
+  const visible=prologue?smooth(-.8,0,age):1;
+  const exposure=programme.silhouette??.1;
+  return {...light,theatreCues:[spot,set,full,sky],built:visible>0?1:0,opening:0,
+   light:power*visible*light.grade.exposure,daylight:power,solarAge:age,
+   grade:{...light.grade,exposure:light.grade.exposure*(exposure+(1-exposure)*spot)*visible}};
+ }
  if(opening?.standby)return {...light,built:0,light:0,grade:{...light.grade,exposure:0}};
  const t=clock.time,w=line.awakenAtSec;
  if(line.entryMode==='theatre-lights'){
@@ -141,6 +158,7 @@ export function entryLighting(light,line,clock,opening){
 
 export function arrivalOpacity(line,t,opening=null){
  if(opening?.standby)return 0;
+ if(line.entryMode==='first-light')return line.introDuration?smooth(line.awakenAtSec-.7,line.awakenAtSec,t):1;
  if(line.entryMode==='theatre-lights')return t>=line.awakenAtSec?1:0;
  if(opening?.preset==='standby')return opening.actor;
  if(t>=line.awakenAtSec)return 1;

@@ -6,7 +6,7 @@
     "schemaVersion": {"type":"integer","enum":[1,2]},
     "opening":{"$ref":"#/$defs/opening"},
     "widgets":{"type":"array","maxItems":24,"items":{"$ref":"#/$defs/widget"}},
-    "entryMode": {"enum":["statue-awaken","blackout-drop","spotlight-reveal","wormhole-arrive","theatre-lights"]},
+    "entryMode": {"enum":["statue-awaken","blackout-drop","spotlight-reveal","wormhole-arrive","theatre-lights","first-light"]},
     "curves": {"$ref":"#/$defs/curves"},
     "actionCues": {"type":"array","items":{"$ref":"#/$defs/actionCue"},"minItems":0,"maxItems":96},
     "id": {"$ref":"#/$defs/showId"},

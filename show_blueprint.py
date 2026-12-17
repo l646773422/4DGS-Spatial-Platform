@@ -24,6 +24,12 @@ def derive(ar, stage):
     spec = json.loads((ar / "content/stages" / stage / "show.json").read_bytes())
     programme = spec["programme"]
     template = deepcopy(DEFAULTS)
+    entry = programme.get("entryMode", "statue-awaken")
+    dawn = entry == "first-light"
+    if dawn:
+        template.update(template["firstLight"])
+        for effect in template["effects"]:
+            effect["enabled"] = False
     for effect in template["effects"]:
         if "motif" in effect:
             effect["motif"] = programme.get("motif", "default")
@@ -35,7 +41,8 @@ def derive(ar, stage):
         for i, name in enumerate(programme["acts"])
     ]
     return dict(
-        schemaVersion=2, entryMode='statue-awaken', actionCues=template['actionCues'], curves=template['curves'],
+        schemaVersion=2, entryMode=entry, **({"opening": template["opening"]} if dawn else {}),
+        actionCues=template['actionCues'], curves=template['curves'],
         id=stage, revision=0, title=programme["title"],
         subtitle=STAGES[stage]["subtitle"], description=STAGES[stage]["description"], notes="",
         meta=dict(baseStageId=stage, author="ai", tags=[]),
@@ -44,7 +51,7 @@ def derive(ar, stage):
                         desktopOnly=dict(bloom=True, exposureBias=0)),
         timeline=timeline, cast=template["cast"], tables=[], props=[], widgets=spec.get("widgets", []), effects=template["effects"],
         audio=dict(source=dict(kind="stage", stageId=stage), volume=spec["audio"]["gain"],
-                   offsetSec=0, fit="trim", stingersEnabled=True),
+                   offsetSec=0, fit="loop" if dawn else "trim", stingersEnabled=True),
         interactions=template["interactions"])
 
 

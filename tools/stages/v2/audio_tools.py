@@ -1,6 +1,7 @@
 """Deterministic 48 kHz stereo authoring utilities. No samples are downloaded."""
 from pathlib import Path
 import json
+import os
 import subprocess
 import numpy as np
 import soundfile as sf
@@ -9,7 +10,7 @@ import pyloudnorm as pyln
 
 ROOT=Path(__file__).resolve().parents[3]
 R=48000
-FFMPEG=next((ROOT/'dist/stage-tools').glob('ffmpeg-*/bin/ffmpeg.exe'))
+FFMPEG=next(Path(os.environ.get('STAGE_TOOLS',ROOT/'dist/stage-tools')).glob('ffmpeg-*/bin/ffmpeg.exe'))
 DEST=ROOT/'ar/xr/premiere/audio'
 FORMATS={'ogg':['-c:a','libopus','-b:a','192k','-vbr','on','-application','audio'],
          'm4a':['-c:a','aac','-profile:a','aac_low','-b:a','224k','-movflags','+faststart']}
