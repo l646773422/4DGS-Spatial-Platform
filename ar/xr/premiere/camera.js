@@ -3,6 +3,7 @@ import {smooth} from './score.js';
 
 // Camera paths are deterministic in stage metres. The XR host never uses them.
 export class TheatreCamera extends CameraRig{
+ apron=0;
  view(w,h,time,line){
   const t=Math.max(0,time-(line?.mainOffsetSec??0));
   const k=this.mode;
@@ -36,6 +37,12 @@ export class TheatreCamera extends CameraRig{
    c.position.set(radius*Math.sin(a),1.29+.29*Math.cos(step*.29)-.39*breakdown,radius*Math.cos(a));
    this.focus.set(.18-.58*breakdown,.97+.1*finale,0);
    c.fov=40-intro*3-4*breakdown+4*finale;
+  }
+  // Leave the apron above the desktop scrubber. Manual shots keep their framing.
+  if(k===0&&this.apron){
+   this.focus.y+=(.78-this.focus.y)*this.apron;
+   c.position.z+=Math.max(0,4.35-c.position.z)*this.apron;
+   c.fov+=Math.max(0,40-c.fov)*this.apron;
   }
   // Gentle silky cinema FOV breath during the nebula traversal, rock-steady
   // framing during the grotto/folio hover, then soft transition into the main stage.

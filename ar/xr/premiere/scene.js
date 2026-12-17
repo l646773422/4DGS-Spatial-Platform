@@ -292,7 +292,7 @@ export class PremiereScene extends XRObjectScene{
   this.turnAt=-Infinity;this.cardHeld=false;
   this.plaqueIgnitedAt=null;
   this.dropHeld();this.stageProps?.replay();
-  if(this.relic)this.relic.state='ready';
+  this.relic?.reset();
   this.director.replay();
   if(this.wantsStandby()){
    this.standby=true;
@@ -429,8 +429,7 @@ export class PremiereScene extends XRObjectScene{
   const autoLamp=!this.standby&&visible('lotus-relic');
   if((this.sandbox||autoLamp)&&root){
    const lamp=this.relic??=new LotusRelic(this.physics,this.audio);
-   const home=autoLamp?localToWorld(root,lampFx.position??[.45,1,.85]):atView(m,.22,-.112,.94);
-   lamp.prepare(frame,home,root.center,this.intro.reducedMotion);
+   lamp.prepare(frame,root,autoLamp?lampFx.position:null,this.intro.reducedMotion);
   }else if(this.relic)this.closeSandbox();
   const arriving=!this.preview&&!this.venueChange&&(!this.canPerform||this.media.stageWarmed?.()===false);
   const opening=this.snapshot?.opening;

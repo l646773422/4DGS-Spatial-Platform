@@ -267,7 +267,10 @@ for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  if(action==='more'){
   $('extras').hidden=!$('extras').hidden;
   b.setAttribute('aria-expanded',String(!$('extras').hidden));
- }else session?.scene.command({action});
+ }else{
+  session?.scene.command({action});
+  if(action==='sandbox')closeExtras();
+ }
  controls();
 };
 $('camera').onchange=e=>session?.rig.cut(e.target.selectedIndex);
@@ -275,7 +278,11 @@ $('seek').oninput=e=>session?.scene.director?.clock.preview(+e.target.value);
 $('seek').onchange=e=>session?.scene.director?.clock.commitPreview(+e.target.value);
 $('seek').onpointercancel=()=>session?.scene.director?.clock.commitPreview();
 $('theatre').addEventListener('pointermove',controls);
-$('output').addEventListener('pointerdown',()=>{controls();$('extras').hidden=true;document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');});
+function closeExtras(){
+ $('extras').hidden=true;
+ document.querySelector('[data-action=more]').setAttribute('aria-expanded','false');
+}
+$('output').addEventListener('pointerdown',()=>{controls();closeExtras();});
 $('output').addEventListener('click',e=>{
  const s=session?.scene,d=s?.director;
  if(!d?.clock.running||s.standby||!(s.snapshot.opening?.canTurn||s.core||s.petal))return;

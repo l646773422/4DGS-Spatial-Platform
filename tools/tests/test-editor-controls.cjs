@@ -61,10 +61,11 @@ run('editor-controls',async({page,origin,token,frame,screenshot})=>{
  await page.setInputFiles('#jsonFile',{name:'minimal.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
  await page.waitForFunction(()=>showEditor.show.id==='minimal');await ready();
  await page.click('[data-select="fx-lotus-relic"]');
- assert.equal(await page.inputValue('#fxx'),'0.45');
+ assert.equal(await page.inputValue('#fxx'),'1.3');
+ assert.ok(await page.isDisabled('#fxy'));
  await page.fill('#fxx','.56');await page.click('#fxEn');await ready();
  const lamp=(await draft()).effects.find(f=>f.type==='lotus-relic');
- assert.ok(lamp.enabled);assert.deepEqual(lamp.position,[.56,1,.85]);
+ assert.ok(lamp.enabled);assert.deepEqual(lamp.position,[.56,.061,.45]);
  await page.click('[data-select="test"]');
  await page.focus('#pFloat');await page.keyboard.press('ArrowRight');await frame();
  assert.deepEqual((await draft()).props[0].decorMotion,{floatAmp:.01,spinSpeed:0});
