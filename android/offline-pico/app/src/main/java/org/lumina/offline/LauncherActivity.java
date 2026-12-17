@@ -3,6 +3,7 @@ package org.lumina.offline;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -28,7 +29,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +50,11 @@ public final class LauncherActivity extends Activity {
     private boolean ready, busy, visible;
     private volatile boolean cancelled;
     private int lastPercent;
+
+    static Intent browserIntent(String url) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(BROWSER);
+    }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -80,7 +85,7 @@ public final class LauncherActivity extends Activity {
         files = button("改选清单、签名和全部分片", false, v -> choose(FILES));
         staged = button("导入电脑已传送的演出", false, v -> install(null, false));
         cancel = button("取消导入", false, v -> cancelled = true);
-        check = button("完整校验", false, v -> inspect(true));
+        check = button("完整校验", false, v -> inspect(release != null));
         notifications = button("允许从通知栏停止演出", false, v ->
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13));
         button("导出本机诊断", false, v -> choose(SAVE));
@@ -127,9 +132,10 @@ public final class LauncherActivity extends Activity {
         show(stop, live);
         show(select, external && !live && !busy);
         show(files, external && !live && !busy);
-        File folder = external ? getExternalFilesDir("import") : null;
+        File folder = external ? release.importFolder() : null;
         show(staged, external && !live && !busy && folder != null && new File(folder, Release.MANIFEST).isFile());
-        show(check, release != null && !live && !busy);
+        show(check, !live && !busy);
+        check.setText(release == null ? "重新检查" : "完整校验");
         show(progress, busy);
         show(notifications, Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED);
@@ -139,6 +145,7 @@ public final class LauncherActivity extends Activity {
 
     private void inspect(boolean full) {
         busy = true;
+        cancelled = false;
         status.setText(full ? "正在核对全部文件摘要…" : "正在检查演出…");
         show(cancel, false);
         progress.setIndeterminate(true);
@@ -173,7 +180,7 @@ public final class LauncherActivity extends Activity {
                             : "请选择含清单的子目录 · 可用 " + mib(getFilesDir().getUsableSpace()) + " MiB");
                 });
             } catch (Exception e) {
-                failure(e);
+                failure(e, false);
             }
         });
     }
@@ -190,10 +197,14 @@ public final class LauncherActivity extends Activity {
         refresh();
     }
 
-    private void failure(Exception error) {
+    private void failure(Exception error, boolean importing) {
         ShowService.event("verification/import " + error.getClass().getSimpleName());
-        main.post(() -> finishWork(false, cancelled ? "已取消，已验证的分片可继续使用"
-                : "未就绪 · " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
+        boolean active = false;
+        try { active = importing && ready && release != null && release.ready(); } catch (Exception ignored) {}
+        boolean available = active;
+        main.post(() -> finishWork(available, cancelled ? "已取消，已验证的分片可继续使用"
+                : (available ? "已保留当前演出 · " : "未就绪 · ")
+                + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
     }
 
     private void choose(int request) {
@@ -231,9 +242,8 @@ public final class LauncherActivity extends Activity {
         refresh();
         DISK.execute(() -> {
             try {
-                File folder = getExternalFilesDir("import");
                 MediaImport.Source source = selection != null ? new DocumentSource(getContentResolver(), selection, tree)
-                        : name -> new FileInputStream(new File(folder, name));
+                        : release.staged();
                 release.install(source, (done, total, remaining) -> {
                     if (cancelled) throw new IOException("已取消");
                     int percent = (int) (100 * done / total);
@@ -248,11 +258,15 @@ public final class LauncherActivity extends Activity {
                 });
                 ShowService.event("import verified release=" + release.version);
                 main.post(() -> finishWork(true, "已离线就绪，可以拔出 U 盘"));
-            } catch (Exception e) { failure(e); }
+            } catch (Exception e) { failure(e, true); }
         });
     }
 
     private void start(boolean embedded) {
+        if (!embedded && browserIntent("http://127.0.0.1/").resolveActivity(getPackageManager()) == null) {
+            status.setText("找不到可用的 PICO Browser，请检查系统组件或试用探针");
+            return;
+        }
         busy = true;
         status.setText("正在检查本机连接…");
         refresh();
@@ -262,11 +276,12 @@ public final class LauncherActivity extends Activity {
                 finishWork(true, code == 200 ? "本机连接正常 · 可在此继续或停止" : "自检失败，请完整校验后重试");
                 if (code != 200 || !visible) return;
                 String url = data.getString("base") + "/ar/xr/premiere.html?profile=v2&all=1&show=" + release.id;
-                if (embedded) openProbe(url);
+                if (embedded) {
+                    web = openProbe(LauncherActivity.this, url);
+                    setContentView(web);
+                }
                 else {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(BROWSER);
-                    try { startActivity(intent); }
+                    try { startActivity(browserIntent(url)); }
                     catch (ActivityNotFoundException | SecurityException e) {
                         status.setText("找不到可用的 PICO Browser，请检查系统组件或试用探针");
                     }
@@ -277,9 +292,9 @@ public final class LauncherActivity extends Activity {
         catch (RuntimeException error) { finishWork(true, "系统未允许启动演出服务，请在前台重试"); }
     }
 
-    private void openProbe(String url) {
+    static WebView openProbe(Context context, String url) {
         Uri entry = Uri.parse(url);
-        web = new WebView(this);
+        WebView web = new WebView(context);
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -295,12 +310,12 @@ public final class LauncherActivity extends Activity {
                         || !uri.getPath().startsWith(entry.getPath().split("/ar/")[0] + "/ar/");
             }
             @Override public void onPageFinished(WebView view, String page) {
-                view.evaluateJavascript("JSON.stringify([isSecureContext,!!navigator.xr,!!window.premiere])",
-                        result -> ShowService.event("WebView secure,xr,premiere=" + result));
+                view.evaluateJavascript("[isSecureContext,!!navigator.xr].join(',')",
+                        result -> ShowService.event("WebView secure,xr=" + result));
             }
         });
-        setContentView(web);
         web.loadUrl(url);
+        return web;
     }
 
     @Override public void onBackPressed() {

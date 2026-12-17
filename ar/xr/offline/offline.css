@@ -1,6 +1,7 @@
 #offlineStatus {position:fixed;inset:auto 16px 16px;z-index:1000;background:#2c1821;color:#fff3dc;
  padding:14px 20px;border:1px solid #e8b97a;border-radius:14px;text-align:center}
 #castBar,#space-pro-check,.asset-links,.local-sequence,#snap-trace {display:none!important}
+[data-shows="1"] :is(#venues,[data-action="venue"]) {display:none!important}
 #offlineSave {background:none;border:0;color:inherit;font:inherit;cursor:pointer}
 .offline-home {min-height:100vh;margin:0;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;
  color:#f7f5ef;background:radial-gradient(ellipse at 24% 5%,#303657,#101831 56%,#0c1825)}

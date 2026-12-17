@@ -1,5 +1,6 @@
 // Only generated package pages carry this marker. Public and /4dgs/ APIs stay at the origin root.
 export const offline = globalThis.document?.documentElement?.hasAttribute?.('data-offline') === true;
+export const singleShow = offline && document.documentElement.dataset.shows === '1';
 
 export function apiURL(path) {
  return offline ? new URL('../../../api/' + path, import.meta.url).href : '/api/' + path;

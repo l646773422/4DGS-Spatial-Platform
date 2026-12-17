@@ -29,6 +29,8 @@ final class HttpRequest {
             "connect-src 'none'; worker-src 'none'; frame-ancestors 'none'\r\n";
 
     private final String method, target;
+    private boolean partial;
+    boolean partial() { return partial; }
     private final Map<String, String> headers = new HashMap<>();
 
     HttpRequest(InputStream source) throws IOException {
@@ -75,6 +77,12 @@ final class HttpRequest {
         String path = parts[0];
         if (!safePath(path) || (parts.length == 2 && (path.startsWith("/ar/content/local-media/")
                 || !parts[1].matches("[a-zA-Z0-9_=&.~-]*")))) return null;
+        if (parts.length == 2 && (path.endsWith("/") || path.endsWith(".html"))) {
+            if (!path.equals("/ar/xr/premiere.html")) return null;
+            for (String option : parts[1].split("&", -1))
+                if (!option.matches("profile=v2|all=1|show=[a-z0-9][a-z0-9-]{0,63}|xrQuality=clear|reflection=auto"))
+                    return null;
+        }
         return path.endsWith("/") ? path + "index.html" : path;
     }
 
@@ -87,6 +95,17 @@ final class HttpRequest {
         return host.equals(headers.get("host"))
                 && (!headers.containsKey("origin") || ("http://" + host).equals(headers.get("origin")))
                 && (site == null || site.equals("none") || site.equals("same-origin"));
+    }
+
+    private boolean notModified(String tag) {
+        String conditions = headers.get("if-none-match");
+        if (conditions == null) return false;
+        if (conditions.equals("*")) return true;
+        for (String part : conditions.split(",")) {
+            String test = part.trim();
+            if (tag.equals(test) || ("W/" + tag).equals(test)) return true;
+        }
+        return false;
     }
 
     private static long[] bounds(String range, long size) {
@@ -126,8 +145,7 @@ final class HttpRequest {
         String fields = "Content-Type: " + file.mime + "\r\nAccept-Ranges: bytes\r\nETag: " + file.etag + "\r\n";
         fields += path.equals("/ar/xr/offline/basis-worker.js") ? BASIS_POLICY : PAGE_POLICY;
         if (path.equals("/ar/content/catalog.json")) fields += "X-Show-Store: 1\r\n";
-        String condition = headers.get("if-none-match");
-        if (file.etag.equals(condition) || "*".equals(condition)) {
+        if (notModified(file.etag)) {
             respond(client, "304 Not Modified", file.size, fields);
             return true;
         }
@@ -147,6 +165,7 @@ final class HttpRequest {
             end = range[1];
             fields += "Content-Range: bytes " + start + "-" + (end-1) + "/" + file.size + "\r\n";
             status = "206 Partial Content";
+            partial = true;
         }
         respond(client, status, end - start, fields);
         if (!head) file.transfer(start, end, client, progress);
