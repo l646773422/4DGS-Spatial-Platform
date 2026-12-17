@@ -21,12 +21,8 @@ export async function prepare(){
   cast=catalog.items.filter(a=>a.type==='4dgs').map(a=>({...a,kind:'motion'}));
  }).catch(error=>{ready=null;throw error;});
 }
-const isPico=/PicoBrowser/i.test(globalThis.navigator?.userAgent??'');
 export function renderer(gl,target){
- const r=new XRObjectRenderer(gl,target?'high':'medium',{
-  accumulation:target||isPico?'float':'direct',
-  balanced:!target&&isPico
- });
+ const r=new XRObjectRenderer(gl,target?'high':'medium');
  if(target){r.desktopTarget=target;r.desktopOptions={bloom:true};}
  else r.paintHud=paintArrival;
  r.enablePremiere(optics);

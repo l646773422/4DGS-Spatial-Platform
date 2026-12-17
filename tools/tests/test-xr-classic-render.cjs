@@ -126,8 +126,9 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
   assert.equal(sample.hz,balanced?72:90);
   assert.equal(sample.renderScale,balanced?0.625:1);
   assert.deepEqual(sample.scales,balanced?[1,.64,.8,.512]:[1]);
-  assert.equal(sample.float,!query);
-  if(query){
+  const expectDirect=Boolean(query)||(pico&&!balanced);
+  assert.equal(sample.float,!expectDirect);
+  if(expectDirect){
    assert.equal(sample.blits+sample.eyeBytes,0);
    assert.equal(sample.directDraws,sample.frames*2);
   }else{
