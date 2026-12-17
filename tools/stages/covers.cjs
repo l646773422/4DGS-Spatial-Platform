@@ -4,7 +4,7 @@ const {run}=require('./studio-test.cjs');
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
 run('covers',async({page,open,frames,root,file,pixels,check,save})=>{
- const dir=process.env.STAGE_TOOLS_DIR||locate('stage-tools');
+ const dir=process.env.STAGE_TOOLS_DIR||process.env.STAGE_TOOLS||locate('stage-tools');
  const bin=dir&&fs.readdirSync(dir).find(s=>s.startsWith('ffmpeg-'));
  const ff=process.env.FFMPEG??(bin?path.join(dir,bin,'bin/ffmpeg.exe'):'ffmpeg');
  const out=path.join(root,'ar/xr/review');

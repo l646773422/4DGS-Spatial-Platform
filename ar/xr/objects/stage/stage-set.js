@@ -107,7 +107,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    if(premiere&&config.programme){
     const {createSpectacle}=await import('../../premiere/spectacle.js');
     signal.throwIfAborted();
-    spectacle=createSpectacle(layers,config.programme);
+    // A plaque-only opening has no star flight. Changing entry mode reloads the set.
+    spectacle=createSpectacle(layers,config.programme,{starSign:!config.opening?.plaqueOnly});
     const {createWidgets}=await import('./widgets.js');
     signal.throwIfAborted();
     widgets=createWidgets(back);

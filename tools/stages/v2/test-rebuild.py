@@ -19,6 +19,12 @@ def recompose(stage,destination):
         assert manifest['audio']['sourceStageId']=='prism-nova'
         assert (destination/'prism-nova/audio/main.ogg').is_file()
         assets.register_arena()
+    elif stage in ('snowfield-sunrise', 'steppe-horizon', 'dunhuang-grotto'):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import triptych_score
+        shutil.copyfile(base/stage/'show.json',target/'show.json')
+        triptych_score.publish(stage)
+        assets.register(stage, sorted((target/'audio').iterdir()))
     else:
         import score
         score.publish(stage)

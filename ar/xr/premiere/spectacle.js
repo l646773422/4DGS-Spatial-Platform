@@ -197,7 +197,7 @@ const shaftFragment=`
   gl_FragColor=vec4(moon,amount*intensity);
 `+finish;
 
-export function createSpectacle({A,C,front,back,uniforms},programme){
+export function createSpectacle({A,C,front,back,uniforms},programme,{starSign=true}={}){
  const score={value:0},meshes=new Set();
  const shared={...uniforms,score};
  const tint=(mesh,rgb)=>mesh.material.uniforms.hue.value.fromArray(rgb);
@@ -211,7 +211,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   return mesh;
  }
  const heavens=create(A,new T.BoxGeometry(2,2,2),twilight,-1000,{side:T.BackSide,vertexShader:night});
- const sign=createSign({C,uniforms});
+ const sign=starSign?createSign({C,uniforms}):null;
  const star=new T.Group();
  C.add(star);
  const bead=create(star,new T.IcosahedronGeometry(.033,0),amber,75);
@@ -253,7 +253,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   },
   dispose(){
    for(const mesh of meshes)remove(mesh);
-   sign.dispose();star.removeFromParent();
+   sign?.dispose();star.removeFromParent();
   },
   update(state,blend){
   const {clock,line,stageState:s,interaction:i,stageRoot}=state;
@@ -281,7 +281,7 @@ export function createSpectacle({A,C,front,back,uniforms},programme){
   heavens.material.uniforms.intensity.value=line.entryMode==='blackout-drop'?
    1-.988*smooth(line.transitionSec-.48,line.transitionSec,t):1;
   camera.fromArray(i.viewer);q.setFromRotationMatrix(camera);eye.setFromMatrixPosition(camera);
-  sign.update(state,q,eye,star,light);
+  sign?.update(state,q,eye,star,light);
   if(star.visible){
    star.quaternion.copy(q);
    if(!fx){

@@ -73,7 +73,16 @@ function preview(args){
    assert.equal(response.headers()['x-lumina-stage'],version);
    await page.waitForSelector('#desktop[href]');
    await page.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
-   assert.ok((await page.locator('#headset').getAttribute('href')).includes('showcase=1'));
+   const headset=()=>page.locator('#headset').evaluate(a=>a.href);
+   const builtIn=new URL(await headset());
+   assert.equal(builtIn.pathname,prefix+'xr/premiere.html');
+   assert.equal(builtIn.searchParams.get('profile'),'v2');
+   assert.equal(builtIn.searchParams.get('show'),'prism-nova');
+   await page.selectOption('#actor','local-3dgs-sequence');
+   const localPicker=new URL(await headset());
+   assert.equal(localPicker.pathname,prefix+'xr/');
+   assert.equal(localPicker.searchParams.get('content'),'local-3dgs-sequence');
+   await page.selectOption('#actor','id01');
    await page.click('#desktop');
    assert.ok(page.url().startsWith(origin+prefix+'xr/studio.html?'));
    await page.waitForFunction(()=>window.studio?.session?.renderer?.diagnosticsSnapshot().motions[0]?.drawnFrames>10,null,{timeout:60000});
