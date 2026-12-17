@@ -88,6 +88,20 @@ class ShowTest(unittest.TestCase):
             _, body = self.compare(prefix + "content/catalog.json", 200)
             self.assertEqual([row["id"] for row in json.loads(body)["items"]], ["menggu-dance"])
 
+    def test_report_capability_does_not_follow_edit_permissions(self):
+        content = self.ar / "content"
+        content.mkdir()
+        catalog = content / "catalog.json"
+        catalog.write_text('{"items":[]}')
+        self.pico.files["content/catalog.json"] = catalog
+        self.pc.shows.media.writable = False
+        self.pico.shows.media.writable = True
+        for server, expected in ((self.pc, "1"), (self.pico, None)):
+            code, headers, _ = request(server, "/ar/content/catalog.json", "HEAD")
+            self.assertEqual(code, 200)
+            self.assertEqual(headers.get("X-Report-Endpoint"), expected)
+        self.assertGreaterEqual(request(self.pico, "/ar/report", "POST", body=b"{}")[0], 400)
+
     def test_ranges(self):
         blob = bytes(range(128))
         for suffix in ("wav", "pcm", "gsseq"):
