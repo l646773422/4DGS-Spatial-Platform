@@ -1,4 +1,5 @@
 import {actorTransform, localCamera} from './actor.js';
+import {fitSogFloor, contactPatches} from './sog-floor.js';
 
 export const URGENT_ACTIVE_DOT = 0.94;
 export const UPCOMING_DOT = 0.96;
@@ -216,6 +217,7 @@ export class PlySequenceController {
         requestId,
         frameIndex,
         codec: frame.codec || this.sequence.codec || 'ply',
+        filterIsolated: this.sequence.filterIsolated === true,
         file: frame.file,
         offset: frame.offset,
         byteLength: frame.byteLength,
@@ -248,6 +250,7 @@ export class PlySequenceController {
   }
 
   registerSlotInSortWorker(slot, targetFrame, decoded) {
+    if (this.sogFloor) slot.contactPatches = contactPatches(decoded, this.sogFloor);
     // Copy only the small deterministic subset before transferring the full sort arrays.
     const optics = this.actor.renderer.optics;
     if (optics) slot.resource.subset = optics.select(decoded.visibleIds, decoded.sortPositions, null, slot.resource.subset);
@@ -383,8 +386,9 @@ export class PlySequenceController {
     if (this.disposed) return;
 
     const decoded0 = initialDecoded[0];
+    this.sogFloor = this.sequence.reader ? fitSogFloor(this.sequence, initialDecoded) : null;
     actor.config = {
-      ...decoded0.calibration,
+      ...(this.sogFloor ?? decoded0.calibration),
       groundingTime: 0,
       ...this.sequence.actorCalibration,
       local: true,
@@ -977,6 +981,7 @@ export class PlySequenceController {
       time: actor.time,
       opacity,
       sampledGeometry: this.activeSlot?.resource.sampledGeometry ?? actor.config.sampledGeometry ?? null,
+      contactPatches: this.activeSlot?.contactPatches,
     };
   }
 

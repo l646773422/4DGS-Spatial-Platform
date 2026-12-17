@@ -12,7 +12,7 @@ import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
 import {lighting,scoreFor,directStage} from './score.js';
 import {ShowTransport} from './transport.js';
-import {StagePillV2} from './dock.js';
+import {StagePillV2,standbyControls} from './dock.js';
 import {InputOwnershipStack} from './input.js';
 import {viewingZone} from './viewing-zone.js';
 import {arrivalPanel} from './arrival.js';
@@ -95,6 +95,7 @@ export class PremiereScene extends XRObjectScene{
   this.standby=false;
   this.standbyClock=0;
   this.plaqueIgnitedAt=null;
+  this.nextSnapAt=-Infinity;
   this.lastFrameTime=0;
  }
  wantsStandby(show=this.blueprint){
@@ -103,13 +104,20 @@ export class PremiereScene extends XRObjectScene{
  startFromPlaque(position){
   if(!this.standby)return false;
   this.standby=false;
-  this.plaqueIgnitedAt=this.lastFrameTime||performance.now();
+  this.plaqueIgnitedAt=this.lastFrameTime;
+  this.nextSnapAt=this.lastFrameTime+1200;
   this.audio.unlock?.();
   const root=this.snapshot?.stageRoot;
   const at=position??(root?localToWorld(root,PLAQUE_LOCAL):[0,1.46,1.78]);
   this.audio.stinger(6,at,.28);
   if(this.director){this.director.playing=true;}
   return true;
+ }
+ returnToOpening(){
+  if(this.standby||!this.wantsStandby())return;
+  this.replay();
+  this.nextSnapAt=this.lastFrameTime+800;
+  this.audio.stinger(1,this.snapshot?.stageRoot?.center??[0,1,0],.18);
  }
  reset(spaceId){
   this.stageProps?.dispose();this.stageProps=null;
@@ -149,7 +157,10 @@ export class PremiereScene extends XRObjectScene{
   const source=show.cast[0].source;
   if(source.kind==='local-media'){
    const {localEntry}=await import('./remote-sequence.js');
-   return localEntry(source.mediaId,signal);
+   const entry=await localEntry(source.mediaId,signal);
+   if(entry.localSequence?.codec==='sog-quantized'&&show.cast[0]['x-filter-isolated-splats']===true)
+    entry.localSequence.filterIsolated=true;
+   return entry;
   }
   const item=this.items.find(a=>a.id===source.assetId);
   if(!item)throw Error('没有找到主演员 '+source.assetId);
@@ -281,15 +292,21 @@ export class PremiereScene extends XRObjectScene{
  }
  replay(){
   this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
+  this.lastSnapTime=this.nextSnapAt=-Infinity;
   this.turnAt=-Infinity;this.cardHeld=false;
   this.plaqueIgnitedAt=null;
   this.dropHeld();this.stageProps?.replay();
-  if(this.relic)this.relic.state='ready';
+  this.relic?.reset();
   this.director.replay();
   if(this.wantsStandby()){
    this.standby=true;
    this.standbyClock=0;
    this.director.playing=false;
+   this.audio.pool?.cancel();
+   this.input.reset();this.closeSandbox();
+   this.palmMode=this.director.viewerLens=false;
+   this.palmAnchor=this.core=null;
+   this.director.pill.reset();
   }else this.standby=false;
  }
  async switchStage(id){
@@ -310,15 +327,18 @@ export class PremiereScene extends XRObjectScene{
   const rule={ignite:'allowIgnite',wave:'allowWaveRipple',palm:'allowPalmMode',
    lens:'allowXrayLens',grab:'allowPropGrab'}[action];
   if(flags?.[rule]===false)return;
-  if(action==='startPlaque'){
-   this.startFromPlaque(position);
+  if((action==='snap'||action==='charge')&&this.wantsStandby()){
+   if(this.lastFrameTime<this.nextSnapAt)return;
+   if(this.standby)this.startFromPlaque(position);
+   else this.returnToOpening();
    return;
   }
+  if(this.standby&&!standbyControls.has(action)&&!(this.preview&&['play','replay'].includes(action)))return;
   if(action==='play'){
    if(this.standby){this.startFromPlaque(position);return;}
    if(clock.ended)this.replay();
    else{d.playing=!d.playing;if(!d.playing)clock.suspend();else clock.resume();}
-  }else if(action==='skip'&&(clock.time<clock.line.introDuration||this.standby)){
+  }else if(action==='skip'&&clock.time<clock.line.introDuration){
    this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
@@ -405,11 +425,10 @@ export class PremiereScene extends XRObjectScene{
   this.core=(compiled?evaluation.flight?.interactive:t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt))?origin:null;
   const performing=d.clock.running&&t>=line.awakenAtSec&&(line.continuous||t<line.dissolveAtSec);
   const root=d.updateRoot(frame,this),lampFx=evaluation?.effects['lotus-relic'];
-  const autoLamp=visible('lotus-relic');
+  const autoLamp=!this.standby&&visible('lotus-relic');
   if((this.sandbox||autoLamp)&&root){
    const lamp=this.relic??=new LotusRelic(this.physics,this.audio);
-   const home=autoLamp?localToWorld(root,lampFx.position??[.45,1,.85]):atView(m,.22,-.112,.94);
-   lamp.prepare(frame,home,root.center,this.intro.reducedMotion);
+   lamp.prepare(frame,root,autoLamp?lampFx.position:null,this.intro.reducedMotion);
   }else if(this.relic)this.closeSandbox();
   const arriving=!this.preview&&!this.venueChange&&(!this.canPerform||this.media.stageWarmed?.()===false);
   const opening=this.snapshot?.opening;
@@ -418,8 +437,8 @@ export class PremiereScene extends XRObjectScene{
   const cardOwner=opening?.canTurn?this.cardInput?.(cardState,frame,root):null;
   this.cardHeld=!!cardState.active&&cardState.held;
   const inputs=cardOwner==null?frame:{...frame,inputs:frame.inputs.filter(input=>input.id!==cardOwner)};
-  const plaque=this.standby&&root?localToWorld(root,PLAQUE_LOCAL):null;
-  const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby:this.standby,plaque,
+  const standby=this.standby;
+  const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
    this.scrubbing=user.scrub.id;
@@ -431,7 +450,10 @@ export class PremiereScene extends XRObjectScene{
   for(const command of user.commands){
    if(command.action==='replay'&&t<line.introDuration)command.action='skip';
    if(command.action!=='seek')this.command(command);
+   if(standby!==this.standby)break;
   }
+  if(this.standby)user.palm=user.ring=null;
+  if(standby!==this.standby)user.charge=null;
   if(!this.preview&&!this.input.held&&this.heldBody)this.dropHeld();
   this.palmAnchor=user.palm??(this.palmMode?atView(m,0,-.16,.82):null);
   // The legacy gesture recognizers receive no sources. Their scene still owns
@@ -480,7 +502,7 @@ export class PremiereScene extends XRObjectScene{
    state.motions=[{...actor,transform:{...actor.transform,...world}},...rest];
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
-  const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{playing:d.playing&&!timecode.ended,ended:timecode.ended,
+  const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
    skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;

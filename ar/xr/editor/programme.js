@@ -113,7 +113,7 @@ export function programmePanel(panel){
   card('开场导演 · '+(line.continuous?'持续演出':'共 '+Number(line.duration.toFixed(2))+' 秒'),
    row(lengthLabel,enabledToggle),
    panel.select('起演方式','openingStartMode',config.startMode??'auto',[
-    ['interactive','开场牌待机（响指 / 点击触发）'],['auto','自动直接开演']
+    ['interactive','开场牌待机（打响指启幕）'],['auto','自动直接开演']
    ],(s,v)=>{opening(s).startMode=v;}),
    panel.select('开场方案','openingVariant',config.variant??'default',[
     ['default','默认星云典籍（20 秒）'],
@@ -131,7 +131,7 @@ export function programmePanel(panel){
     s.timeline.continuous=v==='loop';
     if(s.timeline.continuous)s.audio.fit='loop';
    }),
-   preview,note(config.enabled?'序章播放 '+line.introDuration+' 秒后进入首拍。选「开场牌待机」时，点击或响指即可启幕。':
+   preview,note(config.enabled?'序章播放 '+line.introDuration+' 秒后进入首拍。选「开场牌待机」时，打响指启幕，再打响指回到候场。桌面端可按 S 键模拟响指。':
     line.entryMode==='statue-awaken'?'短场默认由星核引导。艺人肖像与签名也用于月签。':'此入场方式跳过星核引导，直接衔接首拍。')),
   card('片名与图形',entry('片名','openingTitle','title',64,opening,config),
    entry('副题','openingSubtitle','subtitle',90,opening,config),

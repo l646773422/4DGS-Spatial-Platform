@@ -14,6 +14,7 @@ export const rows=[
  layout({title:.206,play:.112,seek:.265,mute:.112,reality:.133,more:.112,exit:.112},0),
  layout({replay:.126,venue:.126,palm:.126,lens:.126,comfort:.126,sandbox:.146},.122)
 ];
+export const standbyControls=new Set(['exit','mute','more','comfort','venue','reality']);
 export function anchorDock(viewer){
  const yaw=Math.atan2(viewer[8],viewer[10]),c=Math.cos(yaw),s=Math.sin(yaw);
  const right=[c,0,-s],normal=[.8480481*s,.5299193,.8480481*c],up=cross(normal,right);

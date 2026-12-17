@@ -28,7 +28,7 @@ export function sampleEntrance(config,scene,clock,tier){
   return {
    preset:'standby',variant,config:labels,time:0,standbyClock,duration:line.introDuration||.82,
    stage:0,actor:0,tunnel:0,tunnelAlpha:0,vaultAlpha:0,standbyAlpha:1,
-   plaqueAlpha:1,plaqueDissolve:0,book:0,bookAlpha:0,card:0,turn:0,
+   plaqueAlpha:smooth(0,.48,standbyClock),plaqueDissolve:0,book:0,bookAlpha:0,card:0,turn:0,
    title:0,titleAlpha:0,burst:0,dark:1,standby:true,quality:tier,mode:'hybrid',
    canTurn:false,reducedMotion:scene.intro.reducedMotion,
    chapter:'候场',info:{stage:show.title,chapter:'候场'}

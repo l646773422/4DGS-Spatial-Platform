@@ -1683,9 +1683,9 @@ export const defaults = {
       "intensity": 1,
       "by": "ai",
       "position": [
-        0.45,
-        1,
-        0.85
+        1.3,
+        0.061,
+        0.45
       ]
     }
   ],

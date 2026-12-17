@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compileCueSheet,deriveBlueprint} from '../../../ar/xr/show-blueprint.js';
 import {InputOwnershipStack,palmAxes} from '../../../ar/xr/premiere/input.js';
 import {StagePillV2,rows,hitDock,keyCenter} from '../../../ar/xr/premiere/dock.js';
 import {sub,unit,norm} from '../../../ar/objects/hand-space.js';
+import {PremiereScene} from '../../../ar/xr/premiere/scene.js';
+import R from '../../../ar/vendor/objects/rapier.js';
 const viewerMatrix=[1,0,0,0,0,1,0,0,0,0,1,0,0,1.6,0,1];
 const ray=at=>({origin:[0,1.44,0],direction:unit(sub(at,[0,1.44,0]))});
 const dock=new StagePillV2(),stack=new InputOwnershipStack();
@@ -10,7 +14,7 @@ function tick(inputs=[],dt=16,more={}){
  const frame={viewerMatrix,inputs,time:time+=dt,spaceId:'r'};
  dock.place(frame);
  const view=stack.update(frame,{dock,performing:true,...more});
- assert.ok(view.rays.length<=1);
+ assert.deepEqual(view.rays,[]);
  return view;
 }
 const actions=v=>v.commands.map(c=>c.action);
@@ -38,7 +42,7 @@ for(const side of ['left','right']){
     assert.equal(hit.id,key);assert.ok(norm(sub(hit.at,at))<1e-6);
     assert.deepEqual(actions(tick([make(at,false)])),[]);
     const press=tick([make(at,true)]);
-    assert.deepEqual(actions(press),[key]);assert.equal(press.rays.length,1);
+    assert.deepEqual(actions(press),[key]);
     if(key==='more')dock.expanded=true;
     const moved=tick([make(away,true)]);
     assert.deepEqual(Object.values(moved.owners),[1]);assert.deepEqual(actions(moved),[]);
@@ -91,4 +95,62 @@ tick([controller(exit,false,'left')]);
 assert.deepEqual(actions(tick([controller(exit,true,'left')])),['exit']);
 tick();assert.deepEqual(actions(tick([controller(exit,true,'left')])),[]);
 assert.deepEqual(actions(tick([controller(away,true)],16,{performing:false})),[]);
-console.log('PASS · L/R × hands/single trigger, 44 UI paths, props, retired emblem, star, palm, lens lockout, wave, fused snap, reconnect');
+await R.init();
+const sounds=[];
+const audio={releaseVenue(){},stopCharge(){},pulse(){},stinger:i=>sounds.push(i)};
+const scene=new PremiereScene(R,[],{audio});
+scene.blueprint=deriveBlueprint(JSON.parse(readFileSync(new URL('../../../ar/content/stages/neon-arena/show.json',import.meta.url))));
+scene.blueprint.opening={enabled:true,variant:'antigravity',startMode:'interactive'};
+const director=scene.director=scene.createDirector();
+director.clock.select(compileCueSheet(scene.blueprint).line);
+assert.equal(director.clock.line.awakenAtSec,24);
+scene.replay();
+const route=(inputs,dt=16)=>{
+ const v=tick(inputs,dt,{standby:scene.standby,performing:false});
+ scene.lastFrameTime=time;
+ for(const command of v.commands)scene.command(command);
+ return v;
+};
+for(const target of [away,...['play','replay','seek'].map(id=>keyCenter(dock.pose,id))]){
+ for(const make of [controller,(at,down)=>hand('right',at,down)]){
+  tick();route([make(target,false)]);
+  const press=route([make(target,true)]);
+  assert.deepEqual(actions(press),[]);
+  assert.equal(press.scrub,undefined);
+  assert.ok(scene.standby);
+ }
+}
+const close=structuredClone(right);
+close.joints[12]=close.joints[4];
+const flick=(delay,hold=115)=>{
+ route([right],delay);
+ route([close]);
+ for(let n=100;n<hold;n+=100)route([close],100);
+ return route([right],hold%100||100);
+};
+tick();
+assert.deepEqual(actions(flick(16)),['snap']);
+assert.ok(!scene.standby&&director.playing);
+director.clock.seek(1);
+flick(600);
+assert.ok(!scene.standby&&director.playing);
+flick(500);
+assert.ok(scene.standby&&!director.playing);
+assert.equal(director.clock.time,0);
+assert.equal(sounds.length,2);
+flick(400);
+assert.ok(scene.standby);
+assert.deepEqual(actions(flick(500,960)),['charge']);
+assert.ok(!scene.standby&&director.playing);
+for(const t of [23.8,27,39]){
+ director.clock.seek(t);
+ director.clock.preview(t+.1);
+ flick(1250);
+ assert.ok(scene.standby&&!director.playing);
+ assert.equal(director.clock.time,0);
+ assert.equal(director.clock.previewSeekTime,null);
+ flick(810);
+ assert.ok(!scene.standby&&director.playing);
+}
+scene.dispose();
+console.log('PASS · L/R Dock, props, retired emblem, star, palm, lens, wave, snap-only standby, charge, cooldown, repeated returns, no rays');

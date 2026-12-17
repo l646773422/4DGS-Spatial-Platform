@@ -1,6 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
 import {lampHousing,lampPanes,driftingGold} from './pavilion-lamps-geometry.js';
+import {pavilionBreeze} from './pavilion-life.js';
 
 // Match the cantilevers and eave hooks in build_celestial_pavilion.py.
 // Stable ordering lets the two shores light from near to far.
@@ -21,13 +22,21 @@ export function lampLevel(i,state){
 export function lampField(uniforms){
  const positions=PAVILION_LAMPS.map(p=>new T.Vector3(...p));
  const levels=new Float32Array(count);
+ const tilt=Array.from({length:count},()=>new T.Vector4(0,1,0,1));
+ const trailingWind=new Float32Array(count);
  return {
-  wick:{value:positions},dimmer:{value:levels},
-  update(state){
+  wick:{value:positions},dimmer:{value:levels},tilt:{value:tilt},trailingWind:{value:trailingWind},
+  update(state,still=false){
+   const t=uniforms.clock.value;
    for(let i=0;i<count;i++){
-    const [x,y,z]=PAVILION_LAMPS[i],phase=uniforms.clock.value*.88+i*2.63;
-    const a=.038*Math.sin(phase)+.017*Math.sin(phase*1.71);
-    positions[i].set(x+.267*Math.sin(a),y+.267*(1-Math.cos(a)),z);
+    const [x,y,z]=PAVILION_LAMPS[i];
+    const wind=still?0:pavilionBreeze(t-.18*x+.13*z);
+    const pitch=still?0:-.032*wind+.022*Math.sin(1.27*t+i*1.32);
+    const roll=still?0:.068*wind+.024*Math.sin(1.51*t+i*2.21);
+    const sx=Math.sin(pitch),cx=Math.cos(pitch),sz=Math.sin(roll),cz=Math.cos(roll);
+    tilt[i].set(sx,cx,sz,cz);
+    positions[i].set(x+.267*sz*cx,y+.267*(1-cx*cz),z-.267*sx);
+    trailingWind[i]=still?0:pavilionBreeze(t-.31-.18*x+.13*z);
     levels[i]=lampLevel(i,state);
    }
   }
@@ -38,24 +47,32 @@ const lampVertex=`
  uniform float clock;
  uniform vec3 wick[${count}];
  uniform float dimmer[${count}];
+ uniform vec4 tilt[${count}];
+ uniform float trailingWind[${count}];
  attribute float part;
  varying vec3 objectPoint,normV,eye;
  varying vec2 panel;
  varying float kind,candle;
+ vec3 swing(vec3 p,vec4 a){
+  p.yz=mat2(a.y,a.x,-a.x,a.y)*p.yz;
+  p.xy=mat2(a.w,a.z,-a.z,a.w)*p.xy;
+  return p;
+ }
  void main(){
   int id=gl_InstanceID;
   float i=float(id),phase=clock*.88+i*2.63;
   float a=.405+i*.887+.07*sin(clock*.32+i);
   mat2 orbit=mat2(cos(a),-sin(a),sin(a),cos(a));
-  float b=.038*sin(phase)+.017*sin(phase*1.71);
-  mat2 swing=mat2(cos(b),sin(b),-sin(b),cos(b));
   vec3 q=position,n=normal;
-  if(q.y<-.251)q.x+=.43*(q.y+.251)*(q.y+.251)*sin(phase-.87);
+  vec4 angle=tilt[id];
+  float drop=max(0.,-q.y-.249);
   objectPoint=q;panel=uv;kind=part;
   candle=dimmer[id]*(.957+.029*cos(phase*3.3)+.014*sin(phase*6.));
   q.xz=orbit*q.xz;n.xz=orbit*n.xz;
-  q.xy=swing*q.xy;n.xy=swing*n.xy;
-  normV=normalMatrix*n;
+  normV=normalMatrix*swing(n,angle);
+  q=swing(q,angle);
+  float lag=clock*1.43-.81-3.1*drop+i*1.91;
+  q.xz+=drop*drop*(vec2(.31*sin(lag),.22*cos(lag*1.23))+trailingWind[id]*vec2(.45,.20));
   vec4 mv=modelViewMatrix*vec4(wick[id]+.76*q,1.);
   eye=-mv.xyz;
   gl_Position=projectionMatrix*mv;
@@ -180,7 +197,7 @@ const petalFragment=`
 export function createPavilionLamps(back,uniforms,field=lampField(uniforms)){
  const root=new T.Group();
  root.name='Gilded offering lamps';root.visible=false;back.add(root);
- const shared={dimmer:field.dimmer,clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:field.wick,
+ const shared={dimmer:field.dimmer,tilt:field.tilt,trailingWind:field.trailingWind,clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:field.wick,
   show:{value:0},hazeExtent:{value:1},breeze:{value:0}};
  function batch(name,g,vertexShader,fragmentShader,order,options={}){
   g.instanceCount=count;
@@ -203,7 +220,7 @@ export function createPavilionLamps(back,uniforms,field=lampField(uniforms)){
    shared.show.value=T.MathUtils.smoothstep(state.reveal,.03,.94);
    root.visible=shared.show.value>.001;
    if(!root.visible)return;
-   field.update(state);
+   field.update(state,!!scene?.intro?.reducedMotion);
    shared.hazeExtent.value=state.effects?.beams===false ? .70 : 1;
    // These petals remain in the lite tier when the denser swarm is culled.
    shared.breeze.value=state.response??0;

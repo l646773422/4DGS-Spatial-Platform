@@ -108,6 +108,8 @@ export async function desktop(canvas,options){
    target.resize(width,height,{hdr:!lite});
    const d=scene.director;
    rig.reduced=scene.intro.reducedMotion;
+   const apron=scene.relic||scene.sandbox?1:0;
+   rig.apron+=(apron-rig.apron)*(rig.reduced||!previous?1:1-Math.exp((previous-time)/140));
    if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
    const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time,d.clock.line);
    const frame={time,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,

@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three/build/three.module.min.js';
 import {additive} from '../objects/stage/lens.js';
+import {LOTUS_BASE} from './relic.js';
 
 const tau=Math.PI*2;
 const vertex=`
@@ -46,7 +47,7 @@ const metal=`
 // Two curved whorls. Tangent span narrows to a single gilded point.
 // UV follows the leaf ribs instead of being projected onto a billboard.
 function petals(count,outer){
- const xyz=[],uv=[],index=[],nx=14,ny=11;
+ const xyz=[],uv=[],index=[],nx=12,ny=9;
  for(let i=0;i<count;i++){
   const offset=xyz.length/3,a=tau*(i+(outer?.5:0))/count;
   for(let j=0;j<=ny;j++)for(let k=0;k<=nx;k++){
@@ -77,15 +78,26 @@ export function lotusLamp(A,C){
   const mesh=new T.Mesh(geometry,materials.get(part));
   lamp.add(mesh);return mesh;
  }
- const lathe=(profile,part)=>add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64),part);
- lathe([[0,-.061],[.045,-.061],[.049,-.056],[.049,-.053],[.035,-.047],[.035,-.041],[.057,-.027],[.05,-.022],[0,-.022]],4);
+ const lathe=(profile,part)=>add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),48),part);
+ lathe([[0,-LOTUS_BASE],[.045,-LOTUS_BASE],[.049,-.056],[.049,-.053],[.035,-.047],[.035,-.041],[.057,-.027],[.05,-.022],[0,-.022]],4);
  for(const [r,h,w] of [[.048,-.055,.002],[.036,-.046,.0015],[.05,-.03,.0025],[.039,.01,.0013]]){
-  const lip=add(new T.TorusGeometry(r,w,6,64),0);
+  const lip=add(new T.TorusGeometry(r,w,6,48),0);
   lip.rotation.x=Math.PI*.5;lip.position.y=h;
  }
  add(petals(12,true),1);add(petals(8,false),2);
  lathe([[.02,-.023],[.037,-.007],[.039,.011],[.037,.012],[.021,.002],[0,.002]],0);
  const flame=lathe([[0,.002],[.018,.007],[.023,.021],[.019,.034],[.012,.046],[.009,.053],[.006,.064],[0,.078]],3);
+ const contact=new T.Mesh(new T.PlaneGeometry(.44,.44),new T.ShaderMaterial({
+  uniforms:{lampTint,spark},vertexShader:vertex,...additive,
+  fragmentShader:`varying vec2 coord;uniform vec3 lampTint;uniform float spark;
+   void main(){
+    float r=length(coord-.5);
+    float lit=smoothstep(.10,.17,r)*exp(-21.*r*r)*(1.-smoothstep(.38,.5,r));
+    gl_FragColor=vec4(vec3(1.,.41,.08)*lampTint,lit*(.31+.05*spark));
+   }`
+ }));
+ contact.rotation.x=-Math.PI/2;
+ A.add(contact);
  const haze=new T.Mesh(new T.PlaneGeometry(.44,.44),new T.ShaderMaterial({
   uniforms:{spark,lampTint},vertexShader:vertex,transparent:true,...additive,depthWrite:false,
   fragmentShader:`varying vec2 coord;uniform float spark;uniform vec3 lampTint;
@@ -98,6 +110,7 @@ export function lotusLamp(A,C){
  return function update(i,reduced){
   const s=i?.relic;
   lamp.visible=haze.visible=!!s?.visible;
+  contact.visible=lamp.visible&&s.state==='ready';
   wave.visible=!!s?.wave&&s.age<.63;
   if(!s)return false;
   const t=reduced?0:s.seconds;
@@ -107,6 +120,11 @@ export function lotusLamp(A,C){
   flame.rotation.z=.058*Math.sin(t*2.5);
   flame.scale.y=.87+.18*spark.value;
   lamp.position.fromArray(s.position);lamp.quaternion.fromArray(s.rotation);
+  if(contact.visible){
+   lamp.position.y=s.floor+LOTUS_BASE*lamp.scale.y;
+   contact.position.set(lamp.position.x,s.floor+.0015,lamp.position.z);
+   contact.scale.copy(lamp.scale);
+  }
   haze.position.set(0,.04,0).applyQuaternion(lamp.quaternion).add(lamp.position);
   haze.quaternion.setFromRotationMatrix(view.fromArray(i.viewer));
   if(wave.visible){
