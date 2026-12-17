@@ -3,6 +3,7 @@ import {assembleVenue} from './venue.js';
 import {createPavilionSky} from './pavilion-sky.js';
 import {createPavilionWater} from './pavilion-water.js';
 import {createPavilionLamps} from './pavilion-lamps.js';
+import {createPavilionLife} from './pavilion-life.js';
 
 // Ink in the stone runs under the mother-of-pearl, with hairline gold on
 // the lobes of the outer flower. No scrolling texture under the feet.
@@ -98,12 +99,14 @@ export function buildPavilion(layers,assets){
    const sky=createPavilionSky(back,u);
    const water=createPavilionWater(back,u);
    const lamps=createPavilionLamps(back,u);
+   const life=createPavilionLife(back,u);
    return {update(state,scene,blend){
     lights[0].intensity=1.13+.16*scene.clock.mid;
     lights[1].intensity=.58+.18*scene.clock.bass;
     sky.update(zoneState(state,'far'),scene,blend);
     water.update(zoneState(state,'edge'),scene,blend);
     lamps.update(zoneState(state,'wings'),scene,blend);
+    life.update(zoneState(state,'edge'),scene,blend);
    }};
   }
  });

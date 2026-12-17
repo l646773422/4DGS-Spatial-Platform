@@ -1,6 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
 import {lampHousing,lampPanes,driftingGold} from './pavilion-lamps-geometry.js';
+import {pavilionBreeze} from './pavilion-life.js';
 
 // Flame centres in stage metres, shared by the physical lamps and the
 // specular projection on the lake. Keep the second pair low, beyond the
@@ -40,39 +41,60 @@ export function lampAccent(i,state){
 export function lampHeight(i,state,time,still){
  return festivalY(i,state.festivalTime??time,still)+(still?0:.092)*lampAccent(i,state);
 }
+
+// Rotate about the top eyelet. The glass, flame, haze and reflection all use
+// the translated centre, so the eyelet stays fixed while the base swings.
+export function lampPose(center,i,state,scene,t,extended,tilt){
+ const [x,,z]=lampSites(extended)[i],still=scene.intro?.reducedMotion;
+ const y=extended?lampHeight(i,state,scene.clock.time,still):pavilionLampY(i,t);
+ const wind=still?0:pavilionBreeze(t-.18*x+.13*z);
+ const pitch=still?0:-.045*wind+.031*Math.sin(1.27*t+i*1.32);
+ const roll=still?0:.096*wind+.032*Math.sin(1.51*t+i*2.21);
+ const sx=Math.sin(pitch),cx=Math.cos(pitch),sz=Math.sin(roll),cz=Math.cos(roll);
+ tilt?.set(sx,cx,sz,cz);
+ center.set(x+.351*sz*cx,y+.351*(1-cx*cz),z-.351*sx);
+}
 const lampVertex=`
  uniform float clock;
  uniform vec3 wick[8];
+ uniform vec4 tilt[24];
+ uniform float trailingWind[24];
  uniform float accent[24];
  varying float reply;
  attribute float part;
  varying vec3 objectPoint,normV,rounded,eye;
  varying vec2 panel;
  varying float kind,candle;
+ vec3 swing(vec3 p,vec4 a){
+  p.yz=mat2(a.y,a.x,-a.x,a.y)*p.yz;
+  p.xy=mat2(a.w,a.z,-a.z,a.w)*p.xy;
+  return p;
+ }
  void main(){
   reply=accent[gl_InstanceID];
   float i=float(gl_InstanceID),phase=clock*.88+2.63*i;
   float a=.405+i*.887+.21*sin(clock*.32+i);
   mat2 orbit=mat2(cos(a),-sin(a),sin(a),cos(a));
   vec3 q=position;
-  if(q.y<-.251){
-   float drop=-q.y-.251;
-   q.xz+=drop*drop*vec2(.56*sin(phase),.22*cos(phase*1.35));
-  }
+  vec4 angle=tilt[gl_InstanceID];
+  float drop=max(0.,-q.y-.249);
   if(abs(part-3.)<.1){
    float tip=smoothstep(-.064,.076,q.y);
-   q.x+=tip*(.017*sin(phase*3.3)+.009*cos(phase*1.45));
-   q.y+=tip*(.012*cos(phase*4.15)-.005*sin(phase*6.));
+   q.x+=tip*(.011*sin(phase*3.3)+.007*cos(phase*1.45)+.005*sin(9.2*clock+i));
+   q.y+=tip*(.011*cos(phase*4.15)-.004*sin(phase*6.));
   }
   candle=.93+.049*cos(phase*3.3)+.021*sin(phase*6.);
   objectPoint=q;panel=uv;kind=part;
   vec3 n=normal;
   q.xz=orbit*q.xz;
   n.xz=orbit*n.xz;
-  normV=normalMatrix*n;
+  normV=normalMatrix*swing(n,angle);
   // The blown panes have an arched shoulder, while the ribs, cap and
   // foot retain their crisp hammered planes.
-  rounded=normalMatrix*vec3(q.x,.29*q.y,q.z);
+  rounded=normalMatrix*swing(vec3(q.x,.29*q.y,q.z),angle);
+  q=swing(q,angle);
+  float lag=clock*1.43-.81-3.1*drop+i*1.91;
+  q.xz+=drop*drop*(vec2(.31*sin(lag),.22*cos(lag*1.23))+trailingWind[gl_InstanceID]*vec2(.49,.22));
   vec4 mv=modelViewMatrix*vec4(wick[gl_InstanceID]+q,1.);
   eye=-mv.xyz;
   gl_Position=projectionMatrix*mv;
@@ -271,8 +293,11 @@ export function createPavilionLamps(back,uniforms){
  root.name='Gilded offering lamps';root.visible=false;back.add(root);
  const extended=!!uniforms.shortForm;
  const wick=lampSites(extended).map(p=>new T.Vector3(...p));
+ const tilt=Array.from({length:24},()=>new T.Vector4());
+ const trailingWind=new Float32Array(24);
  const accent=new Float32Array(24);
- const shared={accent:{value:accent},clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,wick:{value:wick},show:{value:0},hazeExtent:{value:1}};
+ const shared={accent:{value:accent},clock:uniforms.clock,music:uniforms.music,gain:uniforms.gain,
+  wick:{value:wick},tilt:{value:tilt},trailingWind:{value:trailingWind},show:{value:0},hazeExtent:{value:1}};
  const count=wick.length;
  function batch(name,g,vertexShader,fragmentShader,order,options={}){
   g.instanceCount=count;
@@ -298,7 +323,8 @@ export function createPavilionLamps(back,uniforms){
    root.visible=shared.show.value>.001;
    if(!root.visible)return;
    for(let i=0;i<count;i++){
-    wick[i].y=extended?lampHeight(i,state,scene.clock.time,scene.intro.reducedMotion):pavilionLampY(i,t);
+    lampPose(wick[i],i,state,scene,t,extended,tilt[i]);
+    trailingWind[i]=scene.intro?.reducedMotion?0:pavilionBreeze(t-.31-.18*wick[i].x+.13*wick[i].z);
     accent[i]=lampAccent(i,state);
    }
    if(extended)for(const obj of root.children)if(obj!==petals)obj.geometry.instanceCount=(state.festivalTime??scene.clock.time)<18?8:count;

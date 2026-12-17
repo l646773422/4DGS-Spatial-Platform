@@ -1,6 +1,7 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pavilionReflectionGLSL} from './pavilion-sky.js';
-import {lampSites,lampHeight,lampAccent,pavilionLampY} from './pavilion-lamps.js';
+import {lampSites,lampPose,lampAccent} from './pavilion-lamps.js';
+import {pavilionBreeze} from './pavilion-life.js';
 
 const REACH=45;
 
@@ -49,6 +50,8 @@ const common=`
  uniform vec4 viewport;
  uniform sampler2D windField;
  uniform vec4 tide; // reach, travelled beat phase, pulse, reveal
+ uniform vec4 ripple;
+ uniform float breeze;
  varying vec3 lakePoint,lakeEye;
  const float level=-.38;
  const vec3 leafGold=vec3(1.,.575,.207);
@@ -62,8 +65,14 @@ const common=`
   vec2 crossWind=mat2(.968,.251,-.251,.968)*uv;
   vec4 b=texture2D(windField,crossWind*vec2(.159,.437)-vec2(.011,.032)*t)-.5;
   vec4 c=texture2D(windField,uv*vec2(.43,.93)+vec2(.019,.068)*t)-.5;
-  float wind=.91+.58*a.r-.52*a.g;
-  vec2 slope=(a.rg*.047+a.ba*.022+b.rg*.041+b.ba*.039+c.rg*.018)*wind;
+  float wind=.91+.58*a.r-.52*a.g+.076*breeze;
+  vec2 slope=(a.rg*.047+a.ba*.022+b.rg*.041+b.ba*.039+c.rg*.018+c.ba*.006)*wind;
+  vec2 delta=uv-ripple.xy;
+  if(ripple.w>0.&&dot(delta,delta)<.56){
+   float r=max(.001,length(delta)),d=r-ripple.z+.008*c.r;
+   float crest=sin(91.*d)*exp2(-213.*d*d);
+   slope+=delta/r*(ripple.w*crest*.022);
+  }
   fine=vec4(a.b+b.g+c.r,b.b+a.g+c.a,b.a-a.r+c.g,a.a+b.b+c.b);
   return normalize(vec3(slope.x,1.,slope.y));
  }
@@ -121,6 +130,11 @@ const surface=common+pavilionReflectionGLSL+`
   float path=smoothstep(.018,.23,roll+.42*fine.x-.16*fine.z);
   float fragments=.072+path*.71;
   c+=sky*fresnel*vec3(.92,.958,1.)*mix(1.,fragments,lunar);
+  if(ripple.w>0.&&distance(p.xz,ripple.xy)<.76){
+   float d=length(p.xz-ripple.xy)-ripple.z+.012*fine.x;
+   float arc=narrow(d,.012)+.43*narrow(d+.073,.008);
+   c+=vec3(.022,.041,.047)*arc*ripple.w*smoothstep(-.34,.57,fine.y);
+  }
   // A broken gold path under the moon. Only short ripples facing the source
   // pick up the warm glints; the rest of the basin stays cold near-black.
   vec3 moon=pavMoon;
@@ -146,7 +160,7 @@ const surface=common+pavilionReflectionGLSL+`
   float jitter=.018*fine.x+.026*fine.z;
   float ridge=narrow(phase+jitter,.005+px*.45)+.38*narrow(phase+.028+jitter,.003+px*.29);
   float flakes=smoothstep(-.34,.53,fine.y+.28*fine.w);
-  float pulse=(.068+.064*tide.z)*(.34+2.31*flakes);
+  float pulse=(.04+.043*tide.z)*(.34+2.31*flakes);
   c+=leafGold*mask*pulse*(ridge/(1.+px*41.)+.19*narrow(phase,.045));
   c+=leafGold*.031*narrow(dist-.075,.052);
   float goldDust=narrow(fine.x-.32*fine.y,.026)*smoothstep(.28,.72,fine.z);
@@ -231,7 +245,8 @@ function proxies(sitesList){
 const reflectionVertex=`
  attribute vec4 site;
  uniform mat4 stageInverse;
- uniform float wick[8],accent[24];
+ uniform vec3 wick[8];
+ uniform float accent[24];
  varying float reply;
  varying vec3 lakePoint,lakeEye;
  varying vec4 source;
@@ -242,14 +257,14 @@ const reflectionVertex=`
   vec2 width=vec2(5.05);
   float top=5.64;
   if(site.w>=0.){
-   source.y=wick[int(site.w)];reply=accent[int(site.w)];
+   source.xyz=wick[int(site.w)];reply=accent[int(site.w)];
    width=vec2(1.95);top=source.y+1.36;
   }else if(site.w< -3.){
    width=vec2(1.24);top=.03;
   }else if(site.w< -1.5){
    width=vec2(3.56,18.42);top=2.12;
   }
-  vec3 box=vec3(site.x,2.*y-mix(y+.003,top,.5-position.y),site.z);
+  vec3 box=vec3(source.x,2.*y-mix(y+.003,top,.5-position.y),source.z);
   box.xz+=width*position.xz;
   float t=max(.0,lakeEye.y-y)/max(.001,lakeEye.y-box.y);
   lakePoint=mix(lakeEye,box,t);
@@ -374,13 +389,17 @@ const reflection=common+`
   gl_FragColor=reflected*mask*(1.+reply);
  }`;
 
+const drops=[[-2.49,-3.44],[2.63,-2.77],[-3.52,.41],[3.52,1.89],[-.64,-5.9],[4.27,-3.41]];
+
 export function createPavilionWater(back,uniforms){
  const wind=windField();
  const tide=new T.Vector4();
  const extended=!!uniforms.shortForm,sites=lampSites(extended);
- const wick=new Float32Array(sites.length);
+ const wick=sites.map(p=>new T.Vector3(...p));
+ const ripple=new T.Vector4();
  const accent=new Float32Array(24);
- const shared={...uniforms,accent:{value:accent},windField:{value:wind},tide:{value:tide},wick:{value:wick}};
+ const shared={...uniforms,accent:{value:accent},windField:{value:wind},tide:{value:tide},
+  wick:{value:wick},ripple:{value:ripple},breeze:{value:0}};
  const lake=new T.Mesh(new T.CircleGeometry(1,96).rotateX(-Math.PI/2),new T.ShaderMaterial({
   uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:surface
  }));
@@ -407,8 +426,13 @@ export function createPavilionWater(back,uniforms){
    const still=scene.intro?.reducedMotion;
    const bpm=scene.clock.bpm??120;
    tide.set(REACH*built*built,still?0:time*bpm/240,still?0:uniforms.beat.value,progress);
+   shared.breeze.value=pavilionBreeze(time);
+   const event=Math.max(0,time/3.86+.34),index=Math.floor(event),age=event-index;
+   const [x,z]=drops[index%drops.length];
+   const fade=T.MathUtils.smoothstep(age,0,.1)*(1-T.MathUtils.smoothstep(age,.18,.78));
+   ripple.set(x,z,.052+.81*age,still||state.quality==='lite'?0:fade);
    for(let i=0;i<wick.length;i++){
-    wick[i]=extended?lampHeight(i,state,scene.clock.time,still):pavilionLampY(i,time);
+    lampPose(wick[i],i,state,scene,time,extended);
     accent[i]=lampAccent(i,state);
    }
   }
