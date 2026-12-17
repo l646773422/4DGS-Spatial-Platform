@@ -132,6 +132,11 @@ run('premiere-diagnostics',async ctx=>{
     return superFrame.apply(this,args);
    };
    renderer.render=function(...args){postFailure.render++;return render.apply(this,args);};
+   if(session){
+    const dispose=session.rig.dispose.bind(session.rig);
+    session.rig.dispose=()=>{dispose();throw Error('camera cleanup');};
+    window.releasedScene=scene;
+   }
    actor.fail(Error('sequence failed',{cause:Error('decode origin')}));
   });
   await ready();
@@ -140,6 +145,11 @@ run('premiere-diagnostics',async ctx=>{
   assert.equal(record.runId,id);assert.equal(record.stopReason,'actor-midshow');
   assert.equal(record.firstFatal.message,'sequence failed');assert.match(record.firstFatal.cause.stack,/decode origin/);
   assert.equal(record.snapshot.actorError,'sequence failed');
+  assert.equal(record.firstFatal.frameId,record.stopIntent.frameId);
+  if(!xr){
+   assert.ok(await page.evaluate(()=>releasedScene.disposed));
+   assert.ok(record.secondary.some(e=>e.message==='camera cleanup'));
+  }
   return id;
  }
  const immersive=await actorFailure(true),desktop=await actorFailure(false);
