@@ -128,14 +128,15 @@ export function entryLighting(light,line,clock,opening,programme={}){
   const standby=opening?.standby,prologue=line.introDuration>0;
   const age=standby?(opening.returnAge??-w):clock.time-w;
   const sky=smooth(prologue?-.8:-w,.6,age);
-  const spot=smooth(-.35,.9,age),set=smooth(.6,2.1,age),full=smooth(1.6,3,age);
+  const spot=smooth(-.35,0,age),set=smooth(.6,2.1,age),full=smooth(1.6,3,age);
   const level=programme.predawn??0;
   const power=level+(1-level)*(.23*sky+.47*spot+.16*set+.14*full);
   const visible=prologue?smooth(-.8,0,age):1;
   const exposure=programme.silhouette??.1;
   return {...light,theatreCues:[spot,set,full,sky],built:visible>0?1:0,opening:0,
    light:power*visible*light.grade.exposure,daylight:power,solarAge:age,
-   grade:{...light.grade,exposure:light.grade.exposure*(exposure+(1-exposure)*spot)*visible}};
+   grade:{...light.grade,exposure:light.grade.exposure*(exposure+(1-exposure)*spot)*visible,
+    rimBoost:1+((programme.rimBoost??1.5)-1)*spot*(1-.57*full)}};
  }
  if(opening?.standby)return {...light,built:0,light:0,grade:{...light.grade,exposure:0}};
  const t=clock.time,w=line.awakenAtSec;

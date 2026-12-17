@@ -7,7 +7,7 @@ import {smooth} from './score.js';
 
 const seat=[0,1.55,STAGE_VIEW_DISTANCE];
 // The desktop long lens crops out the arm's-length XR pedestal.
-const xrBase=[.53,0,3.75],desktopBase=[1.16,0,1.8];
+const xrBase=[.53,0,3.75],desktopBase=[1.16,0,1.8],wingBase=[1.72,0,1.62];
 const amber=[.86,.58,.26],ice=[.27,.64,.84];
 
 // A wide shot can exceed the XR ray range. Pick the tilted cap in world space.
@@ -77,7 +77,8 @@ export class RealityConsole{
   if(this.root!==root){
    this.hide();
    this.root=root;
-   this.base=localToWorld(root,s.preview?desktopBase:xrBase);
+   const desktop=s.director.clock.line.entryMode==='first-light'?wingBase:desktopBase;
+   this.base=localToWorld(root,s.preview?desktop:xrBase);
    this.seat=localToWorld(root,seat);
    this.consoles=[createConsole('premiere',consolePose(this.base,this.seat))];
    this.clickAt=-Infinity;
@@ -121,7 +122,8 @@ export class RealityConsole{
    const [x,y,z]=this.base;
    const p=point.set(x,y+.8,z).applyMatrix4(camera.matrixWorldInverse);
    const halfWidth=-p.z/camera.projectionMatrix.elements[0];
-   const shift=Math.min(.76*halfWidth,Math.max(.54*halfWidth,p.x))-p.x;
+   const edge=this.scene.director.clock.line.entryMode==='first-light'?.86:.76;
+   const shift=Math.min(edge*halfWidth,Math.max((edge-.22)*halfWidth,p.x))-p.x;
    if(this.shift===shift)return false;
    this.shift=shift;
    const m=camera.matrixWorld.elements;

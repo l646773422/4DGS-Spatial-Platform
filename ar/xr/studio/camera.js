@@ -11,6 +11,11 @@ export const shots=[
 
 // Clear the physical foreground structures and frame each set’s principal light.
 const framing={
+ 'snowfield-sunrise':{
+  0:[[0,1.55,4.2],[0,1.25,0],49],
+  1:[[2.91,.78,2.8],[0,.84,0],41],
+  2:[[-.87,.31,3.7],[0,1.05,0],43]
+ },
  'neon-arena':{
   0:[[0,1.16,4.72],[0,1.28,0],42],
   1:[[3.4,1.48,2.86],[0,.84,0],42],

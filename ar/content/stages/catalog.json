@@ -188,6 +188,43 @@
         "procedural": "neon-arena/manifest.json"
       },
       "show": "neon-arena/show.json"
+    },
+    {
+      "id": "snowfield-sunrise",
+      "resources": [
+        "snowfield-sunrise/audio/main.ogg",
+        "snowfield-sunrise/audio/main.m4a",
+        "snowfield-sunrise/audio/phrase-01.ogg",
+        "snowfield-sunrise/audio/phrase-01.m4a",
+        "snowfield-sunrise/audio/phrase-02.ogg",
+        "snowfield-sunrise/audio/phrase-02.m4a",
+        "snowfield-sunrise/audio/phrase-03.ogg",
+        "snowfield-sunrise/audio/phrase-03.m4a",
+        "snowfield-sunrise/audio/phrase-04.ogg",
+        "snowfield-sunrise/audio/phrase-04.m4a",
+        "snowfield-sunrise/audio/phrase-05.ogg",
+        "snowfield-sunrise/audio/phrase-05.m4a",
+        "snowfield-sunrise/audio/phrase-06.ogg",
+        "snowfield-sunrise/audio/phrase-06.m4a",
+        "snowfield-sunrise/audio/phrase-07.ogg",
+        "snowfield-sunrise/audio/phrase-07.m4a",
+        "snowfield-sunrise/audio/phrase-08.ogg",
+        "snowfield-sunrise/audio/phrase-08.m4a",
+        "snowfield-sunrise/audio/space.wav",
+        "snowfield-sunrise/show.json",
+        "snowfield-sunrise/premiere/stage.glb",
+        "snowfield-sunrise/premiere/house.hdr"
+      ],
+      "name": "雪原日出",
+      "show": "snowfield-sunrise/show.json",
+      "premiere": {
+        "model": "snowfield-sunrise/premiere/stage.glb",
+        "environment": "snowfield-sunrise/premiere/house.hdr",
+        "triangles": 40868
+      },
+      "model": "snowfield-sunrise/premiere/stage.glb",
+      "environment": "snowfield-sunrise/premiere/house.hdr",
+      "triangles": 40868
     }
   ],
   "files": [
@@ -820,6 +857,144 @@
       "bytes": 3288,
       "sha256": "34f4eb627a8005209f37996120426508adb7b4cfa63e3744383fb272c084f14f",
       "license": "neon-arena/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/main.ogg",
+      "bytes": 770280,
+      "sha256": "967d4622ae3b60d5e70f01dfe38d318bbe76602f8c9cc6c2bd68626924f0ed65",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/main.m4a",
+      "bytes": 791059,
+      "sha256": "f460b4c757f1a5055c51355e0967114bac326501cfff5d36064edc9fdf23fd83",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-01.ogg",
+      "bytes": 37905,
+      "sha256": "604cd5d3cdab9674436613259b8bddceaca6c987c734d7a0dc9318ce931d7455",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-01.m4a",
+      "bytes": 23649,
+      "sha256": "f9e26f403edb401e5ac328e901726aa0b92bcf7d3d076a59b15bfe4d250744b3",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-02.ogg",
+      "bytes": 40971,
+      "sha256": "077c8a4fdcc4a26e8d5e14f7c68ed97719f8e3c3e2c3a9d06888e1864713b468",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-02.m4a",
+      "bytes": 26818,
+      "sha256": "c59cb536f05de7f86d5ca8cd0d869eb5e4727689e3a9d4ae012a10875ce96cc9",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-03.ogg",
+      "bytes": 38463,
+      "sha256": "b3321841d35de54e75e69e3acb11a87543d9db1ae8d9ac4f6d915b7a77b9486d",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-03.m4a",
+      "bytes": 27444,
+      "sha256": "0c810a4601355645cb9094e1bc1ec76fbf5675f09ede6b23aa350df32984d0d9",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-04.ogg",
+      "bytes": 27713,
+      "sha256": "f0bf4e4948c99c80070abf785f7306a391aa895832668a0b21f37cb359686a54",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-04.m4a",
+      "bytes": 10574,
+      "sha256": "579e3ea212830d8a7a90948b5a577eb8ba06f04692326a04b2a78d98a42c143d",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-05.ogg",
+      "bytes": 27917,
+      "sha256": "2ae133d837d3f078f67d6ff1c152b34618ea5a24c8905170cbeddd3a437fc346",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-05.m4a",
+      "bytes": 11342,
+      "sha256": "fc83d4c41a0a2a670181ca5fa8bf3cb3839f7650b0040e8f972e2e3b10f2873c",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-06.ogg",
+      "bytes": 24749,
+      "sha256": "2f3c5bc36deefb99b717fb8bfd4613a14a7a2b4164f36a0b1984e42efee8799d",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-06.m4a",
+      "bytes": 30128,
+      "sha256": "ba48ae60edc42df189347e53a3fad2be2a26d745f4aabd751f8347f1d9a7b406",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-07.ogg",
+      "bytes": 22404,
+      "sha256": "2a2bf5180e7902b2551d72115ca2027de6d19268bcd8e563859a4c1b04743c46",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-07.m4a",
+      "bytes": 26704,
+      "sha256": "ddeb3b09ada627749f338dc376b21b9bf35c8af2467eb71ab3d0e34f6d77216a",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-08.ogg",
+      "bytes": 20859,
+      "sha256": "9e09fc734d7e5272802a3b0eb6be6a6ef29355109b42eaecfdf96c1889b3635e",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/phrase-08.m4a",
+      "bytes": 6088,
+      "sha256": "91a9a0b0b5caea1ab5a360cd402d0599f3d5b23a8c037eaf510c5854d3b5f573",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/audio/space.wav",
+      "bytes": 86444,
+      "sha256": "88f12afba89c58d445126df3c5f4bba882a1271ae89aa7a9d107ecd4217db492",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/show.json",
+      "bytes": 1167,
+      "sha256": "2c876be5f2574ff5d5ca8cbdb367db1837cad802457417fc458b2406bb71d087",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/premiere/stage.glb",
+      "bytes": 6406120,
+      "sha256": "40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/premiere/house.hdr",
+      "bytes": 2492130,
+      "sha256": "b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8",
+      "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "snowfield-sunrise/LICENSE.txt",
+      "bytes": 578,
+      "sha256": "6ca11805395612c5d5eca020d738bcde9a4ba85268c3c5386bd722a220f4fd36",
+      "license": "snowfield-sunrise/LICENSE.txt"
     }
   ]
 }
