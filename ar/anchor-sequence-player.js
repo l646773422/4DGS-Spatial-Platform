@@ -1,3 +1,4 @@
+import {SequenceWorkerClient} from './sequence-workers.js';
 import {actorTransform, localCamera} from './actor.js';
 
 import {isMobilePhone, isConstrainedXrDevice, sequencePeaks, sequencePlan} from './sequence-layout.js';
@@ -42,20 +43,11 @@ function reverseUint32(arr) {
   return out;
 }
 
-export class AnchorSequenceController {
+export class AnchorSequenceController extends SequenceWorkerClient {
   constructor(actor, sequence) {
-    this.actor = actor;
-    this.sequence = sequence;
-    this.disposed = false;
+    super(actor, sequence);
     this.slots = [];
     this.activeSlot = null;
-    this.decodeWorkers = [];
-    this.sortWorker = null;
-    this.requestSeq = 0;
-    this.pendingDecodes = new Map();
-    this.pendingSorts = new Map();
-    this.inFlightDecodes = new Map();
-    this.decodedQueue = new Map();
     this.uploadJob = null;
     this.pendingSortResult = null;
     this.sortBusy = false;
@@ -107,134 +99,12 @@ export class AnchorSequenceController {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./anchor-sequence-worker.js?v=3', import.meta.url);
-    const phone = isMobilePhone();
+    const workerUrl = new URL('./anchor-sequence-worker.js?v=4', import.meta.url);
     const constrained = isConstrainedXrDevice();
     const decodeCount = constrained
       ? 1
       : Math.min(4, Math.max(2, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
-    for (let i = 0; i < decodeCount; i++) {
-      const worker = new Worker(workerUrl);
-      const entry = { worker, busyCount: 0 };
-      worker.onerror = event => {
-        const err = new Error(event.message || 'Anchor 解码 Worker 出错');
-        for (const [reqId, pending] of this.pendingDecodes) {
-          if (pending.workerEntry === entry) {
-            this.pendingDecodes.delete(reqId);
-            pending.reject(err);
-          }
-        }
-        entry.busyCount = 0;
-        if (this.actor.metrics.ready && !this.disposed) this.actor.runtimeError(err);
-      };
-      worker.onmessage = ({ data }) => {
-        const pending = this.pendingDecodes.get(data.requestId);
-        if (!pending) return;
-        this.pendingDecodes.delete(data.requestId);
-        entry.busyCount = Math.max(0, entry.busyCount - 1);
-        if (data.type === 'error') pending.reject(Object.assign(new Error(data.message || 'Anchor 解码失败'), { name: data.errorName || 'Error' }));
-        else pending.resolve(data);
-      };
-      this.decodeWorkers.push(entry);
-    }
-
-    this.sortWorker = new Worker(workerUrl);
-    this.sortWorker.onerror = event => {
-      const err = new Error(event.message || 'Anchor 排序 Worker 出错');
-      for (const [, pending] of this.pendingSorts) pending.reject(err);
-      this.pendingSorts.clear();
-      this.sortBusy = false;
-      if (this.actor.metrics.ready && !this.disposed) this.actor.runtimeError(err);
-    };
-    this.sortWorker.onmessage = ({ data }) => {
-      const pending = this.pendingSorts.get(data.requestId);
-      if (!pending) return;
-      this.pendingSorts.delete(data.requestId);
-      if (data.type === 'error') pending.reject(new Error(data.message || 'Anchor 排序失败'));
-      else pending.resolve(data);
-    };
-  }
-
-  pickDecodeWorker() {
-    let best = this.decodeWorkers[0];
-    for (let i = 1; i < this.decodeWorkers.length; i++) {
-      if (this.decodeWorkers[i].busyCount < best.busyCount) best = this.decodeWorkers[i];
-    }
-    return best;
-  }
-
-  async decodeFrame(frameIndex, cameraBack, needCalibration = false) {
-    if (this.disposed) return Promise.reject(new DOMException('Disposed', 'AbortError'));
-    const frame = this.sequence.frames[frameIndex];
-    if (!frame) return Promise.reject(new Error(`帧索引越界: ${frameIndex}`));
-    const reader = this.sequence.reader;
-    const signal = reader?.epoch.signal;
-    const payload = reader ? await reader.frame(frameIndex) : null;
-    signal?.throwIfAborted();
-    const workerEntry = this.pickDecodeWorker();
-    const requestId = ++this.requestSeq;
-    workerEntry.busyCount++;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!this.pendingDecodes.delete(requestId)) return;
-        workerEntry.busyCount = Math.max(0, workerEntry.busyCount - 1);
-        reject(new Error(`读取第 ${frameIndex + 1} 帧超时`));
-      }, 30000);
-      this.pendingDecodes.set(requestId, {
-        workerEntry,
-        resolve: value => { clearTimeout(timer); resolve(value); },
-        reject: error => { clearTimeout(timer); reject(error); },
-      });
-      workerEntry.worker.postMessage({
-        type: payload ? 'decode-remote' : 'decode',
-        payload,
-        requestId,
-        frameIndex,
-        file: frame.file,
-        offset: frame.offset,
-        byteLength: frame.byteLength,
-        cameraBack: [...cameraBack],
-        needCalibration,
-      }, payload ? [payload] : []);
-    });
-  }
-
-  sortSlot(slot, cameraBack) {
-    if (this.disposed) return Promise.reject(new DOMException('Disposed', 'AbortError'));
-    const requestId = ++this.requestSeq;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!this.pendingSorts.delete(requestId)) return;
-        reject(new Error('深度排序超时'));
-      }, 15000);
-      this.pendingSorts.set(requestId, {
-        resolve: value => { clearTimeout(timer); resolve(value); },
-        reject: error => { clearTimeout(timer); reject(error); },
-      });
-      this.sortWorker.postMessage({
-        type: 'sort',
-        requestId,
-        slotId: slot.slotId,
-        frameIndex: slot.frameIndex,
-        cameraBack: [...cameraBack],
-      });
-    });
-  }
-
-  registerSlotInSortWorker(slot, targetFrame, decoded) {
-    // Copy only the small deterministic subset before transferring the full sort arrays.
-    const optics = this.actor.renderer.optics;
-    if (optics) slot.resource.subset = optics.select(decoded.visibleIds, decoded.sortPositions, null, slot.resource.subset);
-    this.sortWorker.postMessage(
-      {
-        type: 'register',
-        slotId: slot.slotId,
-        frameIndex: targetFrame,
-        visibleIds: decoded.visibleIds,
-        sortPositions: decoded.sortPositions,
-      },
-      [decoded.visibleIds.buffer, decoded.sortPositions.buffer]
-    );
+    this.startWorkers(workerUrl, decodeCount);
   }
 
   async uploadToSlot(slot, decoded, cameraBack, onProgress) {
@@ -908,19 +778,9 @@ export class AnchorSequenceController {
     if (this.disposed) return;
     this.disposed = true;
     this.sequence.reader?.abort();
-    const abort = new DOMException('Disposed', 'AbortError');
-    for (const [, pending] of this.pendingDecodes) pending.reject(abort);
-    for (const [, pending] of this.pendingSorts) pending.reject(abort);
-    this.pendingDecodes.clear();
-    this.pendingSorts.clear();
-    this.inFlightDecodes.clear();
-    this.decodedQueue.clear();
+    this.releaseWorkers();
     this.uploadJob = null;
     this.pendingSortResult = null;
-    for (const entry of this.decodeWorkers) entry.worker.terminate();
-    this.decodeWorkers = [];
-    this.sortWorker?.terminate();
-    this.sortWorker = null;
     if (this.slots.length && this.actor.renderer) {
       this.actor.renderer.releaseAnchorSlots(this.slots.map(s => s.resource));
     }

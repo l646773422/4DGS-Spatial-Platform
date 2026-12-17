@@ -68,7 +68,7 @@ export class ActorPlayer{
   this.controller=new AbortController();
  }
  async load(content,source=null,pendingError=null){
-  this.loadError=null;
+  this.loadError=null;this.failedSequence=null;
   this.content=content;this.metrics.contentId=content?.id;
   globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
   Object.assign(this.metrics,{loading:true,ready:false,error:null});this.last=null;
@@ -193,16 +193,25 @@ export class ActorPlayer{
   this.attemptController?.abort();this.unsubscribeSource?.();this.unsubscribeSource=null;
   this.source?.abort();this.source=null;this.plySequence?.dispose();this.plySequence=null;this.resident?.dispose();this.resident=null;this.renderer?.dispose();
  }
+ sequenceState(){
+  const stream=this.plySequence;
+  if(!stream)return this.failedSequence;
+  return {queue:stream.workerSnapshot?.(),stats:stream.stats&&{...stream.stats},
+   prepare:stream.lastPrepareStats&&{...stream.lastPrepareStats},clockTarget:this.metrics.clockTargetFrame,
+   frame:this.metrics.currentFrame,slots:this.renderer?.sequenceAllocations?.(),lastAllocation:this.renderer?.lastAllocation};
+ }
  runtimeError(error){
   if(this.disposed||this.metrics.error)return;
-  globalThis.__xrRecorder?.recordError?.('actor-runtime',error,true);
+  if(!this.recoveryUsed||this.metrics.loading)globalThis.__xrRecorder?.recordError?.('actor-runtime',error,true);
   if(this.metrics.loading){this.attemptController?.abort(error);this.resident?.dispose();return;}
   this.load(this.content,null,error);
  }
  fail(error,stage=this.failureStage){
   if(this.disposed||this.metrics.error)return;
-  globalThis.__xrRecorder?.recordError?.(`actor-fail:${stage}`,error,true);
   this.loadError=error;
+  this.failedSequence=this.sequenceState();
+  if(globalThis.__xrRecorder?.app!=='premiere'||this.metrics.loading)
+   globalThis.__xrRecorder?.recordError?.(`actor-fail:${stage}`,error,true);
   this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
   this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
  }

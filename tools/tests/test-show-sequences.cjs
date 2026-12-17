@@ -71,6 +71,7 @@ run('show-sequences',async({page,root,origin,library,frame,ranges,token})=>{
  assert.equal(await page.isVisible('#controls'),false);
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>!premiere.scene);
+ await page.waitForSelector('#enter:enabled');
  await page.goto(origin+'/ar/xr/editor/#token='+token);
  await page.waitForFunction(()=>window.showEditor?.ready);
  await page.click('[data-select="actor-main"]');
