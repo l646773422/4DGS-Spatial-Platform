@@ -290,6 +290,7 @@ export function evaluateBlueprintAtTime(show,compiled,time,options={}){
 
 export const FIELD_TIER=Object.freeze({
  'stage.id':'stage','opening.enabled':'stage','opening.startMode':'stage','opening.variant':'stage','audio.mainTrack':'audio','audio.introTrack':'audio','audio.transitionCue':'audio','cast.*.source':'actor','audio.source':'audio','audio.offsetSec':'audio','audio.fit':'audio',
+ 'cast.*.x-filter-isolated-splats':'actor',
  tables:'props',props:'props','props.*.assetId':'props','props.*.behavior':'props',
  'interactions.allowPropGrab':'props','effects.*.motif':'spectacle'
 });

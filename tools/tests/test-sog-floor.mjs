@@ -1,7 +1,36 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
 import {fitSogFloor,contactPatches} from '../../ar/sog-floor.js';
 import {actorTransform} from '../../ar/actor.js';
 import {createGrounding} from '../../ar/xr/objects/stage/grounding.js';
+import {classifyChange} from '../../ar/xr/show-blueprint.js';
+
+const {parseSogQuantizedFrame}=createRequire(import.meta.url)('../../ar/ply-sequence-worker.js');
+function crop(body){
+ const count=body+3,offset=48+4096,buffer=new ArrayBuffer(offset+count*20);
+ new Uint32Array(buffer,0,2).set([0x32474f53,count]);
+ new Float32Array(buffer,28,3).fill(1);
+ new Float32Array(buffer,48,4)[3]=.8;
+ const labels=new Uint16Array(buffer,offset,count*4);
+ labels.set([4096,4096,4096,0,65535,65535,65535,0,65535,0,0,0],body*4);
+ return buffer;
+}
+const source=crop(1024),bytes=source.slice(0);
+const original=parseSogQuantizedFrame(source);
+const clean=parseSogQuantizedFrame(source,undefined,false,true);
+assert.equal(original.visibleCount,1027);
+assert.equal(clean.count,original.count);
+assert.equal(clean.visibleCount,1025);
+assert.equal(clean.visibleIds.at(-1),1024);
+assert.equal(clean.sortPositions.length,clean.visibleCount*3);
+assert.equal(clean.order.length,clean.visibleCount);
+assert.equal(Math.max(...clean.order),1024);
+assert.deepEqual(source,bytes);
+assert.equal(parseSogQuantizedFrame(crop(30),undefined,false,true).visibleCount,33);
+const cast={'cast':[{id:'solo'}],effects:[],props:[],tables:[]};
+const cleaned=structuredClone(cast);
+cleaned.cast[0]['x-filter-isolated-splats']=true;
+assert.equal(classifyChange(cast,cleaned),'actor');
 
 const sequence={codec:'sog-quantized'};
 function sample(sign,sole=.01,count=240){
