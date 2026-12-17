@@ -8,7 +8,7 @@
 
 ```powershell
 curl.exe --silent --show-error --head http://127.0.0.1:8765/ar/content/catalog.json |
-  Select-String 'HTTP/|X-Show-Store|X-Report-Endpoint'
+  Select-String 'HTTP/|X-Show-Store|X-Report-Endpoint|X-Server-Revision'
 adb devices -l
 ```
 
