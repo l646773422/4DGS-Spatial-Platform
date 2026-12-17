@@ -168,8 +168,8 @@ export class PremiereScene extends XRObjectScene{
   if(!item)throw Error('没有找到主演员 '+source.assetId);
   return item;
  }
- applyBlueprint(show,{restart=false,reloadActor=false}={}){
-  this.queued={show,restart,reloadActor:reloadActor||!!this.queued?.reloadActor};
+ applyBlueprint(show,{restart=false,reloadActor=false,actor}={}){
+  this.queued={show,restart,actor,reloadActor:reloadActor||!!this.queued?.reloadActor};
   if(!this.applying){
    const flush=async()=>{
     while(this.queued&&!this.disposed){
@@ -181,7 +181,7 @@ export class PremiereScene extends XRObjectScene{
   }
   return this.applying;
  }
- async applyChange({show,restart,reloadActor}){
+ async applyChange({show,restart,reloadActor,actor}){
   const prev=this.blueprint;
   const tier=classifyChange(prev,show),tiers=changedTiers(prev,show);
   if(reloadActor)tiers.add('actor');
@@ -217,7 +217,7 @@ export class PremiereScene extends XRObjectScene{
   if(tiers.has('props'))await this.stageProps.install(show,signal);
   signal.throwIfAborted();
   if(tiers.has('actor')){
-   const entry=await this.actorFor(show,signal);
+   const entry=actor??await this.actorFor(show,signal);
    signal.throwIfAborted();
    await this.previewPerformer(entry);
    signal.throwIfAborted();
@@ -234,8 +234,17 @@ export class PremiereScene extends XRObjectScene{
   this.switching=true;
   try{
    const rows=this.library.items;
-   const id=rows[(rows.findIndex(row=>row.id===this.blueprint.id)+1)%rows.length].id;
-   const {show}=await this.library.get(id);
+   const row=rows[(rows.findIndex(row=>row.id===this.blueprint.id)+1)%rows.length];
+   if(this.resources.checkNextShow){
+    const next=await this.resources.checkNextShow(row,this.castRequest.signal);
+    if(!next||this.disposed)return;
+    const old=this.motions[0]?.entry;
+    const reloadActor=old?.id!==next.actor.id||old?.sha256!==next.actor.sha256||next.source==='file';
+    await this.applyBlueprint(next.blueprint,{restart:true,reloadActor,actor:next.actor});
+    if(!this.disposed)this.resources.onShowChange(next);
+    return;
+   }
+   const {show}=await this.library.get(row.id);
    if(!this.disposed)await this.applyBlueprint(show,{restart:true});
   }finally{this.switching=false;}
  }

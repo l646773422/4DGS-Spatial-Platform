@@ -110,6 +110,7 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
  }
  assert.deepEqual(cameras,stages.map(()=>[0,1.55,4.2]));
  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
+ await page.waitForSelector('#enter:enabled');
  await page.addInitScript(mockXR);
  await page.goto(origin+url+'&show='+custom.id);await page.click('#enter');await ready(custom.id);
  const measure=()=>page.evaluate(async()=>{

@@ -68,6 +68,8 @@ class TheatreServer(LocalServer):
 
 
 class TheatreHandler(show_store.CloseWriteRequests, Handler):
+    report_enabled = False
+
     def parse_request(self):
         if not BaseHTTPRequestHandler.parse_request(self):
             return False

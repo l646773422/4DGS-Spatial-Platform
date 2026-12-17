@@ -75,6 +75,7 @@ def sanitize_bench_token(raw, fallback="unknown", max_len=28):
 
 
 class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
+    report_enabled = True
     protocol_version = "HTTP/1.1"
 
     def parse_request(self):

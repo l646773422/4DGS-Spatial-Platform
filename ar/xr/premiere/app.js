@@ -7,8 +7,8 @@ import {PremiereAudio} from './audio.js';
 import {targetHit} from './input.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 import {XRCrashRecorder} from '../objects/crash-recorder.js';
-import {runPremierePreflight} from './preflight.js';
-import {offline,apiURL,diagnosticField} from '../offline/api.js';
+import {loadPremiereCatalog,runPremierePreflight} from './preflight.js';
+import {offline,diagnosticField} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
@@ -18,6 +18,7 @@ if(offline){
  params.set('all','1');
 }
 const isPico=/PicoBrowser/i.test(navigator.userAgent);
+const needsXR=offline&&/Android|Pico/i.test(navigator.userAgent);
 const defaultXrScale=.85;
 function selectCadence(session,cur){
  if(!isPico||params.get('xrRate')==='native')return;
@@ -64,11 +65,12 @@ let activeNoticeLevel='info',lastClockTime=null,lastReportedFail=null;
 function notice(message,level='info'){
  const el=$('notice');
  activeNoticeLevel=message?level:'info';
- el.textContent=message;
+ $('noticeText').textContent=message;
+ $('dismissNotice').hidden=level!=='error';
  el.dataset.level=activeNoticeLevel;
  el.hidden=!message;
 }
-$('notice').onclick=()=>{if(activeNoticeLevel==='error')notice('');};
+$('dismissNotice').onclick=()=>notice('');
 function persistFatalError(stage,message){
  if(!message)return;
  const live=session?.scene??immersive;
@@ -95,21 +97,19 @@ function restoreLastError(){
   notice(`上次演出异常退出（${where}）：${prev.message}（点击关闭）`,'error');
  }catch{}
 }
-let catalogItems=[],localMediaSequences=[],pickerReady=false;
-let preflightAbort=null,lastPreflight=null;
-let deviceChecked=false;
-function offlineReady(){
- return deviceChecked&&lastPreflight?.showId===selected.id&&['ok','warn'].includes(lastPreflight.result.status);
-}
-function updateOfflineEntry(){
- if(!offline)return;
- $('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=busy||!offlineReady();
- if(!preferred&&/Android|Pico/i.test(navigator.userAgent))$('enter').disabled=true;
+let catalog,pickerReady=false,deviceReady=false,generation=0,preflightAbort,lastPreflight,activeSelection;
+const castId=params.get('cast'),content=params.get('content');
+const admits=result=>result?.status==='ok'||result?.status==='warn';
+function syncEntry(){
+ const ready=kind=>!busy&&deviceReady&&lastPreflight?.generation===generation&&admits(lastPreflight.modes[kind]);
+ $('enter').disabled=!ready(preferred?'xr':'desktop')||needsXR&&!preferred;
+ $('desktop').disabled=!ready('desktop');
+ $('vrOnly').disabled=retry.disabled=!ready('xr');
+ for(const el of [$('castSelect'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
+ for(const el of $('venues').children)el.disabled=busy;
 }
 function renderPreflight(state){
  const el=$('castPreflight');
- if(!el)return;
- if(!state){el.hidden=true;el.textContent='';return;}
  el.hidden=false;
  el.dataset.status=state.status;
  el.textContent='';
@@ -121,41 +121,56 @@ function renderPreflight(state){
  el.append(head);
  const notes=(state.issues||[]).filter(i=>i.level!=='error'||i.text!==state.summary);
  if(notes.length){
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='查看全部提示（'+notes.length+'）';
   const ul=document.createElement('ul');ul.className='pf-list';
-  for(const item of notes.slice(0,3)){
+  for(const item of notes){
    const li=document.createElement('li');
    li.dataset.level=item.level;
    li.textContent=item.text;
    ul.append(li);
   }
-  el.append(ul);
+  details.append(summary,ul);el.append(details);
+ }
+ if(state.status==='unknown'||state.status==='error'||catalog?.mediaError){
+  const button=document.createElement('button');
+  button.type='button';button.textContent='重新预检';button.onclick=populateCastPicker;
+  el.append(button);
  }
 }
-async function refreshPreflight(){
- if(!pickerReady||!selected||!$('castPreflight'))return;
+function checking(headline){
+ generation++;
  preflightAbort?.abort();
- if(offline){lastPreflight=null;updateOfflineEntry();}
- const ac=new AbortController();
- preflightAbort=ac;
- const showRow=selected,actorOverride=selectedActor();
- const castVal=castState(showRow.id).value;
- const isXr=!!preferred||isPico;
- renderPreflight({status:'checking',headline:'正在预检播放可行性…',summary:'校验序列帧头、峰值点数与显存池'});
+ preflightAbort=new AbortController();
+ lastPreflight=null;
+ syncEntry();
+ renderPreflight({status:'checking',headline});
+ return generation;
+}
+function showCheck(){
+ if(!lastPreflight)return;
+ const result=lastPreflight.modes[preferred?'xr':'desktop'];
+ lastPreflight.result=result;
+ renderPreflight(result);
+ syncEntry();
+}
+async function refreshPreflight(){
+ if(!pickerReady||!selected||busy)return;
+ const id=checking('正在预检，请稍候');
+ const showRow=selected,actorOverride=selectedActor(),signal=preflightAbort.signal;
+ const castValue=castState(showRow.id).value;
  try{
-  const result=await runPremierePreflight({
-   showRow,library,actorOverride,catalogItems,localMediaSequences,isXr,signal:ac.signal
-  });
-  if(ac.signal.aborted||selected?.id!==showRow.id)return;
-  lastPreflight={showId:showRow.id,castValue:castVal,result};
-  renderPreflight(result);
-  updateOfflineEntry();
-  recorder?.mark('preflight',{showId:showRow.id,status:result.status,summary:result.summary,metrics:result.metrics});
+  const check=await runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,signal});
+  if(id!==generation||signal.aborted)return;
+  const modes=check.modes??{xr:check,desktop:check};
+  lastPreflight={generation:id,showId:showRow.id,castValue,modes,selection:check.selection};
+  showCheck();
+  recorder.mark('preflight',{showId:showRow.id,status:lastPreflight.result.status,metrics:lastPreflight.result.metrics});
  }catch(err){
-  if(err?.name==='AbortError')return;
-  const msg=err?.message||String(err);
-  const result={status:'error',headline:'预检异常',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
-  lastPreflight={showId:showRow.id,castValue:castVal,result};
-  renderPreflight(result);
+  if(id!==generation||signal.aborted)return;
+  const result={status:'unknown',headline:'预检未完成',summary:err.message};
+  lastPreflight={generation:id,showId:showRow.id,castValue,modes:{xr:result,desktop:result}};
+  showCheck();
  }
 }
 const castByShow=new Map();
@@ -176,16 +191,21 @@ function syncCastUI(){
  }else if(fileOpt){
   fileOpt.remove();
  }
- sel.value=[...sel.options].some(o=>o.value===st.value)?st.value:'';
- if(sel.value!==st.value)st.value=sel.value;
+ for(const option of [...sel.options])if(option.dataset.unavailable)option.remove();
+ if(st.value&&![...sel.options].some(o=>o.value===st.value)){
+  const pending=new Option('上次选择 · 目录中暂不可用',st.value);
+  pending.dataset.unavailable='1';
+  sel.add(pending);
+ }
+ sel.value=st.value;
  if(!status)return;
- if(!st.value)status.textContent='';
+ if(!st.value)status.textContent=catalog?.mediaError?'本地媒体目录读取失败，可重新预检':'';
  else if(st.value==='file'&&st.fileActor)status.textContent=describeSequence(st.fileActor.localSequence);
  else status.textContent='已指定当前剧目舞者';
 }
-function selectedActor(){
+function selectedActor(id=selected?.id){
  if(offline)return null;
- const st=castState(selected?.id);
+ const st=castState(id);
  if(!st.value)return null;
  if(st.value==='file')return st.fileActor;
  if(st.value.startsWith('seq:'))return {kind:'local-media',mediaId:st.value.slice(4)};
@@ -257,8 +277,8 @@ function close({keepNotice=false}={}){
  immersive?.dispose();immersive=null;
  audio.releaseVenue();
  $('theatre').hidden=true;$('foyer').hidden=false;
- $('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=false;
- updateOfflineEntry();
+ activeSelection=null;
+ syncEntry();
  $('receipt').hidden=!measurement&&!trace?.entries;
  controls();$('credits').hidden=true;
  preferences();if(!keepNotice)notice('');
@@ -321,8 +341,20 @@ function update({clock,stageState,zone}){
   if(b.getAttribute('aria-pressed')!==String(!!value))b.setAttribute('aria-pressed',String(!!value));
  }
 }
+async function checkNextShow(row,signal){
+ const owner=activeSelection;
+ const isXr=owner.deviceMode==='xr';
+ const check=await runPremierePreflight({showRow:row,library,actorOverride:selectedActor(row.id),content,signal,isXr});
+ signal.throwIfAborted();
+ if(owner!==activeSelection)return null;
+ if(!admits(check)){notice('换场预检未通过 · '+check.summary,'error');return null;}
+ return Object.freeze({...check.selection,deviceMode:owner.deviceMode,generation,castValue:castState(row.id).value,
+  result:check.modes[owner.deviceMode]});
+}
 function options(){
- return {audio,library,stage:selected.stageId,showId:selected.id,castId:params.get('cast'),content:params.get('content'),localActor:selectedActor(),reduced,error,notify:notice,update,exit:close};
+ const {stageId,showId,castId,content,blueprint,actor}=activeSelection;
+ return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,
+  onShowChange:next=>{activeSelection=next;},reduced,error,notify:notice,update,exit:close};
 }
 async function prepareTheatre(){
  runtime??=await import('./runtime.js');
@@ -449,17 +481,23 @@ const recorder=new XRCrashRecorder({
 recorder.install();
 restoreLastError();
 async function start(xr,light=lightEntry){
- if(busy||offline&&!offlineReady())return;
- const curCast=castState(selected?.id).value;
- if(lastPreflight&&lastPreflight.showId===selected?.id&&lastPreflight.castValue===curCast&&lastPreflight.result?.status==='error'){
-  notice('预检未通过，已拦截入场 · '+lastPreflight.result.summary,'error');
-  recorder.mark('preflight-blocked',{showId:selected.id,summary:lastPreflight.result.summary},true);
+ if(busy)return;
+ const kind=xr?'xr':'desktop';
+ const current=lastPreflight,result=current?.modes[kind];
+ if(!current||current.generation!==generation||current.showId!==selected.id||!deviceReady){
+  notice('正在预检，请稍候');
   return;
  }
+ if(!admits(result)){
+  notice('预检未通过，已拦截入场 · '+result.summary,'error');
+  return;
+ }
+ const curCast=current.castValue;
+ activeSelection=Object.freeze({...current.selection,generation,deviceMode:kind,castValue:curCast,result});
  try{sessionStorage.removeItem(LAST_ERROR_KEY);}catch{}
  retry.hidden=true;
  startupError='';lastClockTime=null;lastReportedFail=null;
- busy=true;$('enter').disabled=$('desktop').disabled=$('vrOnly').disabled=true;
+ busy=true;syncEntry();
  recorder.mark('show-start',{xr:!!xr,mode:xr||'desktop',showId:selected.id,stageId:selected.stageId,cast:curCast||'default'},true);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
@@ -539,80 +577,62 @@ window.premiere={get session(){return session;},get scene(){return session?.scen
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
  const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
- const prevXr=!!preferred||isPico;
+ deviceReady=true;
  preferred=ar?'immersive-ar':vr?'immersive-vr':null;
  $('device').textContent=ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机';
  if(preferred&&lightEntry)$('device').textContent+=' · 低负载模式';
  if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
  $('desktop').hidden=!preferred;
- if(offline&&!preferred&&/Android|Pico/i.test(navigator.userAgent)){
+ if(needsXR&&!preferred){
   $('device').textContent='当前运行时未提供沉浸式 WebXR，请返回宿主检查 PICO Browser';
   $('desktop').hidden=false;
  }
- $('enter').disabled=false;
- deviceChecked=true;
- updateOfflineEntry();
- if(pickerReady&&((!!preferred||isPico)!==prevXr))refreshPreflight();
+ if(lastPreflight)showCheck();else syncEntry();
 }
 async function populateCastPicker(){
+ if(busy)return;
+ pickerReady=false;
+ const id=checking('正在读取素材目录…');
+ const signal=AbortSignal.any([preflightAbort.signal,AbortSignal.timeout(20000)]);
+ const next=await loadPremiereCatalog(library,signal);
+ if(id!==generation)return;
+ catalog=next;
  const sel=$('castSelect');
- if(!sel)return;
- try{
-  const res=await fetch(new URL('../../content/catalog.json',import.meta.url),{cache:'no-store'});
-  if(res.ok){
-   const cat=await res.json();
-   catalogItems=(cat.items||[]).filter(a=>a.type==='4dgs');
-   for(const item of catalogItems){
-    sel.add(new Option('内置 · '+(item.name||item.id),'cat:'+item.id));
-   }
-  }
- }catch{}
- if(library.dynamic)try{
-  const res=await fetch(apiURL('local-media'),{cache:'no-store'});
-  if(res.ok){
-   const data=await res.json();
-   localMediaSequences=data.sequences||[];
-   for(const seq of localMediaSequences){
-    sel.add(new Option('本地库 · '+seq.id,'seq:'+seq.id));
-   }
-  }
- }catch{}
+ for(const option of [...sel.options])if(option.value&&option.value!=='file')option.remove();
+ for(const item of catalog.actors)sel.add(new Option('内置 · '+(item.name||item.id),'cat:'+item.id));
+ for(const seq of catalog.sequences??[])sel.add(new Option('本地库 · '+seq.id,'seq:'+seq.id));
  pickerReady=true;
  syncCastUI();
- refreshPreflight();
+ return refreshPreflight();
 }
-if($('pickLocalSeq'))$('pickLocalSeq').onclick=()=>$('localSeqInput').click();
-if($('localSeqInput'))$('localSeqInput').onchange=async e=>{
+$('pickLocalSeq').onclick=()=>{if(!busy)$('localSeqInput').click();};
+$('localSeqInput').onchange=async e=>{
  const files=[...e.target.files];
  e.target.value='';
- if(!files.length||!selected)return;
- const showId=selected.id,status=$('castStatus');
- status.textContent='正在读取本机序列…';
- renderPreflight({status:'checking',headline:'正在解析本机序列…',summary:'检查容器结构与帧载荷'});
+ if(!files.length||!selected||busy||!pickerReady)return;
+ const showId=selected.id,id=checking('正在解析本机序列…');
+ $('castStatus').textContent='正在读取本机序列…';
  try{
   const seq=await inspectLocalPlySequence(files);
+  if(id!==generation||busy)return;
   if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=true;
   const st=castState(showId);
   st.fileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
    defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
   st.value='file';
-  if(selected?.id===showId){syncCastUI();refreshPreflight();}
+  notice('');
  }catch(err){
-  const msg=err?.message||String(err);
-  if(selected?.id===showId){
-   status.textContent='读取失败：'+msg;
-   const result={status:'error',headline:'本机序列不可播放',summary:msg,issues:[{level:'error',text:msg}],metrics:null};
-   lastPreflight={showId,castValue:castState(showId).value,result};
-   renderPreflight(result);
-   notice('序列文件校验失败 · '+msg,'error');
-  }
+  if(id!==generation||busy)return;
+  notice('候选文件读取失败，已保留原舞者 · '+err.message,'error');
  }
-};
-if($('castSelect'))$('castSelect').onchange=()=>{
- if(!selected)return;
- castState(selected.id).value=$('castSelect').value;
  syncCastUI();
+ return refreshPreflight();
+};
+$('castSelect').onchange=()=>{
+ if(!selected||!pickerReady||busy)return;
+ castState(selected.id).value=$('castSelect').value;
+ notice('');syncCastUI();
  refreshPreflight();
 };
 populateCastPicker();

@@ -1,4 +1,4 @@
-import {openAsBlob,readFileSync} from 'node:fs';
+import {openAsBlob,readFileSync,statSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {validateShowBlueprint,compileCueSheet} from '../../ar/xr/show-blueprint.js';
 import {runPremierePreflight} from '../../ar/xr/premiere/preflight.js';
@@ -16,6 +16,16 @@ const decode={
  'i3dv-anchor':require('../../ar/anchor-sequence-worker.js').parseI3a1Frame
 };
 const {shows,catalog,paths,target}=JSON.parse(readFileSync(process.argv[2],'utf8'));
+// Preflight reads the same FTC config and model as the site, with no network access.
+const content=new URL('../../ar/content/',import.meta.url);
+globalThis.fetch=async(url,{method='GET',signal}={})=>{
+ signal?.throwIfAborted();
+ if(!(url instanceof URL)||!url.href.startsWith(content.href))throw Error('Non-local preflight request');
+ if(method==='HEAD'&&url.pathname.endsWith('.ftc'))
+  return new Response(null,{headers:{'Content-Length':String(statSync(url).size)}});
+ if(method==='GET'&&url.pathname.endsWith('/config.json'))return new Response(readFileSync(url));
+ throw Error('Unexpected preflight request');
+};
 const planOptions={premiere:true,headset:true,phone:false,constrained:true,halfFloat:target.halfFloat};
 
 async function inspect(meta){
@@ -76,8 +86,8 @@ async function validate(){
   compileCueSheet(show);
   const actor=sequences.get(show.cast[0].source.mediaId);
   const result=await runPremierePreflight({showRow:show,library:{dynamic:true,get:async()=>({show})},
-   actorOverride:actor?{localSequence:actor.seq}:null,catalogItems:catalog.actors,
-   localMediaSequences:catalog.sequences,isXr:true,signal:new AbortController().signal});
+   actorOverride:actor?{localSequence:actor.seq,sha256:catalog.sequences.find(s=>s.id===show.cast[0].source.mediaId).sha256}:null,
+   catalog,isXr:true,maxTextureSize:target.maxTextureSize,forceFloat32:!target.halfFloat,signal:new AbortController().signal});
   if(!['ok','warn'].includes(result.status))throw Error(show.id+' '+result.summary);
   const fx=catalog.soundBytes[show.stage.id];
   const extra=show.opening?.enabled||show.entryMode==='blackout-drop'?Math.round(.89*192000):0;

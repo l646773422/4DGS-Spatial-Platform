@@ -19,20 +19,20 @@
   </div>
   <nav><a class="home-link" href="../home/">← 主页</a><button id="sound" aria-pressed="true"><i><b></b><b></b><b></b><b></b></i><span>声音开启</span></button><button id="motion" aria-pressed="false">低运动</button></nav>
  </header>
- <section aria-live="polite">
+ <section>
   <div class="premiere"><span id="number">01</span> <em></em> 空间首映</div>
   <h1 id="title">星穹剧场</h1>
   <div id="english">LUMINA</div>
   <p id="story"></p>
   <div class="launch">
    <button id="enter" disabled>步入星穹剧场 <svg width="32" height="16" viewBox="0 0 32 16" aria-hidden="true"><path d="M0 8H29L21 1M29 8L21 15" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
-   <button id="vrOnly" hidden>仅 VR</button>
-   <button id="desktop" hidden>桌面预览</button>
+   <button id="vrOnly" hidden disabled>仅 VR</button>
+   <button id="desktop" hidden disabled>桌面预览</button>
   </div>
   <div id="castBar">
    <label for="castSelect">舞者</label>
-   <select id="castSelect" aria-label="选择舞者或序列"><option value="">随剧目默认</option></select>
-   <button id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
+   <select disabled id="castSelect" aria-label="选择舞者或序列"><option value="">随剧目默认</option></select>
+   <button disabled id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
    <input id="localSeqInput" type="file" accept=".gsseq,.ply,.i3dv" multiple hidden>
    <span id="castStatus"></span>
   </div>
@@ -63,5 +63,5 @@
  <div id="credits" hidden><button data-action="replay">再演一场</button><button data-action="venue">下一出剧目</button><button data-action="exit">退出</button></div>
 </div>
 <canvas id="immersive" hidden></canvas>
-<div role="status" id="notice" hidden></div>
+<div id="notice" hidden><span role="status" id="noticeText"></span><button id="dismissNotice" type="button" aria-label="关闭错误提示" hidden>关闭</button></div>
 </body></html>
