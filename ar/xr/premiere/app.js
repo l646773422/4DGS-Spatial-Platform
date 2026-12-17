@@ -10,6 +10,18 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 const $=id=>document.getElementById(id);
 const library=await openLibrary();
 const params=new URLSearchParams(location.search);
+const isPico=/PicoBrowser/i.test(navigator.userAgent);
+const defaultXrScale=isPico?.625:.85;
+function selectCadence(session,cur){
+ if(!isPico||params.get('xrRate')==='native')return;
+ if(!Array.from(session?.supportedFrameRates??[]).includes(72)||!session.updateTargetFrameRate)return;
+ if(session.frameRate===72)return;
+ Promise.resolve().then(()=>session.updateTargetFrameRate(72)).then(()=>{
+  if(cur)cur.refreshHz=session.frameRate??72;
+ }).catch(error=>{
+  if(cur)cur.rateError=error.name;
+ });
+}
 const FEATURED=['opening-antigravity','latin-neon-arena'];
 const requestedShow=params.get('show')??params.get('stage');
 const featured=FEATURED.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
@@ -243,6 +255,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   measurement=new XRMeasurement();
   diagnostics.current.refreshHz=host.session?.frameRate??null;
+  selectCadence(host.session,diagnostics.current);
   host.renderer.traceWarmGpu=params.get('gpuTimer')!=='off';
   focus=new runtime.PremiereFocus(media);
  },
@@ -265,7 +278,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   if(fail&&host.phase==='idle'){close();notice('头显会话未能启动 · '+fail.message);}
  }
 },{
- renderScale:.85,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
+ renderScale:defaultXrScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
 });
@@ -279,9 +292,10 @@ async function start(xr,light=lightEntry){
  // Both privileged operations must start before the first asynchronous boundary.
  audio.unlock();
  if(xr){
-  // Keep normal quality by default. A user-initiated retry requests about
-  // half as many XR pixels without changing actor precision or the clock.
-  host.options.renderScale=light?.60:params.get('xrQuality')==='clear'?1:.85;
+  // Match classic XR's verified 72 Hz PICO balanced scale (0.625) by default on
+  // PicoBrowser while preserving explicit quality overrides and non-PICO defaults.
+  const xrQuality=params.get('xrQuality');
+  host.options.renderScale=light?.60:xrQuality==='clear'?1:xrQuality==='high'?.85:defaultXrScale;
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);
@@ -373,7 +387,7 @@ async function populateCastPicker(){
    }
   }
  }catch{}
- try{
+ if(library.dynamic)try{
   const res=await fetch('/api/local-media',{cache:'no-store'});
   if(res.ok){
    const data=await res.json();
