@@ -193,3 +193,25 @@ test('entrance checkpoints retain the earlier rows if the process is lost before
  assert.equal(saved.frameRing.rows[0][0],1);
  assert.ok(Buffer.byteLength(JSON.stringify(saved))<=60000);
 });
+
+test('actor release errors cannot suppress the original midshow failure or skip later cleanup',async t=>{
+ const {ActorPlayer}=await import('../../ar/actor.js');
+ const h=harness(t),r=h.create('premiere',null);
+ r.startRun(context);
+ const old=globalThis.__xrRecorder;
+ globalThis.__xrRecorder=r;
+ t.after(()=>{globalThis.__xrRecorder=old;});
+ const actor=new ActorPlayer(null),order=[];
+ actor.metrics.loading=false;
+ actor.plySequence={dispose(){order.push('worker');throw Error('release worker');}};
+ actor.renderer={dispose(){order.push('gpu');throw Error('release gpu');}};
+ const root=Error('bad frame',{cause:Error('decode')});
+ actor.fail(root,'decode');
+ assert.equal(actor.loadError,root);
+ assert.equal(actor.metrics.error,'bad frame');
+ assert.deepEqual(order,['worker','gpu']);
+ r.finish({...failure(),stopReason:'actor-midshow',firstFatal:{message:root.message,stack:root.stack}});
+ const report=r.reportFor(r.runId);
+ assert.equal(report.firstFatal.message,'bad frame');
+ assert.deepEqual(report.secondary.map(e=>e.message),['release worker','release gpu']);
+});
