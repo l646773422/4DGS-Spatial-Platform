@@ -1,0 +1,173 @@
+{
+  "stage": "steppe-horizon",
+  "source": "https://polyhaven.com/license",
+  "assets": [
+    {
+      "id": "mpumalanga_veld",
+      "authors": [
+        "Greg Zaal"
+      ],
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/mpumalanga_veld",
+      "resolution": "2k",
+      "files": [
+        {
+          "key": "hdri",
+          "path": "mpumalanga_veld_2k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/mpumalanga_veld_2k.hdr",
+          "bytes": 6567668,
+          "md5": "bcad31f42e58a745c57d1cb8601dd0b5",
+          "sha256": "022abc9226595e1c5997fc0788d234c54df37fed1fd8d5f06663d73b72a0f5d7"
+        }
+      ]
+    },
+    {
+      "id": "brown_mud_dry",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/brown_mud_dry",
+      "resolution": "1k",
+      "files": [
+        {
+          "key": "Diffuse",
+          "path": "brown_mud_dry_diff_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_mud_dry/brown_mud_dry_diff_1k.png",
+          "bytes": 2530538,
+          "md5": "285628a97ccbcaa4463c875cb5cda5f3",
+          "sha256": "2e2ae48facfb3e5f682329b11b12aee6e2e02a733c4c2f44a4baca9ae0432ae1"
+        },
+        {
+          "key": "nor_gl",
+          "path": "brown_mud_dry_nor_gl_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_mud_dry/brown_mud_dry_nor_gl_1k.png",
+          "bytes": 2602244,
+          "md5": "9db228ea7ef6cd633a848250aab38676",
+          "sha256": "725f8a314d112c0581bdd88d2ef990f6e0821cc072860bd207ff7fa2879411c8"
+        },
+        {
+          "key": "arm",
+          "path": "brown_mud_dry_arm_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_mud_dry/brown_mud_dry_arm_1k.png",
+          "bytes": 1720369,
+          "md5": "acc3e4111d86a55b34ed4e8fb17b0845",
+          "sha256": "87da1bd7db2d1c92ef3f2569e22d436d4d78b4986f82cfcb4a8f9a4486d3f5fd"
+        }
+      ]
+    },
+    {
+      "id": "sparse_grass",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/sparse_grass",
+      "resolution": "1k",
+      "files": [
+        {
+          "key": "Diffuse",
+          "path": "sparse_grass_diff_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sparse_grass/sparse_grass_diff_1k.png",
+          "bytes": 5697636,
+          "md5": "e4c7593acc6bd6b937e43351fadc41aa",
+          "sha256": "ab60bc2f607801de291b826514cd13615397a903e861f0974c61c67849b7eb2d"
+        },
+        {
+          "key": "nor_gl",
+          "path": "sparse_grass_nor_gl_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sparse_grass/sparse_grass_nor_gl_1k.png",
+          "bytes": 6096327,
+          "md5": "a09e4b0ea1cbec68992cfae5b00c2607",
+          "sha256": "6b46042ca4b8890067a1f930b40580b9f21a5096d7e9ecd883fa4af223dc1b3a"
+        },
+        {
+          "key": "arm",
+          "path": "sparse_grass_arm_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/sparse_grass/sparse_grass_arm_1k.png",
+          "bytes": 4141772,
+          "md5": "181429c6f06f05cee297939329960b6d",
+          "sha256": "ba143ca48136073e758c7fa416dd468b9904c2461d035c8bb0fa642cfb1a6a90"
+        }
+      ]
+    },
+    {
+      "id": "aerial_grass_rock",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/aerial_grass_rock",
+      "resolution": "1k",
+      "files": [
+        {
+          "key": "Diffuse",
+          "path": "aerial_grass_rock_diff_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.png",
+          "bytes": 6322654,
+          "md5": "c8e58b31d224fd27c5d8674ffb1c14e2",
+          "sha256": "375dcb05aaced6f690ae53016a45f9a6b780a5b66f77f0a53a90ce840b4d71bc"
+        },
+        {
+          "key": "nor_gl",
+          "path": "aerial_grass_rock_nor_gl_1k.png",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_grass_rock/aerial_grass_rock_nor_gl_1k.png",
+          "bytes": 6366521,
+          "md5": "7f8e7115d05196a294c10e545fa35fd5",
+          "sha256": "23bf3adc3f0d2a59eac317718377ca681dab9398fe824eb89925f89a2469f62e"
+        }
+      ]
+    },
+    {
+      "id": "rock_moss_set_02",
+      "authors": [
+        "Kless Gyzen"
+      ],
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rock_moss_set_02",
+      "resolution": "1k",
+      "files": [
+        {
+          "key": "gltf",
+          "path": "rock_moss_set_02_1k.gltf",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_02/rock_moss_set_02_1k.gltf",
+          "bytes": 11608,
+          "md5": "257569e8c064d0cf198ff866446a5f96",
+          "sha256": "c3b992a7622e94f7d8da97a47277a2a5177a513af0312a127ec908d4056c97db"
+        },
+        {
+          "key": "include",
+          "path": "rock_moss_set_02.bin",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_02/rock_moss_set_02.bin",
+          "bytes": 1316572,
+          "md5": "a63878339f14feceab7347cc28110eaa",
+          "sha256": "2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5"
+        },
+        {
+          "key": "include",
+          "path": "textures/rock_moss_set_02_diff_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_diff_1k.jpg",
+          "bytes": 194307,
+          "md5": "50a31622ba7d6f3b8157035ce375de4d",
+          "sha256": "91dd2cc77d5198b067d77e5bdb3fa8ee7b8950aeff5aec2c1ccaddb76dcca481"
+        },
+        {
+          "key": "include",
+          "path": "textures/rock_moss_set_02_nor_gl_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_nor_gl_1k.jpg",
+          "bytes": 273527,
+          "md5": "936601de53528f15a12d16a7e187a4f1",
+          "sha256": "dd2503789089fb72ef469efd14364d393e769c0de8781a251475cac7e0b6f51d"
+        },
+        {
+          "key": "include",
+          "path": "textures/rock_moss_set_02_rough_1k.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_rough_1k.jpg",
+          "bytes": 146226,
+          "md5": "5de4c0669f19304230fa550a8f3ac0f4",
+          "sha256": "12252219a98a560940359973e83af831abdcfab0ead3f0a2a7b135a0143105f1"
+        }
+      ]
+    }
+  ]
+}

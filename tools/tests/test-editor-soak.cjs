@@ -50,7 +50,9 @@ run('upgrade-soak',async({page,origin,token,frame,screenshot,file})=>{
    const {renderer,gl,scene}=session,d=scene.director;
    d.playing=false;
    let error=0;
-   for(const t of long?[1.55,5.85,7.32,11.49,21.2,26.70]:[1.67,13.2,18.70]){
+   // Visit the middle reconstruction waves on every short show. Jumping
+   // straight to 13.2 leaves some material VAOs dependent on handoff timing.
+   for(const t of long?[1.55,5.85,7.32,11.49,21.2,26.70]:[1.67,2.4,3.7,13.2,18.70]){
     d.seek(t);
     for(let i=0;i<6;i++)await new Promise(requestAnimationFrame);
     error|=gl.getError();

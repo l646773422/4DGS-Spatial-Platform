@@ -35,7 +35,7 @@ const assert=require('node:assert/strict');
   {intro:{...base.intro,mode:'manual'}},{intro:{...base.intro,reducedMotion:1}},
   {intro:{...base.intro,preset:'scan'}},{environment:{...base.environment,transition:'blueprint'}}
  ])assert.throws(()=>migratePreset({...base,...bad}));
- assert.deepEqual(STAGE_IDS,['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena']);
+ assert.deepEqual(STAGE_IDS,['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto']);
  assert.deepEqual(INTRO_PRESETS,['wormhole-full','wormhole-express','holo-totem','stage-materialize','instant']);
  assert.deepEqual(INTRO_MODES,['auto','hybrid','interactive']);
  const entry={id:LOCAL_SEQUENCE_ASSET_ID,kind:'motion',name:'anchor',localSequence:{
@@ -112,6 +112,6 @@ const assert=require('node:assert/strict');
  stage.reset();
  assert.throws(()=>stage.update(next,{...layout,yaw:NaN}),RangeError);
  assert.throws(()=>stage.update(next,{stageCenter:[0,Infinity,1]}),RangeError);
- assert.equal(passes,90);
+ assert.equal(passes,15*(STAGE_IDS.length-1));
  console.log('PASS · schema v3 migration, '+passes+' stage/intro persistence round trips, explicit off, room coordinates and stable placement');
 })().catch(e=>{console.error(e);process.exitCode=1;});

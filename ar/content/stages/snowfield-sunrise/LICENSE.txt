@@ -1,0 +1,11 @@
+snowfield-sunrise
+
+Original staging, geometry arrangements, baked lighting, music and sound design by LUMINA.
+This work incorporates the following CC0-1.0 materials from Poly Haven.
+https://polyhaven.com/license
+
+stierberg_sunrise by Grzegorz Wronkowski  https://polyhaven.com/a/stierberg_sunrise
+snow_02 by Rob Tuytel  https://polyhaven.com/a/snow_02
+snow_field_aerial by Rob Tuytel  https://polyhaven.com/a/snow_field_aerial
+rock_face_03 by Dario Barresi, Rico Cilliers  https://polyhaven.com/a/rock_face_03
+rock_face_01 by Dario Barresi  https://polyhaven.com/a/rock_face_01

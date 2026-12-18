@@ -10,7 +10,10 @@ const collection={
  'celestial-pavilion':['天宫镜水','月光映入镜水，风灯和金色花瓣掠过浮台。'],
  'abyssal-aurora':['深渊极光','巨石随极光起伏，一束逆光从深渊升起。'],
  'cyber-observatory':['赛博星轨','站上星图圆盘，观看三重金属巨环交错运行。'],
- 'neon-arena':['心动竞技场','紫红弧幕与镜面阶梯随节拍交替发光。']
+ 'neon-arena':['心动竞技场','紫红弧幕与镜面阶梯随节拍交替发光。'],
+ 'snowfield-sunrise':["雪原日出","在蓝冰湖面迎接日出，回头能看见雪峰上方的落月。"],
+ 'steppe-horizon':["辽阔草原","云影掠过草海，敖包旁的经幡迎风舒展。回身能看见羊群。"],
+ 'dunhuang-grotto':["盛唐敦煌","循着一束明窗天光，抬头看三兔共耳的藻井，回身看窟外风沙。"]
 };
 const intros={'wormhole-full':'星穹三幕','wormhole-express':'极速跃迁','holo-totem':'星耀圣物','stage-materialize':'原地建台',instant:'直入'};
 const modes={auto:'自动',hybrid:'混合',interactive:'交互'};

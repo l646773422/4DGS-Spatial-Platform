@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/offline-pico"))
 from snapshot import AR, TARGET, TOOLS, Asset, Snapshot, collect, encode, run_node, scan_sequence
 from bundle import LIMIT, PIECE, layout
-from show_blueprint import derive
+from show_blueprint import STAGES, derive
 from show_media import CODECS
 
 
@@ -126,7 +126,7 @@ class PackageTests(unittest.TestCase):
 
     def test_classic_and_explicit_default(self):
         shot = self.content("neon-arena", "celestial-pavilion", "neon-arena", classic=True, default="celestial-pavilion")
-        self.assertEqual(len(shot.reports["stages"]), 5)
+        self.assertEqual(len(shot.reports["stages"]), len(STAGES))
         self.assertIn("/ar/xr/index.html", shot.assets)
         self.assertIn("/ar/content/environments/catalog.json", shot.assets)
         listing = json.loads(shot.assets["/api/shows"].source)

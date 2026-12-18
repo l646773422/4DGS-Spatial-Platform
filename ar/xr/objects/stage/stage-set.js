@@ -3,6 +3,17 @@ import {punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 
+export const BUILDERS=Object.freeze({
+ 'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
+ 'celestial-pavilion':async()=>(await import('./celestial-pavilion.js')).buildPavilion,
+ 'abyssal-aurora':async()=>(await import('./abyssal-aurora.js')).buildAbyss,
+ 'cyber-observatory':async()=>(await import('./cyber-observatory.js')).buildObservatory,
+ 'neon-arena':async()=>(await import('./neon-arena.js')).buildArena,
+ 'snowfield-sunrise':async()=>(await import('./snowfield-sunrise.js')).buildSnowfield,
+ 'steppe-horizon':async()=>(await import('./steppe-horizon.js')).buildSteppe,
+ 'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
+});
+
 function inventory(scenes,assets,spectacle){
  const owned=o=>assets?.owns(o);
  const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
@@ -26,7 +37,7 @@ function inventory(scenes,assets,spectacle){
  // glTF can produce several sampler wrappers for the same KTX source.
  // r170 allocates one GL texture for identical source and sampler state.
  const storage=new Map();
- let textureBytes=0;
+ let textureBytes=0,ktx2Bytes=0;
  for(const t of images){
   const signature=[t.wrapS,t.wrapT,t.wrapR,t.magFilter,t.minFilter,t.anisotropy,t.internalFormat,t.format,
    t.type,t.generateMipmaps,t.premultiplyAlpha,t.flipY,t.unpackAlignment,t.colorSpace].join(',');
@@ -34,11 +45,16 @@ function inventory(scenes,assets,spectacle){
   const variants=storage.get(t.source);
   if(variants.has(signature))continue;
   variants.add(signature);
-  if(t.mipmaps?.length)textureBytes+=t.mipmaps.reduce((s,m)=>s+(m.data?.byteLength??0),0);
-  else if(t.image?.data?.byteLength&&!t.generateMipmaps)textureBytes+=t.image.data.byteLength;
-  else if(t.image)textureBytes+=Math.ceil(t.image.width*t.image.height*4*(t.generateMipmaps?4/3:1));
+  if(t.mipmaps?.length){
+   const bytes=t.mipmaps.reduce((s,m)=>s+(m.data?.byteLength??0),0);
+   textureBytes+=bytes;
+   if(t.isCompressedTexture)ktx2Bytes+=bytes;
+  }else if(t.image){
+   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*4;
+   textureBytes+=Math.ceil(bytes*(t.generateMipmaps?4/3:1));
+  }
  }
- return {geometryBytes,textureBytes,textureAllocations:[...storage.values()].reduce((n,v)=>n+v.size,0),dispose(){
+ return {geometryBytes,textureBytes,ktx2Bytes,textureAllocations:[...storage.values()].reduce((n,v)=>n+v.size,0),dispose(){
   for(const s of scenes)s.traverse(o=>{if(o.isInstancedMesh&&!owned(o))o.dispose();});
   for(const m of materials)if(!owned(m))m.dispose();
   for(const g of geometry)if(!owned(g))g.dispose();
@@ -69,6 +85,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  try{
   if(id==='studio')set=buildStudio(layers);
   else{
+   if(!Object.prototype.hasOwnProperty.call(BUILDERS,id))throw Error('Unknown stage '+id);
    const {loadSetAssets}=await import('./assets.js');
    signal.throwIfAborted();
    assets=await loadSetAssets(id,renderer,signal,premiere);
@@ -76,14 +93,10 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    A.environment=assets.environment??null;
    if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
    back.add(assets.scene);
-   const build=id==='neon-arena'?(await import('./neon-arena.js')).buildArena:
-    id==='celestial-pavilion'?(await import('./celestial-pavilion.js')).buildPavilion:
-    id==='abyssal-aurora'?(await import('./abyssal-aurora.js')).buildAbyss:
-    id==='cyber-observatory'?(await import('./cyber-observatory.js')).buildObservatory:
-    (await import('./prism-nova.js')).buildNova;
+   const build=await BUILDERS[id]();
    signal.throwIfAborted();
-   set=build(layers,assets);
-   if(premiere&&assets.animations?.length){
+   set=await build(layers,assets,signal);
+   if((premiere||set.animationTime)&&assets.animations?.length){
     mixer=new T.AnimationMixer(assets.scene);
     for(const clip of assets.animations)mixer.clipAction(clip).play();
    }
@@ -94,7 +107,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    if(premiere&&config.programme){
     const {createSpectacle}=await import('../../premiere/spectacle.js');
     signal.throwIfAborted();
-    spectacle=createSpectacle(layers,config.programme);
+    // A plaque-only opening has no star flight. Changing entry mode reloads the set.
+    spectacle=createSpectacle(layers,config.programme,{starSign:!config.opening?.plaqueOnly});
     const {createWidgets}=await import('./widgets.js');
     signal.throwIfAborted();
     widgets=createWidgets(back);
@@ -122,8 +136,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
-  compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,hasOpaqueDepth:true,
-  ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,textureAllocations:resources.textureAllocations,
+  compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
+  ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
    ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
@@ -148,9 +162,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     if(state.waterArc)uniforms.waterArc.value.fromArray(state.waterArc);
     else uniforms.waterArc.value.set(0,0,0);
     uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
-    mixer?.setTime(scene.intro.reducedMotion?0:clock.stageTime);
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
    }
+   mixer?.setTime(scene.intro?.reducedMotion?0:(set.animationTime?.(clock,state)??clock.stageTime));
    if(state.theatreCues)uniforms.theatreCues.value.fromArray(state.theatreCues);
    else uniforms.theatreCues.value.set(1,1,1,1);
    guide?.(scene.zone,time);
@@ -183,7 +197,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    }
   },
   dispose(){
-   opening?.dispose();widgets?.dispose();spectacle?.dispose();set.dispose?.();
+   opening?.dispose?.();widgets?.dispose();spectacle?.dispose();set.dispose?.();
    mixer?.stopAllAction();
    mixer?.uncacheRoot(assets.scene);
    assets?.dispose();

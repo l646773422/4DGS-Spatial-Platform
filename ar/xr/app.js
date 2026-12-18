@@ -139,7 +139,7 @@ $('local-seq-fps').onchange=()=>{
  $('local-seq-status').textContent=describeSequence(entry.localSequence);
  update();
 };
-window.addEventListener('pagehide',()=>host.stop());window.addEventListener('error',e=>{diagnostics.error('window',e.error||e.message);update();});window.addEventListener('unhandledrejection',e=>{diagnostics.error('promise',e.reason);update();});
+window.addEventListener('pagehide',()=>host.stop('pagehide'));window.addEventListener('error',e=>{diagnostics.error('window',e.error||e.message);update();});window.addEventListener('unhandledrejection',e=>{diagnostics.error('promise',e.reason);update();});
 window.xrPlayer={state,host,placement,action,get frame(){return lastFrame;},report:()=>({...diagnostics.report(),scene:placement.snapshot(),actor:state.asset})};$('build').textContent=BUILD;$('ordinaryAr').href=experienceUrl(location.href,'ar');
 diagnostics.available.secure=isSecureContext;diagnostics.available.xr=!!navigator.xr;update();
 await Promise.allSettled([

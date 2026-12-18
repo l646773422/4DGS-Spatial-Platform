@@ -66,6 +66,11 @@ const streakFragment = /* glsl */`
   float energy = (core * tailProfile * 0.92 + headHot * 0.82) * vAlpha;
   if (energy < 0.003) discard;
   vec3 col = vColor * (0.82 + 0.65 * headHot);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) {
+   col = linearToOutputTexel(vec4(col * 1.35, 1.0)).rgb;
+   energy = min(1.0, energy * 1.35);
+  }
   gl_FragColor = vec4(col, energy);
  }
 `;
@@ -164,7 +169,16 @@ const nebulaFragment = /* glsl */`
   col += vec3(0.32, 0.24, 0.55) * innerRim * wisps * 0.25;
 
   float alpha = density * vDepthFade * (0.070 + 0.024 * uSpeedNorm);
-  gl_FragColor = linearToOutputTexel(vec4(col * uGain, alpha));
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  vec3 outCol = col * uGain;
+  if (sdr > 0.5) {
+   vec3 vivid = outCol * vec3(1.75, 1.08, 2.05) + irid * innerRim * 0.34 * uGain;
+   outCol = linearToOutputTexel(vec4(vivid, 1.0)).rgb;
+   float luma = dot(outCol, vec3(0.299, 0.587, 0.114));
+   outCol = max(vec3(0.0), mix(vec3(luma), outCol, 1.28));
+   alpha *= 1.75;
+  }
+  gl_FragColor = vec4(outCol, alpha);
  }
 `;
 
@@ -221,7 +235,13 @@ const sparkleFragment = /* glsl */`
   vec4 s = texture2D(uSparkle, vUv);
   float a = s.a * vAlpha;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vColor * s.rgb * a * 1.35, a);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) {
+   vec3 outCol = linearToOutputTexel(vec4(vColor * s.rgb * 1.65, 1.0)).rgb;
+   gl_FragColor = vec4(outCol, min(1.0, a * 1.35));
+  } else {
+   gl_FragColor = vec4(vColor * s.rgb * a * 1.35, a);
+  }
  }
 `;
 
@@ -266,11 +286,13 @@ const distantStarFragment = /* glsl */`
 
  void main() {
   if (vAlpha < 0.004) discard;
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
   if (vIsCenter > 0.5) {
    vec4 s = texture2D(uSparkle, gl_PointCoord);
    float a = s.a * vAlpha;
    if (a < 0.005) discard;
-   gl_FragColor = vec4(vColor * s.rgb, a);
+   vec3 outCol = sdr > 0.5 ? linearToOutputTexel(vec4(vColor * s.rgb * 1.45, 1.0)).rgb : vColor * s.rgb;
+   gl_FragColor = vec4(outCol, sdr > 0.5 ? min(1.0, a * 1.25) : a);
    return;
   }
   // Crisp analytic diamond-dust pinpoint (tiny 1-2px bright core, zero muddy blob)
@@ -281,7 +303,12 @@ const distantStarFragment = /* glsl */`
   float halo = exp(-r2 * 3.8) * 0.28;
   float energy = (core + halo) * vAlpha;
   if (energy < 0.004) discard;
-  gl_FragColor = vec4(vColor * (0.95 + 0.45 * core), energy);
+  vec3 starCol = vColor * (0.95 + 0.45 * core);
+  if (sdr > 0.5) {
+   starCol = linearToOutputTexel(vec4(starCol * 1.35, 1.0)).rgb;
+   energy = min(1.0, energy * 1.30);
+  }
+  gl_FragColor = vec4(starCol, energy);
  }
 `;
 

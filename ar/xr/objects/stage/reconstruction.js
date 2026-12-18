@@ -30,7 +30,8 @@ export function reconstruction(mesh,space,axis,bias,color){
     scanDistance=clamp(dot(assemblyGuide,vec4(length(site.xz),site.y,site.x,1.)),.001,1.);`);
   shader.fragmentShader=wave+shader.fragmentShader;
   if(stable.isShaderMaterial){
-   shader.fragmentShader=shader.fragmentShader.replace('vec4(c*gain,1.)','vec4(assemble(c)*gain,1.)');
+   shader.fragmentShader=shader.fragmentShader.replace('vec4(c*gain,1.)','vec4(assemble(c)*gain,1.)')
+    .replace('gl_FragColor=vec4(displayRGB(c*gain)','c=assemble(c); gl_FragColor=vec4(displayRGB(c*gain)');
   }else{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
     'outgoingLight=assemble(outgoingLight);\n#include <opaque_fragment>');

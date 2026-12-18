@@ -9,10 +9,10 @@ export class AdaptiveQuality{
   const params=new URLSearchParams(search);
   this.opticalOptions={};
   this.autoMirror=params.get('reflection')==='auto';
-  for(const k of ['reflection','coreDepth','detailPbr']){
+  for(const k of ['reflection','coreDepth','detailPbr','sunShadow']){
    if(params.has(k))this.opticalOptions[k]=['1','on'].includes(params.get(k));
   }
-  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:false});
+  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:false,sunShadow:false});
   const mode=params.get('adaptive');
   this.override=mode==='on'?true:mode==='off'?false:null;
   this.maxLevel=cap(Number(params.get('adaptiveMax')||4));
@@ -35,9 +35,10 @@ export class AdaptiveQuality{
    this.window.meanHz>=70&&this.window.p95Ms<=13.89&&this.window.callbackHz<80;
   const reflection=allow&&level<2&&(spare||wants('reflection'))&&(desktop||!pressure);
   const detailPbr=allow&&wants('detailPbr')&&level<3&&(desktop||!pressure);
+  const sunShadow=allow&&level<3&&this.opticalOptions.sunShadow!==false;
   const old=this.opticsV2;
-  if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr)
-   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr});
+  if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr||old.sunShadow!==sunShadow)
+   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr,sunShadow});
   return this.opticsV2;
  }
 

@@ -1,0 +1,11 @@
+dunhuang-grotto
+
+Original staging, geometry arrangements, baked lighting, music and sound design by LUMINA.
+This work incorporates the following CC0-1.0 materials from Poly Haven.
+https://polyhaven.com/license
+
+clay_plaster by Amal Kumar  https://polyhaven.com/a/clay_plaster
+sandstone_cracks by Rob Tuytel  https://polyhaven.com/a/sandstone_cracks
+old_sandstone_02 by Dimitrios Savva  https://polyhaven.com/a/old_sandstone_02
+sandstone_blocks_08 by Rob Tuytel  https://polyhaven.com/a/sandstone_blocks_08
+worn_rock_natural_01 by Rob Tuytel, Dimitrios Savva  https://polyhaven.com/a/worn_rock_natural_01

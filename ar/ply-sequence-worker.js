@@ -416,9 +416,20 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, 
   };
 }
 
+const SOG_AXIS_SEGMENTS = 1024;
+const SOG_AXIS_INV_FRAC = 1 / 64;
+
 function decodeSogAxis(q16, minVal, span) {
   const v = minVal + (q16 / 65535) * span;
   return v >= 0 ? Math.exp(v) - 1 : 1 - Math.exp(-v);
+}
+
+function fillSogAxisLut(table, minVal, span) {
+  const step = (64 / 65535) * span;
+  for (let k = 0; k <= SOG_AXIS_SEGMENTS; k++) {
+    const v = minVal + k * step;
+    table[k] = v >= 0 ? Math.exp(v) - 1 : 1 - Math.exp(-v);
+  }
 }
 
 // Opt-in for cropped solo captures. The top four bits address a 16³ grid
@@ -431,8 +442,13 @@ function sogCell(labels, i) {
 }
 
 function occupiedSogCells(count, labels, sh0, lut) {
-  const sizes = new Uint32Array(CELL_LAYER * CELL_ROW);
-  const solid = new Uint8Array(sizes.length), keep = new Uint8Array(sizes.length);
+  const totalCells = CELL_LAYER * CELL_ROW;
+  const sizes = decodeScratch.cellSizes || (decodeScratch.cellSizes = new Uint32Array(totalCells));
+  const solid = decodeScratch.cellSolid || (decodeScratch.cellSolid = new Uint8Array(totalCells));
+  const keep = decodeScratch.cellKeep || (decodeScratch.cellKeep = new Uint8Array(totalCells));
+  sizes.fill(0);
+  solid.fill(0);
+  keep.fill(0);
   let visible = 0;
   for (let i = 0; i < count * 4; i += 4) {
     const alpha = lut[sh0[i + 3] * 4 + 3];
@@ -506,27 +522,62 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
   const span0 = meansMax[0] - min0, span1 = meansMax[1] - min1, span2 = meansMax[2] - min2;
   const inv65535 = 1 / 65535;
   const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0, lut) : null;
+  const useAxisLut = Number.isFinite(min0 + min1 + min2 + span0 + span1 + span2) &&
+    Math.abs(min0) < 20 && Math.abs(min1) < 20 && Math.abs(min2) < 20 &&
+    Math.abs(min0 + span0) < 20 && Math.abs(min1 + span1) < 20 && Math.abs(min2 + span2) < 20;
 
-  for (let i = 0; i < count; i++) {
-    const p4 = i * 4;
-    const alpha = lut[sh0[p4 + 3] * 4 + 3];
-    if (!(alpha >= minAlpha)) continue;
+  if (useAxisLut) {
+    const tx = decodeScratch.sogLutX || (decodeScratch.sogLutX = new Float32Array(SOG_AXIS_SEGMENTS + 1));
+    const ty = decodeScratch.sogLutY || (decodeScratch.sogLutY = new Float32Array(SOG_AXIS_SEGMENTS + 1));
+    const tz = decodeScratch.sogLutZ || (decodeScratch.sogLutZ = new Float32Array(SOG_AXIS_SEGMENTS + 1));
+    fillSogAxisLut(tx, min0, span0);
+    fillSogAxisLut(ty, min1, span1);
+    fillSogAxisLut(tz, min2, span2);
+    for (let i = 0; i < count; i++) {
+      const p4 = i * 4;
+      const alpha = lut[sh0[p4 + 3] * 4 + 3];
+      if (!(alpha >= minAlpha)) continue;
+      if (occupied && !occupied[sogCell(meansLabel, p4)]) continue;
 
-    if (occupied && !occupied[sogCell(meansLabel, p4)]) continue;
-    const vx = min0 + meansLabel[p4] * inv65535 * span0;
-    const vy = min1 + meansLabel[p4 + 1] * inv65535 * span1;
-    const vz = min2 + meansLabel[p4 + 2] * inv65535 * span2;
-    const x = vx >= 0 ? Math.exp(vx) - 1 : 1 - Math.exp(-vx);
-    const y = vy >= 0 ? Math.exp(vy) - 1 : 1 - Math.exp(-vy);
-    const z = vz >= 0 ? Math.exp(vz) - 1 : 1 - Math.exp(-vz);
-    if (!Number.isFinite(x + y + z)) continue;
+      const qx = meansLabel[p4];
+      const qy = meansLabel[p4 + 1];
+      const qz = meansLabel[p4 + 2];
+      const ix = qx >>> 6;
+      const iy = qy >>> 6;
+      const iz = qz >>> 6;
+      const x = tx[ix] + (tx[ix + 1] - tx[ix]) * ((qx & 63) * SOG_AXIS_INV_FRAC);
+      const y = ty[iy] + (ty[iy + 1] - ty[iy]) * ((qy & 63) * SOG_AXIS_INV_FRAC);
+      const z = tz[iz] + (tz[iz + 1] - tz[iz]) * ((qz & 63) * SOG_AXIS_INV_FRAC);
 
-    visibleIds[visibleCount] = i;
-    const p3 = visibleCount * 3;
-    sortPositions[p3] = x;
-    sortPositions[p3 + 1] = y;
-    sortPositions[p3 + 2] = z;
-    visibleCount++;
+      visibleIds[visibleCount] = i;
+      const p3 = visibleCount * 3;
+      sortPositions[p3] = x;
+      sortPositions[p3 + 1] = y;
+      sortPositions[p3 + 2] = z;
+      visibleCount++;
+    }
+  } else {
+    for (let i = 0; i < count; i++) {
+      const p4 = i * 4;
+      const alpha = lut[sh0[p4 + 3] * 4 + 3];
+      if (!(alpha >= minAlpha)) continue;
+
+      if (occupied && !occupied[sogCell(meansLabel, p4)]) continue;
+      const vx = min0 + meansLabel[p4] * inv65535 * span0;
+      const vy = min1 + meansLabel[p4 + 1] * inv65535 * span1;
+      const vz = min2 + meansLabel[p4 + 2] * inv65535 * span2;
+      const x = vx >= 0 ? Math.exp(vx) - 1 : 1 - Math.exp(-vx);
+      const y = vy >= 0 ? Math.exp(vy) - 1 : 1 - Math.exp(-vy);
+      const z = vz >= 0 ? Math.exp(vz) - 1 : 1 - Math.exp(-vz);
+      if (!Number.isFinite(x + y + z)) continue;
+
+      visibleIds[visibleCount] = i;
+      const p3 = visibleCount * 3;
+      sortPositions[p3] = x;
+      sortPositions[p3 + 1] = y;
+      sortPositions[p3 + 2] = z;
+      visibleCount++;
+    }
   }
 
   if (visibleCount < count) {
@@ -696,6 +747,7 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
 }
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+  self.onmessageerror = () => self.postMessage({ type: 'messageerror', message: 'Worker 无法读取请求' });
   self.onmessage = async ({ data }) => {
     try {
       if (data.type === 'decode') {
@@ -799,13 +851,14 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
         slots.clear();
       }
     } catch (error) {
-      self.postMessage({
-        type: 'error',
-        errorName: error?.name,
-        requestId: data?.requestId,
-        frameIndex: data?.frameIndex,
-        message: error?.message || String(error),
-      });
+      const { type: stage, requestId, frameIndex, byteLength, slotId, uploadGen } = data ?? {};
+      const detail = { type: 'error', stage, requestId, frameIndex, byteLength, slotId, uploadGen,
+        errorName: error?.name, message: error?.message || String(error), stack: error?.stack };
+      if (error?.cause != null) {
+        try { detail.cause = (await import('./spatial/error-detail.js')).errorDetail(stage, error.cause); }
+        catch { detail.cause = { message: String(error.cause) }; }
+      }
+      self.postMessage(detail);
     }
   };
 }
