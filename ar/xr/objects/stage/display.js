@@ -1,14 +1,28 @@
 // The desktop linear target is tone mapped after bloom. Direct needs the
 // same curve here, before sRGB conversion. Dither stays fixed per eye.
 export const displayGLSL=`
- vec3 displayRGB(vec3 radiance){
+ float stageSDR(){return step(.3,linearToOutputTexel(vec4(.25)).r);}
+ float displayNoise(){
+  return fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
+ }
+ vec3 displayLinear(vec3 radiance){
   vec3 c=max(radiance,vec3(0.));
-  float sdr=step(.3,linearToOutputTexel(vec4(.25)).r);
   vec3 aces=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
-  float noise=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-  return max(vec3(0.),linearToOutputTexel(vec4(mix(c,aces,sdr),1.)).rgb+noise*sdr/255.);
+  return mix(radiance,aces,stageSDR());
+ }
+ vec3 displayRGB(vec3 radiance){
+  vec3 c=displayLinear(max(radiance,vec3(0.)));
+  return max(vec3(0.),linearToOutputTexel(vec4(c,1.)).rgb+displayNoise()*stageSDR()/255.);
+ }
+ vec3 displayRGB(vec3 radiance,float hdrNoise){
+  if(stageSDR()>0.)return displayRGB(radiance);
+  return linearToOutputTexel(vec4(radiance,1.)).rgb+hdrNoise;
  }
 `;
+
+// Three handles the output transfer after opaque_fragment on standard materials.
+export const opaqueDisplayGLSL=`outgoingLight=displayLinear(outgoingLight);
+ #include <opaque_fragment>`;
 
 export const filterGLSL=`
  float cellContrast(vec2 cells){

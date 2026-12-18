@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {opaqueDisplayGLSL} from './display.js';
 
 // Shared rendering mechanism. The building itself defines the propagation
 // coordinates and order. The normal program has no kill instruction.
@@ -31,10 +32,11 @@ export function reconstruction(mesh,space,axis,bias,color){
   shader.fragmentShader=wave+shader.fragmentShader;
   if(stable.isShaderMaterial){
    shader.fragmentShader=shader.fragmentShader.replace('vec4(c*gain,1.)','vec4(assemble(c)*gain,1.)')
-    .replace('gl_FragColor=vec4(displayRGB(c*gain)','c=assemble(c); gl_FragColor=vec4(displayRGB(c*gain)');
+    // ANGLE D3D11 can lose the result of a discard-capable function nested in displayRGB.
+    .replace('gl_FragColor=vec4(displayRGB(c*gain','c=assemble(c); gl_FragColor=vec4(displayRGB(c*gain');
   }else{
-   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-    'outgoingLight=assemble(outgoingLight);\n#include <opaque_fragment>');
+   const output=shader.fragmentShader.includes(opaqueDisplayGLSL)?opaqueDisplayGLSL:'#include <opaque_fragment>';
+   shader.fragmentShader=shader.fragmentShader.replace(output,'outgoingLight=assemble(outgoingLight);\n'+output);
   }
  };
  // Compile the inactive variant together with the steady mesh and retain it

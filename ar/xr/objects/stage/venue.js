@@ -1,5 +1,5 @@
 import {gateDetail} from './detail.js';
-import {filterGLSL} from './display.js';
+import {displayGLSL,filterGLSL,opaqueDisplayGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
 import {reconstruction,applyWaves} from './reconstruction.js';
@@ -41,19 +41,16 @@ const common=filterGLSL+`
   return mix(mix(grain(v),grain(v+vec2(1,0)),q.x),mix(grain(v+vec2(0,1)),grain(v+1.),q.x),q.y);
  }
 `;
-const dither=`
- float ign=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor.rgb+=ign*step(.0001,gain)*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));`;
 
 function painted(uniforms,fragment,deck){
  return new T.ShaderMaterial({
   uniforms:{...uniforms},vertexShader:vertex,vertexColors:true,
   defines:uniforms.shortForm?{PREMIERE:1}:{},
-  fragmentShader:(uniforms.shortForm?'uniform vec4 shortForm,uFootWake;uniform float responseAge,floorLight,replySide,downbeat;\n':'')+common+(deck?groundingGLSL:'')+fragment+`
+  fragmentShader:(uniforms.shortForm?'uniform vec4 shortForm,uFootWake;uniform float responseAge,floorLight,replySide,downbeat;\n':'')+common+displayGLSL+(deck?groundingGLSL:'')+fragment+`
   void main(){
    vec3 c=surface();
-   gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
-   ${dither}
+   float hdrNoise=displayNoise()*step(.0001,gain)*(1./1800.);
+   gl_FragColor=vec4(displayRGB(c*gain,hdrNoise),1.);
   }`
  });
 }
@@ -67,7 +64,7 @@ function porcelain(mat,uniforms,style){
   shader.vertexShader='varying vec3 sitePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(
    '#include <project_vertex>',`sitePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;
    #include <project_vertex>`);
-  shader.fragmentShader='uniform float gain,clock;uniform vec4 viewport,music,theatreCues;varying vec3 sitePos;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float gain,clock;uniform vec4 viewport,music,theatreCues;varying vec3 sitePos;\n'+displayGLSL+shader.fragmentShader
    .replace('#include <aomap_fragment>',`
     #ifdef USE_AOMAP
      vec3 atlas=texture2D(aoMap,vAoMapUv,1.1).rgb;
@@ -81,8 +78,9 @@ function porcelain(mat,uniforms,style){
     float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
     ${style.coat}
     outgoingLight*=gain;
-    #include <opaque_fragment>`)
-   .replace('#include <dithering_fragment>',dither);
+    ${opaqueDisplayGLSL}`)
+   .replace('#include <dithering_fragment>',`
+    gl_FragColor.rgb+=displayNoise()*step(.0001,gain)*mix(1./1800.,1./255.,stageSDR());`);
  };
  mat.customProgramCacheKey=()=>style.id+'-baked';
 }
