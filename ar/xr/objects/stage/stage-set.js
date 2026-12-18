@@ -90,7 +90,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    if(!Object.prototype.hasOwnProperty.call(BUILDERS,id))throw Error('Unknown stage '+id);
    const {loadSetAssets}=await import('./assets.js');
    signal.throwIfAborted();
-   assets=await loadSetAssets(id,renderer,signal,premiere);
+   assets=await loadSetAssets(id,renderer,signal,premiere,{desktop,pmremWidth:config?.pmremWidth});
    signal.throwIfAborted();
    A.environment=assets.environment??null;
    if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
@@ -140,7 +140,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   }}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
-   ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
+   ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
    environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},

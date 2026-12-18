@@ -128,8 +128,15 @@ async function boot(page,origin,id,cast,extra=''){
 }
 
 async function exit(page){
- await page.evaluate(()=>premiere.scene.command({action:'exit'}));
+ const generation=await page.evaluate(()=>{
+  const current=premiere.preflight.generation;
+  premiere.scene.command({action:'exit'});
+  return current;
+ });
  await page.waitForSelector('#foyer:visible');
+ // Navigating while the returning foyer rechecks its Range headers cancels those requests.
+ await page.waitForFunction(last=>premiere.preflight?.generation>last,generation);
+ assert.notEqual(await page.evaluate(()=>premiere.preflight.result.status),'error');
 }
 async function snapIn(page){
  await page.waitForFunction(()=>premiere.scene.lastFrameTime>=premiere.scene.nextSnapAt);

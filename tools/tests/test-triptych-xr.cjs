@@ -126,7 +126,8 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
    assert.equal(sample.path,'direct');
    assert.ok(sample.views.every(e=>e.calls>1&&e.calls<=28&&e.triangles>1&&e.triangles<=55000));
    assert.ok(sample.ledger.ktx2Bytes>0&&sample.ledger.ktx2Bytes<=24*1024**2);
-   assert.equal(sample.ledger.environmentBytes,24*1024**2);
+   assert.equal(sample.ledger.environmentBytes,6*1024**2);
+   assert.equal(sample.ledger.peakPmremBytes,16*1024**2);
    if(time>=6){
     assert.equal(sample.zone,Math.abs(x)>1.35);
     assert.equal(sample.guide,sample.zone);
@@ -155,7 +156,7 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
   assert.equal(report.actorScale,1);
   assert.ok(report.peakGpu<=175*1024**2&&report.peakLoadEstimate<=215*1024**2,
    'tracked and transient peak '+report.peakGpu+' / '+report.peakLoadEstimate);
-  assert.ok(report.resources.some(e=>e.event==='stage-prefilter'&&e.peakPmremBytes>0));
+  assert.ok(report.resources.some(e=>e.event==='stage-prefilter'&&e.peakPmremBytes===16*1024**2));
   assert.ok(report.resources.some(e=>e.event==='actor-upload'));
   if(clear)assert.ok(report.continuousSteady.windows.some(w=>w.distinctFrames>1&&w.last.slot!=null));
   await page.evaluate(()=>fakeXR.session.end());

@@ -205,7 +205,12 @@ async function catalogActor(source,catalog,signal){
 async function checkedActor(source,catalog,library,signal,filterIsolated){
  if(source.kind==='catalog')return {actor:await catalogActor(source,catalog,signal)};
  if(source.kind==='cast')return checkedSequence(await castEntry(source.id,signal),signal);
- if(source.localSequence)return checkedSequence(source,signal);
+ if(source.localSequence){
+  const checked=await checkedSequence(source,signal);
+  // A checked actor bypasses the runtime's local-file setup. Keep the Range reader's floor fit.
+  if(checked.seq.codec==='sog-quantized'&&!checked.seq.actorCalibration)checked.seq.fitSogFloor=true;
+  return checked;
+ }
  if(source.kind!=='local-media')throw Error('不支持的舞者来源');
  if(!library.dynamic)throw Error('静态站点不支持服务器本地序列');
  const meta=catalog.sequences.find(row=>row.id===source.mediaId);

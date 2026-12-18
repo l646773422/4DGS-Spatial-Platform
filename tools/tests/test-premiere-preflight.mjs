@@ -314,6 +314,15 @@ test('validate FTC configuration and check that its asset exists',async t=>{
  assert.equal(result.selection.etag,'"original"');
  assert.equal(result.selection.actor.sha256,config.sha256);
 });
+test('a downloaded SOG file keeps the same floor fit as Range playback after preflight',async()=>{
+ const localSequence=await inspectLocalPlySequence([new File([pack(2,[sog(),sog()])],'download.gsseq')]);
+ localSequence.filterIsolated=false;
+ const result=await check(originalShow,{actorOverride:{localSequence}});
+ const checked=result.selection.actor.localSequence;
+ assert.equal(checked.fitSogFloor,true);
+ assert.equal(checked.filterIsolated,false);
+ assert.equal(localSequence.fitSogFloor,undefined);
+});
 test('catalog failure is distinct from a missing clip or soundtrack',async()=>{
  const show=structuredClone(originalShow);
  show.cast[0].source={kind:'local-media',mediaId:'clip'};

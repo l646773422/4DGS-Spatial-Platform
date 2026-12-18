@@ -51,12 +51,16 @@ const site=`
  uniform highp sampler2D skyline,skyLUT;
 `+naturalLightGLSL+windGLSL+displayGLSL+reliefGLSL;
 
+// Three r170 generateCubeUVSize uses the packed target, including the extra roughness levels.
+function probeDefines(environment){
+ if(!environment)return {};
+ const h=environment.image.height,maxMip=Math.log2(h)-2;
+ return {ENVMAP_TYPE_CUBE_UV:'',CUBEUV_MAX_MIP:maxMip.toFixed(1),
+  CUBEUV_TEXEL_HEIGHT:1/h,CUBEUV_TEXEL_WIDTH:1/(3*Math.max(2**maxMip,112))};
+}
+
 const surface=`
  #include <common>
- #define ENVMAP_TYPE_CUBE_UV
- #define CUBEUV_TEXEL_WIDTH (1./1536.)
- #define CUBEUV_TEXEL_HEIGHT (1./2048.)
- #define CUBEUV_MAX_MIP 9.
  #include <cube_uv_reflection_fragment>
  uniform sampler2D baseMap,bumpMap,dataMap,lightMap,probe,dancerMap;
  uniform float dancerGain,horizonRange;
@@ -67,8 +71,15 @@ const surface=`
   vec3 n=normalize(n0),t=normalize(tan0.xyz-n*dot(n,tan0.xyz)),b=cross(n,t)*tan0.w;
   return normalize(n+strength*(t*(texel.r*2.-1.)+b*(texel.g*2.-1.)));
  }
+ vec3 probeLight(vec3 ray,float rough){
+  #ifdef ENVMAP_TYPE_CUBE_UV
+   return textureCubeUV(probe,ray,rough).rgb;
+  #else
+   return vec3(0.);
+  #endif
+ }
  vec3 reflectionProbe(vec3 v,vec3 n,float rough){
-  return min(vec3(2.),textureCubeUV(probe,reflect(-v,n),rough).rgb);
+  return min(vec3(2.),probeLight(reflect(-v,n),rough));
  }
  float normalVariance(vec3 n){
   vec3 dx=dFdx(n),dy=dFdy(n);
@@ -132,7 +143,7 @@ function pbrSurface(mesh,u,spec,code){
  const {map,normalMap,roughnessMap,aoMap}=mesh.material;
  if(!map||!normalMap||!roughnessMap||!aoMap||!mesh.geometry.attributes.tangent)throw Error('Incomplete PBR '+mesh.name);
  return new T.ShaderMaterial({
-  name:mesh.userData.finish,vertexColors:true,uniforms:{...u,
+  name:mesh.userData.finish,vertexColors:true,defines:probeDefines(u.probe.value),uniforms:{...u,
    baseMap:unit(map),bumpMap:unit(normalMap),dataMap:unit(roughnessMap),lightMap:unit(aoMap)},
   vertexShader:vertex+(spec.bend??'vec3 bend(){return vec3(0.);}')+project,
   fragmentShader:site+surface+code+spec.fragment+output,
