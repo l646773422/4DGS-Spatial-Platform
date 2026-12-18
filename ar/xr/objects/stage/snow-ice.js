@@ -16,7 +16,7 @@ export const snowLight=solarSky+`
   float cosine=max(0.,dot(n,sun));
   float back=pow(max(0.,dot(-v,sun)),6.);
   float fringe=back*(1.-max(0.,dot(v,n)))*(.15+.85*pack.b);
-  float sparkle=microGlints(p.xz/.006,n,v,sun,.897);
+  float sparkle=microGlints(p.xz/.006,n,v,sun,.897,glintRadius(p.xz/.006));
   float rough=mix(.17,.61,pack.g);
   vec3 direct=sunGold*(1.15*cosine+.047+.12*ggx(n,v,sun,rough)+sparkle*1.9);
   direct+=vec3(1.,.615,.309)*fringe*.49;
@@ -78,7 +78,7 @@ const frozen=`
   vec3 h=normalize(v+sun);
   float grains=rockNoise(p.xz*vec2(48.,126.));
   float smear=bell(h.x*6.3)*bell(h.z*1.37)*(.32+.68*grains);
-  float highlight=ggx(n,v,sun,.08)*.084+.76*smear+microGlints(p.xz/.006,n,v,sun,.897)*2.;
+  float highlight=ggx(n,v,sun,.08)*.084+.76*smear+microGlints(p.xz/.006,n,v,sun,.897,glintRadius(p.xz/.006))*2.;
   c+=sunGold*heating*(highlight+.013+.019*grains)*(1.+.26*gesture.w);
   if(dancerGain>0.&&length(p.xz)<2.5){
    vec2 at=(gl_FragCoord.xy-viewport.xy)/viewport.zw+n.xz*.018;

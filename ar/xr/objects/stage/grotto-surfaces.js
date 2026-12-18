@@ -13,6 +13,7 @@ const wall=`
   for(int i=0;i<12;i++){
    vec3 q=p-wick[i].xyz;
    float height=max(.23,q.y);
+   if(height>2.64||q.y<-.22)continue;
    float side=length(q.xz)/(.36+height*.387);
    smoke+=bell(side)*smoothstep(-.22,.46,q.y)*(1.-smoothstep(1.16,2.64,height));
   }
@@ -30,9 +31,13 @@ const wall=`
   vec3 c=tone*enclosure(n,atlas);
   vec2 q=(tile-vec2(.501,.408))*vec2(2.,1.);
   float halo=softLine(length(q)-.094,.0025);
-  vec3 along=tan0.xyz*q.y+vec3(0.,q.x,0.);
-  float roll=bell((q.x+.138-gesture.x*.32)*19.)*step(.001,gesture.x);
-  return mix(c,goldLeaf(v,n,along,peel,roll*.78+.21*theatreCues.z),halo*theatreCues.z);
+  float radius=glintRadius(goldCell());
+  if(halo*theatreCues.z>.001){
+   vec3 along=tan0.xyz*q.y+vec3(0.,q.x,0.);
+   float roll=bell((q.x+.138-gesture.x*.32)*19.)*step(.001,gesture.x);
+   c=mix(c,goldLeaf(v,n,along,peel,roll*.78+.21*theatreCues.z,radius),halo*theatreCues.z);
+  }
+  return c;
  }
 `;
 
@@ -155,7 +160,7 @@ const gilt=`
   float burnish=smoothstep(.34,.95,age.b);
   float wave=bell(3.4*(p.x+2.7-5.4*theatreCues.z))*theatreCues.z;
   float wear=clamp(.51*age.r+.38*burnish+.463*rockNoise(tile*8.7),0.,1.);
-  vec3 leaf=goldLeaf(v,n,t,wear,.72*light+.68*wave);
+  vec3 leaf=goldLeaf(v,n,t,wear,.72*light+.68*wave,glintRadius(goldCell()));
   float contour=clamp(.43+.76*abs(dot(n,normalize(vec3(.64,-.44,.51)))),.32,1.);
   vec3 lit=enclosure(n,atlas)+vec3(.464,.353,.214)*light;
   return leaf*(paint+.47)*(lit+daylight*.353*light)*contour*(.38+.62*atlas.r);

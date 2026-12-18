@@ -9,6 +9,7 @@ export const grottoLight=`
   for(int i=0;i<12;i++){
    vec3 d=wick[i].xyz-p;
    float r=dot(d,d);
+   if(r>10.32||wick[i].w<=0.)continue;
    float falloff=(1.-smoothstep(4.12,10.32,r))/(r+.071);
    float nl=max(.021,dot(n,d)*inversesqrt(r+.001));
    pool+=wick[i].w*falloff*(.062+.94*nl);
@@ -47,7 +48,8 @@ export const grottoLight=`
   vec2 q=(p.xy-vec2(-.58,1.28))/vec2(2.13,2.28);
   return (1.-smoothstep(.21,1.26,dot(q,q)))*theatreCues.x*(1.-.96*shadowPlay());
  }
- vec3 goldLeaf(vec3 v,vec3 n,vec3 brush,float wear,float phase){
+ vec2 goldCell(){return (p.xy+p.z*vec2(.67,1.21))/.003;}
+ vec3 goldLeaf(vec3 v,vec3 n,vec3 brush,float wear,float phase,float radius){
   vec3 t=normalize(brush-n*dot(brush,n)+vec3(.0001));
   vec3 b=cross(n,t),h=normalize(sun+v);
   float nu=max(.0,dot(n,h));
@@ -57,8 +59,7 @@ export const grottoLight=`
   float metal=distribution*max(.0,dot(sun,n));
   vec3 reflection=reflectionProbe(v,n,.337);
   vec3 leaf=vec3(.58,.35,.08),bole=vec3(.26,.05,.03);
-  vec2 cell=(p.xy+p.z*vec2(.67,1.21))/.003;
-  float flake=microGlints(cell,n,v,sun,.781);
+  float flake=microGlints(goldCell(),n,v,sun,.781,radius);
   float lustre=phase*(.228+.19*metal+.34*pow(grazing,3.)+flake*.48);
   vec3 surface=leaf*(.145+lustre+reflection*.34)+daylight*.09*lustre;
   return mix(surface,bole,smoothstep(.372,.791,wear));

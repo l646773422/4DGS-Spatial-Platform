@@ -275,7 +275,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    const v=view.viewport;
    if(!v||v.width<=0||v.height<=0)continue;
    // The native HUD uses texture unit 0 only. No Three state or XR target is retained.
-   bindNative(gl,fb,v,this.vao,1);
+   bindNative(gl,fb,v,this.vao);
    if(!eyes){
     if(this.waitingPanel!==label)this.lastHud=null;
     if(!scene.focusPanel||this.waitingPanel!==label)this.updateHud(scene.state);

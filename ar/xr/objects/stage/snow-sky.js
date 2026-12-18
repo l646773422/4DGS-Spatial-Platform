@@ -34,6 +34,7 @@ export const solarSky=`
 export const snowSky=solarSky+`
  uniform sampler2D relief,cragStone;
  float cirrus(vec3 d){
+  if(d.y<.02)return 0.;
   vec2 q=d.xz/max(.07,d.y+.097);
   q=vec2(q.x+.54*q.y,q.y-.54*q.x);
   q+=vec2(clock*.006,0.)*airMotion;
@@ -47,8 +48,10 @@ export const snowSky=solarSky+`
   float day=theatreCues.w,back=smoothstep(.2,.93,d.z);
   vec3 c=snowSkyRadiance(d);
   float cloud=cirrus(d);
-  float needles=ridgeNoise(d.xz*vec2(21.,68.)/max(.09,d.y+.13));
-  cloud*=.46+.68*needles;
+  if(cloud>0.){
+   float needles=ridgeNoise(d.xz*vec2(21.,68.)/max(.09,d.y+.13));
+   cloud*=.46+.68*needles;
+  }
   c=mix(c,mix(vec3(.081,.039,.076),vec3(.89,.448,.199),day),
         .46*cloud*mix(.25,1.,smoothstep(-.8,.86,dot(sun,d))));
   vec3 venus=vec3(.14,.055,.064)*bell((d.y-.104)/.064);

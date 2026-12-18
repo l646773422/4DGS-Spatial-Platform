@@ -176,11 +176,10 @@ async function upload(renderer,signal,work){
   await cancellable(new Promise(resolve=>{timer=setTimeout(resolve,14);}),signal);
  }finally{clearTimeout(timer);}
  const gl=available(renderer,signal);
- const units=gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
  checkPendingError(gl);
  const reset=()=>{
   renderer.resetState();
-  resetSharedState(gl,units);
+  resetSharedState(gl);
   gl.drawBuffers([gl.BACK]);
  };
  reset();

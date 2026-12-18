@@ -26,9 +26,10 @@ export function resetUnpackState(gl){
  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.BROWSER_DEFAULT_WEBGL);
 }
 
-export function resetSharedState(gl,units){
+export function resetSharedState(gl,canaryUnits=0){
  resetUnpackState(gl);
- for(let i=0;i<units;i++)gl.bindSampler(i,null);
+ // Only the state canary installs non-null sampler objects.
+ for(let i=0;i<canaryUnits;i++)gl.bindSampler(i,null);
  gl.activeTexture(gl.TEXTURE0);
  gl.bindVertexArray(null);
  gl.bindBuffer(gl.ARRAY_BUFFER,null);
@@ -38,8 +39,8 @@ export function resetSharedState(gl,units){
  gl.depthRange(0,1);
 }
 
-export function bindNative(gl,fb,v,vao,units){
- resetSharedState(gl,units);
+export function bindNative(gl,fb,v,vao,canaryUnits){
+ resetSharedState(gl,canaryUnits);
  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
  selectColorOutput(gl,fb);
  gl.viewport(v.x,v.y,v.width,v.height);

@@ -18,6 +18,12 @@ run('premiere-opaque',async({page,origin,save})=>{
   // Our mock uses a texture FBO. Model Blink 138 DrawBuffersIfNecessary:
   // the opaque XR layer has no entries in WebGLFramebuffer::attachments_.
   const proto=WebGL2RenderingContext.prototype,draw=proto.drawBuffers;
+  const bindSampler=proto.bindSampler;
+  f.highSamplerBinds=0;
+  proto.bindSampler=function(unit,sampler){
+   if(unit>=16)f.highSamplerBinds++;
+   return bindSampler.call(this,unit,sampler);
+  };
   proto.drawBuffers=function(buffers){
    if(f.layer?.gl===this&&this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)===f.layer.framebuffer){
     f.writes++;
@@ -50,6 +56,7 @@ run('premiere-opaque',async({page,origin,save})=>{
    const {layerAntialias,fixedFoveation,floatAccum}=premiere.report();
    return {mode:record.sessionMode,blend:record.environmentBlendMode,eyes,writes:fakeXR.writes,
     layerAntialias,fixedFoveation,floatAccum,contextAA:gl.getContextAttributes().antialias,
+    highSamplerBinds:fakeXR.highSamplerBinds,
     center:{leftLit,rightLit,leftAlpha,rightAlpha},
     playing:clock.playing,score:clock.time,actorDraws:premiere.report().playback.actorDraws,gl:gl.getError()};
   }));
@@ -67,6 +74,7 @@ run('premiere-opaque',async({page,origin,save})=>{
   assert.deepEqual(s.fixedFoveation,{supported:true,actual:.5});
   assert.ok(s.eyes.length===2&&s.eyes.every(n=>n>500),'Empty XR color output');
   assert.equal(s.writes,0,'Do not configure draw buffers on an opaque XR layer');
+  assert.equal(s.highSamplerBinds,0,'Production passes must not sweep every sampler unit');
   assert.ok(Object.values(s.center).every(n=>n>0&&n<=256));
  }
 }).catch(e=>{console.error(e);process.exitCode=1;});

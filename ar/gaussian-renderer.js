@@ -228,8 +228,10 @@ void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
 #ifdef SOG_QUANTIZED
- uvec4 ml=texelFetch(uSogMeans,uv,0),sc=texelFetch(uSogScale,uv,0),c0=texelFetch(uSogSh0,uv,0);
+ uvec4 c0=texelFetch(uSogSh0,uv,0);
  float alpha=texelFetch(uSogLut,ivec2(int(c0.w),0),0).a;
+ if(alpha<1./255.)return;
+ uvec4 ml=texelFetch(uSogMeans,uv,0),sc=texelFetch(uSogScale,uv,0);
  vec3 vPos=mix(uSogMeansMin,uSogMeansMax,vec3(ml.xyz)/65535.);
  vec3 pos=sign(vPos)*(exp(abs(vPos))-1.);
  vec4 ss=vec4(
