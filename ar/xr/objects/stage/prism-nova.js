@@ -3,7 +3,7 @@ import {novaGlow} from './nova-glow.js';
 import {aperture} from './nova-gate.js';
 import {reconstruction,applyWaves,zoneState} from './reconstruction.js';
 import {gateDetail} from './detail.js';
-import {filterGLSL} from './display.js';
+import {displayGLSL,filterGLSL,opaqueDisplayGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {buildAtmosphere} from './nova-atmosphere.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
@@ -59,10 +59,7 @@ vec3 lacquer(float a,float y,float blur){
  c+=peak(f,.036+blur)*light*(.17+.11*music.w)/(.78+blur*8.);
  return c*(.14+.86*focus);
 }
-float grain(){
- return fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-}
-`;
+`+displayGLSL;
 const wall=`
  float a=atan(p.x,-p.z);
  float y=p.y;
@@ -208,8 +205,7 @@ const lights=`
  c*=brightness*(1.+impact*1.2);
 `;
 const finish=`
- gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
- gl_FragColor.rgb+=grain()*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));
+ gl_FragColor=vec4(displayRGB(c*gain,displayNoise()*(1./1800.)),1.);
 `;
 
 
@@ -233,7 +229,7 @@ function alloy(mat,uniforms){
   shader.vertexShader='varying vec3 framePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(
    '#include <project_vertex>',`framePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;
    #include <project_vertex>`);
-  shader.fragmentShader='uniform float gain;uniform vec4 viewport;varying vec3 framePos;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float gain;uniform vec4 viewport;varying vec3 framePos;\n'+displayGLSL+shader.fragmentShader
    .replace('#include <aomap_fragment>',`
     #ifdef USE_AOMAP
      vec3 atlas=texture2D(aoMap,vAoMapUv,1.1).rgb;
@@ -256,10 +252,9 @@ function alloy(mat,uniforms){
     outgoingLight+=trim*gain*(vec3(.006,.011,.029)+vec3(.04,.096,.13)*glint*metalnessFactor);
     `:''}
     outgoingLight+=vec3(.001,.0017,.004)*gain;
-    #include <opaque_fragment>`)
+    ${opaqueDisplayGLSL}`)
    .replace('#include <dithering_fragment>',`
-    float grit=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-    gl_FragColor.rgb+=grit*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));`);
+    gl_FragColor.rgb+=displayNoise()*mix(1./1800.,1./255.,stageSDR());`);
  };
  mat.customProgramCacheKey=()=>'nova-alloy';
 }

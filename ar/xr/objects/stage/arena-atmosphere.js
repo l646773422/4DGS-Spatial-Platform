@@ -1,5 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
+import {displayGLSL} from './display.js';
 
 const vertex=`
  attribute vec4 seed;
@@ -47,6 +48,10 @@ const vertex=`
  }`;
 
 const fragment=`
+ #ifdef PENDANT
+  uniform vec4 viewport;
+  ${displayGLSL}
+ #endif
  uniform float seconds,gain,level;
  uniform sampler2D grainMap;
  varying vec2 q;
@@ -58,7 +63,7 @@ const fragment=`
    float stone=smoothstep(.78,.89,q.x)*(1.-smoothstep(.96,1.,q.x));
    vec3 c=gold*(.39+.75*tint+.31*wire);
    c+=vec3(2.9,1.24,.32)*stone*(.37+.96*tint);
-   gl_FragColor=vec4(c*shimmer*gain*level,1.);
+   gl_FragColor=vec4(displayRGB(c*shimmer*gain*level),1.);
   #elif defined(FOG)
    vec2 uv=vec2(q.x*.92-.017*seconds+shimmer,q.y*.44+.05*shimmer);
    float veil=texture2D(grainMap,uv).b;
@@ -76,7 +81,9 @@ const fragment=`
    vec3 c=gold*(2.1*glint+.21*star*tint+.16*halo);
    gl_FragColor=vec4(c*gain,shimmer*level);
   #endif
-  #include <colorspace_fragment>
+  #ifndef PENDANT
+   #include <colorspace_fragment>
+  #endif
  }`;
 
 export function arenaAtmosphere(back,u,anchors){

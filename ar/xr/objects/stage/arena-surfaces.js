@@ -1,5 +1,5 @@
 import {groundingGLSL} from './grounding.js';
-import {filterGLSL} from './display.js';
+import {displayGLSL,filterGLSL} from './display.js';
 
 export const surfaceVertex=`
  attribute float finish;
@@ -18,7 +18,7 @@ export const surfaceVertex=`
 
 const lighting=filterGLSL+`
  uniform float seconds,punch,chorus,hold,signal,panels,gain;
- uniform vec4 ringSpec;
+ uniform vec4 ringSpec,viewport;
  uniform sampler2D grainMap;
  varying vec3 p,normalV,eye;
  varying vec2 st;
@@ -41,8 +41,8 @@ const lighting=filterGLSL+`
  }
 `;
 
-export const deckFragment=lighting+groundingGLSL+`
- uniform vec4 viewport,steps;
+export const deckFragment=lighting+displayGLSL+groundingGLSL+`
+ uniform vec4 steps;
  #ifdef PREMIERE
  uniform sampler2D dancerMap;
  uniform float dancerGain;
@@ -148,10 +148,10 @@ export const deckFragment=lighting+groundingGLSL+`
   }
   #endif
   c=groundDancer(c,x);
-  gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
+  gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
-export const wallFragment=lighting+`
+export const wallFragment=lighting+displayGLSL+`
  void main(){
   float a=atan(p.x,-p.z);
   vec3 v=normalize(eye-p);
@@ -169,10 +169,10 @@ export const wallFragment=lighting+`
   c+=coral*.12*hem*wash*light*(1.+.17*punch);
   c+=vec3(.039,.012,.001)*loft*light*wash;
   c*=1.-.71*smoothstep(3.4,4.91,p.y);
-  gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
+  gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
-export const metalFragment=lighting+`
+export const metalFragment=lighting+displayGLSL+`
  void main(){
   vec3 v=normalize(eye-p),n=normalize(normalV);
   float a=atan(p.x,-p.z+.0001);
@@ -197,7 +197,7 @@ export const metalFragment=lighting+`
   float occlusion=1.-.61*bell(p.y-.27,.17)-.58*bell(p.y-3.34,.22);
   c*=mix(1.,occlusion,smoothstep(4.02,4.62,length(p.xz)));
   c*=1.-.65*smoothstep(4.09,4.82,p.y);
-  gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
+  gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
 export const haloFragment=lighting+`
