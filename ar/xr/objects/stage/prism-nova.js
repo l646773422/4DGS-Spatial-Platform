@@ -114,14 +114,14 @@ const mirror=filterGLSL+`
   vec3 ray=reflect(normalize(p-eye),vec3(0.,1.,0.));
   float fres=pow(1.-abs(ray.y),3.);
   vec2 scratches=x*vec2(340.,1900.);
-  float brushed=(hash(floor(scratches))-.5)*cellContrast(scratches);
+  float brushed=stageDetail>=1.?(hash(floor(scratches))-.5)*cellContrast(scratches):0.;
   float dist=dot(p.xz,ray.xz);
   float sq=max(.0001,dot(ray.xz,ray.xz));
   float hit=(sqrt(max(0.,dist*dist+sq*(88.36-dot(x,x))))-dist)/sq;
   vec3 projected=p+ray*min(45.,hit);
   float angle=atan(projected.x,-projected.z);
   float h=projected.y;
-  float ripple=brushed*.08+.033*bandSin(171.*x.y+3.*x.x);
+  float ripple=stageDetail>0.?brushed*.08+.033*bandSin(171.*x.y+3.*x.x):0.;
   vec3 light=lacquer(angle,h+ripple,.54);
   float rib=cells((abs(angle)-.325)/.341);
   light+=vec3(.06,.082,.19)*peak(rib,.042)*smoothstep(.28,.39,abs(angle));

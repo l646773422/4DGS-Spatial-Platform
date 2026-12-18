@@ -28,7 +28,7 @@ const wall=`
   tone=mix(tone,vec3(.249,.171,.118),.18+.26*age.b);
   vec2 scratches=layers*vec2(241.,46.);
   float contrast=cellContrast(scratches),scuff=.32;
-  if(contrast>0.)scuff=mix(.32,ridgeNoise(scratches),contrast);
+  if(stageDetail>=1.&&contrast>0.)scuff=mix(.32,ridgeNoise(scratches),contrast);
   tone*=(.65+.49*clay.g-.48*edge)*(.86+.33*scuff);
   vec3 c=tone*enclosure(n,atlas);
   vec2 q=(tile-vec2(.501,.408))*vec2(2.,1.);

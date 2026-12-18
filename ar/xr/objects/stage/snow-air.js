@@ -40,8 +40,8 @@ export function snowAir(layers){
  const shaft=airBeam(layers,{from:[-2.78,1.76,-15.75],to:[.87,.29,4.93],radius:1.34,
   color:[1,.54,.21],phase:.7,density:.0024});
  return state=>{
-  const enabled=state.effects?.particles!==false&&(state.zones?.wings??1)>0;
-  spindrift(enabled);diamonds(enabled);powder(enabled);
-  shaft(state.effects?.beams!==false&&(state.zones?.far??1)>0&&layers.uniforms.theatreCues.value.x>0);
+  const live=(state.zones?.wings??1)>0;
+  spindrift(state,live);diamonds(state,live);powder(state,live);
+  shaft(state,(state.zones?.far??1)>0&&layers.uniforms.theatreCues.value.x>0);
  };
 }

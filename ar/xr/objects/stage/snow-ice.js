@@ -54,9 +54,12 @@ const frozen=`
   vec2 uv=p.xz/4.71+.5;
   vec2 pos=uv+drift*.009;
   vec3 mask=textureGrad(fissureMap,pos,dx,dy).rgb;
-  float bubble=mask.g+.57*textureGrad(fissureMap,(uv+drift*.023)*1.62+.16,dx*1.62,dy*1.62).g
-                    +.31*textureGrad(fissureMap,(uv+drift*.049)*2.55+.57,dx*2.55,dy*2.55).g;
-  float veil=rockNoise(p.xz*.84)+.41*rockNoise(p.xz*6.);
+  float bubble=mask.g;
+  if(stageDetail>=1.){
+   bubble+=.57*textureGrad(fissureMap,(uv+drift*.023)*1.62+.16,dx*1.62,dy*1.62).g;
+   bubble+=.31*textureGrad(fissureMap,(uv+drift*.049)*2.55+.57,dx*2.55,dy*2.55).g;
+  }
+  float veil=rockNoise(p.xz*.84)+.41*(stageDetail>0.?rockNoise(p.xz*6.):.5);
   vec3 absorption=exp(-vec3(.45,.09,.05)*.35/max(.15,-ray.y));
   vec3 deep=vec3(.008,.043,.077)*(.62+.48*veil);
   deep+=vec3(.085,.17,.21)*(bubble+.27*mask.r);

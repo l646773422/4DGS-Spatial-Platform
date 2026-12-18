@@ -56,7 +56,11 @@ for(const mask of [0,1,2,3,4,5,6,7]){
  const quality=new AdaptiveQuality('?'+keys.map((x,k)=>x+'='+((mask>>k)&1)).join('&'));
  const cfg=quality.updateOptics({enabled:true,desktop:false,accumulation:'float'});
  assert.ok(Object.isFrozen(cfg));
- for(const [k,key] of keys.entries())assert.equal(cfg[key],!!(mask&(1<<k)));
+ for(const [k,key] of keys.entries()){
+  const on=!!(mask&(1<<k));
+  assert.equal(cfg[key],key==='detailPbr'?Number(on):on);
+ }
+ assert.equal(cfg.normalMaps,!!(mask&4));
  assert.equal(quality.updateOptics({enabled:true,accumulation:'direct'}).coreDepth,false);
  assert.equal(quality.updateOptics({enabled:true,accumulation:'float',gpuMs:10.51}).coreDepth,false);
  quality.lockThermal();

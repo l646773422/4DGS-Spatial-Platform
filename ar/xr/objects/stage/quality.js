@@ -1,3 +1,5 @@
+import {stageDetail} from './detail.js';
+
 // Policy lives on StageDirector, which is owned by XRObjectScene. The renderer
 // owns only the delayed GL timer. Neither clock time nor actor precision changes.
 const WARMUP=2200,WINDOW=1200,HOLD=6000,RECOVERY=12000;
@@ -12,12 +14,12 @@ export class AdaptiveQuality{
   for(const k of ['reflection','coreDepth','detailPbr','sunShadow']){
    if(params.has(k))this.opticalOptions[k]=['1','on'].includes(params.get(k));
   }
-  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:false,sunShadow:false});
+  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:0,normalMaps:false,sunShadow:false});
   const mode=params.get('adaptive');
   this.override=mode==='on'?true:mode==='off'?false:null;
   this.maxLevel=cap(Number(params.get('adaptiveMax')||4));
   this.allowTimer=params.get('gpuTimer')!=='off';
-  this.thermalLock=false;
+  this.thermalSource='none';
   this.level=this.changes=this.holdMs=this.epoch=0;
   this.pressureMs=0;
   this.reason='initial';
@@ -26,7 +28,7 @@ export class AdaptiveQuality{
   this.pause('loading');
  }
 
- updateOptics({desktop=this.desktop,accumulation='direct',enabled=false,gpuMs=0}={}){
+ updateOptics({desktop=this.desktop,accumulation='direct',enabled=false,gpuMs=0,actorPoints=0}={}){
   const level=this.level,pressure=Math.max(gpuMs,this.window?.gpuP95Ms??0)>10.5;
   const allow=enabled&&!this.thermalLock;
   const wants=k=>this.opticalOptions[k]??desktop;
@@ -34,16 +36,20 @@ export class AdaptiveQuality{
   const spare=this.autoMirror&&!desktop&&this.window?.gpuSamples>=3&&this.window.gpuP95Ms<10.5&&
    this.window.meanHz>=70&&this.window.p95Ms<=13.89&&this.window.callbackHz<80;
   const reflection=allow&&level<2&&(spare||wants('reflection'))&&(desktop||!pressure);
-  const detailPbr=allow&&wants('detailPbr')&&level<3&&(desktop||!pressure);
-  const sunShadow=allow&&level<3&&this.opticalOptions.sunShadow!==false;
+  const detailPbr=allow&&this.opticalOptions.detailPbr!==false?stageDetail(level):0;
+  // Procedural detail is full at L0. Porcelain normal maps remain opt-in on headsets.
+  const normalMaps=detailPbr===1&&wants('detailPbr')&&(desktop||!pressure);
+  const sunShadow=allow&&level<3&&this.opticalOptions.sunShadow!==false&&(desktop||level===0||actorPoints<=100000);
   const old=this.opticsV2;
-  if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr||old.sunShadow!==sunShadow)
-   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr,sunShadow});
+  if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr||
+     old.normalMaps!==normalMaps||old.sunShadow!==sunShadow)
+   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr,normalMaps,sunShadow});
   return this.opticsV2;
  }
 
  get enabled(){return this.override??!this.desktop;}
  get targetHz(){return this.desktop?60:72;}
+ get thermalLock(){return this.thermalSource!=='none';}
 
  configure({enabled=this.enabled,maxLevel=this.maxLevel}={}){
   this.override=!!enabled;this.maxLevel=cap(maxLevel);
@@ -53,11 +59,14 @@ export class AdaptiveQuality{
   this.pause('configured');
  }
 
- lockThermal(){
-  // A real host signal or a conservative sustained-pressure latch survives
-  // stage switches. Manual settings stay available to the operator.
-  this.thermalLock=true;
+ lockThermal(source='host'){
+  if(this.thermalSource!=='host')this.thermalSource=source;
   this.healthyMs=0;
+ }
+
+ changeActor(){
+  if(this.thermalSource==='pressure')this.thermalSource='none';
+  this.pause('actor');
  }
 
  pause(status='paused'){
@@ -70,9 +79,8 @@ export class AdaptiveQuality{
  }
 
  next(level,step){
-  // Skip work that is already off, e.g. no post-process in an XR layer.
   const tiers=[0];
-  if(this.bloom)tiers.push(1);
+  if(this.bloom||!this.desktop&&!this.lite)tiers.push(1);
   if(!this.lite)tiers.push(2,3);
   tiers.push(4);
   if(step>0)return tiers.find(n=>n>level&&n<=this.maxLevel)??level;
@@ -106,10 +114,11 @@ export class AdaptiveQuality{
   this.sortP95Ms=quantile(this.sorts.sort((a,b)=>a-b),.95);
   this.sorts.length=0;
   const pressure=this.objectSplats>60000||this.overlayDrawCalls>2||this.sortP95Ms>1.5;
-  const over=slow||tails||busy||pressure;
+  const sustained=slow||tails||busy;
+  const over=sustained||pressure;
   if(this.enabled){
-   this.pressureMs=over?this.pressureMs+this.elapsed:0;
-   if(this.pressureMs>=18000)this.lockThermal();
+   this.pressureMs=sustained?this.pressureMs+this.elapsed:0;
+   if(this.pressureMs>=18000)this.lockThermal('pressure');
    if(!this.holdMs){
     this.badWindows=over?this.badWindows+1:0;
     this.healthyMs=healthy&&!over&&!this.thermalLock?this.healthyMs+this.elapsed:0;
@@ -155,7 +164,7 @@ export class AdaptiveQuality{
   }
   const sampleEpoch=this.allowTimer&&this.override!==false&&this.lastTime!=null&&this.warmup>=WARMUP?this.epoch:0;
   return Object.freeze({objectSplats,overlayDrawCalls,objectSortP95Ms:this.sortP95Ms,enabled:this.enabled,targetHz:this.targetHz,level,maxLevel:this.maxLevel,
-   status:this.status,reason:this.reason,thermalLock:this.thermalLock,holdMs:this.holdMs,
+   status:this.status,reason:this.reason,thermalLock:this.thermalLock,thermalSource:this.thermalSource,holdMs:this.holdMs,
    changes:this.changes,healthyMs:this.healthyMs,effects:this.effects,sampleEpoch,
    callbackHz:null,p95Ms:null,p99Ms:null,gpuMs:null,gpuP95Ms:null,...this.window});
  }

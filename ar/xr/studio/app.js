@@ -451,11 +451,11 @@ function bind(){
   const d=director();
   if(d&&!checkpoint){
    const {scene,renderer,fxaa}=session;
-   const {override,maxLevel,allowTimer,level,thermalLock,holdMs,reason,changes}=d.adaptive;
+   const {override,maxLevel,allowTimer,level,thermalSource,holdMs,reason,changes}=d.adaptive;
    checkpoint={time:d.clock.time,playing:d.playing,target:scene.venueChange?.target??d.target,
     actor:scene.motions[0]?.entry,speed:scene.performance.time,fxaa,bloom:renderer.desktopOptions.bloom,
     viewerLens:d.viewerLens,lensX:d.lensX,lensY:d.lensY,
-    adaptive:{override,maxLevel,allowTimer,level,thermalLock,holdMs,reason,changes},
+    adaptive:{override,maxLevel,allowTimer,level,thermalSource,holdMs,reason,changes},
     op:d.opening.active?{options:d.opening.options,passed:d.opening.passed,elapsed:d.opening.elapsed,turnAt:d.opening.turnAt}:null};
   }
   dispose();text('live','已中断');notice('图形设备已断开，正在等待恢复…');$('restore').hidden=false;

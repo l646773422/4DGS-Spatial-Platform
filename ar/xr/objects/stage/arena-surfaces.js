@@ -82,7 +82,7 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
   float tread=fract((-p.y+.0001)/steps.w);
   vec4 g=texture2D(grainMap,x*vec2(.56,1.63));
   float rough=.28+.23*g.g;
-  float brush=.68+.32*texture2D(grainMap,vec2(a*1.91,r*7.2)).g;
+  float brush=.68+.32*(stageDetail>=1.?texture2D(grainMap,vec2(a*1.91,r*7.2)).g:.5);
   float room=.31+.15*cos(7.*a)+.093*sin(17.*a-seconds*.21);
   float glint=bell(view.x+.21,.11)+.61*bell(view.x-.24,.07);
   vec3 gold=brass*brush*(room+.75*glint+.27*fres);
@@ -157,7 +157,7 @@ export const wallFragment=lighting+displayGLSL+`
   vec3 v=normalize(eye-p);
   float fold=st.x*panels*2.*tau+.63*sin(13.*a+st.y*1.45)+.21*cos(31.*a-.7*st.y);
   float shoulder=.5+.5*bandSin(fold+.63+tau*.25);
-  float nap=texture2D(grainMap,vec2(st.x*12.,p.y*.38)).g;
+  float nap=stageDetail>0.?texture2D(grainMap,vec2(st.x*12.,p.y*.38)).g:.5;
   float grazing=1.-abs(dot(v,normalize(normalV)));
   float light=.16+.35*shoulder+.71*pow(shoulder,5.)+.15*grazing*grazing;
   float wings=smoothstep(.28,.91,abs(a));

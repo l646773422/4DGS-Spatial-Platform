@@ -70,9 +70,9 @@ export function grottoAir(layers){
   const live=(state.zones?.far??state.reveal)>.001;
   const cue=u.theatreCues.value;
   lights.visible=(state.zones?.deck??state.reveal)>.001;
-  motes(live&&state.effects?.particles!==false&&cue.w>.001);
+  motes(state,live&&cue.w>.001);
   u.beamShape.value.w=.083*cue.x+.013*cue.w;
-  shaft(live&&state.effects?.beams!==false&&u.beamShape.value.w>.0001);
+  shaft(state,live&&u.beamShape.value.w>.0001);
  };
 }
 

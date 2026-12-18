@@ -56,6 +56,7 @@ export const pavilionReflectionGLSL=shared+`
   float closest=dot(dir,origin.xz);
   float b=dot(origin.xz,origin.xz)-closest*closest;
   for(int i=0;i<3;i++){
+   if(stageDetail<1.&&i<2)continue;
    float layer=float(i),radius=i==0?38.:i==1?24.:14.;
    float t=sqrt(max(0.,radius*radius-b))-closest;
    float h=(origin.y+.38+ray.y*t/lengthXZ)/radius;
