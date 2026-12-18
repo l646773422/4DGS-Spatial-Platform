@@ -42,12 +42,37 @@ const assert=require('node:assert/strict');
  scene.canPerform=true;assert.equal(tick(11300).actorTime,0);
  d.reset();assert.equal(tick(11400).actorTime,0);
  assert.equal(d.viewerLens,false);
- scene.playbackRate=1;
- for(let i=1;i<=770;i++)tick(11400+i*30);
- assert.equal(d.adaptive.thermalLock,true);assert.equal(d.adaptive.level,4);
+ scene.playbackRate=1;scene.profile='premiere-v2';
+ scene.motions[0].entry={id:'solo'};
+ scene.media.readMotion=()=>({points:240000});
+ for(let i=1;i<=1000;i++){
+  const {stageState}=tick(11400+i*30);
+  if(i===200){
+   assert.equal(stageState.adaptive.level,1);
+   assert.equal(stageState.opticsV2.detailPbr,.5);
+   assert.equal(stageState.opticsV2.sunShadow,false);
+   assert.ok(stageState.effects.beams&&stageState.effects.particles);
+  }
+ }
+ assert.equal(d.adaptive.thermalSource,'pressure');assert.equal(d.adaptive.level,4);
  d.start({preset:'wormhole-full',mode:'auto'},require('../../ar/xr/objects/stage/intro.json'));
- const replay=tick(34530);
+ const replay=tick(41430);
  assert.equal(replay.stageState.quality,'lite');assert.equal(replay.opening.quality,'lite');
+ // Reset, reload and token replacement are not actor changes. A different source releases pressure only.
+ d.reset();scene.stageConfig.id='prism-nova';
+ scene.motions[0]={transform,entry:{id:'solo'},token:'reloaded'};
+ assert.equal(tick(41460).stageState.adaptive.thermalSource,'pressure');
+ scene.motions[0].entry={id:'id01'};
+ assert.equal(tick(41490).stageState.adaptive.thermalLock,false);
+ assert.equal(d.adaptive.pressureMs,0);
+ const source={id:'local-file-sequence',localSequence:{frames:[{file:{}}]}};
+ scene.motions[0].entry=source;tick(41520);
+ d.adaptive.lockThermal('pressure');
+ scene.motions[0].entry={...source,localSequence:{frames:[{file:{}}]}};
+ assert.equal(tick(41550).stageState.adaptive.thermalSource,'none');
+ d.adaptive.lockThermal('host');
+ scene.motions[0].entry={id:'id01'};d.reset();
+ assert.equal(tick(41580).stageState.adaptive.thermalSource,'host');
  d.dispose();assert.equal(d.clock.audio,null);
  console.log('PASS director warmup, visibility, anchoring, clock, reduced motion, reversal, snap, lens, replay');
 })().catch(e=>{console.error(e);process.exitCode=1;});

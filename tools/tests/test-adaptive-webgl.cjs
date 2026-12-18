@@ -10,6 +10,11 @@ function inspect(){
  const {A,grounding}=r.stage.box;
  const diag=r.diagnosticsSnapshot();
  const stage=r.renderScene.stageState;
+ const detail=new Set();
+ A.traverse(mesh=>{
+  const uniform=mesh.material?.uniforms?.stageDetail;
+  if(uniform)detail.add(uniform);
+ });
  const {uContactBody,uPoolL,uPoolR}=grounding.uniforms;
  const rows={};
  const names=['Prism shafts','Far stars and air motes','Amber haze','Gold petals',
@@ -25,7 +30,7 @@ function inspect(){
    vertices:Math.min(geometry.drawRange.count,geometry.index?.count??geometry.attributes.position.count),
    hazeExtent:u.hazeExtent?.value,shaftScale:u.shaftScale?.value,air:u.air?.value.w};
  }
- return {id:stage.id,adaptive:diag.adaptive,tier:stage.quality,actor:diag.modelQuality,
+ return {id:stage.id,adaptive:diag.adaptive,tier:stage.quality,actor:diag.modelQuality,detail:[...detail].map(u=>u.value),
   path:stage.accumulation,points:diag.motions[0].points,contact:[...uContactBody.value],
   pool:[...uPoolL.value,...uPoolR.value],bloom:window.lastBloom,manualBloom:r.desktopOptions.bloom,
   ready:scene.stageStatus,draws:diag.stage.calls,triangles:diag.stage.triangles,rows,
@@ -88,6 +93,8 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
    assert.equal(row.id,id);
    assert.equal(row.glError,0);
    assert.equal(row.adaptive.level,level);
+   // The shared float changes independently of the four atmosphere switches.
+   assert.deepEqual(row.detail,[[1,.5,0,0,0][level]]);
    assert.deepEqual(row.adaptive.effects,{bloom:level<1,beams:level<2,particles:level<3,pool:level<4});
    assert.equal(row.bloom,level===0);
    assert.equal(row.manualBloom,true);
@@ -99,7 +106,8 @@ run('adaptive-webgl',async({page,origin,open,frames,ready,save,pixels,check,file
    assert.ok(row.contact[3]>.95);
    assert.equal(row.pool.some(Boolean),level<4);
   }
-  const [full,,beam,stars,min]=output.map(x=>x.rows);
+  const [full,trim,beam,stars,min]=output.map(x=>x.rows);
+  assert.deepEqual(trim,full);
   if(id==='prism-nova'){
    assert.equal(full['Prism shafts'].instances,4);
    assert.equal(beam['Prism shafts'].instances,2);

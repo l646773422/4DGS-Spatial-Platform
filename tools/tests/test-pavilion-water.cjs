@@ -21,7 +21,7 @@ async function pixels(){
  const target=new DesktopTarget(gl);
  const A=new T.Scene(),back=new T.Group();
  A.add(back);
- const uniforms={stageInverse:{value:new T.Matrix4()},viewport:{value:new T.Vector4(0,0,w,h)},
+ const uniforms={stageDetail:{value:1},stageInverse:{value:new T.Matrix4()},viewport:{value:new T.Vector4(0,0,w,h)},
   gain:{value:1},clock:{value:0},music:{value:new T.Vector4()},beat:{value:.4},impact:{value:0}};
  const sky=createPavilionSky(back,uniforms);
  const field=lampField(uniforms);
@@ -140,7 +140,11 @@ async function pixels(){
   }
   return {mean:total/(w*h),alpha,significant};
  }
- await draw('front');
+ const front=await draw('front');
+ uniforms.stageDetail.value=.5;
+ const trim=await draw('trim');
+ uniforms.stageDetail.value=1;
+ result.trim=diff(front,trim);
  await draw('hdr',{hdr:true});
  await draw('reverse',{position:[0,1.42,-5.8],aim:[0,.55,0],hdr:true});
  await draw('side',{position:[4.8,1.66,.2],aim:[0,.45,0],hdr:true});
@@ -227,6 +231,8 @@ async function pixels(){
   assert.deepEqual(errors,[]);
   assert.ok(requests.every(r=>r.startsWith(prefix+'/')));
   assert.equal(result.error,0);
+  assert.ok(result.trim.significant>0);
+  assert.equal(result.frames.trim.triangles,result.frames.front.triangles);
   assert.equal(result.frames.pool.draws,2);
   assert.equal(result.contacts.matched,18);
   assert.ok(result.contacts.worstMM<2);

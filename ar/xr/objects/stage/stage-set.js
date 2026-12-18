@@ -2,6 +2,7 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
+import {stageDetail} from './detail.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -69,7 +70,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const uniforms={
   viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
-  theatreCues:{value:new T.Vector4(1,1,1,1)},
+  theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
   clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
  };
  if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
@@ -79,7 +80,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
-  detailPbr:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
+  stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
  const layers={A,C,back,front,uniforms,premiere};
  const scenes=[A,C,punch];
@@ -155,6 +156,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
     uniforms.base.value.set(x*c-z*s,x*s+z*c);
    }else uniforms.base.value.set(0,0);
+   uniforms.stageDetail.value=state.opticsV2?.detailPbr??stageDetail(state.adaptive?.level??0);
    if(premiere){
     uniforms.responseAge.value=state.age??-1;
     uniforms.downbeat.value=scene.line?.awakenAtSec??6;
@@ -162,7 +164,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     uniforms.replySide.value=state.replySide==='left'?-1:state.replySide==='right'?1:0;
     if(state.waterArc)uniforms.waterArc.value.fromArray(state.waterArc);
     else uniforms.waterArc.value.set(0,0,0);
-    uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
+    uniforms.stageNormals.value=!!state.opticsV2?.normalMaps;
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
    }
    mixer?.setTime(scene.intro?.reducedMotion?0:(set.animationTime?.(clock,state)??clock.stageTime));

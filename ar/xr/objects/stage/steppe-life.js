@@ -188,10 +188,10 @@ export function steppeLife(layers,meshes){
  return state=>{
   const live=(state.zones?.far??state.reveal)>.001;
   animals(live);
-  fluff(live&&state.effects?.particles!==false);
-  wake(state.effects?.particles!==false&&(state.zones?.deck??state.reveal)>.005);
+  fluff(state,live);
+  wake(state,(state.zones?.deck??state.reveal)>.005);
   const {theatreCues,beamShape}=layers.uniforms;
   beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91);
-  window(live&&state.effects?.beams!==false&&beamShape.value.w>.001);
+  window(state,live&&beamShape.value.w>.001);
  };
 }

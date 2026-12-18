@@ -59,7 +59,7 @@ const surface=`
  #define CUBEUV_MAX_MIP 9.
  #include <cube_uv_reflection_fragment>
  uniform sampler2D baseMap,bumpMap,dataMap,lightMap,probe,dancerMap;
- uniform float dancerGain,horizonRange,stageDetail;
+ uniform float dancerGain,horizonRange;
  varying vec2 tile,lightUV;
  varying vec3 p,paint,n0;
  varying vec4 tan0;
@@ -144,7 +144,7 @@ export async function naturalVenue(layers,assets,signal,style){
  const u=layers.uniforms,key=new Float32Array(3),maps={};
  assets.scene.traverse(o=>{if(o.isMesh)maps[o.userData.finish]=o.material;});
  Object.assign(u,{
-  sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),stageDetail:unit(1),
+  sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),
   horizonRange:unit(style.horizonRange??.56),probe:unit(assets.environment),airPlane:unit(new T.Vector4()),airLight:unit(1),airMotion:unit(1),
   gesture:unit(new T.Vector4()),...style.textures(maps)
  });

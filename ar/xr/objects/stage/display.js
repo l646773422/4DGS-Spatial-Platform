@@ -25,6 +25,7 @@ export const opaqueDisplayGLSL=`outgoingLight=displayLinear(outgoingLight);
  #include <opaque_fragment>`;
 
 export const filterGLSL=`
+ uniform float stageDetail;
  float cellContrast(vec2 cells){
   vec2 width=fwidth(cells);
   return 1.-smoothstep(.35,1.,max(width.x,width.y));
@@ -50,6 +51,7 @@ export const reliefGLSL=filterGLSL+`
  float bell(float x){return exp2(-x*x);}
  float glintRadius(vec2 uv){return max(length(dFdx(uv)),length(dFdy(uv)));}
  float microGlints(vec2 uv,vec3 n,vec3 v,vec3 light,float rarity,float radius){
+  if(stageDetail<1.)return 0.;
   float attenuation=1.-smoothstep(.64,2.05,radius);
   float crystalSeed=hash21(floor(uv));
   float intensity=smoothstep(rarity,1.,crystalSeed);

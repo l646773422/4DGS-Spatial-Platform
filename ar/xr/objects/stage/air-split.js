@@ -82,7 +82,11 @@ export function airParticles(layers,name,count,body,fragment){
    `+fragment+`
    gl_FragColor=vec4(displayRGB(dust.rgb),a);
   }`;
- return split(layers,name,geometry,vertexShader,fragmentShader);
+ const show=split(layers,name,geometry,vertexShader,fragmentShader);
+ return (state,live)=>{
+  geometry.instanceCount=state.adaptive?.level===2?Math.ceil(count/2):count;
+  show(live&&state.effects?.particles!==false);
+ };
 }
 
 // Integrate a finite shaft in local metres. Clamp its interval at the
@@ -139,5 +143,8 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
    float optical=beamShape.w*max(0.,hi-lo)*profile*(.23+.44*hg);
    gl_FragColor=vec4(displayRGB(beamColor),min(beamOpacity,optical)*airLight);
   }`;
- return split(layers,'Sun shaft',geo,vertexShader,fragmentShader);
+ const show=split(layers,'Sun shaft',geo,vertexShader,fragmentShader);
+ // The natural venues have a single principal shaft. At L2 thin the surrounding particles first.
+ return (state,live)=>show(live&&(state.effects?.beams!==false||
+  state.adaptive?.level===2&&state.effects.particles));
 }

@@ -87,7 +87,7 @@ const deck=`
   float minor=line(hatch(a*120.),.033)*smoothstep(2.205,2.213,r);
   float fine=fineTicks(a*720.,.113)*smoothstep(2.25,2.252,r);
   float dial=max(major,max(minor*.63,fine*.71))*step(r,2.29);
-  vec3 enamel=vec3(.016,.028,.045)*(.86+.14*bandSin(r*653.));
+  vec3 enamel=vec3(.016,.028,.045)*(.86+.14*(stageDetail>0.?bandSin(r*653.):0.));
   vec3 c=mix(base,enamel,smoothstep(1.862,1.878,r));
   c+=chalk*(.5*label+.094*line(r-2.17,.002));
   c+=bronze*(dial+.67*line(r-2.29,.004)+.5*line(r-1.983,.005));
@@ -99,7 +99,7 @@ const deck=`
   c+=bronze*((.52+beat+impact)*line(r-2.314,.009)+.23*bell(r-2.314,.04))*(.48+.72*music.x+2.*sweep);
   c+=vec3(1.,.274,.045)*head*smoothstep(1.665,1.94,r);
   c+=vec3(.071,.111,.152)*fres*(.48+.18*stone(x*6.)+.27*bell(ray.x+.36,.22));
-  c*=.944+.114*mix(.5,grain(floor(x*528.)),cellContrast(x*528.));
+  c*=.944+.114*(stageDetail>=1.?mix(.5,grain(floor(x*528.)),cellContrast(x*528.)):.5);
   #ifdef PREMIERE
   float sector=hatch(a*12.-clock*.5);
   c+=shortForm.z*vec3(.42,.176,.047)*bell(sector,.073)*smoothstep(.92,1.85,r);

@@ -87,9 +87,16 @@ export class StageDirector{
   }
   const op=this.opening;
   const actor=scene.motions[0];
+  const entry=actor?.entry;
+  const key=entry?.sha256??entry?.localSequence?.frames?.[0]?.file??entry?.id;
+  if(key!=null&&key!==this.actorKey){
+   if(this.actorKey!=null)this.adaptive.changeActor();
+   this.actorKey=key;
+  }
+  const actorPoints=actor&&(op.active||scene.profile==='premiere-v2')?scene.media?.readMotion?.(actor.token)?.points??0:0;
   const clock=op.active?op.tick(frame,active&&frame.visibility!=='hidden',scene.playbackRate,dt,{
    stage:scene.stageName??scene.stageConfig.id,actor:actor?.entry?.name??actor?.entry?.id??'',
-   count:actor?scene.media?.readMotion?.(actor.token)?.points??0:0,fps:this.fps
+   count:actorPoints,fps:this.fps
   },this.quality==='lite'||this.adaptive.level>=3?'lite':'high'):this.clock.tick(frame,{timeScale:scene.playbackRate,playing:active,bpm:120});
   if(scene.lastSnapTime!==this.lastSnap){
    this.lastSnap=scene.lastSnapTime;this.snapAt=Number.isFinite(this.lastSnap)?clock.time:-Infinity;
@@ -118,7 +125,8 @@ export class StageDirector{
    bloom:desktop&&(scene.media?.stageBloom?.()??true),gpu,
    hz:frame.callbackHz??scene.media?.stageHz?.(),thermal:frame.thermalThrottled});
   const opticsV2=scene.profile==='premiere-v2'?this.adaptive.updateOptics({
-   desktop,accumulation:this.accumulation,enabled:true,gpuMs:gpu?.ms??0
+   desktop,accumulation:this.accumulation,enabled:true,gpuMs:gpu?.ms??0,
+   actorPoints:Math.max(actorPoints,entry?.localSequence?.layout?.peakPoints??0)
   }):null;
   return Object.freeze({stageRoot,clock,actorTime,opening:op.state,stageState:Object.freeze({
    ...(opticsV2?{opticsV2}:{}),

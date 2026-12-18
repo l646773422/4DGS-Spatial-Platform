@@ -39,7 +39,7 @@ const deck=`
   float shaft=bell(curved,.79)*.094+bell(curved,2.74)*.031;
   c+=veil*(.051+.77*fres)*shaft*step(ray.z,-.07);
   c+=vec3(.014,.046,.061)*fres*(.72+.28*noise);
-  c*=.91+.15*mix(.5,grain(floor(x*550.)),cellContrast(x*550.));
+  c*=.91+.15*(stageDetail>=1.?mix(.5,grain(floor(x*550.)),cellContrast(x*550.)):.5);
   // Each of twelve sectors connects three different principal stars.
   float sector=floor(a*12./tau);
   float v=(fract(a*12./tau)-.5)*tau/12.;
