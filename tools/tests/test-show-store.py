@@ -64,7 +64,7 @@ class ShowTest(unittest.TestCase):
         for code, _, _ in responses:
             self.assertEqual(code, status, url)
         self.assertEqual(responses[0][2], responses[1][2], url)
-        for key in ("ETag", "Content-Range", "Content-Type", "Content-Length"):
+        for key in ("ETag", "Content-Range", "Content-Type", "Content-Length", "Content-Disposition"):
             self.assertEqual(responses[0][1].get(key), responses[1][1].get(key), key)
         return responses[0][1:]
 
@@ -279,6 +279,7 @@ class ShowTest(unittest.TestCase):
         image = json.loads(raw)
         self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["images"], [image])
         path = "/ar/content/local-media/images/" + image["id"] + "/image.png"
+        self.compare(path + "?download=1", 400)
         headers, data = self.compare(path, 200)
         self.assertEqual(data, payload)
         self.assertEqual(headers["Content-Type"], "image/png")
@@ -304,6 +305,35 @@ class ShowTest(unittest.TestCase):
         (folder / image["id"] / "image.png").write_bytes(payload + b"\0")
         self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["images"], [])
 
+    def test_sequence_download(self):
+        directory = self.root / "local-media/sequences/local-cast"
+        directory.mkdir(parents=True)
+        payload = bytes(range(256)) * 1025
+        (directory / "actor.gsseq").write_bytes(payload)
+        for prefix in ("/ar", "/4dgs"):
+            path = prefix + "/content/local-media/sequences/local-cast/actor.gsseq"
+            normal, _ = self.compare(path, 206, {"Range": "bytes=0-3"})
+            self.assertNotIn("Content-Disposition", normal)
+            tag = normal["ETag"]
+            url = path + "?download=1"
+            for method, status, headers, body in (
+                ("GET", 200, {}, payload), ("HEAD", 200, {}, b""),
+                ("GET", 206, {"Range": "bytes=128-", "If-Range": tag}, payload[128:]),
+                ("HEAD", 206, {"Range": "bytes=128-"}, b""),
+                ("GET", 304, {"If-None-Match": tag}, b""),
+                ("GET", 200, {"Range": "bytes=128-", "If-Range": '"old"'}, payload),
+            ):
+                result, data = self.compare(url, status, headers, method)
+                self.assertEqual(data, body)
+                self.assertEqual(result["ETag"], tag)
+                self.assertEqual(result["Content-Disposition"], 'attachment; filename="local-cast.gsseq"')
+            result, _ = self.compare(url + "&filename=bad%0d%0a.txt", 200, method="HEAD")
+            self.assertEqual(result["Content-Disposition"], 'attachment; filename="local-cast.gsseq"')
+            for value in ("", "true", "1&download=1", "1&download=", "1%0a"):
+                self.compare(path + "?download=" + value, 400)
+            self.compare(url.replace("actor.gsseq", "manifest.json"), 400)
+            self.compare(url.replace("local-cast", "local%22cast"), 400)
+
     def test_media(self):
         pcm = bytes(range(192)) * 1000
         meta = dict(bytes=len(pcm), sampleRate=48000, channels=2, durationSec=1, bpm=120,
@@ -320,6 +350,7 @@ class ShowTest(unittest.TestCase):
         self.assertEqual(code, 201)
         track = json.loads(data)
         path = "/ar/content/local-media/audio/" + track["id"] + "/track.pcm"
+        self.compare(path + "?download=1", 400)
         self.assertEqual(json.loads(self.compare("/api/local-media", 200)[1])["audio"], [track])
         self.assertEqual(self.compare(path, 206, {"Range": "bytes=0-199"})[1], pcm[:200])
         self.compare(path, 416, {"Range": f"bytes={len(pcm)}-"})

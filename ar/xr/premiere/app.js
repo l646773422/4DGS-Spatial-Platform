@@ -103,6 +103,7 @@ $('receipt').onclick=()=>{
 let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 let catalog,pickerReady=false,deviceReady=false,generation=0,preflightAbort,lastPreflight,activeSelection;
 const castId=params.get('cast'),content=params.get('content');
+const allowRemoteSequence=params.get('allowRemoteSequence')==='1';
 const admits=result=>result?.status==='ok'||result?.status==='warn';
 function syncEntry(){
  const ready=kind=>!busy&&deviceReady&&lastPreflight?.generation===generation&&admits(lastPreflight.modes[kind]);
@@ -113,6 +114,20 @@ function syncEntry(){
  for(const el of $('venues').children)el.disabled=busy;
 }
 function renderPreflight(state){
+ const local=state.status==='needs-local-file',link=$('downloadSequence');
+ $('castBar').classList.toggle('required',local);
+ $('localHint').hidden=link.hidden=!local;
+ $('castStatus').hidden=local;
+ $('pickLocalSeq').textContent=local?'选择本机文件':'打开本机序列 (.gsseq/.ply/.i3dv)';
+ if(local){
+  link.href=state.downloadUrl;
+  link.download=state.filename;
+  $('localHint').textContent=(state.measuredMbps?'当前网络带宽不足以稳定播放这段序列。':'未能测出网络速度。')+
+   '请直接选择本机文件，或下载后从 Download 目录选择。';
+ }else{
+  link.removeAttribute('href');
+  link.removeAttribute('download');
+ }
  const el=$('castPreflight');
  el.hidden=false;
  el.dataset.status=state.status;
@@ -136,7 +151,7 @@ function renderPreflight(state){
   }
   details.append(summary,ul);el.append(details);
  }
- if(state.status==='unknown'||state.status==='error'||catalog?.mediaError){
+ if(local||state.status==='unknown'||state.status==='error'||catalog?.mediaError){
   const button=document.createElement('button');
   button.type='button';button.textContent='重新预检';button.onclick=populateCastPicker;
   el.append(button);
@@ -165,7 +180,7 @@ async function refreshPreflight(){
  const castValue=castState(showRow.id).value;
  try{
   const check=await runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,signal,
-   maxTextureSize:recorder.glCaps?.maxTex});
+   isXr:!!preferred,allowRemoteSequence,maxTextureSize:recorder.glCaps?.maxTex});
   if(id!==generation||signal.aborted)return;
   const modes=check.modes??{xr:check,desktop:check};
   lastPreflight={generation:id,showId:showRow.id,castValue,modes,selection:check.selection};
@@ -357,10 +372,13 @@ async function checkNextShow(row,signal){
  const owner=activeSelection;
  const isXr=owner.deviceMode==='xr';
  const check=await runPremierePreflight({showRow:row,library,actorOverride:selectedActor(row.id),content,signal,isXr,
-  maxTextureSize:recorder.glCaps?.maxTex});
+  allowRemoteSequence,maxTextureSize:recorder.glCaps?.maxTex});
  signal.throwIfAborted();
  if(owner!==activeSelection)return null;
- if(!admits(check)){notice('换场预检未通过 · '+check.summary,'error');return null;}
+ if(!admits(check)){
+  const reason=check.status==='needs-local-file'?'请返回大厅选择本机文件':'换场预检未通过';
+  notice(reason+' · '+check.summary,'error');return null;
+ }
  return Object.freeze({...check.selection,deviceMode:owner.deviceMode,generation,castValue:castState(row.id).value,
   result:check.modes[owner.deviceMode]});
 }
@@ -602,7 +620,7 @@ async function populateCastPicker(){
  pickerReady=false;
  const id=checking('正在读取素材目录…');
  const signal=AbortSignal.any([preflightAbort.signal,AbortSignal.timeout(20000)]);
- const next=await loadPremiereCatalog(library,signal);
+ const [next]=await Promise.all([loadPremiereCatalog(library,signal),deviceCheck]);
  if(id!==generation)return;
  catalog=next;
  const sel=$('castSelect');
@@ -647,4 +665,5 @@ $('castSelect').onchange=()=>{
  notice('');syncCastUI();
  refreshPreflight();
 };
-if(selected){populateCastPicker();capabilities();}
+const deviceCheck=selected&&capabilities();
+if(selected)populateCastPicker();

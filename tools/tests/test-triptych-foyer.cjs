@@ -7,7 +7,12 @@ const natural=['snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
 const drafts=['opening-antigravity','latin-neon-arena'];
 const sizes=[[320,687],[390,844],[768,1024],[1024,768],[1280,720],[1440,900],[1920,1080]];
 process.env.SHOW_TEST_GROUP='triptych';
-run('foyer',async({origin,static:offline,wifi,token,page,requests,file,save,frame})=>{
+run('foyer',async({origin,static:offline,wifi,token,page,file,save,frame})=>{
+ const media=[];
+ page.on('request',request=>{
+  const path=new URL(request.url()).pathname;
+  if(/\.(glb|hdr|gsseq|ftc|ogg|m4a|pcm|wav)$/.test(path))media.push([request.method(),path]);
+ });
  const view=async(url,query,number)=>{
   await page.goto(url+'/ar/xr/premiere.html?profile=v2&motion=reduced'+query);
   await page.waitForFunction(()=>window.premiere?.preflight);
@@ -46,7 +51,7 @@ run('foyer',async({origin,static:offline,wifi,token,page,requests,file,save,fram
  }
  for(const id of builtins){
   await page.click('[data-show="'+id+'"].programme');
-  await page.waitForFunction(id=>premiere.preflight.showId===id,id);
+  await page.waitForFunction(id=>premiere.preflight?.showId===id,id);
   assert.equal(await page.locator('#venues [aria-pressed=true]').getAttribute('data-show'),id);
   assert.match(await page.locator('#art img.selected').getAttribute('src'),new RegExp('/'+id+'\\.jpg$'));
  }
@@ -65,6 +70,7 @@ run('foyer',async({origin,static:offline,wifi,token,page,requests,file,save,fram
  assert.deepEqual(new Set(all),new Set([...builtins,...drafts]));
  await page.screenshot({path:file('all.png')});
  assert.deepEqual(await view(wifi,'&show=cyber-observatory',10),all);
- assert.deepEqual(requests.filter(url=>/\.(glb|hdr|gsseq|ftc|ogg|m4a|pcm|wav)$/.test(url)),[]);
+ assert.ok(media.length>=builtins.length);
+ for(const request of media)assert.deepEqual(request,['HEAD','/ar/content/id01/model.ftc']);
  return {builtins,curated,all,layouts};
 }).catch(e=>{console.error(e);process.exitCode=1;});

@@ -56,13 +56,25 @@ h1{font:400 clamp(64px,6.3vw,148px)/1.23 var(--song);margin:.27em 0 .15em -.03em
 #pickLatin{background:var(--gold);color:#171717}
 #pickLatin:hover{background:#ffebb9}
 #pickLocalSeq:hover{background:#f4d6a12e}
+#localActions{display:contents}
+#castBar.required{max-width:min(680px,86vw)}
+#castBar.required #localActions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;flex-basis:100%;line-height:1.6;letter-spacing:.04em;background:#0c1422db;padding:12px 14px;border-radius:8px}
+#localHint{flex-basis:100%;color:var(--paper)}
+#castBar.required #pickLocalSeq,#downloadSequence{padding:9px 13px;border-radius:6px;font-weight:600}
+#castBar.required #pickLocalSeq{background:var(--gold);color:#171717}
+#downloadSequence{border:1px solid #f4d6a1a6;color:var(--gold);background:#0c1422cc;text-decoration:none}
+#downloadSequence:hover{background:#3b3024}
 #castStatus{color:#b9c8dc;font-size:12px}
+#castStatus:not(:empty){background:#0c1422db;border-radius:6px;padding:6px 10px;overflow-wrap:anywhere}
 .preflight{margin-top:10px;max-width:min(680px,86vw);padding:8px 13px;border-radius:8px;border:1px solid #ded5bc38;background:#0c1422cc;font-size:12.5px;line-height:1.55;letter-spacing:.04em;color:#cfd9e8}
 .preflight .pf-head{display:flex;align-items:center;gap:8px;font-weight:600}
 .preflight .pf-dot{width:8px;height:8px;border-radius:50%;flex:none;background:#9db0c7}
 .preflight .pf-sum{color:#b9c7da;font-weight:400}
 .preflight summary,.preflight button{cursor:pointer;margin-top:4px;color:var(--gold)}
 .preflight[data-status="unknown"]{border-color:#f4c16366}
+.preflight[data-status="needs-local-file"]{border-color:#f4c16380;color:var(--gold)}
+.preflight[data-status="needs-local-file"] .pf-dot{background:var(--gold)}
+.preflight[data-status="needs-local-file"] .pf-head{flex-wrap:wrap;overflow-wrap:anywhere}
 .preflight .pf-list{margin:5px 0 0;padding-left:16px;color:#d6deea}
 .preflight[data-status="ok"]{border-color:#53c9954d;background:#0a1c1bcc}
 .preflight[data-status="ok"] .pf-dot{background:#5be3a8}
@@ -109,7 +121,7 @@ input{flex:1;accent-color:var(--gold);cursor:pointer}
 #credits button{background:#111625e6;border:1px solid var(--gold);padding:16px 26px;font-size:17px;letter-spacing:.12em}
 @media(min-width:851px) and (max-height:900px){
  header{min-height:9vh}
- section{margin:2vh 0 2vh 2vw}
+ section{margin-block:1vh}
  h1{font-size:min(6vw,9vh)}
  #story{margin:2.4vh 0 3vh;line-height:1.7}
  #device,#castBar{margin-top:12px}

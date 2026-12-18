@@ -33,7 +33,11 @@
    <label for="castSelect">舞者</label>
    <select disabled id="castSelect" aria-label="选择舞者或序列"><option value="">随剧目默认</option></select>
    <button disabled id="pickLatin" type="button" hidden>使用拉丁独舞</button>
-   <button disabled id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
+   <div id="localActions">
+    <span id="localHint" hidden></span>
+    <button disabled id="pickLocalSeq" type="button">打开本机序列 (.gsseq/.ply/.i3dv)</button>
+    <a id="downloadSequence" hidden>下载到本机 Download</a>
+   </div>
    <input id="localSeqInput" type="file" accept=".gsseq,.ply,.i3dv" multiple hidden>
    <span id="castStatus"></span>
   </div>
