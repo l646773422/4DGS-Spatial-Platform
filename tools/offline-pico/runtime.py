@@ -48,8 +48,8 @@ def edge(parent, url):
     return result
 
 
-def markup(name, text, release, count):
-    text = text.replace("<html ", f'<html data-offline="{release}" data-shows="{count}" ', 1)
+def markup(name, text, release, count, classic):
+    text = text.replace("<html ", f'<html data-offline="{release}" data-shows="{count}" data-classic="{1 if classic else 0}" ', 1)
     text = text.replace("</head>", '<link rel="stylesheet" href="./offline/offline.css">\n'
                         '<script type="module" src="./offline/session.js"></script>\n</head>')
     if name == "xr/premiere.html":
@@ -103,7 +103,7 @@ def add_runtime(snapshot, show, stages, classic, release):
             continue
         source = snapshot.read(name).decode("utf-8")
         if ext == ".html":
-            source = markup(name, source, release, len(snapshot.shows))
+            source = markup(name, source, release, len(snapshot.shows), classic)
             parser = Entry()
             parser.feed(source)
             urls = parser.urls

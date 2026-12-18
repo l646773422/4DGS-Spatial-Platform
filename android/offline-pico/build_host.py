@@ -51,7 +51,7 @@ def build_shell(work, package_id, release, label, title=None):
     generated.mkdir()
     xml = (SOURCE / "AndroidManifest.xml").read_text("utf-8")
     if title:
-        xml = xml.replace('"@string/app_name"', quoteattr("星穹剧场 · " + title[:20]))
+        xml = xml.replace('"@string/app_name"', quoteattr(title[:28]))
     (work / "AndroidManifest.xml").write_text(xml.replace("<manifest ", '<manifest package="org.lumina.offline" '), "utf-8")
     resources = work / "res.zip"
     shell = work / "shell.apk"

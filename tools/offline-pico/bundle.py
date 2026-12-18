@@ -139,7 +139,7 @@ def write_package(shell, dex, work, out, blobs):
     return unsigned
 
 
-def build(snapshot, output, requested, package_id, release, classic):
+def build(snapshot, output, requested, package_id, release, classic, app_title=None):
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError("Output must be a new or empty directory. Existing releases are never overwritten")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +148,9 @@ def build(snapshot, output, requested, package_id, release, classic):
         work = Path(temp)
         out = work / "delivery"
         out.mkdir()
-        shell, dex = build_shell(work, package_id, release, "1." + str(release), snapshot.shows[0]["title"])
+        label_title = (app_title.strip() if app_title and app_title.strip()
+                       else ("星穹剧场" if len(snapshot.shows) > 1 else "星穹剧场 · " + snapshot.shows[0]["title"][:20]))
+        shell, dex = build_shell(work, package_id, release, "1." + str(release), label_title)
         sign_manifest(keys, work, public_only=True)
         mode, external, estimate = layout(snapshot, requested)
         while True:

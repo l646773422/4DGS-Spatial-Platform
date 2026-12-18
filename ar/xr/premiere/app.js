@@ -65,7 +65,7 @@ if(offline){
  for(const key of [...params.keys()])if(!['show','xrQuality','profile','all'].includes(key))params.delete(key);
  params.set('all','1');
 }
-const isPico=/PicoBrowser/i.test(navigator.userAgent);
+const isPico=/PicoBrowser|LuminaPicoHost/i.test(navigator.userAgent);
 const needsXR=offline&&/Android|Pico/i.test(navigator.userAgent);
 const defaultXrScale=.85;
 function selectCadence(session,cur){
@@ -245,7 +245,12 @@ if(singleShow){
 shows.forEach((row,i)=>{
  const img=new Image();img.src='./review/'+row.stageId+'.jpg';img.alt='';
  $('art').append(img);
- const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
+ const b=document.createElement('button');b.className='programme';
+ b.onclick=()=>{
+  if(busy)return;
+  if(offline&&selected===row&&!$('enter').disabled){$('enter').click();return;}
+  select(row);
+ };
  b.dataset.show=row.id;b.append(img.cloneNode());
  const title=document.createElement('span'),num=document.createElement('small');
  const stage=STAGES[row.stageId].name;
@@ -597,13 +602,22 @@ async function capabilities(){
  const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
  deviceReady=true;
  preferred=ar?'immersive-ar':vr?'immersive-vr':null;
- $('device').textContent=ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机';
+ if(offline){
+  const enter=$('enter');
+  if(enter?.firstChild?.nodeType===3)enter.firstChild.textContent='开始播放 ';
+  $('vrOnly').textContent='仅 VR 模式';
+ }
+ $('device').textContent=offline
+  ?(ar?'离线就绪 · 支持 MR 与 VR 切换':vr?'离线就绪 · VR 模式':'离线影院预览')
+  :(ar?'头显就绪 · 支持 VR 与 MR 切换':vr?'头显就绪 · VR 模式':'桌面影院 · 建议佩戴耳机');
  if(preferred&&lightEntry)$('device').textContent+=' · 低负载模式';
  if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
- $('desktop').hidden=!preferred;
+ $('desktop').hidden=offline?true:!preferred;
  if(needsXR&&!preferred){
-  $('device').textContent='当前运行时未提供沉浸式 WebXR，请返回宿主检查 PICO Browser';
+  $('device').textContent=window.LuminaHost?.canOpenBrowser?.()
+   ?'当前内嵌视图未提供沉浸式 WebXR，可在右上角「管理」切换系统浏览器模式'
+   :'当前运行时未提供沉浸式 WebXR，请检查系统组件';
   $('desktop').hidden=false;
  }
  if(lastPreflight)showCheck();else syncEntry();
