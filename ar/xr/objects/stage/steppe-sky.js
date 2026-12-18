@@ -9,7 +9,11 @@ export const steppeSky=weather+cumulusSky+`
   float y=eye.y+d.y*hit.y/horizontal;
   float edge=max(.026,fwidth(y-h));
   float t=clamp(y/max(.01,h),.019,.981);
-  vec3 data=pow(textureLod(altai,vec2(hit.x*.15915494+.5,1.-t),0.).rgb,vec3(.4545));
+  vec2 uv=vec2(hit.x*.15915494+.5,1.-t),dx=dFdx(uv),dy=dFdy(uv);
+  float cover=1.-smoothstep(-edge,edge,y-h);
+  if(cover<=0.||d.y>=.42)return c;
+  dx.x-=round(dx.x);dy.x-=round(dy.x);
+  vec3 data=pow(textureGrad(altai,uv,dx,dy).rgb,vec3(.4545));
   float day=theatreCues.z;
   float snow=smoothstep(.48,.92,t+.31*data.r-.1);
   vec3 rock=vec3(.067,.121,.209)*(.48+.69*data.b);
@@ -17,10 +21,10 @@ export const steppeSky=weather+cumulusSky+`
   vec3 crest=rock+mix(vec3(.305,.41,.52),vec3(.85,.723,.55),data.g)*snow*day;
   vec3 veil=mix(vec3(.123,.184,.246),vec3(.242,.347,.497),theatreCues.y);
   float fog=clamp(.69-.39*t+.05*back,.24,.82);
-  return mix(c,mix(crest,veil,fog),1.-smoothstep(-edge,edge,y-h));
+  return mix(c,mix(crest,veil,fog),cover);
  }
- vec3 grassland(vec2 spot,float w,float alt,float depth){
-  float field=textureLod(aerial,spot*.035,1.1).g;
+ vec3 grassland(vec2 spot,float w,float alt,float depth,vec2 dx,vec2 dy){
+  float field=textureGrad(aerial,spot*.035,dx*.035,dy*.035).g;
   float shadow=groundWindow(vec3(spot.x,alt,spot.y));
   float grass=rockNoise(spot*vec2(.067,.113)+field);
   float breeze=wave(spot*.163,clock);
@@ -40,12 +44,17 @@ export const steppeSky=weather+cumulusSky+`
   float tuft=.65+profileHeight(skyline,3.,hit.x);
   float blades=hash21(floor(spot*29.));
   float width=length(fwidth(spot));
-  h+=tuft*(.065+.15*(blades-.5)*(1.-smoothstep(.035,.14,width)));
+  h+=tuft*.065;
   float edge=max(.044,fwidth(y-h));
+  h+=tuft*.15*(blades-.5)*(1.-smoothstep(.035,.14,width));
+  float cover=1.-smoothstep(-edge,edge,y-h);
   float high=clamp((y+1.)/max(.1,h+1.),.0,1.);
-  vec3 field=grassland(spot*(.57+.43*high),high,y,radius);
+  vec2 dx=dFdx(spot),dy=dFdy(spot);
+  if(cover<=0.||d.y>=.42)return c;
+  float scale=.57+.43*high;
+  vec3 field=grassland(spot*scale,high,y,radius,dx*scale,dy*scale);
   field*=.79+.24*rockNoise(spot*.48+high*vec2(2.6,8.))+.14*rockNoise(spot*3.+y*17.);
-  return mix(c,field,1.-smoothstep(-edge,edge,y-h));
+  return mix(c,field,cover);
  }
  float campHeight(float az){
   return 1.44+2.7*bell((az+.52)/.24)+.25*sin(az*16.)+.15*sin(az*34.);
@@ -58,9 +67,12 @@ export const steppeSky=weather+cumulusSky+`
   float y=eye.y+hit.y*d.y/horizontal;
   float height=clamp(y/h,.0,1.);
   float edge=max(.056,fwidth(y-h));
-  vec3 field=grassland(spot*(.31+.69*height),height,y,76.);
+  vec2 fieldAt=spot*(.31+.69*height),dx=dFdx(fieldAt),dy=dFdy(fieldAt);
+  float cover=1.-smoothstep(-edge,edge,y-h);
+  if(cover<=0.||d.y>=.42)return c;
+  vec3 field=grassland(fieldAt,height,y,76.,dx,dy);
   field*=.81+.19*rockNoise(vec2(hit.x*91.,y*4.52));
-  return mix(c,field,1.-smoothstep(-edge,edge,y-h));
+  return mix(c,field,cover);
  }
  vec3 ger(vec3 c,vec3 eye,vec3 d,float angle,float radius,float seed){
   vec3 floorAt=vec3(76.*sin(angle),campHeight(angle)-.13,-76.*cos(angle));
@@ -70,6 +82,8 @@ export const steppeSky=weather+cumulusSky+`
   float t=dot(floorAt.xz-eye.xz,ahead)/max(.01,dot(ahead,d.xz));
   vec3 q=eye+d*t-floorAt;
   float x=dot(q.xz,right)/radius,y=q.y/radius;
+  // Projected azimuth and elevation include the plume and four shadow radii.
+  if(abs(x-.43)>5.48||y<-.31||y>2.65)return c;
   float aa=max(.018,t*.00115/radius);
   float smokeHeight=y-.85;
   float phase=clock*.49+seed;
@@ -130,23 +144,20 @@ export const steppeSky=weather+cumulusSky+`
  }
  vec3 landscape(vec3 eye,vec3 d){
   vec3 c=dome(eye,d);
-  if(d.y<.42){
-   c=peakBand(c,eye,d);
-   c=hills(c,eye,d,150.,1.);
-   c=plateau(c,eye,d);
-   if(d.z<-.55&&d.x<-.09){
-    c=ger(c,eye,d,-.637,2.76,.7);
-    c=ger(c,eye,d,-.409,3.07,3.1);
-    c=ger(c,eye,d,-.516,3.62,1.345);
-   }
-   c=hills(c,eye,d,46.,0.);
-   if(d.y<-.001){
-    float t=-eye.y/d.y;
-    vec2 spot=eye.xz+d.xz*t;
-    float r=length(spot);
-    vec3 field=grassland(spot,.63,0.,r);
-    c=mix(c,field,1.-smoothstep(44.,67.,r));
-   }
+  c=peakBand(c,eye,d);
+  c=hills(c,eye,d,150.,1.);
+  c=plateau(c,eye,d);
+  if(d.y<.42&&d.z<-.55&&d.x<-.09){
+   c=ger(c,eye,d,-.637,2.76,.7);
+   c=ger(c,eye,d,-.409,3.07,3.1);
+   c=ger(c,eye,d,-.516,3.62,1.345);
+  }
+  c=hills(c,eye,d,46.,0.);
+  vec2 spot=eye.xz-d.xz*(eye.y/min(-.001,d.y)),dx=dFdx(spot),dy=dFdy(spot);
+  float r=length(spot);
+  if(d.y<-.001&&r<67.){
+   vec3 field=grassland(spot,.63,0.,r,dx,dy);
+   c=mix(c,field,1.-smoothstep(44.,67.,r));
   }
   if(d.z<-.6&&d.y>.043){
    c=kite(c,eye,d,.0);

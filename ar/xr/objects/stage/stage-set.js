@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {punchPass} from './lens.js';
+import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 
@@ -72,6 +72,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   theatreCues:{value:new T.Vector4(1,1,1,1)},
   clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
  };
+ if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
  let pill,guide;
  let set,assets,opening,spectacle,mixer,relic,widgets;

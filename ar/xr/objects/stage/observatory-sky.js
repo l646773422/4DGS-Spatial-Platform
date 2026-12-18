@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {additive} from './lens.js';
+import {additive,pointCaps} from './lens.js';
 
 function atlas(random){
  const n=256,bytes=new Uint8ClampedArray(n*n*4),field=new Float32Array(n*n);
@@ -163,6 +163,7 @@ function stars(random){
 const starVertex=heavens+`
  attribute vec3 seed;
  uniform vec4 viewport,planet;
+ uniform vec2 pointCaps;
  uniform mat4 stageInverse;
  uniform float clock;
  varying vec3 starlight;
@@ -174,7 +175,7 @@ const starVertex=heavens+`
   float v=dot(o,d);
   float openSky=v>0.?smoothstep(1.003,1.042,length(o-v*d)/planet.w):1.;
   float diameter=seed.x*.5*projectionMatrix[1][1]*viewport.w;
-  gl_PointSize=clamp(diameter,2.1,21.);
+  gl_PointSize=min(pointCaps.x,clamp(diameter,2.1,21.));
   flare=smoothstep(4.,11.,diameter);
   vec3 tint=mix(vec3(.34,.57,1.),vec3(.86,.96,1.),fract(seed.z));
   if(fract(seed.z*1.54)>.92)tint=vec3(1.,.61,.28);
@@ -266,7 +267,7 @@ export function createObservatorySky(back,uniforms){
  const group=new T.Group();
  group.name='Planetary horizon';
  back.add(group);
- const shared={...uniforms,clock:{value:0},fade:{value:1},clouds:{value:atlas(random)},
+ const shared={...uniforms,pointCaps:uniforms.pointCaps??pointCaps(),clock:{value:0},fade:{value:1},clouds:{value:atlas(random)},
   planet:{value:new T.Vector4(-10,6.4,-24.8,4.51)}};
  const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
   uniforms:shared,vertexShader:skyVertex,fragmentShader:skyFragment,

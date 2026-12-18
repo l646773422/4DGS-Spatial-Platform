@@ -49,12 +49,13 @@ export const grottoLight=`
   return (1.-smoothstep(.21,1.26,dot(q,q)))*theatreCues.x*(1.-.96*shadowPlay());
  }
  vec2 goldCell(){return (p.xy+p.z*vec2(.67,1.21))/.003;}
- vec3 goldLeaf(vec3 v,vec3 n,vec3 brush,float wear,float phase,float radius){
+ vec3 goldLeaf(vec3 v,vec3 n,vec3 brush,float wear,float phase,float radius,float varN){
   vec3 t=normalize(brush-n*dot(brush,n)+vec3(.0001));
   vec3 b=cross(n,t),h=normalize(sun+v);
   float nu=max(.0,dot(n,h));
-  float den=sq(dot(t,h)/.12)+sq(dot(b,h)/.35)+nu*nu;
-  float distribution=1./max(.025,PI_N*.12*.35*den*den);
+  vec2 slope2=vec2(.12*.12,.35*.35)+specularKernel(varN);
+  float den=sq(dot(t,h))/slope2.x+sq(dot(b,h))/slope2.y+nu*nu;
+  float distribution=1./max(.025,PI_N*sqrt(slope2.x*slope2.y)*den*den);
   float grazing=1.-clamp(dot(v,n),0.,1.);
   float metal=distribution*max(.0,dot(sun,n));
   vec3 reflection=reflectionProbe(v,n,.337);

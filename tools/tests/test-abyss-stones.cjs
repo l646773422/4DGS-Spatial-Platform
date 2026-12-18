@@ -1,6 +1,6 @@
 // By default, measure the released Meshopt GLB. During modelling --preview
 // measures only the temporary monolith-check export from abyss_monoliths.py.
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const preview=process.argv.includes('--preview');
 run(preview?'abyss-stones/preview':'abyss-stones',async({page,root,origin,file,save,check})=>{

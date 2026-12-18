@@ -1,5 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive} from './lens.js';
+import {filterGLSL} from './display.js';
 
 // The same gust reaches the lanterns, reeds and surface at slightly different times.
 export function pavilionBreeze(t){
@@ -75,7 +76,7 @@ const grassVertex=field+`
   blade=vec4(r,s,tuft,y-lake);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
  }`;
-const grassFragment=`
+const grassFragment=filterGLSL+`
  uniform float gain;
  varying vec4 blade;
  varying float tint,edge,mirror;
@@ -84,7 +85,7 @@ const grassFragment=`
   float rim=smoothstep(.64,1.,x);
   float fold=(1.-x)*.6+.4*max(0.,blade.x);
   float plume=smoothstep(.675,.813,s)*blade.z;
-  float fibre=.69+.19*sin(167.*s-6.*x+6.*tint)+.12*sin(31.*blade.x+14.*s);
+  float fibre=.69+.19*bandSin(167.*s-6.*x+6.*tint)+.12*bandSin(31.*blade.x+14.*s);
   vec3 leaf=mix(vec3(.009,.042,.037),vec3(.064,.131,.064),tint);
   leaf*=.42+.71*fold+.22*edge;
   leaf+=vec3(.089,.139,.137)*rim*(.35+.6*edge);

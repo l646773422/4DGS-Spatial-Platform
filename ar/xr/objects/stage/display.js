@@ -10,7 +10,17 @@ export const displayGLSL=`
  }
 `;
 
-export const reliefGLSL=`
+export const filterGLSL=`
+ float cellContrast(vec2 cells){
+  vec2 width=fwidth(cells);
+  return 1.-smoothstep(.35,1.,max(width.x,width.y));
+ }
+ float bandSin(float phase){
+  return sin(phase)*(1.-smoothstep(1.57,3.14159,fwidth(phase)));
+ }
+`;
+
+export const reliefGLSL=filterGLSL+`
  float hash21(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
   q+=dot(q,q.yzx+33.33);

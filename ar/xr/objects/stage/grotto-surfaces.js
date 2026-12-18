@@ -26,16 +26,18 @@ const wall=`
   tone=mix(tone,vec3(.441,.352,.264),.64*salt);
   tone*=1.-(.61*smoke+.12)*age.b;
   tone=mix(tone,vec3(.249,.171,.118),.18+.26*age.b);
-  float scuff=ridgeNoise(layers*vec2(241.,46.));
+  vec2 scratches=layers*vec2(241.,46.);
+  float contrast=cellContrast(scratches),scuff=.32;
+  if(contrast>0.)scuff=mix(.32,ridgeNoise(scratches),contrast);
   tone*=(.65+.49*clay.g-.48*edge)*(.86+.33*scuff);
   vec3 c=tone*enclosure(n,atlas);
   vec2 q=(tile-vec2(.501,.408))*vec2(2.,1.);
   float halo=softLine(length(q)-.094,.0025);
-  float radius=glintRadius(goldCell());
+  float radius=glintRadius(goldCell()),varN=normalVariance(n);
   if(halo*theatreCues.z>.001){
    vec3 along=tan0.xyz*q.y+vec3(0.,q.x,0.);
    float roll=bell((q.x+.138-gesture.x*.32)*19.)*step(.001,gesture.x);
-   c=mix(c,goldLeaf(v,n,along,peel,roll*.78+.21*theatreCues.z,radius),halo*theatreCues.z);
+   c=mix(c,goldLeaf(v,n,along,peel,roll*.78+.21*theatreCues.z,radius,varN),halo*theatreCues.z);
   }
   return c;
  }
@@ -160,7 +162,7 @@ const gilt=`
   float burnish=smoothstep(.34,.95,age.b);
   float wave=bell(3.4*(p.x+2.7-5.4*theatreCues.z))*theatreCues.z;
   float wear=clamp(.51*age.r+.38*burnish+.463*rockNoise(tile*8.7),0.,1.);
-  vec3 leaf=goldLeaf(v,n,t,wear,.72*light+.68*wave,glintRadius(goldCell()));
+  vec3 leaf=goldLeaf(v,n,t,wear,.72*light+.68*wave,glintRadius(goldCell()),normalVariance(n));
   float contour=clamp(.43+.76*abs(dot(n,normalize(vec3(.64,-.44,.51)))),.32,1.);
   vec3 lit=enclosure(n,atlas)+vec3(.464,.353,.214)*light;
   return leaf*(paint+.47)*(lit+daylight*.353*light)*contour*(.38+.62*atlas.r);
@@ -177,7 +179,7 @@ const bronze=`
   vec3 sheen=reflectionProbe(v,n,.27)*(.18+.28*schlick(.23,dot(n,v)))*lightLevel;
   float rim=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
   vec3 patina=(tarnish+.051)*(.42*pool+1.47*sheen);
-  return patina+flame*rim*(.025*pool+.055*sheen)+daylight*.037*ggx(n,v,sun,.267)*lightLevel;
+  return patina+flame*rim*(.025*pool+.055*sheen)+daylight*.037*ggx(n,v,sun,.267,normalVariance(n))*lightLevel;
  }
 `;
 
@@ -205,7 +207,7 @@ const floor=`
   colour=mix(colour,vec3(.256,.097,.033),chiselled*.69);
   float response=gesture.w*(.32+.57*chiselled)*smoothstep(1.49,2.,r)*deck;
   vec3 light=enclosure(n,atlas)+sunPool(n);
-  float reflection=ggx(n,v,sun,rough)*.251;
+  float reflection=ggx(n,v,sun,rough,normalVariance(n))*.251;
   vec3 c=light*colour+daylight*reflection*sunPool(n)+vec3(.67,.431,.124)*response;
   float contact=1.-.48*bell((r-2.19)/.074)*(1.-deck);
   if(r>2.17){
@@ -269,7 +271,8 @@ export const grottoSurfaces={
    float light=.35+.65*abs(dot(sun,n));
    float hem=softLine(abs(tile.x-.5)-.416,.013);
    float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
-   float weave=rockNoise(tile*vec2(38.,476.));
+   vec2 threads=tile*vec2(38.,476.);
+   float weave=mix(.5,rockNoise(threads),cellContrast(threads));
    vec3 hue=mix(paint,vec3(.76,.448,.103),hem*.81);
    return hue*(.76+.21*weave)*(enclosure(n,atlas)+daylight*theatreCues.z*(.19+.68*light+.31*sheen));
   }
