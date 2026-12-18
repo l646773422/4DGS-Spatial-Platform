@@ -29,7 +29,7 @@ function paint(canvas,{title,subtitle,artist}){
  inscription(g,String(title||'星穹剧场').trim(),414,'600 190px '+serif,48,1460);
  const sub=[subtitle?.trim().toUpperCase(),artist?.name?.trim()].filter(Boolean).join('  ·  ');
  if(sub)inscription(g,sub,632,'400 33px Georgia,'+serif,10,1360);
- inscription(g,'打响指 · 启幕',817,'400 36px '+serif,8,800,.45);
+ inscription(g,'等待启幕',817,'400 36px '+serif,14,800,.45);
  g.save();
  g.translate(W/2,562);
  for(const side of [-1,1]){
