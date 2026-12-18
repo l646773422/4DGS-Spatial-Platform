@@ -48,5 +48,5 @@ for row in json.loads((root/'catalog.json').read_bytes())['items']:
     for suffix in ['main.ogg','main.m4a','space.wav',*geometry]:
         assets=[name for name in row['resources'] if not name.endswith('/'+suffix)]
         reject('unlisted '+row['id']+'/'+suffix,app.validate_premiere,root,{**row,'resources':assets})
-assert len(cases)==44
+assert len(cases)==44+7*len(app.STAGE_IDS & app.TRIPTYCH)
 print(json.dumps(dict(rejected=cases,count=len(cases)),indent=2))

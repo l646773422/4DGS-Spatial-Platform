@@ -9,6 +9,7 @@ import {copyBufferRange} from './task-scheduler.js';
 import {waitForRetry} from './load-retry.js';
 import {PlySequenceController} from './ply-sequence-player.js';
 import {AnchorSequenceController} from './anchor-sequence-player.js';
+import {releaseAll} from './spatial/error-detail.js';
 
 const sortRates = {low:20,medium:24,high:30};
 
@@ -68,9 +69,9 @@ export class ActorPlayer{
   this.controller=new AbortController();
  }
  async load(content,source=null,pendingError=null){
-  this.loadError=null;
+  this.loadError=null;this.failedSequence=null;
   this.content=content;this.metrics.contentId=content?.id;
-  globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,name:content?.name,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
+  globalThis.__xrRecorder?.mark?.('actor-load-begin',{id:content?.id,codec:content?.localSequence?.codec||(content?.localFile?'local-ftc':'ftc'),quality:this.modelQuality},true);
   Object.assign(this.metrics,{loading:true,ready:false,error:null});this.last=null;
   while(!this.disposed)try{
    if(pendingError)throw pendingError;
@@ -189,22 +190,42 @@ export class ActorPlayer{
    this.report('render',{state:index+1===total?'done':'active',completed:index+1,total,detail:`画面准备 ${index+1}/${total} 段`});
   }
  }
- cleanupAttempt(){
-  this.attemptController?.abort();this.unsubscribeSource?.();this.unsubscribeSource=null;
-  this.source?.abort();this.source=null;this.plySequence?.dispose();this.plySequence=null;this.resident?.dispose();this.resident=null;this.renderer?.dispose();
+ cleanupAttempt(secondary){
+  const {unsubscribeSource,source,plySequence,resident}=this;
+  this.unsubscribeSource=this.source=this.plySequence=this.resident=null;
+  releaseAll([
+   ['actor-abort',()=>this.attemptController?.abort()],
+   ['actor-unsubscribe',()=>unsubscribeSource?.()],
+   ['actor-source',()=>source?.abort()],
+   ['actor-sequence',()=>plySequence?.dispose()],
+   ['actor-resident',()=>resident?.dispose()],
+   ['actor-renderer',()=>this.renderer?.dispose()]
+  ],secondary);
+ }
+ sequenceState(){
+  const stream=this.plySequence;
+  if(!stream)return this.failedSequence;
+  return {queue:stream.workerSnapshot?.(),stats:stream.stats&&{...stream.stats},
+   prepare:stream.lastPrepareStats&&{...stream.lastPrepareStats},clockTarget:this.metrics.clockTargetFrame,
+   frame:this.metrics.currentFrame,slots:this.renderer?.sequenceAllocations?.(),lastAllocation:this.renderer?.lastAllocation};
  }
  runtimeError(error){
   if(this.disposed||this.metrics.error)return;
-  globalThis.__xrRecorder?.recordError?.('actor-runtime',error,true);
+  if(!this.recoveryUsed||this.metrics.loading)globalThis.__xrRecorder?.recordError?.('actor-runtime',error,true);
   if(this.metrics.loading){this.attemptController?.abort(error);this.resident?.dispose();return;}
   this.load(this.content,null,error);
  }
  fail(error,stage=this.failureStage){
   if(this.disposed||this.metrics.error)return;
-  globalThis.__xrRecorder?.recordError?.(`actor-fail:${stage}`,error,true);
   this.loadError=error;
-  this.cleanupAttempt();Object.assign(this.metrics,{ready:false,loading:false,error:error.message});
-  this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${error.message}`});
+  const recorder=globalThis.__xrRecorder,loading=this.metrics.loading;
+  const secondary=(step,e)=>recorder?.recordSecondary?.(step,e);
+  const message=error?.message||String(error);
+  Object.assign(this.metrics,{ready:false,loading:false,error:message});
+  try{this.failedSequence=this.sequenceState();}catch(e){secondary('actor-snapshot',e);}
+  if(recorder?.app!=='premiere'||loading)recorder?.recordError?.(`actor-fail:${stage}`,error,true);
+  this.cleanupAttempt(secondary);
+  this.report('error',{state:'error',failedStage:stage,detail:`内容未就绪：${message}`});
  }
  // Set once per show frame, before preparing either eye. Keep the unwrapped
  // time for rewind and the local loop cursor for the decoder. Passing null
@@ -291,7 +312,7 @@ export class ActorPlayer{
   const stage=frame.stageLight?.strength>0?{...frame.stageLight,pivot:this.config.pivot,up:this.config.sourceUp,
    right:this.config.sourceRight,front:this.config.sourceFront,height:this.config.referenceHeight}:null;
   if(stage?.directionWorld)stage.direction=assetDirection(frame.model,stage.directionWorld);
-  const result=this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,target?.pass==='reflection'?null:frame.lens??null,stage,slot??null);
+  const result=this.renderer.draw(projection,view,frame.model,eye,frame.local,frame.opacity,target,reveal,frame.ash,fx,target?.pass==='reflection'||target?.pass==='shadow'?null:frame.lens??null,stage,slot??null);
   this.metrics.drawnFrames=this.renderer.drawnFrames;
   return result;
  }

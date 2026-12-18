@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "stage": "snowfield-sunrise",
+  "programme": {
+    "title": "冰原烈焰",
+    "key": "D minor",
+    "instrument": "响板 · 康加鼓 · 钢琴",
+    "acts": [
+      "寒夜伫立",
+      "第一缕光",
+      "烈焰与冰"
+    ],
+    "tint": [
+      1.035,
+      0.985,
+      0.95
+    ],
+    "gold": [
+      1,
+      0.56,
+      0.22
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.055,
+    "silhouette": 0.11,
+    "rimBoost": 1.9
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  }
+}

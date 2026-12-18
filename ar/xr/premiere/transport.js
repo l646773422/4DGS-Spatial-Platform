@@ -1,3 +1,4 @@
+import {isNaturalReveal} from '../show-timing.js';
 import {ShowClock} from '../objects/stage/show-clock.js';
 import {assertCueSheet,shortForm} from './cue-sheet.js';
 
@@ -17,7 +18,7 @@ export function sampleCue(line,t,clipLength=line.clipPeriod){
  if(line.continuous)actorClipTime=before?0:(t-wake)%clipLength;
  else if(line.long)actorClipTime=clamp(t-wake,0,Math.max(0,clipLength-.0001));
  else if(clipLength>0)actorClipTime*=clipLength/line.clipPeriod;
- const reveal=['blackout-drop','spotlight-reveal','theatre-lights'].includes(line.entryMode);
+ const reveal=isNaturalReveal(line.entryMode)||['blackout-drop','spotlight-reveal'].includes(line.entryMode);
  const effect=!line.continuous&&t>=line.dissolveAtSec?'dissolve':reveal?null:
   before?(t<wake-1.5?'gather':'statue'):t<wake+.95?'awaken':null;
  const phase=effect==='gather'?clamp((t-(wake-3.7))/2.2,0,1):effect==='awaken'?(t-wake)/.95:
@@ -102,6 +103,7 @@ export class ShowTransport{
   if(this.running&&(!active||timeScale!==this.scale||this.muted!==this.audio?.muted))this.suspend();
   this.running=active;this.scale=timeScale;this.muted=this.audio?.muted;
   const raw=this.clock.tick(frame,{playing:active,timeScale,hidden:!visible,bpm:this.line.bpm});
+  frame.evidence?.step('audio');
   const time=Math.min(this.previewSeekTime??raw.time,limit(this.line));
   const cue=sampleCue(this.line,time,this.clipLength);
   const events=[];

@@ -228,12 +228,12 @@ class Build:
         bpy.context.view_layer.objects.active=objects[0]
 
 
-    def bake(self,architecture):
+    def bake(self,architecture,*,pack_light=None):
         scene=self.scene
         size=self.args.size
         scene.render.bake.margin=3
         for obj in architecture:
-            if self.args.premiere:
+            if self.args.premiere and not obj.get('authoredUV'):
                 from v2.cycles_bake import unwrap_surface
                 unwrap_surface(obj)
             uv=obj.data.uv_layers.new(name='Lightmap',do_init=False)
@@ -276,7 +276,7 @@ class Build:
             image.file_format='OPEN_EXR'
             image.save()
             target.image=None
-            if self.args.premiere:
+            if self.args.premiere and kind!='EMIT':
                 from v2.cycles_bake import denoise
                 filtered=denoise(self,image,name)
                 rms=float(np.sqrt(np.mean((data[:,:,:3]-filtered[:,:,:3])**2)))
@@ -293,7 +293,21 @@ class Build:
         # Two irradiance bands. Square-root encoding protects dark gradients.
         packed[:,:,1]=np.sqrt(np.clip(irradiance[:,:,2]*.25,0,1))
         packed[:,:,2]=np.sqrt(np.clip(irradiance[:,:,0]*.25,0,1))
-        atlas=bpy.data.images.new('AO + blue and red irradiance',size,size,alpha=False)
+        if pack_light:
+            position=nodes.new('ShaderNodeNewGeometry')
+            encode=nodes.new('ShaderNodeVectorMath')
+            encode.operation='MULTIPLY_ADD'
+            encode.inputs[1].default_value=(1/44,)*3
+            encode.inputs[2].default_value=(.5,)*3
+            emit=nodes.new('ShaderNodeEmission')
+            links=mat.node_tree.links
+            links.new(position.outputs['Position'],encode.inputs[0])
+            links.new(encode.outputs[0],emit.inputs[0])
+            links.new(emit.outputs[0],nodes['Material Output'].inputs[0])
+            nodes.active=target
+            locations=pass_pixels('positions','EMIT')
+            packed=pack_light(ao,irradiance,(locations[:,:,:3]-.5)*44)
+        atlas=bpy.data.images.new('Surface light',size,size,alpha=False)
         atlas.colorspace_settings.name='Non-Color'
         atlas.pixels.foreach_set(packed.reshape(-1))
         atlas.filepath_raw=str(self.output/'bake.png')
@@ -310,7 +324,7 @@ class Build:
             nodes=material.node_tree.nodes
             image=nodes.new('ShaderNodeTexImage')
             image.image=atlas
-            image.label='R occlusion / G blue light / B red light'
+            image.label='R occlusion / G sky / B horizon' if pack_light else 'R occlusion / G blue light / B red light'
             image.location=(-550,-280)
             uv=nodes.new('ShaderNodeUVMap')
             uv.uv_map='Lightmap'

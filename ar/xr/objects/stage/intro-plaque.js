@@ -29,7 +29,7 @@ function paint(canvas,{title,subtitle,artist}){
  inscription(g,String(title||'星穹剧场').trim(),414,'600 190px '+serif,48,1460);
  const sub=[subtitle?.trim().toUpperCase(),artist?.name?.trim()].filter(Boolean).join('  ·  ');
  if(sub)inscription(g,sub,632,'400 33px Georgia,'+serif,10,1360);
- inscription(g,'打响指 · 启幕',817,'400 36px '+serif,8,800,.45);
+ inscription(g,'等待启幕',817,'400 36px '+serif,14,800,.45);
  g.save();
  g.translate(W/2,562);
  for(const side of [-1,1]){
@@ -111,10 +111,12 @@ const fragmentShader=`
   gl_FragColor=vec4((color*coverage+light*gain)*fade,coverage*fade);
  }`;
 
-export function createPlaque(group){
+export function createPlaque(group,compact=false){
  const canvas=document.createElement('canvas');
  canvas.width=W;canvas.height=H;
- const ink=new T.CanvasTexture(canvas),cloud=makeCloudTexture(T,128);
+ const ink=compact?new T.DataTexture(new Uint8Array(2*W*H),W,H,T.RGFormat):new T.CanvasTexture(canvas);
+ const cloud=makeCloudTexture(T,128);
+ ink.magFilter=T.LinearFilter;ink.flipY=true;ink.generateMipmaps=true;
  ink.name='Opening inscription';ink.minFilter=T.LinearMipmapLinearFilter;
  const uniforms={ink:{value:ink},cloud:{value:cloud},clock:{value:0},alpha:{value:0},
   dissolve:{value:0},gain:{value:1},still:{value:false},lite:{value:false}};
@@ -137,7 +139,15 @@ export function createPlaque(group){
    if(!mesh.visible)return;
    const cfg=state.config??{},next=[cfg.title,cfg.subtitle,cfg.artist?.name].join('|');
    if(key!==next){
-    key=next;paint(canvas,cfg);ink.needsUpdate=true;
+    key=next;paint(canvas,cfg);
+    if(compact){
+     const data=canvas.getContext('2d').getImageData(0,0,W,H).data;
+     for(let i=0;i<W*H;i++){
+      ink.image.data[i*2]=data[i*4];
+      ink.image.data[i*2+1]=data[i*4+1];
+     }
+    }
+    ink.needsUpdate=true;
    }
    uniforms.alpha.value=state.plaqueAlpha;
    uniforms.dissolve.value=state.plaqueDissolve??0;

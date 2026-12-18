@@ -1,6 +1,8 @@
+import {errorDetail,timestamp} from '../../spatial/error-detail.js';
+import {FrameEvidence} from './frame-evidence.js';
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost} from '../../spatial/webxr-host.js';
-import {XRMeasurement,measureSegment} from './measurement.js';
+import {XRMeasurement} from './measurement.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -11,7 +13,53 @@ import {loadPremiereCatalog,runPremierePreflight} from './preflight.js';
 import {offline,singleShow,diagnosticField} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
-const library=await openLibrary();
+const BUILD='premiere-v2-evidence-2';
+const recorder=new XRCrashRecorder({app:'premiere',build:BUILD});
+recorder.install();
+let faultRunId;
+function download(data,name){
+ if(!data)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data,offline?diagnosticField:null,2)],{type:'application/json'}));
+ link.download='LUMINA-'+name+'.json';
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),15000);
+}
+function notice(message,level='info'){
+ const el=$('notice');
+ $('noticeText').textContent=message;
+ $('dismissNotice').hidden=level!=='error';
+ el.dataset.level=level;
+ el.hidden=!message;
+}
+const deliveryText={local:'仅存本机',memory:'仅保留在本页，请立即导出',pending:'上报未确认',delivered:'已送达电脑'};
+function refreshDelivery(){
+ if(!faultRunId)return;
+ const status=recorder.deliveryFor(faultRunId);
+ $('exportFault').hidden=$('faultDelivery').hidden=!status;
+ $('faultDelivery').textContent=deliveryText[status]??'';
+}
+recorder.onDelivery=id=>{
+ if(id===faultRunId||faultRunId&&!recorder.reportFor(faultRunId))refreshDelivery();
+};
+function showFault(record){
+ if(!record)return;
+ faultRunId=record.runId;
+ refreshDelivery();
+ const failure=record.firstFatal;
+ const title=failure?(record.stopReason==='startup-failure'?'演出未能启动':'演出异常退出'):'上次演出没有结束记录，原因待确认';
+ const at=record.snapshot?.clockTime;
+ const first=failure?' · '+String(failure.message).slice(0,400):'';
+ notice(title+' · '+faultRunId+(at!=null?' · '+at+' s':'')+first,'error');
+}
+$('dismissNotice').onclick=()=>notice('');
+$('exportFault').onclick=()=>download(recorder.reportFor(faultRunId),'fault-'+faultRunId);
+showFault(recorder.recoverPreviousCrash());
+const library=await openLibrary(null,AbortSignal.timeout(20000)).catch(error=>{
+ $('retryLibrary').hidden=false;$('retryLibrary').onclick=()=>location.reload();
+ const previous=$('noticeText').textContent;
+ notice('剧目库读取失败 · '+error.message+(previous?' · '+previous:''),'error');
+ return {items:[],dynamic:false};
+});
 const params=new URLSearchParams(location.search);
 if(offline){
  for(const key of [...params.keys()])if(!['show','xrQuality','profile','all'].includes(key))params.delete(key);
@@ -30,17 +78,19 @@ function selectCadence(session,cur){
   if(cur)cur.rateError=error.name;
  });
 }
-const FEATURED=['opening-antigravity','latin-neon-arena'];
+const FEATURED=['opening-antigravity','latin-neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
 const requestedShow=params.get('show')??params.get('stage');
-const featured=FEATURED.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
-const shows=params.get('all')==='1'||!featured.length||(requestedShow&&!featured.some(row=>row.id===requestedShow))
+const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
+const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
+const curated=featured.some(row=>FEATURED.includes(row.id)&&!Object.hasOwn(STAGES,row.id));
+const shows=params.get('all')==='1'||!curated||(requestedShow&&!featured.some(row=>row.id===requestedShow))
  ?library.items:featured;
 const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
 const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(row=>row.id===requestedShow)??shows[0];
-const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics('premiere-v2');
+const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics(BUILD);
 let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement;
 let focus;
 const retry=document.createElement('button');
@@ -53,50 +103,9 @@ const report=()=>{
 };
 $('receipt').onclick=()=>{
  const data=report();
- if(!data)return;
- const link=document.createElement('a');
- link.href=URL.createObjectURL(new Blob([JSON.stringify(data,offline?diagnosticField:null,2)],{type:'application/json'}));
- link.download='LUMINA-'+data.mode+'-'+Date.now()+'.json';
- link.click();setTimeout(()=>URL.revokeObjectURL(link.href),15000);
+ if(data)download(data,data.mode+'-'+Date.now());
 };
 let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LAST_ERROR_KEY='lumina-premiere-last-error-v1';
-let activeNoticeLevel='info',lastClockTime=null,lastReportedFail=null;
-function notice(message,level='info'){
- const el=$('notice');
- activeNoticeLevel=message?level:'info';
- $('noticeText').textContent=message;
- $('dismissNotice').hidden=level!=='error';
- el.dataset.level=activeNoticeLevel;
- el.hidden=!message;
-}
-$('dismissNotice').onclick=()=>notice('');
-function persistFatalError(stage,message){
- if(!message)return;
- const live=session?.scene??immersive;
- const clockTime=live?.director?.clock?.time??lastClockTime;
- try{
-  sessionStorage.setItem(LAST_ERROR_KEY,JSON.stringify({
-   at:Date.now(),
-   showId:live?.blueprint?.id??selected?.id??'',
-   showTitle:live?.blueprint?.title??selected?.title??'',
-   clockTime:Number.isFinite(clockTime)?+clockTime.toFixed(2):null,
-   stage:String(stage||'runtime'),
-   message:diagnosticField('message',String(message)).slice(0,500)
-  }));
- }catch{}
-}
-function restoreLastError(){
- try{
-  const raw=sessionStorage.getItem(LAST_ERROR_KEY);
-  if(!raw)return;
-  sessionStorage.removeItem(LAST_ERROR_KEY);
-  const prev=JSON.parse(raw);
-  if(!prev?.message||Date.now()-(prev.at||0)>10*60*1000)return;
-  const where=prev.showTitle?(prev.clockTime!=null?`${prev.showTitle} @ ${prev.clockTime}s`:prev.showTitle):'上次演出';
-  notice(`上次演出异常退出（${where}）：${prev.message}（点击关闭）`,'error');
- }catch{}
-}
 let catalog,pickerReady=false,deviceReady=false,generation=0,preflightAbort,lastPreflight,activeSelection;
 const castId=params.get('cast'),content=params.get('content');
 const admits=result=>result?.status==='ok'||result?.status==='warn';
@@ -105,7 +114,7 @@ function syncEntry(){
  $('enter').disabled=!ready(preferred?'xr':'desktop')||needsXR&&!preferred;
  $('desktop').disabled=!ready('desktop');
  $('vrOnly').disabled=retry.disabled=!ready('xr');
- for(const el of [$('castSelect'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
+ for(const el of [$('castSelect'),$('pickLatin'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
  for(const el of $('venues').children)el.disabled=busy;
 }
 function renderPreflight(state){
@@ -160,12 +169,12 @@ async function refreshPreflight(){
  const showRow=selected,actorOverride=selectedActor(),signal=preflightAbort.signal;
  const castValue=castState(showRow.id).value;
  try{
-  const check=await runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,signal});
+  const check=await runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,signal,
+   maxTextureSize:recorder.glCaps?.maxTex});
   if(id!==generation||signal.aborted)return;
   const modes=check.modes??{xr:check,desktop:check};
   lastPreflight={generation:id,showId:showRow.id,castValue,modes,selection:check.selection};
   showCheck();
-  recorder.mark('preflight',{showId:showRow.id,status:lastPreflight.result.status,metrics:lastPreflight.result.metrics});
  }catch(err){
   if(id!==generation||signal.aborted)return;
   const result={status:'unknown',headline:'预检未完成',summary:err.message};
@@ -198,6 +207,8 @@ function syncCastUI(){
   sel.add(pending);
  }
  sel.value=st.value;
+ $('pickLatin').hidden=selected.stageId!=='snowfield-sunrise'||st.value==='seq:latin-solo'||
+  !(catalog?.sequences??[]).some(seq=>seq.id==='latin-solo');
  if(!status)return;
  if(!st.value)status.textContent=catalog?.mediaError?'本地媒体目录读取失败，可重新预检':'';
  else if(st.value==='file'&&st.fileActor)status.textContent=describeSequence(st.fileActor.localSequence);
@@ -237,9 +248,12 @@ shows.forEach((row,i)=>{
  const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
  b.dataset.show=row.id;b.append(img.cloneNode());
  const title=document.createElement('span'),num=document.createElement('small');
- num.textContent=String(i+1).padStart(2,'0')+(i===0?' · 首映':'');title.append(num,row.title);b.append(title);$('venues').append(b);
+ const stage=STAGES[row.stageId].name;
+ num.textContent=String(i+1).padStart(2,'0')+' · '+(row.id===library.defaultShowId?'首映':stage);
+ b.title=stage+' · '+row.title;
+ title.append(num,row.title);b.append(title);$('venues').append(b);
 });
-select(selected);
+if(selected)select(selected);
 const dust=$('dust'),ctx=dust.getContext('2d');
 const sparks=Array.from({length:96},()=>Array.from({length:4},Math.random));
 function paint(t){
@@ -264,38 +278,47 @@ function preferences(){
 preferences();requestAnimationFrame(paint);
 $('sound').onclick=()=>{audio.muted=!audio.muted;preferences();};
 $('motion').onclick=()=>{reduced=!reduced;preferences();if(!reduced)requestAnimationFrame(paint);};
-function close({keepNotice=false}={}){
+function release(record,stage,fn){
+ try{fn();}catch(e){record.secondary.push(errorDetail(stage,e));}
+}
+function close(record){
  if(!busy)return;
- busy=false;
  const live=session?.scene??immersive;
- if(live){
-  const row=shows.find(s=>s.id===(live.blueprint?.id??live.stageConfig.id));
-  if(row)select(row);
-  reduced=live.intro.reducedMotion;
- }
- session?.dispose();session=null;
- immersive?.dispose();immersive=null;
- audio.releaseVenue();
+ const row=shows.find(s=>s.id===(live?.blueprint?.id??activeSelection?.showId))??selected;
+ if(live)reduced=live.intro.reducedMotion;
+ if(record.firstFatal)release(record,'trace-error',()=>trace?.error(record.firstFatal.stage,record.firstFatal));
+ const secondary=(stage,error)=>record.secondary.push(errorDetail(stage,error));
+ release(record,'desktop-release',()=>session?.dispose(secondary));session=null;
+ immersive=null;
+ release(record,'audio-release',()=>audio.releaseVenue());
+ release(record,'trace-stop',()=>trace?.stop());
+ const evidence=recorder.finish(record);
+ activeSelection=null;busy=false;
  $('theatre').hidden=true;$('foyer').hidden=false;
- activeSelection=null;
- syncEntry();
  $('receipt').hidden=!measurement&&!trace?.entries;
  controls();$('credits').hidden=true;
- preferences();if(!keepNotice)notice('');
- requestAnimationFrame(paint);
+ preferences();notice('');
+ if(record.firstFatal)showFault(evidence);
+ if(record.stopReason!=='pagehide'){
+  select(row);
+  requestAnimationFrame(paint);
+ }
 }
-let startupError='';
-function error(e){
- if(e?.name==='AbortError')return;
- const msg=e?.message||String(e);
- trace?.error('boot',e);
- if(reportEndpoint&&recorder)recorder.reportUrl=reportEndpoint;
- recorder?.recordError('premiere-error',e,true);
- persistFatalError('premiere-error',msg);
- console.error(e);
- startupError=msg;
- if(host.phase==='running')host.stop();else close({keepNotice:true});
- notice(msg,'error');
+function stopDesktop(reason='user-exit',error,stage=reason){
+ if(!busy||activeSelection?.deviceMode!=='desktop')return;
+ const record={stopReason:reason,stopIntent:{reason,frameId:session?.frameId??0,...timestamp()},
+  secondary:[],firstFatal:error?errorDetail(stage,error):null};
+ if(error){
+  record.firstFatal.frameId=record.stopIntent.frameId;
+  recorder.recordError(stage,record.firstFatal,false);
+ }
+ recorder.stopIntent(record);
+ close(record);
+}
+function error(e,reason='startup-failure'){
+ if(!busy||e?.name==='AbortError'&&reason!=='actor-midshow')return;
+ if(activeSelection.deviceMode==='xr')host.stop(reason,e);
+ else stopDesktop(reason,e);
 }
 function controls(){
  const hidden=!session?.scene.standby;
@@ -309,7 +332,6 @@ function update({clock,stageState,zone}){
  controls();
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  const d=s.director;
- if(Number.isFinite(clock?.time))lastClockTime=clock.time;
  const stage=s.blueprint?.stage.id??stageState.id;
  const id=s.blueprint?.id??stage;
  const current=$('current');
@@ -344,17 +366,33 @@ function update({clock,stageState,zone}){
 async function checkNextShow(row,signal){
  const owner=activeSelection;
  const isXr=owner.deviceMode==='xr';
- const check=await runPremierePreflight({showRow:row,library,actorOverride:selectedActor(row.id),content,signal,isXr});
+ const check=await runPremierePreflight({showRow:row,library,actorOverride:selectedActor(row.id),content,signal,isXr,
+  maxTextureSize:recorder.glCaps?.maxTex});
  signal.throwIfAborted();
  if(owner!==activeSelection)return null;
  if(!admits(check)){notice('换场预检未通过 · '+check.summary,'error');return null;}
  return Object.freeze({...check.selection,deviceMode:owner.deviceMode,generation,castValue:castState(row.id).value,
   result:check.modes[owner.deviceMode]});
 }
+function selectedContext(selection){
+ const {showId,stageId,revision,etag,source,mediaDigest,deviceMode,generation,result}=selection;
+ return {showId,stageId,revision,etag,source,mediaDigest,deviceMode,generation,codec:result.metrics?.codec};
+}
 function options(){
  const {stageId,showId,castId,content,blueprint,actor}=activeSelection;
+ const runId=recorder.runId;
  return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,
-  onShowChange:next=>{activeSelection=next;},reduced,error,notify:notice,update,exit:close};
+  onPlaybackAction(action,clockTime){
+   if(busy&&recorder.runId===runId)recorder.mark('playback-action',{action,clockTime,showId:activeSelection.showId});
+  },
+  onShowChange:next=>{
+   if(!busy||recorder.runId!==runId)return;
+   activeSelection=next;
+   Object.assign(recorder.context,selectedContext(next));
+   recorder.checkpoint('show-change',selectedContext(next));
+  },reduced,evidence:recorder.frames,
+  error:(e,reason)=>{if(recorder.runId===runId)error(e,reason);},
+  notify:notice,update,exit:()=>stopDesktop()};
 }
 async function prepareTheatre(){
  runtime??=await import('./runtime.js');
@@ -380,33 +418,33 @@ function showFrame(frame){
  const panel=focus.update(frame);
  if(panel){
   if(focus.expired){
-   startupError='头显系统窗口仍占用焦点，已退出本次入场。请先处理系统提示，再重新进入。';
    trace?.mark('focus-timeout');
-   const owner=host.session;
-   queueMicrotask(()=>{if(host.session===owner)host.stop();});
+   host.stop('focus-timeout',Error('头显系统窗口仍占用焦点，已退出本次入场。请先处理系统提示，再重新进入。'));
+   return null;
   }
   return panel;
  }
  if(!wasActive)trace?.mark('focus-ready');
  if(!immersive){
   immersive=runtime.mount({...options(),media:focus.media,trace,spaceId:frame.spaceId,
-   virtual:mode==='immersive-vr',exit:()=>host.stop()});
+   virtual:mode==='immersive-vr',exit:()=>host.stop('user-exit')});
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
- if(Number.isFinite(output?.clock?.time))lastClockTime=output.clock.time;
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
- if(output)output.measureSegment=measureSegment(output.clock,output.state?.arrival||immersive.venueChange);
+ if(output)output.measureSegment=measurement.tag(output.clock,output.line,output.state?.arrival||immersive.venueChange);
  return output;
 }
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  trace,
+ evidence:()=>recorder.frames,
  measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);trace?.frame(views);},
  ready(media){
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
-  recorder.captureGl(host.gl);
   recorder.mark('xr-ready',{showId:selected?.id,stageId:selected?.stageId,mode,scale:host.options.renderScale,w:host.layer?.framebufferWidth,h:host.layer?.framebufferHeight},true);
   recorder.startHeartbeat();
   measurement=new XRMeasurement();
+  const renderer=host.renderer;
+  renderer.resourceEvent=measurement.resource.bind(measurement,renderer);
   diagnostics.current.refreshHz=host.session?.frameRate??null;
   selectCadence(host.session,diagnostics.current);
   host.renderer.traceWarmGpu=params.get('gpuTimer')!=='off';
@@ -414,43 +452,14 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  },
  frame:showFrame,
  hidden:interrupt,
- beforeRelease(){trace?.releaseEyes();trace?.mark('release');immersive?.dispose();},
- end(){
-  const fail=diagnostics.current?.errors.at(-1);
-  const errMsg=startupError||fail?.message||'';
-  if(fail&&trace?.failure!==fail)trace?.error(fail.stage,fail);
-  if(errMsg){
-   persistFatalError(fail?.stage||'xr',errMsg);
-   if(reportEndpoint)recorder.reportUrl=reportEndpoint;
-   if(fail!==lastReportedFail){
-    lastReportedFail=fail||errMsg;
-    recorder.recordError(fail?.stage||'xr-end',fail||errMsg,false);
-   }
-  }
-  recorder.stopHeartbeat();
-  recorder.mark('xr-end',{showId:selected?.id,clockTime:lastClockTime,error:errMsg||null});
-  recorder.flush(errMsg?'xr-error-end':'xr-end',{beacon:true});
+ beforeRelease(record){
+  release(record,'trace-eyes',()=>{trace?.releaseEyes();trace?.mark('release');});
+  immersive?.dispose();
+ },
+ end(record){
   retry.hidden=!focus?.offerRetry;
   focus=null;
-  trace?.stop();close({keepNotice:!!errMsg});if(errMsg)notice('演出异常退出 · '+errMsg,'error');
- },
- change(){
-  const fail=diagnostics.current?.errors.at(-1);
-  if(fail&&trace?.active&&trace.failure!==fail){
-   trace.failure=fail;trace.error(fail.stage,fail);
-   if(host.phase==='idle')trace.stop();
-  }
-  if(fail&&host.phase==='idle'){
-   persistFatalError(fail.stage||'xr-start',fail.message);
-   if(reportEndpoint)recorder.reportUrl=reportEndpoint;
-   if(fail!==lastReportedFail){
-    lastReportedFail=fail;
-    recorder.recordError(fail.stage||'xr-start',fail,true);
-   }
-   close({keepNotice:true});
-   const prefix=fail.stage==='frame'?'演出异常退出 · ':'头显会话未能启动 · ';
-   notice(prefix+fail.message,'error');
-  }
+  close(record);
  }
 },{
  renderScale:defaultXrScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
@@ -458,28 +467,21 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  rendererFactory:gl=>runtime.renderer(gl)
 });
 const reportEndpoint=library.reportEnabled?new URL('../../report',import.meta.url).href:null;
-const alwaysReport=!!reportEndpoint&&(isPico||params.get('crashLog')==='1');
-const recorder=new XRCrashRecorder({
- build:'premiere-v2',
- reportUrl:alwaysReport?reportEndpoint:null,
- getSnapshot(){
-  const live=session?.scene??immersive;
-  return {
-   phase:host.phase,
-   mode:mode||(session?'desktop':'foyer'),
-   showId:live?.blueprint?.id??selected?.id??null,
-   stageId:live?.blueprint?.stage?.id??selected?.stageId??null,
-   standby:live?.standby??null,
-   clockTime:live?.director?.clock?.time!=null?+live.director.clock.time.toFixed(2):null,
-   preflight:lastPreflight?.result?{status:lastPreflight.result.status,summary:lastPreflight.result.summary,metrics:lastPreflight.result.metrics}:null,
-   actorError:live?.snapshot?.motionMetrics?.error??null,
-   renderer:host.renderer?.diagnosticsSnapshot?.()??session?.renderer?.diagnosticsSnapshot?.()??null,
-   errors:diagnostics.current?.errors?.slice(-5)??[]
-  };
- }
-});
-recorder.install();
-restoreLastError();
+if(reportEndpoint){
+ recorder.faultUrl=reportEndpoint;
+ if(isPico||params.get('crashLog')==='1')recorder.reportUrl=reportEndpoint;
+ recorder.retryPending();
+}
+recorder.getSnapshot=()=>{
+ const live=session?.scene??immersive,clock=live?.director?.clock;
+ const renderer=(host.renderer??session?.renderer)?.diagnosticsSnapshot?.();
+ const check=activeSelection?.result;
+ return {phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
+  showId:live?.blueprint?.id??activeSelection?.showId,stageId:live?.blueprint?.stage?.id??activeSelection?.stageId,
+  standby:live?.standby,clockTime:clock?.time!=null?+clock.time.toFixed(3):null,clockSource:live?.snapshot?.clock?.source,
+  preflight:check?{status:check.status,metrics:check.metrics}:null,renderer,
+  actorError:renderer?.motions?.find(m=>m.error)?.error??null,audio:audio.diagnosticsSnapshot?.()};
+};
 async function start(xr,light=lightEntry){
  if(busy)return;
  const kind=xr?'xr':'desktop';
@@ -494,18 +496,25 @@ async function start(xr,light=lightEntry){
  }
  const curCast=current.castValue;
  activeSelection=Object.freeze({...current.selection,generation,deviceMode:kind,castValue:curCast,result});
- try{sessionStorage.removeItem(LAST_ERROR_KEY);}catch{}
  retry.hidden=true;
- startupError='';lastClockTime=null;lastReportedFail=null;
  busy=true;syncEntry();
- recorder.mark('show-start',{xr:!!xr,mode:xr||'desktop',showId:selected.id,stageId:selected.stageId,cast:curCast||'default'},true);
+ const scale=light?.60:params.get('xrQuality')==='clear'?1:defaultXrScale;
+ const glProbe=params.get('glTrace')==='1'?()=>session?.gl??host.gl:null;
+ const frames=new FrameEvidence(()=>(session?.scene??immersive)?.director?.clock,
+  (tag,data)=>recorder.checkpoint(tag,data),glProbe);
+ audio.beginRun();
+ const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
+  renderScale:xr?scale:null,glTrace:!!glProbe},frames);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
- audio.unlock();
+ try{audio.unlock();}catch(e){
+  const record={stopReason:'startup-failure',stopIntent:{reason:'startup-failure',...timestamp()},
+   firstFatal:errorDetail('audio-unlock',e),secondary:[]};
+  recorder.stopIntent(record);close(record);return;
+ }
  if(xr){
-  const xrQuality=params.get('xrQuality');
-  host.options.renderScale=light?.60:xrQuality==='clear'?1:defaultXrScale;
+  host.options.renderScale=scale;
   // Request XR in the click turn. Overlap the module graph and physics with
   // system confirmation. The host awaits the same work before creating GL resources.
   const entering=host.start('premiere',mode);
@@ -516,10 +525,13 @@ async function start(xr,light=lightEntry){
  }
  try{
   runtime=await import('./runtime.js');
+  if(!busy||runId!==recorder.runId)return;
   $('theatre').hidden=false;$('foyer').hidden=true;
-  session=await runtime.desktop($('output'),options());
-  controls();
- }catch(e){error(e);}
+  const desktop=await runtime.desktop($('output'),options());
+  if(!busy||runId!==recorder.runId){desktop.dispose();return;}
+  session=desktop;recorder.captureGl(session.gl);
+  recorder.startHeartbeat();controls();
+ }catch(e){if(runId===recorder.runId)error(e);}
 }
 $('enter').onclick=()=>start(preferred);
 $('vrOnly').onclick=()=>start('immersive-vr');
@@ -572,7 +584,13 @@ addEventListener('keydown',e=>{
 // The 2D browser window can disappear while an XR layer remains visible.
 // Only the XR session's own visibility / tracking callbacks pause that layer.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)session?.scene.suspend();});
-addEventListener('pagehide',()=>{trace?.flush();host.stop();close();audio.dispose();});
+addEventListener('pagehide',()=>{
+ trace?.flush();
+ if(activeSelection?.deviceMode==='xr')host.stop('pagehide');
+ else stopDesktop('pagehide');
+ audio.dispose();
+});
+addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);requestAnimationFrame(paint);}});
 window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace,recorder,get preflight(){return lastPreflight;}};
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
@@ -606,6 +624,11 @@ async function populateCastPicker(){
  syncCastUI();
  return refreshPreflight();
 }
+$('pickLatin').onclick=()=>{
+ if(busy||!pickerReady)return;
+ $('castSelect').value='seq:latin-solo';
+ $('castSelect').dispatchEvent(new Event('change'));
+};
 $('pickLocalSeq').onclick=()=>{if(!busy)$('localSeqInput').click();};
 $('localSeqInput').onchange=async e=>{
  const files=[...e.target.files];
@@ -616,7 +639,7 @@ $('localSeqInput').onchange=async e=>{
  try{
   const seq=await inspectLocalPlySequence(files);
   if(id!==generation||busy)return;
-  if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=true;
+  if(seq.codec==='sog-quantized'&&!seq.actorCalibration)seq.filterIsolated=params.get('filterIsolated')!=='0';
   const st=castState(showId);
   st.fileActor={id:'local-file-sequence',kind:'motion',type:'4dgs',name:seq.name,
    defaultHeight:seq.actorCalibration?.referenceHeight??1.6,localSequence:seq};
@@ -635,5 +658,4 @@ $('castSelect').onchange=()=>{
  notice('');syncCastUI();
  refreshPreflight();
 };
-populateCastPicker();
-capabilities();
+if(selected){populateCastPicker();capabilities();}

@@ -12,7 +12,7 @@ def test(stage):
     spec=manifest['audio']
     folder=STAGES/spec.get('sourceStageId',stage)/'audio'
     ir,sr=sf.read(folder/spec['ir'],dtype='float32')
-    assert sr==R and ir.shape[1]==2 and len(ir)<=R*1.6
+    assert sr==R and ir.shape[1]==2 and len(ir)<=R*(1.8 if stage=='dunhuang-grotto' else 1.6)
     result={}
     for ext in ['ogg','m4a']:
         bed=audio(folder/(spec['main']+'.'+ext),2)

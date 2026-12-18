@@ -1,3 +1,4 @@
+import {isNaturalReveal} from '../show-timing.js';
 import {CameraRig} from '../studio/camera.js';
 import {smooth} from './score.js';
 import {SEAT,FOCUS,SEAT_RADIUS} from './viewing-zone.js';
@@ -59,7 +60,7 @@ export class TheatreCamera extends CameraRig{
   if(line?.introDuration&&time<line.introDuration){
    // The desktop host samples the view before advancing the score. Settle
    // during the final blackout so even the first downbeat frame is at rest.
-   const settle=line.introDuration-(line.entryMode==='theatre-lights'?.2:0);
+   const settle=line.introDuration-(isNaturalReveal(line.entryMode)?.2:0);
    const mix=1-smooth(line.introDuration-1.1,settle,time);
    if(line.introDuration>=24){
     const speed=still?0:(time<4.1?smooth(2.4,4.1,time):Math.pow(1-smooth(4.1,10.6,time),1.35));

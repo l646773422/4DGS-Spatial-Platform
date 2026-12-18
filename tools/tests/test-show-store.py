@@ -100,6 +100,11 @@ class ShowTest(unittest.TestCase):
             code, headers, _ = request(server, "/ar/content/catalog.json", "HEAD")
             self.assertEqual(code, 200)
             self.assertEqual(headers.get("X-Report-Endpoint"), expected)
+            revision = headers.get("X-Server-Revision")
+            if server is self.pc and (ROOT / ".git").exists():
+                self.assertRegex(revision or "", "^[0-9a-f]{40,64}$")
+            else:
+                self.assertIsNone(revision)
         self.assertGreaterEqual(request(self.pico, "/ar/report", "POST", body=b"{}")[0], 400)
 
     def test_ranges(self):
@@ -176,7 +181,8 @@ class ShowTest(unittest.TestCase):
     def test_derived(self):
         data = json.loads(self.compare("/api/shows", 200)[1])
         self.assertFalse(data["writeEnabled"])
-        self.assertEqual(len(data["items"]), 5)
+        stages = json.loads((ROOT / "ar/xr/show-defaults.json").read_bytes())["stages"]
+        self.assertCountEqual((row["id"] for row in data["items"]), stages.keys())
         for row in data["items"]:
             self.assertTrue(row["builtin"])
             self.assertFalse(row["overridden"])

@@ -1,3 +1,4 @@
+import {timestamp} from './error-detail.js';
 import {rayFromMatrix,distance} from './math.js';
 import {registerXRFramebuffer} from './gl-state.js';
 import {readHandJoints} from './hand-joints.js';
@@ -33,9 +34,21 @@ export class WebXRSessionHost{
   this.options=options;
   this.pressedInputs=new Set();this.cancelledInputs=new Set();
   this.canvas=canvas;this.state=state;this.callbacks=callbacks;this.serial=0;this.planeIds=new WeakMap();this.inputIds=new WeakMap();this.id=0;this.phase='idle';this.rafId=null;this.contextLost=false;this.consecutiveFrameErrors=0;
-  this.onContextLost=event=>{event.preventDefault();this.contextLost=true;globalThis.__xrRecorder?.mark?.('webgl-context-lost',{phase:this.phase,frames:this.state.current?.frames??0},true);this.state.error('webgl-context',new Error('WebGL 上下文丢失；会话已结束，恢复后可重试。'));this.stop();};
+  this.onContextLost=event=>{
+   event.preventDefault();
+   this.contextLost=true;
+   const error=new Error('WebGL 上下文丢失，请重新进入。');
+   error.context=this.contextLoss(event.statusMessage);
+   if(this.phase==='stopping')this.state.secondary('webgl-context',error);
+   else this.stop('contextlost',error,'webgl-context');
+  };
   this.onContextRestored=()=>{this.contextLost=false;globalThis.__xrRecorder?.mark?.('webgl-context-restored',null,true);};
   this.bindCanvas(canvas);
+ }
+ contextLoss(statusMessage){
+  const recorder=globalThis.__xrRecorder;
+  return {statusMessage:statusMessage||'',phase:this.phase,lastAllocation:recorder?.lastAllocation??null,
+   lastCompletedStep:recorder?.frames?.lastCompletedStep??null};
  }
  bindCanvas(canvas){
   this.canvas=canvas;
@@ -75,7 +88,7 @@ export class WebXRSessionHost{
     gl.flush?.();
     gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
    }
-  }catch{}
+  }catch(error){this.state.secondary('gl-release',error);}
   this.rotateCanvas();
  }
  async start(mode='full',sessionMode='immersive-ar'){
@@ -102,13 +115,22 @@ export class WebXRSessionHost{
    request.depthSensing=PROBE_DEPTH_SENSING;
   }
   const record=this.state.begin(mode,{requiredFeatures:request.requiredFeatures,optionalFeatures:request.optionalFeatures});
-  record.sessionMode=sessionMode;this.callbacks.change?.();
+  record.sessionMode=sessionMode;record.runId=globalThis.__xrRecorder?.runId;this.callbacks.change?.();
   let session;
   try{
    // Invoked before the first await: retains the original button's user activation.
-   session=await navigator.xr.requestSession(sessionMode,request);this.session=session;
-   session.addEventListener('end',()=>{globalThis.__xrRecorder?.mark?.('xr-native-end-event',{phase:this.phase,frames:record.frames,visibility:record.visibility},true);this.ended(session);});
-   if(serial!==this.serial){await session.end();return;}
+   session=await navigator.xr.requestSession(sessionMode,request);
+   if(serial!==this.serial){
+    try{await session.end();}catch(error){this.state.secondary('late-session-end',error,record);}
+    if(this.state.current===record&&this.phase==='stopping')this.ended(this.session);
+    return;
+   }
+   this.session=session;
+   session.addEventListener('end',()=>{
+    if(this.session!==session)return;
+    record.nativeEnd={...timestamp(),phase:this.phase,frameId:record.frames,visibility:record.visibility};
+    this.ended(session);
+   });
    this.callbacks.trace?.mark('session-granted',{planes:request.optionalFeatures.includes('plane-detection'),
     anchors:request.optionalFeatures.includes('anchors')});
    record.enabledFeatures=session.enabledFeatures?Array.from(session.enabledFeatures):null;
@@ -188,17 +210,24 @@ export class WebXRSessionHost{
    this.phase='running';this.intervals=[];this.lastTime=null;this.lastUi=0;this.consecutiveFrameErrors=0;
    this.state.event('session-started',{mode,referenceSpace:record.referenceSpace,enabledFeatures:record.enabledFeatures,blendMode:record.environmentBlendMode});
    this.callbacks.ready?.(this.renderer.api??null);
+   const evidence=this.callbacks.evidence?.();
+   let firstFrameError;
+   const active=()=>this.session===session&&this.phase==='running';
    const tick=(time,native)=>{
     if(this.session!==session||this.phase!=='running')return;
     this.rafId=null;
+    record.lastRenderedViews=0;
     try{
+     record.frames++;
+     const predicted=native.predictedDisplayTime??time;
+     evidence?.begin(record.frames,predicted,session.visibilityState);
      // Some PICO visibility transitions deliver an invalid XR timestamp close
      // to minus system uptime. Keep genuine stalls in the performance timeline.
      if(premiere&&(!Number.isFinite(time)||time<0)){
       record.invalidTimestamps=(record.invalidTimestamps??0)+1;
       time=Math.max(this.lastTime??0,performance.now());
      }
-     record.frames++;if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
+     if(this.lastTime!==null){this.intervals.push(time-this.lastTime);if(this.intervals.length>180)this.intervals.shift();}this.lastTime=time;
      const anchored=this.roomAnchor?.referenceFor(native,this.reference,()=>{
       const list=this.planes(native,this.reference,false);
       return this.options.findRoomFloor?this.options.findRoomFloor(list):list.find(this.options.isRoomFloor);
@@ -206,6 +235,7 @@ export class WebXRSessionHost{
      const reference=anchored??this.reference;
      let renderedViews=0;
      const viewer=native.getViewerPose(reference);record.tracking=!!viewer;record.emulatedPosition=viewer?.emulatedPosition??null;
+     evidence?.pose(!!viewer);
      if(viewer&&session.visibilityState!=='hidden'){
       if(premiere&&session.visibilityState==='visible')followViewportHint(viewer.views,record);
       const views=Array.from(viewer.views,view=>{const viewport=this.layer.getViewport(view);return{eye:view.eye,projection:Array.from(view.projectionMatrix),viewMatrix:Array.from(view.transform.inverse.matrix),matrix:Array.from(view.transform.matrix),viewport:viewport?{x:viewport.x,y:viewport.y,width:viewport.width,height:viewport.height}:null};});
@@ -213,47 +243,59 @@ export class WebXRSessionHost{
       const inputs=record.roomCapture.busy||(premiere&&session.visibilityState!=='visible')?[]:
        Array.from(session.inputSources,source=>this.input(native,source,hands||!!this.probe,reference));
       this.probe?.sample(native,reference,this.layer,views,planes,inputs);
-      const predicted=native.predictedDisplayTime??time;
       const display=premiere&&(!Number.isFinite(predicted)||predicted<0)?time:predicted;
-      const frame={frameId:record.frames,time,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
+      const frame={frameId:record.frames,time,evidence,visibility:session.visibilityState,environmentBlendMode:record.environmentBlendMode,
        framebufferWidth:this.layer.framebufferWidth,framebufferHeight:this.layer.framebufferHeight,displayTimeSeconds:display/1000,spaceId:record.spaceId,viewerMatrix:Array.from(viewer.transform.matrix),views,planes,inputs,
        roomWait:this.roomAnchor&&!anchored?this.roomAnchor.status:null};
       record.viewCount=views.length;record.eyes=views.map(v=>v.eye);record.views=views;record.viewerPosition=Array.from(viewer.transform.position?['x','y','z'].map(k=>viewer.transform.position[k]):frame.viewerMatrix.slice(12,15));
       const left=views.find(v=>v.eye==='left'),right=views.find(v=>v.eye==='right');record.ipdMm=left&&right?Math.round(distance(left.matrix.slice(12,15),right.matrix.slice(12,15))*10000)/10:null;
       record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
       record.inputs=inputs.map(({id,kind,handedness,targetRayMode,profiles,pressed,ray,grip,buttons})=>({id,kind,handedness,targetRayMode,profiles,pressed,ray:!!ray,grip:!!grip,buttons}));
+      evidence?.step('input');
+      globalThis.__xrRecorder?.captureViews?.(frame);
       const scene=this.callbacks.frame?.(frame);
+      if(!active())return;
       if(scene){
+       evidence?.scene(scene);
        const fb=this.layer.framebuffer;
        registerXRFramebuffer(fb);
        renderedViews=this.renderer.render(frame,scene,fb);
+       if(!active())return;
        record.lastRenderedViews=renderedViews;record.renderedViews+=renderedViews;
       }
-     }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
+     }else{record.lastRenderedViews=0;record.inputs=[];record.locatedPlanes=0;this.renderer.clear(this.layer.framebuffer);evidence?.step('clear');this.cancelInputs();this.renderer.suspend?.();this.callbacks.hidden?.();}
+     if(!active())return;
      this.callbacks.measure?.(time,renderedViews);
+     evidence?.step('measure');
      this.consecutiveFrameErrors=0;
+     firstFrameError=null;
      if(time-this.lastUi>250){this.lastUi=time;const sorted=[...this.intervals].sort((a,b)=>a-b);const median=sorted[Math.floor(sorted.length/2)];record.callbackHz=median>0?Math.round(1000/median):null;this.callbacks.change?.();}
     }catch(error){
-     this.state.error('frame',error);this.callbacks.change?.();
+     if(!active()){this.state.secondary('frame-release',error,record);return;}
+     const lost=this.contextLost||this.gl?.isContextLost?.();
+     const detail=this.state.error('frame',error);
+     if(lost)detail.context={...detail.context,...this.contextLoss(error?.message)};
      this.consecutiveFrameErrors++;
-     globalThis.__xrRecorder?.recordError?.('frame',error,true);
-     const fatal=this.contextLost||this.gl?.isContextLost?.()||Boolean(this.roomAnchor?.error)||this.consecutiveFrameErrors>=3;
-     if(fatal){
-      globalThis.__xrRecorder?.mark?.('xr-fatal-stop',{consecutiveFrameErrors:this.consecutiveFrameErrors,contextLost:this.contextLost,glLost:!!this.gl?.isContextLost?.(),roomAnchorError:this.roomAnchor?.error?.message||null},true);
-      this.stop();return;
+     evidence?.failure(this.consecutiveFrameErrors);
+     firstFrameError??=detail;
+     if(lost||this.roomAnchor?.error||this.consecutiveFrameErrors>=3){
+      this.stop(lost?'contextlost':this.roomAnchor?.error?'room-anchor':'frame-errors',lost?detail:firstFrameError);
+      return;
      }
+     this.callbacks.change?.();
     }
-    if(this.session===session&&this.phase==='running')this.rafId=session.requestAnimationFrame(tick);
+    if(!active())return;
+    try{this.rafId=session.requestAnimationFrame(tick);evidence?.step('rAF');}
+    catch(error){this.stop('raf-failure',error,'rAF');return;}
+    evidence?.end(this.consecutiveFrameErrors);
    };
    this.rafId=session.requestAnimationFrame(tick);this.callbacks.change?.();
   }catch(error){
-   // A previous session may have ended while its renderer imports were pending.
-   if(session&&this.session!==session)return;
-   this.state.error('session-start',error);
-   if(session){
-    try{await session.end();}catch(endError){this.state.error('session-end',endError);}
-    if(this.session===session)this.ended(session);
-   }else{this.phase='idle';this.state.end();this.callbacks.change?.();}
+   if(serial!==this.serial||session&&this.session!==session){
+    if(!session&&this.state.current===record&&this.phase==='stopping')this.ended(this.session);
+    return;
+   }
+   await this.stop('startup-failure',error,'session-start');
   }
  }
  invalidateSpace(reason){
@@ -312,30 +354,50 @@ export class WebXRSessionHost{
   const id=this.inputIds.get(source);if(id)this.callbacks.cancel?.({id,spaceId:this.state.current?.spaceId});
  }
  cancelInputs(){for(const source of [...this.pressedInputs])this.cancelInput(source);}
- async stop(){
+ release(stage,fn){
+  try{fn();}catch(error){this.state.secondary(stage,error);}
+ }
+ cancelFrame(session){
+  if(this.rafId==null)return;
+  this.release('cancel-rAF',()=>session?.cancelAnimationFrame?.(this.rafId));
+  this.rafId=null;
+ }
+ async stop(reason='user-exit',error,stage=reason){
   if(this.phase==='idle'||this.phase==='stopping')return;
-  globalThis.__xrRecorder?.mark?.('xr-host-stop',{phase:this.phase,frames:this.state.current?.frames??0,errors:this.state.current?.errors?.length??0},true);
-  this.serial++;this.phase='stopping';this.callbacks.change?.();
-  if(!this.session)return;const session=this.session;
-  if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
-  this.roomAnchor?.dispose();this.roomAnchor=null;
-  this.probe?.dispose();this.probe=null;
-  try{await session.end();if(this.session===session)this.ended(session);}catch(error){this.state.error('session-end',error);if(this.session===session)this.ended(session);else this.callbacks.change?.();}
+  const session=this.session,record=this.state.current;
+  this.state.stop(reason,this.phase,error,stage);
+  this.serial++;
+  this.phase='stopping';
+  this.release('stopping-ui',()=>this.callbacks.change?.());
+  this.cancelFrame(session);
+  // An unresolved native prompt can still grant a live session. User retries
+  // must wait for that grant to be closed, even when no renderer was created.
+  if(!session&&reason==='user-exit')return;
+  if(session){
+   try{await session.end();}
+   catch(endError){this.state.secondary('session-end',endError,record);}
+  }
+  if(this.session===session)this.ended(session);
  }
  ended(session){
-  if(this.session===session){
-   if(this.rafId!=null){try{session.cancelAnimationFrame?.(this.rafId);}catch{}this.rafId=null;}
-   this.roomAnchor?.dispose();this.roomAnchor=null;this.probe?.dispose();this.probe=null;
-  }
   if(this.session!==session)return;
-  this.cancelInputs();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();
-  if(this.state.current?.roomCapture?.busy)Object.assign(this.state.current.roomCapture,{busy:false,status:'ended'});
+  const record=this.state.current;
+  if(!record?.stopReason)this.state.stop('native-end',this.phase);
   this.session=null;this.phase='stopping';this.serial++;
+  this.cancelFrame(session);
+  this.release('anchor-release',()=>this.roomAnchor?.dispose());this.roomAnchor=null;
+  this.release('probe-release',()=>this.probe?.dispose());this.probe=null;
+  this.release('inputs-release',()=>this.cancelInputs());
+  this.pressedInputs.clear();this.cancelledInputs.clear();this.planeIds=new WeakMap();this.inputIds=new WeakMap();
+  if(record?.roomCapture?.busy)Object.assign(record.roomCapture,{busy:false,status:'ended'});
   // Abort pending scene uploads and worker jobs while their GL owner is alive.
-  try{this.callbacks.beforeRelease?.();}catch(error){this.state.error('scene-release',error);}
-  try{this.renderer?.dispose();}catch(error){this.state.error('renderer-release',error);}
-  this.renderer=null;this.layer=null;this.releaseGlContext();
-  this.reference=null;this.viewerSpace=null;this.planeError=false;this.phase='idle';
-  this.state.end();this.callbacks.end?.();this.callbacks.change?.();
+  this.release('scene-release',()=>this.callbacks.beforeRelease?.(record));
+  this.release('renderer-release',()=>this.renderer?.dispose());
+  this.renderer=null;this.layer=null;
+  if(this.gl)this.release('context-release',()=>this.releaseGlContext());
+  this.reference=null;this.viewerSpace=null;this.planeError=false;
+  this.state.end();this.phase='idle';
+  this.release('end-ui',()=>this.callbacks.end?.(record));
+  this.callbacks.change?.();
  }
 }

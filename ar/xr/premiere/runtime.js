@@ -4,6 +4,7 @@ import {loadDisplayTable,TABLE_ENTRY} from '../objects/table.js';
 import {loadContentCatalog} from '../../content.js';
 import {AssetSource} from '../../asset-source.js';
 import {beginImmersiveTasks} from '../../task-scheduler.js';
+import {releaseAll} from '../../spatial/error-detail.js';
 import {XRObjectRenderer} from '../objects/renderer.js';
 import {PremiereScene} from './scene.js';
 import {PremiereTarget} from './target.js';
@@ -37,6 +38,7 @@ export function mount(options){
   library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
+ scene.onPlaybackAction=options.onPlaybackAction;
  if(!preview)scene.releaseTasks=beginImmersiveTasks();
  scene.boot=(async()=>{
   const controller=scene.castRequest=new AbortController();
@@ -50,7 +52,9 @@ export function mount(options){
    scene.symphony=actor.symphony;
   }else if(options.localActor){
    if(options.localActor.localSequence){
-    actor=options.localActor;
+    const {localSequence}=options.localActor;
+    actor=localSequence.codec==='sog-quantized'?
+     {...options.localActor,localSequence:{...localSequence,fitSogFloor:true}}:options.localActor;
    }else if(options.localActor.kind==='local-media'){
     const {localEntry}=await import('./remote-sequence.js');
     actor=await localEntry(options.localActor.mediaId,controller.signal);
@@ -102,12 +106,26 @@ export async function desktop(canvas,options){
  const removePointer=pointerRelic(canvas,rig,scene);
  const session={renderer:r,scene,target,rig,gl,frameId:0,intervals:[],dispose};
  let raf,previous;
- const lost=e=>{e.preventDefault();options.error(Error('图形上下文丢失，请重新进入剧场'));};
- function dispose(){
+ const evidence=options.evidence;
+ const lost=e=>{
+  e.preventDefault();
+  const error=Error('图形上下文丢失，请重新进入剧场');
+  error.context={statusMessage:e.statusMessage||'',phase:'desktop',lastCompletedStep:evidence?.lastCompletedStep,
+   lastAllocation:globalThis.__xrRecorder?.lastAllocation};
+  options.error(error,'contextlost');
+ };
+ function dispose(secondary){
   if(session.done)return;
-  session.done=true;removePointer();rig.dispose();
-  canvas.removeEventListener('webglcontextlost',lost);
-  cancelAnimationFrame(raf);scene.dispose();r.dispose();target.dispose();
+  session.done=true;
+  releaseAll([
+   ['desktop-rAF',()=>cancelAnimationFrame(raf)],
+   ['desktop-context',()=>canvas.removeEventListener('webglcontextlost',lost)],
+   ['desktop-pointer',removePointer],
+   ['desktop-camera',()=>rig.dispose()],
+   ['desktop-scene',()=>scene.dispose()],
+   ['desktop-renderer',()=>r.dispose()],
+   ['desktop-target',()=>target.dispose()]
+  ],secondary);
  }
  canvas.addEventListener('webglcontextlost',lost);
  function draw(time){
@@ -126,11 +144,16 @@ export async function desktop(canvas,options){
    rig.apron+=(apron-rig.apron)*(rig.reduced||!previous?1:1-Math.exp((previous-time)/140));
    if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
    const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time,d.clock.line);
-   const frame={time,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,
+   const frame={time,evidence,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,
     environmentBlendMode:'alpha-blend',framebufferWidth:width,framebufferHeight:height,
     viewerMatrix:view.matrix,views:[view],inputs:[],planes:[]};
+   evidence?.begin(frame.frameId,time,'visible');
+   evidence?.pose(true);evidence?.step('input');
    const state=scene.frame(frame);
+   if(session.done||scene.disposed||!state)return;
+   evidence?.scene(state);
    r.render(frame,state,target.framebuffer);
+   if(session.done||scene.disposed)return;
    const room=(state.stageState.house??state.stageState.reveal)<1||state.lens?
     {matrix:view.matrix,inverseProjection:rig.camera.projectionMatrixInverse.elements}:null;
    target.resolve({fxaa:!lite,room});
@@ -140,8 +163,11 @@ export async function desktop(canvas,options){
    }
    previous=time;
    options.update(state);
+   evidence?.step('measure');
   }else previous=null;
-  raf=requestAnimationFrame(t=>{try{draw(t);}catch(e){options.error(e);}});
+  if(session.done)return;
+  raf=requestAnimationFrame(t=>{try{draw(t);}catch(e){evidence?.failure(1);options.error(e,'frame-errors');}});
+  evidence?.step('rAF');evidence?.end();
  }
  draw(performance.now());
  return session;

@@ -86,23 +86,33 @@ export class WindowTrack{
   this.blocks.set(i,block);
   this.audio.checkBudget();
  }
+ report(stage,error,windowIndex,scheduledAt,voice=this.audio.trackVoice){
+  if(error?.name!=='AbortError')this.audio.streamFailure?.(stage,error,{
+   windowIndex,scheduledAt,voiceEnd:voice?.end,part:this.reader.part
+  });
+ }
  async prime(signal){
   const cancel=()=>this.reader.abort();
   signal.addEventListener('abort',cancel,{once:true});
   try{
-   for(const i of [0,1]){signal.throwIfAborted();await this.fill(i);}
+   for(const i of [0,1]){
+    signal.throwIfAborted();
+    try{await this.fill(i);}catch(error){this.report('prime',error,i);throw error;}
+   }
   }finally{signal.removeEventListener('abort',cancel);}
  }
  request(i){
   if(this.pending||this.blocks.has(i)||this.blocks.size>=2||i*WINDOW>=this.length)return;
   this.pendingIndex=i;
   const job=this.pending=this.fill(i).catch(e=>{
-   if(this.pending===job&&e.name!=='AbortError')this.error=e;
+   if(this.pending===job&&e.name!=='AbortError'){
+    this.error=e;this.report('fill',e,i);
+   }
   }).finally(()=>{if(this.pending===job)this.pending=null;});
  }
  sync(time,rate,display){
   if(this.error||!this.gain||time*HZ>=this.length){this.pause();return null;}
-  const slot=Math.floor(time/SECONDS),{audio,ctx}=this;
+  const slot=this.windowIndex=Math.floor(time/SECONDS),{audio,ctx}=this;
   if(this.pending&&(this.pendingIndex<slot||this.pendingIndex>slot+1))this.pause();
   if(audio.trackVoice&&(audio.trackVoice.rate!==rate||time<audio.trackVoice.time||time>audio.trackVoice.end+.05))this.pause();
   for(const i of this.blocks.keys())if(i<slot||i>slot+1)this.blocks.delete(i);
@@ -113,7 +123,7 @@ export class WindowTrack{
    analyser.fftSize=4096;analyser.smoothingTimeConstant=0;
    analyser.connect(volume);volume.connect(audio.musicBus);
    volume.gain.setValueAtTime(0,at);volume.gain.linearRampToValueAtTime(this.gain,at+.008);
-   audio.trackVoice={time,rate,at,analyser,volume,next:slot,live:new Set(),end:time};
+   audio.trackVoice={time,rate,at,analyser,volume,next:slot,live:new Map(),end:time};
   }
   const v=audio.trackVoice;
   while(this.blocks.has(v.next)){
@@ -121,10 +131,22 @@ export class WindowTrack{
    const at=v.at+(Math.max(t,v.time)-v.time)/rate;
    // Recover from a late Range response without dropping a musical phrase.
    if(at<ctx.currentTime-.015){this.pause();return null;}
-   const node=ctx.createBufferSource();node.buffer=block;node.playbackRate.value=rate;
-   node.connect(v.analyser);v.live.add(node);
-   node.onended=()=>{v.live.delete(node);node.disconnect();};
-   node.start(Math.max(ctx.currentTime,at),Math.max(0,v.time-t));
+   let stage='createBufferSource',node;
+   try{
+    node=ctx.createBufferSource();
+    stage='connect';
+    node.buffer=block;node.playbackRate.value=rate;
+    node.connect(v.analyser);
+    node.onended=()=>{v.live.delete(node);node.disconnect();};
+    stage='start';
+    node.start(Math.max(ctx.currentTime,at),Math.max(0,v.time-t));
+   }catch(error){
+    this.report(stage,error,v.next,at,v);
+    try{node?.disconnect();}catch{}
+    throw error;
+   }
+   v.live.set(node,v.next);
+   this.lastSchedule={windowIndex:v.next,scheduledAt:at};
    v.next++;v.end=t+block.duration;
   }
   return Math.min(v.end,v.time+Math.max(0,audio.outputTime(display)-v.at)*rate);
@@ -138,8 +160,12 @@ export class WindowTrack{
   v.volume.gain.cancelScheduledValues(now);
   v.volume.gain.setValueAtTime(v.volume.gain.value,now);
   v.volume.gain.linearRampToValueAtTime(0,now+.006);
-  for(const node of v.live)node.stop(now+.007);
+  let failed;
+  for(const [node,index] of v.live)try{node.stop(now+.007);}catch(error){
+   this.report('stop',error,index,now+.007,v);failed??=error;
+  }
   setTimeout(()=>{v.analyser.disconnect();v.volume.disconnect();},40);
+  if(failed)throw failed;
  }
  dispose(){
   this.pause();this.reader.abort();this.blocks.clear();this.prelude=null;

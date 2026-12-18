@@ -83,7 +83,23 @@ def test_contract(scratch):
             rejects(lambda: actors.register(model, config, catalog, actor_id, "Sample"))
 
 
+def test_triptych_budget():
+    mib = 1024**2
+    stages = {name: {"stage.glb": 6 * mib, "house.hdr": 4 * mib, "score": mib, "cover": 200000}
+              for name in package_ar.TRIPTYCH}
+    package_ar.validate_triptych_budget(stages)
+    def over(name, size):
+        entries = {key: dict(value) for key, value in stages.items()}
+        entries["snowfield-sunrise"][name] = size
+        return entries
+    rejects(lambda: package_ar.validate_triptych_budget(over("stage.glb", 13*mib//2 + 1)))
+    rejects(lambda: package_ar.validate_triptych_budget(over("cover", 200001)))
+    rejects(lambda: package_ar.validate_triptych_budget({"snowfield-sunrise": over("score", 4*mib)["snowfield-sunrise"]}))
+    rejects(lambda: package_ar.validate_triptych_budget(over("score", 7*mib//2)))
+
+
 def main():
+    test_triptych_budget()
     package_ar.validate_objects()
     package_ar.validate_three()
     package_ar.validate_stages()

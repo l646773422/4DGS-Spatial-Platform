@@ -117,7 +117,7 @@ $('start').onclick=()=>{origin=placement=null;host.start('full');};$('basicStart
 $('stop').onclick=$('overlayStop').onclick=()=>host.stop();$('overlay').addEventListener('beforexrselect',event=>event.preventDefault());
 $('confirmPassthrough').onclick=()=>confirm('passthrough');$('confirmStereo').onclick=()=>confirm('stereo');$('save').onclick=save;$('download').onclick=download;
 window.addEventListener('error',event=>{state.error('window',event.error||new Error(event.message));update();});window.addEventListener('unhandledrejection',event=>{state.error('promise',event.reason||new Error('Promise rejected'));update();});
-window.addEventListener('pagehide',()=>host.stop());
+window.addEventListener('pagehide',()=>host.stop('pagehide'));
 window.xrProbe={state,host,report:()=>state.report()};$('build').textContent=BUILD;
 state.available.secure=isSecureContext;state.available.xr=!!navigator.xr;
 update();

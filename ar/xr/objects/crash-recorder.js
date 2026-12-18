@@ -1,25 +1,9 @@
-// Lightweight XR crash flight-recorder ("black box").
-// Streams breadcrumbs, JS/WASM/WebGL/WebXR errors, memory snapshots, and
-// pre-crash state to POST /ar/report (saved in test-results/ar-reports/)
-// and persists the latest snapshot to localStorage so even an instant native
-// OOM/GPU-process kill leaves forensic evidence on the server and on reload.
+import {errorDetail,timestamp} from '../../spatial/error-detail.js';
+import {ReportStore,snapshotData} from './report-store.js';
+import {offline} from '../offline/api.js';
 
-import {diagnosticField,offline} from '../offline/api.js';
-
-const STORAGE_KEY = '4dgs-xr-flight-recorder-v1';
-const MAX_BREADCRUMBS = 50;
-const HEARTBEAT_MS = 3000;
-const SNAPSHOT_SAVE_MS = 1000;
-
-function safeError(err) {
-  if (!err) return null;
-  if (typeof err === 'string') return { name: 'Error', message: err.slice(0, 500) };
-  return {
-    name: String(err.name || 'Error').slice(0, 80),
-    message: String(err.message || err).slice(0, 600),
-    stack: typeof err.stack === 'string' ? err.stack.slice(0, 1400) : undefined,
-  };
-}
+const identifier=()=>globalThis.crypto?.randomUUID?.()??
+ Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 
 function readMemory() {
   const mem = globalThis.performance?.memory;
@@ -54,246 +38,165 @@ function readGlCaps(gl) {
   }
 }
 
-export class XRCrashRecorder {
-  constructor({ build, reportUrl, getSnapshot } = {}) {
-    this.build = build || 'unknown';
-    this.reportUrl = reportUrl || null;
-    this.getSnapshot = typeof getSnapshot === 'function' ? getSnapshot : () => ({});
-    this.sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this.startedAt = Date.now();
-    this.seq = 0;
-    this.breadcrumbs = [];
-    this.errors = [];
-    this.glCaps = null;
-    this.heartbeatTimer = null;
-    this.inFlightHeartbeat = false;
-    this.lastPersistAt = 0;
-    this.cleanExit = false;
-    this.installed = false;
+export class XRCrashRecorder{
+ constructor({app='objects',build,reportUrl,faultUrl,getSnapshot}={}){
+  this.app=app;
+  this.build=build||'unknown';
+  this.reportUrl=offline?null:(reportUrl??null);
+  this.faultUrl=offline?null:(faultUrl??null);
+  this.getSnapshot=getSnapshot??(()=>({}));
+  this.sessionId=identifier();
+  this.store=new ReportStore(app);
+  this.store.onChange=id=>this.onDelivery?.(id);
+  this.finished=true;
+ }
+ install(){
+  if(this.installed)return;
+  this.installed=true;
+  globalThis.__xrRecorder=this;
+  globalThis.addEventListener?.('error',event=>this.recordError('window-error',event.error??event.message));
+  globalThis.addEventListener?.('unhandledrejection',event=>this.recordError('unhandledrejection',event.reason));
+  globalThis.document?.addEventListener('visibilitychange',()=>{
+   const visibility=document.visibilityState;
+   this.mark('doc-visibility',{visibility},visibility==='hidden');
+  });
+  this.retryPending();
+ }
+ recoverPreviousCrash(){return this.store.previous();}
+ reportFor(runId){return this.store.entries.get(runId)?.report??null;}
+ deliveryFor(runId){
+  const entry=this.store.entries.get(runId);
+  if(!entry)return null;
+  if(entry.pending)return 'pending';
+  if(entry.attempts)return 'delivered';
+  return entry.persisted?'local':'memory';
+ }
+ retryPending(){return offline?Promise.resolve():this.store.retry(this.reportUrl??this.faultUrl);}
+ destination(report){return offline?null:(this.reportUrl??(report.firstFatal?this.faultUrl:null));}
+ startRun(context,frames){
+  this.stopHeartbeat();
+  this.runId=identifier();
+  this.frames=frames;
+  this.seq=0;
+  this.finished=false;
+  this.breadcrumbs=[];
+  this.errors=[];
+  this.secondary=[];
+  this.checkpoints=[];
+  this.stop=null;
+  this.glCaps=null;
+  this.lastAllocation=null;
+  this.firstGrowth=false;
+  this.context={...context,path:offline?undefined:globalThis.location?.pathname,started:timestamp(),
+   deviceMemory:globalThis.navigator?.deviceMemory,hardwareConcurrency:globalThis.navigator?.hardwareConcurrency,
+   userAgent:globalThis.navigator?.userAgent};
+  this.flush('run-start');
+  return this.runId;
+ }
+ captureGl(gl){
+  this.glCaps=readGlCaps(gl);
+  this.mark('gl-ready',this.glCaps);
+ }
+ captureViews(frame){
+  if(this.finished)return;
+  const {framebufferWidth:width,framebufferHeight:height,views}=frame;
+  const prior=this.context.viewports;
+  if(this.context.framebuffer?.width===width&&this.context.framebuffer.height===height&&prior?.length===views.length&&
+   views.every(({viewport:v,eye},i)=>v?.width===prior[i].width&&v?.height===prior[i].height&&v?.x===prior[i].x&&
+    v?.y===prior[i].y&&eye===prior[i].eye))return;
+  this.context.framebuffer={width,height};
+  this.context.viewports=views.map(({eye,viewport})=>({eye,...viewport}));
+  this.mark('viewports',{width,height,views:this.context.viewports},!prior);
+ }
+ allocation(entry){
+  if(this.finished)return;
+  this.lastAllocation=entry;
+  if(entry.reallocation&&!this.firstGrowth){
+   this.firstGrowth=true;
+   this.checkpoint('first-growth',entry);
+  }else if(entry.error)this.checkpoint('allocation-error',entry);
+ }
+ mark(tag,data=null,flushNow=false){
+  if(this.finished)return;
+  this.breadcrumbs.push({tag,...timestamp(),data:snapshotData(data,800)});
+  if(this.breadcrumbs.length>32)this.breadcrumbs.shift();
+  if(flushNow&&!this.stop)this.flush(tag);
+ }
+ checkpoint(tag,data){
+  if(this.finished||this.stop)return;
+  const point={tag,...timestamp(),...snapshotData(data,800)};
+  if(this.checkpoints.length>=24)this.checkpoints.splice(12,1);
+  this.checkpoints.push(point);
+  this.flush(tag);
+ }
+ recordError(stage,error,flushNow=true){
+  if(this.finished)return;
+  this.errors.push({...timestamp(),...errorDetail(stage,error)});
+  if(this.errors.length>12)this.errors.shift();
+  if(flushNow&&!this.stop)this.flush('error:'+stage);
+ }
+ recordSecondary(stage,error){
+  if(!this.finished&&this.secondary.length<12)this.secondary.push(errorDetail(stage,error));
+ }
+ startHeartbeat(){
+  this.stopHeartbeat();
+  this.heartbeatTimer=setInterval(()=>{
+   if(!this.stop&&!this.store.entries.get(this.runId)?.sending)this.flush('heartbeat');
+  },3000);
+ }
+ stopHeartbeat(){
+  clearInterval(this.heartbeatTimer);
+  this.heartbeatTimer=null;
+ }
+ snapshot(){
+  try{return this.getSnapshot()??{};}
+  catch(error){return {snapshotError:error.message};}
+ }
+ stopIntent(record){
+  if(this.finished||this.stop)return;
+  this.stopHeartbeat();
+  this.frames?.freeze();
+  this.stop={stopReason:record.stopReason,stopIntent:record.stopIntent??null,
+   firstFatal:snapshotData(record.firstFatal??null),snapshot:snapshotData(this.snapshot()),
+   secondary:this.secondary,nativeEnd:record.nativeEnd??null};
+  this.flush('stop-intent',true);
+ }
+ finish(record){
+  if(this.finished)return;
+  this.stopIntent(record);
+  this.stop.secondary=this.secondary.concat(record.secondary??[]);
+  this.stop.nativeEnd=record.nativeEnd??null;
+  this.stop.released=timestamp();
+  const report=this.flush('released',true);
+  this.finished=true;
+  this.frames=null;
+  if(this.context.mode?.startsWith('immersive-')&&this.stop.stopReason!=='pagehide'){
+   for(const delaySec of [1,5,10,15]){
+    const id=this.runId;
+    const timer=setTimeout(()=>this.survived(id,delaySec),delaySec*1000);
+    timer.unref?.();
+   }
   }
-
-  install() {
-    if (this.installed || typeof globalThis.addEventListener !== 'function') return;
-    this.installed = true;
-    globalThis.__xrRecorder = this;
-
-    // 1. Recover any unfinished previous run (catches instant browser/tab OOM or GPU kills).
-    this.recoverPreviousCrash();
-
-    // 2. Global uncaught JS errors and unhandled promise rejections.
-    this._onError = event => {
-      const err = safeError(event?.error || event?.message || 'window.error');
-      if (event?.filename) err.source = `${event.filename}:${event.lineno}:${event.colno}`;
-      this.recordError('window-error', err, true);
-    };
-    this._onRejection = event => {
-      this.recordError('unhandledrejection', safeError(event?.reason || 'unhandledrejection'), true);
-    };
-    this._onVisibility = () => {
-      const vis = globalThis.document?.visibilityState || 'unknown';
-      this.mark('doc-visibility', { visibilityState: vis }, vis === 'hidden');
-    };
-    this._onPageHide = event => {
-      this.cleanExit = true;
-      this.mark('pagehide', { persisted: !!event?.persisted });
-      this.persistLocal(true);
-      this.flush('pagehide', { beacon: true });
-    };
-
-    globalThis.addEventListener('error', this._onError);
-    globalThis.addEventListener('unhandledrejection', this._onRejection);
-    globalThis.document?.addEventListener('visibilitychange', this._onVisibility);
-    globalThis.addEventListener('pagehide', this._onPageHide);
-
-    this.mark('boot', {
-      href: offline ? undefined : globalThis.location?.href,
-      deviceMemory: globalThis.navigator?.deviceMemory ?? null,
-      hardwareConcurrency: globalThis.navigator?.hardwareConcurrency ?? null,
-      hasFloat16Array: typeof Float16Array !== 'undefined',
-    });
-    this.persistLocal(true);
-    this.flush('boot');
-  }
-
-  recoverPreviousCrash() {
-    try {
-      const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const prev = JSON.parse(raw);
-      if (prev && prev.sessionId && prev.sessionId !== this.sessionId && !prev.cleanExit) {
-        if (offline) { this.previous = prev; return; }
-        this.sendPayload({
-          kind: 'xr-crash-survivor',
-          schemaVersion: 1,
-          build: this.build,
-          recoveredBy: this.sessionId,
-          recoveredAt: new Date().toISOString(),
-          previousRun: prev,
-        });
-      }
-    } catch {}
-  }
-
-  captureGl(gl) {
-    if (!gl) return;
-    this.glCaps = readGlCaps(gl);
-    this.mark('gl-ready', this.glCaps);
-  }
-
-  mark(tag, data = null, flushNow = false) {
-    const entry = {
-      t: Date.now() - this.startedAt,
-      at: new Date().toISOString(),
-      tag,
-    };
-    if (data && typeof data === 'object') {
-      entry.data = data;
-    } else if (data !== null && data !== undefined) {
-      entry.data = String(data).slice(0, 300);
-    }
-    this.breadcrumbs.push(entry);
-    if (this.breadcrumbs.length > MAX_BREADCRUMBS) {
-      this.breadcrumbs.splice(0, this.breadcrumbs.length - MAX_BREADCRUMBS);
-    }
-    this.persistLocal(flushNow);
-    if (flushNow) this.flush(tag);
-  }
-
-  recordError(stage, error, flushNow = true) {
-    const detail = {
-      t: Date.now() - this.startedAt,
-      at: new Date().toISOString(),
-      stage,
-      ...(safeError(error) || { name: 'Error', message: 'unknown' }),
-    };
-    this.errors.push(detail);
-    if (this.errors.length > 20) this.errors.shift();
-    this.mark(`error:${stage}`, { name: detail.name, message: detail.message });
-    this.persistLocal(true);
-    if (flushNow) this.flush(`error:${stage}`, { beacon: stage === 'webgl-context-lost' });
-  }
-
-  startHeartbeat() {
-    this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
-      if (this.inFlightHeartbeat) return;
-      this.persistLocal(true);
-      this.flush('heartbeat', { isHeartbeat: true });
-    }, HEARTBEAT_MS);
-  }
-
-  stopHeartbeat() {
-    if (this.heartbeatTimer !== null) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-  }
-
-  buildPayload(trigger) {
-    let snap = null;
-    try { snap = this.getSnapshot(); } catch (e) { snap = { snapshotError: String(e?.message || e) }; }
-    const payload = {
-      kind: 'xr-crash-log',
-      schemaVersion: 1,
-      build: this.build,
-      sessionId: this.sessionId,
-      seq: ++this.seq,
-      trigger,
-      uptimeMs: Date.now() - this.startedAt,
-      at: new Date().toISOString(),
-      userAgent: globalThis.navigator?.userAgent || '',
-      deviceMemory: globalThis.navigator?.deviceMemory ?? null,
-      hardwareConcurrency: globalThis.navigator?.hardwareConcurrency ?? null,
-      memory: readMemory(),
-      glCaps: this.glCaps,
-      snapshot: snap,
-      errors: this.errors.slice(-10),
-      breadcrumbs: this.breadcrumbs.slice(-40),
-    };
-    return payload;
-  }
-
-  persistLocal(force = false) {
-    const now = Date.now();
-    if (!force && now - this.lastPersistAt < SNAPSHOT_SAVE_MS) return;
-    this.lastPersistAt = now;
-    try {
-      let snap = null;
-      try { snap = this.getSnapshot(); } catch {}
-      const compact = {
-        sessionId: this.sessionId,
-        build: this.build,
-        at: new Date().toISOString(),
-        uptimeMs: now - this.startedAt,
-        cleanExit: this.cleanExit,
-        memory: readMemory(),
-        glCaps: this.glCaps,
-        snapshot: snap,
-        errors: this.errors.slice(-6),
-        breadcrumbs: this.breadcrumbs.slice(-25),
-      };
-      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(compact, offline ? diagnosticField : null));
-    } catch {}
-  }
-
-  flush(trigger, { beacon = false, isHeartbeat = false } = {}) {
-    if (!this.reportUrl) return;
-    const payload = this.buildPayload(trigger);
-    this.sendPayload(payload, { beacon, isHeartbeat });
-  }
-
-  sendPayload(payload, { beacon = false, isHeartbeat = false } = {}) {
-    if (!this.reportUrl) return;
-    let body;
-    try {
-      body = JSON.stringify(payload);
-      if (body.length > 60000) {
-        payload.breadcrumbs = (payload.breadcrumbs || []).slice(-15);
-        payload.truncated = true;
-        body = JSON.stringify(payload);
-      }
-      if (body.length > 62000) {
-        payload.snapshot = { truncated: true };
-        body = JSON.stringify(payload);
-      }
-    } catch {
-      return;
-    }
-
-    if (beacon && typeof globalThis.navigator?.sendBeacon === 'function') {
-      try {
-        const blob = new Blob([body], { type: 'application/json' });
-        if (globalThis.navigator.sendBeacon(this.reportUrl, blob)) return;
-      } catch {}
-    }
-
-    if (typeof globalThis.fetch !== 'function') return;
-    if (isHeartbeat) this.inFlightHeartbeat = true;
-    try {
-      globalThis.fetch(this.reportUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        keepalive: beacon,
-      })
-        .catch(() => {})
-        .finally(() => {
-          if (isHeartbeat) this.inFlightHeartbeat = false;
-        });
-    } catch {
-      if (isHeartbeat) this.inFlightHeartbeat = false;
-    }
-  }
-}
-
-export function xrDiagMark(tag, data = null, flushNow = false) {
-  try {
-    globalThis.__xrRecorder?.mark(tag, data, flushNow);
-  } catch {}
-}
-
-export function xrDiagError(stage, error, flushNow = true) {
-  try {
-    globalThis.__xrRecorder?.recordError(stage, error, flushNow);
-  } catch {}
+  return report;
+ }
+ survived(id,delaySec){
+  const report=this.reportFor(id);
+  if(!report?.released)return;
+  const at=timestamp(),seq=report.seq+1;
+  const point={delaySec,...at,elapsedMs:Math.round(at.nowMs-report.released.nowMs)};
+  const {app,build,sessionId,runId,kind,schemaVersion}=report;
+  const marker={app,build,sessionId,runId,kind,schemaVersion,seq,...at,trigger:'survival',point};
+  this.store.put({...report,...at,seq,survival:[...report.survival,point]},this.destination(report),false,marker);
+ }
+ flush(trigger,keepalive=false){
+  if(this.finished)return;
+  const report={kind:'xr-crash-log',schemaVersion:2,app:this.app,build:this.build,sessionId:this.sessionId,
+   runId:this.runId,seq:++this.seq,trigger,...timestamp(),context:this.context,
+   memory:readMemory(),glCaps:this.glCaps,lastAllocation:this.lastAllocation,
+   breadcrumbs:this.breadcrumbs,errors:this.errors,checkpoints:this.checkpoints,
+   frameRing:this.frames?.pack(),
+   survival:[],firstFatal:null,stopReason:null,stopIntent:null,secondary:this.secondary,
+   snapshot:this.stop?.snapshot??this.snapshot(),...this.stop};
+  return this.store.put(report,this.destination(report),keepalive);
+ }
 }

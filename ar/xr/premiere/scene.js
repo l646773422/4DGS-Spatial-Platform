@@ -9,6 +9,7 @@ import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,cla
 import {XRObjectScene} from '../objects/scene.js';
 import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
+import {gust} from '../objects/stage/wind-field.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
 import {performanceTransform} from '../objects/performance.js';
 import {lighting,scoreFor,directStage} from './score.js';
@@ -71,9 +72,17 @@ class PremiereDirector extends StageDirector{
   if(!this.show||!this.show.programme)return {...state,actorTime:clock.actorClipTime};
   const base=state.stageState;
   const opening=sampleEntrance(this.config?.opening,scene,clock,base.quality);
-  const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening);
+  const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening,this.show.programme);
   const reveal=base.reveal*light.built;
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);
+  if(this.config?.id==='steppe-horizon'){
+   const track=scene.blueprint?.audio;
+   const source=track&&mainTrack(track);
+   const native=!track||source.kind==='stage'&&source.stageId===this.config.id;
+   const level=native&&clock.playing&&clock.time>=this.show.line.introDuration?
+    (.061+.337*gust(clock.scoreTimeMain-.23))*reveal*(track?.volume??1):0;
+   this.audio.updateEnvironmentAmbience?.('mountain',level);
+  }
   const stageState=Object.freeze({...base,...light,reveal,house:base.reveal,
    light:base.light*light.light,pulse:base.pulse});
   return {...state,stageState,opening,entryOpacity:arrivalOpacity(this.show.line,clock.time,opening),actorTime:clock.actorClipTime};
@@ -105,6 +114,7 @@ export class PremiereScene extends XRObjectScene{
  }
  startFromPlaque(position){
   if(!this.standby)return false;
+  this.onPlaybackAction?.('plaque-ignite',this.director?.clock.time);
   this.standby=false;
   this.plaqueIgnitedAt=this.lastFrameTime;
   this.nextSnapAt=this.lastFrameTime+1200;
@@ -117,7 +127,9 @@ export class PremiereScene extends XRObjectScene{
  }
  returnToOpening(){
   if(this.standby||!this.wantsStandby())return;
+  const age=this.snapshot?.stageState?.solarAge;
   this.replay();
+  if(age!=null&&!this.intro.reducedMotion)this.returnAge=Math.min(4,age);
   this.nextSnapAt=this.lastFrameTime+800;
   this.audio.stinger(1,this.snapshot?.stageRoot?.center??[0,1,0],.18);
  }
@@ -303,6 +315,8 @@ export class PremiereScene extends XRObjectScene{
   releaseArtwork(this.artwork);this.artwork.clear();
  }
  replay(){
+  this.onPlaybackAction?.('replay',this.director.clock.time);
+  this.returnAge=null;
   this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
   this.lastSnapTime=this.nextSnapAt=-Infinity;
   this.turnAt=-Infinity;this.cardHeld=false;
@@ -349,8 +363,13 @@ export class PremiereScene extends XRObjectScene{
   if(action==='play'){
    if(this.standby){this.startFromPlaque(position);return;}
    if(clock.ended)this.replay();
-   else{d.playing=!d.playing;if(!d.playing)clock.suspend();else clock.resume();}
+   else{
+    d.playing=!d.playing;
+    if(!d.playing)clock.suspend();else clock.resume();
+    this.onPlaybackAction?.(d.playing?'resume':'pause',clock.time);
+   }
   }else if(action==='skip'&&clock.time<clock.line.introDuration){
+   this.onPlaybackAction?.('skip-intro',clock.time);
    this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
@@ -369,6 +388,7 @@ export class PremiereScene extends XRObjectScene{
    if(this.sandbox)this.closeSandbox();else this.sandbox=true;
   }
   else if(action==='venue'){
+   this.onPlaybackAction?.('venue',clock.time);
    if(this.library&&this.blueprint){
     this.nextShow().catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
     return;
@@ -379,6 +399,7 @@ export class PremiereScene extends XRObjectScene{
    if(this.ignitedAt!=null||clock.time>=clock.line.coreUntilSec||
       clock.time<=(this.compiled?.effects['star-core']?.start??0))return;
    this.ignitedAt=clock.time;
+   this.onPlaybackAction?.('core-ignite',clock.time);
    this.audio.stinger(0,position??this.core,.5);
   }else if(['wave','snap','charge'].includes(action)){
    const source=input?.joints?.[8]??input?.ray?.origin??position;
@@ -404,6 +425,7 @@ export class PremiereScene extends XRObjectScene{
   this.audio.pulse(input,.22,21);
  }
  frame(frame){
+  if(this.disposed)return null;
   const d=this.director,time=frame.time,m=frame.viewerMatrix;
   const prevTime=this.lastFrameTime;
   this.lastFrameTime=time;
@@ -431,11 +453,13 @@ export class PremiereScene extends XRObjectScene{
   const pico=!this.preview||!!this.picoPreview;
   const motion=this.motions[0];
   const motionMetrics=motion&&this.media.readMotion(motion.token);
-  if(motionMetrics?.error&&this.reportedActorError!==motion.token){
-   this.reportedActorError=motion.token;
-   const actorErr=new Error('舞者序列播放中断：'+motionMetrics.error);
-   globalThis.__xrRecorder?.recordError?.('actor-midshow',actorErr,true);
-   this.onError?.(actorErr);
+  if(motionMetrics?.error){
+   if(this.reportedActorError!==motion.token){
+    this.reportedActorError=motion.token;
+    const error=this.media.motionError?.(motion.token)??motionMetrics.error;
+    this.onError?.(typeof error==='string'?Error(error):error,'actor-midshow');
+   }
+   return null;
   }
   const sourceSha256=motion?.entry.sha256??motionMetrics?.sha256;
   const sample=(time,level)=>compiled?evaluateBlueprintAtTime(blueprint,compiled,time,
@@ -472,6 +496,7 @@ export class PremiereScene extends XRObjectScene{
   for(const command of user.commands){
    if(command.action==='replay'&&t<line.introDuration)command.action='skip';
    if(command.action!=='seek')this.command(command);
+   if(this.disposed||command.action==='exit')return null;
    if(standby!==this.standby)break;
   }
   if(this.standby)user.palm=user.ring=null;

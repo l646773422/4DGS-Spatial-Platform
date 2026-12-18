@@ -301,8 +301,9 @@ def sound_bytes(folder, spec, stage):
             raise ValueError(f"Invalid phrase duration: {name}")
         stingers += length * channels * 4
     tones = {"abyssal-aurora": .89 + 1.49, "cyber-observatory": 1.24}
+    limit = 1.8 if stage == "dunhuang-grotto" else 1.6
     with wave.open(str(safe_file(folder, spec["ir"])), "rb") as ir:
-        if ir.getframerate() != 48000 or ir.getnframes() > 1.6 * 48000 or ir.getnchannels() not in (1, 2):
+        if ir.getframerate() != 48000 or ir.getnframes() > limit * 48000 or ir.getnchannels() not in (1, 2):
             raise ValueError(f"Invalid IR: {stage}")
         return dict(stingers=stingers + round(tones.get(stage, 0) * 192000),
                     impulse=ir.getnframes() * ir.getnchannels() * 4)

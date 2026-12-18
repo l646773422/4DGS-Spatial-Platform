@@ -124,8 +124,8 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  await page.keyboard.press('s');
  await page.waitForFunction(()=>premiere.scene.standby&&premiere.scene.standbyClock>.85);
  assert.ok(await page.evaluate(()=>!premiere.audio.trackVoice&&premiere.scene.snapshot.clock.time===0));
- await page.focus('#controls [data-action=more]');
- assert.equal(await page.evaluate(()=>document.activeElement.dataset.action),'more');
+ await page.focus('#resetSeat');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'resetSeat');
  await page.keyboard.press('Shift+s');
  await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>.1);
  assert.equal(await page.evaluate(()=>premiere.scene.snapshot.line.awakenAtSec),24);

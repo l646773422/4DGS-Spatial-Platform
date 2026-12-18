@@ -1,3 +1,4 @@
+import {errorDetail,timestamp} from '../../spatial/error-detail.js';
 import {ShowAudio} from '../objects/show-audio.js';
 import {usesTransition} from '../show-timing.js';
 import {WindowTrack,loopFrames} from './window-track.js';
@@ -140,6 +141,25 @@ export class PremiereAudio extends ShowAudio{
   this.rung=new Map();this.tones={};
   this.head=[0,1.6,0];this.bank=[];this.peak=0;
   this.lastContact=-Infinity;this.lastPulse=-Infinity;
+  this.beginRun();
+ }
+ beginRun(){
+  this.firstStreamError=null;
+  this.clockSource='bpm';
+ }
+ diagnosticsSnapshot(){
+  const stream=this.track?.windows,voice=this.trackVoice;
+  return {ctxState:this.ctx?.state,ctxTime:this.ctx?.currentTime,clockSource:this.clockSource,muted:this.muted,
+   windowIndex:stream?.windowIndex,pending:stream?.pending?stream.pendingIndex:null,
+   buffers:stream?[...stream.blocks.keys()]:[],lastSchedule:stream?.lastSchedule,voiceEnd:voice?.end,
+   pcm:this.ledger,firstStreamError:this.firstStreamError};
+ }
+ streamFailure(stage,error,details){
+  if(this.firstStreamError||error?.name==='AbortError')return;
+  const context={...details,ctxState:this.ctx?.state,ctxTime:this.ctx?.currentTime,clockSource:this.clockSource,pcm:this.ledger};
+  try{error.context={...error.context,...context,stage};}catch{}
+  this.firstStreamError={...timestamp(),...errorDetail(stage,error),context};
+  globalThis.__xrRecorder?.checkpoint?.('audio-stream-error',{stage,windowIndex:details.windowIndex});
  }
  get muted(){return this._muted;}
  set muted(value){
@@ -300,7 +320,8 @@ export class PremiereAudio extends ShowAudio{
   }
   const ir=await decode(this.ctx,new URL(spec.ir,base),signal,files);
   signal.throwIfAborted();
-  if(ir.duration>1.6||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
+  const limit=stageId==='dunhuang-grotto'?1.8+1/ir.sampleRate:1.6;
+  if(ir.duration>limit||![1,2].includes(ir.numberOfChannels))throw Error('Invalid IR');
   this.tones={};
   if(story&&stageId==='cyber-observatory')this.tones.bronze=venueVoice(this.ctx,true);
   if(story&&stageId==='abyssal-aurora')this.tones={glass:glassChime(this.ctx),echo:venueVoice(this.ctx,false)};
@@ -326,11 +347,15 @@ export class PremiereAudio extends ShowAudio{
  }
  syncTrack(time,rate,display,score){
   const track=this.track;
-  if(track?.priming)return null;
-  if(!track)return super.syncTrack(time,rate,display,score);
-  const stream=track.windows;
-  if(stream&&(!this.ready||rate<=0)){stream.pause();return null;}
+  const stream=track?.windows;
+  if(track?.priming||stream&&(!this.ready||rate<=0)){
+   this.clockSource='bpm';
+   if(!track.priming)stream.pause();
+   return null;
+  }
   const clock=stream?stream.sync(time,rate,display):super.syncTrack(time,rate,display,score);
+  this.clockSource=Number.isFinite(clock)?'audio':'bpm';
+  if(!track)return clock;
   const level=stream?.gain??track.gain*(track.fade?clamp((track.duration-time)/.8,0,1):1);
   const voice=this.trackVoice;
   if(voice&&level!==this.mixLevel){
@@ -350,6 +375,7 @@ export class PremiereAudio extends ShowAudio{
   super.clearTrack();
  }
  releaseVenue(){
+  this.stopAmbience(true);
   this.job?.abort();this.job=null;
   this.loaded=false;this.stingersEnabled=true;this.mixLevel=null;this.spaceKey=null;this.pool?.cancel();this.clearTrack();
   this.bank.length=0;this.tones={};
