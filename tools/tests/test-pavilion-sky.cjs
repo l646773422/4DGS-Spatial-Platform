@@ -101,6 +101,10 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   // Isolate the reflected lunar disc from the direct sky by its lower
   // elevation. Ignore its upper edge, beyond the finite test plane.
   const reflection=frame({mirror:true});
+  u.stageDetail.value=.5;
+  const trim=diff(reflection,frame({mirror:true}));
+  u.stageDetail.value=1;
+  const restored=frame({mirror:true}).every((value,i)=>value===reflection[i]);
   let reflected=0,mid=0,minimum=width;
   for(let row=Math.round(height*.574);row<height*.648;row++){
    let span=0;
@@ -117,7 +121,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   u.pavilionAtlas.value.dispose();
   const released={...renderer.info.memory};
   renderer.properties.remove(rt);target.dispose();renderer.dispose();
-  return {initMs,repeat,stereo,animated,still,mr,fade,reflectionX,reflectionSpan,initial,loaded,released};
+  return {initMs,repeat,stereo,animated,still,mr,fade,reflectionX,reflectionSpan,trim,restored,initial,loaded,released};
  });
  console.log(JSON.stringify({moon:results.moon,checks}));
  save('metrics',{shots,results,checks});
@@ -127,6 +131,8 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
  assert.ok(checks.fade>80&&checks.fade<160);
  assert.ok(Math.abs(checks.reflectionX-results.moon.x)<.01);
  assert.ok(checks.reflectionSpan>.054);
+ assert.ok(checks.trim>0);
+ assert.ok(checks.restored);
  assert.deepEqual(checks.released,checks.initial);
  assert.equal(checks.loaded.textures,1);
  assert.ok(checks.stereo>500&&checks.animated>500);
