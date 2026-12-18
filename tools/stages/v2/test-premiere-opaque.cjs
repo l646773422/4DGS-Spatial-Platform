@@ -5,7 +5,7 @@ const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
 
 run('premiere-opaque',async({page,origin,save})=>{
  await page.addInitScript(mockXR);
- await page.goto(origin+'/ar/xr/premiere.html?profile=v2&trace=1');
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2&trace=1&xrMsaa=1&foveation=.5');
  await page.waitForSelector('#vrOnly:visible');
  await page.evaluate(()=>{
   const f=fakeXR,xr=navigator.xr,request=xr.requestSession.bind(xr);
@@ -47,7 +47,9 @@ run('premiere-opaque',async({page,origin,save})=>{
    const clock=premiere.scene.snapshot.clock;
    const diagnostic=premiere.trace.entries.find(e=>e.event==='eye-output'&&e.task==='dance');
    const {leftLit,rightLit,leftAlpha,rightAlpha}=diagnostic;
+   const {layerAntialias,fixedFoveation,floatAccum}=premiere.report();
    return {mode:record.sessionMode,blend:record.environmentBlendMode,eyes,writes:fakeXR.writes,
+    layerAntialias,fixedFoveation,floatAccum,contextAA:gl.getContextAttributes().antialias,
     center:{leftLit,rightLit,leftAlpha,rightAlpha},
     playing:clock.playing,score:clock.time,actorDraws:premiere.report().playback.actorDraws,gl:gl.getError()};
   }));
@@ -59,6 +61,10 @@ run('premiere-opaque',async({page,origin,save})=>{
  assert.deepEqual(samples.map(s=>s.blend),['alpha-blend','opaque']);
  for(const s of samples){
   assert.ok(s.playing&&s.score>8&&s.actorDraws>0&&!s.gl);
+  assert.equal(s.layerAntialias,true);
+  assert.equal(s.contextAA,false);
+  assert.equal(s.floatAccum,false);
+  assert.deepEqual(s.fixedFoveation,{supported:true,actual:.5});
   assert.ok(s.eyes.length===2&&s.eyes.every(n=>n>500),'Empty XR color output');
   assert.equal(s.writes,0,'Do not configure draw buffers on an opaque XR layer');
   assert.ok(Object.values(s.center).every(n=>n>0&&n<=256));

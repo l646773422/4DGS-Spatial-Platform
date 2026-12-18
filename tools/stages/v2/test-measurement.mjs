@@ -23,7 +23,11 @@ for(let i=0;i<=400;i++){
  t+=(i>=185&&i<220)?55:1000/72;
  if(i===203)t+=900;
 }
+session.layerOptions={renderScale:.85,layerAntialias:true,fixedFoveation:{supported:true,actual:.5}};
 const result=meter.report(session);
+assert.equal(result.layerAntialias,true);
+assert.deepEqual(result.fixedFoveation,{supported:true,actual:.5});
+assert.equal(result.floatAccum,null);
 assert.equal(result.full.count,400);
 assert.equal(result.frames,401);
 assert.equal(result.stereo,395);
@@ -60,7 +64,7 @@ const live=new XRMeasurement(),line={continuous:true,openingDuration:10.5,awaken
 scene.director.clock.line=line;
 scene.stageConfig.id='snowfield-sunrise';
 const player={sequence:{fps:25},activeSlot:{slotId:0},lastPrepareStats:{}};
-const actor={renderer:{lastDrawStats:{drawn:true}},metrics:{frameCount:250},plySequence:player};
+const actor={renderer:{lastDrawStats:{drawn:true,floatAccum:false}},metrics:{frameCount:250},plySequence:player};
 renderer.motionFrames=[{actor}];
 const viewer=new Float32Array(16);
 scene.snapshot.interaction={viewer};
@@ -80,6 +84,7 @@ const tick=(i,eyes=2,focused=true)=>{
 };
 for(let i=-72;i<2160;i++)tick(i);
 const sustained=live.report(session);
+assert.equal(sustained.floatAccum,false);
 const sample=sustained.continuousSteady;
 assert.equal(sustained.steady.count,1129);
 assert.equal(sample.count,2159);

@@ -190,12 +190,14 @@ export class XRMeasurement{
   const clock=scene?.snapshot?.clock,id=scene?.stageConfig?.id;
   this.firstFrame??=time;
   const playing=focused&&rendered===2&&!scene?.venueChange&&clock?.playing&&clock.time>0&&!scene.snapshot.state?.arrival;
+  const draw=renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats;
+  if(rendered&&draw?.drawn)this.floatAccum=draw.floatAccum;
   if(!focused)this.playback.waitingForFocus++;
   if(playing){
    this.playback.firstMs??=Math.max(0,Math.round(time-this.firstFrame));
    this.playback.stereo++;
    this.playback.peakScoreSeconds=Math.max(this.playback.peakScoreSeconds,clock.time);
-   if(renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats?.drawn)this.playback.actorDraws++;
+   if(draw?.drawn)this.playback.actorDraws++;
   }
   const waiting=!clock||!!scene.venueChange||scene.stageStatus!=='ready'||!!scene.snapshot.state?.arrival;
   const line=scene?.director?.clock?.line??shortForm;
@@ -207,7 +209,7 @@ export class XRMeasurement{
   if(part){
    part.frames++;
    if(rendered===2)part.stereo++;else part.incompleteEyes++;
-   if(rendered&&renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats?.drawn)part.actorDraws++;
+   if(rendered&&draw?.drawn)part.actorDraws++;
    const errors=session?.errors??[];
    part.errors+=this.lastError?errors.length-1-errors.lastIndexOf(this.lastError):errors.length;
    if(this.previous!==null&&this.lastPart===part&&this.last===id&&time>this.previous)
@@ -266,6 +268,8 @@ export class XRMeasurement{
    playback:{...this.playback},gpuTime:{...this.gpuTime,p95Ms:this.gpuMs.percentile(.95)},
    picoBudget:{...this.picoBudget,sortSamples:this.propSortMs.count,sortP95Ms:this.propSortMs.percentile(.95)},
    layerScale:session.layerOptions?.renderScale,
+   layerAntialias:session.layerOptions?.layerAntialias??null,fixedFoveation:session.layerOptions?.fixedFoveation??null,
+   floatAccum:this.floatAccum??null,
    requestedViewportScale:session.requestedViewportScale??null,
    peakGpu:this.peakGpu,peakLoadEstimate:this.peakLoad,peakPcm:this.peakPcm,venues:Object.fromEntries(this.venues)};
  }
