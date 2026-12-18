@@ -88,7 +88,10 @@ const archFragment = /* glsl */`
   col += vec3(0.68, 0.82, 1.0) * edgeGlow * 0.28 * uBeam;
   // Soft fade out along outer edges so the ceiling rock dissolves seamlessly into dark space
   float outerFade = 1.0 - smoothstep(2.4, 4.6, length(vLocal.xz - vec2(${SKYLIGHT_POS[0]}, ${SKYLIGHT_POS[2]})));
-  gl_FragColor = vec4(col * uGain, uAlpha * outerFade);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  vec3 outCol = col * uGain;
+  if (sdr > 0.5) outCol = linearToOutputTexel(vec4(outCol * 1.25, 1.0)).rgb;
+  gl_FragColor = vec4(outCol, uAlpha * outerFade);
  }
 `;
 
@@ -164,7 +167,13 @@ const skyApertureFragment = /* glsl */`
   vec3 brightSky = mix(vec3(0.58, 0.76, 1.0), vec3(0.95, 0.98, 1.0), pow(hole, 1.4));
   float a = (hole * 0.88 + rimMist * (0.55 + 0.45 * n.r)) * uBeam;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(brightSky * a * uGain * 1.08, a);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) {
+   vec3 outCol = linearToOutputTexel(vec4(brightSky * uGain * 1.25, 1.0)).rgb;
+   gl_FragColor = vec4(outCol, min(1.0, a * 1.15));
+  } else {
+   gl_FragColor = vec4(brightSky * a * uGain * 1.08, a);
+  }
  }
 `;
 
@@ -203,7 +212,13 @@ const beamFragment = /* glsl */`
   vec3 col = mix(vec3(0.56, 0.72, 1.0), vec3(0.95, 0.98, 1.0), topGlow);
   float energy = edgeSoft * vertical * streaks * uBeam * uIntensity * (0.44 + 0.95 * topGlow);
   if (energy < 0.002) discard;
-  gl_FragColor = vec4(col * energy * uGain, energy);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) {
+   vec3 outCol = linearToOutputTexel(vec4(col * uGain * 1.35, 1.0)).rgb;
+   gl_FragColor = vec4(outCol, min(1.0, energy * 0.95));
+  } else {
+   gl_FragColor = vec4(col * energy * uGain, energy);
+  }
  }
 `;
 
@@ -246,7 +261,13 @@ const mistFragment = /* glsl */`
   vec3 col = mix(vec3(0.11, 0.048, 0.24), vec3(0.30, 0.14, 0.52), n2.g);
   float a = mask * smoke * vAlpha * 0.42;
   if (a < 0.002) discard;
-  gl_FragColor = vec4(col * a * uGain, a);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) {
+   vec3 outCol = linearToOutputTexel(vec4(col * uGain * 1.45, 1.0)).rgb;
+   gl_FragColor = vec4(outCol, min(1.0, a * 0.72));
+  } else {
+   gl_FragColor = vec4(col * a * uGain, a);
+  }
  }
 `;
 
@@ -315,6 +336,8 @@ const shardFragment = /* glsl */`
   col += vec3(1.0, 0.99, 1.0) * specSharp * 1.9;
   col *= (0.55 + 0.75 * uBeam) * uGain;
 
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  if (sdr > 0.5) col = linearToOutputTexel(vec4(col * 1.22, 1.0)).rgb;
   float a = clamp((0.68 + 0.32 * fresnel + specSharp * 0.4) * vAlpha, 0.0, 1.0);
   gl_FragColor = vec4(col, a);
  }
@@ -363,7 +386,14 @@ const moteFragment = /* glsl */`
   float r2 = dot(q, q);
   if (r2 > 1.0) discard;
   float glow = exp(-r2 * 5.0);
-  gl_FragColor = vec4(vec3(0.84, 0.92, 1.0) * glow * vAlpha, glow * vAlpha);
+  float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
+  float a = glow * vAlpha;
+  if (sdr > 0.5) {
+   vec3 outCol = linearToOutputTexel(vec4(vec3(0.84, 0.92, 1.0) * 1.35, 1.0)).rgb;
+   gl_FragColor = vec4(outCol, min(1.0, a * 1.25));
+  } else {
+   gl_FragColor = vec4(vec3(0.84, 0.92, 1.0) * a, a);
+  }
  }
 `;
 
