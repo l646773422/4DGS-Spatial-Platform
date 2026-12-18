@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import serve
 
-spec = importlib.util.spec_from_file_location("upload_checks", ROOT / "tools/test-uploads.py")
+spec = importlib.util.spec_from_file_location("upload_checks", Path(__file__).with_name("test-uploads.py"))
 checks = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checks)
 
