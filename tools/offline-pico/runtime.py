@@ -53,6 +53,7 @@ def markup(name, text, release, count, classic):
     text = text.replace("</head>", '<link rel="stylesheet" href="./offline/offline.css">\n'
                         '<script type="module" src="./offline/session.js"></script>\n</head>')
     if name == "xr/premiere.html":
+        text = text.replace("</head>", '<link rel="manifest" href="./offline/manifest.webmanifest">\n</head>', 1)
         text = text.replace('<button id="receipt"', '<button id="offlineSave">导出离线诊断</button>\n  <button id="receipt"')
     else:
         text = re.sub(r'<a class="header-probe".*?</a>', '', text)
@@ -77,8 +78,21 @@ def home(show, classic, release):
 </main></body></html>"""
 
 
+def manifest_doc(show, count):
+    name = "星穹剧场" if count > 1 else f"星穹剧场 · {show['title']}"
+    return {
+        "name": name,
+        "short_name": "星穹剧场",
+        "display": "standalone",
+        "background_color": "#080e19",
+        "theme_color": "#080e19",
+        "start_url": f"../premiere.html?profile=v2&all=1&show={show['id']}",
+    }
+
+
 def add_runtime(snapshot, show, stages, classic, release):
     snapshot.generated("/ar/home/index.html", home(show, classic, release).encode())
+    snapshot.generated("/ar/xr/offline/manifest.webmanifest", manifest_doc(show, len(snapshot.shows)))
     worker = subprocess.check_output(["node", Path(__file__).with_name("basis-worker.mjs")])
     snapshot.generated("/ar/xr/offline/basis-worker.js", worker)
     entries = {"xr/premiere.html"}
@@ -123,7 +137,7 @@ def add_runtime(snapshot, show, stages, classic, release):
         snapshot.generated("/ar/" + name, source.encode())
         for url in urls:
             path = edge(name, url)
-            if path is None or path == "bench/xr-session.js":
+            if path is None or path in ("bench/xr-session.js", "xr/offline/manifest.webmanifest"):
                 continue
             if path.startswith(("xr/editor/", "bench/", "setup/", "upload/")):
                 raise ValueError(f"{name}: non-release dependency {path}")
