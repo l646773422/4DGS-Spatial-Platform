@@ -222,24 +222,33 @@ const beamFragment = /* glsl */`
  }
 `;
 
-// ---------------- 3. Moody Deep Violet-Indigo Floor Mist ----------------
+// ---------------- 3. Moody Deep Violet-Indigo World-Anchored Floor Mist ----------------
+// True world-space horizontal strata (no viewMatrix billboarding) so 6DoF head
+// rotation/tilt in VR never drags or spins the cavern mist with the viewer.
 const mistVertex = /* glsl */`
- attribute vec4 aPuff;
+ attribute vec4 aPuff; // x, y, z, radius
  attribute float aSeed;
  uniform float uTime, uAlpha;
  varying vec2 vUv;
  varying float vSeed;
  varying float vAlpha;
+ varying vec3 vWorldPos;
+ varying vec3 vNormal;
  void main() {
   vUv = uv;
   vSeed = aSeed;
-  vec3 center = aPuff.xyz + vec3(sin(uTime * 0.13 + aSeed * 19.0) * 0.28, cos(uTime * 0.10 + aSeed * 13.0) * 0.05, 0.0);
-  vec4 cw = modelMatrix * vec4(center, 1.0);
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-  vec3 wp = cw.xyz + (right * position.x * 1.9 + up * position.y * 0.78) * aPuff.w;
+  float ang = aSeed * 6.28318;
+  float ca = cos(ang), sa = sin(ang);
+  vec2 rot = vec2(position.x * ca - position.y * sa, position.x * sa + position.y * ca);
+  vec2 span = rot * aPuff.w * vec2(1.45, 1.25);
+  float waveY = sin(uTime * 0.14 + aSeed * 19.0) * 0.035;
+  vec3 drift = vec3(sin(uTime * 0.09 + aSeed * 17.0) * 0.18, waveY, cos(uTime * 0.08 + aSeed * 13.0) * 0.14);
+  vec3 localPos = aPuff.xyz + drift + vec3(span.x, 0.0, span.y);
+  vec4 wp = modelMatrix * vec4(localPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
   vAlpha = uAlpha;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * wp;
  }
 `;
 
@@ -249,17 +258,21 @@ const mistFragment = /* glsl */`
  varying vec2 vUv;
  varying float vSeed;
  varying float vAlpha;
+ varying vec3 vWorldPos;
+ varying vec3 vNormal;
  void main() {
   if (vAlpha < 0.002) discard;
   vec2 q = vUv * 2.0 - 1.0;
   float r = length(q);
   if (r > 1.0) discard;
-  float mask = pow(1.0 - r * r, 2.3);
-  vec4 n1 = texture2D(uCloud, vUv * 1.1 + vec2(vSeed * 4.1 + uTime * 0.012, vSeed * 2.7));
-  vec4 n2 = texture2D(uCloud, vUv * 2.0 - vec2(uTime * 0.009, vSeed * 5.3));
-  float smoke = smoothstep(0.26, 0.85, n1.r * 0.65 + n2.r * 0.35);
-  vec3 col = mix(vec3(0.11, 0.048, 0.24), vec3(0.30, 0.14, 0.52), n2.g);
-  float a = mask * smoke * vAlpha * 0.42;
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float viewFade = smoothstep(0.03, 0.24, abs(dot(normalize(vNormal), V)));
+  float mask = pow(1.0 - r * r, 2.0) * viewFade;
+  vec4 n1 = texture2D(uCloud, vUv * 1.15 + vec2(vSeed * 4.1 + uTime * 0.012, vSeed * 2.7 - uTime * 0.008));
+  vec4 n2 = texture2D(uCloud, vUv * 2.15 - vec2(uTime * 0.010, vSeed * 5.3 + uTime * 0.006));
+  float smoke = smoothstep(0.24, 0.84, n1.r * 0.62 + n2.r * 0.38);
+  vec3 col = mix(vec3(0.11, 0.048, 0.24), vec3(0.32, 0.145, 0.56), n2.g);
+  float a = mask * smoke * vAlpha * 0.44;
   if (a < 0.002) discard;
   float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
   if (sdr > 0.5) {
@@ -716,7 +729,7 @@ export function createGrotto(THREE, parent, textures) {
  beamGroup.add(beamOuter, beamInner);
  root.add(beamGroup);
 
- // 4. Moody deep violet-indigo low floor mist
+ // 4. Moody deep violet-indigo low floor mist (world-anchored horizontal strata)
  const mistCount = 14;
  const mistBase = new THREE.PlaneGeometry(1, 1);
  const mistGeo = new THREE.InstancedBufferGeometry();
@@ -728,11 +741,12 @@ export function createGrotto(THREE, parent, textures) {
  const aPuff = new Float32Array(mistCount * 4);
  const aMistSeed = new Float32Array(mistCount);
  for (let i = 0; i < mistCount; i++) {
-  const spread = (i / (mistCount - 1) - 0.5) * 6.0 + (rng() - 0.5) * 0.6;
+  const frac = i / (mistCount - 1);
+  const spread = (frac - 0.5) * 5.2 + (rng() - 0.5) * 0.8;
   aPuff[i * 4 + 0] = spread;
-  aPuff[i * 4 + 1] = 0.05 + rng() * 0.95;
-  aPuff[i * 4 + 2] = 0.25 + rng() * 2.2;
-  aPuff[i * 4 + 3] = 2.1 + rng() * 1.6;
+  aPuff[i * 4 + 1] = 0.06 + frac * 0.74 + (rng() - 0.5) * 0.06;
+  aPuff[i * 4 + 2] = -1.2 + rng() * 3.4;
+  aPuff[i * 4 + 3] = 2.6 + rng() * 1.7;
   aMistSeed[i] = rng();
  }
  mistGeo.setAttribute('aPuff', new THREE.InstancedBufferAttribute(aPuff, 4));

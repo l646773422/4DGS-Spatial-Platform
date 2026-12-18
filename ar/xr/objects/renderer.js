@@ -281,7 +281,8 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     if(!scene.focusPanel||this.waitingPanel!==label)this.updateHud(scene.state);
     this.waitingPanel=label;
    }
-   gl.clearColor(0,0,0,frame.environmentBlendMode==='opaque'?1:0);
+   const opaqueBlack=frame.environmentBlendMode==='opaque'||(this.premiere&&!scene.focusPanel);
+   gl.clearColor(0,0,0,opaqueBlack?1:0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    frame.evidence?.step('clear');
    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -294,7 +295,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  clear(framebuffer){
   super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer);
-  if(this.stage&&this.blendMode==='opaque'){this.gl.clearColor(0,0,0,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
+  if(this.stage&&(this.blendMode==='opaque'||(this.premiere&&!this.desktopTarget&&(this.renderScene?.state?.arrival||!this.stage.warmed)))){
+   this.gl.clearColor(0,0,0,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+  }
   else if(!this.stage&&this.virtual){this.gl.clearColor(.046,.073,.09,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
  }
 
