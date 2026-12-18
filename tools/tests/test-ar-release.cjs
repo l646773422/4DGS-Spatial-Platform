@@ -48,24 +48,38 @@ async function checkReview(page,base){
  await page.waitForSelector('[data-stage="prism-nova"]');
  assert.equal(await page.inputValue('#actor'),'id01');
  const actors=await page.locator('#actor option').evaluateAll(options=>options.map(o=>o.value));
- for(const id of ['id01','menggu-dance','local-3dgs-sequence'])assert.ok(actors.includes(id),'Missing performer '+id);
+ const catalog=JSON.parse(fs.readFileSync(path.join(root,'content/catalog.json')));
+ const performers=catalog.items.filter(item=>item.type==='4dgs').map(item=>item.id);
+ assert.deepEqual(actors,[...performers,'local-3dgs-sequence']);
+ const venues=JSON.parse(fs.readFileSync(path.join(root,'content/stages/catalog.json'))).items.map(item=>item.id);
  async function links(id,actor){
   const targets={};
-  for(const [selector,relative] of [['#desktop','xr/studio.html'],['#headset','xr/']]){
+  for(const selector of ['#desktop','#headset']){
    const url=new URL(await page.locator(selector).getAttribute('href'),page.url());
-   assert.equal(url.origin+url.pathname,base+relative);
-   assert.equal(url.searchParams.get('content'),actor);
-   assert.equal(url.searchParams.get('stage'),id);
+   if(selector==='#headset'&&actor==='id01'){
+    assert.equal(url.origin+url.pathname,base+'xr/premiere.html');
+    assert.equal(url.searchParams.get('profile'),'v2');
+    assert.equal(url.searchParams.get('show'),id);
+    assert.equal(url.searchParams.get('motion'),targets['#desktop'].searchParams.get('motion'));
+   }else{
+    assert.equal(url.origin+url.pathname,base+(selector==='#desktop'?'xr/studio.html':'xr/'));
+    assert.equal(url.searchParams.get('content'),actor);
+    assert.equal(url.searchParams.get('stage'),id);
+   }
    targets[selector]=url;
   }
   return targets;
  }
- for(const id of stages){
+ for(const id of venues){
   await page.locator('[data-stage="'+id+'"]').click();
   await links(id,'id01');
  }
- await page.selectOption('#actor','menggu-dance');
- await links(stages.at(-1),'menggu-dance');
+ await page.locator('[data-stage="'+stages.at(-1)+'"]').click();
+ for(const actor of performers){
+  if(actor==='id01')continue;
+  await page.selectOption('#actor',actor);
+  await links(stages.at(-1),actor);
+ }
  await page.selectOption('#actor','local-3dgs-sequence');
  const local=await links(stages.at(-1),'local-3dgs-sequence');
  await page.selectOption('#actor','id01');
@@ -77,16 +91,15 @@ async function checkReview(page,base){
   image.src=new URL('review/'+name+'.jpg',location.href);
   await image.decode();
   if(image.naturalWidth<320||image.naturalHeight<180)throw Error('Bad thumbnail '+name);
- })),stages);
- for(const link of [main,local]){
-  assert.equal(link['#headset'].searchParams.get('showcase'),'1');
-  await page.goto(link['#headset'].href);
-  await page.waitForFunction(()=>window.xrAssets&&document.querySelector('#xr-build').textContent&&
-   document.querySelector('#venueWelcome')?.hidden===false);
-  assert.equal(await page.inputValue('#show-stage'),link['#headset'].searchParams.get('stage'));
-  assert.equal(await page.locator('#venuePick').isVisible(),link===local);
- }
- return {actors,main:main['#desktop'],local:local['#desktop']};
+ })),venues);
+ await page.goto(main['#headset'].href);
+ await page.waitForSelector('#enter:enabled');
+ assert.equal(await page.evaluate(()=>premiere.preflight.showId),stages[0]);
+ await page.goto(local['#headset'].href);
+ await page.waitForFunction(()=>window.xrAssets&&document.querySelector('#xr-build').textContent);
+ await page.waitForSelector('#pick-local-seq-files:enabled');
+ assert.match(await page.getAttribute('#local-seq-files','accept'),/\.gsseq/);
+ return {actors,main:main['#desktop'],local:local['#desktop'],decodedThumbnails:venues.length};
 }
 
 async function checkStudio(page,url,ids,actorPath=null){
@@ -227,7 +240,7 @@ async function checkStudio(page,url,ids,actorPath=null){
    }
    const local=localActor&&prefix==='/4dgs/'?await checkStudio(desktop,review.local,[stages.at(-1)],localActor):null;
    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);
-   Object.assign(results.at(-1),{modules,reviewActors:review.actors,headsetLaunch:true,decodedThumbnails:stages.length,external,renders,local});
+   Object.assign(results.at(-1),{modules,reviewActors:review.actors,headsetLaunch:true,decodedThumbnails:review.decodedThumbnails,external,renders,local});
    await desktop.close();
   }
   const report={result:'PASS',bundle,packagedFiles:true,physicalTrackingValidated:false,results};
