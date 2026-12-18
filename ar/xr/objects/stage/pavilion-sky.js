@@ -48,6 +48,7 @@ const shared=`
 
 // Water receives linear radiance. The caller owns exposure and attenuation.
 export const pavilionReflectionGLSL=shared+`
+ uniform float stageDetail;
  vec3 samplePavilionSky(vec3 origin,vec3 ray){
   vec3 c=pavHeavens(ray);
   if(ray.y>.34)return c;
@@ -288,6 +289,7 @@ export function createPavilionSky(back,uniforms){
  back.add(group);
  uniforms.pavilionAtlas={value:atlas()};
  uniforms.pavilionWind={value:0};
+ uniforms.stageDetail??={value:1};
  const fade={value:1},skyGain={value:1};
  function add(name,geometry,vertexShader,fragmentShader,order,level=0){
   const material=new T.ShaderMaterial({

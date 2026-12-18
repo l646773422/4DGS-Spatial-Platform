@@ -45,7 +45,7 @@ function windField(){
 // Invert the camera, not the room. All calculations are in stage metres.
 // Re-evaluate the reflected direction at each wave facet for each eye.
 const common=`
- uniform float clock,gain,stageDetail;
+ uniform float clock,gain;
  uniform mat4 stageInverse;
  uniform vec4 viewport,theatreCues;
  uniform sampler2D windField;

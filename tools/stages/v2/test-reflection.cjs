@@ -10,7 +10,11 @@ run('v2-immersive-mirror',async({page,origin,save,file})=>{
  await page.waitForFunction(()=>premiere.scene?.snapshot?.clock.time>.12,null,{timeout:60000});
  const {data,shots}=await page.evaluate(async stage=>{
   const {scene,host,diagnostics}=premiere,d=scene.director;
-  d.playing=false;d.seek(9.06);
+  const at=9.06;
+  d.playing=false;d.seek(at);
+  // The pedestal still pulses on XR time when the score is paused.
+  const {consoles}=host.renderer,draw=consoles.drawOpaque.bind(consoles);
+  consoles.drawOpaque=(view,state)=>draw(view,state,at*1000);
   const opts=d.adaptive.opticalOptions;
   const {gl,framebuffer,framebufferWidth:w,framebufferHeight:h}=fakeXR.layer;
   const step=async(n=4)=>{
@@ -61,13 +65,14 @@ run('v2-immersive-mirror',async({page,origin,save,file})=>{
   d.toggleLens();opts.reflection=true;await step(10);const lens=read();
   scene.command({action:'palm'});await step(6);
   const height=scene.snapshot.motions[0].transform.height;
-  const data={stage,w,h,height,drift,delta,above,strength,active,errors:diagnostics.current.errors,
+  const data={stage:scene.snapshot.stageState.id,w,h,height,drift,delta,above,strength,active,errors:diagnostics.current.errors,
    glError:gl.getError(),ledger:host.renderer.diagnosticsSnapshot().ledger};
   const shots={reflected:image(reflected),off:image(plain),difference:image(change),lens:image(lens)};
   await host.stop();return {data,shots};
  },stage);
  for(const [k,v] of Object.entries(shots))fs.writeFileSync(file(k+'.png'),Buffer.from(v,'base64'));
  save('reflection',data);console.log(data);
+ assert.equal(data.stage,stage);
  assert.equal(data.height,.15);assert.ok(data.active.reflection&&data.active.coreDepth);
  assert.ok(data.delta.every((n,i)=>n>80&&n>5*data.drift[i]&&data.above[i]<=2));
  assert.equal(data.glError,0);assert.deepEqual(data.errors,[]);
