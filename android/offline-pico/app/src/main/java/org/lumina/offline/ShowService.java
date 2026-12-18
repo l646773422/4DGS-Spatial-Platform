@@ -172,6 +172,12 @@ public final class ShowService extends Service {
         }
     }
 
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        event("task removed");
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
     @Override public synchronized void onDestroy() {
         closed = true;
         main.removeCallbacksAndMessages(null);

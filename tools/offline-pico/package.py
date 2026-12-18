@@ -24,6 +24,7 @@ def main(argv=None):
     parser.add_argument("--check-only", action="store_true", help="Read and validate all selected content without signing")
     parser.add_argument("--classic", action="store_true", help="Include the classic WebXR experience and its stages")
     parser.add_argument("--application-id", default="org.lumina.offline")
+    parser.add_argument("--title", help="Custom Android launcher title (default: 星穹剧场 for multi-show)")
     parser.add_argument("--release", type=int, default=int(time.time()), help="Increasing Android versionCode")
     parser.add_argument("--verify", type=Path, metavar="DIR", help="Recheck an existing signed APK and all media")
     args = parser.parse_args(argv)
@@ -48,7 +49,7 @@ def main(argv=None):
             report = dict(format=mode, files=len(snapshot.assets), estimateBytes=estimate,
                           companionFiles=len(external), checks=snapshot.reports, target=TARGET)
         else:
-            report = build(snapshot, output, args.format, args.application_id, args.release, args.classic)
+            report = build(snapshot, output, args.format, args.application_id, args.release, args.classic, args.title)
             report["directory"] = str(output)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

@@ -48,6 +48,7 @@ async function run(){
   await page.waitForFunction(()=>window.premiere?.preflight?.result);
   assert.equal(await page.evaluate(()=>isSecureContext&&!!crypto.subtle),true);
   assert.equal(await page.locator('#castBar').isVisible(),false);
+  assert.equal(await page.locator('nav a.home-link').isVisible(),process.env.LUMINA_CLASSIC==='1');
   assert.equal(await page.locator('#venues button').count(),shows.length);
   assert.equal(await page.locator('#venues').isVisible(),shows.length>1);
   const venue=await page.evaluate(async()=>{
@@ -134,6 +135,8 @@ async function run(){
   }
   assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes(location.pathname.split('/')[2])),false);
+  await page.click('#offlineMenu');
+  assert.equal(await page.locator('#offlineDrawer').isVisible(),true);
   const download=page.waitForEvent('download');
   await page.click('#offlineSave');
   const file=await download;

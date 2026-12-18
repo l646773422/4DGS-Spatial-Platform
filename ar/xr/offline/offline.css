@@ -1,8 +1,61 @@
-#offlineStatus {position:fixed;inset:auto 16px 16px;z-index:1000;background:#2c1821;color:#fff3dc;
- padding:14px 20px;border:1px solid #e8b97a;border-radius:14px;text-align:center}
+#offlineStatus {position:fixed;inset:auto 20px 20px;z-index:1000;background:#2c1821ee;color:#fff3dc;
+ padding:14px 20px;border:1px solid #e8b97a;border-radius:14px;text-align:center;backdrop-filter:blur(12px)}
 #castBar,#space-pro-check,.asset-links,.local-sequence,#snap-trace {display:none!important}
+html[data-offline][data-classic="0"] nav a.home-link {display:none!important}
+html[data-offline] #receipt {display:none!important}
+html[data-offline] #castPreflight[data-status="ok"] {display:none!important}
 [data-shows="1"] :is(#venues,[data-action="venue"]) {display:none!important}
-#offlineSave {background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+
+/* Standalone cinema show-selection lobby */
+html[data-offline] #foyer {justify-content:space-between;padding:0 clamp(28px,4.5vw,76px)}
+html[data-offline] #foyer header {min-height:clamp(70px,9vh,104px)}
+html[data-offline] #foyer section {margin:auto 0 auto 1vw;max-width:min(640px,84vw)}
+html[data-offline] #foyer h1 {font-size:clamp(46px,5.2vw,92px);margin:.18em 0 .12em}
+html[data-offline] #foyer #story {margin:1.8vh 0 2.6vh;font-size:clamp(15px,1.25vw,21px);line-height:1.75;-webkit-line-clamp:2}
+html[data-offline] #enter {border-radius:999px;padding:16px 34px;font-size:17px;letter-spacing:.18em;
+ box-shadow:0 8px 34px rgba(244,214,161,.28),inset 0 0 0 1px #fff3d680}
+html[data-offline] #vrOnly {padding:12px 20px;border:1px solid #e7d2a854;border-radius:999px;
+ background:#10192acc;color:#f2e6cf;font-size:14px;letter-spacing:.12em}
+html[data-offline] #vrOnly:hover {border-color:var(--gold);background:#f4d6a11f}
+html[data-offline] footer {margin:0 0 clamp(22px,3.6vh,44px)}
+html[data-offline] #venues {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,42vw),1fr));
+ gap:16px;max-height:none;overflow:visible}
+html[data-offline] #venues[data-count="2"] {grid-template-columns:repeat(2,minmax(0,320px))}
+html[data-offline] #venues[data-count="3"] {grid-template-columns:repeat(3,minmax(0,300px))}
+html[data-offline] .programme {position:relative;display:block;padding:0;border:1.5px solid #e6d7b830;
+ border-radius:16px;overflow:hidden;aspect-ratio:16/10;background:#0e1628;opacity:.86;
+ box-shadow:0 12px 30px rgba(0,0,0,.38);transition:transform .25s,border-color .25s,box-shadow .25s,opacity .25s}
+html[data-offline] .programme:after {display:none}
+html[data-offline] .programme img {position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;
+ border-radius:0;object-fit:cover;transition:transform .45s ease}
+html[data-offline] .programme:hover img,html[data-offline] .programme[aria-pressed=true] img {transform:scale(1.04)}
+html[data-offline] .programme span {position:absolute;inset:auto 0 0;padding:34px 16px 14px;
+ background:linear-gradient(transparent,#070c17cc 48%,#060a14f0 100%);
+ font-size:clamp(16px,1.4vw,22px);letter-spacing:.1em;color:#fcf7e8;text-shadow:0 2px 10px #000}
+html[data-offline] .programme small {font-size:12px;letter-spacing:.12em;color:#f4d6a1d9;margin-bottom:4px}
+html[data-offline] .programme[aria-pressed=true] {opacity:1;border-color:var(--gold);transform:translateY(-4px);
+ box-shadow:0 14px 36px rgba(244,214,161,.22),0 0 0 1px var(--gold)}
+html[data-offline] .programme[aria-pressed=true]:before {content:'▶ 点击播放';position:absolute;top:12px;right:12px;
+ z-index:2;padding:5px 11px;border-radius:999px;background:rgba(10,16,29,.82);border:1px solid #f4d6a1a8;
+ color:var(--gold);font:600 12px/1.2 'Microsoft YaHei','PingFang SC',sans-serif;letter-spacing:.08em}
+
+/* Minimal settings menu & drawer */
+#offlineMenu {height:40px;padding:0 16px;border-radius:22px;border:1px solid #ded5bc54;
+ color:var(--paper);font-size:14px;letter-spacing:.1em;background:#0c142499}
+#offlineMenu:hover,#offlineMenu[aria-expanded=true] {border-color:var(--gold);color:var(--gold);background:#f4d6a11a}
+#offlineDrawer {position:fixed;top:clamp(74px,10vh,108px);right:clamp(24px,4.5vw,76px);z-index:900;
+ width:min(300px,86vw);padding:16px;border-radius:16px;background:#0d1526f2;
+ border:1px solid #f4d6a145;box-shadow:0 18px 46px rgba(0,0,0,.6);backdrop-filter:blur(16px);
+ display:flex;flex-direction:column;gap:8px}
+#offlineDrawer[hidden] {display:none!important}
+#offlineDrawer .od-head {display:flex;justify-content:space-between;align-items:center;
+ font-size:12px;letter-spacing:.12em;color:#b8c6de;padding:2px 4px 8px;border-bottom:1px solid #ffffff1a}
+#offlineDrawer button {width:100%;text-align:left;padding:11px 14px;border-radius:10px;
+ background:#19253dc4;color:#eef2fa;font-size:14px;letter-spacing:.06em;border:1px solid transparent}
+#offlineDrawer button:hover {border-color:#f4d6a166;color:var(--gold);background:#22314f}
+#offlineDrawer button.od-danger {color:#ffbcbc;background:#2a1720cc}
+#offlineDrawer button.od-danger:hover {border-color:#ff8f8f77;color:#ffdada}
+
 .offline-home {min-height:100vh;margin:0;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;
  color:#f7f5ef;background:radial-gradient(ellipse at 24% 5%,#303657,#101831 56%,#0c1825)}
 .offline-home main {max-width:36rem;padding:2rem}
