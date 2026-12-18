@@ -1,6 +1,11 @@
 # VR 画质 · 性能 · 演出启幕长期专题（PICO Space Pro 实机导向）
 
 > **核心原则**：移动 XR 端（PICO Space Pro / Adreno 840）算力高度受限，**算力必须用在刀刃上**；一切效果判断以**头显双眼实观 + 真机帧率遥测**为准，不再以 PC HDR 预览掩盖 VR 短板，且绝不靠静默降分辨率/降画质掩盖问题。
+>
+> **详细方案与审阅决议**：
+> - 初稿方案：[PLAN-v1.md](./PLAN-v1.md)
+> - Opus 5.5 源码级交叉审阅：[REVIEW-opus-5-5.md](./REVIEW-opus-5-5.md)
+> - **最终执行决议（Phase A: A0–A8 & Phase B）**：[PLAN-v2-RESOLUTION.md](./PLAN-v2-RESOLUTION.md)
 
 ---
 
