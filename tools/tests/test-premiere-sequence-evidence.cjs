@@ -5,7 +5,7 @@ const {mockXR}=require('./test-xr-check-ui.cjs');
 const {install}=require('./test-theatre-browser.cjs');
 const {packFrameToSog2}=require('../converters/pack-gs4d-gsseq-v2.cjs');
 
-function clip(){
+function clip(length=160){
  const floats=(n,f)=>Float32Array.from({length:n},(_,i)=>f(i));
  const frame=count=>packFrameToSog2({count,srcIdx:Uint32Array.from({length:count},(_,i)=>i),
   pos:floats(count*3,i=>Math.sin(i*.157)*(i%3===1?.8:.32)),
@@ -13,7 +13,7 @@ function clip(){
   rgb:floats(count*3,i=>i%3===0?.91:.53),alpha:floats(count,()=>.85)},null);
  const header=Buffer.alloc(32768,32),small=frame(768),large=frame(2304),parts=[header];
  let offset=header.length;
- const frames=Array.from({length:160},(_,i)=>{
+ const frames=Array.from({length},(_,i)=>{
   const bytes=i===2?large:small;
   const row={offset,byteLength:bytes.length,points:i===2?2304:768,sourceFrame:i};
   parts.push(bytes);offset+=bytes.length;
@@ -24,7 +24,8 @@ function clip(){
  return Buffer.concat(parts);
 }
 
-run('premiere-sequence-evidence',async ctx=>{
+module.exports={clip};
+if(require.main===module)run('premiere-sequence-evidence',async ctx=>{
  const {page,origin}=ctx,show=await install(ctx);
  await page.addInitScript(mockXR);
  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&glTrace=1&show='+show.id);

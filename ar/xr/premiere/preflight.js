@@ -128,13 +128,41 @@ export async function probeLocalSequence(seq,options={}){
  }catch(err){return failed(err,options.signal);}
 }
 
+async function checkBandwidth(result,source,seq,{isXr,allowRemoteSequence,signal}){
+ if(!isXr||allowRemoteSequence||source.kind!=='local-media'||source.localSequence||
+    seq.version>4||result.status==='error')return result;
+ const {totalBytes,frames,fps,reader}=seq;
+ const requiredBps=totalBytes*fps/frames.length,playbackShare=0.7;
+ const size=Math.min(totalBytes,4*MiB);
+ let measuredBps=0;
+ try{
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(4000)]);
+  const start=performance.now();
+  await reader.read(totalBytes-size,size,deadline);
+  deadline.throwIfAborted();
+  measuredBps=size*1000/Math.max(0.01,performance.now()-start);
+ }catch{
+  signal.throwIfAborted();
+ }
+ if(requiredBps<=playbackShare*measuredBps)return result;
+ const {mediaId}=source,filename=mediaId+'.gsseq';
+ const download=new URL(reader.url);
+ download.searchParams.set('download','1');
+ const requiredMbps=requiredBps*8/1e6,measuredMbps=measuredBps*8/1e6;
+ const speed=measuredBps?'实测 '+measuredMbps.toFixed(1)+' Mbps':'测速未完成';
+ return {...result,status:'needs-local-file',headline:'请读取本机文件',
+  summary:filename+' · '+mib(totalBytes)+' MiB · 码率 '+requiredMbps.toFixed(1)+' Mbps · '+speed+
+   ' · 建议带宽 ≥ '+(requiredMbps/playbackShare).toFixed(1)+' Mbps',
+  mediaId,filename,totalBytes,downloadUrl:download.pathname+download.search,requiredMbps,measuredMbps};
+}
+
 export async function probeServerSequence(mediaId,meta,options={}){
  if(!meta)return problem('本地媒体库未找到序列「'+mediaId+'」');
  try{
   const signal=options.signal??new AbortController().signal;
   const entry=await localEntry(mediaId,signal,meta);
   const {seq}=await checkedSequence(entry,signal);
-  return evaluateSequence(seq,options);
+  return await checkBandwidth(evaluateSequence(seq,options),{kind:'local-media',mediaId},seq,{...options,signal});
  }catch(err){return failed(err,options.signal);}
 }
 
@@ -208,7 +236,7 @@ function forDevice({seq,actor},validation,options){
 }
 
 export async function runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,
- isXr=true,signal:parent,maxTextureSize,positionBytes,forceFloat32=false}={}){
+ isXr=true,allowRemoteSequence=false,signal:parent,maxTextureSize,positionBytes,forceFloat32=false}={}){
  const timeout=AbortSignal.timeout(20000);
  const signal=parent?AbortSignal.any([parent,timeout]):timeout;
  try{
@@ -239,7 +267,8 @@ export async function runPremierePreflight({showRow,library,actorOverride,castId
    revision:show?.revision??null,etag:loaded?.etag??null,source:source.localSequence?'file':source.kind,castId,content,actor,
    file:source.localSequence?.frames[0].file,mediaDigest});
   const evaluate=isXr=>forDevice(checked,validation,{isXr,maxTextureSize,positionBytes,forceFloat32});
-  const modes={desktop:evaluate(false),xr:evaluate(true)};
+  const modes={desktop:evaluate(false),xr:await checkBandwidth(evaluate(true),source,checked.seq,
+   {isXr,allowRemoteSequence,signal})};
   return {...modes[isXr?'xr':'desktop'],modes,selection};
  }catch(error){
   return failed(error,parent);
