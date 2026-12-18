@@ -41,7 +41,7 @@
 - 安装完成后从设备反读 `base.apk`，与上表 SHA-256 一致。桌面 Activity 启动，目录 HEAD 200、核心 JS 200、首个媒体区间 206。系统能解析指向 `com.picoxr.browser` 5.0.0 的指定浏览器 Intent。本轮未替佩戴者操作外部浏览器或确认权限。
 - 通过同签名的临时 `android:testOnly` 组件执行真实前台服务及导入代码。实测 `specialUse` 前台通知带停止操作，重开服务更换随机会话，旧地址返回 404。水月引实际空闲 600 秒后自动停止。复核结束时两个应用的服务均已停止，临时测试组件已移除。
 - 首次传输发现 Swan 阻止应用访问 shell 创建的版本目录。改由宿主创建目录并复核 UID 后重建拉丁包。导入时核对签名、分片和完整逻辑文件，切换活动版本。核实并移除本轮电脑传送的临时副本后，重新启动服务，带 `If-Range` 读取 `1073741792–1073741855`，64 B 摘要与两片原件相同。未修改 Wi-Fi、系统授权或端口映射。
-- 路线 B 在 `com.android.webview` 138.70.18-rc.g723b1361 中离屏载入两套已签页面。安全上下文、SHA-256 已知值、动态 ESM、经典及模块 Blob Worker、Basis WASM 编译、WebGL2、实际 206、Ogg 和 M4A 离线解码均通过。最大纹理 8192，支持 `Float16Array`。`navigator.xr` 可用，`isSessionSupported` 对 AR、VR 均返回真。探针未申请 XR 会话或播放声音。浏览器目标档仍为 `pending-device`，仅按 4096 和全精度保守估算，不据此调整渲染。
+- 路线 B 在 `com.android.webview` 138.70.18-rc.g723b1361 中离屏载入两套已签页面。安全上下文、SHA-256 已知值、动态 ESM、经典及模块 Blob Worker、Basis WASM 编译、WebGL2、实际 206、Ogg 和 M4A 离线解码均通过。最大纹理 8192，支持 `Float16Array`。`navigator.xr` 可用，`isSessionSupported` 对 AR、VR 均返回真。但 2026-12-18 佩戴实测在 `org.lumina.offline.triptych` 内嵌 WebView 中三次点击进入沉浸会话（`16:38:59`、`16:39:04`、`16:39:11`），均在 `PicoWebViewActivity` 完成 `xrCreateInstance` 后 1 ms 于系统 WebView 自身（`--webview-draw-functor-uses-vulkan --in-process-gpu`）的 `ui/gl/gl_context_egl.cc:482` 报 `EGL_BAD_ACCESS` (3002) 并销毁实例，无法开启沉浸会话；同期切 `com.picoxr.browser`（独立 GPU 进程 + `XrHostActivity`）可正常拉起 `immersive-ar`。因此在系统 WebView 修复该 EGL 冲突前，宿主默认采用「启动后自动直达 `com.picoxr.browser` Custom Tab 选片大厅」，内嵌 WebView 仅保留在展开项中供后续系统 OTA 复测。浏览器目标档仍为 `pending-device`，仅按 4096 和全精度保守估算，不据此调整渲染。
 
 ## 自动验证和范围
 

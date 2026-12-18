@@ -45,6 +45,10 @@ public final class LauncherActivity extends Activity {
     private static final int TREE = 10, FILES = 11, SAVE = 12, XR_PERMS = 14;
     private static final String BROWSER = "com.picoxr.browser";
     private static final String HOST_UA_TOKEN = "LuminaPicoHost/1";
+    private static final String EXTRA_SESSION = "android.support.customtabs.extra.SESSION";
+    private static final String EXTRA_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR";
+    private static final String EXTRA_URLBAR_HIDING = "android.support.customtabs.extra.ENABLE_URLBAR_HIDING";
+    private static final String EXTRA_TITLE_VISIBILITY = "android.support.customtabs.extra.TITLE_VISIBILITY";
     private static final String[] RUNTIME_XR_PERMS = {
             "com.picovr.permission.HAND_TRACKING",
             "android.permission.HAND_TRACKING",
@@ -55,15 +59,14 @@ public final class LauncherActivity extends Activity {
     private FrameLayout root, webHost, customHost;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
-    private LinearLayout splash, panel;
+    private LinearLayout splash, panel, advancedGroup;
     private ScrollView setupScreen;
     private TextView splashStatus, title, details, status;
-    private Button resumeWeb, select, files, staged, cancel, check, openBrowser, saveDiag, exitBtn;
-    private ProgressBar splashSpinner, progress;
+    private Button openTheatre, stopSvc, toggleAdvanced, select, files, staged, cancel, check, saveDiag, tryWebView;
+    private ProgressBar progress;
     private Release release;
     private WebView web;
-    private String activeUrl;
-    private boolean ready, busy, visible, externalBrowserMode, setupOpen, permsRequested;
+    private boolean ready, busy, visible, externalBrowserMode, setupOpen, advancedOpen, permsRequested;
     private volatile boolean cancelled;
     private int lastPercent;
 
@@ -72,12 +75,24 @@ public final class LauncherActivity extends Activity {
                 .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(BROWSER);
     }
 
+    static Intent customTabIntent(String url) {
+        Intent intent = browserIntent(url);
+        Bundle session = new Bundle();
+        session.putBinder(EXTRA_SESSION, null);
+        intent.putExtras(session);
+        intent.putExtra(EXTRA_TOOLBAR_COLOR, 0xff080e19);
+        intent.putExtra(EXTRA_URLBAR_HIDING, true);
+        intent.putExtra(EXTRA_TITLE_VISIBILITY, 1);
+        return intent;
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         root = new FrameLayout(this);
         root.setBackgroundColor(0xff080e19);
         webHost = new FrameLayout(this);
         webHost.setBackgroundColor(0xff080e19);
+        webHost.setVisibility(View.GONE);
         root.addView(webHost, match());
 
         customHost = new FrameLayout(this);
@@ -93,7 +108,6 @@ public final class LauncherActivity extends Activity {
         root.addView(splash, match());
 
         setContentView(root);
-        requestXrPermissionsOnce();
         inspect(false, true);
     }
 
@@ -109,11 +123,11 @@ public final class LauncherActivity extends Activity {
                 new int[]{0xff0d162a, 0xff080e19, 0xff0a1824}));
         splash.setPadding(dp(32), dp(32), dp(32), dp(32));
         splash.addView(makeLabel("✦   L U M I N A   ·   星 穹 剧 场", 14, 0xfff4d6a1), row());
-        splashSpinner = new ProgressBar(this);
+        ProgressBar spinner = new ProgressBar(this);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(36), dp(36));
         sp.topMargin = dp(20);
-        splash.addView(splashSpinner, sp);
-        splashStatus = makeLabel("正在准备离线片源…", 15, 0xffcbd7ec);
+        splash.addView(spinner, sp);
+        splashStatus = makeLabel("正在打开星穹剧场…", 15, 0xffcbd7ec);
         splash.addView(splashStatus, row());
     }
 
@@ -127,31 +141,42 @@ public final class LauncherActivity extends Activity {
         panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(28), dp(26), dp(28), dp(26));
         setupScreen.addView(panel);
-        panel.addView(makeLabel("✦   L U M I N A   ·   片 源 管 理", 13, 0xfff4d6a1), row());
+        panel.addView(makeLabel("✦   L U M I N A   ·   星 穹 剧 场", 13, 0xfff4d6a1), row());
         title = makeLabel("星穹剧场", 28, Color.WHITE);
         panel.addView(title, row());
         details = makeLabel("", 14, 0xffb5c9ef);
         panel.addView(details, row());
-        status = makeLabel("正在检查片源…", 15, 0xffffdc9e);
+        status = makeLabel("正在准备片源…", 15, 0xffffdc9e);
         panel.addView(status, row());
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         panel.addView(progress, row());
-        resumeWeb = button("进入选片大厅", true, v -> {
-            setupOpen = false;
-            if (web != null && activeUrl != null && ShowService.running()) {
-                showOnlyWeb();
-            } else {
-                startTheatre(false);
-            }
+
+        openTheatre = button(panel, "打开选片大厅", true, v -> startTheatre(false));
+        stopSvc = button(panel, "停止后台演出服务", false, v -> {
+            externalBrowserMode = false;
+            stopService(new Intent(this, ShowService.class));
+            status.setText("已停止后台离线服务");
+            main.postDelayed(this::refreshSetup, 300);
         });
-        select = button("导入 U 盘演出目录", true, v -> choose(TREE));
-        files = button("改选清单、签名和全部分片", false, v -> choose(FILES));
-        staged = button("导入电脑已传送的片源", false, v -> install(null, false));
-        cancel = button("取消导入", false, v -> cancelled = true);
-        check = button("完整校验片源", false, v -> inspect(release != null, false));
-        saveDiag = button("导出宿主诊断", false, v -> choose(SAVE));
-        openBrowser = button("兼容模式：在系统浏览器打开", false, v -> startTheatre(true));
-        exitBtn = button("退出应用", false, v -> shutdownAndExit());
+        select = button(panel, "导入 U 盘片源目录", true, v -> choose(TREE));
+        files = button(panel, "改选清单、签名和全部分片", false, v -> choose(FILES));
+        staged = button(panel, "导入电脑已传送的片源", false, v -> install(null, false));
+        cancel = button(panel, "取消导入", false, v -> cancelled = true);
+        toggleAdvanced = button(panel, "片源校验与诊断", false, v -> {
+            advancedOpen = !advancedOpen;
+            refreshSetup();
+        });
+
+        advancedGroup = new LinearLayout(this);
+        advancedGroup.setOrientation(LinearLayout.VERTICAL);
+        advancedGroup.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.addView(advancedGroup, row());
+        check = button(advancedGroup, "完整校验片源", false, v -> inspect(release != null, false));
+        saveDiag = button(advancedGroup, "导出宿主诊断", false, v -> choose(SAVE));
+        tryWebView = button(advancedGroup, "实验：内嵌 WebView 试测", false, v -> {
+            requestXrPermissionsOnce();
+            startTheatre(true);
+        });
     }
 
     private void requestXrPermissionsOnce() {
@@ -197,7 +222,7 @@ public final class LauncherActivity extends Activity {
         return label;
     }
 
-    private Button button(String label, boolean primary, View.OnClickListener action) {
+    private Button button(LinearLayout container, String label, boolean primary, View.OnClickListener action) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
@@ -205,7 +230,7 @@ public final class LauncherActivity extends Activity {
         button.setTextColor(primary ? 0xff16130f : 0xffeef2fa);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary ? 0xfff4d6a1 : 0xff22304a));
         button.setOnClickListener(action);
-        panel.addView(button, row());
+        container.addView(button, row());
         return button;
     }
 
@@ -221,6 +246,7 @@ public final class LauncherActivity extends Activity {
     private void showSetup() {
         setupOpen = true;
         show(splash, false);
+        show(webHost, false);
         show(setupScreen, true);
         refreshSetup();
     }
@@ -228,24 +254,29 @@ public final class LauncherActivity extends Activity {
     private void refreshSetup() {
         boolean live = ShowService.running();
         boolean external = release != null && !release.media.isEmpty();
-        show(resumeWeb, ready && !busy);
-        resumeWeb.setText(web != null && live ? "返回选片大厅" : "进入选片大厅");
-        show(select, external && !busy);
-        show(files, external && !busy);
+        boolean needsImport = external && !ready;
+        show(openTheatre, ready && !busy);
+        openTheatre.setText(live ? "继续星穹剧场" : "打开选片大厅");
+        show(stopSvc, live && !busy);
+        show(select, needsImport && !busy || (external && advancedOpen && !busy));
+        show(files, needsImport && !busy || (external && advancedOpen && !busy));
         File folder = external ? release.importFolder() : null;
-        show(staged, external && !busy && folder != null && new File(folder, Release.MANIFEST).isFile());
+        boolean hasStaged = folder != null && new File(folder, Release.MANIFEST).isFile();
+        show(staged, hasStaged && (needsImport || advancedOpen) && !busy);
+        show(toggleAdvanced, !busy && !needsImport);
+        toggleAdvanced.setText(advancedOpen ? "收起片源校验与诊断" : "片源校验与诊断");
+        show(advancedGroup, advancedOpen && !busy);
         show(check, !busy);
         check.setText(release == null ? "重新检查" : "完整校验片源");
-        show(openBrowser, ready && !busy && browserIntent("http://127.0.0.1/").resolveActivity(getPackageManager()) != null);
         show(saveDiag, !busy);
-        show(exitBtn, !busy);
+        show(tryWebView, ready && !busy);
         show(progress, busy);
     }
 
     private void inspect(boolean full, boolean autoLaunch) {
         busy = true;
         cancelled = false;
-        String text = full ? "正在核对全部片源摘要…" : "正在准备离线片源…";
+        String text = full ? "正在核对全部片源摘要…" : "正在打开星穹剧场…";
         splashStatus.setText(text);
         status.setText(text);
         show(cancel, false);
@@ -379,9 +410,10 @@ public final class LauncherActivity extends Activity {
         });
     }
 
-    private void startTheatre(boolean useExternalBrowser) {
-        if (useExternalBrowser && browserIntent("http://127.0.0.1/").resolveActivity(getPackageManager()) == null) {
-            status.setText("找不到可用的 PICO Browser");
+    private void startTheatre(boolean useEmbeddedWebView) {
+        if (!useEmbeddedWebView && browserIntent("http://127.0.0.1/").resolveActivity(getPackageManager()) == null) {
+            status.setText("找不到可用的 PICO Browser，可改试内嵌 WebView");
+            advancedOpen = true;
             showSetup();
             return;
         }
@@ -392,25 +424,30 @@ public final class LauncherActivity extends Activity {
         ResultReceiver receiver = new ResultReceiver(main) {
             @Override protected void onReceiveResult(int code, Bundle data) {
                 if (isDestroyed()) return;
-                finishWork(code == 200, code == 200 ? "离线服务就绪" : "服务启动失败，请校验片源后重试");
+                finishWork(code == 200, code == 200 ? "离线服务运行中 · 可随时继续或停止" : "服务启动失败，请校验片源后重试");
                 if (code != 200) {
                     showSetup();
                     return;
                 }
                 String url = data.getString("base") + "/ar/xr/premiere.html?profile=v2&all=1&show=" + release.id;
-                activeUrl = url;
-                if (useExternalBrowser) {
-                    externalBrowserMode = true;
-                    try { startActivity(browserIntent(url)); }
-                    catch (ActivityNotFoundException | SecurityException e) {
-                        externalBrowserMode = false;
-                        status.setText("找不到可用的 PICO Browser");
-                        showSetup();
-                    }
+                if (useEmbeddedWebView) {
+                    externalBrowserMode = false;
+                    mountTheatreWebView(url);
                     return;
                 }
-                externalBrowserMode = false;
-                mountTheatreWebView(url);
+                externalBrowserMode = true;
+                showSetup();
+                try {
+                    startActivity(customTabIntent(url));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    try {
+                        startActivity(browserIntent(url));
+                    } catch (ActivityNotFoundException | SecurityException fallbackError) {
+                        externalBrowserMode = false;
+                        status.setText("无法打开 PICO Browser");
+                        showSetup();
+                    }
+                }
             }
         };
         try { startForegroundService(new Intent(this, ShowService.class).putExtra(ShowService.REPLY, receiver)); }
@@ -423,9 +460,7 @@ public final class LauncherActivity extends Activity {
     private void mountTheatreWebView(String url) {
         destroyWebView();
         WebView view = createWebView(this, url, main, new HostCallbacks() {
-            @Override public void onPageReady() {
-                if (!setupOpen) showOnlyWeb();
-            }
+            @Override public void onPageReady() { showOnlyWeb(); }
             @Override public void onShowCustom(View view, WebChromeClient.CustomViewCallback cb) {
                 if (customView != null) { cb.onCustomViewHidden(); return; }
                 customView = view;
@@ -478,18 +513,10 @@ public final class LauncherActivity extends Activity {
         @JavascriptInterface public boolean canOpenBrowser() {
             return browserIntent("http://127.0.0.1/").resolveActivity(getPackageManager()) != null;
         }
-        @JavascriptInterface public void openSetup() {
-            main.post(() -> showSetup());
-        }
-        @JavascriptInterface public void saveHostDiagnostics() {
-            main.post(() -> choose(SAVE));
-        }
-        @JavascriptInterface public void openInBrowser() {
-            main.post(() -> startTheatre(true));
-        }
-        @JavascriptInterface public void exitApp() {
-            main.post(() -> shutdownAndExit());
-        }
+        @JavascriptInterface public void openSetup() { main.post(LauncherActivity.this::showSetup); }
+        @JavascriptInterface public void saveHostDiagnostics() { main.post(() -> choose(SAVE)); }
+        @JavascriptInterface public void openInBrowser() { main.post(() -> startTheatre(false)); }
+        @JavascriptInterface public void exitApp() { main.post(LauncherActivity.this::shutdownAndExit); }
     }
 
     static WebView openProbe(Context context, String url) {
@@ -558,20 +585,17 @@ public final class LauncherActivity extends Activity {
             if (customCallback != null) customCallback.onCustomViewHidden();
             return;
         }
-        if (setupOpen && web != null && ShowService.running()) {
-            showOnlyWeb();
-            return;
-        }
-        if (web != null) {
+        if (web != null && webHost.getVisibility() == View.VISIBLE) {
             web.evaluateJavascript(
                     "window.__luminaOfflineBack ? window.__luminaOfflineBack() : 'exit'",
                     result -> {
                         if ("\"handled\"".equals(result)) return;
-                        shutdownAndExit();
+                        destroyWebView();
+                        showSetup();
                     });
             return;
         }
-        shutdownAndExit();
+        super.onBackPressed();
     }
 
     @Override protected void onResume() {
@@ -582,8 +606,11 @@ public final class LauncherActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (setupOpen) refreshSetup();
-        else if (web != null && ShowService.running()) showOnlyWeb();
+        if (ready && !busy && !ShowService.running()) {
+            startTheatre(false);
+        } else if (setupOpen) {
+            refreshSetup();
+        }
     }
 
     @Override protected void onPause() { visible = false; super.onPause(); }

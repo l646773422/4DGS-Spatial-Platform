@@ -29,7 +29,7 @@ TARGET = {"name": "pico-space-pro", "device": "B3110", "os": "6.3.1", "abi": "ar
           "maxTextureSize": 4096, "halfFloat": False, "qualification": "pending-device"}
 MIMES = {
     ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
-    ".json": "application/json", ".wasm": "application/wasm", ".woff2": "font/woff2",
+    ".json": "application/json", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".woff2": "font/woff2",
     ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
     ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav",
     ".txt": "text/plain", ".md": "text/plain", ".obj": "text/plain",
