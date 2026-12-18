@@ -18,6 +18,7 @@ import {StagePillV2,standbyControls} from './dock.js';
 import {InputOwnershipStack} from './input.js';
 import {viewingZone} from './viewing-zone.js';
 import {arrivalPanel} from './arrival.js';
+import {premiereAccumulation} from './render-options.js';
 
 const profile='premiere-v2';
 const requested=new URLSearchParams(globalThis.location?.search);
@@ -31,7 +32,7 @@ class PremiereDirector extends StageDirector{
   this.clock.dispose();
   this.opening.clock=this.clock=new ShowTransport(audio);
   this.pill=new StagePillV2(()=>this.scene.standby);
-  this.accumulation=requested.get('path')??(desktop?'float':'direct');
+  this.accumulation=premiereAccumulation(requested,desktop);
   this.desktop=desktop;
  }
  async mount(id,signal){

@@ -1,8 +1,9 @@
 import {errorDetail,timestamp} from '../../spatial/error-detail.js';
 import {FrameEvidence} from './frame-evidence.js';
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
-import {WebXRSessionHost} from '../../spatial/webxr-host.js';
+import {WebXRSessionHost,xrLayerOptions} from '../../spatial/webxr-host.js';
 import {XRMeasurement} from './measurement.js';
+import {premiereAccumulation} from './render-options.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -451,6 +452,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   close(record);
  }
 },{
+ ...xrLayerOptions(params,premiereAccumulation(params)),
  renderScale:defaultXrScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
@@ -465,7 +467,9 @@ recorder.getSnapshot=()=>{
  const live=session?.scene??immersive,clock=live?.director?.clock;
  const renderer=(host.renderer??session?.renderer)?.diagnosticsSnapshot?.();
  const check=activeSelection?.result;
+ const layer=session?null:diagnostics.current?.layerOptions;
  return {phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
+  layerAntialias:layer?.layerAntialias??null,fixedFoveation:layer?.fixedFoveation??null,floatAccum:renderer?.floatAccum??null,
   showId:live?.blueprint?.id??activeSelection?.showId,stageId:live?.blueprint?.stage?.id??activeSelection?.stageId,
   standby:live?.standby,clockTime:clock?.time!=null?+clock.time.toFixed(3):null,clockSource:live?.snapshot?.clock?.source,
   preflight:check?{status:check.status,metrics:check.metrics}:null,renderer,

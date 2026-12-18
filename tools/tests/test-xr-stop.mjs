@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SessionDiagnostics} from '../../ar/spatial/diagnostics.js';
-import {WebXRSessionHost} from '../../ar/spatial/webxr-host.js';
+import {WebXRSessionHost,xrLayerOptions} from '../../ar/spatial/webxr-host.js';
 
 function fixture(t,callbacks={}){
  const canvas=new EventTarget(),diag=new SessionDiagnostics('test');
@@ -12,7 +12,10 @@ function fixture(t,callbacks={}){
   async end(){order.push('end:'+diag.current.stopReason);this.dispatchEvent(new Event('end'));}
  });
  const renderer={render(){order.push('render');return 2;},dispose(){order.push('dispose');},clear(){}};
- canvas.getContext=()=>({isContextLost:()=>false,makeXRCompatible:async()=>{},getParameter(){},getContextAttributes(){}});
+ canvas.getContext=(type,attrs)=>{
+  canvas.attrs=attrs;
+  return {isContextLost:()=>false,makeXRCompatible:async()=>{},getParameter(){},getContextAttributes(){}};
+ };
  const install=(target,key,value)=>{
   const prev=Object.getOwnPropertyDescriptor(target,key);
   Object.defineProperty(target,key,{value,configurable:true});
@@ -21,6 +24,7 @@ function fixture(t,callbacks={}){
  install(globalThis,'document',{getElementById:()=>null});
  install(globalThis,'navigator',{xr:{requestSession:async()=>session}});
  install(globalThis,'XRWebGLLayer',class{
+  constructor(session,gl,options){this.antialias=options.antialias;}
   framebufferWidth=1024;framebufferHeight=512;framebuffer={};
   getViewport(){return {x:0,y:0,width:512,height:512};}
  });
@@ -33,6 +37,53 @@ function fixture(t,callbacks={}){
  const tick=()=>session.tick(session.serial*16,{getViewerPose:()=>({views,transform})});
  return {host,diag,session,renderer,tick,errors,order,canvas};
 }
+
+test('MSAA belongs to the Direct XR layer only. Report the foveation the device accepted',async t=>{
+ const {host,diag,canvas}=fixture(t);
+ const sets=[];
+ Object.defineProperty(XRWebGLLayer.prototype,'fixedFoveation',{
+  get(){return this.value??.25;},
+  set(value){sets.push(value);this.value=Math.round(value*2)/2;}
+ });
+ for(const [query,path,msaa,actual] of [
+  ['', 'direct',false,.25],['xrMsaa=1&foveation=.63','direct',true,.5],
+  ['xrMsaa=1&foveation=0','float',false,0],['xrMsaa=0&foveation=1','direct',false,1],
+  ['xrMsaa=true&foveation=','direct',false,.25],['foveation=-1','direct',false,.25],
+  ['foveation=1.01','direct',false,.25],['foveation=NaN','direct',false,.25]
+ ]){
+  Object.assign(host.options,xrLayerOptions(new URLSearchParams(query),path));
+  await host.start('premiere');
+  assert.equal(canvas.attrs.antialias,false);
+  assert.equal(host.layer.antialias,msaa);
+  assert.equal(diag.current.layerOptions.layerAntialias,msaa);
+  assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual});
+  await host.stop('user-exit');
+ }
+ assert.deepEqual(sets,[.63,0,1]);
+});
+
+test('ordinary AR keeps its defaults and a missing foveation API is observable',async t=>{
+ const {host,diag}=fixture(t);
+ await host.start('hands','immersive-ar');
+ assert.equal(host.layer.antialias,false);
+ assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:false,actual:null});
+ await host.stop('user-exit');
+});
+
+test('a runtime can decline MSAA and reject a foveation request without aborting entry',async t=>{
+ const {host,diag}=fixture(t);
+ Object.defineProperty(globalThis,'XRWebGLLayer',{value:class extends XRWebGLLayer{
+  antialias=false;
+  get fixedFoveation(){return null;}
+  set fixedFoveation(value){throw new DOMException('Disabled','NotSupportedError');}
+ }});
+ Object.assign(host.options,xrLayerOptions(new URLSearchParams('xrMsaa=1&foveation=.5'),'direct'));
+ await host.start('premiere');
+ assert.equal(host.phase,'running');
+ assert.equal(diag.current.layerOptions.layerAntialias,false);
+ assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual:null,error:'NotSupportedError'});
+ await host.stop('user-exit');
+});
 
 test('a recovered frame error is reported once and a user exit stays clean',async t=>{
  const {host,diag,tick,errors,order}=fixture(t);

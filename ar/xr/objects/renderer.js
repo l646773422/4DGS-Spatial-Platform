@@ -566,6 +566,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,
    glLost:!!this.gl?.isContextLost?.(),
    modelQuality:this.modelQuality,actorScale:this.actorScale,
+   floatAccum:this.motionFrames?.[0]?.actor.renderer?.lastDrawStats?.floatAccum??motions[0]?.float??null,
    overlayDrawCalls:this.overlayDrawCalls??0,
    objectSplats:this.showSplats??this.objects?.getMemoryLedger().atlasPoints??0,
    objectSorts:this.propLayer?.sorts??0,objectSortMs:this.propLayer?.sortMs??0,
