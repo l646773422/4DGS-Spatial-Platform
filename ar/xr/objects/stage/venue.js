@@ -1,4 +1,5 @@
 import {gateDetail} from './detail.js';
+import {filterGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
 import {reconstruction,applyWaves} from './reconstruction.js';
@@ -14,7 +15,7 @@ const vertex=`
   paint=color.rgb;
   gl_Position=projectionMatrix*viewMatrix*w;
  }`;
-const common=`
+const common=filterGLSL+`
  uniform mat4 stageInverse;
  uniform vec4 viewport,music,theatreCues;
  uniform float clock,beat,gain,impact;
@@ -24,6 +25,10 @@ const common=`
  float line(float d,float w){
   float px=max(.0001,fwidth(d));
   return (1.-smoothstep(w,w+px,abs(d)))*min(1.,w*1.9/px);
+ }
+ float fineTicks(float phase,float w){
+  float contrast=1.-smoothstep(.24,.5,fwidth(phase));
+  return mix(2.*w,line(hatch(phase),w),contrast);
  }
  float bell(float d,float w){d/=w;return exp2(-d*d);}
  float grain(vec2 x){

@@ -4,10 +4,11 @@ export const steppeLight=weather+`
  uniform sampler2D clay,clayN,prairie,prairieN,aerial;
  float terrainSun(vec3 atlas){
   vec2 d=vec2(.66/2048.,.29/2048.);
-  vec4 angle=vec4(texture2D(lightMap,lightUV+d).b,texture2D(lightMap,lightUV-d).b,
-   texture2D(lightMap,lightUV+vec2(d.y,-d.x)).b,texture2D(lightMap,lightUV-vec2(d.y,-d.x)).b);
   float height=asin(sun.y);
   float width=.033+.35*min(.12,fwidth(atlas.b));
+  vec2 pair=vec2(texture2D(lightMap,lightUV+d).b,texture2D(lightMap,lightUV-d).b);
+  if(stageDetail<1.)return .1+.9*dot(smoothstep(vec2(-width),vec2(width),vec2(height)-pair*horizonRange),vec2(.5));
+  vec4 angle=vec4(pair,texture2D(lightMap,lightUV+vec2(d.y,-d.x)).b,texture2D(lightMap,lightUV-vec2(d.y,-d.x)).b);
   vec4 visible=smoothstep(vec4(-width),vec4(width),vec4(height)-angle*horizonRange);
   return .1+.9*dot(visible,vec4(.25));
  }
@@ -40,39 +41,47 @@ const grassFloor=`
   float pebble=rockNoise(p.xz*vec2(9.,15.));
   vec2 offset=vec2(rockNoise(p.xz*.67),rockNoise(p.xz*.44+.124));
   vec2 tuft=tile*1.72+offset*.24;
-  vec3 grain=texture2D(dataMap,earth).rgb;
-  vec3 soil=texture2D(clay,earth).rgb;
   vec3 turf=texture2D(prairie,tuft).rgb;
   vec3 view=texture2D(aerial,p.xz*.041).rgb;
   float blade=turf.g-turf.r;
   float cover=smoothstep(.97,2.82,r+.47*pebble+1.16*offset.g+3.5*blade-.53);
   cover=max(cover,smoothstep(2.12,2.42,r));
   float dry=rockNoise(p.xz*.32+view.gb);
-  float patches=rockNoise(p.xz*vec2(.214,.48)+.53*wind);
-  float vein=smoothstep(.12,.78,pebble*.26+.24*dry+.26*patches+.46*view.g+.19*wind);
-  vec3 normalTex=mix(texture2D(clayN,earth).rgb,texture2D(prairieN,tuft).rgb,cover);
+  vec2 ex=dFdx(earth),ey=dFdy(earth),tx=dFdx(tuft),ty=dFdy(tuft);
+  vec3 normalTex=vec3(0.);
+  if(cover<1.)normalTex=textureGrad(clayN,earth,ex,ey).rgb;
+  if(cover>0.)normalTex=mix(normalTex,textureGrad(prairieN,tuft,tx,ty).rgb,cover);
   vec3 n=bumpNormal(normalTex,mix(.56,.42,cover));
+  float varN=normalVariance(n);
   float shine=groundWindow(p)*terrainSun(atlas);
   float direct=shine*(1.-.776*actorShade(p,sun,4.1));
-  vec3 sand=soil*vec3(1.21,1.18,1.16);
-  sand*=fieldLight(n,atlas,direct)*(.5+.5*grain.r);
-  sand+=amber*ggx(n,v,sun,.54+.41*grain.g)*.21*direct;
-  vec3 leaves=mix(vec3(.024,.098,.039),vec3(.226,.298,.072),vein);
-  leaves*=.18+4.57*turf.g+.65*view.g;
-  leaves+=vec3(.039,.048,.019)*smoothstep(.01,.16,blade);
   vec2 stalk=mat2(.879,.477,-.477,.879)*p.xz*vec2(38.,21.)+offset*4.11+wind*vec2(1.46,.33);
   stalk+=vec2(.61*rockNoise(p.xz*16.),.71*rockNoise(p.zx*14.37));
-  float seeds=hash21(floor(stalk));
-  vec2 blades=fract(stalk)-.5+.45*(vec2(seeds,hash21(floor(stalk)*3.11))-.5);
-  vec2 shape=vec2((blades.x+(.248+seeds*.53)*blades.y)*8.,blades.y*3.81);
-  float grainPatch=bell(length(shape))*(1.-smoothstep(.54,1.14,length(fwidth(stalk))));
-  float patchHeight=rockNoise(p.xz*vec2(1.9,4.6)+wind*.61);
-  float soft=1.-smoothstep(.48,1.31,length(fwidth(stalk)));
-  leaves*=.82+(.21*seeds+.47*grainPatch)*soft;
-  leaves+=vec3(.094,.064,.012)*smoothstep(.31,.77,dry)*patchHeight*.73;
-  leaves*=.67+.47*patchHeight+.142*wind;
-  vec3 c=velvet(leaves,v,n,direct,wind)*(.35+.65*atlas.r);
-  c=mix(sand,c,cover);
+  float width=length(fwidth(stalk));
+  vec3 c=vec3(0.);
+  if(cover<1.){
+   vec3 grain=textureGrad(dataMap,earth,ex,ey).rgb;
+   vec3 soil=textureGrad(clay,earth,ex,ey).rgb;
+   c=soil*vec3(1.21,1.18,1.16)*fieldLight(n,atlas,direct)*(.5+.5*grain.r);
+   c+=amber*ggx(n,v,sun,.54+.41*grain.g,varN)*.21*direct;
+  }
+  if(cover>0.){
+   float patches=rockNoise(p.xz*vec2(.214,.48)+.53*wind);
+   float vein=smoothstep(.12,.78,pebble*.26+.24*dry+.26*patches+.46*view.g+.19*wind);
+   vec3 leaves=mix(vec3(.024,.098,.039),vec3(.226,.298,.072),vein);
+   leaves*=.18+4.57*turf.g+.65*view.g;
+   leaves+=vec3(.039,.048,.019)*smoothstep(.01,.16,blade);
+   float seeds=hash21(floor(stalk));
+   vec2 blades=fract(stalk)-.5+.45*(vec2(seeds,hash21(floor(stalk)*3.11))-.5);
+   vec2 shape=vec2((blades.x+(.248+seeds*.53)*blades.y)*8.,blades.y*3.81);
+   float grainPatch=bell(length(shape))*(1.-smoothstep(.54,1.14,width));
+   float patchHeight=rockNoise(p.xz*vec2(1.9,4.6)+wind*.61);
+   float soft=1.-smoothstep(.48,1.31,width);
+   leaves*=.82+(.21*seeds+.47*grainPatch)*soft;
+   leaves+=vec3(.094,.064,.012)*smoothstep(.31,.77,dry)*patchHeight*.73;
+   leaves*=.67+.47*patchHeight+.142*wind;
+   c=mix(c,velvet(leaves,v,n,direct,wind)*(.35+.65*atlas.r),cover);
+  }
   float tracks=1.-smoothstep(.02,.36,abs(r-2.27-.18*sin(p.x*6.)-.16*dry));
   c*=1.-.115*tracks*pebble;
   vec3 haze=mix(vec3(.076,.122,.146),vec3(.237,.331,.182),lightLevel);
@@ -113,7 +122,7 @@ export const stones={fragment:`
   float rough=texture2D(dataMap,tile*.34).g;
   float key=groundWindow(p)*(.21+.79*horizon(atlas));
   vec3 c=(paint*.76+stone*.63)*(fieldLight(n,atlas,key)+steppeDiffuse()*.22);
-  return c+amber*key*ggx(n,v,sun,.38+rough*.49)*.11;
+  return c+amber*key*ggx(n,v,sun,.38+rough*.49,normalVariance(n))*.11;
  }
 `};
 export const larch={fragment:`
@@ -142,8 +151,7 @@ export const banners={double:true,bend:`
   float ink=softLine(length(st*vec2(1.,1.18))-.198,.0061);
   float flower=softLine(length(st)-.113-.047*cos(atan(st.y,st.x)*7.),.013);
   float wear=texture2D(baseMap,tile*.4).g;
-  float stripe=sin(tile.x*224.)*sin(tile.y*316.);
-  float weave=(1.-smoothstep(.14,.74,length(fwidth(tile)*44.)))*stripe;
+  float weave=bandSin(tile.x*224.)*bandSin(tile.y*316.);
   float medallion=softLine(length(st*vec2(1.,1.18))-.226,.009);
   float spoke=softLine(sin(8.*atan(st.y,st.x))*.108,.007)*step(length(st),.219);
   float dye=clamp(.025+.22*border+.21*(medallion+spoke+flower+ink)+.096*wearFold+.21*wear,0.,.72);
@@ -164,7 +172,7 @@ export const wheel={fragment:`
   vec3 n=bumpNormal(texture2D(bumpMap,tile).rgb,.24);
   float rough=.186+.264*patina;
   float key=groundWindow(p);
-  float hl=ggx(n,v,sun,rough);
+  float hl=ggx(n,v,sun,rough,normalVariance(n));
   vec3 metal=mix(paint,vec3(.057,.163,.14),.78*smoothstep(.56,.88,patina));
   vec3 edge=reflectionProbe(v,n,rough);
   return metal*(.137+.36*edge*lightLevel+key*amber*(.134+.54*hl+.65*max(dot(n,sun),0.)))*(.61+.39*atlas.r);

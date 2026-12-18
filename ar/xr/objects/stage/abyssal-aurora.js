@@ -39,7 +39,7 @@ const deck=`
   float shaft=bell(curved,.79)*.094+bell(curved,2.74)*.031;
   c+=veil*(.051+.77*fres)*shaft*step(ray.z,-.07);
   c+=vec3(.014,.046,.061)*fres*(.72+.28*noise);
-  c*=.91+.15*grain(floor(x*550.));
+  c*=.91+.15*mix(.5,grain(floor(x*550.)),cellContrast(x*550.));
   // Each of twelve sectors connects three different principal stars.
   float sector=floor(a*12./tau);
   float v=(fract(a*12./tau)-.5)*tau/12.;
@@ -61,7 +61,7 @@ const deck=`
   c*=1.-.75*seam;
   c+=line(r-1.33,.003)*vec3(.054,.12,.146);
   c+=gilt*(line(rim-2.121,.003)+line(rim-2.073,.004)+line(rim-2.306,.005))*.7;
-  c+=.38*line(hatch(a*288./tau),.043)*step(2.145,rim)*step(rim,2.181)*vec3(.37,.69,.8);
+  c+=.38*fineTicks(a*288./tau,.043)*step(2.145,rim)*step(rim,2.181)*vec3(.37,.69,.8);
   float run=bell(hatch(a*3./tau-clock*.037),.094);
   c+=mix(arctic,mint,.74)*(line(rim-2.276,.007)+bell(rim-2.276,.052)*.052)*(.67+run+impact+.22*music.z);
   c+=vec3(.08,.16,.28)*bell(rim-2.34,.022);

@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {additive} from './lens.js';
+import {additive,pointCaps} from './lens.js';
 
 // Pass A only. The host punches the lens once after A, before the Gaussian pass.
 const color=`
@@ -128,6 +128,7 @@ const pointVertex=`
  attribute vec4 seed;
  uniform float clock;
  uniform vec4 viewport,response;
+ uniform vec2 pointCaps;
  varying vec3 tint;
  varying vec2 glow;
  void main(){
@@ -143,7 +144,7 @@ const pointVertex=`
   if(!air)gl_Position.z=gl_Position.w*.9999999;
   float pixels=.5*viewport.w*projectionMatrix[1][1];
   float diameter=seed.x*pixels/(air?max(.3,distanceToEye):1.);
-  gl_PointSize=clamp(diameter,2.3,air?11.:23.);
+  gl_PointSize=min(pointCaps.x,clamp(diameter,2.3,air?11.:23.));
   tint=mix(vec3(.32,.57,1.),vec3(.98,.85,1.),fract(phase*.781));
   if(fract(phase*3.95)>.964)tint=vec3(1.,.63,.23);
   float energy=seed.y*(.88+.12*sin(clock*.68+phase));
@@ -204,7 +205,7 @@ export function buildAtmosphere({back,uniforms}){
  const group=new T.Group();
  group.name='Nova atmosphere';
  back.add(group);
- const shared={...uniforms,haze:{value:haze},fade:{value:1},clock:{value:0},response:{value:new T.Vector4()}};
+ const shared={...uniforms,pointCaps:uniforms.pointCaps??pointCaps(),haze:{value:haze},fade:{value:1},clock:{value:0},response:{value:new T.Vector4()}};
  const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
   uniforms:shared,vertexShader:skyVertex,fragmentShader:skyFragment,
   transparent:true,depthWrite:false,side:T.BackSide

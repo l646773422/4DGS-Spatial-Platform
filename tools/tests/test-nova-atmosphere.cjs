@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {run}=require('./stages/studio-test.cjs');
+const {run}=require('../stages/studio-test.cjs');
 
 run('nova-atmosphere',async({page,origin,pixels,save})=>{
  await page.route('**/atmosphere.html',route=>route.fulfill({contentType:'text/html',body:'<canvas id="output" width="960" height="540"></canvas>'}));
@@ -7,7 +7,7 @@ run('nova-atmosphere',async({page,origin,pixels,save})=>{
  const report=await page.evaluate(async()=>{
   const T=await import('/ar/vendor/three/build/three.module.min.js');
   const {buildAtmosphere}=await import('/ar/xr/objects/stage/nova-atmosphere.js');
-  const {punchPass}=await import('/ar/xr/objects/stage/lens.js');
+  const {pointCaps,punchPass}=await import('/ar/xr/objects/stage/lens.js');
   const canvas=document.querySelector('canvas');
   const renderer=new T.WebGLRenderer({canvas,alpha:true,preserveDrawingBuffer:true});
   renderer.autoClear=false;
@@ -52,6 +52,9 @@ run('nova-atmosphere',async({page,origin,pixels,save})=>{
    stars:renderer.info.render.points,lamps:lamps.count,passC:front.children.length,
    depthWrites:back.children[0].children.filter(m=>m.material.depthWrite).length,
    solidAlpha:full.every((v,i)=>i%4!==3||v===255),rgb:sum(full)};
+  stats.caps={desktop:stars.material.uniforms.pointCaps.value.toArray(),xr:pointCaps(gl).value.toArray(),
+   range:Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)),
+   small:pointCaps({getParameter:()=>[1,8]}).value.toArray()};
   stats.repeat=changed(full,rgba());
   stats.stereo=changed(rgba({eye:-.032}),rgba({eye:.032}));
   stats.additive=sum(rgba({mode:'additive',gain:.12}));
@@ -121,6 +124,10 @@ run('nova-atmosphere',async({page,origin,pixels,save})=>{
  assert.equal(report.hdr.invalid,0);
  assert.ok(report.hdr.lit>960*540*.9);
  assert.equal(report.glError,0);
+ assert.deepEqual(report.caps.desktop,[23,58]);
+ assert.deepEqual(report.caps.small,[8,8]);
+ const [min,max]=report.caps.range;
+ assert.deepEqual(report.caps.xr,[16,24].map(size=>Math.min(max,Math.max(min,size))));
  for(const [i,[x,y,z]] of report.sources.entries()){
   const a=([2,9,0,11][i]+.5)*Math.PI/6;
   assert.ok(Math.abs(x-6.15*Math.sin(a))<1e-5&&Math.abs(y-6.85)<1e-5&&Math.abs(z+6.15*Math.cos(a))<1e-5);

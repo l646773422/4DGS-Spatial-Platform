@@ -3,6 +3,7 @@ import {novaGlow} from './nova-glow.js';
 import {aperture} from './nova-gate.js';
 import {reconstruction,applyWaves,zoneState} from './reconstruction.js';
 import {gateDetail} from './detail.js';
+import {filterGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {buildAtmosphere} from './nova-atmosphere.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
@@ -102,7 +103,7 @@ const wall=`
  c+=vec3(.17,.42,1.)*outside*peak(abs(a)-.83,.09)*exp2(-5.*prism.y)*step(.5,sign(a)*prism.x);
  #endif
 `;
-const mirror=`
+const mirror=filterGLSL+`
  #ifdef PREMIERE
  uniform sampler2D dancerMap;
  uniform float dancerGain,responseAge;
@@ -115,14 +116,15 @@ const mirror=`
   vec3 eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
   vec3 ray=reflect(normalize(p-eye),vec3(0.,1.,0.));
   float fres=pow(1.-abs(ray.y),3.);
-  float brushed=hash(floor(x*vec2(340.,1900.)))-.5;
+  vec2 scratches=x*vec2(340.,1900.);
+  float brushed=(hash(floor(scratches))-.5)*cellContrast(scratches);
   float dist=dot(p.xz,ray.xz);
   float sq=max(.0001,dot(ray.xz,ray.xz));
   float hit=(sqrt(max(0.,dist*dist+sq*(88.36-dot(x,x))))-dist)/sq;
   vec3 projected=p+ray*min(45.,hit);
   float angle=atan(projected.x,-projected.z);
   float h=projected.y;
-  float ripple=brushed*.08+.033*sin(171.*x.y+3.*x.x);
+  float ripple=brushed*.08+.033*bandSin(171.*x.y+3.*x.x);
   vec3 light=lacquer(angle,h+ripple,.54);
   float rib=cells((abs(angle)-.325)/.341);
   light+=vec3(.06,.082,.19)*peak(rib,.042)*smoothstep(.28,.39,abs(angle));

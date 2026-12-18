@@ -3,7 +3,7 @@ export const solarSky=`
   float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
   float h=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
   vec2 uv=vec2((.5+127.*az/PI_N)/128.,(skyLayer.x*64.+.5+63.*h)/384.);
-  vec3 sky=mix(texture2D(skyLUT,uv).rgb,texture2D(skyLUT,uv+vec2(0.,1./6.)).rgb,skyLayer.y);
+  vec3 sky=mix(textureLod(skyLUT,uv,0.).rgb,textureLod(skyLUT,uv+vec2(0.,1./6.),0.).rgb,skyLayer.y);
   float nearSun=exp2(-5.*az),day=theatreCues.w;
   vec3 zenith=mix(vec3(.004,.011,.033),vec3(.019,.054,.152),day);
   float over=1.-exp2(-d.y*5.);
@@ -44,7 +44,7 @@ export const snowSky=solarSky+`
   float c=rockNoise(q*vec2(7.1,18.)+b*1.29);
   return smoothstep(.54,.87,.49*a+.32*b+.19*c)*smoothstep(.02,.16,d.y);
  }
- vec3 heavens(vec3 d){
+ vec3 heavens(vec3 d,float g,float aa){
   float day=theatreCues.w,back=smoothstep(.2,.93,d.z);
   vec3 c=snowSkyRadiance(d);
   float cloud=cirrus(d);
@@ -71,7 +71,6 @@ export const snowSky=solarSky+`
    float star=smoothstep(.993,1.,hash21(i));
    c+=vec3(.65,.81,1.)*star*bell(length(fract(uv)-.5)*4.)*(1.-day)*smoothstep(.055,.32,d.y);
   }
-  float g=length(d-sun),aa=max(.00023,fwidth(g)*.56);
   float disc=1.-smoothstep(.00466-aa,.00466+aa,g);
   float rim=bell((g-.38162)/.0112);
   float parhelion=bell((g-.389)/.014)*bell((d.y-sun.y)/.014);
@@ -84,20 +83,22 @@ export const snowSky=solarSky+`
   return c;
  }
 
- vec3 ridge(vec3 c,vec3 eye,vec3 d,float ring,float r,vec2 range){
+ void ridge(inout vec4 acc,vec3 eye,vec3 d,float ring,float r,vec2 range){
   float len=max(length(d.xz),.00001);
   vec2 hit=ringHit(eye.xz,d.xz/len,r);
   float az=hit.x,h=profileHeight(skyline,ring,az);
   float y=eye.y+hit.y*d.y/len;
   float px=max(.003,.82*fwidth(h-y));
+  vec2 bedding=vec2(az*(2.4+ring*1.4),y*.099+sin(az*17.)*.15);
+  vec2 dx=dFdx(bedding),dy=dFdy(bedding);
   float cover=(1.-smoothstep(-px,px,y-h))*smoothstep(-.43,.26,y);
+  if(acc.a>=1.||cover<=0.||d.y>=.48)return;
   float t=clamp(y/max(.03,h),.025,.978);
   vec2 faceCoord=vec2(az*149.,y*1.37);
   vec2 erode=vec2(rockNoise(faceCoord+5.213),rockNoise(faceCoord*1.31));
   vec2 uv=vec2(az*.15915494309+.5,1.-(range.x+range.y*t))+(erode-.5)*vec2(.00076,.0047);
   vec3 detail=pow(max(vec3(0.),textureLod(relief,uv,0.).rgb),vec3(.455));
-  vec2 bedding=vec2(az*(2.4+ring*1.4),y*.099+sin(az*17.)*.15);
-  float strata=texture2D(cragStone,bedding+erode*.071).g;
+  float strata=textureGrad(cragStone,bedding+erode*.071,dx,dy).g;
   float chips=rockNoise(vec2(az*957.,y*4.6)+erode);
   float grain=clamp(.64*sqrt(strata)+.42*chips,0.,1.);
   float snow=smoothstep(.28,.91,detail.r+.73*(grain-.47)),face=detail.g;
@@ -118,22 +119,25 @@ export const snowSky=solarSky+`
    vec3(1.,.377,.127)*(.07+.57*theatreCues.w)*closeSun;
   crag=mix(crag*(.71+.68*grain),veil,haze);
   crag+=vec3(1.,.383,.078)*exp2(-length(sun-d)*14.)*(.082+.91*theatreCues.w);
-  return mix(c,crag,cover);
+  acc+=vec4(crag,1.)*((1.-acc.a)*cover);
  }
 
  vec3 landscape(vec3 eye,vec3 d){
-  vec3 c=heavens(d);
-  if(d.y<-.0001){
+  float g=length(d-sun),aa=max(.00023,fwidth(g)*.56);
+  // Keep all three derivative sites uniform. Only shading depends on earlier coverage.
+  vec4 acc=vec4(0.);
+  ridge(acc,eye,d,0.,46.,vec2(0.,.25));
+  ridge(acc,eye,d,1.,90.,vec2(.25,.25));
+  ridge(acc,eye,d,2.,180.,vec2(.5,.5));
+  if(acc.a<1.&&d.y<-.0001){
    vec2 xz=eye.xz-(eye.y/d.y)*d.xz;
-   c=mix(c,farSnow(xz,d),1.-smoothstep(49.,148.,length(xz)));
+   float ground=1.-smoothstep(49.,148.,length(xz));
+   if(ground>0.)acc+=vec4(farSnow(xz,d),1.)*((1.-acc.a)*ground);
   }
-  if(d.y<.48){
-   c=ridge(c,eye,d,2.,180.,vec2(.5,.5));
-   c=ridge(c,eye,d,1.,90.,vec2(.25,.25));
-   c=ridge(c,eye,d,0.,46.,vec2(0.,.25));
-  }
+  vec3 c=acc.rgb;
+  if(acc.a<1.)c+=(1.-acc.a)*heavens(d,g,aa);
   // Near ice crystals catch the sundog even with a ridge behind them.
-  float sundog=bell((length(d-sun)-.389)/.015)*bell((d.y-sun.y)/.009);
+  float sundog=bell((g-.389)/.015)*bell((d.y-sun.y)/.009);
   c+=vec3(.137,.074,.024)*sundog*theatreCues.z*airMotion;
   return c;
  }

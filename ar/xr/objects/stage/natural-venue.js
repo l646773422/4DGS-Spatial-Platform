@@ -59,7 +59,7 @@ const surface=`
  #define CUBEUV_MAX_MIP 9.
  #include <cube_uv_reflection_fragment>
  uniform sampler2D baseMap,bumpMap,dataMap,lightMap,probe,dancerMap;
- uniform float dancerGain,horizonRange;
+ uniform float dancerGain,horizonRange,stageDetail;
  varying vec2 tile,lightUV;
  varying vec3 p,paint,n0;
  varying vec4 tan0;
@@ -70,11 +70,17 @@ const surface=`
  vec3 reflectionProbe(vec3 v,vec3 n,float rough){
   return min(vec3(2.),textureCubeUV(probe,reflect(-v,n),rough).rgb);
  }
- float ggx(vec3 n,vec3 v,vec3 l,float a){
+ float normalVariance(vec3 n){
+  vec3 dx=dFdx(n),dy=dFdy(n);
+  return dot(dx,dx)+dot(dy,dy);
+ }
+ // Kaplanyan filtering broadens the squared slope, with a bounded kernel at silhouettes.
+ float specularKernel(float varN){return min(.16,.5*varN);}
+ float ggx(vec3 n,vec3 v,vec3 l,float a,float varN){
   vec3 h=normalize(v+l);
   float nh=max(0.,dot(n,h)),nv=max(.025,dot(n,v)),nl=max(0.,dot(n,l));
-  float a2=a*a,d=nh*nh*(a2-1.)+1.;
-  float k=a*.5;
+  float a2=min(1.,a*a+specularKernel(varN)),d=nh*nh*(a2-1.)+1.;
+  float k=sqrt(a2)*.5;
   return min(30.,nl*a2/(12.56637*d*d*mix(nv,1.,k)*mix(nl,1.,k)));
  }
  float horizon(vec3 atlas){
@@ -138,7 +144,7 @@ export async function naturalVenue(layers,assets,signal,style){
  const u=layers.uniforms,key=new Float32Array(3),maps={};
  assets.scene.traverse(o=>{if(o.isMesh)maps[o.userData.finish]=o.material;});
  Object.assign(u,{
-  sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),
+  sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),stageDetail:unit(1),
   horizonRange:unit(style.horizonRange??.56),probe:unit(assets.environment),airPlane:unit(new T.Vector4()),airLight:unit(1),airMotion:unit(1),
   gesture:unit(new T.Vector4()),...style.textures(maps)
  });

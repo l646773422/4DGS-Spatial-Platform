@@ -1,4 +1,5 @@
 import {groundingGLSL} from './grounding.js';
+import {filterGLSL} from './display.js';
 
 export const surfaceVertex=`
  attribute float finish;
@@ -15,7 +16,7 @@ export const surfaceVertex=`
   gl_Position=projectionMatrix*viewMatrix*world;
  }`;
 
-const lighting=`
+const lighting=filterGLSL+`
  uniform float seconds,punch,chorus,hold,signal,panels,gain;
  uniform vec4 ringSpec;
  uniform sampler2D grainMap;
@@ -29,8 +30,8 @@ const lighting=`
  const vec3 night=vec3(.048,.124,.248);
  float tooth(float x){return abs(fract(x+.5)-.5);}
  float bell(float x,float w){x/=w;return exp2(-x*x);}
- float line(float x,float w){
-  float px=max(.00003,fwidth(x));
+ float line(float x,float w,float width){
+  float px=max(.00003,width);
   return (1.-smoothstep(w,w+px,abs(x)))*min(1.,w*1.7/px);
  }
  float rand(vec2 x){
@@ -48,8 +49,7 @@ export const deckFragment=lighting+groundingGLSL+`
  #endif
  // Each diagonal stripe splits into two five-stave runs at right angles.
  // The hash stays constant over one complete board, including across a cell boundary.
- vec3 parquet(vec2 x,out float rough){
-  vec2 q=mat2(.7071,-.7071,.7071,.7071)*x/.116;
+ vec3 parquet(vec2 q,vec2 dx,vec2 dy,out float rough){
   vec2 tile=floor(q),f=fract(q);
   float i=mod(tile.x-tile.y,10.);
   bool across=i<5.;
@@ -58,16 +58,18 @@ export const deckFragment=lighting+groundingGLSL+`
   vec2 board=across?f+offset:(f+offset).yx;
   float cut=rand(id),shade=rand(id+21.);
   vec2 uv=board*vec2(.16,.43)+vec2(cut,shade);
-  vec2 dx=across?dFdx(q):dFdx(q).yx,dy=across?dFdy(q):dFdy(q).yx;
+  if(!across){dx=dx.yx;dy=dy.yx;}
   vec4 g=textureGrad(grainMap,uv,dx*vec2(.16,.43),dy*vec2(.16,.43));
   float pores=(.43+.84*g.r+.29*g.a);
   vec2 edge=min(board,vec2(5.,1.)-board);
   float seam=min(edge.x,edge.y);
-  float groove=line(seam,.007);
+  vec2 width=abs(dx)+abs(dy);
+  float px=edge.x<edge.y?width.x:width.y;
+  float groove=line(seam,.007,px);
   vec3 walnut=mix(vec3(.037,.011,.006),vec3(.137,.056,.024),shade);
   walnut*=pores*(across?.83:1.06)*(.87+.18*cut);
   walnut*=1.-.67*groove;
-  walnut+=brass*.038*line(seam-.018,.005);
+  walnut+=brass*.038*line(seam-.018,.005,px);
   rough=.32+.23*g.g+.18*cut+.15*groove;
   return walnut;
  }
@@ -86,19 +88,23 @@ export const deckFragment=lighting+groundingGLSL+`
   vec3 gold=brass*brush*(room+.75*glint+.27*fres);
   vec3 c=vec3(.004,.007,.013)+night*(.013+.043*g.b);
   float interior=steps.x-.251;
+  vec2 boards=mat2(.7071,-.7071,.7071,.7071)*x/.116;
+  vec2 bx=dFdx(boards),by=dFdy(boards);
+  float petals=tooth(a*36./tau);
+  float key=abs(r-interior-.119)+petals*.117;
+  float keyWidth=fwidth(key),radial=fwidth(r),bandWidth=fwidth(band);
+  vec2 polishUV=vec2(a*1.92,p.y*4.11),px=dFdx(polishUV),py=dFdy(polishUV);
   if(r<interior){
-   vec3 wood=parquet(x,rough);
+   vec3 wood=parquet(boards,bx,by,rough);
    float pool=exp2(-.54*dot(x,x));
    c=wood*(.43+.68*pool)+night*(.035+.13*fres);
    c+=vec3(.104,.061,.028)*pool*pool*(.57+.09*punch+.13*chorus);
   }else{
    c+=vec3(.008,.009,.012)*g.a+vec3(.015,.008,.004)*room;
-   float petals=tooth(a*36./tau);
-   float key=abs(r-interior-.119)+petals*.117;
-   float seal=line(key-.041,.003)+.54*line(key-.025,.0025);
+   float seal=line(key-.041,.003,keyWidth)+.54*line(key-.025,.0025,keyWidth);
    c+=gold*seal;
-   c+=gold*(line(r-interior-.017,.006)+.72*line(r-interior-.038,.002));
-   c+=gold*.42*line(band-.074,.004);
+   c+=gold*(line(r-interior-.017,.006,radial)+.72*line(r-interior-.038,.002,radial));
+   c+=gold*.42*line(band-.074,.004,bandWidth);
   }
   // Intersect the reflected ray with the real annulus. Broad grazing lobes
   // break up on individual boards and narrow to brushed streaks on the stone.
@@ -115,11 +121,11 @@ export const deckFragment=lighting+groundingGLSL+`
   if(r>steps.z+.002){
    c*=.39;
    c+=vec3(.041,.003,.006)*bell(r-3.71,.59)*(.31+flank);
-   c+=gold*.27*(line(r-3.17,.013)+line(r-3.23,.006));
+   c+=gold*.27*(line(r-3.17,.013,radial)+line(r-3.23,.006,radial));
   }
   if(band<.049){
    float up=1.-smoothstep(.012,.046,band);
-   float polish=texture2D(grainMap,vec2(a*1.92,p.y*4.11)).g;
+   float polish=textureGrad(grainMap,polishUV,px,py).g;
    float mould=bell(tread-.092,.062)+.58*bell(tread-.87,.055);
    vec3 face=vec3(.006,.007,.012)+vec3(.029,.007,.004)*(.48+.52*g.b);
    face+=gold*mould*(.77+.53*polish);
@@ -127,14 +133,14 @@ export const deckFragment=lighting+groundingGLSL+`
    float variation=.55+.32*cos(9.*a+.21*seconds);
    face+=mix(amber,brass,.24)*lamp*variation*(.92+.19*punch);
    c=mix(c,face,up);
-   c+=gold*(.83*line(band-.033,.007)+.42*line(band-.046,.0025));
+   c+=gold*(.83*line(band-.033,.007,bandWidth)+.42*line(band-.046,.0025,bandWidth));
   }
   #ifdef PREMIERE
   if(dancerGain>0.&&r<steps.x-.041){
    vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw;
    vec2 spread=vec2(.0018,.0047)*rough*(.75+.55*g.a);
    uv+=spread*(g.rg-.5);
-   vec4 stamp=.48*texture2D(dancerMap,uv)+.26*(texture2D(dancerMap,uv+spread)+texture2D(dancerMap,uv-spread));
+   vec4 stamp=.48*textureLod(dancerMap,uv,0.)+.26*(textureLod(dancerMap,uv+spread,0.)+textureLod(dancerMap,uv-spread,0.));
    vec3 reflection=pow(clamp(stamp.rgb/max(stamp.a,.002),vec3(0.),vec3(1.)),vec3(2.2));
    float strength=clamp((.47+.58*fres)*(1.16-.42*rough),0.,.72);
    float polish=1.-smoothstep(interior-.31,interior+.18,r);
@@ -150,7 +156,7 @@ export const wallFragment=lighting+`
   float a=atan(p.x,-p.z);
   vec3 v=normalize(eye-p);
   float fold=st.x*panels*2.*tau+.63*sin(13.*a+st.y*1.45)+.21*cos(31.*a-.7*st.y);
-  float shoulder=.5+.5*cos(fold+.63);
+  float shoulder=.5+.5*bandSin(fold+.63+tau*.25);
   float nap=texture2D(grainMap,vec2(st.x*12.,p.y*.38)).g;
   float grazing=1.-abs(dot(v,normalize(normalV)));
   float light=.16+.35*shoulder+.71*pow(shoulder,5.)+.15*grazing*grazing;
