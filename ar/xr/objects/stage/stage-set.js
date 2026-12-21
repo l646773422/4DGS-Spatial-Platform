@@ -16,9 +16,9 @@ export const BUILDERS=Object.freeze({
  'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
 });
 
-function inventory(scenes,assets,spectacle){
+function inventory(scenes,assets,spectacle,generated){
  const owned=o=>assets?.owns(o);
- const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
+ const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set(generated);
  function visit(o){
   if(spectacle?.owns(o))return;
   if(o.geometry)geometry.add(o.geometry);
@@ -84,7 +84,12 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
  const experiments=stageExperiments();
- const layers={A,C,back,front,uniforms,premiere,experiments};
+ // A load may be cancelled before generated maps reach a material. Register
+ // them immediately and deduplicate with the normal inventory on both exits.
+ const generated=new Set();
+ const layers={A,C,back,front,uniforms,premiere,experiments,ownTexture(texture){
+  generated.add(texture);return texture;
+ }};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
@@ -130,10 +135,10 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   mixer?.stopAllAction();
   mixer?.uncacheRoot(assets.scene);
   assets?.dispose();
-  inventory(scenes,assets).dispose();
+  inventory(scenes,assets,null,generated).dispose();
   throw error;
  }
- const resources=inventory(scenes,assets,spectacle);
+ const resources=inventory(scenes,assets,spectacle,generated);
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {

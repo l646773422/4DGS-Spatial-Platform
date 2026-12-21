@@ -20,14 +20,19 @@ function firelight(u){
  }
 }
 
-export function buildDunhuang(layers,assets,signal){
+export async function buildDunhuang(layers,assets,signal){
  const sun=direction(171.2,32);
  const wicks=assets.scene.userData.lamps;
  if(wicks?.length!==12)throw Error('Expected twelve offering lamps');
+ let configureMaterial;
+ if(layers.experiments.grottoOpt){
+  const {prepareGrotto}=await import('./grotto-detail.js');
+  configureMaterial=await prepareGrotto(layers,wicks,signal);
+ }
  return naturalVenue(layers,assets,signal,{
   id:'dunhuang-grotto',left:[1.,.51,.18],right:[1.,.819,.631],edge:0xe7b468,
   strength:1.06,bounce:.81,fill:.29,sky:desertSky,common:grottoLight,
-  surfaces:grottoSurfaces,air:grottoAir,
+  surfaces:grottoSurfaces,air:grottoAir,configureMaterial,
   animationTime(clock,state){
    return state.solarAge===undefined?(clock.stageTime??clock.time):Math.max(0,state.solarAge-2.6);
   },

@@ -1,6 +1,9 @@
 // Pigment loss and gold follow the surface. The lamp-black pools also
 // depend on the distance to each wick, in metres above the pavement.
 const wall=`
+ #ifdef GROTTO_FRESCO
+  varying float soot;
+ #endif
  vec3 finishSurface(vec3 v,vec3 atlas){
   vec2 layers=tile*vec2(2.,1.);
   vec3 base=texture2D(baseMap,tile).rgb;
@@ -9,6 +12,9 @@ const wall=`
   vec3 clay=texture2D(bumpMap,layers).rgb;
   vec3 n=bumpNormal(clay,.69);
   float ochre=.84+.29*clay.r+.19*ridgeNoise(layers*20.);
+  #ifdef GROTTO_FRESCO
+  float smoke=soot;
+  #else
   float smoke=0.;
   for(int i=0;i<12;i++){
    vec3 q=p-wick[i].xyz;
@@ -17,6 +23,7 @@ const wall=`
    float side=length(q.xz)/(.36+height*.387);
    smoke+=bell(side)*smoothstep(-.22,.46,q.y)*(1.-smoothstep(1.16,2.64,height));
   }
+  #endif
   float lead=min(1.,age.g*1.14);
   float salt=smoothstep(.05,.57,age.a)*(1.-smoothstep(.07,.63,p.y+.18*film.r));
   float peel=clamp(.78*age.r+.46*film.r,0.,1.);
@@ -96,6 +103,12 @@ const relief=`
 `;
 
 const vault=`
+ #ifdef GROTTO_OPT
+ uniform highp sampler2D silkMap;
+ vec3 paintedSilk(vec2 uv,vec3 plaster){
+  return texture2D(silkMap,(uv+plaster.xy*.021)*.5).rgb;
+ }
+ #else
  vec3 paintedSilk(vec2 uv,vec3 plaster){
   vec2 grid=uv+plaster.xy*.021;
   vec2 cell=fract(grid)-.5;
@@ -125,6 +138,7 @@ const vault=`
   float bead=softLine(r-.039,.029);
   return mix(colour,cream,clamp(bead+.74*quatrefoil+.57*anther,0.,1.));
  }
+ #endif
  vec3 finishSurface(vec3 v,vec3 atlas){
   vec3 N=gl_FrontFacing?n0:-n0;
   bool slope=abs(N.y)>.41&&abs(N.y)<.987;
@@ -206,9 +220,18 @@ const floor=`
   colour*=.69+.31*data.r;
   colour=mix(colour,vec3(.256,.097,.033),chiselled*.69);
   float response=gesture.w*(.32+.57*chiselled)*smoothstep(1.49,2.,r)*deck;
+  #ifdef GROTTO_OPT
+  vec3 pool=sunPool(n);
+  vec3 light=enclosure(n,atlas)+pool;
+  #else
   vec3 light=enclosure(n,atlas)+sunPool(n);
+  #endif
   float reflection=ggx(n,v,sun,rough,normalVariance(n))*.251;
+  #ifdef GROTTO_OPT
+  vec3 c=light*colour+daylight*reflection*pool+vec3(.67,.431,.124)*response;
+  #else
   vec3 c=light*colour+daylight*reflection*sunPool(n)+vec3(.67,.431,.124)*response;
+  #endif
   float contact=1.-.48*bell((r-2.19)/.074)*(1.-deck);
   if(r>2.17){
    vec2 mirrored=vec2(abs(p.x),p.z);
