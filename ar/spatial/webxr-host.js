@@ -94,20 +94,13 @@ export class WebXRSessionHost{
   this.contextLost=false;
  }
  releaseGlContext(){
+  this.ensureHealthyCanvas();
   const gl=this.gl;
   this.gl=null;
-  const old=this.canvas;
-  if(old){
-   old.removeEventListener('webglcontextlost',this.onContextLost);
-   old.removeEventListener('webglcontextrestored',this.onContextRestored);
-  }
-  try{
-   if(gl&&!gl.isContextLost?.()){
-    gl.flush?.();
-    gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
-   }
-  }catch(error){this.state.secondary('gl-release',error);}
-  this.rotateCanvas();
+  if(!gl)return;
+  // The compositor may still be releasing its layer after the XR end event.
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.useProgram(null);
  }
  async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;

@@ -98,7 +98,7 @@ export function updateFlick(physics,state,pose){
 const validJoint=point=>point?.length===3&&point.every(Number.isFinite);
 const chargeGrace=snap=>snap.phase==='ready'?CHARGE_READY_GRACE:CHARGE_TRACKING_GRACE;
 
-function closestOnSegment(point,start,end){
+export function closestOnSegment(point,start,end){
  const segment=sub(end,start),offset=sub(point,start);
  const lengthSquared=dot(segment,segment);
  if(!lengthSquared)return {point:start,distance:norm(offset)};

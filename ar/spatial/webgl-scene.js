@@ -53,7 +53,13 @@ export class SpatialOverlayRenderer{
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...ray.origin,...end]),gl.DYNAMIC_DRAW);
   this.drawLines(this.dynamic,vp,identity(),ray.kind==='hand'?GREEN:CYAN);
  }
- clear(framebuffer){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
+ clear(framebuffer,opaque=false){
+  const gl=this.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);
+  gl.colorMask(true,true,true,true);gl.depthMask(true);
+  gl.clearColor(0,0,0,opaque?1:0);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ }
  render(frame,scene,framebuffer){
   const gl=this.gl;this.beforeRender?.(frame,scene);
   frame.evidence?.step('beforeRender');
@@ -65,7 +71,7 @@ export class SpatialOverlayRenderer{
   this.syncPlanes(frame.planes);
   if(scene.panel)this.updateHud(scene.state,scene.hover);
   else this.lastHud=null;
-  this.clear(framebuffer);
+  this.clear(framebuffer,this.opaqueBackground?.(scene));
   frame.evidence?.step('clear');
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){

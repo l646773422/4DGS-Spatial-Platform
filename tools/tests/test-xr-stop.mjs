@@ -4,27 +4,36 @@ import {SessionDiagnostics} from '../../ar/spatial/diagnostics.js';
 import {WebXRSessionHost,xrLayerOptions} from '../../ar/spatial/webxr-host.js';
 
 function fixture(t,callbacks={}){
- const canvas=new EventTarget(),diag=new SessionDiagnostics('test');
+ const diag=new SessionDiagnostics('test');
  const errors=[],order=[];
- const session=Object.assign(new EventTarget(),{
+ const makeSession=()=>Object.assign(new EventTarget(),{
   visibilityState:'visible',inputSources:[],updateRenderState(){},requestReferenceSpace:async()=>new EventTarget(),
   requestAnimationFrame(fn){this.tick=fn;return ++this.serial;},serial:0,cancelAnimationFrame(){},
   async end(){order.push('end:'+diag.current.stopReason);this.dispatchEvent(new Event('end'));}
  });
+ const session=makeSession();
+ let requests=0;
  const renderer={render(){order.push('render');return 2;},dispose(){order.push('dispose');},clear(){}};
- canvas.getContext=(type,attrs)=>{
-  canvas.attrs=attrs;
-  return {isContextLost:()=>false,makeXRCompatible:async()=>{},getParameter(){},getContextAttributes(){}};
- };
+ function makeCanvas(){
+  const canvas=new EventTarget();
+  const gl={lost:false,compatible:0,isContextLost(){return this.lost;},
+   async makeXRCompatible(){this.compatible++;},getParameter(){},getContextAttributes(){return canvas.attrs;},
+   bindFramebuffer(target,fb){this.framebuffer=fb;},useProgram(){},
+   getExtension(name){if(name==='WEBGL_lose_context')return {loseContext:()=>{this.lost=true;}};}};
+  canvas.getContext=(type,attrs)=>{canvas.attrs??=attrs;return gl;};
+  canvas.cloneNode=makeCanvas;
+  return canvas;
+ }
+ const canvas=makeCanvas();
  const install=(target,key,value)=>{
   const prev=Object.getOwnPropertyDescriptor(target,key);
   Object.defineProperty(target,key,{value,configurable:true});
   t.after(()=>{if(prev)Object.defineProperty(target,key,prev);else delete target[key];});
  };
  install(globalThis,'document',{getElementById:()=>null});
- install(globalThis,'navigator',{xr:{requestSession:async()=>session}});
+ install(globalThis,'navigator',{xr:{requestSession:async()=>requests++?makeSession():session}});
  install(globalThis,'XRWebGLLayer',class{
-  constructor(session,gl,options){this.antialias=options.antialias;}
+  constructor(session,gl,options){this.antialias=options.antialias;this.scale=options.framebufferScaleFactor;}
   framebufferWidth=1024;framebufferHeight=512;framebuffer={};
   getViewport(){return {x:0,y:0,width:512,height:512};}
  });
@@ -34,9 +43,58 @@ function fixture(t,callbacks={}){
  },{rendererFactory:()=>renderer});
  const matrix=Array(16).fill(0),transform={matrix,inverse:{matrix}};
  const views=['left','right'].map(eye=>({eye,transform,projectionMatrix:matrix}));
- const tick=()=>session.tick(session.serial*16,{getViewerPose:()=>({views,transform})});
+ const tick=()=>host.session.tick(host.session.serial*16,{getViewerPose:()=>({views,transform})});
  return {host,diag,session,renderer,tick,errors,order,canvas};
 }
+
+test('healthy XR exits detach the layer and reuse one context across different layer settings',async t=>{
+ const {host,diag,canvas,order}=fixture(t);
+ let gl,previous;
+ for(const [mode,accumulation,scale,aa] of [
+  ['immersive-ar','direct',.85,true],['immersive-vr','float',.6,false],['immersive-ar','direct',1,true]
+ ]){
+  Object.assign(host.options,{accumulation,antialias:true,renderScale:scale});
+  await host.start('premiere',mode);
+  gl??=host.gl;
+  assert.equal(host.gl,gl);
+  assert.equal(canvas.attrs.antialias,false);
+  assert.notEqual(host.layer,previous);
+  assert.equal(host.layer.antialias,aa);
+  assert.equal(host.layer.scale,scale);
+  previous=host.layer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,host.layer.framebuffer);
+  await host.stop();
+  assert.equal(gl.isContextLost(),false);
+  assert.equal(gl.framebuffer,null);
+  assert.equal(host.canvas,canvas);
+  assert.equal(host.gl,null);
+  assert.equal(host.layer,null);
+  assert.deepEqual(diag.current.secondary,[]);
+ }
+ assert.equal(gl.compatible,3);
+ assert.equal(order.filter(x=>x==='dispose').length,3);
+});
+
+test('a lost context is replaced once, even before the loss event, and a retry renders',async t=>{
+ const {host,canvas,tick,diag}=fixture(t);
+ await host.start('premiere');
+ host.gl.lost=true;
+ await host.stop();
+ const fresh=host.canvas;
+ assert.notEqual(fresh,canvas);
+ canvas.dispatchEvent(new Event('webglcontextlost'));
+ await host.start('premiere');
+ assert.equal(host.canvas,fresh);
+ tick();
+ assert.equal(diag.current.lastRenderedViews,2);
+ fresh.dispatchEvent(new Event('webglcontextlost'));
+ assert.equal(diag.current.stopReason,'contextlost');
+ assert.notEqual(host.canvas,fresh);
+ await host.start('premiere');
+ tick();
+ assert.equal(diag.current.lastRenderedViews,2);
+ await host.stop();
+});
 
 test('MSAA belongs to the Direct XR layer only. Report the foveation the device accepted',async t=>{
  const {host,diag,canvas}=fixture(t);

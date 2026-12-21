@@ -261,7 +261,12 @@ shows.forEach((row,i)=>{
 if(selected)select(selected);
 const dust=$('dust'),ctx=dust.getContext('2d');
 const sparks=Array.from({length:96},()=>Array.from({length:4},Math.random));
+let paintFrame=null;
+function queuePaint(){
+ if(!busy&&!reduced)paintFrame??=requestAnimationFrame(paint);
+}
 function paint(t){
+ paintFrame=null;
  if(!reduced&&!busy&&!document.hidden){
   if(dust.width!==innerWidth||dust.height!==innerHeight){dust.width=innerWidth;dust.height=innerHeight;}
   const w=dust.width,h=dust.height;
@@ -272,7 +277,7 @@ function paint(t){
    ctx.beginPath();ctx.arc(x*w+15*Math.sin(t*.00023+k*77),((y+1-(t*.00002*(v+.3))%1)%1)*h,.45+v*.94,0,2*Math.PI);ctx.fill();
   }
  }
- if(!busy&&!reduced)requestAnimationFrame(paint);
+ queuePaint();
 }
 function preferences(){
  document.body.classList.toggle('reduced',reduced);
@@ -280,9 +285,9 @@ function preferences(){
  $('sound').setAttribute('aria-pressed',String(!audio.muted));
  $('sound').querySelector('span').textContent=audio.muted?'声音关闭':'声音开启';
 }
-preferences();requestAnimationFrame(paint);
+preferences();queuePaint();
 $('sound').onclick=()=>{audio.muted=!audio.muted;preferences();};
-$('motion').onclick=()=>{reduced=!reduced;preferences();if(!reduced)requestAnimationFrame(paint);};
+$('motion').onclick=()=>{reduced=!reduced;preferences();queuePaint();};
 function release(record,stage,fn){
  try{fn();}catch(e){record.secondary.push(errorDetail(stage,e));}
 }
@@ -313,7 +318,7 @@ function close(record){
  if(record.firstFatal)showFault(evidence);
  if(record.stopReason!=='pagehide'){
   select(row);
-  requestAnimationFrame(paint);
+  queuePaint();
  }
 }
 function stopDesktop(reason='user-exit',error,stage=reason){
@@ -608,7 +613,7 @@ addEventListener('pagehide',()=>{
  else stopDesktop('pagehide');
  audio.dispose();
 });
-addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);requestAnimationFrame(paint);}});
+addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);queuePaint();}});
 window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace,recorder,get preflight(){return lastPreflight;}};
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};

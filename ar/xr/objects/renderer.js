@@ -237,6 +237,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  render(frame,scene,framebuffer){
   this.waitingForFocus=!!scene.focusPanel;
+  this.blendMode=frame.environmentBlendMode??(scene.virtual?'opaque':'alpha-blend');
   this.propLayer=this.premiere?{viewer:inverseRigid(frame.viewerMatrix),grade:scene.stageState?.grade,sortMs:0,sorts:0}:null;
   // While the OS has focus, submit just one head-relative quad per eye.
   // During loading keep stage compilation and the first actor draw intact,
@@ -245,9 +246,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    (scene.focusPanel||scene.state.arrival&&(!this.stage||this.stage.warmed&&!scene.motions?.length)))
    return this.renderWaitingPanel(frame,scene,framebuffer);
   if(this.waitingPanel){this.lastHud=null;this.waitingPanel=null;}
-  this.virtual=scene.virtual;
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
-  this.blendMode=frame.environmentBlendMode??(this.virtual?'opaque':'alpha-blend');
   this.stage?.update(frame,scene,this.blendMode);
   if(this.stage)frame.evidence?.step('stage.update');
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
@@ -270,6 +269,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
   const gl=this.gl,label=scene.state.arrival.label;
   const model=scaled(scene.panel,...scene.panelSize,1);
+  const opaqueBlack=this.opaqueBackground(scene);
   let eyes=0;
   for(const view of frame.views){
    const v=view.viewport;
@@ -281,7 +281,6 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     if(!scene.focusPanel||this.waitingPanel!==label)this.updateHud(scene.state);
     this.waitingPanel=label;
    }
-   const opaqueBlack=frame.environmentBlendMode==='opaque'||(this.premiere&&!scene.focusPanel);
    gl.clearColor(0,0,0,opaqueBlack?1:0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    frame.evidence?.step('clear');
@@ -293,12 +292,21 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   return eyes;
  }
 
- clear(framebuffer){
-  super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer);
-  if(this.stage&&(this.blendMode==='opaque'||(this.premiere&&!this.desktopTarget&&(this.renderScene?.state?.arrival||!this.stage.warmed)))){
-   this.gl.clearColor(0,0,0,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+ opaqueBackground(scene){
+  if(this.desktopTarget||this.blendMode==='additive'||scene.isInVr===false||scene.lens?.opacity>0)return false;
+  if(scene.focusPanel)return this.blendMode==='opaque';
+  if(this.premiere&&scene.state.arrival)return true;
+  const {stageState,environment}=scene;
+  if(this.stage){
+   // The stage edge can be fully visible while the rest of the house is still fading in.
+   return this.stage.warmed&&stageState?.target>=.999&&stageState.reveal>=.999&&(stageState.house??1)>=.999;
   }
-  else if(!this.stage&&this.virtual){this.gl.clearColor(.046,.073,.09,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
+  if(!environment||environment.id==='mr')return !!scene.virtual;
+  return !this.stagePending&&environment.reveal>=.999;
+ }
+
+ clear(framebuffer,opaque){
+  super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer,opaque);
  }
 
  beforeRender(frame,scene){
