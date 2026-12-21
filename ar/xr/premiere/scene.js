@@ -2,6 +2,8 @@ import {loadArtwork,releaseArtwork} from './artwork.js';
 import {entranceConfig,sampleEntrance,entryLighting,arrivalOpacity} from './entrance.js';
 import {PLAQUE_LOCAL} from '../objects/stage/intro-plaque.js';
 import {mainTrack,usesTransition} from '../show-timing.js';
+import {isOriginalShow} from '../show-library.js';
+import {ritualStage} from '../objects/stage/opening-rituals.js';
 import {LotusRelic} from './relic.js';
 import {StageProps} from './props.js';
 import {RealityConsole} from './reality-console.js';
@@ -162,6 +164,7 @@ export class PremiereScene extends XRObjectScene{
    throw Error('道具超过 PICO 预算，请在编排台中精简');
   this.compiled=compileCueSheet(show);
   this.blueprint=show;
+  this.ritualStage=!this.editor&&isOriginalShow(this.library,show)?ritualStage(show,this.compiled.line):null;
   this.stageConfig.transition=this.editor?'instant':show.stage.transition;
   this.intro.reducedMotion=show.stage.reducedMotion||!!this.resources.reduced;
   if(!this.compiled.interactions.allowPalmMode)this.palmMode=false;
@@ -532,6 +535,8 @@ export class PremiereScene extends XRObjectScene{
    state.timedDecal=evaluated.effects['floor-sigil'];
    if(dust?.intensity)state.ambientDust={enabled:true,strength:dust.intensity,color:dust.color,pulse:timecode.pulse};
    state.blueprint=blueprint;state.artwork=this.artwork;state.evaluated=evaluated;state.picoPreview=!!this.picoPreview;
+   state.ritualStage=this.standby||this.venueChange||this.intro.reducedMotion||!this.isInVr||
+    this.symphony||line.long||line.introDuration?null:this.ritualStage;
   }
   let touch=null;
   if(this.palmAnchor&&state.motions.length){

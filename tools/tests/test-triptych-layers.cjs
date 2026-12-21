@@ -40,6 +40,7 @@ run('layers',async({page,origin,file,save})=>{
   await page.goto(origin+'/ar/xr/premiere.html?profile=v2&xrQuality=clear&adaptive=off&show='+id);
   await page.waitForSelector('#vrOnly:visible');
   if(solo){
+   await page.waitForFunction(()=>window.premiere?.preflight&&!document.querySelector('#localSeqInput').disabled);
    await page.setInputFiles('#localSeqInput',latin);
    await page.waitForFunction(()=>premiere.preflight?.castValue==='file');
   }
@@ -82,8 +83,12 @@ run('layers',async({page,origin,file,save})=>{
    assert.equal(data.shadow,mode==='full'?6144:0);
    if(mode!=='actor')assert.deepEqual(center,results.at(-2).center);
   }
+  const generation=await page.evaluate(()=>premiere.preflight.generation);
   await page.evaluate(()=>fakeXR.session.end());
   await page.waitForSelector('#foyer:visible');
+  // Navigating during the new foyer preflight cancels the actor request.
+  await page.waitForFunction(g=>premiere.preflight?.generation>g,generation);
+  assert.notEqual(await page.evaluate(()=>premiere.preflight.result.status),'error');
  }
  return {hardware:false,views:results.length};
 }).catch(e=>{console.error(e);process.exitCode=1;});

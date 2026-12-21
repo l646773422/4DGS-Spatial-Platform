@@ -1,6 +1,7 @@
 import {solarSky} from './snow-sky.js';
 
 export const snowLight=solarSky+`
+ uniform vec4 uRitual;
  uniform sampler2D powder,grainMap,fissureMap,iceNormal;
  const vec3 sunGold=vec3(1.,.514,.194);
  vec3 skyFill(){
@@ -83,6 +84,8 @@ const frozen=`
   float gold=pow(max(0.,dot(reflect(-v,fracture),sun)),120.);
   float gleam=pow(max(0.,dot(-v,sun)),10.);
   c+=mask.r*sunGold*heating*(.162+1.1*ring+.85*gold+.24*gleam);
+  // A warm pulse travels along the refracted cracks before direct sun.
+  if(uRitual.x>0.)c+=vec3(.24,.108,.024)*mask.r*uRitual.x*bell((d-uRitual.y)/.21);
   vec3 h=normalize(v+sun);
   float grains=mix(.5,rockNoise(p.xz*vec2(48.,126.)),contrast);
   float smear=bell(h.x*6.3)*bell(h.z*1.37)*(.32+.68*grains);

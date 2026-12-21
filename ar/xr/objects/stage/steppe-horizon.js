@@ -27,8 +27,11 @@ export function buildSteppe(layers,assets,signal){
    return 28;
   },
   incident(u){
-   const {x,y}=u.passage.value,base=u.base.value;
-   return .19+.81*cloudGap([base.x,.85,base.y],sun,x,y);
+   const {x,y}=u.passage.value,base=u.base.value,sweep=u.uRitual.value;
+   const point=[base.x,.85,base.y];
+   let gap=cloudGap(point,sun,x,y);
+   if(sweep.x>0)gap+=(1-gap)*sweep.x*cloudGap(point,sun,sweep.y,sweep.z);
+   return .19+.81*gap;
   },
   air:steppeLife
  });

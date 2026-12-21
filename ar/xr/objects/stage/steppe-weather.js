@@ -2,7 +2,7 @@
 // towards the horizon, where a flat sheet would stretch into a single line.
 export const weather=`
  uniform sampler2D cumulus;
- uniform vec4 passage;
+ uniform vec4 passage,uRitual;
  const vec3 amber=vec3(1.,.731,.395);
  vec2 solarColumn(){return sun.xz*(600./sun.y);}
  vec2 skyPoint(vec3 eye,vec3 ray){
@@ -28,7 +28,9 @@ export const weather=`
   float cover=cloudField(q,1.6).r;
   float beam=theatreCues.x*(.971-.26*cover*theatreCues.z);
   float spill=mix(.012,.92-.72*cover,theatreCues.z);
-  return mix(spill,beam,opening);
+  float light=mix(spill,beam,opening);
+  if(uRitual.x>0.)light=mix(light,1.,uRitual.x*cloudGap(p,sun,uRitual.y,uRitual.z));
+  return light;
  }
  vec3 steppeDiffuse(){
   return mix(vec3(.106,.153,.229),vec3(.237,.312,.441),lightLevel);
@@ -36,6 +38,17 @@ export const weather=`
 `;
 
 export const cumulusSky=`
+ // Eye ray and sun shaft in the same ground-projected coordinates as
+ // cloudGap(). This predawn shaft lives in the existing horizon pass.
+ float dawnShaft(vec3 eye,vec3 d){
+  vec2 slope=sun.xz/sun.y;
+  vec2 o=(eye.xz-eye.y*slope+vec2(12.*(1.-uRitual.y),0.))*vec2(1.,.72);
+  vec2 v=(d.xz-d.y*slope)*vec2(1.,.72);
+  float t=clamp(-dot(o,v)/max(.001,dot(v,v)),0.,min(32.,max(0.,eye.y)/max(.001,-d.y)));
+  float r=length(o+t*v);
+  return uRitual.w*(1.-smoothstep(.55+uRitual.z,1.8+uRitual.z,r))*
+   smoothstep(.0,1.6,t)*(1.-smoothstep(5.,15.,eye.y+t*d.y));
+ }
  vec3 dome(vec3 d,vec2 q,float scale){
   float altitude=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
   float az=acos(clamp(dot(normalize(d.xz+.00001),normalize(sun.xz)),-1.,1.));
@@ -44,6 +57,11 @@ export const cumulusSky=`
   vec4 sampleCloud=cloudField(q,clamp(log2(max(.01,scale*.29)),0.,7.));
   float clearingAge=smoothstep(-.91,3.1,solarAge);
   float clearing=cloudGap(vec3(q.x,0.,q.y),sun,passage.x,passage.y)*theatreCues.x;
+  if(uRitual.x>0.){
+   // Broaden the penumbra at the distant cloud base.
+   float gap=cloudGap(vec3(q.x,0.,q.y)*.054,sun,uRitual.y,uRitual.z);
+   clearing=mix(clearing,1.,uRitual.x*gap);
+  }
   float solarRadius=length(d-sun),glow=exp2(-solarRadius*4.3);
   float haze=1.-smoothstep(.024,.232,d.y);
   float detail=ridgeNoise(q/44.)-.4;
