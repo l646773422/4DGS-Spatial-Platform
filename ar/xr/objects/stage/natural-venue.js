@@ -4,8 +4,9 @@ import {groundingGLSL} from './grounding.js';
 import {updateAir} from './air-split.js';
 import {windGLSL} from './wind-field.js';
 import {displayGLSL,reliefGLSL} from './display.js';
+import {noiseGLSL,noiseTile,streakTravel} from './noise-lut.js';
 import {shadowReceiver,shadowGLSL} from './sun-shadow.js';
-import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT} from './natural-light.js';
+import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT,ridgeHeights,updateRidgeSun} from './natural-light.js';
 
 const unit=value=>({value});
 const windows=[
@@ -56,7 +57,7 @@ const site=`
  uniform vec2 base,skyLayer;
  uniform float clock,gain,beat,solarAge,airMotion,airLight,lightLevel;
  uniform highp sampler2D skyline,skyLUT;
-`+naturalLightGLSL+windGLSL+displayGLSL+reliefGLSL;
+`+naturalLightGLSL+windGLSL+displayGLSL+reliefGLSL+noiseGLSL;
 
 // Three r170 generateCubeUVSize uses the packed target, including the extra roughness levels.
 function probeDefines(environment){
@@ -113,11 +114,11 @@ const output=`
   gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
-function atmosphere(layers,shader){
+function atmosphere(layers,shader,defines={}){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  const sky=new T.Mesh(geometry,new T.ShaderMaterial({
-  uniforms:{...layers.uniforms},depthWrite:false,depthFunc:T.LessEqualDepth,
+  uniforms:{...layers.uniforms},defines,depthWrite:false,depthFunc:T.LessEqualDepth,
   vertexShader:`
    uniform mat4 inverseProjection,stageInverse;
    varying vec3 localRay;
@@ -174,15 +175,31 @@ export async function naturalVenue(layers,assets,signal,style){
   u.skyline=unit(layers.ownTexture(halfTexture(data,2048,4,T.RedFormat)));
   u.skyline.value.wrapS=T.RepeatWrapping;
   style.profile=Float32Array.from(data,T.DataUtils.fromHalfFloat);
+  if(layers.experiments.ridgeLut&&style.id==='snowfield-sunrise'){
+   const heights=ridgeHeights(style.profile,T.DataUtils);
+   const map=layers.ownTexture(halfTexture(heights,2048,1,T.RGBAFormat));
+   map.name='Solar ridge heights';
+   map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
+   map.generateMipmaps=false;
+   u.ridgeMap=unit(map);
+   u.ridgeSun=unit(new T.Vector4(0,0,0,0));
+  }
  }
  if(style.skyLUT){
   const sky=style.fixedAltitude?skyViewLUT([style.fixedAltitude]):await prepareSky(signal);
   signal.throwIfAborted();
   u.skyLUT=unit(layers.ownTexture(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat)));
  }
+ if(layers.experiments.noiseLut){
+  u.noiseMap=unit(layers.ownTexture(noiseTile()));
+  if(style.id==='snowfield-sunrise')u.streakTravel=unit(0);
+ }
  const shadow=shadowReceiver(u,key);
  const material=(mesh,uniforms)=>{
-  const result=pbrSurface(mesh,uniforms,style.surfaces[mesh.userData.finish],style.common??'');
+  const spec=style.surfaces[mesh.userData.finish];
+  const result=pbrSurface(mesh,uniforms,spec,style.common??'');
+  if(u.ridgeMap)result.defines.RIDGE_LUT=1;
+  if(u.noiseMap&&spec.colourNoise)result.defines.NOISE_LUT=1;
   style.configureMaterial?.(mesh,result);
   return result;
  };
@@ -193,7 +210,8 @@ export async function naturalVenue(layers,assets,signal,style){
  }
  const venue=assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
   dress(back,uniforms,meshes){
-   const sky=style.sky?atmosphere(layers,style.sky):null;
+   const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines):null;
+   if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
    const update=style.air(layers,meshes);
    return {update(state,scene){
     const age=state.solarAge??4;
@@ -207,6 +225,8 @@ export async function naturalVenue(layers,assets,signal,style){
     u.gain.value/=Math.max(.001,state.daylight??1);
     u.lightLevel.value=state.daylight??1;
     const altitude=style.light(u,state,scene);
+    if(u.streakTravel)u.streakTravel.value=streakTravel(u.clock.value);
+    if(u.ridgeSun)updateRidgeSun(u.ridgeSun.value,key,!!u.ridgeMap.value);
     if(style.skyLUT&&!style.fixedAltitude)u.skyLayer.value.fromArray(skySlice(altitude));
     if(sky)sky.visible=(state.zones?.far??state.reveal)>.001;
     updateAir(u,scene);

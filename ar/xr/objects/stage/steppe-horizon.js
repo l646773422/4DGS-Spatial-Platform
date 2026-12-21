@@ -11,6 +11,7 @@ export function buildSteppe(layers,assets,signal){
  return naturalVenue(layers,assets,signal,{
   id:'steppe-horizon',left:[1,.76,.39],right:[.49,.72,1.],edge:0xffdaa2,strength:1.13,
   bounce:1.,fill:.45,skyLUT:true,fixedAltitude:28,horizonRange:.56,sky:steppeSky,common:steppeLight,
+  skyDefines:layers.experiments.steppeDefer?{STEPPE_DEFER:1}:{},
   surfaces:{Deck:grassFloorSurface,Earth:grassFloorSurface,Grass:blades,Stone:stones,
    Timber:larch,Cotton:banners,BellMetal:wheel,Horse:wheel},
   textures({Deck,Earth,Grass,BellMetal,Horse}){

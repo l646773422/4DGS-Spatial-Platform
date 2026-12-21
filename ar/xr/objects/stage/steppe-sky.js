@@ -2,7 +2,17 @@ import {weather,cumulusSky} from './steppe-weather.js';
 
 export const steppeSky=weather+cumulusSky+`
  uniform sampler2D altai,aerial;
- vec3 peakBand(vec3 c,vec3 eye,vec3 d){
+ // In the near-to-far variant rgb is accumulated radiance B and a is
+ // transmittance T, i.e. the remaining background contributes T * Cin.
+ vec4 layer(vec4 c,vec3 colour,float coverage){
+  #ifdef STEPPE_DEFER
+   return vec4(c.rgb+c.a*coverage*colour,c.a*(1.-coverage));
+  #else
+   return vec4(mix(c.rgb,colour,coverage),1.);
+  #endif
+ }
+ struct Peak {vec2 uv,dx,dy;float height,cover;};
+ Peak peakHit(vec3 eye,vec3 d){
   float horizontal=max(.0001,length(d.xz));
   vec2 hit=ringHit(eye.xz,d.xz/horizontal,400.);
   float h=profileHeight(skyline,2.,hit.x)*1.27;
@@ -11,9 +21,16 @@ export const steppeSky=weather+cumulusSky+`
   float t=clamp(y/max(.01,h),.019,.981);
   vec2 uv=vec2(hit.x*.15915494+.5,1.-t),dx=dFdx(uv),dy=dFdy(uv);
   float cover=1.-smoothstep(-edge,edge,y-h);
-  if(cover<=0.||d.y>=.42)return c;
   dx.x-=round(dx.x);dy.x-=round(dy.x);
-  vec3 data=pow(textureGrad(altai,uv,dx,dy).rgb,vec3(.4545));
+  return Peak(uv,dx,dy,t,d.y>=.42?0.:cover);
+ }
+ // Keep the textureGrad branches dependent only on their own coverage.
+ // Adding a transmittance test here (or on either hill) changes fine
+ // derivative quads on ANGLE D3D11 despite the explicit hit gradients.
+ vec4 peakBand(vec4 c,Peak hit,vec3 d){
+  if(hit.cover<=0.)return c;
+  float t=hit.height;
+  vec3 data=pow(textureGrad(altai,hit.uv,hit.dx,hit.dy).rgb,vec3(.4545));
   float day=theatreCues.z;
   float snow=smoothstep(.48,.92,t+.31*data.r-.1);
   vec3 rock=vec3(.067,.121,.209)*(.48+.69*data.b);
@@ -21,7 +38,7 @@ export const steppeSky=weather+cumulusSky+`
   vec3 crest=rock+mix(vec3(.305,.41,.52),vec3(.85,.723,.55),data.g)*snow*day;
   vec3 veil=mix(vec3(.123,.184,.246),vec3(.242,.347,.497),theatreCues.y);
   float fog=clamp(.69-.39*t+.05*back,.24,.82);
-  return mix(c,mix(crest,veil,fog),cover);
+  return layer(c,mix(crest,veil,fog),hit.cover);
  }
  vec3 grassland(vec2 spot,float w,float alt,float depth,vec2 dx,vec2 dy){
   float field=textureGrad(aerial,spot*.035,dx*.035,dy*.035).g;
@@ -35,7 +52,8 @@ export const steppeSky=weather+cumulusSky+`
   vec3 veil=mix(vec3(.072,.148,.206),vec3(.379,.462,.488),lightLevel);
   return mix(c,veil,clamp(depth*.0033+.07-.07*w,.0,.79));
  }
- vec3 hills(vec3 c,vec3 eye,vec3 d,float radius,float row){
+ struct Field {vec2 spot,dx,dy;float height,y,cover,az;};
+ Field hillHit(vec3 eye,vec3 d,float radius,float row){
   float horizontal=max(.0001,length(d.xz));
   vec2 hit=ringHit(eye.xz,d.xz/horizontal,radius);
   vec2 spot=eye.xz+hit.y*d.xz/horizontal;
@@ -50,16 +68,21 @@ export const steppeSky=weather+cumulusSky+`
   float cover=1.-smoothstep(-edge,edge,y-h);
   float high=clamp((y+1.)/max(.1,h+1.),.0,1.);
   vec2 dx=dFdx(spot),dy=dFdy(spot);
-  if(cover<=0.||d.y>=.42)return c;
+  return Field(spot,dx,dy,high,y,d.y>=.42?0.:cover,hit.x);
+ }
+ vec4 hills(vec4 c,Field hit,float radius){
+  if(hit.cover<=0.)return c;
+  float high=hit.height,y=hit.y;
+  vec2 spot=hit.spot;
   float scale=.57+.43*high;
-  vec3 field=grassland(spot*scale,high,y,radius,dx*scale,dy*scale);
+  vec3 field=grassland(spot*scale,high,y,radius,hit.dx*scale,hit.dy*scale);
   field*=.79+.24*rockNoise(spot*.48+high*vec2(2.6,8.))+.14*rockNoise(spot*3.+y*17.);
-  return mix(c,field,cover);
+  return layer(c,field,hit.cover);
  }
  float campHeight(float az){
   return 1.44+2.7*bell((az+.52)/.24)+.25*sin(az*16.)+.15*sin(az*34.);
  }
- vec3 plateau(vec3 c,vec3 eye,vec3 d){
+ Field plateauHit(vec3 eye,vec3 d){
   float horizontal=max(.0001,length(d.xz));
   vec2 hit=ringHit(eye.xz,d.xz/horizontal,76.);
   vec2 spot=eye.xz+hit.y*d.xz/horizontal;
@@ -69,12 +92,16 @@ export const steppeSky=weather+cumulusSky+`
   float edge=max(.056,fwidth(y-h));
   vec2 fieldAt=spot*(.31+.69*height),dx=dFdx(fieldAt),dy=dFdy(fieldAt);
   float cover=1.-smoothstep(-edge,edge,y-h);
-  if(cover<=0.||d.y>=.42)return c;
-  vec3 field=grassland(fieldAt,height,y,76.,dx,dy);
-  field*=.81+.19*rockNoise(vec2(hit.x*91.,y*4.52));
-  return mix(c,field,cover);
+  return Field(fieldAt,dx,dy,height,y,d.y>=.42?0.:cover,hit.x);
  }
- vec3 ger(vec3 c,vec3 eye,vec3 d,float angle,float radius,float seed){
+ vec4 plateau(vec4 c,Field hit){
+  if(hit.cover<=0.)return c;
+  vec3 field=grassland(hit.spot,hit.height,hit.y,76.,hit.dx,hit.dy);
+  field*=.81+.19*rockNoise(vec2(hit.az*91.,hit.y*4.52));
+  return layer(c,field,hit.cover);
+ }
+ vec4 ger(vec4 c,vec3 eye,vec3 d,float angle,float radius,float seed){
+  if(c.a<=0.)return c;
   vec3 floorAt=vec3(76.*sin(angle),campHeight(angle)-.13,-76.*cos(angle));
   // Intersect the ray with the projected wall and roof. Their shared
   // tangent plane is fixed at the tent, so head motion has finite parallax.
@@ -91,7 +118,7 @@ export const steppeSky=weather+cumulusSky+`
   float swirl=rockNoise(vec2(7.*x,smokeHeight*4.-phase));
   float smoke=bell(smokeX/max(.04,.047+.19*smokeHeight))*(.34+.71*swirl);
   smoke*=smoothstep(-.04,.2,smokeHeight)*(1.-smoothstep(.24,1.8,smokeHeight));
-  c=mix(c,vec3(.768,.789,.748),smoke*.54*(.39+.61*lightLevel));
+  float plume=smoke*.54*(.39+.61*lightLevel);
   float side=abs(x);
   float curve=sqrt(max(0.,1.-x*x));
   float skirt=.55-.063*curve+.014*cos(4.*seed);
@@ -125,8 +152,17 @@ export const steppeSky=weather+cumulusSky+`
   vec3 tent=felt*(steppeDiffuse()+key*amber*(.43+1.07*amount))*(.48+.52*smoothstep(.0,.136,y));
   tent*=.69+.31*curve+.21*seam;
   vec2 shadow=vec2((x-.43)/1.37,(y+.025)/.069);
-  c*=1.-.71*bell(length(shadow));
-  return mix(c,mix(tent,vec3(.222,.311,.375),.18),coverage);
+  float shadowMul=1.-.71*bell(length(shadow));
+  vec3 body=mix(tent,vec3(.222,.311,.375),.18);
+  #ifdef STEPPE_DEFER
+   c=layer(c,body,coverage);
+   c.a*=shadowMul; // Pure projection has B=0. It affects the plume too.
+   return layer(c,vec3(.768,.789,.748),plume);
+  #else
+   c=layer(c,vec3(.768,.789,.748),plume);
+   c.rgb*=shadowMul;
+   return layer(c,body,coverage);
+  #endif
  }
  vec3 kite(vec3 c,vec3 eye,vec3 d,float phase){
   float a=mod(clock,30.)*.20944+phase;
@@ -143,22 +179,42 @@ export const steppeSky=weather+cumulusSky+`
   return mix(c,vec3(.039,.038,.041),.92*(1.-smoothstep(-.047,.062,shape)));
  }
  vec3 landscape(vec3 eye,vec3 d){
-  vec3 c=dome(eye,d);
-  c=peakBand(c,eye,d);
-  c=hills(c,eye,d,150.,1.);
-  c=plateau(c,eye,d);
-  if(d.y<.42&&d.z<-.55&&d.x<-.09){
-   c=ger(c,eye,d,-.637,2.76,.7);
-   c=ger(c,eye,d,-.409,3.07,3.1);
-   c=ger(c,eye,d,-.516,3.62,1.345);
-  }
-  c=hills(c,eye,d,46.,0.);
+  // Evaluate every quad derivative before any coverage-dependent shading.
+  vec2 q=skyPoint(eye,d)-solarColumn();
+  float scale=max(length(dFdx(q)),length(dFdy(q)));
+  Peak peak=peakHit(eye,d);
+  Field distant=hillHit(eye,d,150.,1.),camp=plateauHit(eye,d),closeHill=hillHit(eye,d,46.,0.);
   vec2 spot=eye.xz-d.xz*(eye.y/min(-.001,d.y)),dx=dFdx(spot),dy=dFdy(spot);
   float r=length(spot);
-  if(d.y<-.001&&r<67.){
-   vec3 field=grassland(spot,.63,0.,r,dx,dy);
-   c=mix(c,field,1.-smoothstep(44.,67.,r));
-  }
+  bool tents=d.y<.42&&d.z<-.55&&d.x<-.09;
+  #ifdef STEPPE_DEFER
+   vec4 acc=vec4(0.,0.,0.,1.);
+   if(d.y<-.001&&r<67.)acc=layer(acc,grassland(spot,.63,0.,r,dx,dy),1.-smoothstep(44.,67.,r));
+   acc=hills(acc,closeHill,46.);
+   if(tents){
+    acc=ger(acc,eye,d,-.516,3.62,1.345);
+    acc=ger(acc,eye,d,-.409,3.07,3.1);
+    acc=ger(acc,eye,d,-.637,2.76,.7);
+   }
+   acc=plateau(acc,camp);
+   acc=hills(acc,distant,150.);
+   acc=peakBand(acc,peak,d);
+   vec3 c=acc.rgb;
+   if(acc.a>0.)c+=acc.a*dome(d,q,scale);
+  #else
+   vec4 acc=vec4(dome(d,q,scale),1.);
+   acc=peakBand(acc,peak,d);
+   acc=hills(acc,distant,150.);
+   acc=plateau(acc,camp);
+   if(tents){
+    acc=ger(acc,eye,d,-.637,2.76,.7);
+    acc=ger(acc,eye,d,-.409,3.07,3.1);
+    acc=ger(acc,eye,d,-.516,3.62,1.345);
+   }
+   acc=hills(acc,closeHill,46.);
+   if(d.y<-.001&&r<67.)acc=layer(acc,grassland(spot,.63,0.,r,dx,dy),1.-smoothstep(44.,67.,r));
+   vec3 c=acc.rgb;
+  #endif
   if(d.z<-.6&&d.y>.043){
    c=kite(c,eye,d,.0);
    c=kite(c,eye,d,1.472);

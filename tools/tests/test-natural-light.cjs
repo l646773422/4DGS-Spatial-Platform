@@ -118,6 +118,7 @@ const assert=require('node:assert/strict');
   const error=Math.max(...gpu.map((x,i)=>Math.abs(x/255-expected[i])));
   const worst=gpu.findIndex((x,i)=>Math.abs(x/255-expected[i])===error);
   assert.ok(error<.01,'JS/GLSL disagreement '+error+' on channel '+worst%4+' sample '+Math.floor(worst/4));
+  await require('./ridge-samples.cjs')(page);
   console.log('PASS · six sky slices, continuous first light, shadow registration, 256 GPU samples. Max error',error);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
