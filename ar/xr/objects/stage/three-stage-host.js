@@ -102,6 +102,7 @@ export class ThreeStageHost {
  diagnostics(){
   const {render,memory}=this.renderer.info;
   return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
+   stageTarget:this.stageTarget,stageExperiments:this.box?.experiments,
    geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger,lastProgram:this.lastProgram};
  }
 
@@ -170,6 +171,22 @@ export class ThreeStageHost {
    renderer.setRenderTarget(xrRT);
    renderer.setScissorTest(true);
    selectColorOutput(gl,fb);
+   // Query the bound Pass A target only on first use / replacement. The XR
+   // layer's antialias flag alone says nothing about its sample count.
+   if(pass==='A'){
+    this.sampleCache??=new WeakMap();
+    if(!this.sampleCache.has(fb)){
+     const kind=this.desktop?(linear?'desktop-hdr':'desktop-sdr'):isXRFramebuffer(fb)?'xr-layer':'offscreen';
+     let sampleBuffers=null,samples=null;
+     try{
+      sampleBuffers=gl.getParameter(gl.SAMPLE_BUFFERS);
+      samples=gl.getParameter(gl.SAMPLES);
+     }catch{} // Keep unavailable counts distinct from single-sample.
+     this.sampleCache.set(fb,Object.freeze({kind,sampleBuffers,samples,
+      multisampled:sampleBuffers==null||samples==null?null:sampleBuffers===1&&samples>1}));
+    }
+    this.stageTarget=this.sampleCache.get(fb);
+   }
    if(pass==='C')this.canary?.verify(2,fb,view,null);
    // Compile per output colour space, under the actual borrowed target.
    // No framebuffer or XRFrame escapes the synchronous draw.

@@ -1,4 +1,5 @@
 import {shortForm} from './cue-sheet.js';
+import {stageExperiments} from '../objects/stage/experiments.js';
 
 // 0.01 ms buckets. The long tail includes first-use shader builds and
 // visibility gaps, which can dominate the short preparation segment.
@@ -161,6 +162,8 @@ class ContinuousSteady{
 
 export class XRMeasurement{
  constructor(){
+  this.stageExperiments=stageExperiments();
+  this.stageTarget=null;
   this.full=new Intervals();this.steady=new Intervals();
   this.previous=null;this.wasSteady=false;
   this.frames=this.stereo=this.peakGpu=this.peakLoad=this.peakPcm=0;
@@ -188,6 +191,10 @@ export class XRMeasurement{
  }
  tick(time,rendered,scene,renderer,focused=true,session){
   const clock=scene?.snapshot?.clock,id=scene?.stageConfig?.id;
+  if(renderer.stage?.stageTarget){
+   this.stageTarget=renderer.stage.stageTarget;
+   this.stageExperiments=renderer.stage.box?.experiments??this.stageExperiments;
+  }
   this.firstFrame??=time;
   const playing=focused&&rendered===2&&!scene?.venueChange&&clock?.playing&&clock.time>0&&!scene.snapshot.state?.arrival;
   const draw=renderer.motionFrames?.[0]?.actor?.renderer?.lastDrawStats;
@@ -256,7 +263,7 @@ export class XRMeasurement{
   this.peakLoad=Math.max(this.peakLoad,ledger.loadPeakEstimate);
   this.peakPcm=Math.max(this.peakPcm,pcm.peak);
   const quality=scene.director.adaptive;
-  this.venues.set(id,{ledger,pcm,optics:quality.opticsV2,level:quality.level});
+  this.venues.set(id,{ledger,pcm,optics:quality.opticsV2,level:quality.level,stageTarget:renderer.stage?.stageTarget??null});
  }
  report(session){
   const segments=Object.fromEntries(Object.entries(this.segments).map(([key,part])=>[key,part.report()]));
@@ -268,6 +275,7 @@ export class XRMeasurement{
    playback:{...this.playback},gpuTime:{...this.gpuTime,p95Ms:this.gpuMs.percentile(.95)},
    picoBudget:{...this.picoBudget,sortSamples:this.propSortMs.count,sortP95Ms:this.propSortMs.percentile(.95)},
    layerScale:session.layerOptions?.renderScale,
+   stageExperiments:this.stageExperiments,stageTarget:this.stageTarget,
    layerAntialias:session.layerOptions?.layerAntialias??null,fixedFoveation:session.layerOptions?.fixedFoveation??null,
    floatAccum:this.floatAccum??null,
    requestedViewportScale:session.requestedViewportScale??null,
