@@ -301,10 +301,8 @@ const leftHand = (middle = contact) => ({
   assert.equal(host.contextLost, false);
   assert.equal(host.canvas.tag, 'c1-fresh', 'ensureHealthyCanvas replaces lost canvas before next session');
 
-  // stop() must still clean up phase='idle' even if session.end() rejects,
-  // and must release the previous WebGL2 context and rotate canvas before next session.
+  // A rejected session.end() can still leave a healthy, reusable context.
   let loseContextCalled = 0;
-  let flushCalled = 0;
   const fakeSession = {
    end: async () => { throw new Error('already ended'); },
    cancelAnimationFrame() {},
@@ -314,7 +312,7 @@ const leftHand = (middle = contact) => ({
   host.renderer = { dispose() {} };
   host.gl = {
    isContextLost: () => false,
-   flush: () => { flushCalled++; },
+   bindFramebuffer() {}, useProgram() {},
    getExtension: (name) => name === 'WEBGL_lose_context' ? { loseContext: () => { loseContextCalled++; } } : null,
   };
   const canvasBeforeStop = host.canvas.tag;
@@ -322,9 +320,9 @@ const leftHand = (middle = contact) => ({
   assert.equal(host.phase, 'idle', 'stop() recovers to idle even when session.end() rejects');
   assert.equal(host.session, null);
   assert.equal(host.gl, null, 'ended() clears gl reference');
-  assert.equal(flushCalled, 1, 'ended() flushes GL before releasing context');
-  assert.equal(loseContextCalled, 1, 'ended() explicitly calls WEBGL_lose_context.loseContext()');
-  assert.notEqual(host.canvas.tag, canvasBeforeStop, 'ended() rotates canvas so next XR session gets a clean WebGL2 context');
+  assert.equal(loseContextCalled, 0, 'ended() keeps the WebGL context alive');
+  assert.equal(host.canvas.tag, canvasBeforeStop);
+  assert.ok(listeners.has(canvasBeforeStop + ':webglcontextlost'));
  }
 
  // 8. VR environment reveal must stay paused while menu === 'preset-load' so heavy fbm/virtualHands don't run during asset load.
