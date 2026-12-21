@@ -108,6 +108,41 @@ export function sunVisibleAt(profile,[x,y,z],sun){
  return amount;
 }
 
+const ridgeX=Math.sin(-10*DEG),ridgeZ=-Math.cos(-10*DEG);
+const radii=[46,90,180];
+// Centre each published range before half conversion. Split the widest
+// (90 m) ring across G+A to keep filtered half-float deltas within ±2 m.
+export const RIDGE_DATUM=Object.freeze([1.25,4.75,2]);
+
+// Translate along the fixed solar azimuth without changing the intersection
+// height. Store the three heights, not visibility at a fixed eye or elevation.
+export function ridgeHeights(profile,{toHalfFloat,fromHalfFloat}){
+ // r170 truncates towards zero. Round to the nearest representable height.
+ const half=h=>{
+  const a=toHalfFloat(h),b=a+1;
+  return Math.abs(h-fromHalfFloat(a))<=Math.abs(h-fromHalfFloat(b))?a:b;
+ };
+ const data=new Uint16Array(2048*4);
+ for(let i=0;i<2048;i++){
+  const s=i*44/2047-22;
+  for(let j=0;j<3;j++){
+   const k=Math.sqrt(radii[j]**2-s*s);
+   const az=Math.atan2(ridgeX*k-ridgeZ*s,-ridgeZ*k-ridgeX*s);
+   const h=sampleProfile(profile,j,az)-RIDGE_DATUM[j];
+   const value=j===1?Math.max(-2,Math.min(2,h)):h;
+   data[i*4+j]=half(value);
+   if(j===1)data[i*4+3]=half(h-value);
+  }
+ }
+ return data;
+}
+
+export function updateRidgeSun(out,sun,available){
+ const h=Math.hypot(sun[0],sun[2]);
+ const aligned=h>0&&Math.abs(sun[0]/h-ridgeX)<1e-6&&Math.abs(sun[2]/h-ridgeZ)<1e-6;
+ out.set(ridgeX,ridgeZ,Math.atan2(sun[1],h),available&&aligned?1:0);
+}
+
 export function cloudGap([x,y,z],sun,opening,spread){
  const a=x-y*sun[0]/sun[1]+(1-opening)*12,b=z-y*sun[2]/sun[1];
  return 1-smooth(.6+spread,1.8+spread,Math.hypot(a,b*.72));
@@ -137,6 +172,23 @@ export const naturalLightGLSL=`
  float sunVisibleAt(sampler2D profile,vec3 p,vec3 sun){
   return sunThrough(profile,p,sun,0.,46.)*sunThrough(profile,p,sun,1.,90.)*sunThrough(profile,p,sun,2.,180.);
  }
+ #ifdef RIDGE_LUT
+ uniform highp sampler2D ridgeMap;
+ uniform highp vec4 ridgeSun;
+ float ridgeVisibility(sampler2D profile,vec3 p,vec3 sun){
+  float s=dot(p.xz,vec2(-ridgeSun.y,ridgeSun.x));
+  float amount=0.;
+  if(ridgeSun.w>0.&&abs(s)<=22.){
+   float u=((s+22.)*(2047./44.)+.5)/2048.;
+   vec4 row=textureLod(ridgeMap,vec2(u,.5),0.);
+   vec3 heights=vec3(row.r,row.g+row.a,row.b)+vec3(${RIDGE_DATUM.join(',')});
+   vec3 distances=sqrt(vec3(2116.,8100.,32400.)-s*s)-dot(p.xz,ridgeSun.xy);
+   vec3 visibility=smoothstep(-.00466,.00466,ridgeSun.z-atan(heights-p.y,distances));
+   amount=visibility.x*visibility.y*visibility.z;
+  }else amount=sunVisibleAt(profile,p,sun);
+  return amount;
+ }
+ #endif
  float cloudGap(vec3 p,vec3 sun,float opening,float spread){
   vec2 q=p.xz-p.y*sun.xz/sun.y+vec2((1.-opening)*12.,0.);
   return 1.-smoothstep(.6+spread,1.8+spread,length(q*vec2(1.,.72)));

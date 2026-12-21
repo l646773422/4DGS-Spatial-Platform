@@ -52,6 +52,7 @@ const skyFragment=color+`
  }`;
 
 const beamVertex=`
+ uniform vec4 uRitual;
  varying vec3 hit,tint,lateral;
  varying vec4 origin,axisLength;
  void main(){
@@ -61,6 +62,9 @@ const beamVertex=`
   lateral=normalize(m[0].xyz);
   axisLength=vec4(normalize(m[1].xyz),length(m[1].xyz));
   tint=instanceColor;
+  float inner=step(1.5,float(gl_InstanceID));
+  float crest=1.-smoothstep(0.,.34,abs(uRitual.y-(.32+.41*inner)));
+  tint*=1.+uRitual.w*crest*.79;
   gl_Position=projectionMatrix*vec4(hit,1.);
  }`;
 
@@ -252,7 +256,8 @@ export function buildAtmosphere({back,uniforms}){
   for(let i=0;i<beams.count;i++){
    const {source,side}=lamps[i];
    const inner=i>=2;
-   const sweep=Math.sin(t*.31+(inner?.8:0.));
+   const lead=shared.uRitual?.value.z??0;
+   const sweep=Math.sin(t*.31+(inner?.8:0.)+lead);
    span.set(side*(inner?3.21+.22*sweep:1.85-.25*sweep),.04,inner?-1.45:-2.34);
    span.sub(source);
    const width=inner?.64:.80;

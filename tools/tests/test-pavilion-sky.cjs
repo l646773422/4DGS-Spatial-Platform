@@ -4,7 +4,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
  await page.route('**/ink.html',route=>route.fulfill({contentType:'text/html',
   body:'<canvas id="output" width="1152" height="648"></canvas>'}));
  await page.goto(origin+'/ink.html');
- await page.evaluate(async()=>{
+ await page.evaluate(async classic=>{
   const T=await import('/ar/vendor/three/build/three.module.min.js');
   const {createPavilionSky,pavilionReflectionGLSL}=await import('/ar/xr/objects/stage/pavilion-sky.js');
   const {DesktopTarget}=await import('/ar/xr/objects/stage/desktop-target.js');
@@ -21,7 +21,9 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   const initial={...renderer.info.memory};
   const u={stageInverse:{value:new T.Matrix4()},gain:{value:1},viewport:{value:new T.Vector4(0,0,width,height)}};
   const start=performance.now();
-  const sky=createPavilionSky(group,u);
+  const sky=createPavilionSky(group,u,classic);
+  const ridges=group.getObjectByName('Ink mountains').children.filter(o=>o.name.startsWith('Ink ridge'));
+  if(ridges.length!==3||!ridges.every(o=>!!o.material.defines.CLASSIC_OPT===classic))throw Error('ridge configuration');
   const initMs=performance.now()-start;
   const proxy=new T.Mesh(new T.PlaneGeometry(90,90),new T.ShaderMaterial({
    uniforms:u,vertexShader:'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
@@ -55,7 +57,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
    return data;
   };
   window.inspectInk={frame,renderer,target,rt,u,initial,group,proxy,width,height,initMs};
- });
+ },process.argv.includes('--classic'));
  const shots={
   moon:{},wide:{fov:65,look:[0,1.55,0]},perspective:{eye:[-1,1.5,3.5],look:[-1,1.0975,0]},
   close:{eye:[.8,1.4,1.75],look:[0,1.27,0],fov:34},

@@ -1,15 +1,24 @@
 import {solarSky} from './snow-sky.js';
 
 export const snowLight=solarSky+`
+ uniform vec4 uRitual;
  uniform sampler2D powder,grainMap,fissureMap,iceNormal;
  const vec3 sunGold=vec3(1.,.514,.194);
  vec3 skyFill(){
   return mix(vec3(.009,.021,.052),vec3(.146,.221,.374),lightLevel);
  }
  float shine(vec3 q,vec3 atlas){
+  #ifdef RIDGE_LUT
+  float delta=ridgeSun.z-atlas.b*horizonRange;
+  #else
   float delta=atan(sun.y,length(sun.xz))-atlas.b*horizonRange;
+  #endif
   float edge=.024+.64*min(.04,fwidth(delta));
+  #ifdef RIDGE_LUT
+  return ridgeVisibility(skyline,q,sun)*smoothstep(-edge,edge,delta);
+  #else
   return sunVisibleAt(skyline,q,sun)*smoothstep(-edge,edge,delta);
+  #endif
  }
  vec3 powderLight(vec3 v,vec3 n,vec3 pack,vec3 atlas,float amount,float radius,float varN){
   vec3 bounced=skyFill()*(.55+.45*atlas.g);
@@ -75,6 +84,8 @@ const frozen=`
   float gold=pow(max(0.,dot(reflect(-v,fracture),sun)),120.);
   float gleam=pow(max(0.,dot(-v,sun)),10.);
   c+=mask.r*sunGold*heating*(.162+1.1*ring+.85*gold+.24*gleam);
+  // A warm pulse travels along the refracted cracks before direct sun.
+  if(uRitual.x>0.)c+=vec3(.24,.108,.024)*mask.r*uRitual.x*bell((d-uRitual.y)/.21);
   vec3 h=normalize(v+sun);
   float grains=mix(.5,rockNoise(p.xz*vec2(48.,126.)),contrast);
   float smear=bell(h.x*6.3)*bell(h.z*1.37)*(.32+.68*grains);
@@ -120,7 +131,7 @@ export const deck={fragment:frozen+`
   return groundDancer(c,p.xz);
  }`};
 
-export const drifts={fragment:frozen+`
+export const drifts={colourNoise:true,fragment:frozen+`
  vec3 finishSurface(vec3 v,vec3 atlas){
   float r=length(p.xz);
   vec3 fine=texture2D(dataMap,tile).rgb;
@@ -132,10 +143,14 @@ export const drifts={fragment:frozen+`
            groove+.27*fine.r+.38*drift.b));
   float snow=1.-band*.94;
   vec3 c=frozenBank(v,atlas,fine,r,direct,snow,tint);
-  vec2 q=p.xz*vec2(.55,4.6)-vec2(clock*.73,0.);
-  float streak=rockNoise(q+drift.bb)*rockNoise(q*vec2(.5,1.2));
+  #ifdef NOISE_LUT
+   vec2 q=p.xz*vec2(.55,4.6)-vec2(streakTravel,0.);
+  #else
+   vec2 q=p.xz*vec2(.55,4.6)-vec2(clock*.73,0.);
+  #endif
+  float streak=colourNoise(q+drift.bb)*colourNoise(q*vec2(.5,1.2));
   c+=vec3(.09,.126,.22)*smoothstep(.32,.69,streak)*gust(clock)*airLight*smoothstep(2.3,2.69,r);
-  float crust=rockNoise(p.xz*vec2(.65,4.3));
+  float crust=colourNoise(p.xz*vec2(.65,4.3));
   float thin=smoothstep(2.72,3.7,r)*(1.-smoothstep(7.,12.,r));
   float edge=1.-smoothstep(.0,.32,abs(1.86-.126*p.z-groove)+.2*drift.b);
   c=mix(c,(c+.31*skyFill())*.83,thin*crust*edge);

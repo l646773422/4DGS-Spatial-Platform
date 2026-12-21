@@ -196,6 +196,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .preset-card.done{
  border-color:rgba(124,226,173,.42);
 }
+.pair-card{
+ display:flex;
+ flex-direction:column;
+ padding:14px;
+ border:1px solid var(--border);
+ border-radius:14px;
+ background:rgba(255,255,255,.035);
+}
+.pair-card .pill-row{margin-top:auto;padding-top:12px}
+.pair-card a{display:grid;place-items:center;flex:1}
 .preset-top{
  display:flex;
  align-items:center;

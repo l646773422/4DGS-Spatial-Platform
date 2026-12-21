@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {spawn}=require('node:child_process');
 
-async function pixels(){
+async function pixels(classic){
  const path='/ar/xr/objects/stage/';
  const [T,{createAbyssLight},{createAbyssSky},{ThreeStageHost},{DesktopTarget}]=await Promise.all([
   import('/ar/vendor/three/build/three.module.min.js'),import(path+'abyss-light.js'),import(path+'abyss-sky.js'),
@@ -22,7 +22,7 @@ async function pixels(){
  const uniforms={stageInverse:{value:new T.Matrix4()},viewport:{value:new T.Vector4(0,0,w,h)},
   gain:{value:1},clock:{value:0},music:{value:new T.Vector4()},beat:{value:.4},impact:{value:0}};
  const sky=createAbyssSky(back,uniforms);
- const light=createAbyssLight(back,uniforms);
+ const light=createAbyssLight(back,uniforms,classic);
  const images={},frames={};
  const deck=new T.Mesh(new T.CylinderGeometry(2.45,2.23,.4,12),new T.MeshBasicMaterial({color:0x061322}));
  deck.position.y=-.2;
@@ -34,7 +34,7 @@ async function pixels(){
  const camera=new T.PerspectiveCamera(44,w/h,.05,60);
  const result={gpu:gpu?gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL):'unknown',frames};
  const before={...host.renderer.info.memory};
- host.box={A,C:new T.Scene(),punch:new T.Scene(),update(){},eye(){},dispose(){
+ host.box={A,C:new T.Scene(),punch:new T.Scene(),update(){},eye(view){light.eye?.(view);},dispose(){
   const owned=new Set();
   A.traverse(o=>{
    if(!o.geometry)return;
@@ -50,7 +50,7 @@ async function pixels(){
   back.position.fromArray(origin);back.rotation.y=turn;back.updateMatrixWorld();
   uniforms.stageInverse.value.copy(back.matrixWorld).invert();
   uniforms.clock.value=still?0:time;uniforms.music.value.set(.61,.36,.25,.16);
-  const frame={clock:{time},intro:{reducedMotion:still}};
+  const frame={clock:{time},intro:{reducedMotion:still},stageRoot:{matrix:back.matrixWorld.elements}};
   sky.update({reveal:props?reveal:0,quality},frame);
   light.update({reveal,quality,pulse},frame);
   screen.visible=mask;deck.visible=altar.visible=props;
@@ -149,6 +149,9 @@ async function pixels(){
  result.fog=diff(mist,bare);
  await draw('inside',{props:true,position:[-.412,1.21,-7.11],aim:[.12,12.9,-7.31],hdr:true,fov:72});
  await draw('axial',{props:true,position:[0,.41,-7.15],aim:[0,12.9,-7.15],hdr:true,fov:72});
+ check(back.getObjectByName('Sunken fog').visible===!classic,'upward fog culling');
+ await draw('restored-fog',{...lower,capture:false});
+ check(back.getObjectByName('Sunken fog').visible,'fog not restored below deck');
  host.dispose();target.dispose();
  result.after={...host.renderer.info.memory};
  check(result.after.textures===before.textures&&result.after.geometries===before.geometries,'dispose leaked');
@@ -180,7 +183,7 @@ async function pixels(){
   await page.route(url,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Abyss light probe</title>'}));
   page.on('request',r=>requests.push(r.url()));
   await page.goto(url);
-  const {images,result}=await page.evaluate(pixels);
+  const {images,result}=await page.evaluate(pixels,process.argv.includes('--classic'));
   fs.mkdirSync(dir,{recursive:true});
   for(const [name,png] of Object.entries(images))fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(png,'base64'));
   fs.writeFileSync(path.join(dir,'metrics.json'),JSON.stringify(result,null,2)+'\n');
