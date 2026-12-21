@@ -5,11 +5,13 @@ import {readHandJoints} from './hand-joints.js';
 import {RoomAnchor} from './room-anchor.js';
 import {SpaceProProbe,PROBE_OPTIONAL_FEATURES,PROBE_DEPTH_SENSING} from './space-pro-probe.js';
 
-export function xrLayerOptions(params,accumulation){
+export function xrLayerOptions(params,accumulation,{defaultAntialias=false,defaultFoveation=null}={}){
+ const msaa=params.get('xrMsaa');
+ const antialias=msaa==='1'?true:msaa==='0'?false:defaultAntialias===true;
  const raw=params.get('foveation')?.trim();
- const value=raw?Number(raw):NaN;
- return {accumulation,antialias:params.get('xrMsaa')==='1',
-  fixedFoveation:value>=0&&value<=1?value:null};
+ const value=raw==='off'?0:raw?Number(raw):NaN;
+ const fixedFoveation=value>=0&&value<=1?value:defaultFoveation;
+ return {accumulation,antialias,fixedFoveation};
 }
 
 function configureFoveation(layer,value){

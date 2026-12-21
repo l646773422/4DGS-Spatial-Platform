@@ -477,7 +477,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   close(record);
  }
 },{
- ...xrLayerOptions(params,premiereAccumulation(params)),
+ ...xrLayerOptions(params,premiereAccumulation(params),{defaultAntialias:true,defaultFoveation:0.5}),
  renderScale:defaultXrScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
