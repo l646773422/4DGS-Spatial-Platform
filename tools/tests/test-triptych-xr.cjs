@@ -7,6 +7,7 @@ const {inspectFrame}=require('./test-stage-switch.cjs');
 const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const scenes=['snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
+const flags=new URLSearchParams(process.env.TRIPTYCH_FLAGS);
 const latin=process.env.LATIN_GSSEQ||locate('LatinSolo_Cropped_v2.gsseq');
 
 function meterEyes(){
@@ -44,7 +45,7 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
  for(const id of scenes){
   const clear=id===scenes[0];
   const params=clear?'&xrQuality=clear':'';
-  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+id+params);
+  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+id+params+'&'+flags);
   await page.waitForSelector('#vrOnly:visible');
   if(clear){
    await page.setInputFiles('#localSeqInput',latin);
@@ -159,8 +160,16 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
   assert.ok(report.resources.some(e=>e.event==='stage-prefilter'&&e.peakPmremBytes===16*1024**2));
   assert.ok(report.resources.some(e=>e.event==='actor-upload'));
   if(clear)assert.ok(report.continuousSteady.windows.some(w=>w.distinctFrames>1&&w.last.slot!=null));
-  await page.evaluate(()=>fakeXR.session.end());
+  const generation=await page.evaluate(async()=>{
+   const before=premiere.preflight.generation;
+   await fakeXR.session.end();
+   return before;
+  });
   await page.waitForSelector('#foyer:visible');
+  // The returning foyer validates the selection again. Finish that request
+  // before navigating away so the network assertions cover the entire run.
+  await page.waitForFunction(previous=>premiere.preflight?.generation>previous,generation);
+  assert.notEqual(await page.evaluate(()=>premiere.preflight.result.status),'error');
   const final=await page.evaluate(()=>premiere.report());
   save(id+'-measurement',final);
   assert.ok(final.resources.some(e=>e.event==='stage-release'));

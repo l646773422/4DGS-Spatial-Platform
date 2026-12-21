@@ -27,6 +27,10 @@ const vertex=`
  varying vec2 tile,lightUV;
  varying vec3 p,paint,n0;
  varying vec4 tan0;
+ #ifdef GROTTO_FRESCO
+  attribute float lampBlack;
+  varying float soot;
+ #endif
 `+windGLSL;
 const project=`
  void main(){
@@ -36,6 +40,9 @@ const project=`
   n0=normalize(viewToLocal*normalMatrix*normal);
   tan0=vec4(normalize(mat3(stageInverse*modelMatrix)*tangent.xyz),tangent.w);
   paint=color.rgb;tile=uv;lightUV=uv1;
+  #ifdef GROTTO_FRESCO
+   soot=lampBlack;
+  #endif
   vec3 delta=bend();
   p+=delta;
   world.xyz+=transpose(mat3(stageInverse))*delta;
@@ -164,17 +171,21 @@ export async function naturalVenue(layers,assets,signal,style){
   const raw=Uint8Array.from(atob(assets.scene.userData.rings),x=>x.charCodeAt(0));
   const data=new Uint16Array(raw.buffer);
   if(data.length!==8192)throw Error('Invalid skyline');
-  u.skyline=unit(halfTexture(data,2048,4,T.RedFormat));
+  u.skyline=unit(layers.ownTexture(halfTexture(data,2048,4,T.RedFormat)));
   u.skyline.value.wrapS=T.RepeatWrapping;
   style.profile=Float32Array.from(data,T.DataUtils.fromHalfFloat);
  }
  if(style.skyLUT){
   const sky=style.fixedAltitude?skyViewLUT([style.fixedAltitude]):await prepareSky(signal);
   signal.throwIfAborted();
-  u.skyLUT=unit(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat));
+  u.skyLUT=unit(layers.ownTexture(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat)));
  }
  const shadow=shadowReceiver(u,key);
- const material=(mesh,uniforms)=>pbrSurface(mesh,uniforms,style.surfaces[mesh.userData.finish],style.common??'');
+ const material=(mesh,uniforms)=>{
+  const result=pbrSurface(mesh,uniforms,style.surfaces[mesh.userData.finish],style.common??'');
+  style.configureMaterial?.(mesh,result);
+  return result;
+ };
  function lightRig(light,state,scene){
   light.bounce*=style.bounce;
   light.frontFill=style.fill;
