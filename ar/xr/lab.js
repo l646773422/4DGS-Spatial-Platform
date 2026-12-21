@@ -199,7 +199,7 @@ function renderPresets(){
   const a=document.createElement('a');
   const visited=state.done.has(doneKey(p.id));
   a.className='preset-card'+(visited?' done':'');
-  a.href=buildUrl(state.selectedShow,p.params);
+  a.href=buildUrl(state.selectedShow,{...p.params,labGroup:p.num+'-'+p.id});
   a.onclick=()=>{
    state.done.add(doneKey(p.id));
    saveJson(STORAGE_DONE,[...state.done]);
@@ -267,7 +267,7 @@ function renderControls(){
 }
 
 function renderCustomLaunch(){
- const url=buildUrl(state.selectedShow,customParams());
+ const url=buildUrl(state.selectedShow,{...customParams(),labGroup:'custom'});
  $('url-preview').textContent=url;
  $('launch-custom').href=url;
 }
@@ -290,9 +290,14 @@ async function init(){
   const lib=await openLibrary();
   const rev=lib.serverRevision?lib.serverRevision.slice(0,7):'静态站点';
   $('server-rev').textContent=rev;
+  const rep=$('report-state');
+  rep.textContent=lib.reportEnabled?'已开启':'未开启（请用 8443）';
+  rep.style.color=lib.reportEnabled?'var(--ok)':'var(--gold)';
   state.shows=lib.items.map(row=>({...row,isDefault:row.id===lib.defaultShowId}));
  }catch{
   $('server-rev').textContent='离线回退';
+  $('report-state').textContent='未开启';
+  $('report-state').style.color='var(--gold)';
   state.shows=Object.entries(STAGES).map(([id,meta])=>({id,title:meta.name||id,builtin:true,overridden:false,isDefault:false}));
  }
  if(!state.shows.some(s=>s.id===state.selectedShow)){

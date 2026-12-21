@@ -297,6 +297,13 @@ function close(record){
  immersive=null;
  release(record,'audio-release',()=>audio.releaseVenue());
  release(record,'trace-stop',()=>trace?.stop());
+ if(measurement&&recorder.context){
+  const m=measurement.report(diagnostics.current);
+  recorder.context.measurement={frames:m.frames,stereo:m.stereo,refreshHz:m.refreshHz,
+   layerScale:m.layerScale,layerAntialias:m.layerAntialias,fixedFoveation:m.fixedFoveation,
+   floatAccum:m.floatAccum,full:m.full,steady:m.steady,
+   gpuP95Ms:m.gpuTime?.p95Ms??null,peakGpu:m.peakGpu,peakLoadEstimate:m.peakLoadEstimate};
+ }
  const evidence=recorder.finish(record);
  activeSelection=null;busy=false;
  $('theatre').hidden=true;$('foyer').hidden=false;
@@ -515,7 +522,7 @@ async function start(xr,light=lightEntry){
   (tag,data)=>recorder.checkpoint(tag,data),glProbe);
  audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
-  renderScale:xr?scale:null,glTrace:!!glProbe},frames);
+  renderScale:xr?scale:null,glTrace:!!glProbe,query:location.search||null,labGroup:params.get('labGroup')||null},frames);
  if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
