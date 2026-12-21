@@ -82,7 +82,7 @@ const nebulaVertex = /* glsl */`
  uniform float uTravel, uSpeedNorm, uTime, uNebulaAlpha, uOpenProgress, uPartProgress;
 
  varying vec2 vUv;
- varying float vDepthFade;
+ varying float vDepthFade, vViewDepth;
  varying float vSeed;
  varying float vLayerPhase;
  varying float vOpenRadius;
@@ -116,7 +116,9 @@ const nebulaVertex = /* glsl */`
   vLayerPhase = zMod / ${NEBULA_SPAN.toFixed(1)};
   vOpenRadius = mix(0.11, 0.20, uOpenProgress) + uPartProgress * 0.42;
 
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(worldLocal, 1.0);
+  vec4 mv = modelViewMatrix * vec4(worldLocal, 1.0);
+  vViewDepth = -mv.z;
+  gl_Position = projectionMatrix * mv;
  }
 `;
 
@@ -125,13 +127,16 @@ const nebulaFragment = /* glsl */`
  uniform float uTime, uGain, uSpeedNorm;
 
  varying vec2 vUv;
- varying float vDepthFade;
+ varying float vDepthFade, vViewDepth;
  varying float vSeed;
  varying float vLayerPhase;
  varying float vOpenRadius;
 
  void main() {
-  if (vDepthFade < 0.003) discard;
+  // Stage fades hide wrapping slices. Evaluate the eye fade per fragment:
+  // a tilted quad can straddle either clip plane even if its centre is safe.
+  float eyeFade = smoothstep(2.5, 6.5, vViewDepth) * (1.0 - smoothstep(180.0, 210.0, vViewDepth));
+  if (vDepthFade * eyeFade < 0.003) discard;
 
   vec2 q = vUv * 2.0 - 1.0;
   float r = length(q);
@@ -147,38 +152,39 @@ const nebulaFragment = /* glsl */`
 
   float rPerturbed = r + (n1.r - 0.5) * 0.16 + (n2.g - 0.5) * 0.08;
   float innerHole = smoothstep(vOpenRadius * 0.55, vOpenRadius * 1.48, rPerturbed);
-  float outerSkirt = 1.0 - smoothstep(0.42, 0.96, rPerturbed);
+  float outerSkirt = (1.0 - smoothstep(0.42, 0.96, rPerturbed)) * (1.0 - smoothstep(0.84, 0.98, r));
 
   float smoke = smoothstep(0.24, 0.84, n1.r * 0.62 + n2.r * 0.38);
   float wisps = pow(n2.g * 0.65 + n3.a * 0.35, 1.35);
   float density = innerHole * outerSkirt * (smoke * 0.68 + wisps * 0.42);
   if (density < 0.004) discard;
 
-  vec3 deepIndigo = vec3(0.055, 0.048, 0.195);
-  vec3 royalViolet = vec3(0.235, 0.145, 0.465);
-  vec3 softLavender = vec3(0.46, 0.38, 0.78);
-
   float innerRim = exp(-pow(abs(rPerturbed - vOpenRadius * 1.42) * 5.8, 2.0));
   float iridPhase = n1.b * 6.28318 + n2.r * 3.8 + vSeed * 6.28;
   vec3 irid = 0.5 + 0.5 * cos(iridPhase + vec3(0.0, 2.1, 4.2));
   irid = mix(vec3(0.28, 0.65, 0.62), irid, 0.72);
 
-  vec3 col = mix(deepIndigo, royalViolet, clamp(smoke * 1.15, 0.0, 1.0));
-  col = mix(col, softLavender, wisps * 0.38);
-  col += irid * innerRim * (0.20 + 0.22 * n2.g);
-  col += vec3(0.32, 0.24, 0.55) * innerRim * wisps * 0.25;
-
-  float alpha = density * vDepthFade * (0.070 + 0.024 * uSpeedNorm);
+  float alpha = density * vDepthFade * eyeFade * (0.070 + 0.024 * uSpeedNorm);
   float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
-  vec3 outCol = col * uGain;
+  vec3 outCol;
   if (sdr > 0.5) {
-   vec3 vivid = outCol * vec3(1.75, 1.08, 2.05) + irid * innerRim * 0.34 * uGain;
-   outCol = linearToOutputTexel(vec4(vivid, 1.0)).rgb;
-   float luma = dot(outCol, vec3(0.299, 0.587, 0.114));
-   outCol = max(vec3(0.0), mix(vec3(luma), outCol, 1.28));
-   alpha *= 1.75;
+   // Direct blends in display space. Weight the sparse foreground more
+   // than the overlapping distant rings, with the same integral in lite.
+   vec3 violet = mix(vec3(0.22, 0.16, 0.62), vec3(0.64, 0.33, 0.92), smoke);
+   vec3 lavender = vec3(0.76, 0.58, 0.94) + (irid - 0.5) * 0.16;
+   outCol = mix(violet, lavender, innerRim * (0.48 + 0.48 * wisps));
+   alpha *= mix(2.85, 0.96, smoothstep(6.0, 65.0, vViewDepth));
+  } else {
+   vec3 deepIndigo = vec3(0.055, 0.048, 0.195);
+   vec3 royalViolet = vec3(0.235, 0.145, 0.465);
+   vec3 softLavender = vec3(0.46, 0.38, 0.78);
+
+   outCol = mix(deepIndigo, royalViolet, clamp(smoke * 1.15, 0.0, 1.0));
+   outCol = mix(outCol, softLavender, wisps * 0.38);
+   outCol += irid * innerRim * (0.20 + 0.22 * n2.g);
+   outCol += vec3(0.32, 0.24, 0.55) * innerRim * wisps * 0.25;
   }
-  gl_FragColor = vec4(outCol, alpha);
+  gl_FragColor = vec4(outCol * uGain, alpha);
  }
 `;
 
@@ -387,11 +393,14 @@ export function createTunnel(THREE, parent, textures) {
 
  const aSlice = new Float32Array(NEBULA_SLICES_HIGH * 4);
  for (let i = 0; i < NEBULA_SLICES_HIGH; i++) {
-  // Distribute the lite subset across the entire tunnel, including the near end.
-  aSlice[i * 4 + 0] = ((i * 17 % NEBULA_SLICES_HIGH) / NEBULA_SLICES_HIGH) * NEBULA_SPAN + (rng() - 0.5) * 1.4;
-  aSlice[i * 4 + 1] = rng() * Math.PI * 2;
-  aSlice[i * 4 + 2] = 0.86 + rng() * 0.34;
-  aSlice[i * 4 + 3] = rng();
+  // Keep the seeded high layers, but draw every fifth depth slot first
+  // (17 is the inverse of 5 mod 42). Lite then skips at most one slot.
+  const slot = i * 17 % NEBULA_SLICES_HIGH;
+  const offset = (slot * 17 % NEBULA_SLICES_HIGH) * 4;
+  aSlice[offset] = slot / NEBULA_SLICES_HIGH * NEBULA_SPAN + (rng() - 0.5) * 1.4;
+  aSlice[offset + 1] = rng() * Math.PI * 2;
+  aSlice[offset + 2] = 0.86 + rng() * 0.34;
+  aSlice[offset + 3] = rng();
  }
  nebulaGeo.setAttribute('aSlice', new THREE.InstancedBufferAttribute(aSlice, 4));
  nebulaGeo.instanceCount = NEBULA_SLICES_HIGH;

@@ -165,7 +165,7 @@ export class WebXRSessionHost{
    const layerAntialias=this.layer.antialias??null;
    record.layerOptions={stencil,antialias:layerAntialias??antialias,renderScale,layerAntialias,fixedFoveation};
    this.callbacks.trace?.mark('layer-ready',{renderScale,layerAntialias,fixedFoveation});
-   session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
+   session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:220});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
    catch(error){if(mode==='full'||hands)throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}
