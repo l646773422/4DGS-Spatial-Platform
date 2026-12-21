@@ -267,6 +267,14 @@ const ringFragment=shared+output+`
    float distance=summit-h;
    float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
    float silhouette=smoothstep(-aa,aa,distance)*smoothstep(-.036,.024,h)*smoothstep(.008,.044,summit);
+   #ifdef CLASSIC_OPT
+    // Keep the derivative and antialiased outline. Skip interior detail
+    // below 1/16 of an 8-bit alpha step, including empty pixels.
+    if(silhouette*pavilionFade<.000244){
+     gl_FragColor=pavDisplay(pavInk(level,h,summit,.59)*quiet,silhouette);
+     return;
+    }
+   #endif
    float vertical=u*113.+h*3.4+.177*smear.r;
    vec3 rock=pavNoise(vec2(vertical,h*2.71));
    float facet=pavProfile(u-.00068,level).r-pavProfile(u+.00068,level).r;
@@ -283,7 +291,7 @@ const ringFragment=shared+output+`
   #endif
  }`;
 
-export function createPavilionSky(back,uniforms){
+export function createPavilionSky(back,uniforms,classicOpt=false){
  const group=new T.Group();
  group.name='Ink mountains';
  back.add(group);
@@ -294,7 +302,7 @@ export function createPavilionSky(back,uniforms){
  function add(name,geometry,vertexShader,fragmentShader,order,level=0){
   const material=new T.ShaderMaterial({
    uniforms:{...uniforms,gain:skyGain,pavilionFade:fade,level:{value:level}},
-   defines:level===3?{MIST:1}:{},vertexShader,fragmentShader,
+   defines:level===3?{MIST:1}:classicOpt&&fragmentShader===ringFragment?{CLASSIC_OPT:1}:{},vertexShader,fragmentShader,
    transparent:true,depthWrite:false,side:T.DoubleSide
   });
   material.forceSinglePass=true;

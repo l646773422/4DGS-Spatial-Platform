@@ -87,12 +87,13 @@ const fragment=`
   #include <colorspace_fragment>
  }`;
 
-export function arenaLights(back,u,pins){
+export function arenaLights(back,u,pins,classicOpt=false){
  const uniforms={...u,levels:{value:0},headCount:{value:pins.length}};
  const pin=new T.InstancedBufferAttribute(new Float32Array(pins.flat()),3);
  function part(label,g,pass){
   const material=new T.ShaderMaterial({
-   uniforms,vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide,
+   // Only the closed lathed heads passed the stereo culling audit.
+   uniforms,vertexShader:vertex,fragmentShader:fragment,side:classicOpt&&!pass?T.FrontSide:T.DoubleSide,
    ...(pass?{...additive,defines:{[pass]:1}}:{})
   });
   material.forceSinglePass=true;

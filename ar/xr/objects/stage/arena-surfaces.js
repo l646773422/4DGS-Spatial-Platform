@@ -82,10 +82,23 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
   float tread=fract((-p.y+.0001)/steps.w);
   vec4 g=texture2D(grainMap,x*vec2(.56,1.63));
   float rough=.28+.23*g.g;
-  float brush=.68+.32*(stageDetail>=1.?texture2D(grainMap,vec2(a*1.91,r*7.2)).g:.5);
+  #ifdef CLASSIC_OPT
+   // atan changes by a full turn at the seam. Unwrap the angular
+   // derivative before scaling, keeping the original grain coordinates.
+   vec2 angleStep=vec2(dFdx(a),dFdy(a));
+   angleStep-=tau*round(angleStep/tau);
+   vec2 brushX=vec2(1.91*angleStep.x,7.2*dFdx(r));
+   vec2 brushY=vec2(1.91*angleStep.y,7.2*dFdy(r));
+  #else
+   float brush=.68+.32*(stageDetail>=1.?texture2D(grainMap,vec2(a*1.91,r*7.2)).g:.5);
+  #endif
   float room=.31+.15*cos(7.*a)+.093*sin(17.*a-seconds*.21);
   float glint=bell(view.x+.21,.11)+.61*bell(view.x-.24,.07);
-  vec3 gold=brass*brush*(room+.75*glint+.27*fres);
+  #ifdef CLASSIC_OPT
+   vec3 gold=vec3(0.);
+  #else
+   vec3 gold=brass*brush*(room+.75*glint+.27*fres);
+  #endif
   vec3 c=vec3(.004,.007,.013)+night*(.013+.043*g.b);
   float interior=steps.x-.251;
   vec2 boards=mat2(.7071,-.7071,.7071,.7071)*x/.116;
@@ -100,6 +113,11 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
    c=wood*(.43+.68*pool)+night*(.035+.13*fres);
    c+=vec3(.104,.061,.028)*pool*pool*(.57+.09*punch+.13*chorus);
   }else{
+   #ifdef CLASSIC_OPT
+    // The nearest band starts at steps.x-.049, outside the parquet.
+    float brush=.68+.32*(stageDetail>=1.?textureGrad(grainMap,vec2(a*1.91,r*7.2),brushX,brushY).g:.5);
+    gold=brass*brush*(room+.75*glint+.27*fres);
+   #endif
    c+=vec3(.008,.009,.012)*g.a+vec3(.015,.008,.004)*room;
    float seal=line(key-.041,.003,keyWidth)+.54*line(key-.025,.0025,keyWidth);
    c+=gold*seal;

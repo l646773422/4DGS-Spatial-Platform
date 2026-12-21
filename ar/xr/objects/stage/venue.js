@@ -99,6 +99,7 @@ export function assembleVenue(layers,assets,style){
   else if(deck||finish==='Glow'||style.surfaces?.[finish]){
    const fragment=deck?style.deck:style.surfaces?.[finish]??style.glow;
    m.material=painted(uniforms,fragment,deck);
+   if(deck&&style.deckDefines)Object.assign(m.material.defines,style.deckDefines);
   }else if(!materials.has(m.material)){
    materials.add(m.material);
    porcelain(m.material,uniforms,style);
@@ -112,7 +113,7 @@ export function assembleVenue(layers,assets,style){
  });
  A.environmentIntensity=style.environment;
  const extras=style.dress(back,uniforms,meshes,lights);
- return {grounding,shadow:style.shadow,update(state,scene,blend){
+ return {grounding,shadow:style.shadow,eye:extras?.eye,update(state,scene,blend){
   const {clock,stageRoot}=scene;
   grounding.reset();
   uniforms.stageInverse.value.fromArray(stageRoot.matrix).invert();

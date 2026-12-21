@@ -198,6 +198,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    this.hasOpaqueDepth=!!lampVisible||back.visible||(scene.opening?.bookAlpha??0)>0;
   },
   eye(view,lens,inv){
+   set.eye?.(view);
    const v=view.viewport;
    uniforms.viewport.value.set(v.x,v.y,v.width,v.height);
    uniforms.inverseProjection.value.copy(inv);

@@ -296,7 +296,8 @@ export function buildNova(layers,assets){
    mesh.material=emissive(mesh,uniforms);
   }else alloy(mesh.material,uniforms);
   const [start,length,axis,bias]=windows[zone];
-  waves.push({zone,start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff)});
+  const closedIris=layers.experiments?.classicOpt&&mesh===parts.get('Iris')&&surface==='Crystal';
+  waves.push({zone,start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff,closedIris)});
  }
  const center=new T.Vector3(0,1.96,-9.13);
  const well=aperture(center,uniforms);
