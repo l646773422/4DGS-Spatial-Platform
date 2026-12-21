@@ -4,7 +4,8 @@ const {run}=require('./show-browser.cjs');
 const assert=require('node:assert/strict');
 const {copyFileSync,mkdirSync,statSync}=require('node:fs');
 const path=require('node:path');
-process.env.SHOW_TEST_GROUP='triptych';
+process.env.SHOW_TEST_GROUP=process.env.TRIPTYCH_GROUP||'triptych';
+const flags=new URLSearchParams(process.env.TRIPTYCH_FLAGS);
 const stages=['snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
 const first=process.argv[2]||'all';
 const selected=first==='all'?stages:[first];
@@ -33,6 +34,8 @@ const details={
   ['vault',15,[[.01,1.55,.33],[0,6.12,0],48]],
   ['niche',15,[[1.91,1.84,1.77],[0,1.48,-6.06],36]],
   ['mural',15,[[.1,1.62,.27],[-4.,1.76,-.31],49]],
+  ['soot',15,[[-2.52,1.54,-.936],[-4.,1.57,-.936],53]],
+  ['lamp-foot',15,[[1.49,.74,.86],[2.446,.09,.148],42]],
   ['door',14,[[0,1.62,.27],[0,2.24,5.47],61]],
   ['side',15,[[3.11,1.28,.8],[0,1.,.39],63]]
  ]
@@ -108,7 +111,7 @@ function verify(r,id,shadow){
 }
 
 async function boot(page,origin,id,cast,extra=''){
- await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+id+extra);
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+id+extra+'&'+flags);
  await page.waitForFunction(()=>window.premiere?.preflight);
  assert.equal(await page.locator('#venues button[aria-pressed=true]').getAttribute('data-show'),id);
  if(cast==='range'){
@@ -241,6 +244,7 @@ async function performancePass(context,id,capture){
  await snapIn(page);
  const before=await capture('before',.82);
  assert.ok(before.daylight<.35);
+ if(id==='dunhuang-grotto')await capture('single-wick',1.3);
  if(real)await capture('moon',1.5,angle(170,.095,51));
  await capture('rise',2.6);
  await capture('rim',4.45);
@@ -267,6 +271,20 @@ async function performancePass(context,id,capture){
  await capture('zenith',13,[[0,1.55,2.1],[0,6.12,0],68]);
  await capture('shoe',11.212,[[.51,.34,1.47],[0,.12,0],28]);
  for(const args of details[id])await capture(...args);
+ if(id!=='dunhuang-grotto'){
+  await capture('seam',13,angle(180,.075,19));
+  await capture('grazing',13,[[.2,.32,1.1],[-.7,.35,-6.8],32]);
+ }
+ if(id==='dunhuang-grotto'){
+  // Freeze a left wave at the same age in both arms. controls() also sends
+  // a live gesture through the input path during playback.
+  await page.evaluate(()=>{
+   const {scene}=premiere,{clock}=scene.snapshot;
+   scene.lastCue={kind:'wave',side:'left',at:clock.time-.25,revision:clock.revision};
+  });
+  await capture('wave',null);
+  assert.ok(await page.evaluate(()=>premiere.scene.snapshot.stageState.response>.1));
+ }
  for(const t of [16,26,28,60,600]){
   const loop=await capture('loop-'+t,t);
   assert.equal(loop.t,t);assert.deepEqual(loop.cues,full.cues);

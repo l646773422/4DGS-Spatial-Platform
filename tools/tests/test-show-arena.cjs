@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const {run}=require('./show-browser.cjs');
 
 run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
- await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena');
+ const classic=process.argv.includes('--classic');
+ await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena'+(classic?'&classicOpt=1':''));
  await page.waitForSelector('#enter:enabled');
  const {STAGES}=await import('../../ar/xr/show-blueprint.js');
  assert.equal(await page.locator('#venues button').count(),Object.keys(STAGES).length);
@@ -42,6 +43,8 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
    return {t:s.clock.time,draws,stats,calls,triangles,visible,expected:s.evaluated.widgets[0].remaining,
     value:panel.getW(0),punch:a.getObjectByName('Arena spotlights').material.uniforms.punch.value,
     lamps:a.getObjectByName('Arena spotlights').geometry.instanceCount,
+    brush:!!a.getObjectByName('Walnut dance floor').material.defines.CLASSIC_OPT,
+    sides:['Arena spotlights','Arena light shafts','Stage light pools','Walnut dance floor'].map(n=>a.getObjectByName(n).material.side),
     pendants:a.getObjectByName('Gold pendants').geometry.instanceCount,
     lost:session.gl.isContextLost(),gl:session.gl.getError(),bloom:session.renderer.desktopOptions.bloom,
     pcm:audio.ledger.peak,bytes:box.ledger.totalAllocatedBytes};
@@ -49,6 +52,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
   await screenshot((lite?'direct-':'desktop-')+t);
   assert.ok(!data.lost&&data.gl===0&&data.pcm<=24*1024**2);
   assert.equal(data.lamps,16);assert.equal(data.bloom,!lite);
+  assert.equal(data.brush,classic);assert.deepEqual(data.sides,[classic?0:2,2,2,2]);
   assert.equal(data.expected,Math.ceil(28-t));
   if(t>=6){
    assert.ok(data.calls<=32&&data.triangles<=48000);

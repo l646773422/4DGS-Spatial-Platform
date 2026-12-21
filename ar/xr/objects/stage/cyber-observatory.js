@@ -8,6 +8,7 @@ import {createObservatoryRings} from './observatory-rings.js';
 // The chapter ring is engraved in degrees. Small numerals are made from
 // seven rounded, joined strokes in the same space as the brass graduation.
 const deck=`
+ uniform vec4 uRitual;
  float number(vec2 q,int digit){
   const int masks[10]=int[10](63,6,91,79,102,109,125,7,127,111);
   int bits=masks[clamp(digit,0,9)];
@@ -65,16 +66,31 @@ const deck=`
   float meridian=line(hatch(axis*18.)*grid,.004);
   float latitude=line(hatch(atan(grid*.9)*7.7),.006);
   base+=vec3(.021,.065,.098)*max(meridian,latitude);
+  #ifdef CLASSIC_OPT
+  vec2 axes[3];
+  vec3 offsets,strokes;
+  #endif
   for(int j=0;j<3;j++){
    float i=float(j);
    vec2 ellipse=turn(chart,.89*i+.35)+vec2(.177*i,-.134);
    ellipse.x*=1.35+.29*i;
    float orbit=length(ellipse)-1.13-.375*i;
+   // Evaluate all three widths on complete quads before the enamel
+   // test. A per-iteration branch also perturbs tiny highlights on ANGLE.
+   float stroke=line(orbit,.0025);
+   #ifdef CLASSIC_OPT
+   axes[j]=ellipse;offsets[j]=orbit;strokes[j]=stroke;
+  }
+  if(r<1.878)for(int j=0;j<3;j++){
+   float i=float(j);
+   vec2 ellipse=axes[j];
+   float orbit=offsets[j],stroke=strokes[j];
+   #endif
    float path=atan(ellipse.x,-ellipse.y)/tau;
-   float tail=fract(.15*i+clock*(.031-.005*i)-path);
+   float tail=fract(.15*i+(clock+uRitual.x)*(.031-.005*i)-path);
    float head=min(tail,1.-tail);
    vec3 tint=mix(blue,bronze,.237*i*i);
-   base+=line(orbit,.0025)*tint*(.115+.45*exp(-tail*29.));
+   base+=stroke*tint*(.115+.45*exp(-tail*29.));
    base+=tint*bell(orbit,.017)*bell(head,.0022)*(.86+.21*music.y);
   }
   // The static scale sits above the moving orrery, independent of the eye.
@@ -123,6 +139,7 @@ const glow=`
 export function buildObservatory(layers,assets){
  return assembleVenue(layers,assets,{
   id:'cyber-observatory',deck,glow,environment:.669,edge:0xffb161,
+  deckDefines:layers.experiments?.classicOpt?{CLASSIC_OPT:1}:null,
   left:[1.,.51,.162],right:[.224,.684,1.],key:[-.58,.41,.7],strength:.96,
   coat:`
    float edge=grazing*grazing;

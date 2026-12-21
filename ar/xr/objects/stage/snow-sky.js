@@ -83,6 +83,16 @@ export const snowSky=solarSky+`
   return c;
  }
 
+ #ifdef NOISE_LUT
+ vec4 ridgeFootprint(vec2 delta){
+  delta.x-=2.*PI_N*round(delta.x/(2.*PI_N));
+  vec2 face=abs(delta)*vec2(149.,1.37);
+  // The erode warp stays behind coverage rejection. Bound its two
+  // octaves by the maximum slope of cubic interpolation on [0,1].
+  vec2 warp=min(vec2(1.),1.5*(face.x+face.y)*vec2(1.,1.31));
+  return vec4(abs(delta)*vec2(957.,4.6)+warp,face*3.21);
+ }
+ #endif
  void ridge(inout vec4 acc,vec3 eye,vec3 d,float ring,float r,vec2 range){
   float len=max(length(d.xz),.00001);
   vec2 hit=ringHit(eye.xz,d.xz/len,r);
@@ -91,6 +101,9 @@ export const snowSky=solarSky+`
   float px=max(.003,.82*fwidth(h-y));
   vec2 bedding=vec2(az*(2.4+ring*1.4),y*.099+sin(az*17.)*.15);
   vec2 dx=dFdx(bedding),dy=dFdy(bedding);
+  #ifdef NOISE_LUT
+   vec4 sx=ridgeFootprint(dFdx(vec2(az,y))),sy=ridgeFootprint(dFdy(vec2(az,y)));
+  #endif
   float cover=(1.-smoothstep(-px,px,y-h))*smoothstep(-.43,.26,y);
   if(acc.a>=1.||cover<=0.||d.y>=.48)return;
   float t=clamp(y/max(.03,h),.025,.978);
@@ -99,12 +112,18 @@ export const snowSky=solarSky+`
   vec2 uv=vec2(az*.15915494309+.5,1.-(range.x+range.y*t))+(erode-.5)*vec2(.00076,.0047);
   vec3 detail=pow(max(vec3(0.),textureLod(relief,uv,0.).rgb),vec3(.455));
   float strata=textureGrad(cragStone,bedding+erode*.071,dx,dy).g;
-  float chips=rockNoise(vec2(az*957.,y*4.6)+erode);
+  #ifdef NOISE_LUT
+   float chips=colourSample(vec2(az*957.,y*4.6)+erode,sx.xy,sy.xy).x;
+   float grainFine=colourSample(faceCoord*3.21,sx.zw,sy.zw).x;
+  #else
+   float chips=rockNoise(vec2(az*957.,y*4.6)+erode);
+   float grainFine=rockNoise(faceCoord*3.21);
+  #endif
   float grain=clamp(.64*sqrt(strata)+.42*chips,0.,1.);
   float snow=smoothstep(.28,.91,detail.r+.73*(grain-.47)),face=detail.g;
   float azSun=acos(clamp(cos(az+.17453),-1.,1.));
   float glow=smoothstep(-.052,.015,sun.y+(ring-1.)*.045);
-  float fine=.18+abs(erode.y-.5)*.77+.22*rockNoise(faceCoord*3.21);
+  float fine=.18+abs(erode.y-.5)*.77+.22*grainFine;
   float slope=clamp(.42+(.5-face)*sign(sin(az+.17453))*1.55+.14*(grain-.36),0.,1.);
   float summit=smoothstep(.49,.98,t+.047*fine);
   float raking=glow*smoothstep(.51,.865,.58*slope+.25*summit+.17*detail.b+.13*theatreCues.z);

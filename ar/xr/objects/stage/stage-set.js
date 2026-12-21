@@ -3,6 +3,8 @@ import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 import {stageDetail} from './detail.js';
+import {stageExperiments} from './experiments.js';
+import {writeRitual} from './opening-rituals.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -15,9 +17,9 @@ export const BUILDERS=Object.freeze({
  'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
 });
 
-function inventory(scenes,assets,spectacle){
+function inventory(scenes,assets,spectacle,generated){
  const owned=o=>assets?.owns(o);
- const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
+ const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set(generated);
  function visit(o){
   if(spectacle?.owns(o))return;
   if(o.geometry)geometry.add(o.geometry);
@@ -71,7 +73,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
   theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
-  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
+  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()},
+  uRitual:{value:new T.Vector4(0,0,0,0)}
  };
  if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
@@ -82,7 +85,13 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
   stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
- const layers={A,C,back,front,uniforms,premiere};
+ const experiments=stageExperiments();
+ // A load may be cancelled before generated maps reach a material. Register
+ // them immediately and deduplicate with the normal inventory on both exits.
+ const generated=new Set();
+ const layers={A,C,back,front,uniforms,premiere,experiments,ownTexture(texture){
+  generated.add(texture);return texture;
+ }};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
@@ -128,13 +137,14 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   mixer?.stopAllAction();
   mixer?.uncacheRoot(assets.scene);
   assets?.dispose();
-  inventory(scenes,assets).dispose();
+  inventory(scenes,assets,null,generated).dispose();
   throw error;
  }
- const resources=inventory(scenes,assets,spectacle);
+ const resources=inventory(scenes,assets,spectacle,generated);
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
+  experiments,
   ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
@@ -146,6 +156,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},
   update(root,blend,options,time,scene){
    const {clock,stageState:state}=scene;
+   // Shared by steady / reconstruction materials, sky, actors and air.
+   // All variants compile in the host's normal cold passes, even at t=0.
+   writeRitual(uniforms.uRitual.value,premiere&&experiments.ritual&&scene.ritualStage===id?id:null,clock.time,state);
    for(const group of [back,front]){
     group.position.fromArray(root.center);
     group.rotation.y=root.yaw;
@@ -190,6 +203,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    this.hasOpaqueDepth=!!lampVisible||back.visible||(scene.opening?.bookAlpha??0)>0;
   },
   eye(view,lens,inv){
+   set.eye?.(view);
    const v=view.viewport;
    uniforms.viewport.value.set(v.x,v.y,v.width,v.height);
    uniforms.inverseProjection.value.copy(inv);

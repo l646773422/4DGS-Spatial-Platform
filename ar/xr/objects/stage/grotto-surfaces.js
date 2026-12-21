@@ -1,6 +1,9 @@
 // Pigment loss and gold follow the surface. The lamp-black pools also
 // depend on the distance to each wick, in metres above the pavement.
 const wall=`
+ #ifdef GROTTO_FRESCO
+  varying float soot;
+ #endif
  vec3 finishSurface(vec3 v,vec3 atlas){
   vec2 layers=tile*vec2(2.,1.);
   vec3 base=texture2D(baseMap,tile).rgb;
@@ -8,7 +11,10 @@ const wall=`
   vec4 film=texture2D(dataMap,p.xy*.21+p.zy*vec2(.341,.053));
   vec3 clay=texture2D(bumpMap,layers).rgb;
   vec3 n=bumpNormal(clay,.69);
-  float ochre=.84+.29*clay.r+.19*ridgeNoise(layers*20.);
+  float ochre=.84+.29*clay.r+.19*colourRidge(layers*20.);
+  #ifdef GROTTO_FRESCO
+  float smoke=soot;
+  #else
   float smoke=0.;
   for(int i=0;i<12;i++){
    vec3 q=p-wick[i].xyz;
@@ -17,6 +23,7 @@ const wall=`
    float side=length(q.xz)/(.36+height*.387);
    smoke+=bell(side)*smoothstep(-.22,.46,q.y)*(1.-smoothstep(1.16,2.64,height));
   }
+  #endif
   float lead=min(1.,age.g*1.14);
   float salt=smoothstep(.05,.57,age.a)*(1.-smoothstep(.07,.63,p.y+.18*film.r));
   float peel=clamp(.78*age.r+.46*film.r,0.,1.);
@@ -61,7 +68,7 @@ const niche=`
   tint=mix(tint,vec3(.377,.239,.135),.68*(1.-smoothstep(.55,.69,halo)));
   tint=mix(tint,vec3(.37,.248,.129),age.r);
   tint*=.89-.17*age.b+.37*plaster.r+.14*clamp(rays,0.,1.)+.048*feather;
-  tint*=.81+.26*ridgeNoise(uv*8.6)+.17*ridgeNoise(uv*48.);
+  tint*=.81+.26*colourRidge(uv*8.6)+.17*colourRidge(uv*48.);
   float door=windowOnWall();
   return tint*(enclosure(n,atlas)*.39+daylight*door*(.43+.31*max(0.,dot(n,sun))));
  }
@@ -73,7 +80,7 @@ const lacquer=`
   vec4 age=texture2D(dataMap,tile);
   float grain=rockNoise(tile*vec2(31.,4.));
   vec3 tone=mix(paint,vec3(.133,.071,.042),.24+.43*age.r+.21*age.b);
-  float sweep=step(4.93,p.y)*gilding;
+  float sweep=step(4.93,p.y)*ceilingGold();
   vec3 soft=vec3(1.,.726,.395)*(.123+.137*sweep)*theatreCues.z;
   vec3 c=tone*(enclosure(n,atlas)+soft)*(.672+.32*grain);
   return c+reflectionProbe(v,n,.551)*.084*theatreCues.z;
@@ -88,7 +95,7 @@ const relief=`
   float ceiling=step(5.,p.y);
   vec3 side=normalize(vec3(.65,-.47,.54));
   float incident=max(.0,dot(n,side));
-  float glow=theatreCues.z*(.118+.342*incident)+gilding*ceiling*(.118+.432*incident);
+  float glow=theatreCues.z*(.118+.342*incident)+ceilingGold()*ceiling*(.118+.432*incident);
   vec3 light=enclosure(n,atlas)+daylight*glow;
   if(p.z< -5.7)light+=daylight*windowOnWall()*.22;
   return mineral*(.27+.73*atlas.r)*light*(.77+.29*rockNoise(tile*11.3));
@@ -96,6 +103,12 @@ const relief=`
 `;
 
 const vault=`
+ #ifdef GROTTO_OPT
+ uniform highp sampler2D silkMap;
+ vec3 paintedSilk(vec2 uv,vec3 plaster){
+  return texture2D(silkMap,(uv+plaster.xy*.021)*.5).rgb;
+ }
+ #else
  vec3 paintedSilk(vec2 uv,vec3 plaster){
   vec2 grid=uv+plaster.xy*.021;
   vec2 cell=fract(grid)-.5;
@@ -125,6 +138,7 @@ const vault=`
   float bead=softLine(r-.039,.029);
   return mix(colour,cream,clamp(bead+.74*quatrefoil+.57*anther,0.,1.));
  }
+ #endif
  vec3 finishSurface(vec3 v,vec3 atlas){
   vec3 N=gl_FrontFacing?n0:-n0;
   bool slope=abs(N.y)>.41&&abs(N.y)<.987;
@@ -143,8 +157,8 @@ const vault=`
   vec3 tone=mix(lattice,.8*band,frieze);
   tone=mix(tone,vec3(.197,.081,.031),smoothstep(.197,.94,age.r));
   tone*=.802-.211*age.b+.36*texel.r;
-  float dusty=.71+.35*ridgeNoise(q*5.16);
-  float glow=.071*theatreCues.x+.156*theatreCues.z+.29*gilding;
+  float dusty=.71+.35*colourRidge(q*5.16);
+  float glow=.071*theatreCues.x+.156*theatreCues.z+.29*ceilingGold();
   vec3 light=enclosure(n,atlas)+daylight*glow;
   return tone*light*dusty*(.31+.69*atlas.r);
  }
@@ -158,7 +172,7 @@ const gilt=`
   if(p.z< -5.6)t=vec3(1.61-p.y,p.x,0.);
   if(p.y>5.12)t=vec3(p.z,0.,-p.x);
   float ceiling=step(5.,p.y);
-  float light=mix(.34*theatreCues.x+.66*theatreCues.z,gilding,ceiling);
+  float light=mix(.34*theatreCues.x+.66*theatreCues.z,ceilingGold(),ceiling);
   float burnish=smoothstep(.34,.95,age.b);
   float wave=bell(3.4*(p.x+2.7-5.4*theatreCues.z))*theatreCues.z;
   float wear=clamp(.51*age.r+.38*burnish+.463*rockNoise(tile*8.7),0.,1.);
@@ -206,9 +220,18 @@ const floor=`
   colour*=.69+.31*data.r;
   colour=mix(colour,vec3(.256,.097,.033),chiselled*.69);
   float response=gesture.w*(.32+.57*chiselled)*smoothstep(1.49,2.,r)*deck;
+  #ifdef GROTTO_OPT
+  vec3 pool=sunPool(n);
+  vec3 light=enclosure(n,atlas)+pool;
+  #else
   vec3 light=enclosure(n,atlas)+sunPool(n);
+  #endif
   float reflection=ggx(n,v,sun,rough,normalVariance(n))*.251;
+  #ifdef GROTTO_OPT
+  vec3 c=light*colour+daylight*reflection*pool+vec3(.67,.431,.124)*response;
+  #else
   vec3 c=light*colour+daylight*reflection*sunPool(n)+vec3(.67,.431,.124)*response;
+  #endif
   float contact=1.-.48*bell((r-2.19)/.074)*(1.-deck);
   if(r>2.17){
    vec2 mirrored=vec2(abs(p.x),p.z);
@@ -254,7 +277,8 @@ export const grottoSurfaces={
  Deck:{fragment:floor},Pavement:{fragment:floor},Petals:{fragment:sandStone},
  Dust:{fragment:sandStone},Cliff:{fragment:sandStone,double:true},
  Gilt:{fragment:gilt,double:true},Bronze:{fragment:bronze,double:true},Coffers:{fragment:lacquer},
- Relief:{fragment:relief,double:true},Roof:{fragment:vault,double:true},Fresco:{fragment:wall},Niche:{fragment:niche},
+ Relief:{fragment:relief,double:true},Roof:{fragment:vault,double:true,colourNoise:true},
+ Fresco:{fragment:wall,colourNoise:true},Niche:{fragment:niche,colourNoise:true},
  Silk:{double:true,bend:`
   vec3 bend(){
    float f=tile.y;

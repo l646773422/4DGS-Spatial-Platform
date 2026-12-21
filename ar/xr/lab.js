@@ -1,5 +1,6 @@
 import {openLibrary} from './show-library.js';
 import {STAGES} from './show-blueprint.js';
+import {stageFeatures} from './objects/stage/experiments.js';
 
 const STORAGE_SHOW='lumina-lab-show';
 const STORAGE_DONE='lumina-lab-done';
@@ -62,6 +63,14 @@ const PRESETS=[
  }
 ];
 
+const B1={
+ stageOpt:'本台性能组合',ridgeLut:'雪原 · 山脊高度表',noiseLut:'自然台 · 低对比噪声表',
+ steppeDefer:'草原 · 延迟云层',grottoOpt:'敦煌 · 筛灯与藻井',classicOpt:'经典台 · 局部着色与剔除',
+ ritual:'专属启幕 · 仅原版短场'
+};
+const NATURAL={
+ 'snowfield-sunrise':'ridgeLut','steppe-horizon':'steppeDefer','dunhuang-grotto':'grottoOpt'
+};
 const CONTROLS=[
  {key:'xrMsaa',label:'硬件 MSAA（仅 Direct 图层）',options:[
   {value:'',label:'默认开'},
@@ -107,7 +116,11 @@ const CONTROLS=[
   {value:'autoplay',label:'自动开播'},
   {value:'remote',label:'允许远程流式'},
   {value:'all',label:'显示全部剧目'}
- ]}
+ ]},
+ ...['stageOpt',...stageFeatures,'ritual'].map(key=>({key,label:B1[key]+' ('+key+')',options:[
+  {value:'',label:stageFeatures.includes(key)?'跟随组合':'默认关'},
+  {value:'1',label:'开'},{value:'0',label:'关'}
+ ]}))
 ];
 
 const $=id=>document.getElementById(id);
@@ -122,6 +135,7 @@ function saveJson(key,val){
 
 const state={
  shows:[],
+ quality:sessionStorage.getItem('lumina-lab-b1-quality')==='clear'?'clear':'direct',
  selectedShow:sessionStorage.getItem(STORAGE_SHOW)||'snowfield-sunrise',
  done:new Set(loadJson(STORAGE_DONE,[])),
  custom:Object.assign({
@@ -155,10 +169,51 @@ function customParams(){
  if(c.extra==='autoplay')out.autoplay='1';
  else if(c.extra==='remote')out.allowRemoteSequence='1';
  else if(c.extra==='all')out.all='1';
+ for(const key of Object.keys(B1))if(c[key])out[key]=c[key];
  return out;
 }
 
+function renderPairs(){
+ const wrap=$('b1-pairs');
+ wrap.textContent='';
+ for(const btn of $('b1-quality').children){
+  const active=btn.dataset.quality===state.quality;
+  btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
+  btn.onclick=()=>{
+   state.quality=btn.dataset.quality;
+   try{sessionStorage.setItem('lumina-lab-b1-quality',state.quality);}catch{}
+   renderPairs();
+  };
+ }
+ const row=state.shows.find(s=>s.id===state.selectedShow);
+ const feature=NATURAL[row?.stageId??state.selectedShow];
+ const keys=feature?[feature,'noiseLut','stageOpt']:['classicOpt','stageOpt'];
+ if(row?.builtin&&!row.overridden)keys.push('ritual');
+ for(const key of keys){
+  const card=document.createElement('article');
+  card.className='pair-card';
+  const title=document.createElement('div'),detail=document.createElement('p'),links=document.createElement('div');
+  title.className='preset-title';title.textContent=B1[key];
+  detail.className='preset-desc';
+  detail.textContent=key+'=0 / 1 · '+(key==='ritual'?'性能组合关，正常动态下观察前 9 秒':'启幕关，其他参数保持默认');
+  links.className='pill-row';
+  for(const [arm,value] of [['A','0'],['B','1']]){
+   const a=document.createElement('a');
+   const labGroup=['B1',state.quality,key,arm].join('-');
+   const params={stageOpt:'0',ritual:'0',[key]:value,labGroup};
+   if(state.quality==='clear')params.xrQuality='clear';
+   a.href=buildUrl(state.selectedShow,params);
+   a.textContent=value==='1'?'B · 开':'A · 关';
+   a.className='pill-btn'+(value==='1'?' active':'');
+   a.setAttribute('aria-label',B1[key]+' '+a.textContent);
+   links.append(a);
+  }
+  card.append(title,detail,links);wrap.append(card);
+ }
+}
+
 function renderShows(){
+ renderPairs();
  const wrap=$('show-grid');
  wrap.textContent='';
  for(const item of state.shows){
@@ -252,7 +307,7 @@ function renderControls(){
   for(const opt of ctrl.options){
    const btn=document.createElement('button');
    btn.type='button';
-   btn.className='pill-btn'+(state.custom[ctrl.key]===opt.value?' active':'');
+   btn.className='pill-btn'+((state.custom[ctrl.key]??'')===opt.value?' active':'');
    btn.textContent=opt.label;
    btn.onclick=()=>{
     state.custom[ctrl.key]=opt.value;

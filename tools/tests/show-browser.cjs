@@ -8,7 +8,7 @@ const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../..');
 
-async function run(name,test,viewport={width:1440,height:900}){
+async function run(name,test,viewport={width:1440,height:900},args=[]){
  const group=(process.env.SHOW_UPGRADE||name.startsWith('upgrade-'))?'show-upgrade':'show-editor';
  const out=path.join(root,'test-results',process.env.SHOW_TEST_GROUP||group,name);
  fs.mkdirSync(out,{recursive:true});
@@ -25,7 +25,7 @@ async function run(name,test,viewport={width:1440,height:900}){
    stopped.then(()=>{throw Error('Server startup failed');})
   ]);
   const origins=[info.origin,info.wifi,info.static];
-  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE,args});
   page=await browser.newPage({viewport});
   page.setDefaultTimeout(30000);
   const fail=s=>{errors.push(String(s));console.error(String(s).slice(0,600));};

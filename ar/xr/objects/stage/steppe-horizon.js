@@ -11,6 +11,7 @@ export function buildSteppe(layers,assets,signal){
  return naturalVenue(layers,assets,signal,{
   id:'steppe-horizon',left:[1,.76,.39],right:[.49,.72,1.],edge:0xffdaa2,strength:1.13,
   bounce:1.,fill:.45,skyLUT:true,fixedAltitude:28,horizonRange:.56,sky:steppeSky,common:steppeLight,
+  skyDefines:layers.experiments.steppeDefer?{STEPPE_DEFER:1}:{},
   surfaces:{Deck:grassFloorSurface,Earth:grassFloorSurface,Grass:blades,Stone:stones,
    Timber:larch,Cotton:banners,BellMetal:wheel,Horse:wheel},
   textures({Deck,Earth,Grass,BellMetal,Horse}){
@@ -26,8 +27,11 @@ export function buildSteppe(layers,assets,signal){
    return 28;
   },
   incident(u){
-   const {x,y}=u.passage.value,base=u.base.value;
-   return .19+.81*cloudGap([base.x,.85,base.y],sun,x,y);
+   const {x,y}=u.passage.value,base=u.base.value,sweep=u.uRitual.value;
+   const point=[base.x,.85,base.y];
+   let gap=cloudGap(point,sun,x,y);
+   if(sweep.x>0)gap+=(1-gap)*sweep.x*cloudGap(point,sun,sweep.y,sweep.z);
+   return .19+.81*gap;
   },
   air:steppeLife
  });

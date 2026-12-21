@@ -60,7 +60,11 @@ run('upgrade-xr-intro',async({page,origin,file,token})=>{
   assert.equal(title.state.canTurn,false);
   await until(()=>!premiere.host.renderer.renderScene.opening&&premiere.host.renderer.renderScene.actorTime>.15);
   const actor=await snap('performer');assert.equal(actor.phase,'visible');
+  // Returning to the foyer starts a fresh actor preflight. Finish that
+  // request before navigating to the next mode, including under load.
+  const generation=await page.evaluate(()=>premiere.preflight.generation);
   await stop(page);
+  await page.waitForFunction(g=>premiere.preflight?.generation>g,generation);
   console.log('PASS',mode,'two eyes, room pose, card, title, performer, teardown');
  }
  return report;

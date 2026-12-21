@@ -4,6 +4,7 @@ import {SessionDiagnostics} from '../../spatial/diagnostics.js';
 import {WebXRSessionHost,xrLayerOptions} from '../../spatial/webxr-host.js';
 import {XRMeasurement} from './measurement.js';
 import {premiereAccumulation} from './render-options.js';
+import {stageExperiments} from '../objects/stage/experiments.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -298,6 +299,11 @@ function close(record){
  if(live)reduced=live.intro.reducedMotion;
  if(record.firstFatal)release(record,'trace-error',()=>trace?.error(record.firstFatal.stage,record.firstFatal));
  const secondary=(stage,error)=>record.secondary.push(errorDetail(stage,error));
+ if(session&&recorder.context){
+  const stage=session.renderer?.stage;
+  recorder.context.measurement={frames:session.frameId,stageExperiments:stage?.box?.experiments??stageExperiments(params),
+   stageTarget:stage?.stageTarget??null};
+ }
  release(record,'desktop-release',()=>session?.dispose(secondary));session=null;
  immersive=null;
  release(record,'audio-release',()=>audio.releaseVenue());
@@ -305,6 +311,7 @@ function close(record){
  if(measurement&&recorder.context){
   const m=measurement.report(diagnostics.current);
   recorder.context.measurement={frames:m.frames,stereo:m.stereo,refreshHz:m.refreshHz,
+   stageExperiments:m.stageExperiments,stageTarget:m.stageTarget,actorScale:m.actorScale,
    layerScale:m.layerScale,layerAntialias:m.layerAntialias,fixedFoveation:m.fixedFoveation,
    floatAccum:m.floatAccum,full:m.full,steady:m.steady,
    gpuP95Ms:m.gpuTime?.p95Ms??null,peakGpu:m.peakGpu,peakLoadEstimate:m.peakLoadEstimate};
@@ -528,7 +535,8 @@ async function start(xr,light=lightEntry){
  audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
   renderScale:xr?scale:null,glTrace:!!glProbe,query:location.search||null,labGroup:params.get('labGroup')||null},frames);
- if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
+ measurement=null;
+ if(xr){mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
  try{audio.unlock();}catch(e){

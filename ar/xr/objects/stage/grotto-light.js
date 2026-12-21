@@ -1,12 +1,34 @@
 export const grottoLight=`
  uniform vec4 wick[12];
  uniform float gilding;
+ uniform vec4 uRitual;
+ float ceilingGold(){return gilding+uRitual.z;}
  uniform sampler2D sand;
  const vec3 daylight=vec3(1.,.92,.8);
  const vec3 flame=vec3(1.,.52,.18);
+ #ifdef GROTTO_FRESCO
+  uniform highp ivec4 lampZones[48];
+ #elif defined(GROTTO_SUBSET)
+  uniform int lampIndices[12],lampCount;
+ #endif
  vec3 lampPools(vec3 n){
+  #ifdef GROTTO_EMPTY
+  return vec3(0.);
+  #else
   float pool=0.;
+  #ifdef GROTTO_FRESCO
+  if(p.y>1.01+sqrt(10.32))return vec3(0.);
+  int slab=int(clamp(floor(p.z/1.5)+4.,0.,7.));
+  int zone=(slab*2+int(p.x>=0.))*3;
+  for(int j=0;j<12;j++){
+   int i=lampZones[zone+j/4][j%4];
+   if(i<0)break;
+  #elif defined(GROTTO_SUBSET)
+  for(int j=0;j<lampCount;j++){
+   int i=lampIndices[j];
+  #else
   for(int i=0;i<12;i++){
+  #endif
    vec3 d=wick[i].xyz-p;
    float r=dot(d,d);
    if(r>10.32||wick[i].w<=0.)continue;
@@ -15,6 +37,7 @@ export const grottoLight=`
    pool+=wick[i].w*falloff*(.062+.94*nl);
   }
   return flame*(.418*pool);
+  #endif
  }
  vec3 enclosure(vec3 n,vec3 atlas){
   vec2 bake=4.*atlas.gb*atlas.gb;
@@ -26,6 +49,9 @@ export const grottoLight=`
  }
  vec3 sunPool(vec3 n){
   float beam=windowLight(p,sun)*theatreCues.x;
+  #ifdef GROTTO_OPT
+   if(beam==0.)return vec3(0.);
+  #endif
   float direct=beam*(1.-.88*actorShade(p,sun,4.1));
   vec3 open=daylight*direct*(.14+1.74*max(.0,dot(sun,n)));
   return open;

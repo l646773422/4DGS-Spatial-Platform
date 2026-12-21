@@ -15,9 +15,13 @@ const wave=`
   return mix(color,lineTint*(.12+fringe*1.53),intensity)+lineTint*exp(-edge*32.)*.52;
  }`;
 
-export function reconstruction(mesh,space,axis,bias,color){
- const stable=mesh.material;
+export function reconstruction(mesh,space,axis,bias,color,frontOnly=false){
+ const stable=mesh.material,authoredSide=stable.side;
  const variant=stable.clone();
+ // A cut through a closed mesh can still reveal its inside. Never
+ // propagate steady-state culling to the discard-capable scan program.
+ variant.side=authoredSide;
+ if(frontOnly&&authoredSide===T.DoubleSide)stable.side=T.FrontSide;
  if(stable.isShaderMaterial)variant.uniforms=stable.uniforms;
  const assembly={value:0},direction={value:new T.Vector4(...axis,bias)};
  const tint={value:new T.Color(color)};
