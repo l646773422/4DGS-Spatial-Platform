@@ -60,6 +60,17 @@ test('MSAA belongs to the Direct XR layer only. Report the foveation the device 
   await host.stop('user-exit');
  }
  assert.deepEqual(sets,[.63,0,1]);
+ for(const [query,path,msaa,actual] of [
+  ['','direct',true,.5],['xrMsaa=0&foveation=off','direct',false,0],['','float',false,.5],['foveation=.75','direct',true,1]
+ ]){
+  Object.assign(host.options,xrLayerOptions(new URLSearchParams(query),path,{defaultAntialias:true,defaultFoveation:.5}));
+  await host.start('premiere');
+  assert.equal(canvas.attrs.antialias,false);
+  assert.equal(host.layer.antialias,msaa);
+  assert.equal(diag.current.layerOptions.layerAntialias,msaa);
+  assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual});
+  await host.stop('user-exit');
+ }
 });
 
 test('ordinary AR keeps its defaults and a missing foveation API is observable',async t=>{

@@ -7,28 +7,28 @@ const STORAGE_CUSTOM='lumina-lab-custom';
 
 const PRESETS=[
  {
-  id:'baseline',num:'01',title:'默认基线对照',
-  desc:'新版默认配置（Direct · 0.85 · MSAA 关 · VR PMREM 1024），先建立帧率与画面基准。',
-  params:{xrMsaa:'0'},
-  tags:['Direct','0.85','MSAA 关','PMREM 1024']
+  id:'default-now',num:'01',title:'新版默认配置（MSAA 开 + 注视点 0.5）',
+  desc:'最新默认配置（Direct · 0.85 · 硬件 MSAA 开 · foveation=0.5 · PMREM 1024），日常体验基线。',
+  params:{},
+  tags:['默认','MSAA 开','foveation=0.5','PMREM 1024']
  },
  {
-  id:'msaa',num:'02',title:'硬件 MSAA 开启',
-  desc:'重点观察冰山、冰锥、玄武岩、草叶、星轨边缘锯齿消除效果及帧率代价。',
-  params:{xrMsaa:'1'},
-  tags:['xrMsaa=1','Direct','0.85']
+  id:'no-aa-no-fov',num:'02',title:'旧基线对照（关 MSAA · 关注视点）',
+  desc:'显式关闭硬件 MSAA 与注视点，用来与新版默认对比锯齿消除与帧率差异。',
+  params:{xrMsaa:'0',foveation:'0'},
+  tags:['xrMsaa=0','foveation=0','旧基线']
  },
  {
-  id:'foveation-05',num:'03',title:'注视点渲染 0.5 探针',
-  desc:'探测 PICO Browser 是否支持 fixedFoveation 及其在边缘视野的减负效果。',
-  params:{foveation:'0.5'},
-  tags:['foveation=0.5','MSAA 关']
+  id:'msaa-only',num:'03',title:'仅开 MSAA（关注视点）',
+  desc:'单独测试硬件 MSAA、关闭注视点，用于排查边缘清晰度与注视点舒适度。',
+  params:{xrMsaa:'1',foveation:'0'},
+  tags:['xrMsaa=1','foveation=0']
  },
  {
-  id:'msaa-fov',num:'04',title:'MSAA + 注视点 0.5（推荐组合）',
-  desc:'同时开硬件 MSAA 与注视点减负，测试抗锯齿与帧率的最优平衡点。',
-  params:{xrMsaa:'1',foveation:'0.5'},
-  tags:['xrMsaa=1','foveation=0.5']
+  id:'msaa-fov-075',num:'04',title:'MSAA + 注视点 0.75（强减负）',
+  desc:'在默认 MSAA 基础上拉高注视点档位到 0.75，看重场景下边缘减负收益与观感。',
+  params:{xrMsaa:'1',foveation:'0.75'},
+  tags:['xrMsaa=1','foveation=0.75']
  },
  {
   id:'pmrem-2048',num:'05',title:'PMREM 原尺寸 2048 对照',
@@ -64,12 +64,13 @@ const PRESETS=[
 
 const CONTROLS=[
  {key:'xrMsaa',label:'硬件 MSAA（仅 Direct 图层）',options:[
-  {value:'',label:'默认关'},
-  {value:'1',label:'开启 (xrMsaa=1)'},
-  {value:'0',label:'显式关 (xrMsaa=0)'}
+  {value:'',label:'默认开'},
+  {value:'1',label:'强制开 (xrMsaa=1)'},
+  {value:'0',label:'关闭 (xrMsaa=0)'}
  ]},
  {key:'foveation',label:'固定注视点渲染 (fixedFoveation)',options:[
-  {value:'',label:'不设置'},
+  {value:'',label:'默认 0.50'},
+  {value:'0',label:'关闭 (0)'},
   {value:'0.25',label:'0.25'},
   {value:'0.5',label:'0.50'},
   {value:'0.75',label:'0.75'},
