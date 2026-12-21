@@ -32,6 +32,7 @@ run('premiere-diagnostics',async ctx=>{
  const first=await enter();
  await page.evaluate(()=>{
   const {host}=premiere,renderer=host.renderer,render=renderer.render;
+  window.initialXR={gl:host.gl,canvas:host.canvas,layer:host.layer,device:renderer.motions.values().next().value.renderer.device};
   renderer.render=function(){
    this.render=render;
    throw Error('temporary frame');
@@ -56,6 +57,11 @@ run('premiere-diagnostics',async ctx=>{
  const clean=await page.evaluate(()=>premiere.diagnostics.current);
  assert.equal(clean.firstFatal,null);
  assert.equal(clean.stopReason,'user-exit');
+ assert.ok(await page.evaluate(()=>{
+  const {audio,recorder,host}=premiere,{gl,device}=initialXR;
+  return !gl.isContextLost()&&gl.getError()===gl.NO_ERROR&&host.canvas===initialXR.canvas&&
+   !audio.trackVoice&&!audio.track&&!audio.loaded&&!recorder.heartbeatTimer&&device.retired&&!device.references;
+ }));
  const cues=await page.evaluate(id=>premiere.recorder.reportFor(id).breadcrumbs
   .filter(b=>b.tag==='playback-action').map(b=>b.data.action),first);
  assert.deepEqual(cues.slice(-4),['plaque-ignite','pause','resume','skip-intro']);
@@ -63,6 +69,12 @@ run('premiere-diagnostics',async ctx=>{
 
  const second=await enter();
  assert.notEqual(first,second);
+ assert.ok(await page.evaluate(()=>{
+  const {host}=premiere,{gl,layer,device}=initialXR;
+  delete window.initialXR;
+  return host.gl===gl&&host.layer!==layer&&host.renderer.motions.values().next().value.renderer.device!==device&&
+   gl.getError()===gl.NO_ERROR;
+ }));
  await page.evaluate(()=>{
   const d=premiere.scene.director;d.playing=false;d.seek(23.52);
  });
@@ -165,8 +177,19 @@ run('premiere-diagnostics',async ctx=>{
  for(const base of [ctx.wifi,ctx.static]){
   await page.goto(base+'/ar/xr/premiere.html?profile=v2&show=neon-arena&crashLog=1');
   await ready();
-  await page.evaluate(()=>{fakeXR.denyAll=true;});
-  await page.click('#enter');
+  const paints=await page.evaluate(async()=>{
+   fakeXR.denyAll=true;
+   const dust=document.querySelector('#dust').getContext('2d'),clear=dust.clearRect;
+   let draws=0;
+   dust.clearRect=function(...args){draws++;return clear.apply(this,args);};
+   document.querySelector('#enter').click();
+   await new Promise(requestAnimationFrame);
+   draws=0;
+   await new Promise(requestAnimationFrame);
+   dust.clearRect=clear;
+   return draws;
+  });
+  assert.equal(paints,1,'a denied XR prompt must leave one lobby animation loop');
   await page.waitForSelector('#exportFault:visible');
   const denied=await exportReport();
   assert.equal(await page.innerText('#faultDelivery'),'仅存本机');
