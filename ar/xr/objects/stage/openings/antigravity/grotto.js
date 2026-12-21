@@ -202,7 +202,7 @@ const beamFragment = /* glsl */`
   vec3 N = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   float edgeSoft = pow(abs(dot(N, V)), 2.25);
-  float vertical = smoothstep(0.0, 0.46, vUv.y) * smoothstep(1.0, 0.91, vUv.y);
+  float vertical = smoothstep(0.12, 0.58, vUv.y) * (1.0 - smoothstep(0.91, 1.0, vUv.y));
   float topGlow = pow(vUv.y, 2.3);
 
   vec4 n1 = texture2D(uCloud, vec2(vUv.x * 3.0, vUv.y * 0.4 - uTime * 0.014));
@@ -215,7 +215,7 @@ const beamFragment = /* glsl */`
   float sdr = step(0.3, linearToOutputTexel(vec4(0.25)).r);
   if (sdr > 0.5) {
    vec3 outCol = linearToOutputTexel(vec4(col * uGain * 1.35, 1.0)).rgb;
-   gl_FragColor = vec4(outCol, min(1.0, energy * 0.95));
+   gl_FragColor = vec4(outCol * vertical, min(1.0, energy * 0.95));
   } else {
    gl_FragColor = vec4(col * energy * uGain, energy);
   }
