@@ -271,6 +271,10 @@ async function performancePass(context,id,capture){
  await capture('zenith',13,[[0,1.55,2.1],[0,6.12,0],68]);
  await capture('shoe',11.212,[[.51,.34,1.47],[0,.12,0],28]);
  for(const args of details[id])await capture(...args);
+ if(id!=='dunhuang-grotto'){
+  await capture('seam',13,angle(180,.075,19));
+  await capture('grazing',13,[[.2,.32,1.1],[-.7,.35,-6.8],32]);
+ }
  if(id==='dunhuang-grotto'){
   // Freeze a left wave at the same age in both arms. controls() also sends
   // a live gesture through the input path during playback.

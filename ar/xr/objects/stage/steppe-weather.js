@@ -36,13 +36,11 @@ export const weather=`
 `;
 
 export const cumulusSky=`
- vec3 dome(vec3 eye,vec3 d){
+ vec3 dome(vec3 d,vec2 q,float scale){
   float altitude=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
   float az=acos(clamp(dot(normalize(d.xz+.00001),normalize(sun.xz)),-1.,1.));
   vec2 lut=vec2(.5+127.*az/PI_N,.5+63.*altitude)/vec2(128.,64.);
-  vec3 air=texture2D(skyLUT,lut).rgb*vec3(.225,.482,.846);
-  vec2 q=skyPoint(eye,d)-solarColumn();
-  float scale=max(length(dFdx(q)),length(dFdy(q)));
+  vec3 air=textureLod(skyLUT,lut,0.).rgb*vec3(.225,.482,.846);
   vec4 sampleCloud=cloudField(q,clamp(log2(max(.01,scale*.29)),0.,7.));
   float clearingAge=smoothstep(-.91,3.1,solarAge);
   float clearing=cloudGap(vec3(q.x,0.,q.y),sun,passage.x,passage.y)*theatreCues.x;

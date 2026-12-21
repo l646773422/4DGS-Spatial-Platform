@@ -46,7 +46,11 @@ const grassFloor=`
   float blade=turf.g-turf.r;
   float cover=smoothstep(.97,2.82,r+.47*pebble+1.16*offset.g+3.5*blade-.53);
   cover=max(cover,smoothstep(2.12,2.42,r));
-  float dry=rockNoise(p.xz*.32+view.gb);
+  float dry=colourNoise(p.xz*.32+view.gb);
+  #ifdef NOISE_LUT
+   vec4 patchUV=p.xzxz*vec4(.214,.48,1.9,4.6)+wind*vec4(.53,.53,.61,.61);
+   vec4 patchX=dFdx(patchUV),patchY=dFdy(patchUV);
+  #endif
   vec2 ex=dFdx(earth),ey=dFdy(earth),tx=dFdx(tuft),ty=dFdy(tuft);
   vec3 normalTex=vec3(0.);
   if(cover<1.)normalTex=textureGrad(clayN,earth,ex,ey).rgb;
@@ -66,7 +70,13 @@ const grassFloor=`
    c+=amber*ggx(n,v,sun,.54+.41*grain.g,varN)*.21*direct;
   }
   if(cover>0.){
-   float patches=rockNoise(p.xz*vec2(.214,.48)+.53*wind);
+   #ifdef NOISE_LUT
+    float patches=colourSample(patchUV.xy,patchX.xy,patchY.xy).x;
+    float patchHeight=colourSample(patchUV.zw,patchX.zw,patchY.zw).x;
+   #else
+    float patches=rockNoise(p.xz*vec2(.214,.48)+.53*wind);
+    float patchHeight=rockNoise(p.xz*vec2(1.9,4.6)+wind*.61);
+   #endif
    float vein=smoothstep(.12,.78,pebble*.26+.24*dry+.26*patches+.46*view.g+.19*wind);
    vec3 leaves=mix(vec3(.024,.098,.039),vec3(.226,.298,.072),vein);
    leaves*=.18+4.57*turf.g+.65*view.g;
@@ -75,7 +85,6 @@ const grassFloor=`
    vec2 blades=fract(stalk)-.5+.45*(vec2(seeds,hash21(floor(stalk)*3.11))-.5);
    vec2 shape=vec2((blades.x+(.248+seeds*.53)*blades.y)*8.,blades.y*3.81);
    float grainPatch=bell(length(shape))*(1.-smoothstep(.54,1.14,width));
-   float patchHeight=rockNoise(p.xz*vec2(1.9,4.6)+wind*.61);
    float soft=1.-smoothstep(.48,1.31,width);
    leaves*=.82+(.21*seeds+.47*grainPatch)*soft;
    leaves+=vec3(.094,.064,.012)*smoothstep(.31,.77,dry)*patchHeight*.73;
@@ -89,7 +98,7 @@ const grassFloor=`
   return groundDancer(c,p.xz);
  }
 `;
-export const grassFloorSurface={fragment:grassFloor};
+export const grassFloorSurface={colourNoise:true,fragment:grassFloor};
 
 export const blades={double:true,bend:`
  vec3 bend(){

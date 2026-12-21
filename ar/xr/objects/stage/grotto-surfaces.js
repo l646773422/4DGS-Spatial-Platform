@@ -11,7 +11,7 @@ const wall=`
   vec4 film=texture2D(dataMap,p.xy*.21+p.zy*vec2(.341,.053));
   vec3 clay=texture2D(bumpMap,layers).rgb;
   vec3 n=bumpNormal(clay,.69);
-  float ochre=.84+.29*clay.r+.19*ridgeNoise(layers*20.);
+  float ochre=.84+.29*clay.r+.19*colourRidge(layers*20.);
   #ifdef GROTTO_FRESCO
   float smoke=soot;
   #else
@@ -68,7 +68,7 @@ const niche=`
   tint=mix(tint,vec3(.377,.239,.135),.68*(1.-smoothstep(.55,.69,halo)));
   tint=mix(tint,vec3(.37,.248,.129),age.r);
   tint*=.89-.17*age.b+.37*plaster.r+.14*clamp(rays,0.,1.)+.048*feather;
-  tint*=.81+.26*ridgeNoise(uv*8.6)+.17*ridgeNoise(uv*48.);
+  tint*=.81+.26*colourRidge(uv*8.6)+.17*colourRidge(uv*48.);
   float door=windowOnWall();
   return tint*(enclosure(n,atlas)*.39+daylight*door*(.43+.31*max(0.,dot(n,sun))));
  }
@@ -157,7 +157,7 @@ const vault=`
   vec3 tone=mix(lattice,.8*band,frieze);
   tone=mix(tone,vec3(.197,.081,.031),smoothstep(.197,.94,age.r));
   tone*=.802-.211*age.b+.36*texel.r;
-  float dusty=.71+.35*ridgeNoise(q*5.16);
+  float dusty=.71+.35*colourRidge(q*5.16);
   float glow=.071*theatreCues.x+.156*theatreCues.z+.29*gilding;
   vec3 light=enclosure(n,atlas)+daylight*glow;
   return tone*light*dusty*(.31+.69*atlas.r);
@@ -277,7 +277,8 @@ export const grottoSurfaces={
  Deck:{fragment:floor},Pavement:{fragment:floor},Petals:{fragment:sandStone},
  Dust:{fragment:sandStone},Cliff:{fragment:sandStone,double:true},
  Gilt:{fragment:gilt,double:true},Bronze:{fragment:bronze,double:true},Coffers:{fragment:lacquer},
- Relief:{fragment:relief,double:true},Roof:{fragment:vault,double:true},Fresco:{fragment:wall},Niche:{fragment:niche},
+ Relief:{fragment:relief,double:true},Roof:{fragment:vault,double:true,colourNoise:true},
+ Fresco:{fragment:wall,colourNoise:true},Niche:{fragment:niche,colourNoise:true},
  Silk:{double:true,bend:`
   vec3 bend(){
    float f=tile.y;
