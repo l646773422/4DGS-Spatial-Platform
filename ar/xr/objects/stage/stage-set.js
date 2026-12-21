@@ -3,6 +3,7 @@ import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 import {stageDetail} from './detail.js';
+import {stageExperiments} from './experiments.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -82,7 +83,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
   stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
- const layers={A,C,back,front,uniforms,premiere};
+ const experiments=stageExperiments();
+ const layers={A,C,back,front,uniforms,premiere,experiments};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
@@ -135,6 +137,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
+  experiments,
   ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
