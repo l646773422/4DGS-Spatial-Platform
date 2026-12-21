@@ -4,6 +4,7 @@ import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
 import {stageDetail} from './detail.js';
 import {stageExperiments} from './experiments.js';
+import {writeRitual} from './opening-rituals.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -72,7 +73,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
   theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
-  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
+  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()},
+  uRitual:{value:new T.Vector4(0,0,0,0)}
  };
  if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
@@ -154,6 +156,9 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},
   update(root,blend,options,time,scene){
    const {clock,stageState:state}=scene;
+   // Shared by steady / reconstruction materials, sky, actors and air.
+   // All variants compile in the host's normal cold passes, even at t=0.
+   writeRitual(uniforms.uRitual.value,premiere&&experiments.ritual&&scene.ritualStage===id?id:null,clock.time,state);
    for(const group of [back,front]){
     group.position.fromArray(root.center);
     group.rotation.y=root.yaw;

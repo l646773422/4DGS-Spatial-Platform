@@ -80,7 +80,7 @@ const lacquer=`
   vec4 age=texture2D(dataMap,tile);
   float grain=rockNoise(tile*vec2(31.,4.));
   vec3 tone=mix(paint,vec3(.133,.071,.042),.24+.43*age.r+.21*age.b);
-  float sweep=step(4.93,p.y)*gilding;
+  float sweep=step(4.93,p.y)*ceilingGold();
   vec3 soft=vec3(1.,.726,.395)*(.123+.137*sweep)*theatreCues.z;
   vec3 c=tone*(enclosure(n,atlas)+soft)*(.672+.32*grain);
   return c+reflectionProbe(v,n,.551)*.084*theatreCues.z;
@@ -95,7 +95,7 @@ const relief=`
   float ceiling=step(5.,p.y);
   vec3 side=normalize(vec3(.65,-.47,.54));
   float incident=max(.0,dot(n,side));
-  float glow=theatreCues.z*(.118+.342*incident)+gilding*ceiling*(.118+.432*incident);
+  float glow=theatreCues.z*(.118+.342*incident)+ceilingGold()*ceiling*(.118+.432*incident);
   vec3 light=enclosure(n,atlas)+daylight*glow;
   if(p.z< -5.7)light+=daylight*windowOnWall()*.22;
   return mineral*(.27+.73*atlas.r)*light*(.77+.29*rockNoise(tile*11.3));
@@ -158,7 +158,7 @@ const vault=`
   tone=mix(tone,vec3(.197,.081,.031),smoothstep(.197,.94,age.r));
   tone*=.802-.211*age.b+.36*texel.r;
   float dusty=.71+.35*colourRidge(q*5.16);
-  float glow=.071*theatreCues.x+.156*theatreCues.z+.29*gilding;
+  float glow=.071*theatreCues.x+.156*theatreCues.z+.29*ceilingGold();
   vec3 light=enclosure(n,atlas)+daylight*glow;
   return tone*light*dusty*(.31+.69*atlas.r);
  }
@@ -172,7 +172,7 @@ const gilt=`
   if(p.z< -5.6)t=vec3(1.61-p.y,p.x,0.);
   if(p.y>5.12)t=vec3(p.z,0.,-p.x);
   float ceiling=step(5.,p.y);
-  float light=mix(.34*theatreCues.x+.66*theatreCues.z,gilding,ceiling);
+  float light=mix(.34*theatreCues.x+.66*theatreCues.z,ceilingGold(),ceiling);
   float burnish=smoothstep(.34,.95,age.b);
   float wave=bell(3.4*(p.x+2.7-5.4*theatreCues.z))*theatreCues.z;
   float wear=clamp(.51*age.r+.38*burnish+.463*rockNoise(tile*8.7),0.,1.);

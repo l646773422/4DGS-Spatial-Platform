@@ -5,6 +5,7 @@ import {additive} from './lens.js';
 // section perpendicular to the eye so a side view never collapses to a line.
 const vertex=`
  uniform float seconds,punch,chorus;
+ uniform vec4 uRitual;
  uniform mat4 stageInverse;
  attribute vec3 pin;
  uniform float headCount;
@@ -25,6 +26,11 @@ const vertex=`
   vec3 right=normalize(cross(axis,vec3(0.,0.,1.)));
   mat3 basis=mat3(right,axis,cross(right,axis));
   flash=.69+.17*sin(phase*1.22-seconds*1.4)+.16*punch+.11*chorus;
+  // All three instanced draws follow the same pin, from the left wing
+  // to the right. Only the intensity travels, not the physical lamp aim.
+  float distanceToHead=abs(id-mix(-2.,headCount+1.,uRitual.y));
+  float chase=1.-smoothstep(0.,2.46,distanceToHead);
+  flash*=1.+uRitual.x*(2.3*chase-.55)+.94*uRitual.z;
   vec3 p;
   #if defined(FOOTPRINT)
    local=uv*2.-1.;

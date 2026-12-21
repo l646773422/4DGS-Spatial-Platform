@@ -1,6 +1,8 @@
 export const grottoLight=`
  uniform vec4 wick[12];
  uniform float gilding;
+ uniform vec4 uRitual;
+ float ceilingGold(){return gilding+uRitual.z;}
  uniform sampler2D sand;
  const vec3 daylight=vec3(1.,.92,.8);
  const vec3 flame=vec3(1.,.52,.18);

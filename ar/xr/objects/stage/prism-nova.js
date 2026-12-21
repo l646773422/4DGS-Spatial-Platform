@@ -21,7 +21,7 @@ void main(){
 }`;
 const common=`
 uniform mat4 stageInverse;
-uniform vec4 music;
+uniform vec4 music,uRitual;
 uniform float clock,gain,beat,impact;
 uniform vec3 prism;
 uniform vec4 viewport;
@@ -95,6 +95,10 @@ const wall=`
  #ifdef PREMIERE
  // Low luminance in the travelling corridor. Leave the two wings saturated.
  float outside=smoothstep(.19,.48,abs(a));
+ if(uRitual.x>0.){
+  float sweep=peak(abs(a)-mix(2.85,.31,uRitual.y),.31);
+  c+=mix(iris,frost,uRitual.y)*uRitual.x*sweep*(.13+.67*peak(q,.16));
+ }
  c*=.22+.78*outside;
  c+=prism.z*vec3(.012,.016,.063)*peak(y-1.38,.86)*(1.-outside);
  c+=vec3(.17,.42,1.)*outside*peak(abs(a)-.83,.09)*exp2(-5.*prism.y)*step(.5,sign(a)*prism.x);
@@ -283,6 +287,10 @@ export function buildNova(layers,assets){
  assets.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
  const parts=new Map(meshes.map(o=>[o.name,o]));
  const waves=[];
+ // The grid and moving heads can tie at XR depth precision. Keep the
+ // existing opaque batches together and let the lamp win, independently
+ // of which embedded texture finishes first and gets the lower material id.
+ const alloyOrder={Crystal:-4,Obsidian:-3,Nickel:-2,Carbon:-1};
  // Six overlapping propagation windows. Each draw is fully hidden, fully
  // resident, or uses the dedicated reconstruction program for this interval.
  const windows=[
@@ -297,7 +305,15 @@ export function buildNova(layers,assets){
   }else alloy(mesh.material,uniforms);
   const [start,length,axis,bias]=windows[zone];
   const closedIris=layers.experiments?.classicOpt&&mesh===parts.get('Iris')&&surface==='Crystal';
-  waves.push({zone,start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff,closedIris)});
+  const assemble=reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff,closedIris);
+  const order=layers.premiere?alloyOrder[surface]:null;
+  const steady=mesh.material,original=mesh.renderOrder;
+  // Rebuild materials already have deterministic creation order. Keep
+  // their scan fronts interleaved with the emissive edges (Edge / Bridge).
+  waves.push({zone,start,length,apply:order==null?assemble:progress=>{
+   assemble(progress);
+   mesh.renderOrder=mesh.material===steady?order:original;
+  }});
  }
  const center=new T.Vector3(0,1.96,-9.13);
  const well=aperture(center,uniforms);

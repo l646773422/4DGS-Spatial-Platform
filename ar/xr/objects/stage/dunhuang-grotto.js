@@ -7,13 +7,21 @@ import {desertSky,grottoAir} from './grotto-air.js';
 
 const smooth=T.MathUtils.smoothstep;
 
+// Start with the mate of the lone offering. Then the five pairs run
+// from the entrance towards the rear shrine, in original GLB wick order.
+const ignition=[0,0,.51,.51,1.06,1.06,1.61,1.61,2.16,2.16,2.71,2.71];
+
 function firelight(u){
  const {x,y}=u.theatreCues.value;
  const t=u.clock.value,values=u.wick.value,open=u.gesture.value.y;
- const answer=open<0?0:Math.sin(Math.PI*open)**2;
+ const answer=open<0?0:Math.sin(Math.PI*open)**2,ritual=u.uRitual.value;
  for(let i=0;i<12;i++){
   const progress=.073*Math.floor(i/2)*2+.034*(i%2);
-  const burn=i===0?1:smooth(y,progress,progress+.193);
+  let burn=i===0?1:smooth(y,progress,progress+.193);
+  if(i&&ritual.x>0){
+   const start=ignition[i];
+   burn=Math.max(burn,ritual.x*smooth(ritual.y,start,start+.43));
+  }
   const phase=i*5.0387;
   const flicker=.112*Math.sin((20.34+i*.917)*t+phase)+.087*Math.sin((43.5-i*.67)*t+phase*2.1);
   values[i*4+3]=burn*(1+flicker*u.airMotion.value+.622*answer+.02*x*u.beat.value);

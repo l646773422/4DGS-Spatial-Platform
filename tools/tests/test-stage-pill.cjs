@@ -373,6 +373,9 @@ async function xrControls(browser,origin){
  const stage=process.argv.find(a=>a.startsWith('--stage='))?.slice(8)??'studio';
  await page.goto(origin+'/ar/xr/?stage='+encodeURIComponent(stage)+'&showcase=1&preview=1&path='+mode+'&content=id01&tier=lite');
  await page.waitForFunction(()=>window.xrAssets&&!document.querySelector('#start-ar').disabled);
+ // The classic launcher now starts stage-free. Use the same real preview
+ // placement as the switch and soak tests before probing the stage pill.
+ await page.evaluate(require('./test-stage-switch.cjs').attachShowcase,{stageId:stage,mode});
  await page.evaluate(()=>fakeXR.aimAt([0,1.156,-.896]));
  await page.click('#start-ar');
  await page.waitForFunction(()=>{

@@ -21,13 +21,15 @@ export function lampLevel(i,state){
 // rendered housing use the very same transform and the same lamp dimmer.
 export function lampField(uniforms){
  const positions=PAVILION_LAMPS.map(p=>new T.Vector3(...p));
+ // Walk up one shore, cross the far end and return along the other.
+ const order=PAVILION_LAMPS.map((_,i)=>i%2?(i+1)/2:(count-i/2)%count);
  const levels=new Float32Array(count);
  const tilt=Array.from({length:count},()=>new T.Vector4(0,1,0,1));
  const trailingWind=new Float32Array(count);
  return {
   wick:{value:positions},dimmer:{value:levels},tilt:{value:tilt},trailingWind:{value:trailingWind},
   update(state,still=false){
-   const t=uniforms.clock.value;
+   const t=uniforms.clock.value,ritual=uniforms.uRitual?.value;
    for(let i=0;i<count;i++){
     const [x,y,z]=PAVILION_LAMPS[i];
     const wind=still?0:pavilionBreeze(t-.18*x+.13*z);
@@ -37,7 +39,13 @@ export function lampField(uniforms){
     tilt[i].set(sx,cx,sz,cz);
     positions[i].set(x+.267*sz*cx,y+.267*(1-cx*cz),z-.267*sx);
     trailingWind[i]=still?0:pavilionBreeze(t-.31-.18*x+.13*z);
-    levels[i]=lampLevel(i,state);
+    const level=lampLevel(i,state);
+    if(!still&&ritual?.x>0){
+     const age=ritual.y*(count+2)-order[i];
+     const lit=T.MathUtils.smoothstep(age,-1.32,.45);
+     const crest=1-T.MathUtils.smoothstep(Math.abs(age-.42),0,2.1);
+     levels[i]=level*(1+ritual.x*(.67*crest-.84*(1-lit)));
+    }else levels[i]=level;
    }
   }
  };
@@ -219,8 +227,9 @@ export function createPavilionLamps(back,uniforms,field=lampField(uniforms)){
   update(state,scene){
    shared.show.value=T.MathUtils.smoothstep(state.reveal,.03,.94);
    root.visible=shared.show.value>.001;
-   if(!root.visible)return;
+   // The lake can still see the field while the wings fade away in MR.
    field.update(state,!!scene?.intro?.reducedMotion);
+   if(!root.visible)return;
    shared.hazeExtent.value=state.effects?.beams===false ? .70 : 1;
    // These petals remain in the lite tier when the denser swarm is culled.
    shared.breeze.value=state.response??0;

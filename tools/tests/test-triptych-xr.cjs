@@ -48,6 +48,7 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
   await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show='+id+params+'&'+flags);
   await page.waitForSelector('#vrOnly:visible');
   if(clear){
+   await page.waitForFunction(()=>window.premiere?.preflight&&!document.querySelector('#localSeqInput').disabled);
    await page.setInputFiles('#localSeqInput',latin);
    await page.waitForFunction(()=>premiere.preflight?.castValue==='file');
    const pf=await page.evaluate(()=>premiere.preflight.result);
@@ -71,6 +72,12 @@ run(process.env.TRIPTYCH_RUN||'stereo',async({page,origin,save,file})=>{
     d.playing=false;d.seek(time);
     fakeXR.viewerX=x;fakeXR.viewerYaw=yaw;
    },[time,x,yaw]);
+   // The plaque dissolves on elapsed time even while the performance is
+   // paused. Capture dawn after that overlay has left both eyes.
+   if(name==='dawn')await page.waitForFunction(t=>{
+    const s=premiere.scene.snapshot;
+    return !s.opening&&s.clock.time===t;
+   },time);
    await frames(8);
    if(time>=6)await page.waitForFunction(outside=>{
     const guide=premiere.host.renderer.stage.box.C.getObjectByName('Viewing zone');

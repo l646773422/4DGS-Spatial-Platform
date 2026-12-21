@@ -8,6 +8,7 @@ import {createObservatoryRings} from './observatory-rings.js';
 // The chapter ring is engraved in degrees. Small numerals are made from
 // seven rounded, joined strokes in the same space as the brass graduation.
 const deck=`
+ uniform vec4 uRitual;
  float number(vec2 q,int digit){
   const int masks[10]=int[10](63,6,91,79,102,109,125,7,127,111);
   int bits=masks[clamp(digit,0,9)];
@@ -86,7 +87,7 @@ const deck=`
    float orbit=offsets[j],stroke=strokes[j];
    #endif
    float path=atan(ellipse.x,-ellipse.y)/tau;
-   float tail=fract(.15*i+clock*(.031-.005*i)-path);
+   float tail=fract(.15*i+(clock+uRitual.x)*(.031-.005*i)-path);
    float head=min(tail,1.-tail);
    vec3 tint=mix(blue,bronze,.237*i*i);
    base+=stroke*tint*(.115+.45*exp(-tail*29.));

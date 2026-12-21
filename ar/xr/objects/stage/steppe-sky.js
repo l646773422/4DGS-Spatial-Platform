@@ -215,6 +215,7 @@ export const steppeSky=weather+cumulusSky+`
    if(d.y<-.001&&r<67.)acc=layer(acc,grassland(spot,.63,0.,r,dx,dy),1.-smoothstep(44.,67.,r));
    vec3 c=acc.rgb;
   #endif
+  if(uRitual.w>0.)c+=amber*.116*dawnShaft(eye,d);
   if(d.z<-.6&&d.y>.043){
    c=kite(c,eye,d,.0);
    c=kite(c,eye,d,1.472);
