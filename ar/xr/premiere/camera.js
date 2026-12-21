@@ -9,6 +9,9 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export class TheatreCamera extends CameraRig{
  constructor(canvas,notify,editor=false){
   super(canvas,notify);
+  // The opening extends well beyond the shared studio rig's 60 m range.
+  this.camera.far=220;
+  this.camera.updateProjectionMatrix();
   this.canvas=canvas;this.editor=editor;this.apron=0;
   canvas.ondblclick=()=>this.resetSeat();
  }

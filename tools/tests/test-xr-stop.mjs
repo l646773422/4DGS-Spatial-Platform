@@ -7,7 +7,7 @@ function fixture(t,callbacks={}){
  const diag=new SessionDiagnostics('test');
  const errors=[],order=[];
  const makeSession=()=>Object.assign(new EventTarget(),{
-  visibilityState:'visible',inputSources:[],updateRenderState(){},requestReferenceSpace:async()=>new EventTarget(),
+  visibilityState:'visible',inputSources:[],updateRenderState(state){this.renderState=state;},requestReferenceSpace:async()=>new EventTarget(),
   requestAnimationFrame(fn){this.tick=fn;return ++this.serial;},serial:0,cancelAnimationFrame(){},
   async end(){order.push('end:'+diag.current.stopReason);this.dispatchEvent(new Event('end'));}
  });
@@ -61,6 +61,7 @@ test('healthy XR exits detach the layer and reuse one context across different l
   assert.notEqual(host.layer,previous);
   assert.equal(host.layer.antialias,aa);
   assert.equal(host.layer.scale,scale);
+  assert.deepEqual(host.session.renderState,{baseLayer:host.layer,depthNear:.05,depthFar:220});
   previous=host.layer;
   gl.bindFramebuffer(gl.FRAMEBUFFER,host.layer.framebuffer);
   await host.stop();

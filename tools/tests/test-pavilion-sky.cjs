@@ -29,7 +29,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   }));
   proxy.position.y=-.38;proxy.rotation.x=-Math.PI/2;
   A.add(proxy);
-  const camera=new T.PerspectiveCamera(49,width/height,.04,60);
+  const camera=new T.PerspectiveCamera(49,width/height,.04,220);
   const frame=({time=3,reveal=1,gain=1,reducedMotion=false,eye=[0,1.55,4.2],look=[0,1.25,0],hdr=true,fov=49,mirror=false}={})=>{
    target.resize(width,height,{hdr});
    renderer.resetState();
