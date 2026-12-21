@@ -2,7 +2,7 @@
 // Optionally supply a local .gsseq via XR_CLASSIC_SEQUENCE to repeat with real clips.
 const assert=require('node:assert/strict');
 const {run}=require('../stages/studio-test.cjs');
-const {mockXR}=require('./test-xr-check-ui.cjs');
+const {mockXR,checkFrameClears}=require('./test-xr-check-ui.cjs');
 
 run('xr-classic-render',async({page,origin,requests,save})=>{
  const sequence=process.env.XR_CLASSIC_SEQUENCE;
@@ -46,6 +46,18 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
   });
   await page.click('#start-'+button);
   await page.waitForFunction(()=>xrAssets.host.renderer?.motionFrames?.[0]?.actor.renderer.drawnFrames>4,null,{timeout:45000});
+  if(!query&&!override){
+   const vr={isInVr:true,environment:{id:'astral-void',kind:'procedural',reveal:1}};
+   await checkFrameClears(page,[
+    button==='vr'?['immersive VR',{},1]:['MR',{},0],
+    ['virtual environment',vr,1],
+    ['start closing',{...vr,isInVr:false},0],
+    ['entering VR',{...vr,environment:{...vr.environment,reveal:.998}},0],
+    ['lens',{...vr,lens:{opacity:1}},0],
+    ['fading lens',{...vr,lens:{opacity:.1}},0],
+    ['closed lens',{...vr,lens:{opacity:0}},1],
+   ]);
+  }
   await page.evaluate(()=>{
    const {renderer:r,gl,layer}=xrAssets.host,actor=r.motionFrames[0].actor;
    const render=r.render.bind(r),draw=actor.drawView.bind(actor),instanced=gl.drawArraysInstanced.bind(gl);

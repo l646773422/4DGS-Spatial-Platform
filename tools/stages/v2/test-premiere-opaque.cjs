@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {run}=require('../studio-test.cjs');
-const {mockXR}=require('../../tests/test-xr-check-ui.cjs');
+const {mockXR,checkFrameClears}=require('../../tests/test-xr-check-ui.cjs');
 
 run('premiere-opaque',async({page,origin,save})=>{
  await page.addInitScript(mockXR);
@@ -39,6 +39,16 @@ run('premiere-opaque',async({page,origin,save})=>{
   await page.evaluate(()=>premiere.scene.director.clock.seek(8));
   await page.waitForFunction(()=>premiere.host.renderer.motionFrames[0]?.actor.metrics.time>2.1);
   await page.waitForFunction(()=>premiere.trace.entries.some(e=>e.event==='eye-output'&&e.task==='dance'));
+  await checkFrameClears(page,[
+   ['full stage',{},1],
+   ['start closing',{stageState:{target:0}},0],
+   ['MR',{isInVr:false,stageState:{target:0,reveal:0,house:0}},0],
+   ['entering VR',{stageState:{reveal:.998}},0],
+   ['near stage ready before distant scenery',{stageState:{house:.7}},0],
+   ['active lens',{lens:{opacity:1}},0],
+   ['fading lens',{lens:{opacity:.001}},0],
+   ['closed lens',{lens:{opacity:0}},1],
+  ]);
   samples.push(await page.evaluate(()=>{
    const {gl,framebuffer}=fakeXR.layer,record=premiere.diagnostics.current;
    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
