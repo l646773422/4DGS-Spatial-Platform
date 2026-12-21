@@ -31,7 +31,7 @@ function terraces({radii,rise}){
  return new T.LatheGeometry(profile,112);
 }
 
-export function buildArena({back,uniforms:u,premiere},assets){
+export function buildArena({back,uniforms:u,premiere,experiments},assets){
  const {deck,wall,halo,rig}=assets.descriptor;
  const grounding=createGrounding({id:'neon-arena',left:[1,.53,.26],right:[.46,.64,1],key:[-.31,.63,.71],strength:1.06});
  Object.assign(u,grounding.uniforms,{
@@ -55,6 +55,7 @@ export function buildArena({back,uniforms:u,premiere},assets){
  enclosure.name='Arena enclosure';enclosure.renderOrder=-999;enclosure.frustumCulled=false;
  back.add(enclosure);
  const floor=add('Walnut dance floor',terraces(deck),deckFragment);
+ if(experiments?.classicOpt)floor.material.defines.CLASSIC_OPT=1;
  const screen=add('Velvet folds',velvet(wall),wallFragment);
  const {geometry,anchors,pins}=arcade(wall,rig);
  const theatre=add('Bronze arcade',geometry,metalFragment);
@@ -63,7 +64,7 @@ export function buildArena({back,uniforms:u,premiere},assets){
  const ring=add('Arena heart',new T.PlaneGeometry(radius*2,radius*2),haloFragment,additive);
  ring.material.uniforms.gain={value:0};
  ring.position.fromArray(halo.position);ring.position.z+=.084;ring.renderOrder=16;
- const lights=arenaLights(back,u,pins);
+ const lights=arenaLights(back,u,pins,experiments?.classicOpt);
  const air=arenaAtmosphere(back,u,anchors);
  const waves=[
   {zone:0,start:0,length:.46,apply:reconstruction(floor,u.stageInverse,[.32,0,0],0,0xffba64)},

@@ -96,7 +96,7 @@ export function buildPavilion(layers,assets){
   ],
   lights:[[0xc4dcff,1.5,[-3.5,4,-6]],[0xffc990,.54,[1,2,3]]],
   dress(back,u,meshes,lights){
-   const sky=createPavilionSky(back,u);
+   const sky=createPavilionSky(back,u,layers.experiments?.classicOpt);
    const field=lampField(u);
    const water=createPavilionWater(back,u,field);
    const lamps=createPavilionLamps(back,u,field);
