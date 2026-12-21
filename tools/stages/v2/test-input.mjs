@@ -85,6 +85,67 @@ for(const [hold,name] of [[120,'snap'],[400,null],[960,'charge']]){
  for(let n=100;n<hold;n+=100)tick([close],100);
  assert.deepEqual(actions(tick([right],hold%100||100)),name?[name]:[]);
 }
+for(const side of ['left','right']){
+ const at=keyCenter(dock.pose,'exit'),open=hand(side,at),sign=side==='left'?-1:1;
+ const contact=hand(side,at),j=contact.joints,[x,y,z]=j[4];
+ // Both endpoints are over 24 mm away. Only the pad between them contacts the thumb.
+ j[8]=[x+.024*sign,y,z];j[11]=[x,y+.017,z+.018];j[12]=[x,y-.018,z+.018];
+ const hold=hand(side,at);
+ hold.joints[8]=[x+.032*sign,y,z];hold.joints[12]=[x,y,z+.029];
+ const jitter=structuredClone(contact);
+ jitter.joints[8]=[x+.013*sign,y,z];
+ const spike=hand(side,at);
+ spike.joints[8]=j[8];
+ const missing=structuredClone(contact);
+ missing.joints[12]=null;
+ tick();
+ assert.deepEqual(actions(tick([contact])),[]);
+ const started=tick([contact],300);
+ assert.equal(started.charge?.phase,'charging',side+' entered with fingers together');
+ for(const inputs of [[spike],[jitter],[missing],[]]){
+  const interrupted=tick(inputs);
+  assert.deepEqual(actions(interrupted),[]);
+  assert.deepEqual(interrupted.charge,started.charge);
+ }
+ const resumed=tick([hold],100);
+ assert.ok(resumed.charge.progress>started.charge.progress);
+ assert.ok(tick([contact],300).charge.progress>resumed.charge.progress);
+ assert.equal(tick([contact],300).charge.phase,'ready');
+ assert.deepEqual(actions(tick([open])),['charge']);
+ assert.deepEqual(actions(tick([open])),[]);
+ const releasing=hand(side,at);
+ releasing.joints[12]=[x,y,z+.035];
+ tick();tick([contact]);
+ assert.deepEqual(actions(tick([releasing],65)),[]);
+ assert.deepEqual(actions(tick([open],50)),['snap'],side+' released over two frames');
+ tick();tick([contact]);tick([missing]);
+ assert.deepEqual(actions(tick([open],50)),[],side+' no snap on reacquisition');
+ tick();
+ tick([contact]);tick([contact],300);
+ assert.ok(tick([],100).charge);
+ assert.equal(tick([],221).charge,undefined);
+ assert.deepEqual(actions(tick([open])),[]);
+ tick([contact]);tick([contact],300);
+ assert.deepEqual(actions(tick([open],140)),[]);
+ assert.equal(tick([open]).charge,undefined);
+ tick([contact]);tick([contact],300);tick([contact],400);
+ assert.deepEqual(actions(tick([open],501)),[]);
+
+ const pinch=hand(side,at,true);
+ pinch.joints[12]=[x,y,z+.005];
+ tick();
+ assert.deepEqual(actions(tick([pinch])),[]);
+ assert.equal(tick([pinch],300).charge,undefined);
+ assert.deepEqual(actions(tick([open])),[]);
+ assert.deepEqual(actions(tick([pinch])),['exit']);
+ assert.deepEqual(actions(tick([open])),[]);
+ const closeIndex=hand(side,at);
+ closeIndex.joints[8]=[x+.022*sign,y,z];closeIndex.joints[12]=[x,y,z+.021];
+ assert.deepEqual(actions(tick([closeIndex])),['exit'],side+' index and middle almost equidistant');
+ assert.deepEqual(actions(tick([open])),[]);
+ tick();
+ assert.deepEqual(actions(tick([hand(side,away,true)],16,{prop:away})),[]);
+}
 tick();tick([left]);
 assert.deepEqual(actions(tick([hand('left',away,false,.06)],20)),['wave']);
 assert.deepEqual(actions(tick([left],20)),[]);
@@ -153,4 +214,4 @@ for(const t of [23.8,27,39]){
  assert.ok(!scene.standby&&director.playing);
 }
 scene.dispose();
-console.log('PASS · L/R Dock, props, retired emblem, star, palm, lens, wave, snap-only standby, charge, cooldown, repeated returns, no rays');
+console.log('PASS · L/R Dock, props, retired emblem, star, palm, lens, wave, snap-only standby, distal contact, tracking gaps, pinch, cooldown, repeated returns, no rays');

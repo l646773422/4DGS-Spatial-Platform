@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {readdirSync,readFileSync}=require('node:fs');
-const {resolve}=require('node:path');
+const {join,resolve}=require('node:path');
 const root=resolve(__dirname,'../../ar/xr/objects/stage');
 const edge='([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)';
 const literal=new RegExp('smoothstep\\s*\\(\\s*'+edge+'\\s*,\\s*'+edge+'\\s*,','g');
@@ -13,7 +13,8 @@ function lint(source,file){
 }
 assert.throws(()=>lint('smoothstep(1., .3, x)','bad'),/bad:1/);
 assert.throws(()=>lint('smoothstep(-1e-4,-.0001,x)','bad'),/bad:1/);
-const files=readdirSync(root).filter(file=>file.endsWith('.js'));
+const files=readdirSync(root,{recursive:true}).filter(file=>file.endsWith('.js'));
 assert.ok(files.length>=5);
+assert.ok(files.includes(join('openings','antigravity','grotto.js')));
 for(const file of files)lint(readFileSync(resolve(root,file),'utf8'),file);
 console.log('PASS · ordered literal smoothstep edges in '+files.length+' stage modules');

@@ -81,7 +81,34 @@ function mockXR(){
   }
  };
 }
-module.exports={mockXR};
+// Sample the XR attachment immediately after each whole-frame clear, before the first eye draws.
+async function checkFrameClears(page,cases){
+ const results=await page.evaluate(patches=>new Promise((resolve,reject)=>{
+  const {gl,renderer,layer}=(window.premiere??window.xrAssets).host;
+  const render=renderer.render,clear=gl.clear,results=[];
+  renderer.render=function(frame,scene,fb){
+   const patch=patches[results.length],next={...scene,...patch},colors=[];
+   if(patch.stageState)next.stageState={...scene.stageState,...patch.stageState};
+   if(patch.lens)next.lens={mode:1,clock:0,center:[0,1.6,-1],normal:[0,0,1],right:[1,0,0],up:[0,1,0],radius:.17,...patch.lens};
+   gl.clear=function(mask){
+    clear.call(gl,mask);
+    if(!(mask&gl.COLOR_BUFFER_BIT)||gl.isEnabled(gl.SCISSOR_TEST)||gl.getParameter(gl.FRAMEBUFFER_BINDING)!==layer.framebuffer)return;
+    const pixel=new Uint8Array(4);
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    colors.push([...pixel]);
+   };
+   try{
+    const eyes=render.call(this,frame,next,fb);
+    results.push(colors);
+    if(results.length===patches.length){this.render=render;resolve(results);}
+    return eyes;
+   }catch(error){this.render=render;reject(error);throw error;}
+   finally{gl.clear=clear;}
+  };
+ }),cases.map(([,patch])=>patch));
+ for(const [i,[name,,alpha]] of cases.entries())assert.deepEqual(results[i],[[0,0,0,255*alpha]],name);
+}
+module.exports={mockXR,checkFrameClears};
 if(require.main===module)(async()=>{
  let server,browser;const errors=[];let origin=process.env.TEST_ORIGIN;
  try{
