@@ -87,8 +87,12 @@ const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(row=>row.id===requestedShow)??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics(BUILD);
-let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement;
+let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement,stressSweep=null;
 let focus;
+const requestedSeq=params.get('seq');
+const emptyStageMode=params.get('emptyStage')==='1';
+const stressSweepMode=params.get('stressSweep')==='1';
+const stressSweepMod=stressSweepMode?await import('./stress-sweep.js'):null;
 const retry=document.createElement('button');
 retry.id='retryLight';retry.textContent='低负载重试';retry.hidden=true;
 $('desktop').after(retry);
@@ -197,7 +201,7 @@ const castByShow=new Map();
 function castState(id=selected?.id){
  if(!id)return {value:'',fileActor:null};
  let st=castByShow.get(id);
- if(!st){st={value:'',fileActor:null};castByShow.set(id,st);}
+ if(!st){st={value:requestedSeq?'seq:'+requestedSeq:'',fileActor:null};castByShow.set(id,st);}
  return st;
 }
 function syncCastUI(){
@@ -308,6 +312,21 @@ function close(record){
  immersive=null;
  release(record,'audio-release',()=>audio.releaseVenue());
  release(record,'trace-stop',()=>trace?.stop());
+ const sweepSummary=stressSweep?stressSweep.report():null;
+ if(sweepSummary&&recorder.context){
+  recorder.context.stressSweep=sweepSummary;
+ }
+ if(sweepSummary){
+  const key=params.get('labGroup');
+  if(key){
+   try{
+    const map=JSON.parse(sessionStorage.getItem('lumina-lab-stress-status')||'{}');
+    map[key]={done:sweepSummary.done,completedSteps:sweepSummary.completedSteps,totalSteps:sweepSummary.totalSteps,at:Date.now()};
+    sessionStorage.setItem('lumina-lab-stress-status',JSON.stringify(map));
+   }catch{}
+  }
+ }
+ stressSweep=null;
  if(measurement&&recorder.context){
   const m=measurement.report(diagnostics.current);
   recorder.context.measurement={frames:m.frames,stereo:m.stereo,refreshHz:m.refreshHz,
@@ -321,7 +340,15 @@ function close(record){
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('receipt').hidden=!measurement&&!trace?.entries;
  controls();$('credits').hidden=true;
- preferences();notice('');
+ preferences();
+ if(sweepSummary){
+  const tag=(sweepSummary.sceneKind==='empty'?'空场景':sweepSummary.sceneKind)+' · '+sweepSummary.shLabel;
+  if(sweepSummary.done){
+   notice('压测已完成（'+sweepSummary.completedSteps+'/'+sweepSummary.totalSteps+' 阶 · '+tag+'），数据已自动上报至电脑。可点浏览器返回键回到实验台继续下一组。','info');
+  }else{
+   notice('压测提前退出（仅完成 '+sweepSummary.completedSteps+'/'+sweepSummary.totalSteps+' 阶 · '+tag+'），本轮数据不完整，建议重新完整跑完。','error');
+  }
+ }else notice('');
  if(record.firstFatal)showFault(evidence);
  if(record.stopReason!=='pagehide'){
   select(row);
@@ -457,6 +484,7 @@ function showFrame(frame){
    virtual:mode==='immersive-vr',exit:()=>host.stop('user-exit')});
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
+ if(stressSweep&&output)stressSweep.applyOutput(output,immersive,frame.time,frame);
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
  if(output)output.measureSegment=measurement.tag(output.clock,output.line,output.state?.arrival||immersive.venueChange);
  return output;
@@ -464,7 +492,11 @@ function showFrame(frame){
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  trace,
  evidence:()=>recorder.frames,
- measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);trace?.frame(views);},
+ measure(time,views){
+  measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);
+  stressSweep?.sample(time,views,immersive,host.renderer,focus?.active,diagnostics.current);
+  trace?.frame(views);
+ },
  ready(media){
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   recorder.mark('xr-ready',{showId:selected?.id,stageId:selected?.stageId,mode,scale:host.options.renderScale,w:host.layer?.framebufferWidth,h:host.layer?.framebufferHeight},true);
@@ -534,8 +566,32 @@ async function start(xr,light=lightEntry){
   (tag,data)=>recorder.checkpoint(tag,data),glProbe);
  audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
-  renderScale:xr?scale:null,glTrace:!!glProbe,query:location.search||null,labGroup:params.get('labGroup')||null},frames);
+  renderScale:xr?scale:null,glTrace:!!glProbe,query:location.search||null,labGroup:params.get('labGroup')||null,
+  emptyStage:emptyStageMode},frames);
  measurement=null;
+ stressSweep=null;
+ if(stressSweepMod&&xr){
+  const stepSec=Number(params.get('sweepSec'))||3.0;
+  const warmupSec=Number(params.get('warmupSec'))||2.0;
+  const bidirectional=params.get('sweepFull')==='1';
+  const seqName=activeSelection.actor?.name||requestedSeq||'';
+  stressSweep=new stressSweepMod.StressSweepController({
+   stepSec,warmupSec,settleSec:0.6,bidirectional,finishHoldSec:2.0,
+   sceneKind:emptyStageMode?'empty':activeSelection.stageId,
+   shLabel:/sh3/i.test(seqName)?'SH3':'SH0',
+   onStepComplete(step,summary){
+    if(recorder.runId!==runId)return;
+    recorder.context.stressSweep=summary;
+    recorder.checkpoint('stress-step',step);
+   },
+   onComplete(summary){
+    if(recorder.runId!==runId)return;
+    recorder.context.stressSweep=summary;
+    recorder.checkpoint('stress-complete',{completedSteps:summary.completedSteps});
+    host.stop('stress-sweep-complete');
+   }
+  });
+ }
  if(xr){mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
