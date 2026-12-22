@@ -66,7 +66,16 @@ run('stage-lifecycle',async({page,origin,save})=>{
    for(const cancel of [true,false]){
     const id=ids[(round+(cancel?1:0))%ids.length],host=new ThreeStageHost(gl,{production:true});
     const controller=new AbortController(),maps=new Map(),sources=new Set();
-    const phase=cancel?['textures-upload','assets-ready','generated','generated'][round%4]:null;
+    const phase=cancel?(round===12?'steppe-skyline':round===15?'steppe-clouds':
+     ['textures-upload','assets-ready','generated','generated'][round%4]):null;
+    const targets=new Map(),bind=host.renderer.setRenderTarget.bind(host.renderer);
+    host.renderer.setRenderTarget=(rt,...rest)=>{
+     if(rt?.texture.name.startsWith('Steppe ')&&!targets.has(rt)){
+      targets.set(rt,0);
+      rt.addEventListener('dispose',()=>targets.set(rt,targets.get(rt)+1));
+     }
+     return bind(rt,...rest);
+    };
     window.premiere={trace:{step(name){if(name===phase)controller.abort();}}};
     const proto=T.DataTexture.prototype,update=Object.getOwnPropertyDescriptor(T.Texture.prototype,'needsUpdate').set;
     Object.defineProperty(proto,'needsUpdate',{configurable:true,set(value){
@@ -96,11 +105,15 @@ run('stage-lifecycle',async({page,origin,save})=>{
      host.dispose();host.dispose();
     }
     for(const [map,n] of maps)check(n===1,map.name+' disposed '+n+' times');
+    const expected=id!==ids[1]?0:phase==='steppe-skyline'?1:!cancel||phase==='steppe-clouds'?2:0;
+    check(targets.size===expected,'unexpected target count at '+phase+': '+targets.size);
+    for(const [rt,n] of targets)check(n===1,rt.texture.name+' disposed '+n+' times');
     const glError=gl.getError(),handles=window.__handles(gl);
     check(!gl.isContextLost()&&!glError,id+' GL '+glError);
     for(const [kind,h] of Object.entries(handles))
      check(h.created===h.deleted&&h.reachable===0,id+' '+kind+' '+JSON.stringify(h));
-    result.push({round,id,phase,glError,handles,maps:[...maps.keys()].map(m=>m.name),...stats});
+    result.push({round,id,phase,glError,handles,maps:[...maps.keys()].map(m=>m.name),
+     targets:[...targets.keys()].map(rt=>rt.texture.name),...stats});
    }
   }
   return result;

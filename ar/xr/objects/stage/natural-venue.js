@@ -114,11 +114,11 @@ const output=`
   gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
-function atmosphere(layers,shader,defines={}){
+function atmosphere(layers,shader,defines={},maps){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  const sky=new T.Mesh(geometry,new T.ShaderMaterial({
-  uniforms:{...layers.uniforms},defines,depthWrite:false,depthFunc:T.LessEqualDepth,
+  uniforms:{...layers.uniforms,...maps},defines,depthWrite:false,depthFunc:T.LessEqualDepth,
   vertexShader:`
    uniform mat4 inverseProjection,stageInverse;
    varying vec3 localRay;
@@ -194,6 +194,9 @@ export async function naturalVenue(layers,assets,signal,style){
   u.noiseMap=unit(layers.ownTexture(noiseTile()));
   if(style.id==='snowfield-sunrise')u.streakTravel=unit(0);
  }
+ // Keep render targets out of the surface materials cloned for reconstruction.
+ const skyMaps=style.bakeSky?await style.bakeSky(layers,signal):null;
+ signal.throwIfAborted();
  const shadow=shadowReceiver(u,key);
  const material=(mesh,uniforms)=>{
   const spec=style.surfaces[mesh.userData.finish];
@@ -210,10 +213,10 @@ export async function naturalVenue(layers,assets,signal,style){
  }
  const venue=assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
   dress(back,uniforms,meshes){
-   const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines):null;
+   const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
    if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
    const update=style.air(layers,meshes);
-   return {update(state,scene){
+   return {eye:layers.beamEye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
     const side=u.replySide?.value||0,reply=state.response??0;

@@ -19,7 +19,8 @@ export const BUILDERS=Object.freeze({
 
 function inventory(scenes,assets,spectacle,generated){
  const owned=o=>assets?.owns(o);
- const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set(generated);
+ const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
+ for(const resource of generated)images.add(resource.isWebGLRenderTarget?resource.texture:resource);
  function visit(o){
   if(spectacle?.owns(o))return;
   if(o.geometry)geometry.add(o.geometry);
@@ -61,7 +62,8 @@ function inventory(scenes,assets,spectacle,generated){
   for(const s of scenes)s.traverse(o=>{if(o.isInstancedMesh&&!owned(o))o.dispose();});
   for(const m of materials)if(!owned(m))m.dispose();
   for(const g of geometry)if(!owned(g))g.dispose();
-  for(const t of images)if(!owned(t)){t.dispose();t.image?.close?.();}
+  for(const t of images)if(!owned(t)&&!t.isRenderTargetTexture){t.dispose();t.image?.close?.();}
+  for(const resource of generated)if(resource.isWebGLRenderTarget)resource.dispose();
  }};
 }
 
@@ -89,9 +91,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  // A load may be cancelled before generated maps reach a material. Register
  // them immediately and deduplicate with the normal inventory on both exits.
  const generated=new Set();
- const layers={A,C,back,front,uniforms,premiere,experiments,ownTexture(texture){
-  generated.add(texture);return texture;
- }};
+ const own=resource=>{generated.add(resource);return resource;};
+ const layers={A,C,back,front,uniforms,premiere,experiments,renderer,ownTexture:own,ownTarget:own};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
