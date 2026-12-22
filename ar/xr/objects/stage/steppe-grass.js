@@ -1,126 +1,136 @@
+import * as T from '../../../vendor/three/build/three.module.min.js';
 import {weather} from './steppe-weather.js';
+import {naturalLightGLSL} from './natural-light.js';
+
+// Feather grass occupies the inner 8 m. Its roots do not bend, so the
+// soft contact at each foot can be filtered once, even for a low camera.
+export function rootShade(grass,sun){
+ const size=512,scale=size/18,data=new Uint8Array(size*size);
+ const {position,uv}=grass.geometry.attributes,p=new T.Vector3();
+ grass.updateWorldMatrix(true,false);
+ const length=Math.hypot(sun[0],sun[2]),dx=-sun[0]/length,dz=-sun[2]/length;
+ for(let i=0;i<position.count;i++){
+  if(uv.getY(i)>.01)continue;
+  p.fromBufferAttribute(position,i).applyMatrix4(grass.matrixWorld);
+  const x=(p.x+.064*dx)*scale+(size-1)/2,z=(p.z+.064*dz)*scale+(size-1)/2;
+  for(let v=Math.ceil(z-6);v<=z+6;v++)for(let u=Math.ceil(x-6);u<=x+6;u++){
+   const a=((u-x)*dx+(v-z)*dz)/6,b=((v-z)*dx-(u-x)*dz)/2.4;
+   const w=Math.max(0,1-a*a-b*b),index=v*size+u;
+   data[index]=Math.min(255,data[index]+54*w*w);
+  }
+ }
+ const texture=new T.DataTexture(data,size,size,T.RedFormat);
+ texture.magFilter=T.LinearFilter;
+ texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.needsUpdate=true;
+ return texture;
+}
 
 export const steppeLight=weather+`
  uniform sampler2D clay,clayN,prairie,prairieN,aerial;
- float terrainSun(vec3 atlas){
-  vec2 d=vec2(.66/2048.,.29/2048.);
-  float height=asin(sun.y);
-  float width=.033+.35*min(.12,fwidth(atlas.b));
-  vec2 pair=vec2(texture2D(lightMap,lightUV+d).b,texture2D(lightMap,lightUV-d).b);
-  if(stageDetail<1.)return .1+.9*dot(smoothstep(vec2(-width),vec2(width),vec2(height)-pair*horizonRange),vec2(.5));
-  vec4 angle=vec4(pair,texture2D(lightMap,lightUV+vec2(d.y,-d.x)).b,texture2D(lightMap,lightUV-vec2(d.y,-d.x)).b);
-  vec4 visible=smoothstep(vec4(-width),vec4(width),vec4(height)-angle*horizonRange);
-  return .1+.9*dot(visible,vec4(.25));
- }
  vec3 fieldLight(vec3 n,vec3 atlas,float cloud){
   float light=max(.03,dot(n,sun));
   vec3 sky=steppeDiffuse()*(.24+.76*atlas.g);
   return (sky+amber*cloud*(.072+1.71*light))*(.46+.54*atlas.r);
  }
- float windCrest(vec2 pos){
-  float d=length(pos-uContactBody.xy);
-  float ripple=gesture.x*bell((d-gesture.x*4.7)/.74);
-  return (wave(pos,clock)+.84*ripple)*airMotion;
+`;
+
+// The wind and moving window have metre-scale footprints. Evaluate once
+// on the authored pasture vertices, keeping contact and actor shadows sharp.
+const fieldVertex=`
+ uniform vec3 sun;
+ uniform vec4 theatreCues;
+ uniform float lightLevel;
+`+naturalLightGLSL+weather+`
+ float windRing(){
+  float d=(length(p.xz-uContactBody.xy)-gesture.x*4.7)*1.4;
+  return gesture.x*exp2(-d*d);
  }
- vec3 velvet(vec3 tint,vec3 v,vec3 n,float cloud,float wind){
-  vec3 bent=normalize(n+wind*vec3(.54,.0,.36));
-  float back=max(0.,dot(-v,sun));
-  float edge=1.-clamp(dot(n,v),0.,1.);
-  float sheen=pow(edge,3.)*(.38+.59*back);
-  float light=max(.0,dot(sun,bent));
-  return tint*(steppeDiffuse()+cloud*amber*(.62+1.47*light))*(.94+.136*wind)+
-   vec3(.536,.477,.177)*(.076+.38*cloud)*sheen*(1.+.31*wind);
+`;
+const pasture=fieldVertex+`
+ varying vec2 flow;
+ vec3 bend(){
+  flow=vec2((wave(p.xz,clock)+.84*windRing())*airMotion,groundWindow(p));
+  return vec3(0.);
  }
 `;
 
 const grassFloor=`
+ uniform sampler2D roots;
+ varying vec2 flow;
  vec3 finishSurface(vec3 v,vec3 atlas){
-  float r=length(p.xz);
-  float wind=windCrest(p.xz);
-  vec2 earth=tile*1.32;
-  float pebble=rockNoise(p.xz*vec2(9.,15.));
-  vec2 offset=vec2(rockNoise(p.xz*.67),rockNoise(p.xz*.44+.124));
-  vec2 tuft=tile*1.72+offset*.24;
+  float r=length(p.xz),wind=flow.x;
+  // Aerial red carries the dry patches, the grass tile supplies fine straw.
+  // Both diffuse and normal detail follow the same warped coordinates.
+  vec3 field=texture2D(aerial,p.xz*.036,2.4).rgb;
+  vec2 tuft=tile*1.72+.025*field.rg;
   vec3 turf=texture2D(prairie,tuft).rgb;
-  vec3 view=texture2D(aerial,p.xz*.041).rgb;
-  float blade=turf.g-turf.r;
-  float cover=smoothstep(.97,2.82,r+.47*pebble+1.16*offset.g+3.5*blade-.53);
-  cover=max(cover,smoothstep(2.12,2.42,r));
-  float dry=colourNoise(p.xz*.32+view.gb);
+  vec3 relief=texture2D(prairieN,tuft).rgb;
+  float patchiness=field.r+.016*wind+.24*(turf.r-.08);
   #ifdef NOISE_LUT
-   vec4 patchUV=p.xzxz*vec4(.214,.48,1.9,4.6)+wind*vec4(.53,.53,.61,.61);
-   vec4 patchX=dFdx(patchUV),patchY=dFdy(patchUV);
+   patchiness+=.023*(colourNoise(p.xz*vec2(.37,.84))-.5);
   #endif
-  vec2 ex=dFdx(earth),ey=dFdy(earth),tx=dFdx(tuft),ty=dFdy(tuft);
-  vec3 normalTex=vec3(0.);
-  if(cover<1.)normalTex=textureGrad(clayN,earth,ex,ey).rgb;
-  if(cover>0.)normalTex=mix(normalTex,textureGrad(prairieN,tuft,tx,ty).rgb,cover);
-  vec3 n=bumpNormal(normalTex,mix(.56,.42,cover));
-  float varN=normalVariance(n);
-  float shine=groundWindow(p)*terrainSun(atlas);
-  float direct=shine*(1.-.776*actorShade(p,sun,4.1));
-  vec2 stalk=mat2(.879,.477,-.477,.879)*p.xz*vec2(38.,21.)+offset*4.11+wind*vec2(1.46,.33);
-  stalk+=vec2(.61*rockNoise(p.xz*16.),.71*rockNoise(p.zx*14.37));
-  float width=length(fwidth(stalk));
-  vec3 c=vec3(0.);
-  if(cover<1.){
-   vec3 grain=textureGrad(dataMap,earth,ex,ey).rgb;
-   vec3 soil=textureGrad(clay,earth,ex,ey).rgb;
-   c=soil*vec3(1.21,1.18,1.16)*fieldLight(n,atlas,direct)*(.5+.5*grain.r);
-   c+=amber*ggx(n,v,sun,.54+.41*grain.g,varN)*.21*direct;
-  }
-  if(cover>0.){
-   #ifdef NOISE_LUT
-    float patches=colourSample(patchUV.xy,patchX.xy,patchY.xy).x;
-    float patchHeight=colourSample(patchUV.zw,patchX.zw,patchY.zw).x;
-   #else
-    float patches=rockNoise(p.xz*vec2(.214,.48)+.53*wind);
-    float patchHeight=rockNoise(p.xz*vec2(1.9,4.6)+wind*.61);
-   #endif
-   float vein=smoothstep(.12,.78,pebble*.26+.24*dry+.26*patches+.46*view.g+.19*wind);
-   vec3 leaves=mix(vec3(.024,.098,.039),vec3(.226,.298,.072),vein);
-   leaves*=.18+4.57*turf.g+.65*view.g;
-   leaves+=vec3(.039,.048,.019)*smoothstep(.01,.16,blade);
-   float seeds=hash21(floor(stalk));
-   vec2 blades=fract(stalk)-.5+.45*(vec2(seeds,hash21(floor(stalk)*3.11))-.5);
-   vec2 shape=vec2((blades.x+(.248+seeds*.53)*blades.y)*8.,blades.y*3.81);
-   float grainPatch=bell(length(shape))*(1.-smoothstep(.54,1.14,width));
-   float soft=1.-smoothstep(.48,1.31,width);
-   leaves*=.82+(.21*seeds+.47*grainPatch)*soft;
-   leaves+=vec3(.094,.064,.012)*smoothstep(.31,.77,dry)*patchHeight*.73;
-   leaves*=.67+.47*patchHeight+.142*wind;
-   c=mix(c,velvet(leaves,v,n,direct,wind)*(.35+.65*atlas.r),cover);
-  }
-  float tracks=1.-smoothstep(.02,.36,abs(r-2.27-.18*sin(p.x*6.)-.16*dry));
-  c*=1.-.115*tracks*pebble;
-  vec3 haze=mix(vec3(.076,.122,.146),vec3(.237,.331,.182),lightLevel);
-  c=mix(c,haze,.36*smoothstep(8.,21.8,r));
+  float dry=smoothstep(.091,.288,patchiness);
+  vec3 leaves=mix(vec3(.072,.114,.051),vec3(.197,.189,.091),dry);
+  leaves+=vec3(.063,.04,.017)*smoothstep(.098,.164,turf.r);
+  leaves*=.64+.58*smoothstep(.03,.14,turf.r)+.126*wind;
+  #ifdef STEPPE_DECK
+   // The deck ends at 2.4 m. Its outer ring shares the exact pasture
+   // material with Steppe so the radial mesh joint is invisible.
+   float edge=r+1.65*(field.g-.12)+1.42*(turf.r-.08);
+   float cover=max(smoothstep(1.17,2.32,edge),smoothstep(2.04,2.39,r));
+   vec2 earth=tile*1.32;
+   vec3 grain=texture2D(dataMap,earth).rgb;
+   vec3 soil=texture2D(clay,earth).rgb*vec3(1.1,1.035,.955)*(.56+.44*grain.r);
+   vec3 baseColour=mix(soil,leaves,cover);
+   relief=mix(texture2D(clayN,earth).rgb,relief,cover);
+   float bump=mix(.51,.31,cover);
+  #else
+   vec3 baseColour=leaves;
+   float bump=.31;
+  #endif
+  vec3 n=bumpNormal(relief,bump);
+  // One bilinear horizon lookup, shared with AO. The sun stays at 28°.
+  float visible=.1+.9*smoothstep(-.038,.038,.48869219-atlas.b*horizonRange);
+  float direct=flow.y*visible*(1.-.776*actorShade(p,sun,4.1));
+  float light=max(.03,dot(n,sun));
+  vec3 sky=steppeDiffuse()*(.36+.64*atlas.g);
+  vec3 sunlit=vec3(1.,.881,.695)*direct*(.09+1.55*light);
+  vec3 c=baseColour*(sky+sunlit)*(.46+.54*atlas.r);
+  #ifdef STEPPE_DECK
+   float lobe=max(0.,dot(n,normalize(v+sun)));
+   lobe*=lobe;lobe*=lobe;
+   c+=sunlit*(1.-cover)*.024*(1.-grain.g)*lobe;
+  #endif
+  c*=1.-(.14+.18*direct)*texture2D(roots,p.xz/18.+.5).r;
+  vec3 haze=mix(vec3(.062,.107,.15),vec3(.206,.259,.168),lightLevel);
+  c=mix(c,haze,.33*smoothstep(8.,21.8,r));
   return groundDancer(c,p.xz);
  }
 `;
-export const grassFloorSurface={colourNoise:true,fragment:grassFloor};
 
-export const blades={double:true,bend:`
+export const grassFloorSurface={colourNoise:true,bend:pasture,fragment:grassFloor};
+export const deckSurface={...grassFloorSurface,fragment:'#define STEPPE_DECK\n'+grassFloor};
+
+export const blades={double:true,bend:fieldVertex+`
  vec3 bend(){
   float strength=wave(p.xz,clock);
-  float d=length(p.xz-uContactBody.xy);
-  float ring=gesture.x*exp2(-pow(abs(d-gesture.x*4.7)*1.4,2.));
+  float tip=tile.y;
+  float dry=smoothstep(-.07,.21,paint.r-paint.g);
+  vec3 root=vec3(.022,.051,.031);
+  vec3 seed=mix(vec3(.154,.211,.096),vec3(.412,.314,.14),dry);
+  float exposed=.23+.77*abs(dot(n0,sun));
+  float light=groundWindow(p)*(.5+.62*exposed+.22*tip);
+  vec3 leaf=mix(root,seed,tip*(1.32-.32*tip));
+  paint=leaf*(steppeDiffuse()+vec3(1.,.87,.66)*light)*(.94+.07*strength*airMotion);
   vec3 wind=vec3(.055*strength,-.019*abs(strength),.021*strength);
-  return tile.y*tile.y*airMotion*(wind+ring*vec3(.071,-.024,.026));
+  return tip*tip*airMotion*(wind+windRing()*vec3(.071,-.024,.026));
  }
 `,fragment:`
  vec3 finishSurface(vec3 v,vec3 atlas){
-  vec3 normal=normalize(gl_FrontFacing?n0:-n0);
-  float wind=windCrest(p.xz);
-  float cloud=groundWindow(p)*(.23+.77*horizon(atlas));
-  float transmission=max(0.,dot(-v,sun));
-  vec3 n=normalize(mix(vec3(.0,1.,.0),normal,.28));
-  vec3 inner=mix(vec3(.055,.116,.016),paint*.48,.54);
-  vec3 c=velvet(inner,v,n,cloud,wind);
-  float vein=1.-smoothstep(.094,.514,abs(tile.x-.54));
-  c+=paint*cloud*amber*transmission*(.19+.24*tile.y);
-  c*=.86+.321*vein+.27*tile.y*tile.y;
-  return c*(.54+.53*tile.y)*(.76+.24*atlas.r);
+  float vein=1.-smoothstep(.045,.23,abs(tile.x-.52));
+  return paint*(.85+.19*vein+.1*tile.x)*(.76+.24*atlas.r);
  }
 `};
 
