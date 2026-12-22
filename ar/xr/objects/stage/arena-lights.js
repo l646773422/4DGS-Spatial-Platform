@@ -11,13 +11,13 @@ const vertex=`
  uniform float headCount;
  varying vec3 viewN,eye;
  varying vec2 local,deck;
- varying float flash,phase,scarlet;
+ varying float flash,scarlet;
  void main(){
   float id=float(gl_InstanceID);
   float pair=abs(id-.5*(headCount-1.));
   float side=sign(pin.x);
   scarlet=step(1.45,mod(pair,3.));
-  phase=pair*1.63+side*.43;
+  float phase=pair*1.63+side*.43;
   float swing=.31*sin(seconds*.59+phase);
   float x=.56+.34*abs(pin.x)+swing+.36*scarlet;
   if(pair<1.)x=1.36+.26*sin(seconds*.48);
@@ -42,7 +42,7 @@ const vertex=`
    float t=1.-uv.y;
    vec3 viewer=(stageInverse*vec4(cameraPosition,1.)).xyz;
    vec3 crossView=normalize(cross(axis,viewer-pin)+vec3(.00001));
-   p=mix(pin-axis*.181,focus,t)+crossView*(uv.x-.5)*(.36+1.69*t);
+   p=mix(pin-axis*.181,focus,t)+crossView*(uv.x-.5)*(.22+1.02*t);
    local=uv;
   #else
    local=vec2(position.y,length(position.xz));
@@ -55,12 +55,11 @@ const vertex=`
  }`;
 
 const fragment=`
- uniform float gain,levels,hold,seconds;
- uniform sampler2D grainMap;
+ uniform float gain,levels,hold;
  varying vec3 viewN,eye;
  uniform vec4 steps;
  varying vec2 local,deck;
- varying float flash,phase,scarlet;
+ varying float flash,scarlet;
  void main(){
   vec3 hue=mix(vec3(1.,.56,.23),vec3(1.,.049,.024),scarlet);
   #if defined(FOOTPRINT)
@@ -68,17 +67,15 @@ const fragment=`
    float edge=1.-smoothstep(steps.x-.37,steps.x-.25,radius);
    float d=dot(local,local);
    float spot=exp2(-d*5.9)*(1.-smoothstep(.56,1.,d));
-   float rough=texture2D(grainMap,deck*vec2(.56,1.63)).r;
-   float alpha=edge*spot*levels*flash*(1.-.85*hold)*(.033+.044*rough);
+   float alpha=edge*spot*levels*flash*(1.-.85*hold)*.055;
    gl_FragColor=vec4(hue*gain,alpha);
   #elif defined(SHAFT)
    float x=abs(local.x*2.-1.),y=local.y;
-   float veil=texture2D(grainMap,vec2(local.x*.38+phase,1.2*y-.058*seconds)).b;
    float feather=1.-smoothstep(.39,1.,x);
    float core=exp2(-x*x*9.);
    float haze=(.26*feather+.68*core)*smoothstep(.01,.44,y)*(.3+.74*y*y);
    float flare=exp2(-13.*x*x-1877.*(1.-y)*(1.-y));
-   vec3 c=hue*haze*(.09+.13*veil)+mix(hue,vec3(1.),.27)*flare*1.02;
+   vec3 c=hue*haze*.155+mix(hue,vec3(1.),.27)*flare*1.02;
    gl_FragColor=vec4(c*flash*gain,levels*(1.-.72*hold));
   #else
    vec3 n=normalize(viewN);

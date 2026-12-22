@@ -44,6 +44,23 @@ run('steppe-defer',async({page,origin,save})=>{
     return {sweep:u.sunSweep.value.toArray(),gap:u.passage.value.toArray().slice(0,2),shaft:front.visible,
      start:back.material.uniforms.beamStart.value.x,sky:u.drift.value.w};
    }
+   // The actor writes a packed wake after the venue reset. Exercise
+   // both eye passes, including an idle frame after an active contact.
+   camera.position.set(0,1.55,4.2);
+   camera.updateMatrixWorld();
+   const view={matrix:camera.matrixWorld.elements,projection:camera.projectionMatrix.elements,
+    viewport:{x:0,y:0,width,height}};
+   for(const [power,low,visible] of [[0,0,false],[.005,0,false],[.7,0,true],[0,.5,true],[0,0,false]]){
+    cue(9);
+    u.uFootWake.value[3]=power;
+    u.gesture.value.w=low;
+    host.box.eye(view,null,camera.projectionMatrixInverse);
+    for(const [group,side] of [[host.box.A,'back'],[host.box.C,'front']]){
+     const mesh=name=>group.getObjectByName(name+' · '+side);
+     if(mesh('Loess').visible!==visible||mesh('Thistledown').geometry.instanceCount!==24)
+      throw Error('steppe particle gate '+side);
+    }
+   }
    const arrival=cue(0),lift=cue(1),land=cue(1.5),flood=cue(3.2),camp=cue(4.5),peaks=cue(6.2);
    if(arrival.sky!==0||arrival.gap[0]>.05||!lift.shaft||lift.gap[1]>1.2||
     !(arrival.start<lift.start&&lift.start<land.start)||land.gap[0]!==1||land.sweep[3]<.9||

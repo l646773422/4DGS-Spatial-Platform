@@ -24,8 +24,11 @@ run('stage-experiments',async({page,origin,save})=>{
  assert.deepEqual(forPavilion(''),{...off,classicOpt:true});
  assert.deepEqual(forPavilion('stageOpt=0'),{...off,classicOpt:true});
  assert.deepEqual(forPavilion('classicOpt=0'),off);
- for(const id of ['steppe-horizon','neon-arena'])
-  assert.deepEqual(stageExperiments(new URLSearchParams(),id),off);
+ const forArena=query=>stageExperiments(new URLSearchParams(query),'neon-arena');
+ assert.deepEqual(forArena(''),{...off,classicOpt:true});
+ assert.deepEqual(forArena('stageOpt=0'),{...off,classicOpt:true});
+ assert.deepEqual(forArena('classicOpt=0'),off);
+ assert.deepEqual(stageExperiments(new URLSearchParams(),'steppe-horizon'),off);
  const preset=parse('stageOpt=1');
  assert.ok(stageFeatures.every(k=>preset[k])&&!preset.ritual);
  for(const key of stageFeatures){
