@@ -76,9 +76,16 @@ function flock(layers,meshes){
  const wool=ram(),ground=new T.InstancedBufferGeometry();
  ground.setAttribute('position',new T.Float32BufferAttribute([-1,0,-1, 1,0,-1, 1,0,1,-1,0,1],3));
  ground.setIndex([0,2,1,0,3,2]);
+ // InstancedBufferGeometry cannot infer the translated grazing paths.
+ // Enclose all three rows, the .69 m walks, heads and projected shadows.
+ const bounds=new T.Box3(),centre=new T.Vector3();
+ for(let i=0;i<count;i++)bounds.expandByPoint(centre.set(paths[4*i],elevation[4*i+1],paths[4*i+1]));
+ const paddock=bounds.getBoundingSphere(new T.Sphere());
+ paddock.radius+=2.8;
  const rigs=[];
  for(const [i,g] of [wool,ground].entries()){
   g.instanceCount=count;
+  g.boundingSphere=paddock;
   g.setAttribute('trail',new T.InstancedBufferAttribute(new Float32Array(paths),4));
   g.setAttribute('gradient',new T.InstancedBufferAttribute(new Float32Array(slopes),2));
   g.setAttribute('elev',new T.InstancedBufferAttribute(new Float32Array(elevation),4));
@@ -154,7 +161,7 @@ function flock(layers,meshes){
      gl_FragColor=vec4(displayRGB(c*gain),1.);
     }`)
   }));
-  m.name=i?'Hoof shadow':'Grazing sheep';m.frustumCulled=false;
+  m.name=i?'Hoof shadow':'Grazing sheep';
   layers.back.add(m);rigs.push(m);
  }
  return shown=>{for(const mesh of rigs)mesh.visible=shown;};
