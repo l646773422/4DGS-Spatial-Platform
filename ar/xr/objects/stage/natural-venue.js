@@ -213,7 +213,7 @@ export async function naturalVenue(layers,assets,signal,style){
    const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines):null;
    if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
    const update=style.air(layers,meshes);
-   return {update(state,scene){
+   return {eye:layers.beamEye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
     const side=u.replySide?.value||0,reply=state.response??0;
