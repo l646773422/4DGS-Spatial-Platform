@@ -194,7 +194,9 @@ export async function naturalVenue(layers,assets,signal,style){
   u.noiseMap=unit(layers.ownTexture(noiseTile()));
   if(style.id==='snowfield-sunrise')u.streakTravel=unit(0);
  }
- // Keep render targets out of the surface materials cloned for reconstruction.
+ // Three cannot clone render-target textures. Install shared fields in
+ // the live uniform blocks once all scan and terrain variants exist.
+ const bindFields=[];
  const skyMaps=style.bakeSky?await style.bakeSky(layers,signal):null;
  signal.throwIfAborted();
  const shadow=shadowReceiver(u,key);
@@ -203,8 +205,13 @@ export async function naturalVenue(layers,assets,signal,style){
   const result=pbrSurface(mesh,uniforms,spec,style.common??'');
   if(u.ridgeMap)result.defines.RIDGE_LUT=1;
   if(u.noiseMap&&spec.colourNoise)result.defines.NOISE_LUT=1;
+  for(const [field,flag] of Object.entries(spec.fields??{})){
+   if(!skyMaps?.[field])continue;
+   result.defines[flag]=1;
+   bindFields.push(()=>{result.uniforms[field]=skyMaps[field];});
+  }
   style.configureMaterial?.(mesh,result);
-  return result;
+  return spec.partition?.(mesh,result)??result;
  };
  function lightRig(light,state,scene){
   light.bounce*=style.bounce;
@@ -215,8 +222,10 @@ export async function naturalVenue(layers,assets,signal,style){
   dress(back,uniforms,meshes){
    const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
    if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
+   const skyEye=style.skyEye?.(sky);
    const update=style.air(layers,meshes);
-   return {eye:layers.beamEye,update(state,scene){
+   const eye=skyEye?view=>{skyEye(view);layers.beamEye?.(view);}:layers.beamEye;
+   return {eye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
     const side=u.replySide?.value||0,reply=state.response??0;
@@ -237,6 +246,7 @@ export async function naturalVenue(layers,assets,signal,style){
    }};
   }
  });
+ for(const bind of bindFields)bind();
  venue.animationTime=style.animationTime??(clock=>clock.stageTime??clock.time);
  return venue;
 }
