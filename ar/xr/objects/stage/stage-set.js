@@ -54,7 +54,9 @@ function inventory(scenes,assets,spectacle,generated){
    textureBytes+=bytes;
    if(t.isCompressedTexture)ktx2Bytes+=bytes;
   }else if(t.image){
-   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*4;
+   const channels=t.isRenderTargetTexture&&t.format===T.RGFormat?2:4;
+   const scalar=t.isRenderTargetTexture&&t.type===T.HalfFloatType?2:1;
+   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*channels*scalar;
    textureBytes+=Math.ceil(bytes*(t.generateMipmaps?4/3:1));
   }
  }
@@ -87,7 +89,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
   stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
- const experiments=stageExperiments();
+ const experiments=stageExperiments(undefined,id);
  // A load may be cancelled before generated maps reach a material. Register
  // them immediately and deduplicate with the normal inventory on both exits.
  const generated=new Set();

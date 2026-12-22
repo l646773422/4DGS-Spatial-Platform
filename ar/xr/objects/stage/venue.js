@@ -105,7 +105,9 @@ export function assembleVenue(layers,assets,style){
    porcelain(m.material,uniforms,style);
   }
   const [start,length,axis,bias]=style.windows[zone];
-  waves.push({zone,start,length,apply:reconstruction(m,uniforms.stageInverse,axis,bias,style.edge)});
+  const geometry=style.surfaces?.[finish]?.steadyGeometry?.(m);
+  const apply=reconstruction(m,uniforms.stageInverse,axis,bias,style.edge,false,geometry);
+  waves.push({zone,start,length,apply});
  }
  const lights=style.lights.map(([color,gain,xyz])=>{
   const lamp=new T.DirectionalLight(color,gain);
