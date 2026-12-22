@@ -9,8 +9,8 @@ export function stageExperiments(params=new URLSearchParams(globalThis.location?
   const value=params.get(key);
   const snow=stageId==='snowfield-sunrise'&&(key==='ridgeLut'||key==='noiseLut');
   const grotto=stageId==='dunhuang-grotto'&&key==='grottoOpt';
-  const pavilion=stageId==='celestial-pavilion'&&key==='classicOpt';
-  flags[key]=value==='1'||(value==null&&(stageOpt||snow||grotto||pavilion));
+  const classic=key==='classicOpt'&&(stageId==='celestial-pavilion'||stageId==='neon-arena');
+  flags[key]=value==='1'||(value==null&&(stageOpt||snow||grotto||classic));
  }
  return Object.freeze(flags);
 }

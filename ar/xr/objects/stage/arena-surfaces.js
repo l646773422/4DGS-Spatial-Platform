@@ -7,17 +7,28 @@ export const surfaceVertex=`
  varying vec3 p,normalV,eye;
  varying vec2 st;
  uniform mat4 stageInverse;
+ #ifdef CLASSIC_OPT
+  uniform float seconds;
+  varying vec4 radialLight;
+ #endif
  void main(){
   vec4 world=modelMatrix*vec4(position,1.);
   p=(stageInverse*world).xyz;
   eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
   st=uv;
+  #ifdef CLASSIC_OPT
+   // The lathe has 112 angular samples per revolution. Interpolate the
+   // slow lamps and reflections, leaving the fine brass inlay per pixel.
+   float a=(.5-uv.x)*6.28318531;
+   radialLight=vec4(.31+.15*cos(7.*a)+.093*sin(17.*a-seconds*.21),
+    .55+.32*cos(9.*a+.21*seconds),.56+.38*cos(3.*a),.5+.5*cos(11.*a+.6));
+  #endif
   normalV=normal;alloy=finish;
   gl_Position=projectionMatrix*viewMatrix*world;
  }`;
 
 const lighting=filterGLSL+`
- uniform float seconds,punch,chorus,hold,signal,panels,gain;
+ uniform float seconds,punch,chorus,hold,signal,gain;
  uniform vec4 ringSpec,viewport;
  uniform sampler2D grainMap;
  varying vec3 p,normalV,eye;
@@ -43,6 +54,9 @@ const lighting=filterGLSL+`
 
 export const deckFragment=lighting+displayGLSL+groundingGLSL+`
  uniform vec4 steps;
+ #ifdef CLASSIC_OPT
+ varying vec4 radialLight;
+ #endif
  #ifdef PREMIERE
  uniform sampler2D dancerMap;
  uniform float dancerGain;
@@ -75,24 +89,25 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
  }
  void main(){
   vec2 x=p.xz;
-  float r=length(x),a=atan(x.x,-x.y+.00001);
+  float r=length(x);
+  float a=(.5-st.x)*tau;
   vec3 view=normalize(eye-p);
-  float fres=pow(1.-abs(view.y),3.);
+  float f=1.-abs(view.y),fres=f*f*f;
   float band=min(min(abs(r-steps.x),abs(r-steps.y)),abs(r-steps.z));
   float tread=fract((-p.y+.0001)/steps.w);
   vec4 g=texture2D(grainMap,x*vec2(.56,1.63));
   float rough=.28+.23*g.g;
   #ifdef CLASSIC_OPT
-   // atan changes by a full turn at the seam. Unwrap the angular
-   // derivative before scaling, keeping the original grain coordinates.
-   vec2 angleStep=vec2(dFdx(a),dFdy(a));
-   angleStep-=tau*round(angleStep/tau);
-   vec2 brushX=vec2(1.91*angleStep.x,7.2*dFdx(r));
-   vec2 brushY=vec2(1.91*angleStep.y,7.2*dFdy(r));
+   vec2 brushUV=vec2(a*1.91,r*7.2);
+   vec2 brushX=dFdx(brushUV),brushY=dFdy(brushUV);
+   float room=radialLight.x,variation=radialLight.y;
+   float hue=radialLight.z,flank=radialLight.w;
   #else
+   float room=.31+.15*cos(7.*a)+.093*sin(17.*a-seconds*.21);
+   float variation=.55+.32*cos(9.*a+.21*seconds);
+   float hue=.56+.38*cos(a*3.),flank=.5+.5*cos(11.*a+.6);
    float brush=.68+.32*(stageDetail>=1.?texture2D(grainMap,vec2(a*1.91,r*7.2)).g:.5);
   #endif
-  float room=.31+.15*cos(7.*a)+.093*sin(17.*a-seconds*.21);
   float glint=bell(view.x+.21,.11)+.61*bell(view.x-.24,.07);
   #ifdef CLASSIC_OPT
    vec3 gold=vec3(0.);
@@ -115,7 +130,7 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
   }else{
    #ifdef CLASSIC_OPT
     // The nearest band starts at steps.x-.049, outside the parquet.
-    float brush=.68+.32*(stageDetail>=1.?textureGrad(grainMap,vec2(a*1.91,r*7.2),brushX,brushY).g:.5);
+    float brush=.68+.32*(stageDetail>=1.?textureGrad(grainMap,brushUV,brushX,brushY).g:.5);
     gold=brass*brush*(room+.75*glint+.27*fres);
    #endif
    c+=vec3(.008,.009,.012)*g.a+vec3(.015,.008,.004)*room;
@@ -133,8 +148,9 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
   float spread=rough*(.56+.32*fres);
   float spec=.66*bell(rim,.052+spread*.33)+.26*bell(rim,.22+spread*.61);
   spec*=step(0.,k)*step(ray.z,-.04)*(.37+.72*g.a);
-  c+=mix(coral,amber,.56+.38*cos(a*3.))*spec*(.21+.57*fres)*(1.-.52*rough);
-  float flank=pow(.5+.5*cos(11.*a+1.2*g.a),8.)*smoothstep(.6,2.6,r);
+  c+=mix(coral,amber,hue)*spec*(.21+.57*fres)*(1.-.52*rough);
+  flank*=flank;flank*=flank;
+  flank*=flank*smoothstep(.6,2.6,r);
   c+=mix(coral,brass,.37)*flank*(.018+.14*fres);
   if(r>steps.z+.002){
    c*=.39;
@@ -148,7 +164,6 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
    vec3 face=vec3(.006,.007,.012)+vec3(.029,.007,.004)*(.48+.52*g.b);
    face+=gold*mould*(.77+.53*polish);
    float lamp=bell(tread-.323,.044)+.094*bell(tread-.327,.18);
-   float variation=.55+.32*cos(9.*a+.21*seconds);
    face+=mix(amber,brass,.24)*lamp*variation*(.92+.19*punch);
    c=mix(c,face,up);
    c+=gold*(.83*line(band-.033,.007,bandWidth)+.42*line(band-.046,.0025,bandWidth));
@@ -158,7 +173,7 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
    vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw;
    vec2 spread=vec2(.0018,.0047)*rough*(.75+.55*g.a);
    uv+=spread*(g.rg-.5);
-   vec4 stamp=.48*textureLod(dancerMap,uv,0.)+.26*(textureLod(dancerMap,uv+spread,0.)+textureLod(dancerMap,uv-spread,0.));
+   vec4 stamp=textureLod(dancerMap,uv,0.);
    vec3 reflection=pow(clamp(stamp.rgb/max(stamp.a,.002),vec3(0.),vec3(1.)),vec3(2.2));
    float strength=clamp((.47+.58*fres)*(1.16-.42*rough),0.,.72);
    float polish=1.-smoothstep(interior-.31,interior+.18,r);
@@ -171,15 +186,17 @@ export const deckFragment=lighting+displayGLSL+groundingGLSL+`
 
 export const wallFragment=lighting+displayGLSL+`
  void main(){
-  float a=atan(p.x,-p.z);
   vec3 v=normalize(eye-p);
-  float fold=st.x*panels*2.*tau+.63*sin(13.*a+st.y*1.45)+.21*cos(31.*a-.7*st.y);
+  // Velvet stores the continuous pleat phase on its grid.
+  float fold=alloy;
   float shoulder=.5+.5*bandSin(fold+.63+tau*.25);
   float nap=stageDetail>0.?texture2D(grainMap,vec2(st.x*12.,p.y*.38)).g:.5;
   float grazing=1.-abs(dot(v,normalize(normalV)));
-  float light=.16+.35*shoulder+.71*pow(shoulder,5.)+.15*grazing*grazing;
-  float wings=smoothstep(.28,.91,abs(a));
-  float wash=.5+.48*cos(14.*abs(a)+2.2+.23*sin(seconds*.53));
+  float s2=shoulder*shoulder;
+  float light=.16+.35*shoulder+.71*s2*s2*shoulder+.15*grazing*grazing;
+  float a=abs(st.x*2.-1.)*(.5*tau-.87);
+  float wings=smoothstep(.28,.91,a);
+  float wash=.5+.48*cos(14.*a+2.2+.23*sin(seconds*.53));
   float hem=bell(p.y-.45,.73),loft=bell(p.y-2.98,.57);
   vec3 velvet=mix(vec3(.035,.003,.007),vec3(.122,.004,.012),wings);
   vec3 c=velvet*light*(.53+.47*nap)*(.34+.6*hem+.41*loft)*(.64+.58*wash);
@@ -193,15 +210,14 @@ export const wallFragment=lighting+displayGLSL+`
 export const metalFragment=lighting+displayGLSL+`
  void main(){
   vec3 v=normalize(eye-p),n=normalize(normalV);
-  float a=atan(p.x,-p.z+.0001);
+  float grain=dot(p.xz,vec2(.73,.42));
   vec3 r=reflect(-v,n);
-  float edge=pow(max(0.,1.-abs(dot(v,n))),3.);
+  float e=max(0.,1.-abs(dot(v,n))),edge=e*e*e;
   float light=.12+.74*max(0.,n.y)+.34*abs(dot(n,normalize(vec3(.7,.36,.16))));
-  float brush=texture2D(grainMap,vec2(a*3.4,p.y*6.1)).g;
+  float brush=texture2D(grainMap,vec2(grain,p.y*6.1)).g;
   float stripe=.74*bell(r.y-.56,.09)+.52*bell(r.y+.21,.046);
-  float spot=pow(.5+.5*cos(12.*r.x-5.*r.z+r.y*3.),8.);
-  float pool=.49+.36*cos(14.*a+1.6)+.19*sin(4.*a+.34*seconds);
-  float rim=.073+.86*edge+stripe+.93*spot;
+  float pool=.33+.35*max(0.,n.y)+.27*abs(r.x);
+  float rim=.16+.86*edge+stripe;
   float warmth=.81+.26*pool+.057*punch;
   vec3 metal=brass*(rim*light+.037)*(.44+1.03*brush)*warmth;
   metal+=night*(.041+.55*stripe+.34*edge);
@@ -211,7 +227,7 @@ export const metalFragment=lighting+displayGLSL+`
   else if(alloy<2.5)c=metal*vec3(.29,.24,.22)+vec3(.012,.005,.005);
   else if(alloy<3.5)c=brass*(1.46+.9*pool);
   else if(alloy<4.5)c=vec3(.033,.004,.009)*(.46+.51*brush)+metal*.019;
-  else c=mix(vec3(2.23,.43,.093),vec3(4.16,1.87,.61),.5+.48*cos(a*6.))*(1.+punch*.13);
+  else c=mix(vec3(2.23,.43,.093),vec3(4.16,1.87,.61),1.-smoothstep(.12,1.48,abs(p.x)))*(1.+punch*.13);
   float occlusion=1.-.61*bell(p.y-.27,.17)-.58*bell(p.y-3.34,.22);
   c*=mix(1.,occlusion,smoothstep(4.02,4.62,length(p.xz)));
   c*=1.-.65*smoothstep(4.09,4.82,p.y);
@@ -221,8 +237,9 @@ export const metalFragment=lighting+displayGLSL+`
 export const haloFragment=lighting+`
  void main(){
   vec2 q=p.xy-ringSpec.xy;
-  float a=atan(q.y,q.x+.0001),d=length(q)-ringSpec.w;
-  float flame=.5+.5*sin(a*2.+seconds*.36);
+  float d=length(q)-ringSpec.w;
+  vec2 dir=normalize(q);
+  float flame=.5+dir.x*dir.y*cos(seconds*.36)+.5*(dir.x*dir.x-dir.y*dir.y)*sin(seconds*.36);
   vec3 hue=mix(coral,amber,flame);
   float light=.73+.13*punch+.15*chorus+.13*signal;
   vec3 c=hue*(.18*bell(d,.14)+.054*bell(d,.39));
