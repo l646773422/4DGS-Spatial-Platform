@@ -1,5 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {additive,lensGLSL} from './lens.js';
+import {beamVolume} from './air-volume.js';
 import {windGLSL} from './wind-field.js';
 import {displayGLSL} from './display.js';
 
@@ -23,18 +24,19 @@ export function updateAir(uniforms,scene){
  }else u.set(0,1.55,4.2,0);
  const b=uniforms.base.value;
  u.x-=b.x;u.y-=.84;u.z-=b.y;
- u.multiplyScalar(1/Math.max(.001,u.length()));
+ if(u.lengthSq()<1e-8)u.set(0,0,1,0);
+ u.normalize();
  u.w=-(u.x*b.x+u.y*.84+u.z*b.y);
 }
 
-function split(layers,name,geometry,vertexShader,fragmentShader){
+function split(layers,name,geometries,vertexShader,fragmentShader){
  const meshes=[];
  for(const front of [false,true]){
   const material=new T.ShaderMaterial({
    ...additive,uniforms:{...layers.uniforms},vertexShader,fragmentShader,
    defines:{AIR_SIDE:front?1:-1},forceSinglePass:true
   });
-  const mesh=new T.Mesh(geometry,material);
+  const mesh=new T.Mesh(geometries[front?1:0],material);
   mesh.name=name+(front?' · front':' · back');
   mesh.renderOrder=front?11:6;mesh.frustumCulled=false;
   (front?layers.front:layers.back).add(mesh);
@@ -82,7 +84,7 @@ export function airParticles(layers,name,count,body,fragment){
    `+fragment+`
    gl_FragColor=vec4(displayRGB(dust.rgb),a);
   }`;
- const show=split(layers,name,geometry,vertexShader,fragmentShader);
+ const show=split(layers,name,[geometry,geometry],vertexShader,fragmentShader);
  return (state,live)=>{
   geometry.instanceCount=state.adaptive?.level===2?Math.ceil(count/2):count;
   show(live&&state.effects?.particles!==false);
@@ -95,53 +97,41 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
  const start=new T.Vector3(...from),end=new T.Vector3(...to);
  const axis=end.clone().sub(start),length=axis.length();
  axis.normalize();
- const geo=new T.BoxGeometry(radius*2,radius*2,length);
- geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),axis));
- geo.translate(...start.clone().lerp(end,.5).toArray());
- // Invert the winding to see the exit wall while inside the shaft.
- for(let i=0;i<geo.index.count;i+=3){
-  const a=geo.index.getX(i);
-  geo.index.setX(i,geo.index.getX(i+1));geo.index.setX(i+1,a);
- }
+ const geo=beamVolume(layers,start,end,axis,radius);
  const u=layers.uniforms;
  Object.assign(u,{beamStart:{value:start},beamAxis:{value:axis},beamShape:{value:new T.Vector4(radius,length,phase,density)},
   beamOpacity:{value:opacity},beamColor:{value:new T.Vector3(...color)}});
- const vertexShader=`varying vec3 wall;
-  varying vec2 zClip;
+ const vertexShader=plane+`
+  varying vec3 wall,ray;
   void main(){
-   wall=position;zClip=vec2(projectionMatrix[2].z,projectionMatrix[3].z);
+   wall=position;
+   ray=position-(stageInverse*vec4(cameraPosition,1.)).xyz;
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   }`;
  const fragmentShader=plane+lensGLSL+displayGLSL+`
   uniform vec3 beamStart,beamAxis,beamColor;
   uniform vec4 beamShape;
   uniform float beamOpacity;
-  varying vec3 wall;
-  varying vec2 zClip;
+  varying vec3 wall,ray;
   void main(){
-   if(insideLens())discard;
-   vec3 eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
-   vec3 rd=normalize(wall-eye),o=eye-beamStart;
-   float k=dot(rd,beamAxis),h=dot(o,beamAxis);
-   vec3 a=rd-k*beamAxis,b=o-h*beamAxis;
-   float aa=max(dot(a,a),1e-6),t=-dot(a,b)/aa;
-   float width=sqrt(max(0.,(beamShape.x*beamShape.x-dot(b,b))/aa+t*t));
-   float slope=abs(k)<1e-5?1e-5:k;
-   vec2 ends=(vec2(0.,beamShape.y)-h)/slope;
-   float lo=max(max(t-width,min(ends.x,ends.y)),0.),hi=min(t+width,max(ends.x,ends.y));
-   float clip=dot(airPlane,vec4(eye,1.))/max(.0001,-dot(airPlane.xyz,rd));
-   if(AIR_SIDE>0)hi=min(hi,clip);else lo=max(lo,clip);
-   // Test the entry point, not the proxy box's exit face. A ray through the
-   // shaft can reach the ice before it exits the volume.
-   if(rd.y<-.0001)hi=min(hi,-eye.y/rd.y);
-   float w=lo/max(.0001,gl_FragCoord.w*length(wall-eye));
-   gl_FragDepth=clamp(.5*(1.-zClip.x+zClip.y/max(.0001,w)),0.,1.);
-   vec3 q=b+.5*(hi+lo)*a;
-   float profile=1.-smoothstep(.02,1.,dot(q,q)/(beamShape.x*beamShape.x));
-   float g=beamShape.z;
-   float hg=(1.-g*g)/pow(max(.04,1.+g*g+2.*g*k),1.5);
-   float optical=beamShape.w*max(0.,hi-lo)*profile*(.23+.44*hg);
-   gl_FragColor=vec4(displayRGB(beamColor),min(beamOpacity,optical)*airLight);
+   // The entry face already passed hardware depth. From there only the
+   // first exit (round wall, either end, ground or dancer plane) matters.
+   vec3 rd=normalize(ray),offset=wall-beamStart;
+   float k=dot(rd,beamAxis),h=dot(offset,beamAxis);
+   vec3 a=rd-k*beamAxis,b=offset-h*beamAxis;
+   float aa=max(dot(a,a),1e-7),ab=dot(a,b),r2=beamShape.x*beamShape.x;
+   float span=(sqrt(max(0.,ab*ab+aa*(r2-dot(b,b))))-ab)/aa;
+   span=min(span,(k>0.?beamShape.y-h:h)/max(abs(k),1e-6));
+   if(rd.y<0.)span=min(span,-wall.y/rd.y);
+   float approach=-float(AIR_SIDE)*dot(airPlane.xyz,rd);
+   if(approach>0.)span=min(span,float(AIR_SIDE)*dot(airPlane,vec4(wall,1.))/approach);
+   vec3 q=b+.5*span*a;
+   float profile=1.-smoothstep(.02,1.,dot(q,q)/r2);
+   float g=beamShape.z,baseHG=max(.04,1.+g*g+2.*g*k);
+   float hg=(1.-g*g)*inversesqrt(baseHG)/baseHG;
+   float optical=beamShape.w*max(0.,span)*profile*(.23+.44*hg);
+   float alpha=insideLens()?0.:min(beamOpacity,optical)*airLight;
+   gl_FragColor=vec4(displayRGB(beamColor),alpha);
   }`;
  const show=split(layers,'Sun shaft',geo,vertexShader,fragmentShader);
  // The natural venues have a single principal shaft. At L2 thin the surrounding particles first.
