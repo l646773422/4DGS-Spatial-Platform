@@ -3,13 +3,11 @@
 // - Clean dark overhead rocky cavern skylight rim framing an unobstructed organic sky opening
 // - Volumetric cool-white sunlight shaft + drifting dust motes
 // - Moody deep violet floor mist + floating luminescent iridescent crystal shards
-// - High-craft hardcover linen & silver-tooling prism book (GPT/Codex craft) bathed in the sunbeam
 
 import {createRng} from './noise.js';
 import {smoothstep} from './timeline.js';
 
 const SKYLIGHT_POS = [-0.10, 2.92, -0.30];
-const BOOK_POS = [0.0, 1.42, 1.02];
 
 function hash3(x, y, z) {
  const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
@@ -410,229 +408,6 @@ const moteFragment = /* glsl */`
  }
 `;
 
-// ---------------- 6. High-Craft Hardcover Prism Book (Adopted from Codex/GPT Folio Craft) ----------------
-function paintBookCover(canvas, title = '水月引') {
- const g = canvas.getContext('2d');
- const w = canvas.width, h = canvas.height;
- g.clearRect(0, 0, w, h);
- g.save();
- g.translate(w / 2, h / 2);
- g.textAlign = 'center';
- g.textBaseline = 'middle';
-
- const rule = (x, y, ex, ey) => {
-  g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
- };
- const star = (x, y, r) => {
-  g.beginPath();
-  for (let j = 0; j < 8; j++) {
-   const a = j * Math.PI / 4, b = j % 2 ? 0.21 * r : r;
-   g.lineTo(x + Math.cos(a) * b, y + Math.sin(a) * b);
-  }
-  g.fill();
- };
-
- g.strokeStyle = '#b6caf5';
- g.fillStyle = '#ffedce';
- g.lineWidth = 2;
- g.globalAlpha = 0.58;
- g.strokeRect(-447, -590, 906, 1180);
- g.strokeRect(-438, -580, 888, 1160);
- g.translate(10, 0);
- for (const x of [-443, 443]) {
-  for (const y of [-585, 585]) star(x, y, 24);
- }
- g.save();
- g.translate(0, -108);
- for (const r of [249, 257, 305]) {
-  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
- }
- for (let i = 0; i < 72; i++) {
-  g.rotate(Math.PI / 36);
-  rule(0, 258, 0, i % 6 ? 267 : 291);
-  if (!(i % 12)) star(0, 305, 15);
- }
- g.rotate(-0.35);
- g.beginPath();
- g.ellipse(0, 0, 390, 88, 0, 0, 2 * Math.PI);
- g.stroke();
- star(390, 0, 19);
- star(-390, 0, 19);
- g.restore();
-
- g.globalAlpha = 1;
- rule(-134, 494, -20, 494);
- rule(20, 494, 134, 494);
- star(0, 494, 14);
-
- g.fillStyle = '#f7faff';
- g.shadowColor = '#87bdff';
- g.shadowBlur = 10;
- const clean = String(title || '星穹剧场').trim();
- const fontSize = clean.length > 6 ? 88 : clean.length > 4 ? 105 : 125;
- g.font = `600 ${fontSize}px Georgia,"KaiTi","Songti SC","Noto Serif CJK SC","SimSun","Microsoft YaHei",serif`;
- g.letterSpacing = '18px';
- g.fillText(clean, 10, 372, w * 0.8);
- g.restore();
-}
-
-function buildBookBinding(THREE) {
- const points = [], uv = [], parts = [];
- const block = (x, z, w, h, d, part) => {
-  const box = new THREE.BoxGeometry(w, h, d).translate(x, 0, z);
-  for (let i = 0; i < box.index.count; i++) {
-   const k = box.index.getX(i), {position, uv: st, normal} = box.attributes;
-   points.push(position.getX(k), position.getY(k), position.getZ(k));
-   uv.push(st.getX(k), st.getY(k));
-   parts.push(part === 0 && normal.getZ(k) < 0.5 ? 1 : part);
-  }
-  box.dispose();
- };
- block(0, 0.049, 0.82, 1.025, 0.023, 0);    // front hardcover
- block(0, 0, 0.784, 1.0, 0.075, 2);         // gilt page block
- block(0, -0.049, 0.82, 1.025, 0.023, 1);   // back hardcover
- block(-0.397, 0, 0.034, 1.026, 0.123, 3);  // bound spine with gold clasps
- const g = new THREE.BufferGeometry();
- g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
- g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
- g.setAttribute('part', new THREE.Float32BufferAttribute(parts, 1));
- return g;
-}
-
-function buildBookPrism(THREE) {
- const pos = [], bary = [];
- const face = (a, b, c) => {
-  pos.push(...a, ...b, ...c);
-  bary.push(1, 0, 0, 0, 1, 0, 0, 0, 1);
- };
- const corner = (i, lower) => {
-  const a = i * Math.PI / 4 + (lower ? 0.32 : 0);
-  return [Math.cos(a) * (lower ? 0.84 : 1), lower ? -0.35 : -0.13, Math.sin(a) * 0.64];
- };
- for (let i = 0; i < 8; i++) {
-  const a = corner(i, false), b = corner(i + 1, false), c = corner(i, true), d = corner(i + 1, true);
-  face(a, [0.05, 1, 0], b);
-  face(a, b, c);
-  face(c, b, d);
-  face(c, d, [-0.06, -1, 0]);
- }
- const g = new THREE.BufferGeometry();
- g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
- g.setAttribute('bary', new THREE.Float32BufferAttribute(bary, 3));
- return g;
-}
-
-const bookBindingVertex = /* glsl */`
- attribute float part;
- varying vec2 st;
- varying float layer;
- void main() {
-  st = uv;
-  layer = part;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
- }
-`;
-
-const bookBindingFragment = /* glsl */`
- varying vec2 st;
- varying float layer;
- uniform float uTime, uBookAlpha, uGain;
- uniform sampler2D uCoverInk, uCloud;
-
- vec4 encodeLight(vec3 rgb, float opacity) {
-  return linearToOutputTexel(vec4(max(rgb, vec3(0.0)) * rgb * uGain, opacity));
- }
-
- void main() {
-  if (uBookAlpha < 0.002) discard;
-  float linen = texture2D(uCloud, 12.0 * st).r - 0.5;
-  vec3 rgb = vec3(0.105, 0.119, 0.18);
-  if (layer < 0.5) {
-   float x = st.x - 0.5, y = st.y - 0.58;
-   float sweep = exp(-abs(x + 0.33 * y - 0.48 * sin(uTime * 1.23)) * 9.0);
-   float well = exp(-(x * x * 16.0 + y * y * 11.0));
-   float lightfall = 0.38 + 0.64 * st.y + 0.12 * linen + 0.16 * sweep;
-   rgb = vec3(0.235, 0.287, 0.425) * lightfall + vec3(0.24, 0.30, 0.44) * well;
-   rgb *= 0.68 + 0.32 * smoothstep(0.033, 0.059, abs(st.x));
-   vec4 ink = texture2D(uCoverInk, st);
-   rgb = mix(rgb, ink.rgb * (0.85 + 0.41 * sweep), ink.a);
-  } else if (layer > 2.5) {
-   rgb = vec3(0.35, 0.325, 0.34) * (0.47 + st.y * 0.33 + 0.16 * linen);
-   if (abs(abs(st.y - 0.5) - 0.42) < 0.005) rgb = vec3(0.86, 0.80, 0.62);
-  } else if (layer > 1.5) {
-   rgb = vec3(0.49, 0.47, 0.48) * (0.65 + 0.11 * sin(st.y * 195.0) + 0.10 * linen);
-  }
-  gl_FragColor = encodeLight(rgb, uBookAlpha);
- }
-`;
-
-const bookPrismVertex = /* glsl */`
- attribute vec3 bary;
- varying vec3 edge, eye, local;
- void main() {
-  edge = bary;
-  local = position;
-  vec3 p = position * vec3(0.134, 0.287, 0.15) + vec3(0.008, 0.084, 0.162);
-  eye = (modelViewMatrix * vec4(p, 1.0)).xyz;
-  gl_Position = projectionMatrix * vec4(eye, 1.0);
- }
-`;
-
-const bookPrismFragment = /* glsl */`
- varying vec3 edge, eye, local;
- uniform float uTime, uBookAlpha, uGain;
- uniform sampler2D uCloud;
-
- vec4 encodeLight(vec3 rgb, float opacity) {
-  return linearToOutputTexel(vec4(max(rgb, vec3(0.0)) * rgb * uGain, opacity));
- }
-
- void main() {
-  if (uBookAlpha < 0.002) discard;
-  vec3 n = normalize(cross(dFdx(eye), dFdy(eye)));
-  vec3 v = reflect(normalize(eye), n);
-  float fire = texture2D(uCloud, local.xy * 0.44 + v.xy * 0.68 + 1.0 + 0.018 * uTime).r;
-  float hue = v.x * 2.3 + v.y + fire * 4.0 + local.y * 1.1;
-  vec3 spectrum = 0.59 + 0.24 * cos(hue + vec3(0.4, -1.2, -2.45));
-  spectrum.b = 0.92;
-  float band = abs(sin(v.x * 4.0 + v.z * 3.0 + local.y * 1.34 + uTime * 0.36));
-  float vein = texture2D(uCloud, local.yx * 1.31 + v.yz * 0.67 + fire * 0.35).r;
-  vec3 c = spectrum * (0.22 + 0.62 * fire + 0.36 * v.y + 0.48 * vein);
-  c += vec3(0.61, 0.78, 1.0) * exp(-band * 5.0) * (0.4 + vein);
-  vec3 line = edge / max(fwidth(edge), vec3(0.00001));
-  float bevel = 1.0 - smoothstep(0.0, 0.9, min(min(line.x, line.y), line.z));
-  c += vec3(0.54, 0.65, 0.82) * bevel * 0.28;
-  gl_FragColor = encodeLight(c + vec3(0.17, 0.18, 0.26) * abs(local.y), uBookAlpha);
- }
-`;
-
-const flareVertex = /* glsl */`
- attribute vec4 aFlare;
- varying vec2 st;
- varying float pulse;
- uniform float uTime;
- void main() {
-  st = position.xy;
-  pulse = 0.42 + 0.32 * sin(2.6 * uTime + aFlare.x * 19.0);
-  vec4 p = modelViewMatrix * vec4(aFlare.xyz, 1.0);
-  p.xy += st * aFlare.w;
-  gl_Position = projectionMatrix * p;
- }
-`;
-
-const flareFragment = /* glsl */`
- varying vec2 st;
- varying float pulse;
- uniform float uBookAlpha, uGain;
- void main() {
-  if (uBookAlpha < 0.002) discard;
-  float r = dot(st, st);
-  float bloom = exp(-6.0 * r) * 0.65 + exp(-abs(st.x * st.y) * 94.0 - 7.0 * r);
-  vec3 col = vec3(1.0, 0.86, 1.0);
-  gl_FragColor = linearToOutputTexel(vec4(col * col * uGain, uBookAlpha * bloom * pulse));
- }
-`;
-
 export function createGrotto(THREE, parent, textures) {
  const root = new THREE.Group();
  root.name = 'Antigravity sunlit grotto';
@@ -692,7 +467,7 @@ export function createGrotto(THREE, parent, textures) {
  skyGlow.renderOrder = 14;
  root.add(skyGlow);
 
- // 3. Volumetric cool-white sunlight shaft pouring onto the book
+ // 3. Volumetric cool-white sunlight shaft
  const beamOuterGeo = new THREE.CylinderGeometry(0.68, 1.95, 3.65, 32, 1, true);
  const beamInnerGeo = new THREE.CylinderGeometry(0.32, 1.02, 3.55, 28, 1, true);
  const makeBeamMat = (intensity) => {
@@ -720,7 +495,7 @@ export function createGrotto(THREE, parent, textures) {
  const beamInnerMat = makeBeamMat(0.46);
 
  const beamGroup = new THREE.Group();
- beamGroup.position.set((SKYLIGHT_POS[0] + BOOK_POS[0]) * 0.5, 1.50, (SKYLIGHT_POS[2] + BOOK_POS[2]) * 0.5);
+ beamGroup.position.set(-0.05, 1.50, 0.36);
  beamGroup.rotation.set(0.36, 0, -0.04);
  const beamOuter = new THREE.Mesh(beamOuterGeo, beamOuterMat);
  const beamInner = new THREE.Mesh(beamInnerGeo, beamInnerMat);
@@ -871,90 +646,8 @@ export function createGrotto(THREE, parent, textures) {
  motePoints.renderOrder = 28;
  root.add(motePoints);
 
- // 7. High-Craft Hardcover Prism Book (Codex/GPT linen binding + 32-facet staggered prism + 4 flares)
- const bookGroup = new THREE.Group();
- bookGroup.name = 'Antigravity bound prism book';
- bookGroup.position.fromArray(BOOK_POS);
- root.add(bookGroup);
-
- const coverCanvas = document.createElement('canvas');
- coverCanvas.width = 1024;
- coverCanvas.height = 1280;
- paintBookCover(coverCanvas, '水月引');
- const coverTex = new THREE.CanvasTexture(coverCanvas);
-
- const bookUniforms = {
-  uCoverInk: {value: coverTex},
-  uCloud: {value: textures.cloud},
-  uTime: {value: 0},
-  uBookAlpha: {value: 0},
-  uGain: {value: 1}
- };
-
- const bindingGeo = buildBookBinding(THREE);
- const bindingMat = new THREE.ShaderMaterial({
-  name: 'Bound linen hardcover',
-  uniforms: bookUniforms,
-  vertexShader: bookBindingVertex,
-  fragmentShader: bookBindingFragment,
-  transparent: true,
-  depthWrite: true,
-  toneMapped: false
- });
- bindingMat.forceSinglePass = true;
- const bindingMesh = new THREE.Mesh(bindingGeo, bindingMat);
- bindingMesh.renderOrder = 30;
- bindingMesh.frustumCulled = false;
- bookGroup.add(bindingMesh);
-
- const prismGeo = buildBookPrism(THREE);
- const prismMat = new THREE.ShaderMaterial({
-  name: 'Bound crown prism',
-  uniforms: bookUniforms,
-  vertexShader: bookPrismVertex,
-  fragmentShader: bookPrismFragment,
-  transparent: true,
-  depthWrite: true,
-  toneMapped: false
- });
- prismMat.forceSinglePass = true;
- const prismMesh = new THREE.Mesh(prismGeo, prismMat);
- prismMesh.renderOrder = 31;
- prismMesh.frustumCulled = false;
- bookGroup.add(prismMesh);
-
- const flarePlane = new THREE.PlaneGeometry(2, 2);
- const flareGeo = new THREE.InstancedBufferGeometry().copy(flarePlane);
- flarePlane.dispose();
- const flareData = new Float32Array([
-  0.015, 0.368, 0.172, 0.105,
-  -0.126, 0.047, 0.169, 0.144,
-  0.142, 0.047, 0.169, 0.104,
-  0.0, -0.203, 0.175, 0.085
- ]);
- flareGeo.instanceCount = 4;
- flareGeo.setAttribute('aFlare', new THREE.InstancedBufferAttribute(flareData, 4));
- const flareMat = new THREE.ShaderMaterial({
-  name: 'Bound prism flares',
-  uniforms: bookUniforms,
-  vertexShader: flareVertex,
-  fragmentShader: flareFragment,
-  transparent: true,
-  depthWrite: false,
-  depthTest: false,
-  blending: THREE.AdditiveBlending,
-  toneMapped: false
- });
- flareMat.forceSinglePass = true;
- const flareMesh = new THREE.Mesh(flareGeo, flareMat);
- flareMesh.renderOrder = 32;
- flareMesh.frustumCulled = false;
- bookGroup.add(flareMesh);
-
- let lastTitle = '';
-
  return {
-  update(tl, cfg, gain, lite) {
+  update(tl, gain, lite) {
    const show = tl.grottoAlpha > 0.002;
    root.visible = show;
    if (!show) return;
@@ -967,7 +660,6 @@ export function createGrotto(THREE, parent, textures) {
 
    const ga = tl.grottoAlpha;
    const ba = tl.beamAlpha;
-   const ha = tl.heroAlpha;
 
    rockUniforms.uAlpha.value = ga;
    rockUniforms.uBeam.value = ba;
@@ -1002,34 +694,6 @@ export function createGrotto(THREE, parent, textures) {
    moteUniforms.uAlpha.value = ba * 0.72 * quiet;
    moteUniforms.uTime.value = tl.clock;
    moteUniforms.uGain.value = gain;
-
-   // High-craft hardcover prism book
-   bookGroup.visible = ha > 0.002;
-   if (bookGroup.visible) {
-    const titleText = cfg?.title || '水月引';
-    if (titleText !== lastTitle) {
-     lastTitle = titleText;
-     paintBookCover(coverCanvas, titleText);
-     coverTex.needsUpdate = true;
-    }
-    const bt = tl.still ? 0 : (tl.t - 10.95);
-    const rise = tl.still ? 0 : 1.0 - smoothstep(9.85, 11.45, tl.t);
-    bookGroup.position.set(
-     BOOK_POS[0],
-     BOOK_POS[1] + 0.032 * Math.sin(bt * 1.25) - rise * 0.22,
-     BOOK_POS[2] - rise * 0.55
-    );
-    bookGroup.rotation.set(
-     -0.145 + 0.032 * Math.sin(bt),
-     0.24 - 0.14 * Math.sin(bt * 0.64),
-     0.062 * Math.cos(bt * 0.72)
-    );
-    bookGroup.scale.setScalar(0.90 + 0.10 * (1.0 - rise));
-
-    bookUniforms.uTime.value = tl.clock;
-    bookUniforms.uBookAlpha.value = ha;
-    bookUniforms.uGain.value = gain;
-   }
   },
   dispose() {
    root.removeFromParent();
@@ -1039,10 +703,6 @@ export function createGrotto(THREE, parent, textures) {
    mistGeo.dispose(); mistMat.dispose();
    shardGeo.dispose(); shardMat.dispose();
    moteGeo.dispose(); moteMat.dispose();
-   bindingGeo.dispose(); bindingMat.dispose();
-   prismGeo.dispose(); prismMat.dispose();
-   flareGeo.dispose(); flareMat.dispose();
-   coverTex.dispose();
    root.clear();
   }
  };
