@@ -170,7 +170,7 @@ function available(renderer,signal){
 
 // Never retain an XRFrame or external framebuffer, even across an upload
 // boundary. Window rAF can stop during an immersive session.
-async function upload(renderer,signal,work){
+export async function upload(renderer,signal,work){
  let timer;
  try{
   await cancellable(new Promise(resolve=>{timer=setTimeout(resolve,14);}),signal);
