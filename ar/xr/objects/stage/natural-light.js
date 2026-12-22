@@ -183,7 +183,13 @@ export const naturalLightGLSL=`
    vec4 row=textureLod(ridgeMap,vec2(u,.5),0.);
    vec3 heights=vec3(row.r,row.g+row.a,row.b)+vec3(${RIDGE_DATUM.join(',')});
    vec3 distances=sqrt(vec3(2116.,8100.,32400.)-s*s)-dot(p.xz,ridgeSun.xy);
-   vec3 visibility=smoothstep(-.00466,.00466,ridgeSun.z-atan(heights-p.y,distances));
+   // Rotate the ridge into the solar frame. Only the +/- .00466 radian
+   // penumbra is unsaturated, where tan(angle) differs by < 3.4e-8.
+   float horizontal=length(sun.xz);
+   vec3 rise=heights-p.y;
+   vec3 gap=distances*sun.y-rise*horizontal;
+   vec3 edge=max(vec3(1.e-7),.004660034*(distances*horizontal+rise*sun.y));
+   vec3 visibility=smoothstep(-edge,edge,gap);
    amount=visibility.x*visibility.y*visibility.z;
   }else amount=sunVisibleAt(profile,p,sun);
   return amount;

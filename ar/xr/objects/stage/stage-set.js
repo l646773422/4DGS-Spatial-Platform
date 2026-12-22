@@ -88,7 +88,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
   stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
- const experiments=stageExperiments();
+ const experiments=stageExperiments(undefined,id);
  // A load may be cancelled before generated maps reach a material. Register
  // them immediately and deduplicate with the normal inventory on both exits.
  const generated=new Set();
