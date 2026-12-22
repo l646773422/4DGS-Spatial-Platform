@@ -4,7 +4,7 @@ import {groundingGLSL} from './grounding.js';
 import {updateAir} from './air-split.js';
 import {windGLSL} from './wind-field.js';
 import {displayGLSL,reliefGLSL} from './display.js';
-import {noiseGLSL,noiseTile,streakTravel} from './noise-lut.js';
+import {noiseGLSL,noiseTile} from './noise-lut.js';
 import {shadowReceiver,shadowGLSL} from './sun-shadow.js';
 import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT,ridgeHeights,updateRidgeSun} from './natural-light.js';
 
@@ -195,7 +195,6 @@ export async function naturalVenue(layers,assets,signal,style){
  }
  if(layers.experiments.noiseLut){
   u.noiseMap=unit(layers.ownTexture(noiseTile()));
-  if(style.id==='snowfield-sunrise')u.streakTravel=unit(0);
  }
  // Three cannot clone render-target textures. Install shared fields in
  // the live uniform blocks once all scan and terrain variants exist.
@@ -224,7 +223,6 @@ export async function naturalVenue(layers,assets,signal,style){
  const venue=assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
   dress(back,uniforms,meshes){
    const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
-   if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
    const skyEye=style.skyEye?.(sky);
    const update=style.air(layers,meshes);
    const eye=skyEye?view=>{skyEye(view);layers.beamEye?.(view);}:layers.beamEye;
@@ -240,7 +238,6 @@ export async function naturalVenue(layers,assets,signal,style){
     u.gain.value/=Math.max(.001,state.daylight??1);
     u.lightLevel.value=state.daylight??1;
     const altitude=style.light(u,state,scene);
-    if(u.streakTravel)u.streakTravel.value=streakTravel(u.clock.value);
     if(u.ridgeSun)updateRidgeSun(u.ridgeSun.value,key,!!u.ridgeMap.value);
     if(style.skyLUT&&!style.fixedAltitude)u.skyLayer.value.fromArray(skySlice(altitude));
     if(sky)sky.visible=(state.zones?.far??state.reveal)>.001;
