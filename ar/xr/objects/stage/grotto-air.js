@@ -17,9 +17,9 @@ function flames({front,uniforms}){
    void main(){
     vec4 source=wick[gl_InstanceID];
     vec4 q=modelViewMatrix*vec4(source.xyz,1.);
-    q.xy+=position.xy*.26;
+    q.xy+=position.xy*.13;
     float flick=sin(27.3*clock+float(gl_InstanceID)*3.25);
-    st=position.xy;
+    st=position.xy*.5;
     light=vec3(source.w,flick*airMotion,-q.z);
     gl_Position=projectionMatrix*q;
    }`,
@@ -30,15 +30,14 @@ function flames({front,uniforms}){
    void main(){
     if(insideLens()||light.x<.001)discard;
     float y=(st.y+.16)/(.23+.149*light.x);
-    float taper=.109*(1.076-smoothstep(.16,1.12,y));
     float x=st.x-.051*light.y*y*y;
-    float wick=smoothstep(-.141,.13,y)*(1.-smoothstep(.83,1.17,y));
-    float edge=1.-smoothstep(.61,1.26,abs(x)/max(.007,taper));
-    float core=exp2(-241.*x*x)*(.72+.28*y)*wick;
-    float glow=exp2(-9.2*dot(st,st))*.26+.35*exp2(-43.*dot(st,st));
-    float alpha=(glow+wick*edge)*light.x*gain*smoothstep(.07,.34,light.z);
-    vec3 warm=vec3(1.,.264,.024)*(.9+.48*glow);
-    gl_FragColor=vec4(displayRGB(warm+core*vec3(3.,1.93,.682)),min(1.,alpha));
+    float taper=.112*(1.076-smoothstep(.16,1.12,y));
+    float wick=(1.-smoothstep(.24*taper,1.22*taper,abs(x)))*
+     smoothstep(-.141,.13,y)*(1.-smoothstep(.83,1.17,y));
+    float glow=.56*exp2(-23.*dot(st,st));
+    float alpha=(glow+wick)*light.x*gain*smoothstep(.07,.34,light.z);
+    vec3 warm=vec3(1.,.264,.024)+wick*vec3(2.7,1.72,.61);
+    gl_FragColor=vec4(displayRGB(warm),min(1.,alpha));
    }`
  });
  const mesh=new T.Mesh(geometry,material);
@@ -52,7 +51,7 @@ export function grottoAir(layers){
  const lights=flames(layers);
  const shaft=airBeam(layers,{from:[.852,4.268,5.47],to:[-.41,-.876,-2.64],
   phase:.55,density:.086,opacity:.138,radius:1.145,color:[1.,.733,.439]});
- const motes=airParticles(layers,'Motes in sunlight',400,`
+ const motes=airParticles(layers,'Motes in sunlight',120,`
   float z=seed.z*7.29-1.86;
   vec2 centre=vec2(0.,.8)+z*sun.xy/sun.z;
   float a=seed.x*6.2831853+.071*sin(t*.931+id);
@@ -71,19 +70,18 @@ export function grottoAir(layers){
   const cue=u.theatreCues.value;
   lights.visible=(state.zones?.deck??state.reveal)>.001;
   motes(state,live&&cue.w>.001);
-  u.beamShape.value.w=.083*cue.x+.013*cue.w;
+  const tail=1-T.MathUtils.smoothstep(state.solarAge??state.age??0,5.5,7.5);
+  u.beamShape.value.w=(.083*cue.x+.013*cue.w)*tail;
   shaft(state,live&&u.beamShape.value.w>.0001);
  };
 }
 
-export const desertSky=`
- vec3 landscape(vec3 eye,vec3 d){
-  float day=theatreCues.w;
-  vec2 slope=d.xy/max(.23,d.z);
+export const desert=`
+ vec3 desert(vec3 eye,vec2 slope,float elevation,float time){
   vec2 q=eye.xy+(46.-eye.z)*slope;
   vec2 farRock=eye.xy+(123.-eye.z)*slope;
-  float haze=exp2(-abs(d.y)*4.87);
-  float heat=.018*sin(clock*2.31+q.x*.98)*haze;
+  float haze=exp2(-abs(elevation)*4.87);
+  float heat=.018*sin(time*2.31+q.x*.98)*haze;
   float high=ridgeNoise(vec2(farRock.x*.165,1.87));
   float back=7.64+4.7*sin(.131*farRock.x)+3.06*sin(.212*farRock.x+.9)+7.4*high;
   vec3 sky=mix(vec3(.151,.344,.538),vec3(.988,.772,.531),haze);
@@ -103,6 +101,25 @@ export const desertSky=`
   dune+=vec3(.16,.102,.048)*bell(fall*6.);
   dune=mix(dune,sky,.064+.37*smoothstep(.43,4.68,fall));
   sky=mix(sky,dune,1.-smoothstep(-.036,.036,q.y-rim));
+  return sky;
+ }
+`;
+
+export const desertSky=`
+ #ifdef GROTTO_OPT
+ uniform highp sampler2D desertMap;
+ #else
+ ${desert}
+ #endif
+ vec3 landscape(vec3 eye,vec3 d){
+  float day=theatreCues.w;
+  vec2 slope=d.xy/max(.23,d.z);
+  #ifdef GROTTO_OPT
+  vec2 uv=.5+.61*slope/(1.+abs(slope));
+  vec3 sky=textureLod(desertMap,uv,0.).rgb;
+  #else
+  vec3 sky=desert(eye,slope,d.y,clock);
+  #endif
   float light=exp2(-length(d-sun)*11.);
   return (sky+light*vec3(1.47,1.135,.716))*(.009+1.03*day);
  }
