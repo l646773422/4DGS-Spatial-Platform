@@ -130,7 +130,39 @@ const frozen=`
   return mix(lake(v,atlas,direct,ice,n,dx/4.71,dy/4.71,radius,iceVar,contrast),powderColour,snow);
  }`;
 
-export const deck={colourNoise:true,fragment:'#define ICE_DECK\n'+frozen+`
+// The lake is one plane with affine grain and light charts. Its radial
+// subdivisions are useful to the assembly wave. Once built, keep the
+// original quantised shoreline vertices and span them from the centre.
+function icePlane(mesh){
+ const source=mesh.geometry,{index,attributes}=source,{position}=attributes;
+ if(!index||index.count!==7920*3||source.groups.length)return;
+ mesh.updateWorldMatrix(true,false);
+ const v=new T.Vector3(),edge=new Uint8Array(position.count);
+ let center=-1,height;
+ for(let i=0;i<position.count;i++){
+  v.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+  height??=v.y;
+  if(v.y!==height)return;
+  const r=v.x*v.x+v.z*v.z;
+  if(r<1e-8)center=i;
+  if(r>2.29*2.29)edge[i]=1;
+ }
+ if(center<0)return;
+ const fan=[];
+ for(let i=0;i<index.count;i+=3){
+  const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+  if(edge[a]&&edge[b])fan.push(center,a,b);
+  if(edge[b]&&edge[c])fan.push(center,b,c);
+  if(edge[c]&&edge[a])fan.push(center,c,a);
+ }
+ if(fan.length!==176*3)return;
+ const plane=new T.BufferGeometry();
+ for(const key of Object.keys(attributes))plane.setAttribute(key,attributes[key]);
+ plane.setIndex(fan);
+ return plane;
+}
+
+export const deck={colourNoise:true,steadyGeometry:icePlane,fragment:'#define ICE_DECK\n'+frozen+`
  vec3 finishSurface(vec3 v,vec3 atlas){
   float r=length(p.xz);
   float shade=actorShade(p,sun,7.5);
