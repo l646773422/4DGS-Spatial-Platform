@@ -15,7 +15,8 @@ const wave=`
   return mix(color,lineTint*(.12+fringe*1.53),intensity)+lineTint*exp(-edge*32.)*.52;
  }`;
 
-export function reconstruction(mesh,space,axis,bias,color,frontOnly=false){
+export function reconstruction(mesh,space,axis,bias,color,frontOnly=false,steadyGeometry){
+ const scanGeometry=mesh.geometry;
  // For a partitioned surface, the first program shades every region.
  // Draw its scan variant across the original index range in one pass.
  const steady=mesh.material,stable=Array.isArray(steady)?steady[0]:steady,authoredSide=stable.side;
@@ -47,13 +48,16 @@ export function reconstruction(mesh,space,axis,bias,color,frontOnly=false){
  };
  // Compile the inactive variant together with the steady mesh and retain it
  // in the scene inventory for disposal even when interrupted mid-wave.
- const reserve=new T.Mesh(mesh.geometry,variant);
+ const reserve=new T.Mesh(scanGeometry,variant);
  reserve.visible=false;
  mesh.add(reserve);
+ if(steadyGeometry)mesh.geometry=steadyGeometry;
  return progress=>{
   mesh.visible=progress>0;
   assembly.value=progress;
-  mesh.material=progress>=1||progress<=0?steady:variant;
+  const scanning=progress>0&&progress<1;
+  mesh.material=scanning?variant:steady;
+  if(steadyGeometry)mesh.geometry=scanning?scanGeometry:steadyGeometry;
  };
 }
 

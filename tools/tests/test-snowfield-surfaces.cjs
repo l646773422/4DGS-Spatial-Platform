@@ -2,11 +2,59 @@
 const assert=require('node:assert/strict');
 const {stageGeometry,triangles}=require('./stage-geometry.cjs');
 
+function lake(T,mesh,deck,reconstruction){
+ const scan=mesh.geometry,plane=deck.steadyGeometry(mesh);
+ assert.equal(scan.index.count,7920*3);
+ assert.equal(plane.index.count,176*3);
+ for(const key of Object.keys(scan.attributes))assert.equal(plane.attributes[key],scan.attributes[key]);
+ const {position,uv,uv1}=plane.attributes;
+ const read=i=>new T.Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+ const triangles=[];
+ function boundary(geometry){
+  const edges=new Set();
+  for(let i=0;i<geometry.index.count;i+=3){
+   const ids=[0,1,2].map(j=>geometry.index.getX(i+j));
+   const tri=new T.Triangle(...ids.map(read));
+   assert.ok(tri.getNormal(new T.Vector3()).y>.99999);
+   if(geometry===plane)triangles.push({tri,ids});
+   for(let k=0;k<3;k++){
+    const a=ids[k],b=ids[(k+1)%3];
+    if(!edges.delete(b+','+a))edges.add(a+','+b);
+   }
+  }
+  return edges;
+ }
+ assert.deepEqual(boundary(plane),boundary(scan),'Identical oriented shoreline');
+ const weights=new T.Vector3();
+ let tileError=0,lightError=0;
+ for(let i=0;i<position.count;i++){
+  const p=read(i);
+  const {ids}=triangles.find(({tri})=>{
+   tri.getBarycoord(p,weights);
+   return Math.min(weights.x,weights.y,weights.z)>-1e-7;
+  });
+  function delta(chart){
+   const [a,b,c]=ids;
+   const error=get=>Math.abs(get(i)-weights.x*get(a)-weights.y*get(b)-weights.z*get(c));
+   return Math.max(error(chart.getX.bind(chart)),error(chart.getY.bind(chart)));
+  }
+  tileError=Math.max(tileError,delta(uv));
+  lightError=Math.max(lightError,delta(uv1));
+ }
+ assert.ok(tileError<.0005&&lightError<.00004,'UV change '+tileError+' / '+lightError);
+ mesh.material=new T.ShaderMaterial();
+ const wave=reconstruction(mesh,{value:new T.Matrix4()},[.38,0,0],0,0xffce90,false,plane);
+ assert.equal(mesh.geometry,plane);
+ for(const t of [.5,1,.25,0]){wave(t);assert.equal(mesh.geometry,t===1||t===0?plane:scan);}
+ console.log('PASS planar lake, UV changes',tileError,lightError);
+}
+
 async function test(){
  const T=await import('../../ar/vendor/three/build/three.module.min.js');
- const {drifts}=await import('../../ar/xr/objects/stage/snow-ice.js');
+ const {drifts,deck}=await import('../../ar/xr/objects/stage/snow-ice.js');
  const {reconstruction}=await import('../../ar/xr/objects/stage/reconstruction.js');
  const {scene}=await stageGeometry('snowfield-sunrise');
+ lake(T,scene.getObjectByName('Deck'),deck,reconstruction);
  const mesh=scene.getObjectByName('Drifts'),{geometry}=mesh;
  const {index,groups}=geometry;
  function faces(){
