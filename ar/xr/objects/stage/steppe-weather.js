@@ -1,7 +1,7 @@
 // Stage metres projected along sunlight onto the 600 m condensation base.
 export const weather=`
  uniform sampler2D cumulus;
- uniform vec4 passage,uRitual;
+ uniform vec4 passage,uRitual,sunSweep;
  const vec3 amber=vec3(1.,.731,.395);
  vec2 solarColumn(){return sun.xz*(600./sun.y);}
  vec4 cloudField(vec2 q,float lod){
@@ -17,6 +17,14 @@ export const weather=`
   float cover=cloudField(q,1.6).r;
   float beam=theatreCues.x*(.971-.26*cover*theatreCues.z);
   float spill=mix(.012,.92-.72*cover,theatreCues.z);
+  #ifdef STEPPE_PASTURE
+   // Only the pasture vertices need a moving penumbra. Full light comes
+   // from the expanding gap, not the global cue behind its leading edge.
+   if(sunSweep.z>.5){
+    spill=.012;
+    beam*=1.+.42*theatreCues.x*(1.-opening);
+   }
+  #endif
   float light=mix(spill,beam,opening);
   if(uRitual.x>0.)light=mix(light,1.,uRitual.x*cloudGap(p,sun,uRitual.y,uRitual.z));
   return light;
@@ -68,6 +76,10 @@ export const cumulusSky=`
   float window=(1.-puff.a*(1.-clearing))*mix(.045,1.,age);
   c+=vec3(1.,.79,.51)*(.53*exp2(-solarRadius*17.)+2.8*exp2(-solarRadius*64.))*window;
   c+=vec3(8.,7.,4.8)*(1.-smoothstep(.004,.0057,solarRadius))*window;
+  if(sunSweep.w>.001){
+   float edge=4.*puff.a*(1.-puff.a);
+   c+=amber*sunSweep.w*glow*(.24+.82*edge+.95*glow);
+  }
   return c;
  }
 `;
