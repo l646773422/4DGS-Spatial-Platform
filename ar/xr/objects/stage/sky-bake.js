@@ -4,9 +4,9 @@ import {naturalLightGLSL} from './natural-light.js';
 
 // Call inside upload(). The set owns the attachment before the first GL
 // command so cancellation and shader errors take the same disposal path.
-export function renderMap(layers,name,width,height,fragment,uniforms,format=T.RGBAFormat){
+export function renderMap(layers,name,width,height,fragment,uniforms,format=T.RGBAFormat,type=T.UnsignedByteType){
  const target=layers.ownTarget(new T.WebGLRenderTarget(width,height,{
-  format,wrapS:T.RepeatWrapping,depthBuffer:false,generateMipmaps:false
+  format,type,wrapS:T.RepeatWrapping,depthBuffer:false,generateMipmaps:false
  }));
  target.texture.name=name;
  const {renderer}=layers;

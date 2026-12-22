@@ -55,7 +55,8 @@ function inventory(scenes,assets,spectacle,generated){
    if(t.isCompressedTexture)ktx2Bytes+=bytes;
   }else if(t.image){
    const channels=t.isRenderTargetTexture&&t.format===T.RGFormat?2:4;
-   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*channels;
+   const scalar=t.isRenderTargetTexture&&t.type===T.HalfFloatType?2:1;
+   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*channels*scalar;
    textureBytes+=Math.ceil(bytes*(t.generateMipmaps?4/3:1));
   }
  }

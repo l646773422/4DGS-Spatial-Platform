@@ -1,19 +1,36 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {bedrock,snowMapping} from './snow-bake.js';
+import {bedrock,snowMapping,scattering,steadySun,sampleArc} from './snow-bake.js';
 
-// Keep the reserve program in the normal warm-up and disposal traversal.
-// The wide view needn't allocate registers for the telephoto rock shader.
+// Compile and dispose reserve programs with the set. Once the sun and
+// sky colour have settled, every eye can use the same scattering field.
 export function skyEye(sky){
  const wide=sky.material;
  const {uniforms,vertexShader,fragmentShader,depthWrite,depthFunc}=wide;
- const close=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite,depthFunc,
-  defines:{...wide.defines,SNOW_CLOSE:1}});
- const reserve=new T.Mesh(sky.geometry,close);
- reserve.visible=false;
- sky.add(reserve);
+ const texel=sampleArc/uniforms.ridgeAtlas.value.image.width;
+ uniforms.reliefWeight={value:0};
+ function variant(defines){
+  const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite,depthFunc,
+   defines:{...wide.defines,...defines}});
+  const reserve=new T.Mesh(sky.geometry,material);
+  reserve.visible=false;
+  sky.add(reserve);
+  return {material,reserve};
+ }
+ const close=variant({SNOW_CLOSE:1});
+ const day=uniforms.morningMap?variant({MORNING:1}):null;
  return view=>{
+  // Fade to analytic detail as the angular footprint falls below two
+  // atlas texels. This also adapts to smaller GPU texture-size limits.
   const pitch=2/Math.abs(view.projection[5]*view.viewport.height);
-  sky.material=pitch<.00085?close:wide;
+  const weight=1-T.MathUtils.smoothstep(pitch,1.8*texel,2*texel);
+  uniforms.reliefWeight.value=weight;
+  const settled=uniforms.sun.value[1]===steadySun[1]&&uniforms.theatreCues.value.w===1;
+  const active=weight>0?close:settled?day:null;
+  // The first view may already be zoomed or in full sun. Keep every
+  // inactive variant in the renderer's cold compilation traversal.
+  sky.material=active?.material??wide;
+  close.reserve.material=active===close?wide:close.material;
+  if(day)day.reserve.material=active===day?wide:day.material;
  };
 }
 
@@ -29,19 +46,19 @@ export const solarSky=`
    return rockNoise(p);
   #endif
  }
+ #ifdef MORNING
+ uniform highp sampler2D morningMap;
  vec3 scattered(vec3 d){
   float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
-  float h=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
-  vec2 uv=vec2((.5+127.*az/PI_N)/128.,(skyLayer.x*64.+.5+63.*h)/384.);
-  vec3 sky=mix(textureLod(skyLUT,uv,0.).rgb,textureLod(skyLUT,uv+vec2(0.,1./6.),0.).rgb,skyLayer.y);
-  float nearSun=exp2(-5.*az),day=theatreCues.w;
-  vec3 zenith=mix(vec3(.004,.011,.033),vec3(.019,.054,.152),day);
-  float over=1.-exp2(-d.y*5.);
-  vec3 response=mix(vec3(.76,.69,.79),vec3(.6,.47,.56),day);
-  vec3 air=zenith*(.44+.57*over)+sky*response/(1.+sky*vec3(.28,.15,.104));
-  air+=nearSun*exp2(-h*6.)*mix(vec3(.27,.066,.025),vec3(.48,.154,.029),day);
+  vec2 q=sqrt(vec2(az/PI_N,max(d.y,0.)));
+  vec3 air=textureLod(morningMap,(q*vec2(319.,191.)+.5)/vec2(320.,192.),0.).rgb;
+  // Below the horizon the LUT clamps, only the zenith term varies.
+  air+=vec3(.019,.054,.152)*.57*(1.-exp2(-min(0.,d.y)*5.));
   return air;
  }
+ #else
+`+scattering+`
+ #endif
  vec3 snowSkyRadiance(vec3 d){
   float angle=length(d-sun);
   vec3 air=scattered(d);
@@ -63,6 +80,7 @@ export const solarSky=`
 
 export const snowSky=solarSky+snowMapping+bedrock+`
  uniform sampler2D ridgeAtlas,cirrusMap;
+ uniform float reliefWeight;
  float cirrus(vec3 d){
   if(d.y<.02)return 0.;
   vec2 q=d.xz/(d.y+.097);
@@ -89,16 +107,22 @@ export const snowSky=solarSky+snowMapping+bedrock+`
    float limb=1.-smoothstep(.86,1.12,m);
    c+=vec3(1.,.81,.62)*(.063*exp2(-m*.86)+face*limb)*(.88-.62*day);
   }
+  #ifndef MORNING
   if(day<.98){
    vec2 uv=d.xz/(1.+d.y)*770.;
    vec2 i=floor(uv);
    float star=smoothstep(.993,1.,hash21(i));
    c+=vec3(.65,.81,1.)*star*bell(length(fract(uv)-.5)*4.)*(1.-day)*smoothstep(.055,.32,d.y);
   }
+  #endif
   float disc=1.-smoothstep(.00466-aa,.00466+aa,g);
   float rim=bell((g-.38162)/.0112);
   float parhelion=bell((g-.389)/.014)*bell((d.y-sun.y)/.014);
+  #ifdef MORNING
+  const float flash=0.;
+  #else
   float flash=bell((solarAge+.25)/.035)*bell((d.y-sun.y-.0046)/.00085)*bell(g/.006);
+  #endif
   vec3 opal=mix(vec3(1.,.26,.092),vec3(.59,.8,1.),smoothstep(.373,.394,g));
   float ice=theatreCues.x*(1.-theatreCues.z*.28);
   c+=opal*ice*(.073*rim+.82*parhelion)*airMotion;
@@ -118,7 +142,7 @@ export const snowSky=solarSky+snowMapping+bedrock+`
   }
   #endif
   if(cover<=0.)return vec3(0.);
-  vec4 sampleRock=textureLod(ridgeAtlas,ridgeUV(az,y,strip),0.);
+  vec4 sampleRock=textureLod(ridgeAtlas,ridgeUV(az,y,h,strip),0.);
   #ifdef SNOW_CLOSE
   if(zoom>0.)sampleRock=mix(sampleRock,coefficients(az,y,h,ring,bedding,dx,dy),zoom);
   #endif
@@ -138,38 +162,56 @@ export const snowSky=solarSky+snowMapping+bedrock+`
   return crag*cover;
  }
 
+ // The horizon rings all see the same perpendicular displacement. In the
+ // central 8 m, asin(side/46) through x^7 errs by less than 5e-9 rad.
+ vec3 meridians(vec2 dir,float side,float offset){
+  float az=atan(dir.x,-dir.y);
+  vec3 x=side/vec3(46.,90.,180.),s=x*x;
+  vec3 arc=offset<8.?x*(1.+s*(1./6.+s*(.075+s*(5./112.)))):asin(clamp(x,-1.,1.));
+  return mod(az+arc+PI_N,2.*PI_N)-PI_N;
+ }
  vec3 landscape(vec3 eye,vec3 d){
   float g=length(d-sun),aa=max(.00023,fwidth(g)*.56);
-  // Intersect only rays that can reach the 46 / 90 / 180 m walls.
-  // Keep the silhouette derivatives in uniform control flow, including
-  // at the sun. Max heights in the shipped half profile: 5.63, 17.38, 58.85 m.
   float horizontal=max(.00001,length(d.xz)),slope=d.y/horizontal;
   float offset=length(eye.xz);
-  bool band=d.y<.48&&eye.y+slope*(46.-offset)>-.7&&
-   (slope<0.||eye.y+slope*(180.-offset)<62.||eye.y+slope*(90.-offset)<20.||eye.y+slope*(46.-offset)<8.);
+  // Conservative support for the authored half profile plus the
+  // silhouette kernel, including rays from a translated eye.
+  vec3 radii=vec3(46.,90.,180.);
+  vec3 limits=eye.y+slope*(radii-offset);
+  bool band=d.y<.48&&limits.x>-.7&&(slope<0.||any(lessThan(limits,vec3(8.,20.,62.))));
   vec3 az=vec3(0.),h=vec3(0.),y=vec3(0.);
   if(band){
    vec2 dir=d.xz/horizontal;
    float side=dot(eye.xz,vec2(-dir.y,dir.x));
-   vec3 dist=sqrt(max(vec3(0.),vec3(2116.,8100.,32400.)-side*side))-dot(eye.xz,dir);
-   az=atan(eye.x+dir.x*dist,-eye.z-dir.y*dist);
+   vec3 dist=sqrt(max(vec3(0.),radii*radii-side*side))-dot(eye.xz,dir);
+   az=meridians(dir,side,offset);
    h=vec3(profileHeight(skyline,0.,az.x),profileHeight(skyline,1.,az.y),profileHeight(skyline,2.,az.z));
    y=eye.y+dist*slope;
   }
   vec3 px=max(vec3(.003),.82*fwidth(h-y));
+  vec4 acc=vec4(0.);
+  #ifdef SNOW_CLOSE
+   float zoom=reliefWeight;
+  #else
+   const float zoom=0.;
+  #endif
   vec3 coverage=vec3(0.);
   if(band){
    coverage=(1.-smoothstep(-px,px,y-h))*smoothstep(-.43,.26,y)*step(y,vec3(6.,18.,60.));
    coverage.y*=1.-coverage.x;
    coverage.z*=1.-coverage.x-coverage.y;
+   acc.a=dot(coverage,vec3(1.));
   }
-  float zoom=1.-smoothstep(.00053,.00085,2.*inverseProjection[1][1]/viewport.w);
-  vec4 acc=vec4(0.);
-  acc.a=dot(coverage,vec3(1.));
-  acc.rgb=ridge(az.x,y.x,h.x,0.,nearStrip,coverage.x,zoom)
-         +ridge(az.y,y.y,h.y,1.,midStrip,coverage.y,zoom)
-         +ridge(az.z,y.z,h.z,2.,farStrip,coverage.z,zoom);
-  acc.rgb+=vec3(1.,.383,.078)*exp2(-g*14.)*(.082+.91*theatreCues.w)*acc.a;
+  #ifndef SNOW_CLOSE
+  if(acc.a>0.){
+  #endif
+   acc.rgb=ridge(az.x,y.x,h.x,0.,nearStrip,coverage.x,zoom)
+          +ridge(az.y,y.y,h.y,1.,midStrip,coverage.y,zoom)
+          +ridge(az.z,y.z,h.z,2.,farStrip,coverage.z,zoom);
+   acc.rgb+=vec3(1.,.383,.078)*exp2(-g*14.)*(.082+.91*theatreCues.w)*acc.a;
+  #ifndef SNOW_CLOSE
+  }
+  #endif
   if(acc.a<1.&&d.y<-.0001){
    vec2 xz=eye.xz-(eye.y/d.y)*d.xz;
    float ground=1.-smoothstep(49.,148.,length(xz));
