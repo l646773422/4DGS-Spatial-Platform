@@ -1,7 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {upload} from './assets.js';
-import {reliefGLSL} from './display.js';
-import {naturalLightGLSL} from './natural-light.js';
+import {renderMap} from './sky-bake.js';
 import {panorama} from './steppe-panorama.js';
 
 // The noise volume is transient. Filtering the same continuous field for
@@ -70,33 +69,6 @@ const clouds=`
   gl_FragColor=vec4(sqrt(colour*(.5*fade)),(1.-trans)*fade);
  }
 `;
-
-function renderMap(layers,name,width,height,fragment,uniforms){
- const target=layers.ownTarget(new T.WebGLRenderTarget(width,height,{
-  wrapS:T.RepeatWrapping,depthBuffer:false,generateMipmaps:false
- }));
- target.texture.name=name;
- const {renderer}=layers;
- const geometry=new T.BufferGeometry();
- geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
- const material=new T.ShaderMaterial({
-  name,uniforms,depthTest:false,depthWrite:false,
-  vertexShader:`varying vec2 st;
-   void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,
-  fragmentShader:reliefGLSL+naturalLightGLSL+fragment
- });
- const scene=new T.Scene(),quad=new T.Mesh(geometry,material);
- quad.frustumCulled=false;
- scene.add(quad);
- try{
-  renderer.setRenderTarget(target);
-  renderer.render(scene,new T.Camera());
- }finally{
-  renderer.setRenderTarget(null);
-  geometry.dispose();material.dispose();
- }
- return {value:target.texture};
-}
 
 export async function bakeSteppe(layers,signal,direction){
  const {renderer,uniforms:{altai,aerial,skyline,cumulus}}=layers;

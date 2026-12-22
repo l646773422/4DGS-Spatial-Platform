@@ -1,3 +1,5 @@
+import {bedrock,snowMapping} from './snow-bake.js';
+
 export const solarSky=`
  vec3 scattered(vec3 d){
   float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
@@ -31,27 +33,21 @@ export const solarSky=`
  }
 `;
 
-export const snowSky=solarSky+`
- uniform sampler2D relief,cragStone;
+export const snowSky=solarSky+snowMapping+bedrock+`
+ uniform sampler2D ridgeAtlas,cirrusMap;
  float cirrus(vec3 d){
   if(d.y<.02)return 0.;
-  vec2 q=d.xz/max(.07,d.y+.097);
+  vec2 q=d.xz/(d.y+.097);
   q=vec2(q.x+.54*q.y,q.y-.54*q.x);
-  q+=vec2(clock*.006,0.)*airMotion;
-  q+=.67*vec2(rockNoise(q*1.18),rockNoise(q*.84-.53));
-  float a=rockNoise(q*.82);
-  float b=rockNoise(q*vec2(1.31,4.25)+a*2.7);
-  float c=rockNoise(q*vec2(7.1,18.)+b*1.29);
-  return smoothstep(.54,.87,.49*a+.32*b+.19*c)*smoothstep(.02,.16,d.y);
+  q.x+=clock*.006*airMotion;
+  float cloud=textureLod(cirrusMap,(q+10.)/vec2(25.,20.),0.).r;
+  float needles=textureLod(cirrusMap,.5+d.xz/(13.5*(d.y+.13)),0.).g;
+  return cloud*smoothstep(.02,.16,d.y)*(.46+.68*needles);
  }
  vec3 heavens(vec3 d,float g,float aa){
   float day=theatreCues.w,back=smoothstep(.2,.93,d.z);
   vec3 c=snowSkyRadiance(d);
   float cloud=cirrus(d);
-  if(cloud>0.){
-   float needles=ridgeNoise(d.xz*vec2(21.,68.)/max(.09,d.y+.13));
-   cloud*=.46+.68*needles;
-  }
   c=mix(c,mix(vec3(.081,.039,.076),vec3(.89,.448,.199),day),
         .46*cloud*mix(.25,1.,smoothstep(-.8,.86,dot(sun,d))));
   vec3 venus=vec3(.14,.055,.064)*bell((d.y-.104)/.064);
@@ -61,7 +57,7 @@ export const snowSky=solarSky+`
    vec3 moon=normalize(vec3(.17365,.052-.022*day,.98481));
    vec2 q=vec2(dot(d-moon,vec3(.98481,0.,-.17365)),d.y-moon.y)/.0053;
    float m=length(q);
-   float face=.6+.24*rockNoise(q*3.)+.16*rockNoise(q*9.);
+   float face=m<1.12?.6+.24*rockNoise(q*3.)+.16*rockNoise(q*9.):0.;
    float limb=1.-smoothstep(.86,1.12,m);
    c+=vec3(1.,.81,.62)*(.063*exp2(-m*.86)+face*limb)*(.88-.62*day);
   }
@@ -83,71 +79,65 @@ export const snowSky=solarSky+`
   return c;
  }
 
- #ifdef NOISE_LUT
- vec4 ridgeFootprint(vec2 delta){
-  delta.x-=2.*PI_N*round(delta.x/(2.*PI_N));
-  vec2 face=abs(delta)*vec2(149.,1.37);
-  // The erode warp stays behind coverage rejection. Bound its two
-  // octaves by the maximum slope of cubic interpolation on [0,1].
-  vec2 warp=min(vec2(1.),1.5*(face.x+face.y)*vec2(1.,1.31));
-  return vec4(abs(delta)*vec2(957.,4.6)+warp,face*3.21);
- }
- #endif
- void ridge(inout vec4 acc,vec3 eye,vec3 d,float ring,float r,vec2 range){
-  float len=max(length(d.xz),.00001);
-  vec2 hit=ringHit(eye.xz,d.xz/len,r);
-  float az=hit.x,h=profileHeight(skyline,ring,az);
-  float y=eye.y+hit.y*d.y/len;
-  float px=max(.003,.82*fwidth(h-y));
-  vec2 bedding=vec2(az*(2.4+ring*1.4),y*.099+sin(az*17.)*.15);
-  vec2 dx=dFdx(bedding),dy=dFdy(bedding);
-  #ifdef NOISE_LUT
-   vec4 sx=ridgeFootprint(dFdx(vec2(az,y))),sy=ridgeFootprint(dFdy(vec2(az,y)));
-  #endif
-  float cover=(1.-smoothstep(-px,px,y-h))*smoothstep(-.43,.26,y);
-  if(acc.a>=1.||cover<=0.||d.y>=.48)return;
+ vec3 ridge(float az,float y,float h,float ring,vec3 strip,float cover,float zoom){
+  // When a telephoto view magnifies individual texels, recover the
+  // original full-frequency relief, with the camera's own mip footprint.
+  vec2 bedding=vec2(0.),dx=vec2(0.),dy=vec2(0.);
+  if(zoom>0.){
+   bedding=strataUV(az,y,ring);
+   dx=dFdx(bedding);dy=dFdy(bedding);
+  }
+  if(cover<=0.)return vec3(0.);
+  vec4 sampleRock=textureLod(ridgeAtlas,ridgeUV(az,y,strip),0.);
+  if(zoom>0.)sampleRock=mix(sampleRock,coefficients(az,y,h,ring,bedding,dx,dy),zoom);
   float t=clamp(y/max(.03,h),.025,.978);
-  vec2 faceCoord=vec2(az*149.,y*1.37);
-  vec2 erode=vec2(rockNoise(faceCoord+5.213),rockNoise(faceCoord*1.31));
-  vec2 uv=vec2(az*.15915494309+.5,1.-(range.x+range.y*t))+(erode-.5)*vec2(.00076,.0047);
-  vec3 detail=pow(max(vec3(0.),textureLod(relief,uv,0.).rgb),vec3(.455));
-  float strata=textureGrad(cragStone,bedding+erode*.071,dx,dy).g;
-  #ifdef NOISE_LUT
-   float chips=colourSample(vec2(az*957.,y*4.6)+erode,sx.xy,sy.xy).x;
-   float grainFine=colourSample(faceCoord*3.21,sx.zw,sy.zw).x;
-  #else
-   float chips=rockNoise(vec2(az*957.,y*4.6)+erode);
-   float grainFine=rockNoise(faceCoord*3.21);
-  #endif
-  float grain=clamp(.64*sqrt(strata)+.42*chips,0.,1.);
-  float snow=smoothstep(.28,.91,detail.r+.73*(grain-.47)),face=detail.g;
-  float azSun=acos(clamp(cos(az+.17453),-1.,1.));
   float glow=smoothstep(-.052,.015,sun.y+(ring-1.)*.045);
-  float fine=.18+abs(erode.y-.5)*.77+.22*grainFine;
-  float slope=clamp(.42+(.5-face)*sign(sin(az+.17453))*1.55+.14*(grain-.36),0.,1.);
-  float summit=smoothstep(.49,.98,t+.047*fine);
-  float raking=glow*smoothstep(.51,.865,.58*slope+.25*summit+.17*detail.b+.13*theatreCues.z);
+  float raking=glow*smoothstep(.51,.865,sampleRock.b+.13*theatreCues.z);
   vec3 ice=mix(vec3(.017,.034,.088),vec3(.105,.175,.327),lightLevel);
-  vec3 stone=mix(ice*vec3(.16,.193,.25),ice,snow);
-  vec3 crag=stone*(.135+.83*detail.b+.34*slope+.19*fine);
-  crag+=vec3(.767,.285,.092)*raking*(.28+.83*snow)*(.59+.31*detail.b+.26*fine);
-  float closeSun=exp2(-azSun*4.1);
+  vec3 crag=ice*2.25*(sampleRock.r*vec3(.16,.193,.25)+sampleRock.g);
+  crag+=vec3(.767,.285,.092)*raking*sampleRock.a*1.75;
+  float a=abs(az+.17453);
+  float closeSun=exp2(-min(a,2.*PI_N-a)*4.1);
   float centre=1.-smoothstep(.052,.226,abs(az));
   float haze=clamp(.043+.071*ring+.26*(1.-t)+.23*centre+.16*closeSun,.06,.91);
   vec3 veil=mix(vec3(.013,.027,.069),vec3(.176,.245,.39),theatreCues.w)+
    vec3(1.,.377,.127)*(.07+.57*theatreCues.w)*closeSun;
-  crag=mix(crag*(.71+.68*grain),veil,haze);
-  crag+=vec3(1.,.383,.078)*exp2(-length(sun-d)*14.)*(.082+.91*theatreCues.w);
-  acc+=vec4(crag,1.)*((1.-acc.a)*cover);
+  crag=mix(crag,veil,haze);
+  return crag*cover;
  }
 
  vec3 landscape(vec3 eye,vec3 d){
   float g=length(d-sun),aa=max(.00023,fwidth(g)*.56);
-  // Keep all three derivative sites uniform. Only shading depends on earlier coverage.
+  // Intersect only rays that can reach the 46 / 90 / 180 m walls.
+  // Keep the silhouette derivatives in uniform control flow, including
+  // at the sun. Max heights in the shipped half profile: 5.63, 17.38, 58.85 m.
+  float horizontal=max(.00001,length(d.xz)),slope=d.y/horizontal;
+  float offset=length(eye.xz);
+  bool band=d.y<.48&&eye.y+slope*(46.-offset)>-.7&&
+   (slope<0.||eye.y+slope*(180.-offset)<62.||eye.y+slope*(90.-offset)<20.||eye.y+slope*(46.-offset)<8.);
+  vec3 az=vec3(0.),h=vec3(0.),y=vec3(0.);
+  if(band){
+   vec2 dir=d.xz/horizontal;
+   float side=dot(eye.xz,vec2(-dir.y,dir.x));
+   vec3 dist=sqrt(max(vec3(0.),vec3(2116.,8100.,32400.)-side*side))-dot(eye.xz,dir);
+   az=atan(eye.x+dir.x*dist,-eye.z-dir.y*dist);
+   h=vec3(profileHeight(skyline,0.,az.x),profileHeight(skyline,1.,az.y),profileHeight(skyline,2.,az.z));
+   y=eye.y+dist*slope;
+  }
+  vec3 px=max(vec3(.003),.82*fwidth(h-y));
+  vec3 coverage=vec3(0.);
+  if(band){
+   coverage=(1.-smoothstep(-px,px,y-h))*smoothstep(-.43,.26,y)*step(y,vec3(6.,18.,60.));
+   coverage.y*=1.-coverage.x;
+   coverage.z*=1.-coverage.x-coverage.y;
+  }
+  float zoom=1.-smoothstep(.00053,.00085,2.*inverseProjection[1][1]/viewport.w);
   vec4 acc=vec4(0.);
-  ridge(acc,eye,d,0.,46.,vec2(0.,.25));
-  ridge(acc,eye,d,1.,90.,vec2(.25,.25));
-  ridge(acc,eye,d,2.,180.,vec2(.5,.5));
+  acc.a=dot(coverage,vec3(1.));
+  acc.rgb=ridge(az.x,y.x,h.x,0.,nearStrip,coverage.x,zoom)
+         +ridge(az.y,y.y,h.y,1.,midStrip,coverage.y,zoom)
+         +ridge(az.z,y.z,h.z,2.,farStrip,coverage.z,zoom);
+  acc.rgb+=vec3(1.,.383,.078)*exp2(-g*14.)*(.082+.91*theatreCues.w)*acc.a;
   if(acc.a<1.&&d.y<-.0001){
    vec2 xz=eye.xz-(eye.y/d.y)*d.xz;
    float ground=1.-smoothstep(49.,148.,length(xz));
