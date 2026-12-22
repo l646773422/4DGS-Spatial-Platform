@@ -20,7 +20,11 @@ export const steppeSky=weather+cumulusSky+stripMapping+`
  vec3 landscape(vec3 eye,vec3 d){
   // Reproject the strip at the 76 m camp radius. Both eyes and lateral
   // head travel see the tents move against the distant cloud layer.
-  if(d.y<-.12&&uRitual.w==0.)return vec3(.137,.165,.083)*(.32+.68*lightLevel);
+  vec3 ground=vec3(.137,.165,.083)*(.32+.68*lightLevel);
+  if(d.y<-.12){
+   if(uRitual.w>0.)ground+=amber*.116*dawnShaft(eye,d);
+   return ground;
+  }
   float az=atan(d.x,-d.z+1e-8)*.15915494309;
   vec4 land=vec4(0.);
   if(d.y<.45){
@@ -35,7 +39,7 @@ export const steppeSky=weather+cumulusSky+stripMapping+`
    land.rgb*=1.25*land.rgb/max(.001,land.a);
    vec3 dawn=land.rgb*vec3(.26,.38,.54);
    land.rgb=mix(dawn,land.rgb,.42*lightLevel+.58*theatreCues.z);
-   if(d.y<-.055)land=mix(land,vec4(vec3(.137,.165,.083)*(.32+.68*lightLevel),1.),smoothstep(.055,.12,-d.y));
+   if(d.y<-.055)land=mix(land,vec4(ground,1.),smoothstep(.055,.12,-d.y));
   }
   vec3 c=land.rgb;
   #ifdef STEPPE_DEFER
