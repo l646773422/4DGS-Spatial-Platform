@@ -97,43 +97,50 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
  const start=new T.Vector3(...from),end=new T.Vector3(...to);
  const axis=end.clone().sub(start),length=axis.length();
  axis.normalize();
- const geo=beamVolume(layers,start,end,axis,radius);
+ const {geometries,basis}=beamVolume(layers,start,end,axis,radius);
  const u=layers.uniforms;
- Object.assign(u,{beamStart:{value:start},beamAxis:{value:axis},beamShape:{value:new T.Vector4(radius,length,phase,density)},
-  beamOpacity:{value:opacity},beamColor:{value:new T.Vector3(...color)}});
- const vertexShader=plane+`
-  varying vec3 wall,ray;
+ // Transform into an orthonormal shaft frame at the vertices. Entry,
+ // eye ray and distances to both clipping planes are affine in position.
+ Object.assign(u,{beamStart:{value:start},beamBasis:{value:basis},
+  beamShape:{value:new T.Vector4(radius*radius,length,phase,density)},beamOpacity:{value:opacity}});
+ const varying=`
+  varying vec3 entry,ray;
+  varying vec4 caps;
+ `;
+ const vertexShader=plane+varying+`
+  uniform vec3 beamStart;
+  uniform mat3 beamBasis;
   void main(){
-   wall=position;
-   ray=position-(stageInverse*vec4(cameraPosition,1.)).xyz;
+   vec3 r=position-(stageInverse*vec4(cameraPosition,1.)).xyz;
+   entry=beamBasis*(position-beamStart);
+   ray=beamBasis*r;
+   vec4 split=float(AIR_SIDE)*airPlane;
+   caps=vec4(position.y,dot(split,vec4(position,1.)),-r.y,-dot(split.xyz,r));
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   }`;
- const fragmentShader=plane+lensGLSL+displayGLSL+`
-  uniform vec3 beamStart,beamAxis,beamColor;
+ const fragmentShader=plane+varying+lensGLSL+displayGLSL+`
   uniform vec4 beamShape;
   uniform float beamOpacity;
-  varying vec3 wall,ray;
+  // Static per venue, so Direct's display conversion can be folded.
+  const vec3 beamColor=vec3(${color.map(c=>c.toFixed(6)).join(',')});
   void main(){
-   // The entry face already passed hardware depth. From there only the
-   // first exit (round wall, either end, ground or dancer plane) matters.
-   vec3 rd=normalize(ray),offset=wall-beamStart;
-   float k=dot(rd,beamAxis),h=dot(offset,beamAxis);
-   vec3 a=rd-k*beamAxis,b=offset-h*beamAxis;
-   float aa=max(dot(a,a),1e-7),ab=dot(a,b),r2=beamShape.x*beamShape.x;
-   float span=(sqrt(max(0.,ab*ab+aa*(r2-dot(b,b))))-ab)/aa;
-   span=min(span,(k>0.?beamShape.y-h:h)/max(abs(k),1e-6));
-   if(rd.y<0.)span=min(span,-wall.y/rd.y);
-   float approach=-float(AIR_SIDE)*dot(airPlane.xyz,rd);
-   if(approach>0.)span=min(span,float(AIR_SIDE)*dot(airPlane,vec4(wall,1.))/approach);
-   vec3 q=b+.5*span*a;
-   float profile=1.-smoothstep(.02,1.,dot(q,q)/r2);
-   float g=beamShape.z,baseHG=max(.04,1.+g*g+2.*g*k);
+   // Solve for exit as a multiple of the unnormalised eye ray. The
+   // entry is on the depth-tested hull, including when the eye is inside.
+   float aa=max(dot(ray.xy,ray.xy),1e-12),ab=dot(ray.xy,entry.xy),r2=beamShape.x;
+   float span=(sqrt(max(0.,ab*ab+aa*(r2-dot(entry.xy,entry.xy))))-ab)/aa;
+   span=min(span,(ray.z>0.?beamShape.y-entry.z:entry.z)/max(abs(ray.z),1e-7));
+   if(caps.z>0.)span=min(span,caps.x/caps.z);
+   if(caps.w>0.)span=min(span,caps.y/caps.w);
+   vec2 q=entry.xy+.5*span*ray.xy;
+   float profile=1.-smoothstep(.02*r2,r2,dot(q,q));
+   float inv=inversesqrt(dot(ray,ray));
+   float g=beamShape.z,baseHG=max(.04,1.+g*g+2.*g*ray.z*inv);
    float hg=(1.-g*g)*inversesqrt(baseHG)/baseHG;
-   float optical=beamShape.w*max(0.,span)*profile*(.23+.44*hg);
+   float optical=beamShape.w*max(0.,span)/inv*profile*(.23+.44*hg);
    float alpha=insideLens()?0.:min(beamOpacity,optical)*airLight;
    gl_FragColor=vec4(displayRGB(beamColor),alpha);
   }`;
- const show=split(layers,'Sun shaft',geo,vertexShader,fragmentShader);
+ const show=split(layers,'Sun shaft',geometries,vertexShader,fragmentShader);
  // The natural venues have a single principal shaft. At L2 thin the surrounding particles first.
  return (state,live)=>show(live&&(state.effects?.beams!==false||
   state.adaptive?.level===2&&state.effects.particles));

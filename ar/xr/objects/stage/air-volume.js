@@ -61,14 +61,15 @@ function cylinder(start,end,axis,radius){
   return [p,a[j],b[j],b[i]];
  });
  faces.push(a.reverse(),b);
- return clipper()(faces,up,0);
+ const basis=new T.Matrix3().set(x.x,x.y,x.z,y.x,y.y,y.z,axis.x,axis.y,axis.z);
+ return {solid:clipper()(faces,up,0),basis};
 }
 
 // Rasterise the actual entry surface. Clip to the shared dancer plane and
 // close each eye's near plane too, so a viewer can walk inside the beam.
 // All scratch storage, attribute arrays and GL buffers live with the set.
 export function beamVolume(layers,start,end,axis,radius){
- const solid=cylinder(start,end,axis,radius);
+ const {solid,basis}=cylinder(start,end,axis,radius);
  const halves=[-1,1].map(side=>{
   const geometry=new T.BufferGeometry(),clip=clipper(),nearClip=clipper();
   // With F supporting planes a convex polyhedron has at most 4F-12 triangles.
@@ -115,5 +116,5 @@ export function beamVolume(layers,start,end,axis,radius){
   const d=-forward.dot(eye)-near;
   for(const half of halves)half.prepare(airPlane.value,forward,d,nearby);
  };
- return halves.map(h=>h.geometry);
+ return {geometries:halves.map(h=>h.geometry),basis};
 }
