@@ -161,11 +161,11 @@ export function createInscription(THREE, parent, cloud) {
    }
    plane.visible = tl.focus > 0 && tl.evaporation < 1;
    if (!plane.visible) return;
-   const breath = tl.still ? 0 : 0.009 * Math.sin((tl.t - 19.55) * 1.55);
+   const breath = tl.still ? 0 : 0.009 * Math.sin((tl.t - 13.55) * 1.55);
    plane.position.set(0, 1.48 + breath, tl.still ? 1.05 : 0.85 + 0.20 * tl.focus);
    uniforms.uFocus.value = tl.focus;
    uniforms.uVapor.value = tl.evaporation;
-   uniforms.uSheen.value = tl.still ? -1 : smoothstep(18.70, 21.10, tl.t) - 0.50;
+   uniforms.uSheen.value = tl.still ? -1 : smoothstep(12.70, 15.10, tl.t) - 0.50;
    uniforms.uGain.value = gain;
    uniforms.uStill.value = tl.still;
    uniforms.uLite.value = lite;

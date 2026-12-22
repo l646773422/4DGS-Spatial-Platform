@@ -17,7 +17,7 @@ try{
   assert.equal(isOriginalShow(lib,structuredClone(show)),false,'clone or import');
   assert.equal(ritualStage(show,line),id);
   for(const edit of [{long:true},{entryMode:'wormhole-arrive'},{entryMode:'blackout-drop'},
-   {introDuration:20},{introDuration:24},{duration:60},{awakenAtSec:7},{continuous:!line.continuous}])
+   {introDuration:18},{introDuration:20},{introDuration:24},{duration:60},{awakenAtSec:7},{continuous:!line.continuous}])
    assert.equal(ritualStage(show,{...line,...edit}),null);
   for(const edit of [{id:id+'-copy'},{stage:{...show.stage,id:'other'}},{stage:{...show.stage,reducedMotion:true}},
    {opening:{enabled:true}},{opening:{enabled:true,variant:'codex'}}])
