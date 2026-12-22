@@ -1,20 +1,27 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {upload} from './assets.js';
 import {renderMap} from './sky-bake.js';
+import {direction,skySlice,sunriseAltitude} from './natural-light.js';
 
 // One strip per radius, in metres. Keeping the 46, 90 and 180 m surfaces
 // separate lets both eyes use the authored skyline for parallax and AA.
-// Spend 3x the angular resolution on the valley and the two sun dogs.
+// Spend 2.4x the angular resolution on the valley and the two sun dogs.
+const valley=.88,stretch=1.4;
+export const sampleArc=(2*Math.PI+2*stretch*valley)/(1+stretch);
 export const snowMapping=`
- const float valley=.88,arc=2.*PI_N+4.*valley;
- vec2 ridgeUV(float az,float y,vec3 strip){
-  float s=.5+(az+2.*clamp(az,-valley,valley))/arc;
-  float t=strip.x+.5+clamp((y+.5)/strip.z,0.,1.)*(strip.y-1.);
-  return vec2(s,t/576.);
+ const float valley=${valley},stretch=${stretch},arc=2.*PI_N+2.*stretch*valley;
+ // Match the vertical scale to the local ridge. A constant-height strip
+ // leaves only a few rows for the low paths through the pass. The apron
+ // above h covers the footprint of antialiased tips.
+ float stripRange(float h,vec3 strip){return min(strip.z,h*1.04+.65);}
+ vec2 ridgeUV(float az,float y,float h,vec3 strip){
+  float s=.5+(az+stretch*clamp(az,-valley,valley))/arc;
+  float t=strip.x+.5+clamp((y+.5)/stripRange(h,strip),0.,1.)*(strip.y-1.);
+  return vec2(s,t/416.);
  }
- const vec3 nearStrip=vec3(0.,96.,6.25);
- const vec3 midStrip=vec3(96.,160.,18.);
- const vec3 farStrip=vec3(256.,320.,60.);
+ const vec3 nearStrip=vec3(0.,64.,6.25);
+ const vec3 midStrip=vec3(64.,112.,18.);
+ const vec3 farStrip=vec3(176.,240.,60.);
 `;
 
 export const bedrock=`
@@ -53,10 +60,10 @@ const rock=snowMapping+bedrock+`
   float row=gl_FragCoord.y;
   float ring=row<midStrip.x?0.:row<farStrip.x?1.:2.;
   vec3 strip=ring==0.?nearStrip:ring==1.?midStrip:farStrip;
-  float y=(row-strip.x-.5)/(strip.y-1.)*strip.z-.5;
   float a=(st.x-.5)*arc;
-  float az=a-2.*clamp(a/3.,-valley,valley);
+  float az=a-stretch*clamp(a/(1.+stretch),-valley,valley);
   float h=profileHeight(skyline,ring,az);
+  float y=(row-strip.x-.5)/(strip.y-1.)*stripRange(h,strip)-.5;
   vec2 bedding=strataUV(az,y,ring);
   gl_FragColor=coefficients(az,y,h,ring,bedding,dFdx(bedding),dFdy(bedding));
  }
@@ -83,11 +90,46 @@ const cirrus=`
  }
 `;
 
+// Keep the original scattering curve during dawn. At the final solar
+// elevation pre-integrate it in a half-float field concentrated on the sun
+// and the horizon. No celestial bodies, cloud motion or flares are frozen.
+export const scattering=`
+ vec3 scattered(vec3 d){
+  float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
+  float h=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
+  vec2 uv=vec2((.5+127.*az/PI_N)/128.,(skyLayer.x*64.+.5+63.*h)/384.);
+  vec3 sky=mix(textureLod(skyLUT,uv,0.).rgb,textureLod(skyLUT,uv+vec2(0.,1./6.),0.).rgb,skyLayer.y);
+  float nearSun=exp2(-5.*az),day=theatreCues.w;
+  vec3 zenith=mix(vec3(.004,.011,.033),vec3(.019,.054,.152),day);
+  float over=1.-exp2(-d.y*5.);
+  vec3 response=mix(vec3(.76,.69,.79),vec3(.6,.47,.56),day);
+  vec3 air=zenith*(.44+.57*over)+sky*response/(1.+sky*vec3(.28,.15,.104));
+  air+=nearSun*exp2(-h*6.)*mix(vec3(.27,.066,.025),vec3(.48,.154,.029),day);
+  return air;
+ }
+`;
+const altitude=sunriseAltitude(4);
+export const steadySun=Float32Array.from(direction(-10,altitude));
+const morning=`
+ uniform highp sampler2D skyLUT;
+ uniform vec2 skyLayer;
+ uniform vec3 sun;
+ const vec4 theatreCues=vec4(1.);
+ `+scattering+`
+ void main(){
+  vec2 q=(gl_FragCoord.xy-.5)/vec2(319.,191.);
+  float a=q.x*q.x*PI_N,h=q.y*q.y;
+  vec2 xz=normalize(sun.xz);
+  vec2 dir=mat2(cos(a),sin(a),-sin(a),cos(a))*xz*sqrt(max(0.,1.-h*h));
+  gl_FragColor=vec4(scattered(vec3(dir.x,h,dir.y)),1.);
+ }
+`;
+
 export async function bakeSnow(layers,signal){
  const {renderer,uniforms:{relief,cragStone,skyline}}=layers;
  let ridgeAtlas,cirrusMap;
  await upload(renderer,signal,()=>{
-  ridgeAtlas=renderMap(layers,'Snowfield ridges',Math.min(6144,renderer.capabilities.maxTextureSize),576,
+  ridgeAtlas=renderMap(layers,'Snowfield ridges',Math.min(8192,renderer.capabilities.maxTextureSize),416,
    rock,{relief,cragStone,skyline});
  });
  globalThis.premiere?.trace?.step('snowfield-ridges');
@@ -95,5 +137,15 @@ export async function bakeSnow(layers,signal){
   cirrusMap=renderMap(layers,'Snowfield cirrus',2048,1536,cirrus,{},T.RGFormat);
  });
  globalThis.premiere?.trace?.step('snowfield-cirrus');
- return {ridgeAtlas,cirrusMap};
+ const maps={ridgeAtlas,cirrusMap};
+ // The probe was built only after the half-float attachment test passed.
+ if(layers.A.environment){
+  await upload(renderer,signal,()=>{
+   const sun={value:steadySun},skyLayer={value:skySlice(altitude)};
+   maps.morningMap=renderMap(layers,'Snowfield air',320,192,morning,
+    {skyLUT:layers.uniforms.skyLUT,sun,skyLayer},T.RGBAFormat,T.HalfFloatType);
+  });
+  globalThis.premiere?.trace?.step('snowfield-air');
+ }
+ return maps;
 }
