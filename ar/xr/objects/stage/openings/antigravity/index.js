@@ -30,7 +30,7 @@ export function createOpeningVariant(group, {THREE}) {
    const lite = state.quality === 'lite';
 
    tunnel.update(tl, gain, lite);
-   grotto.update(tl, state.config, gain, lite);
+   grotto.update(tl, gain, lite);
    inscription.update(tl, state.config, gain, lite);
   },
   dispose() {

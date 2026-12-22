@@ -78,6 +78,88 @@ for(const [i,h] of bridge.entries()){
 assert.ok(tick(bridge).ring);
 assert.deepEqual(Object.values(tick([left]).owners),[4]);
 tick();tick([],700);
+// Keep the ray on the stage even when the hand drops out of view.
+function snapHand(side,[x,y,z],closed){
+ const h=hand(side),[wx,wy,wz]=h.joints[0];
+ h.joints=h.joints.map(([a,b,c])=>[a+x-wx,b+y-wy,c+z-wz]);
+ if(closed)h.joints[12]=h.joints[4];
+ return h;
+}
+const lookingDown=[1,0,0,0,0,.6,-.8,0,0,.8,.6,0,0,1.6,0,1];
+for(const side of ['left','right']){
+ const x=side==='left'?-.18:.18,chest=[x,1.32,-.4],low=[x,.76,-.36],raised=[x,1.14,-.36];
+ const closed=snapHand(side,chest,true),open=snapHand(side,chest,false);
+ for(const standby of [true,false]){
+  const input=new InputOwnershipStack();
+  const sample=(h,dt=16,matrix=viewerMatrix)=>input.update(
+   {inputs:[h],time:time+=dt,viewerMatrix:matrix,spaceId:'zone'},
+   {dock,standby,performing:!standby,interactions:{allowWaveRipple:false}});
+  const blocked=(h,dt,matrix)=>{
+   const v=sample(h,dt,matrix);
+   assert.deepEqual(actions(v),[]);
+   assert.equal(v.charge,undefined);
+   assert.ok(!Object.values(v.owners).includes(5));
+  };
+  const outside=[low,[x,1.02,-.36],[x*3,1.38,-.06],[x,1.38,.25],[x,1.32,-.92],[.02,1.58,-.13]];
+  if(!standby)outside.push(raised);
+  for(const pos of outside){
+   for(const matrix of [viewerMatrix,lookingDown]){
+    const hold=snapHand(side,pos,true);
+    for(const dt of [16,60,300,300,300])blocked(hold,dt,matrix);
+    blocked(snapHand(side,pos,false),16,matrix);
+    blocked(open);
+   }
+  }
+  if(!standby){
+   const hanging=structuredClone(closed);
+   hanging.joints[9]=[x,1.24,-.4];
+   blocked(hanging);
+  }
+  // Rotating the viewer changes the valid direction, even if the ray is unchanged.
+  const turned=[0,0,-1,0,0,1,0,0,1,0,0,0,1,1.6,1,1];
+  const front=[.6,1.32,1+x];
+  const rotated=snapHand(side,front,true);
+  sample(rotated,16,turned);sample(rotated,60,turned);
+  assert.deepEqual(actions(sample(snapHand(side,front,false),16,turned)),['snap']);
+  input.reset();
+  const occluded=snapHand(side,low,true);
+  occluded.joints[8]=null;
+  for(const lowered of [snapHand(side,low,false),snapHand(side,low,true),occluded]){
+   for(const charged of [false,true]){
+    sample(closed);sample(closed,60);
+    if(charged)for(let i=0;i<3;i++)sample(closed,310);
+    blocked(lowered);
+    blocked(open);
+   }
+  }
+  for(const dt of [16,80]){
+   input.reset();sample(closed);
+   blocked(open,dt);
+  }
+  input.reset();sample(closed);sample(closed,30);
+  assert.deepEqual(actions(sample(open,20)),[],side+' short contact');
+  for(const index of [0,4,12]){
+   input.reset();sample(closed);sample(closed,60);
+   const spike=structuredClone(open);
+   spike.joints[index][0]+=.25;
+   assert.deepEqual(actions(sample(spike)),[],side+' tracking spike '+index);
+   assert.deepEqual(actions(sample(open)),[]);
+  }
+  const partial=structuredClone(open);
+  partial.joints[12]=[...open.joints[4]];partial.joints[12][2]-=.042;
+  input.reset();sample(closed);sample(closed,40);
+  assert.deepEqual(actions(sample(partial)),[]);
+  assert.deepEqual(actions(sample(open)),['snap']);
+  for(const pos of standby?[chest,raised]:[chest]){
+   for(const charged of [false,true]){
+    const hold=snapHand(side,pos,true);
+    input.reset();sample(hold);
+    for(let i=0;i<(charged?60:4);i++)sample(hold);
+    assert.deepEqual(actions(sample(snapHand(side,pos,false))),[charged?'charge':'snap']);
+   }
+  }
+ }
+}
 for(const [hold,name] of [[120,'snap'],[400,null],[960,'charge']]){
  tick();tick([right]);
  const close=structuredClone(right);close.joints[12]=close.joints[4];
@@ -115,8 +197,8 @@ for(const side of ['left','right']){
  assert.deepEqual(actions(tick([open])),[]);
  const releasing=hand(side,at);
  releasing.joints[12]=[x,y,z+.035];
- tick();tick([contact]);
- assert.deepEqual(actions(tick([releasing],65)),[]);
+ tick();tick([contact]);tick([contact],45);
+ assert.deepEqual(actions(tick([releasing],20)),[]);
  assert.deepEqual(actions(tick([open],50)),['snap'],side+' released over two frames');
  tick();tick([contact]);tick([missing]);
  assert.deepEqual(actions(tick([open],50)),[],side+' no snap on reacquisition');
@@ -214,4 +296,4 @@ for(const t of [23.8,27,39]){
  assert.ok(!scene.standby&&director.playing);
 }
 scene.dispose();
-console.log('PASS · L/R Dock, props, retired emblem, star, palm, lens, wave, snap-only standby, distal contact, tracking gaps, pinch, cooldown, repeated returns, no rays');
+console.log('PASS · L/R Dock, props, retired emblem, star, palm, lens, wave, snap zones, contact duration, tracking spikes, distal contact, tracking gaps, pinch, cooldown, repeated returns, no rays');

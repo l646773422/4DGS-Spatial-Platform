@@ -8,6 +8,7 @@ const mid=(a,b)=>scale(add(a,b),.5);
 const gap=(a,b)=>point(a)&&point(b)?norm(sub(a,b)):Infinity;
 const rayAt=(ray,d)=>add(ray.origin,scale(ray.direction,d));
 const STALE_MS=500,SNAP_GRACE_MS=320,SNAP_MS=260,CHARGE_MS=950;
+const MIN_SNAP_CONTACT_MS=40;
 const HOLD_INDEX=.018;
 export function palmAxes(joints,side){
  const wrist=joints[0],knuckle=joints[9],index=joints[5],pinky=joints[17];
@@ -41,6 +42,19 @@ function middleContact(middle,spread,holding){
  return middle<=.024&&spread>=.020&&spread>=middle+.004;
 }
 
+function inSnapZone(j,eye,forward,standby){
+ const wrist=j?.[0],knuckle=j?.[9];
+ if(!point(wrist))return false;
+ // Measure height in floor space. Looking down must not admit a resting hand.
+ const delta=sub(wrist,eye),dist=norm(delta);
+ if(delta[1]<(standby?-.52:-.38)||dist<.15||dist>.85)return false;
+ // Require actual reach ahead as well as alignment with the pitched view.
+ const ahead=delta[0]*forward[0]+delta[2]*forward[2];
+ if(ahead<.12*Math.hypot(forward[0],forward[2])||ahead<=0)return false;
+ if(!standby&&point(knuckle)&&unit(sub(knuckle,wrist))[1]<-.65)return false;
+ return dot(delta,forward)>=dist*(standby?.25:.45);
+}
+
 function missContact(state,time,lost=true){
  if(!state.snap||time-state.snap.time>SNAP_GRACE_MS){state.snap=null;return false;}
  state.snap.interrupted=true;
@@ -51,12 +65,18 @@ function missContact(state,time,lost=true){
 export class AmbidextrousInputRouter{
  constructor(){this.sources=new Map();}
  reset(){this.sources.clear();this.dominant=null;}
- samples({inputs,time,viewerMatrix}){
+ samples({inputs,time,viewerMatrix},standby=false){
   const eye=Array.from(viewerMatrix.slice(12,15)),live=new Set(),result=[];
+  const forward=unit([-viewerMatrix[8],-viewerMatrix[9],-viewerMatrix[10]]);
   for(const input of inputs){
    const {kind,joints:j,handedness:side}=input,hand=kind==='hand';
    if(!hand&&kind!=='controller')continue;
    const id=side+'-'+kind+'-'+input.id;
+   let state=this.sources.get(id);
+   const snapZone=hand&&inSnapZone(j,eye,forward,standby);
+   // Cancel even if the fingertips or ray disappear on the frame the wrist drops.
+   const cancelled=state?.snap&&(!snapZone||state.snap.standby!==standby);
+   if(cancelled)state.snap=null;
    const tip=j?.[8],thumb=j?.[4],spread=gap(tip,thumb),button=input.buttons?.[0]??input.gamepad?.buttons?.[0];
    if(hand&&!Number.isFinite(spread))continue;
    const palm=hand?palmAxes(j,side):null;
@@ -68,7 +88,6 @@ export class AmbidextrousInputRouter{
    if(!point(ray?.origin)||!point(ray?.direction)||norm(ray.direction)<.5)continue;
    ray={origin:ray.origin,direction:unit(ray.direction)};
    const origin=palm?.center??(hand?tip:ray.origin);
-   let state=this.sources.get(id);
    if(!state||time-state.time>STALE_MS||time<state.time){
     state={neutral:false,down:false,waveAt:-Infinity,snapAt:-Infinity,time,origin};
     this.sources.set(id,state);
@@ -80,11 +99,11 @@ export class AmbidextrousInputRouter{
    const down=hand?spread<.024&&!contact:!!(input.pressed||button?.pressed||button?.value>.65);
    const open=hand?spread>.038:!input.pressed&&!button?.pressed&&!(button?.value>.25);
    const velocity=state.neutral&&time-state.time>=5?scale(sub(origin,state.origin),1000/(time-state.time)):[0,0,0];
-   const press=state.neutral&&down&&!state.down&&!state.snap;
+   const press=state.neutral&&down&&!state.down&&!state.snap&&!cancelled;
    if(open&&middle>.031)state.neutral=true;
    if(press)this.dominant=id;
    state.down=down||state.down&&!open;state.time=time;state.origin=origin;
-   result.push({id,state,side,kind,input,j,tip,ray,palm,velocity,press,down:state.down,open,middle,spread,contact});
+   result.push({id,state,side,kind,input,j,tip,ray,palm,velocity,press,down:state.down,open,middle,spread,contact,snapZone});
   }
   for(const [id,state] of this.sources)if(!live.has(id)){
    if(missContact(state,time))state.neutral=false;
@@ -94,20 +113,33 @@ export class AmbidextrousInputRouter{
  }
 }
 
-function snap(s,time){
+function snap(s,time,standby){
  const st=s.state,previous=st.snap;
  if(time-st.snapAt<450)return;
+ const wrist=s.j[0],thumb=s.j[4],middleTip=s.j[12];
+ if(previous){
+  // Allow more travel for the flick than the wrist. Cap the allowance after tracking gaps.
+  const seconds=Math.min(40,time-previous.time)/1000;
+  if(gap(wrist,previous.wrist)>.02+2.5*seconds||gap(thumb,previous.position)>.04+3*seconds||
+     point(middleTip)&&gap(middleTip,previous.middleTip)>.10+2*seconds){
+   st.snap=null;
+   return;
+  }
+ }
  if(s.contact){
-  st.snap={since:previous?.since??time,time,position:s.j[4]};
+  // Only an established charge can bridge a brief occlusion.
+  const resume=previous&&(!previous.interrupted||previous.time-previous.since>=SNAP_MS);
+  st.snap={since:resume?previous.since:time,time,position:thumb,wrist,middleTip,standby};
   return 'holding';
  }
  if(!previous)return;
  const lost=!Number.isFinite(s.middle)||s.spread<HOLD_INDEX;
- if(lost||s.middle<.041)return missContact(st,time,lost)&&'holding';
- const quick=time-previous.since<SNAP_MS&&!previous.trackingLost;
- const ready=(previous.interrupted?previous.time:time)-previous.since>=CHARGE_MS;
+ if(lost||s.middle<.044)return missContact(st,time,lost)&&'holding';
+ // Count confirmed contact only. A delayed release after one sample is still noise.
+ const quick=previous.time-previous.since>=MIN_SNAP_CONTACT_MS&&time-previous.since<SNAP_MS&&!previous.trackingLost;
+ const ready=!previous.trackingLost&&(previous.interrupted?previous.time:time)-previous.since>=CHARGE_MS;
  // A single early separation can be a bad fingertip sample. Confirm cancellation on the next frame.
- if(!quick&&!ready&&!previous.interrupted)return missContact(st,time)&&'holding';
+ if(!ready&&previous.time-previous.since>=SNAP_MS&&!previous.interrupted)return missContact(st,time)&&'holding';
  st.snap=null;
  if(quick||ready){
   st.snapAt=time;
@@ -130,7 +162,7 @@ export class InputOwnershipStack{
   dock.focus=null;
   if(!enabled||frame.roomWait||frame.visibility&&frame.visibility!=='visible'){this.reset();return view;}
   dock.place(frame);
-  const samples=this.router.samples(frame),available=[];
+  const samples=this.router.samples(frame,standby),available=[];
   const own=(s,priority,hit)=>{
    owners[s.id]=priority;s.hit=hit;
    if(priority!==5)s.state.snap=null;
@@ -162,7 +194,7 @@ export class InputOwnershipStack{
     if(s.open)this.held=this.heldProp=null;
     continue;
    }
-   const gesture=s.kind==='hand'&&snap(s,time);
+   const gesture=s.snapZone&&snap(s,time,standby);
    if(gesture){
     own(s,5);
     if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
