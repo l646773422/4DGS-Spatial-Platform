@@ -85,6 +85,24 @@ function sceneSpreadBounds(scene){
  return {center,radius};
 }
 
+class EmptyStageStub{
+ constructor(){
+  this.id='empty';this.warmed=true;this.primed=true;this.active=false;
+  this.production=true;this.hasOpaqueDepth=false;this.stageTarget=null;
+  this.box={name:'空场景（纯高斯基线）',grounding:null,shadow:null,experiments:null};
+ }
+ update(){}
+ draw(){}
+ native(){}
+ dispose(){}
+ diagnostics(){
+  return {id:'empty',ready:true,calls:0,triangles:0,geometries:0,textures:0,
+   ledger:{geometryBytes:0,textureBytes:0,environmentBytes:0,ktx2Bytes:0,textureAllocations:0,
+    decodedHdrBytes:0,uploadedHdrBytes:0,loadPeakBytes:0,peakPmremBytes:0,downloadBytes:0,
+    environmentFallback:null,totalAllocatedBytes:0}};
+ }
+}
+
 export class XRObjectRenderer extends SpatialOverlayRenderer {
  constructor(gl,modelQuality,{accumulation,balanced=false,bench=null}={}){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
@@ -195,6 +213,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stagePending=true;
   this.vrEnvironment.releaseEnvironment();
   this.virtualHands.setEnvironment(null,null);
+  if(new URLSearchParams(globalThis.location?.search).get('emptyStage')==='1'){
+   const {FrameGpuMeter}=await import('./stage/quality.js');
+   signal.throwIfAborted();
+   if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
+   this.qualityTimer=new FrameGpuMeter(this.gl);
+   this.stage=new EmptyStageStub();
+   this.stagePending=false;
+   this.resourceEvent?.('stage-prefilter','empty');
+   return {name:this.stage.box.name,cardInput:null};
+  }
   let host;
   try{
    const [{ThreeStageHost},{FrameGpuMeter}]=await Promise.all([
@@ -396,8 +424,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
       const phase=actorFx==='statue'?(scene.evaluated?.statueSweep??fxProgress):fxProgress;
       animation.fx={mode,progress:phase,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
      }
-     animation.stageLight={...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
-      premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
+     animation.stageLight=this.stage?.id==='empty'?{strength:0}:
+      {...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
+       premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
     }
     // Prime the actual actor variant, including Float resolve and stamp, at
     // zero opacity before exposing the first audio clock sample.

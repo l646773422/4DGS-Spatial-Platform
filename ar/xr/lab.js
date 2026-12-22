@@ -6,6 +6,37 @@ const STORAGE_SHOW='lumina-lab-show';
 const STORAGE_DONE='lumina-lab-done';
 const STORAGE_CUSTOM='lumina-lab-custom';
 
+const STRESS_PRESETS=[
+ {
+  id:'stress-empty-sh0',num:'S1',title:'空场景 · SH0 高斯上限扫频',
+  desc:'纯黑空舞台（0 舞台三角面/显存），测试纯 SH0 高斯渲染上限（0 → 50k → 500k → 0）。',
+  show:'steppe-horizon',
+  params:{emptyStage:'1',seq:'stress-sh0',stressSweep:'1',adaptive:'off',autoplay:'1',allowRemoteSequence:'1',xrMsaa:'1',foveation:'0.5'},
+  tags:['空场景','SH0','0→500k→0','adaptive=off']
+ },
+ {
+  id:'stress-empty-sh3',num:'S2',title:'空场景 · SH3 高斯上限扫频',
+  desc:'纯黑空舞台，与 S1 几何完全一致，仅开启 3 阶球谐（15 系数），量化 SH3 额外开销。',
+  show:'steppe-horizon',
+  params:{emptyStage:'1',seq:'stress-sh3',stressSweep:'1',adaptive:'off',autoplay:'1',allowRemoteSequence:'1',xrMsaa:'1',foveation:'0.5'},
+  tags:['空场景','SH3','0→500k→0','adaptive=off']
+ },
+ {
+  id:'stress-steppe-sh0',num:'S3',title:'长风舞台 · SH0 高斯上限扫频',
+  desc:'加载完整长风（steppe-horizon）舞台，测试真实演出环境下的 SH0 高斯上限。',
+  show:'steppe-horizon',
+  params:{seq:'stress-sh0',stressSweep:'1',adaptive:'off',autoplay:'1',allowRemoteSequence:'1',xrMsaa:'1',foveation:'0.5'},
+  tags:['长风舞台','SH0','0→500k→0','adaptive=off']
+ },
+ {
+  id:'stress-steppe-sh3',num:'S4',title:'长风舞台 · SH3 高斯上限扫频',
+  desc:'完整长风舞台 + SH3 高斯阶梯，直接测出带完整球谐与舞台时的实际帧率拐点。',
+  show:'steppe-horizon',
+  params:{seq:'stress-sh3',stressSweep:'1',adaptive:'off',autoplay:'1',allowRemoteSequence:'1',xrMsaa:'1',foveation:'0.5'},
+  tags:['长风舞台','SH3','0→500k→0','adaptive=off']
+ }
+];
+
 const PRESETS=[
  {
   id:'default-now',num:'01',title:'新版默认配置（MSAA 开 + 注视点 0.5）',
@@ -247,6 +278,64 @@ function renderShows(){
  }
 }
 
+function renderStressPresets(){
+ const wrap=$('stress-grid');
+ if(!wrap)return;
+ wrap.textContent='';
+ const statusMap=loadJson('lumina-lab-stress-status',{});
+ for(const p of STRESS_PRESETS){
+  const a=document.createElement('a');
+  const st=statusMap[p.id];
+  const visited=state.done.has('stress::'+p.id);
+  a.className='preset-card'+(st?.done?' done':'');
+  a.href=buildUrl(p.show,{...p.params,labGroup:p.id});
+  a.onclick=()=>{
+   state.done.add('stress::'+p.id);
+   saveJson(STORAGE_DONE,[...state.done]);
+  };
+  const top=document.createElement('div');
+  top.className='preset-top';
+  const num=document.createElement('span');
+  num.className='preset-num';
+  num.textContent='STRESS '+p.num;
+  top.append(num);
+  if(st?.done){
+   const badge=document.createElement('span');
+   badge.className='tag ok';
+   badge.textContent='已完成 '+st.completedSteps+'/'+st.totalSteps;
+   top.append(badge);
+  }else if(st){
+   const badge=document.createElement('span');
+   badge.className='tag gold';
+   badge.textContent='未完成 '+st.completedSteps+'/'+st.totalSteps;
+   top.append(badge);
+  }else if(visited){
+   const badge=document.createElement('span');
+   badge.className='tag';
+   badge.textContent='本轮已打开';
+   top.append(badge);
+  }
+  const h=document.createElement('div');
+  h.className='preset-title';
+  h.textContent=p.title;
+  const desc=document.createElement('p');
+  desc.className='preset-desc';
+  desc.textContent=p.desc;
+  const chips=document.createElement('div');
+  chips.className='preset-chips';
+  for(const text of p.tags){
+   const chip=document.createElement('span');
+   chip.className='tag';
+   chip.textContent=text;
+   chips.append(chip);
+  }
+  const head=document.createElement('div');
+  head.append(top,h,desc);
+  a.append(head,chips);
+  wrap.append(a);
+ }
+}
+
 function renderPresets(){
  const wrap=$('preset-grid');
  wrap.textContent='';
@@ -331,6 +420,8 @@ function renderCustomLaunch(){
 $('reset-done').onclick=()=>{
  state.done.clear();
  saveJson(STORAGE_DONE,[]);
+ saveJson('lumina-lab-stress-status',{});
+ renderStressPresets();
  renderPresets();
 };
 
@@ -359,6 +450,7 @@ async function init(){
  if(!state.shows.some(s=>s.id===state.selectedShow)){
   state.selectedShow=state.shows.find(s=>s.id==='snowfield-sunrise')?.id||state.shows[0]?.id||'';
  }
+ renderStressPresets();
  renderShows();
  renderPresets();
  renderControls();
