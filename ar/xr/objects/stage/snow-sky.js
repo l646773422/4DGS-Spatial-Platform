@@ -46,22 +46,30 @@ export const solarSky=`
    return rockNoise(p);
   #endif
  }
- #ifdef MORNING
+ #if defined(MORNING) || defined(ICE_AIR)
  uniform highp sampler2D morningMap;
- vec3 scattered(vec3 d){
-  float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
-  vec2 q=sqrt(vec2(az/PI_N,max(d.y,0.)));
+ vec3 morningLight(vec3 d){
+  // The half chord is sin(azimuth / 2). Use the same change of variables
+  // as the morning bake, without the inverse cosine at every reflected ray.
+  vec2 chord=normalize(d.xz+vec2(1.e-7))-normalize(sun.xz);
+  vec2 q=sqrt(vec2(.5*length(chord),max(d.y,0.)));
   vec3 air=textureLod(morningMap,(q*vec2(319.,191.)+.5)/vec2(320.,192.),0.).rgb;
-  // Below the horizon the LUT clamps, only the zenith term varies.
-  air+=vec3(.019,.054,.152)*.57*(1.-exp2(-min(0.,d.y)*5.));
-  return air;
+  return d.y>=0.?air:air+vec3(.019,.054,.152)*.57*(1.-exp2(-d.y*5.));
  }
+ #endif
+ #ifdef MORNING
+ vec3 scattered(vec3 d){return morningLight(d);}
  #else
 `+scattering+`
  #endif
  vec3 snowSkyRadiance(vec3 d){
   float angle=length(d-sun);
+  #ifdef ICE_AIR
+  bool settled=sun.y==${steadySun[1]}&&theatreCues.w==1.;
+  vec3 air=settled?morningLight(d):scattered(d);
+  #else
   vec3 air=scattered(d);
+  #endif
   float solar=smoothstep(-.04,.009,sun.y);
   float aureole=exp2(-angle*38.)*1.92+exp2(-angle*9.)*.29;
   return air+solar*vec3(1.,.44,.114)*aureole;

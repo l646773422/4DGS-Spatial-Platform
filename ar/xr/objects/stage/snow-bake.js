@@ -118,15 +118,45 @@ const morning=`
  `+scattering+`
  void main(){
   vec2 q=(gl_FragCoord.xy-.5)/vec2(319.,191.);
-  float a=q.x*q.x*PI_N,h=q.y*q.y;
+  float a=2.*asin(q.x*q.x),h=q.y*q.y;
   vec2 xz=normalize(sun.xz);
   vec2 dir=mat2(cos(a),sin(a),-sin(a),cos(a))*xz*sqrt(max(0.,1.-h*h));
   gl_FragColor=vec4(scattered(vec3(dir.x,h,dir.y)),1.);
  }
 `;
 
+// Pack the camera-independent lake terms. RG stores the shore displacement
+// at 16 bits. BA keeps the two dye scales separate for the live detail tier.
+const field=`
+ varying vec2 st;
+ void main(){
+  vec2 xz=(st-.5)*4.71;
+  float carve=rockNoise(xz*vec2(.86,1.63));
+  float feather=rockNoise(xz*vec2(3.6,8.3)+carve*.46);
+  float weight=floor((.32*carve+.17*feather)*(65535./.49)+.5);
+  vec2 bytes=vec2(floor(weight/256.),mod(weight,256.))/255.;
+  gl_FragColor=vec4(bytes,rockNoise(xz*.84),rockNoise(xz*6.));
+ }
+`;
+
+// Row four of the snowfield skyline is empty. Tabulate the shared 2.49 m
+// crest there, before the first upload. The pixel still traces the join at
+// the current sun direction, distance and surface height.
+export function fillCrest(data){
+ const smooth=T.MathUtils.smoothstep;
+ for(let i=0;i<2048;i++){
+  const a=((i+.5)/2048-.5)*Math.PI*2;
+  const x=2.49*Math.sin(a),z=-2.49*Math.cos(a);
+  const groove=Math.abs(x-.1736*z+.23*Math.sin(z*2));
+  const wedge=smooth(-z,2.25,3.05)*(1-smooth(groove,1.78-.11*z,2.75-.21*z));
+  const h=(.048+.019*Math.sin(a*17)+.013*Math.cos(a*11))*(.76+.33*Math.sin(8*a))*(1-wedge);
+  data[6144+i]=T.DataUtils.toHalfFloat(h);
+ }
+}
+
 export async function bakeSnow(layers,signal){
  const {renderer,uniforms:{relief,cragStone,skyline}}=layers;
+ fillCrest(skyline.value.image.data);
  let ridgeAtlas,cirrusMap;
  await upload(renderer,signal,()=>{
   ridgeAtlas=renderMap(layers,'Snowfield ridges',Math.min(8192,renderer.capabilities.maxTextureSize),416,
@@ -146,6 +176,12 @@ export async function bakeSnow(layers,signal){
     {skyLUT:layers.uniforms.skyLUT,sun,skyLayer},T.RGBAFormat,T.HalfFloatType);
   });
   globalThis.premiere?.trace?.step('snowfield-air');
+ }
+ if(layers.experiments.noiseLut){
+  await upload(renderer,signal,()=>{
+   maps.iceField=renderMap(layers,'Snowfield lake',640,640,field,{});
+  });
+  globalThis.premiere?.trace?.step('snowfield-lake');
  }
  return maps;
 }

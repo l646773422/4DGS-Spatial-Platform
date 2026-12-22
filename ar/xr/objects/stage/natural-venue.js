@@ -194,7 +194,9 @@ export async function naturalVenue(layers,assets,signal,style){
   u.noiseMap=unit(layers.ownTexture(noiseTile()));
   if(style.id==='snowfield-sunrise')u.streakTravel=unit(0);
  }
- // Keep render targets out of the surface materials cloned for reconstruction.
+ // Three cannot clone render-target textures. Install shared fields in
+ // the live uniform blocks once all scan and terrain variants exist.
+ const bindFields=[];
  const skyMaps=style.bakeSky?await style.bakeSky(layers,signal):null;
  signal.throwIfAborted();
  const shadow=shadowReceiver(u,key);
@@ -203,6 +205,11 @@ export async function naturalVenue(layers,assets,signal,style){
   const result=pbrSurface(mesh,uniforms,spec,style.common??'');
   if(u.ridgeMap)result.defines.RIDGE_LUT=1;
   if(u.noiseMap&&spec.colourNoise)result.defines.NOISE_LUT=1;
+  for(const [field,flag] of Object.entries(spec.fields??{})){
+   if(!skyMaps?.[field])continue;
+   result.defines[flag]=1;
+   bindFields.push(()=>{result.uniforms[field]=skyMaps[field];});
+  }
   style.configureMaterial?.(mesh,result);
   return spec.partition?.(mesh,result)??result;
  };
@@ -239,6 +246,7 @@ export async function naturalVenue(layers,assets,signal,style){
    }};
   }
  });
+ for(const bind of bindFields)bind();
  venue.animationTime=style.animationTime??(clock=>clock.stageTime??clock.time);
  return venue;
 }
