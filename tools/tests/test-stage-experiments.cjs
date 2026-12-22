@@ -20,6 +20,10 @@ run('stage-experiments',async({page,origin,save})=>{
  assert.deepEqual(forGrotto(''),{...off,grottoOpt:true});
  assert.deepEqual(forGrotto('stageOpt=0'),{...off,grottoOpt:true});
  assert.deepEqual(forGrotto('grottoOpt=0'),off);
+ const forPavilion=query=>stageExperiments(new URLSearchParams(query),'celestial-pavilion');
+ assert.deepEqual(forPavilion(''),{...off,classicOpt:true});
+ assert.deepEqual(forPavilion('stageOpt=0'),{...off,classicOpt:true});
+ assert.deepEqual(forPavilion('classicOpt=0'),off);
  for(const id of ['steppe-horizon','neon-arena'])
   assert.deepEqual(stageExperiments(new URLSearchParams(),id),off);
  const preset=parse('stageOpt=1');

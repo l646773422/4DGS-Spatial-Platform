@@ -1,12 +1,12 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {pavilionReflectionGLSL} from './pavilion-sky.js';
+import {bakedReflectionGLSL,pavilionReflectionGLSL} from './pavilion-sky.js';
 import {PAVILION_LAMPS,lampField} from './pavilion-lamps.js';
 import {pavilionBreeze} from './pavilion-life.js';
 
 const REACH=45;
 
 // Tileable slope and roughness. Integral periods yield a seamless surface.
-// Both passes read the same advected samples, filtered down with distance.
+// The wicks use a finer octave to break up the narrow streaks.
 function windField(){
  const size=128;
  const rgba=new Uint8ClampedArray(size*size*4);
@@ -63,27 +63,21 @@ const common=`
   vec2 uv=p.xz;
   vec4 a=texture2D(windField,uv*.074+vec2(.004,.011)*t)-.5;
   vec2 crossWind=mat2(.824,.566,-.566,.824)*uv;
-  vec4 b=texture2D(windField,crossWind*vec2(.166,.23)+.17*a.rg-vec2(.008,.014)*t)-.5;
-  vec4 c=texture2D(windField,uv*vec2(.38,.52)+.21*a.ba+.058*b.rg+vec2(.015,.03)*t)-.5;
+  vec4 b=texture2D(windField,crossWind*vec2(.22,.32)+.17*a.rg-vec2(.008,.014)*t)-.5;
   float wind=.79+.49*a.r-.28*a.g+.065*breeze;
-  vec2 slope=(a.rg*.034+a.ba*.022+b.rg*.049+b.ba*.029+c.rg*.052+c.ba*.023)*wind;
+  vec2 slope=(a.rg*.034+a.ba*.022+b.rg*.069+b.ba*.041)*wind;
   vec2 delta=uv-ripple.xy;
   if(ripple.w>0.&&dot(delta,delta)<.56){
-   float r=max(.001,length(delta)),d=r-ripple.z+.008*c.r;
+   float r=max(.001,length(delta)),d=r-ripple.z+.008*b.r;
    float crest=sin(91.*d)*exp2(-213.*d*d);
    slope+=delta/r*(ripple.w*crest*.022);
   }
-  fine=vec4(a.b+b.g+c.r,b.b+a.g+c.a,b.a-a.r+c.g,a.a+b.b+c.b);
+  fine=vec4(a.b+b.g,b.b+a.g,b.a-a.r,a.a+b.b);
   return normalize(vec3(slope.x,1.,slope.y));
  }
  float wet(float cosine){
   float rim=1.-cosine;
   return .079+.62*rim*rim*rim;
- }
- vec3 reproject(vec3 normal){
-  vec3 d=reflect(normalize(lakePoint-lakeEye),normal);
-  d.y=max(.005,d.y);
-  return normalize(d);
  }
  float shore(float r){
   return 1.-smoothstep(tide.x-.42,tide.x,r);
@@ -107,17 +101,14 @@ const vertex=`
 // Intersect the reflected eye ray with the inside elevations. The pavilions
 // project farther over the water than the straight runs of the gallery.
 const architecture=`
- float verticalBay(vec3 p,vec3 ray,float wall,out vec2 hit){
-  float slope=(ray.x<0.?-1.:1.)*max(.0001,abs(ray.x));
-  float t=((slope<0.?-wall:wall)-p.x)/slope;
-  hit=p.zy+ray.zy*t;
-  return step(0.,t);
- }
  vec3 colonnade(vec3 lake,vec3 p,vec3 ray,float fresnel,vec4 ripple){
-  vec2 walk,tower;
-  float side=verticalBay(p,ray,4.61,walk);
-  float bay=verticalBay(p,ray,3.81,tower)*(1.-smoothstep(1.78,2.06,abs(tower.x+7.8)+.35*ripple.w));
+  float signX=ray.x<0.?-1.:1.;
+  vec2 t=(vec2(4.61,3.81)-signX*p.x)/max(.0001,abs(ray.x));
+  vec2 walk=p.zy+ray.zy*t.x,tower=p.zy+ray.zy*t.y;
+  float side=step(0.,t.x);
+  float bay=step(0.,t.y)*(1.-smoothstep(1.78,2.06,abs(tower.x+7.8)+.35*ripple.w));
   side*=smoothstep(-17.6,-13.2,walk.x+1.9*ripple.x)*step(walk.x,1.2);
+  if(max(side,bay)==0.)return lake;
   vec2 hit=mix(walk,tower,bay);
   float y=hit.y+.075*ripple.y;
   float span=mix(abs(mod(hit.x+2.4,2.4)-1.2),abs(abs(hit.x+7.8)-1.36),bay);
@@ -136,7 +127,7 @@ const architecture=`
   return mix(lake,image*(.23+.94*fresnel)*theatreCues.z,occlusion*.83);
  }`;
 
-const surface=common+pavilionReflectionGLSL+architecture+`
+const surface=architecture+`
  #ifdef PREMIERE
  uniform sampler2D dancerMap;
  uniform float dancerGain;
@@ -144,9 +135,11 @@ const surface=common+pavilionReflectionGLSL+architecture+`
  void main(){
   vec3 p=lakePoint;
   vec4 fine;
-  vec3 n=waves(p,fine),ray=reproject(n);
+  vec3 n=waves(p,fine),eye=normalize(lakeEye-p);
+  vec3 ray=reflect(-eye,n);
+  ray.y=max(.005,ray.y);
   float r=length(p.xz);
-  float view=clamp(dot(normalize(lakeEye-p),n),0.,1.);
+  float view=clamp(dot(eye,n),0.,1.);
   float fresnel=wet(view);
   float eddy=smoothstep(-.55,.77,fine.x*.74+fine.z*.52);
   vec3 c=mix(vec3(.001,.003,.007),vec3(.005,.012,.018),eddy)*theatreCues.z;
@@ -156,7 +149,8 @@ const surface=common+pavilionReflectionGLSL+architecture+`
   vec3 sky=samplePavilionSky(p,d);
   float glint=smoothstep(.09,.48,sky.r);
   float fragments=.091+.63*smoothstep(-.18,.47,fine.w+.34*fine.z);
-  float lunar=pavBell(length((d-pavMoon).xy*vec2(9.,5.)))*max(0.,-d.z);
+  vec2 offset=(d-pavMoon).xy*vec2(9.,5.);
+  float lunar=exp2(-dot(offset,offset))*max(0.,-d.z);
   c+=theatreCues.w*fresnel*(sky*mix(.81,fragments,glint)
     +vec3(.15,.22,.28)*lunar*smoothstep(.28,.87,fine.y));
   if(ripple.w>0.&&distance(p.xz,ripple.xy)<.76){
@@ -204,8 +198,9 @@ const reflectionVertex=`
   lakeEye=(stageInverse*vec4(cameraPosition,1.)).xyz;
   source=wick[gl_InstanceID];
   power=dimmer[gl_InstanceID];
+  if(power<.005){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 box=vec3(source.x,2.*y-mix(y+.003,source.y+1.54,.5-position.y),source.z);
-  box.xz+=vec2(2.1)*position.xz;
+  box.xz+=.68*position.xz;
   float t=max(.0,lakeEye.y-y)/max(.001,lakeEye.y-box.y);
   lakePoint=mix(lakeEye,box,t);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(lakePoint,1.);
@@ -218,20 +213,20 @@ const reflection=common+`
  varying float power;
  varying vec3 source;
  void main(){
-  vec4 fine;
-  vec3 n=waves(lakePoint,fine),ray=reproject(n);
+  // Resolve lateral and vertical offsets in the plane perpendicular
+  // to the flat reflected ray. Perturb the streak instead of the ray.
+  vec4 wind=texture2D(windField,lakePoint.xz*vec2(.21,.34)+vec2(.011,.028)*clock)-.5;
+  vec3 ray=normalize((lakeEye-lakePoint)*vec3(-1.,1.,-1.));
   vec3 delta=source-lakePoint;
   float along=dot(ray,delta);
-  vec3 perp=delta-ray*along;
-  float y=perp.y/max(.01,length(ray.xz));
-  float x=sqrt(max(.0,dot(perp,perp)-y*y))+.049*fine.x;
-  vec2 uv=vec2(x/.14,y/.214);
-  float core=dot(uv,uv);
-  float flame=exp2(-core*.87);
-  float glow=exp2(-core*.124)*.117;
-  float gleam=narrow(x,.097)*narrow(y,.72)*(.07+.58*smoothstep(.25,.71,fine.y));
-  float view=clamp(dot(normalize(lakeEye-lakePoint),n),0.,1.);
-  float light=(flame*1.73+glow+gleam)*wet(view)*(.72+.44*fine.b);
+  float inv=inversesqrt(max(.0001,dot(ray.xz,ray.xz)));
+  float x=dot(delta.xz,vec2(ray.z,-ray.x))*inv;
+  float y=(delta.y-ray.y*along)*inv;
+  vec2 uv=vec2(x+.25*wind.r+.23*wind.b,y+.69*wind.g+.58*wind.a);
+  float flame=exp2(-dot(uv*uv,vec2(50.,14.)));
+  float glow=exp2(-dot(uv*uv,vec2(25.,1.8)));
+  float light=(1.72*flame+.32*glow)*wet(ray.y)*max(0.,.71+1.37*wind.b);
+  light*=1.-smoothstep(.24,.34,abs(x));
   float mask=smoothstep(.0,.18,along)*shore(length(lakePoint.xz))*smoothstep(.03,.68,tide.y);
   vec3 c=mix(amber,vec3(1.,.68,.26),flame*.67)*light*power;
   gl_FragColor=vec4(seaDisplay(c)*mask,0.);
@@ -241,10 +236,11 @@ export function createPavilionWater(back,uniforms,lamps){
  const tide=new T.Vector2(),ripple=new T.Vector4(),field=lamps??lampField(uniforms);
  const shared={theatreCues:{value:new T.Vector4(1,1,1,1)},...uniforms,dimmer:field.dimmer,
   windField:{value:windField()},tide:{value:tide},wick:field.wick,ripple:{value:ripple},breeze:{value:0}};
+ const sky=uniforms.pavilionSkyMap?bakedReflectionGLSL:pavilionReflectionGLSL;
  const lake=new T.Mesh(new T.CircleGeometry(1,96).rotateX(-Math.PI/2),new T.ShaderMaterial({
-  uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:surface
+  uniforms:shared,defines:uniforms.dancerMap?{PREMIERE:1}:{},vertexShader:vertex,fragmentShader:common+sky+surface
  }));
- lake.name='Mirror pool';lake.frustumCulled=false;lake.renderOrder=10;
+ lake.name='Mirror pool';lake.frustumCulled=false;lake.renderOrder=2;
  const box=new T.BoxGeometry(),bounds=new T.InstancedBufferGeometry();
  bounds.index=box.index;bounds.attributes=box.attributes;
  bounds.instanceCount=PAVILION_LAMPS.length;

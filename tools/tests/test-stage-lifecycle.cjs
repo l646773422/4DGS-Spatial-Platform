@@ -5,10 +5,11 @@ const assert=require('node:assert/strict');
 const {monitorGL}=require('../stages/soak-driver.cjs');
 const {run}=require('./show-browser.cjs');
 
-run('stage-lifecycle',async({page,origin,save})=>{
+const pavilion=process.argv.includes('--pavilion');
+run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
  await page.addInitScript(monitorGL);
  await page.goto(origin+'/ar/content/catalog.json?stageOpt=1&ritual=1');
- const rows=await page.evaluate(async()=>{
+ const rows=await page.evaluate(async pavilion=>{
   const T=await import('/ar/vendor/three/build/three.module.min.js');
   const {ThreeStageHost}=await import('/ar/xr/objects/stage/three-stage-host.js');
   const gl=document.createElement('canvas').getContext('webgl2');
@@ -64,15 +65,17 @@ run('stage-lifecycle',async({page,origin,save})=>{
   const result=[];
   for(let round=0;round<20;round++){
    for(const cancel of [true,false]){
-    const id=ids[(round+(cancel?1:0))%ids.length],host=new ThreeStageHost(gl,{production:true});
+    const id=pavilion?'celestial-pavilion':ids[(round+(cancel?1:0))%ids.length];
+    const host=new ThreeStageHost(gl,{production:true});
     const controller=new AbortController(),maps=new Map(),sources=new Set();
-    const phase=cancel?(round===12?'steppe-skyline':round===15?'steppe-clouds':
+    const phase=cancel?(pavilion?['textures-upload','assets-ready','pavilion-sky','pavilion-sky'][round%4]:
+     round===12?'steppe-skyline':round===15?'steppe-clouds':
      round===14?'snowfield-ridges':round===17?'snowfield-cirrus':round===11?'snowfield-air':
      round===8?'snowfield-lake':round===7?'grotto-pavement':round===10?'grotto-desert':
      ['textures-upload','assets-ready','generated','generated'][round%4]):null;
     const targets=new Map(),bind=host.renderer.setRenderTarget.bind(host.renderer);
     host.renderer.setRenderTarget=(rt,...rest)=>{
-     if(rt&&/^(Steppe|Snowfield|Grotto) /.test(rt.texture.name)&&!targets.has(rt)){
+     if(rt&&/^(Steppe|Snowfield|Grotto|Pavilion) /.test(rt.texture.name)&&!targets.has(rt)){
       check(!rt.depthBuffer&&!rt.texture.generateMipmaps,'unexpected attachments for '+rt.texture.name);
       targets.set(rt,0);
       rt.addEventListener('dispose',()=>targets.set(rt,targets.get(rt)+1));
@@ -86,7 +89,8 @@ run('stage-lifecycle',async({page,origin,save})=>{
      // ShaderMaterial.clone briefly clones uniform wrappers during
      // reconstruction. The stage registers only the original source.
      if(!value||sources.has(this.source))return;
-     if(this.name==='Periodic colour detail'||this.name==='Painted silk'||(this.image.width===2048&&this.image.height===1)){
+     if(this.name==='Pavilion ink'||this.name==='Pavilion wind slopes'||
+        this.name==='Periodic colour detail'||this.name==='Painted silk'||(this.image.width===2048&&this.image.height===1)){
       sources.add(this.source);
       maps.set(this,0);
       this.addEventListener('dispose',()=>maps.set(this,maps.get(this)+1));
@@ -99,7 +103,19 @@ run('stage-lifecycle',async({page,origin,save})=>{
      check(!cancel,'missed cancellation at '+phase);
      stats=await draw(host);
      check(maps.size===(id===ids[1]?1:2),id+' generated '+[...maps.keys()].map(m=>m.name));
-     for(const map of maps.keys())check(host.renderer.properties.get(map).__webglTexture,'unused '+map.name);
+     for(const map of maps.keys()){
+      if(map.name==='Pavilion ink')check(maps.get(map)===1,'bake source retained');
+      else check(host.renderer.properties.get(map).__webglTexture,'unused '+map.name);
+     }
+     if(pavilion){
+      const moon=host.box.A.getObjectByName('Wax moon'),pool=host.box.A.getObjectByName('Mirror pool');
+      const sky=moon.material.uniforms.pavilionSkyMap.value;
+      check(sky===pool.material.uniforms.pavilionSkyMap.value&&sky.image.width===2048&&sky.image.height===512,'shared panorama');
+      for(const [name,count] of [['Water reeds',128],['Floating lotus leaves',24],['Fireflies',24]]){
+       check(host.box.A.getObjectByName(name).geometry.instanceCount===count,name+' density');
+      }
+      check(!moon.material.transparent&&!moon.material.depthWrite&&moon.renderOrder>pool.renderOrder,'opaque sky order');
+     }
     }catch(error){
      if(!cancel||!controller.signal.aborted||error.name!=='AbortError')throw error;
      if(phase==='generated')check(maps.size>0,'missing partial upload');
@@ -108,9 +124,9 @@ run('stage-lifecycle',async({page,origin,save})=>{
      host.dispose();host.dispose();
     }
     for(const [map,n] of maps)check(n===1,map.name+' disposed '+n+' times');
-    const names=id===ids[1]?['Steppe skyline','Steppe clouds']:
+    const names=pavilion?['Pavilion panorama']:id===ids[1]?['Steppe skyline','Steppe clouds']:
      id===ids[0]?['Snowfield ridges','Snowfield cirrus','Snowfield air','Snowfield lake']:['Grotto pavement','Grotto desert'];
-    const expected=!cancel||phase==='steppe-clouds'||phase==='snowfield-lake'||phase==='grotto-desert'?names.length:
+    const expected=!cancel||phase==='pavilion-sky'||phase==='steppe-clouds'||phase==='snowfield-lake'||phase==='grotto-desert'?names.length:
      phase==='snowfield-air'?3:
      phase==='snowfield-cirrus'?2:
      phase==='steppe-skyline'||phase==='snowfield-ridges'||phase==='grotto-pavement'?1:0;
@@ -126,7 +142,7 @@ run('stage-lifecycle',async({page,origin,save})=>{
    }
   }
   return result;
- });
+ },pavilion);
  save('cycles',rows);
  assert.equal(rows.length,40);
  return {loaded:rows.filter(r=>!r.phase).length,cancelled:rows.filter(r=>r.phase).length,
