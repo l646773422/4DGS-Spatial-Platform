@@ -81,8 +81,30 @@ function solarBounds(T,scene,fillCrest){
  console.log('PASS sunrise clearance and crest, max height error (m)',error);
 }
 
+function air(T,snowAir){
+ const wake=new T.Vector4();
+ const layers={back:new T.Group(),front:new T.Group(),uniforms:{
+  theatreCues:{value:new T.Vector4(1,1,1,1)},uFootWake:{value:wake}
+ }};
+ const update=snowAir(layers);
+ for(const [solarAge,power,fade] of [[2,0,1],[5,.005,1],[6.1,.8,.5],[7.2,0,0],[9,.5,0],[2,0,1]]){
+  wake.w=power;
+  update({solarAge});
+  assert.ok(Math.abs(layers.uniforms.beamShape.value.w-.0024*fade)<1e-8);
+  for(const side of ['front','back']){
+   const find=name=>layers[side].getObjectByName(name+' · '+side);
+   assert.equal(find('Sun shaft').visible,fade>0);
+   assert.equal(find('Ice dust').visible,power>.005);
+   assert.equal(find('Spindrift').geometry.instanceCount,240);
+   assert.equal(find('Diamond dust'),undefined);
+  }
+ }
+}
+
 async function test(){
  const T=await import('../../ar/vendor/three/build/three.module.min.js');
+ const {snowAir}=await import('../../ar/xr/objects/stage/snow-air.js');
+ air(T,snowAir);
  const {drifts,deck}=await import('../../ar/xr/objects/stage/snow-ice.js');
  const {fillCrest}=await import('../../ar/xr/objects/stage/snow-bake.js');
  const {reconstruction}=await import('../../ar/xr/objects/stage/reconstruction.js');

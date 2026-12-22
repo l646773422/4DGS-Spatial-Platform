@@ -107,6 +107,11 @@ run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
       if(map.name==='Pavilion ink')check(maps.get(map)===1,'bake source retained');
       else check(host.renderer.properties.get(map).__webglTexture,'unused '+map.name);
      }
+     if(id==='snowfield-sunrise'){
+      const strip=host.box.A.getObjectByName('Horizon').material.uniforms.mountainMap.value;
+      check(strip.image.width===2048&&strip.image.height===320&&strip.format===T.RGBAFormat&&
+       strip.type===T.UnsignedByteType&&strip.name==='Snowfield ridges','mountain panorama');
+     }
      if(pavilion){
       const moon=host.box.A.getObjectByName('Wax moon'),pool=host.box.A.getObjectByName('Mirror pool');
       const sky=moon.material.uniforms.pavilionSkyMap.value;
