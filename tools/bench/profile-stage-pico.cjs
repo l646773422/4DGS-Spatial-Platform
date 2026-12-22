@@ -1,6 +1,6 @@
 'use strict';
 // Unattended real-device PICO Space Pro (Adreno 840) per-object / per-effect stage profiler.
-// Drives real WebGL2 4x MSAA (1872x1734 per eye, stereo 2 eyes) + MSAA resolve on PicoBrowser via ADB+CDP,
+// Drives real WebGL2 4x MSAA (2203x2040 per eye, stereo 2 eyes = 4406x2040) + MSAA resolve on PicoBrowser via ADB+CDP,
 // performing interleaved leave-one-out ablation (Full ON vs Object OFF) on every visible mesh/group
 // plus opt-in B1 experiment flags, and logging thermal/GPU memory telemetry from ADB.
 
@@ -15,8 +15,8 @@ const argVal = (flag, def) => {
 };
 const STAGE_ID = argVal('--stage', 'steppe-horizon');
 const QUERY = argVal('--query', 'stageOpt=0&ritual=0');
-const EYE_W = Number(argVal('--w', '1872'));
-const EYE_H = Number(argVal('--h', '1734'));
+const EYE_W = Number(argVal('--w', '2203'));
+const EYE_H = Number(argVal('--h', '2040'));
 const PAIRS = Number(argVal('--pairs', '3'));
 const FRAMES = Number(argVal('--frames', '6'));
 const CDP_PORT = Number(argVal('--port', '9229'));
@@ -271,6 +271,7 @@ function buildEvalScript() {
 
       const clearMs = measure(() => drawStereo(false, false));
       const fullMs = measure(() => drawStereo(true, true));
+      const diag = host.diagnostics();
       const passAMs = measure(() => drawStereo(true, false));
       const passCMs = measure(() => drawStereo(false, true));
 
@@ -314,7 +315,6 @@ function buildEvalScript() {
       }
       soloRows.sort((a, b) => b.netSoloMs - a.netSoloMs);
 
-      const diag = host.diagnostics();
       const glErr = gl.getError();
       host.dispose();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -394,9 +394,16 @@ function printReport(report, before, after) {
   }
 
   const serial = getDeviceSerial();
-  const sock = setupCdpForward(serial);
   const before = readDeviceTelemetry(serial);
-  console.log(`Device: ${serial} (${sock})`);
+  if (/mWakefulness=Asleep/.test(before.wake)) {
+    try {
+      adb(['-s', serial, 'shell', 'input keyevent KEYCODE_WAKEUP']);
+      await new Promise((r) => setTimeout(r, 800));
+    } catch {}
+  }
+  let sock = '';
+  try { sock = setupCdpForward(serial); } catch {}
+  console.log(`Device: ${serial}${sock ? ` (${sock})` : ''}`);
   console.log(`Before: ${before.wake} | ${before.thermal}`);
 
   let cdp = null;
@@ -407,12 +414,12 @@ function printReport(report, before, after) {
       adb(['-s', serial, 'shell', `am start -a android.intent.action.VIEW -d '${startUrl}' com.picoxr.browser`]);
       await new Promise((r) => setTimeout(r, 2500));
     } catch {}
-    // Re-discover devtools socket in case PicoBrowser restarted
+    // Discover or re-discover devtools socket after PicoBrowser is active
     const sock2 = setupCdpForward(serial);
-    if (sock2 !== sock) console.log(`Re-forwarded socket: ${sock2}`);
+    if (sock2 !== sock) console.log(`Forwarded socket: ${sock2}`);
     const list = await httpJson(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const target = list.find((t) => t.type === 'page' && t.url.includes('catalog.json')) ||
-      list.find((t) => t.type === 'page' && t.url.includes(':8443')) ||
+      list.find((t) => t.type === 'page' && (t.url.includes(':8443') || t.url.includes(':8765'))) ||
       list.find((t) => t.type === 'page');
     if (!target) throw new Error('No PicoBrowser page target found');
     console.log(`Target tab: ${target.id} (${target.url})`);
