@@ -38,7 +38,17 @@ export const steppeSky=weather+cumulusSky+stripMapping+`
    land=textureLod(horizonMap,uv,0.);
    land.rgb*=1.25*land.rgb/max(.001,land.a);
    vec3 dawn=land.rgb*vec3(.26,.38,.54);
-   land.rgb=mix(dawn,land.rgb,.42*lightLevel+.58*theatreCues.z);
+   if(sunSweep.z>.001){
+    // Estimate depth from the strip's elevation. The camp spans slopes
+    // .05–.10 towards the sun. Keep its roofs ahead of the high ridges.
+    float reach=mix(46.,392.,smoothstep(.018,.22,slope))+dot(dir,-sun.xz)*20.;
+    float front=smoothstep(reach-34.,reach+18.,sunSweep.x)*smoothstep(16.,32.,sunSweep.x);
+    float rim=front*(1.-front)*4.*sunSweep.y;
+    float baseLit=.28*lightLevel;
+    land.rgb=mix(dawn,land.rgb,max(baseLit,front))+land.rgb*amber*rim*.38;
+   }else{
+    land.rgb=mix(dawn,land.rgb,.42*lightLevel+.58*theatreCues.z);
+   }
    if(d.y<-.055)land=mix(land,vec4(ground,1.),smoothstep(.055,.12,-d.y));
   }
   vec3 c=land.rgb;

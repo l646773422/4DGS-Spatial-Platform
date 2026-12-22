@@ -190,15 +190,33 @@ export function steppeLife(layers,meshes){
   size=vec2(.054,.031)*(1.+age);
   dust=vec4(.64,.386,.145,(uFootWake.w+.4*gesture.w)*age*(1.-age)*.51);
  `,`a*=exp2(-3.67*r);`);
- const window=airBeam(layers,{from:[-8.59,8.09,-12.27],to:[1.06,-.85,1.51],
-  phase:.59,density:.013,radius:1.54,color:[1,.781,.427]});
+ const from=[-8.59,8.09,-12.27],tint=new T.Vector3(1,1,1);
+ const window=airBeam(layers,{from,to:[1.06,-.85,1.51],
+  phase:.59,density:.013,radius:1.54,color:[1,.781,.427],tint});
  return state=>{
   const live=(state.zones?.far??state.reveal)>.001;
   animals(live);
   fluff(state,live);
   wake(state,(state.zones?.deck??state.reveal)>.005);
-  const {theatreCues,beamShape}=layers.uniforms;
-  beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91);
+  const {theatreCues,beamShape,beamOpacity,beamStart,passage}=layers.uniforms;
+  const age=state.solarAge;
+  if(state.prologue){
+   // Match the projection in cloudGap. Direct adds the shaft after tone
+   // mapping, so preserve its warm edge against the bright cloud layer.
+   beamStart.value.x=from[0]-12*(1-passage.value.x);
+   beamOpacity.value=.18;
+   if(state.accumulation==='direct')tint.set(1.72,1.12,.35);
+   else tint.set(1,.85,.61);
+   const swell=T.MathUtils.smoothstep(age,-.3,.8)*(1-T.MathUtils.smoothstep(age,2.2,4.8));
+   beamShape.value.w=.071*swell;
+  }else{
+   beamStart.value.x=from[0];
+   beamOpacity.value=.06;
+   tint.setScalar(1);
+   // Retire the residual .00189 density after the short opening.
+   const tail=age==null?1:1-T.MathUtils.smoothstep(age,4.8,7.2);
+   beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91)*tail;
+  }
   window(state,live&&beamShape.value.w>.001);
  };
 }

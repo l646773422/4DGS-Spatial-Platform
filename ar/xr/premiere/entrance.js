@@ -60,30 +60,31 @@ export function sampleEntrance(config,scene,clock,tier){
  const sample=sampleIntro(labels,preset,at,turnAt);
  let standbyAlpha=plaqueAlpha>0?1-smooth(0,.72,burstElapsed):0;
  if(isCustomVariant){
-  // 24 s true-3D space-tunnel -> sunlit-grotto prologue pacing:
-  // 0.00-0.80: plaque recedes cleanly to pure black
-  // 0.80-1.60: dark hush + distant stars awaken
-  // 1.60-4.50: slow takeoff + distant smoky nebula portal + accelerating stardust
-  // 4.50-10.20: full-speed 3D hyperspace flight through stardust & nebula clouds
-  // 10.20-13.40: smooth braking + glide into sunlit rocky grotto
-  // 13.40-19.20: serene discovery under cavern skylight (crystals + floating album/book)
-  // 19.20-22.30: title reveal + soft fade to pure black
-  // 22.30-24.00: pure black hush + 22.75s wind chime + soft main-stage lights-up
   const dur=line.introDuration;
   sample.time=t;
   sample.duration=dur;
   sample.tunnel=Math.max(0,Math.min(1,(t-1.60)/11.00));
   sample.tunnelAlpha=smooth(1.20,2.10,t)*(1-smooth(11.60,13.20,t));
-  sample.vaultAlpha=smooth(10.00,13.00,t)*(1-smooth(21.60,22.30,t));
-  sample.bookAlpha=smooth(11.80,13.40,t)*(1-smooth(19.00,19.80,t));
-  sample.title=Math.max(0,Math.min(1,(t-19.00)/3.20));
-  sample.titleAlpha=smooth(19.00,19.80,t)*(1-smooth(21.60,22.30,t));
+  if(variant==='antigravity'){
+   const fade=1-smooth(15.30,16.15,t);
+   sample.vaultAlpha=smooth(10.00,11.40,t)*fade;
+   sample.bookAlpha=0;
+   sample.title=Math.max(0,Math.min(1,(t-12.15)/3.95));
+   sample.titleAlpha=smooth(12.15,13.55,t)*fade;
+   sample.chapter=t>=dur-1.25?'亮台':t>=12.15?'题名':t>=10.6?'洞窟':'穿梭';
+  }else{
+   // Codex and CodeBuddy keep their 24 s floating-book sequence.
+   sample.vaultAlpha=smooth(10.00,13.00,t)*(1-smooth(21.60,22.30,t));
+   sample.bookAlpha=smooth(11.80,13.40,t)*(1-smooth(19.00,19.80,t));
+   sample.title=Math.max(0,Math.min(1,(t-19.00)/3.20));
+   sample.titleAlpha=smooth(19.00,19.80,t)*(1-smooth(21.60,22.30,t));
+   sample.chapter=t>=dur-1.25?'亮台':t>=19.0?'题名':t>=10.8?'洞窟':'穿梭';
+  }
   sample.matchCut=smooth(10.20,13.40,t);
   sample.burst=0;
   sample.stage=smooth(dur-1.00,dur,t);
   sample.actor=smooth(dur-.80,dur,t);
   sample.dark=1-sample.stage;
-  sample.chapter=t>=dur-1.25?'亮台':t>=19.0?'题名':t>=10.8?'洞窟':'穿梭';
   standbyAlpha=Math.max(standbyAlpha,1-smooth(1.20,2.20,t));
  }else if(full){
   // 20 s cinema pacing:
@@ -127,16 +128,21 @@ export function entryLighting(light,line,clock,opening,programme={}){
   const w=line.awakenAtSec;
   const standby=opening?.standby,prologue=line.introDuration>0;
   const age=standby?(opening.returnAge??-w):clock.time-w;
-  const sky=smooth(prologue?-.8:-w,.6,age);
-  const spot=smooth(-.35,0,age),set=smooth(.6,2.1,age),full=smooth(1.6,3,age);
+  // A prologue spends its final beat in black. Save the sunbreak for the first lift.
+  const sky=prologue?smooth(-.8,2.4,age):smooth(-w,.6,age);
+  const spot=prologue?smooth(.25,1.9,age):smooth(-.35,0,age);
+  const set=prologue?smooth(1.1,3.8,age):smooth(.6,2.1,age);
+  const full=prologue?smooth(1.6,6.2,age):smooth(1.6,3,age);
   const level=programme.predawn??0;
   const power=level+(1-level)*(.23*sky+.47*spot+.16*set+.14*full);
   const visible=prologue?smooth(-.8,0,age):1;
-  const exposure=programme.silhouette??.1;
-  return {...light,theatreCues:[spot,set,full,sky],built:visible>0?1:0,opening:0,
+  const silhouette=programme.silhouette??.1;
+  const exposure=prologue?Math.max(.5,silhouette):silhouette;
+  const rim=prologue?.65+.35*spot:spot;
+  return {...light,prologue,theatreCues:[spot,set,full,sky],built:visible>0?1:0,opening:0,
    light:power*visible*light.grade.exposure,daylight:power,solarAge:age,
    grade:{...light.grade,exposure:light.grade.exposure*(exposure+(1-exposure)*spot)*visible,
-    rimBoost:1+((programme.rimBoost??1.5)-1)*spot*(1-.57*full)}};
+    rimBoost:1+((programme.rimBoost??1.5)-1)*rim*(1-.57*full)}};
  }
  if(opening?.standby)return {...light,built:0,light:0,grade:{...light.grade,exposure:0}};
  const t=clock.time,w=line.awakenAtSec;

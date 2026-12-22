@@ -39,6 +39,7 @@ export const steppeLight=weather+`
 // The wind and moving window have metre-scale footprints. Evaluate once
 // on the authored pasture vertices, keeping contact and actor shadows sharp.
 const fieldVertex=`
+ #define STEPPE_PASTURE
  uniform vec3 sun;
  uniform vec4 theatreCues;
  uniform float lightLevel;

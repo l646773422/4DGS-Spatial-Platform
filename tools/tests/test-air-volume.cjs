@@ -20,6 +20,8 @@ const assert=require('node:assert/strict');
   const start=new T.Vector3(...from),axis=new T.Vector3(...to).sub(start),length=axis.length();
   axis.normalize();
   for(let i=0;i<60;i++){
+   // Reuse the same solid across translated and stationary poses.
+   start.x=u.beamStart.value.x=from[0]-(i%5===1?6:0);
    const r=i%3===0?.28:4.2;
    camera.position.set(r*Math.sin(i),.15+.7*(i%4),r*Math.cos(i));
    camera.lookAt(target);camera.updateMatrixWorld();

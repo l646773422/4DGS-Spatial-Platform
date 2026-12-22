@@ -65,7 +65,7 @@ export class TheatreCamera extends CameraRig{
    // during the final blackout so even the first downbeat frame is at rest.
    const settle=line.introDuration-(isNaturalReveal(line.entryMode)?.2:0);
    const mix=1-smooth(line.introDuration-1.1,settle,time);
-   if(line.introDuration>=24){
+   if(line.introVariant?line.introVariant!=='default':line.introDuration>=24){
     const speed=still?0:(time<4.1?smooth(2.4,4.1,time):Math.pow(1-smooth(4.1,10.6,time),1.35));
     const tremor=speed*.0038*(1-smooth(4.5,6.4,time));
     const tx=still?0:Math.sin(time*17.3)*tremor;

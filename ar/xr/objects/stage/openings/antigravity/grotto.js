@@ -684,7 +684,7 @@ export function createGrotto(THREE, parent, textures) {
    mistUniforms.uGain.value = gain;
 
    shardGeo.instanceCount = lite ? 14 : maxShards;
-   const quiet = 1 - smoothstep(17.55, 18.75, tl.t);
+   const quiet = 1 - smoothstep(11.55, 12.75, tl.t);
    shardMesh.visible = quiet > 0;
    shardUniforms.uAlpha.value = ga * smoothstep(8.9, 11.1, tl.t) * quiet;
    shardUniforms.uBeam.value = ba;

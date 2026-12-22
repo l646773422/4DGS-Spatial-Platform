@@ -25,7 +25,7 @@ run('antigravity-grotto',async({page,origin,save,file})=>{
     rt.texture.colorSpace=T.LinearSRGBColorSpace;
    }
    const opening=createOpeningVariant(scene,{THREE:T}),frames=[];
-   for(const time of [11.5,14.5,18,20,21.5,22.15,22.6]){
+   for(const time of [10.5,11.5,12.8,14.2,15.5,16.15,16.6]){
     opening.update({time,quality:'high',config:{}});
     renderer.resetState();
     if(rt)renderer.setRenderTargetFramebuffer(rt,target.stageFramebuffer);
@@ -64,14 +64,14 @@ run('antigravity-grotto',async({page,origin,save,file})=>{
   assert.equal(result.error,0);
   for(const {time,lit,materials,error} of result.frames){
    assert.equal(error,0);
-   assert.equal(lit===0,time>=22.15,mode+' at '+time);
+   assert.equal(lit===0,time>=16.15,mode+' at '+time);
    assert.doesNotMatch(materials.join(' '),/bound|book|cover|prism flare/i);
-   if(time>=22.15)continue;
+   if(time>=16.15)continue;
    assert.equal(materials.filter(m=>m==='Antigravity volumetric sunbeam').length,2);
    for(const name of ['overhead skylight rim','skylight aperture','violet floor mist','sunbeam dust motes'])
     assert.ok(materials.includes('Antigravity '+name),name);
-   assert.equal(materials.includes('Antigravity iridescent crystal shards'),time<=18);
-   assert.equal(materials.includes('Antigravity skylight inscription'),time>18);
+   assert.equal(materials.includes('Antigravity iridescent crystal shards'),time<12.75);
+   assert.equal(materials.includes('Antigravity skylight inscription'),time>12.15);
   }
   console.log('PASS',mode,'grotto, inscription, blackout and disposal');
  }
