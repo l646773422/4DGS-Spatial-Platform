@@ -71,7 +71,6 @@ export function sampleTimeline(state, out = {}) {
  out.accentStarsAlpha = standby ? 0.36 : smoothstep(1.25, 2.25, t) * (1 - 0.52 * smoothstep(9.20, 11.40, t)) * fade;
  out.grottoAlpha = smoothstep(8.10, 10.35, t) * fade;
  out.beamAlpha = smoothstep(8.75, 11.15, t) * fade;
- out.heroAlpha = smoothstep(9.85, 11.45, t) * (1 - smoothstep(17.90, 18.60, t));
  out.focus = smoothstep(18.15, 19.55, t);
  out.evaporation = smoothstep(21.00, 22.10, t);
  return out;
