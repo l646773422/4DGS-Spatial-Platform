@@ -16,7 +16,9 @@ const wave=`
  }`;
 
 export function reconstruction(mesh,space,axis,bias,color,frontOnly=false){
- const stable=mesh.material,authoredSide=stable.side;
+ // For a partitioned surface, the first program shades every region.
+ // Draw its scan variant across the original index range in one pass.
+ const steady=mesh.material,stable=Array.isArray(steady)?steady[0]:steady,authoredSide=stable.side;
  const variant=stable.clone();
  // A cut through a closed mesh can still reveal its inside. Never
  // propagate steady-state culling to the discard-capable scan program.
@@ -51,7 +53,7 @@ export function reconstruction(mesh,space,axis,bias,color,frontOnly=false){
  return progress=>{
   mesh.visible=progress>0;
   assembly.value=progress;
-  mesh.material=progress>=1||progress<=0?stable:variant;
+  mesh.material=progress>=1||progress<=0?steady:variant;
  };
 }
 

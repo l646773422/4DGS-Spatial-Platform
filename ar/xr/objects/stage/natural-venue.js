@@ -204,7 +204,7 @@ export async function naturalVenue(layers,assets,signal,style){
   if(u.ridgeMap)result.defines.RIDGE_LUT=1;
   if(u.noiseMap&&spec.colourNoise)result.defines.NOISE_LUT=1;
   style.configureMaterial?.(mesh,result);
-  return result;
+  return spec.partition?.(mesh,result)??result;
  };
  function lightRig(light,state,scene){
   light.bounce*=style.bounce;
@@ -215,8 +215,10 @@ export async function naturalVenue(layers,assets,signal,style){
   dress(back,uniforms,meshes){
    const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
    if(sky&&u.noiseMap&&style.id==='snowfield-sunrise')sky.material.defines.NOISE_LUT=1;
+   const skyEye=style.skyEye?.(sky);
    const update=style.air(layers,meshes);
-   return {eye:layers.beamEye,update(state,scene){
+   const eye=skyEye?view=>{skyEye(view);layers.beamEye?.(view);}:layers.beamEye;
+   return {eye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
     const side=u.replySide?.value||0,reply=state.response??0;

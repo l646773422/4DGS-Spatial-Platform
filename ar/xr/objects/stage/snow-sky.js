@@ -1,6 +1,34 @@
+import * as T from '../../../vendor/three/build/three.module.min.js';
 import {bedrock,snowMapping} from './snow-bake.js';
 
+// Keep the reserve program in the normal warm-up and disposal traversal.
+// The wide view needn't allocate registers for the telephoto rock shader.
+export function skyEye(sky){
+ const wide=sky.material;
+ const {uniforms,vertexShader,fragmentShader,depthWrite,depthFunc}=wide;
+ const close=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite,depthFunc,
+  defines:{...wide.defines,SNOW_CLOSE:1}});
+ const reserve=new T.Mesh(sky.geometry,close);
+ reserve.visible=false;
+ sky.add(reserve);
+ return view=>{
+  const pitch=2/Math.abs(view.projection[5]*view.viewport.height);
+  sky.material=pitch<.00085?close:wide;
+ };
+}
+
 export const solarSky=`
+ // The low-frequency colour fields use explicit base-level sampling,
+ // including in branches where implicit gradients would be undefined.
+ float snowNoise(vec2 p){
+  #ifdef NOISE_LUT
+   vec2 i=floor(p),f=p-i;
+   vec2 pair=textureLod(noiseMap,(i+f*f*(3.-2.*f)+.5)/256.,0.).rg;
+   return (pair.x*256.+pair.y)/257.;
+  #else
+   return rockNoise(p);
+  #endif
+ }
  vec3 scattered(vec3 d){
   float az=acos(clamp(dot(normalize(sun.xz),normalize(d.xz+vec2(1.e-7))),-1.,1.));
   float h=sqrt(max(0.,asin(clamp(d.y,0.,1.))*.63661977));
@@ -23,7 +51,7 @@ export const solarSky=`
  }
  vec3 farSnow(vec2 xz,vec3 ray){
   float sunward=exp2(-abs(ray.x-sun.x)*6.)*max(0.,-ray.z);
-  float fog=.6+.4*rockNoise(xz*vec2(.25,.97));
+  float fog=.6+.4*snowNoise(xz*vec2(.25,.97));
   float w=1.-smoothstep(5.,9.6,abs(xz.x-.176*xz.y)+fog*.55);
   w*=1.-smoothstep(-24.,-8.,xz.y);
   vec3 sky=mix(vec3(.012,.023,.058),vec3(.168,.236,.364),lightLevel);
@@ -80,6 +108,7 @@ export const snowSky=solarSky+snowMapping+bedrock+`
  }
 
  vec3 ridge(float az,float y,float h,float ring,vec3 strip,float cover,float zoom){
+  #ifdef SNOW_CLOSE
   // When a telephoto view magnifies individual texels, recover the
   // original full-frequency relief, with the camera's own mip footprint.
   vec2 bedding=vec2(0.),dx=vec2(0.),dy=vec2(0.);
@@ -87,9 +116,12 @@ export const snowSky=solarSky+snowMapping+bedrock+`
    bedding=strataUV(az,y,ring);
    dx=dFdx(bedding);dy=dFdy(bedding);
   }
+  #endif
   if(cover<=0.)return vec3(0.);
   vec4 sampleRock=textureLod(ridgeAtlas,ridgeUV(az,y,strip),0.);
+  #ifdef SNOW_CLOSE
   if(zoom>0.)sampleRock=mix(sampleRock,coefficients(az,y,h,ring,bedding,dx,dy),zoom);
+  #endif
   float t=clamp(y/max(.03,h),.025,.978);
   float glow=smoothstep(-.052,.015,sun.y+(ring-1.)*.045);
   float raking=glow*smoothstep(.51,.865,sampleRock.b+.13*theatreCues.z);
