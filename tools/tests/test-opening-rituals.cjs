@@ -59,6 +59,7 @@ function observe(){
    actor:r.motionFrames[0]?.actor.metrics.contentId,actorLight:r.motionFrames[0]?.animation?.stageLight?.strength,
    frame:r.motionFrames[0]?.actor.metrics.currentFrame,
    passage:deck?.passage?.value.toArray(),wick:wick&&[...wick.value].filter((_,i)=>i%4===3),
+   lampMean:deck?.uLampMean?.value,frontShaft:box.C.getObjectByName('Sun shaft · front')?.visible,
    gilding:deck?.gilding?.value,dimmers:lamps&&[...lamps.dimmer.value],shaft:mesh('Sun shaft · back')?.visible,
    beams:mesh('Prism shafts')?.count,curtains:mesh('Auroral oval')?.geometry.drawRange.count,
    gridOrder:mesh('Grid')?.renderOrder,headOrder:mesh('MovingHeads')?.renderOrder,
@@ -241,6 +242,12 @@ run('opening-rituals',async({page,origin,static:offline,save,file})=>{
     'shaft','gilding','beams','curtains','heads','width','height','split','renderer','actor'])
     assert.deepEqual(trial[k],base[k],id+' '+times[i]+'s '+k);
    if(trial.t===13.5)assert.equal(trial.frame,base.frame);
+   if(id==='dunhuang-grotto'){
+    assert.equal(trial.lampMean,trial.wick.reduce((sum,x)=>sum+x,0)/12);
+    assert.equal(trial.shaft,trial.frontShaft);
+    if(trial.t===8.6)assert.equal(trial.shaft,true);
+    if(trial.age>=7.5)assert.equal(trial.shaft,false);
+   }
    if(i&&trial.t>=2&&trial.t<=9)assert.equal(trial.programs,b.frames[0].programs,id+' cold link at '+trial.t);
    if(trial.t>=9)for(const k of ['wick','dimmers','axis','actorLight'])assert.deepEqual(trial[k],base[k]);
    if(trial.t===3.4){

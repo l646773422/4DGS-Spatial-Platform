@@ -46,6 +46,9 @@ const project=`
   #endif
   vec3 delta=bend();
   p+=delta;
+  #ifdef GROTTO_VERTEX
+   vLampPool=lampPools(p,n0);
+  #endif
   world.xyz+=transpose(mat3(stageInverse))*delta;
   gl_Position=projectionMatrix*viewMatrix*world;
  }`;

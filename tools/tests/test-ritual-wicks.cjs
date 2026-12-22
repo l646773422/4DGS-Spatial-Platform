@@ -5,12 +5,13 @@ const {mockXR}=require('./test-xr-check-ui.cjs');
 
 // A frontal image sees only part of the two walls. Look at each offering
 // with the actual stage transforms, then compare its flame and ground patch
-// against a positive control obtained by energizing that wick alone.
+// against a positive control. The opt-out uses an isolated wick for both.
+// The baked floor has a separate mean-intensity control.
 async function inspectWicks(){
  const T=await import('/ar/vendor/three/build/three.module.min.js');
  const {host}=premiere,{renderer:r,gl}=host,render=r.render;
  const {box}=r.stage,update=box.update;
- const {wick}=box.A.getObjectByName('Deck').material.uniforms;
+ const {wick,uLampMean}=box.A.getObjectByName('Deck').material.uniforms;
  if(wick!==box.C.getObjectByName('Oil flames').material.uniforms.wick)throw Error('unshared wicks');
  function region(p,clip,v){
   const q=p.clone().applyMatrix4(clip);
@@ -45,7 +46,12 @@ async function inspectWicks(){
     function probe(force){
      box.update=function(...args){
       update.apply(this,args);
-      if(force)values[k+3]=1;
+      if(force){
+       values[k+3]=1;
+       // The override runs after firelight. Supply the matching mean for
+       // one extra lamp, then a full-strength field for the contrast check.
+       if(box.experiments.grottoOpt)uLampMean.value=force==='single'?uLampMean.value+1/12:1;
+      }
      };
      if(render.call(r,local,scene,fb)!==2)throw Error('missing eye');
      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
@@ -56,14 +62,15 @@ async function inspectWicks(){
      gl.bindFramebuffer(gl.FRAMEBUFFER,previous);
      return result;
     }
-    const actual=probe(false),lit=index?probe(true):actual;
-    values[k+3]=strength;rows.push({index,strength,actual,lit});
+    const actual=probe(false),lit=index?probe('full'):actual;
+    const single=index&&box.experiments.grottoOpt?probe('single'):lit;
+    values[k+3]=strength;rows.push({index,strength,actual,lit,single});
    }
   }finally{
    box.update=update;gl.bindFramebuffer(gl.FRAMEBUFFER,previous);
    render.call(r,frame,scene,fb);
   }
-  return {real,t:scene.clock.time,rows,error:gl.getError(),borrowed:r.stage.borrowing};
+  return {real,t:scene.clock.time,rows,baked:box.experiments.grottoOpt,error:gl.getError(),borrowed:r.stage.borrowing};
  }
  return new Promise((resolve,reject)=>{
   r.render=function(frame,scene,fb){
@@ -77,8 +84,9 @@ async function inspectWicks(){
 run('ritual-wicks',async({page,origin,save})=>{
  await page.addInitScript(mockXR);
  const sets=[];
- for(const perf of [0,1]){
-  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show=dunhuang-grotto&ritual=1&stageOpt='+perf);
+ const variants={0:'stageOpt=0',1:'stageOpt=1',individual:'grottoOpt=0'};
+ for(const [perf,query] of Object.entries(variants)){
+  await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show=dunhuang-grotto&ritual=1&'+query);
   await page.waitForSelector('#vrOnly:visible');await page.click('#enter');
   await page.waitForFunction(()=>premiere.scene?.standby&&premiere.host.renderer?.stage?.primed);
   await page.evaluate(()=>premiere.scene.boot);
@@ -88,8 +96,9 @@ run('ritual-wicks',async({page,origin,save})=>{
   await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===1.3);
   const data=await page.evaluate(inspectWicks);
   save('lamps-'+perf,data);sets.push(data);
+  assert.equal(data.baked,perf!=='individual');
   assert.deepEqual([data.real,data.t,data.error,!!data.borrowed],[2,1.3,0,false]);
-  for(const {index,strength,actual,lit} of data.rows){
+  for(const {index,strength,actual,lit,single} of data.rows){
    assert.equal(strength>0,index===0);
    assert.deepEqual(actual.map(a=>a.eye),['left','right']);
    for(let j=0;j<2;j++){
@@ -98,6 +107,7 @@ run('ritual-wicks',async({page,origin,save})=>{
     if(index){
      assert.equal(dim.flame.warm,0,'stray flame '+where);
      assert.ok(on.flame.red>dim.flame.red+15,'missing flame contrast '+where);
+     assert.ok(single[j].pool.red>dim.pool.red,'missing one-wick response '+where);
      assert.ok(on.pool.red>dim.pool.red+3,'missing pool contrast '+where);
     }
    }

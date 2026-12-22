@@ -16,7 +16,11 @@ run('stage-experiments',async({page,origin,save})=>{
  assert.deepEqual(forSnow('stageOpt=0&ritual=0'),snowDefaults);
  assert.deepEqual(forSnow('ridgeLut=0&noiseLut=0'),off);
  assert.deepEqual(forSnow('ridgeLut=0&ritual=1'),{...snowDefaults,ridgeLut:false,ritual:true});
- for(const id of ['steppe-horizon','dunhuang-grotto','neon-arena'])
+ const forGrotto=query=>stageExperiments(new URLSearchParams(query),'dunhuang-grotto');
+ assert.deepEqual(forGrotto(''),{...off,grottoOpt:true});
+ assert.deepEqual(forGrotto('stageOpt=0'),{...off,grottoOpt:true});
+ assert.deepEqual(forGrotto('grottoOpt=0'),off);
+ for(const id of ['steppe-horizon','neon-arena'])
   assert.deepEqual(stageExperiments(new URLSearchParams(),id),off);
  const preset=parse('stageOpt=1');
  assert.ok(stageFeatures.every(k=>preset[k])&&!preset.ritual);
