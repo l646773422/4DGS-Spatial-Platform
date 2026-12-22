@@ -76,11 +76,11 @@ run('premiere-diagnostics',async ctx=>{
    gl.getError()===gl.NO_ERROR;
  }));
  await page.evaluate(()=>{
-  const d=premiere.scene.director;d.playing=false;d.seek(23.52);
+  const d=premiere.scene.director;d.playing=false;d.seek(17.52);
  });
- await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===23.52);
- await page.evaluate(()=>premiere.scene.director.seek(24.02));
- await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===24.02);
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===17.52);
+ await page.evaluate(()=>premiere.scene.director.seek(18.02));
+ await page.waitForFunction(()=>premiere.scene.snapshot.clock.time===18.02);
  await frame(5);
  await page.evaluate(()=>{
   const renderer=premiere.host.renderer;
@@ -121,7 +121,7 @@ run('premiere-diagnostics',async ctx=>{
  const decoded=rows.map(row=>Object.fromEntries(columns.map((name,i)=>[name,row[i]])));
  assert.ok(decoded.some(row=>row.eyeMask===3&&row.lastCompletedStep==='rAF'&&row.renderedViews===2));
  assert.deepEqual(decoded.slice(-3).map(r=>r.consecutiveFrameErrors),[1,2,3]);
- assert.ok(decoded.slice(-3).every(row=>row.eyeMask===1&&row.renderedViews===1&&row.clockOut===24.02));
+ assert.ok(decoded.slice(-3).every(row=>row.eyeMask===1&&row.renderedViews===1&&row.clockOut===18.02));
  assert.equal(decoded.at(-3).frameId,fault.firstFatal.frameId);
  assert.ok(fault.checkpoints.some(c=>c.tag==='awaken'));
  assert.ok(fault.checkpoints.some(c=>c.tag==='awaken-0.5'));

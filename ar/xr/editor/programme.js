@@ -119,7 +119,7 @@ export function programmePanel(panel){
    ],(s,v)=>{opening(s).startMode=v;}),
    panel.select('开场方案','openingVariant',config.variant??'default',[
     ['default','默认星云典籍（20 秒）'],
-    ['antigravity','星际洞窟 · Antigravity版（24 秒）'],
+    ['antigravity','星际洞窟 · Antigravity版（18 秒）'],
     ['codex','星际洞窟 · Codex版（24 秒）'],
     ['codebuddy','星际洞窟 · CodeBuddy版（24 秒）']
    ],(s,v)=>{opening(s).variant=v;}),

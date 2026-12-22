@@ -60,30 +60,31 @@ export function sampleEntrance(config,scene,clock,tier){
  const sample=sampleIntro(labels,preset,at,turnAt);
  let standbyAlpha=plaqueAlpha>0?1-smooth(0,.72,burstElapsed):0;
  if(isCustomVariant){
-  // 24 s true-3D space-tunnel -> sunlit-grotto prologue pacing:
-  // 0.00-0.80: plaque recedes cleanly to pure black
-  // 0.80-1.60: dark hush + distant stars awaken
-  // 1.60-4.50: slow takeoff + distant smoky nebula portal + accelerating stardust
-  // 4.50-10.20: full-speed 3D hyperspace flight through stardust & nebula clouds
-  // 10.20-13.40: smooth braking + glide into sunlit rocky grotto
-  // 13.40-19.20: serene discovery under cavern skylight (crystals + floating album/book)
-  // 19.20-22.30: title reveal + soft fade to pure black
-  // 22.30-24.00: pure black hush + 22.75s wind chime + soft main-stage lights-up
   const dur=line.introDuration;
   sample.time=t;
   sample.duration=dur;
   sample.tunnel=Math.max(0,Math.min(1,(t-1.60)/11.00));
   sample.tunnelAlpha=smooth(1.20,2.10,t)*(1-smooth(11.60,13.20,t));
-  sample.vaultAlpha=smooth(10.00,13.00,t)*(1-smooth(21.60,22.30,t));
-  sample.bookAlpha=smooth(11.80,13.40,t)*(1-smooth(19.00,19.80,t));
-  sample.title=Math.max(0,Math.min(1,(t-19.00)/3.20));
-  sample.titleAlpha=smooth(19.00,19.80,t)*(1-smooth(21.60,22.30,t));
+  if(variant==='antigravity'){
+   const fade=1-smooth(15.30,16.15,t);
+   sample.vaultAlpha=smooth(10.00,11.40,t)*fade;
+   sample.bookAlpha=0;
+   sample.title=Math.max(0,Math.min(1,(t-12.15)/3.95));
+   sample.titleAlpha=smooth(12.15,13.55,t)*fade;
+   sample.chapter=t>=dur-1.25?'亮台':t>=12.15?'题名':t>=10.6?'洞窟':'穿梭';
+  }else{
+   // Codex and CodeBuddy keep their 24 s floating-book sequence.
+   sample.vaultAlpha=smooth(10.00,13.00,t)*(1-smooth(21.60,22.30,t));
+   sample.bookAlpha=smooth(11.80,13.40,t)*(1-smooth(19.00,19.80,t));
+   sample.title=Math.max(0,Math.min(1,(t-19.00)/3.20));
+   sample.titleAlpha=smooth(19.00,19.80,t)*(1-smooth(21.60,22.30,t));
+   sample.chapter=t>=dur-1.25?'亮台':t>=19.0?'题名':t>=10.8?'洞窟':'穿梭';
+  }
   sample.matchCut=smooth(10.20,13.40,t);
   sample.burst=0;
   sample.stage=smooth(dur-1.00,dur,t);
   sample.actor=smooth(dur-.80,dur,t);
   sample.dark=1-sample.stage;
-  sample.chapter=t>=dur-1.25?'亮台':t>=19.0?'题名':t>=10.8?'洞窟':'穿梭';
   standbyAlpha=Math.max(standbyAlpha,1-smooth(1.20,2.20,t));
  }else if(full){
   // 20 s cinema pacing:
