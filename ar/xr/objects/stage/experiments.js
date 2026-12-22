@@ -8,7 +8,8 @@ export function stageExperiments(params=new URLSearchParams(globalThis.location?
  for(const key of stageFeatures){
   const value=params.get(key);
   const snow=stageId==='snowfield-sunrise'&&(key==='ridgeLut'||key==='noiseLut');
-  flags[key]=value==='1'||(value==null&&(stageOpt||snow));
+  const grotto=stageId==='dunhuang-grotto'&&key==='grottoOpt';
+  flags[key]=value==='1'||(value==null&&(stageOpt||snow||grotto));
  }
  return Object.freeze(flags);
 }

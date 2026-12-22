@@ -1,23 +1,26 @@
-export const grottoLight=`
+// Shared by live vertex lighting, the load-time floor map and the opt-out path.
+export const lampFalloff=`
+ float lampFalloff(vec3 d,vec3 n,float r){
+   float falloff=(1.-smoothstep(4.12,10.32,r))/(r+.071);
+   float nl=max(.021,dot(n,d)*inversesqrt(r+.001));
+   return falloff*(.062+.94*nl);
+ }
+`;
+
+const pools=lampFalloff+`
  uniform vec4 wick[12];
- uniform float gilding;
- uniform vec4 uRitual;
- float ceilingGold(){return gilding+uRitual.z;}
- uniform sampler2D sand;
- const vec3 daylight=vec3(1.,.92,.8);
- const vec3 flame=vec3(1.,.52,.18);
  #ifdef GROTTO_FRESCO
   uniform highp ivec4 lampZones[48];
  #elif defined(GROTTO_SUBSET)
   uniform int lampIndices[12],lampCount;
  #endif
- vec3 lampPools(vec3 n){
+ float lampPools(vec3 p,vec3 n){
   #ifdef GROTTO_EMPTY
-  return vec3(0.);
+  return 0.;
   #else
   float pool=0.;
   #ifdef GROTTO_FRESCO
-  if(p.y>1.01+sqrt(10.32))return vec3(0.);
+  if(p.y>1.01+sqrt(10.32))return 0.;
   int slab=int(clamp(floor(p.z/1.5)+4.,0.,7.));
   int zone=(slab*2+int(p.x>=0.))*3;
   for(int j=0;j<12;j++){
@@ -32,23 +35,47 @@ export const grottoLight=`
    vec3 d=wick[i].xyz-p;
    float r=dot(d,d);
    if(r>10.32||wick[i].w<=0.)continue;
-   float falloff=(1.-smoothstep(4.12,10.32,r))/(r+.071);
-   float nl=max(.021,dot(n,d)*inversesqrt(r+.001));
-   pool+=wick[i].w*falloff*(.062+.94*nl);
+   pool+=wick[i].w*lampFalloff(d,n,r);
   }
-  return flame*(.418*pool);
+  return .418*pool;
   #endif
  }
- vec3 enclosure(vec3 n,vec3 atlas){
-  vec2 bake=4.*atlas.gb*atlas.gb;
-  float ao=.36+.64*atlas.r;
-  float fill=mix(.063,.41,theatreCues.z);
-  vec3 ambient=vec3(.9,.61,.438)*mix(.02,.112,theatreCues.z);
-  vec3 bounce=vec3(bake.y,mix(bake.y,bake.x,.66),bake.x);
-  return ao*(ambient+fill*bounce+lampPools(n));
+`;
+
+// All lamps have the same spectrum, so interpolate only intensity.
+export const lampVertex=`
+ #ifdef GROTTO_VERTEX
+ varying float vLampPool;
+ ${pools}
+ #endif
+`;
+
+export const grottoLight=`
+ uniform float gilding;
+ uniform vec4 uRitual;
+ float ceilingGold(){return gilding+uRitual.z;}
+ const vec3 daylight=vec3(1.,.92,.8);
+ const vec3 flame=vec3(1.,.52,.18);
+ #ifdef GROTTO_VERTEX
+  varying float vLampPool;
+ #elif !defined(GROTTO_OPT)
+  ${pools}
+ #endif
+ mediump vec3 caveLight(mediump float pool,mediump vec3 atlas){
+  mediump vec2 bake=4.*atlas.gb*atlas.gb;
+  mediump float ao=.36+.64*atlas.r;
+  mediump float fill=mix(.063,.41,theatreCues.z);
+  mediump vec3 ambient=vec3(.9,.61,.438)*mix(.02,.112,theatreCues.z);
+  mediump vec3 bounce=vec3(bake.y,mix(bake.y,bake.x,.66),bake.x);
+  return ao*(ambient+fill*bounce+flame*pool);
  }
- vec3 sunPool(vec3 n){
-  float beam=windowLight(p,sun)*theatreCues.x;
+ #ifdef GROTTO_VERTEX
+ vec3 enclosure(vec3 n,vec3 atlas){return caveLight(vLampPool,atlas);}
+ #elif !defined(GROTTO_OPT)
+ vec3 enclosure(vec3 n,vec3 atlas){return caveLight(lampPools(p,n),atlas);}
+ #endif
+ vec3 sunPool(vec3 n,float window){
+  float beam=window*theatreCues.x;
   #ifdef GROTTO_OPT
    if(beam==0.)return vec3(0.);
   #endif
@@ -74,20 +101,13 @@ export const grottoLight=`
   vec2 q=(p.xy-vec2(-.58,1.28))/vec2(2.13,2.28);
   return (1.-smoothstep(.21,1.26,dot(q,q)))*theatreCues.x*(1.-.96*shadowPlay());
  }
- vec2 goldCell(){return (p.xy+p.z*vec2(.67,1.21))/.003;}
- vec3 goldLeaf(vec3 v,vec3 n,vec3 brush,float wear,float phase,float radius,float varN){
-  vec3 t=normalize(brush-n*dot(brush,n)+vec3(.0001));
-  vec3 b=cross(n,t),h=normalize(sun+v);
-  float nu=max(.0,dot(n,h));
-  vec2 slope2=vec2(.12*.12,.35*.35)+specularKernel(varN);
-  float den=sq(dot(t,h))/slope2.x+sq(dot(b,h))/slope2.y+nu*nu;
-  float distribution=1./max(.025,PI_N*sqrt(slope2.x*slope2.y)*den*den);
+ vec3 goldLeaf(vec3 v,vec3 n,float wear,float phase){
+  float nh=max(0.,dot(n,normalize(sun+v)));
+  float metal=pow(nh,44.)*max(.0,dot(sun,n));
   float grazing=1.-clamp(dot(v,n),0.,1.);
-  float metal=distribution*max(.0,dot(sun,n));
   vec3 reflection=reflectionProbe(v,n,.337);
   vec3 leaf=vec3(.58,.35,.08),bole=vec3(.26,.05,.03);
-  float flake=microGlints(goldCell(),n,v,sun,.781,radius);
-  float lustre=phase*(.228+.19*metal+.34*pow(grazing,3.)+flake*.48);
+  float lustre=phase*(.228+1.25*metal+.34*grazing*grazing*grazing);
   vec3 surface=leaf*(.145+lustre+reflection*.34)+daylight*.09*lustre;
   return mix(surface,bole,smoothstep(.372,.791,wear));
  }
