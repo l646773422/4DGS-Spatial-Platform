@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {lampVertex} from './grotto-light.js';
 import {paintedSilk} from './painted-silk.js';
 
 const smooth=T.MathUtils.smoothstep;
@@ -67,9 +68,21 @@ export async function prepareGrotto(layers,lamps,signal){
  const inverseRoot=layers.back.matrixWorld.clone().invert();
  return (mesh,material)=>{
   const {defines,uniforms}=material;
-  const {indices,smoke}=lampCandidates(mesh,inverseRoot,lamps);
   defines.GROTTO_OPT=1;
-  if(mesh.userData.finish==='Roof')uniforms.silkMap={value:silkMap};
+  const {finish}=mesh.userData;
+  // Submit the raised deck before the two-triangle pavement beneath it.
+  if(finish==='Deck'||finish==='Pavement'){
+   if(finish==='Pavement')mesh.renderOrder=1;
+   return;
+  }
+  defines.GROTTO_VERTEX=1;
+  material.vertexShader=lampVertex+material.vertexShader;
+  const {indices,smoke}=lampCandidates(mesh,inverseRoot,lamps);
+  if(finish==='Roof'){
+   uniforms.silkMap={value:silkMap};
+   defines.GROTTO_EMPTY=1;
+   return;
+  }
   if(smoke){
    mesh.geometry.setAttribute('lampBlack',new T.BufferAttribute(smoke,1));
    defines.GROTTO_FRESCO=1;
