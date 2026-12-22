@@ -49,11 +49,45 @@ function lake(T,mesh,deck,reconstruction){
  console.log('PASS planar lake, UV changes',tileError,lightError);
 }
 
+function solarBounds(T,scene,fillCrest){
+ const bytes=Buffer.from(scene.userData.rings,'base64');
+ const profile=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length/2);
+ // Bound both interpolation footprints. Ridge LUT knots are 44/2047 m
+ // apart. Each height in turn reads two adjacent skyline samples.
+ for(const [i,r] of [46,90,180].entries()){
+  const limit=Math.asin((7+44/2047)/r)+2*Math.PI/2048;
+  let h=0;
+  for(let j=0;j<2048;j++){
+   const az=((j+.5)/2048-.5)*Math.PI*2;
+   if(Math.abs(az+Math.PI/18)<limit)h=Math.max(h,T.DataUtils.fromHalfFloat(profile[2048*i+j]));
+  }
+  // 1 cm covers height requantisation. The closest possible hit is r-7.
+  assert.ok(Math.atan2(h+.35+.01,r-7)+.00466<.067,'Clearance at '+r+'m');
+ }
+ const base=3*2048;
+ assert.ok(profile.slice(base).every(h=>h===0),'Spare crest row');
+ fillCrest(profile);
+ let error=0;
+ for(let k=0;k<2048*16;k++){
+  const f=k/16,i=Math.floor(f),u=f-i;
+  const a=((f+.5)/2048-.5)*Math.PI*2,x=2.49*Math.sin(a),z=-2.49*Math.cos(a);
+  const groove=Math.abs(x-.1736*z+.23*Math.sin(2*z));
+  const wedge=T.MathUtils.smoothstep(-z,2.25,3.05)*(1-T.MathUtils.smoothstep(groove,1.78-.11*z,2.75-.21*z));
+  const height=(.048+.019*Math.sin(17*a)+.013*Math.cos(11*a))*(.76+.33*Math.sin(8*a))*(1-wedge);
+  const sampled=(1-u)*T.DataUtils.fromHalfFloat(profile[base+i])+u*T.DataUtils.fromHalfFloat(profile[base+(i+1)%2048]);
+  error=Math.max(error,Math.abs(height-sampled));
+ }
+ assert.ok(error<.00008,'Crest error in metres '+error);
+ console.log('PASS sunrise clearance and crest, max height error (m)',error);
+}
+
 async function test(){
  const T=await import('../../ar/vendor/three/build/three.module.min.js');
  const {drifts,deck}=await import('../../ar/xr/objects/stage/snow-ice.js');
+ const {fillCrest}=await import('../../ar/xr/objects/stage/snow-bake.js');
  const {reconstruction}=await import('../../ar/xr/objects/stage/reconstruction.js');
  const {scene}=await stageGeometry('snowfield-sunrise');
+ solarBounds(T,scene,fillCrest);
  lake(T,scene.getObjectByName('Deck'),deck,reconstruction);
  const mesh=scene.getObjectByName('Drifts'),{geometry}=mesh;
  const {index,groups}=geometry;

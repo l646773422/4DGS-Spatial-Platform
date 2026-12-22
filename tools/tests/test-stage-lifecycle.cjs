@@ -68,6 +68,7 @@ run('stage-lifecycle',async({page,origin,save})=>{
     const controller=new AbortController(),maps=new Map(),sources=new Set();
     const phase=cancel?(round===12?'steppe-skyline':round===15?'steppe-clouds':
      round===14?'snowfield-ridges':round===17?'snowfield-cirrus':round===11?'snowfield-air':
+     round===8?'snowfield-lake':
      ['textures-upload','assets-ready','generated','generated'][round%4]):null;
     const targets=new Map(),bind=host.renderer.setRenderTarget.bind(host.renderer);
     host.renderer.setRenderTarget=(rt,...rest)=>{
@@ -108,8 +109,9 @@ run('stage-lifecycle',async({page,origin,save})=>{
     }
     for(const [map,n] of maps)check(n===1,map.name+' disposed '+n+' times');
     const names=id===ids[1]?['Steppe skyline','Steppe clouds']:
-     id===ids[0]?['Snowfield ridges','Snowfield cirrus','Snowfield air']:[];
-    const expected=!cancel||phase==='steppe-clouds'||phase==='snowfield-air'?names.length:
+     id===ids[0]?['Snowfield ridges','Snowfield cirrus','Snowfield air','Snowfield lake']:[];
+    const expected=!cancel||phase==='steppe-clouds'||phase==='snowfield-lake'?names.length:
+     phase==='snowfield-air'?3:
      phase==='snowfield-cirrus'?2:
      phase==='steppe-skyline'||phase==='snowfield-ridges'?1:0;
     check(targets.size===expected,'unexpected target count at '+phase+': '+targets.size);
