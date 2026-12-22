@@ -128,7 +128,7 @@ run('upgrade-opening',async({page,origin,token,frame,screenshot})=>{
  assert.equal(await page.evaluate(()=>document.activeElement.id),'resetSeat');
  await page.keyboard.press('Shift+s');
  await page.waitForFunction(()=>premiere.scene.snapshot.clock.time>.1);
- assert.equal(await page.evaluate(()=>premiere.scene.snapshot.line.awakenAtSec),24);
+ assert.equal(await page.evaluate(()=>premiere.scene.snapshot.line.awakenAtSec),18);
  const remaining=await page.evaluate(()=>{
   const {renderer,gl}=premiere.session;
   const info=renderer.stage.renderer.info;

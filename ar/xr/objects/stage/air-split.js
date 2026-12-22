@@ -93,7 +93,7 @@ export function airParticles(layers,name,count,body,fragment){
 
 // Integrate a finite shaft in local metres. Clamp its interval at the
 // dancer plane in each pass instead of drawing two whole overlapping cones.
-export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06}){
+export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06,tint}){
  const start=new T.Vector3(...from),end=new T.Vector3(...to);
  const axis=end.clone().sub(start),length=axis.length();
  axis.normalize();
@@ -103,6 +103,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
  // eye ray and distances to both clipping planes are affine in position.
  Object.assign(u,{beamStart:{value:start},beamBasis:{value:basis},
   beamShape:{value:new T.Vector4(radius*radius,length,phase,density)},beamOpacity:{value:opacity}});
+ if(tint)u.beamTint={value:tint};
  const varying=`
   varying vec3 entry,ray;
   varying vec4 caps;
@@ -121,6 +122,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
  const fragmentShader=plane+varying+lensGLSL+displayGLSL+`
   uniform vec4 beamShape;
   uniform float beamOpacity;
+  ${tint?'uniform vec3 beamTint;':''}
   // Static per venue, so Direct's display conversion can be folded.
   const vec3 beamColor=vec3(${color.map(c=>c.toFixed(6)).join(',')});
   void main(){
@@ -138,7 +140,7 @@ export function airBeam(layers,{from,to,radius,color,phase,density,opacity=.06})
    float hg=(1.-g*g)*inversesqrt(baseHG)/baseHG;
    float optical=beamShape.w*max(0.,span)/inv*profile*(.23+.44*hg);
    float alpha=insideLens()?0.:min(beamOpacity,optical)*airLight;
-   gl_FragColor=vec4(displayRGB(beamColor),alpha);
+   gl_FragColor=vec4(displayRGB(beamColor)${tint?'*beamTint':''},alpha);
   }`;
  const show=split(layers,'Sun shaft',geometries,vertexShader,fragmentShader);
  // The natural venues have a single principal shaft. At L2 thin the surrounding particles first.

@@ -70,6 +70,11 @@ function cylinder(start,end,axis,radius){
 // All scratch storage, attribute arrays and GL buffers live with the set.
 export function beamVolume(layers,start,end,axis,radius){
  const {solid,basis}=cylinder(start,end,axis,radius);
+ // A moving cloud gap translates the shaft along X. Shift each shared
+ // hull vertex once, before clipping either half to the dancer or eye.
+ const vertices=[...new Set(solid.flat())];
+ const offsets=vertices.map(p=>p.x-start.x);
+ let origin=start.x;
  const halves=[-1,1].map(side=>{
   const geometry=new T.BufferGeometry(),clip=clipper(),nearClip=clipper();
   // With F supporting planes a convex polyhedron has at most 4F-12 triangles.
@@ -78,8 +83,8 @@ export function beamVolume(layers,start,end,axis,radius){
   geometry.setDrawRange(0,0);
   let part,clipped;
   const plane=new T.Vector4(NaN),normal=new T.Vector3();
-  function prepare(split,forward,d,nearby){
-   if(!plane.equals(split)){
+  function prepare(split,forward,d,nearby,moved){
+   if(moved||!plane.equals(split)){
     plane.copy(split);
     normal.set(split.x,split.y,split.z).multiplyScalar(side);
     part=clip(solid,normal,side*split.w);
@@ -114,7 +119,12 @@ export function beamVolume(layers,start,end,axis,radius){
   delta.addScaledVector(axis,-delta.dot(axis));
   const nearby=delta.lengthSq()<(radius+corner)**2;
   const d=-forward.dot(eye)-near;
-  for(const half of halves)half.prepare(airPlane.value,forward,d,nearby);
+  const moved=origin!==start.x;
+  if(moved){
+   origin=start.x;
+   for(let i=0;i<vertices.length;i++)vertices[i].x=origin+offsets[i];
+  }
+  for(const half of halves)half.prepare(airPlane.value,forward,d,nearby,moved);
  };
  return {geometries:halves.map(h=>h.geometry),basis};
 }
