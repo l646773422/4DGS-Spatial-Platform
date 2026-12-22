@@ -130,8 +130,7 @@ export const blades={double:true,bend:fieldVertex+`
  }
 `,fragment:`
  vec3 finishSurface(vec3 v,vec3 atlas){
-  float vein=1.-smoothstep(.045,.23,abs(tile.x-.52));
-  return paint*(.85+.19*vein+.1*tile.x)*(.76+.24*atlas.r);
+  return paint*(.88+.12*tile.x)*(.76+.24*atlas.r);
  }
 `};
 
@@ -164,25 +163,12 @@ export const banners={double:true,bend:`
  }
 `,fragment:`
  vec3 finishSurface(vec3 v,vec3 atlas){
-  vec2 st=tile-.5;
-  vec2 hem=abs(st);
-  float border=softLine(max(hem.x,hem.y)-.42,.0084)+softLine(max(hem.x,hem.y)-.376,.0042);
-  float wearFold=rockNoise(vec2(31.*st.x,5.8*st.y));
-  float ink=softLine(length(st*vec2(1.,1.18))-.198,.0061);
-  float flower=softLine(length(st)-.113-.047*cos(atan(st.y,st.x)*7.),.013);
+  vec2 hem=abs(tile-.5);
+  float border=softLine(max(hem.x,hem.y)-.42,.012);
   float wear=texture2D(baseMap,tile*.4).g;
-  float weave=bandSin(tile.x*224.)*bandSin(tile.y*316.);
-  float medallion=softLine(length(st*vec2(1.,1.18))-.226,.009);
-  float spoke=softLine(sin(8.*atan(st.y,st.x))*.108,.007)*step(length(st),.219);
-  float dye=clamp(.025+.22*border+.21*(medallion+spoke+flower+ink)+.096*wearFold+.21*wear,0.,.72);
-  vec3 pigment=mix(paint,vec3(.76,.608,.37),dye);
-  vec3 surface=normalize(cross(dFdx(p),dFdy(p)));
-  vec3 orient=dot(n0,surface)<0.?-n0:n0;
-  vec3 n=normalize(.26*surface+.74*orient+vec3(.26,-.15,.09)*(wearFold-.56));
-  float key=groundWindow(p);
-  float crease=sin(13.*tile.x+2.4*tile.y+2.7*wave(p.xz,clock));
-  float sunlight=.32+.78*abs(dot(n,sun));
-  return pigment*(steppeDiffuse()+amber*key*sunlight)*(.73+.48*wear+.082*weave+.15*crease)*(.79+.21*atlas.r);
+  vec3 pigment=mix(paint,vec3(.76,.608,.37),.065+.29*border+.21*wear);
+  float sunlight=.32+.78*abs(dot(normalize(n0),sun));
+  return pigment*(steppeDiffuse()+amber*groundWindow(p)*sunlight)*(.73+.48*wear)*(.79+.21*atlas.r);
  }
 `};
 

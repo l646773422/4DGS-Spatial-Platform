@@ -169,7 +169,7 @@ function flock(layers,meshes){
 
 export function steppeLife(layers,meshes){
  const animals=flock(layers,meshes);
- const fluff=airParticles(layers,'Thistledown',60,`
+ const fluff=airParticles(layers,'Thistledown',24,`
   float x=mod(seed.x*16.+t*(.34+.23*seed.w),16.)-8.;
   float y=.37+seed.y*1.76+.29*sin(t*1.14+seed.x*62.);
   float z=seed.z*9.-5.;
@@ -178,8 +178,7 @@ export function steppeLife(layers,meshes){
   size=vec2(.007+.016*seed.w);
   dust=vec4(.92,.849,.607,.69*smoothstep(.45,1.46,abs(x)));
  `,`
-  float hair=pow(abs(cos(atan(st.y,st.x)*8.)),4.);
-  a*=exp2(-3.12*r)*(.41+.46*hair);
+  a*=exp2(-3.5*r);
  `);
  const wake=airParticles(layers,'Loess',24,`
   float phase=seed.x*6.283185;
@@ -190,6 +189,15 @@ export function steppeLife(layers,meshes){
   size=vec2(.054,.031)*(1.+age);
   dust=vec4(.64,.386,.145,(uFootWake.w+.4*gesture.w)*age*(1.-age)*.51);
  `,`a*=exp2(-3.67*r);`);
+ // Grounding resets the shared float array before update and writes the
+ // current strike after actor sampling. Refresh visibility before drawing.
+ const {uFootWake,gesture}=layers.uniforms;
+ let current;
+ layers.wakeEye=()=>{
+  const foot=uFootWake?.value;
+  const active=(foot?.w??foot?.[3]??0)>.005||(gesture?.value.w??0)>.005;
+  wake(current,active&&(current.zones?.deck??current.reveal)>.005);
+ };
  const from=[-8.59,8.09,-12.27],tint=new T.Vector3(1,1,1);
  const window=airBeam(layers,{from,to:[1.06,-.85,1.51],
   phase:.59,density:.013,radius:1.54,color:[1,.781,.427],tint});
@@ -197,7 +205,8 @@ export function steppeLife(layers,meshes){
   const live=(state.zones?.far??state.reveal)>.001;
   animals(live);
   fluff(state,live);
-  wake(state,(state.zones?.deck??state.reveal)>.005);
+  current=state;
+  layers.wakeEye();
   const {theatreCues,beamShape,beamOpacity,beamStart,passage}=layers.uniforms;
   const age=state.solarAge;
   if(state.prologue){

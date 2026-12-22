@@ -225,7 +225,11 @@ export async function naturalVenue(layers,assets,signal,style){
    const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
    const skyEye=style.skyEye?.(sky);
    const update=style.air(layers,meshes);
-   const eye=skyEye?view=>{skyEye(view);layers.beamEye?.(view);}:layers.beamEye;
+   const eye=view=>{
+    skyEye?.(view);
+    layers.beamEye?.(view);
+    layers.wakeEye?.();
+   };
    return {eye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
