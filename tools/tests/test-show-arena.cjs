@@ -3,8 +3,9 @@ const assert=require('node:assert/strict');
 const {run}=require('./show-browser.cjs');
 
 run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
- const classic=process.argv.includes('--classic');
- await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena'+(classic?'&classicOpt=1':''));
+ const classic=!process.argv.includes('--no-classic');
+ const flag=!classic?'&classicOpt=0':process.argv.includes('--classic')?'&classicOpt=1':'';
+ await page.goto(offline+'/ar/xr/premiere.html?profile=v2&show=neon-arena'+flag);
  await page.waitForSelector('#enter:enabled');
  const {STAGES}=await import('../../ar/xr/show-blueprint.js');
  assert.equal(await page.locator('#venues button').count(),Object.keys(STAGES).length);
@@ -40,7 +41,11 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
    const parts=['Bronze arcade','Velvet folds','Solar frame','Gold pendants','Stage mist','Gold motes',
     'Arena light shafts','Stage light pools'];
    const visible=parts.filter(name=>a.getObjectByName(name)?.visible);
-   return {t:s.clock.time,draws,stats,calls,triangles,visible,expected:s.evaluated.widgets[0].remaining,
+   const enclosure=a.getObjectByName('Arena enclosure');
+   return {motes:a.getObjectByName('Gold motes').geometry.instanceCount,
+    enclosure:[enclosure.renderOrder,enclosure.material.transparent,enclosure.material.side,
+     enclosure.material.depthFunc,enclosure.material.blending],
+    t:s.clock.time,draws,stats,calls,triangles,visible,expected:s.evaluated.widgets[0].remaining,
     value:panel.getW(0),punch:a.getObjectByName('Arena spotlights').material.uniforms.punch.value,
     lamps:a.getObjectByName('Arena spotlights').geometry.instanceCount,
     brush:!!a.getObjectByName('Walnut dance floor').material.defines.CLASSIC_OPT,
@@ -52,13 +57,15 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
   await screenshot((lite?'direct-':'desktop-')+t);
   assert.ok(!data.lost&&data.gl===0&&data.pcm<=24*1024**2);
   assert.equal(data.lamps,16);assert.equal(data.bloom,!lite);
-  assert.equal(data.brush,classic);assert.deepEqual(data.sides,[classic?0:2,2,2,2]);
+  assert.equal(data.brush,classic);assert.equal(data.motes,48);
+  assert.deepEqual(data.sides,[classic?0:2,2,2,classic?0:2]);
+  assert.deepEqual(data.enclosure,[4,false,1,3,0]);
   assert.equal(data.expected,Math.ceil(28-t));
   if(t>=6){
    assert.ok(data.calls<=32&&data.triangles<=48000);
    assert.deepEqual(data.visible.slice(0,4),['Bronze arcade','Velvet folds','Solar frame','Gold pendants']);
    assert.equal(data.visible.includes('Gold motes'),!lite);
-   assert.equal(data.visible.includes('Stage mist'),!lite);
+   assert.equal(data.visible.includes('Stage mist'),!classic&&!lite);
    assert.equal(data.visible.includes('Arena light shafts'),!lite);
    assert.equal(data.visible.includes('Stage light pools'),!lite);
    assert.equal(data.pendants,lite?8:40);
