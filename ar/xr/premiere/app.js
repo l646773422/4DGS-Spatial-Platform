@@ -12,7 +12,7 @@ import {targetHit} from './input.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 import {XRCrashRecorder} from '../objects/crash-recorder.js';
 import {loadPremiereCatalog,runPremierePreflight} from './preflight.js';
-import {offline,singleShow,diagnosticField} from '../offline/api.js';
+import {apiURL,offline,singleShow,diagnosticField} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const BUILD='premiere-v2-evidence-2';
@@ -648,7 +648,7 @@ async function start(xr,light=lightEntry){
   return;
  }
  const curCast=current.castValue;
- blackStandby=connected&&$('directorStandby').checked;
+ blackStandby=!!remote?.isConnected?.()&&$('directorStandby').checked;
  remote?.fault(null);
  activeSelection=Object.freeze({...current.selection,generation,deviceMode:kind,castValue:curCast,result});
  retry.hidden=true;
@@ -771,7 +771,12 @@ addEventListener('pagehide',()=>{
  audio.dispose();
 });
 addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);queuePaint();}});
-window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace,recorder,get preflight(){return lastPreflight;}};
+window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace,recorder,get preflight(){return lastPreflight;},
+ director:{
+  enable:()=>enableDirector(),
+  disable:()=>{remote?.disconnect?.();},
+  isConnected:()=>!!remote?.isConnected?.()
+ }};
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
  const [ar,vr]=await Promise.all(['immersive-ar','immersive-vr'].map(check));
@@ -849,9 +854,9 @@ $('castSelect').onchange=()=>{
  notice('');syncCastUI();
  refreshPreflight();
 };
-const deviceCheck=selected&&capabilities();
-if(selected)populateCastPicker().then(async()=>{
- if(!connected)return;
+async function enableDirector(){
+ if(!library.directorEnabled||!selected)return false;
+ if(remote){remote.reconnect();return true;}
  const {connectDirector}=await import('./remote-director.js');
  remote=connectDirector({
   library,params,audio,castState,select,host,stopDesktop,
@@ -878,4 +883,18 @@ if(selected)populateCastPicker().then(async()=>{
    }
   }
  });
+ return true;
+}
+const deviceCheck=selected&&capabilities();
+if(selected)populateCastPicker().then(async()=>{
+ if(!connected)return;
+ if(offline){
+  try{
+   const response=await fetch(apiURL('director/status'),{cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(2500)});
+   if(!response.ok)return;
+   const info=await response.json();
+   if(!info.available||info.manualOnly)return;
+  }catch{return;}
+ }
+ await enableDirector();
 });

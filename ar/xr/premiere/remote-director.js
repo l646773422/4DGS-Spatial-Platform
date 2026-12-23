@@ -1,6 +1,7 @@
 import {inverseRigid,multiply} from '../../spatial/math.js';
 import {viewingZone} from './viewing-zone.js';
 import {localToWorld} from '../objects/stage/stage-root.js';
+import {apiURL,offline} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const round=x=>Math.round(x*10000)/10000;
@@ -69,7 +70,7 @@ async function execute(app,{action,payload:p}){
  if(busy&&(!s?.canPerform||!s.director||s.switching||s.venueChange))throw Error('舞台加载中，请稍后重试');
  if(action==='selectShow'){
   const row=app.library.items.find(item=>item.id===p.showId);
-  if(!row)throw Error('找不到该剧目');
+  if(!row)throw Error(offline?'该离线包未内置此剧目':'找不到该剧目');
   if(!busy){
    if(typeof p.autoStart==='boolean')$('directorStandby').checked=!p.autoStart;
    await app.select(row);
@@ -137,14 +138,16 @@ async function execute(app,{action,payload:p}){
 export function connectDirector(app){
  const deviceId=sessionStorage.directorId??=crypto.randomUUID?.()??
   Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');
- const base='/api/director/devices/',url=base+deviceId+'/';
+ const base=apiURL('director/devices/'),url=base+deviceId+'/';
  let name=app.params.get('deviceName')||localStorage.directorName||'';
- let source,timer,retry,cursor,closed=false,chain=Promise.resolve(),lastError=null;
+ let source,timer,retry,cursor,closed=false,live=false,chain=Promise.resolve(),lastError=null;
  let lastFrame=0,lastSent=-Infinity,keyframe=-Infinity,previous,fps=0,sending=false;
  const pill=$('directorName');
- function status(live){
+ const availableShows=()=>app.library.items.map(({id,title,stageId})=>({id,title,stageId}));
+ function status(online){
+  live=!!online;
   pill.dataset.live=String(live);
-  pill.textContent=name+' · '+(live?'导播在线':'重连中');
+  pill.textContent=name+' · '+(live?(offline?'导播在线 · 离线片源':'导播在线'):'重连中');
  }
  async function post(path,data){
   const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -165,7 +168,7 @@ export function connectDirector(app){
  }
  async function tick(){
   const now=performance.now(),active=app.state().busy;
-  if(!source||sending||now-lastSent<(active?50:1000))return;
+  if(closed||!source||sending||now-lastSent<(active?50:1000))return;
   sending=true;lastSent=now;
   try{
    const state=telemetry(app,fps,lastError);
@@ -186,9 +189,10 @@ export function connectDirector(app){
  }
  async function register(){
   retry=null;
+  if(closed)return;
   try{
    const info=await post(base+'register',{deviceId,name,userAgent:navigator.userAgent,
-    capabilities:{xr:app.state().xr},localCasts:casts(app)});
+    capabilities:{xr:app.state().xr,offline},localCasts:casts(app),availableShows:availableShows()});
    if(closed)return;
    name=info.name;
    $('directorLink').hidden=false;status(false);
@@ -221,17 +225,31 @@ export function connectDirector(app){
    tick();
   }catch{reconnect();}
  }
- function start(){closed=false;register();timer=setInterval(tick,50);}
- addEventListener('pagehide',()=>{
-  closed=true;source?.close();source=null;clearInterval(timer);clearTimeout(retry);retry=null;
- });
- addEventListener('pageshow',e=>{if(e.persisted)start();});
+ function stop(){
+  closed=true;live=false;
+  source?.close();source=null;
+  clearInterval(timer);timer=null;
+  clearTimeout(retry);retry=null;
+ }
+ function start(){
+  if(timer)return;
+  closed=false;register();timer=setInterval(tick,50);
+ }
+ addEventListener('pagehide',stop);
+ addEventListener('pageshow',e=>{if(e.persisted&&!closed)start();});
  start();
- return {fault(message){lastError=message;},frame(){
-  const now=performance.now(),dt=now-lastFrame;
-  if(dt>0&&lastFrame)fps=fps ? .9*fps+100/dt : 1000/dt;
-  lastFrame=now;
-  // XR callbacks continue when the flat browser tab's timers are throttled.
-  if(now-lastSent>=50)tick();
- }};
+ return {
+  fault(message){lastError=message;},
+  isConnected(){return !closed&&(live||!!source);},
+  disconnect(){stop();$('directorLink').hidden=true;if($('directorStandby'))$('directorStandby').checked=false;},
+  reconnect(){stop();start();},
+  frame(){
+   if(closed)return;
+   const now=performance.now(),dt=now-lastFrame;
+   if(dt>0&&lastFrame)fps=fps ? .9*fps+100/dt : 1000/dt;
+   lastFrame=now;
+   // XR callbacks continue when the flat browser tab's timers are throttled.
+   if(now-lastSent>=50)tick();
+  }
+ };
 }

@@ -28,12 +28,29 @@ public final class Mount {
                 files.put(row[1], new LogicalFile(Long.parseLong(row[2]), row[3], row[4], spans));
             }
         }
-        try (LoopbackServer server = new LoopbackServer(files, 0)) {
+        boolean enableRelay = false;
+        String directorUrl = null;
+        int discoveryPort = DirectorRelay.DEFAULT_DISCOVERY_PORT;
+        for (int i = 1; i < args.length; i++) {
+            if ("--relay".equals(args[i])) {
+                enableRelay = true;
+            } else if ("--director".equals(args[i]) && i + 1 < args.length) {
+                enableRelay = true;
+                directorUrl = args[++i];
+            } else if ("--discovery-port".equals(args[i]) && i + 1 < args.length) {
+                enableRelay = true;
+                discoveryPort = Integer.parseInt(args[++i]);
+            }
+        }
+        DirectorRelay relay = enableRelay ? new DirectorRelay(directorUrl, false, discoveryPort, null) : null;
+        try (LoopbackServer server = new LoopbackServer(files, 0, relay)) {
             server.start();
+            if (relay != null) relay.probeAsync();
             System.out.println(server.baseUrl());
             System.out.flush();
             System.in.read();
         } finally {
+            if (relay != null) relay.close();
             for (FileChannel file : channels.values()) file.close();
         }
     }

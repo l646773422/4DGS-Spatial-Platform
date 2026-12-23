@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import parse_qs, unquote, urlsplit
 import show_store
-from director_hub import DirectorHub
+from director_hub import DirectorHub, start_discovery_beacon
 from show_store import byte_range
 from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
 from upload_storage import LocalUploadStorage, StorageError, storage_from_environment
@@ -681,6 +681,7 @@ if __name__ == "__main__":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.director_hub = DirectorHub()
+    discovery_beacon = start_discovery_beacon(server.server_port, args.host)
     token = secrets.token_hex(16)
     server.shows = show_store.ShowStore(ROOT, edit_token=token)
     server.upload_storage = upload_storage
@@ -726,6 +727,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        if discovery_beacon:
+            discovery_beacon.close()
         server.server_close()
         if secure_server:
             secure_server.shutdown()

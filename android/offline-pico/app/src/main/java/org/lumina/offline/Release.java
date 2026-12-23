@@ -30,7 +30,7 @@ import java.util.Set;
 final class Release {
     static final int LIMIT = 4 * 1024 * 1024;
     static final String MANIFEST = "offline-manifest.json", SIGNATURE = "offline-manifest.sig";
-    final String id, title, digest;
+    final String id, title, digest, directorUrl;
     final long version;
     final boolean classic;
     final Map<String, MediaImport.Piece> media = new LinkedHashMap<>();
@@ -65,6 +65,7 @@ final class Release {
             throw new IOException("无效的首映剧目");
         title = first.getString("title");
         classic = manifest.getBoolean("classic");
+        directorUrl = DirectorRelay.normalizeTarget(manifest.optString("directorUrl", null));
         files = manifest.getJSONArray("files");
         blobs = manifest.getJSONArray("blobs");
         File directory = context.getDir("media", Context.MODE_PRIVATE);
