@@ -68,6 +68,25 @@ html[data-offline] .programme[aria-pressed=true]:before {content:'▶ 点击播�
 html[data-offline] #directorLink {margin-top:12px;padding:10px 14px;border-radius:12px;
  background:#0d1629c8;border:1px solid #f4d6a13a;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 html[data-offline] #directorLink[hidden] {display:none!important}
+@media (max-height:560px) and (min-width:700px) {
+ html[data-offline] #foyer {min-height:100svh;padding:0 clamp(24px,3.5vw,48px)}
+ html[data-offline] #foyer header {min-height:50px}
+ html[data-offline] #foyer section {margin:2px 0 6px}
+ html[data-offline] #foyer h1 {font-size:clamp(30px,3.8vw,44px);margin:.06em 0 .04em}
+ html[data-offline] #foyer #story {margin:5px 0 9px;font-size:13.5px;line-height:1.45;-webkit-line-clamp:1}
+ html[data-offline] #enter {padding:10px 24px;font-size:15px}
+ html[data-offline] #vrOnly {padding:8px 16px;font-size:13px}
+ html[data-offline] #device {margin-top:6px;font-size:12px;min-height:16px}
+ html[data-offline] #directorLink {margin-top:6px;padding:4px 10px;gap:8px;font-size:12px}
+ html[data-offline] #directorName {padding:4px 10px}
+ html[data-offline] .preflight {margin-top:6px;padding:5px 10px;font-size:11.5px}
+ html[data-offline] footer {margin:0 0 12px}
+ html[data-offline] #venues {gap:12px}
+ html[data-offline] .programme {aspect-ratio:16/8;border-radius:12px}
+ html[data-offline] .programme span {padding:18px 12px 8px;font-size:14px}
+ html[data-offline] .programme small {font-size:11px;margin-bottom:2px}
+ html[data-offline] .programme[aria-pressed=true]:before {top:8px;right:8px;padding:3px 8px;font-size:11px}
+}
 
 .offline-home {min-height:100vh;margin:0;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;
  color:#f7f5ef;background:radial-gradient(ellipse at 24% 5%,#303657,#101831 56%,#0c1825)}
