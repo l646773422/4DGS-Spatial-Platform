@@ -1,0 +1,80 @@
+#pragma kernel CSResetArgs
+#pragma kernel CSPreprocess
+
+#include "GaussianSplatCommon.hlsl"
+
+StructuredBuffer<GaussianSplatGpu> _Splats;
+StructuredBuffer<FtcTemporalGpu> _Temporal;
+
+RWStructuredBuffer<uint> _DrawArgs;      // [0]=vertexCountPerInstance (6), [1]=instanceCount, [2]=0, [3]=0
+RWStructuredBuffer<uint> _SortKeys;      // Back-to-front sortable uint depth key
+RWStructuredBuffer<uint> _SortValues;    // Original splat index
+
+uint _SplatCount;
+uint _IsDynamicFtc;
+float _TimeSec;
+float _RevealProgress;
+float _RevealHeight;
+float3 _RevealUp;
+float3 _RevealPivot;
+float _FrustumPad;
+
+float4x4 _ModelToWorld;
+float4x4 _CullView;
+float4x4 _CullProj;
+
+[numthreads(1, 1, 1)]
+void CSResetArgs(uint3 id : SV_DispatchThreadID)
+{
+    _DrawArgs[0] = 6u;
+    _DrawArgs[1] = 0u;
+    _DrawArgs[2] = 0u;
+    _DrawArgs[3] = 0u;
+}
+
+[numthreads(256, 1, 1)]
+void CSPreprocess(uint3 tid : SV_DispatchThreadID)
+{
+    uint idx = tid.x;
+    if (idx >= _SplatCount) return;
+
+    GaussianSplatGpu s = _Splats[idx];
+    FtcTemporalGpu t = (FtcTemporalGpu)0;
+    if (_IsDynamicFtc != 0u)
+    {
+        t = _Temporal[idx];
+    }
+
+    float3 pos;
+    float alpha;
+    EvaluateTemporalSplat(s, t, _IsDynamicFtc, _TimeSec, pos, alpha);
+
+    if (_RevealProgress < 1.0 && _RevealHeight > 1e-4)
+    {
+        float h = saturate(dot(pos - _RevealPivot, _RevealUp) / _RevealHeight);
+        alpha *= smoothstep(h, h + 0.12, _RevealProgress * 1.12);
+    }
+
+    if (alpha < (1.0 / 255.0)) return;
+
+    float4 worldPos = mul(_ModelToWorld, float4(pos, 1.0));
+    float4 viewPos = mul(_CullView, worldPos);
+
+    // Unity camera view space looks along -Z
+    if (viewPos.z >= -0.02) return;
+
+    float4 clip = mul(_CullProj, viewPos);
+    if (!(clip.w > 0.0)) return;
+    float pad = max(1.15, _FrustumPad);
+    if (abs(clip.x) > clip.w * pad || abs(clip.y) > clip.w * pad) return;
+
+    // Positive view depth: larger = farther = should draw FIRST (smaller sort key).
+    // Bitwise NOT of positive IEEE-754 float reverses order monotonically.
+    float viewDepth = max(-viewPos.z, 0.0001);
+    uint sortKey = ~asuint(viewDepth);
+
+    uint outIdx;
+    InterlockedAdd(_DrawArgs[1], 1u, outIdx);
+    _SortKeys[outIdx] = sortKey;
+    _SortValues[outIdx] = idx;
+}

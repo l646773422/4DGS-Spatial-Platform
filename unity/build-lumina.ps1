@@ -1,0 +1,73 @@
+param(
+    [ValidateSet("test", "setup", "windows", "pico", "deploy-pico")]
+    [string]$Action = "setup",
+    [string]$UnityPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ProjectPath = Join-Path $PSScriptRoot "LuminaPlayer"
+$TestsProj = Join-Path $PSScriptRoot "LuminaPlayer.Tests\LuminaPlayer.Tests.csproj"
+
+function Find-Dotnet {
+    $userDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe"
+    if (Test-Path $userDotnet) { return $userDotnet }
+    $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    throw "dotnet SDK not found."
+}
+
+function Find-UnityEditor {
+    if ($UnityPath -and (Test-Path $UnityPath)) { return $UnityPath }
+    if ($env:UNITY_EDITOR_PATH -and (Test-Path $env:UNITY_EDITOR_PATH)) { return $env:UNITY_EDITOR_PATH }
+    $ucli = Join-Path $env:LOCALAPPDATA "Unity\bin\unity.exe"
+    if (Test-Path $ucli) {
+        $lines = & $ucli editors --installed 2>$null
+        foreach ($line in $lines) {
+            if ($line -match "([A-Z]:\\[^\t]+Unity\.exe)") {
+                if (Test-Path $Matches[1]) { return $Matches[1] }
+            }
+        }
+    }
+    $hubDefault = Join-Path $env:ProgramFiles "Unity\Hub\Editor\6000.0.85f2\Editor\Unity.exe"
+    if (Test-Path $hubDefault) { return $hubDefault }
+    throw "Unity 6000.0.85f2 Editor not found. Install via Unity Hub or pass -UnityPath / UNITY_EDITOR_PATH."
+}
+
+if ($Action -eq "test") {
+    $dotnet = Find-Dotnet
+    Push-Location $RepoRoot
+    try {
+        & $dotnet run --project $TestsProj
+        exit $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+}
+
+$unity = Find-UnityEditor
+$method = switch ($Action) {
+    "setup"       { "Lumina.Editor.LuminaBuildTools.SetupProjectAndScene" }
+    "windows"     { "Lumina.Editor.LuminaBuildTools.BuildWindowsPlayer" }
+    "pico"        { "Lumina.Editor.LuminaBuildTools.BuildPicoApk" }
+    "deploy-pico" { "Lumina.Editor.LuminaBuildTools.BuildPicoApk" }
+}
+
+$logFile = Join-Path $PSScriptRoot "unity-$Action.log"
+Write-Host "Running Unity batchmode: $method"
+Write-Host "  Editor:  $unity"
+Write-Host "  Project: $ProjectPath"
+Write-Host "  Log:     $logFile"
+
+& $unity -batchmode -quit -projectPath $ProjectPath -executeMethod $method -logFile $logFile
+$exitCode = $LASTEXITCODE
+if ($exitCode -ne 0) {
+    Write-Error "Unity batchmode failed with exit code $exitCode. Inspect $logFile"
+    exit $exitCode
+}
+
+if ($Action -eq "deploy-pico") {
+    $apk = Join-Path $ProjectPath "Builds\LuminaPlayer-pico.apk"
+    if (-not (Test-Path $apk)) { throw "APK not found at $apk" }
+    adb install -r $apk
+}

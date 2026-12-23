@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Lumina.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Lumina.Rendering
+{
+    /// <summary>
+    /// Owns GPU buffers for one 3DGS/4DGS actor (PLY, GSSEQ v1/v2/v4, or FTC1),
+    /// dispatches GPU Compute preprocess + radix sort, and draws via URP RenderFeature.
+    /// </summary>
+    public sealed class GaussianSplatRenderer : MonoBehaviour
+    {
+        public static readonly List<GaussianSplatRenderer> ActiveRenderers = new List<GaussianSplatRenderer>();
+
+        [Header("Shaders")]
+        public ComputeShader preprocessShader;
+        public ComputeShader radixSortShader;
+        public Shader renderShader;
+
+        [Header("Actor Settings")]
+        public float targetHeightMeters = 1.6f;
+        [Range(0f, 1f)] public float globalOpacity = 1f;
+        [Range(0f, 1f)] public float revealProgress = 1f;
+        [Range(0f, 0.5f)] public float nearClamp = 0.08f;
+        public float frustumPad = 1.35f;
+        public float ftcPlaybackTime;
+
+        public int SplatCount { get; private set; }
+        public int ShCoeffs { get; private set; }
+        public bool IsDynamicFtc { get; private set; }
+        public bool Antialiased { get; private set; }
+        public bool HasData => SplatCount > 0 && _splatBuffer != null && _material != null;
+
+        private ComputeBuffer _splatBuffer;
+        private ComputeBuffer _temporalBuffer;
+        private ComputeBuffer _shBuffer;
+        private ComputeBuffer _sortKeys;
+        private ComputeBuffer _sortValues;
+        private ComputeBuffer _drawArgs;
+        private GaussianGpuRadixSort _sorter;
+        private Material _material;
+        private ActorCalibration _calibration = new ActorCalibration();
+        private int _allocatedCapacity;
+        private int _allocatedShLength;
+
+        private int _kResetArgs = -1;
+        private int _kPreprocess = -1;
+
+        private static readonly int IdSplats = Shader.PropertyToID("_Splats");
+        private static readonly int IdTemporal = Shader.PropertyToID("_Temporal");
+        private static readonly int IdShBuffer = Shader.PropertyToID("_ShBuffer");
+        private static readonly int IdDrawArgs = Shader.PropertyToID("_DrawArgs");
+        private static readonly int IdSortKeys = Shader.PropertyToID("_SortKeys");
+        private static readonly int IdSortValues = Shader.PropertyToID("_SortValues");
+        private static readonly int IdSortedIndices = Shader.PropertyToID("_SortedIndices");
+        private static readonly int IdSplatCount = Shader.PropertyToID("_SplatCount");
+        private static readonly int IdIsDynamicFtc = Shader.PropertyToID("_IsDynamicFtc");
+        private static readonly int IdShCoeffs = Shader.PropertyToID("_ShCoeffs");
+        private static readonly int IdAntialiased = Shader.PropertyToID("_Antialiased");
+        private static readonly int IdConvertSrgb = Shader.PropertyToID("_ConvertSrgbToLinear");
+        private static readonly int IdTimeSec = Shader.PropertyToID("_TimeSec");
+        private static readonly int IdOpacity = Shader.PropertyToID("_Opacity");
+        private static readonly int IdNearClamp = Shader.PropertyToID("_NearClamp");
+        private static readonly int IdRevealProgress = Shader.PropertyToID("_RevealProgress");
+        private static readonly int IdRevealHeight = Shader.PropertyToID("_RevealHeight");
+        private static readonly int IdRevealUp = Shader.PropertyToID("_RevealUp");
+        private static readonly int IdRevealPivot = Shader.PropertyToID("_RevealPivot");
+        private static readonly int IdFrustumPad = Shader.PropertyToID("_FrustumPad");
+        private static readonly int IdModelToWorld = Shader.PropertyToID("_ModelToWorld");
+        private static readonly int IdWorldToModel = Shader.PropertyToID("_WorldToModel");
+        private static readonly int IdCullView = Shader.PropertyToID("_CullView");
+        private static readonly int IdCullProj = Shader.PropertyToID("_CullProj");
+
+        private void OnEnable()
+        {
+            if (!ActiveRenderers.Contains(this)) ActiveRenderers.Add(this);
+            EnsureResources();
+        }
+
+        private void OnDisable()
+        {
+            ActiveRenderers.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            ActiveRenderers.Remove(this);
+            ReleaseGpuBuffers();
+            _sorter?.Dispose();
+            _sorter = null;
+            if (_material != null)
+            {
+                Destroy(_material);
+                _material = null;
+            }
+        }
+
+        private void EnsureResources()
+        {
+            if (preprocessShader == null)
+                preprocessShader = Resources.Load<ComputeShader>("Shaders/GaussianPreprocess");
+            if (radixSortShader == null)
+                radixSortShader = Resources.Load<ComputeShader>("Shaders/GaussianRadixSort");
+            if (renderShader == null)
+                renderShader = Shader.Find("Lumina/GaussianSplatRender");
+
+            if (preprocessShader != null && _kResetArgs < 0)
+            {
+                _kResetArgs = preprocessShader.FindKernel("CSResetArgs");
+                _kPreprocess = preprocessShader.FindKernel("CSPreprocess");
+            }
+            if (radixSortShader != null && _sorter == null)
+            {
+                _sorter = new GaussianGpuRadixSort(radixSortShader);
+            }
+            if (renderShader != null && _material == null)
+            {
+                _material = new Material(renderShader) { hideFlags = HideFlags.DontSave };
+            }
+            if (_drawArgs == null)
+            {
+                _drawArgs = new ComputeBuffer(4, sizeof(uint), ComputeBufferType.IndirectArguments);
+                _drawArgs.SetData(new uint[] { 6u, 0u, 0u, 0u });
+            }
+        }
+
+        public void UploadFrame(DecodedGaussianFrame frame, ActorCalibration overrideCalibration = null)
+        {
+            if (frame == null || frame.Count <= 0) return;
+            EnsureResources();
+
+            int count = frame.Count;
+            if (count > _allocatedCapacity)
+            {
+                int newCap = Math.Max(256, ((count + 255) / 256) * 256);
+                _splatBuffer?.Release();
+                _temporalBuffer?.Release();
+                _sortKeys?.Release();
+                _sortValues?.Release();
+
+                _splatBuffer = new ComputeBuffer(newCap, Marshal.SizeOf<GaussianSplatGpu>());
+                _temporalBuffer = new ComputeBuffer(newCap, Marshal.SizeOf<FtcTemporalGpu>());
+                _sortKeys = new ComputeBuffer(newCap, sizeof(uint));
+                _sortValues = new ComputeBuffer(newCap, sizeof(uint));
+                _allocatedCapacity = newCap;
+            }
+
+            _splatBuffer.SetData(frame.Splats, 0, 0, count);
+
+            IsDynamicFtc = frame.IsDynamicFtc && frame.Temporal != null && frame.Temporal.Length >= count;
+            if (IsDynamicFtc)
+            {
+                _temporalBuffer.SetData(frame.Temporal, 0, 0, count);
+            }
+
+            int shLen = frame.ShCoeffs > 0 && frame.ShData != null
+                ? Math.Min(frame.ShData.Length, count * frame.ShCoeffs * 3)
+                : 0;
+            int requiredSh = Math.Max(4, shLen);
+            if (_shBuffer == null || requiredSh > _allocatedShLength)
+            {
+                _shBuffer?.Release();
+                _shBuffer = new ComputeBuffer(requiredSh, sizeof(float));
+                _allocatedShLength = requiredSh;
+            }
+            if (shLen > 0)
+            {
+                _shBuffer.SetData(frame.ShData, 0, 0, shLen);
+            }
+
+            SplatCount = count;
+            ShCoeffs = shLen > 0 ? frame.ShCoeffs : 0;
+            Antialiased = frame.Antialiased;
+            if (overrideCalibration != null) _calibration = overrideCalibration;
+            else if (frame.Calibration != null) _calibration = frame.Calibration;
+        }
+
+        public Matrix4x4 ComputeModelToWorldMatrix()
+        {
+            Mat4 cal = _calibration.BuildSourceToUnityActorMatrix(targetHeightMeters);
+            var m = new Matrix4x4
+            {
+                m00 = cal.M00, m10 = cal.M10, m20 = cal.M20, m30 = cal.M30,
+                m01 = cal.M01, m11 = cal.M11, m21 = cal.M21, m31 = cal.M31,
+                m02 = cal.M02, m12 = cal.M12, m22 = cal.M22, m32 = cal.M32,
+                m03 = cal.M03, m13 = cal.M13, m23 = cal.M23, m33 = cal.M33
+            };
+            return transform.localToWorldMatrix * m;
+        }
+
+        /// <summary>
+        /// Runs Pass 1 (Compute Preprocess + Frustum Cull) and Pass 2 (GPU Radix Sort) for the given camera.
+        /// </summary>
+        public void EnqueuePreprocessAndSort(CommandBuffer cmd, Camera cam)
+        {
+            if (!HasData || preprocessShader == null || _sorter == null || cam == null) return;
+
+            Matrix4x4 modelToWorld = ComputeModelToWorldMatrix();
+            Matrix4x4 cullView = cam.worldToCameraMatrix;
+            Matrix4x4 cullProj = GL.GetGPUProjectionMatrix(cam.projectionMatrix, false);
+
+            // Reset indirect draw args
+            cmd.SetComputeBufferParam(preprocessShader, _kResetArgs, IdDrawArgs, _drawArgs);
+            cmd.DispatchCompute(preprocessShader, _kResetArgs, 1, 1, 1);
+
+            // Preprocess & frustum cull
+            cmd.SetComputeIntParam(preprocessShader, IdSplatCount, SplatCount);
+            cmd.SetComputeIntParam(preprocessShader, IdIsDynamicFtc, IsDynamicFtc ? 1 : 0);
+            cmd.SetComputeFloatParam(preprocessShader, IdTimeSec, ftcPlaybackTime);
+            cmd.SetComputeFloatParam(preprocessShader, IdRevealProgress, revealProgress);
+            cmd.SetComputeFloatParam(preprocessShader, IdRevealHeight, _calibration.ReferenceHeight);
+            cmd.SetComputeVectorParam(preprocessShader, IdRevealUp, new Vector4(_calibration.SourceUp.X, _calibration.SourceUp.Y, _calibration.SourceUp.Z, 0f));
+            cmd.SetComputeVectorParam(preprocessShader, IdRevealPivot, new Vector4(_calibration.Pivot.X, _calibration.Pivot.Y, _calibration.Pivot.Z, 0f));
+            cmd.SetComputeFloatParam(preprocessShader, IdFrustumPad, frustumPad);
+            cmd.SetComputeMatrixParam(preprocessShader, IdModelToWorld, modelToWorld);
+            cmd.SetComputeMatrixParam(preprocessShader, IdCullView, cullView);
+            cmd.SetComputeMatrixParam(preprocessShader, IdCullProj, cullProj);
+
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSplats, _splatBuffer);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdTemporal, _temporalBuffer);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdDrawArgs, _drawArgs);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSortKeys, _sortKeys);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSortValues, _sortValues);
+
+            int groups = (SplatCount + 255) / 256;
+            cmd.DispatchCompute(preprocessShader, _kPreprocess, groups, 1, 1);
+
+            // GPU 4-pass 8-bit Radix Sort
+            _sorter.EnqueueSort(cmd, _drawArgs, _sortKeys, _sortValues, SplatCount);
+        }
+
+        public void PrepareDrawMaterial()
+        {
+            if (!HasData) return;
+            Matrix4x4 modelToWorld = ComputeModelToWorldMatrix();
+            Matrix4x4 worldToModel = modelToWorld.inverse;
+
+            _material.SetBuffer(IdSplats, _splatBuffer);
+            _material.SetBuffer(IdTemporal, _temporalBuffer);
+            _material.SetBuffer(IdShBuffer, _shBuffer);
+            _material.SetBuffer(IdSortedIndices, _sortValues);
+            _material.SetMatrix(IdModelToWorld, modelToWorld);
+            _material.SetMatrix(IdWorldToModel, worldToModel);
+            _material.SetFloat(IdTimeSec, ftcPlaybackTime);
+            _material.SetFloat(IdOpacity, globalOpacity);
+            _material.SetFloat(IdNearClamp, nearClamp);
+            _material.SetFloat(IdRevealProgress, revealProgress);
+            _material.SetFloat(IdRevealHeight, _calibration.ReferenceHeight);
+            _material.SetVector(IdRevealUp, new Vector4(_calibration.SourceUp.X, _calibration.SourceUp.Y, _calibration.SourceUp.Z, 0f));
+            _material.SetVector(IdRevealPivot, new Vector4(_calibration.Pivot.X, _calibration.Pivot.Y, _calibration.Pivot.Z, 0f));
+            _material.SetInt(IdIsDynamicFtc, IsDynamicFtc ? 1 : 0);
+            _material.SetInt(IdShCoeffs, ShCoeffs);
+            _material.SetInt(IdAntialiased, Antialiased ? 1 : 0);
+            _material.SetInt(IdConvertSrgb, QualitySettings.activeColorSpace == ColorSpace.Linear ? 1 : 0);
+        }
+
+        public Material RenderMaterial => _material;
+        public ComputeBuffer IndirectDrawArgs => _drawArgs;
+
+        private void ReleaseGpuBuffers()
+        {
+            _splatBuffer?.Release();
+            _temporalBuffer?.Release();
+            _shBuffer?.Release();
+            _sortKeys?.Release();
+            _sortValues?.Release();
+            _drawArgs?.Release();
+            _splatBuffer = null;
+            _temporalBuffer = null;
+            _shBuffer = null;
+            _sortKeys = null;
+            _sortValues = null;
+            _drawArgs = null;
+            _allocatedCapacity = 0;
+            _allocatedShLength = 0;
+            SplatCount = 0;
+        }
+    }
+}

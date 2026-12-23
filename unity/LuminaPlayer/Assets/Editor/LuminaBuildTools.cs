@@ -1,0 +1,302 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using Lumina.Playback;
+using Lumina.Rendering;
+using Lumina.XR;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+
+namespace Lumina.Editor
+{
+    public static class LuminaBuildTools
+    {
+        private const string ScenePath = "Assets/Scenes/LuminaMain.unity";
+        private const string UrpAssetPath = "Assets/Settings/LuminaURPAsset.asset";
+        private const string UrpRendererPath = "Assets/Settings/LuminaURPRenderer.asset";
+
+        [MenuItem("Lumina/1. Setup URP, PICO OpenXR & Main Scene")]
+        public static void SetupProjectAndScene()
+        {
+            ConfigurePlayerAndGraphics();
+            ConfigureOpenXrForAndroid();
+            EnsureUrpPipelineWithGaussianFeature();
+            CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[LuminaBuildTools] Project setup, OpenXR Android loader, and main scene complete.");
+        }
+
+        [MenuItem("Lumina/2. Build Windows x64 Player")]
+        public static void BuildWindowsPlayer()
+        {
+            ConfigurePlayerAndGraphics();
+            EnsureUrpPipelineWithGaussianFeature();
+            CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765");
+            AssetDatabase.SaveAssets();
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "Windows"));
+            Directory.CreateDirectory(outDir);
+            string exePath = Path.Combine(outDir, "LuminaPlayer.exe");
+
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = exePath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(opts);
+            ReportBuildResult("Windows64", exePath, report);
+        }
+
+        [MenuItem("Lumina/3. Build PICO Android ARM64 Vulkan APK")]
+        public static void BuildPicoApk()
+        {
+            ConfigurePlayerAndGraphics();
+            ConfigureOpenXrForAndroid();
+            EnsureUrpPipelineWithGaussianFeature();
+
+            string lanUrl = Environment.GetEnvironmentVariable("LUMINA_LAN_URL");
+            if (string.IsNullOrWhiteSpace(lanUrl))
+            {
+                string ip = DetectLocalLanIpv4();
+                lanUrl = !string.IsNullOrEmpty(ip) ? $"http://{ip}:8765" : "http://192.168.0.100:8765";
+            }
+            Debug.Log($"[LuminaBuildTools] Stamping PICO default LAN server URL: {lanUrl}");
+            CreateMainScene(defaultLanUrl: lanUrl);
+            AssetDatabase.SaveAssets();
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds"));
+            Directory.CreateDirectory(outDir);
+            string apkPath = Path.Combine(outDir, "LuminaPlayer-pico.apk");
+
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = apkPath,
+                target = BuildTarget.Android,
+                options = BuildOptions.None
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(opts);
+            ReportBuildResult("Android/PICO", apkPath, report);
+        }
+
+        private static void ConfigurePlayerAndGraphics()
+        {
+            PlayerSettings.companyName = "i3DV";
+            PlayerSettings.productName = "Lumina Native Player";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.i3dv.luminaplayer");
+
+            // Android / PICO: Vulkan only, IL2CPP, ARM64, API 29+
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.stereoRenderingPath = StereoRenderingPath.Instancing;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
+
+            // Enable GPU FrameTimingManager stats on Vulkan/D3D11
+            PlayerSettings.enableFrameTimingStats = true;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
+        }
+
+        private static void ConfigureOpenXrForAndroid()
+        {
+            try
+            {
+                var generalSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
+                if (generalSettings == null)
+                {
+                    var perTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+                    generalSettings = ScriptableObject.CreateInstance<XRGeneralSettings>();
+                    generalSettings.Manager = ScriptableObject.CreateInstance<XRManagerSettings>();
+                    perTarget.SetSettingsForBuildTarget(BuildTargetGroup.Android, generalSettings);
+                    Directory.CreateDirectory(Path.Combine(Application.dataPath, "XR"));
+                    AssetDatabase.CreateAsset(perTarget, "Assets/XR/XRGeneralSettingsPerBuildTarget.asset");
+                    AssetDatabase.AddObjectToAsset(generalSettings, perTarget);
+                    AssetDatabase.AddObjectToAsset(generalSettings.Manager, perTarget);
+                    EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perTarget, true);
+                }
+
+                generalSettings.InitManagerOnStart = true;
+                XRPackageMetadataStore.AssignLoader(
+                    generalSettings.Manager,
+                    typeof(OpenXRLoader).FullName,
+                    BuildTargetGroup.Android);
+
+                var openXrSettings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+                if (openXrSettings != null)
+                {
+                    openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
+                    openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
+                    EditorUtility.SetDirty(openXrSettings);
+                }
+                EditorUtility.SetDirty(generalSettings);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[LuminaBuildTools] OpenXR auto-configuration note: {ex.Message}");
+            }
+        }
+
+        private static void EnsureUrpPipelineWithGaussianFeature()
+        {
+            Directory.CreateDirectory(Path.Combine(Application.dataPath, "Settings"));
+
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(UrpRendererPath);
+            if (rendererData == null)
+            {
+                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(rendererData, UrpRendererPath);
+            }
+
+            bool hasFeature = false;
+            foreach (var f in rendererData.rendererFeatures)
+            {
+                if (f is GaussianSplatRenderFeature)
+                {
+                    hasFeature = true;
+                    break;
+                }
+            }
+            if (!hasFeature)
+            {
+                var feature = ScriptableObject.CreateInstance<GaussianSplatRenderFeature>();
+                feature.name = "GaussianSplatRenderFeature";
+                feature.injectionPoint = RenderPassEvent.BeforeRenderingTransparents;
+                AssetDatabase.AddObjectToAsset(feature, rendererData);
+                rendererData.rendererFeatures.Add(feature);
+                rendererData.SetDirty();
+                EditorUtility.SetDirty(rendererData);
+            }
+
+            var pipelineAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(UrpAssetPath);
+            if (pipelineAsset == null)
+            {
+                pipelineAsset = UniversalRenderPipelineAsset.Create(rendererData);
+                pipelineAsset.msaaSampleCount = 4;
+                pipelineAsset.supportsHDR = false;
+                AssetDatabase.CreateAsset(pipelineAsset, UrpAssetPath);
+            }
+
+            GraphicsSettings.defaultRenderPipeline = pipelineAsset;
+            for (int q = 0; q < QualitySettings.names.Length; q++)
+            {
+                QualitySettings.SetQualityLevel(q, false);
+                QualitySettings.renderPipeline = pipelineAsset;
+            }
+        }
+
+        public static void CreateMainScene(string defaultLanUrl = "http://127.0.0.1:8765")
+        {
+            Directory.CreateDirectory(Path.Combine(Application.dataPath, "Scenes"));
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Camera + Desktop Orbit fallback
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 1f);
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 200f;
+            cam.fieldOfView = 60f;
+            camGo.transform.position = new Vector3(0f, 1.35f, -3.2f);
+            camGo.transform.LookAt(new Vector3(0f, 0.9f, 0f));
+            camGo.AddComponent<AudioListener>();
+            camGo.AddComponent<UniversalAdditionalCameraData>();
+            camGo.AddComponent<DesktopOrbitCamera>();
+
+            // Key light for stage.glb PBR meshes
+            var lightGo = new GameObject("Directional Light");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.2f;
+            lightGo.transform.rotation = Quaternion.Euler(45f, -30f, 0f);
+
+            // Stage root
+            var stageGo = new GameObject("StageRoot");
+
+            // Lead Gaussian Actor
+            var actorGo = new GameObject("LeadGaussianActor");
+            var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
+            splatRenderer.preprocessShader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianPreprocess.compute");
+            splatRenderer.radixSortShader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianRadixSort.compute");
+            splatRenderer.renderShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/GaussianSplatRender.shader");
+
+            // OpenXR bootstrap + Audio + Bench + WorldSpace HUD + ShowPlayerController
+            var appGo = new GameObject("LuminaApp");
+            var xrBoot = appGo.AddComponent<PicoOpenXrBootstrap>();
+            var audioCtrl = appGo.AddComponent<ShowAudioController>();
+            var benchRec = appGo.AddComponent<LuminaBenchRecorder>();
+            benchRec.actorRenderer = splatRenderer;
+            benchRec.xrBootstrap = xrBoot;
+            var worldHud = appGo.AddComponent<WorldSpaceHud>();
+
+            var controller = appGo.AddComponent<ShowPlayerController>();
+            controller.actorRenderer = splatRenderer;
+            controller.stageContainer = stageGo.transform;
+            controller.xrBootstrap = xrBoot;
+            controller.audioController = audioCtrl;
+            controller.benchRecorder = benchRec;
+            controller.worldHud = worldHud;
+            controller.lanServerUrl = defaultLanUrl;
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        private static string DetectLocalLanIpv4()
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        string ip = ua.Address.ToString();
+                        if (ip.StartsWith("192.168.") || ip.StartsWith("10."))
+                            return ip;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static void ReportBuildResult(string label, string outPath, BuildReport report)
+        {
+            if (report.summary.result == BuildResult.Succeeded)
+            {
+                Debug.Log($"[LuminaBuildTools] {label} build SUCCEEDED -> {outPath} ({report.summary.totalSize / (1024f * 1024f):F2} MiB)");
+            }
+            else
+            {
+                Debug.LogError($"[LuminaBuildTools] {label} build FAILED: {report.summary.result} (errors={report.summary.totalErrors})");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+            }
+        }
+    }
+}

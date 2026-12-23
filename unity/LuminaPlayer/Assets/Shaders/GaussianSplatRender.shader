@@ -1,0 +1,228 @@
+Shader "Lumina/GaussianSplatRender"
+{
+    Properties
+    {
+        _Opacity ("Global Opacity", Range(0, 1)) = 1.0
+    }
+    SubShader
+    {
+        Tags
+        {
+            "RenderPipeline" = "UniversalPipeline"
+            "RenderType" = "Transparent"
+            "Queue" = "Transparent"
+        }
+
+        Pass
+        {
+            Name "GaussianSplatForward"
+            Tags { "LightMode" = "UniversalForward" }
+
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ UNITY_SINGLE_PASS_STEREO STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "GaussianSplatCommon.hlsl"
+
+            StructuredBuffer<GaussianSplatGpu> _Splats;
+            StructuredBuffer<FtcTemporalGpu> _Temporal;
+            StructuredBuffer<float> _ShBuffer;
+            StructuredBuffer<uint> _SortedIndices;
+
+            float4x4 _ModelToWorld;
+            float4x4 _WorldToModel;
+            float _TimeSec;
+            float _Opacity;
+            float _NearClamp;
+            float _RevealProgress;
+            float _RevealHeight;
+            float3 _RevealUp;
+            float3 _RevealPivot;
+            uint _IsDynamicFtc;
+            uint _ShCoeffs;
+            uint _Antialiased;
+            uint _ConvertSrgbToLinear;
+
+            struct Attributes
+            {
+                uint vertexID : SV_VertexID;
+                uint instanceID : SV_InstanceID;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float4 color : COLOR0;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            static const float2 QuadCorners[6] =
+            {
+                float2(-1.0, -1.0),
+                float2( 1.0, -1.0),
+                float2( 1.0,  1.0),
+                float2(-1.0, -1.0),
+                float2( 1.0,  1.0),
+                float2(-1.0,  1.0)
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+
+                output.positionCS = float4(2.0, 2.0, 2.0, 1.0);
+                output.uv = float2(0.0, 0.0);
+                output.color = float4(0.0, 0.0, 0.0, 0.0);
+
+                uint splatIdx = _SortedIndices[input.instanceID];
+                GaussianSplatGpu s = _Splats[splatIdx];
+                FtcTemporalGpu t = (FtcTemporalGpu)0;
+                if (_IsDynamicFtc != 0u)
+                {
+                    t = _Temporal[splatIdx];
+                }
+
+                float3 pos;
+                float alpha;
+                EvaluateTemporalSplat(s, t, _IsDynamicFtc, _TimeSec, pos, alpha);
+
+                if (_RevealProgress < 1.0 && _RevealHeight > 1e-4)
+                {
+                    float h = saturate(dot(pos - _RevealPivot, _RevealUp) / _RevealHeight);
+                    alpha *= smoothstep(h, h + 0.12, _RevealProgress * 1.12);
+                }
+
+                if (alpha < (1.0 / 255.0)) return output;
+
+                float4x4 mv = mul(UNITY_MATRIX_V, _ModelToWorld);
+                float4 p = mul(mv, float4(pos, 1.0));
+                if (p.z >= -0.01) return output;
+
+                float4 clip = mul(UNITY_MATRIX_P, p);
+                if (!(clip.w > 0.0)) return output;
+
+                float2 center = clip.xy / clip.w;
+
+                float3x3 rotM = QuatToMat3(s.rotation);
+                float3 sc = s.scalePad.xyz;
+                float3x3 rotScaled = float3x3(
+                    rotM[0] * sc,
+                    rotM[1] * sc,
+                    rotM[2] * sc
+                );
+                float3x3 covAxes = mul((float3x3)mv, rotScaled);
+
+                float2 screenSize = _ScreenParams.xy;
+                float3 rowX = UNITY_MATRIX_P[0].xyz;
+                float3 rowY = UNITY_MATRIX_P[1].xyz;
+                float3 rowW = UNITY_MATRIX_P[3].xyz;
+
+                float2 jacobianCenter = clamp(center, float2(-1.3, -1.3), float2(1.3, 1.3));
+                float3 jx = (rowX - jacobianCenter.x * rowW) * (0.5 * screenSize.x / clip.w);
+                float3 jy = (rowY - jacobianCenter.y * rowW) * (0.5 * screenSize.y / clip.w);
+
+                // Columns of covAxes correspond to transformed principal axes of the ellipsoid
+                float3 col0 = float3(covAxes[0][0], covAxes[1][0], covAxes[2][0]);
+                float3 col1 = float3(covAxes[0][1], covAxes[1][1], covAxes[2][1]);
+                float3 col2 = float3(covAxes[0][2], covAxes[1][2], covAxes[2][2]);
+
+                float3 px = float3(dot(jx, col0), dot(jx, col1), dot(jx, col2));
+                float3 py = float3(dot(jy, col0), dot(jy, col1), dot(jy, col2));
+
+                float px2 = dot(px, px);
+                float py2 = dot(py, py);
+                float a = px2 + 0.3;
+                float b = dot(px, py);
+                float c = py2 + 0.3;
+
+                float mid = (a + c) * 0.5;
+                float gap = length(float2((a - c) * 0.5, b));
+                float l1 = mid + gap;
+                float3 area = cross(px, py);
+                float detRaw = dot(area, area);
+                float determinant = detRaw + 0.3 * (px2 + py2) + 0.09;
+                float l2 = max(0.3, determinant / max(l1, 1e-6));
+
+                if (_Antialiased != 0u)
+                {
+                    alpha *= sqrt(max(0.0, detRaw / max(determinant, 1e-8)));
+                    if (alpha < (1.0 / 255.0)) return output;
+                }
+
+                float support = sqrt(max(0.0, log(255.0 * alpha)));
+                float2 basis = abs(b) > 1e-6 ? normalize(float2(b, l1 - a)) : (a >= c ? float2(1.0, 0.0) : float2(0.0, 1.0));
+                float2 axis1 = basis * sqrt(2.0 * l1);
+                float2 axis2 = float2(-basis.y, basis.x) * sqrt(2.0 * l2);
+
+                if (_NearClamp > 0.0)
+                {
+                    float splatRadPx = max(length(axis1), length(axis2)) * support;
+                    float maxRadPx = _NearClamp * max(screenSize.x, screenSize.y);
+                    if (splatRadPx > maxRadPx)
+                    {
+                        float over = splatRadPx / maxRadPx;
+                        if (alpha < 0.35)
+                        {
+                            if (over > 2.2) return output;
+                            alpha *= smoothstep(2.2, 1.0, over);
+                            if (alpha < (1.0 / 255.0)) return output;
+                        }
+                        else if (over > 3.0)
+                        {
+                            return output;
+                        }
+                        float shrink = maxRadPx / splatRadPx;
+                        axis1 *= shrink;
+                        axis2 *= shrink;
+                    }
+                }
+
+                float2 corner = QuadCorners[input.vertexID] * support;
+                float2 pixelOffset = corner.x * axis1 + corner.y * axis2;
+                float2 ndcOffset = (pixelOffset / screenSize) * 2.0;
+
+                output.positionCS = float4(clip.xy + ndcOffset * clip.w, clip.z, clip.w);
+                output.uv = corner;
+
+                float3 rgb = s.colorFlags.rgb;
+                if (_ShCoeffs > 0u)
+                {
+                    float3 eyeSource = mul(_WorldToModel, float4(_WorldSpaceCameraPos, 1.0)).xyz;
+                    float3 viewDir = normalize(pos - eyeSource);
+                    rgb += EvaluateSh(_ShBuffer, splatIdx, viewDir, _ShCoeffs);
+                }
+
+                rgb = max(rgb, float3(0.0, 0.0, 0.0));
+                if (_ConvertSrgbToLinear != 0u)
+                {
+                    rgb = SrgbToLinearExact(rgb);
+                }
+
+                output.color = float4(rgb, alpha);
+                return output;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float a = exp(-dot(input.uv, input.uv)) * input.color.a * _Opacity;
+                if (a < (1.0 / 255.0)) discard;
+                return half4(input.color.rgb * a, a);
+            }
+            ENDHLSL
+        }
+    }
+}

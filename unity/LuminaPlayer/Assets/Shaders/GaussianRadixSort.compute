@@ -1,0 +1,141 @@
+// Portable 4-pass 8-bit (256-bucket) GPU Radix Sort.
+// Uses only standard HLSL Compute Shader 5.0 primitives (D3D11, Vulkan/Adreno, Metal).
+
+#pragma kernel CSRadixHistogram
+#pragma kernel CSRadixScanBlocks
+#pragma kernel CSRadixScanDigits
+#pragma kernel CSRadixScatter
+
+#define BLOCK_SIZE 256u
+#define RADIX 256u
+
+StructuredBuffer<uint> _DrawArgs;         // _DrawArgs[1] = active splat count
+StructuredBuffer<uint> _KeysIn;
+StructuredBuffer<uint> _ValuesIn;
+
+RWStructuredBuffer<uint> _KeysOut;
+RWStructuredBuffer<uint> _ValuesOut;
+RWStructuredBuffer<uint> _BlockHistograms; // [digit * _NumBlocks + blockIdx]
+RWStructuredBuffer<uint> _DigitTotals;     // [256]
+RWStructuredBuffer<uint> _DigitOffsets;    // [256]
+
+uint _NumBlocks;
+uint _BitShift;
+
+groupshared uint s_hist[RADIX];
+groupshared uint s_digits[BLOCK_SIZE];
+groupshared uint s_blockOffsets[RADIX];
+
+[numthreads(BLOCK_SIZE, 1, 1)]
+void CSRadixHistogram(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
+{
+    uint tid = gtid.x;
+    uint blockIdx = gid.x;
+    if (blockIdx >= _NumBlocks) return;
+
+    s_hist[tid] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+
+    uint activeCount = _DrawArgs[1];
+    uint elemIdx = blockIdx * BLOCK_SIZE + tid;
+    if (elemIdx < activeCount)
+    {
+        uint digit = (_KeysIn[elemIdx] >> _BitShift) & 255u;
+        InterlockedAdd(s_hist[digit], 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    _BlockHistograms[tid * _NumBlocks + blockIdx] = s_hist[tid];
+}
+
+// One threadgroup per digit (256 groups). Scans all blocks sequentially in chunks of 256.
+[numthreads(BLOCK_SIZE, 1, 1)]
+void CSRadixScanBlocks(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
+{
+    uint digit = gid.x;
+    uint tid = gtid.x;
+    uint baseOff = digit * _NumBlocks;
+
+    uint runningTotal = 0u;
+    for (uint chunkStart = 0u; chunkStart < _NumBlocks; chunkStart += BLOCK_SIZE)
+    {
+        uint b = chunkStart + tid;
+        uint val = b < _NumBlocks ? _BlockHistograms[baseOff + b] : 0u;
+        s_hist[tid] = val;
+        GroupMemoryBarrierWithGroupSync();
+
+        // Blelloch / Hillis-Steele inclusive scan in shared memory
+        for (uint offset = 1u; offset < BLOCK_SIZE; offset <<= 1u)
+        {
+            uint prev = tid >= offset ? s_hist[tid - offset] : 0u;
+            GroupMemoryBarrierWithGroupSync();
+            s_hist[tid] += prev;
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        uint exclusive = (tid > 0u ? s_hist[tid - 1u] : 0u) + runningTotal;
+        if (b < _NumBlocks)
+        {
+            _BlockHistograms[baseOff + b] = exclusive;
+        }
+        runningTotal += s_hist[BLOCK_SIZE - 1u];
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (tid == 0u)
+    {
+        _DigitTotals[digit] = runningTotal;
+    }
+}
+
+// Single threadgroup: exclusive prefix sum over the 256 digit totals.
+[numthreads(RADIX, 1, 1)]
+void CSRadixScanDigits(uint3 gtid : SV_GroupThreadID)
+{
+    uint tid = gtid.x;
+    s_hist[tid] = _DigitTotals[tid];
+    GroupMemoryBarrierWithGroupSync();
+
+    for (uint offset = 1u; offset < RADIX; offset <<= 1u)
+    {
+        uint prev = tid >= offset ? s_hist[tid - offset] : 0u;
+        GroupMemoryBarrierWithGroupSync();
+        s_hist[tid] += prev;
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    _DigitOffsets[tid] = tid > 0u ? s_hist[tid - 1u] : 0u;
+}
+
+[numthreads(BLOCK_SIZE, 1, 1)]
+void CSRadixScatter(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
+{
+    uint tid = gtid.x;
+    uint blockIdx = gid.x;
+    if (blockIdx >= _NumBlocks) return;
+
+    s_blockOffsets[tid] = _DigitOffsets[tid] + _BlockHistograms[tid * _NumBlocks + blockIdx];
+
+    uint activeCount = _DrawArgs[1];
+    uint elemIdx = blockIdx * BLOCK_SIZE + tid;
+    bool valid = elemIdx < activeCount;
+
+    uint key = valid ? _KeysIn[elemIdx] : 0u;
+    uint val = valid ? _ValuesIn[elemIdx] : 0u;
+    uint digit = valid ? ((key >> _BitShift) & 255u) : 0xFFFFFFFFu;
+    s_digits[tid] = digit;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (valid)
+    {
+        // Deterministic stable rank within the 256-element block
+        uint localRank = 0u;
+        for (uint j = 0u; j < tid; j++)
+        {
+            if (s_digits[j] == digit) localRank++;
+        }
+        uint dst = s_blockOffsets[digit] + localRank;
+        _KeysOut[dst] = key;
+        _ValuesOut[dst] = val;
+    }
+}

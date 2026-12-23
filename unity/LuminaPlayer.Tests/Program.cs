@@ -1,0 +1,629 @@
+using System;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using Lumina.Core;
+using Newtonsoft.Json.Linq;
+
+namespace Lumina.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static int Main(string[] args)
+        {
+            if (args.Length >= 2 && args[0] == "--dump-frame")
+            {
+                return DumpFrameForParity(args[1], args.Length >= 3 ? int.Parse(args[2]) : 0);
+            }
+            if (args.Length >= 2 && args[0] == "--dump-show")
+            {
+                return DumpShowForParity(args[1]);
+            }
+
+            string repoRoot = FindRepoRoot();
+            Console.WriteLine($"Lumina.Core Verification Harness | Repo: {repoRoot}");
+
+            Run("Real FTC1 asset (ar/content/id01/model.ftc + config.json)", () => TestRealFtcId01(repoRoot));
+            Run("Real static 3DGS PLY asset (ar/content/objects/display-table.ply)", () => TestRealPlyProp(repoRoot));
+            Run("GSSEQ v1 (PLY) round-trip + auto-calibration", TestGsseqV1RoundTrip);
+            Run("GSSEQ v2 (SOG2) quantized + SH1 round-trip", TestGsseqV2Sog2RoundTrip);
+            Run("GSSEQ v4 (4DV1) 256-pt chunk + SH1 round-trip", TestGsseqV4Chunk4dvRoundTrip);
+            Run("ShowBlueprint v2 parsing, anchors, presentationLine, sampleCue, curves, audio", () => TestShowBlueprintParity(repoRoot));
+            Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
+            Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
+            Run("RadixSortReference 70k multi-chunk (>256 blocks) back-to-front stress test", TestRadixSortMultiChunk);
+            Run("SequenceStreamer local ring-buffer prefetch + pooled disposal", TestSequenceStreamerLocal);
+            Run("LuminaLanClient live check against local serve.py (:8765 if running)", TestLanClientIfRunning);
+            Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
+
+            Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action body)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                body();
+                sw.Stop();
+                _passed++;
+                Console.WriteLine($"  [PASS] {name} ({sw.ElapsedMilliseconds} ms)");
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                _failed++;
+                Console.Error.WriteLine($"  [FAIL] {name} ({sw.ElapsedMilliseconds} ms): {ex.Message}\n{ex.StackTrace}");
+            }
+        }
+
+        private static void Assert(bool cond, string msg)
+        {
+            if (!cond) throw new Exception("Assertion failed: " + msg);
+        }
+
+        private static void AssertNear(float actual, float expected, float tol, string label)
+        {
+            if (!float.IsFinite(actual) || MathF.Abs(actual - expected) > tol)
+                throw new Exception($"{label}: expected {expected} +- {tol}, got {actual}");
+        }
+
+        private static string FindRepoRoot()
+        {
+            string dir = Directory.GetCurrentDirectory();
+            while (dir != null)
+            {
+                if (File.Exists(Path.Combine(dir, "ar", "content", "id01", "model.ftc")))
+                    return dir;
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+            throw new DirectoryNotFoundException("Could not locate repo root containing ar/content/id01/model.ftc");
+        }
+
+        private static void TestRealFtcId01(string repoRoot)
+        {
+            string ftcPath = Path.Combine(repoRoot, "ar", "content", "id01", "model.ftc");
+            string cfgPath = Path.Combine(repoRoot, "ar", "content", "id01", "config.json");
+            byte[] bytes = File.ReadAllBytes(ftcPath);
+            var cal = GsseqContainer.ParseCalibrationObject(JObject.Parse(File.ReadAllText(cfgPath)));
+
+            FtcSequenceInfo seq = FtcDecoder.InspectSequence(bytes);
+            Assert(seq != null, "InspectSequence returned null for id01/model.ftc");
+            Assert(seq.Segments.Length >= 1, $"Expected >=1 FTC segment, got {seq.Segments.Length}");
+            Assert(seq.TotalDurationSec > 1f, $"Expected duration > 1s, got {seq.TotalDurationSec}");
+
+            var seg0 = seq.Segments[0];
+            DecodedGaussianFrame frame = FtcDecoder.DecodeSegment(bytes, seg0.ByteStart, seg0.ByteEnd, cal);
+            Assert(frame.IsDynamicFtc, "Expected IsDynamicFtc=true");
+            Assert(frame.Count > 50000, $"Expected >50k splats in id01 seg0, got {frame.Count}");
+            Assert(frame.Splats.Length == frame.Count, "Splats length mismatch");
+            Assert(frame.Temporal.Length == frame.Count, "Temporal length mismatch");
+
+            int visible = 0;
+            for (int i = 0; i < frame.Count; i++)
+            {
+                var s = frame.Splats[i];
+                Assert(float.IsFinite(s.PosOpacity.X) && float.IsFinite(s.PosOpacity.Y) && float.IsFinite(s.PosOpacity.Z),
+                    $"Non-finite pos at {i}");
+                Assert(s.PosOpacity.W >= 0f && s.PosOpacity.W <= 1f, $"Alpha out of range at {i}: {s.PosOpacity.W}");
+                float qn = MathF.Sqrt(s.Rotation.X * s.Rotation.X + s.Rotation.Y * s.Rotation.Y +
+                                      s.Rotation.Z * s.Rotation.Z + s.Rotation.W * s.Rotation.W);
+                AssertNear(qn, 1f, 1e-3f, $"quat norm[{i}]");
+                if (s.PosOpacity.W >= MathUtil.MinVisibleAlpha) visible++;
+            }
+            Assert(visible > 10000, $"Expected >10k visible splats, got {visible}");
+            Console.WriteLine($"         id01: {seq.Segments.Length} segment(s), {seq.TotalDurationSec:F2}s, seg0={frame.Count} splats, shCoeffs={frame.ShCoeffs}, visible={visible}");
+        }
+
+        private static void TestRealPlyProp(string repoRoot)
+        {
+            string plyPath = Path.Combine(repoRoot, "ar", "content", "objects", "display-table.ply");
+            byte[] bytes = File.ReadAllBytes(plyPath);
+            DecodedGaussianFrame frame = PlyDecoder.Decode(bytes, computeCalibration: true);
+            Assert(frame.Count > 1000, $"Expected >1000 splats in display-table.ply, got {frame.Count}");
+            Assert(frame.Calibration != null && frame.Calibration.ReferenceHeight > 0.05f, "Auto-calibration failed");
+            Console.WriteLine($"         display-table.ply: {frame.Count} splats, shCoeffs={frame.ShCoeffs}, refHeight={frame.Calibration.ReferenceHeight:F3}m");
+        }
+
+        private static void TestGsseqV1RoundTrip()
+        {
+            byte[] ply = BuildSyntheticPly(antialiased: true);
+            byte[] gseq = WrapGsseq(1, "ply", 30f, new[] { ply });
+            using var ms = new MemoryStream(gseq);
+            var manifest = GsseqContainer.ParseFromStream(ms, "test-v1");
+            Assert(manifest.Version == 1 && manifest.Codec == "ply", "Unexpected v1 manifest");
+            AssertNear(manifest.Fps, 30f, 1e-4f, "fps");
+            Assert(manifest.Frames.Length == 1, "Expected 1 frame");
+
+            var f0 = manifest.Frames[0];
+            var frame = GsseqContainer.DecodeFrame(manifest.Codec, gseq.AsSpan((int)f0.Offset, f0.ByteLength), true);
+            Assert(frame.Count == 2 && frame.Antialiased && frame.ShCoeffs == 3, "v1 decoded metadata mismatch");
+            AssertNear(frame.Splats[0].PosOpacity.X, 1.25f, 1e-5f, "ply x");
+            AssertNear(frame.Splats[0].PosOpacity.W, MathUtil.Sigmoid(2.0f), 1e-5f, "ply alpha");
+            AssertNear(frame.Splats[0].ScalePad.X, MathF.Exp(-2.0f), 1e-5f, "ply scale x");
+            AssertNear(frame.ShData[0], 0.1f, 1e-5f, "ply sh r0");
+            AssertNear(frame.ShData[1], 0.4f, 1e-5f, "ply sh g0");
+            AssertNear(frame.ShData[2], 0.7f, 1e-5f, "ply sh b0");
+        }
+
+        private static void TestGsseqV2Sog2RoundTrip()
+        {
+            // Build a valid 2-splat SOG2 payload with SH1 (3 coeffs, 1 codebook entry)
+            const int count = 2;
+            const int shNCount = 1;
+            const byte shBands = 1; // 3 coeffs -> 9 bytes -> rawShStride = ceil(9/4) = 3 uint32 = 12 bytes
+            const int rawShStride = 3;
+            int total = 48 + 4096 + count * 20 + shNCount * rawShStride * 4;
+            byte[] payload = new byte[total];
+            var span = payload.AsSpan();
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(0, 4), Sog2Decoder.Magic);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(4, 4), count);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(8, 4), shNCount);
+            span[12] = shBands;
+            span[13] = 1; // smallest-three quatEncoding
+            span[14] = 2; // antialiased flag
+
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(16, 4), -1f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(20, 4), -1f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(24, 4), -1f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(28, 4), 1f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(32, 4), 1f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(36, 4), 1f);
+
+            // LUT index 200: scale=0.05, sh0=0.8, shN=0.25, alpha=0.9
+            int lutIdx = 200;
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(48 + (lutIdx * 4 + 0) * 4, 4), 0.05f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(48 + (lutIdx * 4 + 1) * 4, 4), 0.8f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(48 + (lutIdx * 4 + 2) * 4, 4), 0.25f);
+            BinaryPrimitives.WriteSingleLittleEndian(span.Slice(48 + (lutIdx * 4 + 3) * 4, 4), 0.9f);
+
+            int meansOff = 48 + 4096;
+            // Splat 0 at q = 65535 -> v = +1 -> pos = exp(1)-1
+            BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(meansOff + 0, 2), 65535);
+            BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(meansOff + 2, 2), 32768);
+            BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(meansOff + 4, 2), 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(meansOff + 6, 2), 0); // label 0
+
+            int quatOff = meansOff + count * 8;
+            span[quatOff + 0] = 128; span[quatOff + 1] = 128; span[quatOff + 2] = 128; span[quatOff + 3] = 252; // identity
+
+            int scaleOff = quatOff + count * 4;
+            span[scaleOff + 0] = (byte)lutIdx; span[scaleOff + 1] = (byte)lutIdx; span[scaleOff + 2] = (byte)lutIdx;
+
+            int sh0Off = scaleOff + count * 4;
+            span[sh0Off + 0] = (byte)lutIdx; span[sh0Off + 1] = (byte)lutIdx; span[sh0Off + 2] = (byte)lutIdx; span[sh0Off + 3] = (byte)lutIdx;
+
+            int shNOff = sh0Off + count * 4;
+            for (int k = 0; k < 9; k++) span[shNOff + k] = (byte)lutIdx;
+
+            byte[] gseq = WrapGsseq(2, "sog-quantized", 25f, new[] { payload });
+            using var ms = new MemoryStream(gseq);
+            var manifest = GsseqContainer.ParseFromStream(ms, "test-v2");
+            var f0 = manifest.Frames[0];
+            var frame = GsseqContainer.DecodeFrame(manifest.Codec, gseq.AsSpan((int)f0.Offset, f0.ByteLength), false);
+
+            Assert(frame.Count == 2 && frame.Antialiased && frame.ShCoeffs == 3, "SOG2 metadata mismatch");
+            AssertNear(frame.Splats[0].PosOpacity.X, MathF.E - 1f, 1e-4f, "sog x");
+            AssertNear(frame.Splats[0].PosOpacity.Z, -(MathF.E - 1f), 1e-4f, "sog z");
+            AssertNear(frame.Splats[0].PosOpacity.W, 0.9f, 1e-5f, "sog alpha");
+            AssertNear(frame.Splats[0].ScalePad.X, 0.05f, 1e-5f, "sog scale");
+            AssertNear(frame.Splats[0].ColorFlags.X, 0.8f, 1e-5f, "sog r");
+            AssertNear(frame.ShData[0], 0.25f, 1e-5f, "sog sh0");
+        }
+
+        private static void TestGsseqV4Chunk4dvRoundTrip()
+        {
+            const int count = 2;
+            const int chunkCount = 1;
+            const byte shBands = 1; // 3 coeffs -> 9 bytes/point
+            int total = 32 + chunkCount * 20 * 4 + count * 16 + count * 9;
+            byte[] payload = new byte[total];
+            var span = payload.AsSpan();
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(0, 4), Chunk4dvDecoder.Magic);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(4, 4), count);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(8, 4), chunkCount);
+            span[12] = shBands;
+            span[13] = 2; // antialiased
+            span[14] = 20;
+
+            float[] chunk = {
+                -2f, 0f, -1f,   2f, 4f, 3f,     // posMin, posMax
+                -4f, -4f, -4f,  0f, 0f, 0f,     // scaleMin, scaleMax
+                0.1f, 0.2f, 0.3f, 0.9f, 0.8f, 0.7f, // colMin, colMax
+                -0.5f, 0.5f                     // shMin, shMax
+            };
+            for (int i = 0; i < 20; i++)
+                BinaryPrimitives.WriteSingleLittleEndian(span.Slice(32 + i * 4, 4), chunk[i]);
+
+            int pkOff = 32 + 80;
+            // Splat 0: max X (2047), mid Y (512), min Z (0)
+            uint pkPos = (2047u << 21) | (512u << 11) | 0u;
+            // Identity quat: k=0, sx=sy=sz=512 (~0)
+            uint pkRot = (0u << 30) | (512u << 20) | (512u << 10) | 512u;
+            // Max scale (log=0 -> exp=1)
+            uint pkScale = (2047u << 21) | (1023u << 11) | 2047u;
+            // R=255 (0.9), G=0 (0.2), B=255 (0.7), A=255 (1.0)
+            uint pkCol = (255u << 24) | (0u << 16) | (255u << 8) | 255u;
+
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pkOff + 0, 4), pkPos);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pkOff + 4, 4), pkRot);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pkOff + 8, 4), pkScale);
+            BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pkOff + 12, 4), pkCol);
+
+            int shOff = pkOff + count * 16;
+            span[shOff + 0] = 255; // shMax = 0.5
+
+            byte[] gseq = WrapGsseq(4, "chunk-4dv", 25f, new[] { payload });
+            using var ms = new MemoryStream(gseq);
+            var manifest = GsseqContainer.ParseFromStream(ms, "test-v4");
+            var f0 = manifest.Frames[0];
+            var frame = GsseqContainer.DecodeFrame(manifest.Codec, gseq.AsSpan((int)f0.Offset, f0.ByteLength), false);
+
+            Assert(frame.Count == 2 && frame.Antialiased && frame.ShCoeffs == 3, "4DV1 metadata mismatch");
+            AssertNear(frame.Splats[0].PosOpacity.X, 2f, 1e-4f, "4dv x");
+            AssertNear(frame.Splats[0].PosOpacity.Y, 2f, 1e-2f, "4dv y");
+            AssertNear(frame.Splats[0].PosOpacity.Z, -1f, 1e-4f, "4dv z");
+            AssertNear(frame.Splats[0].PosOpacity.W, 1f, 1e-4f, "4dv alpha");
+            AssertNear(frame.Splats[0].ScalePad.X, 1f, 1e-4f, "4dv scale x");
+            AssertNear(frame.Splats[0].ColorFlags.X, 0.9f, 1e-4f, "4dv r");
+            AssertNear(frame.Splats[0].ColorFlags.Y, 0.2f, 1e-4f, "4dv g");
+            AssertNear(frame.Splats[0].ColorFlags.Z, 0.7f, 1e-4f, "4dv b");
+            AssertNear(frame.ShData[0], 0.5f, 1e-4f, "4dv sh0");
+        }
+
+        private static void TestShowBlueprintParity(string repoRoot)
+        {
+            string showPath = Path.Combine(repoRoot, "ar", "content", "stages", "celestial-pavilion", "show.json");
+            var model = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
+            Assert(model.StageId == "celestial-pavilion", "StageId mismatch");
+            AssertNear((float)model.Timeline.Duration, 28f, 1e-4f, "duration");
+            AssertNear((float)model.Timeline.AwakenAtSec, 6f, 1e-4f, "awakenAtSec");
+
+            // Anchor resolution
+            AssertNear((float)ShowBlueprintEvaluator.ResolveAnchorString("awaken+0.5", model.Timeline), 6.5f, 1e-4f, "awaken+0.5");
+            AssertNear((float)ShowBlueprintEvaluator.ResolveAnchorString("end-1.5", model.Timeline), 26.5f, 1e-4f, "end-1.5");
+
+            // Presentation line without prologue
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(model);
+            AssertNear((float)line.Duration, 28f, 1e-4f, "short line duration");
+            var cueAt10 = ShowBlueprintEvaluator.SampleCue(line, 10.0);
+            AssertNear((float)cueAt10.ActorClipTime, 4.0f, 1e-4f, "clipTime at t=10");
+            Assert(!cueAt10.Hold && cueAt10.Act == 1, "act at t=10");
+
+            var cueHold = ShowBlueprintEvaluator.SampleCue(line, 17.0);
+            Assert(cueHold.Hold && cueHold.Act == 2, "hold at t=17");
+
+            // With antigravity 18s prologue
+            model.OpeningEnabled = true;
+            model.OpeningVariant = "antigravity";
+            var longLine = ShowBlueprintEvaluator.BuildPresentationLine(model);
+            AssertNear((float)longLine.IntroDuration, 18f, 1e-4f, "antigravity intro");
+            AssertNear((float)longLine.MainOffsetSec, 12f, 1e-4f, "mainOffsetSec");
+            AssertNear((float)longLine.Duration, 40f, 1e-4f, "long duration");
+        }
+
+        private static void TestCalibrationMatrix()
+        {
+            // Z-up id01 style calibration: sourceUp=(0,0,1), sourceRight=(-1,0,0), sourceFront=(0,1,0)
+            var cal = new ActorCalibration
+            {
+                SourceRight = new Float3(-1f, 0f, 0f),
+                SourceUp = new Float3(0f, 0f, 1f),
+                SourceFront = new Float3(0f, 1f, 0f),
+                Pivot = new Float3(0.25f, -0.2f, 0.05f),
+                ReferenceHeight = 1.4f
+            };
+            Mat4 m = cal.BuildSourceToUnityActorMatrix(1.6f);
+            Float3 foot = m.MultiplyPoint(cal.Pivot);
+            AssertNear(foot.X, 0f, 1e-5f, "pivot x");
+            AssertNear(foot.Y, 0f, 1e-5f, "pivot y");
+            AssertNear(foot.Z, 0f, 1e-5f, "pivot z");
+
+            Float3 head = m.MultiplyPoint(cal.Pivot + cal.SourceUp * cal.ReferenceHeight);
+            AssertNear(head.Y, 1.6f, 1e-4f, "head height");
+        }
+
+        private static void TestAudioPcmDecoder()
+        {
+            byte[] pcm = new byte[8];
+            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(0, 2), short.MinValue);
+            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(2, 2), 0);
+            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(4, 2), 16384);
+            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(6, 2), short.MaxValue);
+            float[] samples = AudioPcmDecoder.DecodeInt16LeToFloat(pcm);
+            Assert(samples.Length == 4, "Expected 4 samples");
+            AssertNear(samples[0], -1f, 1e-6f, "min int16");
+            AssertNear(samples[1], 0f, 1e-6f, "zero int16");
+            AssertNear(samples[2], 0.5f, 1e-6f, "half int16");
+            AssertNear(samples[3], 32767f / 32768f, 1e-6f, "max int16");
+        }
+
+        private static void TestRadixSortMultiChunk()
+        {
+            // 70,000 elements -> 274 blocks (> 256), exercising multi-chunk CSRadixScanBlocks!
+            const int n = 70000;
+            var rng = new Random(1337);
+            var depths = new float[n];
+            var keys = new uint[n];
+            var vals = new uint[n];
+            for (int i = 0; i < n; i++)
+            {
+                depths[i] = (i % 50 == 0) ? 2.5f : (0.02f + (float)rng.NextDouble() * 120f);
+                keys[i] = RadixSortReference.EncodeBackToFrontDepthKey(depths[i]);
+                vals[i] = (uint)i;
+            }
+
+            RadixSortReference.Sort4Pass8Bit(keys, vals, n);
+
+            var seen = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                uint idx = vals[i];
+                Assert(idx < (uint)n && !seen[idx], $"Duplicate or OOB index at {i}: {idx}");
+                seen[idx] = true;
+                if (i > 0)
+                {
+                    Assert(depths[vals[i - 1]] >= depths[idx],
+                        $"Back-to-front order violated at {i}: {depths[vals[i - 1]]} < {depths[idx]}");
+                }
+            }
+        }
+
+        private static int DumpFrameForParity(string path, int frameIdx)
+        {
+            DecodedGaussianFrame frame;
+            string codec;
+            int totalFrames = 1;
+            if (path.EndsWith(".ply", StringComparison.OrdinalIgnoreCase))
+            {
+                codec = "ply";
+                frame = PlyDecoder.Decode(File.ReadAllBytes(path), computeCalibration: true);
+            }
+            else
+            {
+                using var fs = File.OpenRead(path);
+                var manifest = GsseqContainer.ParseFromStream(fs, Path.GetFileNameWithoutExtension(path));
+                codec = manifest.Codec;
+                totalFrames = manifest.Frames.Length;
+                var entry = manifest.Frames[Math.Clamp(frameIdx, 0, totalFrames - 1)];
+                byte[] payload = new byte[entry.ByteLength];
+                fs.Position = entry.Offset;
+                int read = 0;
+                while (read < payload.Length)
+                {
+                    int r = fs.Read(payload, read, payload.Length - read);
+                    if (r <= 0) throw new EndOfStreamException();
+                    read += r;
+                }
+                frame = GsseqContainer.DecodeFrame(manifest.Codec, payload, computeCalibration: true);
+            }
+
+            int[] sampleIndices = { 0, Math.Min(1, frame.Count - 1), frame.Count / 3, frame.Count / 2, frame.Count - 1 };
+            var samples = new JArray();
+            foreach (int idx in sampleIndices)
+            {
+                var s = frame.Splats[idx];
+                var shSample = new JArray();
+                if (frame.ShCoeffs > 0)
+                {
+                    int b = idx * frame.ShCoeffs * 3;
+                    for (int k = 0; k < Math.Min(9, frame.ShCoeffs * 3); k++)
+                        shSample.Add(frame.ShData[b + k]);
+                }
+                samples.Add(new JObject
+                {
+                    ["i"] = idx,
+                    ["pos"] = new JArray(s.PosOpacity.X, s.PosOpacity.Y, s.PosOpacity.Z),
+                    ["alpha"] = s.PosOpacity.W,
+                    ["rot"] = new JArray(s.Rotation.X, s.Rotation.Y, s.Rotation.Z, s.Rotation.W),
+                    ["scale"] = new JArray(s.ScalePad.X, s.ScalePad.Y, s.ScalePad.Z),
+                    ["col"] = new JArray(s.ColorFlags.X, s.ColorFlags.Y, s.ColorFlags.Z),
+                    ["sh"] = shSample
+                });
+            }
+
+            int visibleCount = 0;
+            for (int i = 0; i < frame.Count; i++)
+                if (frame.Splats[i].PosOpacity.W >= MathUtil.MinVisibleAlpha) visibleCount++;
+
+            var output = new JObject
+            {
+                ["codec"] = codec,
+                ["totalFrames"] = totalFrames,
+                ["count"] = frame.Count,
+                ["visibleCount"] = visibleCount,
+                ["shCoeffs"] = frame.ShCoeffs,
+                ["antialiased"] = frame.Antialiased,
+                ["samples"] = samples
+            };
+            Console.WriteLine(output.ToString(Newtonsoft.Json.Formatting.None));
+            frame.Dispose();
+            return 0;
+        }
+
+        private static int DumpShowForParity(string path)
+        {
+            var model = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(path));
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(model);
+            double[] times = { 0.0, 3.0, line.AwakenAtSec, line.PetalAtSec, line.FreezeAtSec + 0.5, line.ReleaseAtSec + 1.0, line.DissolveAtSec + 0.5 };
+            var cues = new JArray();
+            foreach (double t in times)
+            {
+                var c = ShowBlueprintEvaluator.SampleCue(line, t);
+                cues.Add(new JObject
+                {
+                    ["t"] = t,
+                    ["clip"] = c.ActorClipTime,
+                    ["fx"] = c.ActorFx,
+                    ["act"] = c.Act,
+                    ["hold"] = c.Hold,
+                    ["light"] = ShowBlueprintEvaluator.EvaluateCurve(model.LightIntensityCurve, t),
+                    ["density"] = ShowBlueprintEvaluator.EvaluateCurve(model.ParticleDensityCurve, t)
+                });
+            }
+            var output = new JObject
+            {
+                ["stageId"] = model.StageId,
+                ["duration"] = line.Duration,
+                ["introDuration"] = line.IntroDuration,
+                ["mainOffsetSec"] = line.MainOffsetSec,
+                ["awakenAtSec"] = line.AwakenAtSec,
+                ["cues"] = cues
+            };
+            Console.WriteLine(output.ToString(Newtonsoft.Json.Formatting.None));
+            return 0;
+        }
+
+        private static void TestSequenceStreamerLocal()
+        {
+            byte[] f0 = BuildSyntheticPly(antialiased: false);
+            byte[] f1 = BuildSyntheticPly(antialiased: true);
+            byte[] gseq = WrapGsseq(1, "ply", 25f, new[] { f0, f1, f0 });
+            string tmp = Path.Combine(Path.GetTempPath(), $"lumina-test-{Guid.NewGuid():N}.gsseq");
+            try
+            {
+                File.WriteAllBytes(tmp, gseq);
+                GsseqManifest manifest;
+                using (var fs = File.OpenRead(tmp))
+                    manifest = GsseqContainer.ParseFromStream(fs, "tmp");
+
+                using var streamer = new Lumina.Playback.SequenceStreamer(manifest, tmp, prefetchAhead: 3);
+                var decoded0 = streamer.LoadFrameImmediateAsync(0).GetAwaiter().GetResult();
+                var decoded1 = streamer.LoadFrameImmediateAsync(1).GetAwaiter().GetResult();
+                Assert(decoded0.Count == 2 && !decoded0.Antialiased, "Frame 0 mismatch");
+                Assert(decoded1.Count == 2 && decoded1.Antialiased, "Frame 1 mismatch");
+                Assert(streamer.Calibration != null, "Streamer should populate calibration");
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
+
+        private static void TestLanClientIfRunning()
+        {
+            using var client = new Lumina.Playback.LuminaLanClient("http://127.0.0.1:8765");
+            try
+            {
+                var (defId, shows) = client.ListShowsAsync().GetAwaiter().GetResult();
+                Assert(shows.Count > 0, "Expected at least 1 show from live serve.py");
+                var bp = client.GetShowBlueprintAsync(defId).GetAwaiter().GetResult();
+                Assert(!string.IsNullOrEmpty(bp.StageId), "Blueprint missing StageId");
+                Console.WriteLine($"         live serve.py :8765 -> default='{defId}' ({shows.Count} shows, stage='{bp.StageId}')");
+            }
+            catch (Exception ex) when (ex.Message.Contains("refused", StringComparison.OrdinalIgnoreCase) ||
+                                       ex.Message.Contains("actively refused", StringComparison.OrdinalIgnoreCase) ||
+                                       ex is System.Net.Http.HttpRequestException)
+            {
+                Console.WriteLine("         serve.py :8765 not reachable (skipped live LAN check)");
+            }
+        }
+
+        private static void TestMalformedInputsRejected()
+        {
+            bool threw = false;
+            try { GsseqContainer.ParseHeader(new byte[16], 16); }
+            catch (InvalidDataException) { threw = true; }
+            Assert(threw, "Invalid GSSEQ magic must throw InvalidDataException");
+
+            threw = false;
+            try { PlyDecoder.ParseHeader(Encoding.ASCII.GetBytes("not a ply")); }
+            catch (InvalidDataException) { threw = true; }
+            Assert(threw, "Invalid PLY must throw InvalidDataException");
+        }
+
+        private static byte[] BuildSyntheticPly(bool antialiased)
+        {
+            var sb = new StringBuilder();
+            sb.Append("ply\nformat binary_little_endian 1.0\n");
+            if (antialiased) sb.Append("comment antialiased 1\n");
+            sb.Append("element vertex 2\n");
+            string[] props = {
+                "x","y","z","f_dc_0","f_dc_1","f_dc_2",
+                "f_rest_0","f_rest_1","f_rest_2","f_rest_3","f_rest_4","f_rest_5","f_rest_6","f_rest_7","f_rest_8",
+                "opacity","scale_0","scale_1","scale_2","rot_0","rot_1","rot_2","rot_3"
+            };
+            foreach (var p in props) sb.Append($"property float {p}\n");
+            sb.Append("end_header\n");
+            byte[] headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
+            int stride = props.Length * 4;
+            byte[] buf = new byte[headerBytes.Length + stride * 2];
+            Buffer.BlockCopy(headerBytes, 0, buf, 0, headerBytes.Length);
+
+            float[] v0 = {
+                1.25f, 0.5f, -0.75f,  0f, 0f, 0f,
+                0.1f, 0.2f, 0.3f,  0.4f, 0.5f, 0.6f,  0.7f, 0.8f, 0.9f,
+                2.0f,  -2.0f, -2.0f, -2.0f,  1f, 0f, 0f, 0f
+            };
+            float[] v1 = {
+                1.0f, 1.5f, -0.5f,  0f, 0f, 0f,
+                0f, 0f, 0f,  0f, 0f, 0f,  0f, 0f, 0f,
+                2.0f,  -2.0f, -2.0f, -2.0f,  1f, 0f, 0f, 0f
+            };
+            for (int i = 0; i < v0.Length; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(headerBytes.Length + i * 4, 4), v0[i]);
+                BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(headerBytes.Length + stride + i * 4, 4), v1[i]);
+            }
+            return buf;
+        }
+
+        private static byte[] WrapGsseq(int version, string codec, float fps, byte[][] frames)
+        {
+            // Two-pass header padding to 8-byte alignment
+            long cursor = 0;
+            string BuildJson(long dataStart)
+            {
+                var arr = new JArray();
+                long off = dataStart;
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    arr.Add(new JObject
+                    {
+                        ["sourceFrame"] = i,
+                        ["offset"] = off,
+                        ["byteLength"] = frames[i].Length
+                    });
+                    off += frames[i].Length;
+                }
+                return new JObject
+                {
+                    ["version"] = version,
+                    ["codec"] = codec,
+                    ["compression"] = "none",
+                    ["name"] = "unit-test",
+                    ["fps"] = fps,
+                    ["frames"] = arr
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            string j0 = BuildJson(1024);
+            int paddedLen = ((Encoding.UTF8.GetByteCount(j0) + 64 + 7) / 8) * 8;
+            long start = 8 + paddedLen;
+            string j1 = BuildJson(start);
+            byte[] jBytes = Encoding.UTF8.GetBytes(j1);
+            byte[] hdr = new byte[paddedLen];
+            Array.Fill(hdr, (byte)' ');
+            Buffer.BlockCopy(jBytes, 0, hdr, 0, jBytes.Length);
+
+            cursor = start;
+            foreach (var f in frames) cursor += f.Length;
+            byte[] outBuf = new byte[cursor];
+            BinaryPrimitives.WriteUInt32LittleEndian(outBuf.AsSpan(0, 4), GsseqContainer.Magic);
+            BinaryPrimitives.WriteUInt32LittleEndian(outBuf.AsSpan(4, 4), (uint)paddedLen);
+            Buffer.BlockCopy(hdr, 0, outBuf, 8, paddedLen);
+            long writeOff = start;
+            foreach (var f in frames)
+            {
+                Buffer.BlockCopy(f, 0, outBuf, (int)writeOff, f.Length);
+                writeOff += f.Length;
+            }
+            return outBuf;
+        }
+    }
+}

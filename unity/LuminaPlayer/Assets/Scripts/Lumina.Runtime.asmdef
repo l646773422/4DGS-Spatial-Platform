@@ -1,0 +1,24 @@
+{
+  "name": "Lumina.Runtime",
+  "rootNamespace": "Lumina",
+  "references": [
+    "Lumina.Core",
+    "Unity.InputSystem",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.XR.Management",
+    "Unity.XR.OpenXR",
+    "Unity.XR.Hands",
+    "UnityEngine.UI",
+    "glTFast"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
