@@ -18,8 +18,7 @@ export class ThreeStageHost {
   this.production=production;this.desktop=desktop;
   this.gl=gl;
   this.canary=canary;
-  this.units=gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-  resetSharedState(gl,this.units); // r170 uploads placeholder textures in its constructor.
+  resetSharedState(gl,this.canaryUnits); // r170 uploads placeholder textures in its constructor.
   // WebGLState in the pinned r170 creates one 1px fallback per target.
   // They stay bound after the constructor and renderer.dispose() omits them.
   // Unit zero is empty on entry, so no actor or compositor texture can be
@@ -103,6 +102,7 @@ export class ThreeStageHost {
  diagnostics(){
   const {render,memory}=this.renderer.info;
   return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
+   stageTarget:this.stageTarget,stageExperiments:this.box?.experiments,
    geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger,lastProgram:this.lastProgram};
  }
 
@@ -129,6 +129,11 @@ export class ThreeStageHost {
   this.hasOpaqueDepth=this.active&&box.hasOpaqueDepth!==false;
  }
 
+ get canaryUnits(){
+  if(!this.canary)return 0;
+  return this.units??=this.gl.getParameter(this.gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+ }
+
  pollute(index,fb){
   if(!this.canary)return;
   // Poison a previous pass instead of changing the runtime's draw buffer.
@@ -139,7 +144,7 @@ export class ThreeStageHost {
 
  native(index,fb,view,vao){
   this.pollute(index,fb);
-  bindNative(this.gl,fb,view.viewport,vao,this.units);
+  bindNative(this.gl,fb,view.viewport,vao,this.canaryUnits);
   this.canary?.verify(index,fb,view,vao);
  }
 
@@ -157,7 +162,7 @@ export class ThreeStageHost {
   box.eye(view,lens,camera.projectionMatrixInverse);
   if(pass==='C')this.pollute(2,fb);
   renderer.resetState();
-  resetSharedState(gl,this.units);
+  resetSharedState(gl,this.canaryUnits);
   xrRT.texture.colorSpace=linear?T.LinearSRGBColorSpace:T.SRGBColorSpace;
   renderer.setRenderTargetFramebuffer(xrRT,fb);
   try{
@@ -166,6 +171,22 @@ export class ThreeStageHost {
    renderer.setRenderTarget(xrRT);
    renderer.setScissorTest(true);
    selectColorOutput(gl,fb);
+   // Query the bound Pass A target only on first use / replacement. The XR
+   // layer's antialias flag alone says nothing about its sample count.
+   if(pass==='A'){
+    this.sampleCache??=new WeakMap();
+    if(!this.sampleCache.has(fb)){
+     const kind=this.desktop?(linear?'desktop-hdr':'desktop-sdr'):isXRFramebuffer(fb)?'xr-layer':'offscreen';
+     let sampleBuffers=null,samples=null;
+     try{
+      sampleBuffers=gl.getParameter(gl.SAMPLE_BUFFERS);
+      samples=gl.getParameter(gl.SAMPLES);
+     }catch{} // Keep unavailable counts distinct from single-sample.
+     this.sampleCache.set(fb,Object.freeze({kind,sampleBuffers,samples,
+      multisampled:sampleBuffers==null||samples==null?null:sampleBuffers===1&&samples>1}));
+    }
+    this.stageTarget=this.sampleCache.get(fb);
+   }
    if(pass==='C')this.canary?.verify(2,fb,view,null);
    // Compile per output colour space, under the actual borrowed target.
    // No framebuffer or XRFrame escapes the synchronous draw.

@@ -85,6 +85,24 @@ function sceneSpreadBounds(scene){
  return {center,radius};
 }
 
+class EmptyStageStub{
+ constructor(){
+  this.id='empty';this.warmed=true;this.primed=true;this.active=false;
+  this.production=true;this.hasOpaqueDepth=false;this.stageTarget=null;
+  this.box={name:'空场景（纯高斯基线）',grounding:null,shadow:null,experiments:null};
+ }
+ update(){}
+ draw(){}
+ native(){}
+ dispose(){}
+ diagnostics(){
+  return {id:'empty',ready:true,calls:0,triangles:0,geometries:0,textures:0,
+   ledger:{geometryBytes:0,textureBytes:0,environmentBytes:0,ktx2Bytes:0,textureAllocations:0,
+    decodedHdrBytes:0,uploadedHdrBytes:0,loadPeakBytes:0,peakPmremBytes:0,downloadBytes:0,
+    environmentFallback:null,totalAllocatedBytes:0}};
+ }
+}
+
 export class XRObjectRenderer extends SpatialOverlayRenderer {
  constructor(gl,modelQuality,{accumulation,balanced=false,bench=null}={}){
   super(gl,{paintHud,panelWidth:WIDTH,panelHeight:HEIGHT,hudHeight:800,eyeMarkers:false});
@@ -195,6 +213,16 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stagePending=true;
   this.vrEnvironment.releaseEnvironment();
   this.virtualHands.setEnvironment(null,null);
+  if(new URLSearchParams(globalThis.location?.search).get('emptyStage')==='1'){
+   const {FrameGpuMeter}=await import('./stage/quality.js');
+   signal.throwIfAborted();
+   if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
+   this.qualityTimer=new FrameGpuMeter(this.gl);
+   this.stage=new EmptyStageStub();
+   this.stagePending=false;
+   this.resourceEvent?.('stage-prefilter','empty');
+   return {name:this.stage.box.name,cardInput:null};
+  }
   let host;
   try{
    const [{ThreeStageHost},{FrameGpuMeter}]=await Promise.all([
@@ -202,7 +230,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    ]);
    signal.throwIfAborted();
    if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
-   host=new ThreeStageHost(this.gl,{production:true,desktop:!!this.desktopTarget});
+   host=new ThreeStageHost(this.gl,{production:true,desktop:!!this.desktopTarget&&!this.picoPreview});
    this.loadingStage=host;
    await host.load(id,signal,config);
    signal.throwIfAborted();
@@ -237,6 +265,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  render(frame,scene,framebuffer){
   this.waitingForFocus=!!scene.focusPanel;
+  this.blendMode=frame.environmentBlendMode??(scene.virtual?'opaque':'alpha-blend');
   this.propLayer=this.premiere?{viewer:inverseRigid(frame.viewerMatrix),grade:scene.stageState?.grade,sortMs:0,sorts:0}:null;
   // While the OS has focus, submit just one head-relative quad per eye.
   // During loading keep stage compilation and the first actor draw intact,
@@ -245,9 +274,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    (scene.focusPanel||scene.state.arrival&&(!this.stage||this.stage.warmed&&!scene.motions?.length)))
    return this.renderWaitingPanel(frame,scene,framebuffer);
   if(this.waitingPanel){this.lastHud=null;this.waitingPanel=null;}
-  this.virtual=scene.virtual;
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
-  this.blendMode=frame.environmentBlendMode??(this.virtual?'opaque':'alpha-blend');
   this.stage?.update(frame,scene,this.blendMode);
   if(this.stage)frame.evidence?.step('stage.update');
   const openingHud=scene.state.opening?(scene.state.roomWait?'room-wait':scene.state.menu):null;
@@ -270,18 +297,18 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.layerPixels=frame.framebufferWidth*frame.framebufferHeight;
   const gl=this.gl,label=scene.state.arrival.label;
   const model=scaled(scene.panel,...scene.panelSize,1);
+  const opaqueBlack=this.opaqueBackground(scene);
   let eyes=0;
   for(const view of frame.views){
    const v=view.viewport;
    if(!v||v.width<=0||v.height<=0)continue;
    // The native HUD uses texture unit 0 only. No Three state or XR target is retained.
-   bindNative(gl,fb,v,this.vao,1);
+   bindNative(gl,fb,v,this.vao);
    if(!eyes){
     if(this.waitingPanel!==label)this.lastHud=null;
     if(!scene.focusPanel||this.waitingPanel!==label)this.updateHud(scene.state);
     this.waitingPanel=label;
    }
-   const opaqueBlack=frame.environmentBlendMode==='opaque'||(this.premiere&&!scene.focusPanel);
    gl.clearColor(0,0,0,opaqueBlack?1:0);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    frame.evidence?.step('clear');
@@ -293,12 +320,21 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   return eyes;
  }
 
- clear(framebuffer){
-  super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer);
-  if(this.stage&&(this.blendMode==='opaque'||(this.premiere&&!this.desktopTarget&&(this.renderScene?.state?.arrival||!this.stage.warmed)))){
-   this.gl.clearColor(0,0,0,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+ opaqueBackground(scene){
+  if(this.desktopTarget||this.blendMode==='additive'||scene.isInVr===false||scene.lens?.opacity>0)return false;
+  if(scene.focusPanel)return this.blendMode==='opaque';
+  if(this.premiere&&scene.state.arrival)return true;
+  const {stageState,environment}=scene;
+  if(this.stage){
+   // The stage edge can be fully visible while the rest of the house is still fading in.
+   return this.stage.warmed&&stageState?.target>=.999&&stageState.reveal>=.999&&(stageState.house??1)>=.999;
   }
-  else if(!this.stage&&this.virtual){this.gl.clearColor(.046,.073,.09,1);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
+  if(!environment||environment.id==='mr')return !!scene.virtual;
+  return !this.stagePending&&environment.reveal>=.999;
+ }
+
+ clear(framebuffer,opaque){
+  super.clear(this.stage&&this.desktopTarget?this.desktopTarget.stageFramebuffer:framebuffer,opaque);
  }
 
  beforeRender(frame,scene){
@@ -388,8 +424,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
       const phase=actorFx==='statue'?(scene.evaluated?.statueSweep??fxProgress):fxProgress;
       animation.fx={mode,progress:phase,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
      }
-     animation.stageLight={...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
-      premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
+     animation.stageLight=this.stage?.id==='empty'?{strength:0}:
+      {...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
+       premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
     }
     // Prime the actual actor variant, including Float resolve and stamp, at
     // zero opacity before exposing the first audio clock sample.
@@ -450,6 +487,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
   target.accumulation=scene.stageState?.accumulation??this.accumulation;
+  if(this.desktopTarget?.msaaFb&&target.accumulation==='float')target.resolveDepth=true;
   if(this.budget&&target.accumulation!=='direct')target.actorScale=this.actorScale;
   const layer=this.propLayer;
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
@@ -464,7 +502,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(this.stage){
    const primary=this.motionFrames[0],state=scene.stageState;
    if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
-      (this.desktopTarget||primary.actor.renderer.lastDrawStats.floatAccum)){
+      ((this.desktopTarget&&!this.picoPreview)||primary.actor.renderer.lastDrawStats.floatAccum)){
     primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...target,pass:'depth'});
    }
    this.stage.draw('C',view,target.framebuffer);
@@ -566,6 +604,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     {...this.renderScene.stageState.adaptive,timer:this.qualityTimer.snapshot()}:null,
    glLost:!!this.gl?.isContextLost?.(),
    modelQuality:this.modelQuality,actorScale:this.actorScale,
+   floatAccum:this.motionFrames?.[0]?.actor.renderer?.lastDrawStats?.floatAccum??motions[0]?.float??null,
    overlayDrawCalls:this.overlayDrawCalls??0,
    objectSplats:this.showSplats??this.objects?.getMemoryLedger().atlasPoints??0,
    objectSorts:this.propLayer?.sorts??0,objectSortMs:this.propLayer?.sortMs??0,

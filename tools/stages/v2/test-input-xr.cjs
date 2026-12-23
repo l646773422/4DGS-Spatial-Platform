@@ -123,10 +123,19 @@ run('v2-xr-input',async({page,origin,save,file,requests})=>{
     }
     if(scene.snapshot.rays.length)throw Error('Unexpected standby ray');
    };
-   const fingers=async(mode,n=3)=>{
-    f.setHand({wrist:[.2,1.28,-.42],'thumb-tip':[.21,1.27,-.43],
-     'index-finger-tip':[mode==='pinch'?.22:.28,1.27,-.43],
-     'middle-finger-tip':[mode==='snap'?.219:.31,1.27,-.43]});
+   // Four mock XR samples at 20 ms cover the minimum contact interval.
+   const fingers=async(mode,n=mode==='snap'?4:3,low=false)=>{
+    const sign=f.session.inputSources[0].handedness==='left'?-1:1;
+    const joints={wrist:[.2*sign,1.28,-.42],'thumb-tip':[.21*sign,1.27,-.43],
+     'index-finger-tip':[(mode==='pinch'?.22:.28)*sign,1.27,-.43],
+     'middle-finger-tip':[(mode==='snap'?.219:.31)*sign,1.27,-.43]};
+    if(mode==='pad'){
+     joints['index-finger-tip']=[.234*sign,1.27,-.43];
+     joints['middle-finger-phalanx-distal']=[.21*sign,1.287,-.412];
+     joints['middle-finger-tip']=[.21*sign,1.252,-.412];
+    }
+    if(low)for(const joint of Object.values(joints))joint[1]-=.55;
+    f.setHand(joints);
     await step(n);
    };
    const record=()=>[scene.standby,scene.snapshot.clock.playing];
@@ -138,15 +147,25 @@ run('v2-xr-input',async({page,origin,save,file,requests})=>{
    states.push(record());
    for(const delay of [0,1250,850]){
     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
-    await fingers('snap',2);
-    if(delay===850)await new Promise(resolve=>setTimeout(resolve,1050));
+    if(delay===1250){
+     await fingers('snap',4,true);await fingers('open',3,true);
+     states.push(record());
+     await fingers('snap');await fingers('open',3,true);
+     states.push(record());
+    }
+    if(delay===850){
+     f.session.inputSources[0].handedness='left';
+     await fingers('pad',2);
+     await new Promise(resolve=>setTimeout(resolve,1050));
+     if(scene.snapshot.snapFeedback?.phase!=='ready')throw Error('Left middle pad did not charge on entry');
+    }else await fingers('snap');
     await fingers('open');
     states.push(record());
    }
    f.setHand(null);await step(3);
    return states;
   });
-  assert.deepEqual(steps,[[true,false],[true,false],[false,true],[true,false],[false,true]]);
+  assert.deepEqual(steps,[[true,false],[true,false],[false,true],[false,true],[false,true],[true,false],[false,true]]);
   const metrics=await page.evaluate(()=>({views:premiere.diagnostics.current.viewCount,errors:premiere.diagnostics.current.errors,
    counts:premiere.host.renderer.diagnosticsSnapshot().ledger}));
   assert.equal(metrics.views,2);assert.deepEqual(metrics.errors,[]);

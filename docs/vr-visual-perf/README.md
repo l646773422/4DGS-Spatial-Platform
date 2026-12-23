@@ -1,6 +1,10 @@
 # VR 画质 · 性能 · 演出启幕长期专题（PICO Space Pro 实机导向）
 
 > **核心原则**：移动 XR 端（PICO Space Pro / Adreno 840）算力高度受限，**算力必须用在刀刃上**；一切效果判断以**头显双眼实观 + 真机帧率遥测**为准，不再以 PC HDR 预览掩盖 VR 短板，且绝不靠静默降分辨率/降画质掩盖问题。
+>
+> **详细方案与审阅决议**：
+> - Phase A 初稿 / 审阅 / 定稿：[PLAN-v1.md](./PLAN-v1.md) · [REVIEW-opus-5-5.md](./REVIEW-opus-5-5.md) · [PLAN-v2-RESOLUTION.md](./PLAN-v2-RESOLUTION.md)（已合入 `main` 并完成首批 PICO Space Pro 真机实测，`323eef0` 默认启用 Direct MSAA + `foveation=0.5`）
+> - **Phase B 舞台性能、VR 质感与八台专属启幕**：初稿 [PHASE-B-STAGE-PLAN.md](./PHASE-B-STAGE-PLAN.md) · 审阅 [PHASE-B-REVIEW-codex-astra.md](./PHASE-B-REVIEW-codex-astra.md) · **执行决议 [PHASE-B-RESOLUTION.md](./PHASE-B-RESOLUTION.md)**（按 B0 → Wave B1 零重烘独立交付 → Wave B2 按单台分支烘焙推进）
 
 ---
 

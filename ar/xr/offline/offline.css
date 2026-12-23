@@ -2,7 +2,7 @@
  padding:14px 20px;border:1px solid #e8b97a;border-radius:14px;text-align:center;backdrop-filter:blur(12px)}
 #castBar,#space-pro-check,.asset-links,.local-sequence,#snap-trace {display:none!important}
 html[data-offline][data-classic="0"] nav a.home-link {display:none!important}
-html[data-offline] #receipt {display:none!important}
+html[data-offline] #receipt,html[data-offline] #picoEntry {display:none!important}
 html[data-offline] #castPreflight[data-status="ok"] {display:none!important}
 [data-shows="1"] :is(#venues,[data-action="venue"]) {display:none!important}
 

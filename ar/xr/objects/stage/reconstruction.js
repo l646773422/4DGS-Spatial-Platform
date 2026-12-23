@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {opaqueDisplayGLSL} from './display.js';
 
 // Shared rendering mechanism. The building itself defines the propagation
 // coordinates and order. The normal program has no kill instruction.
@@ -14,9 +15,16 @@ const wave=`
   return mix(color,lineTint*(.12+fringe*1.53),intensity)+lineTint*exp(-edge*32.)*.52;
  }`;
 
-export function reconstruction(mesh,space,axis,bias,color){
- const stable=mesh.material;
+export function reconstruction(mesh,space,axis,bias,color,frontOnly=false,steadyGeometry){
+ const scanGeometry=mesh.geometry;
+ // For a partitioned surface, the first program shades every region.
+ // Draw its scan variant across the original index range in one pass.
+ const steady=mesh.material,stable=Array.isArray(steady)?steady[0]:steady,authoredSide=stable.side;
  const variant=stable.clone();
+ // A cut through a closed mesh can still reveal its inside. Never
+ // propagate steady-state culling to the discard-capable scan program.
+ variant.side=authoredSide;
+ if(frontOnly&&authoredSide===T.DoubleSide)stable.side=T.FrontSide;
  if(stable.isShaderMaterial)variant.uniforms=stable.uniforms;
  const assembly={value:0},direction={value:new T.Vector4(...axis,bias)};
  const tint={value:new T.Color(color)};
@@ -31,21 +39,25 @@ export function reconstruction(mesh,space,axis,bias,color){
   shader.fragmentShader=wave+shader.fragmentShader;
   if(stable.isShaderMaterial){
    shader.fragmentShader=shader.fragmentShader.replace('vec4(c*gain,1.)','vec4(assemble(c)*gain,1.)')
-    .replace('gl_FragColor=vec4(displayRGB(c*gain)','c=assemble(c); gl_FragColor=vec4(displayRGB(c*gain)');
+    // ANGLE D3D11 can lose the result of a discard-capable function nested in displayRGB.
+    .replace('gl_FragColor=vec4(displayRGB(c*gain','c=assemble(c); gl_FragColor=vec4(displayRGB(c*gain');
   }else{
-   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-    'outgoingLight=assemble(outgoingLight);\n#include <opaque_fragment>');
+   const output=shader.fragmentShader.includes(opaqueDisplayGLSL)?opaqueDisplayGLSL:'#include <opaque_fragment>';
+   shader.fragmentShader=shader.fragmentShader.replace(output,'outgoingLight=assemble(outgoingLight);\n'+output);
   }
  };
  // Compile the inactive variant together with the steady mesh and retain it
  // in the scene inventory for disposal even when interrupted mid-wave.
- const reserve=new T.Mesh(mesh.geometry,variant);
+ const reserve=new T.Mesh(scanGeometry,variant);
  reserve.visible=false;
  mesh.add(reserve);
+ if(steadyGeometry)mesh.geometry=steadyGeometry;
  return progress=>{
   mesh.visible=progress>0;
   assembly.value=progress;
-  mesh.material=progress>=1||progress<=0?stable:variant;
+  const scanning=progress>0&&progress<1;
+  mesh.material=scanning?variant:steady;
+  if(steadyGeometry)mesh.geometry=scanning?scanGeometry:steadyGeometry;
  };
 }
 

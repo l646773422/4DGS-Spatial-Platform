@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {additive} from './lens.js';
+import {additive,pointCaps} from './lens.js';
 import {reconstruction} from './reconstruction.js';
 
 const TAU=Math.PI*2;
@@ -337,6 +337,7 @@ function sparks(lights){
 }
 const pointVertex=`
  uniform vec4 travel,viewport;
+ uniform vec2 pointCaps;
  attribute vec4 seed;
  varying vec3 ray;
  void main(){
@@ -346,7 +347,7 @@ const pointVertex=`
   vec4 view=modelViewMatrix*vec4(p,1.);
   float size=.5*viewport.w*projectionMatrix[1][1]*seed.x/max(.36,-view.z);
   gl_Position=projectionMatrix*view;
-  gl_PointSize=clamp(size,1.36,58.);
+  gl_PointSize=min(pointCaps.y,max(size,1.36));
   float power=(1.-smoothstep(21.,27.,abs(p.y)))*smoothstep(.72,2.,-view.z);
   ray=vec3(seed.y,seed.w,power*(1.-smoothstep(travel.w*1.25-.041,travel.w*1.25,p.y*.0175+.492)));
  }`;
@@ -367,7 +368,8 @@ export function createObservatoryLift(back,u){
  group.position.set(X,0,Z);group.rotation.y=Math.atan2(-X,-Z);
  back.add(group);
  const travel=new T.Vector4();
- const uniforms={stageInverse:u.stageInverse,gain:u.gain,viewport:u.viewport,travel:{value:travel},shaftScale:{value:1}};
+ const uniforms={stageInverse:u.stageInverse,gain:u.gain,viewport:u.viewport,pointCaps:u.pointCaps??pointCaps(),
+  travel:{value:travel},shaftScale:{value:1}};
  function add(name,geometry,vertexShader,fragmentShader,order,style={},points=false){
   const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,...style});
   const item=points?new T.Points(geometry,material):new T.Mesh(geometry,material);

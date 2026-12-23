@@ -1,5 +1,5 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {additive} from './lens.js';
+import {additive,pointCaps} from './lens.js';
 
 // Pass A only. The host punches the lens once after A, before the Gaussian pass.
 const color=`
@@ -52,6 +52,7 @@ const skyFragment=color+`
  }`;
 
 const beamVertex=`
+ uniform vec4 uRitual;
  varying vec3 hit,tint,lateral;
  varying vec4 origin,axisLength;
  void main(){
@@ -61,6 +62,9 @@ const beamVertex=`
   lateral=normalize(m[0].xyz);
   axisLength=vec4(normalize(m[1].xyz),length(m[1].xyz));
   tint=instanceColor;
+  float inner=step(1.5,float(gl_InstanceID));
+  float crest=1.-smoothstep(0.,.34,abs(uRitual.y-(.32+.41*inner)));
+  tint*=1.+uRitual.w*crest*.79;
   gl_Position=projectionMatrix*vec4(hit,1.);
  }`;
 
@@ -128,6 +132,7 @@ const pointVertex=`
  attribute vec4 seed;
  uniform float clock;
  uniform vec4 viewport,response;
+ uniform vec2 pointCaps;
  varying vec3 tint;
  varying vec2 glow;
  void main(){
@@ -143,7 +148,7 @@ const pointVertex=`
   if(!air)gl_Position.z=gl_Position.w*.9999999;
   float pixels=.5*viewport.w*projectionMatrix[1][1];
   float diameter=seed.x*pixels/(air?max(.3,distanceToEye):1.);
-  gl_PointSize=clamp(diameter,2.3,air?11.:23.);
+  gl_PointSize=min(pointCaps.x,clamp(diameter,2.3,air?11.:23.));
   tint=mix(vec3(.32,.57,1.),vec3(.98,.85,1.),fract(phase*.781));
   if(fract(phase*3.95)>.964)tint=vec3(1.,.63,.23);
   float energy=seed.y*(.88+.12*sin(clock*.68+phase));
@@ -204,7 +209,7 @@ export function buildAtmosphere({back,uniforms}){
  const group=new T.Group();
  group.name='Nova atmosphere';
  back.add(group);
- const shared={...uniforms,haze:{value:haze},fade:{value:1},clock:{value:0},response:{value:new T.Vector4()}};
+ const shared={...uniforms,pointCaps:uniforms.pointCaps??pointCaps(),haze:{value:haze},fade:{value:1},clock:{value:0},response:{value:new T.Vector4()}};
  const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
   uniforms:shared,vertexShader:skyVertex,fragmentShader:skyFragment,
   transparent:true,depthWrite:false,side:T.BackSide
@@ -251,7 +256,8 @@ export function buildAtmosphere({back,uniforms}){
   for(let i=0;i<beams.count;i++){
    const {source,side}=lamps[i];
    const inner=i>=2;
-   const sweep=Math.sin(t*.31+(inner?.8:0.));
+   const lead=shared.uRitual?.value.z??0;
+   const sweep=Math.sin(t*.31+(inner?.8:0.)+lead);
    span.set(side*(inner?3.21+.22*sweep:1.85-.25*sweep),.04,inner?-1.45:-2.34);
    span.sub(source);
    const width=inner?.64:.80;

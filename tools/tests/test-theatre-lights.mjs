@@ -32,14 +32,19 @@ const show={...base,opening:{enabled:true,startMode:'interactive',variant:'antig
 assert.deepEqual(validateShowBlueprint(show).errors,[]);
 assert.ok(!validateShowBlueprint({...show,timeline:{...show.timeline,continuous:1}}).ok);
 const compiled=compileCueSheet(show),{line}=compiled;
-assert.deepEqual([line.awakenAtSec,line.transitionSec,line.duration],[24,22.75,46]);
+assert.deepEqual([line.awakenAtSec,line.transitionSec,line.duration],[18,16.75,40]);
+assert.equal(line.introVariant,'antigravity');
+for(const [variant,duration] of [['default',20],['codex',24],['codebuddy',24]]){
+ const other=compileCueSheet({...show,opening:{...show.opening,variant}}).line;
+ assert.deepEqual([other.introVariant,other.introDuration],[variant,duration]);
+}
 assert.equal(compiled.interactions.allowPetalPick,false);
 assert.equal(compiled.interactions.allowIgnite,false);
 const action={...show.actionCues[0],actorClipTime:0,duration:.4};
 for(const take of ['first','second']){
  const cues={...compiled,actionCues:[{...action,take}]};
  for(let i=0;i<6;i++){
-  const hit=actionsAt(cues,24+i*7.5+.1,{clipLength:7.5});
+  const hit=actionsAt(cues,line.awakenAtSec+i*7.5+.1,{clipLength:7.5});
   assert.equal(!!hit[action.kind],i%2===0?take==='first':take==='second');
  }
 }
@@ -49,25 +54,25 @@ function stage(t){
  const lit=entryLighting(lighting(clock,{line},scene),line,clock,null);
  return directStage({...lit,house:1},evaluateBlueprintAtTime(show,compiled,t),clock,null,false);
 }
-assert.equal(arrivalOpacity(line,23.99),0);
-assert.equal(arrivalOpacity(line,24),1);
-assert.deepEqual(stage(24).theatreCues,[0,0,0,0]);
-assert.equal(stage(24).light,0);
-assert.equal(stage(24).grade.exposure,0);
+assert.equal(arrivalOpacity(line,17.99),0);
+assert.equal(arrivalOpacity(line,18),1);
+assert.deepEqual(stage(18).theatreCues,[0,0,0,0]);
+assert.equal(stage(18).light,0);
+assert.equal(stage(18).grade.exposure,0);
 for(const [age,group] of [[.8,0],[1.7,1],[2.4,2],[3.4,3]]){
- const {theatreCues:weights,built,grade}=stage(24+age);
+ const {theatreCues:weights,built,grade}=stage(18+age);
  assert.equal(built,1);assert.ok(grade.exposure>0);
  assert.ok(weights[group]>0&&weights[group]<1);
  assert.ok(weights.slice(0,group).every(v=>v===1));
  assert.ok(weights.slice(group+1).every(v=>v===0));
 }
-for(const t of [27.8,34,35.7,44.5,46,55,75,36001.2]){
+for(const t of [21.8,28,29.7,38.5,40,55,75,36001.2]){
  const s=stage(t);
  assert.deepEqual(s.theatreCues,[1,1,1,1]);
  assert.equal(s.hold,0);assert.equal(s.grade.exposure,.92);
  assert.equal(s.built,1);
  const cue=sampleCue(line,t,7.5);
- assert.equal(cue.actorClipTime,(t-24)%7.5);
+ assert.equal(cue.actorClipTime,(t-line.awakenAtSec)%7.5);
  assert.equal(cue.ended,false);assert.equal(cue.actorFx,null);assert.equal(cue.hold,false);
  assert.equal(cue.openingTime,null);
  assert.ok(evaluateBlueprintAtTime(show,compiled,t).effects['follow-shaft'].intensity>0);
@@ -76,14 +81,14 @@ const transport=new ShowTransport(null,line);
 const tick=t=>transport.tick({time:t*1000});
 tick(0);assert.equal(tick(75).time,75);
 assert.equal(transport.ended,false);
-assert.equal(tick(76).actorClipTime,2);
+assert.equal(tick(76).actorClipTime,8);
 assert.ok(transport.trigger({kind:'wave',side:'left'}));
 assert.equal(tick(76.5).events.length,1);
 transport.pause();assert.equal(tick(90).time,76.5);
 transport.resume();tick(91);assert.equal(tick(92).time,77.5);
-transport.seek(175);assert.equal(tick(93).actorClipTime,1);
+transport.seek(175);assert.equal(tick(93).actorClipTime,7);
 transport.preview(10);assert.equal(tick(94).openingTime,10);
-transport.commitPreview(55);assert.equal(tick(95).actorClipTime,1);
+transport.commitPreview(55);assert.equal(tick(95).actorClipTime,7);
 transport.replay();assert.equal(tick(96).openingTime,0);
 const short=compileCueSheet(base).line;
 transport.select(short);
@@ -99,7 +104,7 @@ const buffer=(length,sample=0)=>{
  return {length,duration:length/hz,getChannelData:i=>channels[i]};
 };
 const main=buffer(28*hz,.25);
-const intro=buffer(24*hz,-.125);
+const intro=buffer(line.introDuration*hz,-.125);
 const reader=new ProgrammeReader({main:{buffer:main},intro:{buffer:intro}},line,show.audio);
 const audio={ctx:{createBuffer:(_,n)=>buffer(n)},checkBudget(){}};
 const stream=new WindowTrack(audio,reader,{...line,fillToEnd:true});
@@ -120,7 +125,7 @@ for(let channel=0;channel<2;channel++){
  data.fill(0);data.fill(.25,6*hz,16*hz);data.fill(-.375,18*hz);
  data.fill(.25,5.5*hz,6*hz);data.fill(-.375,17.5*hz,18*hz);
 }
-for(const [t,from,to] of [[34,.25,-.375],[44,-.375,.25],[54,.25,-.375],[364,-.375,.25]]){
+for(const [t,from,to] of [[28,.25,-.375],[38,-.375,.25],[48,.25,-.375],[358,-.375,.25]]){
  const block=buffer(hz);
  await reader.render(block,(t-.5)*hz,new AbortController().signal);
  const left=block.getChannelData(0);
@@ -141,7 +146,7 @@ for(const samples of [6000,48000]){
  }}};
  const stream=new ProgrammeReader({main:local},line,show.audio);
  const seam=buffer(2048);
- await stream.render(seam,24*hz+samples*128-1024,new AbortController().signal);
+ await stream.render(seam,line.introDuration*hz+samples*128-1024,new AbortController().signal);
  for(let i=0;i<2;i++){
   const data=seam.getChannelData(i);
   assert.equal(data[1023],data[1024]);assert.equal(data[1250],i?-.25:.25);

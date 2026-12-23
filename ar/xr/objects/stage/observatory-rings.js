@@ -77,10 +77,11 @@ export function createObservatoryRings(back,uniforms,meshes){
  });
  let previous,previousMix;
  return {update(state,scene){
-  const t=scene.intro?.reducedMotion?0:uniforms.clock.value;
   const cue=scene.evaluated?.alignment;
   // In comfort mode the structures stay fixed. Only their light sights converge.
   const mix=scene.intro?.reducedMotion?0:cue?.mix??0;
+  const lead=mix?0:uniforms.uRitual?.value.x??0;
+  const t=scene.intro?.reducedMotion?0:uniforms.clock.value+lead;
   if(t===previous&&mix===previousMix)return;
   previous=t;previousMix=mix;
   const time=mix?cue.rotationTime:t;

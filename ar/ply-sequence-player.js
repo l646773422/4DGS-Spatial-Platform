@@ -287,20 +287,23 @@ export class PlySequenceController extends SequenceWorkerClient {
     let startStep = 0;
     const rate = Math.abs(this.actor.playbackRate || 0);
     const frameMs = 1000 / this.fps;
-    if (this.actor.playing && rate > 0 && this.avgDecodeMs > frameMs * 1.5 && !this.findSlotForFrame(currentIndex)) {
+    const externalDriven = this.actor.externalClock !== null;
+    if (!externalDriven && this.actor.playing && rate > 0 && this.avgDecodeMs > frameMs * 1.5 && !this.findSlotForFrame(currentIndex)) {
       const maxLead = Math.min(Math.floor(N / 3), Math.max(1, this.slots.length - 2));
       startStep = Math.min(maxLead, Math.floor((this.avgDecodeMs / frameMs) * rate));
     }
+    const isMissing = (idx) =>
+      !this.findSlotForFrame(idx) &&
+      this.uploadJob?.targetFrame !== idx &&
+      !this.decodedQueue.has(idx) &&
+      !this.inFlightDecodes.has(idx);
     for (let step = startStep; step < lookahead; step++) {
       const idx = ((currentIndex + step * dir) % N + N) % N;
-      if (
-        !this.findSlotForFrame(idx) &&
-        this.uploadJob?.targetFrame !== idx &&
-        !this.decodedQueue.has(idx) &&
-        !this.inFlightDecodes.has(idx)
-      ) {
-        return idx;
-      }
+      if (isMissing(idx)) return idx;
+    }
+    for (let step = 0; step < startStep; step++) {
+      const idx = ((currentIndex + step * dir) % N + N) % N;
+      if (isMissing(idx)) return idx;
     }
     return -1;
   }

@@ -134,7 +134,11 @@ const skyFragment=common+`
   gl_FragColor=emit(c);
  }`;
 
+// Each control sample contributes the same three heights to this indexed
+// mesh. Use the existing vertex ranges without another attribute or draw.
+const firstVertex=i=>paths.slice(0,i).reduce((n,[count])=>n+3*(count+1),0);
 const ribbonVertex=`
+ uniform vec4 uRitual;
  attribute float flow;
  attribute vec3 along;
  uniform mat4 stageInverse;
@@ -167,6 +171,9 @@ const ribbonVertex=`
   float wing=smoothstep(.085,.355,abs(position.x)/max(1.,-position.z));
   float rich=position.z<0.?mix(.14,1.,wing):1.;
   light=flow*rich*(.91+.16*sin(1.33*u+.17*clock)+.12*sin(4.42*u-.137*clock));
+  float charge=gl_VertexID<${firstVertex(1)}?uRitual.x:gl_VertexID<${firstVertex(2)}?uRitual.y:
+   gl_VertexID<${firstVertex(3)}?uRitual.z:uRitual.w;
+  light*=1.+1.74*charge;
  }`;
 const ribbonFragment=common+`
  varying vec2 st;

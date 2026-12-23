@@ -87,7 +87,8 @@ run('editor-sessions',async({page,origin,wifi,static:site,token,library,frame,sc
  await page.click('[data-select="@music"]');assert.ok(await page.isDisabled('#btnOpenAudioModal'));
  await page.goto(site+'/4dgs/xr/editor/');await ready();
  assert.deepEqual(await page.locator('#showSelect option').evaluateAll(items=>items.map(o=>o.value).sort()),
-  ['abyssal-aurora','celestial-pavilion','cyber-observatory','neon-arena','prism-nova']);
+  ['abyssal-aurora','celestial-pavilion','cyber-observatory','dunhuang-grotto',
+   'neon-arena','prism-nova','snowfield-sunrise','steppe-horizon']);
  assert.equal(await page.innerText('#access'),'只读');
  const counter=requests.filter(url=>url.startsWith('/api/')).length;
  const portable=await draft();

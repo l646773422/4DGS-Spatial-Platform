@@ -9,6 +9,8 @@ const assert=require('node:assert/strict');
  const {windGLSL,wave}=await import('../../ar/xr/objects/stage/wind-field.js');
  const {shadowCamera}=await import('../../ar/xr/objects/stage/sun-shadow.js');
  const {AdaptiveQuality}=await import('../../ar/xr/objects/stage/quality.js');
+ const {snowAir}=await import('../../ar/xr/objects/stage/snow-air.js');
+ const {Group}=await import('../../ar/vendor/three/build/three.module.min.js');
  const {modelMatrix,multiply}=await import('../../ar/gl-renderer.js');
  const {point}=await import('../../ar/spatial/math.js');
  const {entryLighting,arrivalOpacity}=await import('../../ar/xr/premiere/entrance.js');
@@ -16,6 +18,17 @@ const assert=require('node:assert/strict');
  const line={...shortForm,entryMode:'first-light',continuous:true};
  const at=(time,opening)=>entryLighting({grade:{exposure:1}},line,{time},opening,{predawn:.06});
  const standby=at(0,{standby:true});
+ assert.equal(standby.prologue,false);
+ const long={...line,introDuration:18,awakenAtSec:18};
+ const after=age=>entryLighting({grade:{exposure:1}},long,{time:18+age},null,{predawn:.14,silhouette:.17});
+ assert.equal(after(-.81).built,0);
+ assert.equal(after(0).prologue,true);
+ assert.equal(after(0).theatreCues[0],0);
+ assert.ok(after(0).daylight<.25&&after(0).grade.exposure>=.4&&after(0).grade.rimBoost>1);
+ assert.ok(after(1).theatreCues[0]>.3&&after(1).theatreCues[0]<.6);
+ assert.equal(after(2).theatreCues[0],1);
+ assert.ok(after(3).theatreCues[2]<.4);
+ assert.deepEqual(after(6.2).theatreCues,[1,1,1,1]);
  assert.equal(standby.light,.06);assert.equal(standby.built,1);
  assert.deepEqual(standby.theatreCues,[0,0,0,0]);
  assert.ok(at(5).theatreCues[3]>.75);
@@ -35,7 +48,30 @@ const assert=require('node:assert/strict');
  const zenith=Array.from({length:6},(_,i)=>data[((i+1)*64-1)*512+1]);
  assert.ok(zenith.every((v,i)=>!i||v>zenith[i-1]));
  const q=new AdaptiveQuality('');
- for(let i=0;i<5;i++){q.level=i;assert.equal(q.updateOptics({enabled:true}).sunShadow,i<3);}
+ const layers={front:new Group(),back:new Group(),uniforms:{theatreCues:{value:{x:1}}}};
+ const updateSnow=snowAir(layers);
+ // A large actor gives up its shadow at trim, before the light shafts or particles.
+ for(let i=0;i<5;i++){
+  q.level=i;
+  const small=q.updateOptics({enabled:true,actorPoints:100000});
+  const large=q.updateOptics({enabled:true,actorPoints:100001});
+  assert.equal(small.sunShadow,i<3);
+  assert.equal(large.sunShadow,i===0);
+  assert.equal(small.detailPbr,[1,.5,0,0,0][i]);
+  assert.equal(small.normalMaps,false);
+  assert.equal(q.updateOptics({enabled:true,desktop:true,actorPoints:250000}).sunShadow,i<3);
+  const adaptive=q.tick({time:i*14});
+  updateSnow({adaptive,effects:adaptive.effects});
+  for(const [side,group] of [['front',layers.front],['back',layers.back]]){
+   const snow=group.getObjectByName('Spindrift · '+side),beam=group.getObjectByName('Sun shaft · '+side);
+   assert.equal(beam.visible,i<3);
+   assert.equal(snow.visible,i<3);
+   if(i<3)assert.equal(snow.geometry.instanceCount,i<2?240:120);
+  }
+ }
+ q.level=0;
+ updateSnow({adaptive:q.tick({time:100})});
+ assert.equal(layers.front.getObjectByName('Spindrift · front').geometry.instanceCount,240);
  const profile=new Uint8Array(256*4);
  for(let k=0;k<256;k++)profile[256+k]=Math.min(245,Math.round(64+Math.abs(k-120)*8));
  const normalized=Float32Array.from(profile,v=>v/255);
@@ -93,6 +129,7 @@ const assert=require('node:assert/strict');
   const error=Math.max(...gpu.map((x,i)=>Math.abs(x/255-expected[i])));
   const worst=gpu.findIndex((x,i)=>Math.abs(x/255-expected[i])===error);
   assert.ok(error<.01,'JS/GLSL disagreement '+error+' on channel '+worst%4+' sample '+Math.floor(worst/4));
+  await require('./ridge-samples.cjs')(page);
   console.log('PASS · six sky slices, continuous first light, shadow registration, 256 GPU samples. Max error',error);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

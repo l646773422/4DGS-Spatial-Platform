@@ -5,6 +5,24 @@ import {readHandJoints} from './hand-joints.js';
 import {RoomAnchor} from './room-anchor.js';
 import {SpaceProProbe,PROBE_OPTIONAL_FEATURES,PROBE_DEPTH_SENSING} from './space-pro-probe.js';
 
+export function xrLayerOptions(params,accumulation,{defaultAntialias=false,defaultFoveation=null}={}){
+ const msaa=params.get('xrMsaa');
+ const antialias=msaa==='1'?true:msaa==='0'?false:defaultAntialias===true;
+ const raw=params.get('foveation')?.trim();
+ const value=raw==='off'?0:raw?Number(raw):NaN;
+ const fixedFoveation=value>=0&&value<=1?value:defaultFoveation;
+ return {accumulation,antialias,fixedFoveation};
+}
+
+function configureFoveation(layer,value){
+ const supported='fixedFoveation' in layer;
+ if(supported&&value!=null){
+  try{layer.fixedFoveation=value;}
+  catch(error){return {supported,actual:layer.fixedFoveation??null,error:error.name};}
+ }
+ return {supported,actual:layer.fixedFoveation??null};
+}
+
 // The runtime can request lower fill cost before our timing window is full.
 // Agree on a single stereo ratio before getViewport locks the native views.
 function followViewportHint(views,record){
@@ -76,20 +94,13 @@ export class WebXRSessionHost{
   this.contextLost=false;
  }
  releaseGlContext(){
+  this.ensureHealthyCanvas();
   const gl=this.gl;
   this.gl=null;
-  const old=this.canvas;
-  if(old){
-   old.removeEventListener('webglcontextlost',this.onContextLost);
-   old.removeEventListener('webglcontextrestored',this.onContextRestored);
-  }
-  try{
-   if(gl&&!gl.isContextLost?.()){
-    gl.flush?.();
-    gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
-   }
-  }catch(error){this.state.secondary('gl-release',error);}
-  this.rotateCanvas();
+  if(!gl)return;
+  // The compositor may still be releasing its layer after the XR end event.
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.useProgram(null);
  }
  async start(mode='full',sessionMode='immersive-ar'){
   if(this.phase!=='idle')return;this.phase='starting';const serial=++this.serial;
@@ -138,9 +149,10 @@ export class WebXRSessionHost{
    record.domOverlay=session.domOverlayState?.type||null;
    record.roomCapture={available:!premiere&&typeof session.initiateRoomCapture==='function',requested:false,busy:false,status:'idle'};
    this.ensureHealthyCanvas();
-   const antialias=false; // XR depth cannot be resolved from multisampled layers.
+   // Float needs a single-sample source for the eye-depth blit.
+   const antialias=this.options.antialias===true&&(this.options.accumulation??'direct')==='direct';
    const stencil=this.options.stencil===true;
-   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias,stencil,xrCompatible:true,powerPreference:'high-performance'});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
+   this.gl=this.canvas.getContext('webgl2',{alpha:true,antialias:false,stencil,xrCompatible:true,powerPreference:'high-performance'});if(!this.gl||this.gl.isContextLost())throw new Error('此浏览器无法创建 WebGL2 上下文。');
    await this.gl.makeXRCompatible();if(!this.owns(session,serial))return;
    const nativeScale=this.options.renderScale==='native'
     ?(typeof XRWebGLLayer!=='undefined'&&typeof XRWebGLLayer.getNativeFramebufferScaleFactor==='function'
@@ -149,9 +161,11 @@ export class WebXRSessionHost{
    const renderScale=Number.isFinite(nativeScale)&&nativeScale>0?nativeScale:1;
    this.layer=new XRWebGLLayer(session,this.gl,{alpha:true,depth:true,antialias,stencil,
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
-   record.layerOptions={stencil,antialias:this.layer.antialias??antialias,renderScale};
-   this.callbacks.trace?.mark('layer-ready',{renderScale});
-   session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:30});
+   const fixedFoveation=configureFoveation(this.layer,this.options.fixedFoveation);
+   const layerAntialias=this.layer.antialias??null;
+   record.layerOptions={stencil,antialias:layerAntialias??antialias,renderScale,layerAntialias,fixedFoveation};
+   this.callbacks.trace?.mark('layer-ready',{renderScale,layerAntialias,fixedFoveation});
+   session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:220});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
    catch(error){if(mode==='full'||hands)throw error;this.reference=await session.requestReferenceSpace('local');record.referenceSpace='local';this.state.event('reference-fallback',{to:'local',reason:error.message});}

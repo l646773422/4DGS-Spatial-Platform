@@ -2,7 +2,7 @@ import {loadCatalog,loadObject,demoObject} from '../../objects/assets.js';
 import {loadContentCatalog} from '../../content.js';
 import {experienceUrl} from '../../experience.js';
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
-import {WebXRSessionHost} from '../../spatial/webxr-host.js';
+import {WebXRSessionHost,xrLayerOptions} from '../../spatial/webxr-host.js';
 import {XRObjectRenderer} from './renderer.js';
 import {XRObjectScene} from './scene.js';
 import {SnapTrace} from './snap-trace.js';
@@ -298,6 +298,7 @@ recorder=new XRCrashRecorder({
    quality:quality.value,refreshHz:host.session?.frameRate??null,rateError:cur?.rateError??null,
    accumulation:activeAccumulation(),timing:host.phase==='running'?timingSnapshot():null,
    framebuffer:cur?.framebuffer??null,
+   layerAntialias:cur?.layerOptions?.layerAntialias,fixedFoveation:cur?.layerOptions?.fixedFoveation,
    planes:cur?.planeCount??0,
    contextLost:host.contextLost,
    consecutiveFrameErrors:host.consecutiveFrameErrors,
@@ -444,6 +445,7 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=quality.value;
  host.options.renderScale=qVal==='native'?'native':qVal==='balanced'?0.625:Number(qVal);
+ if(isPico)Object.assign(host.options,xrLayerOptions(query,activeAccumulation()));
  recorder?.startRun({mode:practice?'immersive-vr':'immersive-ar',renderScale:host.options.renderScale});
  recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');

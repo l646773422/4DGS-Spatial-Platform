@@ -4,8 +4,9 @@ import {groundingGLSL} from './grounding.js';
 import {updateAir} from './air-split.js';
 import {windGLSL} from './wind-field.js';
 import {displayGLSL,reliefGLSL} from './display.js';
+import {noiseGLSL,noiseTile} from './noise-lut.js';
 import {shadowReceiver,shadowGLSL} from './sun-shadow.js';
-import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT} from './natural-light.js';
+import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT,ridgeHeights,updateRidgeSun} from './natural-light.js';
 
 const unit=value=>({value});
 const windows=[
@@ -27,6 +28,10 @@ const vertex=`
  varying vec2 tile,lightUV;
  varying vec3 p,paint,n0;
  varying vec4 tan0;
+ #ifdef GROTTO_FRESCO
+  attribute float lampBlack;
+  varying float soot;
+ #endif
 `+windGLSL;
 const project=`
  void main(){
@@ -36,8 +41,14 @@ const project=`
   n0=normalize(viewToLocal*normalMatrix*normal);
   tan0=vec4(normalize(mat3(stageInverse*modelMatrix)*tangent.xyz),tangent.w);
   paint=color.rgb;tile=uv;lightUV=uv1;
+  #ifdef GROTTO_FRESCO
+   soot=lampBlack;
+  #endif
   vec3 delta=bend();
   p+=delta;
+  #ifdef GROTTO_VERTEX
+   vLampPool=lampPools(p,n0);
+  #endif
   world.xyz+=transpose(mat3(stageInverse))*delta;
   gl_Position=projectionMatrix*viewMatrix*world;
  }`;
@@ -49,14 +60,18 @@ const site=`
  uniform vec2 base,skyLayer;
  uniform float clock,gain,beat,solarAge,airMotion,airLight,lightLevel;
  uniform highp sampler2D skyline,skyLUT;
-`+naturalLightGLSL+windGLSL+displayGLSL+reliefGLSL;
+`+naturalLightGLSL+windGLSL+displayGLSL+reliefGLSL+noiseGLSL;
+
+// Three r170 generateCubeUVSize uses the packed target, including the extra roughness levels.
+function probeDefines(environment){
+ if(!environment)return {};
+ const h=environment.image.height,maxMip=Math.log2(h)-2;
+ return {ENVMAP_TYPE_CUBE_UV:'',CUBEUV_MAX_MIP:maxMip.toFixed(1),
+  CUBEUV_TEXEL_HEIGHT:1/h,CUBEUV_TEXEL_WIDTH:1/(3*Math.max(2**maxMip,112))};
+}
 
 const surface=`
  #include <common>
- #define ENVMAP_TYPE_CUBE_UV
- #define CUBEUV_TEXEL_WIDTH (1./1536.)
- #define CUBEUV_TEXEL_HEIGHT (1./2048.)
- #define CUBEUV_MAX_MIP 9.
  #include <cube_uv_reflection_fragment>
  uniform sampler2D baseMap,bumpMap,dataMap,lightMap,probe,dancerMap;
  uniform float dancerGain,horizonRange;
@@ -67,14 +82,27 @@ const surface=`
   vec3 n=normalize(n0),t=normalize(tan0.xyz-n*dot(n,tan0.xyz)),b=cross(n,t)*tan0.w;
   return normalize(n+strength*(t*(texel.r*2.-1.)+b*(texel.g*2.-1.)));
  }
- vec3 reflectionProbe(vec3 v,vec3 n,float rough){
-  return min(vec3(2.),textureCubeUV(probe,reflect(-v,n),rough).rgb);
+ vec3 probeLight(vec3 ray,float rough){
+  #ifdef ENVMAP_TYPE_CUBE_UV
+   return textureCubeUV(probe,ray,rough).rgb;
+  #else
+   return vec3(0.);
+  #endif
  }
- float ggx(vec3 n,vec3 v,vec3 l,float a){
+ vec3 reflectionProbe(vec3 v,vec3 n,float rough){
+  return min(vec3(2.),probeLight(reflect(-v,n),rough));
+ }
+ float normalVariance(vec3 n){
+  vec3 dx=dFdx(n),dy=dFdy(n);
+  return dot(dx,dx)+dot(dy,dy);
+ }
+ // Kaplanyan filtering broadens the squared slope, with a bounded kernel at silhouettes.
+ float specularKernel(float varN){return min(.16,.5*varN);}
+ float ggx(vec3 n,vec3 v,vec3 l,float a,float varN){
   vec3 h=normalize(v+l);
   float nh=max(0.,dot(n,h)),nv=max(.025,dot(n,v)),nl=max(0.,dot(n,l));
-  float a2=a*a,d=nh*nh*(a2-1.)+1.;
-  float k=a*.5;
+  float a2=min(1.,a*a+specularKernel(varN)),d=nh*nh*(a2-1.)+1.;
+  float k=sqrt(a2)*.5;
   return min(30.,nl*a2/(12.56637*d*d*mix(nv,1.,k)*mix(nl,1.,k)));
  }
  float horizon(vec3 atlas){
@@ -89,11 +117,11 @@ const output=`
   gl_FragColor=vec4(displayRGB(c*gain),1.);
  }`;
 
-function atmosphere(layers,shader){
+function atmosphere(layers,shader,defines={},maps){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  const sky=new T.Mesh(geometry,new T.ShaderMaterial({
-  uniforms:{...layers.uniforms},depthWrite:false,depthFunc:T.LessEqualDepth,
+  uniforms:{...layers.uniforms,...maps},defines,depthWrite:false,depthFunc:T.LessEqualDepth,
   vertexShader:`
    uniform mat4 inverseProjection,stageInverse;
    varying vec3 localRay;
@@ -126,7 +154,7 @@ function pbrSurface(mesh,u,spec,code){
  const {map,normalMap,roughnessMap,aoMap}=mesh.material;
  if(!map||!normalMap||!roughnessMap||!aoMap||!mesh.geometry.attributes.tangent)throw Error('Incomplete PBR '+mesh.name);
  return new T.ShaderMaterial({
-  name:mesh.userData.finish,vertexColors:true,uniforms:{...u,
+  name:mesh.userData.finish,vertexColors:true,defines:probeDefines(u.probe.value),uniforms:{...u,
    baseMap:unit(map),bumpMap:unit(normalMap),dataMap:unit(roughnessMap),lightMap:unit(aoMap)},
   vertexShader:vertex+(spec.bend??'vec3 bend(){return vec3(0.);}')+project,
   fragmentShader:site+surface+code+spec.fragment+output,
@@ -136,7 +164,15 @@ function pbrSurface(mesh,u,spec,code){
 
 export async function naturalVenue(layers,assets,signal,style){
  const u=layers.uniforms,key=new Float32Array(3),maps={};
- assets.scene.traverse(o=>{if(o.isMesh)maps[o.userData.finish]=o.material;});
+ const omitted=[];
+ assets.scene.traverse(o=>{
+  if(!o.isMesh)return;
+  maps[o.userData.finish]=o.material;
+  if(style.omitMesh?.(o))omitted.push(o);
+ });
+ // The asset owner retains the decoded materials and geometry for disposal.
+ // A detached mesh can still supply a source texture to a one-time bake.
+ for(const mesh of omitted)mesh.removeFromParent();
  Object.assign(u,{
   sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),
   horizonRange:unit(style.horizonRange??.56),probe:unit(assets.environment),airPlane:unit(new T.Vector4()),airLight:unit(1),airMotion:unit(1),
@@ -147,17 +183,46 @@ export async function naturalVenue(layers,assets,signal,style){
   const raw=Uint8Array.from(atob(assets.scene.userData.rings),x=>x.charCodeAt(0));
   const data=new Uint16Array(raw.buffer);
   if(data.length!==8192)throw Error('Invalid skyline');
-  u.skyline=unit(halfTexture(data,2048,4,T.RedFormat));
+  u.skyline=unit(layers.ownTexture(halfTexture(data,2048,4,T.RedFormat)));
   u.skyline.value.wrapS=T.RepeatWrapping;
   style.profile=Float32Array.from(data,T.DataUtils.fromHalfFloat);
+  if(layers.experiments.ridgeLut&&style.id==='snowfield-sunrise'){
+   const heights=ridgeHeights(style.profile,T.DataUtils);
+   const map=layers.ownTexture(halfTexture(heights,2048,1,T.RGBAFormat));
+   map.name='Solar ridge heights';
+   map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
+   map.generateMipmaps=false;
+   u.ridgeMap=unit(map);
+   u.ridgeSun=unit(new T.Vector4(0,0,0,0));
+  }
  }
  if(style.skyLUT){
   const sky=style.fixedAltitude?skyViewLUT([style.fixedAltitude]):await prepareSky(signal);
   signal.throwIfAborted();
-  u.skyLUT=unit(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat));
+  u.skyLUT=unit(layers.ownTexture(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat)));
  }
+ if(layers.experiments.noiseLut){
+  u.noiseMap=unit(layers.ownTexture(noiseTile()));
+ }
+ // Three cannot clone render-target textures. Install shared fields in
+ // the live uniform blocks once all scan and terrain variants exist.
+ const bindFields=[];
+ const skyMaps=style.bakeSky?await style.bakeSky(layers,signal):null;
+ signal.throwIfAborted();
  const shadow=shadowReceiver(u,key);
- const material=(mesh,uniforms)=>pbrSurface(mesh,uniforms,style.surfaces[mesh.userData.finish],style.common??'');
+ const material=(mesh,uniforms)=>{
+  const spec=style.surfaces[mesh.userData.finish];
+  const result=pbrSurface(mesh,uniforms,spec,style.common??'');
+  if(u.ridgeMap)result.defines.RIDGE_LUT=1;
+  if(u.noiseMap&&spec.colourNoise)result.defines.NOISE_LUT=1;
+  for(const [field,flag] of Object.entries(spec.fields??{})){
+   if(!skyMaps?.[field])continue;
+   result.defines[flag]=1;
+   bindFields.push(()=>{result.uniforms[field]=skyMaps[field];});
+  }
+  style.configureMaterial?.(mesh,result);
+  return spec.partition?.(mesh,result)??result;
+ };
  function lightRig(light,state,scene){
   light.bounce*=style.bounce;
   light.frontFill=style.fill;
@@ -165,9 +230,15 @@ export async function naturalVenue(layers,assets,signal,style){
  }
  const venue=assembleVenue(layers,assets,{...style,windows,key,lightRig,shadow,material,lights:[],environment:1,
   dress(back,uniforms,meshes){
-   const sky=style.sky?atmosphere(layers,style.sky):null;
+   const sky=style.sky?atmosphere(layers,style.sky,style.skyDefines,skyMaps):null;
+   const skyEye=style.skyEye?.(sky);
    const update=style.air(layers,meshes);
-   return {update(state,scene){
+   const eye=view=>{
+    skyEye?.(view);
+    layers.beamEye?.(view);
+    layers.wakeEye?.();
+   };
+   return {eye,update(state,scene){
     const age=state.solarAge??4;
     const {lift,open,sleeve,low}=state.actions??{};
     const side=u.replySide?.value||0,reply=state.response??0;
@@ -179,6 +250,7 @@ export async function naturalVenue(layers,assets,signal,style){
     u.gain.value/=Math.max(.001,state.daylight??1);
     u.lightLevel.value=state.daylight??1;
     const altitude=style.light(u,state,scene);
+    if(u.ridgeSun)updateRidgeSun(u.ridgeSun.value,key,!!u.ridgeMap.value);
     if(style.skyLUT&&!style.fixedAltitude)u.skyLayer.value.fromArray(skySlice(altitude));
     if(sky)sky.visible=(state.zones?.far??state.reveal)>.001;
     updateAir(u,scene);
@@ -186,6 +258,7 @@ export async function naturalVenue(layers,assets,signal,style){
    }};
   }
  });
+ for(const bind of bindFields)bind();
  venue.animationTime=style.animationTime??(clock=>clock.stageTime??clock.time);
  return venue;
 }

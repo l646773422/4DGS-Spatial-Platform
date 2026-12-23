@@ -1,7 +1,10 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
-import {punchPass} from './lens.js';
+import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
+import {stageDetail} from './detail.js';
+import {stageExperiments} from './experiments.js';
+import {writeRitual} from './opening-rituals.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -14,9 +17,10 @@ export const BUILDERS=Object.freeze({
  'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
 });
 
-function inventory(scenes,assets,spectacle){
+function inventory(scenes,assets,spectacle,generated){
  const owned=o=>assets?.owns(o);
  const geometry=new Set(),arrays=new Set(),materials=new Set(),images=new Set();
+ for(const resource of generated)images.add(resource.isWebGLRenderTarget?resource.texture:resource);
  function visit(o){
   if(spectacle?.owns(o))return;
   if(o.geometry)geometry.add(o.geometry);
@@ -50,7 +54,9 @@ function inventory(scenes,assets,spectacle){
    textureBytes+=bytes;
    if(t.isCompressedTexture)ktx2Bytes+=bytes;
   }else if(t.image){
-   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*4;
+   const channels=t.isRenderTargetTexture&&t.format===T.RGFormat?2:4;
+   const scalar=t.isRenderTargetTexture&&t.type===T.HalfFloatType?2:1;
+   const bytes=t.image.data?.byteLength??t.image.width*t.image.height*channels*scalar;
    textureBytes+=Math.ceil(bytes*(t.generateMipmaps?4/3:1));
   }
  }
@@ -58,7 +64,8 @@ function inventory(scenes,assets,spectacle){
   for(const s of scenes)s.traverse(o=>{if(o.isInstancedMesh&&!owned(o))o.dispose();});
   for(const m of materials)if(!owned(m))m.dispose();
   for(const g of geometry)if(!owned(g))g.dispose();
-  for(const t of images)if(!owned(t)){t.dispose();t.image?.close?.();}
+  for(const t of images)if(!owned(t)&&!t.isRenderTargetTexture){t.dispose();t.image?.close?.();}
+  for(const resource of generated)if(resource.isWebGLRenderTarget)resource.dispose();
  }};
 }
 
@@ -69,18 +76,25 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const uniforms={
   viewport:{value:new T.Vector4()},inverseProjection:{value:new T.Matrix4()},
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
-  theatreCues:{value:new T.Vector4(1,1,1,1)},
-  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()}
+  theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
+  clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()},
+  uRitual:{value:new T.Vector4(0,0,0,0)}
  };
+ if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
  let pill,guide;
  let set,assets,opening,spectacle,mixer,relic,widgets;
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
-  detailPbr:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
+  stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
- const layers={A,C,back,front,uniforms,premiere};
+ const experiments=stageExperiments(undefined,id);
+ // A load may be cancelled before generated maps reach a material. Register
+ // them immediately and deduplicate with the normal inventory on both exits.
+ const generated=new Set();
+ const own=resource=>{generated.add(resource);return resource;};
+ const layers={A,C,back,front,uniforms,premiere,experiments,renderer,ownTexture:own,ownTarget:own};
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
@@ -88,7 +102,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    if(!Object.prototype.hasOwnProperty.call(BUILDERS,id))throw Error('Unknown stage '+id);
    const {loadSetAssets}=await import('./assets.js');
    signal.throwIfAborted();
-   assets=await loadSetAssets(id,renderer,signal,premiere);
+   assets=await loadSetAssets(id,renderer,signal,premiere,{desktop,pmremWidth:config?.pmremWidth});
    signal.throwIfAborted();
    A.environment=assets.environment??null;
    if(!A.environment)back.add(new T.HemisphereLight(0xd2e1ff,0x47394c,1.2));
@@ -126,24 +140,28 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   mixer?.stopAllAction();
   mixer?.uncacheRoot(assets.scene);
   assets?.dispose();
-  inventory(scenes,assets).dispose();
+  inventory(scenes,assets,null,generated).dispose();
   throw error;
  }
- const resources=inventory(scenes,assets,spectacle);
+ const resources=inventory(scenes,assets,spectacle,generated);
  const {geometryBytes,textureBytes}=resources;
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
+  experiments,
   ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
-   ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,
+   ...(premiere?{pmremWidth:assets?.ledger?.pmremWidth??0,decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
    environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},
   update(root,blend,options,time,scene){
    const {clock,stageState:state}=scene;
+   // Shared by steady / reconstruction materials, sky, actors and air.
+   // All variants compile in the host's normal cold passes, even at t=0.
+   writeRitual(uniforms.uRitual.value,premiere&&experiments.ritual&&scene.ritualStage===id?id:null,clock.time,state);
    for(const group of [back,front]){
     group.position.fromArray(root.center);
     group.rotation.y=root.yaw;
@@ -154,6 +172,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
     uniforms.base.value.set(x*c-z*s,x*s+z*c);
    }else uniforms.base.value.set(0,0);
+   uniforms.stageDetail.value=state.opticsV2?.detailPbr??stageDetail(state.adaptive?.level??0);
    if(premiere){
     uniforms.responseAge.value=state.age??-1;
     uniforms.downbeat.value=scene.line?.awakenAtSec??6;
@@ -161,7 +180,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
     uniforms.replySide.value=state.replySide==='left'?-1:state.replySide==='right'?1:0;
     if(state.waterArc)uniforms.waterArc.value.fromArray(state.waterArc);
     else uniforms.waterArc.value.set(0,0,0);
-    uniforms.detailPbr.value=state.opticsV2?.detailPbr===true;
+    uniforms.stageNormals.value=!!state.opticsV2?.normalMaps;
     uniforms.shortForm.value.set(state.opening??0,state.hold??0,state.climax??0,scene.intro.reducedMotion?.22:1);
    }
    mixer?.setTime(scene.intro?.reducedMotion?0:(set.animationTime?.(clock,state)??clock.stageTime));
@@ -187,6 +206,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
    this.hasOpaqueDepth=!!lampVisible||back.visible||(scene.opening?.bookAlpha??0)>0;
   },
   eye(view,lens,inv){
+   set.eye?.(view);
    const v=view.viewport;
    uniforms.viewport.value.set(v.x,v.y,v.width,v.height);
    uniforms.inverseProjection.value.copy(inv);

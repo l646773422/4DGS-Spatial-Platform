@@ -116,19 +116,13 @@ async function stageCapture(page,name,mode,visible){
 }
 
 async function stop(page){
- // Inspect release just before the host intentionally loses the old context.
  await page.evaluate(()=>{
-  const h=(window.premiere??window.xrAssets).host,r=h.renderer,stage=r.stage,actors=[...r.motions.values()],layer=h.layer;
-  const original=h.releaseGlContext;
-  window.releaseCheck=null;
-  h.releaseGlContext=function(){
-   h.releaseGlContext=original;
-   window.releaseCheck={disposed:r.disposed,stopped:!r.stage&&!r.loadingStage&&!r.stagePending&&r.motions.size===0,
+  const {renderer:r,gl,layer}=(window.premiere??window.xrAssets).host,stage=r.stage,actors=[...r.motions.values()];
+  window.releaseCheck=()=>({disposed:r.disposed,stopped:!r.stage&&!r.loadingStage&&!r.stagePending&&r.motions.size===0,
     actors:actors.every(a=>a.disposed),stage:!stage||stage.disposed&&stage.warmups.size===0&&
      !stage.box.A.children.length&&!stage.box.C.children.length&&stage.renderer.info.memory.geometries===0,
-    ownsLayer:h.gl.isFramebuffer(layer.framebuffer),contextHealthy:!h.gl.isContextLost()};
-   original.call(this);
-  };
+    ownsLayer:gl.isFramebuffer(layer.framebuffer),contextHealthy:!gl.isContextLost(),
+    detached:gl.getParameter(gl.FRAMEBUFFER_BINDING)===null&&gl.getParameter(gl.CURRENT_PROGRAM)===null});
  });
  if(await page.evaluate(()=>!!window.premiere))await page.evaluate(()=>fakeXR.session.end());
  else await page.click('#stop');
@@ -136,12 +130,14 @@ async function stop(page){
  const released=await page.evaluate(()=>{
   const h=(window.premiere??window.xrAssets).host;
   const idle=window.premiere?!premiere.scene:!xrAssets.report().scene&&!document.querySelector('#modelQuality').disabled;
-  return {check:window.releaseCheck,errors:h.state.current.errors,
+  const check=window.releaseCheck();
+  delete window.releaseCheck;
+  return {check,errors:h.state.current.errors,
    clean:!h.renderer&&!h.gl&&!h.session&&!h.layer&&idle};
  });
  assert.deepEqual(released.errors,[]);
  assert.equal(released.clean,true);
- assert.deepEqual(released.check,{disposed:true,stopped:true,actors:true,stage:true,ownsLayer:true,contextHealthy:true});
+ assert.deepEqual(released.check,{disposed:true,stopped:true,actors:true,stage:true,ownsLayer:true,contextHealthy:true,detached:true});
 }
 
 async function enter(page,studio){

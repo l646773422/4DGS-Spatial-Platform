@@ -1,4 +1,5 @@
 import {add,sub,scale,unit,norm,dot,cross} from '../../objects/hand-space.js';
+import {closestOnSegment} from '../objects/hand-interaction.js';
 import {twoHandLensRing} from '../objects/xray-lens.js';
 import {hitDock,standbyControls} from './dock.js';
 
@@ -6,6 +7,9 @@ const point=p=>p?.length===3&&p.every(Number.isFinite);
 const mid=(a,b)=>scale(add(a,b),.5);
 const gap=(a,b)=>point(a)&&point(b)?norm(sub(a,b)):Infinity;
 const rayAt=(ray,d)=>add(ray.origin,scale(ray.direction,d));
+const STALE_MS=500,SNAP_GRACE_MS=320,SNAP_MS=260,CHARGE_MS=950;
+const MIN_SNAP_CONTACT_MS=40;
+const HOLD_INDEX=.018;
 export function palmAxes(joints,side){
  const wrist=joints[0],knuckle=joints[9],index=joints[5],pinky=joints[17];
  if(![wrist,knuckle,index,pinky].every(point))return null;
@@ -33,15 +37,46 @@ export function nearestProp(sample,props){
  return nearest;
 }
 
+function middleContact(middle,spread,holding){
+ if(holding)return middle<=.030&&spread>=HOLD_INDEX&&spread>=middle+.002;
+ return middle<=.024&&spread>=.020&&spread>=middle+.004;
+}
+
+function inSnapZone(j,eye,forward,standby){
+ const wrist=j?.[0],knuckle=j?.[9];
+ if(!point(wrist))return false;
+ // Measure height in floor space. Looking down must not admit a resting hand.
+ const delta=sub(wrist,eye),dist=norm(delta);
+ if(delta[1]<(standby?-.52:-.38)||dist<.15||dist>.85)return false;
+ // Require actual reach ahead as well as alignment with the pitched view.
+ const ahead=delta[0]*forward[0]+delta[2]*forward[2];
+ if(ahead<.12*Math.hypot(forward[0],forward[2])||ahead<=0)return false;
+ if(!standby&&point(knuckle)&&unit(sub(knuckle,wrist))[1]<-.65)return false;
+ return dot(delta,forward)>=dist*(standby?.25:.45);
+}
+
+function missContact(state,time,lost=true){
+ if(!state.snap||time-state.snap.time>SNAP_GRACE_MS){state.snap=null;return false;}
+ state.snap.interrupted=true;
+ if(lost)state.snap.trackingLost=true;
+ return true;
+}
+
 export class AmbidextrousInputRouter{
  constructor(){this.sources=new Map();}
  reset(){this.sources.clear();this.dominant=null;}
- samples({inputs,time,viewerMatrix}){
+ samples({inputs,time,viewerMatrix},standby=false){
   const eye=Array.from(viewerMatrix.slice(12,15)),live=new Set(),result=[];
+  const forward=unit([-viewerMatrix[8],-viewerMatrix[9],-viewerMatrix[10]]);
   for(const input of inputs){
    const {kind,joints:j,handedness:side}=input,hand=kind==='hand';
    if(!hand&&kind!=='controller')continue;
    const id=side+'-'+kind+'-'+input.id;
+   let state=this.sources.get(id);
+   const snapZone=hand&&inSnapZone(j,eye,forward,standby);
+   // Cancel even if the fingertips or ray disappear on the frame the wrist drops.
+   const cancelled=state?.snap&&(!snapZone||state.snap.standby!==standby);
+   if(cancelled)state.snap=null;
    const tip=j?.[8],thumb=j?.[4],spread=gap(tip,thumb),button=input.buttons?.[0]??input.gamepad?.buttons?.[0];
    if(hand&&!Number.isFinite(spread))continue;
    const palm=hand?palmAxes(j,side):null;
@@ -52,40 +87,63 @@ export class AmbidextrousInputRouter{
    }
    if(!point(ray?.origin)||!point(ray?.direction)||norm(ray.direction)<.5)continue;
    ray={origin:ray.origin,direction:unit(ray.direction)};
-   const down=hand?spread<.024:!!(input.pressed||button?.pressed||button?.value>.65);
-   const open=hand?spread>.038:!input.pressed&&!button?.pressed&&!(button?.value>.25);
    const origin=palm?.center??(hand?tip:ray.origin);
-   let state=this.sources.get(id);
-   if(!state||time-state.time>230||time<state.time){
+   if(!state||time-state.time>STALE_MS||time<state.time){
     state={neutral:false,down:false,waveAt:-Infinity,snapAt:-Infinity,time,origin};
     this.sources.set(id,state);
    }
    live.add(id);
-   const middle=gap(thumb,j?.[12]);
+   if(state.snap?.interrupted&&time-state.snap.time>SNAP_GRACE_MS)state.snap=null;
+   const middle=hand&&point(j[11])&&point(j[12])?closestOnSegment(thumb,j[11],j[12]).distance:gap(thumb,j?.[12]);
+   const contact=hand&&middleContact(middle,spread,state.snap);
+   const down=hand?spread<.024&&!contact:!!(input.pressed||button?.pressed||button?.value>.65);
+   const open=hand?spread>.038:!input.pressed&&!button?.pressed&&!(button?.value>.25);
    const velocity=state.neutral&&time-state.time>=5?scale(sub(origin,state.origin),1000/(time-state.time)):[0,0,0];
-   const press=state.neutral&&down&&!state.down;
+   const press=state.neutral&&down&&!state.down&&!state.snap&&!cancelled;
    if(open&&middle>.031)state.neutral=true;
    if(press)this.dominant=id;
    state.down=down||state.down&&!open;state.time=time;state.origin=origin;
-   result.push({id,state,side,kind,input,j,tip,ray,palm,velocity,press,down:state.down,open,middle,spread});
+   result.push({id,state,side,kind,input,j,tip,ray,palm,velocity,press,down:state.down,open,middle,spread,contact,snapZone});
   }
-  for(const key of this.sources.keys())if(!live.has(key))this.sources.delete(key);
+  for(const [id,state] of this.sources)if(!live.has(id)){
+   if(missContact(state,time))state.neutral=false;
+   else this.sources.delete(id);
+  }
   return result;
  }
 }
 
-const SNAP_MS=260,CHARGE_MS=950;
-function snap(s,time){
- const st=s.state;
- if(!Number.isFinite(s.middle)||s.spread<.034||time-st.snapAt<450){st.since=null;return;}
- if(s.middle<.021)st.since??=time;
- if(st.since==null)return;
- const dt=time-st.since;
- if(s.middle<.041)return dt>=CHARGE_MS?'charged':'charging';
- st.since=null;
- if(dt<SNAP_MS||dt>=CHARGE_MS){
+function snap(s,time,standby){
+ const st=s.state,previous=st.snap;
+ if(time-st.snapAt<450)return;
+ const wrist=s.j[0],thumb=s.j[4],middleTip=s.j[12];
+ if(previous){
+  // Allow more travel for the flick than the wrist. Cap the allowance after tracking gaps.
+  const seconds=Math.min(40,time-previous.time)/1000;
+  if(gap(wrist,previous.wrist)>.02+2.5*seconds||gap(thumb,previous.position)>.04+3*seconds||
+     point(middleTip)&&gap(middleTip,previous.middleTip)>.10+2*seconds){
+   st.snap=null;
+   return;
+  }
+ }
+ if(s.contact){
+  // Only an established charge can bridge a brief occlusion.
+  const resume=previous&&(!previous.interrupted||previous.time-previous.since>=SNAP_MS);
+  st.snap={since:resume?previous.since:time,time,position:thumb,wrist,middleTip,standby};
+  return 'holding';
+ }
+ if(!previous)return;
+ const lost=!Number.isFinite(s.middle)||s.spread<HOLD_INDEX;
+ if(lost||s.middle<.044)return missContact(st,time,lost)&&'holding';
+ // Count confirmed contact only. A delayed release after one sample is still noise.
+ const quick=previous.time-previous.since>=MIN_SNAP_CONTACT_MS&&time-previous.since<SNAP_MS&&!previous.trackingLost;
+ const ready=!previous.trackingLost&&(previous.interrupted?previous.time:time)-previous.since>=CHARGE_MS;
+ // A single early separation can be a bad fingertip sample. Confirm cancellation on the next frame.
+ if(!ready&&previous.time-previous.since>=SNAP_MS&&!previous.interrupted)return missContact(st,time)&&'holding';
+ st.snap=null;
+ if(quick||ready){
   st.snapAt=time;
-  return dt<SNAP_MS?'snap':'charge';
+  return quick?'snap':'charge';
  }
 }
 export class InputOwnershipStack{
@@ -99,15 +157,15 @@ export class InputOwnershipStack{
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={};
   const view={commands,owners,rays:[],palm:null,ring:null};
-  if(frame.spaceId!==this.space||time<this.last||this.last!=null&&time-this.last>230)this.reset();
+  if(frame.spaceId!==this.space||time<this.last||this.last!=null&&time-this.last>STALE_MS)this.reset();
   this.space=frame.spaceId;this.last=time;
   dock.focus=null;
   if(!enabled||frame.roomWait||frame.visibility&&frame.visibility!=='visible'){this.reset();return view;}
   dock.place(frame);
-  const samples=this.router.samples(frame),available=[];
+  const samples=this.router.samples(frame,standby),available=[];
   const own=(s,priority,hit)=>{
    owners[s.id]=priority;s.hit=hit;
-   if(priority!==5)s.state.since=null;
+   if(priority!==5)s.state.snap=null;
   };
   const emit=(s,action,position)=>commands.push({action,input:s.input,position,ray:s.ray,id:s.id,propId:this.heldProp});
   if(this.held&&(!samples.some(s=>s.id===this.held)||props&&!targets.some(p=>p.id===this.heldProp))){
@@ -116,8 +174,7 @@ export class InputOwnershipStack{
   let focused;
   for(const s of samples){
    const st=s.state;
-   if(!st.neutral){own(s,0);continue;}
-   const cap=this.realityConsole?.capture(s);
+   const cap=st.neutral&&this.realityConsole?.capture(s);
    if(cap){own(s,1,cap);continue;}
    if(st.latch){
     if(!dock.pose){st.latch=false;continue;}
@@ -137,16 +194,13 @@ export class InputOwnershipStack{
     if(s.open)this.held=this.heldProp=null;
     continue;
    }
-   const gesture=s.kind==='hand'&&snap(s,time);
+   const gesture=s.snapZone&&snap(s,time,standby);
    if(gesture){
     own(s,5);
     if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
-    else if(time-st.since>=SNAP_MS){
-     view.charge={position:s.j[4],phase:gesture==='charged'?'ready':'charging',
-      progress:Math.min(1,(time-st.since-SNAP_MS)/(CHARGE_MS-SNAP_MS))};
-    }
     continue;
    }
+   if(!st.neutral){own(s,0);continue;}
    const ui=hitDock(dock.pose,dock.expanded,s.ray);
    if(ui&&(!standby||standbyControls.has(ui.id))){
     own(s,1,ui);dock.touched=time;
@@ -198,11 +252,20 @@ export class InputOwnershipStack{
     }
     continue;
    }
-   if(!performing){st.since=null;continue;}
+   if(!performing)continue;
    if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
              norm(s.velocity)<9&&time-st.waveAt>=450){
     own(s,5);st.waveAt=time;emit(s,'wave',s.tip??s.ray.origin);
    }
+  }
+  // Keep the last tracked feedback visible during a brief occlusion, even without a hand sample.
+  for(const {snap} of this.router.sources.values()){
+   if(!snap)continue;
+   const dt=snap.time-snap.since;
+   if(dt<SNAP_MS)continue;
+   const progress=Math.min(1,(dt-SNAP_MS)/(CHARGE_MS-SNAP_MS));
+   if(!view.charge||progress>view.charge.progress)
+    view.charge={position:snap.position,phase:dt>=CHARGE_MS?'ready':'charging',progress};
   }
   dock.focus=focused?.hit.id??null;
   return view;

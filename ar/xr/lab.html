@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="color-scheme" content="dark">
+ <meta name="theme-color" content="#080c12">
+ <title>VR 画质与性能实验台 · LUMINA</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./lab.css">
+</head>
+<body>
+ <div class="shell">
+  <header class="topbar">
+   <div class="top-left">
+    <a class="nav-btn" href="../home/">← 返回主页</a>
+    <a class="nav-btn" href="./premiere.html?profile=v2">星穹剧场</a>
+    <div class="title-wrap">
+     <h1>VR 画质与性能实验台</h1>
+     <p>面向 PICO 头显的零输入 A/B 验收入口 · 选好舞台后直接点下方对照组即可</p>
+    </div>
+   </div>
+   <div class="top-right">
+    <span class="rev-pill">遥测自动上报 <strong id="report-state">检测中…</strong></span>
+    <span class="rev-pill">服务端版本 <strong id="server-rev">检测中…</strong></span>
+   </div>
+  </header>
+
+  <section class="section" aria-labelledby="sec-stress">
+   <div class="section-head">
+    <div>
+     <h2 id="sec-stress">0. PICO 高斯上限自动压测（空场景 &amp; 长风 · SH0 / SH3）</h2>
+     <p>锁定 adaptive=off、MSAA 开、foveation=0.5、renderScale=0.85；10 阶速测 0 → 50k → 500k → 末尾 0（约 40 秒/组），VR 顶部实时显示进度，结束后自动退场并回传数据。</p>
+    </div>
+   </div>
+   <div class="preset-grid" id="stress-grid"></div>
+  </section>
+
+  <section class="section" aria-labelledby="sec-shows">
+   <div class="section-head">
+    <h2 id="sec-shows">1. 选择待测剧目 / 舞台</h2>
+    <p>退出剧场后点浏览器返回，此处会自动记住上次选中的舞台</p>
+   </div>
+   <div class="show-grid" id="show-grid"></div>
+  </section>
+
+  <section class="section" aria-labelledby="sec-presets">
+   <div class="section-head">
+    <div>
+     <h2 id="sec-presets">2. Phase A 一键对照组（按推荐顺序逐项点测）</h2>
+     <p>每组只改一个核心实验开关，退场后黑匣子遥测会自动上传至 PC</p>
+    </div>
+    <button type="button" class="clear-btn" id="reset-done">清除已测标记</button>
+   </div>
+   <div class="preset-grid" id="preset-grid"></div>
+  </section>
+
+  <section class="section" aria-labelledby="sec-b1">
+   <div class="section-head">
+    <div>
+     <h2 id="sec-b1">3. Phase B1 · 同台交错配对</h2>
+     <p>选同一演员和视角，按 A → B、B → A 交替测至少 5 对。两档分开统计，跳过轻量重试。</p>
+    </div>
+    <div class="pill-row" id="b1-quality">
+     <button type="button" class="pill-btn" data-quality="direct">Direct · 0.85</button>
+     <button type="button" class="pill-btn" data-quality="clear">清晰 · 1.00</button>
+    </div>
+   </div>
+   <div class="preset-grid" id="b1-pairs"></div>
+  </section>
+
+  <section class="section" aria-labelledby="sec-custom">
+   <div class="section-head">
+    <div>
+     <h2 id="sec-custom">4. 自由参数组合器</h2>
+     <p>需要交叉测试多个开关时，直接点选下方按钮即可拼装链接</p>
+    </div>
+    <button type="button" class="clear-btn" id="reset-custom">恢复默认参数</button>
+   </div>
+   <div class="control-grid" id="control-grid"></div>
+   <div class="launch-bar">
+    <div class="url-preview" id="url-preview">./premiere.html?profile=v2</div>
+    <a class="launch-btn" id="launch-custom" href="./premiere.html?profile=v2">按以上参数进入星穹剧场 →</a>
+   </div>
+  </section>
+
+  <div class="tip-box">
+   小提示：在 PICO 中测完一组后，直接退回浏览器上一页即回到本实验台，无需重新输入地址；测拉丁舞等大序列时，直接选带拉丁舞的剧目或大厅选 <code>latin-solo</code> 即可测试「下载到本机 Download → 选择本机文件」闭环。
+  </div>
+ </div>
+ <script type="module" src="./lab.js"></script>
+</body>
+</html>

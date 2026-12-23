@@ -228,8 +228,10 @@ void main(){
  vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
 #ifdef SOG_QUANTIZED
- uvec4 ml=texelFetch(uSogMeans,uv,0),sc=texelFetch(uSogScale,uv,0),c0=texelFetch(uSogSh0,uv,0);
+ uvec4 c0=texelFetch(uSogSh0,uv,0);
  float alpha=texelFetch(uSogLut,ivec2(int(c0.w),0),0).a;
+ if(alpha<1./255.)return;
+ uvec4 ml=texelFetch(uSogMeans,uv,0),sc=texelFetch(uSogScale,uv,0);
  vec3 vPos=mix(uSogMeansMin,uSogMeansMax,vec3(ml.xyz)/65535.);
  vec3 pos=sign(vPos)*(exp(abs(vPos))-1.);
  vec4 ss=vec4(
@@ -449,7 +451,10 @@ void main(){
  vColor=vec4(max(rgb,vec3(0.)),alpha);
 }`;
 export const gaussianFragment=`#version 300 es
-precision highp float;in vec2 vUV;in vec4 vColor;uniform float uOpacity;out vec4 outColor;
+precision mediump float;
+in vec2 vUV;in vec4 vColor;
+uniform highp float uOpacity;
+out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
 const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
@@ -621,7 +626,10 @@ export class GaussianSharedDevice extends TextureOwner{
   const samples=gl.getParameter(gl.SAMPLES);
   const info=this.depthProbe={depth,stencil,samples,width:this.accumW,height:this.accumH,
    attempts:(this.depthProbe?.attempts??0)+1,supported:false};
-  if(samples||!depth)return false;
+  // A multisample resolve must preserve the source rectangle. Only the
+  // owned desktop target opts in, never a compositor-owned XR layer.
+  const resolve=target.resolveDepth&&v.x===0&&v.y===0&&v.width===this.rasterW&&v.height===this.rasterH;
+  if(!depth||(samples&&!resolve))return false;
   this.accumDepthFmt=stencil?(depth===32?gl.DEPTH32F_STENCIL8:gl.DEPTH24_STENCIL8):
    depth===16?gl.DEPTH_COMPONENT16:depth===32?gl.DEPTH_COMPONENT32F:gl.DEPTH_COMPONENT24;
   this.accumDepthAtt=stencil?gl.DEPTH_STENCIL_ATTACHMENT:gl.DEPTH_ATTACHMENT;

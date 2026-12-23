@@ -47,6 +47,8 @@ def send_file(handler, source, mime, head=False, *, cache="no-cache", headers=No
         if handler.headers.get("If-None-Match") == etag and not interval:
             handler.send_response(304)
             handler.send_header("ETag", etag)
+            for key, value in (headers or {}).items():
+                handler.send_header(key, value)
             handler.end_headers()
             return
         try:

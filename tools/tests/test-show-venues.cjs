@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict');
 const {run}=require('./show-browser.cjs');
 run('upgrade-venues',async({page,origin,screenshot,frame})=>{
- await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show=abyssal-aurora&path=direct&reflection=0&coreDepth=0');
+ const classic=process.argv.includes('--classic');
+ await page.goto(origin+'/ar/xr/premiere.html?profile=v2&show=abyssal-aurora&path=direct&reflection=0&coreDepth=0'+(classic?'&classicOpt=1':''));
  await page.click('#enter');
  await page.waitForFunction(()=>premiere.scene?.snapshot?.clock.time>.13);
  const rows=[],voices=[];
@@ -26,12 +27,14 @@ run('upgrade-venues',async({page,origin,screenshot,frame})=>{
     parallel=normal[0].dot(normal[1]);
    }
    return {id:scene.blueprint.stage.id,t:clock.time,err:session.gl.getError(),lost:session.gl.isContextLost(),
+    orbit:!!mesh('Planisphere')?.material.defines.CLASSIC_OPT,
     mix:evaluated.alignment?.mix,parallel,matrices,peak:audio.ledger.peak,
     suspended:mesh('Suspended ice')?.material.uniforms.air.value.x,sky:mesh('Auroral oval')?.material.uniforms.clock.value,
     bubbles:mesh('Release bubbles')?.visible,tide:evaluated.tide,
     wings:(mesh('Nacre wings')??mesh('Meridian sights'))?.geometry.instanceCount};
   });
   assert.ok(!view.lost&&view.err===0&&view.peak<=24*1024**2);
+  if(view.id==='cyber-observatory')assert.equal(view.orbit,classic);
   assert.equal(view.wings,2);
   await screenshot(view.id+'-'+time.toFixed(2));
   rows.push(view);return view;
