@@ -20,10 +20,14 @@ export function renderPanorama(layers,name,height,fragment,uniforms){
 // atan jumps by a full turn at the back. Differentiate along the shorter
 // arc so a quad across that boundary doesn't select the coarsest mip.
 export const panoramaGLSL=`
- vec4 panoramaSample(sampler2D image,vec2 uv){
+ // Compute both gradients before any pixel takes the sky-only branch.
+ // A partial quad at the strip boundary otherwise sees undefined UVs
+ // and samples the coarsest mip on Adreno.
+ vec4 panoramaSample(sampler2D image,vec2 uv,bool inStrip){
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);
   dy.x-=round(dy.x);
+  if(!inStrip)return vec4(0.);
   return textureGrad(image,uv,dx,dy);
  }
 `;
