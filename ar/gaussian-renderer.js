@@ -626,7 +626,10 @@ export class GaussianSharedDevice extends TextureOwner{
   const samples=gl.getParameter(gl.SAMPLES);
   const info=this.depthProbe={depth,stencil,samples,width:this.accumW,height:this.accumH,
    attempts:(this.depthProbe?.attempts??0)+1,supported:false};
-  if(samples||!depth)return false;
+  // A multisample resolve must preserve the source rectangle. Only the
+  // owned desktop target opts in, never a compositor-owned XR layer.
+  const resolve=target.resolveDepth&&v.x===0&&v.y===0&&v.width===this.rasterW&&v.height===this.rasterH;
+  if(!depth||(samples&&!resolve))return false;
   this.accumDepthFmt=stencil?(depth===32?gl.DEPTH32F_STENCIL8:gl.DEPTH24_STENCIL8):
    depth===16?gl.DEPTH_COMPONENT16:depth===32?gl.DEPTH_COMPONENT32F:gl.DEPTH_COMPONENT24;
   this.accumDepthAtt=stencil?gl.DEPTH_STENCIL_ATTACHMENT:gl.DEPTH_ATTACHMENT;
