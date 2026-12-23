@@ -12,6 +12,7 @@ export const BUILDERS=Object.freeze({
  'abyssal-aurora':async()=>(await import('./abyssal-aurora.js')).buildAbyss,
  'cyber-observatory':async()=>(await import('./cyber-observatory.js')).buildObservatory,
  'neon-arena':async()=>(await import('./neon-arena.js')).buildArena,
+ 'snow-sunrise-16k':async()=>(await import('./snow-sunrise-16k.js')).buildSnowSunrise,
  'snowfield-sunrise':async()=>(await import('./snowfield-sunrise.js')).buildSnowfield,
  'steppe-horizon':async()=>(await import('./steppe-horizon.js')).buildSteppe,
  'dunhuang-grotto':async()=>(await import('./dunhuang-grotto.js')).buildDunhuang
@@ -53,6 +54,8 @@ function inventory(scenes,assets,spectacle,generated){
    const bytes=t.mipmaps.reduce((s,m)=>s+(m.data?.byteLength??0),0);
    textureBytes+=bytes;
    if(t.isCompressedTexture)ktx2Bytes+=bytes;
+  }else if(t.isCubeTexture){
+   textureBytes+=Math.ceil((t.userData.faceSize??t.image[0].width)**2*6*4*(t.generateMipmaps?4/3:1));
   }else if(t.image){
    const channels=t.isRenderTargetTexture&&t.format===T.RGFormat?2:4;
    const scalar=t.isRenderTargetTexture&&t.type===T.HalfFloatType?2:1;

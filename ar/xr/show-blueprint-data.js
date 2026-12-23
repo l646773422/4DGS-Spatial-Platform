@@ -497,7 +497,8 @@ export const schema = {
         "neon-arena",
         "snowfield-sunrise",
         "steppe-horizon",
-        "dunhuang-grotto"
+        "dunhuang-grotto",
+        "snow-sunrise-16k"
       ]
     },
     "position": {
@@ -1301,6 +1302,10 @@ export const schema = {
         "allowPalmMode": {
           "type": "boolean"
         },
+        "allowTelekinesis": {
+          "type": "boolean",
+          "default": true
+        },
         "allowXrayLens": {
           "type": "boolean"
         },
@@ -1365,6 +1370,11 @@ export const defaults = {
       "name": "盛唐敦煌",
       "subtitle": "Dunhuang Grotto",
       "description": "一盏供灯照着覆莲台，琵琶声引来明窗天光。\n循着两壁飞天仰望，三兔共耳的莲花正在藻井中旋转。"
+    },
+    "snow-sunrise-16k": {
+      "name": "雪原实景 · 16K",
+      "subtitle": "Real Snowfield Sunrise · 16K",
+      "description": "穿过时空隧道，日光从雪山背后升起。\n并拢双掌托起舞者，或用右手轻握、平移和旋转。"
     }
   },
   "firstLight": {
@@ -1381,7 +1391,8 @@ export const defaults = {
       "allowIgnite": false,
       "allowPetalPick": false,
       "allowWaveRipple": true,
-      "allowPalmMode": false,
+      "allowPalmMode": true,
+      "allowTelekinesis": true,
       "allowXrayLens": false,
       "allowPropGrab": false
     }
@@ -1732,6 +1743,7 @@ export const defaults = {
     "allowPetalPick": true,
     "allowWaveRipple": true,
     "allowPalmMode": true,
+    "allowTelekinesis": true,
     "allowXrayLens": true,
     "allowPropGrab": true
   }

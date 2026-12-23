@@ -18,7 +18,7 @@ AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise", "steppe-horizon", "dunhuang-grotto", "snow-sunrise-16k"}
 
 
 TRIPTYCH = {"snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}
@@ -217,6 +217,19 @@ def validate_premiere(base, item):
         raise ValueError(f"Incomplete Premiere assets for {stage}")
     if stage=="neon-arena":
         validate_arena(base,item)
+    elif stage == "snow-sunrise-16k":
+        if item["premiere"] != {"cubemap": "snow-sunrise"}:
+            raise ValueError("Invalid snow environment")
+        catalog = json.loads((base.parent / "environments/catalog.json").read_bytes())
+        sky = next((env for env in catalog["items"] if env["id"] == "snow-sunrise"), None)
+        for face in ("px", "nx", "py", "ny", "pz", "nz"):
+            entry = sky and sky["resources"]["faces"].get(face)
+            path = f"snow-sunrise/{face}.jpg"
+            if not entry or entry["path"] != path or entry["size"] != 4096:
+                raise ValueError("Invalid snow cubemap face")
+            image = resolve_asset(base.parent / "environments", path)
+            if image.stat().st_size != entry["bytes"] or sha256(image) != entry["sha256"]:
+                raise ValueError("Snow cubemap integrity error")
     elif "premiere" in item:
         p=item["premiere"]
         model,env=p["model"],p["environment"]
@@ -268,7 +281,7 @@ def validate_premiere(base, item):
                 len(set(audio["stingers"]))<8 or show["fullSymphony"]["acts"]!=5):
             raise ValueError("Invalid Premiere programme")
         sounds=[stem+ext for stem in [audio["main"],*audio["stingers"]] for ext in (".ogg",".m4a")]
-        bank = "prism-nova" if stage == "neon-arena" else stage
+        bank = {"neon-arena": "prism-nova", "snow-sunrise-16k": "snowfield-sunrise"}.get(stage, stage)
         if audio.get("sourceStageId",stage) != bank:
             raise ValueError("Invalid stage audio bank")
         for f in [*sounds,audio["ir"]]:
@@ -294,7 +307,7 @@ def validate_stages():
                 or any(not isinstance(name, str) or name not in files for name in resources)
                 or len(resources) != len(set(resources))):
             raise ValueError(f"Missing stage resources: {stage}")
-        if stage == "neon-arena":
+        if stage in ("neon-arena", "snow-sunrise-16k"):
             validate_premiere(base,item)
             continue
         if (model not in resources or environment not in resources
@@ -331,7 +344,7 @@ def validate_entries():
                  "xr/objects/stage/intro.json"):
         if not resolve_asset(AR_ROOT, name).stat().st_size:
             raise ValueError(f"Empty release resource: {name}")
-    for stage in STAGE_IDS:
+    for stage in STAGE_IDS - {"snow-sunrise-16k"}:  # Uses the verified nz cubemap face.
         image = resolve_asset(AR_ROOT, f"xr/review/{stage}.jpg")
         if not image.read_bytes().startswith(b"\xff\xd8\xff"):
             raise ValueError(f"Invalid review thumbnail: {image}")
