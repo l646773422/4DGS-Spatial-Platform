@@ -34,6 +34,7 @@ public final class ShowService extends Service {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile LoopbackServer server;
+    private volatile DirectorRelay relay;
     private Release.Snapshot snapshot;
     private boolean closed;
 
@@ -96,22 +97,35 @@ public final class ShowService extends Service {
                 if (!release.ready()) throw new IOException("演出尚未校验");
                 Release.Snapshot files = release.mount();
                 LoopbackServer http = null;
+                DirectorRelay dirRelay = null;
                 try {
-                    int port = getSharedPreferences("host", 0).getInt("port", 0);
-                    http = new LoopbackServer(files.files, port);
+                    android.content.SharedPreferences prefs = getSharedPreferences("host", 0);
+                    int port = prefs.getInt("port", 0);
+                    String savedUrl = prefs.getString("directorUrl", release.directorUrl);
+                    boolean manualOnly = prefs.getBoolean("directorManualOnly", false);
+                    dirRelay = new DirectorRelay(savedUrl, manualOnly, DirectorRelay.DEFAULT_DISCOVERY_PORT,
+                            (nextUrl, nextManual) -> prefs.edit()
+                                    .putString("directorUrl", nextUrl)
+                                    .putBoolean("directorManualOnly", nextManual)
+                                    .apply());
+                    http = new LoopbackServer(files.files, port, dirRelay);
                     http.start();
                     selfTest(http, files.files);
                     synchronized (this) {
                         if (closed) return;
                         snapshot = files;
                         server = http;
-                        getSharedPreferences("host", 0).edit().putInt("port", server.port()).apply();
+                        relay = dirRelay;
+                        prefs.edit().putInt("port", server.port()).apply();
                         main.postDelayed(this::checkIdle, 15000);
                         event("ready release=" + release.version + " HEAD=200 JS=200 media=206");
                         http = null;
+                        dirRelay = null;
                     }
+                    relay.probeAsync();
                 } finally {
                     if (http != null) http.close();
+                    if (dirRelay != null) dirRelay.close();
                     if (snapshot != files) files.close();
                 }
             }
@@ -182,6 +196,10 @@ public final class ShowService extends Service {
         closed = true;
         main.removeCallbacksAndMessages(null);
         worker.shutdown();
+        if (relay != null) {
+            relay.close();
+            relay = null;
+        }
         if (server != null) {
             server.close();
             event("stopped requests=" + server.requests + " direct=" + server.fastBytes

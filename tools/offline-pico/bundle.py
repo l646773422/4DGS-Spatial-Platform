@@ -139,7 +139,31 @@ def write_package(shell, dex, work, out, blobs):
     return unsigned
 
 
-def build(snapshot, output, requested, package_id, release, classic, app_title=None):
+def normalize_director_url(raw):
+    if not raw:
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if not text.startswith(("http://", "https://")):
+        text = "http://" + text
+    from urllib.parse import urlsplit
+    import ipaddress
+    parts = urlsplit(text)
+    if parts.scheme != "http" or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
+        raise ValueError("--director must be a private LAN http://<ip>:<port> URL")
+    try:
+        ip = ipaddress.IPv4Address(parts.hostname or "")
+    except ValueError as err:
+        raise ValueError("--director must use an IPv4 address") from err
+    if not (ip.is_private or ip.is_loopback):
+        raise ValueError("--director must use a private LAN or loopback IPv4 address")
+    port = parts.port or 8765
+    return f"http://{ip}:{port}"
+
+
+def build(snapshot, output, requested, package_id, release, classic, app_title=None, director_url=None):
+    director = normalize_director_url(director_url)
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError("Output must be a new or empty directory. Existing releases are never overwritten")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -159,6 +183,8 @@ def build(snapshot, output, requested, package_id, release, classic, app_title=N
                             keyId=sha256(work / META[2]), format=mode, classic=classic, targets=[TARGET],
                             defaultShowId=snapshot.shows[0]["id"], shows=snapshot.shows,
                             blobs=[blob.row for blob in blobs.values()], files=files)
+            if director:
+                manifest["directorUrl"] = director
             data = encode(manifest)
             if len(data) > 4 * MIB:
                 raise ValueError("Manifest exceeds 4 MiB")

@@ -82,6 +82,96 @@ function mountSettings(){
  };
 
  if(save)drawer.append(save);
+
+ // Optional LAN Director Console bridge (pure offline manual when unavailable).
+ const dirBox=document.createElement('div');
+ dirBox.className='od-director';
+ dirBox.hidden=true;
+ const dirTitle=document.createElement('div');
+ dirTitle.className='od-sub';
+ dirTitle.textContent='局域网导播台（可选）';
+ const dirState=document.createElement('div');
+ dirState.className='od-status';
+ const dirScan=document.createElement('button');
+ dirScan.type='button';dirScan.textContent='扫描局域网导播台';
+ const dirRow=document.createElement('div');
+ dirRow.className='od-row';
+ const dirInput=document.createElement('input');
+ dirInput.type='text';dirInput.placeholder='例如 192.168.0.100:8765';dirInput.className='od-input';
+ const dirConnect=document.createElement('button');
+ dirConnect.type='button';dirConnect.textContent='连接';dirConnect.className='od-small';
+ dirRow.append(dirInput,dirConnect);
+ const dirDisconnect=document.createElement('button');
+ dirDisconnect.type='button';dirDisconnect.textContent='断开导播 · 仅本地手动';dirDisconnect.hidden=true;
+ const dirHint=document.createElement('div');
+ dirHint.className='od-hint';
+ dirBox.append(dirTitle,dirState,dirScan,dirRow,dirDisconnect,dirHint);
+ drawer.append(dirBox);
+
+ function renderDirector(st,msg=''){
+  dirBox.hidden=!st?.relay;
+  if(!st?.relay)return;
+  if(st.available&&st.target){
+   dirState.textContent='已连接 · '+st.target.replace(/^http:\/\//,'');
+   dirState.dataset.live='true';
+   dirDisconnect.hidden=false;
+   if(!dirInput.value)dirInput.value=st.target.replace(/^http:\/\//,'');
+  }else{
+   dirState.textContent=st.manualOnly?'当前：纯手动模式（已断开导播）':'当前：离线手动（未发现局域网导播台）';
+   dirState.dataset.live='false';
+   dirDisconnect.hidden=true;
+   if(!dirInput.value&&st.discovered?.[0]?.url)dirInput.value=st.discovered[0].url.replace(/^http:\/\//,'');
+  }
+  dirHint.textContent=msg||(st.available?'大厅可自由手动播放，或勾选「候场进入 XR」交由导播控场':'无网络时可完全离线手动播放');
+ }
+ async function directorApi(path,payload){
+  const opts=payload
+   ?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}
+   :{method:'GET'};
+  const r=await fetch(apiURL('director/'+path),{...opts,cache:'no-store',mode:'same-origin',redirect:'error',
+   signal:AbortSignal.timeout(5000)});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.error||('HTTP '+r.status));
+  return data;
+ }
+ async function refreshDirector(probe=false){
+  try{
+   const st=await directorApi('status'+(probe?'?probe=1':''));
+   renderDirector(st);
+   if(st.available&&!st.manualOnly)window.premiere?.director?.enable?.();
+  }catch{dirBox.hidden=true;}
+ }
+ dirScan.onclick=async()=>{
+  dirScan.disabled=true;dirHint.textContent='正在扫描局域网导播台…';
+  try{
+   const st=await directorApi('config',{action:'scan',autoConnect:true});
+   renderDirector(st,st.available?'已自动连入局域网导播台':'未发现导播台，可手动输入电脑 IP:8765');
+   if(st.available)await window.premiere?.director?.enable?.();
+  }catch(e){dirHint.textContent=e.message;}
+  finally{dirScan.disabled=false;}
+ };
+ dirConnect.onclick=async()=>{
+  const value=dirInput.value.trim();
+  if(!value){dirHint.textContent='请输入电脑局域网地址（如 192.168.0.100:8765）';return;}
+  dirConnect.disabled=true;dirHint.textContent='正在连接…';
+  try{
+   const st=await directorApi('config',{action:'connect',target:value});
+   renderDirector(st,'已连入导播台');
+   await window.premiere?.director?.enable?.();
+  }catch(e){dirHint.textContent=e.message;}
+  finally{dirConnect.disabled=false;}
+ };
+ dirDisconnect.onclick=async()=>{
+  dirDisconnect.disabled=true;
+  try{
+   const st=await directorApi('config',{action:'disconnect'});
+   window.premiere?.director?.disable?.();
+   renderDirector(st,'已切回纯离线手动模式');
+  }catch(e){dirHint.textContent=e.message;}
+  finally{dirDisconnect.disabled=false;}
+ };
+ refreshDirector(false);
+
  if(host){
   addAction(host.hasExternalMedia?.()?'片源导入与完整校验':'完整校验片源',()=>host.openSetup());
   addAction('导出宿主诊断',()=>host.saveHostDiagnostics());

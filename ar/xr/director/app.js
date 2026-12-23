@@ -87,7 +87,8 @@ function renderDevice(d){
  row.classList.toggle('offline',!d.online);
  pressed(row.firstChild,d.deviceId===focus);
  set(row.querySelector('b'),d.name);
- set(row.querySelector('span'),d.online?phases[t?.phase]||'连接中':'离线');
+ const tag=d.capabilities?.offline?' · 离线包':'';
+ set(row.querySelector('span'),(d.online?phases[t?.phase]||'连接中':'离线')+tag);
  set(row.querySelector('small'),(t?.fps||'–')+' FPS');
 }
 function renderCasts(d,t,disabled){
@@ -131,7 +132,8 @@ function render(){
  set($('network'),connected?count+' 台在线':library.directorEnabled?'重连中':'导播服务不可用');
  $('network').classList.toggle('live',connected);
  set($('focus'),d?.name||'实时监看');set($('target'),all?'群控 · '+count+' 台设备':d?.name||'未选择头显');
- set($('title'),library.items.find(r=>r.id===t?.showId)?.title||'');
+ set($('title'),library.items.find(r=>r.id===t?.showId)?.title??
+  d?.availableShows?.find?.(r=>r.id===t?.showId)?.title??'');
  set($('phase'),!d?'待机':!d.online?'离线':phases[t?.phase]||'连接中');
  set($('zone'),!t?.viewer?'':t.viewer.inZone?'观影区内':'偏离观影区');
  $('zone').classList.toggle('away',t?.viewer?.inZone===false);
@@ -145,7 +147,14 @@ function render(){
   const flag=toggles[b.dataset.action];
   if(flag)pressed(b,t?.flags?.[flag]);
  }
- for(const b of $('shows').children){pressed(b,b.dataset.show===t?.showId);b.disabled=disabled;}
+ const bundled=!all&&Array.isArray(d?.availableShows)?new Set(d.availableShows.map(s=>s.id)):null;
+ for(const b of $('shows').children){
+  const missing=bundled&&!bundled.has(b.dataset.show);
+  pressed(b,b.dataset.show===t?.showId);
+  b.disabled=disabled||!!missing;
+  const base=library.items.find(r=>r.id===b.dataset.show)?.title||b.dataset.show;
+  b.title=missing?base+'（该离线包未内置）':base;
+ }
  renderCasts(d,t,disabled);timeline(t?.clock,disabled);
  const p=t?.loadProgress;
  $('progress').hidden=!p;if(p){$('progress').max=p.total||1;$('progress').value=p.completed||0;}

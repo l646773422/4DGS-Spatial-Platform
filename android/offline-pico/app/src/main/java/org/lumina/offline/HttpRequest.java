@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 
 final class HttpRequest {
     private static final Pattern RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
-    private static final String SECURITY =
+    static final String SECURITY =
             "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
             "Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n" +
             "Permissions-Policy: xr-spatial-tracking=(self), camera=(self), microphone=()\r\n";
@@ -29,12 +29,13 @@ final class HttpRequest {
             "connect-src 'none'; worker-src 'none'; frame-ancestors 'none'\r\n";
 
     private final String method, target;
+    private final BufferedInputStream in;
     private boolean partial;
     boolean partial() { return partial; }
     private final Map<String, String> headers = new HashMap<>();
 
     HttpRequest(InputStream source) throws IOException {
-        BufferedInputStream in = new BufferedInputStream(source);
+        in = new BufferedInputStream(source);
         byte[] bytes = new byte[16384];
         int length = 0;
         while (true) {
@@ -124,8 +125,64 @@ final class HttpRequest {
         return new long[] {start, end};
     }
 
+    private String[] splitTarget(String prefix) {
+        if (!target.startsWith(prefix)) return null;
+        String[] parts = target.substring(prefix.length()).split("\\?", 2);
+        String path = parts[0];
+        if (!safePath(path)) return null;
+        return new String[] {path, parts.length == 2 ? parts[1] : null};
+    }
+
+    boolean isDirectorRoute(String prefix) {
+        String[] parts = splitTarget(prefix);
+        return parts != null && parts[0].startsWith("/api/director/");
+    }
+
+    boolean isDirectorSse(String prefix, DirectorRelay relay) {
+        if (relay == null) return false;
+        String[] parts = splitTarget(prefix);
+        return parts != null && relay.isSsePath(parts[0]);
+    }
+
+    private byte[] readBody(int limit) throws IOException {
+        String raw = headers.get("content-length");
+        if (raw == null) return new byte[0];
+        if (!raw.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Invalid content-length");
+        int length = Integer.parseInt(raw);
+        if (length > limit) throw new IllegalArgumentException("Body too large");
+        byte[] out = new byte[length];
+        int offset = 0;
+        while (offset < length) {
+            int n = in.read(out, offset, length - offset);
+            if (n < 0) throw new EOFException();
+            offset += n;
+        }
+        return out;
+    }
+
+    boolean serveDirector(SocketChannel client, String host, String prefix, DirectorRelay relay,
+                          Runnable touchActivity) throws IOException {
+        if (!sameOrigin(host) || headers.containsKey("transfer-encoding")) {
+            respond(client, "403 Forbidden", 0, "");
+            return false;
+        }
+        String[] parts = splitTarget(prefix);
+        if (parts == null || !parts[0].startsWith("/api/director/")) {
+            respond(client, "404 Not Found", 0, "");
+            return false;
+        }
+        byte[] body;
+        try {
+            body = "POST".equals(method) ? readBody(16384) : new byte[0];
+        } catch (IllegalArgumentException invalid) {
+            respond(client, "413 Payload Too Large", 0, "");
+            return false;
+        }
+        return relay.handle(client, method, parts[0], parts[1], headers, body, touchActivity);
+    }
+
     boolean serve(SocketChannel client, String host, String prefix, Map<String, LogicalFile> files,
-                  LogicalFile.Progress progress) throws IOException {
+                  LogicalFile.Progress progress, boolean directorRelay) throws IOException {
         boolean head = method.equals("HEAD");
         if (!head && !method.equals("GET")) {
             respond(client, "405 Method Not Allowed", 0, "Allow: GET, HEAD\r\n");
@@ -144,7 +201,10 @@ final class HttpRequest {
         }
         String fields = "Content-Type: " + file.mime + "\r\nAccept-Ranges: bytes\r\nETag: " + file.etag + "\r\n";
         fields += path.equals("/ar/xr/offline/basis-worker.js") ? BASIS_POLICY : PAGE_POLICY;
-        if (path.equals("/ar/content/catalog.json")) fields += "X-Show-Store: 1\r\n";
+        if (path.equals("/ar/content/catalog.json")) {
+            fields += "X-Show-Store: 1\r\n";
+            if (directorRelay) fields += "X-Director-Hub: 1\r\n";
+        }
         if (notModified(file.etag)) {
             respond(client, "304 Not Modified", file.size, fields);
             return true;

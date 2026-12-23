@@ -3,6 +3,7 @@ from collections import deque
 import json
 import re
 import select
+import socket
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -11,6 +12,59 @@ from urllib.parse import parse_qs, urlsplit
 DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 ROUTE = re.compile(r"/(?:ar/|4dgs/)?api/director/(.*)")
 INTERVAL = .05
+DISCOVERY_MAGIC = b"LUMINA-DIRECTOR-DISCOVER-V1"
+DISCOVERY_PORT = 18765
+
+
+class DiscoveryBeacon:
+    """Responds to LAN UDP probes so offline PICO hosts find the Director Hub automatically."""
+
+    def __init__(self, http_port, bind_host="0.0.0.0", udp_port=DISCOVERY_PORT, name=None):
+        self.http_port = int(http_port)
+        self.name = (name or socket.gethostname() or "LUMINA Director")[:48]
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind((bind_host or "0.0.0.0", int(udp_port)))
+        self.sock.settimeout(0.5)
+        self.udp_port = self.sock.getsockname()[1]
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="director-discovery", daemon=True)
+        self._thread.start()
+
+    def _loop(self):
+        payload = json.dumps({
+            "service": "lumina-director",
+            "version": 1,
+            "port": self.http_port,
+            "name": self.name,
+        }, separators=(",", ":")).encode("utf-8")
+        while not self._stop.is_set():
+            try:
+                data, addr = self.sock.recvfrom(256)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if data.startswith(DISCOVERY_MAGIC):
+                try:
+                    self.sock.sendto(payload, addr)
+                except OSError:
+                    pass
+
+    def close(self):
+        self._stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=1.5)
+
+
+def start_discovery_beacon(http_port, bind_host="0.0.0.0", udp_port=DISCOVERY_PORT, name=None):
+    try:
+        return DiscoveryBeacon(http_port, bind_host=bind_host, udp_port=udp_port, name=name)
+    except OSError:
+        return None
 
 
 def valid_id(value):
@@ -83,7 +137,7 @@ class DirectorHub:
             if key not in self.devices:
                 self.number += 1
                 self.devices[key] = dict(deviceId=key, name=f"头显 #{self.number}",
-                                         telemetry=None, lastAck=None, localCasts=[])
+                                         telemetry=None, lastAck=None, localCasts=[], availableShows=None)
                 self.commands[key] = deque(maxlen=128)
             device = self.devices[key]
             name = data.get("name", "").strip()
@@ -92,6 +146,12 @@ class DirectorHub:
             for field in ("userAgent", "capabilities", "localCasts"):
                 if field in data:
                     device[field] = data[field]
+            if isinstance(data.get("availableShows"), list):
+                device["availableShows"] = [
+                    {k: str(row[k])[:80] for k in ("id", "title", "stageId") if k in row}
+                    for row in data["availableShows"][:64]
+                    if isinstance(row, dict) and isinstance(row.get("id"), str)
+                ]
             self._touch(key)
             self.revision += 1
             return dict(deviceId=key, name=device["name"], serverTime=device["lastSeenMs"],
@@ -233,6 +293,8 @@ class DirectorHub:
                     raise ValueError()
                 json.dumps(data, allow_nan=False)
                 handler.send_json(200, self.post(route, data))
+            elif route == "ping":
+                handler.send_json(200, {"ok": True, "service": "lumina-director", "version": 1}, head)
             elif route == "devices":
                 handler.send_json(200, self.snapshot(), head)
             elif not head and route == "stream":

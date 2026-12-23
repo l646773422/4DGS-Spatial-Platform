@@ -55,6 +55,19 @@ html[data-offline] .programme[aria-pressed=true]:before {content:'▶ 点击播�
 #offlineDrawer button:hover {border-color:#f4d6a166;color:var(--gold);background:#22314f}
 #offlineDrawer button.od-danger {color:#ffbcbc;background:#2a1720cc}
 #offlineDrawer button.od-danger:hover {border-color:#ff8f8f77;color:#ffdada}
+#offlineDrawer .od-director {display:flex;flex-direction:column;gap:8px;padding:10px 0 4px;border-top:1px solid #ffffff1a}
+#offlineDrawer .od-director[hidden] {display:none!important}
+#offlineDrawer .od-sub {font-size:12px;letter-spacing:.12em;color:#f4d6a1cc}
+#offlineDrawer .od-status {font-size:13px;color:#b8c6de}
+#offlineDrawer .od-status[data-live="true"] {color:#88f5e1}
+#offlineDrawer .od-row {display:flex;gap:6px}
+#offlineDrawer .od-input {flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid #ffffff26;
+ background:#090f1d;color:#eef2fa;font-size:13px}
+#offlineDrawer .od-small {width:auto!important;padding:8px 14px!important;white-space:nowrap}
+#offlineDrawer .od-hint {font-size:12px;line-height:1.45;color:#9eb0ce}
+html[data-offline] #directorLink {margin-top:12px;padding:10px 14px;border-radius:12px;
+ background:#0d1629c8;border:1px solid #f4d6a13a;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+html[data-offline] #directorLink[hidden] {display:none!important}
 
 .offline-home {min-height:100vh;margin:0;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;
  color:#f7f5ef;background:radial-gradient(ellipse at 24% 5%,#303657,#101831 56%,#0c1825)}

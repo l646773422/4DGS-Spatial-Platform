@@ -14,14 +14,20 @@ from build_host import jdk
 
 
 @contextlib.contextmanager
-def serve(tmp, rows):
+def serve(tmp, rows, director=None, discovery_port=None, relay=False):
     home = jdk()
     (tmp / "routes.tsv").write_text("".join("\t".join(map(str, row)) + "\n" for row in rows), "utf-8")
-    sources = [CORE / (name + ".java") for name in ("LogicalFile", "HttpRequest", "LoopbackServer")]
+    sources = [CORE / (name + ".java") for name in ("LogicalFile", "DirectorRelay", "HttpRequest", "LoopbackServer")]
     subprocess.run([home / "javac", "-encoding", "UTF-8", "-d", tmp, *sources, Path(__file__).with_name("Mount.java")],
                    check=True)
-    with subprocess.Popen([home / "java", "-cp", tmp, "org.lumina.offline.Mount", tmp],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+    cmd = [home / "java", "-cp", tmp, "org.lumina.offline.Mount", tmp]
+    if relay:
+        cmd.append("--relay")
+    if director:
+        cmd.extend(["--director", director])
+    if discovery_port:
+        cmd.extend(["--discovery-port", str(discovery_port)])
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
         try:
             url = process.stdout.readline().strip()
             if not url.startswith("http://127.0.0.1:"):
