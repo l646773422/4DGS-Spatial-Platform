@@ -9,6 +9,15 @@ const HAS_F16 = typeof Float16Array !== 'undefined';
 const slots = new Map();
 const sortScratch = {};
 let decodeScratch = {};
+let wasmSort = null;
+let wasmSortReady = null;
+if (typeof module !== 'undefined') {
+  try { wasmSort = require('../src/vendor/sort-simd.js').createSortSimdSync(); } catch {}
+} else {
+  wasmSortReady = import('./generated/sort-simd.js')
+    .then(m => { wasmSort = m.createSortSimdSync?.() ?? null; })
+    .catch(() => {});
+}
 
 function readProp(data, row, prop) {
   const off = row + prop.offset;
@@ -27,6 +36,10 @@ function readProp(data, row, prop) {
 
 function sortDepths(ids, positions, count, cameraBack, scratch = {}) {
   if (count <= 0) return new Uint32Array(0);
+  if (wasmSort && count >= 64) {
+    const out = wasmSort.sortBuckets4096Xyz(ids, positions, count, cameraBack);
+    if (out) return out;
+  }
   const nbx = -(cameraBack?.[0] ?? 0);
   const nby = -(cameraBack?.[1] ?? 0);
   const nbz = -(cameraBack?.[2] ?? 1);
@@ -752,6 +765,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
     try {
       if (data.type === 'decode') {
         format ??= await import('./sequence-format.js');
+        if (wasmSortReady) { await wasmSortReady; wasmSortReady = null; }
         const { requestId, frameIndex, file, offset, byteLength, codec, cameraBack, needCalibration } = data;
         const buffer = data.payload ?? await file.slice(offset, offset + byteLength).arrayBuffer();
         if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== byteLength) {
@@ -829,6 +843,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
       } else if (data.type === 'release') {
         slots.delete(data.slotId);
       } else if (data.type === 'sort') {
+        if (wasmSortReady) { await wasmSortReady; wasmSortReady = null; }
         const slot = slots.get(data.slotId);
         if (!slot || slot.frameIndex !== data.frameIndex) {
           self.postMessage({ type: 'sort-skipped', requestId: data.requestId, slotId: data.slotId, frameIndex: data.frameIndex });

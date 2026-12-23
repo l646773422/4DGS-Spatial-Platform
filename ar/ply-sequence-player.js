@@ -11,6 +11,7 @@ export const SWITCH_MIN_DOT = 0.85;
 export const SWITCH_HOLD_MAX_MS = 120;
 export const UPCOMING_LOOKAHEAD = 3;
 export const MAX_PENDING_SORTS = 4;
+export const SLOT_COOLDOWN_FRAMES = 2;
 
 export class PlySequenceController extends SequenceWorkerClient {
   constructor(actor, sequence) {
@@ -23,6 +24,7 @@ export class PlySequenceController extends SequenceWorkerClient {
     this.lastSortSent = -Infinity;
     this.lastSortDir = 1;
     this.lastFrameNow = 0;
+    this.frameSeq = 0;
     this.pendingSwitchIdx = -1;
     this.switchHoldSince = null;
     this.targetFrameHint = 0;
@@ -116,7 +118,7 @@ export class PlySequenceController extends SequenceWorkerClient {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./ply-sequence-worker.js?v=47', import.meta.url);
+    const workerUrl = new URL('./ply-sequence-worker.js?v=48', import.meta.url);
     const phone = isMobilePhone();
     const cores = globalThis.navigator?.hardwareConcurrency || 4;
     const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? (cores >= 8 ? 3 : 2) : 4);
@@ -162,10 +164,18 @@ export class PlySequenceController extends SequenceWorkerClient {
 
   activateSlot(slot) {
     if (!slot || this.disposed) return;
-    if (this.activeSlot && this.activeSlot !== slot) this.stats.frameSwitches++;
+    if (this.activeSlot && this.activeSlot !== slot) {
+      this.activeSlot.lastActiveFrame = this.frameSeq;
+      this.stats.frameSwitches++;
+    }
     this.activeSlot = slot;
     slot.lastUsed = performance.now();
+    slot.lastActiveFrame = this.frameSeq;
     this.actor.renderer.useResident(slot.resource);
+  }
+
+  isSlotCooling(slot) {
+    return slot.lastActiveFrame >= 0 && (this.frameSeq - slot.lastActiveFrame) <= SLOT_COOLDOWN_FRAMES;
   }
 
   findSlotForFrame(frameIndex) {
@@ -176,21 +186,33 @@ export class PlySequenceController extends SequenceWorkerClient {
   }
 
   pickEvictSlot(currentIndex, dir = 1) {
+    let coolingEmpty = null;
     for (const slot of this.slots) {
-      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) return slot;
+      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) {
+        if (!this.isSlotCooling(slot)) return slot;
+        if (!coolingEmpty) coolingEmpty = slot;
+      }
     }
+    if (coolingEmpty) return coolingEmpty;
     const N = this.frameCount;
     let best = null;
     let bestScore = -1;
+    let bestCooling = null;
+    let bestCoolingScore = -1;
     for (const slot of this.slots) {
       if (slot === this.activeSlot || slot.uploading) continue;
       const ahead = (((slot.frameIndex - currentIndex) * dir) % N + N) % N;
-      if (ahead > bestScore) {
+      if (this.isSlotCooling(slot)) {
+        if (ahead > bestCoolingScore) {
+          bestCoolingScore = ahead;
+          bestCooling = slot;
+        }
+      } else if (ahead > bestScore) {
         bestScore = ahead;
         best = slot;
       }
     }
-    return best || null;
+    return best || bestCooling || null;
   }
 
   get maxDecodedQueue() {
@@ -236,9 +258,14 @@ export class PlySequenceController extends SequenceWorkerClient {
   }
 
   pickEvictSlotForCatchup(currentIndex, targetFrame, dir = 1) {
+    let coolingEmpty = null;
     for (const slot of this.slots) {
-      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) return slot;
+      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) {
+        if (!this.isSlotCooling(slot)) return slot;
+        if (!coolingEmpty) coolingEmpty = slot;
+      }
     }
+    if (coolingEmpty) return coolingEmpty;
     const N = this.frameCount;
     const window = this.keepWindow();
     const targetBehind = (((currentIndex - targetFrame) * dir) % N + N) % N;
@@ -246,21 +273,28 @@ export class PlySequenceController extends SequenceWorkerClient {
     let bestOlderBehind = targetBehind;
     let bestFarFuture = null;
     let bestFarAhead = UPCOMING_LOOKAHEAD;
+    let coolOlder = null;
+    let coolOlderBehind = targetBehind;
+    let coolFarFuture = null;
+    let coolFarAhead = UPCOMING_LOOKAHEAD;
     for (const slot of this.slots) {
       if (slot === this.activeSlot || slot.uploading) continue;
+      const cooling = this.isSlotCooling(slot);
       const ahead = (((slot.frameIndex - currentIndex) * dir) % N + N) % N;
       if (ahead >= window) {
         const behind = N - ahead;
-        if (behind > bestOlderBehind) {
+        if (cooling) {
+          if (behind > coolOlderBehind) { coolOlderBehind = behind; coolOlder = slot; }
+        } else if (behind > bestOlderBehind) {
           bestOlderBehind = behind;
           bestOlder = slot;
         }
-      } else if (ahead > bestFarAhead) {
-        bestFarAhead = ahead;
-        bestFarFuture = slot;
+      } else if (ahead > (cooling ? coolFarAhead : bestFarAhead)) {
+        if (cooling) { coolFarAhead = ahead; coolFarFuture = slot; }
+        else { bestFarAhead = ahead; bestFarFuture = slot; }
       }
     }
-    return bestOlder || bestFarFuture;
+    return bestOlder || bestFarFuture || coolOlder || coolFarFuture;
   }
 
   findNearestBehindSlot(currentIndex, dir = 1) {
@@ -364,6 +398,7 @@ export class PlySequenceController extends SequenceWorkerClient {
         slotId: i,
         frameIndex: -1,
         lastUsed: 0,
+        lastActiveFrame: -1,
         sortedBack: null,
         uploading: false,
         uploadGen: 0,
@@ -480,9 +515,10 @@ export class PlySequenceController extends SequenceWorkerClient {
     return best;
   }
 
-  stepUploads(currentIdx, dir, budgetMs = 4.5) {
+  stepUploads(currentIdx, dir, budgetMs = null) {
     const renderer = this.actor.renderer;
     if (!renderer || this.disposed) return;
+    if (budgetMs == null) budgetMs = isConstrainedXrDevice() ? 2.0 : 3.0;
 
     this.pruneStaleDecoded(currentIdx, dir);
     const startMs = performance.now();
@@ -792,6 +828,8 @@ export class PlySequenceController extends SequenceWorkerClient {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return;
 
+    this.frameSeq++;
+    if (this.activeSlot) this.activeSlot.lastActiveFrame = this.frameSeq;
     this.lastFrameNow = now;
     this.applyPendingSort();
 
@@ -823,6 +861,9 @@ export class PlySequenceController extends SequenceWorkerClient {
   prepareFrame(view, anchor, height, yaw, now, surface = null, alignment = 'surface', opacity = 1, orientation = {}) {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return null;
+
+    this.frameSeq++;
+    if (this.activeSlot) this.activeSlot.lastActiveFrame = this.frameSeq;
 
     const model = actorTransform(actor.config, anchor, height, yaw, surface, alignment, orientation);
     actor.camera = localCamera(model, view);

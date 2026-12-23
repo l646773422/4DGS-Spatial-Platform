@@ -1107,10 +1107,10 @@ export class ActorGpuSlot extends TextureOwner{
     }
     slot.quantized=false;slot.chunk4dv=true;slot.halfFloat=false;
     uploads=[
-     [0,frame.packed,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_INT,128],
-     [1,frame.chunks,1280,frame.chunkRows,gl.RGBA,gl.FLOAT,64],
+     [0,frame.packed,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_INT,32],
+     [1,frame.chunks,1280,frame.chunkRows,gl.RGBA,gl.FLOAT,32],
     ];
-    if(frame.shCoeffs>0)uploads.push([2,frame.shData,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256]);
+    if(frame.shCoeffs>0)uploads.push([2,frame.shData,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,128]);
    }else if(quantized){
     this.ensureSogProgram();
     const reallocBase=!slot.textures[0]||slot.capacityRows<frame.rows;
@@ -1145,12 +1145,12 @@ export class ActorGpuSlot extends TextureOwner{
     }
     slot.quantized=true;slot.halfFloat=false;
     uploads=[
-     [0,frame.meansLabel,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_SHORT,128],
-     [1,frame.quatMeta,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
-     [2,frame.scale,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
-     [3,frame.sh0,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256],
+     [0,frame.meansLabel,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_SHORT,64],
+     [1,frame.quatMeta,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,128],
+     [2,frame.scale,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,128],
+     [3,frame.sh0,1024,frame.rows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,128],
     ];
-    if(frame.shCoeffs>0)uploads.push([4,frame.shNCentroids,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,256]);
+    if(frame.shCoeffs>0)uploads.push([4,frame.shNCentroids,1024,frame.shRows,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,128]);
     uploads.push([5,frame.lut,256,1,gl.RGBA,gl.FLOAT,1]);
    }else{
     const halfFloat=!!frame.halfFloat;
@@ -1187,13 +1187,14 @@ export class ActorGpuSlot extends TextureOwner{
     slot.quantized=false;slot.halfFloat=halfFloat;
     const attrView=v=>(typeof Float16Array!=='undefined'&&v instanceof Float16Array)?new Uint16Array(v.buffer,v.byteOffset,v.length):v;
     const attrType=halfFloat?gl.HALF_FLOAT:gl.FLOAT;
+    const attrBatch=halfFloat?64:32;
     uploads=[
-     [0,frame.posOpa,1024,frame.rows,gl.RGBA,gl.FLOAT,128],
-     [2,attrView(frame.quat),1024,frame.rows,gl.RGBA,attrType,128],
-     [3,attrView(frame.scaleSigma),1024,frame.rows,gl.RGBA,attrType,128],
-     [4,attrView(frame.colorCenter),1024,frame.rows,gl.RGBA,attrType,128],
+     [0,frame.posOpa,1024,frame.rows,gl.RGBA,gl.FLOAT,32],
+     [2,attrView(frame.quat),1024,frame.rows,gl.RGBA,attrType,attrBatch],
+     [3,attrView(frame.scaleSigma),1024,frame.rows,gl.RGBA,attrType,attrBatch],
+     [4,attrView(frame.colorCenter),1024,frame.rows,gl.RGBA,attrType,attrBatch],
     ];
-    if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),1024,frame.shRows,gl.RGBA,attrType,128]);
+    if(frame.shCoeffs>0)uploads.push([5,attrView(frame.shData),1024,frame.shRows,gl.RGBA,attrType,attrBatch]);
    }
    const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);
    this.endAllocation(slot,allocation);
@@ -1307,9 +1308,9 @@ export class ActorGpuSlot extends TextureOwner{
     if(allocErr!==gl.NO_ERROR)throw gpuError(`Anchor 帧 GPU 纹理分配失败 (${allocErr})`,allocErr,'allocation',allocation);
    }
    const uploads=[
-    [slot.anchorPosTex,frame.anchorPos,ANCHOR_POS_WIDTH,frame.posRows,gl.RGBA,gl.FLOAT,128],
-    [slot.anchorFeatTex,frame.anchorFeat,ANCHOR_FEAT_WIDTH,frame.featRows,gl.RGBA,gl.HALF_FLOAT,128],
-    [slot.cropTex,frame.crop,SPLAT_WIDTH,frame.splatRows,gl.RGBA,gl.UNSIGNED_BYTE,256],
+    [slot.anchorPosTex,frame.anchorPos,ANCHOR_POS_WIDTH,frame.posRows,gl.RGBA,gl.FLOAT,32],
+    [slot.anchorFeatTex,frame.anchorFeat,ANCHOR_FEAT_WIDTH,frame.featRows,gl.RGBA,gl.HALF_FLOAT,64],
+    [slot.cropTex,frame.crop,SPLAT_WIDTH,frame.splatRows,gl.RGBA,gl.UNSIGNED_BYTE,128],
     [slot.weightsTex,frame.weights,WEIGHT_WIDTH,WEIGHT_HEIGHT,gl.RGBA,gl.FLOAT,WEIGHT_HEIGHT],
    ];
    const total=uploads.reduce((sum,[,values,width,rowCount])=>sum+Math.min(values.byteLength,rowCount*width*4*values.BYTES_PER_ELEMENT),0);

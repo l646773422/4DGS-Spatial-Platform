@@ -20,6 +20,15 @@ vendor = (root / 'src/vendor/pako-inflate-2.2.0.min.js').read_text(encoding='utf
 licenses = '\n\n'.join((root / 'src/vendor' / name).read_text(encoding='utf-8').rstrip() for name in ['PAKO-LICENSE', 'PAKO-NOTICE.txt'])
 gzip_module = '// BEGIN VENDORED GZIP\n/*\n' + licenses + '\n*/\nmodules["gzip"] = (() => {\nconst exports = {}, module = {exports};\n' + vendor + '\nreturn module.exports;\n})();\n// END VENDORED GZIP\n'
 source = source.replace('modules["decompress"] = ', gzip_module + 'modules["decompress"] = ', 1)
+simd_start = source.find('// BEGIN VENDORED SORT SIMD')
+if simd_start >= 0:
+    simd_end = source.index('// END VENDORED SORT SIMD\n', simd_start) + len('// END VENDORED SORT SIMD\n')
+    source = source[:simd_start] + source[simd_end:]
+simd_path = root / 'src/vendor/sort-simd.js'
+if simd_path.is_file():
+    simd_vendor = simd_path.read_text(encoding='utf-8').rstrip()
+    simd_module = '// BEGIN VENDORED SORT SIMD\nmodules["sort-simd"] = (() => {\nconst module = {exports: {}};\n' + simd_vendor + '\nreturn module.exports;\n})();\n// END VENDORED SORT SIMD\n'
+    source = source.replace('modules["decompress"] = ', simd_module + 'modules["decompress"] = ', 1)
 local_start = source.find('// BEGIN FTC CALIBRATION')
 if local_start >= 0:
     local_end = source.index('// END FTC CALIBRATION\n', local_start) + len('// END FTC CALIBRATION\n')
