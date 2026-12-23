@@ -17,6 +17,7 @@ import {BUILTIN_ENVIRONMENTS,VR_TRANSITIONS,environmentFor,vrTransitionFor,loadE
 import {HAND_SKINS,handSkinFor} from './virtual-hand.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
 import {XRCrashRecorder} from './crash-recorder.js';
+import {offline} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const diagnostics=new SessionDiagnostics('webxr-assets-v55','webxr-asset-scene');
@@ -26,7 +27,7 @@ $('xr-build').textContent=diagnostics.build;
 const support={ar:false,vr:false};
 let engine,scene,trace,savingTrace=false,partialCatalog=false,ready=false;
 const catalog=[...[{id:'cup',name:'测试杯'},{id:'ball',name:'对照球'},{id:'box',name:'方块'}].map(item=>({...item,kind:'object',demo:true})),CONSOLE_ENTRY];
-const query=new URLSearchParams(location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
+const query=new URLSearchParams(offline?'':location.search),preferred=query.get('content'),traceEnabled=query.get('snapTrace')==='1';
 const bench=query.get('bench')==='1'
  ?(await import('../../bench/xr-session.js')).setupXRBench(query.get('tag')?.trim().slice(0,64)||'manual')
  :null;
@@ -453,7 +454,7 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
 addEventListener('storage',event=>{if([ROOM_PRESET_KEY,PRESET_KEY,null].includes(event.key)){readPreset();update();}});
 $('stop').onclick=()=>host.stop();
 $('save-trace').onclick=async()=>{
- if(!trace?.samples.length||savingTrace||host.phase!=='idle')return;
+ if(offline||!trace?.samples.length||savingTrace||host.phase!=='idle')return;
  savingTrace=true;update();
  try{
   const response=await fetch(new URL('../../report',import.meta.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(trace.report())});
@@ -464,7 +465,7 @@ $('save-trace').onclick=async()=>{
  finally{savingTrace=false;update();}
 };
 addEventListener('pagehide',()=>host.stop('pagehide'));
-$('ordinaryAr').href=experienceUrl(location.href,'ar');
+if(!offline)$('ordinaryAr').href=experienceUrl(location.href,'ar');
 async function selectLocalSequence(fileList){
  if(host.phase!=='idle')return;
  const request=localCheck={};
@@ -518,7 +519,7 @@ await Promise.allSettled([
  },()=>{partialCatalog=true;}),
  loadContentCatalog(async(url,options)=>{
   const response=await fetch(url,options);
-  if(response.headers.get('X-Report-Endpoint')==='1'){
+  if(!offline&&response.headers.get('X-Report-Endpoint')==='1'){
    recorder.reportUrl=new URL('../../report',import.meta.url).href;
    recorder.retryPending();
   }

@@ -1,5 +1,6 @@
 import {errorDetail,timestamp} from '../../spatial/error-detail.js';
 import {ReportStore,snapshotData} from './report-store.js';
+import {offline} from '../offline/api.js';
 
 const identifier=()=>globalThis.crypto?.randomUUID?.()??
  Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
@@ -41,8 +42,8 @@ export class XRCrashRecorder{
  constructor({app='objects',build,reportUrl,faultUrl,getSnapshot}={}){
   this.app=app;
   this.build=build||'unknown';
-  this.reportUrl=reportUrl??null;
-  this.faultUrl=faultUrl??null;
+  this.reportUrl=offline?null:(reportUrl??null);
+  this.faultUrl=offline?null:(faultUrl??null);
   this.getSnapshot=getSnapshot??(()=>({}));
   this.sessionId=identifier();
   this.store=new ReportStore(app);
@@ -71,8 +72,8 @@ export class XRCrashRecorder{
   if(entry.attempts)return 'delivered';
   return entry.persisted?'local':'memory';
  }
- retryPending(){return this.store.retry(this.reportUrl??this.faultUrl);}
- destination(report){return this.reportUrl??(report.firstFatal?this.faultUrl:null);}
+ retryPending(){return offline?Promise.resolve():this.store.retry(this.reportUrl??this.faultUrl);}
+ destination(report){return offline?null:(this.reportUrl??(report.firstFatal?this.faultUrl:null));}
  startRun(context,frames){
   this.stopHeartbeat();
   this.runId=identifier();
@@ -87,7 +88,7 @@ export class XRCrashRecorder{
   this.glCaps=null;
   this.lastAllocation=null;
   this.firstGrowth=false;
-  this.context={...context,path:globalThis.location?.pathname,started:timestamp(),
+  this.context={...context,path:offline?undefined:globalThis.location?.pathname,started:timestamp(),
    deviceMemory:globalThis.navigator?.deviceMemory,hardwareConcurrency:globalThis.navigator?.hardwareConcurrency,
    userAgent:globalThis.navigator?.userAgent};
   this.flush('run-start');

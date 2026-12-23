@@ -5,6 +5,7 @@ import {loadContentCatalog,validateActorConfig} from '../../content.js';
 import {ANCHOR_WEIGHT_BYTES,parseFrameHeader,SH_BAND_COEFFS} from '../../sequence-format.js';
 import {sequencePeaks,sequencePlan} from '../../sequence-layout.js';
 import {castEntry,localEntry,sha256} from './remote-sequence.js';
+import {apiURL,offline} from '../offline/api.js';
 
 const MiB=1048576;
 const mib=bytes=>+(bytes/MiB).toFixed(2);
@@ -129,7 +130,7 @@ export async function probeLocalSequence(seq,options={}){
 }
 
 async function checkBandwidth(result,source,seq,{isXr,allowRemoteSequence,signal}){
- if(!isXr||allowRemoteSequence||source.kind!=='local-media'||source.localSequence||
+ if(offline||!isXr||allowRemoteSequence||source.kind!=='local-media'||source.localSequence||
     seq.version>4||result.status==='error')return result;
  const {totalBytes,frames,fps,reader}=seq;
  const requiredBps=totalBytes*fps/frames.length,playbackShare=0.7;
@@ -169,7 +170,7 @@ export async function probeServerSequence(mediaId,meta,options={}){
 export async function loadPremiereCatalog(library,signal){
  const media=async()=>{
   if(!library.dynamic)return {sequences:[],audio:[],images:[]};
-  const response=await fetch('/api/local-media',{signal,cache:'no-store'});
+  const response=await fetch(apiURL('local-media'),{signal,cache:'no-store'});
   if(!response.ok)throw Error('HTTP '+response.status);
   const data=await response.json();
   if(!['sequences','audio','images'].every(k=>Array.isArray(data[k])))throw Error('目录格式错误');

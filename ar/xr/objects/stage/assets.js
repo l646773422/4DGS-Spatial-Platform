@@ -3,6 +3,7 @@ import {GLTFLoader} from '../../../vendor/three/examples/jsm/loaders/GLTFLoader.
 import {RGBELoader} from '../../../vendor/three/examples/jsm/loaders/RGBELoader.js';
 import {MeshoptDecoder} from '../../../vendor/three/examples/jsm/libs/meshopt_decoder.module.js';
 import {checkPendingError,resetSharedState} from '../../../spatial/gl-state.js';
+import {offline} from '../../offline/api.js';
 
 const catalogURL=new URL('../../../content/stages/catalog.json',import.meta.url);
 const transcoderURL=new URL('../../../vendor/three/examples/jsm/libs/basis/',import.meta.url);
@@ -136,6 +137,11 @@ async function decode(buffer,renderer,signal){
    ktx=new KTX2Loader().detectSupport(renderer).setWorkerLimit(1).setTranscoderPath(transcoderURL.href);
    await cancellable(ktx.init(),signal);
    signal.throwIfAborted();
+   if(offline){
+    // The packaged worker has its own CSP for the Basis Emscripten bindings.
+    URL.revokeObjectURL(ktx.workerSourceURL);
+    ktx.workerSourceURL=new URL('../../offline/basis-worker.js',import.meta.url).href;
+   }
    // The WASM and wrapper are local vendor files. Subsequent texture loads
    // use the same embedded-only policy as PNG/JPEG images.
    ktx.manager=manager;
