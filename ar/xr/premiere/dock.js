@@ -12,7 +12,7 @@ function layout(widths,y){
 }
 export const rows=[
  layout({title:.206,play:.112,seek:.265,mute:.112,reality:.133,more:.112,exit:.112},0),
- layout({replay:.126,venue:.126,palm:.126,lens:.126,comfort:.126,sandbox:.146},.122)
+ layout({replay:.126,venue:.126,recenter:.126,palm:.126,lens:.126,comfort:.126,sandbox:.146},.122)
 ];
 export const standbyControls=new Set(['exit','mute','more','comfort','venue','reality']);
 export function anchorDock(viewer){

@@ -1,3 +1,4 @@
+import {stageCover} from '../show-blueprint.js';
 import {headsetLink} from './links.js';
 import {loadContentCatalog} from '../../content.js';
 
@@ -12,7 +13,8 @@ const collection={
  'cyber-observatory':['赛博星轨','站上星图圆盘，观看三重金属巨环交错运行。'],
  'neon-arena':['心动竞技场','紫红弧幕与镜面阶梯随节拍交替发光。'],
  'snowfield-sunrise':["雪原日出","在蓝冰湖面迎接日出，回头能看见雪峰上方的落月。"],
- 'steppe-horizon':["辽阔草原","云影掠过草海，敖包旁的经幡迎风舒展。回身能看见羊群。"],
+ 'snow-sunrise-16k':['雪原实景 · 16K','穿过时空隧道，置身日出时分的雪原与林海。'],
+ 'steppe-horizon':["辽阔草原","云影掠过草海，敖包旁的经幡迎风舒展。"],
  'dunhuang-grotto':["盛唐敦煌","循着一束明窗天光，抬头看三兔共耳的藻井，回身看窟外风沙。"]
 };
 const intros={'wormhole-full':'星穹三幕','wormhole-express':'极速跃迁','holo-totem':'星耀圣物','stage-materialize':'原地建台',instant:'直入'};
@@ -80,7 +82,7 @@ function reflect(){
 function sync(){
  const s=options(),q=new URLSearchParams(s);
  for(const b of $('strip').children)b.setAttribute('aria-pressed',String(b.dataset.stage===stage.id));
- $('cover').src='./review/'+stage.id+'.jpg';
+ $('cover').src=stageCover(stage.id);
  $('cover').alt=stage.name+'的实时场景截图';
  $('imageNumber').textContent=pad(sets.indexOf(stage)+1)+' / '+pad(sets.length);
  $('english').textContent=stage.id.replaceAll('-',' ').toUpperCase();
@@ -191,7 +193,7 @@ async function init(){
  for(const [i,item] of sets.entries()){
   const b=button('',()=>{stage=item;sync();});
   b.dataset.stage=item.id;
-  const image=document.createElement('img');image.src='./review/'+item.id+'.jpg';image.alt='';
+  const image=document.createElement('img');image.src=stageCover(item.id);image.alt='';
   const thumb=document.createElement('span');thumb.className='thumb';thumb.append(image);
   const label=document.createElement('span'),n=document.createElement('small');
   n.textContent=pad(i+1);label.append(n,collection[item.id][0]);b.append(thumb,label);$('strip').append(b);

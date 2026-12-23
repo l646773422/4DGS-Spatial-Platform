@@ -13,6 +13,7 @@ import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
 import {gust} from '../objects/stage/wind-field.js';
 import {norm,sub,add,scale,unit} from '../../objects/hand-space.js';
+import {updateTelekinesis,wrapAngle} from '../objects/telekinesis-gesture.js';
 import {performanceTransform} from '../objects/performance.js';
 import {lighting,scoreFor,directStage} from './score.js';
 import {ShowTransport} from './transport.js';
@@ -33,7 +34,7 @@ class PremiereDirector extends StageDirector{
   this.audio=audio;
   this.clock.dispose();
   this.opening.clock=this.clock=new ShowTransport(audio);
-  this.pill=new StagePillV2(()=>this.scene.standby);
+  this.pill=new StagePillV2(()=>this.scene.standby||this.scene.showPerformanceDock);
   this.accumulation=premiereAccumulation(requested,desktop);
   this.desktop=desktop;
  }
@@ -140,6 +141,7 @@ export class PremiereScene extends XRObjectScene{
   this.stageProps?.dispose();this.stageProps=null;
   super.reset(spaceId);
   this.practice=[];
+  this.resetPlacement();
  }
  async installBlueprint(show,signal){
   const previous=this.artwork;
@@ -212,6 +214,7 @@ export class PremiereScene extends XRObjectScene{
    this.dropHeld();this.input.reset();this.closeSandbox();this.palmAnchor=null;
   }
   if(tier==='stage'){
+   this.resetPlacement();
    await this.changeVenue(show.stage.id,{force:true});
    signal.throwIfAborted();
   }else{
@@ -292,7 +295,8 @@ export class PremiereScene extends XRObjectScene{
   }else this.replay();
  }
  suspend(){
-  super.suspend();this.input?.reset();this.palmAnchor=null;
+  super.suspend();this.input?.reset();this.palmAnchor=this.placementGesture=null;
+  this.palmScan=1;
   // When a system overlay owns the display the director is not ticked.
   // Stop reporting the last active frame as continuing playback.
   if(this.snapshot?.clock?.playing)
@@ -318,7 +322,49 @@ export class PremiereScene extends XRObjectScene{
   this.closeSandbox();this.stageProps?.dispose();super.dispose();
   releaseArtwork(this.artwork);this.artwork.clear();
  }
+ get hasPlacement(){
+  const p=this.actorPlacementOffset;
+  return !!(p.dx||p.dz||p.dyaw);
+ }
+ resetPlacement(){
+  this.actorPlacementOffset={dx:0,dz:0,dyaw:0};
+  this.placementGesture=this.palmAnchor=null;
+  this.placementTarget={id:'performer'};
+  this.palmMode=this.showPerformanceDock=false;
+  this.palmScan=1;
+ }
+ updatePalmAnchor(target,elapsed){
+  // Hide the source completely before changing scale or moving its feet.
+  if(!!target!==!!this.palmAnchor){
+   this.palmScan=Math.max(0,this.palmScan-elapsed/420);
+   if(!this.palmScan)this.palmAnchor=target;
+  }else{
+   this.palmScan=Math.min(1,this.palmScan+elapsed/580);
+   if(target)this.palmAnchor=add(this.palmAnchor,scale(sub(target,this.palmAnchor),1-Math.exp(-elapsed/45)));
+  }
+ }
+ placeActor(state,actor,frame,elapsed,grant){
+  const world=actorWorldTransform(state.stageRoot,this.blueprint?.cast[0],actor.entry);
+  const {dx,dz,dyaw}=this.actorPlacementOffset,{x,y,z}=world.anchor;
+  // Keep a stable target for lock and release. Never mutate the authored
+  // motion, its floor surface, or the shared root used by the scenery.
+  const target=this.placementTarget;
+  target.transform={...world,anchor:{x:x+dx,y,z:z+dz},yaw:world.yaw+dyaw};
+  state.telekinesis=null;
+  if(grant&&!this.heldBody&&!state.lens?.mode&&!this.palmAnchor&&this.palmScan===1){
+   const step=updateTelekinesis(this.placementGesture,{...grant,viewerMatrix:frame.viewerMatrix,
+    motions:[target],stageBounds:{center:state.stageRoot.center,radius:1.8},time:frame.time,elapsed});
+   this.placementGesture=step.state;
+   if(step.locked){
+    const {anchor,yaw}=target.transform;
+    this.actorPlacementOffset={dx:anchor.x-x,dz:anchor.z-z,dyaw:wrapAngle(yaw-world.yaw)};
+   }
+   state.telekinesis=step.ui;
+  }else this.placementGesture=null;
+  return {...actor.transform,...target.transform};
+ }
  replay(){
+  this.resetPlacement();
   this.onPlaybackAction?.('replay',this.director.clock.time);
   this.returnAge=null;
   this.ignitedAt=this.lastCue=this.cueAnchor=this.scrubbing=null;
@@ -343,7 +389,7 @@ export class PremiereScene extends XRObjectScene{
   if(!venues.includes(id)||this.disposed)return;
   const d=this.director;
   if(d){d.playing=false;d.clock.suspend();}
-  this.input.reset();this.palmAnchor=null;this.closeSandbox();
+  this.input.reset();this.resetPlacement();this.closeSandbox();
   this.ignitedAt=this.lastCue=this.cueAnchor=null;
   await this.changeVenue(id);
   if(!this.disposed&&this.director)this.replay();
@@ -377,6 +423,7 @@ export class PremiereScene extends XRObjectScene{
    this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
+  else if(action==='recenter')this.resetPlacement();
   else if(action==='reality'){
    const {source='pill',origin}=data;
    this.toggleReality({source,origin});
@@ -440,7 +487,7 @@ export class PremiereScene extends XRObjectScene{
   }
   if(this.spaceId!==frame.spaceId){
    // Reference-space reset invalidates the authored pose, not the decoded actor.
-   this.dropHeld();this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
+   this.resetPlacement();this.dropHeld();this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
   }
   this.stageOpaque=frame.environmentBlendMode==='opaque';
   const t=d.clock.previewSeekTime??d.clock.time;
@@ -473,7 +520,8 @@ export class PremiereScene extends XRObjectScene{
   const coreOrigin=()=>guided('core',0,.025,.91);
   let origin=(compiled?evaluation.flight:t<line.awakenAtSec)?coreOrigin():null;
   this.core=(compiled?evaluation.flight?.interactive:t<line.coreUntilSec&&(this.ignitedAt==null||t<this.ignitedAt))?origin:null;
-  const performing=d.clock.running&&t>=line.awakenAtSec&&(line.continuous||t<line.dissolveAtSec);
+  const onStage=t>=line.awakenAtSec&&(line.continuous||t<line.dissolveAtSec);
+  const performing=d.clock.running&&onStage;
   const root=d.updateRoot(frame,this),lampFx=evaluation?.effects['lotus-relic'];
   const autoLamp=!this.standby&&visible('lotus-relic');
   if((this.sandbox||autoLamp)&&root){
@@ -488,7 +536,14 @@ export class PremiereScene extends XRObjectScene{
   this.cardHeld=!!cardState.active&&cardState.held;
   const inputs=cardOwner==null?frame:{...frame,inputs:frame.inputs.filter(input=>input.id!==cardOwner)};
   const standby=this.standby;
-  const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby,
+  // Show the performance controls below the stage on a deliberate glance
+  // down. Hysteresis keeps the dock stable while aiming at its second row.
+  this.showPerformanceDock=!this.preview&&onStage&&!standby&&m[9]>(this.showPerformanceDock ? .14 : .32);
+  const placement=!this.editor&&!this.preview&&cardOwner==null&&!this.cardHeld&&
+   !this.heldBody&&!d.viewerLens&&!this.palmMode&&!this.palmAnchor&&!this.scrubbing;
+  const manipulating=this.placementGesture?.phase==='locked'||this.placementGesture?.phase==='priming'||
+   this.placementGesture?.strength>0;
+  const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby,placement,manipulating,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
    this.scrubbing=user.scrub.id;
@@ -506,7 +561,10 @@ export class PremiereScene extends XRObjectScene{
   if(this.standby)user.palm=user.ring=null;
   if(standby!==this.standby)user.charge=null;
   if(!this.preview&&!this.input.held&&this.heldBody)this.dropHeld();
-  this.palmAnchor=user.palm??(this.palmMode?atView(m,0,-.16,.82):null);
+  const elapsed=Math.max(0,Math.min(100,time-prevTime));
+  if(this.standby||t<line.awakenAtSec){
+   if(this.palmAnchor||this.palmMode||this.placementGesture||this.palmScan<1||this.hasPlacement)this.resetPlacement();
+  }else this.updatePalmAnchor(user.palm??(this.palmMode?atView(m,0,-.16,.82):null),elapsed);
   // The legacy gesture recognizers receive no sources. Their scene still owns
   // anchoring, room surfaces, asset lifetimes, physics and the sole director tick.
   const state=super.frame({...frame,inputs:[],planes:[]});
@@ -539,10 +597,14 @@ export class PremiereScene extends XRObjectScene{
     this.symphony||line.long||line.introDuration?null:this.ritualStage;
   }
   let touch=null;
-  if(this.palmAnchor&&state.motions.length){
+  if(state.motions.length&&state.stageRoot){
    const [actor,...rest]=state.motions;
-   const transform=performanceTransform(actor.transform,'palm',this.palmAnchor,m.slice(12,15));
-   state.motions=[{...actor,transform},...rest];
+   const placed=this.placeActor(state,actor,frame,elapsed,user.telekinesis);
+   const transform=performanceTransform(placed,'palm',this.palmAnchor,m.slice(12,15));
+   state.motions=[{...actor,transform,scanProgress:this.palmScan},...rest];
+  }else this.placementGesture=null;
+  if(this.palmAnchor&&state.motions.length){
+   const {transform}=state.motions[0];
    for(const hand of frame.inputs){
     const tip=hand.joints?.[8];
     if(!tip||user.owners[hand.handedness+'-hand-'+hand.id]===1)continue;
@@ -550,10 +612,6 @@ export class PremiereScene extends XRObjectScene{
     const c=Math.cos(transform.yaw),s=Math.sin(transform.yaw);
     if(y>.04&&y<.52&&Math.hypot(x,z)<.38)touch=[c*x-s*z,y,s*x+c*z,1];
    }
-  }else if(state.motions.length&&state.stageRoot){
-   const [actor,...rest]=state.motions;
-   const world=actorWorldTransform(state.stageRoot,this.blueprint?.cast[0],actor.entry);
-   state.motions=[{...actor,transform:{...actor.transform,...world}},...rest];
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
   const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,

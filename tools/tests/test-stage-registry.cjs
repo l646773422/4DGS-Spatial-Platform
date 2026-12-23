@@ -6,9 +6,9 @@ const {execFileSync}=require('node:child_process');
 const root=resolve(__dirname,'../..');
 const read=file=>readFileSync(resolve(root,file),'utf8');
 const json=file=>JSON.parse(read(file));
-const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]+-[a-z-]+)['"]\s*:/g)].map(m=>m[1]);
+const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]+-[a-z0-9-]+)['"]\s*:/g)].map(m=>m[1]);
 (async()=>{
- const {STAGES,deriveBlueprint,validateShowBlueprint}=await import('../../ar/xr/show-blueprint.js');
+ const {STAGES,stageCover,deriveBlueprint,validateShowBlueprint}=await import('../../ar/xr/show-blueprint.js');
  const {STAGE_IDS}=await import('../../ar/xr/objects/scene-preset.js');
  const {BUILDERS}=await import('../../ar/xr/objects/stage/stage-set.js');
  const expected=Object.keys(STAGES).sort();
@@ -28,8 +28,11 @@ const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]
  check('stage-set',Object.keys(BUILDERS));
  check('catalog',json('ar/content/stages/catalog.json').items.map(s=>s.id));
  check('review',keys('ar/xr/review/app.js',/const collection=\{([^;]+)\};/));
- check('covers',keys('tools/stages/covers.cjs',/const params=\{([^;]+)\};/));
- check('motor',[...keys('tools/stages/publish-v2.py',/MOTORS=\{([^}]+)\}/),'neon-arena']);
+ const snow='snow-sunrise-16k';
+ assert.ok(featured.includes("'"+snow+"'"));
+ assert.ok(existsSync(new URL(stageCover(snow))),'missing shared snow cover');
+ check('covers',[...keys('tools/stages/covers.cjs',/const params=\{([^;]+)\};/),snow]);
+ check('motor',[...keys('tools/stages/publish-v2.py',/MOTORS=\{([^}]+)\}/),'neon-arena',snow]);
  const stages=JSON.parse(execFileSync(process.env.PYTHON||'python',['-c',
   'import runpy,sys,json;sys.path.insert(0,"tools"); print(json.dumps(sorted(runpy.run_path("tools/build/package-ar.py")["STAGE_IDS"])))'],{cwd:root}));
  check('package-ar',stages);

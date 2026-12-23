@@ -193,6 +193,9 @@ class ShowTest(unittest.TestCase):
             source = ROOT / "ar/content/stages" / row["id"] / "show.json"
             stage = json.loads(source.read_bytes())
             self.assertEqual(show["title"], stage["programme"]["title"])
+            if row["id"] == "snow-sunrise-16k":
+                self.assertEqual(show["opening"]["variant"], "antigravity")
+                self.assertTrue(show["interactions"]["allowTelekinesis"])
             self.assertEqual(show["timeline"]["duration"], stage["shortForm"]["duration"])
             self.assertNotIn("firstDownbeatSec", show["timeline"])
         origin, etag = self.show()

@@ -7,6 +7,10 @@ import {localToWorld} from './objects/stage/stage-root.js';
 export {assertCueSheet};
 export {actorWorldTransform} from './objects/stage/stage-root.js';
 export const STAGES=defaults.stages;
+export function stageCover(id){
+ const path=id==='snow-sunrise-16k'?'../content/environments/snow-sunrise/nz.jpg':'./review/'+id+'.jpg';
+ return new URL(path,import.meta.url).href;
+}
 export const OBJECT_SPLATS=defaults.objectSplats;
 export const LIMITS=defaults.budget;
 export const WIDGET_TRIANGLES=defaults.widgetTriangles;
@@ -18,7 +22,7 @@ const validId=new RegExp(schema.$defs.showId.pattern);
 export const isShowId=id=>typeof id==='string'&&validId.test(id);
 const anchorPattern=new RegExp(schema.$defs.time.oneOf[1].pattern);
 
-export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[]}){
+export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[],opening,interactions}){
  const {title,acts,tint,gold,motif='default'}=programme;
  const {subtitle,description}=STAGES[id];
  const {firstDownbeatSec,...timeline}=shortForm;
@@ -27,6 +31,7 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[]})
  const entryMode=programme.entryMode??'statue-awaken',dawn=entryMode==='first-light';
  if(dawn){
   Object.assign(base,base.firstLight);
+  if(opening)base.opening=structuredClone(opening);
   for(const effect of base.effects)effect.enabled=false;
  }
  for(const fx of base.effects)if(fx.motif)fx.motif=motif;
@@ -38,7 +43,7 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[]})
   timeline:{...timeline,acts:acts.map((name,i)=>({id:'act-'+(i+1),name,start:boundaries[i],end:boundaries[i+1]}))},
   cast:base.cast,tables:[],props:[],widgets:structuredClone(widgets),effects:base.effects,
   audio:{source:{kind:'stage',stageId:id},volume:audio.gain,offsetSec:0,fit:dawn?'loop':'trim',stingersEnabled:true},
-  interactions:base.interactions};
+  interactions:{...base.interactions,...interactions}};
 }
 
 export function resolveAnchor(value,timeline){
@@ -229,7 +234,7 @@ export function compileCueSheet(show){
  const line=assertCueSheet({...programmeLine(presentation),coreUntilSec:cutoff,coreLandingSec,
   twilightUntilSec:effects['twilight-sky']?.end??0,petalUntilSec:emblem?.end??presentation.freezeAtSec});
  const visible=f=>!!f?.enabled&&(f.intensity??1)>0;
- const interactions={...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
+ const interactions={allowTelekinesis:true,...show.interactions,allowIgnite:show.interactions.allowIgnite&&visible(core),
   allowPetalPick:false};
  return {line,effects,interactions,curves:compileCurves(show,time),sourceId:actionSource(show.cast[0].source),
   actionCues:show.actionCues??[],acts:timeline.acts.map(window),widgets:(show.widgets??[]).map(placement),tables:show.tables.map(placement),props:show.props.map(placement)};
