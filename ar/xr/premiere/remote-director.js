@@ -18,6 +18,21 @@ function casts(app){
  return items.map(item=>({...item,ready:true}));
 }
 
+function actorSource(selection,scene){
+ const actor=selection?.actor,src=scene?.blueprint?.cast?.[0]?.source;
+ const sha=typeof actor?.sha256==='string'?actor.sha256:
+  typeof selection?.mediaDigest==='string'&&selection.mediaDigest.startsWith('sha256:')?selection.mediaDigest.slice(7):null;
+ if(selection?.source==='file'||actor?.id==='local-file-sequence'){
+  return {kind:'file',name:actor?.name||null,sha256:sha};
+ }
+ if(selection?.source==='local-media'||actor?.id?.startsWith?.('local-')||src?.kind==='local-media'){
+  const mediaId=src?.kind==='local-media'?src.mediaId:(actor?.id?.startsWith?.('local-')?actor.id.slice(6):actor?.name)||null;
+  return {kind:'local-media',mediaId,name:actor?.name||mediaId,sha256:sha};
+ }
+ const assetId=actor?.id||(src?.kind==='catalog'?src.assetId:null);
+ return assetId?{kind:'catalog',assetId,name:actor?.name||assetId}:null;
+}
+
 function telemetry(app,fps,lastError){
  const {scene:s,busy,selection,selected,xr,kioskLock,reduced}=app.state();
  const d=s?.director,c=d?.clock,snap=s?.snapshot,root=snap?.stageRoot,m=snap?.interaction?.viewer;
@@ -38,6 +53,7 @@ function telemetry(app,fps,lastError){
  }
  return {phase,deviceMode:xr?'xr':'desktop',showId:selection?.showId??selected.id,
   stageId:selection?.stageId??selected.stageId,actorId:actor?.id,actorName:actor?.name,
+  actorSource:actorSource(selection,s),
   castValue:app.castState(selection?.showId??selected.id).value,clock,
   flags:{standby:!!s?.standby,isInVr:!!s?.isInVr,palmMode:!!s?.palmMode,lens:!!d?.viewerLens,
    sandbox:!!s?.sandbox,muted:app.audio.muted,reducedMotion:s?.intro.reducedMotion??reduced,kioskLock},
@@ -68,19 +84,37 @@ async function execute(app,{action,payload:p}){
   if(action==='comfort'){app.comfort(!!p.enabled);return;}
  }
  if(busy&&(!s?.canPerform||!s.director||s.switching||s.venueChange))throw Error('舞台加载中，请稍后重试');
+ if(action==='openShow'){
+  if(!busy)return app.openShow({showId:p?.showId,autoStart:false});
+  if(p?.showId&&p.showId!==s.blueprint?.id){
+   const row=app.library.items.find(item=>item.id===p.showId);
+   if(!row)throw Error(offline?'该离线包未内置此剧目':'找不到该剧目');
+   const previousWait=s.waitForCue;
+   s.blackStandby=false;s.autoStartOnce=false;s.waitForCue=true;
+   try{
+    if(!await s.changeShow(row.id))throw Error('换场预检失败，请检查本机素材');
+   }catch(error){s.waitForCue=previousWait;throw error;}
+   return {message:'已打开片源，进入准备阶段'};
+  }
+  s.blackStandby=false;s.autoStartOnce=false;s.waitForCue=true;
+  if(!s.standby)s.replay();
+  return {message:'已进入准备阶段，点击「开始演出」正式开始'};
+ }
  if(action==='selectShow'){
   const row=app.library.items.find(item=>item.id===p.showId);
   if(!row)throw Error(offline?'该离线包未内置此剧目':'找不到该剧目');
   if(!busy){
-   if(typeof p.autoStart==='boolean')$('directorStandby').checked=!p.autoStart;
    await app.select(row);
+   if(p.autoStart===true)return app.openShow({showId:row.id,autoStart:true});
    return;
   }
-  const previous=s.blackStandby;
-  s.blackStandby=p.autoStart===false;
+  const previousWait=s.waitForCue;
+  s.blackStandby=false;
+  s.autoStartOnce=p.autoStart===true;
+  s.waitForCue=p.autoStart!==true;
   try{
    if(!await s.changeShow(row.id))throw Error('换场预检失败，请检查本机素材');
-  }catch(error){s.blackStandby=previous;throw error;}
+  }catch(error){s.waitForCue=previousWait;s.autoStartOnce=false;throw error;}
   if(p.autoStart===true)s.startFromPlaque();
   return;
  }
@@ -91,7 +125,10 @@ async function execute(app,{action,payload:p}){
    throw Error('此设备没有该舞者，请先在大厅打开对应的本机文件');
   return app.changeCast(value);
  }
- if(!busy||!s)throw Error('请先在设备上点击入场');
+ if(!busy&&(action==='startShow'||action==='play'||action==='togglePlay')){
+  return app.openShow({showId:p?.showId,autoStart:true});
+ }
+ if(!busy||!s)throw Error('请先点击「一键启幕」或「开始演出」打开片源');
  const d=s.director,c=d.clock;
  const command=(action,extra)=>s.command({action,source:'director',...extra});
  const play=()=>{
@@ -100,7 +137,7 @@ async function execute(app,{action,payload:p}){
   d.playing=true;c.resume();
  };
  switch(action){
-  case 'returnToStandby':s.blackStandby=true;s.replay();return;
+  case 'returnToStandby':s.blackStandby=false;s.autoStartOnce=false;s.waitForCue=true;s.replay();return;
   case 'startShow':case 'play':play();return;
   case 'replay':s.replay();play();return;
   case 'togglePlay':if(!d.playing||c.ended||s.standby){play();return;}
@@ -108,7 +145,7 @@ async function execute(app,{action,payload:p}){
   case 'pause':d.playing=false;c.suspend();return;
   case 'seek':
    if(!Number.isFinite(p.time))throw Error('时间无效');
-   s.standby=s.blackStandby=false;
+   s.standby=s.blackStandby=s.waitForCue=s.autoStartOnce=false;
    d.seek(p.time);if(d.playing)c.resume();return;
   case 'skipIntro':
    if(c.time<c.line.awakenAtSec){play();d.seek(c.line.awakenAtSec);}
@@ -179,7 +216,7 @@ export function connectDirector(app){
    }else{
     data={delta:true,viewer:state.viewer,fps:state.fps,palmAnchor:state.palmAnchor};
     if(state.clock)data.clock={time:state.clock.time,playing:state.clock.playing,ended:state.clock.ended};
-    for(const k of ['flags','loadProgress','actorName','actorId','castValue','lastError','ignitedAt','cue'])
+    for(const k of ['flags','loadProgress','actorName','actorId','actorSource','castValue','lastError','ignitedAt','cue'])
      if(JSON.stringify(state[k])!==JSON.stringify(previous[k]))data[k]=state[k];
    }
    await post(url+'telemetry',data);
@@ -216,7 +253,13 @@ export function connectDirector(app){
     cursor=cmd.seq;
     chain=chain.then(async()=>{
      let ack={cmdId:cmd.cmdId,ok:true,status:'done',message:'已执行'};
-     try{await execute(app,cmd);}
+     try{
+      const res=await execute(app,cmd);
+      if(res&&typeof res==='object'){
+       if(res.status)ack.status=res.status;
+       if(res.message)ack.message=res.message;
+      }
+     }
      catch(error){ack={cmdId:cmd.cmdId,ok:false,status:'error',message:error.message};}
      keyframe=-Infinity;
      await post(url+'ack',ack);
@@ -241,7 +284,7 @@ export function connectDirector(app){
  return {
   fault(message){lastError=message;},
   isConnected(){return !closed&&(live||!!source);},
-  disconnect(){stop();$('directorLink').hidden=true;if($('directorStandby'))$('directorStandby').checked=false;},
+  disconnect(){stop();$('directorLink').hidden=true;},
   reconnect(){stop();start();},
   frame(){
    if(closed)return;

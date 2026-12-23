@@ -2,7 +2,7 @@ import {SEAT,SEAT_RADIUS} from '../premiere/viewing-zone.js';
 
 const $=id=>document.getElementById(id);
 const validPose=t=>t?.viewer?.matrix?.length===16&&t.viewer.matrix.every(Number.isFinite);
-const phases={standby:'候场 · 等待启幕',foyer:'大厅 · 等待现场入场',loading:'正在加载剧目',error:'演出异常'};
+const phases={foyer:'大厅 · 等待现场入场',loading:'正在加载剧目',error:'演出异常'};
 
 export class Monitor{
  constructor(library){
@@ -25,10 +25,11 @@ export class Monitor{
   const t=device?.online?device.telemetry:null;
   if(t!==this.t){this.received=performance.now();this.t=t;}
   const active=t?.clock&&t.showId&&!['foyer','error','loading'].includes(t.phase);
-  const key=active&&this.mode!=='radar'?[t.showId,t.stageId,t.castValue,t.actorId].join('/'):null;
+  const src=t?.actorSource;
+  const key=active&&this.mode!=='radar'?[t.showId,t.stageId,t.castValue,t.actorId,src?.kind,src?.mediaId||src?.assetId,src?.sha256].join('/'):null;
   if(this.key!==key){
    this.dispose();
-   this.key=key;this.error=null;this.ready=false;
+   this.key=key;this.error=null;this.actorMismatch=null;this.ready=false;
    const version=this.version;
    if(key)this.open(t,version).catch(e=>{if(this.version===version)this.fail(e);});
   }
@@ -60,15 +61,46 @@ export class Monitor{
   this.error='监看不可用 · '+error.message+' · 可切至 2D 雷达';
   this.status();
  }
+ async loadPcMedia(){
+  if(!this.library?.dynamic)return [];
+  try{
+   const r=await fetch('/api/local-media',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+   if(!r.ok)return [];
+   const data=await r.json();
+   return Array.isArray(data?.sequences)?data.sequences:[];
+  }catch{return [];}
+ }
+ resolveLocalActor(t,sequences){
+  const bySha=sha=>sha&&sequences.find(s=>s.sha256&&(s.sha256===sha||s.sha256.startsWith(sha)||sha.startsWith(s.sha256)));
+  const byId=id=>id&&sequences.find(s=>s.id===id);
+  const cast=t.castValue||'';
+  if(cast.startsWith('seq:')){
+   const id=cast.slice(4),hit=byId(id);
+   return hit?{localActor:{kind:'local-media',mediaId:hit.id},mismatch:null}:{localActor:null,mismatch:id};
+  }
+  if(cast.startsWith('cat:'))return {localActor:{kind:'catalog',assetId:cast.slice(4)},mismatch:null};
+  const src=t.actorSource;
+  if(src?.kind==='catalog'&&src.assetId)return {localActor:{kind:'catalog',assetId:src.assetId},mismatch:null};
+  if(src?.kind==='local-media'||src?.kind==='file'){
+   const hit=bySha(src.sha256)??byId(src.mediaId);
+   return hit?{localActor:{kind:'local-media',mediaId:hit.id},mismatch:null}:
+    {localActor:null,mismatch:src.name||src.mediaId||t.actorName||'未知舞者'};
+  }
+  if(typeof t.actorId==='string'&&t.actorId.startsWith('local-')){
+   const id=t.actorId.slice(6),hit=byId(id);
+   return hit?{localActor:{kind:'local-media',mediaId:hit.id},mismatch:null}:
+    {localActor:null,mismatch:t.actorName||id};
+  }
+  return {localActor:null,mismatch:null};
+ }
  async open(t,version){
-  const [runtime,{PremiereAudio},{Matrix4,Vector3,Quaternion}]=await Promise.all([
+  const [runtime,{PremiereAudio},{Matrix4,Vector3,Quaternion},sequences]=await Promise.all([
    import('../premiere/runtime.js'),import('../premiere/audio.js'),
-   import('../../vendor/three/build/three.module.min.js')]);
+   import('../../vendor/three/build/three.module.min.js'),this.loadPcMedia()]);
   await runtime.prepare();
   if(version!==this.version)return;
-  const actor=t.castValue||'';
-  const localActor=actor.startsWith('seq:')?{kind:'local-media',mediaId:actor.slice(4)}:
-   actor.startsWith('cat:')?{kind:'catalog',assetId:actor.slice(4)}:null;
+  const {localActor,mismatch}=this.resolveLocalActor(t,sequences);
+  this.actorMismatch=mismatch;
   const audio=this.audio=new PremiereAudio();
   audio.muted=true;
   const matrix=new Matrix4(),pos=new Vector3(),quat=new Quaternion(),scale=new Vector3();

@@ -129,10 +129,11 @@ with tempfile.TemporaryDirectory() as td:
       return link && !link.hidden && pill && pill.dataset.live === 'true';
     }, null, {timeout: 15000});
 
-    // Default standby checkbox is UNCHECKED (free manual mode).
-    assert.equal(await offlinePage.isChecked('#directorStandby'), false, 'Standby should default to unchecked for free manual control');
+    // No separate director standby checkbox; first entry reuses the show's own opening.
+    assert.equal(await offlinePage.$('#directorStandby'), null, 'No separate director standby checkbox');
 
-    // Director Console sees the offline headset with "离线包" badge and disables unbundled shows!
+    // Director Console sees the offline headset with "离线包" badge, auto-start unchecked by default, and disables unbundled shows!
+    assert.equal(await dirPage.isChecked('#auto'), false, 'Hot-switch auto-start must default to unchecked');
     await dirPage.waitForFunction(() => {
       const dev = document.querySelector('#devices .device');
       return dev && /离线包/.test(dev.textContent);
@@ -147,18 +148,83 @@ with tempfile.TemporaryDirectory() as td:
     assert.ok(bundledSnow && !bundledSnow.disabled, 'Bundled snowfield-sunrise must be enabled');
     assert.ok(unbundledPrism && unbundledPrism.disabled, 'Unbundled prism-nova must be disabled for offline headset');
 
-    // Test manual entry while connected to Director (standby unchecked -> manual control, not blackout standby).
-    await offlinePage.click('#enter');
-    await offlinePage.waitForFunction(() => premiere.scene?.canPerform && !premiere.scene.blackStandby, null, {timeout: 30000});
+    // From foyer (device online, zero clicks on device): PC "一键启幕" (openShow) opens the show into 准备阶段 (standby).
+    await dirPage.click('button[data-action="openShow"]');
+    await offlinePage.waitForFunction(() => premiere.scene?.canPerform && !premiere.scene.switching && !premiere.scene.venueChange && premiere.scene.standby && !premiere.scene.blackStandby && !premiere.scene.director.playing, null, {timeout: 30000});
 
-    // PC Director sees live XR state and switches to bundled snowfield-sunrise in standby, then starts it!
-    await dirPage.waitForFunction(() => /候场|大厅|演出中/.test(document.getElementById('phase').textContent), null, {timeout: 15000});
+    // PC Director monitor renders the live opening (no standby overlay), shows "准备阶段", and aligns headset actor!
+    await dirPage.waitForFunction(() => document.getElementById('phase').textContent === '准备阶段' && document.getElementById('playLabel').textContent === '开始演出', null, {timeout: 15000});
+    await dirPage.waitForFunction(() => {
+      const shade = document.getElementById('shade');
+      const sig = document.getElementById('signal');
+      return shade && shade.hidden && sig && /Direct SDR/.test(sig.textContent);
+    }, null, {timeout: 30000});
+    const twinCheck = await dirPage.evaluate(async () => {
+      const {Monitor} = await import('/ar/xr/director/monitor.js');
+      const sampleSeqs = [
+        {id: 'latin-solo', sha256: 'aaaa1111'},
+        {id: 'menggu-solo', sha256: 'bbbb2222'},
+      ];
+      return {
+        notice: document.getElementById('notice')?.textContent || '',
+        bySha: Monitor.prototype.resolveLocalActor({actorSource: {kind: 'local-media', mediaId: 'custom-name', sha256: 'bbbb2222'}}, sampleSeqs),
+        byId: Monitor.prototype.resolveLocalActor({actorSource: {kind: 'local-media', mediaId: 'latin-solo', sha256: null}}, sampleSeqs),
+      };
+    });
+    assert.equal(twinCheck.notice, '', 'PC monitor must align headset actor without mismatch notice');
+    assert.deepEqual(twinCheck.bySha.localActor, {kind: 'local-media', mediaId: 'menggu-solo'}, 'PC monitor must resolve local-media by sha256');
+    assert.deepEqual(twinCheck.byId.localActor, {kind: 'local-media', mediaId: 'latin-solo'}, 'PC monitor must resolve local-media by mediaId');
+
+    // In 准备阶段, clicking "开始演出" starts the show formally!
+    await dirPage.click('button[data-action="togglePlay"]');
+    try {
+      await offlinePage.waitForFunction(() => premiere.scene?.director?.playing && !premiere.scene.standby, null, {timeout: 15000});
+    } catch (e) {
+      const offState = await offlinePage.evaluate(() => ({
+        hasLaunch: !!document.getElementById('directorLaunch'),
+        phase: premiere.host?.phase,
+        standby: premiere.scene?.standby,
+        playing: premiere.scene?.director?.playing,
+        canPerform: premiere.scene?.canPerform,
+        switching: premiere.scene?.switching,
+        venueChange: premiere.scene?.venueChange,
+        notice: document.getElementById('noticeText')?.textContent,
+        directorLive: document.getElementById('directorName')?.dataset?.live,
+      }));
+      const dirState = await dirPage.evaluate(() => ({
+        toast: document.getElementById('toast')?.textContent,
+        phase: document.getElementById('phase')?.textContent,
+        playLabel: document.getElementById('playLabel')?.textContent,
+        playDisabled: document.getElementById('playBtn')?.disabled,
+      }));
+      throw new Error(`Line 180 timeout: offline=${JSON.stringify(offState)} dir=${JSON.stringify(dirState)}`, {cause: e});
+    }
+
+    // PC Director switches to bundled snowfield-sunrise -> stays in 准备阶段, user can snap/start themselves!
     await dirPage.click('#shows button[data-show="snowfield-sunrise"]');
-    await offlinePage.waitForFunction(() => premiere.scene?.blueprint?.id === 'snowfield-sunrise', null, {timeout: 30000});
-    await dirPage.click('button[data-action="startShow"]');
+    await offlinePage.waitForFunction(() =>
+      premiere.scene?.blueprint?.id === 'snowfield-sunrise' &&
+      !premiere.scene.switching &&
+      !premiere.scene.venueChange &&
+      premiere.scene.canPerform &&
+      premiere.scene.standby &&
+      !premiere.scene.blackStandby,
+    null, {timeout: 30000});
+    // User starts the switched show themselves via snap!
+    await offlinePage.evaluate(() => premiere.scene.command({action: 'snap'}));
     await offlinePage.waitForFunction(() => premiere.scene?.director?.playing && !premiere.scene.standby, null, {timeout: 15000});
 
-    // PC Director exits XR cleanly.
+    // PC Director exits XR cleanly back to foyer.
+    dirPage.once('dialog', d => d.accept());
+    await dirPage.click('button[data-action="exitXr"]');
+    await offlinePage.waitForSelector('#enter:enabled', {timeout: 20000});
+
+    // From foyer (device online): PC "开始演出" starts immediately without needing 准备阶段 first!
+    await dirPage.waitForFunction(() => document.getElementById('phase').textContent === '大厅', null, {timeout: 15000});
+    await dirPage.click('button[data-action="togglePlay"]');
+    await offlinePage.waitForFunction(() => premiere.scene?.canPerform && !premiere.scene.standby && premiere.scene.director.playing, null, {timeout: 30000});
+
+    // Exit back to foyer to test pure offline manual switch.
     dirPage.once('dialog', d => d.accept());
     await dirPage.click('button[data-action="exitXr"]');
     await offlinePage.waitForSelector('#enter:enabled', {timeout: 20000});

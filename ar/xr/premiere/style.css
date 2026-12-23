@@ -202,3 +202,8 @@ body.reduced *{transition:none!important;animation:none!important}
 }
 .programme{min-width:0}
 #current{max-width:14em}
+#directorLaunch{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;background:rgba(7,12,24,.92);backdrop-filter:blur(18px);color:var(--paper);text-align:center;cursor:pointer}
+#directorLaunch .dl-kicker{font-size:13px;letter-spacing:.26em;color:var(--gold)}
+#directorLaunch strong{font:400 clamp(28px,4.5vw,54px)/1.25 var(--song);letter-spacing:.12em;color:#fff8e6}
+#directorLaunch em{font-style:normal;display:inline-block;margin-top:6px;padding:14px 32px;border-radius:999px;background:linear-gradient(100deg,#ffe9bc,#e9bf83);color:#1a1712;font-size:clamp(16px,2vw,22px);font-weight:600;letter-spacing:.12em;box-shadow:0 8px 34px rgba(244,214,161,.32)}
+#directorLaunch small{max-width:34em;font-size:13px;line-height:1.6;color:#b8c7de;letter-spacing:.06em}

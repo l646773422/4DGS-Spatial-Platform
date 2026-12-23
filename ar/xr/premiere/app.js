@@ -68,7 +68,26 @@ if(offline){
  params.set('all','1');
 }
 const connected=library.directorEnabled&&params.get('director')!=='0';
-let remote,blackStandby=false,kioskLock=false;
+let remote,blackStandby=false,kioskLock=false,launchIntent=null,directorPrompt=null;
+function hideDirectorPrompt(){
+ directorPrompt?.remove();directorPrompt=null;
+}
+function showDirectorPrompt(row,autoStart){
+ hideDirectorPrompt();
+ const el=document.createElement('button');
+ el.id='directorLaunch';el.type='button';
+ const modeText=autoStart?'轻触画面任意位置 · 立即开始演出':'轻触画面任意位置 · 进入准备阶段';
+ el.innerHTML='<span class="dl-kicker">LUMINA · 导演台已下发指令</span><strong></strong><em></em><small>进入沉浸剧场后，后续切换与开演均可由导播后台全程控制</small>';
+ el.querySelector('strong').textContent=(autoStart?'开始演出 · ':'一键启幕 · ')+(row?.title||'星穹剧场');
+ el.querySelector('em').textContent=modeText;
+ el.onclick=()=>{
+  hideDirectorPrompt();
+  launchIntent={waitForCue:!autoStart,autoStartOnce:!!autoStart};
+  start(preferred);
+ };
+ document.body.append(el);
+ directorPrompt=el;
+}
 let picoExact=!offline&&params.get('renderMode')==='pico';
 function selectRenderMode(pico){
  picoExact=pico;
@@ -257,6 +276,7 @@ function selectedActor(id=selected?.id){
 }
 function select(row){
  selected=row;
+ if(directorPrompt)showDirectorPrompt(row,!!launchIntent?.autoStartOnce);
  $('title').textContent=row.title;
  $('english').textContent=(row.subtitle||STAGES[row.stageId].subtitle).toUpperCase();
  $('story').textContent=row.description||STAGES[row.stageId].description;
@@ -365,7 +385,7 @@ function close(record){
    gpuP95Ms:m.gpuTime?.p95Ms??null,peakGpu:m.peakGpu,peakLoadEstimate:m.peakLoadEstimate};
  }
  const evidence=recorder.finish(record);
- activeSelection=null;busy=false;
+ activeSelection=null;busy=false;launchIntent=null;
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('receipt').hidden=!measurement&&!trace?.entries;
  controls();$('credits').hidden=true;
@@ -486,7 +506,8 @@ function selectedContext(selection){
 function options(){
  const {stageId,showId,castId,content,blueprint,actor}=activeSelection;
  const runId=recorder.runId;
- return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,blackStandby,kioskLock,
+ return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,
+  blackStandby,waitForCue:!!launchIntent?.waitForCue,autoStartOnce:!!launchIntent?.autoStartOnce,kioskLock,
   onPlaybackAction(action,clockTime){
    if(busy&&recorder.runId===runId)recorder.mark('playback-action',{action,clockTime,showId:activeSelection.showId});
   },
@@ -637,6 +658,7 @@ $('renderFov').onclick=()=>{
 };
 async function start(xr,light=lightEntry){
  if(busy)return;
+ hideDirectorPrompt();
  const kind=xr?'xr':'desktop';
  const current=lastPreflight,result=current?.modes[kind];
  if(!current||current.generation!==generation||current.showId!==selected.id||!deviceReady){
@@ -648,7 +670,7 @@ async function start(xr,light=lightEntry){
   return;
  }
  const curCast=current.castValue;
- blackStandby=!!remote?.isConnected?.()&&$('directorStandby').checked;
+ blackStandby=false;
  remote?.fault(null);
  activeSelection=Object.freeze({...current.selection,generation,deviceMode:kind,castValue:curCast,result});
  retry.hidden=true;
@@ -712,11 +734,11 @@ async function start(xr,light=lightEntry){
   await openDesktop();
  }catch(e){if(runId===recorder.runId)error(e);}
 }
-$('enter').onclick=()=>start(preferred);
-$('vrOnly').onclick=()=>start('immersive-vr');
+$('enter').onclick=()=>{launchIntent=null;start(preferred);};
+$('vrOnly').onclick=()=>{launchIntent=null;start('immersive-vr');};
 retry.onclick=()=>start(mode,true);
-$('desktop').onclick=()=>start(false);
-$('picoEntry').onclick=()=>{selectRenderMode(true);start(false);};
+$('desktop').onclick=()=>{launchIntent=null;start(false);};
+$('picoEntry').onclick=()=>{launchIntent=null;selectRenderMode(true);start(false);};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  const action=b.dataset.action;
  if(action==='more'){
@@ -854,12 +876,39 @@ $('castSelect').onchange=()=>{
  notice('');syncCastUI();
  refreshPreflight();
 };
+async function openShow({showId,autoStart=false}={}){
+ if(busy)return;
+ const row=showId?shows.find(s=>s.id===showId)??library.items.find(s=>s.id===showId):selected;
+ if(!row)throw Error(offline?'该离线包未内置此剧目':'找不到该剧目');
+ if(row.id!==selected?.id)await select(row);
+ const deadline=performance.now()+12000;
+ while((!deviceReady||!lastPreflight||lastPreflight.generation!==generation)&&performance.now()<deadline){
+  await new Promise(r=>setTimeout(r,60));
+ }
+ const kind=preferred?'xr':'desktop',result=lastPreflight?.modes?.[kind];
+ if(!deviceReady||!result)throw Error('设备预检尚未完成，请稍后重试');
+ if(!admits(result))throw Error('预检未通过 · '+(result.summary||'无法入场'));
+ launchIntent={waitForCue:!autoStart,autoStartOnce:!!autoStart};
+ if(!preferred){
+  await start(false);
+  if(session?.scene?.boot)await session.scene.boot;
+  return {message:autoStart?'已打开片源并开始演出':'已打开片源，进入准备阶段'};
+ }
+ if(navigator.userActivation&&!navigator.userActivation.isActive){
+  showDirectorPrompt(row,autoStart);
+  return {status:'pending-tap',message:autoStart
+   ?'已下发开演，因浏览器 WebXR 权限限制，请在头显轻触画面任意处确认入场（进入后全程免触控）'
+   :'已下发启幕，因浏览器 WebXR 权限限制，请在头显轻触画面任意处进入准备阶段（进入后全程免触控）'};
+ }
+ await start(preferred);
+ return {message:autoStart?'正在进入 XR 并开始演出':'正在进入 XR 准备阶段'};
+}
 async function enableDirector(){
  if(!library.directorEnabled||!selected)return false;
- if(remote){remote.reconnect();return true;}
+ if(remote){if(!remote.isConnected())remote.reconnect();return true;}
  const {connectDirector}=await import('./remote-director.js');
  remote=connectDirector({
-  library,params,audio,castState,select,host,stopDesktop,
+  library,params,audio,castState,select,openShow,host,stopDesktop,
   state:()=>({scene:session?.scene??immersive,busy,selected,catalog,reduced,kioskLock,
    selection:busy?activeSelection:lastPreflight?.selection,xr:busy?activeSelection?.deviceMode==='xr':!!preferred}),
   lock(enabled){kioskLock=enabled;},

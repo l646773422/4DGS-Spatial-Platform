@@ -5,6 +5,7 @@ import {Monitor} from './monitor.js';
 const $=id=>document.getElementById(id);
 const icons={
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 018 0v3 M12 14v3',
+ open:'M3 6h18v12H3z M8 20h8 M10 10l5 2-5 2z',
  play:'M6 3v18l14-9Z',pause:'M8 5v14M16 5v14',skip:'M4 5v14l11-7Z M19 5v14',
  replay:'M3 4v6h6 M3 10a9 9 0 119 11 9 9 0 01-8-5',
  standby:'M12 2v10 M6 6a9 9 0 1012 0',exit:'M11 4H4v16h7M9 12h12m-5-5 5 5-5 5',
@@ -24,7 +25,7 @@ function icon(name){
  path.setAttribute('d',icons[name]);el.append(path);return el;
 }
 for(const el of document.querySelectorAll('[data-icon]'))el.replaceWith(icon(el.dataset.icon));
-const phases={foyer:'大厅',loading:'加载中',standby:'候场',intro:'序章',playing:'演出中',paused:'暂停',ended:'结束',error:'异常'};
+const phases={foyer:'大厅',loading:'加载中',standby:'准备阶段',intro:'序章',playing:'演出中',paused:'已暂停',ended:'已结束',error:'异常'};
 const toggles={palm:'palmMode',lens:'lens',sandbox:'sandbox',comfort:'reducedMotion',mute:'muted',reality:'isInVr',kioskLock:'kioskLock'};
 const marks=['序章','苏醒','飞花','定格','释放','消散'];
 const pressed=(el,on)=>el.setAttribute('aria-pressed',String(!!on));
@@ -64,10 +65,13 @@ function receipt(id){
  const entry=pending.get(id);
  if(!entry?.count)return;
  const {acks,count}=entry;
- const errors=[...acks.values()].filter(a=>!a.ok);
- log('#'+id+' · '+acks.size+'/'+count+' '+(errors.length?
-  errors.map(a=>(devices.get(a.deviceId)?.name||'设备')+' · '+a.message).join(' / '):
-  acks.size===count?'已执行':'等待回执'),!!errors.length);
+ const list=[...acks.values()];
+ const errors=list.filter(a=>!a.ok);
+ const notes=list.filter(a=>a.ok&&a.message&&a.message!=='已执行');
+ const text=errors.length
+  ?errors.map(a=>(devices.get(a.deviceId)?.name||'设备')+' · '+a.message).join(' / ')
+  :acks.size===count?(notes.length?notes.map(a=>a.message).join(' / '):'已执行'):'等待回执';
+ log('#'+id+' · '+acks.size+'/'+count+' '+text,!!errors.length);
  if(acks.size===count){clearTimeout(entry.timer);pending.delete(id);}
 }
 function addDevice(d){
@@ -95,7 +99,9 @@ function renderCasts(d,t,disabled){
  const casts=new Map([['cat:id01',{name:'ID01',castValue:'cat:id01',ready:true}]]);
  for(const c of (Array.isArray(d?.localCasts)?d.localCasts:[]))if(c?.castValue)casts.set(c.castValue,c);
  if(!casts.has('file'))casts.set('file',{name:'本机文件',castValue:'file',ready:false});
- const key=JSON.stringify([[...casts.values()],disabled,t?.castValue,t?.actorId]);
+ const activeCast=t?.castValue||(t?.actorSource?.kind==='local-media'&&t.actorSource.mediaId?'seq:'+t.actorSource.mediaId:
+  t?.actorId?.startsWith?.('local-')?'seq:'+t.actorId.slice(6):t?.actorId?'cat:'+t.actorId:'');
+ const key=JSON.stringify([[...casts.values()],disabled,activeCast]);
  if(key===lastCasts)return;
  lastCasts=key;$('casts').replaceChildren();
  for(const c of casts.values()){
@@ -103,7 +109,7 @@ function renderCasts(d,t,disabled){
   b.dataset.cast=c.castValue;
   b.textContent=(c.castValue==='cat:id01'?'默认 ID01':c.name)+' · '+(c.ready?'就绪':'不可用');
   b.disabled=disabled||!c.ready;
-  pressed(b,(t?.castValue||'cat:'+t?.actorId)===c.castValue);
+  pressed(b,activeCast===c.castValue);
   b.onclick=()=>send('selectActor',{castValue:c.castValue,name:c.name});$('casts').append(b);
  }
 }
@@ -139,8 +145,12 @@ function render(){
  $('zone').classList.toggle('away',t?.viewer?.inZone===false);
  set($('notice'),!library.directorEnabled?'请使用局域网主服务打开本页（8765 或 8443）':
   !d?'在同一服务上打开星穹剧场，设备将自动接入':t?.lastError||
-  (t?.castValue==='file'?'本机文件仅在头显播放，监看使用剧目默认舞者':''));
- set($('playLabel'),t?.clock?.playing?'暂停':t?.phase==='paused'?'续播':'暂停 / 续播');
+  (monitor.actorMismatch?'头显舞者（'+monitor.actorMismatch+'）未在电脑 local-media 索引，监看暂用默认舞者':
+   t?.castValue==='file'?'本机文件仅在头显播放，如电脑未索引同片源，监看将使用默认舞者':''));
+ const inFoyer=!t||t.phase==='foyer',inStandby=t?.phase==='standby';
+ set($('playLabel'),t?.clock?.playing?'暂停':t?.phase==='paused'?'续播':t?.phase==='ended'?'重新开始':'开始演出');
+ $('openBtn')?.classList.toggle('go',inFoyer);
+ $('playBtn')?.classList.toggle('go',inStandby||t?.phase==='paused'||t?.phase==='ended');
  set($('actor'),t?.actorName||'');
  for(const b of document.querySelectorAll('[data-action]')){
   b.disabled=disabled;
@@ -175,7 +185,7 @@ for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
 $('all').onclick=()=>{all=true;render();};
 $('single').onclick=()=>{all=false;render();};
 $('mode').onchange=e=>monitor.setMode(e.target.value);
-$('auto').onchange=e=>set($('autoText'),e.target.checked?'切换后自动启幕':'切换后停在候场');
+$('auto').onchange=e=>set($('autoText'),e.target.checked?'切换后自动开始演出':'切换后进入准备阶段');
 $('seek').oninput=()=>{dragging=true;timeline(current()?.telemetry?.clock,false);};
 $('seek').onchange=e=>{dragging=false;send('seek',{time:+e.target.value});};
 $('seek').onpointercancel=()=>dragging=false;
