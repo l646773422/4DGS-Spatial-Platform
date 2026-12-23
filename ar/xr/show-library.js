@@ -53,6 +53,7 @@ export async function openLibrary(token,signal){
  const response=await fetch(catalog,{method:'HEAD',cache:'no-cache',signal});
  if(response.headers.get('X-Show-Store')==='1'){
   const lib=await readLibrary(token,signal);
+  lib.directorEnabled=response.headers.get('X-Director-Hub')==='1';
   lib.reportEnabled=response.headers.get('X-Report-Endpoint')==='1';
   const revision=response.headers.get('X-Server-Revision');
   if(/^[a-f0-9]{40,64}$/.test(revision))lib.serverRevision=revision;

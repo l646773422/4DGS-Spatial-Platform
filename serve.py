@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import parse_qs, unquote, urlsplit
 import show_store
+from director_hub import DirectorHub
 from show_store import byte_range
 from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
 from upload_storage import LocalUploadStorage, StorageError, storage_from_environment
@@ -95,6 +96,15 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
     server_revision = server_revision()
     protocol_version = "HTTP/1.1"
 
+    def end_headers(self):
+        if getattr(self.server, "director_hub", None):
+            self.send_header("X-Director-Hub", "1")
+        super().end_headers()
+
+    def log_request(self, code="-", size="-"):
+        if code != 200 or not self.path.endswith("/telemetry"):
+            super().log_request(code, size)
+
     def parse_request(self):
         if not super().parse_request():
             return False
@@ -141,6 +151,9 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
     def do_POST(self):
         request_url = urlsplit(self.path)
         req_path = unquote(request_url.path)
+        hub = getattr(self.server, "director_hub", None)
+        if hub and hub.handle(self, req_path):
+            return
         if req_path.startswith("/api/local-media"):
             self.do_PUT()
             return
@@ -387,6 +400,9 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
     def send_file(self, head=False):
         request_url = urlsplit(self.path)
         path = unquote(request_url.path)
+        hub = getattr(self.server, "director_hub", None)
+        if hub and hub.handle(self, path):
+            return
         store = getattr(self.server, "shows", None)
         if store and store.read(self, path, head):
             return
@@ -664,6 +680,7 @@ if __name__ == "__main__":
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.director_hub = DirectorHub()
     token = secrets.token_hex(16)
     server.shows = show_store.ShowStore(ROOT, edit_token=token)
     server.upload_storage = upload_storage
@@ -678,6 +695,7 @@ if __name__ == "__main__":
         context.load_cert_chain(args.cert, args.key)
         secure_server = ThreadingHTTPServer((args.host, args.https_port), Handler)
         secure_server.shows = server.shows
+        secure_server.director_hub = server.director_hub
         secure_server.upload_storage = upload_storage
         secure_server.uploads_enabled = args.enable_uploads
         secure_server.is_tls = True

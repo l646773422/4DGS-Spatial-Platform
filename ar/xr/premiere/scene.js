@@ -114,10 +114,12 @@ export class PremiereScene extends XRObjectScene{
   this.lastFrameTime=0;
  }
  wantsStandby(show=this.blueprint){
+  if(this.blackStandby)return true;
   return !this.editor&&requested.get('autoplay')!=='1'&&show?.opening?.startMode==='interactive';
  }
  startFromPlaque(position){
   if(!this.standby)return false;
+  this.blackStandby=false;
   this.onPlaybackAction?.('plaque-ignite',this.director?.clock.time);
   this.standby=false;
   this.plaqueIgnitedAt=this.lastFrameTime;
@@ -248,23 +250,28 @@ export class PremiereScene extends XRObjectScene{
    d.playing=playing;
   }
  }
- async nextShow(){
-  if(this.switching||this.applying)return;
+ nextShow(){
+  const rows=this.library.items;
+  return this.changeShow(rows[(rows.findIndex(row=>row.id===this.blueprint.id)+1)%rows.length].id);
+ }
+ async changeShow(id,{restart=true}={}){
+  if(this.switching||this.applying)return false;
   this.switching=true;
   try{
-   const rows=this.library.items;
-   const row=rows[(rows.findIndex(row=>row.id===this.blueprint.id)+1)%rows.length];
+   const row=this.library.items.find(row=>row.id===id);
+   if(!row)return false;
    if(this.resources.checkNextShow){
     const next=await this.resources.checkNextShow(row,this.castRequest.signal);
     if(!next||this.disposed)return;
     const old=this.motions[0]?.entry;
     const reloadActor=old?.id!==next.actor.id||old?.sha256!==next.actor.sha256||next.source==='file';
-    await this.applyBlueprint(next.blueprint,{restart:true,reloadActor,actor:next.actor});
+    await this.applyBlueprint(next.blueprint,{restart,reloadActor,actor:next.actor});
     if(!this.disposed)this.resources.onShowChange(next);
-    return;
+    return !this.disposed;
    }
    const {show}=await this.library.get(row.id);
-   if(!this.disposed)await this.applyBlueprint(show,{restart:true});
+   if(!this.disposed)await this.applyBlueprint(show,{restart});
+   return !this.disposed;
   }finally{this.switching=false;}
  }
  get grabTargets(){
@@ -395,6 +402,7 @@ export class PremiereScene extends XRObjectScene{
   if(!this.disposed&&this.director)this.replay();
  }
  command({action,input,position,...data}){
+  if((this.kioskLock||this.blackStandby&&this.standby)&&data.source!=='director')return;
   if(action==='exit'){this.exit();return;}
   const d=this.director;
   if(this.disposed||!d||this.venueChange)return;
@@ -402,14 +410,15 @@ export class PremiereScene extends XRObjectScene{
   const flags=this.compiled?.interactions;
   const rule={ignite:'allowIgnite',wave:'allowWaveRipple',palm:'allowPalmMode',
    lens:'allowXrayLens',grab:'allowPropGrab'}[action];
-  if(flags?.[rule]===false)return;
+  // Interaction flags govern the guest recognizers. Staff can still fire cues.
+  if(flags?.[rule]===false&&data.source!=='director')return;
   if((action==='snap'||action==='charge')&&this.wantsStandby()){
    if(this.lastFrameTime<this.nextSnapAt)return;
    if(this.standby)this.startFromPlaque(position);
    else this.returnToOpening();
    return;
   }
-  if(this.standby&&!standbyControls.has(action)&&!(this.preview&&['play','replay'].includes(action)))return;
+  if(this.standby&&data.source!=='director'&&!standbyControls.has(action)&&!(this.preview&&['play','replay'].includes(action)))return;
   if(action==='play'){
    if(this.standby){this.startFromPlaque(position);return;}
    if(clock.ended)this.replay();
@@ -477,6 +486,7 @@ export class PremiereScene extends XRObjectScene{
  }
  frame(frame){
   if(this.disposed)return null;
+  if(this.kioskLock||this.blackStandby&&this.standby)frame={...frame,inputs:[]};
   const d=this.director,time=frame.time,m=frame.viewerMatrix;
   const prevTime=this.lastFrameTime;
   this.lastFrameTime=time;
@@ -562,7 +572,9 @@ export class PremiereScene extends XRObjectScene{
   if(standby!==this.standby)user.charge=null;
   if(!this.preview&&!this.input.held&&this.heldBody)this.dropHeld();
   const elapsed=Math.max(0,Math.min(100,time-prevTime));
-  if(this.standby||t<line.awakenAtSec){
+  if(this.spectatorPalm){
+   this.palmAnchor=this.spectatorPalm;this.palmScan=1;
+  }else if(this.standby||t<line.awakenAtSec){
    if(this.palmAnchor||this.palmMode||this.placementGesture||this.palmScan<1||this.hasPlacement)this.resetPlacement();
   }else this.updatePalmAnchor(user.palm??(this.palmMode?atView(m,0,-.16,.82):null),elapsed);
   // The legacy gesture recognizers receive no sources. Their scene still owns
@@ -614,7 +626,7 @@ export class PremiereScene extends XRObjectScene{
    }
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
-  const pill=!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
+  const pill=!this.kioskLock&&!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
    skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
    palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
@@ -625,6 +637,7 @@ export class PremiereScene extends XRObjectScene{
   const zone=!this.editor&&!arriving&&!this.standby&&timecode.time>=line.awakenAtSec?
    viewingZone(state.stageRoot,m):null;
   return this.snapshot={...state,line,profile,pill,zone,rays:user.rays,handInputs:frame.inputs,interaction,
+   blackout:this.blackStandby&&this.standby&&!arriving,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
    snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
  }
