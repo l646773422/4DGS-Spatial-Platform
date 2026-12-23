@@ -132,6 +132,7 @@ export class SequenceWorkerClient {
       payload, requestId, frameIndex, codec: frame.codec || codec || 'ply',
       forceFloat32: this.actor.bench?.plyHalf === false,
       filterIsolated: this.sequence.filterIsolated === true,
+      pruneFloaters: this.actor.bench?.pruneFloaters === true,
       file: frame.file, offset: frame.offset, byteLength: frame.byteLength,
       cameraBack: [...cameraBack], needCalibration,
     }, payload ? [payload] : [], 30000);

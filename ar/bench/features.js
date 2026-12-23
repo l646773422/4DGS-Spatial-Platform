@@ -15,13 +15,18 @@ export const features = [
   ['appearance', 'v3 外观更新限频', '关时每帧刷新 GPU MLP 外观'],
   ['cadence', '请求 72 Hz', '仅头显稳帧档，关时使用系统默认'],
   ['adaptive', '人物动态分辨率', '仅头显稳帧档半浮点路线'],
+  ['nearClamp', '近景大点平滑限幅', '限制近面超大屏占比高斯半径并平滑渐隐，默认关闭待真机验收'],
+  ['pruneFloaters', '低透明与浮云点裁剪', '过滤极低透明度与巨型半透明浮云点，默认关闭待真机验收'],
+  ['foveation', 'WebXR 固定注视点渲染', '经典 XR PICO 图层 0.5 固定注视点，默认关闭待真机验收'],
 ];
+const OPT_IN_OFF = new Set(['nearClamp', 'pruneFloaters', 'foveation']);
 export function profile(input = {}) {
   const result = {};
   for (const [key] of features) {
     const value = input[key];
     result[key] = value === false || value === 'off' ? false :
-      value === true || value === 'on' ? true : key === 'mip' ? null : true;
+      value === true || value === 'on' ? true :
+      key === 'mip' ? null : !OPT_IN_OFF.has(key);
   }
   return Object.freeze(result);
 }

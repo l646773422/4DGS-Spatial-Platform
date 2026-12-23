@@ -69,7 +69,7 @@ uniform sampler2D u4dvChunks;
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 #endif
 uniform mat4 uModelView,uProjection;
-uniform vec3 uEye;uniform vec2 uSize;uniform float uTime;uniform int uSHCoeffs,uSHStride,uAntialiased;
+uniform vec3 uEye;uniform vec2 uSize;uniform float uTime,uNearClamp;uniform int uSHCoeffs,uSHStride,uAntialiased;
 out vec2 vUV;out vec4 vColor;
 mat3 axes(vec4 q){
  float w=q.x,x=q.y,y=q.z,z=q.w;
@@ -409,6 +409,24 @@ void main(){
 #endif
  vec2 basis=abs(b)>1e-6?normalize(vec2(b,l1-a)):(a>=c?vec2(1.,0.):vec2(0.,1.));
  vec2 axis1=basis*sqrt(2.*l1),axis2=vec2(-basis.y,basis.x)*sqrt(2.*l2);
+ if(uNearClamp>0.){
+  float splatRadPx=max(length(axis1),length(axis2))*support;
+  float maxRadPx=uNearClamp*max(uSize.x,uSize.y);
+  if(splatRadPx>maxRadPx){
+   float over=splatRadPx/maxRadPx;
+   // Fade low-opacity near-camera veils smoothly; only clamp opaque foreground splats
+   // without dropping them unless they explode past 3x the screen-radius cap.
+   if(alpha<.35){
+    if(over>2.2)return;
+    alpha*=smoothstep(2.2,1.,over);
+    if(alpha<1./255.)return;
+   }else if(over>3.){
+    return;
+   }
+   float shrink=maxRadPx/splatRadPx;
+   axis1*=shrink;axis2*=shrink;
+  }
+ }
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
  vec2 pixelOffset=corner.x*axis1+corner.y*axis2;
  if(spreadGaussianReveal<1.){
@@ -456,7 +474,7 @@ in vec2 vUV;in vec4 vColor;
 uniform highp float uOpacity;
 out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uNearClamp','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -771,6 +789,7 @@ export class ActorGpuSlot extends TextureOwner{
  constructor(gl,sampleGeometry=null){
   super(gl);this.sortHz=30;this.resource=null;this.gpuBytes=0;this.bufferBytes=0;this.peakGpuBytes=0;this.reallocCount=0;this.drawnFrames=0;
   this.antialiasedOverride=null;
+  this.nearClampRatio=0;
   this.sampleGeometry=sampleGeometry;
   this.onTelemetry=null;
   this.lastDrawStats={drawn:false,points:0,programKind:'float',width:0,height:0,submitMs:0,orderMeta:null};
@@ -1493,6 +1512,7 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
   gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??!!r.antialiased)?1:0);
+  gl.uniform1f(u.uNearClamp,this.nearClampRatio||0);
   gl.uniform1f(u.uOpacity,opacity);
   // Programs are shared, so explicitly reset dormant effects and axes, too.
   gl.uniform4fv(u.uMirrorPlane,mirror?target.plane:ZERO4);

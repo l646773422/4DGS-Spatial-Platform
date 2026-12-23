@@ -13,6 +13,7 @@ function inspectSession(dir, requireTurns = false, requireClear = false) {
   const summary = path.join(dir, 'summary.json');
   const info = { runId, tag: meta.tag, device: meta.device, mode: meta.sessionMode, fixture: meta.fixture,
     build: meta.build, quality: meta.quality, renderScale: meta.layer?.renderScale,
+    foveation: meta.layer?.fixedFoveation?.actual ?? null,
     modelQuality: meta.modelQuality, features: meta.features };
   if (!fs.existsSync(summary)) return { ...info, issues: ['incomplete-upload'] };
   const s = read(summary);
@@ -71,7 +72,7 @@ function main() {
   }
   if (!rows.length) throw Error('No XR sessions for ' + prefix);
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows,null,2));
-  else console.table(rows.map(r => ({ tag:r.tag, fixture:r.fixture, quality:r.quality, renderScale:r.renderScale, Hz:r.refreshHz,
+  else console.table(rows.map(r => ({ tag:r.tag, fixture:r.fixture, quality:r.quality, renderScale:r.renderScale, foveation:r.foveation, Hz:r.refreshHz,
     path:r.paths?.join('/'), scale:r.scales?.join('/'), callbackHz:r.playback?.meanHz,
     p95Ms:r.playback?.p95Ms, over20ms:r.playback?.over20Ms, turns:r.turning?.intervals,
     turnP95Ms:r.turning?.p95Ms, issues:r.issues.join(', ') })));

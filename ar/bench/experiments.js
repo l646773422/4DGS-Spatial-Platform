@@ -11,6 +11,7 @@ export const experiments = {
   poseBuffers: 'static', plyFast: 'static', shHalf: 'static',
   shHalfFtc: 'ftc', radix: 'ftc', visibility: 'ftc', floatAccum: 'ftc', mip: 'ftc',
   appearance: 'gsseq-v3', plyHalf: 'gsseq-v1',
+  nearClamp: 'ftc', pruneFloaters: 'gsseq-v2',
 };
 
 // Same switch, different GPU allocation and checkpoint workload.

@@ -12,6 +12,7 @@ const metrics = {
   plyFast: 'parseMs', shHalf: 'allocatedBytes', shHalfFtc: 'allocatedBytes', plyHalf: 'allocatedBytes',
   mip: 'frameIntervalMs', floatAccum: 'frameIntervalMs', appearance: 'frameIntervalMs',
   handCache: 'cpuFrameMs', reuse: 'cpuFrameMs', poseUpload: 'cpuFrameMs', poseBuffers: 'cpuFrameMs',
+  nearClamp: 'frameIntervalMs', pruneFloaters: 'sortWorkerMs',
 };
 
 // A requested mode is not proof of an actual A/B. Drivers may fall back

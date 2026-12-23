@@ -16,6 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { planGs4dSequence, openGs4dOutputs, loadGs4dGop, evaluateGs4dAt } = require('./pack-gs4d-gsseq-v2.cjs');
+const { pruneGaussians, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const CHUNK4DV_MAGIC = 0x31564434; // '4DV1' little-endian
@@ -323,7 +324,18 @@ function packGs4dToV4(inputDir, outDir, opts = {}) {
       for (let f = 0; f < framesInGop; f++) {
         const localTime = f / fps;
         const sourceFrame = Math.round(srcStart + (localTime * baseFps) * srcStride);
-        const evaluated = evaluateGs4dAt(gop, localTime, minAlpha, evalScratch);
+        let evaluated = evaluateGs4dAt(gop, localTime, minAlpha, evalScratch);
+        if (opts.prune) {
+          const pruned = pruneGaussians({
+            count: evaluated.count,
+            pos: evaluated.pos,
+            logScale: evaluated.logScale,
+            alpha: evaluated.alpha,
+            ...(opts.pruneMinAlpha != null ? { minAlpha: opts.pruneMinAlpha } : {}),
+            ...(opts.pruneMaxScaleRatio != null ? { floaterScaleRatio: opts.pruneMaxScaleRatio } : {}),
+          });
+          evaluated = compactEvaluatedFrame(evaluated, pruned);
+        }
         const order = mortonOrder(evaluated.pos, evaluated.count, mortonScratch);
         gopPtsSum += evaluated.count;
 
@@ -430,6 +442,9 @@ function main() {
   let name = null;
   let onlyGop = null;
   let maxGops = null;
+  let prune = false;
+  let pruneMinAlpha = null;
+  let pruneMaxScaleRatio = null;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -443,6 +458,9 @@ function main() {
     else if (a === '--name') name = args[++i];
     else if (a === '--gop') onlyGop = Number(args[++i]);
     else if (a === '--max-gops') maxGops = Number(args[++i]);
+    else if (a === '--prune') prune = true;
+    else if (a === '--prune-min-alpha') { prune = true; pruneMinAlpha = Number(args[++i]); }
+    else if (a === '--prune-max-scale-ratio') { prune = true; pruneMaxScaleRatio = Number(args[++i]); }
     else if (!inputDir && !a.startsWith('-')) inputDir = a;
     else throw new Error(`Unexpected argument: ${a}`);
   }
@@ -467,6 +485,9 @@ function main() {
     name,
     onlyGop,
     maxGops,
+    prune,
+    pruneMinAlpha,
+    pruneMaxScaleRatio,
     singleOutputPath: singleOutputPath ? path.resolve(singleOutputPath) : null,
   });
 }

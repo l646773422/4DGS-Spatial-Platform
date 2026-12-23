@@ -986,11 +986,11 @@ export class KernelBenchHarness {
         }
         const smallIds = ['static-jake', 'static-kunkun', 'static-shiba', 'static-squirtle', 'static-yes-hand'];
         const tCold0 = performance.now();
-        const humanLoaded = await loadStaticPlyAsset(humanEntry, { cold, plyFast: features.plyFast, alignFixture: !!options.alignFixture });
+        const humanLoaded = await loadStaticPlyAsset(humanEntry, { cold, plyFast: features.plyFast, alignFixture: !!options.alignFixture, pruneFloaters: features.pruneFloaters });
         const smallLoaded = [];
         for (const id of smallIds) {
           const entry = assetById.get(id);
-          if (entry?.exists) smallLoaded.push(await loadStaticPlyAsset(entry, { cold, plyFast: features.plyFast }));
+          if (entry?.exists) smallLoaded.push(await loadStaticPlyAsset(entry, { cold, plyFast: features.plyFast, pruneFloaters: features.pruneFloaters }));
         }
         const renderer = new ObjectRenderer(this.gl, features);
         const tAdd0 = performance.now();
@@ -1052,7 +1052,7 @@ export class KernelBenchHarness {
               const distRenderer = new ObjectRenderer(this.gl, features);
               const distinctAssets = [humanLoaded.asset];
               for (let c = 1; c < sc.distinctAssetCopies; c++) {
-                const loadedCopy = await loadStaticPlyAsset(humanEntry, { cold: false, cloneIndex: c, plyFast: features.plyFast });
+                const loadedCopy = await loadStaticPlyAsset(humanEntry, { cold: false, cloneIndex: c, plyFast: features.plyFast, pruneFloaters: features.pruneFloaters });
                 distinctAssets.push(loadedCopy.asset);
               }
               const addTimes = [];
@@ -1188,7 +1188,7 @@ export class KernelBenchHarness {
             const loaded = [];
             for (const id of smallIds) {
               const e = assetById.get(id);
-              if (e?.exists) loaded.push(await loadStaticPlyAsset(e, { cold: false, plyFast: features.plyFast }));
+              if (e?.exists) loaded.push(await loadStaticPlyAsset(e, { cold: false, plyFast: features.plyFast, pruneFloaters: features.pruneFloaters }));
             }
             const sr = new ObjectRenderer(this.gl, features);
             sr.addAll(loaded.map(x => x.asset));

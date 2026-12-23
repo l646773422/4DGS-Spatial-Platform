@@ -1,6 +1,49 @@
 const SH_DC=.28209479177387814;
 
-export function readPly(buffer,alignedFastPath=true){
+function pruneStaticModel(model){
+  const {count,shCoeffs:coeffs,position:pos,rotation:rot,size:sz,color:col,sh}=model;
+  if(count<=16)return model;
+  const xs=[],ys=[],zs=[];
+  const stride=Math.max(1,Math.ceil(count/8192));
+  for(let i=0;i<count;i+=stride){
+    const p4=i*4;
+    if(pos[p4+3]<.15)continue;
+    xs.push(pos[p4]);ys.push(pos[p4+1]);zs.push(pos[p4+2]);
+  }
+  if(xs.length<16)return model;
+  xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);zs.sort((a,b)=>a-b);
+  const q=(arr,pct)=>arr[Math.floor((arr.length-1)*pct)];
+  const span=Math.max(q(xs,.995)-q(xs,.005),q(ys,.995)-q(ys,.005),q(zs,.995)-q(zs,.005));
+  if(!(span>1e-4))return model;
+  const floaterLimit=span*.14,hardLimit=span*.30;
+  const keep=new Uint8Array(count);
+  let kept=0;
+  for(let i=0,p4=0;i<count;i++,p4+=4){
+    const alpha=pos[p4+3];
+    if(!(alpha>=.012))continue;
+    const ms=Math.max(sz[p4],sz[p4+1],sz[p4+2]);
+    if(ms>hardLimit||(ms>floaterLimit&&alpha<.35))continue;
+    keep[i]=1;kept++;
+  }
+  if(kept===count||kept===0)return model;
+  const out={count:kept,shCoeffs:coeffs,antialiased:model.antialiased,
+    position:new Float32Array(kept*4),rotation:new Float32Array(kept*4),
+    size:new Float32Array(kept*4),color:new Float32Array(kept*4),
+    sh:coeffs?new Float32Array(kept*48):new Float32Array(0)};
+  for(let i=0,o=0;i<count;i++){
+    if(!keep[i])continue;
+    const s4=i*4,d4=o*4;
+    out.position[d4]=pos[s4];out.position[d4+1]=pos[s4+1];out.position[d4+2]=pos[s4+2];out.position[d4+3]=pos[s4+3];
+    out.rotation[d4]=rot[s4];out.rotation[d4+1]=rot[s4+1];out.rotation[d4+2]=rot[s4+2];out.rotation[d4+3]=rot[s4+3];
+    out.size[d4]=sz[s4];out.size[d4+1]=sz[s4+1];out.size[d4+2]=sz[s4+2];out.size[d4+3]=sz[s4+3];
+    out.color[d4]=col[s4];out.color[d4+1]=col[s4+1];out.color[d4+2]=col[s4+2];out.color[d4+3]=col[s4+3];
+    if(coeffs)out.sh.set(sh.subarray(i*48,i*48+48),o*48);
+    o++;
+  }
+  return out;
+}
+
+export function readPly(buffer,alignedFastPath=true,pruneFloaters=false){
   const data=new DataView(buffer);
   const scan=new TextDecoder().decode(buffer.slice(0,8192));
   const end=/end_header\r?\n/.exec(scan);
@@ -56,7 +99,7 @@ export function readPly(buffer,alignedFastPath=true){
         shOut[dst]=v0;shOut[dst+1]=v1;shOut[dst+2]=v2;
       }
     }
-    return model;
+    return pruneFloaters?pruneStaticModel(model):model;
   }
   for(let i=0;i<count;i++){
     const row=start+i*stride,p4=i*4;
@@ -87,7 +130,7 @@ export function readPly(buffer,alignedFastPath=true){
       shOut[dst]=v0;shOut[dst+1]=v1;shOut[dst+2]=v2;
     }
   }
-  return model;
+  return pruneFloaters?pruneStaticModel(model):model;
 }
 
 export function readObj(source){
