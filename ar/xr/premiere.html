@@ -28,6 +28,7 @@
    <button id="enter" disabled>步入星穹剧场 <svg width="32" height="16" viewBox="0 0 32 16" aria-hidden="true"><path d="M0 8H29L21 1M29 8L21 15" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
    <button id="vrOnly" hidden disabled>仅 VR</button>
    <button id="desktop" hidden disabled>桌面预览</button>
+   <button id="picoEntry" hidden disabled>头盔同款 · PICO 1:1</button>
   </div>
   <div id="castBar">
    <label for="castSelect">舞者</label>
@@ -57,6 +58,12 @@
   <button id="backToSeat">回到观影位</button>
  </div>
  <div id="controls" hidden>
+  <div id="renderTools" hidden>
+   <span id="renderStatus" hidden></span>
+   <button id="renderMode" title="切换渲染模式并继续本场">头盔 1:1</button>
+   <button id="renderFov" hidden></button>
+   <button id="renderReset" hidden>复位</button>
+  </div>
   <div class="scrub"><span id="now">00.0</span><input type="range" id="seek" aria-label="预览时间" min="0" max="28" step=".01" value="0"><span id="duration">28.0</span></div>
   <div class="operations">
    <button data-action="play">开演</button><button id="skipIntro" data-action="skip" hidden>跳过序章</button><button data-action="replay">重播</button><button data-action="mute">静音</button>

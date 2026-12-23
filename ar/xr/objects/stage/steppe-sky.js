@@ -1,7 +1,8 @@
+import {panoramaGLSL} from './sky-bake.js';
 import {weather,cumulusSky} from './steppe-weather.js';
 import {stripMapping} from './steppe-panorama.js';
 
-export const steppeSky=weather+cumulusSky+stripMapping+`
+export const steppeSky=weather+cumulusSky+stripMapping+panoramaGLSL+`
  uniform sampler2D horizonMap;
  uniform vec4 kiteA,kiteB;
  uniform vec2 bank;
@@ -35,7 +36,7 @@ export const steppeSky=weather+cumulusSky+stripMapping+`
    float slope=eye.y/76.+distance*d.y/horizontal;
    // The cubic expansion stays within half a texel over the 22 m pasture.
    vec2 uv=stripUV(az*2.*PI_N+side*(1.+side*side/6.),slope);
-   land=textureLod(horizonMap,uv,0.);
+   land=panoramaSample(horizonMap,uv);
    land.rgb*=1.25*land.rgb/max(.001,land.a);
    vec3 dawn=land.rgb*vec3(.26,.38,.54);
    if(sunSweep.z>.001){

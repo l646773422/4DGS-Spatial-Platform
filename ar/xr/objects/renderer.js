@@ -230,7 +230,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    ]);
    signal.throwIfAborted();
    if(this.disposed||serial!==this.stageSerial)throw new DOMException('Stale stage','AbortError');
-   host=new ThreeStageHost(this.gl,{production:true,desktop:!!this.desktopTarget});
+   host=new ThreeStageHost(this.gl,{production:true,desktop:!!this.desktopTarget&&!this.picoPreview});
    this.loadingStage=host;
    await host.load(id,signal,config);
    signal.throwIfAborted();
@@ -487,6 +487,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
   target.accumulation=scene.stageState?.accumulation??this.accumulation;
+  if(this.desktopTarget?.msaaFb&&target.accumulation==='float')target.resolveDepth=true;
   if(this.budget&&target.accumulation!=='direct')target.actorScale=this.actorScale;
   const layer=this.propLayer;
   const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
@@ -501,7 +502,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(this.stage){
    const primary=this.motionFrames[0],state=scene.stageState;
    if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
-      (this.desktopTarget||primary.actor.renderer.lastDrawStats.floatAccum)){
+      ((this.desktopTarget&&!this.picoPreview)||primary.actor.renderer.lastDrawStats.floatAccum)){
     primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...target,pass:'depth'});
    }
    this.stage.draw('C',view,target.framebuffer);

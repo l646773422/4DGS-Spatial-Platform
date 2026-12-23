@@ -136,6 +136,7 @@ export class Viewport{
   if(qualityChange){
    scene.picoPreview=session.renderer.picoPreview=this.pico;
    session.renderer.modelQuality=this.pico?'medium':'high';
+   scene.director.desktop=!this.pico;
    scene.director.accumulation=this.pico?'direct':'float';
    scene.director.adaptive.opticalOptions.reflection=!this.pico||this.mirror;
    scene.director.adaptive.pause('profile');

@@ -7,15 +7,24 @@ const BASE_FOV=49;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
 export class TheatreCamera extends CameraRig{
- constructor(canvas,notify,editor=false){
+ constructor(canvas,notify,editor=false,picoExact=false){
   super(canvas,notify);
   // The opening extends well beyond the shared studio rig's 60 m range.
   this.camera.far=220;
   this.camera.updateProjectionMatrix();
   this.canvas=canvas;this.editor=editor;this.apron=0;
+  this.picoExact=this.headsetFov=picoExact;
   canvas.ondblclick=()=>this.resetSeat();
  }
+ lookAround(dx,dy){
+  if(!this.picoExact)return false;
+  const scale=this.camera.fov*Math.PI/180/Math.max(1,this.canvas.clientHeight);
+  this.yaw-=dx*scale;
+  this.pitch=clamp(this.pitch+dy*scale,-1.54,1.54);
+  return true;
+ }
  cut(){
+  this.yaw=this.pitch=0;
   this.mode=0;this.returning=null;
   this.camera.position.fromArray(SEAT);
   this.focus.fromArray(FOCUS);
@@ -46,6 +55,13 @@ export class TheatreCamera extends CameraRig{
  }
  view(w,h,time,line){
   const c=this.camera,still=this.reduced;
+  if(this.picoExact){
+   const {yaw,pitch}=this;
+   c.position.fromArray(SEAT);
+   this.focus.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(c.position);
+   c.fov=this.headsetFov?clamp(92-6*Math.max(0,w/h-2),88,92):BASE_FOV;
+   return super.view(w,h,time);
+  }
   if(!this.editor&&time<line?.introDuration&&this.mode!==0)this.cut();
   if(this.returning){
    const {time:at,eye,target}=this.returning,k=smooth(0,450,performance.now()-at);
