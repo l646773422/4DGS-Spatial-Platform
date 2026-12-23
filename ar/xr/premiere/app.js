@@ -62,6 +62,8 @@ const library=await openLibrary(null,AbortSignal.timeout(20000)).catch(error=>{
  return {items:[],dynamic:false};
 });
 const params=new URLSearchParams(location.search);
+const connected=library.directorEnabled&&params.get('director')!=='0';
+let remote,blackStandby=false,kioskLock=false;
 let picoExact=params.get('renderMode')==='pico';
 function selectRenderMode(pico){
  picoExact=pico;
@@ -88,7 +90,7 @@ const requestedShow=params.get('show')??params.get('stage');
 const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
 const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
 const curated=featured.some(row=>FEATURED.includes(row.id)&&!Object.hasOwn(STAGES,row.id));
-const shows=params.get('all')==='1'||!curated||(requestedShow&&!featured.some(row=>row.id===requestedShow))
+const shows=connected||params.get('all')==='1'||!curated||(requestedShow&&!featured.some(row=>row.id===requestedShow))
  ?library.items:featured;
 const lightEntry=params.get('xrQuality')==='light';
 const traceMode=params.get('trace');
@@ -258,7 +260,7 @@ function select(row){
   $('art').children[i].classList.toggle('selected',row===shows[i]);
  }
  syncCastUI();
- refreshPreflight();
+ return refreshPreflight();
 }
 $('venues').dataset.count=String(shows.length);
 shows.forEach((row,i)=>{
@@ -308,6 +310,8 @@ function release(record,stage,fn){
 function close(record){
  if(!busy)return;
  const live=session?.scene??immersive;
+ $('theatre').classList.remove('blackout');
+ if(record.firstFatal)remote?.fault(record.firstFatal.message);
  const row=shows.find(s=>s.id===(live?.blueprint?.id??activeSelection?.showId))??selected;
  if(live)reduced=live.intro.reducedMotion;
  if(record.firstFatal)release(record,'trace-error',()=>trace?.error(record.firstFatal.stage,record.firstFatal));
@@ -394,6 +398,8 @@ function controls(){
 function update({clock,stageState,zone}){
  const s=session?.scene;
  if(!s)return;
+ $('theatre').classList.toggle('blackout',!!s.blackStandby&&s.standby);
+ remote?.frame();
  controls();
  const {rig,target}=session;
  $('renderFov').hidden=$('renderStatus').hidden=!picoExact;
@@ -424,7 +430,7 @@ function update({clock,stageState,zone}){
  $('seek').max=d.clock.line.duration;
  $('controls').classList.toggle('paused',!d.playing);
  $('skipIntro').hidden=s.standby||!(clock.time<d.clock.line.introDuration);
- $('seek').disabled=s.standby;
+ $('seek').disabled=s.standby||s.kioskLock;
  $('now').textContent=clock.time.toFixed(1);
  $('duration').textContent=d.clock.line.continuous?'∞':d.clock.line.duration.toFixed(1);
  if(!s.standby)return;
@@ -459,7 +465,7 @@ function selectedContext(selection){
 function options(){
  const {stageId,showId,castId,content,blueprint,actor}=activeSelection;
  const runId=recorder.runId;
- return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,
+ return {audio,library,stage:stageId,showId,castId,content,blueprint,checkedActor:actor,checkNextShow,blackStandby,kioskLock,
   onPlaybackAction(action,clockTime){
    if(busy&&recorder.runId===runId)recorder.mark('playback-action',{action,clockTime,showId:activeSelection.showId});
   },
@@ -508,6 +514,7 @@ function showFrame(frame){
    virtual:mode==='immersive-vr',exit:()=>host.stop('user-exit')});
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
+ remote?.frame();
  if(stressSweep&&output)stressSweep.applyOutput(output,immersive,frame.time,frame);
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
  if(output)output.measureSegment=measurement.tag(output.clock,output.line,output.state?.arrival||immersive.venueChange);
@@ -619,6 +626,8 @@ async function start(xr,light=lightEntry){
   return;
  }
  const curCast=current.castValue;
+ blackStandby=connected&&$('directorStandby').checked;
+ remote?.fault(null);
  activeSelection=Object.freeze({...current.selection,generation,deviceMode:kind,castValue:curCast,result});
  retry.hidden=true;
  busy=true;syncEntry();
@@ -675,6 +684,7 @@ async function start(xr,light=lightEntry){
  try{
   runtime=await import('./runtime.js');
   if(!busy||runId!==recorder.runId)return;
+  $('theatre').classList.toggle('blackout',blackStandby);
   $('theatre').hidden=false;$('foyer').hidden=true;
   await openDesktop();
  }catch(e){if(runId===recorder.runId)error(e);}
@@ -707,7 +717,7 @@ function closeExtras(){
 $('output').addEventListener('pointerdown',()=>{controls();closeExtras();});
 $('output').addEventListener('click',e=>{
  const s=session?.scene,d=s?.director;
- if(!d?.clock.running||s.standby||!(s.snapshot.opening?.canTurn||s.core))return;
+ if(!d?.clock.running||s.kioskLock||s.standby||!(s.snapshot.opening?.canTurn||s.core))return;
  const bounds=$('output').getBoundingClientRect(),camera=session.rig.camera;
  const pos=camera.position.clone(),at=pos.clone().set(2*(e.clientX-bounds.left)/bounds.width-1,
   1-2*(e.clientY-bounds.top)/bounds.height,.5).unproject(camera);
@@ -804,4 +814,32 @@ $('castSelect').onchange=()=>{
  refreshPreflight();
 };
 const deviceCheck=selected&&capabilities();
-if(selected)populateCastPicker();
+if(selected)populateCastPicker().then(async()=>{
+ if(!connected)return;
+ const {connectDirector}=await import('./remote-director.js');
+ remote=connectDirector({
+  library,params,audio,castState,select,host,stopDesktop,
+  state:()=>({scene:session?.scene??immersive,busy,selected,catalog,reduced,kioskLock,
+   selection:busy?activeSelection:lastPreflight?.selection,xr:busy?activeSelection?.deviceMode==='xr':!!preferred}),
+  lock(enabled){kioskLock=enabled;},
+  comfort(enabled){reduced=enabled;preferences();},
+  preferences,
+  async changeCast(value){
+   const live=session?.scene??immersive;
+   const id=live?.blueprint?.id??selected.id,st=castState(id),previous=st.value;
+   st.value=value;
+   try{
+    if(live){
+     if(!await live.changeShow(id,{restart:false}))throw Error('舞者预检未通过');
+    }else{
+     syncCastUI();await refreshPreflight();
+     if(!admits(lastPreflight?.modes[preferred?'xr':'desktop']))throw Error('舞者预检未通过');
+    }
+   }catch(error){
+    st.value=previous;
+    if(!busy){syncCastUI();await refreshPreflight();}
+    throw error;
+   }
+  }
+ });
+});

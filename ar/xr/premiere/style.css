@@ -92,6 +92,13 @@ h1{font:400 clamp(64px,6.3vw,148px)/1.23 var(--song);margin:.27em 0 .15em -.03em
 .preflight[data-status="error"] .pf-dot{background:#ff7a7a}
 .preflight[data-status="error"] .pf-head{color:#ffb4b4}
 #device{margin-top:16px;color:#b2bbc9;font-size:13px;letter-spacing:.1em;min-height:20px}
+#directorLink{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:13px;color:#dfd8c8}
+#directorLink label,#directorStandby{cursor:pointer;accent-color:var(--gold)}
+#directorName{padding:7px 13px;border:1px solid #80dbbd60;border-radius:20px;background:#092229b3;color:#a6ecd3;max-width:42ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#directorName:before{content:'●';margin-right:8px;color:#80e5c9}
+#directorName[data-live=false]:before{color:var(--gold)}
+#theatre.blackout{background:black}
+#theatre.blackout>*{visibility:hidden}
 footer{margin:0 0 clamp(20px,3.5vh,52px)}
 #venues{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:0 1.55vw}
 #venues[data-count="2"]{grid-template-columns:repeat(2,minmax(0,380px))}
