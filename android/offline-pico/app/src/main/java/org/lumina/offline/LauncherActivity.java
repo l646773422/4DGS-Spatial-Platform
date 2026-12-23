@@ -438,10 +438,10 @@ public final class LauncherActivity extends Activity {
                 externalBrowserMode = true;
                 showSetup();
                 try {
-                    startActivity(browserIntent(url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    startActivity(customTabIntent(url));
                 } catch (ActivityNotFoundException | SecurityException e) {
                     try {
-                        startActivity(customTabIntent(url));
+                        startActivity(browserIntent(url));
                     } catch (ActivityNotFoundException | SecurityException fallbackError) {
                         externalBrowserMode = false;
                         status.setText("无法打开 PICO Browser");
