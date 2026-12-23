@@ -1,5 +1,6 @@
 import {add,sub,scale,unit,norm,dot,cross} from '../../objects/hand-space.js';
 import {closestOnSegment} from '../objects/hand-interaction.js';
+import {joinedPalms} from '../objects/performance.js';
 import {twoHandLensRing} from '../objects/xray-lens.js';
 import {hitDock,standbyControls} from './dock.js';
 
@@ -152,7 +153,7 @@ export class InputOwnershipStack{
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,performing,standby=false,prop,props,interactions={},enabled=true}){
+ update(frame,{dock,core,performing,standby=false,prop,props,interactions={},enabled=true,placement=false,manipulating=false}){
   const {time,viewerMatrix}=frame;
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={};
@@ -228,16 +229,21 @@ export class InputOwnershipStack{
    view.ring=lens;this.ringUntil=time+650;
    own(left,4);own(right,4);
   }
-  const cupped=interactions.allowPalmMode!==false&&!lens&&left?.palm?.normal[1]>=.48&&right?.palm?.normal[1]>=.48&&
-   gap(left.j[17],right.j[17])<=.045;
+  const palms=performing&&!standby&&!this.held&&!lens&&interactions.allowPalmMode!==false&&left?.palm&&right?.palm;
+  const joined=palms&&joinedPalms(left.j,right.j);
+  // Also accept slightly curled fingertips. The classic open-hand detector
+  // requires full extension, which is fragile with overlapping fingers.
+  const cupped=palms&&(joined||left.palm?.normal[1]>=.48&&right.palm?.normal[1]>=.48&&
+   gap(left.j[17],right.j[17])<=.045&&gap(left.palm.center,right.palm.center)<.2)&&
+   Math.min(left.palm.center[1],right.palm.center[1])>viewerMatrix[13]-.55;
   if(cupped){
    this.palmSince??=time;
    if(time-this.palmSince>=280){
-    this.palm=add(mid(left.palm.center,right.palm.center),[0,.016,0]);this.palmAt=time;
+    this.palm=joined||add(mid(left.palm.center,right.palm.center),[0,.016,0]);this.palmAt=time;
    }
    own(left,4);own(right,4);
   }else this.palmSince=null;
-  if(interactions.allowPalmMode===false||lens||time-this.palmAt>370||!samples.length)this.palm=null;
+  if(interactions.allowPalmMode===false||lens||this.held||standby||time-this.palmAt>220)this.palm=null;
   view.palm=this.palm;
   for(const s of available){
    if(owners[s.id])continue;
@@ -252,7 +258,7 @@ export class InputOwnershipStack{
     }
     continue;
    }
-   if(!performing)continue;
+   if(!performing||s===right&&manipulating)continue;
    if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
              norm(s.velocity)<9&&time-st.waveAt>=450){
     own(s,5);st.waveAt=time;emit(s,'wave',s.tip??s.ray.origin);
@@ -266,6 +272,15 @@ export class InputOwnershipStack{
    const progress=Math.min(1,(dt-SNAP_MS)/(CHARGE_MS-SNAP_MS));
    if(!view.charge||progress>view.charge.progress)
     view.charge={position:snap.position,phase:dt>=CHARGE_MS?'ready':'charging',progress};
+  }
+  // An empty sample permits the recognizer's short tracking grace. An
+  // absent grant cancels it immediately when a competing gesture wins.
+  if(placement&&performing&&!standby&&interactions.allowTelekinesis!==false&&
+     !this.held&&!view.palm&&!view.charge&&!commands.length&&time>=this.ringUntil&&
+     (right||manipulating)&&!Object.values(owners).some(priority=>priority>0)&&
+     !samples.some(s=>s.side==='right'&&owners[s.id]===0)){
+   view.telekinesis={joints:right?.j??null};
+   if(right&&manipulating)own(right,6);
   }
   dock.focus=focused?.hit.id??null;
   return view;

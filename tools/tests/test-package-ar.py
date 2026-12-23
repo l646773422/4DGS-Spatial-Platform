@@ -103,6 +103,11 @@ def main():
     package_ar.validate_objects()
     package_ar.validate_three()
     package_ar.validate_stages()
+    base = ROOT / "ar/content/stages"
+    snow = next(item for item in json.loads((base / "catalog.json").read_bytes())["items"]
+                if item["id"] == "snow-sunrise-16k")
+    rejects(lambda: package_ar.validate_premiere(base, dict(snow, premiere={"cubemap": "unknown"})))
+    rejects(lambda: package_ar.validate_premiere(base, dict(snow, resources=[snow["show"]])))
     package_ar.validate_entries()
     rejects(lambda: package_ar.validate_stage_model(ROOT / "ar/content/stages/prism-nova/stage.glb", 1))
     config = json.loads((ROOT / "ar/content/id01/config.json").read_text(encoding="utf-8"))

@@ -8,9 +8,14 @@ def recompose(stage,destination):
     base=assets.STAGES
     target=destination/stage
     target.mkdir()
-    shutil.copyfile(base/stage/'LICENSE.txt',target/'LICENSE.txt')
+    if stage!='snow-sunrise-16k':
+        shutil.copyfile(base/stage/'LICENSE.txt',target/'LICENSE.txt')
     assets.STAGES=destination
-    if stage=='neon-arena':
+    if stage=='snow-sunrise-16k':
+        shutil.copyfile(base/stage/'show.json',target/'show.json')
+        assert (destination/'snowfield-sunrise/audio/main.ogg').is_file()
+        assets.register_snow_sunrise()
+    elif stage=='neon-arena':
         # Its descriptor is authored, not synthesized. Re-sign it against
         # the already rebuilt bank and compare the resulting catalog.
         for name in ('manifest.json','show.json'):

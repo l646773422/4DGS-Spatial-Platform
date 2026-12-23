@@ -20,7 +20,7 @@ export class TheatreCamera extends CameraRig{
   if(!this.picoExact)return false;
   const scale=this.camera.fov*Math.PI/180/Math.max(1,this.canvas.clientHeight);
   this.yaw-=dx*scale;
-  this.pitch=clamp(this.pitch+dy*scale,-1.54,1.54);
+  this.pitch=clamp(this.pitch+dy*scale,-1.565,1.565);
   return true;
  }
  cut(){

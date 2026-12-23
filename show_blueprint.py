@@ -30,6 +30,9 @@ def derive(ar, stage):
         template.update(template["firstLight"])
         for effect in template["effects"]:
             effect["enabled"] = False
+    if "opening" in spec:
+        template["opening"] = spec["opening"]
+    template["interactions"].update(spec.get("interactions", {}))
     for effect in template["effects"]:
         if "motif" in effect:
             effect["motif"] = programme.get("motif", "default")

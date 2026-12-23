@@ -6,7 +6,7 @@ import {XRMeasurement} from './measurement.js';
 import {premiereAccumulation} from './render-options.js';
 import {stageExperiments} from '../objects/stage/experiments.js';
 import {openLibrary} from '../show-library.js';
-import {STAGES} from '../show-blueprint.js';
+import {STAGES,stageCover} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
 import {targetHit} from './input.js';
 import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-source.js';
@@ -83,7 +83,7 @@ function selectCadence(session,cur){
   if(cur)cur.rateError=error.name;
  });
 }
-const FEATURED=['opening-antigravity','latin-neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
+const FEATURED=['opening-antigravity','latin-neon-arena','snow-sunrise-16k','snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
 const requestedShow=params.get('show')??params.get('stage');
 const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
 const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
@@ -262,7 +262,7 @@ function select(row){
 }
 $('venues').dataset.count=String(shows.length);
 shows.forEach((row,i)=>{
- const img=new Image();img.src='./review/'+row.stageId+'.jpg';img.alt='';
+ const img=new Image();img.src=stageCover(row.stageId);img.alt='';
  $('art').append(img);
  const b=document.createElement('button');b.className='programme';b.onclick=()=>{if(!busy)select(row);};
  b.dataset.show=row.id;b.append(img.cloneNode());
@@ -407,6 +407,11 @@ function update({clock,stageState,zone}){
  }
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  const d=s.director;
+ const onStage=!s.standby&&clock.time>=d.clock.line.awakenAtSec&&!clock.ended;
+ $('palmDancer').hidden=!onStage||s.compiled?.interactions.allowPalmMode===false;
+ $('actorReset').hidden=!onStage||!s.hasPlacement;
+ label('palmDancer',s.palmMode?'归台':'掌上');
+ $('palmDancer').setAttribute('aria-pressed',String(!!s.palmMode));
  const stage=s.blueprint?.stage.id??stageState.id;
  const id=s.blueprint?.id??stage;
  const current=$('current');

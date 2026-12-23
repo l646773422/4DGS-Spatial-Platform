@@ -1,7 +1,7 @@
 import {resetUnpackState,checkPendingError} from '../../spatial/gl-state.js';
 import {program} from '../../spatial/webgl-scene.js';
 import {invert4} from '../../spatial/math.js';
-import {CUBE_FACES,loadCubemapFaceBytes} from './vr-environment.js';
+import {CUBE_FACES,cubemapFaceSizes,loadCubemapFaceBytes} from './vr-environment.js';
 
 export const GROUND_MODES={
  none:0,
@@ -282,11 +282,6 @@ void main(){
 }`;
 
  const yieldTick=()=>new Promise(resolve=>setTimeout(resolve,0));
- const isConstrainedXrDevice=()=>{
-  const ua=globalThis.navigator?.userAgent||'';
-  const mem=globalThis.navigator?.deviceMemory;
-  return /Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua)||(Number.isFinite(mem)&&mem<=6);
- };
 
  export class XRVREnvironmentRenderer{
  constructor(overlay){
@@ -549,10 +544,7 @@ void main(){
      if(!this.gl.isContextLost())this.gl.deleteTexture(previous);
     }
 
-    const rawSize=env.resources?.faces?.px?.size||4096;
-    const capSize=isConstrainedXrDevice()?2048:4096;
-    const primarySize=Math.min(rawSize,this.maxCubeSize,capSize);
-    const fallbackSize=primarySize>2048?2048:primarySize>1024?1024:0;
+    const {primarySize,fallbackSize}=cubemapFaceSizes(env,this.maxCubeSize);
     let actualSize=primarySize;
     let texture;
     try{

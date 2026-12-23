@@ -1,5 +1,5 @@
 import {mainTrack,presentationLine,presentationTime} from '../show-timing.js';
-import {STAGES,EFFECT_TYPES,OBJECT_SPLATS,CUES,resolveAnchor,compileCueSheet} from '../show-blueprint.js';
+import {STAGES,stageCover,EFFECT_TYPES,OBJECT_SPLATS,CUES,resolveAnchor,compileCueSheet} from '../show-blueprint.js';
 import {findItem,assetNames,setTable} from './gizmo.js';
 import {fxNames,cueNames,moveCue} from './timeline.js';
 import {TapTempo} from './audio-prep.js';
@@ -253,7 +253,7 @@ export class Inspector{
   const {show,editor}=this;
   const choices=div('stage-thumbs');
   for(const [id,{name}] of Object.entries(STAGES)){
-   const image=node('img','');image.src='../review/'+id+'.jpg';image.alt='';
+   const image=node('img','');image.src=stageCover(id);image.alt='';
    const choose=button(image,()=>{
     if(this.show.stage.id===id)return;
     const preset=editor.presets[id];
@@ -376,7 +376,7 @@ export class Inspector{
    $('aBpm').value=bpm;
   },'btnTapTempo');
   const switches={allowIgnite:'星核点火',allowWaveRipple:'挥手唤花',
-   allowPalmMode:'双掌托起舞台',allowXrayLens:'双指透视镜',allowPropGrab:'抓取道具'};
+   allowPalmMode:'掌上舞者',allowTelekinesis:'隔空操控',allowXrayLens:'双指透视镜',allowPropGrab:'抓取道具'};
   const flags=compileCueSheet(show).interactions;
   return [
    auxiliaryTracks(this),
@@ -393,8 +393,8 @@ export class Inspector{
     div('insp-actions',tap,track?button('对齐苏醒拍',()=>editor.alignTrack(track),'alignBeat'):null),
     track?note('检测速度 '+track.bpm+' BPM · 首拍 '+track.firstDownbeatSec.toFixed(2)+'s。可按苏醒节点对齐或手动微调。'):null),
    card('PICO 手势交互',Object.entries(switches).map(([key,label])=>[
-    this.toggle(label,'gesture-'+key,'interactions.'+key,show.interactions[key],{inter:key}),
-    flags[key]!==show.interactions[key]?note('对应特效已关闭，该目标不会响应。',true):null]).flat())
+    this.toggle(label,'gesture-'+key,'interactions.'+key,show.interactions[key]??true,{inter:key}),
+    flags[key]!==(show.interactions[key]??true)?note('对应特效已关闭，该目标不会响应。',true):null]).flat())
   ];
  }
  durationHint(){

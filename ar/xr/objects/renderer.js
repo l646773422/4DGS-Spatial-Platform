@@ -424,6 +424,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
       const phase=actorFx==='statue'?(scene.evaluated?.statueSweep??fxProgress):fxProgress;
       animation.fx={mode,progress:phase,clock,worldOrigin:[anchor.x,anchor.y+height*.18,anchor.z]};
      }
+     if(!actorFx&&scan<1)animation.fx={mode:PALM_SCAN_MODE,progress:scan,clock};
      animation.stageLight=this.stage?.id==='empty'?{strength:0}:
       {...(animation.stageLight??{strength:.1}),...scene.stageState.grade,
        premiere:scene.intro.reducedMotion?2:1,touch:scene.interaction.touch};
