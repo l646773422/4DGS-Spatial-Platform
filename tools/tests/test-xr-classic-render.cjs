@@ -2,13 +2,13 @@
 // Optionally supply a local .gsseq via XR_CLASSIC_SEQUENCE to repeat with real clips.
 const assert=require('node:assert/strict');
 const {run}=require('../stages/studio-test.cjs');
-const {mockXR}=require('./test-xr-check-ui.cjs');
+const {mockXR,checkFrameClears}=require('./test-xr-check-ui.cjs');
 
 run('xr-classic-render',async({page,origin,requests,save})=>{
  const sequence=process.env.XR_CLASSIC_SEQUENCE;
  await page.addInitScript(mockXR);
  await page.addInitScript(asset=>{
-  if(location.search==='?mockPico')Object.defineProperty(navigator,'userAgent',{value:'PicoBrowser/5.0'});
+  if(new URLSearchParams(location.search).has('mockPico'))Object.defineProperty(navigator,'userAgent',{value:'PicoBrowser/5.0'});
   const pose=(x,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,0,z,1];
   const preset={version:1,effects:{entrance:'gather',exit:'ash'},tables:[],objects:[],
    consoles:[{pose:pose(-1.2,-1.6),size:1,onFloor:true}],
@@ -21,9 +21,10 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
  const runs=[];
  for(const [button,query,pico,override] of [
   ['room','',false],['vr','',true],['room','',true],
-  ['vr','',true,'balanced'],['room','?path=direct',false],
+  ['vr','&xrMsaa=1&foveation=.5',true,'balanced'],['room','?path=direct&xrMsaa=1',false],
+  ['vr','&xrMsaa=1&foveation=.5',true],
  ]){
-  await page.goto(origin+'/ar/xr/'+(pico?'?mockPico':query));
+  await page.goto(origin+'/ar/xr/'+(pico?'?mockPico':'')+query);
   await page.waitForSelector('#start-'+button+':enabled');
   assert.equal(await page.inputValue('#quality'),'1','Classic XR defaults to clear 100%');
   if(override)await page.selectOption('#quality',override);
@@ -45,6 +46,18 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
   });
   await page.click('#start-'+button);
   await page.waitForFunction(()=>xrAssets.host.renderer?.motionFrames?.[0]?.actor.renderer.drawnFrames>4,null,{timeout:45000});
+  if(!query&&!override){
+   const vr={isInVr:true,environment:{id:'astral-void',kind:'procedural',reveal:1}};
+   await checkFrameClears(page,[
+    button==='vr'?['immersive VR',{},1]:['MR',{},0],
+    ['virtual environment',vr,1],
+    ['start closing',{...vr,isInVr:false},0],
+    ['entering VR',{...vr,environment:{...vr.environment,reveal:.998}},0],
+    ['lens',{...vr,lens:{opacity:1}},0],
+    ['fading lens',{...vr,lens:{opacity:.1}},0],
+    ['closed lens',{...vr,lens:{opacity:0}},1],
+   ]);
+  }
   await page.evaluate(()=>{
    const {renderer:r,gl,layer}=xrAssets.host,actor=r.motionFrames[0].actor;
    const render=r.render.bind(r),draw=actor.drawView.bind(actor),instanced=gl.drawArraysInstanced.bind(gl);
@@ -112,6 +125,8 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
   const sample=await page.evaluate(()=>{
    const {renderer,gl}=xrAssets.host,m=renderer.diagnosticsSnapshot().motions[0];
    return {...stats,blits:copies,float:m.float,allocations:m.accumAllocations,hz:xrAssets.host.session.frameRate,
+    layer:xrAssets.host.state.current.layerOptions,contextAA:gl.getContextAttributes().antialias,
+    floatAccum:renderer.diagnosticsSnapshot().floatAccum,
     renderScale:xrAssets.host.state.current.layerOptions.renderScale,eyeBytes:m.ledger.accumulationColorBytes+m.ledger.allocatedDepthBytes,
     gl:gl.getError(),timing:window.__xrRecorder.getSnapshot().timing};
   });
@@ -126,7 +141,11 @@ run('xr-classic-render',async({page,origin,requests,save})=>{
   assert.equal(sample.hz,balanced?72:90);
   assert.equal(sample.renderScale,balanced?0.625:1);
   assert.deepEqual(sample.scales,balanced?[1,.64,.8,.512]:[1]);
-  const expectDirect=Boolean(query)||(pico&&!balanced);
+  const expectDirect=query.includes('path=direct')||(pico&&!balanced);
+  assert.equal(sample.contextAA,false);
+  assert.equal(sample.layer.layerAntialias,pico&&expectDirect&&query.includes('xrMsaa=1'));
+  assert.equal(sample.layer.fixedFoveation.actual,pico&&query.includes('foveation=')?.5:0);
+  assert.equal(sample.floatAccum,sample.float);
   assert.equal(sample.float,!expectDirect);
   if(expectDirect){
    assert.equal(sample.blits+sample.eyeBytes,0);

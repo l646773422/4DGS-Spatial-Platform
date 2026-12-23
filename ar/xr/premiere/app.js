@@ -1,8 +1,10 @@
 import {errorDetail,timestamp} from '../../spatial/error-detail.js';
 import {FrameEvidence} from './frame-evidence.js';
 import {SessionDiagnostics} from '../../spatial/diagnostics.js';
-import {WebXRSessionHost} from '../../spatial/webxr-host.js';
+import {WebXRSessionHost,xrLayerOptions} from '../../spatial/webxr-host.js';
 import {XRMeasurement} from './measurement.js';
+import {premiereAccumulation} from './render-options.js';
+import {stageExperiments} from '../objects/stage/experiments.js';
 import {openLibrary} from '../show-library.js';
 import {STAGES} from '../show-blueprint.js';
 import {PremiereAudio} from './audio.js';
@@ -65,6 +67,15 @@ if(offline){
  for(const key of [...params.keys()])if(!['show','xrQuality','profile','all'].includes(key))params.delete(key);
  params.set('all','1');
 }
+let picoExact=!offline&&params.get('renderMode')==='pico';
+function selectRenderMode(pico){
+ picoExact=pico;
+ $('picoEntry').setAttribute('aria-pressed',String(pico));
+ const url=new URL(location.href);
+ if(pico)url.searchParams.set('renderMode','pico');
+ else url.searchParams.delete('renderMode');
+ history.replaceState(history.state,'',url);
+}
 const isPico=/PicoBrowser|LuminaPicoHost/i.test(navigator.userAgent);
 const needsXR=offline&&/Android|Pico/i.test(navigator.userAgent);
 const defaultXrScale=.85;
@@ -91,8 +102,12 @@ const trace=['1','lan'].includes(traceMode)?
  new (await import('./trace.js')).PremiereTrace(traceMode==='lan'):null;
 let selected=shows.find(row=>row.id===requestedShow)??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics(BUILD);
-let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement;
+let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement,stressSweep=null;
 let focus;
+const requestedSeq=params.get('seq');
+const emptyStageMode=params.get('emptyStage')==='1';
+const stressSweepMode=params.get('stressSweep')==='1';
+const stressSweepMod=stressSweepMode?await import('./stress-sweep.js'):null;
 const retry=document.createElement('button');
 retry.id='retryLight';retry.textContent='低负载重试';retry.hidden=true;
 $('desktop').after(retry);
@@ -108,16 +123,31 @@ $('receipt').onclick=()=>{
 let reduced=params.get('motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 let catalog,pickerReady=false,deviceReady=false,generation=0,preflightAbort,lastPreflight,activeSelection;
 const castId=params.get('cast'),content=params.get('content');
+const allowRemoteSequence=offline||params.get('allowRemoteSequence')==='1';
 const admits=result=>result?.status==='ok'||result?.status==='warn';
 function syncEntry(){
  const ready=kind=>!busy&&deviceReady&&lastPreflight?.generation===generation&&admits(lastPreflight.modes[kind]);
  $('enter').disabled=!ready(preferred?'xr':'desktop')||needsXR&&!preferred;
- $('desktop').disabled=!ready('desktop');
+ $('picoEntry').disabled=$('desktop').disabled=!ready('desktop');
  $('vrOnly').disabled=retry.disabled=!ready('xr');
  for(const el of [$('castSelect'),$('pickLatin'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
  for(const el of $('venues').children)el.disabled=busy;
 }
 function renderPreflight(state){
+ const local=state.status==='needs-local-file',link=$('downloadSequence');
+ $('castBar').classList.toggle('required',local);
+ $('localHint').hidden=link.hidden=!local;
+ $('castStatus').hidden=local;
+ $('pickLocalSeq').textContent=local?'选择本机文件':'打开本机序列 (.gsseq/.ply/.i3dv)';
+ if(local){
+  link.href=state.downloadUrl;
+  link.download=state.filename;
+  $('localHint').textContent=(state.measuredMbps?'当前网络带宽不足以稳定播放这段序列。':'未能测出网络速度。')+
+   '请直接选择本机文件，或下载后从 Download 目录选择。';
+ }else{
+  link.removeAttribute('href');
+  link.removeAttribute('download');
+ }
  const el=$('castPreflight');
  el.hidden=false;
  el.dataset.status=state.status;
@@ -141,7 +171,7 @@ function renderPreflight(state){
   }
   details.append(summary,ul);el.append(details);
  }
- if(state.status==='unknown'||state.status==='error'||catalog?.mediaError){
+ if(local||state.status==='unknown'||state.status==='error'||catalog?.mediaError){
   const button=document.createElement('button');
   button.type='button';button.textContent='重新预检';button.onclick=populateCastPicker;
   el.append(button);
@@ -170,7 +200,7 @@ async function refreshPreflight(){
  const castValue=castState(showRow.id).value;
  try{
   const check=await runPremierePreflight({showRow,library,actorOverride,castId,content,catalog,signal,
-   maxTextureSize:recorder.glCaps?.maxTex});
+   isXr:!!preferred,allowRemoteSequence,maxTextureSize:recorder.glCaps?.maxTex});
   if(id!==generation||signal.aborted)return;
   const modes=check.modes??{xr:check,desktop:check};
   lastPreflight={generation:id,showId:showRow.id,castValue,modes,selection:check.selection};
@@ -186,7 +216,7 @@ const castByShow=new Map();
 function castState(id=selected?.id){
  if(!id)return {value:'',fileActor:null};
  let st=castByShow.get(id);
- if(!st){st={value:'',fileActor:null};castByShow.set(id,st);}
+ if(!st){st={value:requestedSeq?'seq:'+requestedSeq:'',fileActor:null};castByShow.set(id,st);}
  return st;
 }
 function syncCastUI(){
@@ -261,7 +291,12 @@ shows.forEach((row,i)=>{
 if(selected)select(selected);
 const dust=$('dust'),ctx=dust.getContext('2d');
 const sparks=Array.from({length:96},()=>Array.from({length:4},Math.random));
+let paintFrame=null;
+function queuePaint(){
+ if(!busy&&!reduced)paintFrame??=requestAnimationFrame(paint);
+}
 function paint(t){
+ paintFrame=null;
  if(!reduced&&!busy&&!document.hidden){
   if(dust.width!==innerWidth||dust.height!==innerHeight){dust.width=innerWidth;dust.height=innerHeight;}
   const w=dust.width,h=dust.height;
@@ -272,7 +307,7 @@ function paint(t){
    ctx.beginPath();ctx.arc(x*w+15*Math.sin(t*.00023+k*77),((y+1-(t*.00002*(v+.3))%1)%1)*h,.45+v*.94,0,2*Math.PI);ctx.fill();
   }
  }
- if(!busy&&!reduced)requestAnimationFrame(paint);
+ queuePaint();
 }
 function preferences(){
  document.body.classList.toggle('reduced',reduced);
@@ -280,9 +315,9 @@ function preferences(){
  $('sound').setAttribute('aria-pressed',String(!audio.muted));
  $('sound').querySelector('span').textContent=audio.muted?'声音关闭':'声音开启';
 }
-preferences();requestAnimationFrame(paint);
+preferences();queuePaint();
 $('sound').onclick=()=>{audio.muted=!audio.muted;preferences();};
-$('motion').onclick=()=>{reduced=!reduced;preferences();if(!reduced)requestAnimationFrame(paint);};
+$('motion').onclick=()=>{reduced=!reduced;preferences();queuePaint();};
 function release(record,stage,fn){
  try{fn();}catch(e){record.secondary.push(errorDetail(stage,e));}
 }
@@ -293,20 +328,56 @@ function close(record){
  if(live)reduced=live.intro.reducedMotion;
  if(record.firstFatal)release(record,'trace-error',()=>trace?.error(record.firstFatal.stage,record.firstFatal));
  const secondary=(stage,error)=>record.secondary.push(errorDetail(stage,error));
+ if(session&&recorder.context){
+  const stage=session.renderer?.stage;
+  recorder.context.measurement={frames:session.frameId,stageExperiments:stage?.box?.experiments??stageExperiments(params),
+   stageTarget:stage?.stageTarget??null};
+ }
  release(record,'desktop-release',()=>session?.dispose(secondary));session=null;
  immersive=null;
  release(record,'audio-release',()=>audio.releaseVenue());
  release(record,'trace-stop',()=>trace?.stop());
+ const sweepSummary=stressSweep?stressSweep.report():null;
+ if(sweepSummary&&recorder.context){
+  recorder.context.stressSweep=sweepSummary;
+ }
+ if(sweepSummary){
+  const key=params.get('labGroup');
+  if(key){
+   try{
+    const map=JSON.parse(sessionStorage.getItem('lumina-lab-stress-status')||'{}');
+    map[key]={done:sweepSummary.done,completedSteps:sweepSummary.completedSteps,totalSteps:sweepSummary.totalSteps,at:Date.now()};
+    sessionStorage.setItem('lumina-lab-stress-status',JSON.stringify(map));
+   }catch{}
+  }
+ }
+ stressSweep=null;
+ if(measurement&&recorder.context){
+  const m=measurement.report(diagnostics.current);
+  recorder.context.measurement={frames:m.frames,stereo:m.stereo,refreshHz:m.refreshHz,
+   stageExperiments:m.stageExperiments,stageTarget:m.stageTarget,actorScale:m.actorScale,
+   layerScale:m.layerScale,layerAntialias:m.layerAntialias,fixedFoveation:m.fixedFoveation,
+   floatAccum:m.floatAccum,full:m.full,steady:m.steady,
+   gpuP95Ms:m.gpuTime?.p95Ms??null,peakGpu:m.peakGpu,peakLoadEstimate:m.peakLoadEstimate};
+ }
  const evidence=recorder.finish(record);
  activeSelection=null;busy=false;
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('receipt').hidden=!measurement&&!trace?.entries;
  controls();$('credits').hidden=true;
- preferences();notice('');
+ preferences();
+ if(sweepSummary){
+  const tag=(sweepSummary.sceneKind==='empty'?'空场景':sweepSummary.sceneKind)+' · '+sweepSummary.shLabel;
+  if(sweepSummary.done){
+   notice('压测已完成（'+sweepSummary.completedSteps+'/'+sweepSummary.totalSteps+' 阶 · '+tag+'），数据已自动上报至电脑。可点浏览器返回键回到实验台继续下一组。','info');
+  }else{
+   notice('压测提前退出（仅完成 '+sweepSummary.completedSteps+'/'+sweepSummary.totalSteps+' 阶 · '+tag+'），本轮数据不完整，建议重新完整跑完。','error');
+  }
+ }else notice('');
  if(record.firstFatal)showFault(evidence);
  if(record.stopReason!=='pagehide'){
   select(row);
-  requestAnimationFrame(paint);
+  queuePaint();
  }
 }
 function stopDesktop(reason='user-exit',error,stage=reason){
@@ -327,6 +398,11 @@ function error(e,reason='startup-failure'){
 }
 function controls(){
  const hidden=!session?.scene.standby;
+ // Standby controls yield to the performance. Keep the display tools reachable.
+ const tools=$('renderTools'),parent=$(hidden?'theatre':'controls');
+ if(tools.parentElement!==parent)parent.append(tools);
+ tools.hidden=!session?.scene.canPerform;
+ $('renderReset').hidden=!hidden||!picoExact;
  if($('controls').hidden===hidden)return;
  $('controls').hidden=hidden;
  if(hidden)closeExtras();
@@ -335,6 +411,16 @@ function update({clock,stageState,zone}){
  const s=session?.scene;
  if(!s)return;
  controls();
+ const {rig,target}=session;
+ $('renderFov').hidden=$('renderStatus').hidden=!picoExact;
+ const label=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value;};
+ label('renderMode',picoExact?'桌面 HDR':'头盔 1:1');
+ if(picoExact){
+  label('renderFov',rig.headsetFov?'49° 影院视场':'92° 头盔视场');
+  const aa=target.samples?target.samples+'× MSAA':'单采样';
+  const path=s.director.accumulation==='direct'?'Direct':'Float';
+  label('renderStatus',`PICO 1:1 · ${path} SDR · ${aa} · ${Math.round(rig.camera.fov)}°`);
+ }
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  const d=s.director;
  const stage=s.blueprint?.stage.id??stageState.id;
@@ -372,10 +458,13 @@ async function checkNextShow(row,signal){
  const owner=activeSelection;
  const isXr=owner.deviceMode==='xr';
  const check=await runPremierePreflight({showRow:row,library,actorOverride:selectedActor(row.id),content,signal,isXr,
-  maxTextureSize:recorder.glCaps?.maxTex});
+  allowRemoteSequence,maxTextureSize:recorder.glCaps?.maxTex});
  signal.throwIfAborted();
  if(owner!==activeSelection)return null;
- if(!admits(check)){notice('换场预检未通过 · '+check.summary,'error');return null;}
+ if(!admits(check)){
+  const reason=check.status==='needs-local-file'?'请返回大厅选择本机文件':'换场预检未通过';
+  notice(reason+' · '+check.summary,'error');return null;
+ }
  return Object.freeze({...check.selection,deviceMode:owner.deviceMode,generation,castValue:castState(row.id).value,
   result:check.modes[owner.deviceMode]});
 }
@@ -435,6 +524,7 @@ function showFrame(frame){
    virtual:mode==='immersive-vr',exit:()=>host.stop('user-exit')});
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
+ if(stressSweep&&output)stressSweep.applyOutput(output,immersive,frame.time,frame);
  if(output?.clock?.playing&&output.clock.time>0)focus.started=true;
  if(output)output.measureSegment=measurement.tag(output.clock,output.line,output.state?.arrival||immersive.venueChange);
  return output;
@@ -442,7 +532,11 @@ function showFrame(frame){
 const host=new WebXRSessionHost($('immersive'),diagnostics,{
  trace,
  evidence:()=>recorder.frames,
- measure(time,views){measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);trace?.frame(views);},
+ measure(time,views){
+  measurement?.tick(time,views,immersive,host.renderer,focus?.active,diagnostics.current);
+  stressSweep?.sample(time,views,immersive,host.renderer,focus?.active,diagnostics.current);
+  trace?.frame(views);
+ },
  ready(media){
   trace?.step('renderer-ready',{width:host.layer.framebufferWidth,height:host.layer.framebufferHeight});
   recorder.mark('xr-ready',{showId:selected?.id,stageId:selected?.stageId,mode,scale:host.options.renderScale,w:host.layer?.framebufferWidth,h:host.layer?.framebufferHeight},true);
@@ -467,6 +561,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   close(record);
  }
 },{
+ ...xrLayerOptions(params,premiereAccumulation(params),{defaultAntialias:true,defaultFoveation:0.5}),
  renderScale:defaultXrScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
@@ -481,11 +576,51 @@ recorder.getSnapshot=()=>{
  const live=session?.scene??immersive,clock=live?.director?.clock;
  const renderer=(host.renderer??session?.renderer)?.diagnosticsSnapshot?.();
  const check=activeSelection?.result;
- return {phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
+ const layer=session?null:diagnostics.current?.layerOptions;
+ return {picoExact:!!session?.rig.picoExact,desktop:session?.renderer.stage?.desktop??false,
+  hdr:session?.target.hdr??false,msaaSamples:session?.target.samples??renderer?.stage?.stageTarget?.samples??0,
+  fov:session?.rig.camera.fov,pmremWidth:renderer?.stage?.ledger?.pmremWidth,accumulation:live?.director?.accumulation,
+  phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
+  layerAntialias:layer?.layerAntialias??null,fixedFoveation:layer?.fixedFoveation??null,floatAccum:renderer?.floatAccum??null,
   showId:live?.blueprint?.id??activeSelection?.showId,stageId:live?.blueprint?.stage?.id??activeSelection?.stageId,
   standby:live?.standby,clockTime:clock?.time!=null?+clock.time.toFixed(3):null,clockSource:live?.snapshot?.clock?.source,
   preflight:check?{status:check.status,metrics:check.metrics}:null,renderer,
   actorError:renderer?.motions?.find(m=>m.error)?.error??null,audio:audio.diagnosticsSnapshot?.()};
+};
+window.__premiereDiag=()=>recorder.getSnapshot();
+
+async function openDesktop(resume){
+ const runId=recorder.runId;
+ $('renderMode').disabled=true;
+ const next=await runtime.desktop($('output'),{...options(),picoExact});
+ if(!busy||runId!==recorder.runId){next.dispose();return;}
+ session=next;recorder.captureGl(next.gl);
+ recorder.startHeartbeat();controls();
+ await next.scene.boot;
+ if(next!==session||next.done)return;
+ if(resume){
+  const {scene}=next;
+  scene.standby=resume.standby;
+  scene.director.seek(resume.time);
+  scene.director.playing=resume.playing;
+ }
+ $('renderMode').disabled=false;
+}
+$('renderMode').onclick=async()=>{
+ if(!session||session.scene.switching||session.scene.venueChange)return;
+ const {director,standby,intro}=session.scene;
+ const resume={time:director.clock.time,playing:director.playing,standby};
+ reduced=intro.reducedMotion;
+ const runId=recorder.runId;
+ try{
+  session.dispose();session=null;controls();
+  selectRenderMode(!picoExact);
+  notice('切换渲染模式…');
+  await openDesktop(resume);
+ }catch(e){if(runId===recorder.runId)error(e);}
+};
+$('renderFov').onclick=()=>{
+ if(session)session.rig.headsetFov=!session.rig.headsetFov;
 };
 async function start(xr,light=lightEntry){
  if(busy)return;
@@ -509,8 +644,33 @@ async function start(xr,light=lightEntry){
   (tag,data)=>recorder.checkpoint(tag,data),glProbe);
  audio.beginRun();
  const runId=recorder.startRun({...selectedContext(activeSelection),serverRevision:library.serverRevision,mode:xr||'desktop',
-  renderScale:xr?scale:null,glTrace:!!glProbe},frames);
- if(xr){measurement=null;mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
+  renderScale:xr?scale:null,glTrace:!!glProbe,query:location.search||null,labGroup:params.get('labGroup')||null,
+  emptyStage:emptyStageMode},frames);
+ measurement=null;
+ stressSweep=null;
+ if(stressSweepMod&&xr){
+  const stepSec=Number(params.get('sweepSec'))||3.0;
+  const warmupSec=Number(params.get('warmupSec'))||2.0;
+  const bidirectional=params.get('sweepFull')==='1';
+  const seqName=activeSelection.actor?.name||requestedSeq||'';
+  stressSweep=new stressSweepMod.StressSweepController({
+   stepSec,warmupSec,settleSec:0.6,bidirectional,finishHoldSec:2.0,
+   sceneKind:emptyStageMode?'empty':activeSelection.stageId,
+   shLabel:/sh3/i.test(seqName)?'SH3':'SH0',
+   onStepComplete(step,summary){
+    if(recorder.runId!==runId)return;
+    recorder.context.stressSweep=summary;
+    recorder.checkpoint('stress-step',step);
+   },
+   onComplete(summary){
+    if(recorder.runId!==runId)return;
+    recorder.context.stressSweep=summary;
+    recorder.checkpoint('stress-complete',{completedSteps:summary.completedSteps});
+    host.stop('stress-sweep-complete');
+   }
+  });
+ }
+ if(xr){mode=xr;$('receipt').hidden=true;trace?.start(host,()=>immersive,audio,mode,selected.stageId);}
  notice(xr?'请在头显中确认进入剧场…':'正在搭建'+selected.title+'…');
  // Both privileged operations must start before the first asynchronous boundary.
  try{audio.unlock();}catch(e){
@@ -532,16 +692,14 @@ async function start(xr,light=lightEntry){
   runtime=await import('./runtime.js');
   if(!busy||runId!==recorder.runId)return;
   $('theatre').hidden=false;$('foyer').hidden=true;
-  const desktop=await runtime.desktop($('output'),options());
-  if(!busy||runId!==recorder.runId){desktop.dispose();return;}
-  session=desktop;recorder.captureGl(session.gl);
-  recorder.startHeartbeat();controls();
+  await openDesktop();
  }catch(e){if(runId===recorder.runId)error(e);}
 }
 $('enter').onclick=()=>start(preferred);
 $('vrOnly').onclick=()=>start('immersive-vr');
 retry.onclick=()=>start(mode,true);
 $('desktop').onclick=()=>start(false);
+$('picoEntry').onclick=()=>{selectRenderMode(true);start(false);};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  const action=b.dataset.action;
  if(action==='more'){
@@ -553,7 +711,7 @@ for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  }
  controls();
 };
-$('resetSeat').onclick=$('backToSeat').onclick=()=>session?.rig.resetSeat();
+$('renderReset').onclick=$('resetSeat').onclick=$('backToSeat').onclick=()=>session?.rig.resetSeat();
 $('seek').oninput=e=>session?.scene.director?.clock.preview(+e.target.value);
 $('seek').onchange=e=>session?.scene.director?.clock.commitPreview(+e.target.value);
 $('seek').onpointercancel=()=>session?.scene.director?.clock.commitPreview();
@@ -595,7 +753,7 @@ addEventListener('pagehide',()=>{
  else stopDesktop('pagehide');
  audio.dispose();
 });
-addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);requestAnimationFrame(paint);}});
+addEventListener('pageshow',e=>{if(e.persisted&&!busy&&selected){select(selected);queuePaint();}});
 window.premiere={get session(){return session;},get scene(){return session?.scene??immersive;},host,audio,diagnostics,report,trace,recorder,get preflight(){return lastPreflight;}};
 async function capabilities(){
  const check=async name=>{try{return !!await navigator.xr?.isSessionSupported(name);}catch{return false;}};
@@ -614,6 +772,8 @@ async function capabilities(){
  if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
  $('desktop').hidden=offline?true:!preferred;
+ $('picoEntry').hidden=offline||isPico;
+ $('picoEntry').setAttribute('aria-pressed',String(picoExact));
  if(needsXR&&!preferred){
   $('device').textContent=window.LuminaHost?.canOpenBrowser?.()
    ?'当前内嵌视图未提供沉浸式 WebXR，可在右上角「管理」切换系统浏览器模式'
@@ -627,7 +787,7 @@ async function populateCastPicker(){
  pickerReady=false;
  const id=checking('正在读取素材目录…');
  const signal=AbortSignal.any([preflightAbort.signal,AbortSignal.timeout(20000)]);
- const next=await loadPremiereCatalog(library,signal);
+ const [next]=await Promise.all([loadPremiereCatalog(library,signal),deviceCheck]);
  if(id!==generation)return;
  catalog=next;
  const sel=$('castSelect');
@@ -672,4 +832,5 @@ $('castSelect').onchange=()=>{
  notice('');syncCastUI();
  refreshPreflight();
 };
-if(selected){populateCastPicker();capabilities();}
+const deviceCheck=selected&&capabilities();
+if(selected)populateCastPicker();

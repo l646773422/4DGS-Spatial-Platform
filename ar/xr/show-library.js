@@ -1,6 +1,28 @@
 import {STAGES,deriveBlueprint,isShowId,validateShowBlueprint} from './show-blueprint.js';
 import {apiURL,offline} from './offline/api.js';
 
+// Keep provenance outside the editable / serializable blueprint. A copy,
+// an import or a changed object must not inherit a library read's identity.
+const originals=new WeakMap();
+function fromLibrary(items,id,result,dynamic){
+ const row=items.find(item=>item.id===id),{show,etag}=result;
+ // An override can be saved between listing the library and fetching the
+ // show. Only the static catalogue has no ETags on either side.
+ if(row?.builtin===true&&row.overridden===false&&row.stageId===id&&show.id===id&&
+  row.etag===etag&&(dynamic?!!etag:etag===null)){
+  originals.set(show,{row,etag,source:JSON.stringify(show)});
+ }
+ return result;
+}
+
+export function isOriginalShow(library,show){
+ const record=originals.get(show);
+ if(!record||!library?.items?.includes(record.row))return false;
+ const {row,etag,source}=record;
+ return row.builtin===true&&row.overridden===false&&row.id===show.id&&row.stageId===show.stage.id&&
+  row.etag===etag&&JSON.stringify(show)===source;
+}
+
 async function read(url,options){
  const response=await fetch(url,{mode:'same-origin',redirect:'error',cache:'no-store',...options});
  if(!response.ok)throw Error('读取剧目失败 · HTTP '+response.status);
@@ -23,7 +45,7 @@ export async function readLibrary(token,signal){
   const result=await read(apiURL('shows/'+id),{signal});
   const {errors}=validateShowBlueprint(result.show);
   if(errors.length)throw Error('蓝图错误 '+errors[0].pointer+' '+errors[0].message);
-  return result;
+  return fromLibrary(items,id,result,true);
  }};
 }
 
@@ -44,6 +66,6 @@ export async function openLibrary(token,signal){
  return {items,defaultShowId:items[0].id,writeEnabled:false,dynamic:false,async get(id){
   const show=builtins.find(row=>row.id===id);
   if(!show)throw Error('静态站点只提供内置剧目');
-  return {show:structuredClone(show),etag:null};
+  return fromLibrary(items,id,{show:structuredClone(show),etag:null},false);
  }};
 }

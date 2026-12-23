@@ -49,14 +49,15 @@ function sha256File(filePath) {
 function checkGeneratedCoreSync() {
   const srcWorker = fs.readFileSync(path.join(ROOT, 'src/worker.js'), 'utf8').replace(/\r\n/g, '\n');
   const genWorker = fs.readFileSync(path.join(ROOT, 'ar/generated/ftc-worker.js'), 'utf8').replace(/\r\n/g, '\n');
-  const html = fs.readFileSync(path.join(ROOT, '4D-Editing-Results.html'), 'utf8');
-  const residentSrc = html.slice(html.indexOf('class ResidentSequence {'), html.indexOf('\nreturn {court,configureCourt')).replace(/\r\n/g, '\n');
+  const html = fs.readFileSync(path.join(ROOT, '4D-Editing-Results.html'), 'utf8').replace(/\r\n/g, '\n');
+  const start = html.indexOf('class ResidentSequence {');
+  const end = html.indexOf('\nreturn {court,configureCourt', start);
   const genCore = fs.readFileSync(path.join(ROOT, 'ar/generated/ftc-core.js'), 'utf8').replace(/\r\n/g, '\n');
   const issues = [];
   if (srcWorker !== genWorker) {
     issues.push('ar/generated/ftc-worker.js is out of sync with src/worker.js (run `python tools/build/build-ar-core.py`)');
   }
-  if (!genCore.includes(residentSrc)) {
+  if (start < 0 || end <= start || !genCore.includes(html.slice(start, end))) {
     issues.push('ar/generated/ftc-core.js ResidentSequence is out of sync with 4D-Editing-Results.html (run `python tools/build/build-ar-core.py`)');
   }
   return issues;

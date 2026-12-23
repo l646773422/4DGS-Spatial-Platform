@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="color-scheme" content="dark">
+ <title>GSSEQ 资产查看器</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+ <header>
+  <a href="../home/">← 主页</a>
+  <h1>GSSEQ <span>资产查看器</span></h1>
+  <span id="name">未载入素材</span>
+  <button id="close" hidden title="卸载素材" aria-label="卸载素材">×</button>
+  <select id="media" aria-label="切换本机素材" hidden><option value="">本机素材</option></select>
+  <button id="folder">打开文件夹</button>
+  <button class="primary" id="open">＋ 打开文件</button>
+  <input hidden type="file" multiple accept=".gsseq,.gseq,.ply,.i3dv" id="file">
+  <input hidden type="file" multiple webkitdirectory id="directory">
+ </header>
+ <main>
+  <div id="stage">
+   <canvas id="view" aria-label="三维视口，拖动旋转，右键平移，滚轮缩放，双击复位"></canvas>
+   <div class="tools">
+    <div class="group" id="angles">
+     <button data-view="front">前</button><button data-view="side">侧</button>
+     <button data-view="back">背</button><button data-view="top">顶</button>
+     <button data-view="reset" title="双击视口复位">↺ 复位</button>
+    </div>
+    <div class="group" id="colors" aria-label="背景色">
+     <button aria-label="深空蓝黑" title="深空蓝黑" data-color="#0b1117" aria-pressed="true"></button>
+     <button aria-label="纯黑" title="纯黑" data-color="#000000"></button>
+     <button aria-label="中性灰" title="中性灰" data-color="#2c313a"></button>
+     <button aria-label="浅灰白" title="浅灰白" data-color="#e6ebf0"></button>
+    </div>
+   </div>
+   <button id="drop">
+    <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+     <path d="M40 6 70 23V57L40 74 10 57V23Z M10 23 40 40 70 23 M40 40V74"/>
+     <path stroke-dasharray="2 4" d="M40 6V40L10 57M40 40 70 57 M25 15 55 32V66 M55 15 25 32V66 M10 40 40 57 70 40"/>
+     <circle cx="40" cy="40" r="3" fill="currentColor"/>
+    </svg>
+    <strong>拖入 .gsseq 或点击打开</strong>
+    <span>也支持 .ply / .i3dv 文件与序列文件夹</span>
+    <small>仅在浏览器内读取，文件不会上传</small>
+   </button>
+   <div id="notice" role="status" hidden></div>
+   <div class="options">
+    <select id="path" aria-label="渲染路径"><option value="float">Float 浮点</option><option value="direct">Direct 直出（PICO 同款）</option></select>
+    <label><input id="grid" type="checkbox" checked>网格与坐标轴 · 1 m</label>
+    <label id="filterRow" hidden><input id="filter" type="checkbox">孤立飞点过滤</label>
+   </div>
+   <span id="hint">拖动旋转　右键平移　滚轮缩放</span>
+  </div>
+  <fieldset id="transport" disabled>
+   <input id="timeline" type="range" min="0" max="0" value="0" aria-label="时间轴">
+   <div class="row">
+    <button id="previous" title="上一帧 (←)" aria-label="上一帧">|◀</button>
+    <button id="play" class="primary" title="播放 / 暂停 (Space)" aria-label="播放">▶</button>
+    <button id="next" title="下一帧 (→)" aria-label="下一帧">▶|</button>
+    <b><span id="index">0</span> / <span id="total">0</span></b>
+    <span class="source">sourceFrame <b id="source">—</b></span>
+    <label><input type="checkbox" id="loop" checked>循环</label>
+    <select id="rate" aria-label="帧率">
+     <option value="0">默认 fps</option><option value="15">15 fps</option><option value="24">24 fps</option>
+     <option value="25">25 fps</option><option value="30">30 fps</option><option value="50">50 fps</option>
+    </select>
+   </div>
+  </fieldset>
+ </main>
+ <aside>
+  <section>
+   <h2>当前帧点数 <span id="budget">PICO · 3–15 万</span></h2>
+   <div id="points">—</div>
+   <div class="row">可见 <b id="visible">—</b><span>锚点 <b id="anchors">—</b></span></div>
+   <div class="row">单帧 <b id="bytes">—</b><b id="bitrate">—</b></div>
+  </section>
+  <section>
+   <h2>逐帧分布 <button id="peak" disabled>跳至峰值 ↗</button></h2>
+   <div id="chart" title="点击跳帧">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="逐帧点数，虚线为 15 万点上限">
+     <path id="area"/><path id="curve"/><path id="limit"/>
+     <path id="cursor"/>
+    </svg>
+    <span id="marker" hidden>15 万</span>
+   </div>
+   <div class="row scale"><span>1</span><span id="range">—</span></div>
+   <div class="stats">
+    <span>最小<b id="min">—</b></span><span>中位<b id="median">—</b></span>
+    <span>均值<b id="mean">—</b></span><span>P95<b id="p95">—</b></span>
+    <span>峰值<b id="max">—</b></span><span>超预算帧<b id="over">—</b></span>
+   </div>
+  </section>
+  <section>
+   <h2>序列信息 <span id="codec">—</span></h2>
+   <dl>
+    <dt>帧数 / 时长</dt><dd id="duration">—</dd>
+    <dt>文件大小</dt><dd id="size">—</dd>
+    <dt>平均 / 峰值码率</dt><dd id="rates">—</dd>
+    <dt>球谐 / 抗锯齿</dt><dd id="sh">—</dd>
+    <dt>标定 / 参考高度</dt><dd id="calibration">—</dd>
+    <dt title="当前帧可见采样点在场景中的宽、高、深">采样包围盒</dt><dd id="bounds">—</dd>
+   </dl>
+  </section>
+  <section>
+   <h2>实时渲染 <span id="actual">WebGL2</span></h2>
+   <dl>
+    <dt>帧率 / 帧间隔</dt><dd id="timing">—</dd>
+    <dt>深度排序</dt><dd id="sort">—</dd>
+    <dt>视口</dt><dd id="resolution">—</dd>
+    <dt>WebGL 错误码</dt><dd id="error">—</dd>
+   </dl>
+  </section>
+ </aside>
+ <script type="module" src="./app.js"></script>
+</body>
+</html>

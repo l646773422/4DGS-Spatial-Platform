@@ -25,6 +25,11 @@ assert.equal(result.checkpoints[0].tag,'actor-stall');
 const marked=summarize([packet('mark',1,50,{breadcrumbs:[{tag:'playback-action',data:{action:'plaque-ignite'}}],
  snapshot:{renderer:{modelQuality:'high',actorScale:1,adaptive:{level:0},motions:[{float:false}]}}})]);
 assert.deepEqual(marked.quality,{modelQuality:'high',actorScale:1,adaptiveLevel:0,floatAccum:false});
+const layer={layerAntialias:false,fixedFoveation:{supported:true,actual:.5}};
+const xr=summarize([packet('xr',1,80,{snapshot:{...layer,renderer:{floatAccum:true}}})]);
+assert.equal(xr.quality.floatAccum,true);
+assert.equal(xr.quality.layerAntialias,false);
+assert.deepEqual(xr.quality.fixedFoveation,layer.fixedFoveation);
 assert.equal(marked.actions[0].data.action,'plaque-ignite');
 assert.throws(()=>summarize(rows,{show:'missing'}),/没有匹配/);
 assert.throws(()=>summarize([marker]),/没有匹配/);

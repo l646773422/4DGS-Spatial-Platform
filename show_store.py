@@ -6,7 +6,7 @@ import re
 import secrets
 import socket
 import threading
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from show_blueprint import DEFAULTS, LIMITS, MAX_SHOW, STAGES, derive, valid_id, validate
 from show_http import byte_range, send_file
@@ -246,8 +246,15 @@ class ShowStore:
         try:
             if media:
                 source = self.media.source(media[1])
+                download = parse_qs(urlsplit(handler.path).query, keep_blank_values=True).get("download")
+                headers = {}
+                if download is not None:
+                    kind, identifier, name = media[1].split("/")
+                    if download != ["1"] or kind != "sequences" or name != "actor.gsseq":
+                        raise ValueError("Only sequence files support download=1")
+                    headers["Content-Disposition"] = f'attachment; filename="{identifier}.gsseq"'
                 mime = {".json": "application/json", ".png": "image/png"}.get(source.suffix, "application/octet-stream")
-                send_file(handler, source, mime, head, hash_content=source.suffix == ".png")
+                send_file(handler, source, mime, head, headers=headers, hash_content=source.suffix == ".png")
                 return True
             if path == "/api/local-media":
                 data = self.media.listing()

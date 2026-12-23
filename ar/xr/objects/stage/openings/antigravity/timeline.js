@@ -1,5 +1,5 @@
 // Travel and light envelopes are sampled by absolute time for seeking and stereo.
-export const DURATION = 24.0;
+export const DURATION = 18.0;
 export const VIEWER_Y = 1.55;
 export const VIEWER_Z = 4.2;
 
@@ -24,7 +24,7 @@ export function velocityAt(t) {
 }
 
 // Integrate once at 50 ms intervals, then interpolate without frame history.
-const SAMPLES = 480;
+const SAMPLES = 360;
 const DIST_LUT = new Float32Array(SAMPLES + 1);
 {
  const dt = DURATION / SAMPLES;
@@ -66,13 +66,12 @@ export function sampleTimeline(state, out = {}) {
  out.starsAlpha = standby ? 0.36 : smoothstep(1.4, 2.35, t) * (1 - smoothstep(8.50, 10.50, t));
  out.nebulaAlpha = smoothstep(1.45, 3.00, t) * (1 - smoothstep(8.60, 10.60, t));
 
- const fade = 1 - smoothstep(21.30, 22.15, t);
+ const fade = 1 - smoothstep(15.30, 16.15, t);
  // Keep delicate tiny accent stars softly twinkling through the post-rush glide AND dark cavern periphery
  out.accentStarsAlpha = standby ? 0.36 : smoothstep(1.25, 2.25, t) * (1 - 0.52 * smoothstep(9.20, 11.40, t)) * fade;
  out.grottoAlpha = smoothstep(8.10, 10.35, t) * fade;
  out.beamAlpha = smoothstep(8.75, 11.15, t) * fade;
- out.heroAlpha = smoothstep(9.85, 11.45, t) * (1 - smoothstep(17.90, 18.60, t));
- out.focus = smoothstep(18.15, 19.55, t);
- out.evaporation = smoothstep(21.00, 22.10, t);
+ out.focus = smoothstep(12.15, 13.55, t);
+ out.evaporation = smoothstep(15.00, 16.10, t);
  return out;
 }

@@ -82,7 +82,8 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
    const el=document.getElementById(id);el.value=value;el.dispatchEvent(new Event(type));
   }
   d.playing=false;d.seek(.12);d.toggleLens(.09,-.07);
-  d.adaptive.configure({enabled:true,maxLevel:3});d.adaptive.adjust(3,'gpu');d.adaptive.lockThermal();
+  // Only host throttling must stay latched even across a new actor and GL context.
+  d.adaptive.configure({enabled:true,maxLevel:3});d.adaptive.adjust(3,'gpu');d.adaptive.lockThermal('host');
   window.retired=s;
   window.switching=studio.select('celestial-pavilion');
   const state={phase:s.scene.venueChange.phase,temporary:d.target,serial:s.serial,
@@ -99,12 +100,12 @@ run('m5-stage-import',async({page,root,origin,save,open,ready,frames,pixels,chec
    time:d.clock.time,speed:s.scene.performance.time,model:studio.diagnostics().model,
    fxaa:s.fxaa,bloom:s.renderer.desktopOptions.bloom,lens:[d.viewerLens,d.lensX,d.lensY],
    tier:d.quality,path:d.accumulation,light:d.light,
-   adaptive:[a.enabled,a.level,a.maxLevel,a.thermalLock,a.reason],
+   adaptive:[a.enabled,a.level,a.maxLevel,a.thermalLock,a.thermalSource,a.reason],
    disposed:retired.scene.disposed&&retired.renderer.disposed&&retired.renderer.motions.size===0};
  });
  assert.deepEqual(result.restored,{stage:'celestial-pavilion',title:sheet.title,target:1,reveal:1,
   playing:false,time:.12,speed:'slow',model:'id01',fxaa:false,bloom:false,lens:[true,.09,-.07],
-  tier:'high',path:'direct',light:1.35,adaptive:[true,3,3,true,'gpu'],disposed:true});
+  tier:'high',path:'direct',light:1.35,adaptive:[true,3,3,true,'host','gpu'],disposed:true});
  await pixels('restored');
  await verified('Context loss during closing preserves VR, director settings, lens and thermal lock');
 

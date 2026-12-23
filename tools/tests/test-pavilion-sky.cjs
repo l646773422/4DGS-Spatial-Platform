@@ -4,7 +4,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
  await page.route('**/ink.html',route=>route.fulfill({contentType:'text/html',
   body:'<canvas id="output" width="1152" height="648"></canvas>'}));
  await page.goto(origin+'/ink.html');
- await page.evaluate(async()=>{
+ await page.evaluate(async classic=>{
   const T=await import('/ar/vendor/three/build/three.module.min.js');
   const {createPavilionSky,pavilionReflectionGLSL}=await import('/ar/xr/objects/stage/pavilion-sky.js');
   const {DesktopTarget}=await import('/ar/xr/objects/stage/desktop-target.js');
@@ -21,7 +21,9 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   const initial={...renderer.info.memory};
   const u={stageInverse:{value:new T.Matrix4()},gain:{value:1},viewport:{value:new T.Vector4(0,0,width,height)}};
   const start=performance.now();
-  const sky=createPavilionSky(group,u);
+  const sky=createPavilionSky(group,u,classic);
+  const ridges=group.getObjectByName('Ink mountains').children.filter(o=>o.name.startsWith('Ink ridge'));
+  if(ridges.length!==3||!ridges.every(o=>!!o.material.defines.CLASSIC_OPT===classic))throw Error('ridge configuration');
   const initMs=performance.now()-start;
   const proxy=new T.Mesh(new T.PlaneGeometry(90,90),new T.ShaderMaterial({
    uniforms:u,vertexShader:'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
@@ -29,7 +31,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   }));
   proxy.position.y=-.38;proxy.rotation.x=-Math.PI/2;
   A.add(proxy);
-  const camera=new T.PerspectiveCamera(49,width/height,.04,60);
+  const camera=new T.PerspectiveCamera(49,width/height,.04,220);
   const frame=({time=3,reveal=1,gain=1,reducedMotion=false,eye=[0,1.55,4.2],look=[0,1.25,0],hdr=true,fov=49,mirror=false}={})=>{
    target.resize(width,height,{hdr});
    renderer.resetState();
@@ -55,7 +57,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
    return data;
   };
   window.inspectInk={frame,renderer,target,rt,u,initial,group,proxy,width,height,initMs};
- });
+ },process.argv.includes('--classic'));
  const shots={
   moon:{},wide:{fov:65,look:[0,1.55,0]},perspective:{eye:[-1,1.5,3.5],look:[-1,1.0975,0]},
   close:{eye:[.8,1.4,1.75],look:[0,1.27,0],fov:34},
@@ -101,6 +103,10 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   // Isolate the reflected lunar disc from the direct sky by its lower
   // elevation. Ignore its upper edge, beyond the finite test plane.
   const reflection=frame({mirror:true});
+  u.stageDetail.value=.5;
+  const trim=diff(reflection,frame({mirror:true}));
+  u.stageDetail.value=1;
+  const restored=frame({mirror:true}).every((value,i)=>value===reflection[i]);
   let reflected=0,mid=0,minimum=width;
   for(let row=Math.round(height*.574);row<height*.648;row++){
    let span=0;
@@ -117,7 +123,7 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
   u.pavilionAtlas.value.dispose();
   const released={...renderer.info.memory};
   renderer.properties.remove(rt);target.dispose();renderer.dispose();
-  return {initMs,repeat,stereo,animated,still,mr,fade,reflectionX,reflectionSpan,initial,loaded,released};
+  return {initMs,repeat,stereo,animated,still,mr,fade,reflectionX,reflectionSpan,trim,restored,initial,loaded,released};
  });
  console.log(JSON.stringify({moon:results.moon,checks}));
  save('metrics',{shots,results,checks});
@@ -127,6 +133,8 @@ run('pavilion-sky',async({page,origin,pixels,save})=>{
  assert.ok(checks.fade>80&&checks.fade<160);
  assert.ok(Math.abs(checks.reflectionX-results.moon.x)<.01);
  assert.ok(checks.reflectionSpan>.054);
+ assert.ok(checks.trim>0);
+ assert.ok(checks.restored);
  assert.deepEqual(checks.released,checks.initial);
  assert.equal(checks.loaded.textures,1);
  assert.ok(checks.stereo>500&&checks.animated>500);

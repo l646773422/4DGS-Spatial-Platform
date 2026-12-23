@@ -28,15 +28,16 @@ function terraces({radii,rise}){
  }
  profile.push(new T.Vector2(3.11,-radii.length*rise),new T.Vector2(3.14,-radii.length*rise-.061),
   new T.Vector2(5.75,-radii.length*rise-.061),new T.Vector2(5.75,-.92),new T.Vector2(0,-.92));
- return new T.LatheGeometry(profile,112);
+ // LatheGeometry winds outward when the profile starts at the bottom.
+ return new T.LatheGeometry(profile.reverse(),112);
 }
 
-export function buildArena({back,uniforms:u,premiere},assets){
+export function buildArena({back,uniforms:u,premiere,experiments},assets){
  const {deck,wall,halo,rig}=assets.descriptor;
  const grounding=createGrounding({id:'neon-arena',left:[1,.53,.26],right:[.46,.64,1],key:[-.31,.63,.71],strength:1.06});
  Object.assign(u,grounding.uniforms,{
   stageInverse:{value:new T.Matrix4()},seconds:{value:0},punch:{value:0},chorus:{value:0},signal:{value:0},hold:{value:0},
-  grainMap:{value:arenaGrain()},panels:{value:wall.panels},steps:{value:new T.Vector4(...deck.radii,deck.rise)},
+  grainMap:{value:arenaGrain()},steps:{value:new T.Vector4(...deck.radii,deck.rise)},
   ringSpec:{value:new T.Vector4(...halo.position,halo.radius)}
  });
  function add(name,geometry,fragmentShader,options={}){
@@ -45,28 +46,33 @@ export function buildArena({back,uniforms:u,premiere},assets){
   material.forceSinglePass=true;
   const mesh=new T.Mesh(geometry,material);mesh.name=name;back.add(mesh);return mesh;
  }
+ const classic=experiments?.classicOpt;
  const enclosureAlpha={value:1};
  const enclosureMat=new T.ShaderMaterial({
   uniforms:{enclosureAlpha},vertexShader:enclosureVertex,fragmentShader:enclosureFragment,
-  transparent:true,depthWrite:false,side:T.DoubleSide
+  depthWrite:false,depthFunc:T.LessEqualDepth,side:T.BackSide,
+  blending:T.NoBlending,blendSrcAlpha:T.OneFactor
  });
  enclosureMat.forceSinglePass=true;
  const enclosure=new T.Mesh(new T.BoxGeometry(2,2,2),enclosureMat);
- enclosure.name='Arena enclosure';enclosure.renderOrder=-999;enclosure.frustumCulled=false;
+ enclosure.name='Arena enclosure';enclosure.renderOrder=4;enclosure.frustumCulled=false;
  back.add(enclosure);
  const floor=add('Walnut dance floor',terraces(deck),deckFragment);
+ if(classic)floor.material.defines.CLASSIC_OPT=1;
  const screen=add('Velvet folds',velvet(wall),wallFragment);
  const {geometry,anchors,pins}=arcade(wall,rig);
+ // The arcade has open seat backs and the solar rays are folded sheets.
  const theatre=add('Bronze arcade',geometry,metalFragment);
  const bezel=add('Solar frame',solarFrame(halo),metalFragment);
- const radius=halo.radius+.78;
- const ring=add('Arena heart',new T.PlaneGeometry(radius*2,radius*2),haloFragment,additive);
+ // The halo falls to zero at 0.76 m. Allow for the outer chord sag.
+ const annulus=new T.RingGeometry(halo.radius-.78,halo.radius+.78,64);
+ const ring=add('Arena heart',annulus,haloFragment,additive);
  ring.material.uniforms.gain={value:0};
  ring.position.fromArray(halo.position);ring.position.z+=.084;ring.renderOrder=16;
- const lights=arenaLights(back,u,pins);
- const air=arenaAtmosphere(back,u,anchors);
+ const lights=arenaLights(back,u,pins,classic);
+ const air=arenaAtmosphere(back,u,anchors,classic);
  const waves=[
-  {zone:0,start:0,length:.46,apply:reconstruction(floor,u.stageInverse,[.32,0,0],0,0xffba64)},
+  {zone:0,start:0,length:.46,apply:reconstruction(floor,u.stageInverse,[.32,0,0],0,0xffba64,classic)},
   {zone:5,start:.26,length:.69,apply:reconstruction(screen,u.stageInverse,[0,.18,0],.14,0xc44631)},
   {zone:5,start:.32,length:.65,apply:reconstruction(theatre,u.stageInverse,[0,.18,0],.1,0xdb8241)},
   {zone:5,start:.46,length:.53,apply:reconstruction(bezel,u.stageInverse,[0,.23,0],.12,0xffc471)}
@@ -85,6 +91,9 @@ export function buildArena({back,uniforms:u,premiere},assets){
   back.visible=state.reveal>.001;
   enclosureAlpha.value=T.MathUtils.smoothstep(state.reveal,.02,.35);
   enclosure.visible=enclosureAlpha.value>.001;
+  // The far plane follows the opaque set. Blend only during the reveal,
+  // keeping one compiled program and the same depth test throughout.
+  enclosureMat.blending=enclosureAlpha.value<.99?T.CustomBlending:T.NoBlending;
   applyWaves(waves,state);
   const far=zoneState(state,'far').reveal,wings=zoneState(state,'wings').reveal;
   const lite=state.quality==='lite';

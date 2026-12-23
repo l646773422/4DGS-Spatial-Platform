@@ -37,7 +37,13 @@ export class SpatialOverlayRenderer{
  buffer(values){const gl=this.gl,b={handle:gl.createBuffer(),count:values.length/3};this.buffers.push(b.handle);gl.bindBuffer(gl.ARRAY_BUFFER,b.handle);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);return b;}
  texture(canvas){const gl=this.gl,t=gl.createTexture();this.textures.push(t);gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);resetUnpackState(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);return t;}
  updateHud(state,hover){
-  const now=performance.now();if(now-(this.lastHud||-Infinity)<250&&hover===this.lastHover)return;this.lastHud=now;this.lastHover=hover;
+  if(state?.hudKey!=null){
+   if(state.hudKey===this.lastHudKey)return;
+   this.lastHudKey=state.hudKey;
+  }else{
+   this.lastHudKey=null;
+   const now=performance.now();if(now-(this.lastHud||-Infinity)<250&&hover===this.lastHover)return;this.lastHud=now;this.lastHover=hover;
+  }
   const c=this.hudCanvas;this.paintHud(c.getContext('2d'),c,state,hover);
   const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.hudTexture);resetUnpackState(gl);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,c);
  }
@@ -53,7 +59,13 @@ export class SpatialOverlayRenderer{
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...ray.origin,...end]),gl.DYNAMIC_DRAW);
   this.drawLines(this.dynamic,vp,identity(),ray.kind==='hand'?GREEN:CYAN);
  }
- clear(framebuffer){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
+ clear(framebuffer,opaque=false){
+  const gl=this.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.disable(gl.SCISSOR_TEST);
+  gl.colorMask(true,true,true,true);gl.depthMask(true);
+  gl.clearColor(0,0,0,opaque?1:0);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ }
  render(frame,scene,framebuffer){
   const gl=this.gl;this.beforeRender?.(frame,scene);
   frame.evidence?.step('beforeRender');
@@ -64,8 +76,8 @@ export class SpatialOverlayRenderer{
   }
   this.syncPlanes(frame.planes);
   if(scene.panel)this.updateHud(scene.state,scene.hover);
-  else this.lastHud=null;
-  this.clear(framebuffer);
+  else{this.lastHud=null;this.lastHudKey=null;}
+  this.clear(framebuffer,this.opaqueBackground?.(scene));
   frame.evidence?.step('clear');
   gl.bindVertexArray(this.vao);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);let count=0;
   for(const view of frame.views){

@@ -19,6 +19,15 @@ export const additive={
  blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
 };
 
+export function pointCaps(gl){
+ const caps=new T.Vector2(23,58);
+ if(gl){
+  const [min,max]=gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+  caps.set(16,24).clampScalar(min,max);
+ }
+ return {value:caps};
+}
+
 export function punchPass(uniforms){
  const punch=new T.Scene();
  const cut=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({

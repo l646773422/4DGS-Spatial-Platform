@@ -18,19 +18,18 @@ function shore(){
  const roll=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
  const reeds=[],pads=[],lights=[];
  // Each round visits every bank, keeping the silhouette intact at lower density.
- for(let j=0;j<18;j++)for(const [x,z,size] of banks){
+ for(let j=0;j<8;j++)for(const [i,[x,z,size]] of banks.entries()){
   const angle=roll()*tau,d=roll()*.34*size,a=x+Math.cos(angle)*d,b=z+Math.sin(angle)*d;
   const plume=j===0||j%7===0&&roll()<.64;
   const height=size*(plume?.53+.54*roll():.16+.52*roll());
   const blade=[a,b,height,angle,plume?.022:.014+.021*roll(),plume?.11+.27*roll():.22+.69*roll(),roll(),+plume];
   reeds.push(blade);
-  if(j%4===0)reeds.push([a,b,-height,...blade.slice(3)]);
-  if(j<3){
+  if(j===0||j===1&&i%2===0){
    const travel=.21+.19*j;
    const px=x+Math.sign(x)*travel*Math.cos(angle),pz=z+Math.sin(angle)*travel;
    pads.push([px,pz,.082+.139*roll(),roll()*tau,roll(),roll(),roll(),0]);
+   lights.push([a,roll()*.64+.05,b,roll()*tau,roll(),roll(),roll(),0]);
   }
-  if(j<4)lights.push([a,roll()*.64+.05,b,roll()*tau,roll(),roll(),roll(),0]);
  }
  return {reeds,pads,lights};
 }
@@ -43,7 +42,7 @@ const field=`
 const grassVertex=field+`
  uniform mat4 stageInverse;
  varying vec4 blade;
- varying float tint,edge,mirror;
+ varying float tint,edge;
  void main(){
   float s=uv.y,r=position.x,tuft=variation.w;
   vec2 root=site.xy;
@@ -54,7 +53,7 @@ const grassVertex=field+`
   vec3 eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
   vec2 crossView=normalize(vec2(eye.z-root.y,root.x-eye.x)+.00001);
   wide=mix(wide,crossView,tuft);
-  float height=abs(site.z)*show;
+  float height=site.z*show;
   float bend=variation.y*s*s;
   float width=mix((.39+.78*sin(2.72*s))*(1.-s*s*s),.32+.73*smoothstep(.63,.83,s),tuft);
   width*=1.-step(.99,s);
@@ -62,14 +61,6 @@ const grassVertex=field+`
   p+=r*wide*width*variation.x;
   float y=lake-.025+height*s*(1.-.51*bend);
   vec3 world=vec3(p.x,y,p.y);
-  mirror=step(site.z,0.);
-  if(mirror>.5){
-   // Project a sparse, inverted silhouette onto the water independently for each eye.
-   world.y=2.*lake-max(lake,y);
-   world=mix(eye,world,max(0.,eye.y-lake)/max(.001,eye.y-world.y));
-   world.x+=s*.036*sin(39.*world.z+1.72*clock+phase);
-   world.y=lake+.001;
-  }
   edge=.5+.5*dot(axis,vec2(-.8,-.6));
   tint=variation.z;
   blade=vec4(r,s,tuft,y-lake);
@@ -78,26 +69,20 @@ const grassVertex=field+`
 const grassFragment=`
  uniform float gain;
  varying vec4 blade;
- varying float tint,edge,mirror;
+ varying float tint,edge;
  void main(){
   float x=abs(blade.x),s=blade.y;
   float rim=smoothstep(.64,1.,x);
   float fold=(1.-x)*.6+.4*max(0.,blade.x);
   float plume=smoothstep(.675,.813,s)*blade.z;
-  float fibre=.69+.19*sin(167.*s-6.*x+6.*tint)+.12*sin(31.*blade.x+14.*s);
   vec3 leaf=mix(vec3(.009,.042,.037),vec3(.064,.131,.064),tint);
   leaf*=.42+.71*fold+.22*edge;
   leaf+=vec3(.089,.139,.137)*rim*(.35+.6*edge);
   vec3 silk=mix(vec3(.31,.151,.043),vec3(.81,.57,.26),tint);
-  vec3 c=mix(leaf,silk*(.33+.49*fibre+.32*rim),plume);
+  vec3 c=mix(leaf,silk*(.67+.32*rim),plume);
   c*=smoothstep(-.04,.18,blade.w)*(.45+.55*s);
   c+=vec3(.014,.024,.033)*smoothstep(-.024,.02,blade.w);
-  float alpha=1.;
-  if(mirror>.5){
-   c*=vec3(.39,.55,.72);
-   alpha=(.56-.41*s)*smoothstep(-.01,.01,blade.w);
-  }
-  gl_FragColor=linearToOutputTexel(vec4(gain*c,alpha));
+  gl_FragColor=linearToOutputTexel(vec4(gain*c,1.));
  }`;
 
 const padVertex=field+`
@@ -119,11 +104,9 @@ const padFragment=`
  uniform float gain;
  varying vec2 disk,wash;
  void main(){
-  float r=length(disk),a=atan(disk.y,disk.x+.0001);
-  float groove=abs(sin(7.*a+.43*sin(3.*a+r)));
-  float vein=(1.-smoothstep(.015,.17+fwidth(groove),groove))*smoothstep(.02,.27,r);
+  float r=length(disk);
   vec3 base=mix(vec3(.004,.045,.043),vec3(.024,.125,.102),wash.x);
-  vec3 c=base*(.56+.41*wash.y+.29*r)+vec3(.033,.062,.046)*vein;
+  vec3 c=base*(.56+.41*wash.y+.29*r);
   c+=vec3(.105,.154,.108)*smoothstep(.9,.99,r)*(.25+.7*wash.y);
   c+=vec3(.026,.076,.054)*(1.-smoothstep(.025,.092,r));
   gl_FragColor=linearToOutputTexel(vec4(gain*c,1.));
@@ -140,7 +123,7 @@ const flyVertex=field+`
   vec4 v=modelViewMatrix*vec4(p,1.);
   float blink=.5+.5*sin(2.41*t+site.w+.73*sin(.76*phase));
   light=show*(.11+.94*blink*blink)*smoothstep(1.1,2.4,length(v.xyz));
-  v.xy+=position.xy*(.089+.099*variation.z);
+  v.xy+=position.xy*(.055+.055*variation.z);
   wing=uv*2.-1.;
   gl_Position=projectionMatrix*v;
  }`;
@@ -150,8 +133,8 @@ const flyFragment=`
  varying float light;
  void main(){
   float d=dot(wing,wing);
-  float core=exp2(-185.*d);
-  float glow=.28*exp2(-9.*d)+.12*exp2(-31.*d);
+  float core=max(0.,1.-64.*d);
+  float glow=.37*exp2(-6.*d);
   vec3 c=vec3(1.32,.61,.09)+vec3(1.,.91,.39)*core;
   gl_FragColor=vec4(c*gain,light*(core+glow));
   #include <colorspace_fragment>
@@ -175,7 +158,7 @@ export function createPavilionLife(back,uniforms){
   mesh.name=name;mesh.frustumCulled=false;root.add(mesh);
   return mesh;
  }
- const grass=batch('Water reeds',new T.PlaneGeometry(2,1,1,6),reeds,grassVertex,grassFragment,{transparent:true});
+ const grass=batch('Water reeds',new T.PlaneGeometry(2,1,1,6),reeds,grassVertex,grassFragment);
  grass.renderOrder=3;
  const leaves=batch('Floating lotus leaves',new T.CircleGeometry(1,18,.13,tau-.26),pads,padVertex,padFragment);
  const flies=batch('Fireflies',new T.PlaneGeometry(1,1),lights,flyVertex,flyFragment,additive);
@@ -187,9 +170,9 @@ export function createPavilionLife(back,uniforms){
   if(!root.visible)return;
   shared.breeze.value=pavilionBreeze(uniforms.clock.value);
   const lite=state.quality==='lite'||state.effects?.beams===false;
-  grass.geometry.instanceCount=lite?banks.length*12:reeds.length;
-  leaves.geometry.instanceCount=lite?banks.length*2:pads.length;
-  flies.geometry.instanceCount=lite?banks.length:lights.length;
+  grass.geometry.instanceCount=lite?banks.length*4:reeds.length;
+  leaves.geometry.instanceCount=lite?12:pads.length;
+  flies.geometry.instanceCount=lite?12:lights.length;
   flies.visible=state.effects?.particles!==false;
  }};
 }

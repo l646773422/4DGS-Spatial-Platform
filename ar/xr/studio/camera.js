@@ -68,6 +68,7 @@ export class CameraRig{
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
    drag.x=e.clientX;drag.y=e.clientY;
    if(!dx&&!dy)return;
+   if(this.lookAround?.(dx,dy))return;
    this.free();
    const c=this.camera;
    if(drag.pan){
@@ -82,7 +83,9 @@ export class CameraRig{
    this.constrain();
   };
   canvas.onwheel=e=>{
-   e.preventDefault();this.free();
+   e.preventDefault();
+   if(this.lookAround?.(0,0))return;
+   this.free();
    const v=this.camera.position.sub(this.focus);
    v.setLength(Math.min(28,Math.max(.32,v.length()*Math.exp(e.deltaY*.001)))).add(this.focus);
    this.constrain();

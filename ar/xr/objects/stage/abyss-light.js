@@ -272,7 +272,33 @@ function dust(){
  return geometry;
 }
 
-export function createAbyssLight(back,uniforms){
+// A viewer inside the bounding sphere can still be looking wholly above
+// the fog well. Reject only when one eye-frustum plane excludes the whole
+// cylinder, including both end caps. Keep both density strata on any hit.
+function fogVisibility(well){
+ const root=new T.Matrix4(),localView=new T.Matrix4(),clip=new T.Matrix4(),frustum=new T.Frustum();
+ let enabled=false;
+ return {
+  update(active,matrix){
+   enabled=active;
+   if(active)root.fromArray(matrix);
+  },
+  eye(view){
+   well.visible=enabled;
+   if(!enabled)return;
+   localView.fromArray(view.viewMatrix).multiply(root);
+   clip.fromArray(view.projection).multiply(localView);
+   frustum.setFromProjectionMatrix(clip);
+   for(const plane of frustum.planes){
+    const {x,y,z}=plane.normal;
+    const support=25*Math.hypot(x,z)+y*(y>=0?-.87:-25);
+    if(support+plane.constant<-.001){well.visible=false;break;}
+   }
+  }
+ };
+}
+
+export function createAbyssLight(back,uniforms,classicOpt=false){
  const group=new T.Group();
  group.name='Aurora sanctuary illumination';
  group.visible=false;back.add(group);
@@ -288,16 +314,18 @@ export function createAbyssLight(back,uniforms){
  }
  const cavity=new T.CylinderGeometry(25,25,24.13,48).translate(0,-12.935,0);
  const well=add('Sunken fog',cavity,fogVertex,fogFragment,-968);
+ const visibility=classicOpt?fogVisibility(well):null;
  const inlet=new T.CircleGeometry(1.385,72).rotateX(-Math.PI/2).translate(0,ALTAR+.012,AXIS_Z);
  add('Gathering frost',inlet,poolVertex,poolFragment,-966,T.FrontSide);
  const tube=new T.CylinderGeometry(1,1,TOP-ALTAR,40).translate(0,(TOP-ALTAR)*.5,0);
  const shaft=add('Abyssal skylight',tube,shaftVertex,shaftFragment,-964);
  const flecks=add('Suspended ice',dust(),moteVertex,moteFragment,-962,T.FrontSide,true);
  return {
+  eye:visibility?.eye,
   update(state,scene){
    const reveal=T.MathUtils.clamp(state.reveal,0,1);
    group.visible=reveal>.032;
-   if(!group.visible)return;
+   if(!group.visible){visibility?.update(false);return;}
    const lite=state.quality==='lite',still=scene.intro?.reducedMotion;
    const tight=lite||state.effects?.beams===false;
    const bands=uniforms.music.value;
@@ -306,6 +334,7 @@ export function createAbyssLight(back,uniforms){
    air.set(still?0:uniforms.clock.value,energy,reveal,tight?0:1);
    shaft.visible=reveal>.09;
    well.visible=!tight;
+   visibility?.update(!tight,scene.stageRoot.matrix);
    flecks.geometry.setDrawRange(0,lite?304:832);
   }
  };

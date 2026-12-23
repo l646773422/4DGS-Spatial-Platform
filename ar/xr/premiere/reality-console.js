@@ -78,7 +78,7 @@ export class RealityConsole{
    this.hide();
    this.root=root;
    const desktop=s.director.clock.line.entryMode==='first-light'?wingBase:desktopBase;
-   this.base=localToWorld(root,s.preview?desktop:xrBase);
+   this.base=localToWorld(root,s.preview&&!s.picoPreview?desktop:xrBase);
    this.seat=localToWorld(root,seat);
    this.consoles=[createConsole('premiere',consolePose(this.base,this.seat))];
    this.clickAt=-Infinity;
@@ -118,7 +118,7 @@ export class RealityConsole{
   // Reframe only for the authored desktop shots. Free orbit and head tracking
   // leave the pedestal fixed on the floor.
   this.frameDesktop=item=>{
-   if(!Number.isInteger(rig.mode))return false;
+   if(rig.picoExact||!Number.isInteger(rig.mode))return false;
    const [x,y,z]=this.base;
    const p=point.set(x,y+.8,z).applyMatrix4(camera.matrixWorldInverse);
    const halfWidth=-p.z/camera.projectionMatrix.elements[0];

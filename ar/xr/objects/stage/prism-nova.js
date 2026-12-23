@@ -3,6 +3,7 @@ import {novaGlow} from './nova-glow.js';
 import {aperture} from './nova-gate.js';
 import {reconstruction,applyWaves,zoneState} from './reconstruction.js';
 import {gateDetail} from './detail.js';
+import {displayGLSL,filterGLSL,opaqueDisplayGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {buildAtmosphere} from './nova-atmosphere.js';
 import {createGrounding,groundingGLSL} from './grounding.js';
@@ -20,7 +21,7 @@ void main(){
 }`;
 const common=`
 uniform mat4 stageInverse;
-uniform vec4 music;
+uniform vec4 music,uRitual;
 uniform float clock,gain,beat,impact;
 uniform vec3 prism;
 uniform vec4 viewport;
@@ -58,10 +59,7 @@ vec3 lacquer(float a,float y,float blur){
  c+=peak(f,.036+blur)*light*(.17+.11*music.w)/(.78+blur*8.);
  return c*(.14+.86*focus);
 }
-float grain(){
- return fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-}
-`;
+`+displayGLSL;
 const wall=`
  float a=atan(p.x,-p.z);
  float y=p.y;
@@ -97,12 +95,16 @@ const wall=`
  #ifdef PREMIERE
  // Low luminance in the travelling corridor. Leave the two wings saturated.
  float outside=smoothstep(.19,.48,abs(a));
+ if(uRitual.x>0.){
+  float sweep=peak(abs(a)-mix(2.85,.31,uRitual.y),.31);
+  c+=mix(iris,frost,uRitual.y)*uRitual.x*sweep*(.13+.67*peak(q,.16));
+ }
  c*=.22+.78*outside;
  c+=prism.z*vec3(.012,.016,.063)*peak(y-1.38,.86)*(1.-outside);
  c+=vec3(.17,.42,1.)*outside*peak(abs(a)-.83,.09)*exp2(-5.*prism.y)*step(.5,sign(a)*prism.x);
  #endif
 `;
-const mirror=`
+const mirror=filterGLSL+`
  #ifdef PREMIERE
  uniform sampler2D dancerMap;
  uniform float dancerGain,responseAge;
@@ -115,14 +117,15 @@ const mirror=`
   vec3 eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
   vec3 ray=reflect(normalize(p-eye),vec3(0.,1.,0.));
   float fres=pow(1.-abs(ray.y),3.);
-  float brushed=hash(floor(x*vec2(340.,1900.)))-.5;
+  vec2 scratches=x*vec2(340.,1900.);
+  float brushed=stageDetail>=1.?(hash(floor(scratches))-.5)*cellContrast(scratches):0.;
   float dist=dot(p.xz,ray.xz);
   float sq=max(.0001,dot(ray.xz,ray.xz));
   float hit=(sqrt(max(0.,dist*dist+sq*(88.36-dot(x,x))))-dist)/sq;
   vec3 projected=p+ray*min(45.,hit);
   float angle=atan(projected.x,-projected.z);
   float h=projected.y;
-  float ripple=brushed*.08+.033*sin(171.*x.y+3.*x.x);
+  float ripple=stageDetail>0.?brushed*.08+.033*bandSin(171.*x.y+3.*x.x):0.;
   vec3 light=lacquer(angle,h+ripple,.54);
   float rib=cells((abs(angle)-.325)/.341);
   light+=vec3(.06,.082,.19)*peak(rib,.042)*smoothstep(.28,.39,abs(angle));
@@ -206,8 +209,7 @@ const lights=`
  c*=brightness*(1.+impact*1.2);
 `;
 const finish=`
- gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
- gl_FragColor.rgb+=grain()*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));
+ gl_FragColor=vec4(displayRGB(c*gain,displayNoise()*(1./1800.)),1.);
 `;
 
 
@@ -231,7 +233,7 @@ function alloy(mat,uniforms){
   shader.vertexShader='varying vec3 framePos;uniform mat4 stageInverse;\n'+shader.vertexShader.replace(
    '#include <project_vertex>',`framePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;
    #include <project_vertex>`);
-  shader.fragmentShader='uniform float gain;uniform vec4 viewport;varying vec3 framePos;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float gain;uniform vec4 viewport;varying vec3 framePos;\n'+displayGLSL+shader.fragmentShader
    .replace('#include <aomap_fragment>',`
     #ifdef USE_AOMAP
      vec3 atlas=texture2D(aoMap,vAoMapUv,1.1).rgb;
@@ -254,10 +256,9 @@ function alloy(mat,uniforms){
     outgoingLight+=trim*gain*(vec3(.006,.011,.029)+vec3(.04,.096,.13)*glint*metalnessFactor);
     `:''}
     outgoingLight+=vec3(.001,.0017,.004)*gain;
-    #include <opaque_fragment>`)
+    ${opaqueDisplayGLSL}`)
    .replace('#include <dithering_fragment>',`
-    float grit=fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5;
-    gl_FragColor.rgb+=grit*mix(1./1800.,1./255.,step(.3,linearToOutputTexel(vec4(.25)).r));`);
+    gl_FragColor.rgb+=displayNoise()*mix(1./1800.,1./255.,stageSDR());`);
  };
  mat.customProgramCacheKey=()=>'nova-alloy';
 }
@@ -286,6 +287,10 @@ export function buildNova(layers,assets){
  assets.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
  const parts=new Map(meshes.map(o=>[o.name,o]));
  const waves=[];
+ // The grid and moving heads can tie at XR depth precision. Keep the
+ // existing opaque batches together and let the lamp win, independently
+ // of which embedded texture finishes first and gets the lower material id.
+ const alloyOrder={Crystal:-4,Obsidian:-3,Nickel:-2,Carbon:-1};
  // Six overlapping propagation windows. Each draw is fully hidden, fully
  // resident, or uses the dedicated reconstruction program for this interval.
  const windows=[
@@ -299,7 +304,16 @@ export function buildNova(layers,assets){
    mesh.material=emissive(mesh,uniforms);
   }else alloy(mesh.material,uniforms);
   const [start,length,axis,bias]=windows[zone];
-  waves.push({zone,start,length,apply:reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff)});
+  const closedIris=layers.experiments?.classicOpt&&mesh===parts.get('Iris')&&surface==='Crystal';
+  const assemble=reconstruction(mesh,uniforms.stageInverse,axis,bias,zone===4?0xffcb90:0x6bddff,closedIris);
+  const order=layers.premiere?alloyOrder[surface]:null;
+  const steady=mesh.material,original=mesh.renderOrder;
+  // Rebuild materials already have deterministic creation order. Keep
+  // their scan fronts interleaved with the emissive edges (Edge / Bridge).
+  waves.push({zone,start,length,apply:order==null?assemble:progress=>{
+   assemble(progress);
+   mesh.renderOrder=mesh.material===steady?order:original;
+  }});
  }
  const center=new T.Vector3(0,1.96,-9.13);
  const well=aperture(center,uniforms);

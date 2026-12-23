@@ -76,9 +76,16 @@ function flock(layers,meshes){
  const wool=ram(),ground=new T.InstancedBufferGeometry();
  ground.setAttribute('position',new T.Float32BufferAttribute([-1,0,-1, 1,0,-1, 1,0,1,-1,0,1],3));
  ground.setIndex([0,2,1,0,3,2]);
+ // InstancedBufferGeometry cannot infer the translated grazing paths.
+ // Enclose all three rows, the .69 m walks, heads and projected shadows.
+ const bounds=new T.Box3(),centre=new T.Vector3();
+ for(let i=0;i<count;i++)bounds.expandByPoint(centre.set(paths[4*i],elevation[4*i+1],paths[4*i+1]));
+ const paddock=bounds.getBoundingSphere(new T.Sphere());
+ paddock.radius+=2.8;
  const rigs=[];
  for(const [i,g] of [wool,ground].entries()){
   g.instanceCount=count;
+  g.boundingSphere=paddock;
   g.setAttribute('trail',new T.InstancedBufferAttribute(new Float32Array(paths),4));
   g.setAttribute('gradient',new T.InstancedBufferAttribute(new Float32Array(slopes),2));
   g.setAttribute('elev',new T.InstancedBufferAttribute(new Float32Array(elevation),4));
@@ -154,7 +161,7 @@ function flock(layers,meshes){
      gl_FragColor=vec4(displayRGB(c*gain),1.);
     }`)
   }));
-  m.name=i?'Hoof shadow':'Grazing sheep';m.frustumCulled=false;
+  m.name=i?'Hoof shadow':'Grazing sheep';
   layers.back.add(m);rigs.push(m);
  }
  return shown=>{for(const mesh of rigs)mesh.visible=shown;};
@@ -162,7 +169,7 @@ function flock(layers,meshes){
 
 export function steppeLife(layers,meshes){
  const animals=flock(layers,meshes);
- const fluff=airParticles(layers,'Thistledown',60,`
+ const fluff=airParticles(layers,'Thistledown',24,`
   float x=mod(seed.x*16.+t*(.34+.23*seed.w),16.)-8.;
   float y=.37+seed.y*1.76+.29*sin(t*1.14+seed.x*62.);
   float z=seed.z*9.-5.;
@@ -171,8 +178,7 @@ export function steppeLife(layers,meshes){
   size=vec2(.007+.016*seed.w);
   dust=vec4(.92,.849,.607,.69*smoothstep(.45,1.46,abs(x)));
  `,`
-  float hair=pow(abs(cos(atan(st.y,st.x)*8.)),4.);
-  a*=exp2(-3.12*r)*(.41+.46*hair);
+  a*=exp2(-3.5*r);
  `);
  const wake=airParticles(layers,'Loess',24,`
   float phase=seed.x*6.283185;
@@ -183,15 +189,43 @@ export function steppeLife(layers,meshes){
   size=vec2(.054,.031)*(1.+age);
   dust=vec4(.64,.386,.145,(uFootWake.w+.4*gesture.w)*age*(1.-age)*.51);
  `,`a*=exp2(-3.67*r);`);
- const window=airBeam(layers,{from:[-8.59,8.09,-12.27],to:[1.06,-.85,1.51],
-  phase:.59,density:.013,radius:1.54,color:[1,.781,.427]});
+ // Grounding resets the shared float array before update and writes the
+ // current strike after actor sampling. Refresh visibility before drawing.
+ const {uFootWake,gesture}=layers.uniforms;
+ let current;
+ layers.wakeEye=()=>{
+  const foot=uFootWake?.value;
+  const active=(foot?.w??foot?.[3]??0)>.005||(gesture?.value.w??0)>.005;
+  wake(current,active&&(current.zones?.deck??current.reveal)>.005);
+ };
+ const from=[-8.59,8.09,-12.27],tint=new T.Vector3(1,1,1);
+ const window=airBeam(layers,{from,to:[1.06,-.85,1.51],
+  phase:.59,density:.013,radius:1.54,color:[1,.781,.427],tint});
  return state=>{
   const live=(state.zones?.far??state.reveal)>.001;
   animals(live);
-  fluff(live&&state.effects?.particles!==false);
-  wake(state.effects?.particles!==false&&(state.zones?.deck??state.reveal)>.005);
-  const {theatreCues,beamShape}=layers.uniforms;
-  beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91);
-  window(live&&state.effects?.beams!==false&&beamShape.value.w>.001);
+  fluff(state,live);
+  current=state;
+  layers.wakeEye();
+  const {theatreCues,beamShape,beamOpacity,beamStart,passage}=layers.uniforms;
+  const age=state.solarAge;
+  if(state.prologue){
+   // Match the projection in cloudGap. Direct adds the shaft after tone
+   // mapping, so preserve its warm edge against the bright cloud layer.
+   beamStart.value.x=from[0]-12*(1-passage.value.x);
+   beamOpacity.value=.18;
+   if(state.accumulation==='direct')tint.set(1.72,1.12,.35);
+   else tint.set(1,.85,.61);
+   const swell=T.MathUtils.smoothstep(age,-.3,.8)*(1-T.MathUtils.smoothstep(age,2.2,4.8));
+   beamShape.value.w=.071*swell;
+  }else{
+   beamStart.value.x=from[0];
+   beamOpacity.value=.06;
+   tint.setScalar(1);
+   // Retire the residual .00189 density after the short opening.
+   const tail=age==null?1:1-T.MathUtils.smoothstep(age,4.8,7.2);
+   beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91)*tail;
+  }
+  window(state,live&&beamShape.value.w>.001);
  };
 }

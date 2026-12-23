@@ -1,4 +1,5 @@
 import {softGlowGLSL} from './soft-glow.js';
+import {displayGLSL} from './display.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 
 // A concave optical well. View-dependent refraction bends the far shells
@@ -26,6 +27,7 @@ export function aperture(center,shared){
    uniform vec4 viewport,music;
    uniform mat4 stageInverse;
    uniform vec3 origin;
+   ${displayGLSL}
    float hash(vec2 q){
     vec3 r=fract(q.xyx*vec3(.1092,.1055,.0973));
     r+=dot(r,r.yzx+21.52);
@@ -62,8 +64,7 @@ export function aperture(center,shared){
     float corridor=smoothstep(.47,.95,r);
     c*=.18+.82*corridor;
     c+=prism.z*(.012+.12*corridor)*pastel;
-    gl_FragColor=linearToOutputTexel(vec4(c*gain,1.));
-    gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy-viewport.xy,vec2(.06711056,.00583715))))-.5)/650.;
+    gl_FragColor=vec4(displayRGB(c*gain,displayNoise()/650.),1.);
    }`
  });
  const well=new T.Mesh(glass,mat);

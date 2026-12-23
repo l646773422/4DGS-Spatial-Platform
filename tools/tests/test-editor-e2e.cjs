@@ -125,11 +125,11 @@ run('editor-e2e',async({page,origin,wifi,token,frame,screenshot,requests,ranges}
   const {session,budget}=showEditor,r=session.renderer;
   const actor=[...r.motions.values()][0];
   return {budget,quality:actor.modelQuality,scale:r.gl.canvas.width/r.gl.canvas.clientWidth,
-   hdr:session.target.hdr,bloom:r.desktopOptions.bloom,clock:session.scene.director.clock.time,
+   hdr:session.target.hdr,samples:session.target.samples,bloom:r.desktopOptions.bloom,clock:session.scene.director.clock.time,
    pcm:session.scene.audio.ledger.main,overlays:r.diagnosticsSnapshot().overlayDrawCalls,gl:session.gl.getError()};
  });
  assert.equal(pico.quality,'medium');assert.ok(Math.abs(pico.scale-.85)<.01);
- assert.equal(pico.bloom,false);assert.equal(pico.hdr,false);
+ assert.equal(pico.bloom,false);assert.equal(pico.hdr,false);assert.equal(pico.samples,4);
  assert.equal(pico.gl,0);assert.equal(pico.budget.propSplats,14770);assert.equal(pico.overlays,2);
  assert.equal(pico.pcm,6144000);
  await screenshot('pico');

@@ -92,10 +92,16 @@ for(const [name,version,payload,band,raw] of [
  });
 }
 
-function ranges(t,buf,{range,etag=()=>'"revision-1"',status=206,onCancel}={}){
+function ranges(t,buf,{range,etag=()=>'"revision-1"',status=206,onCancel,onRead}={}){
  const calls=[];
  t.mock.method(globalThis,'fetch',async(url,{headers})=>{
+  if(url.pathname.endsWith('/cast-ext/catalog.json')){
+   const body=JSON.stringify({schemaVersion:1,items:[{id:'solo',files:[{name:'actor.gsseq',bytes:buf.length}]}]});
+   return new Response(body,{headers:{'Content-Length':String(body.length)}});
+  }
   const [,first,last]=headers.Range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+  assert.equal(url.search,'');
+  onRead?.(last-first+1);
   const responseHeaders={'Content-Range':range??'bytes '+first+'-'+last+'/'+buf.length};
   const tag=etag(calls.length);if(tag)responseHeaders.ETag=tag;
   calls.push({first,last,ifRange:headers['If-Range']});
@@ -222,6 +228,72 @@ function check(show,options={}){
  return runPremierePreflight({showRow:show,library:{dynamic:true,get:async()=>({show,etag:'"original"'})},
   catalog:{actors:[item],objects:[],images:[],audio:[],sequences:[]},catalogItems:[item],...options});
 }
+function librarySequence(buf,version=2){
+ const show=structuredClone(originalShow);
+ show.cast[0].source={kind:'local-media',mediaId:'dance-01'};
+ const meta={id:'dance-01',version,bytes:buf.length,codec:codecs[version]};
+ const catalog={objects:[],images:[],audio:[],sequences:[meta]};
+ return {show,meta,catalog};
+}
+test('only slow remote XR playback needs a local copy, without a browser location',async t=>{
+ assert.equal(typeof location,'undefined');
+ const buf=pack(2,[sog(220000),sog(220000)]),{show,catalog,meta}=librarySequence(buf);
+ let now=0,mbps=80;
+ t.mock.method(performance,'now',()=>now);
+ const calls=ranges(t,buf,{onRead:n=>{now+=n*8/1000/mbps;}});
+ const slow=await check(show,{catalog});
+ assert.equal(slow.status,'needs-local-file');
+ assert.equal(slow.modes.xr.status,slow.status);
+ assert.equal(slow.modes.desktop.status,'warn');
+ assert.equal(slow.selection.actor.localSequence.reader.url.search,'');
+ assert.equal(slow.mediaId,'dance-01');
+ assert.equal(slow.filename,'dance-01.gsseq');
+ assert.equal(slow.totalBytes,buf.length);
+ assert.match(slow.downloadUrl,/\/ar\/content\/local-media\/sequences\/dance-01\/actor\.gsseq\?download=1$/);
+ assert.equal(slow.requiredMbps,buf.length*25/2*8/1e6);
+ assert.ok(Math.abs(slow.measuredMbps-mbps)<1e-6);
+ const probe=calls.at(-1),size=probe.last-probe.first+1;
+ assert.ok(size>=2*1048576&&size<=4*1048576&&probe.last<buf.length);
+ assert.equal(probe.ifRange,'"revision-1"');
+ const overrides={catalog,actorOverride:show.cast[0].source};
+ mbps=slow.requiredMbps/0.71;
+ assert.equal((await check(originalShow,overrides)).status,'needs-local-file');
+ mbps=2000;
+ assert.equal((await check(originalShow,overrides)).status,'warn');
+ mbps=80;
+ assert.equal((await probeServerSequence(meta.id,meta,{isXr:true})).status,'needs-local-file');
+ calls.length=0;
+ for(const options of [{isXr:false},{allowRemoteSequence:true}])
+  assert.equal((await check(show,{catalog,...options})).status,'warn');
+ assert.ok(calls.every(c=>c.last-c.first<2048));
+});
+test('v5 streaming and cast-ext do not require a whole-frame bandwidth probe',async t=>{
+ const buf=v5(),{show,catalog}=librarySequence(buf,5),calls=ranges(t,buf);
+ const result=await check(show,{catalog});
+ assert.equal(result.status,'ok',result.summary);
+ assert.equal(result.metrics.version,5);
+ const cast=await check(originalShow,{castId:'solo'});
+ assert.equal(cast.status,'ok',cast.summary);
+ assert.equal(cast.selection.source,'cast');
+ assert.ok(calls.every(c=>c.last-c.first<2048));
+});
+for(const [version,frame] of [[1,ply()],[2,sog()],[3,anchor(1,1)],[4,chunk()]]){
+ test('v'+version+' probe failure suggests download but a superseded selection aborts',async t=>{
+  const buf=pack(version,[frame]),{show,catalog}=librarySequence(buf,version);
+  const controller=new AbortController();let abort=false;
+  ranges(t,buf,{onRead:n=>{
+   if(n!==buf.length)return;
+   if(abort)controller.abort();
+   throw new DOMException('probe timed out','TimeoutError');
+  }});
+  const result=await check(show,{catalog});
+  assert.equal(result.status,'needs-local-file');
+  assert.equal(result.measuredMbps,0);
+  assert.equal(result.modes.desktop.status,'ok');
+  abort=true;
+  await assert.rejects(check(show,{catalog,signal:controller.signal}),{name:'AbortError'});
+ });
+}
 test('unknown URL values cannot silently select the default dancer',async()=>{
  for(const opts of [{content:'missing'},{castId:'!bad'},{actorOverride:{kind:'other'}}])
   assert.equal((await check(originalShow,opts)).status,'error');
@@ -241,6 +313,15 @@ test('validate FTC configuration and check that its asset exists',async t=>{
  assert.equal(result.status,'ok');
  assert.equal(result.selection.etag,'"original"');
  assert.equal(result.selection.actor.sha256,config.sha256);
+});
+test('a downloaded SOG file keeps the same floor fit as Range playback after preflight',async()=>{
+ const localSequence=await inspectLocalPlySequence([new File([pack(2,[sog(),sog()])],'download.gsseq')]);
+ localSequence.filterIsolated=false;
+ const result=await check(originalShow,{actorOverride:{localSequence}});
+ const checked=result.selection.actor.localSequence;
+ assert.equal(checked.fitSogFloor,true);
+ assert.equal(checked.filterIsolated,false);
+ assert.equal(localSequence.fitSogFloor,undefined);
 });
 test('catalog failure is distinct from a missing clip or soundtrack',async()=>{
  const show=structuredClone(originalShow);

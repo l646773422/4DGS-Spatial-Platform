@@ -49,12 +49,12 @@ async function roundTrip({origin,page,token,frame},show){
  }
  await edit('spotlight-reveal','once');await saveRevision(2);
  await edit('theatre-lights','loop');
- await page.click('[data-jump="25.8"]');await frame(5);
+ await page.click('[data-jump="19.8"]');await frame(5);
  const probe=await page.evaluate(()=>{
   const {scene,gl}=showEditor.session,s=scene.snapshot;
   return {time:s.clock.time,opening:s.line.introDuration,loop:s.line.continuous,mode:s.line.entryMode,gl:gl.getError()};
  });
- assert.deepEqual(probe,{time:25.8,opening:24,loop:true,mode:'theatre-lights',gl:0});
+ assert.deepEqual(probe,{time:19.8,opening:18,loop:true,mode:'theatre-lights',gl:0});
  await saveRevision(3);
  const result=await (await fetch(origin+'/api/shows/'+show.id)).json();
  assert.equal(result.revision,3);
@@ -152,17 +152,17 @@ async function desktop(ctx){
  assert.equal(await page.isVisible('#controls'),false);
  const live=process.argv.includes('--live')?await playThrough(page):null;
  if(live)save('live',live);
- for(const [name,t] of [['02-opening-rush',6.5],['03-opening-grotto',15.6],['04-opening-title',20.65]]){
+ for(const [name,t] of [['02-opening-rush',6.5],['03-opening-grotto',11.6],['04-opening-title',14.65]]){
   const view=await capture(name,t);
   assert.ok(view.opening&&view.lit>1000);
  }
- const curtain=await capture(null,23.8);
+ const curtain=await capture(null,17.8);
  assert.equal(curtain.max,0);assert.ok(curtain.opening);
- const black=await capture('05-lights-blackout',24.1);
+ const black=await capture('05-lights-blackout',18.1);
  assert.equal(black.max,0);assert.equal(black.built,1);
- const spot=await capture('06-lights-cue1-spot',24.8);
- const lamps=await capture('07-lights-cue2-lamps',25.8);
- const full=await capture('08-lights-full',28.2);
+ const spot=await capture('06-lights-cue1-spot',18.8);
+ const lamps=await capture('07-lights-cue2-lamps',19.8);
+ const full=await capture('08-lights-full',22.2);
  assert.ok(spot.cues[0]>.5&&!spot.cues[1]&&lamps.cues[1]>.5&&lamps.cues[2]<1e-8);
  assert.ok(spot.avg>0&&spot.avg<lamps.avg&&lamps.avg<full.avg&&full.max<=255);
  assert.ok(full.triangles>49000&&full.triangles<=65000,'Full stage triangles '+full.triangles);
@@ -172,7 +172,7 @@ async function desktop(ctx){
   last=await capture(name,t);
   assert.deepEqual(last.camera,full.camera);assert.deepEqual(last.projection,full.projection);
   assert.ok(!last.zone.outside&&!last.ended&&!last.fx&&!last.opening&&last.opacity===1);
-  assert.ok(Math.abs(last.clip-(t-24)%last.length)<1e-6);
+  assert.ok(Math.abs(last.clip-(t-18)%last.length)<1e-6);
  }
  assert.equal(await page.locator('#duration').textContent(),'∞');
  assert.equal(await page.isVisible('#controls'),false);
@@ -211,7 +211,7 @@ async function desktop(ctx){
   governor.pause('synthetic-end');
  });
  const lite=[];
- for(const t of [24.1,24.8,25.8,26.65,28.2]){
+ for(const t of [18.1,18.8,19.8,20.65,22.2]){
   const view=await capture('lite-'+t,t);
   assert.equal(view.accumulation,'direct');assert.ok(!view.bloom);
   assert.equal(view.tier,'lite');

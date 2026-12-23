@@ -176,17 +176,16 @@ function available(renderer,signal){
 
 // Never retain an XRFrame or external framebuffer, even across an upload
 // boundary. Window rAF can stop during an immersive session.
-async function upload(renderer,signal,work){
+export async function upload(renderer,signal,work){
  let timer;
  try{
   await cancellable(new Promise(resolve=>{timer=setTimeout(resolve,14);}),signal);
  }finally{clearTimeout(timer);}
  const gl=available(renderer,signal);
- const units=gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
  checkPendingError(gl);
  const reset=()=>{
   renderer.resetState();
-  resetSharedState(gl,units);
+  resetSharedState(gl);
   gl.drawBuffers([gl.BACK]);
  };
  reset();
@@ -219,15 +218,35 @@ function halfFloatTarget(gl){
  }
 }
 
-function prefilter(renderer,hdr){
+function probeSource({width,height,data,type},{desktop=false,pmremWidth}={}){
+ const requested=Number(new URLSearchParams(globalThis.location?.search).get('pmremWidth')??pmremWidth);
+ const limit=requested>=64&&Number.isInteger(Math.log2(requested))?requested:desktop?width:1024;
+ const {fromHalfFloat:read,toHalfFloat:write}=T.DataUtils;
+ while(width>limit&&width>=128&&height%2===0){
+  // RGBELoader produces opaque half floats. Average linear RGB in place, keeping alpha at 1.
+  const row=width*4;
+  let out=0;
+  for(let y=0;y<height;y+=2){
+   for(let x=0;x<row;x+=8){
+    const a=y*row+x,b=a+row;
+    for(let c=0;c<3;c++)data[out+c]=write(.25*(read(data[a+c])+read(data[a+4+c])+read(data[b+c])+read(data[b+4+c])));
+    out+=4;
+   }
+  }
+  width/=2;height/=2;
+ }
+ return new T.DataTexture(data.subarray(0,width*height*4),width,height,T.RGBAFormat,type);
+}
+
+function prefilter(renderer,hdr,options){
  // Decode even on the fallback path. Corruption must never look like an
  // unsupported attachment, and must not silently strip lighting on good GPUs.
- const {width,height,data,type}=new RGBELoader().parse(hdr);
- if(width!==2*height||width<64)throw new Error('Stage environment requires a 2:1 equirectangular HDR');
+ const image=new RGBELoader().parse(hdr),hdrBytes=image.data.byteLength;
+ if(image.width!==2*image.height||image.width<64)throw new Error('Stage environment requires a 2:1 equirectangular HDR');
  if(!halfFloatTarget(renderer.getContext())){
-  return {target:null,hdrBytes:data.byteLength,pmremBytes:0,peakPmremBytes:0,environmentFallback:'half-float-unsupported'};
+  return {target:null,hdrBytes,uploadedHdrBytes:0,pmremBytes:0,peakPmremBytes:0,environmentFallback:'half-float-unsupported'};
  }
- const source=new T.DataTexture(data,width,height,T.RGBAFormat,type);
+ const source=probeSource(image,options),uploadedHdrBytes=source.image.data.byteLength;
  source.colorSpace=T.LinearSRGBColorSpace;
  source.mapping=T.EquirectangularReflectionMapping;
  source.magFilter=source.minFilter=T.LinearFilter;
@@ -240,7 +259,7 @@ function prefilter(renderer,hdr){
   // The target is packed cubeUV RGBA16F without a mip chain. The generator
   // uses a same-size ping-pong target while the source is still resident.
   const pmremBytes=target.width*target.height*8;
-  return {target,hdrBytes:data.byteLength,pmremBytes,peakPmremBytes:pmremBytes*2+data.byteLength};
+  return {target,pmremWidth:source.image.width,hdrBytes,uploadedHdrBytes,pmremBytes,peakPmremBytes:pmremBytes*2+uploadedHdrBytes};
  }finally{
   source.dispose();
   generator.dispose();
@@ -249,7 +268,7 @@ function prefilter(renderer,hdr){
 
 // After a successful hand-off the stage owns disposal. A stale load cleans
 // up everything it allocated before rejecting, including partially uploaded maps.
-export async function loadSetAssets(id,renderer,signal=new AbortController().signal,premiere=false){
+export async function loadSetAssets(id,renderer,signal=new AbortController().signal,premiere=false,options){
  available(renderer,signal);
  const trace=premiere?globalThis.premiere?.trace:null;
  trace?.step('asset-catalogue');
@@ -282,12 +301,13 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
    await upload(renderer,signal,()=>renderer.initTexture(texture));
   }
   trace?.step('environment-filter');
-  await upload(renderer,signal,()=>{pmrem=prefilter(renderer,hdr);hdr=null;});
+  await upload(renderer,signal,()=>{pmrem=prefilter(renderer,hdr,options);hdr=null;});
   signal.throwIfAborted();
   trace?.step('assets-ready');
   return {
    entry,scene:mesh.scene,animations:mesh.animations,environment:pmrem.target?.texture??null,owns:mesh.owns,dispose,
-   ledger:{decodedHdrBytes:pmrem.hdrBytes,pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
+   ledger:{decodedHdrBytes:pmrem.hdrBytes,uploadedHdrBytes:pmrem.uploadedHdrBytes,
+    pmremWidth:pmrem.pmremWidth??0,pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
     environmentFallback:pmrem.environmentFallback??null,downloadBytes:model.bytes+environment.bytes}
   };
  }catch(error){

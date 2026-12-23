@@ -1,13 +1,17 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
+import {upload} from './assets.js';
+import {renderPanorama,panoramaGLSL} from './sky-bake.js';
 
 // StageRoot local coordinates, metres, Y up. The three rings sit at
 // 38/24/14 metres. A projected ray hitting a different ring has a different
 // azimuth and elevation, including after reflection from the water.
-const shared=`
- uniform sampler2D pavilionAtlas;
- uniform float pavilionWind;
+const moon=`
  const vec3 pavMoon=normalize(vec3(-.105,.169,-1.));
  float pavBell(float d){return exp2(-d*d);}
+`;
+const shared=moon+`
+ uniform sampler2D pavilionAtlas;
+ uniform float pavilionWind;
  vec3 pavNoise(vec2 p){
   // 32 repeats of a 128px-periodic wash across the atlas.
   return textureLod(pavilionAtlas,vec2(p.x/32.,p.y),0.).gba;
@@ -32,7 +36,11 @@ const shared=`
    vec3 disc=mix(vec3(.65,.79,.97),vec3(1.17,1.31,1.51),stone.r);
    disc*=relief*(1.-.2*r*r);
    disc+=vec3(.36,.45,.59)*pavBell((r-.982)*25.);
-   c=mix(c,disc,1.-smoothstep(.985,1.014,r));
+   #ifdef PANORAMA
+    c=mix(c,disc,1.-smoothstep(.994,1.006,r));
+   #else
+    c=mix(c,disc,1.-smoothstep(.985,1.014,r));
+   #endif
   }
   return c;
  }
@@ -48,6 +56,7 @@ const shared=`
 
 // Water receives linear radiance. The caller owns exposure and attenuation.
 export const pavilionReflectionGLSL=shared+`
+ uniform float stageDetail;
  vec3 samplePavilionSky(vec3 origin,vec3 ray){
   vec3 c=pavHeavens(ray);
   if(ray.y>.34)return c;
@@ -56,6 +65,7 @@ export const pavilionReflectionGLSL=shared+`
   float closest=dot(dir,origin.xz);
   float b=dot(origin.xz,origin.xz)-closest*closest;
   for(int i=0;i<3;i++){
+   if(stageDetail<1.&&i<2)continue;
    float layer=float(i),radius=i==0?38.:i==1?24.:14.;
    float t=sqrt(max(0.,radius*radius-b))-closest;
    float h=(origin.y+.38+ray.y*t/lengthXZ)/radius;
@@ -105,7 +115,7 @@ function pigment(){
  return {pixels,w,n,random};
 }
 
-function atlas(){
+function atlas(maxWidth=4096){
  const {pixels,w,n,random}=pigment();
  for(let layer=0;layer<3;layer++){
   const ridge=new Float32Array(w);
@@ -153,7 +163,13 @@ function atlas(){
    pixels[4*(layer*w+i)]=255*top/.32;
   }
  }
- const map=new T.DataTexture(new Uint8Array(pixels.buffer),w,n,T.RGBAFormat);
+ // The source atlas must also fit a 2K device before the panorama can bake.
+ const width=maxWidth<w?w/2:w;
+ if(width<w){
+  const packed=new Uint32Array(pixels.buffer);
+  for(let i=0;i<width*n;i++)packed[i]=packed[2*i];
+ }
+ const map=new T.DataTexture(new Uint8Array(pixels.buffer,0,width*n*4),width,n,T.RGBAFormat);
  map.name='Pavilion ink';
  map.wrapS=map.wrapT=T.RepeatWrapping;
  map.minFilter=map.magFilter=T.LinearFilter;
@@ -178,10 +194,8 @@ const skyVertex=`
   direction=position;
   gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww;
  }`;
-const skyFragment=shared+output+`
- varying vec3 direction;
- void main(){
-  vec3 d=normalize(direction);
+const heavens=`
+ vec3 paintSky(vec3 d){
   vec3 c=pavHeavens(d);
   // Seed point stars in direction space. No parallax or crawling at the seam.
   vec3 cell=d*82.,index=floor(cell);
@@ -199,7 +213,12 @@ const skyFragment=shared+output+`
   float horizon=pavBell((d.y-.08)*4.5);
   c*=.81+.28*clouds.g+.093*stroke.r;
   c=mix(c,vec3(.058,.088,.144)*pavQuiet(d),.17*pigment*horizon*smoothstep(.069,.164,length(d-pavMoon)));
-  gl_FragColor=pavDisplay(c,1.);
+  return c;
+ }`;
+const skyFragment=shared+heavens+output+`
+ varying vec3 direction;
+ void main(){
+  gl_FragColor=pavDisplay(paintSky(normalize(direction)),1.);
  }`;
 
 function cylinder(radius,layer,atlas){
@@ -242,29 +261,35 @@ const ringVertex=`
   ray=position-(stageInverse*vec4(cameraPosition,1.)).xyz;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
-const ringFragment=shared+output+`
- varying vec2 st;
- varying vec3 ray;
- uniform float level;
- void main(){
-  float u=st.x,h=st.y;
-  vec3 d=normalize(ray);
+const ring=`
+ vec4 paintRing(float u,float h,float level,vec3 d,bool cloud){
   float quiet=pavQuiet(d);
   float t=pavilionWind;
   vec3 smear=pavNoise(vec2(u*8.+t*.003,h*11.+level*.27));
   vec3 fiber=pavNoise(vec2(u*26.-t*.002,h*24.+smear.g*.22));
-  #ifdef MIST
+  if(cloud){
    float mist=pavBell((h-.103+.026*(smear.r-.5))*19.);
    float air=smoothstep(.34,.78,.57*smear.g+.43*fiber.r);
    float wisp=pavBell((h-.114+.053*smear.g)*52.)*smear.r*fiber.g;
    vec3 c=vec3(.053,.115,.152)*quiet;
    c+=vec3(.046,.069,.098)*pavBell((d.x+.105)*8.)*max(-d.z,0.);
-   gl_FragColor=pavDisplay(c,(mist*air*.26+wisp*.26)*smoothstep(-.013,.02,h));
-  #else
+   return vec4(c,(mist*air*.26+wisp*.26)*smoothstep(-.013,.02,h));
+  }else{
    float summit=.32*pavProfile(u,level).r;
    float distance=summit-h;
-   float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
+   #ifdef PANORAMA
+    float aa=.00038+.00042*smear.g+.00021*(2.-level);
+   #else
+    float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
+   #endif
    float silhouette=smoothstep(-aa,aa,distance)*smoothstep(-.036,.024,h)*smoothstep(.008,.044,summit);
+   #ifdef CLASSIC_OPT
+    // Keep the derivative and antialiased outline. Skip interior detail
+    // below 1/16 of an 8-bit alpha step, including empty pixels.
+    if(silhouette*pavilionFade<.000244){
+     return vec4(pavInk(level,h,summit,.59)*quiet,silhouette);
+    }
+   #endif
    float vertical=u*113.+h*3.4+.177*smear.r;
    vec3 rock=pavNoise(vec2(vertical,h*2.71));
    float facet=pavProfile(u-.00068,level).r-pavProfile(u+.00068,level).r;
@@ -277,22 +302,88 @@ const ringFragment=shared+output+`
    c+=vec3(.019,.035,.061)*pavBell((d.x+.105)*7.)*max(-d.z,0.)*(1.-level*.27);
    float air=pavBell((h-.069+.018*smear.g)*20.)*(.12+.23*fiber.r);
    c=mix(c,vec3(.039,.067,.103),air);
-   gl_FragColor=pavDisplay(c*quiet,silhouette);
-  #endif
+   return vec4(c*quiet,silhouette);
+  }
+ }`;
+const ringFragment=shared+output+ring+`
+ varying vec2 st;
+ varying vec3 ray;
+ uniform float level;
+ void main(){
+  vec4 ink=paintRing(st.x,st.y,level,normalize(ray),level==3.);
+  gl_FragColor=pavDisplay(ink.rgb,ink.a);
  }`;
 
-export function createPavilionSky(back,uniforms){
+// Flatten the four rings from the house eye, retaining their different
+// radii in the bake. Pack extra rows near the horizon and use square-root
+// encoding for the dark washes and the disc's above-white highlights.
+const panorama='#define PANORAMA\n'+shared+heavens+ring+`
+ vec4 panoramaAt(vec2 st){
+  float a=(st.x-.5)*6.28318530718,v=st.y*2.-1.;
+  float y=sign(v)*(1.6-sqrt(2.56-2.4*abs(v)))/1.2;
+  vec2 dir=vec2(sin(a),-cos(a));
+  float span=sqrt(1.-y*y);
+  vec3 d=vec3(dir.x*span,y,dir.y*span);
+  vec3 c=paintSky(d);
+  for(int i=0;i<4;i++){
+   float radius=i==0?38.:i==1?24.:i==2?14.:10.;
+   float t=sqrt(radius*radius-4.2*4.2*dir.x*dir.x)-4.2*dir.y;
+   vec2 p=vec2(0.,4.2)+dir*t;
+   float u=atan(p.x,-p.y)*.1591549431+.5;
+   float h=(1.55+.38+t*y/span)/radius;
+   if(h<-.04||h>.32)continue;
+   vec4 ink=paintRing(u,h,float(i),d,i==3);
+   c=mix(c,ink.rgb,ink.a);
+  }
+  return vec4(sqrt(.5*c),1.);
+ }`;
+
+export const bakedReflectionGLSL=moon+panoramaGLSL+`
+ uniform sampler2D pavilionSkyMap;
+ vec3 samplePavilionSky(vec3 origin,vec3 ray){
+  // Shift grazing lake samples toward the darker near shore without
+  // moving the reflected moon. The sky passes a zero origin.
+  float y=ray.y+origin.y*.19*(1.-smoothstep(.03,.104,ray.y));
+  vec2 uv=vec2(atan(ray.x,-ray.z)*.1591549431,y*(.8-.3*abs(y)))+.5;
+  vec3 ink=panoramaSample(pavilionSkyMap,uv).rgb;
+  return 2.*ink*ink;
+ }`;
+const bakedSky=bakedReflectionGLSL+output+`
+ varying vec3 direction;
+ void main(){
+  vec4 c=pavDisplay(samplePavilionSky(vec3(0.),normalize(direction)),1.);
+  gl_FragColor=vec4(c.rgb*c.a,1.);
+ }`;
+
+export async function bakePavilionSky(layers,signal){
+ let map;
+ await upload(layers.renderer,signal,()=>{
+  const ink=atlas(layers.renderer.capabilities.maxTextureSize);
+  try{
+   map=renderPanorama(layers,'Pavilion panorama',1024,panorama,{
+    pavilionAtlas:{value:ink},pavilionWind:{value:0}
+   });
+  }finally{ink.dispose();}
+ });
+ globalThis.premiere?.trace?.step('pavilion-sky');
+ signal.throwIfAborted();
+ return map;
+}
+
+export function createPavilionSky(back,uniforms,classicOpt=false,skyMap){
  const group=new T.Group();
  group.name='Ink mountains';
  back.add(group);
- uniforms.pavilionAtlas={value:atlas()};
+ if(skyMap)uniforms.pavilionSkyMap=skyMap;
+ else uniforms.pavilionAtlas={value:atlas()};
  uniforms.pavilionWind={value:0};
+ uniforms.stageDetail??={value:1};
  const fade={value:1},skyGain={value:1};
  function add(name,geometry,vertexShader,fragmentShader,order,level=0){
   const material=new T.ShaderMaterial({
    uniforms:{...uniforms,gain:skyGain,pavilionFade:fade,level:{value:level}},
-   defines:level===3?{MIST:1}:{},vertexShader,fragmentShader,
-   transparent:true,depthWrite:false,side:T.DoubleSide
+   defines:classicOpt&&fragmentShader===ringFragment?{CLASSIC_OPT:1}:{},vertexShader,fragmentShader,
+   transparent:!skyMap,depthWrite:false,depthFunc:T.LessEqualDepth,side:skyMap?T.BackSide:T.DoubleSide
   });
   material.forceSinglePass=true;
   const mesh=new T.Mesh(geometry,material);
@@ -301,8 +392,9 @@ export function createPavilionSky(back,uniforms){
   mesh.frustumCulled=false;
   group.add(mesh);
  }
- add('Wax moon',new T.BoxGeometry(2,2,2),skyVertex,skyFragment,-998);
- for(const [i,r] of [38,24,14,10].entries()){
+ add('Wax moon',new T.BoxGeometry(2,2,2),skyVertex,skyMap?bakedSky:skyFragment,skyMap?4:-998);
+ // Baked mode needs neither the four transparent meshes nor their atlas.
+ if(!skyMap)for(const [i,r] of [38,24,14,10].entries()){
   add(i===3?'Cloud sea':'Ink ridge '+i,cylinder(r,i,uniforms.pavilionAtlas.value),ringVertex,ringFragment,-997+i,i);
  }
  return {update(state,scene){

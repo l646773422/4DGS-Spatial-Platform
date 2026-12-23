@@ -41,10 +41,13 @@ export function velvet(wall){
  const end=Math.PI-opening,folds=wall.panels*2;
  const g=new T.PlaneGeometry(1,1,folds*6,5);
  const {uv,position}=g.attributes;
+ const phase=new T.BufferAttribute(new Float32Array(position.count),1);
+ g.setAttribute('finish',phase);
  for(let i=0;i<position.count;i++){
   const u=uv.getX(i),v=uv.getY(i),a=(u*2-1)*end;
   const y=v*(wall.height+.61)-.81;
   const pleat=u*folds*tau+.62*Math.sin(13.*a+v*1.45)+.21*Math.cos(31.*a-v*.7);
+  phase.setX(i,pleat);
   const r=wall.radius+.072*Math.cos(pleat)+.019*Math.cos(pleat*2)+.035*Math.sin(21.*a);
   position.setXYZ(i,...point(a,r,y));
  }

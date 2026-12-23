@@ -1,26 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SessionDiagnostics} from '../../ar/spatial/diagnostics.js';
-import {WebXRSessionHost} from '../../ar/spatial/webxr-host.js';
+import {WebXRSessionHost,xrLayerOptions} from '../../ar/spatial/webxr-host.js';
 
 function fixture(t,callbacks={}){
- const canvas=new EventTarget(),diag=new SessionDiagnostics('test');
+ const diag=new SessionDiagnostics('test');
  const errors=[],order=[];
- const session=Object.assign(new EventTarget(),{
-  visibilityState:'visible',inputSources:[],updateRenderState(){},requestReferenceSpace:async()=>new EventTarget(),
+ const makeSession=()=>Object.assign(new EventTarget(),{
+  visibilityState:'visible',inputSources:[],updateRenderState(state){this.renderState=state;},requestReferenceSpace:async()=>new EventTarget(),
   requestAnimationFrame(fn){this.tick=fn;return ++this.serial;},serial:0,cancelAnimationFrame(){},
   async end(){order.push('end:'+diag.current.stopReason);this.dispatchEvent(new Event('end'));}
  });
+ const session=makeSession();
+ let requests=0;
  const renderer={render(){order.push('render');return 2;},dispose(){order.push('dispose');},clear(){}};
- canvas.getContext=()=>({isContextLost:()=>false,makeXRCompatible:async()=>{},getParameter(){},getContextAttributes(){}});
+ function makeCanvas(){
+  const canvas=new EventTarget();
+  const gl={lost:false,compatible:0,isContextLost(){return this.lost;},
+   async makeXRCompatible(){this.compatible++;},getParameter(){},getContextAttributes(){return canvas.attrs;},
+   bindFramebuffer(target,fb){this.framebuffer=fb;},useProgram(){},
+   getExtension(name){if(name==='WEBGL_lose_context')return {loseContext:()=>{this.lost=true;}};}};
+  canvas.getContext=(type,attrs)=>{canvas.attrs??=attrs;return gl;};
+  canvas.cloneNode=makeCanvas;
+  return canvas;
+ }
+ const canvas=makeCanvas();
  const install=(target,key,value)=>{
   const prev=Object.getOwnPropertyDescriptor(target,key);
   Object.defineProperty(target,key,{value,configurable:true});
   t.after(()=>{if(prev)Object.defineProperty(target,key,prev);else delete target[key];});
  };
  install(globalThis,'document',{getElementById:()=>null});
- install(globalThis,'navigator',{xr:{requestSession:async()=>session}});
+ install(globalThis,'navigator',{xr:{requestSession:async()=>requests++?makeSession():session}});
  install(globalThis,'XRWebGLLayer',class{
+  constructor(session,gl,options){this.antialias=options.antialias;this.scale=options.framebufferScaleFactor;}
   framebufferWidth=1024;framebufferHeight=512;framebuffer={};
   getViewport(){return {x:0,y:0,width:512,height:512};}
  });
@@ -30,9 +43,117 @@ function fixture(t,callbacks={}){
  },{rendererFactory:()=>renderer});
  const matrix=Array(16).fill(0),transform={matrix,inverse:{matrix}};
  const views=['left','right'].map(eye=>({eye,transform,projectionMatrix:matrix}));
- const tick=()=>session.tick(session.serial*16,{getViewerPose:()=>({views,transform})});
+ const tick=()=>host.session.tick(host.session.serial*16,{getViewerPose:()=>({views,transform})});
  return {host,diag,session,renderer,tick,errors,order,canvas};
 }
+
+test('healthy XR exits detach the layer and reuse one context across different layer settings',async t=>{
+ const {host,diag,canvas,order}=fixture(t);
+ let gl,previous;
+ for(const [mode,accumulation,scale,aa] of [
+  ['immersive-ar','direct',.85,true],['immersive-vr','float',.6,false],['immersive-ar','direct',1,true]
+ ]){
+  Object.assign(host.options,{accumulation,antialias:true,renderScale:scale});
+  await host.start('premiere',mode);
+  gl??=host.gl;
+  assert.equal(host.gl,gl);
+  assert.equal(canvas.attrs.antialias,false);
+  assert.notEqual(host.layer,previous);
+  assert.equal(host.layer.antialias,aa);
+  assert.equal(host.layer.scale,scale);
+  assert.deepEqual(host.session.renderState,{baseLayer:host.layer,depthNear:.05,depthFar:220});
+  previous=host.layer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,host.layer.framebuffer);
+  await host.stop();
+  assert.equal(gl.isContextLost(),false);
+  assert.equal(gl.framebuffer,null);
+  assert.equal(host.canvas,canvas);
+  assert.equal(host.gl,null);
+  assert.equal(host.layer,null);
+  assert.deepEqual(diag.current.secondary,[]);
+ }
+ assert.equal(gl.compatible,3);
+ assert.equal(order.filter(x=>x==='dispose').length,3);
+});
+
+test('a lost context is replaced once, even before the loss event, and a retry renders',async t=>{
+ const {host,canvas,tick,diag}=fixture(t);
+ await host.start('premiere');
+ host.gl.lost=true;
+ await host.stop();
+ const fresh=host.canvas;
+ assert.notEqual(fresh,canvas);
+ canvas.dispatchEvent(new Event('webglcontextlost'));
+ await host.start('premiere');
+ assert.equal(host.canvas,fresh);
+ tick();
+ assert.equal(diag.current.lastRenderedViews,2);
+ fresh.dispatchEvent(new Event('webglcontextlost'));
+ assert.equal(diag.current.stopReason,'contextlost');
+ assert.notEqual(host.canvas,fresh);
+ await host.start('premiere');
+ tick();
+ assert.equal(diag.current.lastRenderedViews,2);
+ await host.stop();
+});
+
+test('MSAA belongs to the Direct XR layer only. Report the foveation the device accepted',async t=>{
+ const {host,diag,canvas}=fixture(t);
+ const sets=[];
+ Object.defineProperty(XRWebGLLayer.prototype,'fixedFoveation',{
+  get(){return this.value??.25;},
+  set(value){sets.push(value);this.value=Math.round(value*2)/2;}
+ });
+ for(const [query,path,msaa,actual] of [
+  ['', 'direct',false,.25],['xrMsaa=1&foveation=.63','direct',true,.5],
+  ['xrMsaa=1&foveation=0','float',false,0],['xrMsaa=0&foveation=1','direct',false,1],
+  ['xrMsaa=true&foveation=','direct',false,.25],['foveation=-1','direct',false,.25],
+  ['foveation=1.01','direct',false,.25],['foveation=NaN','direct',false,.25]
+ ]){
+  Object.assign(host.options,xrLayerOptions(new URLSearchParams(query),path));
+  await host.start('premiere');
+  assert.equal(canvas.attrs.antialias,false);
+  assert.equal(host.layer.antialias,msaa);
+  assert.equal(diag.current.layerOptions.layerAntialias,msaa);
+  assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual});
+  await host.stop('user-exit');
+ }
+ assert.deepEqual(sets,[.63,0,1]);
+ for(const [query,path,msaa,actual] of [
+  ['','direct',true,.5],['xrMsaa=0&foveation=off','direct',false,0],['','float',false,.5],['foveation=.75','direct',true,1]
+ ]){
+  Object.assign(host.options,xrLayerOptions(new URLSearchParams(query),path,{defaultAntialias:true,defaultFoveation:.5}));
+  await host.start('premiere');
+  assert.equal(canvas.attrs.antialias,false);
+  assert.equal(host.layer.antialias,msaa);
+  assert.equal(diag.current.layerOptions.layerAntialias,msaa);
+  assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual});
+  await host.stop('user-exit');
+ }
+});
+
+test('ordinary AR keeps its defaults and a missing foveation API is observable',async t=>{
+ const {host,diag}=fixture(t);
+ await host.start('hands','immersive-ar');
+ assert.equal(host.layer.antialias,false);
+ assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:false,actual:null});
+ await host.stop('user-exit');
+});
+
+test('a runtime can decline MSAA and reject a foveation request without aborting entry',async t=>{
+ const {host,diag}=fixture(t);
+ Object.defineProperty(globalThis,'XRWebGLLayer',{value:class extends XRWebGLLayer{
+  antialias=false;
+  get fixedFoveation(){return null;}
+  set fixedFoveation(value){throw new DOMException('Disabled','NotSupportedError');}
+ }});
+ Object.assign(host.options,xrLayerOptions(new URLSearchParams('xrMsaa=1&foveation=.5'),'direct'));
+ await host.start('premiere');
+ assert.equal(host.phase,'running');
+ assert.equal(diag.current.layerOptions.layerAntialias,false);
+ assert.deepEqual(diag.current.layerOptions.fixedFoveation,{supported:true,actual:null,error:'NotSupportedError'});
+ await host.stop('user-exit');
+});
 
 test('a recovered frame error is reported once and a user exit stays clean',async t=>{
  const {host,diag,tick,errors,order}=fixture(t);

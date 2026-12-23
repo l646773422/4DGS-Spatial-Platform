@@ -75,6 +75,7 @@ const fs=require('node:fs'),path=require('node:path');
   }
  }
  assert.equal(full.latest.thermalLock,true);
+ assert.equal(full.latest.thermalSource,'pressure');
  full.drive(48000,1000/60);
  assert.equal(full.latest.level,4);
  full.policy.pause('change');
@@ -86,22 +87,42 @@ const fs=require('node:fs'),path=require('node:path');
 
  const xr=playback();
  xr.drive(5100,1000/48);
- assert.equal(xr.latest.effects.bloom,false);
- assert.equal(xr.latest.level,2);
+ // VR spends its first step on fragments, with the same four effect switches as high.
+ assert.deepEqual(xr.latest.effects,{bloom:false,beams:true,particles:true,pool:true});
+ assert.equal(xr.latest.level,1);
  xr.drive(13500);
- assert.equal(xr.latest.level,2);
+ assert.equal(xr.latest.level,1);
  xr.drive(6300);
- assert.deepEqual(xr.log.map(p=>p.level),[2,0]);
+ assert.deepEqual(xr.log.map(p=>p.level),[1,0]);
  assert.equal(xr.latest.reason,'recovered');
  data.hysteresis=xr.log.slice();
  xr.drive(8200,28);
- assert.ok(xr.latest.level>=2);
+ assert.equal(xr.latest.level,1);
  xr.step(14,{thermal:true});
  const locked=xr.latest.level;
  xr.drive(68000);
  assert.equal(xr.latest.level,locked);
  assert.equal(xr.latest.status,'locked');
+ assert.equal(xr.latest.thermalSource,'host');
  data.thermalSignal=xr.latest;
+
+ // Real budget excess can advance a tier at 72 Hz, but cannot prove overheating.
+ for(const pressure of [{objectSplats:60001},{overlayDrawCalls:3},{objectSortMs:1.51}]){
+  const props=playback();
+  props.drive(35000,1000/72,pressure);
+  assert.deepEqual(props.log.map(row=>row.level),[1,2,3,4]);
+  assert.equal(props.latest.reason,'objects');
+  assert.equal(props.policy.pressureMs,0);
+  assert.equal(props.latest.thermalSource,'none');
+  assert.equal(props.latest.thermalLock,false);
+  assert.equal(props.drive(24000).level,3);
+ }
+ const host=playback();
+ host.drive(25000,30);
+ assert.equal(host.latest.thermalSource,'pressure');
+ host.step(30,{thermal:true});
+ host.policy.pause('change');
+ assert.equal(host.drive(25000,30).thermalSource,'host');
 
  const lite=playback('?adaptiveMax=3',{tier:'lite'});
  assert.deepEqual(lite.drive(17000,24).effects,{bloom:false,beams:false,particles:false,pool:true});
@@ -116,7 +137,7 @@ const fs=require('node:fs'),path=require('node:path');
 
  const gpu=playback();
  gpu.drive(5900,1000/72,(i,p)=>i%8?{}:{gpu:{epoch:p.epoch,ms:13.7}});
- assert.equal(gpu.latest.level,2);
+ assert.equal(gpu.latest.level,1);
  assert.equal(gpu.latest.reason,'gpu');
  assert.equal(gpu.latest.gpuP95Ms,13.7);
  data.gpuPressure=gpu.log;
