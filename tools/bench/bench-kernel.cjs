@@ -300,6 +300,7 @@ async function runSinglePageExecution(browser, origin, runOpts) {
       cold: runOpts.cold,
       gsseqRegime: runOpts.regime,
       injectFault: runOpts.injectFault,
+      features: runOpts.features,
       captureCheckpoints: runOpts.captureCheckpoints,
       allowSoftwareGpu: runOpts.allowSoftwareGl,
       autoReport: false,
@@ -334,9 +335,16 @@ function parseCliArgs(argv) {
     compareTo: null,
     abInject: null,
     abOriginB: null,
+    abFeature: null,
+    features: {},
     pairs: 5,
     primaryMetrics: ['gpuRenderPassMs', 'cpuFrameMs'],
     lossy: false,
+    allowPointDrop: false,
+    minFgPsnrDb: undefined,
+    minFgSsim: undefined,
+    maxWorstTileMae: undefined,
+    failOnRegress: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -362,9 +370,21 @@ function parseCliArgs(argv) {
     else if (a === '--compare') opts.compareTo = argv[++i];
     else if (a === '--ab-inject') opts.abInject = argv[++i];
     else if (a === '--ab-origin-b') opts.abOriginB = argv[++i];
+    else if (a === '--ab-feature') opts.abFeature = argv[++i];
+    else if (a === '--features') {
+      for (const pair of argv[++i].split(',').filter(Boolean)) {
+        const [k, v] = pair.split('=');
+        if (k) opts.features[k.trim()] = v === 'off' || v === 'false' ? false : (v === 'on' || v === 'true' ? true : v);
+      }
+    }
     else if (a === '--pairs') opts.pairs = Math.max(1, Number(argv[++i]) || 5);
     else if (a === '--primary') opts.primaryMetrics = argv[++i].split(',').filter(Boolean);
     else if (a === '--lossy') opts.lossy = true;
+    else if (a === '--allow-point-drop') opts.allowPointDrop = true;
+    else if (a === '--min-psnr') opts.minFgPsnrDb = Number(argv[++i]);
+    else if (a === '--min-ssim') opts.minFgSsim = Number(argv[++i]);
+    else if (a === '--max-tile-mae') opts.maxWorstTileMae = Number(argv[++i]);
+    else if (a === '--fail-on-regress') opts.failOnRegress = true;
   }
   return opts;
 }
@@ -407,9 +427,14 @@ async function main() {
   const benchRoot = path.join(ROOT, 'test-results', 'bench');
   fs.mkdirSync(benchRoot, { recursive: true });
 
+  const cmpExtra = {};
+  if (Number.isFinite(opts.minFgPsnrDb)) cmpExtra.minFgPsnrDb = opts.minFgPsnrDb;
+  if (Number.isFinite(opts.minFgSsim)) cmpExtra.minFgSsim = opts.minFgSsim;
+  if (Number.isFinite(opts.maxWorstTileMae)) cmpExtra.maxWorstTileMae = opts.maxWorstTileMae;
+
   try {
-    // Interleaved ABBA paired mode (--ab-origin-b or --ab-inject)
-    if (opts.abOriginB || opts.abInject !== null) {
+    // Interleaved ABBA paired mode (--ab-origin-b, --ab-feature, or --ab-inject)
+    if (opts.abOriginB || opts.abInject !== null || opts.abFeature) {
       const originA = server.origin;
       const originB = opts.abOriginB || server.origin;
       const runsA = [];
@@ -419,11 +444,15 @@ async function main() {
         const pairSeed = opts.seed + p * 17;
         for (const side of order) {
           const isB = side === 'B';
-          console.log(`[AB pair ${p + 1}/${opts.pairs}] Running ${side}...`);
+          const sideFeatures = opts.abFeature
+            ? { ...opts.features, [opts.abFeature]: isB }
+            : opts.features;
+          console.log(`[AB pair ${p + 1}/${opts.pairs}] Running ${side}${opts.abFeature ? ` (${opts.abFeature}=${isB ? 'on' : 'off'})` : ''}...`);
           const rep = await runSinglePageExecution(browser, isB ? originB : originA, {
             ...opts,
             seed: pairSeed,
             injectFault: isB ? opts.abInject : null,
+            features: sideFeatures,
             captureCheckpoints: p === 0 && opts.captureCheckpoints,
           });
           if (isB) runsB.push(rep);
@@ -438,11 +467,17 @@ async function main() {
       const cmp = compareBenchArchives(dirA, dirB, {
         primaryMetrics: opts.primaryMetrics,
         lossy: opts.lossy,
+        allowPointDrop: opts.allowPointDrop,
         paired: true,
+        minRunsForVerdict: opts.pairs,
         outDir: cmpDir,
+        ...cmpExtra,
       });
       console.log('\n' + formatMarkdownReport(cmp));
       console.log(`Saved interleaved A/B report -> ${cmpDir}`);
+      if (opts.failOnRegress && (cmp.overallVerdict === 'REGRESS' || cmp.overallVerdict === 'INVALID' || cmp.overallQualityAlerts.length > 0)) {
+        process.exitCode = 1;
+      }
       return;
     }
 
