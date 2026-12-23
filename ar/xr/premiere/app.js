@@ -52,7 +52,7 @@ function showFault(record){
  const first=failure?' · '+String(failure.message).slice(0,400):'';
  notice(title+' · '+faultRunId+(at!=null?' · '+at+' s':'')+first,'error');
 }
-$('dismissNotice').onclick=()=>notice('');
+$('dismissNotice').onclick=()=>{if(faultRunId)recorder.dismissFault(faultRunId);notice('');};
 $('exportFault').onclick=()=>download(recorder.reportFor(faultRunId),'fault-'+faultRunId);
 showFault(recorder.recoverPreviousCrash());
 const library=await openLibrary(null,AbortSignal.timeout(20000)).catch(error=>{
@@ -515,8 +515,9 @@ function showFrame(frame){
  }
  if(!wasActive)trace?.mark('focus-ready');
  if(!immersive){
+  const serial=host.serial;
   immersive=runtime.mount({...options(),media:focus.media,trace,spaceId:frame.spaceId,
-   virtual:mode==='immersive-vr',exit:()=>host.stop('user-exit')});
+   virtual:mode==='immersive-vr',exit:()=>setTimeout(()=>{if(host.serial===serial)host.stop('user-exit');},0)});
  }
  const output=immersive.frame({...frame,callbackHz:diagnostics.current.callbackHz});
  remote?.frame();
@@ -664,7 +665,8 @@ async function start(xr,light=lightEntry){
     if(recorder.runId!==runId)return;
     recorder.context.stressSweep=summary;
     recorder.checkpoint('stress-complete',{completedSteps:summary.completedSteps});
-    host.stop('stress-sweep-complete');
+    const serial=host.serial;
+    setTimeout(()=>{if(host.serial===serial)host.stop('stress-sweep-complete');},0);
    }
   });
  }

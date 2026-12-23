@@ -62,6 +62,7 @@ export class XRCrashRecorder{
   this.retryPending();
  }
  recoverPreviousCrash(){return this.store.previous();}
+ dismissFault(runId){this.store.dismiss(runId);}
  reportFor(runId){return this.store.entries.get(runId)?.report??null;}
  deliveryFor(runId){
   const entry=this.store.entries.get(runId);
