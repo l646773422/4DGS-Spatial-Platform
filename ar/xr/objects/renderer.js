@@ -264,6 +264,11 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  }
 
  render(frame,scene,framebuffer){
+  if(scene.blackout&&!this.desktopTarget){
+   this.clear(framebuffer,true);
+   for(const view of frame.views)frame.evidence?.eye(view.eye);
+   return frame.views.length;
+  }
   this.waitingForFocus=!!scene.focusPanel;
   this.blendMode=frame.environmentBlendMode??(scene.virtual?'opaque':'alpha-blend');
   this.propLayer=this.premiere?{viewer:inverseRigid(frame.viewerMatrix),grade:scene.stageState?.grade,sortMs:0,sorts:0}:null;

@@ -38,6 +38,8 @@ export function mount(options){
   load:loadObject,loadTableAsset:loadDisplayTable,tableEntry:TABLE_ENTRY,objects,reduced,
   library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
  scene.picoPreview=preview&&!!options.picoExact;
+ scene.blackStandby=!!options.blackStandby;
+ scene.kioskLock=!!options.kioskLock;
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
  scene.onPlaybackAction=options.onPlaybackAction;
@@ -149,7 +151,8 @@ export async function desktop(canvas,options){
    const apron=scene.relic||scene.sandbox?1:0;
    rig.apron+=(apron-rig.apron)*(rig.reduced||!previous?1:1-Math.exp((previous-time)/140));
    if(rig.stage!==scene.stageConfig.id)rig.setStage(scene.stageConfig.id);
-   const view=rig.view(width,height,d.clock.previewSeekTime??d.clock.time,d.clock.line);
+   const view=options.spectatorView?.(rig,scene,width,height,time)??
+    rig.view(width,height,d.clock.previewSeekTime??d.clock.time,d.clock.line);
    const frame={time,evidence,spaceId:'desktop',frameId:++session.frameId,displayTimeSeconds:time/1000,
     environmentBlendMode:'alpha-blend',framebufferWidth:width,framebufferHeight:height,
     viewerMatrix:view.matrix,views:[view],inputs:[],planes:[]};
