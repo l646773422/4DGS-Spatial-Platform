@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {upload} from './assets.js';
-import {renderMap} from './sky-bake.js';
+import {renderPanorama,panoramaGLSL} from './sky-bake.js';
 
 // StageRoot local coordinates, metres, Y up. The three rings sit at
 // 38/24/14 metres. A projected ray hitting a different ring has a different
@@ -37,7 +37,7 @@ const shared=moon+`
    disc*=relief*(1.-.2*r*r);
    disc+=vec3(.36,.45,.59)*pavBell((r-.982)*25.);
    #ifdef PANORAMA
-    c=mix(c,disc,1.-smoothstep(.968,1.032,r));
+    c=mix(c,disc,1.-smoothstep(.994,1.006,r));
    #else
     c=mix(c,disc,1.-smoothstep(.985,1.014,r));
    #endif
@@ -115,7 +115,7 @@ function pigment(){
  return {pixels,w,n,random};
 }
 
-function atlas(){
+function atlas(maxWidth=4096){
  const {pixels,w,n,random}=pigment();
  for(let layer=0;layer<3;layer++){
   const ridge=new Float32Array(w);
@@ -163,7 +163,13 @@ function atlas(){
    pixels[4*(layer*w+i)]=255*top/.32;
   }
  }
- const map=new T.DataTexture(new Uint8Array(pixels.buffer),w,n,T.RGBAFormat);
+ // The source atlas must also fit a 2K device before the panorama can bake.
+ const width=maxWidth<w?w/2:w;
+ if(width<w){
+  const packed=new Uint32Array(pixels.buffer);
+  for(let i=0;i<width*n;i++)packed[i]=packed[2*i];
+ }
+ const map=new T.DataTexture(new Uint8Array(pixels.buffer,0,width*n*4),width,n,T.RGBAFormat);
  map.name='Pavilion ink';
  map.wrapS=map.wrapT=T.RepeatWrapping;
  map.minFilter=map.magFilter=T.LinearFilter;
@@ -271,7 +277,11 @@ const ring=`
   }else{
    float summit=.32*pavProfile(u,level).r;
    float distance=summit-h;
-   float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
+   #ifdef PANORAMA
+    float aa=.00038+.00042*smear.g+.00021*(2.-level);
+   #else
+    float aa=max(.0009,.67*fwidth(distance))+.0015*smear.g+.00065*(2.-level);
+   #endif
    float silhouette=smoothstep(-aa,aa,distance)*smoothstep(-.036,.024,h)*smoothstep(.008,.044,summit);
    #ifdef CLASSIC_OPT
     // Keep the derivative and antialiased outline. Skip interior detail
@@ -308,8 +318,7 @@ const ringFragment=shared+output+ring+`
 // radii in the bake. Pack extra rows near the horizon and use square-root
 // encoding for the dark washes and the disc's above-white highlights.
 const panorama='#define PANORAMA\n'+shared+heavens+ring+`
- varying vec2 st;
- void main(){
+ vec4 panoramaAt(vec2 st){
   float a=(st.x-.5)*6.28318530718,v=st.y*2.-1.;
   float y=sign(v)*(1.6-sqrt(2.56-2.4*abs(v)))/1.2;
   vec2 dir=vec2(sin(a),-cos(a));
@@ -322,20 +331,21 @@ const panorama='#define PANORAMA\n'+shared+heavens+ring+`
    vec2 p=vec2(0.,4.2)+dir*t;
    float u=atan(p.x,-p.y)*.1591549431+.5;
    float h=(1.55+.38+t*y/span)/radius;
+   if(h<-.04||h>.32)continue;
    vec4 ink=paintRing(u,h,float(i),d,i==3);
    c=mix(c,ink.rgb,ink.a);
   }
-  gl_FragColor=vec4(sqrt(.5*c),1.);
+  return vec4(sqrt(.5*c),1.);
  }`;
 
-export const bakedReflectionGLSL=moon+`
+export const bakedReflectionGLSL=moon+panoramaGLSL+`
  uniform sampler2D pavilionSkyMap;
  vec3 samplePavilionSky(vec3 origin,vec3 ray){
   // Shift grazing lake samples toward the darker near shore without
   // moving the reflected moon. The sky passes a zero origin.
   float y=ray.y+origin.y*.19*(1.-smoothstep(.03,.104,ray.y));
   vec2 uv=vec2(atan(ray.x,-ray.z)*.1591549431,y*(.8-.3*abs(y)))+.5;
-  vec3 ink=textureLod(pavilionSkyMap,uv,0.).rgb;
+  vec3 ink=panoramaSample(pavilionSkyMap,uv).rgb;
   return 2.*ink*ink;
  }`;
 const bakedSky=bakedReflectionGLSL+output+`
@@ -348,9 +358,9 @@ const bakedSky=bakedReflectionGLSL+output+`
 export async function bakePavilionSky(layers,signal){
  let map;
  await upload(layers.renderer,signal,()=>{
-  const ink=atlas();
+  const ink=atlas(layers.renderer.capabilities.maxTextureSize);
   try{
-   map=renderMap(layers,'Pavilion panorama',2048,512,panorama,{
+   map=renderPanorama(layers,'Pavilion panorama',1024,panorama,{
     pavilionAtlas:{value:ink},pavilionWind:{value:0}
    });
   }finally{ink.dispose();}
