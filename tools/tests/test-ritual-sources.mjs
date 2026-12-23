@@ -15,6 +15,10 @@ try{
   const {show}=await lib.get(id),{line}=compileCueSheet(show);
   assert.equal(isOriginalShow(lib,show),true);
   assert.equal(isOriginalShow(lib,structuredClone(show)),false,'clone or import');
+  if(show.opening?.enabled){
+   assert.equal(ritualStage(show,line),null);
+   continue;
+  }
   assert.equal(ritualStage(show,line),id);
   for(const edit of [{long:true},{entryMode:'wormhole-arrive'},{entryMode:'blackout-drop'},
    {introDuration:18},{introDuration:20},{introDuration:24},{duration:60},{awakenAtSec:7},{continuous:!line.continuous}])
