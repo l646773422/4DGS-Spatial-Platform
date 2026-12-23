@@ -391,6 +391,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     actor.prewarmFrame?.(view,anchor,height,yaw,frame.time,surface,'upright');
     continue;
    }
+   // After the one-frame pipeline prime, skip drawing an invisible actor across
+   // standby and the prologue; prewarm keeps frame 0 sorted without GPU overdraw.
+   if(this.premiere&&this.stage?.primed&&scene.stageState?.grade&&(scene.entryOpacity??1)<=.0005){
+    actor.prewarmFrame?.(view,anchor,height,yaw,frame.time,surface,'upright');
+    continue;
+   }
    const scan=motion.scanProgress??1;
    const animation=actor.prepareFrame(view,anchor,height,yaw,frame.time,surface,'upright',transition?scan:1);
    if(animation){

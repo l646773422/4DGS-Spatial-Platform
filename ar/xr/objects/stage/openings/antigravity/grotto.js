@@ -515,14 +515,16 @@ export function createGrotto(THREE, parent, textures) {
 
  const aPuff = new Float32Array(mistCount * 4);
  const aMistSeed = new Float32Array(mistCount);
+ const mistOrder = [0, 7, 3, 10, 5, 12, 1, 8, 4, 11, 2, 9, 6, 13];
  for (let i = 0; i < mistCount; i++) {
   const frac = i / (mistCount - 1);
   const spread = (frac - 0.5) * 5.2 + (rng() - 0.5) * 0.8;
-  aPuff[i * 4 + 0] = spread;
-  aPuff[i * 4 + 1] = 0.06 + frac * 0.74 + (rng() - 0.5) * 0.06;
-  aPuff[i * 4 + 2] = -1.2 + rng() * 3.4;
-  aPuff[i * 4 + 3] = 2.6 + rng() * 1.7;
-  aMistSeed[i] = rng();
+  const dst = mistOrder[i];
+  aPuff[dst * 4 + 0] = spread;
+  aPuff[dst * 4 + 1] = 0.06 + frac * 0.74 + (rng() - 0.5) * 0.06;
+  aPuff[dst * 4 + 2] = -1.2 + rng() * 3.4;
+  aPuff[dst * 4 + 3] = 2.6 + rng() * 1.7;
+  aMistSeed[dst] = rng();
  }
  mistGeo.setAttribute('aPuff', new THREE.InstancedBufferAttribute(aPuff, 4));
  mistGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aMistSeed, 1));
@@ -679,7 +681,8 @@ export function createGrotto(THREE, parent, textures) {
    beamInnerMat.uniforms.uGain.value = gain;
    beamGroup.visible = ba > 0.002;
 
-   mistUniforms.uAlpha.value = ga;
+   mistGeo.instanceCount = lite ? 8 : mistCount;
+   mistUniforms.uAlpha.value = ga * (lite ? mistCount / 8 : 1);
    mistUniforms.uTime.value = tl.clock;
    mistUniforms.uGain.value = gain;
 

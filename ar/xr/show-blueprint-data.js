@@ -1372,8 +1372,8 @@ export const defaults = {
       "description": "一盏供灯照着覆莲台，琵琶声引来明窗天光。\n循着两壁飞天仰望，三兔共耳的莲花正在藻井中旋转。"
     },
     "snow-sunrise-16k": {
-      "name": "雪原实景 · 16K",
-      "subtitle": "Real Snowfield Sunrise · 16K",
+      "name": "雪原日出",
+      "subtitle": "Snowfield Sunrise",
       "description": "穿过时空隧道，日光从雪山背后升起。\n并拢双掌托起舞者，或用右手轻握、平移和旋转。"
     }
   },

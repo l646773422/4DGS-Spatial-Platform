@@ -302,7 +302,7 @@
     },
     {
       "id": "snow-sunrise-16k",
-      "name": "雪原实景 · 16K",
+      "name": "雪原日出",
       "resources": [
         "snow-sunrise-16k/show.json",
         "snowfield-sunrise/audio/main.ogg",
@@ -1378,8 +1378,8 @@
     },
     {
       "path": "snow-sunrise-16k/show.json",
-      "bytes": 1452,
-      "sha256": "269a4a9365d76a9992f6a60f4e9dffd43af6985971390abec5c213d61084b1f4",
+      "bytes": 1445,
+      "sha256": "fd23303814fed637e968e1f9dbad1e8aae6a22b42027e23b5826ed66a16f5386",
       "license": "snowfield-sunrise/LICENSE.txt"
     }
   ]

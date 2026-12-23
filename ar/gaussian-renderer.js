@@ -1024,8 +1024,8 @@ export class ActorGpuSlot extends TextureOwner{
   return [...this.staticSlots,...this.anchorSlots].map(slot=>({...slot.allocation,
    totalMs:slot.allocationMs,orderBytes:(slot.orderCapacity||0)+(slot.stagingCapacity||0)}));
  }
- createStaticSlot(slotId){
-  const slot=this.cloneResidentOrder({slotId,isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
+ createStaticSlot(slotId,minRows=null){
+  const slot=this.cloneResidentOrder({slotId,minRows,isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
   this.staticSlots.add(slot);
   return slot;
  }
@@ -1071,7 +1071,7 @@ export class ActorGpuSlot extends TextureOwner{
   }else if(needShAlloc){
    if(slot.textures[texIdx])this.reallocCount++;
    this.deleteOwnedTexture(slot.textures[texIdx]);
-   const shCap=capacityRows(shRows);
+   const shCap=Math.max(capacityRows(shRows),slot.minRows?.sh||0);
    this.restoreUnpack();
    slot.textures[texIdx]=this.allocTexture(1024,shCap,internalFormat,bytesPerTexel);
    gl.bindTexture(gl.TEXTURE_2D,null);
@@ -1101,7 +1101,7 @@ export class ActorGpuSlot extends TextureOwner{
     if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=capacityRows(frame.rows);
+     const capRows=Math.max(capacityRows(frame.rows),slot.minRows?.base||0);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[0]);
      slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA32UI,16);
@@ -1110,7 +1110,7 @@ export class ActorGpuSlot extends TextureOwner{
     }
     if(reallocChunks){
      if(slot.textures[1])this.reallocCount++;
-     const chunkCap=capacityRows(frame.chunkRows);
+     const chunkCap=Math.max(capacityRows(frame.chunkRows),slot.minRows?.chunks||0);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[1]);
      slot.textures[1]=this.allocTexture(1280,chunkCap,gl.RGBA32F,16);
@@ -1139,7 +1139,7 @@ export class ActorGpuSlot extends TextureOwner{
     if(allocatedAny){allocation=this.beginAllocation(slot,frame);checkPendingError(gl,allocation);}
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=capacityRows(frame.rows);
+     const capRows=Math.max(capacityRows(frame.rows),slot.minRows?.base||0);
      this.restoreUnpack();
      this.deleteOwnedTexture(slot.textures[0]);
      slot.textures[0]=this.allocTexture(1024,capRows,gl.RGBA16UI,8);
@@ -1180,7 +1180,7 @@ export class ActorGpuSlot extends TextureOwner{
     slot.textures[1]=this.ensureStaticVelGate(frame.rows);
     if(reallocBase){
      if(slot.textures[0])this.reallocCount++;
-     const capRows=capacityRows(frame.rows);
+     const capRows=Math.max(capacityRows(frame.rows),slot.minRows?.base||0);
      this.restoreUnpack();
      if(!slot.textures[0]||slot.capacityRows<frame.rows){
       this.deleteOwnedTexture(slot.textures[0]);

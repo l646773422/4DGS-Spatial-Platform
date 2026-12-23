@@ -402,7 +402,7 @@ export class PlySequenceController extends SequenceWorkerClient {
         sortedBack: null,
         uploading: false,
         uploadGen: 0,
-        resource: actor.renderer.createStaticSlot(i),
+        resource: actor.renderer.createStaticSlot(i, plan.rows),
       });
     }
 
@@ -848,7 +848,7 @@ export class PlySequenceController extends SequenceWorkerClient {
     actor.camera = localCamera(model, view);
     this.hasRealCamera = true;
 
-    this.stepUploads(currentIdx, dir, 8);
+    this.stepUploads(currentIdx, dir, isConstrainedXrDevice() ? 2.0 : 8);
     const resident = this.findSlotForFrame(currentIdx);
     if (resident && resident !== this.activeSlot) {
       this.activateSlot(resident);

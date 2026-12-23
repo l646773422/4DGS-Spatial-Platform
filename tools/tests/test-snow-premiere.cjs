@@ -8,7 +8,7 @@ run('snow-premiere',async({page,origin,token,static:offline,screenshot,frame})=>
  for(const pico of [true,false]){
   await page.goto(offline+'/ar/xr/premiere.html?show='+id+(pico?'&renderMode=pico':''));
   await page.waitForSelector('#enter:enabled');
-  assert.equal(await page.locator('#venues button').filter({hasText:'雪原实景'}).count(),1);
+  assert.equal(await page.locator('#venues button[data-show="snow-sunrise-16k"]').filter({hasText:'雪原日出'}).count(),1);
   if(pico)await screenshot('foyer');
   await page.click('#enter');
   await page.waitForFunction(()=>premiere.scene?.canPerform&&premiere.session.renderer.stage?.primed,null,{timeout:90000});

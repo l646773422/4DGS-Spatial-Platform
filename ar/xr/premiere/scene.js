@@ -75,7 +75,7 @@ class PremiereDirector extends StageDirector{
   const {clock}=state;
   if(!this.show||!this.show.programme)return {...state,actorTime:clock.actorClipTime};
   const base=state.stageState;
-  const opening=sampleEntrance(this.config?.opening,scene,clock,base.quality);
+  const opening=sampleEntrance(this.config?.opening,scene,clock,base.desktop?base.quality:'lite');
   const light=entryLighting(lighting(clock,this.show,scene),this.show.line,clock,opening,this.show.programme);
   const reveal=base.reveal*light.built;
   this.audio.setSpace(reveal,!!scene.palmAnchor,scene.intro.reducedMotion);

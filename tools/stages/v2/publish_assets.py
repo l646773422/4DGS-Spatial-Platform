@@ -45,7 +45,7 @@ def register_snow_sunrise():
     audio=[name for name in bank['resources'] if name.startswith(source+'/audio/')]
     programme=stage+'/show.json'
     register(stage,[STAGES/programme],license_path=source+'/LICENSE.txt',
-             name='雪原实景 · 16K',premiere=dict(cubemap='snow-sunrise'),
+             name='雪原日出',premiere=dict(cubemap='snow-sunrise'),
              show=programme,resources=[programme,*audio])
 
 
