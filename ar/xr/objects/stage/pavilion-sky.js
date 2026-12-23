@@ -345,7 +345,7 @@ export const bakedReflectionGLSL=moon+panoramaGLSL+`
   // moving the reflected moon. The sky passes a zero origin.
   float y=ray.y+origin.y*.19*(1.-smoothstep(.03,.104,ray.y));
   vec2 uv=vec2(atan(ray.x,-ray.z)*.1591549431,y*(.8-.3*abs(y)))+.5;
-  vec3 ink=panoramaSample(pavilionSkyMap,uv).rgb;
+  vec3 ink=panoramaSample(pavilionSkyMap,uv,true).rgb;
   return 2.*ink*ink;
  }`;
 const bakedSky=bakedReflectionGLSL+output+`

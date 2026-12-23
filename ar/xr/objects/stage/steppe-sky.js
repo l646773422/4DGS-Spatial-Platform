@@ -22,21 +22,20 @@ export const steppeSky=weather+cumulusSky+stripMapping+panoramaGLSL+`
   // Reproject the strip at the 76 m camp radius. Both eyes and lateral
   // head travel see the tents move against the distant cloud layer.
   vec3 ground=vec3(.137,.165,.083)*(.32+.68*lightLevel);
+  float az=atan(d.x,-d.z+1e-8)*.15915494309;
+  float horizontal=max(.00001,length(d.xz));
+  vec2 dir=d.xz/horizontal;
+  float side=dot(eye.xz,vec2(-dir.y,dir.x))/76.;
+  float distance=sqrt(max(0.,1.-side*side))-dot(eye.xz,dir)/76.;
+  float slope=eye.y/76.+distance*d.y/horizontal;
+  // The cubic expansion stays within half a texel over the 22 m pasture.
+  vec2 uv=stripUV(az*2.*PI_N+side*(1.+side*side/6.),slope);
+  vec4 land=panoramaSample(horizonMap,uv,d.y>=-.12&&d.y<.45);
   if(d.y<-.12){
    if(uRitual.w>0.)ground+=amber*.116*dawnShaft(eye,d);
    return ground;
   }
-  float az=atan(d.x,-d.z+1e-8)*.15915494309;
-  vec4 land=vec4(0.);
   if(d.y<.45){
-   float horizontal=length(d.xz);
-   vec2 dir=d.xz/horizontal;
-   float side=dot(eye.xz,vec2(-dir.y,dir.x))/76.;
-   float distance=sqrt(max(0.,1.-side*side))-dot(eye.xz,dir)/76.;
-   float slope=eye.y/76.+distance*d.y/horizontal;
-   // The cubic expansion stays within half a texel over the 22 m pasture.
-   vec2 uv=stripUV(az*2.*PI_N+side*(1.+side*side/6.),slope);
-   land=panoramaSample(horizonMap,uv);
    land.rgb*=1.25*land.rgb/max(.001,land.a);
    vec3 dawn=land.rgb*vec3(.26,.38,.54);
    if(sunSweep.z>.001){

@@ -124,14 +124,11 @@ export const snowSky=solarSky+snowMapping+panoramaGLSL+`
   // One effective distance for stereo and small translations. The
   // terrain's direct shadows still use the three authored profiles.
   vec3 ray=d+(eye-house)/90.;
-  vec4 peaks=vec4(0.);
-  if(ray.y>-.06&&ray.y<.36){
-   float az=atan(ray.x,-ray.z);
-   float slope=ray.y/max(.00001,length(ray.xz));
-   vec2 uv=vec2(.5+(az+stretch*clamp(az,-valley,valley))/arc,
-                (slope-slopeRange.x)/slopeRange.y);
-   peaks=panoramaSample(mountainMap,uv);
-  }
+  float az=atan(ray.x,-ray.z+1.e-8);
+  float slope=ray.y/max(.00001,length(ray.xz));
+  vec2 uv=vec2(.5+(az+stretch*clamp(az,-valley,valley))/arc,
+               (slope-slopeRange.x)/slopeRange.y);
+  vec4 peaks=panoramaSample(mountainMap,uv,ray.y>-.06&&ray.y<.36);
   vec3 c=2.*peaks.rgb;
   #ifndef MORNING
    vec3 shadow=vec3(.052,.098,.239)*c.b;
