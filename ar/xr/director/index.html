@@ -58,16 +58,16 @@
   <section>
    <div class="heading"><h2>演出流程</h2><small id="target">未选择头显</small></div>
    <div class="pad">
-    <button data-action="startShow" class="go"><i data-icon="play"></i>一键启幕</button>
-    <button data-action="togglePlay"><i data-icon="pause"></i><span id="playLabel">暂停 / 续播</span></button>
+    <button data-action="openShow" id="openBtn" class="go"><i data-icon="open"></i>一键启幕</button>
+    <button data-action="togglePlay" id="playBtn"><i data-icon="play"></i><span id="playLabel">开始演出</span></button>
     <button data-action="skipIntro"><i data-icon="skip"></i>跳过序章</button>
     <button data-action="replay"><i data-icon="replay"></i>重播</button>
-    <button data-action="returnToStandby"><i data-icon="standby"></i>退回候场</button>
+    <button data-action="returnToStandby"><i data-icon="standby"></i>退回准备阶段</button>
     <button data-action="exitXr" class="danger"><i data-icon="exit"></i>退出 XR</button>
    </div>
   </section>
   <section>
-   <div class="heading"><h2>剧目热切换</h2><label><input type="checkbox" id="auto" checked><span id="autoText">切换后自动启幕</span></label></div>
+   <div class="heading"><h2>剧目热切换</h2><label><input type="checkbox" id="auto"><span id="autoText">切换后进入准备阶段</span></label></div>
    <div id="shows"></div>
   </section>
   <section>

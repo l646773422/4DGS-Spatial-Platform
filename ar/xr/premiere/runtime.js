@@ -39,6 +39,8 @@ export function mount(options){
   library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
  scene.picoPreview=preview&&!!options.picoExact;
  scene.blackStandby=!!options.blackStandby;
+ scene.waitForCue=!!options.waitForCue;
+ scene.autoStartOnce=!!options.autoStartOnce;
  scene.kioskLock=!!options.kioskLock;
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;

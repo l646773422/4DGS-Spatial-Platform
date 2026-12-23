@@ -14,7 +14,6 @@ run('director-console',async({browser,page,origin,static:offline,frame,screensho
   tab.setDefaultTimeout(90000);
   await tab.goto(origin+'/ar/xr/premiere.html?renderMode=pico&show=snowfield-sunrise&deviceName='+name);
   await tab.waitForSelector('#directorName[data-live=true]');
-  await tab.check('#directorStandby');
   return {tab,id:await tab.evaluate(()=>sessionStorage.directorId)};
  }));
  const [a,b]=guests;
@@ -63,18 +62,23 @@ run('director-console',async({browser,page,origin,static:offline,frame,screensho
  const button=action=>'[data-action="'+action+'"]';
  await send('selectActor','[data-cast="cat:id01"]');
  await send('selectActor',null,{castValue:'file'},[a.id],false);
- await send('selectShow','[data-show="prism-nova"]');
- await a.tab.waitForFunction(()=>document.querySelector('#foyer').dataset.show==='prism-nova');
- await b.tab.waitForFunction(()=>document.querySelector('#foyer').dataset.show==='snowfield-sunrise');
- await Promise.all(guests.map(async({tab})=>{
-  await tab.check('#directorStandby');await tab.click('#enter');
-  await tab.waitForFunction(()=>premiere.scene?.canPerform&&premiere.scene.standby);
-  await tab.evaluate(()=>premiere.scene.boot);
- }));
- await page.waitForFunction(()=>twin.t?.phase==='standby');
+ await send('selectShow','[data-show="snowfield-sunrise"]');
+ await a.tab.waitForFunction(()=>document.querySelector('#foyer').dataset.show==='snowfield-sunrise');
+ // From foyer (online, no device touch): "一键启幕" (openShow) opens the show into 准备阶段 (standby, not yet playing).
+ await send('openShow',button('openShow'));
+ await a.tab.waitForFunction(()=>premiere.scene?.canPerform&&premiere.scene.standby&&!premiere.scene.blackStandby&&!premiere.scene.director.playing);
+ await page.waitForFunction(()=>twin.t?.phase==='standby'&&document.getElementById('phase').textContent==='准备阶段'&&document.getElementById('playLabel').textContent==='开始演出');
+ // From foyer (online, no device touch): "开始演出" (togglePlay) directly opens and starts playing without stopping in 准备阶段!
+ await send('togglePlay',null,{},[b.id]);
+ await b.tab.waitForFunction(()=>premiere.scene?.canPerform&&!premiere.scene.standby&&premiere.scene.director.playing);
+ await send('returnToStandby',null,{},[b.id]);
+ await b.tab.waitForFunction(()=>premiere.scene.standby&&!premiere.scene.blackStandby);
+ // Reuse the show's own opening: guest can start themselves via snap unless kioskLock is on.
  await a.tab.evaluate(()=>premiere.scene.command({action:'snap'}));
- assert.equal(await a.tab.evaluate(()=>premiere.scene.standby),true);
- await send('startShow',button('startShow'));
+ assert.equal(await a.tab.evaluate(()=>premiere.scene.standby),false);
+ await send('returnToStandby',button('returnToStandby'));
+ await a.tab.waitForFunction(()=>premiere.scene.standby&&!premiere.scene.blackStandby);
+ await send('togglePlay',button('togglePlay'));
  await send('seek','#beats button:nth-child(3)');
  await a.tab.waitForFunction(()=>premiere.scene.director.clock.running&&premiere.scene.director.clock.time>=9);
  await send('wave','[data-side="left"]');
@@ -92,9 +96,13 @@ run('director-console',async({browser,page,origin,static:offline,frame,screensho
  assert.equal(await a.tab.evaluate(()=>premiere.scene.palmMode),true);
  assert.deepEqual(await b.tab.evaluate(()=>[premiere.scene.standby,premiere.scene.kioskLock,!!premiere.scene.palmMode]),[true,false,false]);
  await send('returnToStandby',button('returnToStandby'));
- await a.tab.waitForFunction(()=>premiere.scene.standby&&premiere.scene.blackStandby);
+ await a.tab.waitForFunction(()=>premiere.scene.standby&&!premiere.scene.blackStandby);
+ // Default hot-switch (#auto unchecked) stays in the new show's opening so the user can start themselves.
+ assert.equal(await page.isChecked('#auto'),false);
  await send('selectShow','[data-show="snowfield-sunrise"]');
- await a.tab.waitForFunction(()=>premiere.scene.blueprint.id==='snowfield-sunrise'&&!premiere.scene.standby);
+ await a.tab.waitForFunction(()=>premiere.scene.blueprint.id==='snowfield-sunrise'&&premiere.scene.standby&&!premiere.scene.blackStandby);
+ await send('togglePlay',button('togglePlay'));
+ await a.tab.waitForFunction(()=>!premiere.scene.standby);
  await send('seek',null,{time:11});
  await send('pause');
  await page.waitForFunction(()=>twin.t?.showId==='snowfield-sunrise'&&twin.t.phase==='paused'&&(twin.ready||twin.error),null,{timeout:90000});

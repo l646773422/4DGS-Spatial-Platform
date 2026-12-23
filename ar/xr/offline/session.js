@@ -122,7 +122,7 @@ function mountSettings(){
    dirDisconnect.hidden=true;
    if(!dirInput.value&&st.discovered?.[0]?.url)dirInput.value=st.discovered[0].url.replace(/^http:\/\//,'');
   }
-  dirHint.textContent=msg||(st.available?'大厅可自由手动播放，或勾选「候场进入 XR」交由导播控场':'无网络时可完全离线手动播放');
+  dirHint.textContent=msg||(st.available?'已接入导播台：开场复用片源开场，可自由手势自启或由导播控场':'无网络时可完全离线手动播放');
  }
  async function directorApi(path,payload){
   const opts=payload

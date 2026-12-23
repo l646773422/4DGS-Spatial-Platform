@@ -114,12 +114,15 @@ export class PremiereScene extends XRObjectScene{
   this.lastFrameTime=0;
  }
  wantsStandby(show=this.blueprint){
-  if(this.blackStandby)return true;
+  if(this.autoStartOnce)return false;
+  if(this.blackStandby||this.waitForCue)return true;
   return !this.editor&&requested.get('autoplay')!=='1'&&show?.opening?.startMode==='interactive';
  }
  startFromPlaque(position){
   if(!this.standby)return false;
   this.blackStandby=false;
+  this.waitForCue=false;
+  this.autoStartOnce=false;
   this.onPlaybackAction?.('plaque-ignite',this.director?.clock.time);
   this.standby=false;
   this.plaqueIgnitedAt=this.lastFrameTime;
@@ -390,7 +393,13 @@ export class PremiereScene extends XRObjectScene{
    this.palmMode=this.director.viewerLens=false;
    this.palmAnchor=this.core=null;
    this.director.pill.reset();
-  }else this.standby=false;
+  }else{
+   this.standby=false;
+   if(this.autoStartOnce){
+    this.autoStartOnce=false;
+    this.plaqueIgnitedAt=this.lastFrameTime||performance.now();
+   }
+  }
  }
  async switchStage(id){
   if(!venues.includes(id)||this.disposed)return;
@@ -429,7 +438,7 @@ export class PremiereScene extends XRObjectScene{
    }
   }else if(action==='skip'&&clock.time<clock.line.introDuration){
    this.onPlaybackAction?.('skip-intro',clock.time);
-   this.standby=false;this.plaqueIgnitedAt=null;d.playing=true;
+   this.standby=this.waitForCue=false;this.plaqueIgnitedAt=null;d.playing=true;
    d.seek(clock.line.awakenAtSec);
   }else if(action==='replay')this.replay();
   else if(action==='recenter')this.resetPlacement();
