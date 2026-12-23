@@ -1,3 +1,5 @@
+import {alpineGLSL} from './sky-bake.js';
+
 // A cylindrical radiance strip. Spend more of the strip on the low hills
 // and 3.8x the usual azimuth resolution around the three felt tents.
 export const stripMapping=`
@@ -12,11 +14,10 @@ export const stripMapping=`
 
 // Only evaluated once during load. RGB is premultiplied full-day radiance,
 // A is silhouette coverage. The live pass applies the moving daylight.
-export const panorama=stripMapping+`
+export const panorama=stripMapping+alpineGLSL+`
  uniform sampler2D altai,aerial;
  uniform highp sampler2D skyline;
  uniform vec3 sun;
- varying vec2 st;
  vec4 layer(vec4 c,vec3 colour,float coverage){
   return mix(c,vec4(colour,1.),coverage);
  }
@@ -95,21 +96,31 @@ export const panorama=stripMapping+`
   c.rgb*=shadowMul;
   return layer(c,body,coverage);
  }
- void main(){
+ vec4 panoramaAt(vec2 st){
   float at=st.x*arc-PI_N;
   float az=at-extra*clamp((at-campCentre+campWidth)/(1.+extra),0.,2.*campWidth);
   float slope=st.y<.5?st.y*.32-.036:.124+(st.y-.5)*.78;
   vec2 dir=vec2(sin(az),-cos(az));
   float h=profileHeight(skyline,2.,az)*1.27;
+  float u=az*.15915494309+.5;
+  float highland=smoothstep(21.,58.,h);
+  h+=highland*10.4*arete(u,5.);
   float y=slope*400.;
   float t=clamp(y/max(.01,h),.019,.981);
-  float edge=max(.45,.67*fwidth(y-h));
+  float edge=.24;
   vec2 uv=vec2(az*.15915494+.5,1.-t);
-  vec3 data=pow(texture2D(altai,uv).rgb,vec3(.4545));
-  float snow=smoothstep(.48,.92,t+.31*data.r-.1);
+  vec3 data=pow(textureLod(altai,uv,0.).rgb,vec3(.4545));
+  // Break the Altai snowline into folded, wind-scoured rock and bright
+  // shoulders. Keep the pasture, tents and live sunrise sweep independent.
+  float flow=u+.012*(1.-t)*sin(az*19.)+.0016*(data.r-.5);
+  float fold=spur(flow,147.,17.)+.47*spur(flow,391.,29.)+.21*spur(flow,937.,31.);
+  float facet=smoothstep(-.08,.08,fold);
+  float snow=smoothstep(.49,.81,t+.32*data.r-.1-highland*.58*abs(fold));
   vec3 rock=vec3(.067,.121,.209)*(.48+.69*data.b);
   vec3 crest=rock+mix(vec3(.305,.41,.52),vec3(.85,.723,.55),data.g)*snow;
-  float fog=clamp(.69-.39*t+.05*smoothstep(.04,.39,dot(sun.xz,dir)),.24,.82);
+  crest*=1.+highland*(.54*(facet-.57)-.24*abs(fold));
+  crest+=highland*vec3(.24,.19,.13)*exp2(-65.*(1.-t));
+  float fog=clamp(.69-.42*t+.05*smoothstep(.04,.39,dot(sun.xz,dir)),.24,.82);
   vec3 peaks=mix(crest,vec3(.242,.347,.497),fog);
   vec4 c=layer(vec4(0.),peaks,1.-smoothstep(-edge,edge,y-h));
   c=hill(c,dir,az,slope,150.,1.);
@@ -129,6 +140,6 @@ export const panorama=stripMapping+`
   c=hill(c,dir,az,slope,46.,0.);
   // Premultiply after encoding. Bilinear taps across a silhouette should
   // not introduce a dark outline against the live sky.
-  gl_FragColor=vec4(sqrt(c.rgb*(.8*c.a)),c.a);
+  return vec4(sqrt(c.rgb*(.8*c.a)),c.a);
  }
 `;

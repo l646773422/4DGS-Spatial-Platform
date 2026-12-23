@@ -164,7 +164,15 @@ function pbrSurface(mesh,u,spec,code){
 
 export async function naturalVenue(layers,assets,signal,style){
  const u=layers.uniforms,key=new Float32Array(3),maps={};
- assets.scene.traverse(o=>{if(o.isMesh)maps[o.userData.finish]=o.material;});
+ const omitted=[];
+ assets.scene.traverse(o=>{
+  if(!o.isMesh)return;
+  maps[o.userData.finish]=o.material;
+  if(style.omitMesh?.(o))omitted.push(o);
+ });
+ // The asset owner retains the decoded materials and geometry for disposal.
+ // A detached mesh can still supply a source texture to a one-time bake.
+ for(const mesh of omitted)mesh.removeFromParent();
  Object.assign(u,{
   sun:unit(key),solarAge:unit(4),lightLevel:unit(1),skyLayer:unit(new T.Vector2()),
   horizonRange:unit(style.horizonRange??.56),probe:unit(assets.environment),airPlane:unit(new T.Vector4()),airLight:unit(1),airMotion:unit(1),

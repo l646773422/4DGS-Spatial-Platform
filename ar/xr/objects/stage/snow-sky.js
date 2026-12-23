@@ -1,3 +1,4 @@
+import {panoramaGLSL} from './sky-bake.js';
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {snowMapping,scattering,steadySun} from './snow-bake.js';
 
@@ -67,7 +68,7 @@ export const solarSky=`
  }
 `;
 
-export const snowSky=solarSky+snowMapping+`
+export const snowSky=solarSky+snowMapping+panoramaGLSL+`
  uniform sampler2D mountainMap,cirrusMap;
  float cirrus(vec3 d){
   if(d.y<.02)return 0.;
@@ -129,7 +130,7 @@ export const snowSky=solarSky+snowMapping+`
    float slope=ray.y/max(.00001,length(ray.xz));
    vec2 uv=vec2(.5+(az+stretch*clamp(az,-valley,valley))/arc,
                 (slope-slopeRange.x)/slopeRange.y);
-   peaks=textureLod(mountainMap,uv,0.);
+   peaks=panoramaSample(mountainMap,uv);
   }
   vec3 c=2.*peaks.rgb;
   #ifndef MORNING

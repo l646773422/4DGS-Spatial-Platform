@@ -253,7 +253,7 @@ function prefilter(renderer,hdr,options){
   // The target is packed cubeUV RGBA16F without a mip chain. The generator
   // uses a same-size ping-pong target while the source is still resident.
   const pmremBytes=target.width*target.height*8;
-  return {target,hdrBytes,uploadedHdrBytes,pmremBytes,peakPmremBytes:pmremBytes*2+uploadedHdrBytes};
+  return {target,pmremWidth:source.image.width,hdrBytes,uploadedHdrBytes,pmremBytes,peakPmremBytes:pmremBytes*2+uploadedHdrBytes};
  }finally{
   source.dispose();
   generator.dispose();
@@ -301,7 +301,7 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
   return {
    entry,scene:mesh.scene,animations:mesh.animations,environment:pmrem.target?.texture??null,owns:mesh.owns,dispose,
    ledger:{decodedHdrBytes:pmrem.hdrBytes,uploadedHdrBytes:pmrem.uploadedHdrBytes,
-    pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
+    pmremWidth:pmrem.pmremWidth??0,pmremBytes:pmrem.pmremBytes,peakPmremBytes:pmrem.peakPmremBytes,
     environmentFallback:pmrem.environmentFallback??null,downloadBytes:model.bytes+environment.bytes}
   };
  }catch(error){

@@ -67,6 +67,9 @@ run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
    for(const cancel of [true,false]){
     const id=pavilion?'celestial-pavilion':ids[(round+(cancel?1:0))%ids.length];
     const host=new ThreeStageHost(gl,{production:true});
+    const caps=host.renderer.capabilities;
+    if(round<2)caps.maxTextureSize=2048;
+    const panoramaWidth=caps.maxTextureSize>=4096?4096:2048;
     const controller=new AbortController(),maps=new Map(),sources=new Set();
     const phase=cancel?(pavilion?['textures-upload','assets-ready','pavilion-sky','pavilion-sky'][round%4]:
      round===12?'steppe-skyline':round===15?'steppe-clouds':
@@ -76,7 +79,13 @@ run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
     const targets=new Map(),bind=host.renderer.setRenderTarget.bind(host.renderer);
     host.renderer.setRenderTarget=(rt,...rest)=>{
      if(rt&&/^(Steppe|Snowfield|Grotto|Pavilion) /.test(rt.texture.name)&&!targets.has(rt)){
-      check(!rt.depthBuffer&&!rt.texture.generateMipmaps,'unexpected attachments for '+rt.texture.name);
+      const t=rt.texture,panorama=['Steppe skyline','Snowfield ridges','Pavilion panorama'].includes(t.name);
+      check(!rt.depthBuffer&&t.generateMipmaps===panorama,'unexpected attachments for '+t.name);
+      if(panorama){
+       check(rt.width===panoramaWidth&&rt.height===panoramaWidth*(t.name==='Steppe skyline'?3/16:1/4),t.name+' resolution');
+       check(t.wrapS===T.RepeatWrapping&&t.minFilter===T.LinearMipmapLinearFilter&&t.magFilter===T.LinearFilter&&
+        t.anisotropy===Math.min(4,host.renderer.capabilities.getMaxAnisotropy()||1),t.name+' filtering');
+      }
       targets.set(rt,0);
       rt.addEventListener('dispose',()=>targets.set(rt,targets.get(rt)+1));
      }
@@ -109,13 +118,14 @@ run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
      }
      if(id==='snowfield-sunrise'){
       const strip=host.box.A.getObjectByName('Horizon').material.uniforms.mountainMap.value;
-      check(strip.image.width===2048&&strip.image.height===320&&strip.format===T.RGBAFormat&&
+      check(!host.box.A.getObjectByName('Seracs')&&host.box.A.getObjectByName('Drifts'),'snowfield foreground');
+      check(strip.image.width===panoramaWidth&&strip.image.height===panoramaWidth/4&&strip.format===T.RGBAFormat&&
        strip.type===T.UnsignedByteType&&strip.name==='Snowfield ridges','mountain panorama');
      }
      if(pavilion){
       const moon=host.box.A.getObjectByName('Wax moon'),pool=host.box.A.getObjectByName('Mirror pool');
       const sky=moon.material.uniforms.pavilionSkyMap.value;
-      check(sky===pool.material.uniforms.pavilionSkyMap.value&&sky.image.width===2048&&sky.image.height===512,'shared panorama');
+      check(sky===pool.material.uniforms.pavilionSkyMap.value&&sky.image.width===panoramaWidth&&sky.image.height===panoramaWidth/4,'shared panorama');
       for(const [name,count] of [['Water reeds',128],['Floating lotus leaves',24],['Fireflies',24]]){
        check(host.box.A.getObjectByName(name).geometry.instanceCount===count,name+' density');
       }

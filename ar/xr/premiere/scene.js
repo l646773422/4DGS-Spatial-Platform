@@ -274,7 +274,7 @@ export class PremiereScene extends XRObjectScene{
   if(this.input)this.input.held=this.input.heldProp=null;
  }
  createDirector(){
-  const d=new PremiereDirector(this.audio,this.preview);
+  const d=new PremiereDirector(this.audio,this.preview&&!this.picoPreview);
   d.symphony=this.symphony;d.scene=this;
   return d;
  }

@@ -22,8 +22,9 @@ export async function prepare(){
   cast=catalog.items.filter(a=>a.type==='4dgs').map(a=>({...a,kind:'motion'}));
  }).catch(error=>{ready=null;throw error;});
 }
-export function renderer(gl,target){
- const r=new XRObjectRenderer(gl,target?'high':'medium');
+export function renderer(gl,target,picoExact=false){
+ const r=new XRObjectRenderer(gl,target&&!picoExact?'high':'medium');
+ r.picoPreview=picoExact;
  if(target){r.desktopTarget=target;r.desktopOptions={bloom:true};}
  else r.paintHud=paintArrival;
  r.enablePremiere(optics);
@@ -36,6 +37,7 @@ export function mount(options){
  const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced},
   load:loadObject,loadTableAsset:loadDisplayTable,tableEntry:TABLE_ENTRY,objects,reduced,
   library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
+ scene.picoPreview=preview&&!!options.picoExact;
  scene.reset(spaceId);
  scene.presentation=true;scene.onError=error;
  scene.onPlaybackAction=options.onPlaybackAction;
@@ -100,7 +102,9 @@ export async function desktop(canvas,options){
  await prepare();
  const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,depth:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
  if(!gl||gl.isContextLost())throw Error('请启用浏览器硬件加速和 WebGL 2');
- const target=new PremiereTarget(gl),r=renderer(gl,target),rig=new TheatreCamera(canvas,()=>{},!!options.editor);
+ const picoExact=!!options.picoExact;
+ const target=new PremiereTarget(gl),r=renderer(gl,target,picoExact);
+ const rig=new TheatreCamera(canvas,()=>{},!!options.editor,picoExact);
  const scene=mount({...options,preview:true,media:r.api,spaceId:'desktop'});
  scene.realityConsole?.attach(canvas,rig);
  const removePointer=pointerRelic(canvas,rig,scene);
@@ -132,12 +136,14 @@ export async function desktop(canvas,options){
   if(session.done)return;
   if(scene.stageStatus==='ready'&&!document.hidden){
    const lite=!!scene.picoPreview;
-   const {width,height}=fitDesktopSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio*(lite?.85:1));
+   // The editor also previews the 0.85 XR layer scale. Premiere inspects native pixels.
+   const scale=options.editor&&lite?.85:1;
+   const {width,height}=fitDesktopSize(canvas.clientWidth,canvas.clientHeight,devicePixelRatio*scale);
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
    const post=scene.blueprint?.atmosphere.desktopOnly;
    r.desktopOptions.bloom=!lite&&(post?.bloom??true);
    r.desktopOptions.exposure=lite?1:2**(post?.exposureBias??0);
-   target.resize(width,height,{hdr:!lite});
+   target.resize(width,height,{hdr:!lite,samples:lite?4:0});
    const d=scene.director;
    rig.reduced=scene.intro.reducedMotion;
    const apron=scene.relic||scene.sandbox?1:0;
