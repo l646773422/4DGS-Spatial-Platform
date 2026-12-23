@@ -1,10 +1,27 @@
 // Inserted into worker.js by tools/embed-worker.py. Rendering and visibility
 // evaluation stay on the GPU; only the transparent draw order crosses threads.
 modules["frame-sort"] = (() => {
-// Exact float32 radix order, including negative world-space depths. Three
-// 11-bit passes need 2,048 histogram slots instead of 65,536; scratch is reused.
+let wasmSort = null;
+let wasmSortTried = false;
+function getWasmSort() {
+  if (!wasmSortTried) {
+    wasmSortTried = true;
+    try { wasmSort = modules["sort-simd"]?.createSortSimdSync?.() ?? null; }
+    catch { wasmSort = null; }
+  }
+  return wasmSort;
+}
+
+// Exact float32 radix order, including negative world-space depths. Uses WASM SIMD128
+// when available, falling back to three 11-bit JS passes with reused scratch.
 function sortPositiveDepths(ids, depths, count=ids.length, scratch={}) {
   if (count <= 0) return {ids: new Uint32Array(0), depths: new Float32Array(0)};
+  const simd = count >= 64 ? getWasmSort() : null;
+  if (simd) {
+    if (!scratch.a) scratch.a = new Uint32Array(0);
+    const out = simd.sortRadixF32(ids, depths, count);
+    if (out) return out;
+  }
   if (!scratch.a || scratch.a.length < count) {
     scratch.a = new Uint32Array(count);
     scratch.b = new Uint32Array(count);
@@ -89,7 +106,18 @@ class FTFrameSorter {
     }
     this.staticIds=Uint32Array.from(statics);this.ids=Uint32Array.from(moving);
     this.low=Float64Array.from(low);this.high=Float64Array.from(high);
-    this.origin=new Float64Array(moving.length);this.rate=new Float64Array(moving.length);
+    this.mv=new Float32Array(moving.length*6);
+    for(let j=0;j<moving.length;j++) {
+      const d=moving[j]*10,t=points[d+6],m=j*6;
+      const vx=points[d+3]*scale[0],vy=points[d+4]*scale[1],vz=points[d+5]*scale[2];
+      this.mv[m]=points[d]*scale[0]-vx*t;
+      this.mv[m+1]=points[d+1]*scale[1]-vy*t;
+      this.mv[m+2]=points[d+2]*scale[2]-vz*t;
+      this.mv[m+3]=vx;this.mv[m+4]=vy;this.mv[m+5]=vz;
+    }
+    this.origin=this.referenceScan?new Float64Array(moving.length):null;
+    this.rate=this.referenceScan?new Float64Array(moving.length):null;
+    this.nb0=0;this.nb1=0;this.nb2=-1;
     this.workIds=new Uint32Array(moving.length);this.workZ=new Float32Array(moving.length);
     this.staticZ=new Float32Array(statics.length);this.scratch={};this.staticScratch={};
     this.stats={blocksRejected:0,pointsRejected:0,cameraBuilds:0};
@@ -102,20 +130,23 @@ class FTFrameSorter {
     const back=camera.back;
     if(this.back&&back.every((v,k)=>v===this.back[k]))return;
     this.back=[...back];this.stats.cameraBuilds++;
+    this.nb0=-back[0];this.nb1=-back[1];this.nb2=-back[2];
     const p=this.points,s=this.scale;
     for(let j=0;j<this.staticIds.length;j++) {
       const d=this.staticIds[j]*10;
       this.staticZ[j]=-(back[0]*p[d]*s[0]+back[1]*p[d+1]*s[1]+back[2]*p[d+2]*s[2]);
     }
     this.fixed=this.radix(this.staticIds,this.staticZ,this.staticIds.length,this.staticScratch);
-    for(let j=0;j<this.ids.length;j++) {
-      const d=this.ids[j]*10,t=p[d+6];
-      let origin=0,rate=0;
-      for(let k=0;k<3;k++) {
-        origin-=back[k]*(p[d+k]-p[d+3+k]*t)*s[k];
-        rate-=back[k]*p[d+3+k]*s[k];
+    if(this.referenceScan) {
+      for(let j=0;j<this.ids.length;j++) {
+        const d=this.ids[j]*10,t=p[d+6];
+        let origin=0,rate=0;
+        for(let k=0;k<3;k++) {
+          origin-=back[k]*(p[d+k]-p[d+3+k]*t)*s[k];
+          rate-=back[k]*p[d+3+k]*s[k];
+        }
+        this.origin[j]=origin;this.rate[j]=rate;
       }
-      this.origin[j]=origin;this.rate[j]=rate;
     }
   }
 
@@ -152,7 +183,8 @@ class FTFrameSorter {
     const pLen=persistent?persistent.length:0;
     const cLen=candidates?candidates.length:this.ids.length;
     const total=candidates?cLen+pLen:cLen;
-    const low=this.low,high=this.high,ids=this.ids,origin=this.origin,rate=this.rate;
+    const low=this.low,high=this.high,ids=this.ids,mv=this.mv;
+    const nb0=this.nb0,nb1=this.nb1,nb2=this.nb2;
     const workIds=this.workIds,workZ=this.workZ;
     let count=0;
     if(this.referenceScan) {
@@ -161,27 +193,31 @@ class FTFrameSorter {
       for(let j=0;j<pLen;j++) {
         const i=persistent[j];
         if(time<low[i]||time>high[i])continue;
-        const z=origin[i]+rate[i]*time;
+        const m=i*6;
+        const z=nb0*(mv[m]+mv[m+3]*time)+nb1*(mv[m+1]+mv[m+4]*time)+nb2*(mv[m+2]+mv[m+5]*time);
         if(z!==z||z===Infinity||z===-Infinity)continue;
         workIds[count]=ids[i];workZ[count++]=z;
       }
       for(let j=0;j<cLen;j++) {
         const i=candidates[j];
         if(time<low[i]||time>high[i])continue;
-        const z=origin[i]+rate[i]*time;
+        const m=i*6;
+        const z=nb0*(mv[m]+mv[m+3]*time)+nb1*(mv[m+1]+mv[m+4]*time)+nb2*(mv[m+2]+mv[m+5]*time);
         if(z!==z||z===Infinity||z===-Infinity)continue;
         workIds[count]=ids[i];workZ[count++]=z;
       }
     } else if(full) {
       for(let i=0;i<cLen;i++) {
-        const z=origin[i]+rate[i]*time;
+        const m=i*6;
+        const z=nb0*(mv[m]+mv[m+3]*time)+nb1*(mv[m+1]+mv[m+4]*time)+nb2*(mv[m+2]+mv[m+5]*time);
         if(z!==z||z===Infinity||z===-Infinity)continue;
         workIds[count]=ids[i];workZ[count++]=z;
       }
     } else {
       for(let i=0;i<cLen;i++) {
         if(time<low[i]||time>high[i])continue;
-        const z=origin[i]+rate[i]*time;
+        const m=i*6;
+        const z=nb0*(mv[m]+mv[m+3]*time)+nb1*(mv[m+1]+mv[m+4]*time)+nb2*(mv[m+2]+mv[m+5]*time);
         if(z!==z||z===Infinity||z===-Infinity)continue;
         workIds[count]=ids[i];workZ[count++]=z;
       }

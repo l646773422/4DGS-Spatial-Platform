@@ -17,6 +17,15 @@ const WEIGHT_FLOATS = WEIGHT_TEX_WIDTH * WEIGHT_TEX_HEIGHT * 4;
 const slots = new Map();
 const sortScratch = {};
 const decodeScratch = {};
+let wasmSort = null;
+let wasmSortReady = null;
+if (typeof module !== 'undefined') {
+  try { wasmSort = require('../src/vendor/sort-simd.js').createSortSimdSync(); } catch {}
+} else {
+  wasmSortReady = import('./generated/sort-simd.js')
+    .then(m => { wasmSort = m.createSortSimdSync?.() ?? null; })
+    .catch(() => {});
+}
 
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
@@ -142,6 +151,10 @@ function sampleAshGeometry(pointCount, positions) {
  */
 function sortSplatsExact(visibleIds, sortPositions, count, cameraBack, scratch = {}) {
   if (count <= 0) return new Uint32Array(0);
+  if (wasmSort && count >= 64) {
+    const out = wasmSort.sortBuckets4096Xyz(visibleIds, sortPositions, count, cameraBack);
+    if (out) return out;
+  }
   const bx = cameraBack?.[0] ?? 0;
   const by = cameraBack?.[1] ?? 0;
   const bz = cameraBack?.[2] ?? 1;
@@ -468,6 +481,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
       if (data.type === 'decode' || data.type === 'decode-remote') {
         const { requestId, frameIndex, file, offset, byteLength, cameraBack, needCalibration } = data;
         format ??= await import('./sequence-format.js');
+        if (wasmSortReady) { await wasmSortReady; wasmSortReady = null; }
         let buffer;
         if (data.type === 'decode-remote') {
           if (!(data.payload instanceof ArrayBuffer) || data.payload.byteLength > 32 * 1048576)
@@ -502,6 +516,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
       } else if (data.type === 'release') {
         slots.delete(data.slotId);
       } else if (data.type === 'sort') {
+        if (wasmSortReady) { await wasmSortReady; wasmSortReady = null; }
         const slot = slots.get(data.slotId);
         if (!slot || slot.frameIndex !== data.frameIndex) {
           self.postMessage({ type: 'sort-skipped', requestId: data.requestId, slotId: data.slotId, frameIndex: data.frameIndex });

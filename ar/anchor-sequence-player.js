@@ -99,7 +99,7 @@ export class AnchorSequenceController extends SequenceWorkerClient {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./anchor-sequence-worker.js?v=4', import.meta.url);
+    const workerUrl = new URL('./anchor-sequence-worker.js?v=5', import.meta.url);
     const constrained = isConstrainedXrDevice();
     const decodeCount = constrained
       ? 1
@@ -129,8 +129,16 @@ export class AnchorSequenceController extends SequenceWorkerClient {
 
   activateSlot(slot) {
     if (!slot || this.disposed) return;
+    if (this.activeSlot && this.activeSlot !== slot) {
+      this.activeSlot.lastActiveFrame = this.frameSeq ?? 0;
+    }
     this.activeSlot = slot;
     slot.lastUsed = performance.now();
+    slot.lastActiveFrame = this.frameSeq ?? 0;
+  }
+
+  isSlotCooling(slot) {
+    return slot.lastActiveFrame >= 0 && ((this.frameSeq ?? 0) - slot.lastActiveFrame) <= 2;
   }
 
   slotKey(slot) {
@@ -191,21 +199,33 @@ export class AnchorSequenceController extends SequenceWorkerClient {
   }
 
   pickEvictSlot(currentIndex, dir = 1) {
+    let coolingEmpty = null;
     for (const slot of this.slots) {
-      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) return slot;
+      if (slot.frameIndex === -1 && slot !== this.activeSlot && !slot.uploading) {
+        if (!this.isSlotCooling(slot)) return slot;
+        if (!coolingEmpty) coolingEmpty = slot;
+      }
     }
+    if (coolingEmpty) return coolingEmpty;
     const N = this.frameCount;
     let best = null;
     let bestScore = -1;
+    let bestCooling = null;
+    let bestCoolingScore = -1;
     for (const slot of this.slots) {
       if (slot === this.activeSlot || slot.uploading) continue;
       const ahead = (((slot.frameIndex - currentIndex) * dir) % N + N) % N;
-      if (ahead > bestScore) {
+      if (this.isSlotCooling(slot)) {
+        if (ahead > bestCoolingScore) {
+          bestCoolingScore = ahead;
+          bestCooling = slot;
+        }
+      } else if (ahead > bestScore) {
         bestScore = ahead;
         best = slot;
       }
     }
-    return best || null;
+    return best || bestCooling || null;
   }
 
   get maxDecodedQueue() {
@@ -295,6 +315,7 @@ export class AnchorSequenceController extends SequenceWorkerClient {
         slotId: i,
         frameIndex: -1,
         lastUsed: 0,
+        lastActiveFrame: -1,
         sortedBack: null,
         uploading: false,
         uploadGen: 0,
@@ -416,9 +437,10 @@ export class AnchorSequenceController extends SequenceWorkerClient {
     return best;
   }
 
-  stepUploads(currentIdx, dir, budgetMs = 4.5) {
+  stepUploads(currentIdx, dir, budgetMs = null) {
     const renderer = this.actor.renderer;
     if (!renderer || this.disposed) return;
+    if (budgetMs == null) budgetMs = isConstrainedXrDevice() ? 2.0 : 3.0;
 
     const startMs = performance.now();
     while (performance.now() - startMs < budgetMs) {
@@ -602,6 +624,8 @@ export class AnchorSequenceController extends SequenceWorkerClient {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return;
 
+    this.frameSeq = (this.frameSeq ?? 0) + 1;
+    if (this.activeSlot) this.activeSlot.lastActiveFrame = this.frameSeq;
     this.applyPendingSort(now);
 
     const N = this.frameCount;
@@ -633,6 +657,8 @@ export class AnchorSequenceController extends SequenceWorkerClient {
     const actor = this.actor;
     if (!actor.metrics.ready || this.disposed) return null;
 
+    this.frameSeq = (this.frameSeq ?? 0) + 1;
+    if (this.activeSlot) this.activeSlot.lastActiveFrame = this.frameSeq;
     this.applyPendingSort(now);
 
     const N = this.frameCount;

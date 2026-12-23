@@ -1,10 +1,11 @@
 import {resetUnpackState,checkPendingError} from '../spatial/gl-state.js';
 import {gaussianVertex,gaussianFragment,viewSpaceLens,viewSpaceSpread,spreadPointPixels} from '../gaussian-renderer.js';
+import {createSortSimdAsync} from '../generated/sort-simd.js';
 import {multiply} from '../spatial/math.js';
 import {poseMatrix} from './physics.js';
 import {handBones} from './hand-skeleton.js';
 
-const WIDTH=1024,POSE_WIDTH=8,MAX_INSTANCES=32,BUCKETS=4096;
+const WIDTH=1024,POSE_WIDTH=8,MAX_INSTANCES=32,BUCKETS=4096,ORDER_RING_SIZE=3;
 const HAS_F16=typeof Float16Array!=='undefined';
 const channels=[['position','uPosOpa',4,false],['rotation','uQuat',4,false],['size','uScaleSigma',4,false],['color','uColorCenter',4,false],['sh','uFloatSH',48,true]];
 const gaussianScale=item=>item.asset.scale*(item.sizeScale??1);
@@ -86,6 +87,9 @@ export class ObjectRenderer {
     this.lastHandCount=0;this.lastHandJointLen=-1;this.lastHandJoints=new Float64Array(0);this.lastHandMask=new Uint8Array(0);this.lastHandColor=new Float64Array(3);
     this.handPositions=new Float32Array(WIDTH*4);this.handSizes=new Float32Array(WIDTH*4);this.handColors=new Float32Array(WIDTH*4);
     this.buckets=new Uint32Array(BUCKETS);this.depthRange=new Float64Array(2);
+    this.wasmSort=null;this.wasmAssetPtrs=new Map();this.wasmMeta=new Uint32Array((MAX_INSTANCES+1)*8);this.wasmMetaF=new Float32Array(this.wasmMeta.buffer);
+    this.disposed=false;
+    createSortSimdAsync().then(s=>{if(!this.disposed&&s)this.wasmSort=s;}).catch(()=>{});
     this.program=gl.createProgram();
     for(const [kind,source] of [[gl.VERTEX_SHADER,gaussianVertex.replace('#version 300 es','#version 300 es\n#define STATIC_INSTANCES')],[gl.FRAGMENT_SHADER,gaussianFragment]]){
       const shader=gl.createShader(kind);
@@ -102,12 +106,17 @@ export class ObjectRenderer {
     this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uObjectGrade','uProjection','uSize','uSHStride','uAntialiased','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
-    this.vao=gl.createVertexArray();this.order=gl.createBuffer();
-    gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
-    for(let i=0;i<2;i++){
-      gl.enableVertexAttribArray(i);gl.vertexAttribIPointer(i,1,gl.UNSIGNED_INT,8,i*4);gl.vertexAttribDivisor(i,1);
-    }
+    this.orderRing=Array.from({length:ORDER_RING_SIZE},()=>{
+      const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+      gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      for(let i=0;i<2;i++){
+        gl.enableVertexAttribArray(i);gl.vertexAttribIPointer(i,1,gl.UNSIGNED_INT,8,i*4);gl.vertexAttribDivisor(i,1);
+      }
+      return {vao,buffer,capacity:0,first:0};
+    });
     gl.bindVertexArray(null);
+    this.orderRingIdx=0;
+    this.vao=this.orderRing[0].vao;this.order=this.orderRing[0].buffer;
   }
 
   upload(texture,width,height,data,halfFloat=false){
@@ -353,46 +362,87 @@ export class ObjectRenderer {
     ds.reusedSort=reuseSort;ds.reuseFailReason=reuseFailReason;
     if(!reuseSort){
       const sortStart=performance.now();
-      const depths=this.depths,bins=this.bins,sorted=this.sorted,offsets=this.buckets;
-      const entries=this.entries,range=this.depthRange;
-      range[0]=Infinity;range[1]=-Infinity;
-      let index=0;
-      for(let k=0;k<poseCount;k++){
-        const points=k<instances.length?instances[k].asset.gaussians:null;
-        const itemCount=points?points.count:handCount;
-        projectDepths(points?points.position:this.handPositions,itemCount,rows,k*POSE_WIDTH*4,depths,index,range);
-        if(entries){
-          const start=starts[k];
-          for(let i=0;i<itemCount;i++){const j=(index+i)*2;entries[j]=start+i;entries[j+1]=k;}
-        }
-        index+=itemCount;
-      }
-      const depthSpan=count>0?range[1]-range[0]:0;
-      ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
-      this.depthMin=range[0];this.invSpan=(BUCKETS-1)/Math.max(1e-5,depthSpan);
-      countDepthBins(depths,count,this.depthMin,this.invSpan,bins,offsets);
-      if(entries){
-        for(let i=0;i<count;i++){
-          const j=offsets[bins[i]]++<<1;
-          sorted[j]=entries[i*2];sorted[j+1]=entries[i*2+1];
-        }
-      }else{
-        index=0;
+      const entries=this.entries;
+      let uploadSlice=null;
+      const useWasm=this.wasmSort&&!entries&&count>=64;
+      if(useWasm){
+        const meta=this.wasmMeta,metaF=this.wasmMetaF;
+        let ok=true;
         for(let k=0;k<poseCount;k++){
-          const itemCount=k<instances.length?instances[k].asset.gaussians.count:handCount;
-          scatterOrder(bins,index,itemCount,offsets,sorted,starts[k],k);
+          const base=k*8,off=k*POSE_WIDTH*4;
+          const isHand=k>=instances.length;
+          let posPtr=0,itemCount=handCount;
+          if(!isHand){
+            const asset=instances[k].asset;
+            itemCount=asset.gaussians.count;
+            posPtr=this.wasmAssetPtrs.get(asset)??0;
+            if(!posPtr){
+              posPtr=this.wasmSort.allocStaticPositions(asset.gaussians.position);
+              if(!posPtr){ok=false;break;}
+              this.wasmAssetPtrs.set(asset,posPtr);
+            }
+          }
+          meta[base]=posPtr;meta[base+1]=itemCount;meta[base+2]=starts[k];meta[base+3]=k;
+          metaF[base+4]=rows[off+2];metaF[base+5]=rows[off+6];metaF[base+6]=rows[off+10];metaF[base+7]=rows[off+14];
+        }
+        if(ok){
+          const range=this.depthRange;
+          uploadSlice=this.wasmSort.sortStaticPoses(meta,poseCount,count,this.buckets,range,handCount>0?this.handPositions:null,handCount);
+          if(uploadSlice){
+            const depthSpan=count>0?range[1]-range[0]:0;
+            ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
+            this.depthMin=range[0];this.invSpan=(BUCKETS-1)/Math.max(1e-5,depthSpan);
+          }
+        }
+      }
+      if(!uploadSlice){
+        const depths=this.depths,bins=this.bins,sorted=this.sorted,offsets=this.buckets;
+        const range=this.depthRange;
+        range[0]=Infinity;range[1]=-Infinity;
+        let index=0;
+        for(let k=0;k<poseCount;k++){
+          const points=k<instances.length?instances[k].asset.gaussians:null;
+          const itemCount=points?points.count:handCount;
+          projectDepths(points?points.position:this.handPositions,itemCount,rows,k*POSE_WIDTH*4,depths,index,range);
+          if(entries){
+            const start=starts[k];
+            for(let i=0;i<itemCount;i++){const j=(index+i)*2;entries[j]=start+i;entries[j+1]=k;}
+          }
           index+=itemCount;
         }
+        const depthSpan=count>0?range[1]-range[0]:0;
+        ds.depthRange=depthSpan;ds.degenerateDepth=count>0&&depthSpan<=1e-5;
+        this.depthMin=range[0];this.invSpan=(BUCKETS-1)/Math.max(1e-5,depthSpan);
+        countDepthBins(depths,count,this.depthMin,this.invSpan,bins,offsets);
+        if(entries){
+          for(let i=0;i<count;i++){
+            const j=offsets[bins[i]]++<<1;
+            sorted[j]=entries[i*2];sorted[j+1]=entries[i*2+1];
+          }
+        }else{
+          index=0;
+          for(let k=0;k<poseCount;k++){
+            const itemCount=k<instances.length?instances[k].asset.gaussians.count:handCount;
+            scatterOrder(bins,index,itemCount,offsets,sorted,starts[k],k);
+            index+=itemCount;
+          }
+        }
+        uploadSlice=sorted.subarray(0,count*2);
       }
       const orderStart=performance.now();
       ds.sortMs=orderStart-sortStart;
       if(layer){layer.sorts++;layer.sortMs+=ds.sortMs;}
-      gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
-      if(count*8>this.orderCapacity){
-        gl.bufferData(gl.ARRAY_BUFFER,sorted.subarray(0,count*2),gl.DYNAMIC_DRAW);
-        this.orderCapacity=count*8;
+      this.orderRingIdx=(this.orderRingIdx+1)%this.orderRing.length;
+      const ringSlot=this.orderRing[this.orderRingIdx];
+      this.vao=ringSlot.vao;this.order=ringSlot.buffer;
+      const bytesNeeded=count*8;
+      gl.bindBuffer(gl.ARRAY_BUFFER,ringSlot.buffer);
+      if(bytesNeeded>ringSlot.capacity){
+        gl.bufferData(gl.ARRAY_BUFFER,uploadSlice,gl.DYNAMIC_DRAW);
+        this.orderCapacity+=bytesNeeded-ringSlot.capacity;
+        ringSlot.capacity=bytesNeeded;
       }else{
-        gl.bufferSubData(gl.ARRAY_BUFFER,0,sorted.subarray(0,count*2));
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,uploadSlice);
       }
       ds.orderUploadMs=performance.now()-orderStart;
       this.lastSortCount=count;
@@ -470,11 +520,12 @@ export class ObjectRenderer {
       gl.uniform1f(u.uLensClock,viewLens.clock);
     }
     gl.uniform2f(u.uSize,viewport.width,viewport.height);gl.uniformMatrix4fv(u.uProjection,false,projection);
-    gl.bindVertexArray(this.vao);
-    if((this.orderFirst??0)!==first){
-      gl.bindBuffer(gl.ARRAY_BUFFER,this.order);
+    const ringSlot=this.orderRing[this.orderRingIdx];
+    gl.bindVertexArray(ringSlot.vao);
+    if(ringSlot.first!==first){
+      gl.bindBuffer(gl.ARRAY_BUFFER,ringSlot.buffer);
       for(let i=0;i<2;i++)gl.vertexAttribIPointer(i,1,gl.UNSIGNED_INT,8,first*8+i*4);
-      this.orderFirst=first;
+      ringSlot.first=first;
     }
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,length);this.drawnFrames++;
     gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
@@ -484,9 +535,13 @@ export class ObjectRenderer {
   }
 
   dispose(){
+    this.disposed=true;
+    this.wasmSort?.resetStatic?.();
+    this.wasmAssetPtrs.clear();
     const gl=this.gl;
     for(const texture of [...this.atlas,this.poses])gl.deleteTexture(texture);
-    gl.deleteBuffer(this.order);gl.deleteVertexArray(this.vao);gl.deleteProgram(this.program);
+    for(const slot of this.orderRing){gl.deleteBuffer(slot.buffer);gl.deleteVertexArray(slot.vao);}
+    gl.deleteProgram(this.program);
   }
 }
 
