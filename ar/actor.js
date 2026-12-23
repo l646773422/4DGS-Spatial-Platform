@@ -82,6 +82,7 @@ export class ActorPlayer{
      this.renderer.antialiasedOverride=this.bench.mip??null;
      this.renderer.floatAccum=this.bench.floatAccum!==false;
      this.renderer.shHalf=this.bench.shHalf!==false;
+     this.renderer.nearClampRatio=this.bench.nearClamp===true?0.35:0;
     }
     this.sortedSlot=null;
     if(this.createOptics)this.renderer.optics=this.createOptics(this.renderer);

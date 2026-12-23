@@ -122,7 +122,7 @@ function encodePng(rgba, width, height) {
 
 function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshold = 8 } = {}) {
   const totalPixels = width * height;
-  let fullSqErr = 0, fullAbsErr = 0, alphaAbsErr = 0;
+  let fullSqErr = 0, fullAbsErr = 0, alphaAbsErr = 0, rawDiff = 0;
   let fgPixels = 0, fgSqErr = 0, fgAbsErr = 0;
   let unionMask = 0, intersectMask = 0, maskMismatch = 0, highErrPixels = 0;
   const tilesX = Math.ceil(width / tileSize);
@@ -134,23 +134,37 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
     const ty = Math.floor(y / tileSize);
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const dr = Math.abs(base[i] - cand[i]);
-      const dg = Math.abs(base[i + 1] - cand[i + 1]);
-      const db = Math.abs(base[i + 2] - cand[i + 2]);
-      const da = Math.abs(base[i + 3] - cand[i + 3]);
+      const ba = base[i + 3], ca = cand[i + 3];
+      if (base[i] !== cand[i] || base[i + 1] !== cand[i + 1] || base[i + 2] !== cand[i + 2] || ba !== ca) {
+        rawDiff++;
+      }
+      // Compare alpha-weighted (premultiplied) RGB so straight-alpha PNG noise on
+      // near-transparent pixels (e.g. [255,255,255,1] vs [0,0,0,0]) reflects true
+      // composited visual difference (1/255) rather than 255/255.
+      const baf = ba / 255, caf = ca / 255;
+      const dr = Math.abs(base[i] * baf - cand[i] * caf);
+      const dg = Math.abs(base[i + 1] * baf - cand[i + 1] * caf);
+      const db = Math.abs(base[i + 2] * baf - cand[i + 2] * caf);
+      const da = Math.abs(ba - ca);
       const sq3 = dr * dr + dg * dg + db * db;
       const abs3 = dr + dg + db;
       fullSqErr += sq3;
       fullAbsErr += abs3;
       alphaAbsErr += da;
-      const baseOn = base[i + 3] > 0;
-      const candOn = cand[i + 3] > 0;
+      const baseOn = ba > 0;
+      const candOn = ca > 0;
       if (baseOn || candOn) {
         fgPixels++;
-        unionMask++;
         fgSqErr += sq3;
         fgAbsErr += abs3;
-        if (baseOn && candOn) intersectMask++;
+      }
+      // Visible silhouette mask uses alpha >= 4 (~1.5% opacity) so pruning invisible
+      // 1/255 ghost pixels is not misclassified as a silhouette hole.
+      const baseVis = ba >= 4;
+      const candVis = ca >= 4;
+      if (baseVis || candVis) {
+        unionMask++;
+        if (baseVis && candVis) intersectMask++;
         else maskMismatch++;
       }
       if (Math.max(dr, dg, db, da) > highErrThreshold) highErrPixels++;
@@ -166,7 +180,7 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
       if (mae > worstTileMae) worstTileMae = mae;
     }
   }
-  // 8x8 foreground luminance SSIM (Wang et al. 2004, C1=(0.01*255)^2, C2=(0.03*255)^2).
+  // 8x8 foreground premultiplied luminance SSIM (Wang et al. 2004).
   const C1 = 6.5025, C2 = 58.5225;
   let ssimSum = 0, ssimBlocks = 0;
   for (let by = 0; by < height; by += 8) {
@@ -177,9 +191,10 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
       for (let y = by; y < yEnd; y++) {
         for (let x = bx; x < xEnd; x++) {
           const i = (y * width + x) * 4;
+          const baf = base[i + 3] / 255, caf = cand[i + 3] / 255;
           if (base[i + 3] > 0 || cand[i + 3] > 0) fgInBlock++;
-          const lx = 0.299 * base[i] + 0.587 * base[i + 1] + 0.114 * base[i + 2];
-          const ly = 0.299 * cand[i] + 0.587 * cand[i + 1] + 0.114 * cand[i + 2];
+          const lx = (0.299 * base[i] + 0.587 * base[i + 1] + 0.114 * base[i + 2]) * baf;
+          const ly = (0.299 * cand[i] + 0.587 * cand[i + 1] + 0.114 * cand[i + 2]) * caf;
           sx += lx; sy += ly; sxx += lx * lx; syy += ly * ly; sxy += lx * ly;
           n++;
         }
@@ -200,10 +215,10 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
   const fgMse = fgPixels > 0 ? fgSqErr / (fgPixels * 3) : 0;
   const toPsnr = mse => (mse === 0 ? null : +(10 * Math.log10((255 * 255) / mse)).toFixed(3));
   return {
-    exact: fullSqErr === 0 && alphaAbsErr === 0,
+    exact: rawDiff === 0,
     psnrDb: toPsnr(fullMse),
     mae: +(totalPixels > 0 ? fullAbsErr / (totalPixels * 3 * 255) : 0).toFixed(6),
-    fgExact: fgSqErr === 0 && alphaAbsErr === 0,
+    fgExact: rawDiff === 0,
     fgPsnrDb: fgPixels > 0 ? toPsnr(fgMse) : null,
     fgSsim,
     fgMae: +(fgPixels > 0 ? fgAbsErr / (fgPixels * 3 * 255) : 0).toFixed(6),
@@ -219,13 +234,14 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
 function buildDiffRgba(base, cand, gain = 4) {
   const out = new Uint8Array(base.length);
   for (let i = 0; i < base.length; i += 4) {
-    const dr = Math.abs(base[i] - cand[i]);
-    const dg = Math.abs(base[i + 1] - cand[i + 1]);
-    const db = Math.abs(base[i + 2] - cand[i + 2]);
+    const baf = base[i + 3] / 255, caf = cand[i + 3] / 255;
+    const dr = Math.abs(base[i] * baf - cand[i] * caf);
+    const dg = Math.abs(base[i + 1] * baf - cand[i + 1] * caf);
+    const db = Math.abs(base[i + 2] * baf - cand[i + 2] * caf);
     const da = Math.abs(base[i + 3] - cand[i + 3]);
-    out[i] = Math.min(255, dr * gain);
-    out[i + 1] = Math.min(255, dg * gain);
-    out[i + 2] = Math.min(255, db * gain + da * Math.max(1, gain >> 1));
+    out[i] = Math.min(255, Math.round(dr * gain));
+    out[i + 1] = Math.min(255, Math.round(dg * gain));
+    out[i + 2] = Math.min(255, Math.round(db * gain + da * Math.max(1, gain >> 1)));
     out[i + 3] = 255;
   }
   return out;

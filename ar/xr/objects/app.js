@@ -446,7 +446,7 @@ for(const mode of ['ar','vr','room','new','show','practice-show'])$(`start-${mod
  host.options.roomHandle=launchPreset?.anchorHandle;
  const qVal=quality.value;
  host.options.renderScale=qVal==='native'?'native':qVal==='balanced'?0.625:Number(qVal);
- if(isPico)Object.assign(host.options,xrLayerOptions(query,activeAccumulation()));
+ if(isPico)Object.assign(host.options,xrLayerOptions(query,activeAccumulation(),{defaultFoveation:bench?.foveation===true?0.5:null}));
  recorder?.startRun({mode:practice?'immersive-vr':'immersive-ar',renderScale:host.options.renderScale});
  recorder?.mark('launch-click',{mode,launchRoom,launchShow,practice,renderScale:host.options.renderScale,modelQuality:$('modelQuality').value,vrEnv:vrEnvSelect?.value,hasPreset:!!launchPreset,missingLocalSeq:localSequenceWarningState().missing,localSeq:localSequenceEntry?.localSequence?{codec:localSequenceEntry.localSequence.codec,frames:localSequenceEntry.localSequence.frames.length}:null},true);
  return host.start(launchRoom?'room':'hands',practice?'immersive-vr':'immersive-ar');

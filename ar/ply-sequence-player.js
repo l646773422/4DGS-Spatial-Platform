@@ -118,7 +118,7 @@ export class PlySequenceController extends SequenceWorkerClient {
   }
 
   spawnWorkers() {
-    const workerUrl = new URL('./ply-sequence-worker.js?v=48', import.meta.url);
+    const workerUrl = new URL('./ply-sequence-worker.js?v=49', import.meta.url);
     const phone = isMobilePhone();
     const cores = globalThis.navigator?.hardwareConcurrency || 4;
     const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? (cores >= 8 ? 3 : 2) : 4);

@@ -78,7 +78,7 @@ function scatterOrder(bins,index,count,offsets,sorted,start,pose){
 export class ObjectRenderer {
   constructor(gl,bench=null){
     this.bench=bench;
-    this.gl=gl;this.halfFloat=HAS_F16&&bench?.shHalf!==false;this.antialiasedOverride=bench?.mip??null;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
+    this.gl=gl;this.halfFloat=HAS_F16&&bench?.shHalf!==false;this.antialiasedOverride=bench?.mip??null;this.nearClampRatio=bench?.nearClamp===true?0.35:0;this.assets=new Map();this.capacity=0;this.total=WIDTH;this.drawnFrames=0;
     this.atlasBytes=0;this.poseBufferBytes=0;this.peakGpuBytes=0;this.atlasRebuilds=0;this.lastAddAllMs=0;this.lastAddAllGetErrorMs=0;
     this.lastDrawStats={drawn:false,points:0,instanceCount:0,uniqueAssetCount:0,handCount:0,reusedSort:false,reuseFailReason:'none',sortMs:0,orderUploadMs:0,poseUploadMs:0,submitMs:0,depthRange:0,degenerateDepth:false};
     this.orderCapacity=0;this.lastSortCount=-1;this.lastSortHandCount=-1;this.lastSortInstances=[];this.lastSortDepthRows=new Float32Array(0);
@@ -103,7 +103,7 @@ export class ObjectRenderer {
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
       const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
     }
-    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uObjectGrade','uProjection','uSize','uSHStride','uAntialiased','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx']
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uObjectGrade','uProjection','uSize','uNearClamp','uSHStride','uAntialiased','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
     this.orderRing=Array.from({length:ORDER_RING_SIZE},()=>{
@@ -498,6 +498,7 @@ export class ObjectRenderer {
     let anyAA=false;
     if(this.antialiasedOverride===null){for(let k=0;k<instances.length;k++)if(instances[k].asset.gaussians.antialiased){anyAA=true;break;}}
     gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??anyAA)?1:0);
+    gl.uniform1f(u.uNearClamp,this.nearClampRatio||0);
     gl.uniform1f(u.uOpacity,1);
     const grade=layer?.grade;
     gl.uniform4f(u.uObjectGrade,...(grade?.tint??[1,1,1]),grade?.exposure??1);

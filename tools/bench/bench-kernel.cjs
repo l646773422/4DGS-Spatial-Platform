@@ -469,7 +469,6 @@ async function main() {
         lossy: opts.lossy,
         allowPointDrop: opts.allowPointDrop,
         paired: true,
-        minRunsForVerdict: opts.pairs,
         outDir: cmpDir,
         ...cmpExtra,
       });

@@ -181,7 +181,47 @@ function sampleAshGeometry(count, posOpa) {
   });
 }
 
-function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false) {
+const PRUNE_MIN_ALPHA = 0.012;
+const PRUNE_FLOATER_RATIO = 0.14;
+const PRUNE_FLOATER_ALPHA = 0.35;
+const PRUNE_HARD_RATIO = 0.30;
+
+function pruneVisiblePoints(visibleIds, sortPositions, visibleCount, getAlphaScale) {
+  if (visibleCount <= 16) return visibleCount;
+  const xs = [], ys = [], zs = [];
+  const stride = Math.max(1, Math.ceil(visibleCount / 8192));
+  for (let j = 0; j < visibleCount; j += stride) {
+    const [a] = getAlphaScale(visibleIds[j]);
+    if (a < 0.15) continue;
+    const p3 = j * 3;
+    xs.push(sortPositions[p3]); ys.push(sortPositions[p3 + 1]); zs.push(sortPositions[p3 + 2]);
+  }
+  if (xs.length < 16) return visibleCount;
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
+  const q = (arr, pct) => arr[Math.floor((arr.length - 1) * pct)];
+  const span = Math.max(q(xs, 0.995) - q(xs, 0.005), q(ys, 0.995) - q(ys, 0.005), q(zs, 0.995) - q(zs, 0.005));
+  if (!(span > 1e-4)) return visibleCount;
+  const floaterLimit = span * PRUNE_FLOATER_RATIO;
+  const hardLimit = span * PRUNE_HARD_RATIO;
+  let out = 0;
+  for (let j = 0; j < visibleCount; j++) {
+    const id = visibleIds[j];
+    const [alpha, maxScale] = getAlphaScale(id);
+    if (!(alpha >= PRUNE_MIN_ALPHA)) continue;
+    if (maxScale > hardLimit || (maxScale > floaterLimit && alpha < PRUNE_FLOATER_ALPHA)) continue;
+    if (out !== j) {
+      visibleIds[out] = id;
+      const s3 = j * 3, d3 = out * 3;
+      sortPositions[d3] = sortPositions[s3];
+      sortPositions[d3 + 1] = sortPositions[s3 + 1];
+      sortPositions[d3 + 2] = sortPositions[s3 + 2];
+    }
+    out++;
+  }
+  return out;
+}
+
+function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false, pruneFloaters = false) {
   const t0 = performance.now();
   const meta = format.parsePlyHeader(buffer);
   const { count, start, stride, numProps, allFloat32, shCoeffs, shStride } = meta;
@@ -396,6 +436,12 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, 
     }
   }
 
+  if (pruneFloaters && visibleCount > 0) {
+    visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
+      const p4 = id * 4;
+      return [posOpa[p4 + 3], Math.max(scaleSigma[p4], scaleSigma[p4 + 1], scaleSigma[p4 + 2])];
+    });
+  }
   if (visibleCount < count) {
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
@@ -483,7 +529,7 @@ function occupiedSogCells(count, labels, sh0, lut) {
   return rejected > 0 && rejected <= visible * .005 ? keep : null;
 }
 
-function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, filterIsolated = false) {
+function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, filterIsolated = false, pruneFloaters = false) {
   const t0 = performance.now();
   const { count, shNCount, shCoeffs, quatEncoding, flags, hasShN, rawShStride } = format.parseSogHeader(buffer);
   const view = new DataView(buffer);
@@ -593,6 +639,14 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     }
   }
 
+  if (pruneFloaters && visibleCount > 0) {
+    visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
+      const p4 = id * 4;
+      const a = lut[sh0[p4 + 3] * 4 + 3];
+      const ms = Math.max(lut[scale[p4] * 4], lut[scale[p4 + 1] * 4], lut[scale[p4 + 2] * 4]);
+      return [a, ms];
+    });
+  }
   if (visibleCount < count) {
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
@@ -650,7 +704,7 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
   };
 }
 
-function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false) {
+function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, pruneFloaters = false) {
   const t0 = performance.now();
   const { count, chunkCount, flags, shCoeffs, shDim, chunksBytes, packedBytes, rawShBytes } = format.parseChunkHeader(buffer);
 
@@ -707,6 +761,17 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
     visibleCount++;
   }
 
+  if (pruneFloaters && visibleCount > 0) {
+    visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
+      const p4 = id * 4;
+      const c = (id >>> 8) * CHUNK4DV_FLOATS;
+      const sw = packed[p4 + 2];
+      const lx = chunks[c + 6] + (chunks[c + 9] - chunks[c + 6]) * ((sw >>> 21) * inv2047);
+      const ly = chunks[c + 7] + (chunks[c + 10] - chunks[c + 7]) * (((sw >>> 11) & 1023) * inv1023);
+      const lz = chunks[c + 8] + (chunks[c + 11] - chunks[c + 8]) * ((sw & 2047) * inv2047);
+      return [(packed[p4 + 3] & 255) * inv255, Math.exp(Math.max(lx, ly, lz))];
+    });
+  }
   if (visibleCount < count) {
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
@@ -772,7 +837,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           throw new Error('Invalid frame extent');
         }
         if (codec === 'chunk-4dv') {
-          const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration);
+          const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration, data.pruneFloaters);
           self.postMessage(
             { type: 'decoded', requestId, frameIndex, ...result },
             [
@@ -788,7 +853,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           return;
         }
         if (codec === 'sog-quantized') {
-          const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration, data.filterIsolated);
+          const result = parseSogQuantizedFrame(buffer, cameraBack, needCalibration, data.filterIsolated, data.pruneFloaters);
           self.postMessage(
             { type: 'decoded', requestId, frameIndex, ...result },
             [
@@ -808,7 +873,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           );
           return;
         }
-        const result = parsePlyFrame(buffer, cameraBack, needCalibration, data.forceFloat32);
+        const result = parsePlyFrame(buffer, cameraBack, needCalibration, data.forceFloat32, data.pruneFloaters);
         const quatBuf = result.quat.buffer;
         const scaleBuf = result.scaleSigma.buffer;
         const colorBuf = result.colorCenter.buffer;

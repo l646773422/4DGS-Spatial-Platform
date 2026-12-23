@@ -208,7 +208,7 @@ async function getObjectsCatalogMap() {
   return _objectsCatalogPromise;
 }
 
-export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex = 0, plyFast = true, alignFixture = false } = {}) {
+export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex = 0, plyFast = true, alignFixture = false, pruneFloaters = false } = {}) {
   if (!assetEntry?.exists) {
     throw new Error(`PLY asset missing: ${assetEntry?.id || 'unknown'}`);
   }
@@ -234,7 +234,7 @@ export async function loadStaticPlyAsset(assetEntry, { cold = false, cloneIndex 
     buffer = bytes.buffer;
   }
   const parseT0 = performance.now();
-  const gaussians = readPly(buffer, plyFast);
+  const gaussians = readPly(buffer, plyFast, pruneFloaters);
   const parseMs = performance.now() - parseT0;
   return {
     asset: {
