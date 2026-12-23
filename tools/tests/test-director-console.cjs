@@ -1,0 +1,165 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {run}=require('./show-browser.cjs');
+const {monitorGL}=require('../stages/soak-driver.cjs');
+
+// The isolated serve.Handler fixture uses an empty temporary library, never a real show store.
+process.env.DIRECTOR_HUB_TEST='1';
+run('director-console',async({browser,page,origin,static:offline,frame,screenshot,file})=>{
+ const errors=[],receipts=[];
+ const guests=await Promise.all(['东区','西区'].map(async name=>{
+  const tab=await browser.newPage({viewport:{width:1280,height:800}});
+  tab.on('pageerror',e=>errors.push(e.stack));
+  tab.on('console',m=>{if(m.type()==='error'||/GL_INVALID|INVALID_OPERATION|WebGL: too many errors/.test(m.text()))errors.push(m.text());});
+  tab.setDefaultTimeout(90000);
+  await tab.goto(origin+'/ar/xr/premiere.html?renderMode=pico&show=snowfield-sunrise&deviceName='+name);
+  await tab.waitForSelector('#directorName[data-live=true]');
+  await tab.check('#directorStandby');
+  return {tab,id:await tab.evaluate(()=>sessionStorage.directorId)};
+ }));
+ const [a,b]=guests;
+ await page.addInitScript(monitorGL);
+ await page.goto(origin+'/ar/home/');
+ await page.waitForSelector('.portal-card[href="../xr/director/"]');
+ await page.waitForTimeout(1000);
+ await page.screenshot({path:file('home.png'),fullPage:true});
+ await page.locator('.portal-card[href="../xr/director/"]').click();
+ await page.waitForSelector('.device:nth-child(2)');
+ await page.evaluate(async()=>{window.twin=(await import('./app.js')).monitor;});
+ const device=g=>page.locator('.device[data-id="'+g.id+'"]');
+ await device(a).locator('button').first().click();
+ page.once('dialog',dialog=>dialog.accept('东区 · 01'));
+ await device(a).locator('.rename').click();
+ await a.tab.waitForFunction(()=>document.querySelector('#directorName').textContent.includes('东区 · 01'));
+ await page.waitForFunction(()=>document.querySelector('#focus').textContent==='东区 · 01');
+ await a.tab.screenshot({path:file('foyer.png')});
+ const list=async()=>(await (await fetch(origin+'/api/director/devices')).json()).devices;
+ const send=async(action,selector,payload={},targets=[a.id],ok=true)=>{
+  let cmd;
+  if(selector){
+   const response=page.waitForResponse(r=>r.url()===origin+'/api/director/command');
+   await page.locator(selector).click();
+   const r=await response;
+   assert.equal(r.request().postDataJSON().action,action);
+   cmd=await r.json();
+  }else{
+   cmd=await (await fetch(origin+'/api/director/command',{method:'POST',body:JSON.stringify({targets,action,payload})})).json();
+  }
+  assert.deepEqual(cmd.delivered.sort(),[...targets].sort());
+  const start=Date.now();
+  while(Date.now()-start<90000){
+   const rows=await list();
+   const acks=rows.map(d=>d.lastAck).filter(ack=>ack?.cmdId===cmd.cmdId);
+   if(acks.length===targets.length){
+    for(const ack of acks)assert.equal(ack.ok,ok,action+' '+ack.message);
+    receipts.push({action,acks,afterMs:Date.now()-start});
+    console.log(action,cmd.cmdId,acks.length,ok);
+    return;
+   }
+   await page.waitForTimeout(70);
+  }
+  throw Error('Receipt timeout '+action);
+ };
+ const button=action=>'[data-action="'+action+'"]';
+ await send('selectActor','[data-cast="cat:id01"]');
+ await send('selectActor',null,{castValue:'file'},[a.id],false);
+ await send('selectShow','[data-show="prism-nova"]');
+ await a.tab.waitForFunction(()=>document.querySelector('#foyer').dataset.show==='prism-nova');
+ await b.tab.waitForFunction(()=>document.querySelector('#foyer').dataset.show==='snowfield-sunrise');
+ await Promise.all(guests.map(async({tab})=>{
+  await tab.check('#directorStandby');await tab.click('#enter');
+  await tab.waitForFunction(()=>premiere.scene?.canPerform&&premiere.scene.standby);
+  await tab.evaluate(()=>premiere.scene.boot);
+ }));
+ await page.waitForFunction(()=>twin.t?.phase==='standby');
+ await a.tab.evaluate(()=>premiere.scene.command({action:'snap'}));
+ assert.equal(await a.tab.evaluate(()=>premiere.scene.standby),true);
+ await send('startShow',button('startShow'));
+ await send('seek','#beats button:nth-child(3)');
+ await a.tab.waitForFunction(()=>premiere.scene.director.clock.running&&premiere.scene.director.clock.time>=9);
+ await send('wave','[data-side="left"]');
+ assert.equal(await a.tab.evaluate(()=>premiere.scene.lastCue.side),'left');
+ await send('kioskLock','#lock');
+ await a.tab.evaluate(()=>{
+  premiere.scene.command({action:'palm'});
+  premiere.scene.command({action:'mute'});
+ });
+ assert.equal(await a.tab.evaluate(()=>premiere.audio.muted),false);
+ assert.equal(await a.tab.evaluate(()=>!!premiere.scene.palmMode),false);
+ await send('palm',button('palm'));
+ await a.tab.waitForFunction(()=>premiere.scene.palmMode);
+ await a.tab.evaluate(()=>premiere.scene.command({action:'palm'}));
+ assert.equal(await a.tab.evaluate(()=>premiere.scene.palmMode),true);
+ assert.deepEqual(await b.tab.evaluate(()=>[premiere.scene.standby,premiere.scene.kioskLock,!!premiere.scene.palmMode]),[true,false,false]);
+ await send('returnToStandby',button('returnToStandby'));
+ await a.tab.waitForFunction(()=>premiere.scene.standby&&premiere.scene.blackStandby);
+ await send('selectShow','[data-show="snowfield-sunrise"]');
+ await a.tab.waitForFunction(()=>premiere.scene.blueprint.id==='snowfield-sunrise'&&!premiere.scene.standby);
+ await send('seek',null,{time:11});
+ await send('pause');
+ await page.waitForFunction(()=>twin.t?.showId==='snowfield-sunrise'&&twin.t.phase==='paused'&&(twin.ready||twin.error),null,{timeout:90000});
+ assert.equal(await page.evaluate(()=>twin.error),null);
+ await frame(6);
+ const display=await page.evaluate(()=>{
+  const {rig,gl,scene,target,renderer}=twin.session;
+  __captureContext(gl);
+  return {fov:rig.camera.fov,pico:rig.picoExact,samples:target.samples,hdr:target.hdr,
+   accumulation:scene.director.accumulation,glError:gl.getError(),muted:scene.audio.muted,
+   stage:renderer.stage.stageTarget.samples,time:scene.snapshot.clock.time,stageId:scene.blueprint.stage.id};
+ });
+ assert.deepEqual({...display,time:0},{pico:true,fov:92,samples:4,hdr:false,stage:4,accumulation:'direct',glError:0,muted:true,time:0,stageId:'snowfield-sunrise'});
+ assert.ok(Math.abs(display.time-11)<1);
+ await a.tab.evaluate(()=>{premiere.session.rig.yaw=.18;});
+ await page.waitForFunction(()=>Math.abs(twin.session.rig.camera.matrixWorld.elements[8])>.14);
+ const pose=await page.evaluate(()=>[twin.session.rig.camera.matrixWorld.elements[8],twin.t.viewer.matrix[8]]);
+ assert.ok(Math.abs(pose[0]-pose[1])<.05);
+ await a.tab.evaluate(()=>{premiere.session.rig.yaw=0;});
+ await page.waitForFunction(()=>document.querySelector('#toast').hidden);
+ await frame(8);await screenshot('pico');
+ await page.selectOption('#mode','cinema');
+ await page.waitForFunction(()=>twin.session.rig.camera.fov===49);
+ await page.selectOption('#mode','overhead');
+ await page.waitForSelector('#cone:not([hidden])');await frame(4);await screenshot('overhead');
+ await page.selectOption('#mode','radar');await frame(4);
+ const released=await page.evaluate(()=>{if(twin.session)throw Error('WebGL session survived');return __released();});
+ assert.equal(released.glError,0);
+ for(const [kind,row] of Object.entries(released.gl))assert.equal(row.created,row.deleted,kind);
+ await screenshot('radar');
+ await page.click('#all');
+ await send('mute',button('mute'),{},[a.id,b.id]);
+ await Promise.all(guests.map(({tab})=>tab.waitForFunction(()=>premiere.audio.muted)));
+ await page.setViewportSize({width:1024,height:768});
+ await page.waitForFunction(()=>document.querySelector('#toast').hidden);
+ await screenshot('broadcast');
+ assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+ await page.click('#single');
+ await send('selectShow',null,{showId:'prism-nova',autoStart:false});
+ await a.tab.waitForFunction(()=>premiere.scene.standby);
+ await send('ignite',button('ignite'));
+ await send('skipIntro',button('skipIntro'));
+ await a.tab.waitForFunction(()=>premiere.scene.director.clock.time>=6);
+ await send('selectActor',null,{kind:'catalog',id:'id01'});
+ await send('lens',button('lens'));
+ await send('comfort',button('comfort'));
+ await send('sandbox',button('sandbox'));
+ await send('reality',null,{vr:false});
+ await a.tab.waitForFunction(()=>premiere.scene.director.viewerLens&&premiere.scene.sandbox&&
+  premiere.scene.intro.reducedMotion&&!premiere.scene.isInVr);
+ await send('togglePlay',button('togglePlay'));
+ assert.equal(await a.tab.evaluate(()=>premiere.scene.director.playing),false);
+ await send('play');
+ await send('replay',button('replay'));
+ await a.tab.waitForFunction(()=>premiere.scene.director.playing&&premiere.scene.director.clock.time<3);
+ await send('exitXr');
+ await a.tab.waitForSelector('#foyer');
+ await page.goto(offline+'/ar/xr/director/');
+ await page.waitForFunction(()=>document.querySelector('#network').textContent.includes('不可用'));
+ await page.goto(offline+'/ar/xr/premiere.html');
+ await page.waitForSelector('#enter:enabled');
+ assert.equal(await page.isVisible('#directorLink'),false);
+ await page.goto(origin+'/ar/xr/premiere.html?director=0');
+ await page.waitForSelector('#enter:enabled');
+ assert.equal(await page.isVisible('#directorLink'),false);
+ assert.deepEqual(errors,[]);
+ return {receipts,display,pose,released,errors};
+},{width:1536,height:960},['--disable-background-timer-throttling','--disable-renderer-backgrounding']);

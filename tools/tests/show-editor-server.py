@@ -1,6 +1,7 @@
 """Isolated editor and read-only theatre for browser checks. No real library writes."""
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import secrets
 import sys
@@ -32,6 +33,8 @@ def start(stack, handler, store, root):
     if handler is TheatreHandler:
         server.files, server.version = sources(ROOT / "ar")
     server.shows = store
+    if store and handler is QuietEditor and os.getenv("DIRECTOR_HUB_TEST") == "1":
+        server.director_hub = serve.DirectorHub()
     server.upload_storage = serve.LocalUploadStorage(root / "uploads")
     worker = threading.Thread(target=server.serve_forever, args=(.05,), daemon=True)
     worker.start()
