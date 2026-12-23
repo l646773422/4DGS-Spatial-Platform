@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#101318">
+ <title>导演后台 · LUMINA</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./style.css">
+ <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header>
+ <a href="../../home/" title="返回主页">← 主页</a>
+ <div class="brand">
+  <svg viewBox="-24 -24 48 48" aria-hidden="true"><ellipse rx="22" ry="10" transform="rotate(-38)"/><ellipse rx="22" ry="10" transform="rotate(38)"/><path fill="currentColor" d="M0-23Q2-2 15 0Q2 2 0 23Q-2 2-15 0Q-2-2 0-23"/></svg>
+  <div><h1>导演后台</h1><small>LUMINA / LIVE DIRECTOR</small></div>
+ </div>
+ <span id="network">正在连接</span>
+ <div id="scope" role="group" aria-label="控制范围">
+  <button id="single" aria-pressed="true" title="仅控制当前选中的头显">单机控制</button>
+  <button id="all" aria-pressed="false">全部群控</button>
+ </div>
+ <button id="lock" data-action="kioskLock" aria-pressed="false"><i data-icon="lock"></i>防误触锁</button>
+</header>
+<section id="strip" aria-label="头显列表">
+ <div id="devices"></div>
+ <select id="mode" aria-label="监看视角">
+  <option value="pico">PICO 1:1 · 92°</option>
+  <option value="cinema">影院 49°</option>
+  <option value="overhead">上帝俯视</option>
+  <option value="radar">纯 2D 雷达</option>
+ </select>
+</section>
+<main>
+ <section class="monitor" aria-label="实时监看">
+  <div class="slate"><strong id="focus">实时监看</strong><span id="title"></span><small id="signal">数字孪生</small></div>
+  <div id="stage" data-view="pico" class="idle">
+   <canvas id="screen"></canvas>
+   <div id="shade">等待头显接入</div>
+   <div id="cone" hidden></div>
+   <div class="hud"><span id="phase">待机</span><span id="zone"></span></div>
+   <canvas id="radar" aria-label="舞台与观众位置"></canvas>
+   <div id="legend"><span>舞者</span><span>观众</span><span>观影区</span></div>
+   <div id="notice"></div>
+   <div id="toast" role="status" hidden></div>
+   <progress hidden id="progress"></progress>
+  </div>
+  <div class="transport">
+   <div class="time"><h2>演出时间轴</h2><span id="elapsed">00:00.0</span><small id="duration">/ 00:00.0</small></div>
+   <div id="track">
+    <input id="seek" type="range" min="0" max="28" step=".05" value="0" aria-label="演出进度" disabled>
+    <div id="beats"></div>
+   </div>
+  </div>
+ </section>
+ <aside>
+  <section>
+   <div class="heading"><h2>演出流程</h2><small id="target">未选择头显</small></div>
+   <div class="pad">
+    <button data-action="startShow" class="go"><i data-icon="play"></i>一键启幕</button>
+    <button data-action="togglePlay"><i data-icon="pause"></i><span id="playLabel">暂停 / 续播</span></button>
+    <button data-action="skipIntro"><i data-icon="skip"></i>跳过序章</button>
+    <button data-action="replay"><i data-icon="replay"></i>重播</button>
+    <button data-action="returnToStandby"><i data-icon="standby"></i>退回候场</button>
+    <button data-action="exitXr" class="danger"><i data-icon="exit"></i>退出 XR</button>
+   </div>
+  </section>
+  <section>
+   <div class="heading"><h2>剧目热切换</h2><label><input type="checkbox" id="auto" checked><span id="autoText">切换后自动启幕</span></label></div>
+   <div id="shows"></div>
+  </section>
+  <section>
+   <div class="heading"><h2>舞者片源</h2><small id="actor"></small></div>
+   <div id="casts"></div>
+  </section>
+  <section>
+   <div class="heading"><h2>实时特效</h2><small>CUE PAD</small></div>
+   <div class="pad">
+    <button data-action="wave" data-side="left"><i data-icon="wave"></i>左光波</button>
+    <button data-action="wave" data-side="right"><i data-icon="wave"></i>右光波</button>
+    <button data-action="ignite"><i data-icon="star"></i>星核点火</button>
+    <button data-action="sandbox"><i data-icon="lotus"></i>流金莲灯</button>
+    <button data-action="lens"><i data-icon="eye"></i>透视镜</button>
+    <button data-action="reality"><i data-icon="vr"></i>MR ↔ VR</button>
+    <button data-action="palm"><i data-icon="hand"></i>掌上舞者</button>
+    <button data-action="mute"><i data-icon="mute"></i>静音</button>
+    <button data-action="comfort"><i data-icon="moon"></i>低运动</button>
+   </div>
+  </section>
+ </aside>
+</main>
+</body>
+</html>
