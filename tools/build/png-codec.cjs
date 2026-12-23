@@ -166,6 +166,36 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
       if (mae > worstTileMae) worstTileMae = mae;
     }
   }
+  // 8x8 foreground luminance SSIM (Wang et al. 2004, C1=(0.01*255)^2, C2=(0.03*255)^2).
+  const C1 = 6.5025, C2 = 58.5225;
+  let ssimSum = 0, ssimBlocks = 0;
+  for (let by = 0; by < height; by += 8) {
+    const yEnd = Math.min(height, by + 8);
+    for (let bx = 0; bx < width; bx += 8) {
+      const xEnd = Math.min(width, bx + 8);
+      let n = 0, fgInBlock = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+      for (let y = by; y < yEnd; y++) {
+        for (let x = bx; x < xEnd; x++) {
+          const i = (y * width + x) * 4;
+          if (base[i + 3] > 0 || cand[i + 3] > 0) fgInBlock++;
+          const lx = 0.299 * base[i] + 0.587 * base[i + 1] + 0.114 * base[i + 2];
+          const ly = 0.299 * cand[i] + 0.587 * cand[i + 1] + 0.114 * cand[i + 2];
+          sx += lx; sy += ly; sxx += lx * lx; syy += ly * ly; sxy += lx * ly;
+          n++;
+        }
+      }
+      if (!fgInBlock || n === 0) continue;
+      const mx = sx / n, my = sy / n;
+      const vx = Math.max(0, sxx / n - mx * mx);
+      const vy = Math.max(0, syy / n - my * my);
+      const cov = sxy / n - mx * my;
+      const num = (2 * mx * my + C1) * (2 * cov + C2);
+      const den = (mx * mx + my * my + C1) * (vx + vy + C2);
+      ssimSum += den > 0 ? num / den : 1;
+      ssimBlocks++;
+    }
+  }
+  const fgSsim = ssimBlocks > 0 ? +(ssimSum / ssimBlocks).toFixed(5) : 1;
   const fullMse = totalPixels > 0 ? fullSqErr / (totalPixels * 3) : 0;
   const fgMse = fgPixels > 0 ? fgSqErr / (fgPixels * 3) : 0;
   const toPsnr = mse => (mse === 0 ? null : +(10 * Math.log10((255 * 255) / mse)).toFixed(3));
@@ -175,6 +205,7 @@ function compareRgba(base, cand, width, height, { tileSize = 16, highErrThreshol
     mae: +(totalPixels > 0 ? fullAbsErr / (totalPixels * 3 * 255) : 0).toFixed(6),
     fgExact: fgSqErr === 0 && alphaAbsErr === 0,
     fgPsnrDb: fgPixels > 0 ? toPsnr(fgMse) : null,
+    fgSsim,
     fgMae: +(fgPixels > 0 ? fgAbsErr / (fgPixels * 3 * 255) : 0).toFixed(6),
     fgPixels,
     alphaMae: +(totalPixels > 0 ? alphaAbsErr / (totalPixels * 255) : 0).toFixed(6),

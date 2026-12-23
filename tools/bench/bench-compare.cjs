@@ -132,8 +132,12 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
     minAbsMs = 0.10,
     aaNoiseMap = null,
     lossy = false,
+    allowPointDrop = false,
     minFgPsnrDb = 40.0,
+    minFgSsim = 0.985,
     maxFgMae = 1.5 / 255,
+    maxWorstTileMae = 0.035,
+    maxHighErrRatio = 0.005,
     maxMaskMismatch = 0.005,
     minRunsForVerdict = 5,
     paired = false,
@@ -186,9 +190,11 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
     // 2. Workload consistency guard (prevents fake wins via fewer animated frames / unready repeats / low sort).
     const bw = br.workloadGuard || {};
     const cw = cr.workloadGuard || {};
+    let pointsDeltaPct = null;
     if (Number.isFinite(bw.meanSubmittedPoints) && Number.isFinite(cw.meanSubmittedPoints) && bw.meanSubmittedPoints > 0) {
       const ptRatio = cw.meanSubmittedPoints / bw.meanSubmittedPoints;
-      if (ptRatio < 0.90) {
+      pointsDeltaPct = +((ptRatio - 1) * 100).toFixed(2);
+      if (!allowPointDrop && ptRatio < 0.90) {
         scenarioWorkloadIssues.push(`submitted-points-dropped (${bw.meanSubmittedPoints.toFixed(0)} -> ${cw.meanSubmittedPoints.toFixed(0)})`);
       }
     }
@@ -233,7 +239,10 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
         const cmp = compareRgba(bImg.data, cImg.data, bImg.width, bImg.height);
         const qualityAlert = !bcp.expectEmpty && !cmp.exact && (
           (cmp.fgPsnrDb !== null && cmp.fgPsnrDb < minFgPsnrDb) ||
+          (Number.isFinite(cmp.fgSsim) && cmp.fgSsim < minFgSsim) ||
           cmp.fgMae > maxFgMae ||
+          cmp.worstTileMae > maxWorstTileMae ||
+          cmp.highErrPixelRatio > maxHighErrRatio ||
           cmp.maskMismatchRatio > maxMaskMismatch
         );
         let diffPngRel = null;
@@ -244,7 +253,7 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
           diffPngRel = `diffs/${diffName}`;
         }
         if (qualityAlert) {
-          scenarioQualityAlerts.push(`${bcp.id}:fgPsnr=${cmp.fgPsnrDb ?? 'exact'}dB,fgMae=${(cmp.fgMae * 255).toFixed(2)}/255,maskDiff=${(cmp.maskMismatchRatio * 100).toFixed(3)}%`);
+          scenarioQualityAlerts.push(`${bcp.id}:fgPsnr=${cmp.fgPsnrDb ?? 'exact'}dB,fgSsim=${cmp.fgSsim ?? 1},fgMae=${(cmp.fgMae * 255).toFixed(2)}/255,tileMae=${(cmp.worstTileMae * 255).toFixed(1)}/255,maskDiff=${(cmp.maskMismatchRatio * 100).toFixed(3)}%`);
         }
         visualComparisons.push({ checkpoint: bcp.id, ...cmp, qualityAlert, diffPngRel });
       }
@@ -308,6 +317,7 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
       scenarioId: br.scenarioId,
       mode: br.mode,
       verdict,
+      pointsDeltaPct,
       metricStats,
       visualComparisons,
       hardFailures: scenarioHardFails,
@@ -331,6 +341,8 @@ function compareBenchArchives(baselineDir, candidateDir, options = {}) {
     candidateDir,
     primaryMetrics,
     lossy,
+    allowPointDrop,
+    qualityThresholds: { minFgPsnrDb, minFgSsim, maxFgMae, maxWorstTileMae, maxHighErrRatio, maxMaskMismatch },
     minRunsForVerdict,
     paired,
     envIssues,
@@ -374,7 +386,7 @@ function formatMarkdownReport(cmp) {
   lines.push('', '| Pipeline | Scenario | Verdict | GPU p50 | CPU p50 | Sort p50 | Angle p95 | Visual Guard |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const s of cmp.scenarios) {
     const vis = s.visualComparisons.length
-      ? s.visualComparisons.map(v => `${v.checkpoint}:${v.exact ? 'exact' : `${v.fgPsnrDb ?? 'n/a'}dB`}${v.qualityAlert ? '!' : ''}`).join(', ')
+      ? s.visualComparisons.map(v => `${v.checkpoint}:${v.exact ? 'exact' : `${v.fgPsnrDb ?? 'n/a'}dB/s${(v.fgSsim ?? 1).toFixed(3)}`}${v.qualityAlert ? '!' : ''}`).join(', ')
       : '-';
     lines.push(`| ${s.pipeline} | ${s.scenarioId} | **${s.verdict}** | ${fmtDelta(s.metricStats.gpuRenderPassMs)} | ${fmtDelta(s.metricStats.cpuFrameMs)} | ${fmtDelta(s.metricStats.sortWorkerMs)} | ${fmtDelta(s.metricStats.sortAngleDeg, '°')} | ${vis} |`);
   }
@@ -408,23 +420,32 @@ function formatHtmlReport(cmp) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   const pos = [];
-  const opts = { primaryMetrics: ['gpuRenderPassMs', 'cpuFrameMs'], lossy: false, minRunsForVerdict: 5, paired: false };
+  const opts = { primaryMetrics: ['gpuRenderPassMs', 'cpuFrameMs'], lossy: false, allowPointDrop: false, minRunsForVerdict: 5, paired: false };
+  let failOnRegress = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--primary') opts.primaryMetrics = args[++i].split(',').filter(Boolean);
     else if (a === '--lossy') opts.lossy = true;
+    else if (a === '--allow-point-drop') opts.allowPointDrop = true;
     else if (a === '--paired') opts.paired = true;
     else if (a === '--min-runs') opts.minRunsForVerdict = Number(args[++i]) || 5;
     else if (a === '--min-pct') opts.minPct = Number(args[++i]) || 3;
+    else if (a === '--min-psnr') opts.minFgPsnrDb = Number(args[++i]);
+    else if (a === '--min-ssim') opts.minFgSsim = Number(args[++i]);
+    else if (a === '--max-tile-mae') opts.maxWorstTileMae = Number(args[++i]);
+    else if (a === '--fail-on-regress') failOnRegress = true;
     else if (a === '--out') opts.outDir = args[++i];
     else pos.push(a);
   }
   if (pos.length < 2) {
-    console.error('Usage: node tools/bench-compare.cjs <baselineDir> <candidateDir> [--primary gpuRenderPassMs,cpuFrameMs] [--lossy] [--paired] [--min-runs 5] [--out <dir>]');
+    console.error('Usage: node tools/bench/bench-compare.cjs <baselineDir> <candidateDir> [--primary gpuRenderPassMs,cpuFrameMs] [--lossy] [--allow-point-drop] [--paired] [--min-runs 5] [--min-psnr 40] [--min-ssim 0.985] [--fail-on-regress] [--out <dir>]');
     process.exit(2);
   }
   const res = compareBenchArchives(pos[0], pos[1], opts);
   console.log(formatMarkdownReport(res));
+  if (failOnRegress && (res.overallVerdict === 'REGRESS' || res.overallVerdict === 'INVALID' || res.overallQualityAlerts.length > 0)) {
+    process.exit(1);
+  }
 }
 
 module.exports = { compareBenchArchives, formatMarkdownReport, bootstrapDiffCI };
