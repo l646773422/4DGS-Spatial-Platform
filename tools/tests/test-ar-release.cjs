@@ -85,10 +85,11 @@ async function checkReview(page,base){
  await page.selectOption('#actor','id01');
  await page.locator('[data-stage="prism-nova"]').click();
  const main=await links(stages[0],'id01');
- // Decode the actual public JPGs even when the review uses CSS images.
+ // Decode the actual public cover JPGs (matching stageCover() in show-blueprint.js).
  await page.evaluate(async names=>Promise.all(names.map(async name=>{
   const image=new Image();
-  image.src=new URL('review/'+name+'.jpg',location.href);
+  const rel=name==='snow-sunrise-16k'?'../content/environments/snow-sunrise/nz.jpg':'review/'+name+'.jpg';
+  image.src=new URL(rel,location.href);
   await image.decode();
   if(image.naturalWidth<320||image.naturalHeight<180)throw Error('Bad thumbnail '+name);
  })),venues);

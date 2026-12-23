@@ -130,7 +130,8 @@ test('external clock activates nearest fresh resident frame instead of freezing 
 test('slow remote stream leads prefetch ahead and forward seek does not abort in-flight Range fetches', () => {
   let aborts = 0;
   const reader = { abort() { aborts++; } };
-  const { ctrl } = makeController({ frameCount: 250, slotCount: 14, reader });
+  const { actor, ctrl } = makeController({ frameCount: 250, slotCount: 14, reader });
+  actor.externalClock = null;
   ctrl.requestNextSort = () => {};
   ctrl.pumpPrefetch = currentIdx => { ctrl.targetFrameHint = currentIdx; };
   ctrl.avgDecodeMs = 400; // 10 frames at 25fps (simulating Wi-Fi Range latency)
