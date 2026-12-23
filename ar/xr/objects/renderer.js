@@ -265,6 +265,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  render(frame,scene,framebuffer){
   if(scene.blackout&&!this.desktopTarget){
+   if(scene.state?.arrival)return this.renderWaitingPanel(frame,scene,framebuffer);
    this.clear(framebuffer,true);
    for(const view of frame.views)frame.evidence?.eye(view.eye);
    return frame.views.length;
@@ -328,7 +329,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  opaqueBackground(scene){
   if(this.desktopTarget||this.blendMode==='additive'||scene.isInVr===false||scene.lens?.opacity>0)return false;
   if(scene.focusPanel)return this.blendMode==='opaque';
-  if(this.premiere&&scene.state.arrival)return true;
+  if(this.premiere&&(scene.state.arrival||scene.blackout))return true;
   const {stageState,environment}=scene;
   if(this.stage){
    // The stage edge can be fully visible while the rest of the house is still fading in.

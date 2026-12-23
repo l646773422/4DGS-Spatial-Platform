@@ -20,7 +20,7 @@ import {ShowTransport} from './transport.js';
 import {StagePillV2,standbyControls} from './dock.js';
 import {InputOwnershipStack} from './input.js';
 import {viewingZone} from './viewing-zone.js';
-import {arrivalPanel} from './arrival.js';
+import {arrivalPanel,standbyPanel} from './arrival.js';
 import {premiereAccumulation} from './render-options.js';
 
 const profile='premiere-v2';
@@ -636,9 +636,10 @@ export class PremiereScene extends XRObjectScene{
    lastCue:this.lastCue?.revision===timecode.revision?this.lastCue:null,palm:this.palmAnchor,owners:user.owners};
   const zone=!this.editor&&!arriving&&!this.standby&&timecode.time>=line.awakenAtSec?
    viewingZone(state.stageRoot,m):null;
+  const blackout=this.blackStandby&&this.standby&&!arriving;
   return this.snapshot={...state,line,profile,pill,zone,rays:user.rays,handInputs:frame.inputs,interaction,
-   blackout:this.blackStandby&&this.standby&&!arriving,
-   guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),
+   blackout,
+   guides:[],...(arriving?arrivalPanel(this,frame,state.state):blackout?standbyPanel(this,frame,state.state):{panel:null}),
    snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
  }
 }
