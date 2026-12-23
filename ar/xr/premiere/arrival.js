@@ -55,6 +55,15 @@ export function arrivalPanel(scene,frame,state){
  };
 }
 
+// Calm opaque-black waiting card while the headset holds in director standby.
+export function standbyPanel(scene,frame,state){
+ const title=scene.blueprint?.title||scene.director?.show?.programme?.title||'';
+ return {
+  panel:multiply(frame.viewerMatrix,translated(0,-.06,-1.75)),panelSize:[1.08,.84375],panelOpacity:1,
+  state:{...state,arrival:{standby:true,label:'演出即将开始',title,time:frame.time,reduced:scene.intro.reducedMotion}}
+ };
+}
+
 export function paintArrival(c,canvas,{arrival,stressHud}){
  c.clearRect(0,0,canvas.width,canvas.height);
  if(!arrival&&stressHud){
@@ -99,6 +108,16 @@ export function paintArrival(c,canvas,{arrival,stressHud}){
   c.fillStyle='#fff8ea';c.font='500 46px sans-serif';c.fillText(label,512,406);
   c.fillStyle='#f4dfb9';c.font='26px sans-serif';
   c.fillText(arrival.prompt?'请处理头显系统提示，返回后自动继续':'等待头显就绪',512,470);
+  c.restore();return;
+ }
+ if(arrival.standby){
+  const pulse=reduced?1:.62+.38*Math.sin(time*.0024);
+  c.fillText('L U M I N A  ·  星 穹 剧 场',512,332);
+  c.fillStyle='#fff8ea';c.font='500 48px sans-serif';c.fillText(label,512,404);
+  c.fillStyle='#f4dfb9';c.font='25px sans-serif';
+  c.fillText(arrival.title?`《${arrival.title}》 · 请舒适佩戴，静候启幕`:'请舒适佩戴，静候启幕',512,462);
+  c.globalAlpha=pulse;c.fillStyle='#e5c387';
+  c.beginPath();c.roundRect(452,492,120,4,2);c.fill();
   c.restore();return;
  }
  c.fillText('L U M I N A    /    0'+(step+1)+'   ·   03',512,338);
