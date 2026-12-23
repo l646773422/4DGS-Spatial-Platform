@@ -52,3 +52,19 @@ docs/**/evidence/**/*.gz
 # Editable shows and media are mounted by the LAN hosts only.
 /local-shows/
 /local-media/
+
+# Android builds, signing material and offline delivery files
+**/.gradle/
+/android/offline-pico/**/build/
+/android/offline-pico/local.properties
+*.apk
+*.aab
+*.obb
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pem
+media-*.bin
+offline-manifest.sig
+offline-manifest.json

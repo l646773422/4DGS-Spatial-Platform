@@ -4,9 +4,10 @@ const size=report=>encoder.encode(JSON.stringify(report)).byteLength;
 const privateKey=/^(?:authorization|token|password|cookie|file|originalName|filename|localPath|href)$/i;
 
 function redact(value){
- if(!/[.:#=?]|Bearer\s/i.test(value))return value;
+ if(!/[.:#=?]|Bearer\s|\/s\//i.test(value))return value;
  let text=value.replace(/(https?:\/\/[^\s?#)]+)([?#][^\s)]*)/gi,(_,path,query)=>
   path+(query.match(/:\d+:\d+$/)?.[0]??''))
+  .replace(/\/s\/[A-Za-z0-9_-]+/g,'/[session]')
   .replace(/(?:file:\/\/|\b[a-z]:[\\/])[^\r\n)]*/gi,'[local]')
   .replace(/(?:[?&#]?(?:token|authorization|access_token)=|Bearer\s+)[^\s&)]+/gi,'[redacted]');
  if(/\.(?:gsseq|gseq|i3dv|ply|ftc)\b/i.test(text))
