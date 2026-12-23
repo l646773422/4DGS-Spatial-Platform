@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {upload} from './assets.js';
-import {renderMap} from './sky-bake.js';
+import {renderMap,renderPanorama,alpineGLSL} from './sky-bake.js';
 import {direction,skySlice,sunriseAltitude} from './natural-light.js';
 
 // Spend 2.4x the angular resolution on the valley and the two sun dogs.
@@ -11,29 +11,37 @@ export const snowMapping=`
  const vec2 slopeRange=vec2(-.06,.42);
 `;
 
-const rock=snowMapping+`
+const rock=snowMapping+alpineGLSL+`
  uniform highp sampler2D skyline;
- varying vec2 st;
  uniform sampler2D relief,cragStone;
  vec2 strataUV(float az,float y,float ring){
-  return vec2(az*(2.4+ring*1.4),y*.099+sin(az*17.)*.15);
+  return vec2(az*.15915494309*(15.+ring*9.),y*.099+sin(az*17.)*.15);
  }
  vec3 mountain(float az,float y,float h,float ring){
   vec2 bedding=strataUV(az,y,ring);
   float t=clamp(y/max(.03,h),.025,.978);
-  vec2 faceCoord=vec2(az*149.,y*1.37);
+  vec2 radial=vec2(sin(az),cos(az));
+  vec2 faceCoord=radial*149.+vec2(y*1.37,y*.49);
   vec2 erode=vec2(rockNoise(faceCoord+5.213),rockNoise(faceCoord*1.31));
   vec2 range=vec2(ring*.25,ring>1.?.5:.25);
   vec2 uv=vec2(az*.15915494309+.5,1.-(range.x+range.y*t))+(erode-.5)*vec2(.00076,.0047);
   vec3 detail=pow(max(vec3(0.),textureLod(relief,uv,0.).rgb),vec3(.455));
-  float strata=textureGrad(cragStone,bedding+erode*.071,dFdx(bedding),dFdy(bedding)).g;
-  float chips=rockNoise(vec2(az*957.,y*4.6)+erode);
+  float strata=textureLod(cragStone,bedding+erode*.071,0.).g;
+  float chips=rockNoise(radial*957.+vec2(y*4.6,y*1.8)+erode);
+  // Follow the fall line down each spur. Small offset gullies break up
+  // the large rock planes without turning the entire face into speckle.
+  float u=az*.15915494309+.5;
+  float run=u+.007*(1.-t)*sin(az*21.+ring)+.00057*(erode.x-.5);
+  float fold=spur(run,171.,ring+6.)+.43*spur(run,461.,ring+13.);
+  float rib=1.-smoothstep(.012,.16,abs(fold));
+  float facet=smoothstep(-.08,.08,fold*sign(sin(az+.17453)));
+  float ledge=smoothstep(.35,.71,strata+.24*chips);
   float grain=clamp(.64*sqrt(strata)+.42*chips,0.,1.);
-  float snow=smoothstep(.28,.91,detail.r+.73*(grain-.47));
+  float snow=smoothstep(.37,.79,detail.r+.43*(grain-.47)+.19*rib+.16*(ledge-.5)-.29*abs(fold));
   float fine=.18+abs(erode.y-.5)*.77+.22*rockNoise(faceCoord*3.21);
   float slope=clamp(.42+(.5-detail.g)*sign(sin(az+.17453))*1.55+.14*(grain-.36),0.,1.);
   float summit=smoothstep(.49,.98,t+.047*fine);
-  float scale=.71+.68*grain;
+  float scale=(.72+.59*grain)*(.74+.4*facet+.24*rib);
   // Bake the settled light. The live dawn uses the blue channel for
   // shadow detail before sunlight reaches the rock faces.
   float shade=(.135+.83*detail.b+.34*slope+.19*fine)*scale;
@@ -41,14 +49,16 @@ const rock=snowMapping+`
   float gold=(.28+.83*snow)*(.59+.31*detail.b+.26*fine)*scale;
   vec3 crag=vec3(.105,.175,.327)*mix(vec3(.16,.193,.25),vec3(1.),snow)*shade;
   crag+=vec3(.767,.285,.092)*smoothstep(.51,.865,onset+.13)*gold;
+  float rim=exp2(-max(0.,1.-y/max(.03,h))*67.);
+  crag+=vec3(.79,.49,.27)*rim*(.16+.45*slope+.22*ledge);
   float a=abs(az+.17453);
   float closeSun=exp2(-min(a,2.*PI_N-a)*4.1);
   float centre=1.-smoothstep(.052,.226,abs(az));
-  float haze=clamp(.043+.071*ring+.26*(1.-t)+.23*centre+.16*closeSun,.06,.91);
+  float haze=clamp(.026+.113*ring+.29*(1.-t)+.23*centre+.16*closeSun,.06,.91);
   vec3 veil=vec3(.176,.245,.39)+vec3(1.,.377,.127)*.64*closeSun;
   return mix(crag,veil,haze);
  }
- void main(){
+ vec4 panoramaAt(vec2 st){
   float a=(st.x-.5)*arc;
   float angle=a-stretch*clamp(a/(1.+stretch),-valley,valley);
   vec2 dir=vec2(sin(angle),-cos(angle));
@@ -58,14 +68,20 @@ const rock=snowMapping+`
    float ring=float(i),radius=i==0?46.:i==1?90.:180.;
    vec2 hit=ringHit(house.xz,dir,radius);
    float h=profileHeight(skyline,ring,hit.x);
+   // Protect the authored solar notch and the low saddles. The same
+   // unmodified heightfield still casts the live direct shadows.
+   float weight=smoothstep(.026,.098,abs(angle+.17453))*smoothstep(.022,.085,h/radius);
+   h+=radius*.021*weight*arete(hit.x*.15915494309+.5,ring);
    float y=house.y+hit.y*slope;
-   float px=max(.003,.65*fwidth(h-y));
+   float px=radius*.00032;
+   if(y>h+px||y<-.43)continue;
    float cover=smoothstep(-px,px,h-y)*smoothstep(-.43,.26,y);
    vec3 rgb=mountain(hit.x,y,h,ring);
    acc+=vec4(rgb,1.)*((1.-acc.a)*cover);
+   if(acc.a>=1.)break;
   }
   // Two units of linear radiance leave room for sunlit snow.
-  gl_FragColor=vec4(.5*acc.rgb,acc.a);
+  return vec4(.5*acc.rgb,acc.a);
  }
 `;
 
@@ -159,7 +175,7 @@ export async function bakeSnow(layers,signal){
  fillCrest(skyline.value.image.data);
  let mountainMap,cirrusMap;
  await upload(renderer,signal,()=>{
-  mountainMap=renderMap(layers,'Snowfield ridges',2048,320,
+  mountainMap=renderPanorama(layers,'Snowfield ridges',1024,
    rock,{relief,cragStone,skyline});
  });
  globalThis.premiere?.trace?.step('snowfield-ridges');

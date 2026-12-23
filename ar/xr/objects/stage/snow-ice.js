@@ -228,6 +228,9 @@ export const drifts={colourNoise:true,fields:{morningMap:'ICE_AIR'},partition:pa
   float r=length(p.xz);
   mediump vec3 fine=texture2D(dataMap,tile).rgb;
   mediump vec3 drift=texture2D(baseMap,p.xz*.096).rgb;
+  // The old ice wall is still occluded in the baked AO and local horizon.
+  // Fade those channels outside the pillars, retaining live ridge shadows.
+  atlas=mix(atlas,vec3(1.,1.,0.),smoothstep(11.5,15.,r));
   float direct=bankSun(atlas,r)*(1.-actorShade(p,sun,7.5));
   float tint=mix(1.,.71+.36*drift.r+.23*drift.b,smoothstep(2.3,3.,r));
   #ifdef PURE_DRIFT
@@ -263,25 +266,6 @@ export const columns={fragment:`
   float snow=smoothstep(.49,.76,n.y+(fine.r-.5)*.54);
   if(snow>0.)c=mix(c,powderLight(v,n,fine,atlas,direct,varN),snow);
   return c+vec3(.012,.024,.033)*smoothstep(.08,.76,p.y)*lightLevel;
- }`};
-
-export const glacier={fragment:`
- vec3 finishSurface(vec3 v,vec3 atlas){
-  vec3 n=bumpNormal(texture2D(bumpMap,tile*.31).rgb,.6);
-  vec3 powderPack=texture2D(dataMap,tile*.29).rgb;
-  float thickness=clamp(paint.r+.41*powderPack.r+.11*powderPack.g,0.,1.);
-  float back=pow(max(0.,dot(-v,sun)),6.);
-  float varN=normalVariance(n);
-  float rim=schlick(.045,abs(dot(n,v)))*(1.-.18*smoothstep(.01,.16,specularKernel(varN)));
-  vec3 shadow=mix(vec3(.022,.058,.128),vec3(.084,.178,.286),thickness);
-  vec3 ice=shadow*(.75+.52*powderPack.b+.15*paint.g);
-  ice+=vec3(.056,.109,.168)*(.17+.86*max(0.,-n.z)+.44*back+.72*rim);
-  ice+=vec3(.73,.335,.118)*max(0.,dot(n,sun))*.52*theatreCues.z;
-  float fill=smoothstep(.04,.74,n.y+.45*powderPack.g+.42*powderPack.r-.22);
-  vec3 bed=powderLight(v,n,powderPack,atlas,theatreCues.z*.64,varN);
-  vec3 c=mix(ice*(.086+.91*lightLevel),bed,fill*.86);
-  c=mix(c,skyFill(),.22+.34*smoothstep(.2,1.5,1.6-p.y));
-  return c*(.44+.56*atlas.r);
  }`};
 
 export const bronze={fragment:`

@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three/build/three.module.min.js';
 import {upload} from './assets.js';
-import {renderMap} from './sky-bake.js';
+import {renderMap,renderPanorama} from './sky-bake.js';
 import {panorama} from './steppe-panorama.js';
 
 // The noise volume is transient. Filtering the same continuous field for
@@ -75,13 +75,14 @@ export async function bakeSteppe(layers,signal,direction){
  const sun={value:direction};
  let land,sky;
  await upload(renderer,signal,()=>{
-  land=renderMap(layers,'Steppe skyline',4096,352,panorama,{altai,aerial,skyline,sun});
+  land=renderPanorama(layers,'Steppe skyline',768,panorama,{altai,aerial,skyline,sun});
  });
  globalThis.premiere?.trace?.step('steppe-skyline');
  await upload(renderer,signal,()=>{
   const noise=vapour();
   try{
-   sky=renderMap(layers,'Steppe clouds',2304,576,clouds,{cumulus,sun,vapour:{value:noise}});
+   const width=Math.min(renderer.capabilities.maxTextureSize,2304);
+   sky=renderMap(layers,'Steppe clouds',width,576,clouds,{cumulus,sun,vapour:{value:noise}});
   }finally{noise.dispose();}
  });
  globalThis.premiere?.trace?.step('steppe-clouds');
