@@ -65,6 +65,31 @@ test('a clean exit has no crash, a missing terminal checkpoint is explicitly inc
  await settle();
 });
 
+test('a newer clean run supersedes older unclosed or fatal runs and dismissal persists across reloads',async t=>{
+ const h=harness(t);
+ let now=Date.now();
+ t.mock.method(Date,'now',()=>now);
+ const r=h.create();
+ r.startRun(context);
+ const staleId=r.runId;
+ assert.equal(h.create().recoverPreviousCrash().runId,staleId);
+ now+=5000;
+ r.startRun(context);
+ r.finish({stopReason:'user-exit',firstFatal:null});
+ assert.equal(h.create().recoverPreviousCrash(),null);
+ now+=5000;
+ r.startRun(context);
+ const fatalId=r.runId;
+ r.stopIntent(failure());r.finish(failure());
+ assert.equal(h.create().recoverPreviousCrash().runId,fatalId);
+ r.dismissFault(fatalId);
+ assert.equal(h.create().recoverPreviousCrash(),null);
+ r.survived(fatalId,1);
+ assert.equal(h.create().recoverPreviousCrash(),null);
+ await settle();
+ assert.equal(h.create().recoverPreviousCrash(),null);
+});
+
 test('only a confirmed 201 save ACK clears delivery, stale ACK cannot clear a newer record',async t=>{
  const h=harness(t);
  let release;

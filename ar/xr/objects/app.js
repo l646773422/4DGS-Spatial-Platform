@@ -205,9 +205,10 @@ const host=new WebXRSessionHost($('xrCanvas'),diagnostics,{
    const asset=decodedAssets.get(TABLE_ENTRY.id)??await loadDisplayTable(signal);
    signal.throwIfAborted();decodedAssets.set(TABLE_ENTRY.id,asset);if(!deferInstall)api.install(asset);return asset;
   }
-  const virtual=diagnostics.current.sessionMode==='immersive-vr';
+  const virtual=diagnostics.current.sessionMode==='immersive-vr',serial=host.serial;
   let expectedHandle=launchRoomHandle;
-  scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred:activePreferred,snapMode,exit:()=>queueMicrotask(()=>host.stop()),
+  scene=new XRObjectScene(engine,catalog,{virtual,media:api,preferred:activePreferred,snapMode,
+   exit:()=>setTimeout(()=>{if(host.serial===serial)host.stop();},0),
    preset:launchPreset,show:launchShow,anchored:launchRoom,audio:showAudio,
    stageConfig:{id:'off',transition:'blueprint'},
    statueHold:false,

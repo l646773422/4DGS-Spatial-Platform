@@ -112,14 +112,24 @@ export class ReportStore{
  }
  previous(){
   this.prune();
-  return [...this.entries.values()].map(e=>e.report)
-   .filter(r=>r.firstFatal||(!r.stopReason&&!r.released))
-   .sort((a,b)=>(b.context?.started?.wallMs??b.wallMs)-(a.context?.started?.wallMs??a.wallMs))[0]??null;
+  const latest=[...this.entries.values()].sort((a,b)=>
+   ((b.report.context?.started?.wallMs??b.report.wallMs)-(a.report.context?.started?.wallMs??a.report.wallMs))||
+   ((b.report.context?.started?.nowMs??b.report.nowMs??0)-(a.report.context?.started?.nowMs??a.report.nowMs??0))||
+   (b.report.wallMs-a.report.wallMs)||(b.report.nowMs-a.report.nowMs))[0];
+  if(!latest||latest.dismissed)return null;
+  const r=latest.report;
+  return r.firstFatal||(!r.stopReason&&!r.released)?r:null;
+ }
+ dismiss(runId){
+  const entry=this.entries.get(runId);
+  if(!entry||entry.dismissed)return;
+  entry.dismissed=true;
+  this.write(entry);
  }
  write(entry){
   try{
-   const {report,pending,attempts}=entry;
-   this.storage.setItem(this.prefix+report.runId,JSON.stringify({report,pending,attempts}));
+   const {report,pending,attempts,dismissed}=entry;
+   this.storage.setItem(this.prefix+report.runId,JSON.stringify({report,pending,attempts,...(dismissed?{dismissed:true}:{})}));
    entry.persisted=true;
   }catch{entry.persisted=false;}
   this.onChange?.(entry.report.runId);
@@ -127,7 +137,7 @@ export class ReportStore{
  put(payload,url,keepalive=false,marker=null){
   const report=compactReport(payload);
   const previous=this.entries.get(report.runId);
-  const entry={report,attempts:0,pending:!!url};
+  const entry={report,attempts:0,pending:!!url,...(previous?.dismissed?{dismissed:true}:{})};
   this.entries.set(report.runId,entry);
   this.prune();
   if(!this.entries.has(report.runId))return report;
