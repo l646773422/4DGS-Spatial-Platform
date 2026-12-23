@@ -12,13 +12,14 @@ def write_json(path, obj):
     tmp.write_bytes((json.dumps(obj,ensure_ascii=False,indent=2)+'\n').encode('utf8'))
     os.replace(tmp,path)
 
-def register(stage, paths, **fields):
+def register(stage, paths, *, license_path=None, **fields):
     path=STAGES/'catalog.json'
     catalog=json.loads(path.read_bytes())
     entry=next((x for x in catalog['items'] if x['id']==stage),None)
     if entry is None:
         new_model = {"name", "model", "environment", "triangles", "premiere", "show"} <= fields.keys()
-        if not fields.get('procedural') and not new_model:raise ValueError('Incomplete stage registration')
+        cubemap = fields.get('premiere', {}).get('cubemap') and 'show' in fields
+        if not fields.get('procedural') and not new_model and not cubemap:raise ValueError('Incomplete stage registration')
         entry={'id':stage,'resources':[]}
         catalog['items'].append(entry)
     records={r['path']:r for r in catalog['files']}
@@ -27,12 +28,25 @@ def register(stage, paths, **fields):
         if not name.startswith(stage+'/'):raise ValueError(name)
         raw=f.read_bytes()
         if not raw:raise ValueError(name)
-        records[name]=dict(path=name,bytes=len(raw),sha256=sha256(raw).hexdigest(),license=stage+'/LICENSE.txt')
+        records[name]=dict(path=name,bytes=len(raw),sha256=sha256(raw).hexdigest(),license=license_path or stage+'/LICENSE.txt')
         if name not in entry['resources'] and f.name!='LICENSE.txt':entry['resources'].append(name)
     entry.update(fields)
     catalog['files']=list(records.values())
     write_json(path,catalog)
 
+
+
+def register_snow_sunrise():
+    """The photograph and music are already signed by their source catalogs."""
+    stage='snow-sunrise-16k'
+    source='snowfield-sunrise'
+    catalog=json.loads((STAGES/'catalog.json').read_bytes())
+    bank=next(x for x in catalog['items'] if x['id']==source)
+    audio=[name for name in bank['resources'] if name.startswith(source+'/audio/')]
+    programme=stage+'/show.json'
+    register(stage,[STAGES/programme],license_path=source+'/LICENSE.txt',
+             name='雪原实景 · 16K',premiere=dict(cubemap='snow-sunrise'),
+             show=programme,resources=[programme,*audio])
 
 
 def register_arena():

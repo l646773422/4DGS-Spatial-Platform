@@ -31,6 +31,10 @@ async function selection(id,signal,premiere=false){
  const {resources}=entry;
  if(!Array.isArray(resources)||resources.some(name=>!files.has(name)||!files.has(files.get(name).license)))
   throw new Error('Invalid stage resources: '+id);
+ if(id==='snow-sunrise-16k'){
+  if(entry.premiere?.cubemap!=='snow-sunrise')throw Error('Invalid snow environment');
+  return {entry,files,cubemap:entry.premiere.cubemap};
+ }
  if(id==='neon-arena'){
   const name=id+'/manifest.json';
   if(entry.procedural!==name||entry.premiere?.procedural!==name||!resources.includes(name))
@@ -266,7 +270,8 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
  available(renderer,signal);
  const trace=premiere?globalThis.premiere?.trace:null;
  trace?.step('asset-catalogue');
- const {entry,model,environment,procedural}=await selection(id,signal,premiere);
+ const {entry,model,environment,procedural,cubemap}=await selection(id,signal,premiere);
+ if(cubemap)return {entry,cubemap,scene:new T.Group(),owns:()=>false,dispose(){},ledger:{downloadBytes:0}};
  if(procedural){
   const descriptor=JSON.parse(new TextDecoder().decode(await verified(procedural,signal)));
   if(descriptor.schemaVersion!==1||descriptor.stage!==id||descriptor.renderer!=='neon-arena-v1'||
@@ -316,7 +321,8 @@ export async function readStageProgramme(id,signal){
  if(entry.show!==id+'/show.json'||!entry.resources.includes(entry.show))throw Error('Unregistered score');
  const show=JSON.parse(new TextDecoder().decode(await verified(files.get(entry.show),signal)));
  const bank=show.audio?.sourceStageId??id;
- if(bank!==id&&!(id==='neon-arena'&&bank==='prism-nova'))throw Error('Unregistered stage audio bank');
+ if(bank!==id&&!(id==='neon-arena'&&bank==='prism-nova')&&
+    !(id==='snow-sunrise-16k'&&bank==='snowfield-sunrise'))throw Error('Unregistered stage audio bank');
  const base=new URL(bank+'/audio/',catalogURL),audioFiles=new Map();
  for(const path of entry.resources){
   if(path.startsWith(bank+'/audio/'))audioFiles.set(new URL(path,catalogURL).href,files.get(path));

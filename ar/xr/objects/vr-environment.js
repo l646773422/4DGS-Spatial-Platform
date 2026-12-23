@@ -7,6 +7,13 @@ export const VR_EXIT_RETREAT_AT=.45;
 
 export const CUBE_FACES=['px','nx','py','ny','pz','nz'];
 
+export function cubemapFaceSizes(env,maximum){
+ const ua=globalThis.navigator?.userAgent||'',mem=globalThis.navigator?.deviceMemory;
+ const constrained=/Android|Mobile|PICO|Quest|Oculus|VR/i.test(ua)||(Number.isFinite(mem)&&mem<=6);
+ const primarySize=Math.min(env.resources?.faces?.px?.size||4096,maximum,constrained?2048:4096);
+ return {primarySize,fallbackSize:primarySize>2048?2048:primarySize>1024?1024:0};
+}
+
 export const LEGACY_ENV_ALIASES={
  'starry-lake':'milky-ridge',
  'golden-lake':'sunset-lake',

@@ -299,6 +299,36 @@
       "model": "dunhuang-grotto/premiere/stage.glb",
       "environment": "dunhuang-grotto/premiere/house.hdr",
       "triangles": 41462
+    },
+    {
+      "id": "snow-sunrise-16k",
+      "name": "雪原实景 · 16K",
+      "resources": [
+        "snow-sunrise-16k/show.json",
+        "snowfield-sunrise/audio/main.ogg",
+        "snowfield-sunrise/audio/main.m4a",
+        "snowfield-sunrise/audio/phrase-01.ogg",
+        "snowfield-sunrise/audio/phrase-01.m4a",
+        "snowfield-sunrise/audio/phrase-02.ogg",
+        "snowfield-sunrise/audio/phrase-02.m4a",
+        "snowfield-sunrise/audio/phrase-03.ogg",
+        "snowfield-sunrise/audio/phrase-03.m4a",
+        "snowfield-sunrise/audio/phrase-04.ogg",
+        "snowfield-sunrise/audio/phrase-04.m4a",
+        "snowfield-sunrise/audio/phrase-05.ogg",
+        "snowfield-sunrise/audio/phrase-05.m4a",
+        "snowfield-sunrise/audio/phrase-06.ogg",
+        "snowfield-sunrise/audio/phrase-06.m4a",
+        "snowfield-sunrise/audio/phrase-07.ogg",
+        "snowfield-sunrise/audio/phrase-07.m4a",
+        "snowfield-sunrise/audio/phrase-08.ogg",
+        "snowfield-sunrise/audio/phrase-08.m4a",
+        "snowfield-sunrise/audio/space.wav"
+      ],
+      "show": "snow-sunrise-16k/show.json",
+      "premiere": {
+        "cubemap": "snow-sunrise"
+      }
     }
   ],
   "files": [
@@ -1345,6 +1375,12 @@
       "bytes": 604,
       "sha256": "c4ca433c6359ba9e83b337cd3ef4cf9cb0f071eafc904dc7c91c4ca8c871b895",
       "license": "dunhuang-grotto/LICENSE.txt"
+    },
+    {
+      "path": "snow-sunrise-16k/show.json",
+      "bytes": 1452,
+      "sha256": "269a4a9365d76a9992f6a60f4e9dffd43af6985971390abec5c213d61084b1f4",
+      "license": "snowfield-sunrise/LICENSE.txt"
     }
   ]
 }
