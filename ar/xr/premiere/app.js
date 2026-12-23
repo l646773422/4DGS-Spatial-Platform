@@ -62,6 +62,15 @@ const library=await openLibrary(null,AbortSignal.timeout(20000)).catch(error=>{
  return {items:[],dynamic:false};
 });
 const params=new URLSearchParams(location.search);
+let picoExact=params.get('renderMode')==='pico';
+function selectRenderMode(pico){
+ picoExact=pico;
+ $('picoEntry').setAttribute('aria-pressed',String(pico));
+ const url=new URL(location.href);
+ if(pico)url.searchParams.set('renderMode','pico');
+ else url.searchParams.delete('renderMode');
+ history.replaceState(history.state,'',url);
+}
 const isPico=/PicoBrowser/i.test(navigator.userAgent);
 const defaultXrScale=.85;
 function selectCadence(session,cur){
@@ -113,7 +122,7 @@ const admits=result=>result?.status==='ok'||result?.status==='warn';
 function syncEntry(){
  const ready=kind=>!busy&&deviceReady&&lastPreflight?.generation===generation&&admits(lastPreflight.modes[kind]);
  $('enter').disabled=!ready(preferred?'xr':'desktop');
- $('desktop').disabled=!ready('desktop');
+ $('picoEntry').disabled=$('desktop').disabled=!ready('desktop');
  $('vrOnly').disabled=retry.disabled=!ready('xr');
  for(const el of [$('castSelect'),$('pickLatin'),$('pickLocalSeq'),$('localSeqInput')])el.disabled=busy||!pickerReady;
  for(const el of $('venues').children)el.disabled=busy;
@@ -373,6 +382,11 @@ function error(e,reason='startup-failure'){
 }
 function controls(){
  const hidden=!session?.scene.standby;
+ // Standby controls yield to the performance. Keep the display tools reachable.
+ const tools=$('renderTools'),parent=$(hidden?'theatre':'controls');
+ if(tools.parentElement!==parent)parent.append(tools);
+ tools.hidden=!session?.scene.canPerform;
+ $('renderReset').hidden=!hidden||!picoExact;
  if($('controls').hidden===hidden)return;
  $('controls').hidden=hidden;
  if(hidden)closeExtras();
@@ -381,6 +395,16 @@ function update({clock,stageState,zone}){
  const s=session?.scene;
  if(!s)return;
  controls();
+ const {rig,target}=session;
+ $('renderFov').hidden=$('renderStatus').hidden=!picoExact;
+ const label=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value;};
+ label('renderMode',picoExact?'桌面 HDR':'头盔 1:1');
+ if(picoExact){
+  label('renderFov',rig.headsetFov?'49° 影院视场':'92° 头盔视场');
+  const aa=target.samples?target.samples+'× MSAA':'单采样';
+  const path=s.director.accumulation==='direct'?'Direct':'Float';
+  label('renderStatus',`PICO 1:1 · ${path} SDR · ${aa} · ${Math.round(rig.camera.fov)}°`);
+ }
  $('credits').hidden=!clock.ended||clock.previewSeekTime!=null;
  const d=s.director;
  const stage=s.blueprint?.stage.id??stageState.id;
@@ -537,12 +561,50 @@ recorder.getSnapshot=()=>{
  const renderer=(host.renderer??session?.renderer)?.diagnosticsSnapshot?.();
  const check=activeSelection?.result;
  const layer=session?null:diagnostics.current?.layerOptions;
- return {phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
+ return {picoExact:!!session?.rig.picoExact,desktop:session?.renderer.stage?.desktop??false,
+  hdr:session?.target.hdr??false,msaaSamples:session?.target.samples??renderer?.stage?.stageTarget?.samples??0,
+  fov:session?.rig.camera.fov,pmremWidth:renderer?.stage?.ledger?.pmremWidth,accumulation:live?.director?.accumulation,
+  phase:session?'desktop':host.phase,mode:activeSelection?.deviceMode==='desktop'?'desktop':mode,
   layerAntialias:layer?.layerAntialias??null,fixedFoveation:layer?.fixedFoveation??null,floatAccum:renderer?.floatAccum??null,
   showId:live?.blueprint?.id??activeSelection?.showId,stageId:live?.blueprint?.stage?.id??activeSelection?.stageId,
   standby:live?.standby,clockTime:clock?.time!=null?+clock.time.toFixed(3):null,clockSource:live?.snapshot?.clock?.source,
   preflight:check?{status:check.status,metrics:check.metrics}:null,renderer,
   actorError:renderer?.motions?.find(m=>m.error)?.error??null,audio:audio.diagnosticsSnapshot?.()};
+};
+window.__premiereDiag=()=>recorder.getSnapshot();
+
+async function openDesktop(resume){
+ const runId=recorder.runId;
+ $('renderMode').disabled=true;
+ const next=await runtime.desktop($('output'),{...options(),picoExact});
+ if(!busy||runId!==recorder.runId){next.dispose();return;}
+ session=next;recorder.captureGl(next.gl);
+ recorder.startHeartbeat();controls();
+ await next.scene.boot;
+ if(next!==session||next.done)return;
+ if(resume){
+  const {scene}=next;
+  scene.standby=resume.standby;
+  scene.director.seek(resume.time);
+  scene.director.playing=resume.playing;
+ }
+ $('renderMode').disabled=false;
+}
+$('renderMode').onclick=async()=>{
+ if(!session||session.scene.switching||session.scene.venueChange)return;
+ const {director,standby,intro}=session.scene;
+ const resume={time:director.clock.time,playing:director.playing,standby};
+ reduced=intro.reducedMotion;
+ const runId=recorder.runId;
+ try{
+  session.dispose();session=null;controls();
+  selectRenderMode(!picoExact);
+  notice('切换渲染模式…');
+  await openDesktop(resume);
+ }catch(e){if(runId===recorder.runId)error(e);}
+};
+$('renderFov').onclick=()=>{
+ if(session)session.rig.headsetFov=!session.rig.headsetFov;
 };
 async function start(xr,light=lightEntry){
  if(busy)return;
@@ -614,16 +676,14 @@ async function start(xr,light=lightEntry){
   runtime=await import('./runtime.js');
   if(!busy||runId!==recorder.runId)return;
   $('theatre').hidden=false;$('foyer').hidden=true;
-  const desktop=await runtime.desktop($('output'),options());
-  if(!busy||runId!==recorder.runId){desktop.dispose();return;}
-  session=desktop;recorder.captureGl(session.gl);
-  recorder.startHeartbeat();controls();
+  await openDesktop();
  }catch(e){if(runId===recorder.runId)error(e);}
 }
 $('enter').onclick=()=>start(preferred);
 $('vrOnly').onclick=()=>start('immersive-vr');
 retry.onclick=()=>start(mode,true);
 $('desktop').onclick=()=>start(false);
+$('picoEntry').onclick=()=>{selectRenderMode(true);start(false);};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  const action=b.dataset.action;
  if(action==='more'){
@@ -635,7 +695,7 @@ for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{
  }
  controls();
 };
-$('resetSeat').onclick=$('backToSeat').onclick=()=>session?.rig.resetSeat();
+$('renderReset').onclick=$('resetSeat').onclick=$('backToSeat').onclick=()=>session?.rig.resetSeat();
 $('seek').oninput=e=>session?.scene.director?.clock.preview(+e.target.value);
 $('seek').onchange=e=>session?.scene.director?.clock.commitPreview(+e.target.value);
 $('seek').onpointercancel=()=>session?.scene.director?.clock.commitPreview();
@@ -689,6 +749,8 @@ async function capabilities(){
  if(trace)$('device').textContent+=trace.lan?' · 诊断时序回传局域网电脑':' · 诊断时序仅存浏览器';
  $('vrOnly').hidden=!(ar&&vr);
  $('desktop').hidden=!preferred;
+ $('picoEntry').hidden=isPico;
+ $('picoEntry').setAttribute('aria-pressed',String(picoExact));
  if(lastPreflight)showCheck();else syncEntry();
 }
 async function populateCastPicker(){

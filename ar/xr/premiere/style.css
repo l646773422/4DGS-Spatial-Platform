@@ -41,7 +41,13 @@ section{margin:2vh 0 2vh 2vw;align-self:flex-start;text-shadow:0 2px 18px #06091
 h1{font:400 clamp(64px,6.3vw,148px)/1.23 var(--song);margin:.27em 0 .15em -.03em;letter-spacing:.1em}
 #english{font:clamp(12px,1.02vw,20px) Georgia;letter-spacing:.42em;color:var(--gold)}
 #story{font:clamp(17px,1.29vw,26px)/1.95 var(--song);letter-spacing:.13em;color:#e8e5de;margin:3vh 0 3vh;white-space:pre-line}
-.launch{gap:16px 32px;flex-wrap:wrap}
+.launch{gap:16px 24px;flex-wrap:wrap}
+#picoEntry{border:1px solid #dfbe8780;border-radius:24px;padding:11px 18px;color:var(--gold);font-size:14px;background:#0c10188c}
+#picoEntry:hover,#picoEntry[aria-pressed=true]{background:#dfbe8726;border-color:var(--gold)}
+#renderTools{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#theatre>#renderTools{position:absolute;right:2vw;top:2vh;max-width:96vw;border:1px solid #ddc9ac40;background:#0c1018bb;padding:5px;border-radius:12px}
+#theatre #renderTools button{margin:0;padding:7px 11px;font-size:13px}
+#renderStatus{font-size:12px;font-variant-numeric:tabular-nums;color:var(--gold);padding:0 8px}
 #exportFault,#retryLibrary{margin:10px 8px 0;padding:6px 10px;border:1px solid #efd39c55;border-radius:6px;color:var(--gold);font-size:13px}
 #faultDelivery{color:#d9ccb3;font-size:13px;letter-spacing:.04em}
 #receipt{font-size:13px;letter-spacing:.08em;margin-top:10px;color:var(--gold)}

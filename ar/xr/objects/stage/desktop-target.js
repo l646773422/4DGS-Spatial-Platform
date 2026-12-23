@@ -286,6 +286,7 @@ export class DesktopTarget{
   this.maxSize=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
   this.width=this.height=this.peakAllocatedBytes=0;
   this.hdr=false;
+  this.samples=this.requestedSamples=0;
   this.hdrFallback=null;
   this.drawBuffer=[gl.COLOR_ATTACHMENT0];
   this.canvasBuffer=[gl.BACK];
@@ -296,30 +297,33 @@ export class DesktopTarget{
   catch(error){this.dispose();throw error;}
  }
 
- get framebuffer(){return this.display?.fb??null;}
+ get framebuffer(){return this.msaaFb??this.display?.fb??null;}
  get stageFramebuffer(){return this.linear?.fb??this.framebuffer;}
 
  get ledger(){
   const pixels=this.width*this.height;
   const colorBytes=pixels*4;
   const depthBytes=pixels*4; // One DEPTH_COMPONENT24 renderbuffer, budgeted at 32 bits.
+  const msaaBytes=this.samples*(colorBytes+depthBytes);
   const linearBytes=this.hdr?pixels*8:0;
   const bloomBytes=this.hdr?(this.pyramid?this.pyramid.reduce((sum,b)=>sum+b.width*b.height*8,0):this.ping.width*this.ping.height*8*2):0;
   return {width:this.width,height:this.height,hdr:this.hdr,bloomWidth:this.ping?.width??0,
    bloomHeight:this.ping?.height??0,colorBytes,depthBytes,linearBytes,bloomBytes,
-   totalAllocatedBytes:colorBytes+depthBytes+linearBytes+bloomBytes,peakAllocatedBytes:this.peakAllocatedBytes};
+   samples:this.samples,msaaBytes,totalAllocatedBytes:msaaBytes+colorBytes+depthBytes+linearBytes+bloomBytes,peakAllocatedBytes:this.peakAllocatedBytes};
  }
 
- resize(width,height,{hdr=this.requestedHDR}={}){
+ resize(width,height,{hdr=this.requestedHDR,samples=0}={}){
   if(this.disposed)throw Error('DesktopTarget was disposed');
   if(![width,height].every(n=>Number.isInteger(n)&&n>0&&n<=this.maxSize)||width*height>MAX_PIXELS)
    throw RangeError('Use fitDesktopSize before resizing the desktop framebuffer');
-  if(width===this.width&&height===this.height&&hdr===this.requestedHDR)return;
+  samples=!hdr&&samples>1?Math.floor(samples):0;
+  if(width===this.width&&height===this.height&&hdr===this.requestedHDR&&samples===this.requestedSamples)return;
   const gl=this.gl;
   this.releaseBuffers();
   this.requestedHDR=hdr;
   this.hdrFallback=null;
   this.width=width;this.height=height;
+  this.requestedSamples=samples;
   try{
    this.depth=gl.createRenderbuffer();
    if(!this.depth)throw Error('Desktop depth allocation failed');
@@ -328,6 +332,7 @@ export class DesktopTarget{
    gl.activeTexture(gl.TEXTURE0);
    this.display=this.makeBuffer(width,height,gl.RGBA8,this.depth);
    if(!this.display)throw Error('Incomplete desktop display framebuffer');
+   if(samples)this.allocateMSAA(Math.min(samples,gl.getParameter(gl.MAX_SAMPLES)));
    if(hdr&&this.supportsHDR){
     const w=Math.ceil(width/4),h=Math.ceil(height/4);
     this.linear=this.makeBuffer(width,height,gl.RGBA16F,this.depth);
@@ -357,6 +362,33 @@ export class DesktopTarget{
    gl.bindTexture(gl.TEXTURE_2D,null);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
+ }
+
+ allocateMSAA(samples){
+  if(samples<2)return;
+  const {gl,width,height}=this;
+  this.msaaFb=gl.createFramebuffer();
+  this.msaaColor=gl.createRenderbuffer();
+  this.msaaDepth=gl.createRenderbuffer();
+  if(!this.msaaFb||!this.msaaColor||!this.msaaDepth)return this.releaseMSAA();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.msaaFb);
+  const attach=(buffer,format,attachment)=>{
+   gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+   gl.renderbufferStorageMultisample(gl.RENDERBUFFER,samples,format,width,height);
+   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,attachment,gl.RENDERBUFFER,buffer);
+  };
+  attach(this.msaaColor,gl.RGBA8,gl.COLOR_ATTACHMENT0);
+  attach(this.msaaDepth,gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)return this.releaseMSAA();
+  this.samples=gl.getParameter(gl.SAMPLES);
+ }
+
+ releaseMSAA(){
+  if(this.msaaFb)this.gl.deleteFramebuffer(this.msaaFb);
+  if(this.msaaColor)this.gl.deleteRenderbuffer(this.msaaColor);
+  if(this.msaaDepth)this.gl.deleteRenderbuffer(this.msaaDepth);
+  this.msaaFb=this.msaaColor=this.msaaDepth=null;
+  this.samples=0;
  }
 
  makeBuffer(width,height,format,depth=null){
@@ -436,6 +468,14 @@ export class DesktopTarget{
  resolve({fxaa=this.fxaa,room=null}={}){
   const {gl,shaders}=this;
   this.prepare();
+  if(this.msaaFb){
+   // prepare() disables scissoring. pass(null,...) resets both bindings.
+   const {width:w,height:h}=this;
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,this.msaaFb);
+   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,this.display.fb);
+   gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   fxaa=false;
+  }
   if(room)shaders.room??=makeProgram(gl,present+roomShader,['antialias','cameraWorld','inverseProjection']);
   const u=this.pass(null,this.display,room?shaders.room:shaders.present);
   gl.uniform1i(u.antialias,fxaa?1:0);
@@ -460,6 +500,7 @@ export class DesktopTarget{
  }
 
  releaseBuffers(){
+  this.releaseMSAA();
   this.releaseHDR();
   this.deleteBuffer(this.display);
   this.display=null;

@@ -153,7 +153,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   }}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
-   ...(premiere?{decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,
+   ...(premiere?{pmremWidth:assets?.ledger?.pmremWidth??0,decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),
    peakPmremBytes:assets?.ledger?.peakPmremBytes??0,downloadBytes:assets?.ledger?.downloadBytes??0,
    environmentFallback:assets?.ledger?.environmentFallback??null,get totalAllocatedBytes(){return this.geometryBytes+textureBytes+environmentBytes;}},
