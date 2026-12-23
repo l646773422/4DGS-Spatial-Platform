@@ -3,7 +3,7 @@
   "items": [
     {
       "id": "snow-sunrise",
-      "name": "雪原日出 · 16K",
+      "name": "雪原日出",
       "short": "雪原日出",
       "kind": "cubemap",
       "ground": "grounded",
