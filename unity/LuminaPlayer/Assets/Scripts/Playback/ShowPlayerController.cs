@@ -112,7 +112,7 @@ namespace Lumina.Playback
             {
                 await LoadLocalFtcAsync(repoFtc, repoCfg);
                 string stageGlb = FindLocalRepoAsset(Path.Combine("ar", "content", "stages", "celestial-pavilion", "stage.glb"));
-                if (stageGlb != null) _ = LoadStageGlbAsync("file://" + stageGlb.Replace('\\', '/'));
+                if (stageGlb != null) _ = LoadStageGlbAsync(stageGlb, isLocalFile: true);
                 return;
             }
 
@@ -128,7 +128,7 @@ namespace Lumina.Playback
 
             if (!string.IsNullOrEmpty(_blueprint.StageId))
             {
-                _ = LoadStageGlbAsync(_lanClient.GetStageGlbUrl(_blueprint.StageId));
+                _ = LoadStageGlbAsync(_blueprint.StageId, isLocalFile: false);
             }
             if (audioController != null)
             {
@@ -223,23 +223,35 @@ namespace Lumina.Playback
             }, _cts.Token);
         }
 
-        private async Task LoadStageGlbAsync(string glbUrl)
+        private async Task LoadStageGlbAsync(string stageIdOrLocalPath, bool isLocalFile = false)
         {
             if (stageContainer == null) return;
             try
             {
                 var gltf = new GltfImport();
-                bool ok = await gltf.Load(glbUrl);
+                bool ok;
+                if (isLocalFile)
+                {
+                    ok = await gltf.Load("file://" + stageIdOrLocalPath.Replace('\\', '/'));
+                }
+                else
+                {
+                    byte[] glbBytes = await _lanClient.GetBytesAsync(
+                        $"/ar/content/stages/{Uri.EscapeDataString(stageIdOrLocalPath)}/stage.glb", _cts.Token);
+                    if (_cts.IsCancellationRequested) return;
+                    ok = await gltf.LoadGltfBinary(glbBytes, new Uri(_lanClient.GetStageGlbUrl(stageIdOrLocalPath)));
+                }
                 if (!ok || _cts.IsCancellationRequested) return;
 
                 if (_loadedStageInstance != null) Destroy(_loadedStageInstance);
                 _loadedStageInstance = new GameObject("StageGlb");
                 _loadedStageInstance.transform.SetParent(stageContainer, false);
                 await gltf.InstantiateMainSceneAsync(_loadedStageInstance.transform);
+                Debug.Log($"[Lumina] Loaded stage GLB: {stageIdOrLocalPath}");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Lumina] Stage GLB load skipped ({glbUrl}): {ex.Message}");
+                Debug.LogWarning($"[Lumina] Stage GLB load skipped ({stageIdOrLocalPath}): {ex.Message}");
             }
         }
 

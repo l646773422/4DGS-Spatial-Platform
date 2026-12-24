@@ -123,6 +123,14 @@ namespace Lumina.Core
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float ReadFloat32Le(ReadOnlySpan<byte> s)
+            => BitConverter.Int32BitsToSingle(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(s));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static double ReadFloat64Le(ReadOnlySpan<byte> s)
+            => BitConverter.Int64BitsToDouble(System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(s));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float HalfToFloat(ushort h) => HalfTable[h];
 
         private static float HalfToFloatSlow(ushort h)

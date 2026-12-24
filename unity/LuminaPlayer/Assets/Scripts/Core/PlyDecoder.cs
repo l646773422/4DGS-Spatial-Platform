@@ -271,8 +271,8 @@ namespace Lumina.Core
             int off = row + p.Offset;
             return p.Kind switch
             {
-                PlyPropKind.F32 => BinaryPrimitives.ReadSingleLittleEndian(buf.Slice(off, 4)),
-                PlyPropKind.F64 => (float)BinaryPrimitives.ReadDoubleLittleEndian(buf.Slice(off, 8)),
+                PlyPropKind.F32 => MathUtil.ReadFloat32Le(buf.Slice(off, 4)),
+                PlyPropKind.F64 => (float)MathUtil.ReadFloat64Le(buf.Slice(off, 8)),
                 PlyPropKind.U8 => buf[off],
                 PlyPropKind.I8 => unchecked((sbyte)buf[off]),
                 PlyPropKind.U16 => BinaryPrimitives.ReadUInt16LittleEndian(buf.Slice(off, 2)),

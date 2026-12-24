@@ -72,6 +72,7 @@ offline-manifest.json
 # Unity Native Player generated caches, IDE files, and build outputs
 unity/**/Library/
 unity/**/Temp/
+unity/**/.utmp/
 unity/**/Obj/
 unity/**/Build/
 unity/**/Builds/
@@ -100,4 +101,6 @@ unity/**/ExportedObj/
 unity/**/.consulo/
 unity/**/sysinfo.txt
 unity/**/crashlytics-build.properties
+unity/*.log
+unity/*-results.xml
 !unity/LuminaPlayer.Tests/LuminaPlayer.Tests.csproj

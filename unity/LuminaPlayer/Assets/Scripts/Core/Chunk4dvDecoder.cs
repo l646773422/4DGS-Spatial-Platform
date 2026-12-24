@@ -44,7 +44,7 @@ namespace Lumina.Core
 
             var chunks = new float[chunkCount * ChunkFloats];
             for (int i = 0; i < chunks.Length; i++)
-                chunks[i] = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(32 + i * 4, 4));
+                chunks[i] = MathUtil.ReadFloat32Le(payload.Slice(32 + i * 4, 4));
 
             int packedOff = 32 + (int)chunksBytes;
             int shOff = packedOff + (int)packedBytes;

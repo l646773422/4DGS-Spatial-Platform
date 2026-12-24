@@ -41,12 +41,12 @@ namespace Lumina.Core
             if (payload.Length < expectedBytes)
                 throw new InvalidDataException($"SOG2 frame truncated ({payload.Length} < {expectedBytes}).");
 
-            float minX = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(16, 4));
-            float minY = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(20, 4));
-            float minZ = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(24, 4));
-            float maxX = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(28, 4));
-            float maxY = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(32, 4));
-            float maxZ = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(36, 4));
+            float minX = MathUtil.ReadFloat32Le(payload.Slice(16, 4));
+            float minY = MathUtil.ReadFloat32Le(payload.Slice(20, 4));
+            float minZ = MathUtil.ReadFloat32Le(payload.Slice(24, 4));
+            float maxX = MathUtil.ReadFloat32Le(payload.Slice(28, 4));
+            float maxY = MathUtil.ReadFloat32Le(payload.Slice(32, 4));
+            float maxZ = MathUtil.ReadFloat32Le(payload.Slice(36, 4));
 
             float spanX = maxX - minX;
             float spanY = maxY - minY;
@@ -54,7 +54,7 @@ namespace Lumina.Core
 
             var lut = new float[1024];
             for (int i = 0; i < 1024; i++)
-                lut[i] = BinaryPrimitives.ReadSingleLittleEndian(payload.Slice(48 + i * 4, 4));
+                lut[i] = MathUtil.ReadFloat32Le(payload.Slice(48 + i * 4, 4));
 
             int meansOff = 48 + 4096;
             int quatOff = meansOff + count * 8;

@@ -55,8 +55,10 @@ Shader "Lumina/GaussianSplatRender"
             struct Attributes
             {
                 uint vertexID : SV_VertexID;
-                uint instanceID : SV_InstanceID;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
+            #if !defined(UNITY_INSTANCING_ENABLED) && !defined(UNITY_PROCEDURAL_INSTANCING_ENABLED) && !defined(UNITY_STEREO_INSTANCING_ENABLED)
+                uint rawInstanceID : SV_InstanceID;
+            #endif
             };
 
             struct Varyings
@@ -87,7 +89,12 @@ Shader "Lumina/GaussianSplatRender"
                 output.uv = float2(0.0, 0.0);
                 output.color = float4(0.0, 0.0, 0.0, 0.0);
 
-                uint splatIdx = _SortedIndices[input.instanceID];
+            #if defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_PROCEDURAL_INSTANCING_ENABLED) || defined(UNITY_STEREO_INSTANCING_ENABLED)
+                uint splatOrderIdx = unity_InstanceID;
+            #else
+                uint splatOrderIdx = input.rawInstanceID;
+            #endif
+                uint splatIdx = _SortedIndices[splatOrderIdx];
                 GaussianSplatGpu s = _Splats[splatIdx];
                 FtcTemporalGpu t = (FtcTemporalGpu)0;
                 if (_IsDynamicFtc != 0u)

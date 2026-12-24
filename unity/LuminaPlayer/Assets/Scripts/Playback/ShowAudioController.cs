@@ -73,8 +73,13 @@ namespace Lumina.Playback
                 {
                     string stageId = !string.IsNullOrEmpty(config.MainTrack.StageId) ? config.MainTrack.StageId : fallbackStageId;
                     if (string.IsNullOrEmpty(stageId)) return;
-                    string url = lanClient.GetStageAudioOggUrl(stageId);
-                    StartCoroutine(LoadOggCoroutine(url));
+                    byte[] oggBytes = await lanClient.GetBytesAsync(
+                        $"/ar/content/stages/{Uri.EscapeDataString(stageId)}/audio/main.ogg", ct);
+                    if (ct.IsCancellationRequested) return;
+                    string tmpOgg = System.IO.Path.Combine(Application.temporaryCachePath, $"lumina-stage-{stageId}.ogg");
+                    await Task.Run(() => System.IO.File.WriteAllBytes(tmpOgg, oggBytes), ct);
+                    if (ct.IsCancellationRequested) return;
+                    StartCoroutine(LoadOggCoroutine("file://" + tmpOgg.Replace('\\', '/')));
                 }
             }
             catch (Exception ex)

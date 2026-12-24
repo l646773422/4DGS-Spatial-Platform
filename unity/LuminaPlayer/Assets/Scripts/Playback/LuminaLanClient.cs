@@ -42,6 +42,7 @@ namespace Lumina.Playback
             BaseUrl = (baseUrl ?? "http://127.0.0.1:8765").TrimEnd('/');
             var handler = new HttpClientHandler
             {
+                UseProxy = false,
                 ServerCertificateCustomValidationCallback = ValidateLanCertificate
             };
             _http = new HttpClient(handler)

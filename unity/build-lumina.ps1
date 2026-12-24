@@ -20,18 +20,34 @@ function Find-Dotnet {
 function Find-UnityEditor {
     if ($UnityPath -and (Test-Path $UnityPath)) { return $UnityPath }
     if ($env:UNITY_EDITOR_PATH -and (Test-Path $env:UNITY_EDITOR_PATH)) { return $env:UNITY_EDITOR_PATH }
+
+    $targetVersion = "6000.0.85f2"
+    $verFile = Join-Path $ProjectPath "ProjectSettings\ProjectVersion.txt"
+    if (Test-Path $verFile) {
+        $verContent = Get-Content -Raw $verFile
+        if ($verContent -match "m_EditorVersion:\s*(\S+)") {
+            $targetVersion = $Matches[1].Trim()
+        }
+    }
+
     $ucli = Join-Path $env:LOCALAPPDATA "Unity\bin\unity.exe"
     if (Test-Path $ucli) {
         $lines = & $ucli editors --installed 2>$null
+        $fallback = $null
         foreach ($line in $lines) {
             if ($line -match "([A-Z]:\\[^\t]+Unity\.exe)") {
-                if (Test-Path $Matches[1]) { return $Matches[1] }
+                $candidate = $Matches[1]
+                if (Test-Path $candidate) {
+                    if ($line -match [regex]::Escape($targetVersion)) { return $candidate }
+                    if (-not $fallback) { $fallback = $candidate }
+                }
             }
         }
+        if ($fallback) { return $fallback }
     }
-    $hubDefault = Join-Path $env:ProgramFiles "Unity\Hub\Editor\6000.0.85f2\Editor\Unity.exe"
+    $hubDefault = Join-Path $env:ProgramFiles "Unity\Hub\Editor\$targetVersion\Editor\Unity.exe"
     if (Test-Path $hubDefault) { return $hubDefault }
-    throw "Unity 6000.0.85f2 Editor not found. Install via Unity Hub or pass -UnityPath / UNITY_EDITOR_PATH."
+    throw "Unity $targetVersion Editor not found. Install via Unity Hub or pass -UnityPath / UNITY_EDITOR_PATH."
 }
 
 if ($Action -eq "test") {
@@ -66,7 +82,7 @@ $argList = @(
     "-executeMethod", $method,
     "-logFile", "`"$logFile`""
 )
-$proc = Start-Process -FilePath $unity -ArgumentList $argList -Wait -PassThru -NoNewWindow
+$proc = Start-Process -FilePath $unity -ArgumentList $argList -Wait -PassThru
 $exitCode = $proc.ExitCode
 if ($exitCode -ne 0) {
     Write-Error "Unity batchmode failed with exit code $exitCode. Inspect $logFile"
