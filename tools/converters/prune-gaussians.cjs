@@ -1,13 +1,20 @@
 'use strict';
 
 /**
- * Conservative, geometry-aware asset-side Gaussian pruning for offline packers
+ * Geometry-aware asset-side Gaussian pruning for offline GSSEQ packers
  * and benchmark A/B evaluation.
  *
- * Removes:
- *   1. Low-opacity fog points: alpha < minAlpha (default 0.012 ~= 3/255)
- *   2. Oversized semi-transparent floaters: maxScale > floaterScaleRatio * coreSpan && alpha < floaterMaxAlpha
- *   3. Pathological giant splats: maxScale > hardScaleRatio * coreSpan
+ * Supports two modes:
+ *   1. `pruneGaussians`: Conservative filter removing low-opacity fog, oversized
+ *      semi-transparent floaters, and pathological giant splats.
+ *   2. `pruneToBudget`: Budget-driven Top-K pruning (`maxPoints > 0`).
+ *      - When `count <= maxPoints`, returns all points untouched (0 pruned).
+ *      - When `count > maxPoints`, ranks points by rotation-invariant, surfel-safe
+ *        visual contribution:
+ *          rEff  = sqrt((sx*sy + sy*sz + sz*sx) / 3)
+ *          score = alpha * sqrt(min(rEff, rCapRatio * coreSpan))
+ *        while setting score = 0 for giant low-alpha floaters and pathological
+ *        giants, and keeps the top `maxPoints` contributors.
  *
  * Core bounding span is estimated from the 0.5%..99.5% percentiles of opaque points
  * (alpha >= 0.15) so outliers never distort the reference scale.
@@ -18,6 +25,7 @@ const DEFAULTS = Object.freeze({
   floaterScaleRatio: 0.14,
   floaterMaxAlpha: 0.35,
   hardScaleRatio: 0.30,
+  rCapRatio: 0.05,
 });
 
 function estimateCoreSpan(count, pos, alpha) {
@@ -85,6 +93,194 @@ function pruneGaussians({ count, pos, scale = null, logScale = null, alpha, ...o
   };
 }
 
+/**
+ * Compute per-point visual contribution scores matching the viewer GPU shader:
+ *   score = alpha * sqrt(min(sqrt((sx*sy + sy*sz + sz*sx)/3), rCap))
+ * Giant low-alpha floaters and pathological giants receive score = 0.
+ */
+function computeVisualImportance({ count, pos, scale = null, logScale = null, alpha, ...opts }) {
+  const cfg = { ...DEFAULTS, ...opts };
+  const span = estimateCoreSpan(count, pos, alpha);
+  const floaterMaxScale = span > 1e-4 ? span * cfg.floaterScaleRatio : Infinity;
+  const hardMaxScale = span > 1e-4 ? span * cfg.hardScaleRatio : Infinity;
+  const rCap = span > 1e-4 ? span * cfg.rCapRatio : Infinity;
+  const minVisibleAlpha = opts.minVisibleAlpha ?? (1 / 255);
+
+  const scores = new Float32Array(count);
+  let positiveCount = 0, giantFloater = 0, hardScale = 0, invisible = 0;
+
+  for (let i = 0, p3 = 0; i < count; i++, p3 += 3) {
+    const a = alpha[i];
+    if (!(a >= minVisibleAlpha)) {
+      invisible++;
+      continue;
+    }
+    let sx, sy, sz;
+    if (scale) {
+      sx = scale[p3]; sy = scale[p3 + 1]; sz = scale[p3 + 2];
+    } else if (logScale) {
+      sx = Math.exp(logScale[p3]); sy = Math.exp(logScale[p3 + 1]); sz = Math.exp(logScale[p3 + 2]);
+    } else {
+      scores[i] = a;
+      positiveCount++;
+      continue;
+    }
+    if (!Number.isFinite(sx + sy + sz)) {
+      invisible++;
+      continue;
+    }
+    const sMax = sx > sy ? (sx > sz ? sx : sz) : (sy > sz ? sy : sz);
+    if (sMax > hardMaxScale) { hardScale++; continue; }
+    if (sMax > floaterMaxScale && a < cfg.floaterMaxAlpha) { giantFloater++; continue; }
+    const area3 = (sx * sy + sy * sz + sz * sx) / 3;
+    const rEff = area3 > 0 ? Math.sqrt(area3) : 0;
+    const rClamped = rEff < rCap ? rEff : rCap;
+    const s = a * Math.sqrt(rClamped);
+    if (s > 0) {
+      scores[i] = s;
+      positiveCount++;
+    } else {
+      invisible++;
+    }
+  }
+
+  return { scores, positiveCount, span, floaterMaxScale, hardMaxScale, rCap, giantFloater, hardScale, invisible };
+}
+
+/**
+ * In-place iterative Quickselect finding the k-th largest value (0-indexed)
+ * in a Float32Array slice [0..n-1] in O(n) expected time.
+ */
+function selectKthLargest(arr, n, k) {
+  let left = 0, right = n - 1;
+  while (left < right) {
+    const mid = (left + right) >>> 1;
+    // Median-of-three pivot
+    if (arr[mid] > arr[left]) { const t = arr[left]; arr[left] = arr[mid]; arr[mid] = t; }
+    if (arr[right] > arr[left]) { const t = arr[left]; arr[left] = arr[right]; arr[right] = t; }
+    if (arr[mid] > arr[right]) { const t = arr[mid]; arr[mid] = arr[right]; arr[right] = t; }
+    const pivot = arr[right];
+    let i = left, j = right - 1;
+    while (true) {
+      while (i <= j && arr[i] > pivot) i++;
+      while (j >= i && arr[j] < pivot) j--;
+      if (i >= j) break;
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      i++; j--;
+    }
+    arr[right] = arr[i]; arr[i] = pivot;
+    if (i === k) return arr[i];
+    if (i < k) left = i + 1;
+    else right = i - 1;
+  }
+  return arr[left];
+}
+
+/**
+ * Budget-driven visual-contribution pruning.
+ * When `!(maxPoints > 0) || count <= maxPoints`, keeps every point untouched.
+ */
+function pruneToBudget({ count, pos, scale = null, logScale = null, alpha, maxPoints = 0, ...opts }) {
+  const budget = Math.floor(Number(maxPoints) || 0);
+  const keepMask = new Uint8Array(count);
+  if (!(budget > 0) || count <= budget) {
+    keepMask.fill(1);
+    return {
+      keepMask,
+      keptCount: count,
+      minKeptScore: 0,
+      stats: {
+        total: count,
+        kept: count,
+        pruned: 0,
+        prunedPct: 0,
+        budget,
+        budgetTrimmed: 0,
+        giantFloater: 0,
+        hardScale: 0,
+        invisible: 0,
+        coreSpan: 0,
+      },
+    };
+  }
+
+  const imp = computeVisualImportance({ count, pos, scale, logScale, alpha, ...opts });
+  const { scores, positiveCount, span, giantFloater, hardScale, invisible } = imp;
+
+  if (positiveCount <= budget) {
+    let kept = 0;
+    let minKept = Infinity;
+    for (let i = 0; i < count; i++) {
+      if (scores[i] > 0) {
+        keepMask[i] = 1;
+        kept++;
+        if (scores[i] < minKept) minKept = scores[i];
+      }
+    }
+    return {
+      keepMask,
+      keptCount: kept,
+      minKeptScore: Number.isFinite(minKept) ? minKept : 0,
+      stats: {
+        total: count,
+        kept,
+        pruned: count - kept,
+        prunedPct: count > 0 ? +(((count - kept) / count) * 100).toFixed(2) : 0,
+        budget,
+        budgetTrimmed: 0,
+        giantFloater,
+        hardScale,
+        invisible,
+        coreSpan: +span.toFixed(4),
+      },
+    };
+  }
+
+  // Copy positive scores and find exact budget-th largest score in O(N).
+  const posScores = new Float32Array(positiveCount);
+  let pIdx = 0;
+  for (let i = 0; i < count; i++) {
+    if (scores[i] > 0) posScores[pIdx++] = scores[i];
+  }
+  const threshold = selectKthLargest(posScores, positiveCount, budget - 1);
+
+  let strictlyAbove = 0;
+  for (let i = 0; i < count; i++) {
+    if (scores[i] > threshold) strictlyAbove++;
+  }
+  let tiesLeft = Math.max(0, budget - strictlyAbove);
+  let kept = 0;
+  for (let i = 0; i < count; i++) {
+    const s = scores[i];
+    if (s > threshold) {
+      keepMask[i] = 1;
+      kept++;
+    } else if (s === threshold && tiesLeft > 0) {
+      keepMask[i] = 1;
+      kept++;
+      tiesLeft--;
+    }
+  }
+
+  return {
+    keepMask,
+    keptCount: kept,
+    minKeptScore: threshold,
+    stats: {
+      total: count,
+      kept,
+      pruned: count - kept,
+      prunedPct: count > 0 ? +(((count - kept) / count) * 100).toFixed(2) : 0,
+      budget,
+      budgetTrimmed: positiveCount - kept,
+      giantFloater,
+      hardScale,
+      invisible,
+      coreSpan: +span.toFixed(4),
+    },
+  };
+}
+
 function compactEvaluatedFrame(evaluated, pruneResult) {
   const { keepMask, keptCount } = pruneResult;
   if (keptCount === evaluated.count) return evaluated;
@@ -110,4 +306,11 @@ function compactEvaluatedFrame(evaluated, pruneResult) {
   return { ...evaluated, count: keptCount, srcIdx, pos, logScale, quat, rgb, alpha };
 }
 
-module.exports = { DEFAULTS, estimateCoreSpan, pruneGaussians, compactEvaluatedFrame };
+module.exports = {
+  DEFAULTS,
+  estimateCoreSpan,
+  computeVisualImportance,
+  pruneGaussians,
+  pruneToBudget,
+  compactEvaluatedFrame,
+};

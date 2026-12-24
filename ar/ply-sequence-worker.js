@@ -446,6 +446,14 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, 
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
   }
+  const alphaHistogram = buildAlphaHistogram(visibleIds, visibleCount, id => posOpa[id * 4 + 3]);
+  const scoreSummary = buildScoreSummary(visibleIds, visibleCount, sortPositions, (id, out) => {
+    const p4 = id * 4;
+    out[0] = posOpa[p4 + 3];
+    out[1] = scaleSigma[p4];
+    out[2] = scaleSigma[p4 + 1];
+    out[3] = scaleSigma[p4 + 2];
+  });
 
   const t1 = performance.now();
   const order = sortDepths(visibleIds, sortPositions, visibleCount, cameraBack, decodeScratch);
@@ -468,11 +476,98 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, 
     sortPositions,
     visibleIds,
     order,
+    alphaHistogram,
+    scoreSummary,
     sampledGeometry: sampleAshGeometry(count, posOpa),
     calibration: needCalibration ? calibrateFrame(count, posOpa) : null,
     decodeMs: +(t1 - t0).toFixed(2),
     sortMs: +(t2 - t1).toFixed(2),
   };
+}
+
+function buildAlphaHistogram(visibleIds, visibleCount, getAlpha) {
+  const hist = new Uint32Array(1001);
+  for (let i = 0; i < visibleCount; i++) {
+    const a = getAlpha(visibleIds[i]);
+    const bin = a <= 0 ? 0 : (a >= 1 ? 1000 : Math.min(1000, Math.floor(a * 1000 + 1e-6)));
+    hist[bin]++;
+  }
+  return hist;
+}
+
+// Log-scale histogram of visual contribution scores matching tools/converters/prune-gaussians.cjs:
+//   score = alpha * sqrt(min(sqrt((sx*sy + sy*sz + sz*sx)/3), 0.05 * coreSpan))
+function buildScoreSummary(visibleIds, visibleCount, sortPositions, getAttrs) {
+  const BINS = 2048;
+  const hist = new Uint32Array(BINS);
+  if (visibleCount <= 0) {
+    return { coreSpan: 0, hardMaxScale: 0, floaterMaxScale: 0, rCap: 0, logMin: -20, logMax: 0, zeroCount: 0, positiveCount: 0, hist };
+  }
+  const attr = [0, 0, 0, 0];
+  const xs = [], ys = [], zs = [];
+  const stride = Math.max(1, Math.ceil(visibleCount / 8192));
+  for (let i = 0; i < visibleCount; i += stride) {
+    getAttrs(visibleIds[i], attr);
+    if (attr[0] < 0.15) continue;
+    const p3 = i * 3;
+    xs.push(sortPositions[p3]);
+    ys.push(sortPositions[p3 + 1]);
+    zs.push(sortPositions[p3 + 2]);
+  }
+  let coreSpan = 0;
+  if (xs.length >= 16) {
+    xs.sort((a, b) => a - b);
+    ys.sort((a, b) => a - b);
+    zs.sort((a, b) => a - b);
+    const q = (arr, pct) => arr[Math.floor((arr.length - 1) * pct)];
+    coreSpan = Math.max(
+      q(xs, 0.995) - q(xs, 0.005),
+      q(ys, 0.995) - q(ys, 0.005),
+      q(zs, 0.995) - q(zs, 0.005)
+    );
+  }
+  const hardMaxScale = coreSpan > 1e-4 ? coreSpan * 0.30 : 0;
+  const floaterMaxScale = coreSpan > 1e-4 ? coreSpan * 0.14 : 0;
+  const rCap = coreSpan > 1e-4 ? coreSpan * 0.05 : 0;
+  const logs = new Float32Array(visibleCount);
+  let logMin = Infinity, logMax = -Infinity, zeroCount = 0, positiveCount = 0;
+  for (let i = 0; i < visibleCount; i++) {
+    getAttrs(visibleIds[i], attr);
+    const a = attr[0], sx = attr[1], sy = attr[2], sz = attr[3];
+    const sMax = sx > sy ? (sx > sz ? sx : sz) : (sy > sz ? sy : sz);
+    if (!(a >= 1 / 255) || (hardMaxScale > 0 && sMax > hardMaxScale) || (floaterMaxScale > 0 && sMax > floaterMaxScale && a < 0.35)) {
+      logs[i] = NaN;
+      zeroCount++;
+      continue;
+    }
+    const area3 = (sx * sy + sy * sz + sz * sx) / 3;
+    const rEff = area3 > 0 ? Math.sqrt(area3) : 0;
+    const rClamped = rCap > 0 && rEff > rCap ? rCap : rEff;
+    const s = a * Math.sqrt(rClamped);
+    if (s > 0) {
+      const ls = Math.log2(s);
+      logs[i] = ls;
+      if (ls < logMin) logMin = ls;
+      if (ls > logMax) logMax = ls;
+      positiveCount++;
+    } else {
+      logs[i] = NaN;
+      zeroCount++;
+    }
+  }
+  if (!(logMax > logMin)) {
+    logMin = Number.isFinite(logMin) ? logMin - 1 : -20;
+    logMax = logMin + 2;
+  }
+  const invSpan = (BINS - 1) / (logMax - logMin);
+  for (let i = 0; i < visibleCount; i++) {
+    const ls = logs[i];
+    if (ls !== ls) continue;
+    let b = Math.floor((ls - logMin) * invSpan);
+    if (b < 0) b = 0; else if (b >= BINS) b = BINS - 1;
+    hist[b]++;
+  }
+  return { coreSpan, hardMaxScale, floaterMaxScale, rCap, logMin, logMax, zeroCount, positiveCount, hist };
 }
 
 const SOG_AXIS_SEGMENTS = 1024;
@@ -651,6 +746,14 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
   }
+  const alphaHistogram = buildAlphaHistogram(visibleIds, visibleCount, id => lut[sh0[id * 4 + 3] * 4 + 3]);
+  const scoreSummary = buildScoreSummary(visibleIds, visibleCount, sortPositions, (id, out) => {
+    const p4 = id * 4;
+    out[0] = lut[sh0[p4 + 3] * 4 + 3];
+    out[1] = lut[scale[p4] * 4];
+    out[2] = lut[scale[p4 + 1] * 4];
+    out[3] = lut[scale[p4 + 2] * 4];
+  });
 
   const calibration = needCalibration
     ? collectCalibration(count, (idx, pt) => {
@@ -697,6 +800,8 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     sortPositions,
     visibleIds,
     order,
+    alphaHistogram,
+    scoreSummary,
     sampledGeometry,
     calibration,
     decodeMs: +(t1 - t0).toFixed(2),
@@ -776,6 +881,16 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
     visibleIds = visibleIds.slice(0, visibleCount);
     sortPositions = sortPositions.slice(0, visibleCount * 3);
   }
+  const alphaHistogram = buildAlphaHistogram(visibleIds, visibleCount, id => (packed[id * 4 + 3] & 255) * inv255);
+  const scoreSummary = buildScoreSummary(visibleIds, visibleCount, sortPositions, (id, out) => {
+    const p4 = id * 4;
+    const c = (id >>> 8) * CHUNK4DV_FLOATS;
+    const sw = packed[p4 + 2];
+    out[0] = (packed[p4 + 3] & 255) * inv255;
+    out[1] = Math.exp(chunks[c + 6] + (chunks[c + 9] - chunks[c + 6]) * ((sw >>> 21) * inv2047));
+    out[2] = Math.exp(chunks[c + 7] + (chunks[c + 10] - chunks[c + 7]) * (((sw >>> 11) & 1023) * inv1023));
+    out[3] = Math.exp(chunks[c + 8] + (chunks[c + 11] - chunks[c + 8]) * ((sw & 2047) * inv2047));
+  });
 
   const fillPoint = (idx, out, offset = 0) => {
     const c = (idx >>> 8) * CHUNK4DV_FLOATS;
@@ -817,6 +932,8 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
     sortPositions,
     visibleIds,
     order,
+    alphaHistogram,
+    scoreSummary,
     sampledGeometry,
     calibration,
     decodeMs: +(t1 - t0).toFixed(2),
@@ -847,6 +964,8 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
               result.sortPositions.buffer,
               result.visibleIds.buffer,
               result.order.buffer,
+              result.alphaHistogram.buffer,
+              result.scoreSummary.hist.buffer,
               result.sampledGeometry.buffer,
             ]
           );
@@ -868,6 +987,8 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
               result.sortPositions.buffer,
               result.visibleIds.buffer,
               result.order.buffer,
+              result.alphaHistogram.buffer,
+              result.scoreSummary.hist.buffer,
               result.sampledGeometry.buffer,
             ]
           );
@@ -896,6 +1017,8 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
             result.sortPositions.buffer,
             result.visibleIds.buffer,
             result.order.buffer,
+            result.alphaHistogram.buffer,
+            result.scoreSummary.hist.buffer,
             result.sampledGeometry.buffer,
           ]
         );

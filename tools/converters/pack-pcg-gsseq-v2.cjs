@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { pruneToBudget } = require('./prune-gaussians.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const PCG1_MAGIC = 0x31474350; // 'PCG1' little-endian
@@ -326,7 +327,7 @@ function loadVisibilityMask(npzPath, expectedCount = null) {
 /**
  * Bake one frame of a decoded GOP into a SOG2 (shBands=0, quatEncoding=1) binary frame buffer.
  */
-function bakeFrameToSog2(gop, visMask, frameIdx, t, minAlpha, scratch) {
+function bakeFrameToSog2(gop, visMask, frameIdx, t, minAlpha, scratch, maxPoints = 0) {
   const { count: n, maxDurationInf, maxDuration, quatCodeBits, arrays } = gop;
   const { means, scales, velocity_model: vel, times, durations, opacitiesAlpha, gates, rgb, quatsPacked } = arrays;
   const maxDurSixth = maxDurationInf ? 0 : (maxDuration / 6);
@@ -411,6 +412,52 @@ function bakeFrameToSog2(gop, visMask, frameIdx, t, minAlpha, scratch) {
 
   if (kept === 0) {
     throw new Error(`Frame ${frameIdx} produced 0 visible Gaussians`);
+  }
+
+  if (maxPoints > 0 && kept > maxPoints) {
+    const rawPos = new Float32Array(kept * 3);
+    const rawLogS = new Float32Array(kept * 3);
+    for (let k = 0; k < kept; k++) {
+      const k3 = k * 3;
+      const p3 = keptIdx[k] * 3;
+      for (let ch = 0; ch < 3; ch++) {
+        const v = keptPos[k3 + ch];
+        rawPos[k3 + ch] = v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
+        rawLogS[k3 + ch] = scales[p3 + ch];
+      }
+    }
+    const { keepMask } = pruneToBudget({
+      count: kept,
+      pos: rawPos,
+      logScale: rawLogS,
+      alpha: keptAlpha.subarray(0, kept),
+      maxPoints,
+    });
+    minVx = Infinity; minVy = Infinity; minVz = Infinity;
+    maxVx = -Infinity; maxVy = -Infinity; maxVz = -Infinity;
+    minLogS = Infinity; maxLogS = -Infinity;
+    minRgb = Infinity; maxRgb = -Infinity;
+    let out = 0;
+    for (let k = 0; k < kept; k++) {
+      if (!keepMask[k]) continue;
+      const idx = keptIdx[k];
+      const s3 = k * 3, d3 = out * 3, p3 = idx * 3;
+      const vx = keptPos[s3], vy = keptPos[s3 + 1], vz = keptPos[s3 + 2];
+      keptIdx[out] = idx;
+      keptPos[d3] = vx; keptPos[d3 + 1] = vy; keptPos[d3 + 2] = vz;
+      keptAlpha[out] = keptAlpha[k];
+      if (vx < minVx) minVx = vx; if (vx > maxVx) maxVx = vx;
+      if (vy < minVy) minVy = vy; if (vy > maxVy) maxVy = vy;
+      if (vz < minVz) minVz = vz; if (vz > maxVz) maxVz = vz;
+      for (let ch = 0; ch < 3; ch++) {
+        const sv = scales[p3 + ch];
+        if (sv < minLogS) minLogS = sv; if (sv > maxLogS) maxLogS = sv;
+        const cv = rgb[p3 + ch] > 0 ? rgb[p3 + ch] : 0;
+        if (cv < minRgb) minRgb = cv; if (cv > maxRgb) maxRgb = cv;
+      }
+      out++;
+    }
+    kept = out;
   }
 
   // Ensure non-degenerate quantization spans
@@ -630,7 +677,7 @@ function packPcgSequence(inputDir, outputPath, opts = {}) {
 
       for (let f = 0; f < visMask.numFrames; f++) {
         const modelTime = f / modelFps;
-        const { buf, count } = bakeFrameToSog2(gop, visMask, f, modelTime, minAlpha, scratch);
+        const { buf, count } = bakeFrameToSog2(gop, visMask, f, modelTime, minAlpha, scratch, opts.maxPoints || 0);
         const sourceFrame = startFrame + (g.frameOffset + f) * frameStep;
 
         let written = 0;
@@ -738,6 +785,7 @@ function main() {
   let name = null;
   let maxGops = null;
   let onlyGop = null;
+  let maxPoints = 0;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -750,15 +798,16 @@ function main() {
     else if (a === '--name') name = args[++i];
     else if (a === '--max-gops') maxGops = Number(args[++i]);
     else if (a === '--gop') onlyGop = Number(args[++i]);
+    else if (a === '--max-points') maxPoints = Math.floor(Number(args[++i]));
     else if (!inputDir && !a.startsWith('-')) inputDir = a;
     else throw new Error(`Unexpected argument: ${a}`);
   }
 
-  if (!inputDir || !(fps > 0) || !(modelFps > 0)) {
+  if (!inputDir || !(fps > 0) || !(modelFps > 0) || !Number.isFinite(maxPoints) || maxPoints < 0) {
     console.error(
-      'Usage: node tools/pack-pcg-gsseq-v2.cjs <pcg_seq_dir> [-o <out.gsseq>] ' +
+      'Usage: node tools/converters/pack-pcg-gsseq-v2.cjs <pcg_seq_dir> [-o <out.gsseq>] ' +
       '[--fps 25] [--model-fps 30] [--start-frame 750] [--frame-step 2] ' +
-      '[--min-alpha 0.00392] [--name <name>] [--gop N] [--max-gops N]'
+      '[--min-alpha 0.00392] [--max-points N] [--name <name>] [--gop N] [--max-gops N]'
     );
     process.exit(2);
   }
@@ -774,6 +823,7 @@ function main() {
     name,
     maxGops,
     onlyGop,
+    maxPoints,
   });
 }
 

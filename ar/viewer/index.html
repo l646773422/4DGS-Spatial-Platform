@@ -36,6 +36,89 @@
      <button aria-label="浅灰白" title="浅灰白" data-color="#e6ebf0"></button>
     </div>
    </div>
+   <div id="splitOverlay" hidden>
+    <div id="splitDivider" role="separator" aria-orientation="vertical" aria-label="拖动调整左右对比分界线" tabindex="0">
+     <span class="split-handle" aria-hidden="true">◂▸</span>
+    </div>
+    <div class="split-panel left" id="splitLeftPanel">
+     <div class="split-head">
+      <strong>左侧</strong>
+      <div class="mode-pills" id="leftModePills">
+       <button type="button" data-mode="budget" aria-pressed="true">预算</button>
+       <button type="button" data-mode="alpha" aria-pressed="false">Alpha</button>
+      </div>
+      <span id="leftAlphaValue">不限</span>
+     </div>
+     <div id="leftBudgetBox">
+      <div class="custom-row">
+       <input id="leftBudgetSlider" type="range" min="0" max="250000" step="1000" value="0" aria-label="左侧点数预算上限">
+       <input id="leftBudgetInput" class="num-input budget-num" type="number" min="0" step="1000" value="0" title="自定义点数预算（0 表示不限）" aria-label="左侧自定义点数预算">
+      </div>
+      <div class="alpha-presets" id="leftBudgetPresets" role="group" aria-label="左侧点数预算预设">
+       <button type="button" data-budget="0" aria-pressed="true">不限</button>
+       <button type="button" data-budget="150000">15万</button>
+       <button type="button" data-budget="120000">12万</button>
+       <button type="button" data-budget="100000">10万</button>
+       <button type="button" data-budget="80000">8万</button>
+       <button type="button" data-budget="60000">6万</button>
+      </div>
+     </div>
+     <div id="leftAlphaBox" hidden>
+      <div class="custom-row">
+       <input id="leftAlphaSlider" type="range" min="0" max="0.25" step="0.001" value="0" aria-label="左侧 Alpha 过滤阈值">
+       <input id="leftAlphaInput" class="num-input alpha-num" type="number" min="0" max="1" step="0.001" value="0" title="自定义 Alpha 阈值（0~1）" aria-label="左侧自定义 Alpha 阈值">
+      </div>
+      <div class="alpha-presets" id="leftAlphaPresets" role="group" aria-label="左侧 Alpha 过滤预设">
+       <button type="button" data-alpha="0" aria-pressed="true">关</button>
+       <button type="button" data-alpha="0.012">0.012</button>
+       <button type="button" data-alpha="0.025">0.025</button>
+       <button type="button" data-alpha="0.05">0.05</button>
+       <button type="button" data-alpha="0.08">0.08</button>
+       <button type="button" data-alpha="0.12">0.12</button>
+      </div>
+     </div>
+     <div class="split-stat"><b id="leftAlphaKept">—</b><span id="leftAlphaRatio">—</span></div>
+    </div>
+    <div class="split-panel right" id="splitRightPanel">
+     <div class="split-head">
+      <strong>右侧</strong>
+      <div class="mode-pills" id="rightModePills">
+       <button type="button" data-mode="budget" aria-pressed="true">预算</button>
+       <button type="button" data-mode="alpha" aria-pressed="false">Alpha</button>
+      </div>
+      <span id="rightAlphaValue">≤ 12 万</span>
+     </div>
+     <div id="rightBudgetBox">
+      <div class="custom-row">
+       <input id="rightBudgetSlider" type="range" min="0" max="250000" step="1000" value="120000" aria-label="右侧点数预算上限">
+       <input id="rightBudgetInput" class="num-input budget-num" type="number" min="0" step="1000" value="120000" title="自定义点数预算（0 表示不限）" aria-label="右侧自定义点数预算">
+      </div>
+      <div class="alpha-presets" id="rightBudgetPresets" role="group" aria-label="右侧点数预算预设">
+       <button type="button" data-budget="0">不限</button>
+       <button type="button" data-budget="150000">15万</button>
+       <button type="button" data-budget="120000" aria-pressed="true">12万</button>
+       <button type="button" data-budget="100000">10万</button>
+       <button type="button" data-budget="80000">8万</button>
+       <button type="button" data-budget="60000">6万</button>
+      </div>
+     </div>
+     <div id="rightAlphaBox" hidden>
+      <div class="custom-row">
+       <input id="rightAlphaSlider" type="range" min="0" max="0.25" step="0.001" value="0.025" aria-label="右侧 Alpha 过滤阈值">
+       <input id="rightAlphaInput" class="num-input alpha-num" type="number" min="0" max="1" step="0.001" value="0.025" title="自定义 Alpha 阈值（0~1）" aria-label="右侧自定义 Alpha 阈值">
+      </div>
+      <div class="alpha-presets" id="rightAlphaPresets" role="group" aria-label="右侧 Alpha 过滤预设">
+       <button type="button" data-alpha="0">关</button>
+       <button type="button" data-alpha="0.012">0.012</button>
+       <button type="button" data-alpha="0.025" aria-pressed="true">0.025</button>
+       <button type="button" data-alpha="0.05">0.05</button>
+       <button type="button" data-alpha="0.08">0.08</button>
+       <button type="button" data-alpha="0.12">0.12</button>
+      </div>
+     </div>
+     <div class="split-stat"><b id="rightAlphaKept">—</b><span id="rightAlphaRatio">—</span></div>
+    </div>
+   </div>
    <button id="drop">
     <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
      <path d="M40 6 70 23V57L40 74 10 57V23Z M10 23 40 40 70 23 M40 40V74"/>
@@ -76,6 +159,54 @@
    <div id="points">—</div>
    <div class="row">可见 <b id="visible">—</b><span>锚点 <b id="anchors">—</b></span></div>
    <div class="row">单帧 <b id="bytes">—</b><b id="bitrate">—</b></div>
+  </section>
+  <section id="alphaSection">
+   <h2>点云裁剪 <span id="alphaHeadRight"><span id="alphaValue">不限</span><button id="splitToggle" type="button" aria-pressed="false" disabled>分屏对比</button></span></h2>
+   <div id="singleAlphaControls">
+    <div class="mode-tabs" id="filterModeTabs" role="tablist" aria-label="裁剪模式">
+     <button id="filterModeBudget" type="button" data-mode="budget" aria-pressed="true" disabled>预算上限（视觉贡献）</button>
+     <button id="filterModeAlpha" type="button" data-mode="alpha" aria-pressed="false" disabled>Alpha 阈值</button>
+    </div>
+    <div id="budgetControlBox">
+     <div class="alpha-slider-row">
+      <input id="budgetSlider" type="range" min="0" max="250000" step="1000" value="0" disabled aria-label="点数预算上限">
+      <input id="budgetInput" class="num-input budget-num" type="number" min="0" step="1000" value="0" disabled title="自定义点数预算（0 表示不限）" aria-label="自定义点数预算">
+      <button id="budgetCompare" type="button" disabled title="按住临时关闭裁剪以对比原图">对比</button>
+     </div>
+     <div class="alpha-presets" id="budgetPresets" role="group" aria-label="点数预算预设">
+      <button type="button" data-budget="0" aria-pressed="true" disabled>不限</button>
+      <button type="button" data-budget="150000" disabled>15万</button>
+      <button type="button" data-budget="120000" disabled>12万</button>
+      <button type="button" data-budget="100000" disabled>10万</button>
+      <button type="button" data-budget="80000" disabled>8万</button>
+      <button type="button" data-budget="60000" disabled>6万</button>
+     </div>
+    </div>
+    <div id="alphaControlBox" hidden>
+     <div class="alpha-slider-row">
+      <input id="alphaSlider" type="range" min="0" max="0.25" step="0.001" value="0" disabled aria-label="Alpha 过滤阈值">
+      <input id="alphaInput" class="num-input alpha-num" type="number" min="0" max="1" step="0.001" value="0" disabled title="自定义 Alpha 阈值（0~1）" aria-label="自定义 Alpha 阈值">
+      <button id="alphaCompare" type="button" disabled title="按住临时关闭过滤以对比原图">对比</button>
+     </div>
+     <div class="alpha-presets" id="alphaPresets" role="group" aria-label="Alpha 过滤预设">
+      <button type="button" data-alpha="0" aria-pressed="true" disabled>关</button>
+      <button type="button" data-alpha="0.012" disabled>0.012</button>
+      <button type="button" data-alpha="0.025" disabled>0.025</button>
+      <button type="button" data-alpha="0.05" disabled>0.05</button>
+      <button type="button" data-alpha="0.08" disabled>0.08</button>
+      <button type="button" data-alpha="0.12" disabled>0.12</button>
+     </div>
+    </div>
+    <div class="row">裁剪后 <b id="alphaKept">—</b><span id="alphaRatio">—</span></div>
+   </div>
+   <div id="splitAlphaHint" hidden>分屏对比中：左右面板可各自切换「预算上限（贡献度）」或「Alpha 阈值」</div>
+   <div class="alpha-metrics" id="alphaMetrics" title="基于无网格前景主体区域（ROI）对比计算">
+    <div class="row"><span id="metricScope">质量（主体 ROI）</span><b id="metricMaxDiff">—</b></div>
+    <div class="metric-grid">
+     <span>PSNR<b id="metricPsnr">—</b></span>
+     <span>SSIM<b id="metricSsim">—</b></span>
+    </div>
+   </div>
   </section>
   <section>
    <h2>逐帧分布 <button id="peak" disabled>跳至峰值 ↗</button></h2>
