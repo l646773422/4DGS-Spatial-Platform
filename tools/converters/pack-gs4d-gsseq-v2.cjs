@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const SOG2_MAGIC = 0x32474F53; // 'SOG2' little-endian
@@ -1000,7 +1001,16 @@ function packGs4dSequence(inputDir, outDir, opts = {}) {
       for (let f = 0; f < framesInGop; f++) {
         const localTime = f / fps;
         const sourceFrame = Math.round(srcStart + (localTime * baseFps) * srcStride);
-        const evaluated = evaluateGs4dAt(gop, localTime, minAlpha, scratch);
+        let evaluated = evaluateGs4dAt(gop, localTime, minAlpha, scratch);
+        if (opts.maxPoints > 0 && evaluated.count > opts.maxPoints) {
+          evaluated = compactEvaluatedFrame(evaluated, pruneToBudget({
+            count: evaluated.count,
+            pos: evaluated.pos,
+            logScale: evaluated.logScale,
+            alpha: evaluated.alpha,
+            maxPoints: opts.maxPoints,
+          }));
+        }
         gopPtsSum += evaluated.count;
 
         for (const w of writers) {
@@ -1118,6 +1128,7 @@ function main() {
   let sh3Clusters = 16384;
   let onlyGop = null;
   let maxGops = null;
+  let maxPoints = 0;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -1133,14 +1144,15 @@ function main() {
     else if (a === '--sh3-clusters') sh3Clusters = Number(args[++i]);
     else if (a === '--gop') onlyGop = Number(args[++i]);
     else if (a === '--max-gops') maxGops = Number(args[++i]);
+    else if (a === '--max-points') maxPoints = Math.floor(Number(args[++i]));
     else if (!inputDir && !a.startsWith('-')) inputDir = a;
     else throw new Error(`Unexpected argument: ${a}`);
   }
 
-  if (!inputDir || !(fps > 0) || !shBandsList.length) {
+  if (!inputDir || !(fps > 0) || !shBandsList.length || !Number.isFinite(maxPoints) || maxPoints < 0) {
     console.error(
-      'Usage: node tools/pack-gs4d-gsseq-v2.cjs <gs4d_dir> [-o <out_dir>] [--sh 0,1,3] ' +
-      '[--fps 25] [--sh1-clusters 8192] [--sh3-clusters 16384] [--name <base_name>] [--gop N] [--max-gops N]'
+      'Usage: node tools/converters/pack-gs4d-gsseq-v2.cjs <gs4d_dir> [-o <out_dir>] [--sh 0,1,3] ' +
+      '[--fps 25] [--sh1-clusters 8192] [--sh3-clusters 16384] [--name <base_name>] [--max-points N] [--gop N] [--max-gops N]'
     );
     process.exit(2);
   }
@@ -1159,6 +1171,7 @@ function main() {
     sh3Clusters,
     onlyGop,
     maxGops,
+    maxPoints,
     singleOutputPath: singleOutputPath ? path.resolve(singleOutputPath) : null,
   });
 }

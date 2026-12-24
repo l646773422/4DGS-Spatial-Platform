@@ -16,7 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { planGs4dSequence, openGs4dOutputs, loadGs4dGop, evaluateGs4dAt } = require('./pack-gs4d-gsseq-v2.cjs');
-const { pruneGaussians, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
+const { pruneGaussians, pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const CHUNK4DV_MAGIC = 0x31564434; // '4DV1' little-endian
@@ -336,6 +336,15 @@ function packGs4dToV4(inputDir, outDir, opts = {}) {
           });
           evaluated = compactEvaluatedFrame(evaluated, pruned);
         }
+        if (opts.maxPoints > 0 && evaluated.count > opts.maxPoints) {
+          evaluated = compactEvaluatedFrame(evaluated, pruneToBudget({
+            count: evaluated.count,
+            pos: evaluated.pos,
+            logScale: evaluated.logScale,
+            alpha: evaluated.alpha,
+            maxPoints: opts.maxPoints,
+          }));
+        }
         const order = mortonOrder(evaluated.pos, evaluated.count, mortonScratch);
         gopPtsSum += evaluated.count;
 
@@ -445,6 +454,7 @@ function main() {
   let prune = false;
   let pruneMinAlpha = null;
   let pruneMaxScaleRatio = null;
+  let maxPoints = 0;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -458,6 +468,7 @@ function main() {
     else if (a === '--name') name = args[++i];
     else if (a === '--gop') onlyGop = Number(args[++i]);
     else if (a === '--max-gops') maxGops = Number(args[++i]);
+    else if (a === '--max-points') maxPoints = Math.floor(Number(args[++i]));
     else if (a === '--prune') prune = true;
     else if (a === '--prune-min-alpha') { prune = true; pruneMinAlpha = Number(args[++i]); }
     else if (a === '--prune-max-scale-ratio') { prune = true; pruneMaxScaleRatio = Number(args[++i]); }
@@ -465,10 +476,10 @@ function main() {
     else throw new Error(`Unexpected argument: ${a}`);
   }
 
-  if (!inputDir || !(fps > 0) || !shBandsList.length) {
+  if (!inputDir || !(fps > 0) || !shBandsList.length || !Number.isFinite(maxPoints) || maxPoints < 0) {
     console.error(
-      'Usage: node tools/pack-gs4d-gsseq-v4.cjs <gs4d_dir> [-o <out_dir>] [--sh 0,1,3] ' +
-      '[--fps 25] [--name <base_name>] [--gop N] [--max-gops N]'
+      'Usage: node tools/converters/pack-gs4d-gsseq-v4.cjs <gs4d_dir> [-o <out_dir>] [--sh 0,1,3] ' +
+      '[--fps 25] [--name <base_name>] [--max-points N] [--gop N] [--max-gops N]'
     );
     process.exit(2);
   }
@@ -485,6 +496,7 @@ function main() {
     name,
     onlyGop,
     maxGops,
+    maxPoints,
     prune,
     pruneMinAlpha,
     pruneMaxScaleRatio,
