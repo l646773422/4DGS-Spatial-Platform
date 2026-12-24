@@ -59,8 +59,15 @@ Write-Host "  Editor:  $unity"
 Write-Host "  Project: $ProjectPath"
 Write-Host "  Log:     $logFile"
 
-& $unity -batchmode -quit -projectPath $ProjectPath -executeMethod $method -logFile $logFile
-$exitCode = $LASTEXITCODE
+$argList = @(
+    "-batchmode",
+    "-quit",
+    "-projectPath", "`"$ProjectPath`"",
+    "-executeMethod", $method,
+    "-logFile", "`"$logFile`""
+)
+$proc = Start-Process -FilePath $unity -ArgumentList $argList -Wait -PassThru -NoNewWindow
+$exitCode = $proc.ExitCode
 if ($exitCode -ne 0) {
     Write-Error "Unity batchmode failed with exit code $exitCode. Inspect $logFile"
     exit $exitCode
