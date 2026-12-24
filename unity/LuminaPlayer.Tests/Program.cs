@@ -33,6 +33,9 @@ namespace Lumina.Tests
             Run("GSSEQ v2 (SOG2) quantized + SH1 round-trip", TestGsseqV2Sog2RoundTrip);
             Run("GSSEQ v4 (4DV1) 256-pt chunk + SH1 round-trip", TestGsseqV4Chunk4dvRoundTrip);
             Run("ShowBlueprint v2 parsing, anchors, presentationLine, sampleCue, curves, audio", () => TestShowBlueprintParity(repoRoot));
+            Run("Real Radiance HDR decoder (celestial-pavilion/premiere/house.hdr)", () => TestRealHdrDecode(repoRoot));
+            Run("Real ObjectCatalog parser (ar/content/objects/catalog.json)", () => TestRealObjectCatalog(repoRoot));
+            Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
             Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
             Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
             Run("RadixSortReference 70k multi-chunk (>256 blocks) back-to-front stress test", TestRadixSortMultiChunk);
@@ -305,6 +308,45 @@ namespace Lumina.Tests
             AssertNear((float)longLine.IntroDuration, 18f, 1e-4f, "antigravity intro");
             AssertNear((float)longLine.MainOffsetSec, 12f, 1e-4f, "mainOffsetSec");
             AssertNear((float)longLine.Duration, 40f, 1e-4f, "long duration");
+        }
+
+        private static void TestRealHdrDecode(string repoRoot)
+        {
+            string hdrPath = Path.Combine(repoRoot, "ar", "content", "stages", "celestial-pavilion", "premiere", "house.hdr");
+            byte[] bytes = File.ReadAllBytes(hdrPath);
+            HdrImage img = HdrReader.Decode(bytes, flipY: true);
+            Assert(img.Width > 64 && img.Height > 32, $"Unexpected HDR dimensions: {img.Width}x{img.Height}");
+            Assert(img.Rgb.Length == img.Width * img.Height * 3, "HDR RGB buffer length mismatch");
+            float maxVal = 0f;
+            for (int i = 0; i < img.Rgb.Length; i++)
+            {
+                Assert(float.IsFinite(img.Rgb[i]) && img.Rgb[i] >= 0f, $"Invalid HDR pixel at {i}");
+                if (img.Rgb[i] > maxVal) maxVal = img.Rgb[i];
+            }
+            Assert(maxVal > 0.01f, "HDR image appears all black");
+            Console.WriteLine($"         house.hdr: {img.Width}x{img.Height}, peak={maxVal:F2}");
+        }
+
+        private static void TestRealObjectCatalog(string repoRoot)
+        {
+            string catPath = Path.Combine(repoRoot, "ar", "content", "objects", "catalog.json");
+            var catalog = ObjectCatalogParser.Parse(File.ReadAllText(catPath));
+            Assert(catalog.Count >= 5, $"Expected >=5 props in catalog, got {catalog.Count}");
+            Assert(catalog.ContainsKey("yes_hand") && catalog.ContainsKey("shiba") && catalog.ContainsKey("squirtle"),
+                "Missing expected props in catalog");
+            Assert(catalog["shiba"].Scale > 0.05f && catalog["shiba"].PlyRelPath.EndsWith(".ply"), "Invalid shiba metadata");
+            Console.WriteLine($"         catalog.json: {catalog.Count} static 3DGS props parsed");
+        }
+
+        private static void TestNeonArenaWidgetsAndEffects(string repoRoot)
+        {
+            string neonPath = Path.Combine(repoRoot, "ar", "content", "stages", "neon-arena", "show.json");
+            var model = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(neonPath));
+            Assert(model.StageId == "neon-arena", "Expected neon-arena stage");
+            Assert(model.Widgets.Count >= 3, $"Expected >=3 neon-arena widgets, got {model.Widgets.Count}");
+            Assert(model.Effects.Count >= 3, $"Expected derived effects, got {model.Effects.Count}");
+            Assert(model.Interactions.AllowXrayLens && model.Interactions.AllowIgnite, "Interactions defaults invalid");
+            Console.WriteLine($"         neon-arena: {model.Widgets.Count} widgets, {model.Effects.Count} effects");
         }
 
         private static void TestCalibrationMatrix()

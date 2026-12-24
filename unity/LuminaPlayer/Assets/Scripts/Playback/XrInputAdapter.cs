@@ -8,8 +8,8 @@ using UnityEngine.InputSystem;
 namespace Lumina.Playback
 {
     /// <summary>
-    /// Unified desktop + OpenXR controller input wrapper.
-    /// Avoids InvalidOperationException when Unity New Input System is enabled alongside/instead of Legacy Input.
+    /// Unified desktop + OpenXR controller input wrapper with controller 6DoF poses,
+    /// triggers, grips, and desktop keyboard/mouse bindings.
     /// </summary>
     public sealed class XrInputAdapter
     {
@@ -17,8 +17,11 @@ namespace Lumina.Playback
         private readonly List<InputDevice> _leftHand = new List<InputDevice>();
         private bool _prevPrimary;
         private bool _prevSecondary;
-        private bool _prevGrip;
+        private bool _prevRightGrip;
+        private bool _prevLeftGrip;
         private bool _prevMenu;
+        private bool _prevRightTrigger;
+        private bool _prevLeftTrigger;
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -26,8 +29,31 @@ namespace Lumina.Playback
         public bool ToggleHudPressed { get; private set; }
         public bool ToggleBenchPressed { get; private set; }
         public bool CycleFfrPressed { get; private set; }
+
+        // Interaction actions
+        public bool IgnitePressed { get; private set; }
+        public bool CycleXrayPressed { get; private set; }
+        public bool TogglePalmPressed { get; private set; }
+        public bool CycleActorFxPressed { get; private set; }
+        public bool TogglePropsTablePressed { get; private set; }
+
+        public bool RightTriggerHeld { get; private set; }
+        public bool RightTriggerPressed { get; private set; }
+        public bool RightTriggerReleased { get; private set; }
+        public bool DesktopClickPressed { get; private set; }
+        public Vector2 DesktopPointerScreenPos { get; private set; }
+
         public Vector2 MoveStick { get; private set; }
         public float TurnAxis { get; private set; }
+
+        public bool HasRightController { get; private set; }
+        public Vector3 RightControllerPos { get; private set; }
+        public Quaternion RightControllerRot { get; private set; } = Quaternion.identity;
+        public Vector3 RightControllerVelocity { get; private set; }
+
+        public bool HasLeftController { get; private set; }
+        public Vector3 LeftControllerPos { get; private set; }
+        public Quaternion LeftControllerRot { get; private set; } = Quaternion.identity;
 
         public void Poll()
         {
@@ -37,6 +63,14 @@ namespace Lumina.Playback
             ToggleHudPressed = false;
             ToggleBenchPressed = false;
             CycleFfrPressed = false;
+            IgnitePressed = false;
+            CycleXrayPressed = false;
+            TogglePalmPressed = false;
+            CycleActorFxPressed = false;
+            TogglePropsTablePressed = false;
+            RightTriggerPressed = false;
+            RightTriggerReleased = false;
+            DesktopClickPressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -50,6 +84,18 @@ namespace Lumina.Playback
                 if (kb.hKey.wasPressedThisFrame) ToggleHudPressed = true;
                 if (kb.bKey.wasPressedThisFrame) ToggleBenchPressed = true;
                 if (kb.fKey.wasPressedThisFrame) CycleFfrPressed = true;
+                if (kb.iKey.wasPressedThisFrame) IgnitePressed = true;
+                if (kb.xKey.wasPressedThisFrame) CycleXrayPressed = true;
+                if (kb.pKey.wasPressedThisFrame) TogglePalmPressed = true;
+                if (kb.eKey.wasPressedThisFrame) CycleActorFxPressed = true;
+                if (kb.gKey.wasPressedThisFrame) TogglePropsTablePressed = true;
+            }
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                DesktopPointerScreenPos = mouse.position.ReadValue();
+                if (mouse.leftButton.wasPressedThisFrame && (kb == null || !kb.altKey.isPressed))
+                    DesktopClickPressed = true;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.Space)) PlayPausePressed = true;
@@ -58,40 +104,87 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.H)) ToggleHudPressed = true;
             if (Input.GetKeyDown(KeyCode.B)) ToggleBenchPressed = true;
             if (Input.GetKeyDown(KeyCode.F)) CycleFfrPressed = true;
+            if (Input.GetKeyDown(KeyCode.I)) IgnitePressed = true;
+            if (Input.GetKeyDown(KeyCode.X)) CycleXrayPressed = true;
+            if (Input.GetKeyDown(KeyCode.P)) TogglePalmPressed = true;
+            if (Input.GetKeyDown(KeyCode.E)) CycleActorFxPressed = true;
+            if (Input.GetKeyDown(KeyCode.G)) TogglePropsTablePressed = true;
+            DesktopPointerScreenPos = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
 #endif
 
-            if (!XRSettings.isDeviceActive) return;
+            HasRightController = false;
+            HasLeftController = false;
+            if (!XRSettings.isDeviceActive)
+            {
+                RightTriggerHeld = false;
+                return;
+            }
 
             InputDevices.GetDevicesAtXRNode(XRNode.RightHand, _rightHand);
             InputDevices.GetDevicesAtXRNode(XRNode.LeftHand, _leftHand);
 
-            bool primary = false, secondary = false, grip = false, menu = false;
+            bool primary = false, secondary = false, rGrip = false, lGrip = false, menu = false;
+            float rTrigVal = 0f, lTrigVal = 0f;
+
             if (_rightHand.Count > 0)
             {
                 var r = _rightHand[0];
+                if (r.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rPos) &&
+                    r.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rRot))
+                {
+                    HasRightController = true;
+                    RightControllerPos = rPos;
+                    RightControllerRot = rRot;
+                }
+                if (r.TryGetFeatureValue(CommonUsages.deviceVelocity, out Vector3 rVel))
+                    RightControllerVelocity = rVel;
                 r.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
                 r.TryGetFeatureValue(CommonUsages.secondaryButton, out secondary);
-                r.TryGetFeatureValue(CommonUsages.gripButton, out grip);
+                r.TryGetFeatureValue(CommonUsages.gripButton, out rGrip);
+                r.TryGetFeatureValue(CommonUsages.trigger, out rTrigVal);
                 if (r.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick))
                     TurnAxis = stick.x;
             }
+
             if (_leftHand.Count > 0)
             {
                 var l = _leftHand[0];
+                if (l.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 lPos) &&
+                    l.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion lRot))
+                {
+                    HasLeftController = true;
+                    LeftControllerPos = lPos;
+                    LeftControllerRot = lRot;
+                }
                 l.TryGetFeatureValue(CommonUsages.menuButton, out menu);
+                l.TryGetFeatureValue(CommonUsages.gripButton, out lGrip);
+                l.TryGetFeatureValue(CommonUsages.trigger, out lTrigVal);
                 if (l.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick))
                     MoveStick = stick;
             }
 
+            bool rTrig = rTrigVal > 0.65f;
+            bool lTrig = lTrigVal > 0.65f;
+
             if (primary && !_prevPrimary) PlayPausePressed = true;
             if (secondary && !_prevSecondary) NextShowPressed = true;
-            if (grip && !_prevGrip) ToggleHudPressed = true;
+            if (rGrip && !_prevRightGrip) ToggleHudPressed = true;
+            if (lGrip && !_prevLeftGrip) TogglePalmPressed = true;
             if (menu && !_prevMenu) ToggleBenchPressed = true;
+            if (lTrig && !_prevLeftTrigger) CycleXrayPressed = true;
+
+            RightTriggerPressed = rTrig && !_prevRightTrigger;
+            RightTriggerReleased = !rTrig && _prevRightTrigger;
+            RightTriggerHeld = rTrig;
 
             _prevPrimary = primary;
             _prevSecondary = secondary;
-            _prevGrip = grip;
+            _prevRightGrip = rGrip;
+            _prevLeftGrip = lGrip;
             _prevMenu = menu;
+            _prevRightTrigger = rTrig;
+            _prevLeftTrigger = lTrig;
         }
     }
 }

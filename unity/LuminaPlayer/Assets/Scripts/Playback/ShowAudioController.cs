@@ -76,6 +76,11 @@ namespace Lumina.Playback
                     byte[] oggBytes = await lanClient.GetBytesAsync(
                         $"/ar/content/stages/{Uri.EscapeDataString(stageId)}/audio/main.ogg", ct);
                     if (ct.IsCancellationRequested) return;
+                    if (IsOggOpus(oggBytes))
+                    {
+                        Debug.Log($"[Lumina.Audio] Stage '{stageId}' main.ogg uses Opus codec (Unity FMOD supports Ogg Vorbis); custom local-media PCM tracks play natively.");
+                        return;
+                    }
                     string tmpOgg = System.IO.Path.Combine(Application.temporaryCachePath, $"lumina-stage-{stageId}.ogg");
                     await Task.Run(() => System.IO.File.WriteAllBytes(tmpOgg, oggBytes), ct);
                     if (ct.IsCancellationRequested) return;
@@ -86,6 +91,22 @@ namespace Lumina.Playback
             {
                 Debug.LogWarning($"[Lumina.Audio] Audio load skipped: {ex.Message}");
             }
+        }
+
+        private static bool IsOggOpus(byte[] data)
+        {
+            if (data == null || data.Length < 40) return false;
+            int scanLen = Math.Min(data.Length - 8, 96);
+            for (int i = 0; i < scanLen; i++)
+            {
+                if (data[i] == (byte)'O' && data[i + 1] == (byte)'p' && data[i + 2] == (byte)'u' &&
+                    data[i + 3] == (byte)'s' && data[i + 4] == (byte)'H' && data[i + 5] == (byte)'e' &&
+                    data[i + 6] == (byte)'a' && data[i + 7] == (byte)'d')
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private IEnumerator LoadOggCoroutine(string url)

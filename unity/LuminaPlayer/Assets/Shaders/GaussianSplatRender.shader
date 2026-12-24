@@ -46,11 +46,32 @@ Shader "Lumina/GaussianSplatRender"
             float _RevealProgress;
             float _RevealHeight;
             float3 _RevealUp;
+            float3 _RevealRight;
+            float3 _RevealFront;
             float3 _RevealPivot;
             uint _IsDynamicFtc;
             uint _ShCoeffs;
             uint _Antialiased;
             uint _ConvertSrgbToLinear;
+
+            // Actor FX, Stage Lighting & X-Ray Lens uniforms
+            uint _FxMode;
+            float _FxProgress;
+            float _FxClock;
+            float _FxPull;
+            float3 _FxOriginLocal;
+            float4 _TouchLocal;
+
+            float _StageLight;
+            float _StageClock;
+            float _StagePulse;
+            float3 _StageTint;
+            float3 _StageGold;
+
+            uint _LensMode;
+            float3 _LensCenterWS;
+            float _LensRadius;
+            float _LensClock;
 
             struct Attributes
             {
@@ -114,17 +135,41 @@ Shader "Lumina/GaussianSplatRender"
 
                 if (alpha < (1.0 / 255.0)) return output;
 
-                float4x4 mv = mul(UNITY_MATRIX_V, _ModelToWorld);
-                float4 p = mul(mv, float4(pos, 1.0));
+                float3 sc = s.scalePad.xyz;
+                float4 effectTint = float4(0.0, 0.0, 0.0, 0.0);
+
+                BrushHemSource(pos, _TouchLocal, _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight);
+
+                if (_FxMode != 0u)
+                {
+                    ApplyActorEffect(
+                        splatIdx, _FxMode, _FxProgress, _FxClock, _FxPull, _FxOriginLocal,
+                        _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight,
+                        s.colorFlags.rgb, pos, sc, alpha, effectTint);
+                    if (alpha < (1.0 / 255.0)) return output;
+                }
+
+                float3 worldPos = mul(_ModelToWorld, float4(pos, 1.0)).xyz;
+                float4 lensTint = float4(0.0, 0.0, 0.0, 0.0);
+                if (_LensMode != 0u)
+                {
+                    float modelScale = max(1e-4, length(float3(_ModelToWorld[0][0], _ModelToWorld[1][0], _ModelToWorld[2][0])));
+                    ApplyXRayLensWorld(
+                        splatIdx, _LensMode, _LensCenterWS, _LensRadius, _LensClock, modelScale,
+                        worldPos, sc, alpha, lensTint);
+                    if (alpha < (1.0 / 255.0)) return output;
+                }
+
+                float4 p = mul(UNITY_MATRIX_V, float4(worldPos, 1.0));
                 if (p.z >= -0.01) return output;
 
                 float4 clip = mul(UNITY_MATRIX_P, p);
                 if (!(clip.w > 0.0)) return output;
 
                 float2 center = clip.xy / clip.w;
+                float4x4 mv = mul(UNITY_MATRIX_V, _ModelToWorld);
 
                 float3x3 rotM = QuatToMat3(s.rotation);
-                float3 sc = s.scalePad.xyz;
                 float3x3 rotScaled = float3x3(
                     rotM[0] * sc,
                     rotM[1] * sc,
@@ -141,7 +186,6 @@ Shader "Lumina/GaussianSplatRender"
                 float3 jx = (rowX - jacobianCenter.x * rowW) * (0.5 * screenSize.x / clip.w);
                 float3 jy = (rowY - jacobianCenter.y * rowW) * (0.5 * screenSize.y / clip.w);
 
-                // Columns of covAxes correspond to transformed principal axes of the ellipsoid
                 float3 col0 = float3(covAxes[0][0], covAxes[1][0], covAxes[2][0]);
                 float3 col1 = float3(covAxes[0][1], covAxes[1][1], covAxes[2][1]);
                 float3 col2 = float3(covAxes[0][2], covAxes[1][2], covAxes[2][2]);
@@ -205,13 +249,23 @@ Shader "Lumina/GaussianSplatRender"
                 output.uv = corner;
 
                 float3 rgb = s.colorFlags.rgb;
-                if (_ShCoeffs > 0u)
+                float3 eyeSource = mul(_WorldToModel, float4(_WorldSpaceCameraPos, 1.0)).xyz;
+                if (_ShCoeffs > 0u && effectTint.a < 1.0 && lensTint.a < 1.0)
                 {
-                    float3 eyeSource = mul(_WorldToModel, float4(_WorldSpaceCameraPos, 1.0)).xyz;
                     float3 viewDir = normalize(pos - eyeSource);
                     rgb += EvaluateSh(_ShBuffer, splatIdx, viewDir, _ShCoeffs);
                 }
 
+                if (_StageLight > 0.001)
+                {
+                    rgb = ApplyStageLighting(
+                        rgb, pos, eyeSource,
+                        _StageLight, _StageClock, _StagePulse, _StageTint, _StageGold,
+                        _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight);
+                }
+
+                rgb = lerp(rgb, effectTint.rgb, effectTint.a);
+                rgb = lerp(rgb, lensTint.rgb, lensTint.a);
                 rgb = max(rgb, float3(0.0, 0.0, 0.0));
                 if (_ConvertSrgbToLinear != 0u)
                 {

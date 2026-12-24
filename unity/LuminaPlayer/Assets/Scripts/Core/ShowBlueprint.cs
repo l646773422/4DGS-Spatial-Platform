@@ -63,6 +63,45 @@ namespace Lumina.Core
         public string Fit = "trim"; // "trim" | "loop" | "pad"
     }
 
+    public sealed class ShowWidgetEntry
+    {
+        public string Id = "";
+        public string Type = ""; // scoreboard | halo-ring | basketball-hoop | balloon-cluster | crystal-shards | top-light-rig
+        public Float3 Position = new Float3(0f, 0f, 0f);
+        public float Yaw;
+        public float Scale = 1f;
+        public Float3 Color = new Float3(1f, 0.7f, 0.3f);
+        public float Intensity = 1f;
+        public float Speed = 1f;
+        public double? CountdownSec;
+        public double AppearSec;
+        public double DissolveSec;
+    }
+
+    public sealed class ShowEffectEntry
+    {
+        public string Id = "";
+        public string Type = ""; // twilight-sky | star-core | follow-shaft | particle-swarm | floor-sigil | ambient-dust | lotus-relic
+        public bool Enabled = true;
+        public double StartSec;
+        public double EndSec;
+        public float Intensity = 1f;
+        public float Density = 1f;
+        public string Motif = "default"; // default | prism | tide | orbit
+        public Float3 Color = new Float3(1f, 0.7f, 0.25f);
+        public bool HasCustomColor;
+    }
+
+    public sealed class ShowInteractionsConfig
+    {
+        public bool AllowIgnite = true;
+        public bool AllowWaveRipple = true;
+        public bool AllowPalmMode = true;
+        public bool AllowXrayLens = true;
+        public bool AllowPropGrab = true;
+        public bool AllowTelekinesis = true;
+    }
+
     public sealed class ShowTimeline
     {
         public double Duration = 28.0;
@@ -102,6 +141,9 @@ namespace Lumina.Core
         public List<ShowCastEntry> Cast = new List<ShowCastEntry>();
         public List<ShowTableEntry> Tables = new List<ShowTableEntry>();
         public List<ShowPropEntry> Props = new List<ShowPropEntry>();
+        public List<ShowWidgetEntry> Widgets = new List<ShowWidgetEntry>();
+        public Dictionary<string, ShowEffectEntry> Effects = new Dictionary<string, ShowEffectEntry>(StringComparer.Ordinal);
+        public ShowInteractionsConfig Interactions = new ShowInteractionsConfig();
         public ShowAudioConfig Audio = new ShowAudioConfig();
         public List<ShowCurvePoint> ParticleDensityCurve = new List<ShowCurvePoint>();
         public List<ShowCurvePoint> LightIntensityCurve = new List<ShowCurvePoint>();
@@ -451,6 +493,72 @@ namespace Lumina.Core
                 {
                     model.Audio.MainTrack = new ShowAudioTrackSpec { Kind = "stage", StageId = model.StageId };
                 }
+            }
+            if (root["widgets"] is JArray widgetsArr)
+            {
+                foreach (JObject w in widgetsArr)
+                {
+                    model.Widgets.Add(new ShowWidgetEntry
+                    {
+                        Id = w.Value<string>("id") ?? "",
+                        Type = w.Value<string>("type") ?? "",
+                        Position = ReadColor3(w["position"], new Float3(0f, 0f, 0f)),
+                        Yaw = w.Value<float?>("yaw") ?? 0f,
+                        Scale = w.Value<float?>("scale") ?? 1f,
+                        Color = ReadColor3(w["color"], model.Gold),
+                        Intensity = w.Value<float?>("intensity") ?? 1f,
+                        Speed = w.Value<float?>("speed") ?? 1f,
+                        CountdownSec = w.Value<double?>("countdown"),
+                        AppearSec = ResolveAnchor(w["appear"], model.Timeline) + line.MainOffsetSec,
+                        DissolveSec = ResolveAnchor(w["dissolve"], model.Timeline) + line.MainOffsetSec
+                    });
+                }
+            }
+            if (root["effects"] is JArray fxArr)
+            {
+                foreach (JObject f in fxArr)
+                {
+                    string fType = f.Value<string>("type") ?? "";
+                    if (string.IsNullOrEmpty(fType)) continue;
+                    bool hasColor = f["color"] is JArray ca && ca.Count >= 3;
+                    model.Effects[fType] = new ShowEffectEntry
+                    {
+                        Id = f.Value<string>("id") ?? fType,
+                        Type = fType,
+                        Enabled = f.Value<bool?>("enabled") ?? true,
+                        StartSec = ResolveAnchor(f["start"], model.Timeline) + line.MainOffsetSec,
+                        EndSec = ResolveAnchor(f["end"], model.Timeline) + line.MainOffsetSec,
+                        Intensity = f.Value<float?>("intensity") ?? 1f,
+                        Density = f.Value<float?>("density") ?? 1f,
+                        Motif = f.Value<string>("motif") ?? "default",
+                        Color = hasColor ? ReadColor3(f["color"], model.Gold) : model.Gold,
+                        HasCustomColor = hasColor
+                    };
+                }
+            }
+            else
+            {
+                // Derived defaults for minimal stage show.json files
+                double dur = line.Duration;
+                double wake = line.AwakenAtSec;
+                bool dawn = IsNaturalReveal(model.EntryMode);
+                model.Effects["twilight-sky"] = new ShowEffectEntry { Id = "fx-sky", Type = "twilight-sky", Enabled = !dawn && line.IntroDuration <= 0, StartSec = 0, EndSec = wake + 0.1, Intensity = 1f, Color = model.Gold };
+                model.Effects["star-core"] = new ShowEffectEntry { Id = "fx-core", Type = "star-core", Enabled = !dawn && line.IntroDuration <= 0 && model.EntryMode == "statue-awaken", StartSec = 0, EndSec = Math.Max(0.5, wake - 2.55), Intensity = 1f, Color = model.Gold };
+                model.Effects["follow-shaft"] = new ShowEffectEntry { Id = "fx-shaft", Type = "follow-shaft", Enabled = true, StartSec = wake, EndSec = line.DissolveAtSec, Intensity = 0.65f, Color = model.Gold };
+                model.Effects["particle-swarm"] = new ShowEffectEntry { Id = "fx-swarm", Type = "particle-swarm", Enabled = !dawn, StartSec = wake, EndSec = dur, Intensity = 1f, Density = 1f, Motif = root["programme"]?.Value<string>("motif") ?? "default", Color = model.Gold };
+                model.Effects["floor-sigil"] = new ShowEffectEntry { Id = "fx-sigil", Type = "floor-sigil", Enabled = !dawn, StartSec = wake, EndSec = line.DissolveAtSec, Intensity = 0.85f, Color = model.Gold };
+            }
+            if (root["interactions"] is JObject inter)
+            {
+                model.Interactions = new ShowInteractionsConfig
+                {
+                    AllowIgnite = inter.Value<bool?>("allowIgnite") ?? true,
+                    AllowWaveRipple = inter.Value<bool?>("allowWaveRipple") ?? true,
+                    AllowPalmMode = inter.Value<bool?>("allowPalmMode") ?? true,
+                    AllowXrayLens = inter.Value<bool?>("allowXrayLens") ?? true,
+                    AllowPropGrab = inter.Value<bool?>("allowPropGrab") ?? true,
+                    AllowTelekinesis = inter.Value<bool?>("allowTelekinesis") ?? true
+                };
             }
             if (root["curves"] is JObject curves)
             {

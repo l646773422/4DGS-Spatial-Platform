@@ -25,8 +25,29 @@ namespace Lumina.Rendering
         [Range(0f, 1f)] public float globalOpacity = 1f;
         [Range(0f, 1f)] public float revealProgress = 1f;
         [Range(0f, 0.5f)] public float nearClamp = 0.08f;
-        public float frustumPad = 1.35f;
+        public float frustumPad = 1.45f;
         public float ftcPlaybackTime;
+
+        [Header("Actor Shader Effects")]
+        public int fxMode; // 0=none, 1=scan, 2=stardust, 3=portal, 9=statue, 10=awaken, 12=gather, 13=ascend
+        [Range(0f, 1f)] public float fxProgress = 1f;
+        public float fxClock;
+        [Range(0f, 1f)] public float fxPull;
+        public Vector3 fxOriginLocal = new Vector3(0f, 0.55f, 0f);
+        public Vector4 touchLocal = Vector4.zero;
+
+        [Header("Stage Rim Lighting")]
+        [Range(0f, 1.5f)] public float stageLight = 0.65f;
+        public float stageClock;
+        [Range(0f, 1f)] public float stagePulse;
+        public Color stageTint = Color.white;
+        public Color stageGold = new Color(1f, 0.65f, 0.25f, 1f);
+
+        [Header("Shared X-Ray Lens (Global)")]
+        public static int GlobalLensMode; // 0=off, 1=core, 2=spectral, 3=cyber
+        public static Vector3 GlobalLensCenterWS;
+        public static float GlobalLensRadius = 0.38f;
+        public static float GlobalLensClock;
 
         public int SplatCount { get; private set; }
         public int ShCoeffs { get; private set; }
@@ -67,8 +88,25 @@ namespace Lumina.Rendering
         private static readonly int IdRevealProgress = Shader.PropertyToID("_RevealProgress");
         private static readonly int IdRevealHeight = Shader.PropertyToID("_RevealHeight");
         private static readonly int IdRevealUp = Shader.PropertyToID("_RevealUp");
+        private static readonly int IdRevealRight = Shader.PropertyToID("_RevealRight");
+        private static readonly int IdRevealFront = Shader.PropertyToID("_RevealFront");
         private static readonly int IdRevealPivot = Shader.PropertyToID("_RevealPivot");
         private static readonly int IdFrustumPad = Shader.PropertyToID("_FrustumPad");
+        private static readonly int IdFxMode = Shader.PropertyToID("_FxMode");
+        private static readonly int IdFxProgress = Shader.PropertyToID("_FxProgress");
+        private static readonly int IdFxClock = Shader.PropertyToID("_FxClock");
+        private static readonly int IdFxPull = Shader.PropertyToID("_FxPull");
+        private static readonly int IdFxOriginLocal = Shader.PropertyToID("_FxOriginLocal");
+        private static readonly int IdTouchLocal = Shader.PropertyToID("_TouchLocal");
+        private static readonly int IdStageLight = Shader.PropertyToID("_StageLight");
+        private static readonly int IdStageClock = Shader.PropertyToID("_StageClock");
+        private static readonly int IdStagePulse = Shader.PropertyToID("_StagePulse");
+        private static readonly int IdStageTint = Shader.PropertyToID("_StageTint");
+        private static readonly int IdStageGold = Shader.PropertyToID("_StageGold");
+        private static readonly int IdLensMode = Shader.PropertyToID("_LensMode");
+        private static readonly int IdLensCenterWS = Shader.PropertyToID("_LensCenterWS");
+        private static readonly int IdLensRadius = Shader.PropertyToID("_LensRadius");
+        private static readonly int IdLensClock = Shader.PropertyToID("_LensClock");
         private static readonly int IdModelToWorld = Shader.PropertyToID("_ModelToWorld");
         private static readonly int IdWorldToModel = Shader.PropertyToID("_WorldToModel");
         private static readonly int IdCullView = Shader.PropertyToID("_CullView");
@@ -213,8 +251,16 @@ namespace Lumina.Rendering
             cmd.SetComputeFloatParam(preprocessShader, IdRevealProgress, revealProgress);
             cmd.SetComputeFloatParam(preprocessShader, IdRevealHeight, _calibration.ReferenceHeight);
             cmd.SetComputeVectorParam(preprocessShader, IdRevealUp, new Vector4(_calibration.SourceUp.X, _calibration.SourceUp.Y, _calibration.SourceUp.Z, 0f));
+            cmd.SetComputeVectorParam(preprocessShader, IdRevealRight, new Vector4(_calibration.SourceRight.X, _calibration.SourceRight.Y, _calibration.SourceRight.Z, 0f));
+            cmd.SetComputeVectorParam(preprocessShader, IdRevealFront, new Vector4(_calibration.SourceFront.X, _calibration.SourceFront.Y, _calibration.SourceFront.Z, 0f));
             cmd.SetComputeVectorParam(preprocessShader, IdRevealPivot, new Vector4(_calibration.Pivot.X, _calibration.Pivot.Y, _calibration.Pivot.Z, 0f));
             cmd.SetComputeFloatParam(preprocessShader, IdFrustumPad, frustumPad);
+            cmd.SetComputeIntParam(preprocessShader, IdFxMode, fxMode);
+            cmd.SetComputeFloatParam(preprocessShader, IdFxProgress, fxProgress);
+            cmd.SetComputeFloatParam(preprocessShader, IdFxClock, fxClock);
+            cmd.SetComputeFloatParam(preprocessShader, IdFxPull, fxPull);
+            cmd.SetComputeVectorParam(preprocessShader, IdFxOriginLocal, new Vector4(fxOriginLocal.x, fxOriginLocal.y, fxOriginLocal.z, 0f));
+            cmd.SetComputeVectorParam(preprocessShader, IdTouchLocal, touchLocal);
             cmd.SetComputeMatrixParam(preprocessShader, IdModelToWorld, modelToWorld);
             cmd.SetComputeMatrixParam(preprocessShader, IdCullView, cullView);
             cmd.SetComputeMatrixParam(preprocessShader, IdCullProj, cullProj);
@@ -250,11 +296,28 @@ namespace Lumina.Rendering
             _material.SetFloat(IdRevealProgress, revealProgress);
             _material.SetFloat(IdRevealHeight, _calibration.ReferenceHeight);
             _material.SetVector(IdRevealUp, new Vector4(_calibration.SourceUp.X, _calibration.SourceUp.Y, _calibration.SourceUp.Z, 0f));
+            _material.SetVector(IdRevealRight, new Vector4(_calibration.SourceRight.X, _calibration.SourceRight.Y, _calibration.SourceRight.Z, 0f));
+            _material.SetVector(IdRevealFront, new Vector4(_calibration.SourceFront.X, _calibration.SourceFront.Y, _calibration.SourceFront.Z, 0f));
             _material.SetVector(IdRevealPivot, new Vector4(_calibration.Pivot.X, _calibration.Pivot.Y, _calibration.Pivot.Z, 0f));
             _material.SetInt(IdIsDynamicFtc, IsDynamicFtc ? 1 : 0);
             _material.SetInt(IdShCoeffs, ShCoeffs);
             _material.SetInt(IdAntialiased, Antialiased ? 1 : 0);
             _material.SetInt(IdConvertSrgb, QualitySettings.activeColorSpace == ColorSpace.Linear ? 1 : 0);
+            _material.SetInt(IdFxMode, fxMode);
+            _material.SetFloat(IdFxProgress, fxProgress);
+            _material.SetFloat(IdFxClock, fxClock);
+            _material.SetFloat(IdFxPull, fxPull);
+            _material.SetVector(IdFxOriginLocal, new Vector4(fxOriginLocal.x, fxOriginLocal.y, fxOriginLocal.z, 0f));
+            _material.SetVector(IdTouchLocal, touchLocal);
+            _material.SetFloat(IdStageLight, stageLight);
+            _material.SetFloat(IdStageClock, stageClock);
+            _material.SetFloat(IdStagePulse, stagePulse);
+            _material.SetVector(IdStageTint, new Vector4(stageTint.r, stageTint.g, stageTint.b, 1f));
+            _material.SetVector(IdStageGold, new Vector4(stageGold.r, stageGold.g, stageGold.b, 1f));
+            _material.SetInt(IdLensMode, GlobalLensMode);
+            _material.SetVector(IdLensCenterWS, new Vector4(GlobalLensCenterWS.x, GlobalLensCenterWS.y, GlobalLensCenterWS.z, 0f));
+            _material.SetFloat(IdLensRadius, GlobalLensRadius);
+            _material.SetFloat(IdLensClock, GlobalLensClock);
         }
 
         public Material RenderMaterial => _material;

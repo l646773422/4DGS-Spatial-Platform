@@ -120,8 +120,12 @@ namespace Lumina.Playback
             return (ftcBytes, cal);
         }
 
-        public string GetStageGlbUrl(string stageId) =>
-            $"{BaseUrl}/ar/content/stages/{Uri.EscapeDataString(stageId)}/stage.glb";
+        public string GetStageGlbUrl(string stageId, bool premiere = true) =>
+            premiere
+                ? $"{BaseUrl}/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/stage.glb"
+                : $"{BaseUrl}/ar/content/stages/{Uri.EscapeDataString(stageId)}/stage.glb";
+
+        public string GetObjectCatalogUrl() => $"{BaseUrl}/ar/content/objects/catalog.json";
 
         public string GetStageAudioOggUrl(string stageId) =>
             $"{BaseUrl}/ar/content/stages/{Uri.EscapeDataString(stageId)}/audio/main.ogg";

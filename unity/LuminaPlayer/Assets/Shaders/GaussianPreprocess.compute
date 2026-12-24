@@ -16,8 +16,18 @@ float _TimeSec;
 float _RevealProgress;
 float _RevealHeight;
 float3 _RevealUp;
+float3 _RevealRight;
+float3 _RevealFront;
 float3 _RevealPivot;
 float _FrustumPad;
+
+// Actor FX uniforms (evaluated before sorting so displaced splats sort accurately)
+uint _FxMode;
+float _FxProgress;
+float _FxClock;
+float _FxPull;
+float3 _FxOriginLocal;
+float4 _TouchLocal;
 
 float4x4 _ModelToWorld;
 float4x4 _CullView;
@@ -57,6 +67,19 @@ void CSPreprocess(uint3 tid : SV_DispatchThreadID)
 
     if (alpha < (1.0 / 255.0)) return;
 
+    BrushHemSource(pos, _TouchLocal, _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight);
+
+    if (_FxMode != 0u)
+    {
+        float3 dummyScale = s.scalePad.xyz;
+        float4 dummyTint;
+        ApplyActorEffect(
+            idx, _FxMode, _FxProgress, _FxClock, _FxPull, _FxOriginLocal,
+            _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight,
+            s.colorFlags.rgb, pos, dummyScale, alpha, dummyTint);
+        if (alpha < (1.0 / 255.0)) return;
+    }
+
     float4 worldPos = mul(_ModelToWorld, float4(pos, 1.0));
     float4 viewPos = mul(_CullView, worldPos);
 
@@ -68,8 +91,6 @@ void CSPreprocess(uint3 tid : SV_DispatchThreadID)
     float pad = max(1.15, _FrustumPad);
     if (abs(clip.x) > clip.w * pad || abs(clip.y) > clip.w * pad) return;
 
-    // Positive view depth: larger = farther = should draw FIRST (smaller sort key).
-    // Bitwise NOT of positive IEEE-754 float reverses order monotonically.
     float viewDepth = max(-viewPos.z, 0.0001);
     uint sortKey = ~asuint(viewDepth);
 

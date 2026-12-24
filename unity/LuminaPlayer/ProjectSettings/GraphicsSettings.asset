@@ -26,7 +26,13 @@ GraphicsSettings:
     m_Mode: 1
     m_Shader: {fileID: 102, guid: 0000000000000000f000000000000000, type: 0}
   m_VideoShadersIncludeMode: 2
-  m_AlwaysIncludedShaders: []
+  m_AlwaysIncludedShaders:
+  - {fileID: 4800000, guid: 9e1d6b6193603e341adcf2490bb3cc42, type: 3}
+  - {fileID: 4800000, guid: 86fbee848dec9e74496356d20104396e, type: 3}
+  - {fileID: 4800000, guid: 51420002824014149bab1ac2def618ef, type: 3}
+  - {fileID: 4800000, guid: febf8ecf5f99ae542b12a0c60372ea2f, type: 3}
+  - {fileID: 4800000, guid: dfcfd125785d16c419c6afce9c997b19, type: 3}
+  - {fileID: 104, guid: 0000000000000000f000000000000000, type: 0}
   m_PreloadedShaders: []
   m_PreloadShadersBatchTimeLimit: -1
   m_SpritesDefaultMaterial: {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}

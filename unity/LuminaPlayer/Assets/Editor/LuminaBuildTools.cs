@@ -4,8 +4,11 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Lumina.Interaction;
 using Lumina.Playback;
 using Lumina.Rendering;
+using Lumina.Stages;
+using Lumina.Vfx;
 using Lumina.XR;
 using UnityEditor;
 using UnityEditor.Build;
@@ -117,6 +120,60 @@ namespace Lumina.Editor
             // Enable GPU FrameTimingManager stats on Vulkan/D3D11
             PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
+
+            EnsureAlwaysIncludedShaders();
+        }
+
+        private static void EnsureAlwaysIncludedShaders()
+        {
+            // Keep ONLY ultra-lean custom shaders (1-2 variants each) and Skybox/6 Sided here.
+            // Never add URP uber-shaders (URP/Lit has 500k+ variants if variant stripping is disabled).
+            string[] requiredShaders =
+            {
+                "Lumina/SimpleColor",
+                "Lumina/GaussianSplatRender",
+                "Lumina/TwilightSky",
+                "Lumina/FollowShaft",
+                "Lumina/FloorSigil",
+                "Skybox/6 Sided"
+            };
+
+            var gsObj = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset").FirstOrDefault();
+            if (gsObj == null) return;
+
+            var so = new SerializedObject(gsObj);
+            var prop = so.FindProperty("m_AlwaysIncludedShaders");
+            if (prop == null || !prop.isArray) return;
+
+            bool changed = false;
+            foreach (string shaderName in requiredShaders)
+            {
+                Shader sh = Shader.Find(shaderName);
+                if (sh == null) continue;
+
+                bool exists = false;
+                for (int i = 0; i < prop.arraySize; i++)
+                {
+                    if (prop.GetArrayElementAtIndex(i).objectReferenceValue == sh)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists)
+                {
+                    int idx = prop.arraySize;
+                    prop.InsertArrayElementAtIndex(idx);
+                    prop.GetArrayElementAtIndex(idx).objectReferenceValue = sh;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
         }
 
         private static void ConfigureOpenXrForAndroid()
@@ -238,15 +295,45 @@ namespace Lumina.Editor
 
             // Lead Gaussian Actor
             var actorGo = new GameObject("LeadGaussianActor");
-            var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
-            splatRenderer.preprocessShader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianPreprocess.compute");
-            splatRenderer.radixSortShader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianRadixSort.compute");
-            splatRenderer.renderShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/GaussianSplatRender.shader");
+            var preCs = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianPreprocess.compute");
+            var radixCs = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianRadixSort.compute");
+            var renderSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/GaussianSplatRender.shader");
+            var skySh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaTwilightSky.shader");
+            var shaftSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFollowShaft.shader");
+            var sigilSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFloorSigil.shader");
 
-            // OpenXR bootstrap + Audio + Bench + WorldSpace HUD + ShowPlayerController
+            var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
+            splatRenderer.preprocessShader = preCs;
+            splatRenderer.radixSortShader = radixCs;
+            splatRenderer.renderShader = renderSh;
+
+            // OpenXR bootstrap + Stages + Spectacle VFX + 3DGS Props + Interactions + Audio + Bench + HUD
             var appGo = new GameObject("LuminaApp");
             var xrBoot = appGo.AddComponent<PicoOpenXrBootstrap>();
             var audioCtrl = appGo.AddComponent<ShowAudioController>();
+
+            var stageMgr = appGo.AddComponent<StageManager>();
+            stageMgr.stageRoot = stageGo.transform;
+            stageMgr.keyLight = light;
+            stageMgr.twilightSkyShader = skySh;
+
+            var spectacle = appGo.AddComponent<ShowSpectacleController>();
+            spectacle.stageRoot = stageGo.transform;
+            spectacle.actorRenderer = splatRenderer;
+            spectacle.followShaftShader = shaftSh;
+            spectacle.floorSigilShader = sigilSh;
+
+            var propMgr = appGo.AddComponent<ShowPropManager>();
+            propMgr.stageRoot = stageGo.transform;
+            propMgr.preprocessShader = preCs;
+            propMgr.radixSortShader = radixCs;
+            propMgr.renderShader = renderSh;
+
+            var interactCtrl = appGo.AddComponent<ShowInteractionController>();
+            interactCtrl.actorRenderer = splatRenderer;
+            interactCtrl.spectacle = spectacle;
+            interactCtrl.propManager = propMgr;
+
             var benchRec = appGo.AddComponent<LuminaBenchRecorder>();
             benchRec.actorRenderer = splatRenderer;
             benchRec.xrBootstrap = xrBoot;
@@ -255,6 +342,10 @@ namespace Lumina.Editor
             var controller = appGo.AddComponent<ShowPlayerController>();
             controller.actorRenderer = splatRenderer;
             controller.stageContainer = stageGo.transform;
+            controller.stageManager = stageMgr;
+            controller.spectacleController = spectacle;
+            controller.propManager = propMgr;
+            controller.interactionController = interactCtrl;
             controller.xrBootstrap = xrBoot;
             controller.audioController = audioCtrl;
             controller.benchRecorder = benchRec;

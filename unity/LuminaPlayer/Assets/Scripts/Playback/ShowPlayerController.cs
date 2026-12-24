@@ -3,24 +3,31 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using GLTFast;
 using Lumina.Core;
+using Lumina.Interaction;
 using Lumina.Rendering;
+using Lumina.Stages;
+using Lumina.Vfx;
 using Lumina.XR;
 using UnityEngine;
 
 namespace Lumina.Playback
 {
     /// <summary>
-    /// Top-level native player controller.
-    /// Connects to the existing Lumina LAN server (serve.py) or local files, loads ShowBlueprint v2,
-    /// loads stage.glb via glTFast, syncs audio, and drives GPU-sorted 3DGS/4DGS playback (FTC1, GSSEQ v1/v2/v4, PLY).
+    /// Top-level native player controller wiring StageManager (all 9 stages + HDR + widgets),
+    /// ShowSpectacleController (Star Core, Follow Shaft, Floor Sigil, Particle Swarm),
+    /// ShowPropManager (3DGS display table + grabbable props), ShowInteractionController
+    /// (X-Ray Lens, Palm Mode, Ignite, Grab, Wave Ripples), ShowAudioController, and GPU 4DGS playback.
     /// </summary>
     public sealed class ShowPlayerController : MonoBehaviour
     {
         [Header("Scene References")]
         public GaussianSplatRenderer actorRenderer;
         public Transform stageContainer;
+        public StageManager stageManager;
+        public ShowSpectacleController spectacleController;
+        public ShowPropManager propManager;
+        public ShowInteractionController interactionController;
         public PicoOpenXrBootstrap xrBootstrap;
         public ShowAudioController audioController;
         public LuminaBenchRecorder benchRecorder;
@@ -36,6 +43,7 @@ namespace Lumina.Playback
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
         private readonly List<RemoteSequenceSummary> _availableSequences = new List<RemoteSequenceSummary>();
         private int _currentShowIdx = -1;
+        private string _localRepoRoot;
 
         private ShowBlueprintModel _blueprint;
         private PresentationLine _line;
@@ -46,7 +54,6 @@ namespace Lumina.Playback
         private readonly DecodedGaussianFrame[] _ftcDecodedSegments = new DecodedGaussianFrame[64];
         private SequenceStreamer _gsseqStreamer;
         private int _lastUploadedGsseqFrame = -1;
-        private GameObject _loadedStageInstance;
 
         private bool _playing = true;
         private double _playbackClock;
@@ -54,8 +61,15 @@ namespace Lumina.Playback
         private float _smoothedFps = 90f;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
 
+        private static readonly string[] BuiltinStages = {
+            "celestial-pavilion", "prism-nova", "abyssal-aurora", "cyber-observatory",
+            "neon-arena", "dunhuang-grotto", "snowfield-sunrise", "steppe-horizon", "snow-sunrise-16k"
+        };
+        private int _stageCycleIdx;
+
         private void Start()
         {
+            _localRepoRoot = FindLocalRepoRoot();
             _lanClient = new LuminaLanClient(lanServerUrl);
             if (autoLoadOnStart)
             {
@@ -105,15 +119,25 @@ namespace Lumina.Playback
                 Debug.LogWarning($"[Lumina] LAN server unavailable ({ex.Message}); trying local repo fallback.");
             }
 
-            // 3. Desktop/Editor fallback: read directly from sibling ar/content/id01/model.ftc
-            string repoFtc = FindLocalRepoAsset(Path.Combine("ar", "content", "id01", "model.ftc"));
-            string repoCfg = FindLocalRepoAsset(Path.Combine("ar", "content", "id01", "config.json"));
-            if (repoFtc != null && repoCfg != null)
+            // 3. Desktop/Editor fallback: read directly from sibling ar/content/
+            if (!string.IsNullOrEmpty(_localRepoRoot))
             {
-                await LoadLocalFtcAsync(repoFtc, repoCfg);
-                string stageGlb = FindLocalRepoAsset(Path.Combine("ar", "content", "stages", "celestial-pavilion", "stage.glb"));
-                if (stageGlb != null) _ = LoadStageGlbAsync(stageGlb, isLocalFile: true);
-                return;
+                string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", "celestial-pavilion", "show.json");
+                if (File.Exists(showPath))
+                {
+                    _blueprint = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
+                    _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+                    spectacleController?.ResetShow(_blueprint);
+                    if (stageManager != null) _ = stageManager.LoadStageAsync(_blueprint, null, _localRepoRoot, _cts.Token);
+                }
+
+                string repoFtc = Path.Combine(_localRepoRoot, "ar", "content", "id01", "model.ftc");
+                string repoCfg = Path.Combine(_localRepoRoot, "ar", "content", "id01", "config.json");
+                if (File.Exists(repoFtc))
+                {
+                    await LoadLocalFtcAsync(repoFtc, repoCfg);
+                    return;
+                }
             }
 
             _statusText = "No local asset or LAN server found. Enter serve.py URL in HUD.";
@@ -125,10 +149,16 @@ namespace Lumina.Playback
             _blueprint = await _lanClient.GetShowBlueprintAsync(showId, _cts.Token);
             _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
             _playbackClock = 0.0;
+            interactionController?.ClearManualFxOverride();
+            spectacleController?.ResetShow(_blueprint);
 
-            if (!string.IsNullOrEmpty(_blueprint.StageId))
+            if (stageManager != null)
             {
-                _ = LoadStageGlbAsync(_blueprint.StageId, isLocalFile: false);
+                _ = stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
+            }
+            if (propManager != null)
+            {
+                _ = propManager.LoadBlueprintPropsAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
             }
             if (audioController != null)
             {
@@ -148,6 +178,30 @@ namespace Lumina.Playback
                 var (bytes, cal) = await _lanClient.DownloadCatalogActorAsync(assetId, _cts.Token);
                 await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 ({assetId})");
             }
+        }
+
+        public async Task SwitchStageOnlyAsync(string stageId)
+        {
+            if (_blueprint == null) _blueprint = new ShowBlueprintModel();
+            _blueprint.StageId = stageId;
+            if (!string.IsNullOrEmpty(_localRepoRoot))
+            {
+                string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", stageId, "show.json");
+                if (File.Exists(showPath))
+                {
+                    var stageBp = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
+                    _blueprint.Tint = stageBp.Tint;
+                    _blueprint.Gold = stageBp.Gold;
+                    _blueprint.Widgets = stageBp.Widgets;
+                    _blueprint.Effects = stageBp.Effects;
+                }
+            }
+            spectacleController?.ResetShow(_blueprint);
+            if (stageManager != null)
+            {
+                await stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
+            }
+            _statusText = $"Stage: {stageId} | Splats: {(actorRenderer != null ? actorRenderer.SplatCount : 0):N0}";
         }
 
         public async Task LoadRemoteSequenceAsync(string mediaId, bool filterIsolated, string labelPrefix = "LAN GSSEQ")
@@ -223,38 +277,6 @@ namespace Lumina.Playback
             }, _cts.Token);
         }
 
-        private async Task LoadStageGlbAsync(string stageIdOrLocalPath, bool isLocalFile = false)
-        {
-            if (stageContainer == null) return;
-            try
-            {
-                var gltf = new GltfImport();
-                bool ok;
-                if (isLocalFile)
-                {
-                    ok = await gltf.Load("file://" + stageIdOrLocalPath.Replace('\\', '/'));
-                }
-                else
-                {
-                    byte[] glbBytes = await _lanClient.GetBytesAsync(
-                        $"/ar/content/stages/{Uri.EscapeDataString(stageIdOrLocalPath)}/stage.glb", _cts.Token);
-                    if (_cts.IsCancellationRequested) return;
-                    ok = await gltf.LoadGltfBinary(glbBytes, new Uri(_lanClient.GetStageGlbUrl(stageIdOrLocalPath)));
-                }
-                if (!ok || _cts.IsCancellationRequested) return;
-
-                if (_loadedStageInstance != null) Destroy(_loadedStageInstance);
-                _loadedStageInstance = new GameObject("StageGlb");
-                _loadedStageInstance.transform.SetParent(stageContainer, false);
-                await gltf.InstantiateMainSceneAsync(_loadedStageInstance.transform);
-                Debug.Log($"[Lumina] Loaded stage GLB: {stageIdOrLocalPath}");
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[Lumina] Stage GLB load skipped ({stageIdOrLocalPath}): {ex.Message}");
-            }
-        }
-
         private void ApplyCastPlacement(ShowCastEntry cast)
         {
             if (actorRenderer == null || cast == null) return;
@@ -292,7 +314,11 @@ namespace Lumina.Playback
 
             _input.Poll();
             if (_input.PlayPausePressed) _playing = !_playing;
-            if (_input.RestartPressed) _playbackClock = 0.0;
+            if (_input.RestartPressed)
+            {
+                _playbackClock = 0.0;
+                spectacleController?.ResetShow(_blueprint);
+            }
             if (_input.ToggleHudPressed)
             {
                 showDebugHud = !showDebugHud;
@@ -303,12 +329,24 @@ namespace Lumina.Playback
             {
                 benchRecorder.ToggleRecording(_blueprint?.Id ?? "local");
             }
-            if (_input.NextShowPressed && _availableShows.Count > 0)
+            if (_input.TogglePropsTablePressed && propManager != null)
             {
-                _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
-                _ = LoadRemoteShowAsync(_availableShows[_currentShowIdx].Id);
+                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
             }
-            if (actorRenderer != null)
+            if (_input.NextShowPressed)
+            {
+                if (_availableShows.Count > 0)
+                {
+                    _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
+                    _ = LoadRemoteShowAsync(_availableShows[_currentShowIdx].Id);
+                }
+                else
+                {
+                    _stageCycleIdx = (_stageCycleIdx + 1) % BuiltinStages.Length;
+                    _ = SwitchStageOnlyAsync(BuiltinStages[_stageCycleIdx]);
+                }
+            }
+            if (actorRenderer != null && (interactionController == null || !interactionController.PalmModeActive))
             {
                 if (_input.MoveStick.sqrMagnitude > 0.04f)
                 {
@@ -324,27 +362,59 @@ namespace Lumina.Playback
 
             if (_playing) _playbackClock += dt;
 
+            // Update interactions (Star Core ignition, X-Ray Lens, Palm Mode, Prop Grab, Floor Ripple)
+            interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
+
             double clipTime = _playbackClock;
+            CueSample cue = default;
             if (_line != null)
             {
                 if (!_line.Continuous && _playbackClock >= _line.Duration)
+                {
                     _playbackClock %= Math.Max(1.0, _line.Duration);
+                    spectacleController?.ResetShow(_blueprint);
+                }
 
-                CueSample cue = ShowBlueprintEvaluator.SampleCue(_line, _playbackClock);
+                cue = ShowBlueprintEvaluator.SampleCue(_line, _playbackClock);
                 clipTime = cue.ActorClipTime;
+
                 if (actorRenderer != null)
                 {
-                    if (cue.ActorFx == "gather") actorRenderer.revealProgress = (float)cue.FxProgress;
-                    else actorRenderer.revealProgress = 1f;
-                    actorRenderer.globalOpacity = cue.ActorFx == "dissolve" ? (float)(1.0 - cue.FxProgress) : 1f;
+                    if (interactionController != null && interactionController.ManualFxOverrideMode != 0)
+                    {
+                        actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
+                        actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
+                        actorRenderer.revealProgress = 1f;
+                        actorRenderer.globalOpacity = 1f;
+                    }
+                    else
+                    {
+                        actorRenderer.revealProgress = 1f;
+                        actorRenderer.globalOpacity = 1f;
+                        actorRenderer.fxMode = cue.ActorFx switch
+                        {
+                            "gather" => 12,
+                            "statue" => 9,
+                            "awaken" => 10,
+                            "dissolve" => 13,
+                            _ => 0
+                        };
+                        actorRenderer.fxProgress = (float)cue.FxProgress;
+                    }
                 }
             }
-
-            if (audioController != null)
+            else if (actorRenderer != null && interactionController != null)
             {
-                audioController.SyncToClock(_playbackClock, _playing);
+                actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
+                actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
             }
 
+            // Update Stage Atmosphere, Widgets & Show Spectacle VFX
+            spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt);
+            stageManager?.UpdateAtmosphereAtTime(_blueprint, _playbackClock, spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f);
+            audioController?.SyncToClock(_playbackClock, _playing);
+
+            // Advance FTC1 or GSSEQ actor playback
             if (_ftcSequence != null && actorRenderer != null)
             {
                 double loopTime = _ftcSequence.TotalDurationSec > 0f
@@ -390,19 +460,21 @@ namespace Lumina.Playback
                 string timing = benchRecorder != null
                     ? $"CPU {benchRecorder.LastCpuMs:F2}ms | GPU {benchRecorder.LastGpuMs:F2}ms"
                     : "";
+                string xray = interactionController != null ? interactionController.ActiveXrayLabel : "Off";
+                string palm = interactionController != null && interactionController.PalmModeActive ? "Palm" : "Stage";
                 worldHud.SetText(
                     $"Lumina Native{rec}\n{_statusText}\n" +
                     $"FPS: {_smoothedFps:F1} | Splats: {splats:N0} | {timing}\n" +
-                    $"{xrBootstrap?.StatusSummary}\n" +
-                    $"A:Play/Pause  B:Next Show  Grip:HUD  Menu:Bench");
+                    $"X-Ray: {xray} | Scale: {palm} | Props: {(propManager != null ? propManager.ActivePropCount : 0)}\n" +
+                    $"A:Play B:Show LTrig:XRay LGrip:Palm RTrig:Ignite/Grab");
             }
         }
 
         private void OnGUI()
         {
             if (!showDebugHud) return;
-            GUILayout.BeginArea(new Rect(14, 14, 500, 260), GUI.skin.box);
-            GUILayout.Label("<b>Lumina Native Player (Unity 6 + GPU Compute Radix Sort)</b>");
+            GUILayout.BeginArea(new Rect(14, 14, 540, 320), GUI.skin.box);
+            GUILayout.Label("<b>Lumina Native Player (Unity 6 + Stages + VFX + Interactions)</b>");
             GUILayout.Label($"Status: {_statusText}");
             int splats = actorRenderer != null ? actorRenderer.SplatCount : 0;
             int sh = actorRenderer != null ? actorRenderer.ShCoeffs : 0;
@@ -413,7 +485,7 @@ namespace Lumina.Playback
             if (xrBootstrap != null) GUILayout.Label($"XR: {xrBootstrap.StatusSummary}");
 
             GUILayout.BeginHorizontal();
-            lanServerUrl = GUILayout.TextField(lanServerUrl, GUILayout.Width(310));
+            lanServerUrl = GUILayout.TextField(lanServerUrl, GUILayout.Width(340));
             if (GUILayout.Button("Connect LAN", GUILayout.Width(110)))
             {
                 _lanClient.SetBaseUrl(lanServerUrl);
@@ -423,16 +495,44 @@ namespace Lumina.Playback
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(_playing ? "Pause (Space)" : "Play (Space)")) _playing = !_playing;
-            if (GUILayout.Button("Restart (R)")) _playbackClock = 0.0;
-            if (_availableShows.Count > 1 && GUILayout.Button("Next Show (N)"))
+            if (GUILayout.Button("Restart (R)")) { _playbackClock = 0.0; spectacleController?.ResetShow(_blueprint); }
+            if (GUILayout.Button("Next Show/Stage (N)"))
             {
-                _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
-                _ = LoadRemoteShowAsync(_availableShows[_currentShowIdx].Id);
+                if (_availableShows.Count > 0)
+                {
+                    _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
+                    _ = LoadRemoteShowAsync(_availableShows[_currentShowIdx].Id);
+                }
+                else
+                {
+                    _stageCycleIdx = (_stageCycleIdx + 1) % BuiltinStages.Length;
+                    _ = SwitchStageOnlyAsync(BuiltinStages[_stageCycleIdx]);
+                }
             }
-            if (xrBootstrap != null && GUILayout.Button($"FFR:{xrBootstrap.foveationLevel:F2}"))
-                xrBootstrap.CycleFoveationLevel();
             if (benchRecorder != null && GUILayout.Button(benchRecorder.IsRecording ? "Stop Bench (B)" : "Rec Bench (B)"))
                 benchRecorder.ToggleRecording(_blueprint?.Id ?? "local");
+            GUILayout.EndHorizontal();
+
+            // Interactive FX & Mode bar
+            GUILayout.BeginHorizontal();
+            if (interactionController != null)
+            {
+                if (GUILayout.Button($"X-Ray (X): {interactionController.ActiveXrayLabel}"))
+                    interactionController.CycleXrayMode();
+                if (GUILayout.Button($"Scale (P): {(interactionController.PalmModeActive ? "Palm" : "Stage")}"))
+                    interactionController.TogglePalmMode();
+                if (GUILayout.Button($"FX (E): {interactionController.ActiveFxOverrideLabel}"))
+                    interactionController.CycleActorFxPreview();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (propManager != null && GUILayout.Button($"3DGS Props Table (G): {(propManager.ShowcaseTableActive ? "ON" : "OFF")}"))
+                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+            if (spectacleController != null && GUILayout.Button("Wave Ripple"))
+                spectacleController.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+            if (xrBootstrap != null && GUILayout.Button($"FFR:{xrBootstrap.foveationLevel:F2}"))
+                xrBootstrap.CycleFoveationLevel();
             GUILayout.EndHorizontal();
 
             if (_availableSequences.Count > 0)
@@ -444,8 +544,6 @@ namespace Lumina.Playback
                     var seq = _availableSequences[i];
                     if (GUILayout.Button(seq.Id))
                     {
-                        _blueprint = null;
-                        _line = null;
                         audioController?.StopAndClear();
                         _ = LoadRemoteSequenceAsync(seq.Id, seq.Codec == "sog-quantized", "LAN GSSEQ");
                     }
@@ -455,13 +553,13 @@ namespace Lumina.Playback
             GUILayout.EndArea();
         }
 
-        private static string FindLocalRepoAsset(string relPath)
+        private static string FindLocalRepoRoot()
         {
             string dir = Directory.GetCurrentDirectory();
             for (int depth = 0; depth < 6 && dir != null; depth++)
             {
-                string candidate = Path.Combine(dir, relPath);
-                if (File.Exists(candidate)) return candidate;
+                if (File.Exists(Path.Combine(dir, "ar", "content", "id01", "model.ftc")))
+                    return dir;
                 dir = Directory.GetParent(dir)?.FullName;
             }
             return null;
