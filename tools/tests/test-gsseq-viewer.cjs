@@ -15,7 +15,7 @@ fs.mkdirSync(out, {recursive:true});
 const file = name => path.join(out, name);
 
 // A moving helix, stored as little-endian SH0 splats with unequal frame sizes.
-function ply(n, phase) {
+function ply(n, phase, lowAlphaHalf = false) {
  const fields = 'x y z f_dc_0 f_dc_1 f_dc_2 opacity scale_0 scale_1 scale_2 rot_0 rot_1 rot_2 rot_3';
  const header = ['ply', 'format binary_little_endian 1.0', 'element vertex ' + n,
   ...fields.split(' ').map(k => 'property float ' + k), 'end_header', ''].join('\n');
@@ -23,7 +23,9 @@ function ply(n, phase) {
  let pos = 0;
  for (let i = 0; i < n; i++) {
   const t = i / n, a = t * 15 + phase;
-  for (const v of [.4 * Math.cos(a), t * 1.6, .4 * Math.sin(a), 1, .5, -.8, 4, -3, -3, -3, 1, 0, 0, 0]) {
+  // When lowAlphaHalf is set, upper half has sigmoid(-2.2) ~= 0.100 so 0.12 filter cuts 50% visibly.
+  const opa = lowAlphaHalf && i >= n / 2 ? -2.2 : 4;
+  for (const v of [.4 * Math.cos(a), t * 1.6, .4 * Math.sin(a), 1, .5, -.8, opa, -3, -3, -3, 1, 0, 0, 0]) {
    data.writeFloatLE(v, pos);
    pos += 4;
   }
@@ -229,6 +231,19 @@ async function test(browser, {origin, wifi, static:standalone, library}) {
    await wait('index', 111);
    await page.click('#peak');
    await wait('index', 10);
+   // Verify budget visual-contribution pruning on real 272k peak frame -> 120,000 pts + custom 95,000 pts
+   await page.click('#budgetPresets button[data-budget="120000"]');
+   await wait('alphaValue', '≤ 12 万');
+   await wait('alphaKept', '120,000');
+   await page.waitForFunction(() => /^\d+\.\d{2} dB$/.test(document.getElementById('metricPsnr')?.textContent || ''));
+   const budPsnr = parseFloat(await text('metricPsnr'));
+   const budSsim = parseFloat(await text('metricSsim'));
+   assert.ok(budPsnr > 35 && budPsnr < 70, 'budget PSNR out of range: ' + budPsnr);
+   assert.ok(budSsim > 0.95 && budSsim < 1, 'budget SSIM out of range: ' + budSsim);
+   await page.fill('#budgetInput', '95000');
+   await wait('alphaKept', '95,000');
+   await page.click('#budgetPresets button[data-budget="0"]');
+   await wait('alphaValue', '不限');
    await page.check('#filter');
    await page.waitForSelector('#filter:enabled');
    await wait('index', 10);
@@ -259,10 +274,60 @@ async function test(browser, {origin, wifi, static:standalone, library}) {
    console.log(path.basename(name), await text('sh'), await text('anchors'));
    await check();
   }
-  await page.setInputFiles('#file', {name:'frame007.ply', mimeType:'application/octet-stream', buffer:ply(812, 1)});
+  await page.setInputFiles('#file', {name:'frame007.ply', mimeType:'application/octet-stream', buffer:ply(812, 1, true)});
   await ready();
   await wait('max', '812');
   await wait('source', 7);
+  assert.equal(await value('alphaKept'), 812);
+  const fullAlphaPx = await pixels();
+  await page.click('#filterModeAlpha');
+  await page.fill('#alphaInput', '0.35');
+  await wait('alphaValue', '≥ 0.350');
+  await wait('alphaKept', '406');
+  await page.click('#alphaPresets button[data-alpha="0.12"]');
+  await wait('alphaValue', '≥ 0.120');
+  await wait('alphaKept', '406');
+  await page.waitForFunction(() => /^\d+\.\d{2} dB$/.test(document.getElementById('metricPsnr')?.textContent || ''));
+  const cutPsnr = parseFloat(await text('metricPsnr'));
+  const cutSsim = parseFloat(await text('metricSsim'));
+  assert.ok(cutPsnr > 5 && cutPsnr < 60, 'unexpected PSNR: ' + cutPsnr);
+  assert.ok(cutSsim > 0 && cutSsim < 1, 'unexpected SSIM: ' + cutSsim);
+  const cutAlphaPx = await pixels();
+  assert.notEqual(cutAlphaPx.moment, fullAlphaPx.moment);
+  await page.locator('#alphaCompare').dispatchEvent('pointerdown');
+  await wait('alphaKept', '812');
+  await page.locator('#alphaCompare').dispatchEvent('pointerup');
+  await wait('alphaKept', '406');
+  await page.click('#alphaPresets button[data-alpha="0"]');
+  await wait('alphaValue', '关 (≥ 0.000)');
+  await wait('alphaKept', '812');
+  await wait('metricPsnr', '∞ dB');
+  await wait('metricSsim', '1.0000');
+  // Test split-screen compare mode: left=0 (812 pts), right=alpha 0.12 (406 pts), drag divider, both Float & Direct.
+  await page.click('#splitToggle');
+  await page.waitForSelector('#splitOverlay:visible');
+  await wait('leftAlphaKept', '812');
+  await page.click('#rightModePills button[data-mode="alpha"]');
+  await page.click('#rightAlphaPresets button[data-alpha="0.12"]');
+  await wait('rightAlphaKept', '406');
+  const splitHalfPx = await pixels();
+  assert.notEqual(splitHalfPx.moment, fullAlphaPx.moment);
+  assert.notEqual(splitHalfPx.moment, cutAlphaPx.moment);
+  const divBox = await page.locator('#splitDivider').boundingBox();
+  await page.mouse.move(divBox.x + divBox.width / 2, divBox.y + divBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(divBox.x + divBox.width / 2 + 160, divBox.y + divBox.height / 2, {steps:6});
+  await page.mouse.up();
+  const splitMovedPx = await pixels();
+  assert.notEqual(splitMovedPx.moment, splitHalfPx.moment);
+  await page.selectOption('#path', 'direct');
+  await wait('actual', 'Direct');
+  await pixels();
+  await page.selectOption('#path', 'float');
+  await wait('actual', 'Float');
+  await page.click('#splitToggle');
+  await page.waitForSelector('#splitOverlay', {state:'hidden'});
+  await page.check('#grid');
   const folder = file('loose');
   fs.mkdirSync(folder, {recursive:true});
   fs.writeFileSync(path.join(folder, 'frame011.ply'), ply(911, 0));

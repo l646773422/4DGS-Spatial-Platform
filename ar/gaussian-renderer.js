@@ -69,7 +69,7 @@ uniform sampler2D u4dvChunks;
 uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 #endif
 uniform mat4 uModelView,uProjection;
-uniform vec3 uEye;uniform vec2 uSize;uniform float uTime,uNearClamp;uniform int uSHCoeffs,uSHStride,uAntialiased;
+uniform vec3 uEye;uniform vec2 uSize;uniform float uTime,uNearClamp,uMinAlpha;uniform vec4 uPruneScore;uniform int uSHCoeffs,uSHStride,uAntialiased;
 out vec2 vUV;out vec4 vColor;
 mat3 axes(vec4 q){
  float w=q.x,x=q.y,y=q.z,z=q.w;
@@ -318,7 +318,15 @@ void main(){
  mat4 modelView=uModelView;
 #endif
 #endif
- if(alpha<1./255.)return;
+ if(alpha<max(1./255.,uMinAlpha))return;
+ if(uPruneScore.x>0.){
+  float sMax=max(ss.x,max(ss.y,ss.z));
+  if(uPruneScore.y>0.&&sMax>uPruneScore.y)return;
+  if(uPruneScore.z>0.&&sMax>uPruneScore.z&&alpha<.35)return;
+  float rEff=sqrt(max(0.,(ss.x*ss.y+ss.y*ss.z+ss.z*ss.x)/3.));
+  float rCap=uPruneScore.w>0.?min(rEff,uPruneScore.w):rEff;
+  if(alpha*sqrt(rCap)<uPruneScore.x)return;
+ }
 #ifndef STATIC_INSTANCES
 #ifdef SUN_SHADOW
  ss.xyz*=uMirrorScale;
@@ -474,7 +482,7 @@ in vec2 vUV;in vec4 vColor;
 uniform highp float uOpacity;
 out vec4 outColor;
 void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<1./255.)discard;outColor=vec4(vColor.rgb*a,a);}`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uNearClamp','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uNearClamp','uMinAlpha','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -751,7 +759,7 @@ export class GaussianSharedDevice extends TextureOwner{
   const gl=this.gl;
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
   gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
-  if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
+  if(target){const sc=target.scissor??viewport;gl.enable(gl.SCISSOR_TEST);gl.scissor(sc.x,sc.y,sc.width,sc.height);}else gl.disable(gl.SCISSOR_TEST);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.compositeProgram);
@@ -790,6 +798,8 @@ export class ActorGpuSlot extends TextureOwner{
   super(gl);this.sortHz=30;this.resource=null;this.gpuBytes=0;this.bufferBytes=0;this.peakGpuBytes=0;this.reallocCount=0;this.drawnFrames=0;
   this.antialiasedOverride=null;
   this.nearClampRatio=0;
+  this.minAlpha=0;
+  this.pruneScore=null;
   this.sampleGeometry=sampleGeometry;
   this.onTelemetry=null;
   this.lastDrawStats={drawn:false,points:0,programKind:'float',width:0,height:0,submitMs:0,orderMeta:null};
@@ -1025,7 +1035,7 @@ export class ActorGpuSlot extends TextureOwner{
    totalMs:slot.allocationMs,orderBytes:(slot.orderCapacity||0)+(slot.stagingCapacity||0)}));
  }
  createStaticSlot(slotId,minRows=null){
-  const slot=this.cloneResidentOrder({slotId,minRows,isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null});
+  const slot=this.cloneResidentOrder({slotId,minRows,isStaticSlot:true,quantized:false,chunk4dv:false,halfFloat:false,count:0,capacityRows:0,chunkCapacityRows:0,shCapacityRows:0,shCoeffs:0,shStride:1,sogMeansMin:null,sogMeansMax:null,sogQuatEncoding:0,sogFlags:0,textures:[null,null,null,null,null,null],sampledGeometry:null,alphaHistogram:null,scoreSummary:null});
   this.staticSlots.add(slot);
   return slot;
  }
@@ -1244,7 +1254,7 @@ export class ActorGpuSlot extends TextureOwner{
    this.lastUploadStats.bytes=stepBytes;this.lastUploadStats.ms=stepMs;this.lastUploadStats.batches=1;
    if(job.uIdx>=job.uploads.length){
     const {slot,frame}=job;
-    slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;slot.antialiased=!!frame.antialiased;
+    slot.count=frame.count;slot.shCoeffs=frame.shCoeffs;slot.shStride=frame.shStride;slot.sampledGeometry=frame.sampledGeometry;slot.alphaHistogram=frame.alphaHistogram??null;slot.scoreSummary=frame.scoreSummary??null;slot.antialiased=!!frame.antialiased;
     if(frame.quantized){
      slot.sogMeansMin=frame.meansMin;slot.sogMeansMax=frame.meansMax;
      slot.sogQuatEncoding=frame.quatEncoding;slot.sogFlags=frame.flags;
@@ -1478,7 +1488,7 @@ export class ActorGpuSlot extends TextureOwner{
   const usedFloatAccum=!depth&&!subset&&this._beginFloatAccum(target,viewport);
   if(!usedFloatAccum){
    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
-   if(target){gl.enable(gl.SCISSOR_TEST);gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);}else gl.disable(gl.SCISSOR_TEST);
+   if(target){const sc=target.scissor??viewport;gl.enable(gl.SCISSOR_TEST);gl.scissor(sc.x,sc.y,sc.width,sc.height);}else gl.disable(gl.SCISSOR_TEST);
   }
   if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
   gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.RASTERIZER_DISCARD);
@@ -1513,6 +1523,8 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
   gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??!!r.antialiased)?1:0);
   gl.uniform1f(u.uNearClamp,this.nearClampRatio||0);
+  gl.uniform1f(u.uMinAlpha,this.minAlpha||0);
+  gl.uniform4fv(u.uPruneScore,this.pruneScore||ZERO4);
   gl.uniform1f(u.uOpacity,opacity);
   // Programs are shared, so explicitly reset dormant effects and axes, too.
   gl.uniform4fv(u.uMirrorPlane,mirror?target.plane:ZERO4);
