@@ -638,7 +638,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
  }
 },{
  ...xrLayerOptions(params,premiereAccumulation(params),{defaultAntialias:xrGraphics.msaa,defaultFoveation:xrGraphics.fixedFoveation}),
- renderScale:xrGraphics.renderScale,ignoreDepthValues:true,trackHandMeshes:()=>!!immersive?.wantsVirtualHands,
+ renderScale:xrGraphics.renderScale,ignoreDepthValues:true,trackHandMeshes:()=>!!(immersive?.wantsVirtualHands||immersive?.inCinemaLobby||remote?.isConnected?.()),
  prepareRenderer:prepareTheatre,
  rendererFactory:gl=>runtime.renderer(gl)
 });
@@ -1023,12 +1023,22 @@ async function openShow({showId,autoStart=false}={}){
  await start(preferred);
  return {message:autoStart?'正在进入 XR 并开始演出':'正在进入 XR 准备阶段'};
 }
+async function openCinema(){
+ if(busy)return;
+ if(!cinemaSupported())throw Error('当前模式不支持星穹影院大厅');
+ if(!preferred){
+  await startCinema(false);
+  if(session?.scene?.boot)await session.scene.boot;
+  return {message:'已进入星穹影院大厅'};
+ }
+ throw Error('头显尚未进入 XR，请先在头显点击「进入 XR 影院」');
+}
 async function enableDirector(){
  if(!library.directorEnabled||!selected)return false;
  if(remote){if(!remote.isConnected())remote.reconnect();return true;}
  const {connectDirector}=await import('./remote-director.js');
  remote=connectDirector({
-  library,params,audio,castState,select,openShow,host,stopDesktop,
+  library,shows,params,audio,castState,select,openShow,openCinema,host,stopDesktop,
   state:()=>({scene:session?.scene??immersive,busy,selected,catalog,reduced,kioskLock,
    selection:busy?activeSelection:lastPreflight?.selection,xr:busy?activeSelection?.deviceMode==='xr':!!preferred}),
   lock(enabled){kioskLock=enabled;},

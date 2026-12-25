@@ -149,9 +149,11 @@ async function runMode(browser, baseUrl, { picoExact, tag, fourShow = false }) {
     const exitPt = [util.center[0] + util.halfW * 0.75, util.center[1], util.center[2]];
     const pick = s.cinemaLayout.cards.find(c => c.showId === 'snowfield-sunrise') || s.cinemaLayout.cards[Math.floor(s.cinemaLayout.cards.length / 2)];
     const settings = s.cinemaLayout.settings;
-    const settingsPoint = (px, py) => {
-      const u = (px / 1536 - 0.5) * 2 * settings.halfW;
-      const v = (0.5 - py / 1088) * 2 * settings.halfH;
+    const settingsBtn = (id) => {
+      const b = settings.buttons.find(btn => btn.id === id);
+      const px = b.x + b.w * 0.5, py = b.y + b.h * 0.5;
+      const u = (px / settings.canvasWidth - 0.5) * 2 * settings.halfW;
+      const v = (0.5 - py / settings.canvasHeight) * 2 * settings.halfH;
       return project([settings.center[0] + u, settings.center[1] + v, settings.center[2]]);
     };
     return {
@@ -159,13 +161,13 @@ async function runMode(browser, baseUrl, { picoExact, tag, fourShow = false }) {
       mute: project(mutePt),
       graphics: project(graphicsPt),
       exit: project(exitPt),
-      gfxPresetPerf: settingsPoint(716, 86),
-      gfxScale78: settingsPoint(958, 268),
-      gfxFov85: settingsPoint(1090, 454),
-      gfxCut3: settingsPoint(820, 640),
-      gfxMsaaOff: settingsPoint(1220, 826),
-      gfxMsaaOn: settingsPoint(696, 826),
-      gfxClose: settingsPoint(1388, 86),
+      gfxPresetPerf: settingsBtn('gfx:preset:perf'),
+      gfxScale78: settingsBtn('gfx:renderScale:0.78'),
+      gfxFov85: settingsBtn('gfx:fixedFoveation:0.85'),
+      gfxCut3: settingsBtn('gfx:splatCutoff:3'),
+      gfxMsaaOff: settingsBtn('gfx:msaa:0'),
+      gfxMsaaOn: settingsBtn('gfx:msaa:1'),
+      gfxClose: settingsBtn('gfx:close'),
     };
   });
 

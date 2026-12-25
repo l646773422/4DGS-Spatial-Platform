@@ -5,7 +5,78 @@ import {apiURL,offline} from '../offline/api.js';
 
 const $=id=>document.getElementById(id);
 const round=x=>Math.round(x*10000)/10000;
+const round3=x=>Math.round(x*1000)/1000;
 const beats=['duration','introDuration','awakenAtSec','petalAtSec','freezeAtSec','releaseAtSec','dissolveAtSec'];
+
+function toLocalPoint(inv,p){
+ if(!inv||!p)return null;
+ const [x,y,z]=p;
+ return [0,1,2].map(i=>round3(inv[i]*x+inv[i+4]*y+inv[i+8]*z+inv[i+12]));
+}
+function toLocalDir(inv,d){
+ if(!inv||!d)return null;
+ const [x,y,z]=d;
+ return [0,1,2].map(i=>round3(inv[i]*x+inv[i+4]*y+inv[i+8]*z));
+}
+function mat4ToQuat(m){
+ const m00=m[0],m11=m[5],m22=m[10],tr=m00+m11+m22;
+ let x,y,z,w;
+ if(tr>0){
+  const s=Math.sqrt(tr+1)*2;
+  w=.25*s;x=(m[6]-m[9])/s;y=(m[8]-m[2])/s;z=(m[1]-m[4])/s;
+ }else if(m00>m11&&m00>m22){
+  const s=Math.sqrt(1+m00-m11-m22)*2;
+  w=(m[6]-m[9])/s;x=.25*s;y=(m[4]+m[1])/s;z=(m[8]+m[2])/s;
+ }else if(m11>m22){
+  const s=Math.sqrt(1+m11-m00-m22)*2;
+  w=(m[8]-m[2])/s;x=(m[4]+m[1])/s;y=.25*s;z=(m[9]+m[6])/s;
+ }else{
+  const s=Math.sqrt(1+m22-m00-m11)*2;
+  w=(m[1]-m[4])/s;x=(m[8]+m[2])/s;y=(m[9]+m[6])/s;z=.25*s;
+ }
+ return [round3(x),round3(y),round3(z),round3(w)];
+}
+function packHands(inv,inputs){
+ if(!inv||!Array.isArray(inputs)||!inputs.length)return null;
+ const out=[];
+ for(const inp of inputs){
+  if(inp?.kind!=='hand'||(inp.handedness!=='left'&&inp.handedness!=='right'))continue;
+  const jm=inp.jointMatrices;
+  if(Array.isArray(jm)&&jm.length===25&&jm.every(Boolean)){
+   const poses=[];
+   for(let j=0;j<25;j++){
+    const loc=multiply(inv,jm[j]);
+    const q=mat4ToQuat(loc);
+    poses.push(round3(loc[12]),round3(loc[13]),round3(loc[14]),q[0],q[1],q[2],q[3]);
+   }
+   out.push({side:inp.handedness,poses});
+  }else if(Array.isArray(inp.joints)&&inp.joints[0]){
+   // Fallback when full 25-joint mesh matrices are off (e.g. MR passthrough): key landmarks.
+   const pts=[];
+   for(const idx of [0,4,8,12,16,20]){
+    const p=toLocalPoint(inv,inp.joints[idx]);
+    if(p)pts.push(p[0],p[1],p[2]);
+   }
+   if(pts.length)out.push({side:inp.handedness,tips:pts});
+  }
+ }
+ return out.length?out:null;
+}
+function packRays(inv,rays){
+ if(!inv||!Array.isArray(rays)||!rays.length)return null;
+ const out=[];
+ for(const r of rays){
+  if(!r?.origin||!r?.direction)continue;
+  out.push({
+   o:toLocalPoint(inv,r.origin),
+   d:toLocalDir(inv,r.direction),
+   e:r.end?toLocalPoint(inv,r.end):null,
+   hit:!!r.hit,
+   kind:r.kind||'controller'
+  });
+ }
+ return out.length?out:null;
+}
 
 function casts(app){
  const {catalog,selection,selected}=app.state();
@@ -39,25 +110,48 @@ function telemetry(app,fps,lastError){
  const actor=selection?.actor,loading=busy&&(!s?.canPerform||s.switching||s.venueChange||!c||
   s.media.stageWarmed?.()===false);
  const playing=!!(d?.playing&&!c.ended&&!s.standby&&c.playing&&c.running);
- const phase=lastError?'error':!busy?'foyer':s?.inCinemaLobby?(s.cinemaLoadingId?'loading':'standby'):loading?'loading':s.standby?'standby':c.ended?'ended':
+ const phase=lastError?'error':!busy?'foyer':s?.inCinemaLobby?(s.cinemaLoadingId?'loading':'cinema'):loading?'loading':s.standby?'standby':c.ended?'ended':
   !playing?'paused':c.time<c.line.introDuration?'intro':'playing';
  const clock=c?{time:round(c.previewSeekTime??c.time),playing,ended:c.ended}:null;
  if(clock)for(const key of beats)clock[key]=c.line[key]??0;
- const viewer=root&&m?{matrix:Array.from(multiply(inverseRigid(root.matrix),m),round),
+ const invRoot=root?inverseRigid(root.matrix):null;
+ const viewer=root&&m?{matrix:Array.from(multiply(invRoot,m),round),
   inZone:!viewingZone(root,m).outside}:null;
  const p=s?.loadProgress,cue=snap?.interaction?.lastCue;
- let palmAnchor=null;
- if(s?.palmAnchor&&root){
-  const [x,y,z]=s.palmAnchor,a=inverseRigid(root.matrix);
-  palmAnchor=[0,1,2].map(i=>round(a[i]*x+a[i+4]*y+a[i+8]*z+a[i+12]));
+ const palmAnchor=s?.palmAnchor&&invRoot?toLocalPoint(invRoot,s.palmAnchor):null;
+ const hands=packHands(invRoot,snap?.handInputs);
+ const rays=packRays(invRoot,snap?.rays);
+ const sf=snap?.snapFeedback;
+ const snapFeedback=sf&&invRoot&&sf.position?{phase:sf.phase,progress:round3(sf.progress??0),pos:toLocalPoint(invRoot,sf.position)}:null;
+ const se=s?.lastSnapEvent;
+ const snapEvent=se&&invRoot?{seq:se.seq,kind:se.kind,origin:toLocalPoint(invRoot,se.origin),target:toLocalPoint(invRoot,se.target),floorY:round3((se.floorY??0)-(root.center?.[1]??0))}:null;
+ const tk=snap?.telekinesis;
+ const telekinesis=tk&&invRoot?{
+  phase:tk.phase,strength:round3(tk.strength??0),
+  anchor:tk.anchor?toLocalPoint(invRoot,[tk.anchor.x,tk.anchor.y,tk.anchor.z]):null,
+  palm:tk.palm?toLocalPoint(invRoot,tk.palm):null,
+  yaw:round3((tk.yaw??0)-(root.yaw??0)),height:round3(tk.height??1.6)
+ }:null;
+ const off=s?.actorPlacementOffset;
+ let actorOffset=null;
+ if(off&&(off.dx||off.dz||off.dyaw)&&root){
+  const c0=Math.cos(root.yaw),s0=Math.sin(root.yaw);
+  actorOffset={dx:round3(c0*off.dx-s0*off.dz),dz:round3(s0*off.dx+c0*off.dz),dyaw:round3(off.dyaw)};
  }
+ const ln=snap?.lens;
+ const lens=ln&&invRoot&&ln.center?{center:toLocalPoint(invRoot,ln.center),normal:toLocalDir(invRoot,ln.normal),radius:round3(ln.radius??.14)}:null;
+ const cs=s?.inCinemaLobby?s.cinemaState:null;
+ const cinema=cs?{focus:cs.focus||null,settingsOpen:!!cs.settingsOpen,graphics:cs.graphics||null,
+  loadingId:cs.loadingId||null,loadingTitle:cs.loadingTitle||''}:null;
+ const dock=snap?.pill?{focus:snap.pill.focus||null,expanded:!!snap.pill.expanded}:null;
  return {phase,deviceMode:xr?'xr':'desktop',showId:selection?.showId??selected.id,
-  stageId:selection?.stageId??selected.stageId,actorId:actor?.id,actorName:actor?.name,
+  stageId:s?.inCinemaLobby?'cinema-lobby':(selection?.stageId??selected.stageId),actorId:actor?.id,actorName:actor?.name,
   actorSource:actorSource(selection,s),
   castValue:app.castState(selection?.showId??selected.id).value,clock,
   flags:{standby:!!s?.standby,isInVr:!!s?.isInVr,palmMode:!!s?.palmMode,lens:!!d?.viewerLens,
    sandbox:!!s?.sandbox,muted:app.audio.muted,reducedMotion:s?.intro.reducedMotion??reduced,kioskLock},
-  viewer,palmAnchor,actorPosition:s?.blueprint?.cast[0]?.position,
+  viewer,palmAnchor,actorPosition:s?.blueprint?.cast[0]?.position,actorOffset,
+  hands,rays,snapFeedback,snapEvent,telekinesis,lens,cinema,dock,
   ignitedAt:s?.ignitedAt??null,cue:cue?{side:cue.side,at:cue.at,kind:cue.kind}:null,
   loadProgress:loading?(p?{stage:p.stage,completed:p.completed,total:p.total}:
    {stage:s?.stageStatus??'prepare',completed:s?.director?1:0,total:3}):null,
@@ -82,6 +176,21 @@ async function execute(app,{action,payload:p}){
  if(!busy){
   if(action==='mute'){app.audio.muted=!!p.muted;app.preferences();return;}
   if(action==='comfort'){app.comfort(!!p.enabled);return;}
+ }
+ if(action==='returnToCinema'){
+  if(!busy){
+   if(!app.openCinema)throw Error('当前设备不支持星穹影院');
+   return app.openCinema();
+  }
+  if(!s?.canPerform||!s.director||s.switching||s.venueChange)throw Error('舞台加载中，请稍后重试');
+  if(s.inCinemaLobby){
+   s.cinemaSettingsOpen=false;
+   return {message:'已在星穹影院大厅'};
+  }
+  s.cinemaMode=true;
+  if(!s.cinemaCatalog?.length)s.cinemaCatalog=app.shows??app.library?.items??[];
+  if(!await s.enterCinemaLobby())throw Error('退回星穹影院失败');
+  return {message:'已退回星穹影院大厅'};
  }
  if(busy&&(!s?.canPerform||!s.director||s.switching||s.venueChange))throw Error('舞台加载中，请稍后重试');
  if(busy&&s.inCinemaLobby){
@@ -226,9 +335,9 @@ export function connectDirector(app){
     keyframe=now;
     data={...state,localCasts:casts(app)};
    }else{
-    data={delta:true,viewer:state.viewer,fps:state.fps,palmAnchor:state.palmAnchor};
+    data={delta:true,viewer:state.viewer,fps:state.fps};
     if(state.clock)data.clock={time:state.clock.time,playing:state.clock.playing,ended:state.clock.ended};
-    for(const k of ['flags','loadProgress','actorName','actorId','actorSource','castValue','lastError','ignitedAt','cue'])
+    for(const k of ['flags','loadProgress','actorName','actorId','actorSource','castValue','palmAnchor','actorOffset','hands','rays','snapFeedback','snapEvent','telekinesis','lens','cinema','dock','lastError','ignitedAt','cue','stageId'])
      if(JSON.stringify(state[k])!==JSON.stringify(previous[k]))data[k]=state[k];
    }
    await post(url+'telemetry',data);

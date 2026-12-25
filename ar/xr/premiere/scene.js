@@ -20,6 +20,7 @@ import {ShowTransport} from './transport.js';
 import {StagePillV2,standbyControls} from './dock.js';
 import {InputOwnershipStack} from './input.js';
 import {GRAPHICS_DEFAULTS,GRAPHICS_PRESETS,normalizeGraphics} from './xr-graphics.js';
+import {createSnapImpact,snapImpactState} from '../objects/snap-impact-effect.js';
 import {viewingZone} from './viewing-zone.js';
 import {arrivalPanel,standbyPanel} from './arrival.js';
 import {premiereAccumulation} from './render-options.js';
@@ -147,6 +148,34 @@ export class PremiereScene extends XRObjectScene{
   this.cinemaGraphics=normalizeGraphics(options.graphics,GRAPHICS_DEFAULTS);
   this.cinemaGraphicsDeferred=false;
   this.cinemaState=null;
+  this.snapSeq=0;
+  this.lastSnapEvent=null;
+  this.spectatorHands=null;
+  this.spectatorRays=null;
+  this.spectatorSnapFeedback=null;
+  this.spectatorSnapImpact=null;
+  this.spectatorTelekinesis=null;
+  this.spectatorActorOffset=null;
+  this.spectatorLens=null;
+  this.spectatorCinema=null;
+ }
+ get wantsVirtualHands(){
+  if(this.preview&&this.spectatorHands?.length)return true;
+  if(this.inCinemaLobby&&!this.preview)return true;
+  return super.wantsVirtualHands;
+ }
+ recordSnapEvent(kind,origin){
+  const root=this.snapshot?.stageRoot;
+  const target=root?localToWorld(root,[0,.9,0]):[0,.9,0];
+  const at=origin??(root?localToWorld(root,PLAQUE_LOCAL):[0,1.46,1.78]);
+  this.lastSnapEvent={seq:++this.snapSeq,kind,origin:[...at],target:[...target],floorY:root?.center?.[1]??0,at:this.lastFrameTime};
+ }
+ triggerSpectatorSnapImpact(ev){
+  if(!ev)return;
+  this.spectatorSnapImpact=createSnapImpact({
+   origin:ev.origin,target:ev.target,floorY:ev.floorY??0,kind:ev.kind==='exit'?'exit':'summon',
+   time:this.lastFrameTime||performance.now()
+  });
  }
  get canPerform(){
   if(this.inCinemaLobby)return this.stageStatus==='ready';
@@ -302,16 +331,20 @@ export class PremiereScene extends XRObjectScene{
   const root=this.snapshot?.stageRoot;
   const at=position??(root?localToWorld(root,PLAQUE_LOCAL):[0,1.46,1.78]);
   this.audio.stinger(6,at,.28);
+  this.recordSnapEvent('summon',at);
   if(this.director){this.director.playing=true;}
   return true;
  }
- returnToOpening(){
+ returnToOpening(position){
   if(this.standby||!this.wantsStandby())return;
   const age=this.snapshot?.stageState?.solarAge;
+  const root=this.snapshot?.stageRoot;
+  const at=position??(root?localToWorld(root,PLAQUE_LOCAL):[0,1.46,1.78]);
   this.replay();
   if(age!=null&&!this.intro.reducedMotion)this.returnAge=Math.min(4,age);
   this.nextSnapAt=this.lastFrameTime+800;
-  this.audio.stinger(1,this.snapshot?.stageRoot?.center??[0,1,0],.18);
+  this.audio.stinger(1,root?.center??[0,1,0],.18);
+  this.recordSnapEvent('exit',at);
  }
  reset(spaceId){
   this.stageProps?.dispose();this.stageProps=null;
@@ -534,7 +567,7 @@ export class PremiereScene extends XRObjectScene{
   state.telekinesis=null;
   if(grant&&!this.heldBody&&!state.lens?.mode&&!this.palmAnchor&&this.palmScan===1){
    const step=updateTelekinesis(this.placementGesture,{...grant,viewerMatrix:frame.viewerMatrix,
-    motions:[target],stageBounds:{center:state.stageRoot.center,radius:1.8},time:frame.time,elapsed});
+    motions:[target],stageBounds:{center:state.stageRoot.center,radius:3.8},time:frame.time,elapsed});
    this.placementGesture=step.state;
    if(step.locked){
     const {anchor,yaw}=target.transform;
@@ -605,7 +638,7 @@ export class PremiereScene extends XRObjectScene{
   if((action==='snap'||action==='charge')&&this.wantsStandby()){
    if(this.lastFrameTime<this.nextSnapAt)return;
    if(this.standby)this.startFromPlaque(position);
-   else this.returnToOpening();
+   else this.returnToOpening(position);
    return;
   }
   if(this.standby&&data.source!=='director'&&!standbyControls.has(action)&&!(this.preview&&['play','replay'].includes(action)))return;
@@ -657,6 +690,7 @@ export class PremiereScene extends XRObjectScene{
    this.audio.stinger(0,position??this.core,.5);
   }else if(['wave','snap','charge'].includes(action)){
    const source=input?.joints?.[8]??input?.ray?.origin??position;
+   if(action==='snap')this.recordSnapEvent('summon',source);
    const root=this.snapshot?.stageRoot;
    const x=root&&source?Math.cos(root.yaw)*(source[0]-root.center[0])-Math.sin(root.yaw)*(source[2]-root.center[2]):0;
    const side=input?.handedness==='left'||input?.handedness!=='right'&&x<0?'left':'right';
@@ -697,9 +731,17 @@ export class PremiereScene extends XRObjectScene{
   if(this.inCinemaLobby){
    const root=d.updateRoot(frame,this);
    const arriving=!this.preview&&(this.stageStatus!=='ready'||this.media.stageWarmed?.()===false);
+   const sc=this.preview?this.spectatorCinema:null;
+   if(sc){
+    this.cinemaFocus=sc.focus??null;
+    this.cinemaSettingsOpen=!!sc.settingsOpen;
+    if(sc.graphics)this.cinemaGraphics=normalizeGraphics(sc.graphics,this.cinemaGraphics);
+    this.cinemaLoadingId=sc.loadingId??null;
+    this.cinemaLoadingTitle=sc.loadingTitle??'';
+   }
    if(this.cinemaLayout)this.cinemaLayout.settingsOpen=!!this.cinemaSettingsOpen&&!this.cinemaLoadingId;
    const cinemaInput=this.preview
-    ?{focus:this.cinemaHoverId,rays:[],owners:{},select:null,input:null}
+    ?{focus:sc?(sc.focus??null):this.cinemaHoverId,rays:this.spectatorRays??[],owners:{},select:null,input:null}
     :this.input.updateCinema(frame,{root,layout:this.cinemaLayout,enabled:!arriving&&!this.cinemaLoadingId});
    this.cinemaFocus=cinemaInput.focus;
    if(cinemaInput.select){
@@ -721,8 +763,10 @@ export class PremiereScene extends XRObjectScene{
    };
    const state=super.frame({...frame,inputs:[],planes:[]});
    if(!state.clock)return state;
+   const handInputs=this.preview&&this.spectatorHands?.length?this.spectatorHands:frame.inputs;
    return this.snapshot={...state,line:null,profile,pill:null,zone:null,rays:cinemaInput.rays,
-    handInputs:frame.inputs,cinemaLobby:true,cinemaState:this.cinemaState,interaction:{viewer:m,owners:cinemaInput.owners},
+    handInputs,wantsVirtualHands:this.wantsVirtualHands,cinemaLobby:true,cinemaState:this.cinemaState,
+    interaction:{viewer:m,owners:cinemaInput.owners},
     guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),playbackRate:0};
   }
   const t=d.clock.previewSeekTime??d.clock.time;
@@ -834,12 +878,18 @@ export class PremiereScene extends XRObjectScene{
     this.symphony||line.long||line.introDuration?null:this.ritualStage;
   }
   let touch=null;
+  if(this.preview&&this.spectatorActorOffset){
+   this.actorPlacementOffset=this.spectatorActorOffset;
+  }
   if(state.motions.length&&state.stageRoot){
    const [actor,...rest]=state.motions;
    const placed=this.placeActor(state,actor,frame,elapsed,user.telekinesis);
    const transform=performanceTransform(placed,'palm',this.palmAnchor,m.slice(12,15));
    state.motions=[{...actor,transform,scanProgress:this.palmScan},...rest];
   }else this.placementGesture=null;
+  if(this.preview&&this.spectatorTelekinesis){
+   state.telekinesis=this.spectatorTelekinesis;
+  }
   if(this.palmAnchor&&state.motions.length){
    const {transform}=state.motions[0];
    for(const hand of frame.inputs){
@@ -851,6 +901,10 @@ export class PremiereScene extends XRObjectScene{
    }
   }
   if(user.ring)state.lens={...user.ring,opacity:1,clock:timecode.time,mode:1,style:'core'};
+  else if(this.preview&&this.spectatorLens)state.lens={...this.spectatorLens,opacity:1,clock:timecode.time,mode:1,style:'core'};
+  if(this.spectatorSnapImpact&&!snapImpactState(this.spectatorSnapImpact,time)){
+   this.spectatorSnapImpact=null;
+  }
   const pill=!this.kioskLock&&!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
    skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
@@ -862,9 +916,13 @@ export class PremiereScene extends XRObjectScene{
   const zone=!this.editor&&!arriving&&!this.standby&&timecode.time>=line.awakenAtSec?
    viewingZone(state.stageRoot,m):null;
   const blackout=this.blackStandby&&this.standby&&!arriving;
-  return this.snapshot={...state,line,profile,pill,zone,rays:user.rays,handInputs:frame.inputs,interaction,
-   blackout,
+  const handInputs=this.preview&&this.spectatorHands?.length?this.spectatorHands:frame.inputs;
+  const rays=this.preview&&this.spectatorRays?.length?this.spectatorRays:user.rays;
+  const snapFeedback=this.preview&&this.spectatorSnapFeedback?this.spectatorSnapFeedback:user.charge;
+  const snapImpact=this.preview&&this.spectatorSnapImpact?this.spectatorSnapImpact:state.snapImpact;
+  return this.snapshot={...state,line,profile,pill,zone,rays,handInputs,wantsVirtualHands:this.wantsVirtualHands,
+   interaction,blackout,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):blackout?standbyPanel(this,frame,state.state):{panel:null}),
-   snapFeedback:user.charge,playbackRate:timecode.playing?this.playbackRate:0};
+   snapFeedback,snapImpact,playbackRate:timecode.playing?this.playbackRate:0};
  }
 }

@@ -4,6 +4,43 @@ const $=id=>document.getElementById(id);
 const validPose=t=>t?.viewer?.matrix?.length===16&&t.viewer.matrix.every(Number.isFinite);
 const phases={foyer:'大厅 · 等待现场入场',loading:'正在加载剧目',error:'演出异常'};
 
+function poseToMat4(p,off){
+ const tx=p[off],ty=p[off+1],tz=p[off+2];
+ let x=p[off+3],y=p[off+4],z=p[off+5],w=p[off+6];
+ const len=Math.hypot(x,y,z,w)||1;
+ x/=len;y/=len;z/=len;w/=len;
+ const xx=x*x,yy=y*y,zz=z*z,xy=x*y,xz=x*z,yz=y*z,wx=w*x,wy=w*y,wz=w*z;
+ return [
+  1-2*(yy+zz),2*(xy+wz),2*(xz-wy),0,
+  2*(xy-wz),1-2*(xx+zz),2*(yz+wx),0,
+  2*(xz+wy),2*(yz-wx),1-2*(xx+yy),0,
+  tx,ty,tz,1
+ ];
+}
+
+function unpackHands(hands){
+ if(!Array.isArray(hands)||!hands.length)return null;
+ const out=[];
+ for(const h of hands){
+  if(Array.isArray(h?.poses)&&h.poses.length===25*7){
+   const jointMatrices=new Array(25);
+   for(let i=0;i<25;i++)jointMatrices[i]=poseToMat4(h.poses,i*7);
+   out.push({kind:'hand',handedness:h.side,jointMatrices});
+  }
+ }
+ return out.length?out:null;
+}
+
+function unpackRays(rays){
+ if(!Array.isArray(rays)||!rays.length)return null;
+ const out=[];
+ for(const r of rays){
+  if(!Array.isArray(r?.o)||!Array.isArray(r?.d))continue;
+  out.push({origin:r.o,direction:r.d,end:Array.isArray(r.e)?r.e:null,hit:!!r.hit,kind:r.kind||'controller'});
+ }
+ return out.length?out:null;
+}
+
 export class Monitor{
  constructor(library){
   this.library=library;
@@ -24,26 +61,31 @@ export class Monitor{
   this.device=device;
   const t=device?.online?device.telemetry:null;
   if(t!==this.t){this.received=performance.now();this.t=t;}
-  const active=t?.clock&&t.showId&&!['foyer','error','loading'].includes(t.phase);
+  const isCinema=t?.phase==='cinema'||t?.stageId==='cinema-lobby';
+  const active=(isCinema||(t?.clock&&t.showId))&&!['foyer','error','loading'].includes(t?.phase);
   const src=t?.actorSource;
-  const key=active&&this.mode!=='radar'?[t.showId,t.stageId,t.castValue,t.actorId,src?.kind,src?.mediaId||src?.assetId,src?.sha256].join('/'):null;
+  const key=active&&this.mode!=='radar'
+   ?(isCinema?'cinema-lobby':[t.showId,t.stageId,t.castValue,t.actorId,src?.kind,src?.mediaId||src?.assetId,src?.sha256].join('/'))
+   :null;
   if(this.key!==key){
    this.dispose();
    this.key=key;this.error=null;this.actorMismatch=null;this.ready=false;
+   this.lastSnapSeq=t?.snapEvent?.seq??0;
    const version=this.version;
-   if(key)this.open(t,version).catch(e=>{if(this.version===version)this.fail(e);});
+   if(key)this.open(t,version,isCinema).catch(e=>{if(this.version===version)this.fail(e);});
   }
   this.status();
   this.drawRadar();
  }
  status(){
   const t=this.t;
+  const isCinema=t?.phase==='cinema'||t?.stageId==='cinema-lobby';
   const message=!this.device?'等待头显接入':!this.device.online?'设备离线':!t?'等待画面':
    phases[t.phase]||this.error||(this.mode!=='radar'&&!this.ready?'正在同步舞台':'');
   const el=$('shade');
   if(message!==el.textContent)el.textContent=message;
   el.hidden=!message;
-  $('stage').classList.toggle('idle',!this.device||!this.device.online||!t?.clock);
+  $('stage').classList.toggle('idle',!this.device||!this.device.online||(!t?.clock&&!isCinema));
   $('signal').textContent=this.mode==='radar'?'2D  /  WebGL 已释放':
    this.ready?'Direct SDR  /  '+(this.session.target.samples||0)+'× MSAA':'数字孪生';
  }
@@ -53,6 +95,7 @@ export class Monitor{
   this.audio?.dispose();
   this.session=this.audio=this.key=this.lastFrame=null;
   this.sample=NaN;
+  this.lastSnapSeq=0;
   $('cone').hidden=true;
  }
  fail(error){
@@ -93,13 +136,13 @@ export class Monitor{
   }
   return {localActor:null,mismatch:null};
  }
- async open(t,version){
+ async open(t,version,isCinema=false){
   const [runtime,{PremiereAudio},{Matrix4,Vector3,Quaternion},sequences]=await Promise.all([
    import('../premiere/runtime.js'),import('../premiere/audio.js'),
-   import('../../vendor/three/build/three.module.min.js'),this.loadPcMedia()]);
+   import('../../vendor/three/build/three.module.min.js'),isCinema?Promise.resolve([]):this.loadPcMedia()]);
   await runtime.prepare();
   if(version!==this.version)return;
-  const {localActor,mismatch}=this.resolveLocalActor(t,sequences);
+  const {localActor,mismatch}=isCinema?{localActor:null,mismatch:null}:this.resolveLocalActor(t,sequences);
   this.actorMismatch=mismatch;
   const audio=this.audio=new PremiereAudio();
   audio.muted=true;
@@ -118,25 +161,50 @@ export class Monitor{
     c.fov=this.mode==='pico'?92:49;
    }
    c.aspect=width/height;c.updateProjectionMatrix();c.updateMatrixWorld(true);
-   const {flags,clock}=current;
-   const d=scene.director;
-   scene.standby=flags.standby;scene.palmMode=flags.palmMode;
-   scene.spectatorPalm=current.palmAnchor;
-   scene.intro.reducedMotion=flags.reducedMotion;
-   scene.sandbox=flags.sandbox;
-   if(!!d.viewerLens!==flags.lens)d.toggleLens();
-   d.target=flags.isInVr?1:0;
-   // Sample the remote timeline without running a second audio clock. Interpolate
-   // only between packets, never run on indefinitely after a network interruption.
-   const lead=clock.playing?Math.min(.12,Math.max(0,(time-this.received)/1000)):0;
-   const target=clock.time+lead;
-   this.sample=!clock.playing||!Number.isFinite(this.sample)||Math.abs(target-this.sample)>.2?
-    target:this.sample+(target-this.sample)*blend;
-   d.playing=false;
-   if(!flags.standby)d.clock.preview(this.sample);
-   else if(d.clock.time||d.clock.previewSeekTime!==null)d.seek(0);
-   scene.ignitedAt=current.ignitedAt;
-   scene.lastCue=current.cue?{...current.cue,revision:d.clock.revision}:null;
+   scene.spectatorHands=unpackHands(current?.hands);
+   scene.spectatorRays=unpackRays(current?.rays);
+   scene.spectatorCinema=current?.cinema??null;
+   if(!isCinema&&current?.flags&&current?.clock){
+    const {flags,clock}=current;
+    const d=scene.director;
+    scene.standby=flags.standby;scene.palmMode=flags.palmMode;
+    scene.spectatorPalm=current.palmAnchor;
+    scene.intro.reducedMotion=flags.reducedMotion;
+    scene.sandbox=flags.sandbox;
+    if(!!d.viewerLens!==flags.lens)d.toggleLens();
+    d.target=flags.isInVr?1:0;
+    // Sample the remote timeline without running a second audio clock. Interpolate
+    // only between packets, never run on indefinitely after a network interruption.
+    const lead=clock.playing?Math.min(.12,Math.max(0,(time-this.received)/1000)):0;
+    const target=clock.time+lead;
+    this.sample=!clock.playing||!Number.isFinite(this.sample)||Math.abs(target-this.sample)>.2?
+     target:this.sample+(target-this.sample)*blend;
+    d.playing=false;
+    if(!flags.standby)d.clock.preview(this.sample);
+    else if(d.clock.time||d.clock.previewSeekTime!==null)d.seek(0);
+    scene.ignitedAt=current.ignitedAt;
+    scene.lastCue=current.cue?{...current.cue,revision:d.clock.revision}:null;
+    const sf=current.snapFeedback;
+    scene.spectatorSnapFeedback=sf?.pos?{phase:sf.phase,progress:sf.progress??0,position:sf.pos}:null;
+    const se=current.snapEvent;
+    if(se&&se.seq>this.lastSnapSeq){
+     this.lastSnapSeq=se.seq;
+     scene.triggerSpectatorSnapImpact(se);
+    }
+    scene.spectatorActorOffset=current.actorOffset?{dx:current.actorOffset.dx||0,dz:current.actorOffset.dz||0,dyaw:current.actorOffset.dyaw||0}:{dx:0,dz:0,dyaw:0};
+    const tk=current.telekinesis;
+    scene.spectatorTelekinesis=tk?{
+     phase:tk.phase,strength:tk.strength??0,
+     anchor:tk.anchor?{x:tk.anchor[0],y:tk.anchor[1],z:tk.anchor[2]}:null,
+     palm:tk.palm??null,yaw:tk.yaw??0,height:tk.height??1.6
+    }:null;
+    const ln=current.lens;
+    scene.spectatorLens=ln?.center?{center:ln.center,normal:ln.normal??[0,0,1],radius:ln.radius??.14}:null;
+   }else{
+    scene.spectatorSnapFeedback=null;
+    scene.spectatorTelekinesis=null;
+    scene.spectatorLens=null;
+   }
    const cone=$('cone');
    cone.hidden=this.mode!=='overhead'||!validPose(current);
    if(!cone.hidden){
@@ -148,7 +216,15 @@ export class Monitor{
    return {eye:'none',matrix:c.matrixWorld.elements,viewMatrix:c.matrixWorldInverse.elements,
     projection:c.projectionMatrix.elements,viewport:{x:0,y:0,width,height}};
   };
-  const session=await runtime.desktop(this.canvas,{library:this.library,showId:t.showId,stage:t.stageId,
+  let cinemaCatalog=null;
+  if(isCinema){
+   const avail=this.device?.availableShows;
+   if(Array.isArray(avail)&&avail.length){
+    cinemaCatalog=avail.map(row=>this.library.items.find(item=>item.id===row.id)||row);
+   }else cinemaCatalog=this.library.items;
+  }
+  const session=await runtime.desktop(this.canvas,{library:this.library,showId:t.showId,stage:isCinema?'cinema-lobby':t.stageId,
+   cinemaMode:isCinema,cinemaCatalog,graphics:t.cinema?.graphics,
    picoExact:true,audio,localActor,spectatorView,kioskLock:true,notify(){},exit(){},
    error:e=>{if(this.version===version)this.fail(e);},
    update:()=>{
@@ -184,7 +260,9 @@ export class Monitor{
   dot(0,SEAT[2]*unit,SEAT_RADIUS*unit,'#8cead4');
   c.setLineDash([]);
   dot(0,0,unit*1.75,'#a68251');dot(0,0,unit*1.6,'#745634');
-  const a=t?.palmAnchor??t?.actorPosition??[0,0,0];
+  const baseA=t?.actorPosition??[0,0,0];
+  const off=t?.actorOffset;
+  const a=t?.palmAnchor??(off?[baseA[0]+(off.dx||0),baseA[1],baseA[2]+(off.dz||0)]:baseA);
   dot(a[0]*unit,a[2]*unit,8,'#f7c97b',true);
   if(validPose(t)){
    const m=t.viewer.matrix,color=t.viewer.inZone?'#6cecd3':'#ff805c';

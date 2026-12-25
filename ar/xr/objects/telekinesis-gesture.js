@@ -34,14 +34,14 @@ export const TK_MAX_RAW_YAW_RATE_RAD_S = 12.0;
 export const TK_MAX_APPLIED_YAW_RATE_RAD_S = 8.0;
 export const TK_RELEASE_EXT_RATE_LIMIT = 1.8;
 
-export const TK_MOVE_GAIN_MIN = 1.5;
-export const TK_MOVE_GAIN_MAX = 3.2;
+export const TK_MOVE_GAIN_MIN = 2.2;
+export const TK_MOVE_GAIN_MAX = 4.8;
 export const TK_MOVE_DEADZONE_M_S = 0.015;
 export const TK_MAX_RAW_XZ_STEP_M = 0.08;
 export const TK_MAX_RAW_WORLD_STEP_M = 0.10;
-export const TK_MAX_APPLIED_MOVE_SPEED_M_S = 3.0;
+export const TK_MAX_APPLIED_MOVE_SPEED_M_S = 5.5;
 export const TK_MIN_VIEWER_DIST_M = 0.60;
-export const TK_MAX_VIEWER_DIST_M = 6.0;
+export const TK_MAX_VIEWER_DIST_M = 7.5;
 export const TK_TARGET_MIN_FOV_COS = 0.20;
 
 const valid = p => p?.length === 3 && p.every(Number.isFinite);
@@ -213,7 +213,7 @@ export function yawDeltaFromFrames(axes0, axes1) {
 
 export function translationGain(viewerPos, anchor) {
  const dist = Math.hypot((anchor?.x ?? 0) - (viewerPos?.[0] ?? 0), (anchor?.z ?? 0) - (viewerPos?.[2] ?? 0));
- return clamp(1.25 + dist * 0.65, TK_MOVE_GAIN_MIN, TK_MOVE_GAIN_MAX);
+ return clamp(2.0 + dist * 0.75, TK_MOVE_GAIN_MIN, TK_MOVE_GAIN_MAX);
 }
 
 function targetFovCos(motion, viewer, forward) {

@@ -124,6 +124,56 @@ run('director-console',async({browser,page,origin,static:offline,frame,screensho
  await a.tab.evaluate(()=>{premiere.session.rig.yaw=0;});
  await page.waitForFunction(()=>document.querySelector('#toast').hidden);
  await frame(8);await screenshot('pico');
+ // Verify live gesture, hand, ray, snap-charge, snap-impact, telekinesis & actor-offset mirroring.
+ await a.tab.evaluate(()=>{
+  const s=premiere.scene;
+  s.actorPlacementOffset={dx:.42,dz:-.18,dyaw:.35};
+  s.recordSnapEvent('summon',[.18,1.34,1.35]);
+  const baseFrame=s.frame.bind(s);
+  const idMat=(x,y,z)=>[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1];
+  const rightJoints=Array.from({length:25},(_,i)=>idMat(.20+(i%5)*.012,1.32+Math.floor(i/5)*.015,1.42-.01*i));
+  s.frame=f=>{
+   const out=baseFrame(f);
+   if(!out)return out;
+   out.handInputs=[{kind:'hand',handedness:'right',jointMatrices:rightJoints}];
+   out.rays=[{origin:[.20,1.32,1.42],direction:[-.12,-.08,-.99],end:[0,1.15,-.1],hit:true,kind:'hand'}];
+   out.snapFeedback={phase:'charging',progress:.78,position:[.21,1.36,1.38]};
+   out.telekinesis={phase:'locked',strength:1,anchor:{x:.42,y:0,z:-.18},palm:[.20,1.32,1.42],yaw:.35,height:1.6};
+   return out;
+  };
+  s.__restoreFrame=()=>s.frame=baseFrame;
+ });
+ await page.waitForFunction(()=>
+  twin.t?.snapFeedback?.phase==='charging'&&
+  twin.t?.snapEvent?.seq>=1&&
+  twin.t?.rays?.length===1&&
+  twin.t?.hands?.length===1&&
+  twin.t?.telekinesis?.phase==='locked'&&
+  Math.abs((twin.t?.actorOffset?.dx||0)-.42)<.02&&
+  document.getElementById('activity').textContent.includes('响指蓄力')
+ );
+ await frame(8);
+ const gestureState=await page.evaluate(()=>({
+  glError:twin.session.gl.getError(),
+  hands:twin.session.scene.spectatorHands?.length??0,
+  rays:twin.session.scene.spectatorRays?.length??0,
+  hasSnapCharge:!!twin.session.scene.spectatorSnapFeedback,
+  hasSnapImpact:!!twin.session.scene.spectatorSnapImpact,
+  dx:twin.session.scene.actorPlacementOffset?.dx??0,
+  activity:document.getElementById('activity').textContent
+ }));
+ assert.equal(gestureState.glError,0);
+ assert.equal(gestureState.hands,1);
+ assert.equal(gestureState.rays,1);
+ assert.equal(gestureState.hasSnapCharge,true);
+ assert.equal(gestureState.hasSnapImpact,true);
+ assert.ok(Math.abs(gestureState.dx-.42)<.02);
+ await screenshot('gestures');
+ await a.tab.evaluate(()=>{
+  premiere.scene.__restoreFrame?.();
+  premiere.scene.actorPlacementOffset={dx:0,dz:0,dyaw:0};
+ });
+ await page.waitForFunction(()=>!twin.t?.snapFeedback&&!twin.t?.telekinesis);
  await page.selectOption('#mode','cinema');
  await page.waitForFunction(()=>twin.session.rig.camera.fov===49);
  await page.selectOption('#mode','overhead');
@@ -158,6 +208,12 @@ run('director-console',async({browser,page,origin,static:offline,frame,screensho
  await send('play');
  await send('replay',button('replay'));
  await a.tab.waitForFunction(()=>premiere.scene.director.playing&&premiere.scene.director.clock.time<3);
+ // Return guest directly to the 3D XR Cinema Hall without exiting the session, then re-open a show from it.
+ await send('returnToCinema',button('returnToCinema'));
+ await a.tab.waitForFunction(()=>premiere.scene.inCinemaLobby&&premiere.scene.stageConfig.id==='cinema-lobby'&&premiere.scene.motions.length===0);
+ await page.waitForFunction(()=>twin.t?.phase==='cinema'&&twin.t?.stageId==='cinema-lobby'&&document.getElementById('phase').textContent==='星穹影院');
+ await send('openShow',button('openShow'),{showId:'snowfield-sunrise'});
+ await a.tab.waitForFunction(()=>!premiere.scene.inCinemaLobby&&premiere.scene.standby&&premiere.scene.blueprint?.id==='snowfield-sunrise');
  await send('exitXr');
  await a.tab.waitForSelector('#foyer');
  const checkTab=await browser.newPage();
