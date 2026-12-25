@@ -106,7 +106,9 @@ Shader "Lumina/TwilightSky"
 
                 if (_HdrMix > 0.001)
                 {
-                    float u = atan2(d.x, -d.z) * (0.5 / PI) + 0.5;
+                    // StageRoot RH (+Z audience, -Z upstage) maps to Unity LH (-Z audience, +Z upstage).
+                    // Negate Z so HDR equirectangular longitude aligns 1:1 with the 180-deg rotated stage.glb.
+                    float u = atan2(d.x, d.z) * (0.5 / PI) + 0.5;
                     float v = asin(clamp(d.y, -1.0, 1.0)) * (1.0 / PI) + 0.5;
                     float3 hdr = SAMPLE_TEXTURE2D(_HdrTex, sampler_HdrTex, float2(u, v)).rgb * _HdrExposure;
                     // Soft ACES filmic roll-off so HDR panorama sits comfortably in SDR

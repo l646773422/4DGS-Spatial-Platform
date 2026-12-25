@@ -68,6 +68,17 @@ namespace Lumina.Vfx
             if (_swarmMat != null) Destroy(_swarmMat);
         }
 
+        public void SetVisible(bool visible)
+        {
+            if (!visible)
+            {
+                if (_starCoreRoot != null) _starCoreRoot.gameObject.SetActive(false);
+                if (_followShaftGo != null) _followShaftGo.SetActive(false);
+                if (_floorSigilGo != null) _floorSigilGo.SetActive(false);
+                if (_swarmPs != null) _swarmPs.Clear();
+            }
+        }
+
         public void ResetShow(ShowBlueprintModel blueprint)
         {
             IgnitedAtSec = null;

@@ -7,20 +7,61 @@ using UnityEngine.InputSystem;
 namespace Lumina.Playback
 {
     /// <summary>
-    /// Simple orbit/pan/zoom inspection camera for Windows desktop builds.
-    /// Automatically yields when an OpenXR head-mounted display is active.
-    /// Supports both Unity New Input System and Legacy Input Manager.
+    /// Web Premiere-aligned audience & inspection camera for Windows desktop builds.
+    /// Defaults to exact Web SEAT=(0, 1.55, -4.2), FOCUS=(0, 1.25, 0), FOV=49 deg.
+    /// Right-drag orbits, Middle-drag pans, Scroll zooms — leaving Left-click free for
+    /// 3D Cinema Lobby posters, World-Space Dock, Star Core ignition, and 3DGS props.
+    /// Automatically yields when an OpenXR HMD is active.
     /// </summary>
     public sealed class DesktopOrbitCamera : MonoBehaviour
     {
-        public Vector3 target = new Vector3(0f, 0.9f, 0f);
-        public float distance = 3.2f;
+        public static readonly Vector3 PremiereSeatPos = new Vector3(0f, 1.55f, -4.2f);
+        public static readonly Vector3 PremiereFocusPos = new Vector3(0f, 1.25f, 0f);
+        public static readonly Vector3 CinemaLobbyFocusPos = new Vector3(0f, 1.48f, 0f);
+        public const float PremiereFovDeg = 49f;
+
+        public Vector3 target = new Vector3(0f, 1.25f, 0f);
+        public float distance = 4.2107f;
         public float yawDeg = 0f;
-        public float pitchDeg = 10f;
-        public float orbitSpeed = 0.35f;
+        public float pitchDeg = 4.0856f;
+        public float orbitSpeed = 0.32f;
         public float zoomSpeed = 0.8f;
 
+        /// <summary>
+        /// When true (e.g. inside 3D Cinema Lobby), Right-drag gently pans view angle from SEAT
+        /// instead of orbiting around origin, matching Web Premiere head look-around.
+        /// </summary>
+        public bool seatLookMode;
+
         private Vector3 _lastMouse;
+        private Camera _cam;
+
+        private void Awake()
+        {
+            _cam = GetComponent<Camera>();
+            ResetToPremiereSeat(inCinemaLobby: false);
+        }
+
+        public void ResetToPremiereSeat(bool inCinemaLobby)
+        {
+            seatLookMode = inCinemaLobby;
+            Vector3 seat = PremiereSeatPos;
+            Vector3 focus = inCinemaLobby ? CinemaLobbyFocusPos : PremiereFocusPos;
+
+            if (_cam != null && !XRSettings.isDeviceActive)
+            {
+                _cam.fieldOfView = PremiereFovDeg;
+            }
+
+            target = focus;
+            Vector3 toFocus = focus - seat;
+            distance = toFocus.magnitude;
+            Quaternion look = Quaternion.LookRotation(toFocus.normalized, Vector3.up);
+            Vector3 e = look.eulerAngles;
+            yawDeg = NormalizeAngle(e.y);
+            pitchDeg = NormalizeAngle(e.x);
+            ApplyPose();
+        }
 
         private void LateUpdate()
         {
@@ -31,34 +72,34 @@ namespace Lumina.Playback
             if (mouse != null)
             {
                 Vector2 delta = mouse.delta.ReadValue();
-                if (mouse.leftButton.isPressed)
+                if (mouse.rightButton.isPressed)
                 {
                     yawDeg += delta.x * orbitSpeed;
-                    pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, -75f, 80f);
+                    pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, seatLookMode ? -45f : -65f, seatLookMode ? 45f : 75f);
                 }
-                else if (mouse.rightButton.isPressed)
+                else if (mouse.middleButton.isPressed && !seatLookMode)
                 {
                     target -= transform.right * (delta.x * 0.003f * distance);
                     target -= transform.up * (delta.y * 0.003f * distance);
                 }
                 float scroll = mouse.scroll.ReadValue().y / 120f;
-                if (Mathf.Abs(scroll) > 1e-4f)
+                if (!seatLookMode && Mathf.Abs(scroll) > 1e-4f)
                 {
-                    distance = Mathf.Clamp(distance * Mathf.Exp(-scroll * zoomSpeed * 0.15f), 0.4f, 20f);
+                    distance = Mathf.Clamp(distance * Mathf.Exp(-scroll * zoomSpeed * 0.15f), 0.75f, 16f);
                 }
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))
+            if (Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2))
                 _lastMouse = Input.mousePosition;
 
-            if (Input.GetMouseButton(0))
+            if (Input.GetMouseButton(1))
             {
                 Vector3 delta = Input.mousePosition - _lastMouse;
                 _lastMouse = Input.mousePosition;
                 yawDeg += delta.x * orbitSpeed;
-                pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, -75f, 80f);
+                pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, seatLookMode ? -45f : -65f, seatLookMode ? 45f : 75f);
             }
-            else if (Input.GetMouseButton(1))
+            else if (Input.GetMouseButton(2) && !seatLookMode)
             {
                 Vector3 delta = Input.mousePosition - _lastMouse;
                 _lastMouse = Input.mousePosition;
@@ -67,15 +108,35 @@ namespace Lumina.Playback
             }
 
             float scroll = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scroll) > 1e-4f)
+            if (!seatLookMode && Mathf.Abs(scroll) > 1e-4f)
             {
-                distance = Mathf.Clamp(distance * Mathf.Exp(-scroll * zoomSpeed * 0.15f), 0.4f, 20f);
+                distance = Mathf.Clamp(distance * Mathf.Exp(-scroll * zoomSpeed * 0.15f), 0.75f, 16f);
             }
 #endif
 
+            ApplyPose();
+        }
+
+        private void ApplyPose()
+        {
             Quaternion rot = Quaternion.Euler(pitchDeg, yawDeg, 0f);
-            transform.position = target - rot * Vector3.forward * distance;
-            transform.rotation = rot;
+            if (seatLookMode)
+            {
+                transform.position = PremiereSeatPos;
+                transform.rotation = rot;
+            }
+            else
+            {
+                transform.position = target - rot * Vector3.forward * distance;
+                transform.rotation = rot;
+            }
+        }
+
+        private static float NormalizeAngle(float deg)
+        {
+            while (deg > 180f) deg -= 360f;
+            while (deg < -180f) deg += 360f;
+            return deg;
         }
     }
 }

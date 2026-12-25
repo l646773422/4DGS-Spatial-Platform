@@ -32,6 +32,11 @@ namespace Lumina.Playback
             ReleaseClip();
         }
 
+        public void SetMuted(bool muted)
+        {
+            if (_source != null) _source.mute = muted;
+        }
+
         public void StopAndClear()
         {
             if (_source != null) _source.Stop();

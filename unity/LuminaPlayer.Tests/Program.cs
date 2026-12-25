@@ -35,6 +35,7 @@ namespace Lumina.Tests
             Run("ShowBlueprint v2 parsing, anchors, presentationLine, sampleCue, curves, audio", () => TestShowBlueprintParity(repoRoot));
             Run("Real Radiance HDR decoder (celestial-pavilion/premiere/house.hdr)", () => TestRealHdrDecode(repoRoot));
             Run("Real ObjectCatalog parser (ar/content/objects/catalog.json)", () => TestRealObjectCatalog(repoRoot));
+            Run("Real ActorCatalog parser + performanceCenter RH->LH transform", () => TestRealActorCatalog(repoRoot));
             Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
             Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
             Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
@@ -325,6 +326,22 @@ namespace Lumina.Tests
             }
             Assert(maxVal > 0.01f, "HDR image appears all black");
             Console.WriteLine($"         house.hdr: {img.Width}x{img.Height}, peak={maxVal:F2}");
+        }
+
+        private static void TestRealActorCatalog(string repoRoot)
+        {
+            string path = Path.Combine(repoRoot, "ar", "content", "catalog.json");
+            Assert(File.Exists(path), "Missing " + path);
+            var map = ActorCatalog.ParseJson(File.ReadAllText(path));
+            Assert(map.TryGetValue("id01", out var id01), "id01 missing from catalog.json");
+            AssertNear(id01.PerformanceCenter.X, 0.23f, 0.001f, "id01 performanceCenter.X");
+            var cast = new ShowCastEntry { Position = new Float3(0f, 0f, 0f), Yaw = 0f, Height = 1.6f };
+            var (posU, yawDeg, h) = ActorCatalog.ResolveActorUnityTransform(cast, id01);
+            AssertNear(posU.X, 0.23f, 0.001f, "resolved Unity X");
+            AssertNear(posU.Z, 0f, 0.001f, "resolved Unity Z");
+            AssertNear(yawDeg, 0f, 0.001f, "resolved Unity yaw");
+            AssertNear(h, 1.6f, 0.001f, "resolved height");
+            Console.WriteLine($"         catalog.json: id01 performanceCenter=({id01.PerformanceCenter.X:F2},{id01.PerformanceCenter.Y:F2},{id01.PerformanceCenter.Z:F2})");
         }
 
         private static void TestRealObjectCatalog(string repoRoot)

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Lumina.Cinema;
 using Lumina.Interaction;
 using Lumina.Playback;
 using Lumina.Rendering;
@@ -133,11 +134,14 @@ namespace Lumina.Editor
                 "Lumina/GltfPbr",
                 "Lumina/SimpleColor",
                 "Lumina/ParticleMote",
+                "Lumina/CinemaDome",
+                "Lumina/CinemaFloor",
                 "Lumina/GaussianSplatRender",
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
                 "Lumina/FloorSigil",
-                "Skybox/6 Sided"
+                "Skybox/6 Sided",
+                "UI/Default"
             };
 
             var gsObj = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset").FirstOrDefault();
@@ -275,15 +279,15 @@ namespace Lumina.Editor
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.Skybox;
-            cam.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 1f);
-            cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 200f;
-            cam.fieldOfView = 60f;
-            camGo.transform.position = new Vector3(0f, 1.35f, -3.2f);
-            camGo.transform.LookAt(new Vector3(0f, 0.9f, 0f));
+            cam.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
+            cam.nearClipPlane = 0.04f;
+            cam.farClipPlane = 220f;
+            cam.fieldOfView = 49f;
+            camGo.transform.position = new Vector3(0f, 1.55f, -4.2f);
+            camGo.transform.LookAt(new Vector3(0f, 1.25f, 0f));
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<UniversalAdditionalCameraData>();
-            camGo.AddComponent<DesktopOrbitCamera>();
+            var orbitCam = camGo.AddComponent<DesktopOrbitCamera>();
 
             // Key light for stage.glb PBR meshes
             var lightGo = new GameObject("Directional Light");
@@ -304,6 +308,10 @@ namespace Lumina.Editor
             var shaftSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFollowShaft.shader");
             var sigilSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFloorSigil.shader");
             var gltfPbrSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaGltfPbr.shader");
+            var cinemaDomeSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaDome.shader");
+            var cinemaFloorSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaFloor.shader");
+            var particleMoteSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaParticleMote.shader");
+            var simpleColorSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaSimpleColor.shader");
 
             var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
             splatRenderer.preprocessShader = preCs;
@@ -343,6 +351,15 @@ namespace Lumina.Editor
             benchRec.xrBootstrap = xrBoot;
             var worldHud = appGo.AddComponent<WorldSpaceHud>();
 
+            var cinemaLobby = appGo.AddComponent<CinemaLobbyController>();
+            cinemaLobby.cinemaDomeShader = cinemaDomeSh;
+            cinemaLobby.cinemaFloorShader = cinemaFloorSh;
+            cinemaLobby.particleMoteShader = particleMoteSh;
+            cinemaLobby.simpleColorShader = simpleColorSh;
+
+            var stageDock = appGo.AddComponent<StageDockController>();
+            var viewingGuide = appGo.AddComponent<ViewingZoneGuide>();
+
             var controller = appGo.AddComponent<ShowPlayerController>();
             controller.actorRenderer = splatRenderer;
             controller.stageContainer = stageGo.transform;
@@ -350,6 +367,10 @@ namespace Lumina.Editor
             controller.spectacleController = spectacle;
             controller.propManager = propMgr;
             controller.interactionController = interactCtrl;
+            controller.cinemaLobby = cinemaLobby;
+            controller.stageDock = stageDock;
+            controller.viewingZoneGuide = viewingGuide;
+            controller.orbitCamera = orbitCam;
             controller.xrBootstrap = xrBoot;
             controller.audioController = audioCtrl;
             controller.benchRecorder = benchRec;

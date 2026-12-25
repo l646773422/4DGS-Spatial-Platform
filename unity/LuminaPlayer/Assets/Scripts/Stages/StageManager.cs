@@ -215,6 +215,9 @@ namespace Lumina.Stages
 
                 _loadedStageInstance = new GameObject($"Stage_{stageId}");
                 _loadedStageInstance.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
+                // glTFast converts glTF RH (x,y,z) -> Unity LH (-x,y,+z); rotating 180 deg around Y yields (+x,y,-z),
+                // matching MathUtil.StageRhToUnityLh so hero stage architecture faces the audience at Unity z=-4.2.
+                _loadedStageInstance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 await gltf.InstantiateMainSceneAsync(_loadedStageInstance.transform);
 
                 // Ensure a floor collider exists for interactive raycast floor ripples
@@ -409,6 +412,15 @@ namespace Lumina.Stages
             }
             Shader.SetGlobalTexture(IdGlobalEnvHdr, tex != null ? tex : Texture2D.blackTexture);
             Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
+        }
+
+        public void ClearForLobby()
+        {
+            ClearStageObjects();
+            widgetsBuilder?.Clear();
+            _currentStageId = null;
+            RenderSettings.skybox = null;
+            if (_skyDome != null) _skyDome.SetActive(false);
         }
 
         private void ClearStageObjects()

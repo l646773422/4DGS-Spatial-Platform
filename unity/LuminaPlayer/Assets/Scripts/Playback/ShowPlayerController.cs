@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Lumina.Cinema;
 using Lumina.Core;
 using Lumina.Interaction;
 using Lumina.Rendering;
@@ -29,6 +30,10 @@ namespace Lumina.Playback
         public ShowSpectacleController spectacleController;
         public ShowPropManager propManager;
         public ShowInteractionController interactionController;
+        public CinemaLobbyController cinemaLobby;
+        public StageDockController stageDock;
+        public ViewingZoneGuide viewingZoneGuide;
+        public DesktopOrbitCamera orbitCamera;
         public PicoOpenXrBootstrap xrBootstrap;
         public ShowAudioController audioController;
         public LuminaBenchRecorder benchRecorder;
@@ -37,14 +42,20 @@ namespace Lumina.Playback
         [Header("Connection & Startup")]
         public string lanServerUrl = "http://127.0.0.1:8765";
         public bool autoLoadOnStart = true;
-        public bool showDebugHud = true;
+        public bool startInCinemaLobby = true;
+        public bool showDebugHud = false;
 
         private LuminaLanClient _lanClient;
         private readonly XrInputAdapter _input = new XrInputAdapter();
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
         private readonly List<RemoteSequenceSummary> _availableSequences = new List<RemoteSequenceSummary>();
+        private Dictionary<string, ActorCatalogEntry> _actorCatalog = new Dictionary<string, ActorCatalogEntry>(StringComparer.OrdinalIgnoreCase);
+        private string _defaultShowId = "celestial-pavilion";
         private int _currentShowIdx = -1;
         private string _localRepoRoot;
+        private bool _inCinemaLobby;
+        private bool _muted;
+        private bool _reducedMotion;
 
         private ShowBlueprintModel _blueprint;
         private PresentationLine _line;
@@ -72,6 +83,10 @@ namespace Lumina.Playback
         {
             _localRepoRoot = FindLocalRepoRoot();
             _lanClient = new LuminaLanClient(lanServerUrl);
+            if (orbitCamera == null && Camera.main != null)
+                orbitCamera = Camera.main.GetComponent<DesktopOrbitCamera>();
+
+            WireCinemaAndDockEvents();
 
             string visualOutDir = GetCommandLineArg("-lumina-visual-test");
             if (!string.IsNullOrEmpty(visualOutDir))
@@ -86,6 +101,123 @@ namespace Lumina.Playback
             }
         }
 
+        private void WireCinemaAndDockEvents()
+        {
+            if (cinemaLobby != null)
+            {
+                cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
+                cinemaLobby.OnToggleMute += ToggleMute;
+                cinemaLobby.OnToggleComfort += ToggleComfort;
+                cinemaLobby.OnExitCinema += () =>
+                {
+                    if (_availableShows.Count > 0) _ = EnterTheatreShowAsync(_defaultShowId);
+                    else Application.Quit(0);
+                };
+            }
+
+            if (stageDock != null)
+            {
+                stageDock.OnPlayPause += () => _playing = !_playing;
+                stageDock.OnSeek += frac =>
+                {
+                    if (_line != null && _line.Duration > 0.1)
+                        _playbackClock = MathUtil.Clamp(frac, 0f, 0.999f) * _line.Duration;
+                };
+                stageDock.OnToggleMute += ToggleMute;
+                stageDock.OnToggleReality += () =>
+                {
+                    _statusText = "VR / MR 虚实切换（PICO MR 透视将在 P3 接入）";
+                };
+                stageDock.OnExitToCinema += EnterCinemaLobby;
+                stageDock.OnReplay += () =>
+                {
+                    _playbackClock = 0.0;
+                    spectacleController?.ResetShow(_blueprint);
+                };
+                stageDock.OnNextVenue += AdvanceToNextShow;
+                stageDock.OnRecenter += () => orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                stageDock.OnTogglePalm += () => interactionController?.TogglePalmMode();
+                stageDock.OnToggleLens += () => interactionController?.CycleXrayMode();
+                stageDock.OnToggleComfort += ToggleComfort;
+                stageDock.OnToggleSandbox += () =>
+                {
+                    if (propManager != null)
+                        _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                };
+            }
+        }
+
+        private void ToggleMute()
+        {
+            _muted = !_muted;
+            audioController?.SetMuted(_muted);
+            cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+        }
+
+        private void ToggleComfort()
+        {
+            _reducedMotion = !_reducedMotion;
+            cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+        }
+
+        private void AdvanceToNextShow()
+        {
+            if (_availableShows.Count > 0)
+            {
+                _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
+                _ = EnterTheatreShowAsync(_availableShows[_currentShowIdx].Id);
+            }
+            else
+            {
+                _stageCycleIdx = (_stageCycleIdx + 1) % BuiltinStages.Length;
+                _ = SwitchStageOnlyAsync(BuiltinStages[_stageCycleIdx]);
+            }
+        }
+
+        public void EnterCinemaLobby()
+        {
+            _inCinemaLobby = true;
+            _playing = false;
+            audioController?.StopAndClear();
+            stageManager?.ClearForLobby();
+            spectacleController?.SetVisible(false);
+            stageDock?.ResetAnchor();
+            if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
+            if (propManager != null && propManager.ShowcaseTableActive)
+            {
+                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+            }
+
+            orbitCamera?.ResetToPremiereSeat(inCinemaLobby: true);
+            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion);
+            _statusText = "星穹影院大厅 · 请选择剧目";
+        }
+
+        public async Task EnterTheatreShowAsync(string showId)
+        {
+            _inCinemaLobby = false;
+            if (actorRenderer != null) actorRenderer.gameObject.SetActive(true);
+            try
+            {
+                if (_availableShows.Count > 0)
+                {
+                    int idx = _availableShows.FindIndex(s => string.Equals(s.Id, showId, StringComparison.OrdinalIgnoreCase));
+                    if (idx >= 0) _currentShowIdx = idx;
+                    await LoadRemoteShowAsync(showId);
+                }
+                else
+                {
+                    await SwitchStageOnlyAsync(showId);
+                }
+            }
+            finally
+            {
+                cinemaLobby?.CloseLobby();
+                orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                _playing = true;
+            }
+        }
+
         private void OnDestroy()
         {
             _cts.Cancel();
@@ -96,6 +228,8 @@ namespace Lumina.Playback
 
         private async Task LoadInitialContentAsync()
         {
+            await LoadActorCatalogAsync();
+
             // 1. Drop-in local .gsseq on headset persistentDataPath
             string localGsseq = Path.Combine(Application.persistentDataPath, "actor.gsseq");
             if (File.Exists(localGsseq))
@@ -104,13 +238,16 @@ namespace Lumina.Playback
                 return;
             }
 
-            // 2. Live LAN server (serve.py :8765 / :8443) for default ShowBlueprint v2
+            // 2. Live LAN server (serve.py :8765 / :8443) for ShowBlueprint v2 catalog
+            bool lanOk = false;
             try
             {
                 _statusText = $"Connecting to {lanServerUrl}...";
                 var (defId, shows) = await _lanClient.ListShowsAsync(_cts.Token);
+                _defaultShowId = string.IsNullOrWhiteSpace(defId) ? "celestial-pavilion" : defId;
                 _availableShows.Clear();
                 _availableShows.AddRange(shows);
+                lanOk = shows.Count > 0;
                 try
                 {
                     var seqs = await _lanClient.ListLocalSequencesAsync(_cts.Token);
@@ -118,14 +255,26 @@ namespace Lumina.Playback
                     _availableSequences.AddRange(seqs);
                 }
                 catch { /* local-media optional */ }
-
-                _currentShowIdx = _availableShows.FindIndex(s => s.Id == defId);
-                await LoadRemoteShowAsync(defId);
-                return;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[Lumina] LAN server unavailable ({ex.Message}); trying local repo fallback.");
+            }
+
+            // Launch into 3D Star Dome Cinema Lobby (matches Web Premiere startCinema flow)
+            if (startInCinemaLobby && cinemaLobby != null && (lanOk || !string.IsNullOrEmpty(_localRepoRoot)))
+            {
+                if (!lanOk && !string.IsNullOrEmpty(_localRepoRoot))
+                    PopulateLocalFallbackShows();
+                EnterCinemaLobby();
+                return;
+            }
+
+            if (lanOk)
+            {
+                _currentShowIdx = _availableShows.FindIndex(s => s.Id == _defaultShowId);
+                await EnterTheatreShowAsync(_defaultShowId);
+                return;
             }
 
             // 3. Desktop/Editor fallback: read directly from sibling ar/content/
@@ -149,7 +298,54 @@ namespace Lumina.Playback
                 }
             }
 
-            _statusText = "No local asset or LAN server found. Enter serve.py URL in HUD.";
+            _statusText = "No local asset or LAN server found. Press H for HUD.";
+        }
+
+        private async Task LoadActorCatalogAsync()
+        {
+            try
+            {
+                string json = null;
+                if (_lanClient != null)
+                {
+                    try { json = await _lanClient.GetStringAsync("/ar/content/catalog.json", _cts.Token); }
+                    catch { /* fallback to disk */ }
+                }
+                if (string.IsNullOrEmpty(json) && !string.IsNullOrEmpty(_localRepoRoot))
+                {
+                    string path = Path.Combine(_localRepoRoot, "ar", "content", "catalog.json");
+                    if (File.Exists(path)) json = await Task.Run(() => File.ReadAllText(path), _cts.Token);
+                }
+                if (!string.IsNullOrEmpty(json))
+                {
+                    _actorCatalog = ActorCatalog.ParseJson(json);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Lumina] Actor catalog load skipped: {ex.Message}");
+            }
+        }
+
+        private void PopulateLocalFallbackShows()
+        {
+            _availableShows.Clear();
+            foreach (string stageId in BuiltinStages)
+            {
+                string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", stageId, "show.json");
+                string title = LuminaUiHelper.GetStageDisplayName(stageId);
+                if (File.Exists(showPath))
+                {
+                    try
+                    {
+                        var bp = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
+                        if (!string.IsNullOrWhiteSpace(bp.Title)) title = bp.Title;
+                    }
+                    catch { }
+                }
+                _availableShows.Add(new RemoteShowSummary { Id = stageId, Title = title, StageId = stageId });
+            }
+            _defaultShowId = "celestial-pavilion";
         }
 
         public async Task LoadRemoteShowAsync(string showId)
@@ -289,10 +485,15 @@ namespace Lumina.Playback
         private void ApplyCastPlacement(ShowCastEntry cast)
         {
             if (actorRenderer == null || cast == null) return;
-            Float3 posUnity = MathUtil.StageRhToUnityLh(cast.Position);
+            ActorCatalogEntry meta = null;
+            if (cast.Source != null && cast.Source.Kind == "catalog" && !string.IsNullOrEmpty(cast.Source.AssetId))
+            {
+                _actorCatalog.TryGetValue(cast.Source.AssetId, out meta);
+            }
+            var (posUnity, yawDeg, height) = ActorCatalog.ResolveActorUnityTransform(cast, meta);
             actorRenderer.transform.localPosition = new Vector3(posUnity.X, posUnity.Y, posUnity.Z);
-            actorRenderer.transform.localRotation = Quaternion.Euler(0f, MathUtil.StageYawRhToUnityDegrees(cast.Yaw), 0f);
-            actorRenderer.targetHeightMeters = cast.Height > 0.1f ? cast.Height : 1.6f;
+            actorRenderer.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            actorRenderer.targetHeightMeters = height;
         }
 
         private void SwitchToGsseq(SequenceStreamer streamer)
@@ -322,16 +523,31 @@ namespace Lumina.Playback
             if (dt > 1e-5f) _smoothedFps = Mathf.Lerp(_smoothedFps, 1f / dt, 0.08f);
 
             _input.Poll();
+            if (_input.ToggleHudPressed)
+            {
+                showDebugHud = !showDebugHud;
+                if (worldHud != null) worldHud.visibleInXr = !worldHud.visibleInXr;
+            }
+            if (_input.MutePressed) ToggleMute();
+
+            if (_inCinemaLobby)
+            {
+                cinemaLobby?.UpdateLobby(_input, dt);
+                stageDock?.UpdateDock(activeInTheatre: false, _input, default);
+                viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
+                return;
+            }
+
+            if (_input.EscapePressed && cinemaLobby != null)
+            {
+                EnterCinemaLobby();
+                return;
+            }
             if (_input.PlayPausePressed) _playing = !_playing;
             if (_input.RestartPressed)
             {
                 _playbackClock = 0.0;
                 spectacleController?.ResetShow(_blueprint);
-            }
-            if (_input.ToggleHudPressed)
-            {
-                showDebugHud = !showDebugHud;
-                if (worldHud != null) worldHud.visibleInXr = !worldHud.visibleInXr;
             }
             if (_input.CycleFfrPressed && xrBootstrap != null) xrBootstrap.CycleFoveationLevel();
             if (_input.ToggleBenchPressed && benchRecorder != null)
@@ -344,16 +560,7 @@ namespace Lumina.Playback
             }
             if (_input.NextShowPressed)
             {
-                if (_availableShows.Count > 0)
-                {
-                    _currentShowIdx = (_currentShowIdx + 1) % _availableShows.Count;
-                    _ = LoadRemoteShowAsync(_availableShows[_currentShowIdx].Id);
-                }
-                else
-                {
-                    _stageCycleIdx = (_stageCycleIdx + 1) % BuiltinStages.Length;
-                    _ = SwitchStageOnlyAsync(BuiltinStages[_stageCycleIdx]);
-                }
+                AdvanceToNextShow();
             }
             if (actorRenderer != null && (interactionController == null || !interactionController.PalmModeActive))
             {
@@ -371,8 +578,33 @@ namespace Lumina.Playback
 
             if (_playing) _playbackClock += dt;
 
-            // Update interactions (Star Core ignition, X-Ray Lens, Palm Mode, Prop Grab, Floor Ripple)
-            interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
+            // Update 2-row World-Space StagePillV2 Dock & Viewing Comfort Zone Guide
+            if (stageDock != null)
+            {
+                stageDock.UpdateDock(activeInTheatre: true, _input, new StageDockState
+                {
+                    Title = _blueprint?.Title ?? "LUMINA",
+                    Playing = _playing,
+                    Ended = _line != null && !_line.Continuous && _playbackClock >= _line.Duration - 0.05,
+                    Standby = false,
+                    Continuous = _line != null && _line.Continuous,
+                    TimeSec = _playbackClock,
+                    DurationSec = _line?.Duration ?? 28.0,
+                    Muted = _muted,
+                    InVr = true,
+                    Palm = interactionController != null && interactionController.PalmModeActive,
+                    Lens = interactionController != null && interactionController.XrayMode != 0,
+                    ReducedMotion = _reducedMotion,
+                    SandboxProps = propManager != null && propManager.ShowcaseTableActive
+                });
+            }
+            viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
+
+            // Update interactions only when pointer is not over the floating Stage Dock
+            if (stageDock == null || !stageDock.PointerOverDock)
+            {
+                interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
+            }
 
             double clipTime = _playbackClock;
             CueSample cue = default;
@@ -576,67 +808,49 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting visual sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting P1 Cinema Flow visual sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
             while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
                 yield return null;
+            yield return new WaitForSecondsRealtime(1.2f);
 
-            // Allow GLB + HDR async tasks to settle
-            yield return new WaitForSecondsRealtime(2.5f);
+            // 1. 3D Star Dome Cinema Lobby (with center poster hovered + floor reflection)
+            cinemaLobby?.SimulateHoverCardIndex(1);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_cinema_lobby.png"));
 
-            // 1. Default show (celestial-pavilion GLB + HDR + id01 awakened + VFX)
+            // 2. Enter Theatre -> Celestial Pavilion (hero pavilion tower facing audience, SEAT=(0,1.55,-4.2), FOV=49, Dock Row 0)
+            Task tEnter = EnterTheatreShowAsync("celestial-pavilion");
+            while (!tEnter.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(2.2f);
             _playbackClock = 10.5;
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_celestial_pavilion.png"));
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_celestial_pavilion_aligned.png"));
 
-            // 2. Prism Nova + X-Ray Lens (Core) + Wave Ripple
-            Task t2 = SwitchStageOnlyAsync("prism-nova");
-            while (!t2.IsCompleted) yield return null;
-            interactionController?.CycleXrayMode();
-            spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
-            yield return new WaitForSecondsRealtime(0.8f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_prism_nova_xray.png"));
-            // Turn X-Ray off (1->2->3->0)
-            if (interactionController != null)
-            {
-                while (interactionController.XrayMode != 0) interactionController.CycleXrayMode();
-            }
-
-            // 3. Procedural Neon Arena + all 6 dynamic widgets
-            Task t3 = SwitchStageOnlyAsync("neon-arena");
-            while (!t3.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(0.8f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_neon_arena_widgets.png"));
-
-            // 4. Snow Sunrise 16K Cubemap + Showcase Table & 5 Static 3DGS Props
-            Task t4 = SwitchStageOnlyAsync("snow-sunrise-16k");
-            while (!t4.IsCompleted) yield return null;
-            if (propManager != null)
-            {
-                Task tp = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
-                while (!tp.IsCompleted) yield return null;
-            }
+            // 3. Dunhuang Grotto (hero shrine facing audience) + 2-Row StagePillV2 Dock Expanded
+            Task tDun = SwitchStageOnlyAsync("dunhuang-grotto");
+            while (!tDun.IsCompleted) yield return null;
+            stageDock?.SetExpanded(true);
             yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "04_snow_sunrise_props.png"));
-            if (propManager != null && propManager.ShowcaseTableActive)
-            {
-                Task tc = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
-                while (!tc.IsCompleted) yield return null;
-            }
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_dunhuang_dock_expanded.png"));
+            stageDock?.SetExpanded(false);
 
-            // 5. Dunhuang Grotto GLB + Actor GPU FX (Stardust)
-            Task t5 = SwitchStageOnlyAsync("dunhuang-grotto");
-            while (!t5.IsCompleted) yield return null;
-            interactionController?.CycleActorFxPreview(); // Scan
-            interactionController?.CycleActorFxPreview(); // Stardust
+            // 4. Snowfield Sunrise (冰原烈焰) aligned stage + actor + HDR sky
+            Task tSnow = SwitchStageOnlyAsync("snowfield-sunrise");
+            while (!tSnow.IsCompleted) yield return null;
             yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "05_dunhuang_stardust_fx.png"));
-            interactionController?.ClearManualFxOverride();
+            yield return CaptureVisualFrame(Path.Combine(outDir, "04_snowfield_sunrise_aligned.png"));
 
-            // 6. Cyber Observatory GLB + remote GSSEQ sequence (if available)
-            Task t6 = SwitchStageOnlyAsync("cyber-observatory");
-            while (!t6.IsCompleted) yield return null;
+            // 5. Neon Arena + 6 dynamic widgets + soft bokeh particles
+            Task tNeon = SwitchStageOnlyAsync("neon-arena");
+            while (!tNeon.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "05_neon_arena_widgets.png"));
+
+            // 6. Cyber Observatory + remote GSSEQ v2 (latin-solo)
+            Task tCyber = SwitchStageOnlyAsync("cyber-observatory");
+            while (!tCyber.IsCompleted) yield return null;
             if (_availableSequences.Count > 0)
             {
                 var seq = _availableSequences[0];
@@ -644,10 +858,10 @@ namespace Lumina.Playback
                 while (!ts.IsCompleted) yield return null;
             }
             yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "06_cyber_observatory_seq.png"));
+            yield return CaptureVisualFrame(Path.Combine(outDir, "06_cyber_observatory_gsseq.png"));
 
-            Debug.Log("[Lumina.VisualTest] COMPLETE (6 screenshots saved).");
-            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log("[Lumina.VisualTest] COMPLETE (6 P1 screenshots saved).");
+            yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }
 

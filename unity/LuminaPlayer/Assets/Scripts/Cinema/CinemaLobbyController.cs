@@ -1,0 +1,777 @@
+using System;
+using System.Collections.Generic;
+using Lumina.Core;
+using Lumina.Playback;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.XR;
+
+namespace Lumina.Cinema
+{
+    /// <summary>
+    /// 1:1 Unity 6 port of ar/xr/objects/stage/cinema-hall.js (3D Star Dome Cinema Lobby):
+    /// - Deep obsidian-indigo dome with champagne sanctuary glow + aurora + pinpoint stars
+    /// - 6 flanking obsidian pilasters + high oculus canopy ring
+    /// - Mirror-marble floor with dynamic hovered-poster reflection pool
+    /// - 56 floating golden dust motes
+    /// - Curved panoramic 3:4 poster gallery with hover lift (+0.24m), scale (1.075x) & aura halo
+    /// - Overhead floating marquee header + bottom utility pill bar (Mute / Comfort / Exit)
+    /// Coordinates use Unity LH matching StageRhToUnityLh: SEAT_Z = -4.2, gallery curves toward +Z.
+    /// </summary>
+    public sealed class CinemaLobbyController : MonoBehaviour
+    {
+        public const float SeatZUnity = -4.2f;
+        public const float ArcRadius = 2.34f;
+        public const float CardY = 1.52f;
+        public const float UtilityY = 0.78f;
+        public const float UtilityZUnity = SeatZUnity + 2.02f; // -2.18
+        public const float UtilityW = 1.38f;
+        public const float UtilityH = 0.175f;
+        public const float UtilityTiltDeg = -12.6f; // -0.22 rad tilted up toward viewer
+
+        public Shader cinemaDomeShader;
+        public Shader cinemaFloorShader;
+        public Shader particleMoteShader;
+        public Shader simpleColorShader;
+
+        public bool IsOpen { get; private set; }
+        public string HoveredItemId { get; private set; }
+
+        public event Action<string> OnShowSelected;
+        public event Action OnToggleMute;
+        public event Action OnToggleComfort;
+        public event Action OnExitCinema;
+
+        private sealed class PosterCardEntry
+        {
+            public RemoteShowSummary Show;
+            public float ThetaRad;
+            public Transform Root;
+            public Vector3 BasePos;
+            public Vector3 TowardViewerNormal;
+            public BoxCollider Collider;
+            public RawImage Backdrop;
+            public RawImage Halo;
+            public float Hover;
+        }
+
+        private sealed class UtilityCellEntry
+        {
+            public string Id;
+            public BoxCollider Collider;
+            public RawImage Bg;
+            public Text Label;
+        }
+
+        private GameObject _lobbyRoot;
+        private Material _domeMat;
+        private Material _floorMat;
+        private Material _pilasterMat;
+        private Material _moteMat;
+        private ParticleSystem _dustPs;
+        private ParticleSystem.Particle[] _dustParticles;
+        private Vector4[] _dustSeeds;
+
+        private readonly List<PosterCardEntry> _cards = new List<PosterCardEntry>();
+        private readonly List<UtilityCellEntry> _utilCells = new List<UtilityCellEntry>();
+        private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
+
+        private Text _marqueeTitle;
+        private Text _marqueeSub;
+        private float _focusAngle;
+        private float _focusStrength;
+        private string _loadingShowId;
+        private string _loadingTitle;
+        private bool _muted;
+        private bool _reducedMotion;
+
+        private static readonly int IdClock = Shader.PropertyToID("_Clock");
+        private static readonly int IdGain = Shader.PropertyToID("_Gain");
+        private static readonly int IdFocusAngle = Shader.PropertyToID("_FocusAngle");
+        private static readonly int IdFocusStrength = Shader.PropertyToID("_FocusStrength");
+
+        private void Awake()
+        {
+            if (cinemaDomeShader == null) cinemaDomeShader = Shader.Find("Lumina/CinemaDome");
+            if (cinemaFloorShader == null) cinemaFloorShader = Shader.Find("Lumina/CinemaFloor");
+            if (particleMoteShader == null) particleMoteShader = Shader.Find("Lumina/ParticleMote");
+            if (simpleColorShader == null) simpleColorShader = Shader.Find("Lumina/SimpleColor");
+        }
+
+        private void OnDestroy()
+        {
+            ClearLobby();
+        }
+
+        public void OpenLobby(IReadOnlyList<RemoteShowSummary> shows, string defaultShowId, bool muted, bool reducedMotion)
+        {
+            ClearLobby();
+            _muted = muted;
+            _reducedMotion = reducedMotion;
+            _loadingShowId = null;
+            _loadingTitle = null;
+            HoveredItemId = null;
+            IsOpen = true;
+
+            _lobbyRoot = new GameObject("CinemaLobbyRoot");
+            _lobbyRoot.transform.SetParent(transform, false);
+
+            var list = BuildCuratedShowList(shows, defaultShowId);
+            BuildDomeAndArchitecture();
+            BuildGoldenDustMotes();
+            BuildPosterGallery(list, defaultShowId);
+            BuildMarquee(list.Count);
+            BuildUtilityBar();
+            RefreshUtilityLabels();
+            RefreshMarqueeText(null);
+            Debug.Log($"[Lumina.Cinema] Opened 3D Star Dome Cinema Lobby ({list.Count} shows)");
+        }
+
+        public void CloseLobby()
+        {
+            IsOpen = false;
+            HoveredItemId = null;
+            _loadingShowId = null;
+            _loadingTitle = null;
+            ClearLobby();
+        }
+
+        public void SetLoadingShow(string showId, string title)
+        {
+            _loadingShowId = showId;
+            _loadingTitle = title;
+            RefreshMarqueeText(null);
+        }
+
+        public void SyncSettings(bool muted, bool reducedMotion)
+        {
+            if (_muted == muted && _reducedMotion == reducedMotion) return;
+            _muted = muted;
+            _reducedMotion = reducedMotion;
+            RefreshUtilityLabels();
+        }
+
+        public void UpdateLobby(XrInputAdapter input, float dt)
+        {
+            if (!IsOpen || _lobbyRoot == null) return;
+
+            float t = Time.time;
+            if (_domeMat != null) _domeMat.SetFloat(IdClock, t);
+            if (_floorMat != null) _floorMat.SetFloat(IdClock, t);
+            AnimateDustMotes(t);
+
+            // Resolve interaction ray (OpenXR right controller or Desktop mouse)
+            bool hasRay = TryGetPointerRay(input, out Ray ray);
+            bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
+
+            string hitId = null;
+            PosterCardEntry hoveredCard = null;
+            if (hasRay && string.IsNullOrEmpty(_loadingShowId))
+            {
+                float bestDist = 12f;
+                for (int i = 0; i < _cards.Count; i++)
+                {
+                    var card = _cards[i];
+                    if (card.Collider != null && card.Collider.Raycast(ray, out RaycastHit hit, bestDist))
+                    {
+                        bestDist = hit.distance;
+                        hitId = "show:" + card.Show.Id;
+                        hoveredCard = card;
+                    }
+                }
+                for (int i = 0; i < _utilCells.Count; i++)
+                {
+                    var u = _utilCells[i];
+                    if (u.Collider != null && u.Collider.Raycast(ray, out RaycastHit hit, bestDist))
+                    {
+                        bestDist = hit.distance;
+                        hitId = u.Id;
+                        hoveredCard = null;
+                    }
+                }
+            }
+
+            if (hitId != HoveredItemId)
+            {
+                HoveredItemId = hitId;
+                RefreshMarqueeText(hoveredCard);
+                RefreshUtilityLabels();
+            }
+
+            // Smooth hover lift (+0.24m), scale (1.075x), dim non-hovered posters, glide floor reflection
+            float ease = _reducedMotion ? 1f : (1f - Mathf.Exp(-dt * 14f));
+            bool anyCardHover = hoveredCard != null;
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                var c = _cards[i];
+                bool isHover = hoveredCard == c;
+                bool isLoading = _loadingShowId == c.Show.Id;
+                float target = (isHover || isLoading) ? 1f : 0f;
+                c.Hover += (target - c.Hover) * ease;
+
+                float lift = 0.24f * c.Hover;
+                float scale = 1f + 0.075f * c.Hover;
+                c.Root.localPosition = c.BasePos + c.TowardViewerNormal * lift;
+                c.Root.localScale = Vector3.one * scale;
+
+                float dim = !string.IsNullOrEmpty(_loadingShowId)
+                    ? (isLoading ? 1f : 0.36f)
+                    : (anyCardHover && !isHover ? 0.72f : 1f);
+                if (c.Backdrop != null)
+                {
+                    c.Backdrop.color = new Color(dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), 1f);
+                }
+                if (c.Halo != null)
+                {
+                    float pulse = isLoading ? (0.65f + 0.35f * Mathf.Sin(t * 5.2f)) : 1f;
+                    float alpha = 0.14f + 0.58f * c.Hover * pulse;
+                    c.Halo.color = new Color(1f, 0.80f, 0.38f, alpha);
+                }
+            }
+
+            float wantAngle = hoveredCard != null ? hoveredCard.ThetaRad : 0f;
+            float wantStr = hoveredCard != null ? 1f : 0f;
+            _focusAngle += (wantAngle - _focusAngle) * ease;
+            _focusStrength += (wantStr - _focusStrength) * ease;
+            if (_floorMat != null)
+            {
+                _floorMat.SetFloat(IdFocusAngle, _focusAngle);
+                _floorMat.SetFloat(IdFocusStrength, _focusStrength);
+            }
+
+            if (clicked && !string.IsNullOrEmpty(hitId))
+            {
+                if (hitId.StartsWith("show:", StringComparison.Ordinal))
+                {
+                    string showId = hitId.Substring(5);
+                    string title = hoveredCard?.Show?.Title ?? showId;
+                    SetLoadingShow(showId, title);
+                    OnShowSelected?.Invoke(showId);
+                }
+                else if (hitId == "mute") OnToggleMute?.Invoke();
+                else if (hitId == "comfort") OnToggleComfort?.Invoke();
+                else if (hitId == "exit") OnExitCinema?.Invoke();
+            }
+        }
+
+        public void SimulateHoverCardIndex(int index)
+        {
+            if (index < 0 || index >= _cards.Count) return;
+            var card = _cards[index];
+            HoveredItemId = "show:" + card.Show.Id;
+            card.Hover = 1f;
+            card.Root.localPosition = card.BasePos + card.TowardViewerNormal * 0.24f;
+            card.Root.localScale = Vector3.one * 1.075f;
+            _focusAngle = card.ThetaRad;
+            _focusStrength = 1f;
+            if (_floorMat != null)
+            {
+                _floorMat.SetFloat(IdFocusAngle, _focusAngle);
+                _floorMat.SetFloat(IdFocusStrength, _focusStrength);
+            }
+            RefreshMarqueeText(card);
+        }
+
+        private static List<RemoteShowSummary> BuildCuratedShowList(IReadOnlyList<RemoteShowSummary> shows, string defaultShowId)
+        {
+            var result = new List<RemoteShowSummary>();
+            if (shows != null && shows.Count > 0)
+            {
+                // Cap panoramic gallery to at most 8 crisp readable posters, ensuring default show is featured first
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < shows.Count; i++)
+                {
+                    if (shows[i].Id == defaultShowId && seen.Add(shows[i].Id))
+                        result.Add(shows[i]);
+                }
+                for (int i = 0; i < shows.Count && result.Count < 8; i++)
+                {
+                    if (seen.Add(shows[i].Id))
+                        result.Add(shows[i]);
+                }
+            }
+            else
+            {
+                result.Add(new RemoteShowSummary { Id = "celestial-pavilion", Title = "水月引", StageId = "celestial-pavilion" });
+                result.Add(new RemoteShowSummary { Id = "prism-nova", Title = "折光脉冲", StageId = "prism-nova" });
+                result.Add(new RemoteShowSummary { Id = "dunhuang-grotto", Title = "反弹琵琶", StageId = "dunhuang-grotto" });
+                result.Add(new RemoteShowSummary { Id = "snowfield-sunrise", Title = "冰原烈焰", StageId = "snowfield-sunrise" });
+                result.Add(new RemoteShowSummary { Id = "cyber-observatory", Title = "子午线的钟摆", StageId = "cyber-observatory" });
+                result.Add(new RemoteShowSummary { Id = "neon-arena", Title = "心动竞技场", StageId = "neon-arena" });
+            }
+            return result;
+        }
+
+        private void BuildDomeAndArchitecture()
+        {
+            // 1. Celestial obsidian-indigo dome (r = 18m centered at (0, 1.2, -4.2))
+            if (cinemaDomeShader != null)
+            {
+                var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                dome.name = "CinemaDome";
+                Destroy(dome.GetComponent<Collider>());
+                dome.transform.SetParent(_lobbyRoot.transform, false);
+                dome.transform.localPosition = new Vector3(0f, 1.2f, SeatZUnity);
+                dome.transform.localScale = Vector3.one * 36f;
+                _domeMat = new Material(cinemaDomeShader);
+                _domeMat.SetFloat(IdGain, 1f);
+                dome.GetComponent<Renderer>().sharedMaterial = _domeMat;
+            }
+
+            // 2. Mirror-marble obsidian floor (r = 14m, y = 0)
+            if (cinemaFloorShader != null)
+            {
+                var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                floor.name = "CinemaMirrorFloor";
+                Destroy(floor.GetComponent<Collider>());
+                floor.transform.SetParent(_lobbyRoot.transform, false);
+                floor.transform.localPosition = new Vector3(0f, -0.02f, 0f);
+                floor.transform.localScale = new Vector3(28f, 0.02f, 28f);
+                _floorMat = new Material(cinemaFloorShader);
+                _floorMat.SetFloat(IdGain, 1f);
+                floor.GetComponent<Renderer>().sharedMaterial = _floorMat;
+            }
+
+            // 3. 6 flanking obsidian wing pilasters (|angle| >= 48 deg) + oculus canopy ring
+            Shader pSh = simpleColorShader ?? Shader.Find("Sprites/Default");
+            if (pSh != null)
+            {
+                _pilasterMat = new Material(pSh) { color = new Color(0.055f, 0.068f, 0.11f, 1f) };
+                _pilasterMat.SetFloat("_Lit", 0.65f);
+
+                float[] wingAngles = { -1.36f, -1.06f, -0.84f, 0.84f, 1.06f, 1.36f };
+                const float r = 4.95f;
+                for (int i = 0; i < wingAngles.Length; i++)
+                {
+                    float a = wingAngles[i];
+                    var pillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    pillar.name = $"WingPilaster_{i}";
+                    Destroy(pillar.GetComponent<Collider>());
+                    pillar.transform.SetParent(_lobbyRoot.transform, false);
+                    // RH (r*sin(a), 2.7, SEAT_Z - r*cos(a)) -> Unity LH (r*sin(a), 2.7, -SEAT_Z + r*cos(a))
+                    pillar.transform.localPosition = new Vector3(r * Mathf.Sin(a), 2.7f, SeatZUnity + r * Mathf.Cos(a));
+                    pillar.transform.localRotation = Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
+                    pillar.transform.localScale = new Vector3(0.24f, 5.4f, 0.42f);
+                    pillar.GetComponent<Renderer>().sharedMaterial = _pilasterMat;
+                }
+
+                // High oculus canopy ring (r = 5.05m, y = 5.35m)
+                const int oculusSegs = 40;
+                const float oculusR = 5.05f;
+                float segLen = 2f * Mathf.PI * oculusR / oculusSegs;
+                var oculusRoot = new GameObject("OculusCanopyRing").transform;
+                oculusRoot.SetParent(_lobbyRoot.transform, false);
+                oculusRoot.localPosition = new Vector3(0f, 5.35f, SeatZUnity);
+                for (int i = 0; i < oculusSegs; i++)
+                {
+                    float a = (i / (float)oculusSegs) * Mathf.PI * 2f;
+                    var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Destroy(seg.GetComponent<Collider>());
+                    seg.transform.SetParent(oculusRoot, false);
+                    seg.transform.localPosition = new Vector3(Mathf.Sin(a) * oculusR, 0f, Mathf.Cos(a) * oculusR);
+                    seg.transform.localRotation = Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
+                    seg.transform.localScale = new Vector3(segLen * 1.06f, 0.24f, 0.28f);
+                    seg.GetComponent<Renderer>().sharedMaterial = _pilasterMat;
+                }
+            }
+        }
+
+        private void BuildGoldenDustMotes()
+        {
+            const int count = 56;
+            var psGo = new GameObject("CinemaGoldenMotes");
+            psGo.transform.SetParent(_lobbyRoot.transform, false);
+            _dustPs = psGo.AddComponent<ParticleSystem>();
+            var main = _dustPs.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.maxParticles = count;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = _dustPs.emission; em.enabled = false;
+            var sh = _dustPs.shape; sh.enabled = false;
+
+            var psr = psGo.GetComponent<ParticleSystemRenderer>();
+            Shader mSh = particleMoteShader ?? simpleColorShader;
+            if (mSh != null)
+            {
+                _moteMat = new Material(mSh) { color = new Color(0.98f, 0.80f, 0.46f, 1f) };
+                psr.sharedMaterial = _moteMat;
+            }
+
+            _dustParticles = new ParticleSystem.Particle[count];
+            _dustSeeds = new Vector4[count];
+            for (int i = 0; i < count; i++)
+            {
+                float a = (i / (float)count - 0.5f) * 2.8f + Mathf.Sin(i * 7.3f) * 0.2f;
+                float r = 1.8f + ((i * 37) % 100) / 100f * 3.6f;
+                float x = r * Mathf.Sin(a);
+                float y = 0.75f + ((i * 53) % 100) / 100f * 3.1f;
+                float z = SeatZUnity + r * Mathf.Cos(a);
+                _dustSeeds[i] = new Vector4(x, y, z, (i * 19.7f) % (Mathf.PI * 2f));
+            }
+        }
+
+        private void AnimateDustMotes(float t)
+        {
+            if (_dustPs == null || _dustParticles == null) return;
+            for (int i = 0; i < _dustParticles.Length; i++)
+            {
+                Vector4 s = _dustSeeds[i];
+                float y = s.y + Mathf.Sin(t * 0.35f + s.w) * 0.14f;
+                float x = s.x + Mathf.Cos(t * 0.24f + s.w * 1.3f) * 0.08f;
+                float alpha = 0.32f + 0.34f * Mathf.Sin(t * 0.9f + s.w * 2f);
+                _dustParticles[i].position = new Vector3(x, y, s.z);
+                _dustParticles[i].startSize = 0.055f;
+                _dustParticles[i].startColor = new Color(0.98f, 0.80f, 0.46f, alpha);
+                _dustParticles[i].remainingLifetime = 1f;
+                _dustParticles[i].startLifetime = 1f;
+            }
+            _dustPs.SetParticles(_dustParticles, _dustParticles.Length);
+        }
+
+        private void BuildPosterGallery(List<RemoteShowSummary> shows, string defaultShowId)
+        {
+            int n = shows.Count;
+            float maxArc = n <= 5 ? 1.16f : 1.72f;
+            float step = Mathf.Min(0.375f, maxArc / Mathf.Max(1, n - 1));
+            float cardW = Mathf.Clamp(ArcRadius * step * 0.84f, 0.40f, 0.74f);
+            float cardH = cardW * 1.3333f;
+
+            // Soft radial halo texture shared across all posters
+            Texture2D haloTex = CreateHaloTexture();
+            _ownedTextures.Add(haloTex);
+
+            Texture2D ctaPillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                256, 64,
+                LuminaUiHelper.Hex(0xF4D6A1, 0.22f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.14f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.82f), 0.48f);
+            _ownedTextures.Add(ctaPillTex);
+
+            Texture2D badgeDefaultTex = LuminaUiHelper.CreateRoundedPillTexture(
+                192, 56,
+                LuminaUiHelper.Hex(0xF4D6A1, 0.95f),
+                LuminaUiHelper.Hex(0xE8C484, 0.95f),
+                LuminaUiHelper.Hex(0xFFF6DE, 0.95f), 0.48f);
+            _ownedTextures.Add(badgeDefaultTex);
+
+            Texture2D badgeDarkTex = LuminaUiHelper.CreateRoundedPillTexture(
+                192, 56,
+                LuminaUiHelper.Hex(0x09101E, 0.86f),
+                LuminaUiHelper.Hex(0x060A14, 0.90f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.70f), 0.48f);
+            _ownedTextures.Add(badgeDarkTex);
+
+            for (int i = 0; i < n; i++)
+            {
+                var show = shows[i];
+                bool isDefault = string.Equals(show.Id, defaultShowId, StringComparison.OrdinalIgnoreCase);
+                float theta = (i - (n - 1) * 0.5f) * step;
+                float sinT = Mathf.Sin(theta);
+                float cosT = Mathf.Cos(theta);
+
+                // Unity LH curved arc in front of SEAT_Z (-4.2), curving toward +Z
+                Vector3 basePos = new Vector3(ArcRadius * sinT, CardY, SeatZUnity + ArcRadius * cosT);
+                Vector3 towardViewer = new Vector3(-sinT, 0f, -cosT).normalized;
+
+                var root = new GameObject($"PosterCard_{i}_{show.Id}");
+                root.transform.SetParent(_lobbyRoot.transform, false);
+                root.transform.localPosition = basePos;
+                // Unity Canvas forward (+Z) faces away from viewer, so LookRotation(-towardViewer) faces viewer cleanly
+                root.transform.localRotation = Quaternion.LookRotation(-towardViewer, Vector3.up);
+
+                var col = root.AddComponent<BoxCollider>();
+                col.size = new Vector3(cardW, cardH, 0.04f);
+
+                // World-space Canvas (768x1024 virtual units scaled to cardW x cardH meters)
+                var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+                canvasGo.transform.SetParent(root.transform, false);
+                var canvas = canvasGo.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.WorldSpace;
+                var crt = canvasGo.GetComponent<RectTransform>();
+                crt.sizeDelta = new Vector2(768f, 1024f);
+                crt.localScale = Vector3.one * (cardW / 768f);
+
+                // Soft champagne aura halo slightly behind poster
+                var haloImg = LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "Halo", haloTex,
+                    new Color(1f, 0.80f, 0.38f, 0.14f),
+                    new Vector2(-0.14f, -0.10f), new Vector2(1.14f, 1.10f),
+                    Vector2.zero, Vector2.zero);
+                haloImg.rectTransform.localPosition = new Vector3(0f, 0f, 32f);
+
+                // Poster gradient backdrop
+                Texture2D bgTex = LuminaUiHelper.GetPosterBackdropTexture(show.StageId);
+                var bgImg = LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "Backdrop", bgTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // Index pill (top-left)
+                LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "IndexPill", badgeDarkTex, Color.white,
+                    new Vector2(0.05f, 0.90f), new Vector2(0.20f, 0.958f), Vector2.zero, Vector2.zero);
+                LuminaUiHelper.AddUiText(
+                    canvasGo.transform, "IndexText", (i + 1).ToString("D2"), 34,
+                    LuminaUiHelper.Hex(0xF6DBA7), TextAnchor.MiddleCenter,
+                    new Vector2(0.05f, 0.90f), new Vector2(0.20f, 0.958f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                // Stage / Premiere badge (top-right)
+                string badgeLabel = isDefault ? "首映推荐" : LuminaUiHelper.GetStageDisplayName(show.StageId);
+                LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "BadgePill", isDefault ? badgeDefaultTex : badgeDarkTex, Color.white,
+                    new Vector2(0.60f, 0.90f), new Vector2(0.95f, 0.958f), Vector2.zero, Vector2.zero);
+                LuminaUiHelper.AddUiText(
+                    canvasGo.transform, "BadgeText", badgeLabel, 28,
+                    isDefault ? LuminaUiHelper.Hex(0x181410) : LuminaUiHelper.Hex(0xF4E5C8), TextAnchor.MiddleCenter,
+                    new Vector2(0.60f, 0.90f), new Vector2(0.95f, 0.958f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                // Stage English subtitle
+                string sub = (show.StageId ?? "LUMINA").Replace('-', ' ').ToUpperInvariant();
+                LuminaUiHelper.AddUiText(
+                    canvasGo.transform, "Subtitle", sub, 24,
+                    LuminaUiHelper.Hex(0xF4D6A1), TextAnchor.LowerLeft,
+                    new Vector2(0.06f, 0.23f), new Vector2(0.94f, 0.28f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                // Show Title (bold Chinese typography)
+                LuminaUiHelper.AddUiText(
+                    canvasGo.transform, "Title", string.IsNullOrWhiteSpace(show.Title) ? show.Id : show.Title, 64,
+                    LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleLeft,
+                    new Vector2(0.06f, 0.135f), new Vector2(0.94f, 0.235f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                // Bottom CTA pill
+                LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "CtaPill", ctaPillTex, Color.white,
+                    new Vector2(0.06f, 0.042f), new Vector2(0.94f, 0.114f), Vector2.zero, Vector2.zero);
+                LuminaUiHelper.AddUiText(
+                    canvasGo.transform, "CtaText", "▶  进入剧场观演", 32,
+                    LuminaUiHelper.Hex(0xFFF2D2), TextAnchor.MiddleCenter,
+                    new Vector2(0.06f, 0.042f), new Vector2(0.94f, 0.114f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                _cards.Add(new PosterCardEntry
+                {
+                    Show = show,
+                    ThetaRad = theta,
+                    Root = root.transform,
+                    BasePos = basePos,
+                    TowardViewerNormal = towardViewer,
+                    Collider = col,
+                    Backdrop = bgImg,
+                    Halo = haloImg
+                });
+            }
+        }
+
+        private void BuildMarquee(int showCount)
+        {
+            float maxArc = showCount <= 5 ? 1.16f : 1.72f;
+            float step = Mathf.Min(0.375f, maxArc / Mathf.Max(1, showCount - 1));
+            float cardW = Mathf.Clamp(ArcRadius * step * 0.84f, 0.40f, 0.74f);
+            float cardH = cardW * 1.3333f;
+
+            var go = new GameObject("CinemaMarquee", typeof(RectTransform), typeof(Canvas));
+            go.transform.SetParent(_lobbyRoot.transform, false);
+            go.transform.localPosition = new Vector3(0f, CardY + cardH * 0.5f + 0.29f, SeatZUnity + ArcRadius + 0.02f);
+            go.transform.localRotation = Quaternion.identity;
+
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(1536f, 256f);
+            rt.localScale = Vector3.one * (2.12f / 1536f);
+
+            Texture2D pillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 128,
+                LuminaUiHelper.Hex(0x0C1323, 0.84f),
+                LuminaUiHelper.Hex(0x070C18, 0.90f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.48f), 0.36f);
+            _ownedTextures.Add(pillTex);
+
+            LuminaUiHelper.AddUiRawImage(go.transform, "PillBg", pillTex, Color.white,
+                new Vector2(0.08f, 0.06f), new Vector2(0.92f, 0.94f), Vector2.zero, Vector2.zero);
+
+            LuminaUiHelper.AddUiText(go.transform, "Eyebrow", "L  U  M  I  N  A    ·    X  R    C  I  N  E  M  A", 26,
+                LuminaUiHelper.Hex(0xF4D6A1), TextAnchor.MiddleCenter,
+                new Vector2(0.10f, 0.68f), new Vector2(0.90f, 0.90f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            _marqueeTitle = LuminaUiHelper.AddUiText(go.transform, "MainTitle", "星 穹 影 院", 60,
+                LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleCenter,
+                new Vector2(0.10f, 0.34f), new Vector2(0.90f, 0.70f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            _marqueeSub = LuminaUiHelper.AddUiText(go.transform, "Hint", "点击或用射线指向海报 · 选择剧目进入剧场", 28,
+                LuminaUiHelper.Hex(0xC6D5EB), TextAnchor.MiddleCenter,
+                new Vector2(0.10f, 0.10f), new Vector2(0.90f, 0.34f), Vector2.zero, Vector2.zero);
+        }
+
+        private void BuildUtilityBar()
+        {
+            var barRoot = new GameObject("CinemaUtilityBar");
+            barRoot.transform.SetParent(_lobbyRoot.transform, false);
+            barRoot.transform.localPosition = new Vector3(0f, UtilityY, UtilityZUnity);
+            barRoot.transform.localRotation = Quaternion.Euler(UtilityTiltDeg, 0f, 0f);
+
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(barRoot.transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(1200f, 152f);
+            rt.localScale = Vector3.one * (UtilityW / 1200f);
+
+            Texture2D barTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 96,
+                LuminaUiHelper.Hex(0x141F34, 0.94f),
+                LuminaUiHelper.Hex(0x0A101E, 0.96f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.55f), 0.46f);
+            _ownedTextures.Add(barTex);
+            LuminaUiHelper.AddUiRawImage(canvasGo.transform, "BarBg", barTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            Texture2D cellTex = LuminaUiHelper.CreateRoundedPillTexture(
+                256, 80, Color.white, Color.white, Color.white, 0.46f);
+            _ownedTextures.Add(cellTex);
+
+            string[] ids = { "mute", "comfort", "exit" };
+            float cellW = UtilityW / ids.Length;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                float x0 = i / (float)ids.Length;
+                float x1 = (i + 1) / (float)ids.Length;
+
+                var bg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"CellBg_{ids[i]}", cellTex,
+                    new Color(1f, 1f, 1f, 0f),
+                    new Vector2(x0 + 0.015f, 0.14f), new Vector2(x1 - 0.015f, 0.86f), Vector2.zero, Vector2.zero);
+                var lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"CellLbl_{ids[i]}", ids[i], 38,
+                    LuminaUiHelper.Hex(0xEEF3FC), TextAnchor.MiddleCenter,
+                    new Vector2(x0, 0f), new Vector2(x1, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                var hitGo = new GameObject($"UtilHit_{ids[i]}");
+                hitGo.transform.SetParent(barRoot.transform, false);
+                hitGo.transform.localPosition = new Vector3(-UtilityW * 0.5f + (i + 0.5f) * cellW, 0f, 0f);
+                var col = hitGo.AddComponent<BoxCollider>();
+                col.size = new Vector3(cellW * 0.94f, UtilityH, 0.05f);
+
+                _utilCells.Add(new UtilityCellEntry { Id = ids[i], Collider = col, Bg = bg, Label = lbl });
+            }
+        }
+
+        private void RefreshMarqueeText(PosterCardEntry hoveredCard)
+        {
+            if (_marqueeTitle == null || _marqueeSub == null) return;
+            if (!string.IsNullOrEmpty(_loadingTitle))
+            {
+                _marqueeTitle.text = $"正在载入《{_loadingTitle}》";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "正在搭建舞台与 4DGS 演播流...";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
+                return;
+            }
+            if (hoveredCard != null)
+            {
+                _marqueeTitle.text = $"《{hoveredCard.Show.Title}》";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "已对准剧目 · 点击或扣动扳机进入剧场";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
+            }
+            else if (HoveredItemId == "exit")
+            {
+                _marqueeTitle.text = "退出星穹影院";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFB8C3);
+                _marqueeSub.text = "点击退出全屏影院";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xFFD9DF);
+            }
+            else if (HoveredItemId == "mute" || HoveredItemId == "comfort")
+            {
+                _marqueeTitle.text = HoveredItemId == "mute" ? (_muted ? "开启剧场声音" : "静音剧场声音") : (_reducedMotion ? "切换标准动效" : "切换低运动模式");
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "已对准设置按钮 · 点击切换";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
+            }
+            else
+            {
+                _marqueeTitle.text = "星 穹 影 院";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFFAF0);
+                _marqueeSub.text = "点击或用射线指向海报 · 选择剧目进入剧场";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xC6D5EB);
+            }
+        }
+
+        private void RefreshUtilityLabels()
+        {
+            for (int i = 0; i < _utilCells.Count; i++)
+            {
+                var u = _utilCells[i];
+                bool focused = HoveredItemId == u.Id;
+                if (u.Id == "mute") u.Label.text = _muted ? "声音已静音" : "声音开启";
+                else if (u.Id == "comfort") u.Label.text = _reducedMotion ? "低运动模式" : "标准动效";
+                else if (u.Id == "exit") u.Label.text = "退出影院";
+
+                if (focused)
+                {
+                    u.Bg.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xE04A60, 0.95f) : LuminaUiHelper.Hex(0xF4D6A1, 0.95f);
+                    u.Label.color = u.Id == "exit" ? Color.white : LuminaUiHelper.Hex(0x181510);
+                }
+                else
+                {
+                    u.Bg.color = new Color(1f, 1f, 1f, 0f);
+                    u.Label.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xFFB8C2) : LuminaUiHelper.Hex(0xEEF3FC);
+                }
+            }
+        }
+
+        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        {
+            if (XRSettings.isDeviceActive && input.HasRightController)
+            {
+                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
+                return true;
+            }
+            if (Camera.main != null)
+            {
+                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
+                return true;
+            }
+            ray = default;
+            return false;
+        }
+
+        private static Texture2D CreateHaloTexture()
+        {
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                float py = (y / (float)(s - 1) - 0.5f) * 2.12f;
+                for (int x = 0; x < s; x++)
+                {
+                    float px0 = (x / (float)(s - 1) - 0.5f) * 2.0f;
+                    float r = Mathf.Sqrt(px0 * px0 + py * py);
+                    float a = Mathf.Exp(-r * r * 3.0f) * Mathf.Clamp01(1f - Mathf.Clamp01((r - 0.72f) / 0.28f));
+                    px[y * s + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private void ClearLobby()
+        {
+            _cards.Clear();
+            _utilCells.Clear();
+            if (_lobbyRoot != null) Destroy(_lobbyRoot);
+            _lobbyRoot = null;
+            if (_domeMat != null) Destroy(_domeMat);
+            if (_floorMat != null) Destroy(_floorMat);
+            if (_pilasterMat != null) Destroy(_pilasterMat);
+            if (_moteMat != null) Destroy(_moteMat);
+            _domeMat = _floorMat = _pilasterMat = _moteMat = null;
+            for (int i = 0; i < _ownedTextures.Count; i++)
+            {
+                if (_ownedTextures[i] != null) Destroy(_ownedTextures[i]);
+            }
+            _ownedTextures.Clear();
+        }
+    }
+}
