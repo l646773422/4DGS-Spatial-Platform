@@ -414,6 +414,31 @@ namespace Lumina.Stages
             Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
         }
 
+        public void SetMrPassthroughMode(bool mrMode)
+        {
+            if (_loadedStageInstance != null) _loadedStageInstance.SetActive(!mrMode);
+            if (_skyDome != null) _skyDome.SetActive(!mrMode && _currentStageId != "snow-sunrise-16k");
+            if (mrMode)
+            {
+                RenderSettings.skybox = null;
+                if (Camera.main != null)
+                {
+                    Camera.main.clearFlags = CameraClearFlags.SolidColor;
+                    Camera.main.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0f);
+                }
+            }
+            else if (_currentStageId == "snow-sunrise-16k" && _cubemapSkyboxMat != null)
+            {
+                RenderSettings.skybox = _cubemapSkyboxMat;
+                if (Camera.main != null) Camera.main.clearFlags = CameraClearFlags.Skybox;
+            }
+            else if (Camera.main != null)
+            {
+                Camera.main.clearFlags = CameraClearFlags.Skybox;
+                Camera.main.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
+            }
+        }
+
         public void ClearForLobby()
         {
             ClearStageObjects();

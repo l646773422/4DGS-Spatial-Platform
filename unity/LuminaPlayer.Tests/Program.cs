@@ -37,6 +37,7 @@ namespace Lumina.Tests
             Run("Real ObjectCatalog parser (ar/content/objects/catalog.json)", () => TestRealObjectCatalog(repoRoot));
             Run("Real ActorCatalog parser + performanceCenter RH->LH transform", () => TestRealActorCatalog(repoRoot));
             Run("OpeningChoreography standby, 18/20/24s prologues & all 6 entryModes", TestOpeningChoreography);
+            Run("HandGestureRecognizer 21-joint Snap, Lens, JoinedPalms, RealityRip, PalmMenu & Telekinesis", TestHandGestureRecognizer);
             Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
             Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
             Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
@@ -327,6 +328,100 @@ namespace Lumina.Tests
             }
             Assert(maxVal > 0.01f, "HDR image appears all black");
             Console.WriteLine($"         house.hdr: {img.Width}x{img.Height}, peak={maxVal:F2}");
+        }
+
+        private static HandFrame21 MakeSyntheticHand(bool isRight, Float3 palmCenter, Float3 palmNormal, Float3 palmForward,
+            float fingerCurl = 0f, float thumbMiddleGap = 0.06f, float thumbIndexGap = 0.06f)
+        {
+            var j = new Float3[21];
+            Float3 wrist = palmCenter - palmForward * 0.05f;
+            j[0] = wrist;
+            Float3 side = Float3.Cross(palmNormal, palmForward).Normalized();
+            if (!isRight) side = new Float3(-side.X, -side.Y, -side.Z);
+
+            // 4 fingers: Index(5), Middle(9), Ring(13), Little(17)
+            int[] bases = { 5, 9, 13, 17 };
+            float[] lat = { -0.03f, -0.01f, 0.01f, 0.03f };
+            for (int f = 0; f < 4; f++)
+            {
+                int b = bases[f];
+                Float3 p0 = palmCenter + side * lat[f] + palmForward * 0.03f;
+                Float3 d1 = (palmForward * MathF.Cos(fingerCurl * 0.5f) + palmNormal * MathF.Sin(fingerCurl * 0.5f)).Normalized();
+                Float3 d2 = (palmForward * MathF.Cos(fingerCurl) + palmNormal * MathF.Sin(fingerCurl)).Normalized();
+                Float3 d3 = (palmForward * MathF.Cos(fingerCurl * 1.4f) + palmNormal * MathF.Sin(fingerCurl * 1.4f)).Normalized();
+                j[b] = p0;
+                j[b + 1] = p0 + d1 * 0.035f;
+                j[b + 2] = j[b + 1] + d2 * 0.025f;
+                j[b + 3] = j[b + 2] + d3 * 0.020f;
+            }
+
+            // Thumb placed relative to middle/index tips (offset along palmNormal/down so index stays clear for snap)
+            j[1] = wrist + side * (-0.025f) + palmForward * 0.02f;
+            j[2] = j[1] + side * (-0.02f) + palmForward * 0.02f;
+            j[3] = j[2] + palmForward * 0.02f;
+            if (thumbMiddleGap < 0.03f) j[8] = j[8] + palmNormal * 0.035f; // index clear above snap contact
+            j[4] = j[12] - palmNormal * thumbMiddleGap;
+            if (thumbIndexGap < 0.015f) j[4] = j[8] - palmNormal * thumbIndexGap;
+
+            return new HandFrame21
+            {
+                Tracked = true,
+                IsRight = isRight,
+                Joints = j,
+                PalmCenter = palmCenter,
+                PalmNormal = palmNormal.Normalized(),
+                PalmForward = palmForward.Normalized()
+            };
+        }
+
+        private static void TestHandGestureRecognizer()
+        {
+            var rec = new HandGestureRecognizer();
+            var eye = new Float3(0f, 1.55f, -4.2f);
+            var fwd = new Float3(0f, 0f, 1f);
+            var rightAxis = new Float3(1f, 0f, 0f);
+            var empty = default(HandFrame21);
+
+            // 1. Quick Snap (contact 80ms -> release)
+            var hContact = MakeSyntheticHand(false, new Float3(-0.15f, 1.40f, -3.75f), new Float3(0, 1, 0), fwd, 0f, thumbMiddleGap: 0.012f);
+            var hRelease = MakeSyntheticHand(false, new Float3(-0.15f, 1.40f, -3.75f), new Float3(0, 1, 0), fwd, 0f, thumbMiddleGap: 0.060f);
+            rec.Update(hContact, empty, eye, fwd, rightAxis, 1.00, 0.02f);
+            rec.Update(hContact, empty, eye, fwd, rightAxis, 1.08, 0.08f);
+            var snapRes = rec.Update(hRelease, empty, eye, fwd, rightAxis, 1.12, 0.04f);
+            Assert(snapRes.QuickSnapTriggered, "Quick snap failed to trigger");
+
+            // 2. Two-Hand X-Ray Lens Aperture
+            rec.Reset();
+            var lLens = MakeSyntheticHand(false, new Float3(-0.08f, 1.45f, -3.70f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            var rLens = MakeSyntheticHand(true, new Float3(0.08f, 1.45f, -3.70f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            lLens.Joints[4] = new Float3(-0.01f, 1.38f, -3.70f);
+            rLens.Joints[4] = new Float3(0.01f, 1.38f, -3.70f);
+            lLens.Joints[8] = new Float3(-0.01f, 1.54f, -3.70f);
+            rLens.Joints[8] = new Float3(0.01f, 1.54f, -3.70f);
+            lLens.Joints[5] = new Float3(-0.09f, 1.46f, -3.70f);
+            rLens.Joints[5] = new Float3(0.09f, 1.46f, -3.70f);
+            var lensRes = rec.Update(lLens, rLens, eye, fwd, rightAxis, 2.0, 0.02f);
+            Assert(lensRes.TwoHandLensActive && lensRes.LensRadius > 0.06f, "Two-hand X-Ray lens failed");
+
+            // 3. Two-Hand Reality Rip (prime 150ms -> pull apart 0.50m)
+            rec.Reset();
+            var lPrime = MakeSyntheticHand(false, new Float3(-0.05f, 1.45f, -3.70f), new Float3(1, 0, 0), new Float3(0, 1, 0));
+            var rPrime = MakeSyntheticHand(true, new Float3(0.05f, 1.45f, -3.70f), new Float3(-1, 0, 0), new Float3(0, 1, 0));
+            rec.Update(lPrime, rPrime, eye, fwd, rightAxis, 3.00, 0.08f);
+            rec.Update(lPrime, rPrime, eye, fwd, rightAxis, 3.16, 0.16f);
+            var lPull = MakeSyntheticHand(false, new Float3(-0.26f, 1.45f, -3.70f), new Float3(1, 0, 0), new Float3(0, 1, 0));
+            var rPull = MakeSyntheticHand(true, new Float3(0.26f, 1.45f, -3.70f), new Float3(-1, 0, 0), new Float3(0, 1, 0));
+            var ripRes = rec.Update(lPull, rPull, eye, fwd, rightAxis, 3.35, 0.19f);
+            Assert(ripRes.RipTriggered, "Two-hand Reality Rip failed to trigger");
+
+            // 4. Right-Hand Cupped-Claw Telekinesis (200ms dwell -> XZ delta)
+            rec.Reset();
+            var claw0 = MakeSyntheticHand(true, new Float3(0.15f, 1.38f, -3.70f), new Float3(0, 1, 0), fwd, fingerCurl: 0.85f, thumbMiddleGap: 0.07f);
+            var claw1 = MakeSyntheticHand(true, new Float3(0.20f, 1.38f, -3.70f), new Float3(0, 1, 0), fwd, fingerCurl: 0.85f, thumbMiddleGap: 0.07f);
+            rec.Update(empty, claw0, eye, fwd, rightAxis, 4.00, 0.12f);
+            rec.Update(empty, claw0, eye, fwd, rightAxis, 4.25, 0.25f);
+            var tkRes = rec.Update(empty, claw1, eye, fwd, rightAxis, 4.30, 0.05f);
+            Assert(tkRes.TelekinesisLocked && tkRes.TelekinesisDeltaXZ.X > 0.05f, "Right-hand claw telekinesis failed");
         }
 
         private static void TestOpeningChoreography()

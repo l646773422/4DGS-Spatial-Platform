@@ -366,6 +366,9 @@ namespace Lumina.Editor
             openingCeremony.wormholeShader = wormholeSh;
             openingCeremony.simpleColorShader = simpleColorSh;
 
+            var handsBridge = appGo.AddComponent<OpenXrHandsBridge>();
+            var gestureVfx = appGo.AddComponent<GestureVfxAndConsole>();
+
             var controller = appGo.AddComponent<ShowPlayerController>();
             controller.actorRenderer = splatRenderer;
             controller.stageContainer = stageGo.transform;
@@ -377,6 +380,8 @@ namespace Lumina.Editor
             controller.stageDock = stageDock;
             controller.viewingZoneGuide = viewingGuide;
             controller.openingCeremony = openingCeremony;
+            controller.handsBridge = handsBridge;
+            controller.gestureVfx = gestureVfx;
             controller.orbitCamera = orbitCam;
             controller.xrBootstrap = xrBoot;
             controller.audioController = audioCtrl;

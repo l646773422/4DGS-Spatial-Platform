@@ -45,6 +45,9 @@ namespace Lumina.Playback
         public bool EscapePressed { get; private set; }
         public bool MutePressed { get; private set; }
         public bool SnapPressed { get; private set; }
+        public bool RealityTogglePressed { get; private set; }
+        public bool CycleHandSkinPressed { get; private set; }
+        public bool TelekinesisTogglePressed { get; private set; }
         public Vector2 DesktopPointerScreenPos { get; private set; }
 
         public Vector2 MoveStick { get; private set; }
@@ -78,6 +81,9 @@ namespace Lumina.Playback
             EscapePressed = false;
             MutePressed = false;
             SnapPressed = false;
+            RealityTogglePressed = false;
+            CycleHandSkinPressed = false;
+            TelekinesisTogglePressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -99,6 +105,9 @@ namespace Lumina.Playback
                 if (kb.escapeKey.wasPressedThisFrame) EscapePressed = true;
                 if (kb.mKey.wasPressedThisFrame) MutePressed = true;
                 if (kb.sKey.wasPressedThisFrame) SnapPressed = true;
+                if (kb.vKey.wasPressedThisFrame) RealityTogglePressed = true;
+                if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
+                if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -122,6 +131,9 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.Escape)) EscapePressed = true;
             if (Input.GetKeyDown(KeyCode.M)) MutePressed = true;
             if (Input.GetKeyDown(KeyCode.S)) SnapPressed = true;
+            if (Input.GetKeyDown(KeyCode.V)) RealityTogglePressed = true;
+            if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
+            if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
 #endif

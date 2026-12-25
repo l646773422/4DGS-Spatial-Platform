@@ -34,6 +34,8 @@ namespace Lumina.Playback
         public StageDockController stageDock;
         public ViewingZoneGuide viewingZoneGuide;
         public OpeningCeremonyController openingCeremony;
+        public OpenXrHandsBridge handsBridge;
+        public GestureVfxAndConsole gestureVfx;
         public DesktopOrbitCamera orbitCamera;
         public PicoOpenXrBootstrap xrBootstrap;
         public ShowAudioController audioController;
@@ -48,6 +50,9 @@ namespace Lumina.Playback
 
         private LuminaLanClient _lanClient;
         private readonly XrInputAdapter _input = new XrInputAdapter();
+        private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
+        private bool _inVrMode = true;
+        private bool _desktopTelekinesisActive;
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
         private readonly List<RemoteSequenceSummary> _availableSequences = new List<RemoteSequenceSummary>();
         private Dictionary<string, ActorCatalogEntry> _actorCatalog = new Dictionary<string, ActorCatalogEntry>(StringComparer.OrdinalIgnoreCase);
@@ -124,6 +129,10 @@ namespace Lumina.Playback
             {
                 openingCeremony.OnPlaqueIgnited += IgniteFromStandby;
             }
+            if (gestureVfx != null)
+            {
+                gestureVfx.OnRealityConsolePressed += ToggleRealityMode;
+            }
 
             if (stageDock != null)
             {
@@ -139,10 +148,7 @@ namespace Lumina.Playback
                         _playbackClock = MathUtil.Clamp(frac, 0f, 0.999f) * _line.Duration;
                 };
                 stageDock.OnToggleMute += ToggleMute;
-                stageDock.OnToggleReality += () =>
-                {
-                    _statusText = "VR / MR 虚实切换（PICO MR 透视将在 P3 接入）";
-                };
+                stageDock.OnToggleReality += ToggleRealityMode;
                 stageDock.OnExitToCinema += EnterCinemaLobby;
                 stageDock.OnReplay += () =>
                 {
@@ -179,6 +185,19 @@ namespace Lumina.Playback
             _muted = !_muted;
             audioController?.SetMuted(_muted);
             cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+        }
+
+        private void ToggleRealityMode()
+        {
+            _inVrMode = !_inVrMode;
+            stageManager?.SetMrPassthroughMode(!_inVrMode);
+            gestureVfx?.SetInVrMode(_inVrMode);
+            Vector3 mid = Camera.main != null
+                ? Camera.main.transform.position + Camera.main.transform.forward * 1.15f
+                : new Vector3(0f, 1.45f, -3.0f);
+            gestureVfx?.TriggerRealityRipBurst(mid, enteringVr: _inVrMode);
+            _statusText = _inVrMode ? "已切换至 VR 星穹舞台" : "已切换至 MR 透视现实模式";
+            Debug.Log($"[Lumina.Reality] Mode -> {(_inVrMode ? "VR" : "MR")}");
         }
 
         private void ToggleComfort()
@@ -232,6 +251,10 @@ namespace Lumina.Playback
             stageManager?.ClearForLobby();
             spectacleController?.SetVisible(false);
             openingCeremony?.HideAll();
+            gestureVfx?.SetConsoleVisible(false);
+            _inVrMode = true;
+            _desktopTelekinesisActive = false;
+            _gestureRecognizer.Reset();
             stageDock?.ResetAnchor();
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
             if (propManager != null && propManager.ShowcaseTableActive)
@@ -588,21 +611,90 @@ namespace Lumina.Playback
 
             if (_inCinemaLobby)
             {
+                handsBridge?.PollHands(dt);
                 cinemaLobby?.UpdateLobby(_input, dt);
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
                 return;
             }
 
+            // Poll OpenXR 21-joint hands & run 6-tier gesture priority arbiter
+            handsBridge?.PollHands(dt);
+            HandFrame21 leftHand = handsBridge != null ? handsBridge.LeftHand : default;
+            HandFrame21 rightHand = handsBridge != null ? handsBridge.RightHand : default;
+            Transform camT = Camera.main != null ? Camera.main.transform : transform;
+            Vector3 eyePos = camT.position;
+            Vector3 eyeFwd = camT.forward;
+            Vector3 eyeRight = camT.right;
+
+            bool extClaimed = (stageDock != null && stageDock.PointerOverDock)
+                              || (gestureVfx != null && gestureVfx.PointerOverConsole);
+            HandGestureResult gestures = _gestureRecognizer.Update(
+                leftHand, rightHand,
+                new Float3(eyePos.x, eyePos.y, eyePos.z),
+                new Float3(eyeFwd.x, eyeFwd.y, eyeFwd.z),
+                new Float3(eyeRight.x, eyeRight.y, eyeRight.z),
+                Time.realtimeSinceStartupAsDouble, dt,
+                externalUiOrPropClaimed: extClaimed,
+                inStandby: _standby);
+
             if (_input.EscapePressed && cinemaLobby != null)
             {
                 EnterCinemaLobby();
                 return;
             }
-            if (_input.SnapPressed)
+            if (_input.CycleHandSkinPressed) handsBridge?.CycleSkin();
+            if (_input.RealityTogglePressed || gestures.RipTriggered) ToggleRealityMode();
+            if (_input.TelekinesisTogglePressed && !_standby) _desktopTelekinesisActive = !_desktopTelekinesisActive;
+
+            if (_input.SnapPressed || gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
             {
-                if (_standby) IgniteFromStandby();
-                else if (Time.realtimeSinceStartup - _plaqueIgnitedAt > 1.2) ReturnToStandby();
+                Vector3 snapPos = (gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
+                    ? new Vector3(gestures.SnapWorldPos.X, gestures.SnapWorldPos.Y, gestures.SnapWorldPos.Z)
+                    : (actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+                if (_standby)
+                {
+                    IgniteFromStandby();
+                    gestureVfx?.TriggerSnapImpact(snapPos, warmGold: true);
+                    spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+                }
+                else if (Time.realtimeSinceStartup - _plaqueIgnitedAt > 1.2)
+                {
+                    ReturnToStandby();
+                    gestureVfx?.TriggerSnapImpact(snapPos, warmGold: false);
+                }
+            }
+            if (gestures.WaveRippleTriggered && !_standby)
+            {
+                spectacleController?.TriggerWaveRipple(new Vector3(gestures.WaveRipplePos.X, 0f, gestures.WaveRipplePos.Z));
+            }
+            if (gestures.PalmMenuTriggered && stageDock != null)
+            {
+                stageDock.SetExpanded(!stageDock.Expanded);
+            }
+            if (gestures.TwoHandLensActive && actorRenderer != null)
+            {
+                GaussianSplatRenderer.GlobalLensMode = 1;
+                GaussianSplatRenderer.GlobalLensCenterWS = new Vector3(gestures.LensCenter.X, gestures.LensCenter.Y, gestures.LensCenter.Z);
+                GaussianSplatRenderer.GlobalLensRadius = gestures.LensRadius;
+            }
+            if (gestures.JoinedPalmsActive && actorRenderer != null)
+            {
+                actorRenderer.targetHeightMeters = 0.15f;
+                Vector3 anchor = new Vector3(gestures.PalmAnchorPos.X, gestures.PalmAnchorPos.Y, gestures.PalmAnchorPos.Z);
+                actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, anchor, 1f - Mathf.Exp(-dt / 0.045f));
+                Vector3 toEye = eyePos - actorRenderer.transform.position;
+                toEye.y = 0f;
+                if (toEye.sqrMagnitude > 1e-4f)
+                    actorRenderer.transform.rotation = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
+            }
+            if (gestures.TelekinesisLocked && actorRenderer != null)
+            {
+                Vector3 nextPos = actorRenderer.transform.position + new Vector3(gestures.TelekinesisDeltaXZ.X, 0f, gestures.TelekinesisDeltaXZ.Z);
+                Vector2 flat = new Vector2(nextPos.x, nextPos.z);
+                if (flat.magnitude > 1.8f) flat = flat.normalized * 1.8f;
+                actorRenderer.transform.position = new Vector3(flat.x, nextPos.y, flat.y);
+                actorRenderer.transform.Rotate(0f, gestures.TelekinesisDeltaYawRad * Mathf.Rad2Deg, 0f, Space.World);
             }
             if (_input.PlayPausePressed)
             {
@@ -665,7 +757,7 @@ namespace Lumina.Playback
                     TimeSec = _playbackClock,
                     DurationSec = _line?.Duration ?? 28.0,
                     Muted = _muted,
-                    InVr = true,
+                    InVr = _inVrMode,
                     Palm = interactionController != null && interactionController.PalmModeActive,
                     Lens = interactionController != null && interactionController.XrayMode != 0,
                     ReducedMotion = _reducedMotion,
@@ -674,8 +766,18 @@ namespace Lumina.Playback
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
 
-            // Update interactions only when pointer is not over Dock or Standby Plaque / Prologue Card
+            bool showConsole = !_standby && _lastOpening.StageReveal > 0.35f && _line != null && _playbackClock >= _line.AwakenAtSec;
+            Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
+            float actorYaw = actorRenderer != null ? actorRenderer.transform.eulerAngles.y : 0f;
+            gestureVfx?.UpdateAll(activeInTheatre: true, showConsole, _input, leftHand, rightHand, gestures, actorP, actorYaw, dt);
+            if (_desktopTelekinesisActive && gestureVfx != null && !gestures.TelekinesisLocked)
+            {
+                gestureVfx.SetTelekinesisVisualActive(true, actorP, actorYaw);
+            }
+
+            // Update interactions only when pointer is not over Dock, Reality Console, or Standby Plaque / Prologue Card
             bool uiClaimed = (stageDock != null && stageDock.PointerOverDock)
+                             || (gestureVfx != null && gestureVfx.PointerOverConsole)
                              || (openingCeremony != null && openingCeremony.PointerOverInteractiveOpening)
                              || _standby;
             if (!uiClaimed)
@@ -885,7 +987,7 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting P2 Opening & Entry Choreography visual sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting P3 Gestures, Reality Console & VFX visual sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
@@ -893,72 +995,34 @@ namespace Lumina.Playback
                 yield return null;
             yield return new WaitForSecondsRealtime(0.8f);
 
-            // 1. Enter opening-antigravity (18s prologue) -> Standby Calligraphic Plaque ("等待好戏开幕")
-            string prologueShow = _availableShows.Exists(s => s.Id == "opening-antigravity") ? "opening-antigravity" : "celestial-pavilion";
-            Task t1 = EnterTheatreShowAsync(prologueShow, autoStart: false);
+            // 1. Celestial Pavilion awakened + Physical Reality Console Pedestal visible on right
+            Task t1 = EnterTheatreShowAsync("celestial-pavilion", autoStart: true);
             while (!t1.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(1.8f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p2_standby_plaque.png"));
+            yield return new WaitForSecondsRealtime(2.0f);
+            _playbackClock = 10.5;
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p3_reality_console_vr.png"));
 
-            // 2. Ignite curtain-raise -> Nebula Wormhole Tunnel (t = 4.2s)
-            IgniteFromStandby();
-            if (_blueprint != null && !_blueprint.OpeningEnabled)
-            {
-                _blueprint.OpeningEnabled = true;
-                _blueprint.OpeningVariant = "antigravity";
-                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
-            }
-            _plaqueIgnitedAt = -999.0;
-            _playbackClock = 4.2;
-            stageDock?.SetExpanded(true); // Verify "跳过序章" appears in Row 1 during prologue!
-            yield return new WaitForSecondsRealtime(0.3f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p2_wormhole_tunnel.png"));
-            stageDock?.SetExpanded(false);
+            // 2. Snap Impact Shockwave Ring + Telekinesis Floor Compass Ring
+            Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
+            gestureVfx?.TriggerSnapImpact(actorP, warmGold: true);
+            _desktopTelekinesisActive = true;
+            yield return new WaitForSecondsRealtime(0.22f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p3_snap_and_telekinesis.png"));
+            _desktopTelekinesisActive = false;
 
-            // 3. Antigravity 18s Prologue Calligraphic Title (t = 14.0s)
-            _playbackClock = 14.0;
-            yield return new WaitForSecondsRealtime(0.3f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p2_prologue_title.png"));
+            // 3. Reality Rip / Console Press -> MR Passthrough Mode + Plasma Seam VFX
+            ToggleRealityMode();
+            yield return new WaitForSecondsRealtime(0.15f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p3_reality_rip_mr.png"));
 
-            // 4. Default 20s Prologue Floating Holographic Artist Card (t = 13.5s, CanTurnCard=true)
-            if (_blueprint != null)
-            {
-                _blueprint.OpeningEnabled = true;
-                _blueprint.OpeningVariant = "default";
-                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
-            }
-            _playbackClock = 13.5;
-            yield return new WaitForSecondsRealtime(0.3f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "04_p2_prologue_artist_card.png"));
+            // 4. Toggle back to VR + Palm Miniature Mode (0.15m/0.28m)
+            ToggleRealityMode();
+            interactionController?.TogglePalmMode();
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "04_p3_palm_miniature.png"));
+            interactionController?.TogglePalmMode();
 
-            // 5. Short-form statue-awaken -> Opening Jade Sign + 3-ring Star Core + Statue Gather (t = 1.4s)
-            if (_blueprint != null)
-            {
-                _blueprint.OpeningEnabled = false;
-                _blueprint.EntryMode = "statue-awaken";
-                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
-                spectacleController?.ResetShow(_blueprint);
-                openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
-            }
-            _playbackClock = 1.4;
-            yield return new WaitForSecondsRealtime(0.4f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "05_p2_statue_jade_sign.png"));
-
-            // 6. Spotlight Reveal entryMode on Prism Nova (t = 5.2s: Follow Shaft 2.1x boost + emerging dancer)
-            Task t6 = SwitchStageOnlyAsync("prism-nova");
-            while (!t6.IsCompleted) yield return null;
-            if (_blueprint != null)
-            {
-                _blueprint.OpeningEnabled = false;
-                _blueprint.EntryMode = "spotlight-reveal";
-                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
-                spectacleController?.ResetShow(_blueprint);
-            }
-            _playbackClock = 5.2;
-            yield return new WaitForSecondsRealtime(0.8f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "06_p2_spotlight_reveal.png"));
-
-            Debug.Log("[Lumina.VisualTest] COMPLETE (6 P2 screenshots saved).");
+            Debug.Log("[Lumina.VisualTest] COMPLETE (4 P3 screenshots saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }
