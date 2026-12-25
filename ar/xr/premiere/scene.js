@@ -7,7 +7,7 @@ import {ritualStage} from '../objects/stage/opening-rituals.js';
 import {LotusRelic} from './relic.js';
 import {StageProps} from './props.js';
 import {RealityConsole} from './reality-console.js';
-import {STAGES,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,classifyChange,changedTiers} from '../show-blueprint.js';
+import {STAGES,stageCover,validateShowBlueprint,compileCueSheet,evaluateBlueprintAtTime,classifyChange,changedTiers} from '../show-blueprint.js';
 import {XRObjectScene} from '../objects/scene.js';
 import {actorWorldTransform,localToWorld} from '../objects/stage/stage-root.js';
 import {StageDirector} from '../objects/stage/director.js';
@@ -19,6 +19,7 @@ import {lighting,scoreFor,directStage} from './score.js';
 import {ShowTransport} from './transport.js';
 import {StagePillV2,standbyControls} from './dock.js';
 import {InputOwnershipStack} from './input.js';
+import {GRAPHICS_DEFAULTS,GRAPHICS_PRESETS,normalizeGraphics} from './xr-graphics.js';
 import {viewingZone} from './viewing-zone.js';
 import {arrivalPanel,standbyPanel} from './arrival.js';
 import {premiereAccumulation} from './render-options.js';
@@ -41,6 +42,25 @@ class PremiereDirector extends StageDirector{
  async mount(id,signal){
   signal.throwIfAborted();
   this.audio.releaseVenue();
+  if(id==='cinema-lobby'){
+   this.show=null;
+   this.playing=false;
+   this.reveal=this.target=1;
+   this.scene.standby=false;
+   const rows=this.scene.cinemaCatalog??this.scene.library?.items??[];
+   const defId=this.scene.library?.defaultShowId;
+   const cinemaShows=rows.map(row=>({
+    id:row.id,
+    title:row.title,
+    subtitle:row.subtitle||STAGES[row.stageId]?.subtitle||'LUMINA',
+    stageId:row.stageId,
+    stageName:STAGES[row.stageId]?.name||row.stageId,
+    cover:stageCover(row.stageId),
+    isDefault:row.id===defId
+   }));
+   this.config={profile,id:'cinema-lobby',cinemaShows};
+   return this.config;
+  }
   globalThis.premiere?.trace?.step('score-load');
   this.show=await scoreFor(id,signal,this.audio,this.symphony,this.scene.blueprint,this.scene.compiled);
   signal.throwIfAborted();
@@ -64,6 +84,10 @@ class PremiereDirector extends StageDirector{
  }
  updateRoot(frame,scene){
   const id=scene.stageConfig.id;
+  if(id==='cinema-lobby'){
+   return this.root.update(frame,{layoutId:'cinema-lobby',
+    stageCenter:scene.preview?[0,0,0]:undefined,floorY:0});
+  }
   return this.root.update(frame,{layoutId:(scene.blueprint?.id??id)+':'+id,
    stageCenter:scene.preview?[0,0,0]:undefined,floorY:0});
  }
@@ -112,6 +136,153 @@ export class PremiereScene extends XRObjectScene{
   this.plaqueIgnitedAt=null;
   this.nextSnapAt=-Infinity;
   this.lastFrameTime=0;
+  this.cinemaMode=!!options.cinemaMode;
+  this.inCinemaLobby=!!options.cinemaMode;
+  this.cinemaCatalog=options.cinemaCatalog??null;
+  this.cinemaFocus=null;
+  this.cinemaHoverId=null;
+  this.cinemaLoadingId=null;
+  this.cinemaLoadingTitle='';
+  this.cinemaSettingsOpen=false;
+  this.cinemaGraphics=normalizeGraphics(options.graphics,GRAPHICS_DEFAULTS);
+  this.cinemaGraphicsDeferred=false;
+  this.cinemaState=null;
+ }
+ get canPerform(){
+  if(this.inCinemaLobby)return this.stageStatus==='ready';
+  return super.canPerform;
+ }
+ activateCinemaItem(id,input=null){
+  if(!this.inCinemaLobby||this.disposed||this.cinemaLoadingId)return false;
+  if(id==='gfx:backdrop')return false;
+  if(input)this.audio.pulse(input,.22,21);
+  if(id==='mute'){
+   this.audio.muted=!this.audio.muted;
+   if(!this.audio.muted)this.audio.unlock();
+   return true;
+  }
+  if(id==='graphics'){
+   this.cinemaSettingsOpen=!this.cinemaSettingsOpen;
+   return true;
+  }
+  if(id==='gfx:close'){
+   this.cinemaSettingsOpen=false;
+   return true;
+  }
+  if(typeof id==='string'&&id.startsWith('gfx:')){
+   let patch=null;
+   if(id.startsWith('gfx:preset:')){
+    const preset=GRAPHICS_PRESETS.find(p=>p.id===id.slice(11));
+    if(preset)patch={...preset.values};
+   }else if(id.startsWith('gfx:renderScale:')){
+    patch={renderScale:Number(id.slice(16))};
+   }else if(id.startsWith('gfx:fixedFoveation:')){
+    patch={fixedFoveation:Number(id.slice(19))};
+   }else if(id.startsWith('gfx:splatCutoff:')){
+    patch={splatCutoff:Number(id.slice(16))/255};
+   }else if(id.startsWith('gfx:msaa:')){
+    patch={msaa:id.slice(9)==='1'};
+   }
+   if(!patch)return false;
+   const next=normalizeGraphics({...this.cinemaGraphics,...patch},this.cinemaGraphics);
+   this.cinemaGraphics=next;
+   const res=this.resources.onGraphicsChange?.(next);
+   if(res&&typeof res==='object')this.cinemaGraphicsDeferred=!!res.deferred;
+   return true;
+  }
+  if(id==='comfort'){
+   this.intro.reducedMotion=!this.intro.reducedMotion;
+   return true;
+  }
+  if(id==='exit'){
+   this.exit();
+   return true;
+  }
+  if(typeof id==='string'&&id.startsWith('show:')){
+   this.cinemaSettingsOpen=false;
+   const showId=id.slice(5);
+   this.audio.unlock?.();
+   this.selectCinemaShow(showId,{autoStart:false}).catch(e=>{
+    if(e?.name!=='AbortError')this.onError?.(e);
+   });
+   return true;
+  }
+  return false;
+ }
+ async enterCinemaLobby(){
+  if(this.switching||this.applying||this.disposed)return false;
+  this.switching=true;
+  try{
+   this.performerLoad?.abort();this.performerLoad=null;
+   this.editRequest?.abort();this.editRequest=null;
+   this.dropHeld();this.input.reset();this.closeSandbox();this.resetPlacement();
+   this.clearMotions();
+   this.stageProps?.dispose();this.stageProps=null;
+   this.audio.releaseVenue();
+   this.blueprint=null;this.compiled=null;this.ritualStage=null;
+   this.standby=false;this.waitForCue=false;this.blackStandby=false;this.autoStartOnce=false;
+   this.inCinemaLobby=true;
+   this.cinemaSettingsOpen=false;
+   this.cinemaFocus=null;this.cinemaHoverId=null;
+   this.cinemaLoadingId=null;this.cinemaLoadingTitle='';
+   this.loadProgress=null;
+   this.onPlaybackAction?.('cinema-lobby',0);
+   await this.selectStage('cinema-lobby');
+   if(!this.disposed)this.resources.onCinemaLobby?.();
+   return !this.disposed;
+  }finally{this.switching=false;}
+ }
+ async selectCinemaShow(showId,{autoStart=false}={}){
+  if(this.switching||this.applying||this.disposed)return false;
+  const rows=this.cinemaCatalog??this.library?.items??[];
+  const row=rows.find(item=>item.id===showId);
+  if(!row)return false;
+  this.switching=true;
+  this.cinemaLoadingId=row.id;
+  this.cinemaLoadingTitle=row.title;
+  this.loadProgress=null;
+  const signal=this.castRequest?.signal??AbortSignal.timeout(60000);
+  try{
+   let next=null;
+   if(this.resources.checkNextShow){
+    next=await this.resources.checkNextShow(row,signal);
+    if(!next||this.disposed)return false;
+   }else{
+    const {show}=await this.library.get(row.id);
+    if(this.disposed)return false;
+    const actor=await this.actorFor(show,signal);
+    if(this.disposed)return false;
+    next={blueprint:show,actor,showId:row.id,stageId:show.stage.id};
+   }
+   this.waitForCue=!autoStart;
+   this.autoStartOnce=!!autoStart;
+   this.blackStandby=false;
+   this.inCinemaLobby=false;
+   this.cinemaFocus=null;this.cinemaHoverId=null;
+   await this.installBlueprint(next.blueprint,signal);
+   signal.throwIfAborted();
+   this.dropHeld();this.input.reset();this.closeSandbox();this.resetPlacement();
+   await this.selectStage(next.blueprint.stage.id);
+   signal.throwIfAborted();
+   await this.stageProps.install(next.blueprint,signal);
+   signal.throwIfAborted();
+   await this.previewPerformer(next.actor,progress=>{this.loadProgress=progress;});
+   signal.throwIfAborted();
+   this.resources.onShowChange?.(next);
+   if(autoStart)this.startFromPlaque();
+   return !this.disposed;
+  }catch(error){
+   if(!this.disposed&&error?.name!=='AbortError'){
+    // Stay in the cinema lobby if loading failed before stage handoff
+    if(this.stageConfig.id==='cinema-lobby')this.inCinemaLobby=true;
+    throw error;
+   }
+   return false;
+  }finally{
+   this.cinemaLoadingId=null;
+   this.cinemaLoadingTitle='';
+   this.switching=false;
+  }
  }
  wantsStandby(show=this.blueprint){
   if(this.autoStartOnce)return false;
@@ -412,9 +583,19 @@ export class PremiereScene extends XRObjectScene{
  }
  command({action,input,position,...data}){
   if((this.kioskLock||this.blackStandby&&this.standby)&&data.source!=='director')return;
-  if(action==='exit'){this.exit();return;}
+  if(action==='exit'){
+   if(this.cinemaMode&&!this.inCinemaLobby&&!this.preview&&data.source!=='director'){
+    this.enterCinemaLobby().catch(e=>{if(e?.name!=='AbortError')this.onError?.(e);});
+    return;
+   }
+   this.exit();return;
+  }
   const d=this.director;
   if(this.disposed||!d||this.venueChange)return;
+  if(this.inCinemaLobby){
+   if(action==='mute'||action==='comfort'||action==='graphics')this.activateCinemaItem(action,input);
+   return;
+  }
   const clock=d.clock;
   const flags=this.compiled?.interactions;
   const rule={ignite:'allowIgnite',wave:'allowWaveRipple',palm:'allowPalmMode',
@@ -457,6 +638,10 @@ export class PremiereScene extends XRObjectScene{
    if(this.sandbox)this.closeSandbox();else this.sandbox=true;
   }
   else if(action==='venue'){
+   if(this.cinemaMode&&!this.inCinemaLobby){
+    this.enterCinemaLobby().catch(e=>{if(e?.name!=='AbortError')this.onError?.(e);});
+    return;
+   }
    this.onPlaybackAction?.('venue',clock.time);
    if(this.library&&this.blueprint){
     this.nextShow().catch(e=>{if(e.name!=='AbortError')this.onError?.(e);});
@@ -509,6 +694,37 @@ export class PremiereScene extends XRObjectScene{
    this.resetPlacement();this.dropHeld();this.closeSandbox();this.spaceId=frame.spaceId;d.root.reset();this.input.reset();d.pill.reset();
   }
   this.stageOpaque=frame.environmentBlendMode==='opaque';
+  if(this.inCinemaLobby){
+   const root=d.updateRoot(frame,this);
+   const arriving=!this.preview&&(this.stageStatus!=='ready'||this.media.stageWarmed?.()===false);
+   if(this.cinemaLayout)this.cinemaLayout.settingsOpen=!!this.cinemaSettingsOpen&&!this.cinemaLoadingId;
+   const cinemaInput=this.preview
+    ?{focus:this.cinemaHoverId,rays:[],owners:{},select:null,input:null}
+    :this.input.updateCinema(frame,{root,layout:this.cinemaLayout,enabled:!arriving&&!this.cinemaLoadingId});
+   this.cinemaFocus=cinemaInput.focus;
+   if(cinemaInput.select){
+    this.activateCinemaItem(cinemaInput.select,cinemaInput.input);
+    if(this.disposed)return null;
+   }
+   this.cinemaState={
+    focus:this.cinemaFocus,
+    loadingId:this.cinemaLoadingId,
+    loadingTitle:this.cinemaLoadingTitle,
+    settingsOpen:!!this.cinemaSettingsOpen&&!this.cinemaLoadingId,
+    graphics:this.cinemaGraphics,
+    graphicsStatus:this.resources.getGraphicsStatus?.()??null,
+    graphicsDeferred:this.cinemaGraphicsDeferred,
+    muted:this.audio.muted,
+    reduced:this.intro.reducedMotion,
+    progress:this.loadProgress,
+    time
+   };
+   const state=super.frame({...frame,inputs:[],planes:[]});
+   if(!state.clock)return state;
+   return this.snapshot={...state,line:null,profile,pill:null,zone:null,rays:cinemaInput.rays,
+    handInputs:frame.inputs,cinemaLobby:true,cinemaState:this.cinemaState,interaction:{viewer:m,owners:cinemaInput.owners},
+    guides:[],...(arriving?arrivalPanel(this,frame,state.state):{panel:null}),playbackRate:0};
+  }
   const t=d.clock.previewSeekTime??d.clock.time;
   const guided=(id,x,y,z)=>{
    if(this.preview)return atView(m,x,y,z);
@@ -638,7 +854,7 @@ export class PremiereScene extends XRObjectScene{
   const pill=!this.kioskLock&&!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
    skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
-   palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox}):null;
+   palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox,cinemaMode:this.cinemaMode}):null;
   const relic=this.relic?.observe();
   if(relic&&autoLamp){relic.intensity=lampFx.intensity;relic.color=lampFx.color;}
   const interaction={relic,touch,origin,viewer:m,core:this.core,ignitedAt:this.ignitedAt,

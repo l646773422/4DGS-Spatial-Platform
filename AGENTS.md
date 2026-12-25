@@ -352,3 +352,18 @@ node tools/tests/test-editor.mjs
 python tools/build/embed-worker.py
 python tools/build/build-ar-core.py
 ```
+
+---
+
+## 7. 防回归红线与自动门禁表（`/correct` 持续维护）
+
+所有曾反复出现的 XR 性能撕裂、画质回退与标定错误，均按「架构消除 → 静态检查 → 行为测试 → 文档」优先顺序固化为自动门禁：
+
+| 规则 / 禁止项 | 架构单一归属 | 自动门禁（静态 / 行为） |
+|---|---|---|
+| 禁止仅靠 `gl.linkProgram` / `renderer.compile` 充当 Adreno 预热；所有舞台、开场变体与原生特效必须在加载期用真实 `RGBA` 写掩码执行 `1×1` 实体绘制（`VkPipeline` + 贴图/mipmap 一次就绪） | `ThreeStageHost.primePipelines()`（[three-stage-host.js](ar/xr/objects/stage/three-stage-host.js)）与 `XRObjectRenderer.prewarmOverlays()`（[renderer.js](ar/xr/objects/renderer.js)） | `node tools/tests/test-prewarm-zero-compiles.cjs`（监控 `gl.draw*`、`gl.linkProgram`、`texImage2D`、`generateMipmap`，断言 `0` 冷管线、`0` 迟传大贴图） |
+| 禁止在舞台/开场运行期修改材质 Vulkan 管线状态（`.depthWrite`、`.depthTest`、`.depthFunc`、`.blending`、`.transparent`、`.colorWrite`） | 材质创建期固定状态，或预建双材质由 `primePipelines()` 一并预热 | `node tools/tests/test-xr-perf-guards.cjs`（已接入 `python tools/tests/test-package-ar.py`）+ `test-prewarm-zero-compiles.cjs` |
+| 禁止在 XR `rAF` 检查点内同步调用 `localStorage.setItem` | `XRCrashRecorder.scheduleFlush()` 离帧合并落盘，仅在异常/退场时同步持久化（[crash-recorder.js](ar/xr/objects/crash-recorder.js)） | `node tools/tests/test-prewarm-zero-compiles.cjs`（拦截 `Storage.prototype.setItem`，断言检查点同步写入为 `0`） |
+| 禁止将脚底贴地拟合与接触阴影硬编码限定在单一编码（如仅 `sog-quantized` 漏掉 `chunk-4dv`） | [sog-floor.js](ar/sog-floor.js) 统一按点 Alpha 适配 `sog-quantized` 与 `chunk-4dv` | `node tools/tests/test-xr-perf-guards.cjs`（已接入 `test-package-ar.py`） |
+| 禁止将 `depth=1` 透明开场黑幕盖在已开始淡入的自然光舞台天空上 | [intro-set.js](ar/xr/objects/stage/intro-set.js) `stageOwnsSky` 交还天空控制权 | `node tools/tests/test-theatre-browser.cjs` + PICO 1:1 实拍核验 |
+| 禁止在 PICO / 离线包中关闭硬件 MSAA 或引入外部 CDN | [desktop-target.js](ar/xr/objects/stage/desktop-target.js)、[webxr-host.js](ar/spatial/webxr-host.js) | `node tools/tests/test-pico-exact-mode.cjs` + `python tools/tests/test-package-ar.py` |

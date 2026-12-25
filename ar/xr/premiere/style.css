@@ -51,6 +51,8 @@ h1{font:400 clamp(64px,6.3vw,148px)/1.23 var(--song);margin:.27em 0 .15em -.03em
 #exportFault,#retryLibrary{margin:10px 8px 0;padding:6px 10px;border:1px solid #efd39c55;border-radius:6px;color:var(--gold);font-size:13px}
 #faultDelivery{color:#d9ccb3;font-size:13px;letter-spacing:.04em}
 #receipt{font-size:13px;letter-spacing:.08em;margin-top:10px;color:var(--gold)}
+#enterCinema{display:inline-flex;align-items:center;font-weight:700;font-size:17px;gap:14px;letter-spacing:.16em;padding:19px 30px;border-radius:3px;background:linear-gradient(100deg,#ffe9bc,#e9bf83);color:#1f1d1a;box-shadow:0 4px 40px #d9ab4828,inset 0 0 0 1px #ffeac868}
+#enterCinema:not(:disabled):hover{transform:translateY(-3px);filter:brightness(1.08);color:#1f1d1a}
 #enter{font-weight:600;font-size:17px;gap:36px;letter-spacing:.17em;padding:19px 30px;border-radius:3px;background:linear-gradient(100deg,#ffe9bc,#e9bf83);color:#1f1d1a;box-shadow:0 4px 40px #d9ab4822,inset 0 0 0 1px #ffeac860}
 #enter:not(:disabled):hover{transform:translateY(-3px);filter:brightness(1.08)}
 #vrOnly,#desktop{padding-block:8px;border-bottom:1px solid #d8c8aa80;letter-spacing:.1em}

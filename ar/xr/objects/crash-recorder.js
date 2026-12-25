@@ -49,6 +49,9 @@ export class XRCrashRecorder{
   this.store=new ReportStore(app);
   this.store.onChange=id=>this.onDelivery?.(id);
   this.finished=true;
+  this.deferredFlushTimer=null;
+  this.deferredFlushIdle=null;
+  this.deferredFlushTrigger=null;
  }
  install(){
   if(this.installed)return;
@@ -128,7 +131,34 @@ export class XRCrashRecorder{
   const point={tag,...timestamp(),...snapshotData(data,800)};
   if(this.checkpoints.length>=24)this.checkpoints.splice(12,1);
   this.checkpoints.push(point);
-  this.flush(tag);
+  // Never synchronously JSON.stringify + localStorage.setItem inside an active XR rAF
+  // callback (measured up to 22 ms on PICO). Coalesce non-fatal checkpoints off-frame;
+  // fatal errors and stopIntent still flush synchronously.
+  if(this.context?.mode?.startsWith('immersive-'))this.scheduleFlush(tag,650);
+  else this.flush(tag);
+ }
+ cancelDeferredFlush(){
+  if(this.deferredFlushTimer!=null){clearTimeout(this.deferredFlushTimer);this.deferredFlushTimer=null;}
+  if(this.deferredFlushIdle!=null){globalThis.cancelIdleCallback?.(this.deferredFlushIdle);this.deferredFlushIdle=null;}
+  this.deferredFlushTrigger=null;
+ }
+ scheduleFlush(trigger,delayMs=650){
+  if(this.finished||this.stop)return;
+  this.deferredFlushTrigger=trigger;
+  if(this.deferredFlushTimer!=null||this.deferredFlushIdle!=null)return;
+  const run=()=>{
+   this.deferredFlushTimer=null;this.deferredFlushIdle=null;
+   const next=this.deferredFlushTrigger??trigger;
+   this.deferredFlushTrigger=null;
+   if(!this.finished&&!this.stop&&!this.store.entries.get(this.runId)?.sending)this.flush(next);
+  };
+  this.deferredFlushTimer=setTimeout(()=>{
+   this.deferredFlushTimer=null;
+   if(typeof globalThis.requestIdleCallback==='function'){
+    this.deferredFlushIdle=globalThis.requestIdleCallback(run,{timeout:1000});
+   }else run();
+  },delayMs);
+  this.deferredFlushTimer.unref?.();
  }
  recordError(stage,error,flushNow=true){
   if(this.finished)return;
@@ -141,13 +171,18 @@ export class XRCrashRecorder{
  }
  startHeartbeat(){
   this.stopHeartbeat();
+  const immersive=!!this.context?.mode?.startsWith('immersive-');
+  const intervalMs=immersive?15000:3000;
   this.heartbeatTimer=setInterval(()=>{
-   if(!this.stop&&!this.store.entries.get(this.runId)?.sending)this.flush('heartbeat');
-  },3000);
+   if(this.stop||this.store.entries.get(this.runId)?.sending)return;
+   if(immersive)this.scheduleFlush('heartbeat',0);
+   else this.flush('heartbeat');
+  },intervalMs);
  }
  stopHeartbeat(){
   clearInterval(this.heartbeatTimer);
   this.heartbeatTimer=null;
+  this.cancelDeferredFlush();
  }
  snapshot(){
   try{return this.getSnapshot()??{};}
@@ -191,6 +226,7 @@ export class XRCrashRecorder{
  }
  flush(trigger,keepalive=false){
   if(this.finished)return;
+  this.cancelDeferredFlush();
   const report={kind:'xr-crash-log',schemaVersion:2,app:this.app,build:this.build,sessionId:this.sessionId,
    runId:this.runId,seq:++this.seq,trigger,...timestamp(),context:this.context,
    memory:readMemory(),glCaps:this.glCaps,lastAllocation:this.lastAllocation,

@@ -124,7 +124,7 @@ export class XRObjectScene {
  }
 
  async changeVenue(id,{force=false}={}){
-  if(!STAGE_IDS.includes(id))throw Error('未知舞台 '+id);
+  if(id!=='cinema-lobby'&&!STAGE_IDS.includes(id))throw Error('未知舞台 '+id);
   if(this.disposed)throw new DOMException('Scene closed','AbortError');
   const d=this.director,prior=this.venueChange;
   if(!force&&!prior&&this.stageStatus==='ready'&&this.stageConfig.id===id)return;
@@ -168,7 +168,7 @@ export class XRObjectScene {
 
  async selectStage(id,change=null){
   if(this.venueChange&&this.venueChange!==change)this.cancelVenue();
-  if(!STAGE_IDS.includes(id))throw Error('未知舞台 '+id);
+  if(id!=='cinema-lobby'&&!STAGE_IDS.includes(id))throw Error('未知舞台 '+id);
   this.stageLoad?.abort();
   const request=this.stageLoad=new AbortController();
   const {signal}=request;
@@ -192,6 +192,7 @@ export class XRObjectScene {
    signal.throwIfAborted();
    this.stageName=stage?.name??id;
    this.cardInput=stage?.cardInput;
+   this.cinemaLayout=stage?.cinemaLayout??null;
    signal.throwIfAborted();
    this.stageStatus='ready';
   }catch(error){

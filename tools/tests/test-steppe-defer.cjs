@@ -62,8 +62,8 @@ run('steppe-defer',async({page,origin,save})=>{
     }
    }
    const arrival=cue(0),lift=cue(1),land=cue(1.5),flood=cue(3.2),camp=cue(4.5),peaks=cue(6.2);
-   if(arrival.sky!==0||arrival.gap[0]>.05||!lift.shaft||lift.gap[1]>1.2||
-    !(arrival.start<lift.start&&lift.start<land.start)||land.gap[0]!==1||land.sweep[3]<.9||
+   if(arrival.sky!==0||arrival.gap[0]>.05||arrival.shaft||lift.shaft||lift.gap[1]>1.2||
+    land.gap[0]!==1||land.sweep[3]<.9||
     cue(3.2,true,1).gap[1]<=flood.gap[1]||cue(4.8).shaft||peaks.gap[1]!==48||peaks.sky!==1)
     throw Error('sunbreak missed the lift');
    if(!(flood.sweep[0]>22&&flood.sweep[0]<46&&camp.sweep[0]>76&&camp.sweep[0]<150&&

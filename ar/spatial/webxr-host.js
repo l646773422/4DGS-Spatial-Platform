@@ -163,8 +163,19 @@ export class WebXRSessionHost{
     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,framebufferScaleFactor:renderScale});
    const fixedFoveation=configureFoveation(this.layer,this.options.fixedFoveation);
    const layerAntialias=this.layer.antialias??null;
-   record.layerOptions={stencil,antialias:layerAntialias??antialias,renderScale,layerAntialias,fixedFoveation};
-   this.callbacks.trace?.mark('layer-ready',{renderScale,layerAntialias,fixedFoveation});
+   let targetFrameRate=null;
+   const desiredRate=this.options.targetFrameRate??(premiere?72:null);
+   if(desiredRate&&typeof session.updateTargetFrameRate==='function'){
+    const rates=session.supportedFrameRates?Array.from(session.supportedFrameRates):null;
+    if(!rates||rates.includes(desiredRate)){
+     try{await session.updateTargetFrameRate(desiredRate);targetFrameRate=session.frameRate??desiredRate;}
+     catch{}
+     if(!this.owns(session,serial))return;
+    }
+   }
+   record.layerOptions={stencil,antialias:layerAntialias??antialias,renderScale,layerAntialias,fixedFoveation,
+    frameRate:session.frameRate??null,targetFrameRate};
+   this.callbacks.trace?.mark('layer-ready',{renderScale,layerAntialias,fixedFoveation,frameRate:session.frameRate??null,targetFrameRate});
    session.updateRenderState({baseLayer:this.layer,depthNear:.05,depthFar:220});
    if(this.options.probeDiagnostics)this.probe=new SpaceProProbe(session,this.layer,renderScale,record,this.state,this.callbacks.change);
    try{this.reference=await session.requestReferenceSpace('local-floor');record.referenceSpace='local-floor';}
@@ -232,6 +243,17 @@ export class WebXRSessionHost{
     this.rafId=null;
     record.lastRenderedViews=0;
     try{
+     if(this.pendingLayer&&(!session.renderState?.baseLayer||session.renderState.baseLayer===this.pendingLayer)){
+      this.layer=this.pendingLayer;
+      this.pendingLayer=null;
+      registerXRFramebuffer(this.layer.framebuffer);
+      record.framebuffer={width:this.layer.framebufferWidth,height:this.layer.framebufferHeight};
+      if(record.layerOptions){
+       record.layerOptions.layerAntialias=this.layer.antialias??null;
+       record.layerOptions.antialias=this.layer.antialias??record.layerOptions.antialias;
+      }
+      this.renderer?.onLayerReconfigured?.();
+     }
      record.frames++;
      const predicted=native.predictedDisplayTime??time;
      evidence?.begin(record.frames,predicted,session.visibilityState);
@@ -407,11 +429,85 @@ export class WebXRSessionHost{
   // Abort pending scene uploads and worker jobs while their GL owner is alive.
   this.release('scene-release',()=>this.callbacks.beforeRelease?.(record));
   this.release('renderer-release',()=>this.renderer?.dispose());
-  this.renderer=null;this.layer=null;
+  this.renderer=null;this.layer=null;this.pendingLayer=null;
   if(this.gl)this.release('context-release',()=>this.releaseGlContext());
   this.reference=null;this.viewerSpace=null;this.planeError=false;
   this.state.end();this.phase='idle';
   this.release('end-ui',()=>this.callbacks.end?.(record));
   this.callbacks.change?.();
+ }
+ getGraphicsStatus(){
+  const layer=this.pendingLayer??this.layer;
+  const liveLayer=this.layer;
+  const views=this.state.current?.views;
+  const eyeW=views?.[0]?.viewport?.width??(liveLayer?.framebufferWidth?Math.round(liveLayer.framebufferWidth/2):0);
+  const eyeH=views?.[0]?.viewport?.height??(liveLayer?.framebufferHeight??0);
+  return {
+   active:this.phase==='running'&&!!liveLayer,
+   pendingSwap:!!this.pendingLayer,
+   eyeWidth:eyeW,
+   eyeHeight:eyeH,
+   framebufferWidth:liveLayer?.framebufferWidth??0,
+   framebufferHeight:liveLayer?.framebufferHeight??0,
+   renderScale:Number(this.options.renderScale??1),
+   antialias:layer?.antialias??(this.options.antialias===true),
+   fixedFoveation:layer&&'fixedFoveation' in layer?(layer.fixedFoveation??this.options.fixedFoveation??0):(this.options.fixedFoveation??0)
+  };
+ }
+ reconfigureGraphics({renderScale,antialias,fixedFoveation}={}){
+  const nextScale=Number.isFinite(Number(renderScale))&&Number(renderScale)>0?Number(renderScale):Number(this.options.renderScale??1);
+  const nextMsaa=typeof antialias==='boolean'?antialias:(this.options.antialias===true);
+  const nextFov=Number.isFinite(Number(fixedFoveation))?Math.max(0,Math.min(1,Number(fixedFoveation))):(this.options.fixedFoveation??null);
+  const prevScale=Number(this.options.renderScale??1);
+  const prevMsaa=this.options.antialias===true;
+  this.options.renderScale=nextScale;
+  this.options.antialias=nextMsaa;
+  if(nextFov!=null)this.options.fixedFoveation=nextFov;
+  if(this.phase!=='running'||!this.session||!this.gl||!this.layer){
+   return {applied:false,deferred:false,status:this.getGraphicsStatus()};
+  }
+  const needLayerSwap=Math.abs(nextScale-prevScale)>1e-4||nextMsaa!==prevMsaa;
+  const record=this.state.current;
+  if(needLayerSwap){
+   try{
+    const effAntialias=nextMsaa&&(this.options.accumulation??'direct')==='direct';
+    const stencil=this.options.stencil===true;
+    const sessionMode=record?.sessionMode??'immersive-vr';
+    const nextLayer=new XRWebGLLayer(this.session,this.gl,{
+     alpha:true,depth:true,antialias:effAntialias,stencil,
+     ignoreDepthValues:sessionMode==='immersive-ar'&&this.options.ignoreDepthValues===true,
+     framebufferScaleFactor:nextScale
+    });
+    const fovState=configureFoveation(nextLayer,nextFov);
+    this.session.updateRenderState({baseLayer:nextLayer});
+    this.pendingLayer=nextLayer;
+    if(record){
+     record.layerOptions={
+      ...(record.layerOptions||{}),
+      antialias:nextLayer.antialias??effAntialias,
+      renderScale:nextScale,
+      layerAntialias:nextLayer.antialias??null,
+      fixedFoveation:fovState
+     };
+    }
+    globalThis.__xrRecorder?.mark?.('xr-layer-reconfigured',{
+     renderScale:nextScale,antialias:nextLayer.antialias??effAntialias,fixedFoveation:fovState.actual,
+     framebuffer:[nextLayer.framebufferWidth,nextLayer.framebufferHeight]
+    },true);
+    return {applied:true,swapped:true,deferred:false,status:this.getGraphicsStatus()};
+   }catch(error){
+    this.pendingLayer=null;
+    this.state.event('layer-reconfigure-deferred',{message:error?.message||String(error)});
+    if(nextFov!=null)configureFoveation(this.layer,nextFov);
+    return {applied:false,swapped:false,deferred:true,error:error?.message||String(error),status:this.getGraphicsStatus()};
+   }
+  }
+  if(nextFov!=null){
+   const targetLayer=this.pendingLayer??this.layer;
+   const fovState=configureFoveation(targetLayer,nextFov);
+   if(record?.layerOptions)record.layerOptions.fixedFoveation=fovState;
+   globalThis.__xrRecorder?.mark?.('xr-foveation-updated',{fixedFoveation:fovState.actual},true);
+  }
+  return {applied:true,swapped:false,deferred:false,status:this.getGraphicsStatus()};
  }
 }

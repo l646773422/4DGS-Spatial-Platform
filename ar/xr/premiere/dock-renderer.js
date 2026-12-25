@@ -5,7 +5,7 @@ const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function labels(v){
  return {
   title:v.title,play:v.ended?'再演':v.playing?'暂停':'播放',reality:v.opaque?'仅 VR':v.inVR?'切至 MR':'切至 VR',
-  recenter:'归位',venue:'下一场',more:v.expanded?'收起':'更多',exit:'退出',replay:v.skippable?'跳过序章':'重播',mute:v.muted?'开声':'静音',
+  recenter:'归位',venue:v.cinemaMode?'影院选片':'下一场',more:v.expanded?'收起':'更多',exit:'退出',replay:v.skippable?'跳过序章':'重播',mute:v.muted?'开声':'静音',
   seek:stamp(v.time)+' / '+(v.continuous?'∞':stamp(v.duration)),lens:v.lens?'收镜':'透视镜',palm:v.palm?'归台':'掌上',
   comfort:v.reduced?'标准':'低运动',sandbox:v.sandbox?'收回莲灯':'流金莲灯'
  };
@@ -30,7 +30,7 @@ function build(parent,row){
  const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
  const w=canvas.width=Math.round(row.width*1400),h=canvas.height=138;
  const map=new T.CanvasTexture(canvas);
- map.colorSpace=T.SRGBColorSpace;map.minFilter=T.LinearFilter;map.generateMipmaps=false;
+ map.colorSpace=T.SRGBColorSpace;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.anisotropy=4;
  const progress={value:0},range={value:new T.Vector2(-2,-1)};
  const material=new T.ShaderMaterial({
   uniforms:{glass:{value:map},progress,range,alpha:{value:0}},
@@ -80,10 +80,15 @@ function build(parent,row){
    c.save();c.translate(x,h/2);
    if(state.standby&&id!=='title'&&!standbyControls.has(id))c.globalAlpha=.27;
    if(id===state.focus||id==='play'){
-    c.fillStyle=id===state.focus?'#ffffffee':'#ffffff94';
+    const focused=id===state.focus;
+    c.fillStyle=focused?(id==='exit'?'#d94b5f':'#f4d6a1'):'#ffffff94';
     c.beginPath();c.roundRect(-size/2+8,-55,size-16,110,55);c.fill();
+    if(focused){
+     c.strokeStyle=id==='exit'?'#ffd3da':'#fff7e2';c.lineWidth=4;
+     c.stroke();
+    }
    }
-   c.strokeStyle=c.fillStyle=id==='exit'?'#603b46':'#172e41';
+   c.strokeStyle=c.fillStyle=id==='exit'?(id===state.focus?'#ffffff':'#603b46'):'#172e41';
    if(['play','mute','more','exit'].includes(id))icon(c,id,state);
    else if(id==='seek'){
     range.value.set((x-size*.445)/w,(x+size*.445)/w);

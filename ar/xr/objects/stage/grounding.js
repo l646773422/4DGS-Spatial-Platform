@@ -20,12 +20,12 @@ vec3 groundDancer(vec3 c,vec2 p){
  float foot=max(contactFoot(p,uContactLeft),contactFoot(p,uContactRight));
  // Both tints are uniform, so the low tier bypasses both exponentials
  // coherently across the whole deck and keeps all three contact terms.
- if(all(equal(uPoolL+uPoolR,vec3(0.))))return mix(c,c*(1.-.48*body)*(1.-.66*foot),uContactBody.w);
+ if(all(equal(uPoolL+uPoolR,vec3(0.))))return mix(c,c*(1.-.52*body)*(1.-.78*foot),uContactBody.w);
  // Obsidian spreads the reflected light into two soft, elongated lobes.
  vec2 r=(q-vec2(0.,.056))*vec2(4.7,3.6);
  vec2 a=r+vec2(.82,0.),b=r-vec2(.82,0.);
  vec3 pool=uPoolL*exp2(-dot(a,a))+uPoolR*exp2(-dot(b,b));
- vec3 grounded=(c+pool*(1.-body))*(1.-.48*body)*(1.-.66*foot);
+ vec3 grounded=(c+pool*(1.-body))*(1.-.52*body)*(1.-.78*foot);
  return mix(c,grounded,uContactBody.w);
 }`;
 

@@ -110,13 +110,18 @@ export class MirrorSort{
 }
 
 export class ActorOptics{
- constructor(actor,{desktop=true}={}){
+ constructor(actor,{desktop=true,reflectionEnabled=true}={}){
   this.actor=actor;
   this.headset=!desktop;
-  this.limit=desktop?MAX_REFLECTION:6144;
+  this.reflectionEnabled=reflectionEnabled;
+  this.limit=desktop?MAX_REFLECTION:2048;
   this.sorter=new MirrorSort();
   this.stampVaos=new Map();
   this.coverageVariants=new Map();
+  this.indices=null;
+  this.vaos=null;
+  this.bufSlot=0;
+  this.lastSortKey=null;
  }
  // A short looping capture must fit in full. Evicting frame zero on each
  // turn turns camera movement into a continuous 190 MB/s decode and upload.
@@ -127,16 +132,27 @@ export class ActorOptics{
   this.peakAnchors=loop?.peak;
   return loop?frames.length:4;
  }
- select(ids,xyz,m,prior){return selectSubset(ids,xyz,m,prior,this.limit);}
+ select(ids,xyz,m,prior){
+  if(!this.reflectionEnabled&&!m)return null;
+  return selectSubset(ids,xyz,m,prior,this.limit);
+ }
  uploadSubset(gl,ids,count){
-  if(!this.index){
-   this.index=gl.createBuffer();
-   this.vao=makeVao(gl,this.index,4);
-   gl.bufferData(gl.ARRAY_BUFFER,this.limit*4,gl.DYNAMIC_DRAW);
-   this.actor.bufferBytes+=this.limit*4;
+  if(!this.indices){
+   this.indices=[gl.createBuffer(),gl.createBuffer()];
+   this.vaos=[makeVao(gl,this.indices[0],4),makeVao(gl,this.indices[1],4)];
+   for(const buf of this.indices){
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,this.limit*4,gl.DYNAMIC_DRAW);
+   }
+   gl.bindBuffer(gl.ARRAY_BUFFER,null);
+   this.actor.bufferBytes+=this.limit*4*2;
    this.actor._updatePeakGpuBytes();
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER,this.index);
+  this.bufSlot^=1;
+  const buf=this.indices[this.bufSlot];
+  this.index=buf;
+  this.vao=this.vaos[this.bufSlot];
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   gl.bufferSubData(gl.ARRAY_BUFFER,0,ids,0,count);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
  }
@@ -174,14 +190,26 @@ export class ActorOptics{
   }
   this.shadow=null;
  }
- beginReflection(device,r,view,model,time,{mirror,size}){
+ beginReflection(device,r,view,model,time,{mirror,size,eyeIndex=0}){
   const subset=r?.subset;
   if(!subset?.ids.length||!r.active)return null;
   const gl=device.gl,count=subset.ids.length;
-  this.uploadSubset(gl,this.sorter.sort(subset,multiply(view,model),time),count);
+  const mv=multiply(view,model);
+  const ax=mv[2],ay=mv[6],az=mv[10];
+  const alen=Math.hypot(ax,ay,az)||1;
+  const nx=ax/alen,ny=ay/alen,nz=az/alen;
+  const gen=r.orderMeta?.uploadGen??0;
+  const k=this.lastSortKey;
+  const needSort=!k||!this.vao||k.r!==r||k.gen!==gen||k.count!==count||
+   (subset.motion&&Math.abs(time-k.time)>.025)||
+   (nx*k.nx+ny*k.ny+nz*k.nz)<.996;
+  if(needSort){
+   this.uploadSubset(gl,this.sorter.sort(subset,mv,time),count);
+   this.lastSortKey={r,gen,count,time,nx,ny,nz};
+  }
   const local=multiply(mirror.inverse,model);
   const plane=[local[1],local[5],local[9],local[13]-mirror.h];
-  const rt=device.reflectionTarget(size);
+  const rt=device.reflectionTarget(size,eyeIndex);
   gl.bindFramebuffer(gl.FRAMEBUFFER,rt.framebuffer);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
   gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);
@@ -218,11 +246,13 @@ export class ActorOptics{
  dispose(){
   this.releaseShadow();
   const {gl}=this.actor;
-  if(this.index){
-   gl.deleteBuffer(this.index);gl.deleteVertexArray(this.vao);
-   this.actor.bufferBytes-=this.limit*4;
-   this.index=this.vao=null;
+  if(this.indices){
+   for(const buf of this.indices)gl.deleteBuffer(buf);
+   for(const vao of this.vaos)gl.deleteVertexArray(vao);
+   this.actor.bufferBytes-=this.limit*4*this.indices.length;
+   this.indices=this.vaos=this.index=this.vao=null;
   }
+  this.lastSortKey=null;
   for(const vao of this.stampVaos.values())gl.deleteVertexArray(vao);
   this.stampVaos.clear();this.coverageVariants.clear();
  }

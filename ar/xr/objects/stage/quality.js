@@ -39,7 +39,7 @@ export class AdaptiveQuality{
   const detailPbr=allow&&this.opticalOptions.detailPbr!==false?stageDetail(level):0;
   // Procedural detail is full at L0. Porcelain normal maps remain opt-in on headsets.
   const normalMaps=detailPbr===1&&wants('detailPbr')&&(desktop||!pressure);
-  const sunShadow=allow&&level<3&&this.opticalOptions.sunShadow!==false&&(desktop||level===0||actorPoints<=100000);
+  const sunShadow=false;
   const old=this.opticsV2;
   if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr||
      old.normalMaps!==normalMaps||old.sunShadow!==sunShadow)

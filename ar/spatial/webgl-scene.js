@@ -22,10 +22,16 @@ export class SpatialOverlayRenderer{
    this.lu={mvp:gl.getUniformLocation(this.lines,'mvp'),tint:gl.getUniformLocation(this.lines,'tint')};
    this.texProgram=program(gl,`#version 300 es\nlayout(location=0) in vec3 position;uniform mat4 mvp;out vec2 uv;void main(){uv=vec2(position.x+.5,.5-position.y);gl_Position=mvp*vec4(position,1.);}`,`#version 300 es\nprecision mediump float;uniform sampler2D image;uniform vec4 tint;in vec2 uv;out vec4 color;void main(){color=texture(image,uv)*tint;}`);this.programs.push(this.texProgram);
    this.tu={mvp:gl.getUniformLocation(this.texProgram,'mvp'),image:gl.getUniformLocation(this.texProgram,'image'),tint:gl.getUniformLocation(this.texProgram,'tint')};
+   this.rayProgram=program(gl,`#version 300 es\nlayout(location=0) in vec3 posUv;uniform mat4 vp;uniform vec3 startPos,endPos,camPos;uniform float widthStart,widthEnd;out vec2 vUv;void main(){float t=posUv.y;vec3 p=mix(startPos,endPos,t);vec3 dir=endPos-startPos;float len=max(length(dir),1e-4);dir/=len;vec3 toCam=normalize(camPos-p);vec3 side=cross(dir,toCam);float sl=length(side);side=sl>1e-4?side/sl:vec3(1.,0.,0.);float halfW=mix(widthStart,widthEnd,t);vUv=vec2(posUv.x,t);gl_Position=vp*vec4(p+side*(posUv.x*halfW),1.);}`,`#version 300 es\nprecision mediump float;uniform vec4 innerColor,outerColor;uniform float hasHit;in vec2 vUv;out vec4 color;void main(){float d=abs(vUv.x);float core=exp(-d*d*7.5);float glow=exp(-d*d*2.2)*.55;float headFade=smoothstep(0.,.07,vUv.y);float tailFade=mix(1.-smoothstep(.45,1.,vUv.y),1.-smoothstep(.92,1.,vUv.y)*.25,hasHit);float a=(core+glow)*headFade*tailFade;vec3 c=mix(outerColor.rgb,innerColor.rgb,core);color=vec4(c,a*outerColor.a);}`);this.programs.push(this.rayProgram);
+   this.ru={vp:gl.getUniformLocation(this.rayProgram,'vp'),startPos:gl.getUniformLocation(this.rayProgram,'startPos'),endPos:gl.getUniformLocation(this.rayProgram,'endPos'),camPos:gl.getUniformLocation(this.rayProgram,'camPos'),widthStart:gl.getUniformLocation(this.rayProgram,'widthStart'),widthEnd:gl.getUniformLocation(this.rayProgram,'widthEnd'),innerColor:gl.getUniformLocation(this.rayProgram,'innerColor'),outerColor:gl.getUniformLocation(this.rayProgram,'outerColor'),hasHit:gl.getUniformLocation(this.rayProgram,'hasHit')};
+   this.reticleProgram=program(gl,`#version 300 es\nlayout(location=0) in vec3 posUv;uniform mat4 vp;uniform vec3 center,camRight,camUp;uniform float radius;out vec2 vUv;void main(){vUv=posUv.xy;vec3 p=center+(camRight*posUv.x+camUp*posUv.y)*radius;gl_Position=vp*vec4(p,1.);}`,`#version 300 es\nprecision mediump float;uniform vec4 tint;in vec2 vUv;out vec4 color;void main(){float r=length(vUv);if(r>1.)discard;float dotCore=1.-smoothstep(.24,.36,r);float ring=smoothstep(.54,.66,r)*(1.-smoothstep(.76,.92,r));float halo=exp(-r*r*3.8)*.32;float a=clamp(dotCore+ring*.95+halo,0.,1.);vec3 col=mix(tint.rgb,vec3(1.,0.99,0.94),dotCore*.85);color=vec4(col,a*tint.a);}`);this.programs.push(this.reticleProgram);
+   this.cu={vp:gl.getUniformLocation(this.reticleProgram,'vp'),center:gl.getUniformLocation(this.reticleProgram,'center'),camRight:gl.getUniformLocation(this.reticleProgram,'camRight'),camUp:gl.getUniformLocation(this.reticleProgram,'camUp'),radius:gl.getUniformLocation(this.reticleProgram,'radius'),tint:gl.getUniformLocation(this.reticleProgram,'tint')};
    this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);gl.enableVertexAttribArray(0);
    const cube=[];for(let axis=0;axis<3;axis++)for(const a of [-.5,.5])for(const b of [-.5,.5]){const p=[a,b],one=[],two=[];for(let k=0,j=0;k<3;k++)if(k===axis){one.push(-.5);two.push(.5);}else{one.push(p[j]);two.push(p[j++]);}cube.push(...one,...two);}
    this.cube=this.buffer(cube);this.axes=this.buffer([0,0,0,.3,0,0,0,0,0,0,.3,0,0,0,0,0,0,.3]);
    this.quad=this.buffer([-.5,-.5,0,.5,-.5,0,-.5,.5,0,.5,.5,0]);this.dynamic=this.buffer([0,0,0,0,0,0]);
+   this.rayQuad=this.buffer([-1,0,0, 1,0,0, -1,1,0, 1,1,0]);
+   this.reticleQuad=this.buffer([-1,-1,0, 1,-1,0, -1,1,0, 1,1,0]);
    const ring=[];for(let i=0;i<40;i++)for(const t of [i/40,(i+1)/40])ring.push(Math.cos(t*Math.PI*2)*.045,.003,Math.sin(t*Math.PI*2)*.045);this.ring=this.buffer(ring);
    this.hudCanvas=document.createElement('canvas');this.hudCanvas.width=1024;this.hudCanvas.height=hudHeight;this.hudTexture=this.texture(this.hudCanvas);
    this.eyeTextures={};for(const [eye,color,label] of [['left','#9be8f7','L · 左眼'],['right','#e6ef90','R · 右眼'],['none','#f2c493','MONO']]){
@@ -54,10 +60,47 @@ export class SpatialOverlayRenderer{
  drawLines(mesh,vp,model,color){const gl=this.gl;gl.useProgram(this.lines);gl.uniformMatrix4fv(this.lu.mvp,false,multiply(vp,model));gl.uniform4fv(this.lu.tint,color);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.handle);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.LINES,0,mesh.count);}
  drawTexture(texture,vp,model,opacity=1,tint){const gl=this.gl;gl.useProgram(this.texProgram);gl.uniformMatrix4fv(this.tu.mvp,false,multiply(vp,model));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.tu.image,0);gl.uniform4f(this.tu.tint,tint?.[0]??1,tint?.[1]??1,tint?.[2]??1,opacity);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad.handle);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
  drawRay(vp,frame,ray){
-  const gl=this.gl,end=ray.end||ray.origin.map((v,k)=>v+ray.direction[k]*4);
-  gl.bindBuffer(gl.ARRAY_BUFFER,this.dynamic.handle);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...ray.origin,...end]),gl.DYNAMIC_DRAW);
-  this.drawLines(this.dynamic,vp,identity(),ray.kind==='hand'?GREEN:CYAN);
+  const gl=this.gl,hasHit=!!(ray.hit||ray.end);
+  const end=ray.end||ray.origin.map((v,k)=>v+ray.direction[k]*2.8);
+  const m=frame.viewerMatrix;
+  const camPos=m?[m[12],m[13],m[14]]:[0,1.5,0];
+  const camRight=m?[m[0],m[1],m[2]]:[1,0,0];
+  const camUp=m?[m[4],m[5],m[6]]:[0,1,0];
+  gl.useProgram(this.rayProgram);
+  gl.uniformMatrix4fv(this.ru.vp,false,vp);
+  gl.uniform3fv(this.ru.startPos,ray.origin);
+  gl.uniform3fv(this.ru.endPos,end);
+  gl.uniform3fv(this.ru.camPos,camPos);
+  gl.uniform1f(this.ru.widthStart,hasHit?.0038:.0030);
+  gl.uniform1f(this.ru.widthEnd,hasHit?.0024:.0016);
+  gl.uniform1f(this.ru.hasHit,hasHit?1:0);
+  if(hasHit){
+   gl.uniform4f(this.ru.innerColor,1,.97,.86,1);
+   gl.uniform4f(this.ru.outerColor,.97,.80,.46,.92);
+  }else if(ray.kind==='hand'){
+   gl.uniform4f(this.ru.innerColor,.88,.97,1,1);
+   gl.uniform4f(this.ru.outerColor,.62,.84,.98,.58);
+  }else{
+   gl.uniform4f(this.ru.innerColor,.92,.98,1,1);
+   gl.uniform4f(this.ru.outerColor,.56,.86,.98,.66);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.rayQuad.handle);
+  gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  if(hasHit){
+   const dist=Math.hypot(end[0]-camPos[0],end[1]-camPos[1],end[2]-camPos[2]);
+   const radius=Math.max(.010,Math.min(.028,dist*.0085));
+   gl.useProgram(this.reticleProgram);
+   gl.uniformMatrix4fv(this.cu.vp,false,vp);
+   gl.uniform3fv(this.cu.center,end);
+   gl.uniform3fv(this.cu.camRight,camRight);
+   gl.uniform3fv(this.cu.camUp,camUp);
+   gl.uniform1f(this.cu.radius,radius);
+   gl.uniform4f(this.cu.tint,1,.84,.50,.98);
+   gl.bindBuffer(gl.ARRAY_BUFFER,this.reticleQuad.handle);
+   gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+   gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
  }
  clear(framebuffer,opaque=false){
   const gl=this.gl;

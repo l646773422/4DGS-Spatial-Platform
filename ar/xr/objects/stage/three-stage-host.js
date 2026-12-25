@@ -49,7 +49,10 @@ export class ThreeStageHost {
   if(!production)this.box=createGraybox();
   this.hasOpaqueDepth=true;
   this.warmups=new Map();
+  this.pipelinePrimedKeys=new Set();
+  this.primedPipelineDraws=0;
   this.warmed=false;
+  this.warmedProgramCount=null;
  }
 
  async load(id,signal,config){
@@ -101,9 +104,13 @@ export class ThreeStageHost {
  }
  diagnostics(){
   const {render,memory}=this.renderer.info;
+  const programCount=this.renderer.info.programs.length;
+  const runtimeCompiles=this.warmedProgramCount==null?0:Math.max(0,programCount-this.warmedProgramCount);
   return {id:this.id??'probe',ready:this.warmed===true,calls:render.calls,triangles:render.triangles,
    stageTarget:this.stageTarget,stageExperiments:this.box?.experiments,
-   geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger,lastProgram:this.lastProgram};
+   geometries:memory.geometries,textures:memory.textures,ledger:this.box?.ledger,
+   lastProgram:this.lastProgram,programCount,warmedProgramCount:this.warmedProgramCount,runtimeCompiles,
+   primedPipelines:this.primedPipelineDraws,pipelinePrimedKeys:[...this.pipelinePrimedKeys]};
  }
 
  update(frame,scene,blend){
@@ -119,6 +126,10 @@ export class ThreeStageHost {
      if(!renderer.info.programs.includes(program)||program.isReady())programs.delete(program);
     }
     if(programs.size)this.warmed=false;
+   }
+   if(this.warmed&&this.warmedProgramCount==null){
+    this.warmedProgramCount=renderer.info.programs.length;
+    this.programCount=this.warmedProgramCount;
    }
   }
   xrRT.width=frame.framebufferWidth;
@@ -194,29 +205,49 @@ export class ThreeStageHost {
    if(!this.warmups.has(key)){
     const programs=new Set();
     for(const scene of pass==='A'?[box.A,box.punch]:[box.C]){
-     // Include the stage lights in the cold compilation even when the first
-     // cue hides the building. Three counts lights with traverseVisible.
+     // Three r170 keys ShaderMaterial programs by active scene light counts
+     // (even when lights:false). Compile both with compileRoot visible (stage
+     // lights active) and, for non-stage overlays like openings, with
+     // compileRoot hidden so toggling stage visibility never recompiles mid-show.
      const parent=scene===box.A&&box.compileRoot;
      const visible=parent?.visible;
-     let materials;
+     const compiled=new Set();
+     const collect=mats=>{
+      for(const mat of mats){
+       const program=renderer.properties.get(mat).currentProgram;
+       if(program&&!programs.has(program)){
+        releaseShaders(gl,program);
+        programs.add(program);
+       }
+       compiled.add(mat);
+      }
+     };
      try{
       if(parent)parent.visible=true;
-      materials=renderer.compile(scene,camera);
-     }finally{if(parent)parent.visible=visible;}
-     for(const mat of materials){
-      const program=renderer.properties.get(mat).currentProgram;
-      if(program&&!programs.has(program)){
-       releaseShaders(gl,program);
-       programs.add(program);
+      collect(renderer.compile(scene,camera));
+      if(parent){
+       parent.visible=false;
+       for(const child of scene.children){
+        if(child!==parent)collect(renderer.compile(child,camera,scene));
+       }
       }
-     }
+     }finally{if(parent)parent.visible=visible;}
     }
     this.warmups.set(key,programs);
     this.warmed=false;
+    this.warmedProgramCount=null;
    }
    if(this.error)throw this.error;
    // Do not force a synchronous link by drawing immediately after submitting a new variant.
    if(this.production&&!this.warmed)return;
+   // Issue a 1x1 real draw (real colorWriteMask=RGBA, MSAA RenderPass, depth/blend
+   // states) for EVERY mesh in this pass once per target variant so ANGLE/Adreno
+   // compiles all VkPipelines and uploads all textures/mipmaps behind the loading
+   // screen instead of stalling on first visibility (snap, grotto, title, stage).
+   if(!this.pipelinePrimedKeys.has(key)){
+    this.primePipelines(key,pass,camera,v);
+    if(this.error)throw this.error;
+   }
    renderer.render(box[pass],camera);
    if(pass==='A'&&lens&&!this.error)renderer.render(box.punch,camera);
    if(this.error)throw this.error;
@@ -233,6 +264,82 @@ export class ThreeStageHost {
    renderer.setRenderTargetFramebuffer(xrRT,undefined);
    // Drop the WebGLState framebuffer cache as well as the RT properties.
    renderer.resetState();
+  }
+ }
+
+ primePipelines(key,pass,camera,v){
+  const {renderer,gl,xrRT,box}=this;
+  const scenes=pass==='A'?[box.A,box.punch]:[box.C];
+  const saved=[];
+  const restore=()=>{
+   for(let i=saved.length-1;i>=0;i--){
+    const entry=saved[i];
+    entry.obj.visible=entry.visible;
+    entry.obj.frustumCulled=entry.frustumCulled;
+    if(entry.geo){
+     entry.geo.drawRange.start=entry.drawStart;
+     entry.geo.drawRange.count=entry.drawCount;
+    }
+    if(entry.hasInstanceCount)entry.geo.instanceCount=entry.instanceCount;
+    if(entry.isInstancedMesh)entry.obj.count=entry.meshCount;
+   }
+  };
+  xrRT.viewport.set(v.x,v.y,1,1);
+  xrRT.scissor.set(v.x,v.y,1,1);
+  renderer.setRenderTarget(xrRT);
+  renderer.setScissorTest(true);
+  try{
+   for(const scene of scenes){
+    saved.length=0;
+    scene.traverse(obj=>{
+     const geo=obj.geometry;
+     const rec={obj,visible:obj.visible,frustumCulled:obj.frustumCulled,geo:null,drawStart:0,drawCount:Infinity,hasInstanceCount:false,instanceCount:0,isInstancedMesh:false,meshCount:0};
+     obj.visible=true;
+     obj.frustumCulled=false;
+     if(geo&&!geo.groups?.length&&geo.drawRange?.count===0){
+      const verts=geo.index?geo.index.count:geo.attributes?.position?.count??0;
+      if(verts>0){
+       rec.geo=geo;rec.drawStart=geo.drawRange.start;rec.drawCount=geo.drawRange.count;
+       geo.drawRange.start=0;geo.drawRange.count=Math.min(3,verts);
+      }
+     }
+     if(geo?.isInstancedBufferGeometry&&geo.instanceCount===0){
+      rec.geo=rec.geo??geo;rec.drawStart=geo.drawRange.start;rec.drawCount=geo.drawRange.count;
+      rec.hasInstanceCount=true;rec.instanceCount=geo.instanceCount;
+      geo.instanceCount=1;
+     }
+     if(obj.isInstancedMesh&&obj.count===0){
+      rec.isInstancedMesh=true;rec.meshCount=obj.count;
+      obj.count=1;
+     }
+     saved.push(rec);
+    });
+    const parent=scene===box.A&&box.compileRoot;
+    if(parent)parent.visible=true;
+    renderer.render(scene,camera);
+    this.primedPipelineDraws++;
+    if(parent){
+     parent.visible=false;
+     renderer.render(scene,camera);
+     this.primedPipelineDraws++;
+    }
+    restore();
+   }
+  }finally{
+   restore();
+   gl.colorMask(true,true,true,true);
+   gl.depthMask(true);
+   gl.clearColor(0,0,0,0);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   xrRT.viewport.set(v.x,v.y,v.width,v.height);
+   xrRT.scissor.set(v.x,v.y,v.width,v.height);
+   renderer.setRenderTarget(xrRT);
+   renderer.setScissorTest(true);
+   this.pipelinePrimedKeys.add(key);
+   if(this.warmed){
+    this.warmedProgramCount=renderer.info.programs.length;
+    this.programCount=this.warmedProgramCount;
+   }
   }
  }
 

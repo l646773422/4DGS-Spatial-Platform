@@ -12,7 +12,12 @@ html[data-offline] #foyer header {min-height:clamp(70px,9vh,104px)}
 html[data-offline] #foyer section {margin:auto 0 auto 1vw;max-width:min(640px,84vw)}
 html[data-offline] #foyer h1 {font-size:clamp(46px,5.2vw,92px);margin:.18em 0 .12em}
 html[data-offline] #foyer #story {margin:1.8vh 0 2.6vh;font-size:clamp(15px,1.25vw,21px);line-height:1.75;-webkit-line-clamp:2}
-html[data-offline] #enter {border-radius:999px;padding:16px 34px;font-size:17px;letter-spacing:.18em;
+html[data-offline] #enterCinema {border-radius:999px;padding:16px 34px;font-size:17px;letter-spacing:.16em;
+ box-shadow:0 8px 34px rgba(244,214,161,.32),inset 0 0 0 1px #fff3d688}
+html[data-offline] #enter {border-radius:999px;padding:15px 28px;font-size:16px;letter-spacing:.14em;
+ background:#10192ad8;color:#f7ebd4;border:1px solid #f4d6a170;box-shadow:0 6px 24px rgba(0,0,0,.32)}
+html[data-offline] #enter:not(:disabled):hover {border-color:var(--gold);background:#f4d6a124;color:var(--gold)}
+html[data-offline][data-shows="1"] #enter {background:linear-gradient(100deg,#ffe9bc,#e9bf83);color:#1f1d1a;border:0;
  box-shadow:0 8px 34px rgba(244,214,161,.28),inset 0 0 0 1px #fff3d680}
 html[data-offline] #vrOnly {padding:12px 20px;border:1px solid #e7d2a854;border-radius:999px;
  background:#10192acc;color:#f2e6cf;font-size:14px;letter-spacing:.12em}
@@ -74,7 +79,8 @@ html[data-offline] #directorLink[hidden] {display:none!important}
  html[data-offline] #foyer section {margin:2px 0 6px}
  html[data-offline] #foyer h1 {font-size:clamp(30px,3.8vw,44px);margin:.06em 0 .04em}
  html[data-offline] #foyer #story {margin:5px 0 9px;font-size:13.5px;line-height:1.45;-webkit-line-clamp:1}
- html[data-offline] #enter {padding:10px 24px;font-size:15px}
+ html[data-offline] #enterCinema {padding:10px 24px;font-size:15px}
+ html[data-offline] #enter {padding:10px 20px;font-size:14px}
  html[data-offline] #vrOnly {padding:8px 16px;font-size:13px}
  html[data-offline] #device {margin-top:6px;font-size:12px;min-height:16px}
  html[data-offline] #directorLink {margin-top:6px;padding:4px 10px;gap:8px;font-size:12px}

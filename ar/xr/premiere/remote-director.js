@@ -39,7 +39,7 @@ function telemetry(app,fps,lastError){
  const actor=selection?.actor,loading=busy&&(!s?.canPerform||s.switching||s.venueChange||!c||
   s.media.stageWarmed?.()===false);
  const playing=!!(d?.playing&&!c.ended&&!s.standby&&c.playing&&c.running);
- const phase=lastError?'error':!busy?'foyer':loading?'loading':s.standby?'standby':c.ended?'ended':
+ const phase=lastError?'error':!busy?'foyer':s?.inCinemaLobby?(s.cinemaLoadingId?'loading':'standby'):loading?'loading':s.standby?'standby':c.ended?'ended':
   !playing?'paused':c.time<c.line.introDuration?'intro':'playing';
  const clock=c?{time:round(c.previewSeekTime??c.time),playing,ended:c.ended}:null;
  if(clock)for(const key of beats)clock[key]=c.line[key]??0;
@@ -84,6 +84,18 @@ async function execute(app,{action,payload:p}){
   if(action==='comfort'){app.comfort(!!p.enabled);return;}
  }
  if(busy&&(!s?.canPerform||!s.director||s.switching||s.venueChange))throw Error('舞台加载中，请稍后重试');
+ if(busy&&s.inCinemaLobby){
+  if(action==='openShow'||action==='selectShow'||action==='startShow'||action==='play'||action==='togglePlay'){
+   const targetId=p?.showId??app.state().selected?.id;
+   if(!targetId)throw Error('未指定剧目');
+   const autoStart=action==='startShow'||action==='play'||action==='togglePlay'||(action==='selectShow'&&p?.autoStart===true);
+   if(!await s.selectCinemaShow(targetId,{autoStart}))throw Error('换场预检失败，请检查本机素材');
+   return {message:autoStart?'已从影院启动演出':'已从影院打开片源，进入准备阶段'};
+  }
+  if(action==='mute'){s.activateCinemaItem('mute');return;}
+  if(action==='comfort'){s.activateCinemaItem('comfort');return;}
+  throw Error('当前位于星穹影院大厅，请先选择或下发剧目');
+ }
  if(action==='openShow'){
   if(!busy)return app.openShow({showId:p?.showId,autoStart:false});
   if(p?.showId&&p.showId!==s.blueprint?.id){

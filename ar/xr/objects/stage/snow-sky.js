@@ -87,14 +87,6 @@ export const snowSky=solarSky+snowMapping+panoramaGLSL+`
   vec3 venus=vec3(.14,.055,.064)*bell((d.y-.104)/.064);
   c+=venus*back*(1.-theatreCues.z*.72);
   c=mix(c,vec3(.012,.019,.047),back*(1.-day)*(1.-smoothstep(.035,.11,d.y)));
-  if(d.z>.87){
-   vec3 moon=normalize(vec3(.17365,.052-.022*day,.98481));
-   vec2 q=vec2(dot(d-moon,vec3(.98481,0.,-.17365)),d.y-moon.y)/.0053;
-   float m=length(q);
-   float face=m<1.12?.6+.24*rockNoise(q*3.)+.16*rockNoise(q*9.):0.;
-   float limb=1.-smoothstep(.86,1.12,m);
-   c+=vec3(1.,.81,.62)*(.063*exp2(-m*.86)+face*limb)*(.88-.62*day);
-  }
   #ifndef MORNING
   if(day<.98){
    vec2 uv=d.xz/(1.+d.y)*770.;
@@ -103,18 +95,7 @@ export const snowSky=solarSky+snowMapping+panoramaGLSL+`
    c+=vec3(.65,.81,1.)*star*bell(length(fract(uv)-.5)*4.)*(1.-day)*smoothstep(.055,.32,d.y);
   }
   #endif
-  float disc=1.-smoothstep(.00466-aa,.00466+aa,g);
-  float rim=bell((g-.38162)/.0112);
-  float parhelion=bell((g-.389)/.014)*bell((d.y-sun.y)/.014);
-  #ifdef MORNING
-  const float flash=0.;
-  #else
-  float flash=bell((solarAge+.25)/.035)*bell((d.y-sun.y-.0046)/.00085)*bell(g/.006);
-  #endif
-  vec3 opal=mix(vec3(1.,.26,.092),vec3(.59,.8,1.),smoothstep(.373,.394,g));
-  float ice=theatreCues.x*(1.-theatreCues.z*.28);
-  c+=opal*ice*(.073*rim+.82*parhelion)*airMotion;
-  c+=vec3(.24,4.,1.45)*flash*airMotion;
+  float disc=(1.-smoothstep(.00466-aa,.00466+aa,g))*smoothstep(-.004,.002,d.y);
   c+=mix(vec3(6.2,2.,.36),vec3(9.,7.1,3.75),theatreCues.y)*disc;
   return c;
  }
@@ -144,9 +125,6 @@ export const snowSky=solarSky+snowMapping+panoramaGLSL+`
    }
    c+=sky*(1.-peaks.a);
   }
-  // Near ice crystals catch the sundog even with a ridge behind them.
-  float sundog=bell((g-.389)/.015)*bell((d.y-sun.y)/.009);
-  c+=vec3(.137,.074,.024)*sundog*theatreCues.z*airMotion;
   return c;
  }
 `;

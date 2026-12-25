@@ -209,7 +209,7 @@ async function checkedActor(source,catalog,library,signal,filterIsolated){
  if(source.localSequence){
   const checked=await checkedSequence(source,signal);
   // A checked actor bypasses the runtime's local-file setup. Keep the Range reader's floor fit.
-  if(checked.seq.codec==='sog-quantized'&&!checked.seq.actorCalibration)checked.seq.fitSogFloor=true;
+  if((checked.seq.codec==='sog-quantized'||checked.seq.codec==='chunk-4dv')&&!checked.seq.actorCalibration)checked.seq.fitSogFloor=true;
   return checked;
  }
  if(source.kind!=='local-media')throw Error('不支持的舞者来源');

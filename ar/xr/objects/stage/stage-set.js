@@ -2,6 +2,7 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {pointCaps,punchPass} from './lens.js';
 import {createPillRenderer} from './pill-renderer.js';
 import {buildStudio} from './studio-set.js';
+import {buildCinemaHall} from './cinema-hall.js';
 import {stageDetail} from './detail.js';
 import {stageExperiments} from './experiments.js';
 import {writeRitual} from './opening-rituals.js';
@@ -101,6 +102,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const scenes=[A,C,punch];
  try{
   if(id==='studio')set=buildStudio(layers);
+  else if(id==='cinema-lobby')set=buildCinemaHall(layers,config);
   else{
    if(!Object.prototype.hasOwnProperty.call(BUILDERS,id))throw Error('Unknown stage '+id);
    const {loadSetAssets}=await import('./assets.js');
@@ -154,7 +156,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   ...(premiere?{mixer,spectacle,widgets,setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   }}:{}),
-  compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??id,cardInput:opening?.cardInput,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
+  compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??(id==='cinema-lobby'?'星穹影院':id),cardInput:opening?.cardInput,cinemaLayout:set.cinemaLayout??null,grounding:set.grounding,shadow:set.shadow,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
    ...(premiere?{pmremWidth:assets?.ledger?.pmremWidth??0,decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,
     loadPeakBytes:geometryBytes+textureBytes+(assets?.ledger?.peakPmremBytes??0)}:{}),

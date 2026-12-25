@@ -72,7 +72,8 @@ export class TheatreCamera extends CameraRig{
   if(this.mode!==0)return super.view(w,h,time);
   const narrow=Math.min(1,w/h/1.2);
   c.position.fromArray(SEAT);
-  this.focus.fromArray(FOCUS);
+  if(this.stage==='cinema-lobby')this.focus.set(0,1.48,0);
+  else this.focus.fromArray(FOCUS);
   c.fov=BASE_FOV;
   // Gentle silky cinema FOV breath during the nebula traversal, rock-steady
   // framing during the grotto/folio hover, then soft transition into the main stage.
