@@ -32,7 +32,13 @@ function Find-UnityEditor {
 
     $ucli = Join-Path $env:LOCALAPPDATA "Unity\bin\unity.exe"
     if (Test-Path $ucli) {
-        $lines = & $ucli editors --installed 2>$null
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $lines = & $ucli editors --installed 2>$null
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
         $fallback = $null
         foreach ($line in $lines) {
             if ($line -match "([A-Z]:\\[^\t]+Unity\.exe)") {

@@ -18,6 +18,8 @@ namespace Lumina.Tests
             var shaft = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFollowShaft.shader");
             var sigil = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFloorSigil.shader");
             var simple = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaSimpleColor.shader");
+            var gltfPbr = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaGltfPbr.shader");
+            var mote = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaParticleMote.shader");
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");
             Assert.IsNotNull(radix, "GaussianRadixSort.compute missing");
@@ -26,12 +28,16 @@ namespace Lumina.Tests
             Assert.IsNotNull(shaft, "LuminaFollowShaft.shader missing");
             Assert.IsNotNull(sigil, "LuminaFloorSigil.shader missing");
             Assert.IsNotNull(simple, "LuminaSimpleColor.shader missing");
+            Assert.IsNotNull(gltfPbr, "LuminaGltfPbr.shader missing");
+            Assert.IsNotNull(mote, "LuminaParticleMote.shader missing");
 
             Assert.IsFalse(ShaderUtil.ShaderHasError(render), "GaussianSplatRender.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(sky), "LuminaTwilightSky.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(shaft), "LuminaFollowShaft.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(sigil), "LuminaFloorSigil.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(simple), "LuminaSimpleColor.shader has compile errors");
+            Assert.IsFalse(ShaderUtil.ShaderHasError(gltfPbr), "LuminaGltfPbr.shader has compile errors");
+            Assert.IsFalse(ShaderUtil.ShaderHasError(mote), "LuminaParticleMote.shader has compile errors");
 
             Assert.IsTrue(pre.HasKernel("CSResetArgs"));
             Assert.IsTrue(pre.HasKernel("CSPreprocess"));

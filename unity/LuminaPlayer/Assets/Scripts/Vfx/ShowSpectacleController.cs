@@ -390,7 +390,7 @@ namespace Lumina.Vfx
             shape.enabled = false;
 
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            Shader particleShader = unlit ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            Shader particleShader = Shader.Find("Lumina/ParticleMote") ?? unlit;
             if (particleShader != null)
             {
                 _swarmMat = new Material(particleShader) { color = new Color(1f, 0.72f, 0.28f, 1f) };

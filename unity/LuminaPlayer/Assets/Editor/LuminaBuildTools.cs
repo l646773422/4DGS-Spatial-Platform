@@ -130,7 +130,9 @@ namespace Lumina.Editor
             // Never add URP uber-shaders (URP/Lit has 500k+ variants if variant stripping is disabled).
             string[] requiredShaders =
             {
+                "Lumina/GltfPbr",
                 "Lumina/SimpleColor",
+                "Lumina/ParticleMote",
                 "Lumina/GaussianSplatRender",
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
@@ -272,7 +274,7 @@ namespace Lumina.Editor
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.clearFlags = CameraClearFlags.Skybox;
             cam.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 1f);
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 200f;
@@ -301,6 +303,7 @@ namespace Lumina.Editor
             var skySh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaTwilightSky.shader");
             var shaftSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFollowShaft.shader");
             var sigilSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFloorSigil.shader");
+            var gltfPbrSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaGltfPbr.shader");
 
             var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
             splatRenderer.preprocessShader = preCs;
@@ -316,6 +319,7 @@ namespace Lumina.Editor
             stageMgr.stageRoot = stageGo.transform;
             stageMgr.keyLight = light;
             stageMgr.twilightSkyShader = skySh;
+            stageMgr.gltfPbrShader = gltfPbrSh;
 
             var spectacle = appGo.AddComponent<ShowSpectacleController>();
             spectacle.stageRoot = stageGo.transform;

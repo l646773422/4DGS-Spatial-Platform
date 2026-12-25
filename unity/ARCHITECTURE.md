@@ -15,7 +15,7 @@ Provide a high-capacity native XR and desktop 3DGS/4DGS player in Unity 6 LTS (`
 - **Stages, HDR Lighting & Dynamic Widgets (`Assets/Scripts/Stages/`)**:
   - `StageManager`: Loads all 9 LUMINA stages — 7 `premiere/stage.glb` (`EXT_meshopt_compression` + `KHR_texture_basisu` KTX2 via `glTFast` + `com.unity.cloud.ktx` + `com.unity.meshopt.decompress`) + `premiere/house.hdr` equirectangular panoramas, `snow-sunrise-16k` 6-face cubemap, and procedural `neon-arena` — with `LightIntensityCurve`-driven ambient/key lighting.
   - `StageWidgetsBuilder`: Builds and animates all 6 `ShowBlueprint v2` dynamic stage widgets (`halo-ring`, `top-light-rig`, `scoreboard`, `crystal-shards`, `balloon-cluster`, `basketball-hoop`).
-  - Dedicated URP shaders (`LuminaTwilightSky.shader`, `LuminaFollowShaft.shader`, `LuminaFloorSigil.shader`, `LuminaSimpleColor.shader`) keep build shader variants minimal while supporting Single-Pass Instanced Stereo.
+  - Dedicated URP shaders (`LuminaGltfPbr.shader` + `LuminaGltfMaterialGenerator`, `LuminaTwilightSky.shader`, `LuminaFollowShaft.shader`, `LuminaFloorSigil.shader`, `LuminaParticleMote.shader`, `LuminaSimpleColor.shader`) prevent URP/glTFast ShaderGraph stripping (magenta materials) and keep build shader variants minimal while supporting Single-Pass Instanced Stereo and HDR IBL reflections.
 - **Stage Spectacle VFX (`Assets/Scripts/Vfx/`)**:
   - `ShowSpectacleController`: Interactive Star Core ignition orb (3 counter-rotating rings + launch flight), volumetric Follow Shaft spotlight cone, Floor Sigil with interactive radial Wave Ripples, and 420-mote orbiting Particle Swarm driven by `curves.particleDensity` and effect motif.
 - **XR / Desktop Interactions & Grabbable 3DGS Props (`Assets/Scripts/Interaction/`)**:

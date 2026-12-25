@@ -20,6 +20,7 @@ namespace Lumina.Stages
         public Transform stageRoot;
         public Light keyLight;
         public Shader twilightSkyShader;
+        public Shader gltfPbrShader;
         public StageWidgetsBuilder widgetsBuilder;
 
         private GameObject _loadedStageInstance;
@@ -37,11 +38,16 @@ namespace Lumina.Stages
         private static readonly int IdScoreTime = Shader.PropertyToID("_ScoreTime");
         private static readonly int IdHdrTex = Shader.PropertyToID("_HdrTex");
         private static readonly int IdHdrMix = Shader.PropertyToID("_HdrMix");
+        private static readonly int IdGlobalEnvHdr = Shader.PropertyToID("_LuminaEnvHdr");
+        private static readonly int IdGlobalEnvHasHdr = Shader.PropertyToID("_LuminaEnvHasHdr");
+        private static readonly int IdGlobalEnvIntensity = Shader.PropertyToID("_LuminaEnvIntensity");
 
         private void Awake()
         {
             if (twilightSkyShader == null)
                 twilightSkyShader = Shader.Find("Lumina/TwilightSky");
+            if (gltfPbrShader == null)
+                gltfPbrShader = Shader.Find("Lumina/GltfPbr");
             if (widgetsBuilder == null)
                 widgetsBuilder = gameObject.AddComponent<StageWidgetsBuilder>();
             EnsureSkyDome();
@@ -109,6 +115,7 @@ namespace Lumina.Stages
             {
                 keyLight.intensity = Mathf.Clamp(_baseKeyIntensity * intensity, 0.05f, 3.0f);
             }
+            Shader.SetGlobalFloat(IdGlobalEnvIntensity, Mathf.Clamp(intensity, 0.35f, 2.2f));
 
             if (_skyMaterial != null)
             {
@@ -195,7 +202,8 @@ namespace Lumina.Stages
 
             try
             {
-                var gltf = new GltfImport();
+                var matGen = new LuminaGltfMaterialGenerator(gltfPbrShader);
+                var gltf = new GltfImport(materialGenerator: matGen);
                 bool ok = await gltf.Load(glbBytes, new Uri(sourceUri));
                 if (!ok)
                 {
@@ -318,6 +326,7 @@ namespace Lumina.Stages
                 _cubemapSkyboxMat = new Material(sky6);
                 for (int i = 0; i < 6; i++) _cubemapSkyboxMat.SetTexture(props[i], faces[i]);
                 RenderSettings.skybox = _cubemapSkyboxMat;
+                if (Camera.main != null) Camera.main.clearFlags = CameraClearFlags.Skybox;
                 if (_skyDome != null) _skyDome.SetActive(false);
                 Debug.Log("[Lumina.Stage] Loaded snow-sunrise-16k 6-sided cubemap skybox.");
             }
@@ -398,6 +407,8 @@ namespace Lumina.Stages
                 _skyMaterial.SetTexture(IdHdrTex, tex != null ? tex : Texture2D.blackTexture);
                 _skyMaterial.SetFloat(IdHdrMix, tex != null ? 0.85f : 0f);
             }
+            Shader.SetGlobalTexture(IdGlobalEnvHdr, tex != null ? tex : Texture2D.blackTexture);
+            Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
         }
 
         private void ClearStageObjects()

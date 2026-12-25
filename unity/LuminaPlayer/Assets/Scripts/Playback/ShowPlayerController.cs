@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -71,6 +72,14 @@ namespace Lumina.Playback
         {
             _localRepoRoot = FindLocalRepoRoot();
             _lanClient = new LuminaLanClient(lanServerUrl);
+
+            string visualOutDir = GetCommandLineArg("-lumina-visual-test");
+            if (!string.IsNullOrEmpty(visualOutDir))
+            {
+                StartCoroutine(RunVisualSelfTestCoroutine(visualOutDir));
+                return;
+            }
+
             if (autoLoadOnStart)
             {
                 _ = LoadInitialContentAsync();
@@ -551,6 +560,122 @@ namespace Lumina.Playback
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndArea();
+        }
+
+        private static string GetCommandLineArg(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            }
+            return null;
+        }
+
+        private IEnumerator RunVisualSelfTestCoroutine(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            Debug.Log($"[Lumina.VisualTest] Starting visual sweep -> {outDir}");
+
+            Task initTask = LoadInitialContentAsync();
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
+                yield return null;
+
+            // Allow GLB + HDR async tasks to settle
+            yield return new WaitForSecondsRealtime(2.5f);
+
+            // 1. Default show (celestial-pavilion GLB + HDR + id01 awakened + VFX)
+            _playbackClock = 10.5;
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_celestial_pavilion.png"));
+
+            // 2. Prism Nova + X-Ray Lens (Core) + Wave Ripple
+            Task t2 = SwitchStageOnlyAsync("prism-nova");
+            while (!t2.IsCompleted) yield return null;
+            interactionController?.CycleXrayMode();
+            spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_prism_nova_xray.png"));
+            // Turn X-Ray off (1->2->3->0)
+            if (interactionController != null)
+            {
+                while (interactionController.XrayMode != 0) interactionController.CycleXrayMode();
+            }
+
+            // 3. Procedural Neon Arena + all 6 dynamic widgets
+            Task t3 = SwitchStageOnlyAsync("neon-arena");
+            while (!t3.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_neon_arena_widgets.png"));
+
+            // 4. Snow Sunrise 16K Cubemap + Showcase Table & 5 Static 3DGS Props
+            Task t4 = SwitchStageOnlyAsync("snow-sunrise-16k");
+            while (!t4.IsCompleted) yield return null;
+            if (propManager != null)
+            {
+                Task tp = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                while (!tp.IsCompleted) yield return null;
+            }
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "04_snow_sunrise_props.png"));
+            if (propManager != null && propManager.ShowcaseTableActive)
+            {
+                Task tc = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                while (!tc.IsCompleted) yield return null;
+            }
+
+            // 5. Dunhuang Grotto GLB + Actor GPU FX (Stardust)
+            Task t5 = SwitchStageOnlyAsync("dunhuang-grotto");
+            while (!t5.IsCompleted) yield return null;
+            interactionController?.CycleActorFxPreview(); // Scan
+            interactionController?.CycleActorFxPreview(); // Stardust
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "05_dunhuang_stardust_fx.png"));
+            interactionController?.ClearManualFxOverride();
+
+            // 6. Cyber Observatory GLB + remote GSSEQ sequence (if available)
+            Task t6 = SwitchStageOnlyAsync("cyber-observatory");
+            while (!t6.IsCompleted) yield return null;
+            if (_availableSequences.Count > 0)
+            {
+                var seq = _availableSequences[0];
+                Task ts = LoadRemoteSequenceAsync(seq.Id, seq.Codec == "sog-quantized", "VisualTest GSSEQ");
+                while (!ts.IsCompleted) yield return null;
+            }
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "06_cyber_observatory_seq.png"));
+
+            Debug.Log("[Lumina.VisualTest] COMPLETE (6 screenshots saved).");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit(0);
+        }
+
+        private static IEnumerator CaptureVisualFrame(string path)
+        {
+            yield return null;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            int w = Screen.width;
+            int h = Screen.height;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply(false, false);
+
+            // Count Unity InternalErrorShader magenta pixels (#FF00FF) as an automated sanity metric
+            Color32[] px = tex.GetPixels32();
+            int magenta = 0;
+            for (int i = 0; i < px.Length; i++)
+            {
+                if (px[i].r > 240 && px[i].g < 15 && px[i].b > 240) magenta++;
+            }
+            float magPct = px.Length > 0 ? (100f * magenta / px.Length) : 0f;
+
+            byte[] png = tex.EncodeToPNG();
+            Destroy(tex);
+            File.WriteAllBytes(path, png);
+            Debug.Log($"[Lumina.VisualTest] Captured {Path.GetFileName(path)} ({w}x{h}, {png.Length / 1024} KiB, magenta={magPct:F2}%)");
+            yield return null;
         }
 
         private static string FindLocalRepoRoot()
