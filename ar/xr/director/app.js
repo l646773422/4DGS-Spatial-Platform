@@ -8,7 +8,7 @@ const icons={
  open:'M3 6h18v12H3z M8 20h8 M10 10l5 2-5 2z',
  play:'M6 3v18l14-9Z',pause:'M8 5v14M16 5v14',skip:'M4 5v14l11-7Z M19 5v14',
  replay:'M3 4v6h6 M3 10a9 9 0 119 11 9 9 0 01-8-5',
- standby:'M12 2v10 M6 6a9 9 0 1012 0',exit:'M11 4H4v16h7M9 12h12m-5-5 5 5-5 5',
+ standby:'M12 2v10 M6 6a9 9 0 1012 0',cinema:'M3 6.5A1.5 1.5 0 014.5 5h15A1.5 1.5 0 0121 6.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 15.5Z M8 20h8 M12 17v3 M7 9h3v4H7Z M14 9h3v4h-3Z',exit:'M11 4H4v16h7M9 12h12m-5-5 5 5-5 5',
  wave:'M5 4a12 12 0 010 16 M10 2a15 15 0 010 20 M15 1a19 19 0 010 22',
  star:'M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z M19 3v4M17 5h4',
  lotus:'M12 20Q2 19 2 8Q12 10 12 20Q22 19 22 8Q12 10 12 20 M8 10Q8 6 12 2Q16 6 16 10',
@@ -25,15 +25,68 @@ function icon(name){
  path.setAttribute('d',icons[name]);el.append(path);return el;
 }
 for(const el of document.querySelectorAll('[data-icon]'))el.replaceWith(icon(el.dataset.icon));
-const phases={foyer:'大厅',loading:'加载中',standby:'准备阶段',intro:'序章',playing:'演出中',paused:'已暂停',ended:'已结束',error:'异常'};
+const phases={foyer:'大厅',cinema:'星穹影院',loading:'加载中',standby:'准备阶段',intro:'序章',playing:'演出中',paused:'已暂停',ended:'已结束',error:'异常'};
 const toggles={palm:'palmMode',lens:'lens',sandbox:'sandbox',comfort:'reducedMotion',mute:'muted',reality:'isInVr',kioskLock:'kioskLock'};
 const marks=['序章','苏醒','飞花','定格','释放','消散'];
 const pressed=(el,on)=>el.setAttribute('aria-pressed',String(!!on));
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
 const time=t=>new Date(Math.max(0,t||0)*1000).toISOString().slice(14,21);
 const online=()=>[...devices.values()].filter(d=>d.online);
-const devices=new Map(),rows=new Map(),pending=new Map();
-let focus,all=false,connected=false,dragging=false,toastTimer,lastCasts,lastBeats,stream;
+const devices=new Map(),rows=new Map(),pending=new Map(),transientEvents=new Map();
+let focus,all=false,connected=false,dragging=false,toastTimer,activityTimer,lastCasts,lastBeats,stream;
+
+function trackTransient(deviceId,t){
+ if(!deviceId||!t)return;
+ let rec=transientEvents.get(deviceId);
+ if(!rec){rec={snapSeq:0,cueAt:null,label:'',until:0};transientEvents.set(deviceId,rec);}
+ const now=performance.now();
+ if(t.snapEvent?.seq&&t.snapEvent.seq!==rec.snapSeq){
+  rec.snapSeq=t.snapEvent.seq;
+  rec.label=t.snapEvent.kind==='exit'?'响指退场':t.snapEvent.kind==='summon'?'响指启幕':'触发响指';
+  rec.until=now+2400;
+ }else if(t.cue?.at!=null&&t.cue.at!==rec.cueAt){
+  rec.cueAt=t.cue.at;
+  const side=t.cue.side==='left'?'左手':t.cue.side==='right'?'右手':'';
+  rec.label=t.cue.kind==='wave'?`${side}挥手光波`:`${side}手势互动`;
+  rec.until=now+2000;
+ }
+}
+
+function describeActivity(d,t){
+ if(!d?.online||!t)return null;
+ const now=performance.now();
+ if(t.snapFeedback?.phase==='ready')return {text:'响指就绪 · 即将触发',kind:'hot'};
+ if(t.snapFeedback?.phase==='charging'){
+  const pct=Math.min(100,Math.max(0,Math.round((t.snapFeedback.progress||0)*100)));
+  return {text:`响指蓄力 ${pct}%`,kind:'hot'};
+ }
+ const rec=transientEvents.get(d.deviceId);
+ if(rec&&rec.until>now)return {text:rec.label,kind:'hot'};
+ if(t.telekinesis?.phase==='locked'||t.telekinesis?.phase==='priming'){
+  return {text:t.telekinesis.phase==='locked'?'隔空控舞 · 移动旋转中':'隔空控舞 · 对准锁定中',kind:'hot'};
+ }
+ if(t.palmAnchor||t.flags?.palmMode)return {text:'掌上舞者模式',kind:'hot'};
+ if(t.lens?.center)return {text:'双手透视手环',kind:'hot'};
+ if(t.phase==='cinema'||t.stageId==='cinema-lobby'){
+  const c=t.cinema;
+  if(c?.settingsOpen)return {text:'影院 · 调整画面配置',kind:'hot'};
+  if(typeof c?.focus==='string'&&c.focus.startsWith('show:')){
+   const sid=c.focus.slice(5);
+   const title=library.items.find(r=>r.id===sid)?.title??d.availableShows?.find?.(r=>r.id===sid)?.title??sid;
+   return {text:`影院 · 瞄准《${title}》`,kind:'active'};
+  }
+  if(c?.focus==='exit')return {text:'影院 · 瞄准退出按钮',kind:'active'};
+  if(c?.focus)return {text:'影院 · 瞄准工具栏',kind:'active'};
+ }
+ if(t.dock?.focus)return {text:`瞄准控制栏 · ${t.dock.focus}`,kind:'active'};
+ if(Array.isArray(t.rays)&&t.rays.some(r=>r.hit))return {text:'射线对准目标',kind:'active'};
+ if(Array.isArray(t.hands)&&t.hands.length){
+  const label=t.hands.length>=2?'追踪双手':(t.hands[0].side==='left'?'追踪左手':'追踪右手');
+  return {text:label,kind:'idle'};
+ }
+ if(Array.isArray(t.rays)&&t.rays.length)return {text:'射线指向中',kind:'idle'};
+ return null;
+}
 const library=await openLibrary(null,AbortSignal.timeout(10000)).catch(()=>({items:[]}));
 export const monitor=new Monitor(library);
 const current=()=>devices.get(focus);
@@ -143,6 +196,16 @@ function render(){
  set($('phase'),!d?'待机':!d.online?'离线':phases[t?.phase]||'连接中');
  set($('zone'),!t?.viewer?'':t.viewer.inZone?'观影区内':'偏离观影区');
  $('zone').classList.toggle('away',t?.viewer?.inZone===false);
+ const act=describeActivity(d,t),actEl=$('activity');
+ if(actEl){
+  actEl.hidden=!act;
+  if(act){set(actEl,act.text);actEl.dataset.kind=act.kind;}
+ }
+ clearTimeout(activityTimer);
+ const rec=d&&transientEvents.get(d.deviceId);
+ if(rec&&rec.until>performance.now()){
+  activityTimer=setTimeout(()=>render(),Math.max(80,rec.until-performance.now()+40));
+ }
  set($('notice'),!library.directorEnabled?'请使用局域网主服务打开本页（8765 或 8443）':
   !d?'在同一服务上打开星穹剧场，设备将自动接入':t?.lastError||
   (monitor.actorMismatch?'头显舞者（'+monitor.actorMismatch+'）未在电脑 local-media 索引，监看暂用默认舞者':
@@ -207,6 +270,7 @@ function connect(){
   const {deviceId,telemetry}=JSON.parse(e.data),d=devices.get(deviceId);
   if(!d)return;
   d.telemetry=telemetry;
+  trackTransient(deviceId,telemetry);
   if(deviceId===focus)render();else renderDevice(d);
  });
  stream.addEventListener('ack',e=>{

@@ -64,6 +64,9 @@ main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(386px,1fr);paddi
 .hud span:not(:empty),#notice:not(:empty),#legend,#toast{background:#081017dc;backdrop-filter:blur(10px);border-radius:5px;padding:6px 10px}
 #phase:before{color:var(--accent)}
 #zone.away{color:var(--amber)}
+#activity{border:1px solid #f4d6a166;color:#ffebc2;font-weight:600}
+#activity[data-kind=hot]{border-color:#ffd180cc;background:#3a270ce6;color:#fff2cc}
+#activity[data-kind=idle]{border-color:#73e3cb44;color:#bceee3;font-weight:400}
 #notice{bottom:16px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:93%;font-size:13px;color:#ccd7df}
 #radar{width:clamp(128px,23%,201px);right:12px;bottom:12px;aspect-ratio:1;pointer-events:none}
 #stage[data-view=radar] #radar{width:auto;height:76%;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
@@ -110,6 +113,7 @@ aside section+section{border-top:1px solid var(--line)}
 .pad .go,.pad .go:hover{background:var(--accent);color:#0c2923;font-weight:bold;border-color:transparent}
 .pad .go:hover{filter:brightness(1.1)}
 .go svg{color:inherit;fill:currentColor}
+.pad .danger{grid-column:1 / -1}
 .pad .danger,.danger svg{color:#ffa699}
 #shows{grid-template-columns:repeat(4,minmax(0,1fr));max-height:19vh;overflow:auto;scrollbar-width:thin}
 #shows button{display:block;text-align:left;background-size:cover;background-position:center;font-size:13px;overflow:hidden;text-overflow:ellipsis;padding:clamp(20px,3.6vh,50px) 8px 6px;text-shadow:0 1px 3px black;color:white}
