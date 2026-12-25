@@ -141,9 +141,9 @@ namespace Lumina.Interaction
                 actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, palmTarget, dt * 10f);
             }
 
-            // Compute active pointer ray (VR right controller or desktop mouse)
+            // Compute active pointer ray (VR right controller/hand-aim or desktop mouse)
+            // Visual VR ray + hit reticle is rendered globally by XrPointerRayVisual
             bool hasRay = TryGetPointerRay(input, out Ray ray);
-            UpdateLaserVisual(hasRay && XRSettings.isDeviceActive, ray);
 
             // X-Ray Lens tracking
             if (XrayMode > 0 && hasRay)

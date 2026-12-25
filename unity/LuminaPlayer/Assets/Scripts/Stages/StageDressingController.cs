@@ -229,6 +229,13 @@ namespace Lumina.Stages
             UpdateMat(_extraMatB);
             for (int i = 0; i < _ownedMaterials.Count; i++) UpdateMat(_ownedMaterials[i]);
 
+            float hazeGain = Mathf.Clamp01((gain - 0.05f) * 2.4f);
+            if (_hazeMat != null)
+            {
+                _hazeMat.SetFloat(IdAlpha, 0.34f * hazeGain);
+            }
+            bool showHaze = hazeGain > 0.01f;
+
             for (int i = 0; i < _lanternPivots.Count; i++)
             {
                 var (piv, _, idx) = _lanternPivots[i];
@@ -248,7 +255,12 @@ namespace Lumina.Stages
             {
                 Quaternion camRot = Camera.main.transform.rotation;
                 for (int i = 0; i < _billboardHazes.Count; i++)
-                    if (_billboardHazes[i] != null) _billboardHazes[i].rotation = camRot;
+                {
+                    var hz = _billboardHazes[i];
+                    if (hz == null) continue;
+                    if (hz.gameObject.activeSelf != showHaze) hz.gameObject.SetActive(showHaze);
+                    if (showHaze) hz.rotation = camRot;
+                }
             }
         }
 

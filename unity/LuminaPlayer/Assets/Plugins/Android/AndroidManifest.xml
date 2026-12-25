@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools"
+          android:installLocation="auto">
+
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+  <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
+  <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+  <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+
+  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+  <uses-feature android:name="android.hardware.vulkan.version" android:required="true" />
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+  <queries>
+    <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+    <intent>
+      <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+    </intent>
+    <intent>
+      <action android:name="org.khronos.openxr.OpenXRApiLayerService" />
+    </intent>
+  </queries>
+
+  <application android:label="@string/app_name"
+               android:icon="@mipmap/app_icon"
+               android:extractNativeLibs="true"
+               android:usesCleartextTraffic="true">
+
+    <!-- PICO OS Immersive VR / OpenXR declarations (fixes 2D AndroidApp window black screen) -->
+    <meta-data android:name="pvr.app.type" android:value="vr" />
+    <meta-data android:name="pvr.display.refresh_rate" android:value="90" />
+    <meta-data android:name="handtracking" android:value="1" />
+    <meta-data android:name="pvr.app.splash" android:value="0" />
+    <meta-data android:name="enable_vst" android:value="1" />
+
+    <activity android:name="com.unity3d.player.UnityPlayerActivity"
+              android:theme="@style/UnityThemeSelector"
+              android:screenOrientation="landscape"
+              android:launchMode="singleTask"
+              android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+              android:resizeableActivity="false"
+              android:hardwareAccelerated="false"
+              android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+        <category android:name="com.oculus.intent.category.VR" />
+      </intent-filter>
+      <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+      <meta-data android:name="pvr.app.type" android:value="vr" />
+    </activity>
+  </application>
+</manifest>

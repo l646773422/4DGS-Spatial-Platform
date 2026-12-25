@@ -8,6 +8,7 @@
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.XR.Management",
     "Unity.XR.OpenXR",
+    "Unity.XR.OpenXR.Editor",
     "Unity.XR.Hands",
     "UnityEngine.UI",
     "glTFast"

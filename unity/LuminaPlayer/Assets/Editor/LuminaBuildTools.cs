@@ -107,13 +107,14 @@ namespace Lumina.Editor
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.i3dv.luminaplayer");
 
-            // Android / PICO: Vulkan only, IL2CPP, ARM64, API 29+
+            // Android / PICO: Vulkan only, IL2CPP, ARM64, API 29+, standard UnityPlayerActivity (rock-solid PICO OpenXR)
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
-            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
             PlayerSettings.stereoRenderingPath = StereoRenderingPath.Instancing;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
@@ -135,9 +136,13 @@ namespace Lumina.Editor
                 "Lumina/GltfPbr",
                 "Lumina/SimpleColor",
                 "Lumina/ParticleMote",
+                "Lumina/AmbientMote",
                 "Lumina/CinemaDome",
                 "Lumina/CinemaFloor",
                 "Lumina/WormholeTunnel",
+                "Lumina/WormholeNebula",
+                "Lumina/WormholeStreaks",
+                "Lumina/WormholeSparkles",
                 "Lumina/GaussianSplatRender",
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
@@ -240,6 +245,37 @@ namespace Lumina.Editor
                 {
                     openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
                     openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
+                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.SRPFoveation;
+                    openXrSettings.spacewarpMotionVectorTextureFormat = OpenXRSettings.SpaceWarpMotionVectorTextureFormat.RGBA16f;
+
+                    // Filter by exact CLR type name so MicrosoftHandInteraction (which shares featureId with XR Hands!)
+                    // is NEVER enabled on PICO (eliminating XR_ERROR_PATH_UNSUPPORTED).
+                    string[] enableTypeNames =
+                    {
+                        "UnityEngine.XR.OpenXR.Features.Interactions.OculusTouchControllerProfile",
+                        "UnityEngine.XR.OpenXR.Features.Interactions.KHRSimpleControllerProfile",
+                        "UnityEngine.XR.OpenXR.Features.Interactions.HandInteractionProfile",
+                        "UnityEngine.XR.OpenXR.Features.Interactions.HandCommonPosesInteraction",
+                        "UnityEngine.XR.Hands.OpenXR.HandTracking",
+                        "UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature",
+                        "UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings.XrPerformanceSettingsFeature",
+                        "Lumina.XR.LuminaOpenXrHardwareFeature"
+                    };
+                    var allFeatures = openXrSettings.GetFeatures();
+                    if (allFeatures != null)
+                    {
+                        foreach (var feat in allFeatures)
+                        {
+                            if (feat == null) continue;
+                            string typeName = feat.GetType().FullName ?? "";
+                            bool want = Array.IndexOf(enableTypeNames, typeName) >= 0;
+                            if (feat.enabled != want)
+                            {
+                                feat.enabled = want;
+                                EditorUtility.SetDirty(feat);
+                            }
+                        }
+                    }
                     EditorUtility.SetDirty(openXrSettings);
                 }
                 EditorUtility.SetDirty(generalSettings);
@@ -308,9 +344,15 @@ namespace Lumina.Editor
             Directory.CreateDirectory(Path.Combine(Application.dataPath, "Scenes"));
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Camera + Desktop Orbit fallback
+            // 6DoF XR Origin Rig -> Camera Offset -> Main Camera (+ Desktop Orbit fallback when non-XR)
+            var xrOriginGo = new GameObject("XR Origin");
+            var xrOrigin = xrOriginGo.AddComponent<XrOriginRig>();
+            var camOffsetGo = new GameObject("Camera Offset");
+            camOffsetGo.transform.SetParent(xrOriginGo.transform, false);
+
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
+            camGo.transform.SetParent(camOffsetGo.transform, false);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.Skybox;
             cam.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
@@ -323,6 +365,9 @@ namespace Lumina.Editor
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             var orbitCam = camGo.AddComponent<DesktopOrbitCamera>();
+            xrOrigin.cameraOffset = camOffsetGo.transform;
+            xrOrigin.xrCamera = cam;
+            xrOrigin.EnsureHierarchy();
 
             // Global URP Post-Processing Volume: subtle Bloom for lanterns, moon, lotus flame & aurora curtains
             var volGo = new GameObject("GlobalPostVolume");
@@ -421,6 +466,12 @@ namespace Lumina.Editor
             openingCeremony.simpleColorShader = simpleColorSh;
 
             var handsBridge = appGo.AddComponent<OpenXrHandsBridge>();
+            handsBridge.xrOrigin = xrOrigin;
+            var pointerRay = appGo.AddComponent<XrPointerRayVisual>();
+            var nativeAtmosphere = appGo.AddComponent<NativeStageAtmosphere>();
+            xrBoot.xrOrigin = xrOrigin;
+            xrBoot.handsBridge = handsBridge;
+
             var gestureVfx = appGo.AddComponent<GestureVfxAndConsole>();
             var lotusRelic = appGo.AddComponent<LotusRelicController>();
             lotusRelic.actorTransform = actorGo.transform;
@@ -437,6 +488,9 @@ namespace Lumina.Editor
             controller.viewingZoneGuide = viewingGuide;
             controller.openingCeremony = openingCeremony;
             controller.handsBridge = handsBridge;
+            controller.xrOrigin = xrOrigin;
+            controller.pointerRay = pointerRay;
+            controller.nativeAtmosphere = nativeAtmosphere;
             controller.gestureVfx = gestureVfx;
             controller.lotusRelic = lotusRelic;
             controller.orbitCamera = orbitCam;

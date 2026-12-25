@@ -35,6 +35,9 @@ namespace Lumina.Playback
         public ViewingZoneGuide viewingZoneGuide;
         public OpeningCeremonyController openingCeremony;
         public OpenXrHandsBridge handsBridge;
+        public XrOriginRig xrOrigin;
+        public XrPointerRayVisual pointerRay;
+        public NativeStageAtmosphere nativeAtmosphere;
         public GestureVfxAndConsole gestureVfx;
         public LotusRelicController lotusRelic;
         public DesktopOrbitCamera orbitCamera;
@@ -96,6 +99,19 @@ namespace Lumina.Playback
             _lanClient = new LuminaLanClient(lanServerUrl);
             if (orbitCamera == null && Camera.main != null)
                 orbitCamera = Camera.main.GetComponent<DesktopOrbitCamera>();
+            if (xrOrigin == null)
+                xrOrigin = FindFirstObjectByType<XrOriginRig>();
+            if (handsBridge != null && handsBridge.xrOrigin == null)
+                handsBridge.xrOrigin = xrOrigin;
+            if (xrBootstrap != null)
+            {
+                if (xrBootstrap.xrOrigin == null) xrBootstrap.xrOrigin = xrOrigin;
+                if (xrBootstrap.handsBridge == null) xrBootstrap.handsBridge = handsBridge;
+            }
+            if (pointerRay == null)
+                pointerRay = GetComponent<XrPointerRayVisual>() ?? gameObject.AddComponent<XrPointerRayVisual>();
+            if (nativeAtmosphere == null)
+                nativeAtmosphere = GetComponent<NativeStageAtmosphere>() ?? gameObject.AddComponent<NativeStageAtmosphere>();
 
             WireCinemaAndDockEvents();
 
@@ -178,7 +194,13 @@ namespace Lumina.Playback
                     }
                 };
                 stageDock.OnNextVenue += AdvanceToNextShow;
-                stageDock.OnRecenter += () => orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                stageDock.OnRecenter += () =>
+                {
+                    if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
+                        xrOrigin.RecenterToPremiereSeat();
+                    else
+                        orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                };
                 stageDock.OnTogglePalm += () => interactionController?.TogglePalmMode();
                 stageDock.OnToggleLens += () => interactionController?.CycleXrayMode();
                 stageDock.OnToggleComfort += ToggleComfort;
@@ -264,6 +286,7 @@ namespace Lumina.Playback
             audioController?.StopAndClear();
             stageManager?.ClearForLobby();
             spectacleController?.SetVisible(false);
+            nativeAtmosphere?.SetVisible(false);
             openingCeremony?.HideAll();
             gestureVfx?.SetConsoleVisible(false);
             lotusRelic?.SetActive(false);
@@ -303,7 +326,11 @@ namespace Lumina.Playback
             finally
             {
                 cinemaLobby?.CloseLobby();
-                orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
+                    xrOrigin.RecenterToPremiereSeat();
+                else
+                    orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
                 openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
                 bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
                 _standby = wantsStandby;
@@ -617,7 +644,11 @@ namespace Lumina.Playback
             float dt = Time.deltaTime;
             if (dt > 1e-5f) _smoothedFps = Mathf.Lerp(_smoothedFps, 1f / dt, 0.08f);
 
-            _input.Poll();
+            // Poll OpenXR 21-joint hands first (in XR Origin world space) so bare-hand pinch aim feeds XrInputAdapter
+            handsBridge?.PollHands(dt);
+            _input.Poll(xrOrigin, handsBridge);
+            pointerRay?.UpdateRay(_input);
+
             if (_input.ToggleHudPressed)
             {
                 showDebugHud = !showDebugHud;
@@ -627,15 +658,14 @@ namespace Lumina.Playback
 
             if (_inCinemaLobby)
             {
-                handsBridge?.PollHands(dt);
                 cinemaLobby?.UpdateLobby(_input, dt);
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
+                nativeAtmosphere?.SetVisible(false);
                 return;
             }
 
-            // Poll OpenXR 21-joint hands & run 6-tier gesture priority arbiter
-            handsBridge?.PollHands(dt);
+            // Run 6-tier gesture priority arbiter with eye-local world-space hands
             HandFrame21 leftHand = handsBridge != null ? handsBridge.LeftHand : default;
             HandFrame21 rightHand = handsBridge != null ? handsBridge.RightHand : default;
             Transform camT = Camera.main != null ? Camera.main.transform : transform;
@@ -743,7 +773,12 @@ namespace Lumina.Playback
             {
                 AdvanceToNextShow();
             }
-            if (actorRenderer != null && (interactionController == null || !interactionController.PalmModeActive))
+            if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
+            {
+                // In 6DoF VR, thumbsticks smoothly walk & turn the viewer's XR Origin around the stage
+                xrOrigin.ApplyVrLocomotion(_input.MoveStick, _input.TurnAxis, dt);
+            }
+            else if (actorRenderer != null && (interactionController == null || !interactionController.PalmModeActive))
             {
                 if (_input.MoveStick.sqrMagnitude > 0.04f)
                 {
@@ -857,7 +892,11 @@ namespace Lumina.Playback
             // Evaluate actionCues[] & stage-specific couplings (tideAt / alignmentAt)
             ActionCouplingState coupling = ActionCuesEvaluator.Evaluate(_line, _blueprint?.ActionCues, _playbackClock, clipTime);
 
-            // Update Stage Atmosphere, Widgets & Show Spectacle VFX
+            // Hide stage geometry & transparent lanterns cleanly while inside deep-space wormhole prologue
+            bool showStageNow = _inVrMode && (_standby || _lastOpening.StageReveal > 0.01f);
+            stageManager?.SetStageAndDressingVisible(showStageNow);
+
+            // Update Stage Atmosphere, Widgets, Native GPU Ambient Motes & Show Spectacle VFX
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
             stageManager?.UpdateAtmosphereAtTime(
                 _blueprint, _playbackClock,
@@ -866,6 +905,13 @@ namespace Lumina.Playback
                 actorRenderer != null ? actorRenderer.stagePulse : 0f,
                 coupling.TideRingPulse,
                 actorP);
+            nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
+            nativeAtmosphere?.UpdateAtmosphere(
+                showStageNow && !_standby,
+                Time.timeAsDouble,
+                _lastOpening.StageReveal * _lastOpening.LightingGain,
+                actorRenderer != null ? actorRenderer.stagePulse : 0f,
+                leftHand, rightHand);
             audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
             // Advance FTC1 or GSSEQ actor playback
@@ -1028,6 +1074,17 @@ namespace Lumina.Playback
             while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
                 yield return null;
             yield return new WaitForSecondsRealtime(0.8f);
+
+            // 0. Capture volumetric 4-layer wormhole tunnel mid-flight during opening-antigravity prologue!
+            Task tWormhole = EnterTheatreShowAsync("opening-antigravity", autoStart: true);
+            while (!tWormhole.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(1.6f);
+            _playbackClock = 3.2; // Portal bloom + early smoky nebula
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00a_wormhole_portal.png"));
+            _playbackClock = 6.2; // Peak hyperspace warp streaks + volumetric nebula + 4-point sparkles
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00b_wormhole_peak.png"));
 
             string[] stages =
             {

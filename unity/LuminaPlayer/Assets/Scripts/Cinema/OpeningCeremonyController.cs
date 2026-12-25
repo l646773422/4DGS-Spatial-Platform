@@ -13,8 +13,11 @@ namespace Lumina.Cinema
     /// <summary>
     /// Renders and drives the Web Premiere opening ceremony & entrance choreography:
     /// - Borderless luminous calligraphic Standby Plaque matching ar/xr/objects/stage/intro-plaque.js
-    ///   (zero heavy popup boxes: pure floating typography, tapering hairline gold rule, 4-point star diamond, soft mist scrim)
-    /// - Nebula Wormhole Tunnel (18s/20s/24s prologues + wormhole-arrive express)
+    /// - 1:1 Volumetric 4-Layer 3D Hyperspace Wormhole Tunnel ported from ar/xr/objects/stage/openings/antigravity/tunnel.js + noise.js:
+    ///     Layer 1: 48 volumetric domain-warped smoky nebula slices (168m deep, 256x256 tileable RGBA FBM/wisp/irid cloud tex)
+    ///     Layer 2: 320 velocity-aligned 3D rushing stardust warp ribbons with HDR blooming heads
+    ///     Layer 3: 48 four-point diffraction diamond sparkle stars (128x128 diffraction sprite)
+    ///     Layer 4: 320 crisp pinpoint starlight dust + central vanishing-point beacon star
     /// - Refined thin-hairline dark-glass Holographic Artist Folio Card (flips 180 deg on click/trigger)
     /// - Calligraphic Prologue Title overlay & Opening Jade Sign
     /// </summary>
@@ -40,8 +43,14 @@ namespace Lumina.Cinema
         private Text _plaqueCta;
         private RawImage _plaqueStarGlow;
 
-        private GameObject _tunnelGo;
-        private Material _tunnelMat;
+        // 4-Layer Volumetric 3D Hyperspace Wormhole Tunnel
+        private GameObject _tunnelRoot;
+        private Material _nebulaMat;
+        private Material _streakMat;
+        private Material _sparkleMat;
+        private Texture2D _cloudNoiseTex;
+        private Texture2D _sparkleTex;
+        private readonly List<Mesh> _ownedMeshes = new List<Mesh>();
 
         private GameObject _bookGo;
         private CanvasGroup _bookGroup;
@@ -65,10 +74,16 @@ namespace Lumina.Cinema
         private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
 
         private static readonly int IdAlpha = Shader.PropertyToID("_Alpha");
-        private static readonly int IdProgress = Shader.PropertyToID("_Progress");
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdBurst = Shader.PropertyToID("_Burst");
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
+        private static readonly int IdTravel = Shader.PropertyToID("_Travel");
+        private static readonly int IdSpeed = Shader.PropertyToID("_Speed");
+        private static readonly int IdSpeedNorm = Shader.PropertyToID("_SpeedNorm");
+        private static readonly int IdNebulaAlpha = Shader.PropertyToID("_NebulaAlpha");
+        private static readonly int IdOpenProgress = Shader.PropertyToID("_OpenProgress");
+        private static readonly int IdPartProgress = Shader.PropertyToID("_PartProgress");
+        private static readonly int IdGain = Shader.PropertyToID("_Gain");
 
         private void Awake()
         {
@@ -80,12 +95,15 @@ namespace Lumina.Cinema
         private void OnDestroy()
         {
             if (_blackoutMat != null) Destroy(_blackoutMat);
-            if (_tunnelMat != null) Destroy(_tunnelMat);
+            if (_nebulaMat != null) Destroy(_nebulaMat);
+            if (_streakMat != null) Destroy(_streakMat);
+            if (_sparkleMat != null) Destroy(_sparkleMat);
             if (_loadedPortraitTex != null) Destroy(_loadedPortraitTex);
+            for (int i = 0; i < _ownedMeshes.Count; i++)
+                if (_ownedMeshes[i] != null) Destroy(_ownedMeshes[i]);
+            _ownedMeshes.Clear();
             for (int i = 0; i < _ownedTextures.Count; i++)
-            {
                 if (_ownedTextures[i] != null) Destroy(_ownedTextures[i]);
-            }
             _ownedTextures.Clear();
         }
 
@@ -109,9 +127,9 @@ namespace Lumina.Cinema
             if (_jadeTitleText != null) _jadeTitleText.text = title;
             if (_jadeArtistText != null) _jadeArtistText.text = artist;
 
-            if (_tunnelMat != null && bp != null)
+            if (_nebulaMat != null && bp != null)
             {
-                _tunnelMat.SetColor(IdHue, new Color(bp.Gold.X, bp.Gold.Y, bp.Gold.Z, 1f));
+                _nebulaMat.SetColor(IdHue, new Color(bp.Gold.X, bp.Gold.Y, bp.Gold.Z, 1f));
             }
 
             if (_jadePortraitImg != null) _jadePortraitImg.gameObject.SetActive(false);
@@ -126,7 +144,7 @@ namespace Lumina.Cinema
             PointerOverInteractiveOpening = false;
             if (_blackoutVeil != null) _blackoutVeil.SetActive(false);
             if (_plaqueGo != null) _plaqueGo.SetActive(false);
-            if (_tunnelGo != null) _tunnelGo.SetActive(false);
+            if (_tunnelRoot != null) _tunnelRoot.SetActive(false);
             if (_bookGo != null) _bookGo.SetActive(false);
             if (_titleGo != null) _titleGo.SetActive(false);
             if (_jadeSignGo != null) _jadeSignGo.SetActive(false);
@@ -144,20 +162,21 @@ namespace Lumina.Cinema
             bool hasRay = TryGetPointerRay(input, out Ray ray);
             bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
 
-            // 1. Theater Blackout Veil (gentle atmospheric hush, never obliterating silhouettes completely in standby)
+            // 1. Deep Cosmic Void / Theater Blackout Veil (renders at queue 2950 behind additive wormhole layers)
             if (_blackoutVeil != null && _blackoutMat != null)
             {
-                bool showVeil = st.Darkness > 0.01f && st.TunnelAlpha < 0.85f;
+                float targetDark = Mathf.Max(st.Darkness, st.TunnelAlpha * 0.96f);
+                bool showVeil = targetDark > 0.01f;
                 if (_blackoutVeil.activeSelf != showVeil) _blackoutVeil.SetActive(showVeil);
                 if (showVeil)
                 {
                     if (Camera.main != null) _blackoutVeil.transform.position = Camera.main.transform.position;
-                    float alpha = st.InStandby ? Mathf.Clamp01(st.Darkness * 0.62f) : Mathf.Clamp01(st.Darkness * 0.92f);
-                    _blackoutMat.color = new Color(0.008f, 0.014f, 0.028f, alpha);
+                    float alpha = st.InStandby ? Mathf.Clamp01(targetDark * 0.62f) : Mathf.Clamp01(targetDark * 0.96f);
+                    _blackoutMat.color = new Color(0.006f, 0.008f, 0.022f, alpha);
                 }
             }
 
-            // 2. Borderless Luminous Calligraphic Standby Plaque (matches intro-plaque.js)
+            // 2. Borderless Luminous Calligraphic Standby Plaque
             if (_plaqueGo != null)
             {
                 bool showPlaque = st.PlaqueVisible && st.PlaqueOpacity > 0.01f;
@@ -184,22 +203,61 @@ namespace Lumina.Cinema
                 }
             }
 
-            // 3. Nebula Wormhole Tunnel
-            if (_tunnelGo != null && _tunnelMat != null)
+            // 3. 4-Layer Volumetric 3D Hyperspace Wormhole Tunnel (ported 1:1 from Web antigravity/tunnel.js)
+            if (_tunnelRoot != null)
             {
-                bool showTunnel = st.TunnelAlpha > 0.005f || st.TunnelImpactBurst > 0.005f;
-                if (_tunnelGo.activeSelf != showTunnel) _tunnelGo.SetActive(showTunnel);
+                bool showTunnel = st.TunnelAlpha > 0.004f || st.TunnelImpactBurst > 0.004f;
+                if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
                 if (showTunnel)
                 {
-                    if (Camera.main != null) _tunnelGo.transform.position = Camera.main.transform.position;
-                    _tunnelMat.SetFloat(IdAlpha, st.TunnelAlpha);
-                    _tunnelMat.SetFloat(IdProgress, st.TunnelProgress);
-                    _tunnelMat.SetFloat(IdClock, Time.time);
-                    _tunnelMat.SetFloat(IdBurst, st.TunnelImpactBurst);
+                    if (Camera.main != null && XRSettings.isDeviceActive)
+                    {
+                        Vector3 camP = Camera.main.transform.position;
+                        _tunnelRoot.transform.position = new Vector3(camP.x, camP.y - 1.55f, camP.z + 4.2f);
+                    }
+                    else
+                    {
+                        _tunnelRoot.transform.position = Vector3.zero;
+                    }
+
+                    float p = Mathf.Clamp01(st.TunnelProgress);
+                    // Silky acceleration -> peak hyperspace cruise -> velvety deceleration & cloud parting
+                    float openProg = SmoothStep(0.02f, 0.34f, p);
+                    float partProg = SmoothStep(0.70f, 0.99f, p);
+                    float speedNorm = Mathf.Clamp01(SmoothStep(0.05f, 0.35f, p) * (1f - SmoothStep(0.68f, 0.98f, p)));
+                    float speed = 10f + 56f * speedNorm;
+                    float travel = p * 210f + Time.time * 4.5f;
+                    float rushAlpha = st.TunnelAlpha * (0.28f + 0.92f * speedNorm);
+
+                    if (_nebulaMat != null)
+                    {
+                        _nebulaMat.SetFloat(IdTravel, travel);
+                        _nebulaMat.SetFloat(IdSpeedNorm, speedNorm);
+                        _nebulaMat.SetFloat(IdClock, Time.time);
+                        _nebulaMat.SetFloat(IdNebulaAlpha, st.TunnelAlpha * 1.05f);
+                        _nebulaMat.SetFloat(IdOpenProgress, openProg);
+                        _nebulaMat.SetFloat(IdPartProgress, partProg);
+                        _nebulaMat.SetFloat(IdGain, 1.15f + st.TunnelImpactBurst * 0.8f);
+                    }
+                    if (_streakMat != null)
+                    {
+                        _streakMat.SetFloat(IdTravel, travel * 1.25f);
+                        _streakMat.SetFloat(IdSpeed, speed);
+                        _streakMat.SetFloat(IdAlpha, rushAlpha);
+                        _streakMat.SetFloat(IdGain, 1.25f + st.TunnelImpactBurst * 0.6f);
+                    }
+                    if (_sparkleMat != null)
+                    {
+                        _sparkleMat.SetFloat(IdTravel, travel);
+                        _sparkleMat.SetFloat(IdClock, Time.time);
+                        _sparkleMat.SetFloat(IdAlpha, Mathf.Max(st.TunnelAlpha, st.TunnelImpactBurst));
+                        _sparkleMat.SetFloat(IdBurst, st.TunnelImpactBurst + 0.25f * speedNorm);
+                        _sparkleMat.SetFloat(IdGain, 1.2f);
+                    }
                 }
             }
 
-            // 4. Floating Holographic Artist Folio Card (refined hairline gold glass)
+            // 4. Floating Holographic Artist Folio Card
             if (_bookGo != null)
             {
                 bool showBook = st.BookAlpha > 0.01f;
@@ -271,13 +329,13 @@ namespace Lumina.Cinema
                 Destroy(_blackoutVeil.GetComponent<Collider>());
                 _blackoutVeil.transform.SetParent(_root.transform, false);
                 _blackoutVeil.transform.localScale = new Vector3(-6.0f, -6.0f, -6.0f);
-                _blackoutMat = new Material(veilShader) { color = new Color(0.008f, 0.014f, 0.028f, 0.7f) };
+                _blackoutMat = new Material(veilShader) { color = new Color(0.006f, 0.008f, 0.022f, 0.85f) };
                 _blackoutMat.renderQueue = 2950;
                 _blackoutVeil.GetComponent<Renderer>().sharedMaterial = _blackoutMat;
                 _blackoutVeil.SetActive(false);
             }
 
-            // 2. Borderless Luminous Calligraphic Standby Plaque (1:1 visual aesthetic of intro-plaque.js)
+            // 2. Borderless Luminous Calligraphic Standby Plaque
             Texture2D softMistTex = CreateSoftEllipticalScrim(256, 160);
             Texture2D taperRuleTex = CreateTaperingGoldRule(512, 8);
             Texture2D starGlowTex = CreateStarBurstTexture(128);
@@ -291,56 +349,37 @@ namespace Lumina.Cinema
             _plaqueCollider = _plaqueGo.AddComponent<BoxCollider>();
             _plaqueCollider.size = new Vector3(1400f, 800f, 20f);
 
-            // Ultra-soft dark atmospheric halo behind letters only (zero hard box/frame!)
             LuminaUiHelper.AddUiRawImage(_plaqueGo.transform, "MistScrim", softMistTex, new Color(0.01f, 0.02f, 0.045f, 0.52f),
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
             LuminaUiHelper.AddUiText(_plaqueGo.transform, "Eyebrow", "L  U  M  I  N  A    ·    星  穹  剧  场", 26,
                 LuminaUiHelper.Hex(0xD8B474), TextAnchor.MiddleCenter,
                 new Vector2(0.08f, 0.74f), new Vector2(0.92f, 0.84f), Vector2.zero, Vector2.zero, FontStyle.Normal);
-
             _plaqueTitle = LuminaUiHelper.AddUiText(_plaqueGo.transform, "Title", "水  月  引", 122,
                 LuminaUiHelper.Hex(0xFFFDF8), TextAnchor.MiddleCenter,
                 new Vector2(0.04f, 0.45f), new Vector2(0.96f, 0.74f), Vector2.zero, Vector2.zero, FontStyle.Bold);
-
-            // Delicate tapering gold divider rule + central four-point star diamond
             LuminaUiHelper.AddUiRawImage(_plaqueGo.transform, "GoldRule", taperRuleTex, Color.white,
                 new Vector2(0.22f, 0.432f), new Vector2(0.78f, 0.440f), Vector2.zero, Vector2.zero);
             LuminaUiHelper.AddUiText(_plaqueGo.transform, "CenterStar", "✦", 20,
                 LuminaUiHelper.Hex(0xF6D99C), TextAnchor.MiddleCenter,
                 new Vector2(0.47f, 0.412f), new Vector2(0.53f, 0.460f), Vector2.zero, Vector2.zero);
-
             _plaqueSub = LuminaUiHelper.AddUiText(_plaqueGo.transform, "Sub", "CELESTIAL PAVILION   ·   天穹水亭", 26,
                 LuminaUiHelper.Hex(0xC9B48A), TextAnchor.MiddleCenter,
                 new Vector2(0.08f, 0.32f), new Vector2(0.92f, 0.41f), Vector2.zero, Vector2.zero);
-
-            // Breathing golden star glow + borderless waiting cue
             _plaqueStarGlow = LuminaUiHelper.AddUiRawImage(_plaqueGo.transform, "StarGlow", starGlowTex,
                 new Color(1.0f, 0.72f, 0.34f, 0.45f),
                 new Vector2(0.45f, 0.16f), new Vector2(0.55f, 0.30f), Vector2.zero, Vector2.zero);
             LuminaUiHelper.AddUiText(_plaqueGo.transform, "WaitDiamond", "✦", 26,
                 LuminaUiHelper.Hex(0xFFE0A3), TextAnchor.MiddleCenter,
                 new Vector2(0.46f, 0.21f), new Vector2(0.54f, 0.27f), Vector2.zero, Vector2.zero);
-
             _plaqueCta = LuminaUiHelper.AddUiText(_plaqueGo.transform, "Cta", "等 待 启 幕   ·   打 响 指 / 按 S / 点 击", 28,
                 LuminaUiHelper.Hex(0xF0D29A), TextAnchor.MiddleCenter,
                 new Vector2(0.10f, 0.11f), new Vector2(0.90f, 0.20f), Vector2.zero, Vector2.zero);
             _plaqueGo.SetActive(false);
 
-            // 3. Nebula Wormhole Tunnel
-            if (wormholeShader != null)
-            {
-                _tunnelGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                _tunnelGo.name = "WormholeTunnel";
-                Destroy(_tunnelGo.GetComponent<Collider>());
-                _tunnelGo.transform.SetParent(_root.transform, false);
-                _tunnelGo.transform.localScale = new Vector3(16f, 16f, 24f);
-                _tunnelMat = new Material(wormholeShader);
-                _tunnelGo.GetComponent<Renderer>().sharedMaterial = _tunnelMat;
-                _tunnelGo.SetActive(false);
-            }
+            // 3. 1:1 Volumetric 4-Layer 3D Hyperspace Wormhole Tunnel
+            BuildVolumetricWormholeTunnel();
 
-            // 4. Refined Hairline-Gold Glass Artist Folio Card (no chunky blurry frame!)
+            // 4. Refined Hairline-Gold Glass Artist Folio Card
             Texture2D bookTex = CreateHairlineGlassCard(512, 682,
                 LuminaUiHelper.Hex(0x101A2E, 0.88f),
                 LuminaUiHelper.Hex(0x070C17, 0.94f),
@@ -375,7 +414,7 @@ namespace Lumina.Cinema
                 new Vector2(0f, 0.04f), new Vector2(1f, 0.30f), Vector2.zero, Vector2.zero);
             _titleGo.SetActive(false);
 
-            // 6. Opening Jade Sign above Star Core (refined hairline translucent jade plaque)
+            // 6. Opening Jade Sign above Star Core
             Texture2D jadeTex = CreateHairlineGlassCard(560, 245,
                 LuminaUiHelper.Hex(0x102226, 0.84f),
                 LuminaUiHelper.Hex(0x081318, 0.90f),
@@ -395,6 +434,339 @@ namespace Lumina.Cinema
                 LuminaUiHelper.Hex(0xE4C88F), TextAnchor.MiddleCenter,
                 new Vector2(0.08f, 0.14f), new Vector2(0.92f, 0.44f), Vector2.zero, Vector2.zero);
             _jadeSignGo.SetActive(false);
+        }
+
+        private void BuildVolumetricWormholeTunnel()
+        {
+            Shader nebSh = Shader.Find("Lumina/WormholeNebula");
+            Shader strSh = Shader.Find("Lumina/WormholeStreaks");
+            Shader spkSh = Shader.Find("Lumina/WormholeSparkles");
+            if (nebSh == null || strSh == null || spkSh == null) return;
+
+            _cloudNoiseTex = CreateCloudNoiseTexture(256);
+            _sparkleTex = CreateDiffractionSparkleTexture(128);
+            _ownedTextures.Add(_cloudNoiseTex);
+            _ownedTextures.Add(_sparkleTex);
+
+            _tunnelRoot = new GameObject("VolumetricHyperspaceTunnel");
+            _tunnelRoot.transform.SetParent(_root.transform, false);
+
+            uint rngState = 0x91e4c207u;
+            float NextRng()
+            {
+                rngState = unchecked(rngState * 1664525u + 1013904223u);
+                return rngState / 4294967296f;
+            }
+
+            // Layer 1: 48 Volumetric Smoky Nebula Slices (single combined mesh, stereo-safe!)
+            const int sliceCount = 48;
+            Mesh nebMesh = BuildNebulaSlicesMesh(sliceCount, 18.5f, 168f, NextRng);
+            _ownedMeshes.Add(nebMesh);
+            _nebulaMat = new Material(nebSh);
+            _nebulaMat.SetTexture("_CloudTex", _cloudNoiseTex);
+            var nebGo = new GameObject("NebulaVolumetricSlices");
+            nebGo.transform.SetParent(_tunnelRoot.transform, false);
+            nebGo.AddComponent<MeshFilter>().sharedMesh = nebMesh;
+            nebGo.AddComponent<MeshRenderer>().sharedMaterial = _nebulaMat;
+
+            // Layer 2: 320 Velocity-Aligned 3D Rushing Stardust Warp Streaks
+            const int streakCount = 320;
+            Mesh streakMesh = BuildWarpStreaksMesh(streakCount, NextRng);
+            _ownedMeshes.Add(streakMesh);
+            _streakMat = new Material(strSh);
+            var strGo = new GameObject("HyperspaceWarpStreaks");
+            strGo.transform.SetParent(_tunnelRoot.transform, false);
+            strGo.AddComponent<MeshFilter>().sharedMesh = streakMesh;
+            strGo.AddComponent<MeshRenderer>().sharedMaterial = _streakMat;
+
+            // Layers 3 & 4: 48 4-Point Diffraction Sparkles + 320 Pinpoint Stars + 1 Vanishing Beacon Star
+            Mesh spkMesh = BuildSparklesAndStarsMesh(48, 320, NextRng);
+            _ownedMeshes.Add(spkMesh);
+            _sparkleMat = new Material(spkSh);
+            _sparkleMat.SetTexture("_SparkleTex", _sparkleTex);
+            var spkGo = new GameObject("DiamondSparklesAndStarfield");
+            spkGo.transform.SetParent(_tunnelRoot.transform, false);
+            spkGo.AddComponent<MeshFilter>().sharedMesh = spkMesh;
+            spkGo.AddComponent<MeshRenderer>().sharedMaterial = _sparkleMat;
+
+            _tunnelRoot.SetActive(false);
+        }
+
+        private static Mesh BuildNebulaSlicesMesh(int count, float quadSize, float span, Func<float> rng)
+        {
+            var verts = new Vector3[count * 4];
+            var uv0 = new Vector2[count * 4];
+            var uv1 = new List<Vector4>(count * 4);
+            var tris = new int[count * 6];
+            float half = quadSize * 0.5f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float zOff = (i / (float)count) * span + (rng() - 0.5f) * 1.4f;
+                float rot = rng() * Mathf.PI * 2f;
+                float sc = 0.86f + rng() * 0.34f;
+                float seed = rng();
+                var slice = new Vector4(zOff, rot, sc, seed);
+
+                int b = i * 4;
+                verts[b + 0] = new Vector3(-half, -half, 0f);
+                verts[b + 1] = new Vector3( half, -half, 0f);
+                verts[b + 2] = new Vector3( half,  half, 0f);
+                verts[b + 3] = new Vector3(-half,  half, 0f);
+                uv0[b + 0] = new Vector2(0f, 0f);
+                uv0[b + 1] = new Vector2(1f, 0f);
+                uv0[b + 2] = new Vector2(1f, 1f);
+                uv0[b + 3] = new Vector2(0f, 1f);
+                for (int k = 0; k < 4; k++) uv1.Add(slice);
+
+                int t = i * 6;
+                tris[t + 0] = b + 0; tris[t + 1] = b + 1; tris[t + 2] = b + 2;
+                tris[t + 3] = b + 0; tris[t + 4] = b + 2; tris[t + 5] = b + 3;
+            }
+            var mesh = new Mesh { name = "WormholeNebulaSlices" };
+            mesh.vertices = verts;
+            mesh.uv = uv0;
+            mesh.SetUVs(1, uv1);
+            mesh.triangles = tris;
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 400f);
+            return mesh;
+        }
+
+        private static Mesh BuildWarpStreaksMesh(int count, Func<float> rng)
+        {
+            var verts = new Vector3[count * 4];
+            var uv0 = new Vector2[count * 4];
+            var uv1 = new List<Vector4>(count * 4);
+            var uv2 = new List<Vector4>(count * 4);
+            var tris = new int[count * 6];
+
+            for (int i = 0; i < count; i++)
+            {
+                float angle = rng() * Mathf.PI * 2f;
+                float radius = 1.65f + Mathf.Pow(rng(), 1.15f) * 13.5f;
+                float x = Mathf.Cos(angle) * radius;
+                float y = Mathf.Sin(angle) * radius * 0.82f;
+                float z0 = rng() * 96f;
+                float rScale = 0.65f + rng() * 1.15f;
+                var star = new Vector4(x, y, z0, rScale);
+
+                float pick = rng();
+                Vector3 tint = pick < 0.52f ? new Vector3(0.90f, 0.94f, 1.00f)
+                             : pick < 0.80f ? new Vector3(0.64f, 0.82f, 1.00f)
+                             : pick < 0.93f ? new Vector3(0.86f, 0.70f, 1.00f)
+                             : new Vector3(1.00f, 0.86f, 0.62f);
+                var ts = new Vector4(tint.x, tint.y, tint.z, rng());
+
+                int b = i * 4;
+                verts[b + 0] = new Vector3(-0.5f, -0.5f, 0f);
+                verts[b + 1] = new Vector3( 0.5f, -0.5f, 0f);
+                verts[b + 2] = new Vector3( 0.5f,  0.5f, 0f);
+                verts[b + 3] = new Vector3(-0.5f,  0.5f, 0f);
+                uv0[b + 0] = new Vector2(0f, 0f);
+                uv0[b + 1] = new Vector2(1f, 0f);
+                uv0[b + 2] = new Vector2(1f, 1f);
+                uv0[b + 3] = new Vector2(0f, 1f);
+                for (int k = 0; k < 4; k++) { uv1.Add(star); uv2.Add(ts); }
+
+                int t = i * 6;
+                tris[t + 0] = b + 0; tris[t + 1] = b + 1; tris[t + 2] = b + 2;
+                tris[t + 3] = b + 0; tris[t + 4] = b + 2; tris[t + 5] = b + 3;
+            }
+            var mesh = new Mesh { name = "WormholeWarpStreaks" };
+            mesh.vertices = verts;
+            mesh.uv = uv0;
+            mesh.SetUVs(1, uv1);
+            mesh.SetUVs(2, uv2);
+            mesh.triangles = tris;
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 400f);
+            return mesh;
+        }
+
+        private static Mesh BuildSparklesAndStarsMesh(int sparkles, int pinpoints, Func<float> rng)
+        {
+            int total = 1 + sparkles + pinpoints;
+            var verts = new Vector3[total * 4];
+            var uv0 = new Vector2[total * 4];
+            var uv1 = new List<Vector4>(total * 4);
+            var uv2 = new List<Vector4>(total * 4);
+            var tris = new int[total * 6];
+
+            for (int i = 0; i < total; i++)
+            {
+                Vector4 ps, tk;
+                if (i == 0)
+                {
+                    // Central vanishing-point beacon star directly ahead
+                    ps = new Vector4(0f, 0f, -74f, 6.2f);
+                    tk = new Vector4(0.92f, 0.96f, 1.0f, 0.999f);
+                }
+                else if (i <= sparkles)
+                {
+                    // 4-point diffraction hero sparkle
+                    float ang = rng() * Mathf.PI * 2f;
+                    float rad = 1.6f + rng() * 6.8f;
+                    ps = new Vector4(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad * 0.85f, rng() * 130f, 0.24f + rng() * 0.36f);
+                    float cool = rng();
+                    tk = new Vector4(0.84f + 0.16f * cool, 0.90f + 0.10f * cool, 1.0f, 0.52f + rng() * 0.44f);
+                }
+                else
+                {
+                    // Crisp pinpoint starlight dust
+                    float ang = rng() * Mathf.PI * 2f;
+                    float rad = 1.55f + Mathf.Pow(rng(), 1.15f) * 16.5f;
+                    ps = new Vector4(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad * 0.72f, rng() * 68f, 0.08f + rng() * 0.14f);
+                    float c = rng();
+                    tk = new Vector4(0.76f + 0.22f * c, 0.82f + 0.16f * c, 1.0f, rng() * 0.48f);
+                }
+
+                int b = i * 4;
+                verts[b + 0] = new Vector3(-0.5f, -0.5f, 0f);
+                verts[b + 1] = new Vector3( 0.5f, -0.5f, 0f);
+                verts[b + 2] = new Vector3( 0.5f,  0.5f, 0f);
+                verts[b + 3] = new Vector3(-0.5f,  0.5f, 0f);
+                uv0[b + 0] = new Vector2(0f, 0f);
+                uv0[b + 1] = new Vector2(1f, 0f);
+                uv0[b + 2] = new Vector2(1f, 1f);
+                uv0[b + 3] = new Vector2(0f, 1f);
+                for (int k = 0; k < 4; k++) { uv1.Add(ps); uv2.Add(tk); }
+
+                int t = i * 6;
+                tris[t + 0] = b + 0; tris[t + 1] = b + 1; tris[t + 2] = b + 2;
+                tris[t + 3] = b + 0; tris[t + 4] = b + 2; tris[t + 5] = b + 3;
+            }
+
+            var mesh = new Mesh { name = "WormholeSparklesAndStars" };
+            mesh.vertices = verts;
+            mesh.uv = uv0;
+            mesh.SetUVs(1, uv1);
+            mesh.SetUVs(2, uv2);
+            mesh.triangles = tris;
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 400f);
+            return mesh;
+        }
+
+        /// <summary>1:1 port of ar/xr/objects/stage/openings/antigravity/noise.js makeCloudTexture().</summary>
+        private static Texture2D CreateCloudNoiseTexture(int size)
+        {
+            uint s = 0x41a7e823u;
+            float NextRng() { s = unchecked(s * 1664525u + 1013904223u); return s / 4294967296f; }
+
+            float[] PeriodicFbm((int freq, float amp)[] octaves)
+            {
+                var outArr = new float[size * size];
+                float ampSum = 0f;
+                for (int o = 0; o < octaves.Length; o++)
+                {
+                    int freq = octaves[o].freq;
+                    float amp = octaves[o].amp;
+                    ampSum += amp;
+                    var grid = new float[freq * freq];
+                    for (int i = 0; i < grid.Length; i++) grid[i] = NextRng();
+                    float step = size / (float)freq;
+                    int mask = freq - 1;
+                    for (int y = 0; y < size; y++)
+                    {
+                        int gy = Mathf.FloorToInt(y / step);
+                        int ny = (gy + 1) & mask;
+                        float fy = y / step - gy;
+                        fy = fy * fy * (3f - 2f * fy);
+                        for (int x = 0; x < size; x++)
+                        {
+                            int gx = Mathf.FloorToInt(x / step);
+                            int nx = (gx + 1) & mask;
+                            float fx = x / step - gx;
+                            fx = fx * fx * (3f - 2f * fx);
+                            float a = grid[gy * freq + gx] * (1f - fx) + grid[gy * freq + nx] * fx;
+                            float b = grid[ny * freq + gx] * (1f - fx) + grid[ny * freq + nx] * fx;
+                            outArr[y * size + x] += (a * (1f - fy) + b * fy) * amp;
+                        }
+                    }
+                }
+                for (int i = 0; i < outArr.Length; i++) outArr[i] /= ampSum;
+                return outArr;
+            }
+
+            var baseN = PeriodicFbm(new[] { (4, 1.0f), (8, 0.55f), (16, 0.28f), (32, 0.14f) });
+            var warpX = PeriodicFbm(new[] { (4, 1.0f), (8, 0.50f), (16, 0.25f) });
+            var warpY = PeriodicFbm(new[] { (4, 1.0f), (8, 0.50f), (16, 0.25f) });
+            var ridge = PeriodicFbm(new[] { (8, 1.0f), (16, 0.55f), (32, 0.30f), (64, 0.16f) });
+
+            var px = new Color32[size * size];
+            int maskN = size - 1;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int idx = y * size + x;
+                    int ox = Mathf.RoundToInt((warpX[idx] - 0.5f) * size * 0.18f);
+                    int oy = Mathf.RoundToInt((warpY[idx] - 0.5f) * size * 0.18f);
+                    int wx = (x + ox) & maskN;
+                    int wy = (y + oy) & maskN;
+                    int wIdx = wy * size + wx;
+
+                    float billow = Mathf.Clamp01(baseN[wIdx] * 1.25f - 0.12f);
+                    float wisp = Mathf.Clamp01(1f - Mathf.Abs(ridge[wIdx] * 2f - 1f));
+                    float phase = Mathf.Clamp01(0.5f * warpX[idx] + 0.5f * baseN[idx]);
+                    float grain = Mathf.Clamp01(ridge[idx]);
+                    px[idx] = new Color32(
+                        (byte)Mathf.RoundToInt(billow * 255f),
+                        (byte)Mathf.RoundToInt(wisp * 255f),
+                        (byte)Mathf.RoundToInt(phase * 255f),
+                        (byte)Mathf.RoundToInt(grain * 255f));
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = "WormholeCloudNoise",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear
+            };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        /// <summary>1:1 port of ar/xr/objects/stage/openings/antigravity/noise.js makeSparkleTexture().</summary>
+        private static Texture2D CreateDiffractionSparkleTexture(int size)
+        {
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float core = Mathf.Exp(-r * r * 26.0f);
+                    float halo = Mathf.Exp(-r * r * 5.2f) * 0.34f;
+                    float spikeH = Mathf.Exp(-Mathf.Abs(dy) * 28.0f) * Mathf.Exp(-Mathf.Abs(dx) * 3.1f);
+                    float spikeV = Mathf.Exp(-Mathf.Abs(dx) * 28.0f) * Mathf.Exp(-Mathf.Abs(dy) * 3.1f);
+                    float edge = Mathf.Max(0f, 1f - Mathf.Max(0f, (r - 0.72f) / 0.28f));
+                    float v = Mathf.Clamp01((core + halo + (spikeH + spikeV) * 0.85f) * edge);
+                    px[y * size + x] = new Color32(
+                        (byte)Mathf.RoundToInt(v * 255f),
+                        (byte)Mathf.RoundToInt(Mathf.Min(1f, v * 1.04f) * 255f),
+                        (byte)Mathf.RoundToInt(Mathf.Min(1f, v * 1.12f) * 255f),
+                        (byte)Mathf.RoundToInt(v * 255f));
+                }
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false)
+            {
+                name = "WormholeSparkle4Pt",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        private static float SmoothStep(float e0, float e1, float x)
+        {
+            float t = Mathf.Clamp01((x - e0) / Mathf.Max(1e-5f, e1 - e0));
+            return t * t * (3f - 2f * t);
         }
 
         private static string SpaceOutCjk(string s)

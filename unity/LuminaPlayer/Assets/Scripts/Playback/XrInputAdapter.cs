@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Lumina.XR;
 using UnityEngine;
 using UnityEngine.XR;
 #if ENABLE_INPUT_SYSTEM
@@ -8,8 +9,10 @@ using UnityEngine.InputSystem;
 namespace Lumina.Playback
 {
     /// <summary>
-    /// Unified desktop + OpenXR controller input wrapper with controller 6DoF poses,
-    /// triggers, grips, and desktop keyboard/mouse bindings.
+    /// Unified desktop + OpenXR controller + bare-hand pinch input wrapper.
+    /// Transforms all XR controller 6DoF poses through XrOriginRig into world space so
+    /// controller rays, props, dock, lobby posters, and hem-brush align 1:1 with the user's hands.
+    /// When controllers are not tracked in VR, falls back seamlessly to OpenXrHandsBridge pinch-aim ray.
     /// </summary>
     public sealed class XrInputAdapter
     {
@@ -55,6 +58,7 @@ namespace Lumina.Playback
         public float TurnAxis { get; private set; }
 
         public bool HasRightController { get; private set; }
+        public bool RightPointerIsHandAim { get; private set; }
         public Vector3 RightControllerPos { get; private set; }
         public Quaternion RightControllerRot { get; private set; } = Quaternion.identity;
         public Vector3 RightControllerVelocity { get; private set; }
@@ -63,7 +67,7 @@ namespace Lumina.Playback
         public Vector3 LeftControllerPos { get; private set; }
         public Quaternion LeftControllerRot { get; private set; } = Quaternion.identity;
 
-        public void Poll()
+        public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null)
         {
             PlayPausePressed = false;
             RestartPressed = false;
@@ -143,6 +147,7 @@ namespace Lumina.Playback
 #endif
 
             HasRightController = false;
+            RightPointerIsHandAim = false;
             HasLeftController = false;
             if (!XRSettings.isDeviceActive)
             {
@@ -159,15 +164,19 @@ namespace Lumina.Playback
             if (_rightHand.Count > 0)
             {
                 var r = _rightHand[0];
-                if (r.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rPos) &&
+                bool tracked = !r.TryGetFeatureValue(CommonUsages.isTracked, out bool tr) || tr;
+                if (tracked &&
+                    r.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rPos) &&
                     r.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rRot))
                 {
                     HasRightController = true;
-                    RightControllerPos = rPos;
-                    RightControllerRot = rRot;
+                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(rPos) : rPos;
+                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(rRot) : rRot;
                 }
                 if (r.TryGetFeatureValue(CommonUsages.deviceVelocity, out Vector3 rVel))
-                    RightControllerVelocity = rVel;
+                {
+                    RightControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(rVel) : rVel;
+                }
                 r.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
                 r.TryGetFeatureValue(CommonUsages.secondaryButton, out secondary);
                 r.TryGetFeatureValue(CommonUsages.gripButton, out rGrip);
@@ -179,12 +188,14 @@ namespace Lumina.Playback
             if (_leftHand.Count > 0)
             {
                 var l = _leftHand[0];
-                if (l.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 lPos) &&
+                bool tracked = !l.TryGetFeatureValue(CommonUsages.isTracked, out bool tr) || tr;
+                if (tracked &&
+                    l.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 lPos) &&
                     l.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion lRot))
                 {
                     HasLeftController = true;
-                    LeftControllerPos = lPos;
-                    LeftControllerRot = lRot;
+                    LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(lPos) : lPos;
+                    LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(lRot) : lRot;
                 }
                 l.TryGetFeatureValue(CommonUsages.menuButton, out menu);
                 l.TryGetFeatureValue(CommonUsages.gripButton, out lGrip);
@@ -196,16 +207,31 @@ namespace Lumina.Playback
             bool rTrig = rTrigVal > 0.65f;
             bool lTrig = lTrigVal > 0.65f;
 
+            // Seamless bare-hand pinch aim fallback when physical controllers are set down
+            if (!HasRightController && hands != null && hands.HasHandAimRay)
+            {
+                HasRightController = true;
+                RightPointerIsHandAim = true;
+                RightControllerPos = hands.HandAimOrigin;
+                RightControllerRot = hands.HandAimRotation;
+                RightControllerVelocity = hands.HandAimVelocity;
+                RightTriggerPressed = hands.HandPinchPressed;
+                RightTriggerReleased = hands.HandPinchReleased;
+                RightTriggerHeld = hands.HandPinchHeld;
+            }
+            else
+            {
+                RightTriggerPressed = rTrig && !_prevRightTrigger;
+                RightTriggerReleased = !rTrig && _prevRightTrigger;
+                RightTriggerHeld = rTrig;
+            }
+
             if (primary && !_prevPrimary) PlayPausePressed = true;
             if (secondary && !_prevSecondary) NextShowPressed = true;
             if (rGrip && !_prevRightGrip) ToggleHudPressed = true;
             if (lGrip && !_prevLeftGrip) TogglePalmPressed = true;
             if (menu && !_prevMenu) ToggleBenchPressed = true;
             if (lTrig && !_prevLeftTrigger) CycleXrayPressed = true;
-
-            RightTriggerPressed = rTrig && !_prevRightTrigger;
-            RightTriggerReleased = !rTrig && _prevRightTrigger;
-            RightTriggerHeld = rTrig;
 
             _prevPrimary = primary;
             _prevSecondary = secondary;

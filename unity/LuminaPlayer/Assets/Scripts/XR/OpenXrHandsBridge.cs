@@ -8,16 +8,29 @@ namespace Lumina.XR
 {
     /// <summary>
     /// Bridges Unity OpenXR XRHandSubsystem (com.unity.xr.hands) to Lumina.Core.HandFrame21
-    /// and renders articulated Virtual Hands with 3 selectable skins (Titanium / Frosted / Ghost).
+    /// in WORLD SPACE (transformed through XrOriginRig so hands appear 1:1 right in front of the user's eyes!),
+    /// renders sleek articulated Virtual Hands with 3 skins (Titanium / Frosted / Ghost),
+    /// and exposes a stabilized bare-hand Pinch Aim Ray so Cinema/Dock/Plaque/Console work with hands alone.
     /// </summary>
     public sealed class OpenXrHandsBridge : MonoBehaviour
     {
+        public XrOriginRig xrOrigin;
         public bool showVirtualHands = true;
         public int skinMode; // 0=Titanium, 1=Frosted, 2=Ghost
 
         public HandFrame21 LeftHand { get; private set; }
         public HandFrame21 RightHand { get; private set; }
         public bool AnyHandTracked => LeftHand.Tracked || RightHand.Tracked;
+        public bool HandSubsystemRunning => _subsystem != null && _subsystem.running;
+
+        // Bare-hand aim ray & pinch edge detection (for controller-free PICO UI & interaction)
+        public bool HasHandAimRay { get; private set; }
+        public Vector3 HandAimOrigin { get; private set; }
+        public Quaternion HandAimRotation { get; private set; } = Quaternion.identity;
+        public bool HandPinchHeld { get; private set; }
+        public bool HandPinchPressed { get; private set; }
+        public bool HandPinchReleased { get; private set; }
+        public Vector3 HandAimVelocity { get; private set; }
 
         public string ActiveSkinLabel => skinMode switch
         {
@@ -36,14 +49,14 @@ namespace Lumina.XR
             XRHandJointID.LittleProximal,  XRHandJointID.LittleIntermediate, XRHandJointID.LittleDistal, XRHandJointID.LittleTip
         };
 
-        private static readonly (int A, int B)[] BonePairs =
+        private static readonly (int A, int B, float Radius)[] BonePairs =
         {
-            (0,1),(1,2),(2,3),(3,4),
-            (0,5),(5,6),(6,7),(7,8),
-            (0,9),(9,10),(10,11),(11,12),
-            (0,13),(13,14),(14,15),(15,16),
-            (0,17),(17,18),(18,19),(19,20),
-            (5,9),(9,13),(13,17)
+            (0,1,0.0115f),(1,2,0.0105f),(2,3,0.0092f),(3,4,0.0078f),
+            (0,5,0.0115f),(5,6,0.0096f),(6,7,0.0082f),(7,8,0.0070f),
+            (0,9,0.0118f),(9,10,0.0098f),(10,11,0.0084f),(11,12,0.0072f),
+            (0,13,0.0110f),(13,14,0.0092f),(14,15,0.0080f),(15,16,0.0068f),
+            (0,17,0.0100f),(17,18,0.0084f),(18,19,0.0072f),(19,20,0.0062f),
+            (5,9,0.0108f),(9,13,0.0104f),(13,17,0.0096f)
         };
 
         private sealed class VirtualHandRig
@@ -51,6 +64,8 @@ namespace Lumina.XR
             public GameObject Root;
             public Transform[] JointVisuals;
             public Transform[] BoneVisuals;
+            public Transform PalmPlate;
+            public Transform PinchOrb;
         }
 
         private readonly List<XRHandSubsystem> _subsystems = new List<XRHandSubsystem>();
@@ -59,10 +74,15 @@ namespace Lumina.XR
         private readonly Float3[] _rightJoints = new Float3[21];
         private Vector3 _prevLeftPalm, _prevRightPalm;
         private bool _hasPrevLeft, _hasPrevRight;
+        private bool _loggedSubsystemStatus;
+        private bool _prevPinchHeld;
+        private Vector3 _smoothedAimDir = Vector3.forward;
+        private bool _hasSmoothedAim;
 
         private VirtualHandRig _leftRig, _rightRig;
         private Material _handMat;
         private Material _tipMat;
+        private Material _pinchMat;
 
         private void Awake()
         {
@@ -74,6 +94,7 @@ namespace Lumina.XR
         {
             if (_handMat != null) Destroy(_handMat);
             if (_tipMat != null) Destroy(_tipMat);
+            if (_pinchMat != null) Destroy(_pinchMat);
         }
 
         public void CycleSkin()
@@ -85,26 +106,47 @@ namespace Lumina.XR
 
         public void PollHands(float dt)
         {
+            HasHandAimRay = false;
+            HandPinchPressed = false;
+            HandPinchReleased = false;
+
             if (!XRSettings.isDeviceActive)
             {
                 LeftHand = default;
                 RightHand = default;
+                HandPinchHeld = false;
+                _prevPinchHeld = false;
                 SetRigActive(_leftRig, false);
                 SetRigActive(_rightRig, false);
                 return;
             }
+
+            if (xrOrigin == null)
+                xrOrigin = FindFirstObjectByType<XrOriginRig>();
 
             if (_subsystem == null || !_subsystem.running)
             {
                 _subsystems.Clear();
                 SubsystemManager.GetSubsystems(_subsystems);
                 _subsystem = _subsystems.Count > 0 ? _subsystems[0] : null;
+                if (_subsystem != null && !_subsystem.running)
+                {
+                    _subsystem.Start();
+                }
+            }
+
+            if (!_loggedSubsystemStatus)
+            {
+                _loggedSubsystemStatus = true;
+                Debug.Log($"[Lumina.Hands] XRHandSubsystem found={_subsystem != null}, running={_subsystem != null && _subsystem.running}, xrOrigin={xrOrigin != null}");
             }
 
             if (_subsystem == null || !_subsystem.running)
             {
                 LeftHand = default;
                 RightHand = default;
+                HandPinchHeld = false;
+                _prevPinchHeld = false;
                 SetRigActive(_leftRig, false);
                 SetRigActive(_rightRig, false);
                 return;
@@ -113,11 +155,12 @@ namespace Lumina.XR
             LeftHand = ReadHand(_subsystem.leftHand, isRight: false, _leftJoints, ref _prevLeftPalm, ref _hasPrevLeft, dt);
             RightHand = ReadHand(_subsystem.rightHand, isRight: true, _rightJoints, ref _prevRightPalm, ref _hasPrevRight, dt);
 
+            UpdateBareHandAimAndPinch(dt);
             UpdateRigVisuals(_leftRig, LeftHand);
             UpdateRigVisuals(_rightRig, RightHand);
         }
 
-        private static HandFrame21 ReadHand(XRHand hand, bool isRight, Float3[] jointsBuf,
+        private HandFrame21 ReadHand(XRHand hand, bool isRight, Float3[] jointsBuf,
             ref Vector3 prevPalm, ref bool hasPrev, float dt)
         {
             if (!hand.isTracked)
@@ -134,7 +177,9 @@ namespace Lumina.XR
                     hasPrev = false;
                     return default;
                 }
-                Vector3 p = pose.position;
+                Vector3 p = xrOrigin != null
+                    ? xrOrigin.TransformPointFromTrackingSpace(pose.position)
+                    : pose.position;
                 jointsBuf[i] = new Float3(p.x, p.y, p.z);
             }
 
@@ -147,16 +192,19 @@ namespace Lumina.XR
             Vector3 palmForward = (midMcp - wrist).normalized;
             Vector3 across = (idxMcp - litMcp).normalized;
 
-            // Unity LH cross-product: verify outward palm normal for left vs right hand
             Vector3 palmNormal = isRight
                 ? Vector3.Cross(palmForward, across).normalized
                 : Vector3.Cross(across, palmForward).normalized;
 
             if (hand.GetJoint(XRHandJointID.Palm).TryGetPose(out Pose palmPose))
             {
-                palmCenter = palmPose.position;
-                // OpenXR Palm -Y points out of the palm surface in Unity XR Hands
-                palmNormal = (-palmPose.up).normalized;
+                palmCenter = xrOrigin != null
+                    ? xrOrigin.TransformPointFromTrackingSpace(palmPose.position)
+                    : palmPose.position;
+                Quaternion worldPalmRot = xrOrigin != null
+                    ? xrOrigin.TransformRotationFromTrackingSpace(palmPose.rotation)
+                    : palmPose.rotation;
+                palmNormal = (-(worldPalmRot * Vector3.up)).normalized;
             }
 
             Vector3 vel = Vector3.zero;
@@ -179,12 +227,66 @@ namespace Lumina.XR
             };
         }
 
+        private void UpdateBareHandAimAndPinch(float dt)
+        {
+            HandFrame21 primary = RightHand.Tracked ? RightHand : (LeftHand.Tracked ? LeftHand : default);
+            if (!primary.Tracked || primary.Joints == null || primary.Joints.Length < 21)
+            {
+                HandPinchHeld = false;
+                HandPinchReleased = _prevPinchHeld;
+                _prevPinchHeld = false;
+                _hasSmoothedAim = false;
+                return;
+            }
+
+            Vector3 thumbTip = ToVec3(primary.Joints[4]);
+            Vector3 indexTip = ToVec3(primary.Joints[8]);
+            Vector3 indexMcp = ToVec3(primary.Joints[5]);
+            Vector3 pinchMid = (thumbTip + indexTip) * 0.5f;
+            float pinchDist = Vector3.Distance(thumbTip, indexTip);
+
+            // Hysteresis prevents jittery clicks during pinch
+            bool pinched = _prevPinchHeld ? (pinchDist < 0.036f) : (pinchDist < 0.025f);
+            HandPinchPressed = pinched && !_prevPinchHeld;
+            HandPinchReleased = !pinched && _prevPinchHeld;
+            HandPinchHeld = pinched;
+            _prevPinchHeld = pinched;
+
+            // Natural shoulder-to-pinch ray (standard Quest/PICO/VisionOS ergonomic hand-ray aim)
+            Vector3 shoulderOrigin = Camera.main != null
+                ? Camera.main.transform.position
+                  - Vector3.up * 0.19f
+                  + Camera.main.transform.right * (primary.IsRight ? 0.17f : -0.17f)
+                : indexMcp - Vector3.forward * 0.35f;
+
+            Vector3 rawDir = (pinchMid - shoulderOrigin);
+            if (rawDir.sqrMagnitude < 1e-4f) rawDir = ToVec3(primary.PalmForward);
+            rawDir.Normalize();
+
+            if (!_hasSmoothedAim)
+            {
+                _smoothedAimDir = rawDir;
+                _hasSmoothedAim = true;
+            }
+            else
+            {
+                float alpha = 1f - Mathf.Exp(-dt * 18f);
+                _smoothedAimDir = Vector3.Slerp(_smoothedAimDir, rawDir, alpha).normalized;
+            }
+
+            HasHandAimRay = true;
+            HandAimOrigin = pinchMid;
+            HandAimRotation = Quaternion.LookRotation(_smoothedAimDir, Vector3.up);
+            HandAimVelocity = ToVec3(primary.PalmVelocity);
+        }
+
         private void BuildHandRigs()
         {
             Shader sh = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Sprites/Default");
             if (sh == null) return;
             _handMat = new Material(sh);
             _tipMat = new Material(sh);
+            _pinchMat = new Material(sh);
 
             _leftRig = CreateRig("VirtualHand_Left");
             _rightRig = CreateRig("VirtualHand_Right");
@@ -207,7 +309,7 @@ namespace Lumina.XR
                 var sp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 Destroy(sp.GetComponent<Collider>());
                 sp.transform.SetParent(root.transform, false);
-                float r = i == 0 ? 0.018f : (isTip ? 0.011f : 0.012f);
+                float r = i == 0 ? 0.022f : (isTip ? 0.0115f : 0.0125f);
                 sp.transform.localScale = Vector3.one * r;
                 sp.GetComponent<Renderer>().sharedMaterial = isTip ? _tipMat : _handMat;
                 rig.JointVisuals[i] = sp.transform;
@@ -221,6 +323,25 @@ namespace Lumina.XR
                 cyl.GetComponent<Renderer>().sharedMaterial = _handMat;
                 rig.BoneVisuals[i] = cyl.transform;
             }
+
+            // Sleek sculpted palm jewel plate
+            var palm = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            palm.name = "PalmPlate";
+            Destroy(palm.GetComponent<Collider>());
+            palm.transform.SetParent(root.transform, false);
+            palm.transform.localScale = new Vector3(0.056f, 0.0055f, 0.056f);
+            palm.GetComponent<Renderer>().sharedMaterial = _handMat;
+            rig.PalmPlate = palm.transform;
+
+            // Tactile glowing pinch orb between thumb & index fingertips
+            var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orb.name = "PinchOrb";
+            Destroy(orb.GetComponent<Collider>());
+            orb.transform.SetParent(root.transform, false);
+            orb.transform.localScale = Vector3.one * 0.014f;
+            orb.GetComponent<Renderer>().sharedMaterial = _pinchMat;
+            orb.SetActive(false);
+            rig.PinchOrb = orb.transform;
 
             root.SetActive(false);
             return rig;
@@ -248,7 +369,33 @@ namespace Lumina.XR
                 Transform bt = rig.BoneVisuals[i];
                 bt.position = (a + b) * 0.5f;
                 bt.up = diff / len;
-                bt.localScale = new Vector3(0.0085f, len * 0.5f, 0.0085f);
+                float d = BonePairs[i].Radius;
+                bt.localScale = new Vector3(d, len * 0.5f, d);
+            }
+
+            if (rig.PalmPlate != null)
+            {
+                Vector3 pc = ToVec3(hand.PalmCenter);
+                Vector3 pn = ToVec3(hand.PalmNormal);
+                if (pn.sqrMagnitude < 1e-4f) pn = Vector3.up;
+                rig.PalmPlate.position = pc;
+                rig.PalmPlate.up = pn;
+            }
+
+            if (rig.PinchOrb != null)
+            {
+                Vector3 thumb = ToVec3(hand.Joints[4]);
+                Vector3 index = ToVec3(hand.Joints[8]);
+                float dist = Vector3.Distance(thumb, index);
+                bool showOrb = dist < 0.055f;
+                if (rig.PinchOrb.gameObject.activeSelf != showOrb)
+                    rig.PinchOrb.gameObject.SetActive(showOrb);
+                if (showOrb)
+                {
+                    float closeness = Mathf.Clamp01(1f - (dist - 0.015f) / 0.04f);
+                    rig.PinchOrb.position = (thumb + index) * 0.5f;
+                    rig.PinchOrb.localScale = Vector3.one * Mathf.Lerp(0.008f, 0.022f, closeness);
+                }
             }
         }
 
@@ -258,22 +405,25 @@ namespace Lumina.XR
             switch (skinMode)
             {
                 case 1: // Frosted pearl-crystal
-                    _handMat.color = new Color(0.82f, 0.90f, 0.98f, 1f);
+                    _handMat.color = new Color(0.84f, 0.91f, 0.98f, 1f);
                     _handMat.SetFloat("_Lit", 0.85f);
-                    _tipMat.color = new Color(0.45f, 0.92f, 1.0f, 1f);
+                    _tipMat.color = new Color(0.45f, 0.94f, 1.0f, 1f);
                     _tipMat.SetFloat("_Lit", 0.1f);
+                    if (_pinchMat != null) { _pinchMat.color = new Color(1.0f, 0.88f, 0.45f, 1f); _pinchMat.SetFloat("_Lit", 0f); }
                     break;
                 case 2: // Ghost hologram
-                    _handMat.color = new Color(0.24f, 0.78f, 1.0f, 1f);
+                    _handMat.color = new Color(0.24f, 0.80f, 1.0f, 1f);
                     _handMat.SetFloat("_Lit", 0.0f);
                     _tipMat.color = new Color(1.0f, 0.82f, 0.36f, 1f);
                     _tipMat.SetFloat("_Lit", 0.0f);
+                    if (_pinchMat != null) { _pinchMat.color = new Color(1.0f, 0.92f, 0.55f, 1f); _pinchMat.SetFloat("_Lit", 0f); }
                     break;
-                default: // Titanium anodized space-gray + ice fingertips
-                    _handMat.color = new Color(0.20f, 0.23f, 0.28f, 1f);
+                default: // Champagne-gold & space-titanium anodized hands
+                    _handMat.color = new Color(0.24f, 0.27f, 0.34f, 1f);
                     _handMat.SetFloat("_Lit", 1.0f);
-                    _tipMat.color = new Color(0.58f, 0.84f, 1.0f, 1f);
-                    _tipMat.SetFloat("_Lit", 0.2f);
+                    _tipMat.color = new Color(0.95f, 0.78f, 0.46f, 1f);
+                    _tipMat.SetFloat("_Lit", 0.15f);
+                    if (_pinchMat != null) { _pinchMat.color = new Color(1.0f, 0.84f, 0.42f, 1f); _pinchMat.SetFloat("_Lit", 0f); }
                     break;
             }
         }

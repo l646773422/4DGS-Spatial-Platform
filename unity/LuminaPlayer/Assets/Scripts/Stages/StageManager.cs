@@ -434,6 +434,16 @@ namespace Lumina.Stages
             Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
         }
 
+        public void SetStageAndDressingVisible(bool visible)
+        {
+            if (_loadedStageInstance != null && _loadedStageInstance.activeSelf != visible)
+                _loadedStageInstance.SetActive(visible);
+            dressingController?.SetVisible(visible);
+            bool useGenericSky = visible && _currentStageId != "snow-sunrise-16k" && (dressingController == null || !dressingController.HasCustomSkyDome);
+            if (_skyDome != null && _skyDome.activeSelf != useGenericSky)
+                _skyDome.SetActive(useGenericSky);
+        }
+
         public void SetMrPassthroughMode(bool mrMode)
         {
             if (_loadedStageInstance != null) _loadedStageInstance.SetActive(!mrMode);
