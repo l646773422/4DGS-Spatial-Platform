@@ -134,6 +134,10 @@ namespace Lumina.Core
         public string EntryMode = "statue-awaken";
         public bool OpeningEnabled;
         public string OpeningVariant = "default";
+        public string OpeningStartMode = "interactive"; // "interactive" | "auto"
+        public string OpeningSubtitle = "";
+        public string ArtistName = "";
+        public string ArtistPortraitImageId = "";
         public Float3 Tint = new Float3(1f, 1f, 1f);
         public Float3 Gold = new Float3(1f, 0.7f, 0.25f);
         public float LightIntensity = 1f;
@@ -372,6 +376,20 @@ namespace Lumina.Core
             {
                 model.OpeningEnabled = openingObj.Value<bool?>("enabled") ?? false;
                 model.OpeningVariant = openingObj.Value<string>("variant") ?? "default";
+                model.OpeningStartMode = openingObj.Value<string>("startMode") ?? "interactive";
+                model.OpeningSubtitle = openingObj.Value<string>("subtitle") ?? "";
+                if (openingObj["artist"] is JObject artistObj)
+                {
+                    model.ArtistName = artistObj.Value<string>("name") ?? "";
+                    model.ArtistPortraitImageId = artistObj.Value<string>("portraitImageId") ?? "";
+                }
+            }
+            if (string.IsNullOrEmpty(model.ArtistName) && root["programme"] is JObject progMeta)
+            {
+                model.OpeningSubtitle = string.IsNullOrEmpty(model.OpeningSubtitle)
+                    ? (progMeta.Value<string>("subtitle") ?? "")
+                    : model.OpeningSubtitle;
+                model.ArtistName = progMeta.Value<string>("artist") ?? "";
             }
 
             if (root["atmosphere"] is JObject atm)

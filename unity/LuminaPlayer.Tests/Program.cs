@@ -36,6 +36,7 @@ namespace Lumina.Tests
             Run("Real Radiance HDR decoder (celestial-pavilion/premiere/house.hdr)", () => TestRealHdrDecode(repoRoot));
             Run("Real ObjectCatalog parser (ar/content/objects/catalog.json)", () => TestRealObjectCatalog(repoRoot));
             Run("Real ActorCatalog parser + performanceCenter RH->LH transform", () => TestRealActorCatalog(repoRoot));
+            Run("OpeningChoreography standby, 18/20/24s prologues & all 6 entryModes", TestOpeningChoreography);
             Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
             Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
             Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
@@ -326,6 +327,62 @@ namespace Lumina.Tests
             }
             Assert(maxVal > 0.01f, "HDR image appears all black");
             Console.WriteLine($"         house.hdr: {img.Width}x{img.Height}, peak={maxVal:F2}");
+        }
+
+        private static void TestOpeningChoreography()
+        {
+            // 1. Standby plaque blocks stage & actor, dissolves over 0.75s after ignite
+            var bp = new ShowBlueprintModel { Title = "水月引", EntryMode = "statue-awaken", OpeningEnabled = false };
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(bp);
+            var sb = OpeningChoreography.Evaluate(line, bp, standby: true, sincePlaqueIgniteSec: -1, showTime: 0);
+            Assert(sb.PlaqueVisible && sb.PlaqueOpacity > 0.99f && sb.ActorOpacity < 0.01f, "standby state");
+            var dis = OpeningChoreography.Evaluate(line, bp, standby: false, sincePlaqueIgniteSec: 0.375, showTime: 0.375);
+            Assert(dis.PlaqueVisible && dis.PlaqueDissolve > 0.45f && dis.JadeSignOpacity > 0.4f && dis.AllowStarCore, "statue-awaken jade sign");
+
+            // 2. 20s default prologue (tunnel -> book -> card -> title -> stage)
+            var bp20 = new ShowBlueprintModel { OpeningEnabled = true, OpeningVariant = "default", EntryMode = "statue-awaken" };
+            var line20 = ShowBlueprintEvaluator.BuildPresentationLine(bp20);
+            AssertNear((float)line20.IntroDuration, 20f, 0.01f, "20s prologue");
+            var tTun = OpeningChoreography.Evaluate(line20, bp20, false, 99, 3.0);
+            Assert(tTun.TunnelAlpha > 0.8f && !tTun.AllowStarCore && tTun.IsPrologueSkippable, "20s tunnel phase");
+            var tCard = OpeningChoreography.Evaluate(line20, bp20, false, 99, 13.5);
+            Assert(tCard.BookAlpha > 0.8f && tCard.CanTurnCard, "20s interactive card phase");
+            var tTitle = OpeningChoreography.Evaluate(line20, bp20, false, 99, 17.0);
+            Assert(tTitle.TitleAlpha > 0.8f, "20s title phase");
+
+            // 3. 18s antigravity prologue (no book)
+            var bp18 = new ShowBlueprintModel { OpeningEnabled = true, OpeningVariant = "antigravity" };
+            var line18 = ShowBlueprintEvaluator.BuildPresentationLine(bp18);
+            AssertNear((float)line18.IntroDuration, 18f, 0.01f, "18s antigravity prologue");
+            var ag = OpeningChoreography.Evaluate(line18, bp18, false, 99, 14.0);
+            Assert(ag.BookAlpha == 0f && ag.TitleAlpha > 0.8f, "18s antigravity no book + title");
+
+            // 4. blackout-drop, spotlight-reveal, wormhole-arrive, theatre-lights, first-light
+            var bpBd = new ShowBlueprintModel { EntryMode = "blackout-drop" };
+            var lBd = ShowBlueprintEvaluator.BuildPresentationLine(bpBd);
+            var bdDark = OpeningChoreography.Evaluate(lBd, bpBd, false, 99, lBd.TransitionSec + 0.2);
+            Assert(bdDark.LightingGain < 0.05f && !bdDark.AllowStarCore, "blackout-drop dark window");
+
+            var bpSp = new ShowBlueprintModel { EntryMode = "spotlight-reveal" };
+            var lSp = ShowBlueprintEvaluator.BuildPresentationLine(bpSp);
+            var spBeam = OpeningChoreography.Evaluate(lSp, bpSp, false, 99, lSp.AwakenAtSec - 0.5);
+            Assert(spBeam.SpotlightBoost > 1.5f && !spBeam.AllowStarCore, "spotlight-reveal beam boost");
+
+            var bpWh = new ShowBlueprintModel { EntryMode = "wormhole-arrive" };
+            var lWh = ShowBlueprintEvaluator.BuildPresentationLine(bpWh);
+            var whMid = OpeningChoreography.Evaluate(lWh, bpWh, false, 99, 2.0);
+            Assert(whMid.TunnelAlpha > 0.8f && !whMid.AllowStarCore, "wormhole-arrive express tunnel");
+
+            var bpTl = new ShowBlueprintModel { EntryMode = "theatre-lights" };
+            var lTl = ShowBlueprintEvaluator.BuildPresentationLine(bpTl);
+            var tlBefore = OpeningChoreography.Evaluate(lTl, bpTl, false, 99, lTl.AwakenAtSec - 0.5);
+            var tlSpot = OpeningChoreography.Evaluate(lTl, bpTl, false, 99, lTl.AwakenAtSec + 0.8);
+            Assert(tlBefore.ActorOpacity == 0f && tlSpot.ActorOpacity == 1f && tlSpot.OverheadShaft && !tlSpot.AllowTwilightSky, "theatre-lights");
+
+            var bpFl = new ShowBlueprintModel { EntryMode = "first-light" };
+            var lFl = ShowBlueprintEvaluator.BuildPresentationLine(bpFl);
+            var flDawn = OpeningChoreography.Evaluate(lFl, bpFl, false, 99, lFl.AwakenAtSec + 1.0);
+            Assert(flDawn.LightingGain > 0.3f && !flDawn.AllowTwilightSky && !flDawn.AllowStarCore, "first-light");
         }
 
         private static void TestRealActorCatalog(string repoRoot)

@@ -33,6 +33,7 @@ namespace Lumina.Playback
         public CinemaLobbyController cinemaLobby;
         public StageDockController stageDock;
         public ViewingZoneGuide viewingZoneGuide;
+        public OpeningCeremonyController openingCeremony;
         public DesktopOrbitCamera orbitCamera;
         public PicoOpenXrBootstrap xrBootstrap;
         public ShowAudioController audioController;
@@ -54,6 +55,9 @@ namespace Lumina.Playback
         private int _currentShowIdx = -1;
         private string _localRepoRoot;
         private bool _inCinemaLobby;
+        private bool _standby;
+        private double _plaqueIgnitedAt = -999.0;
+        private OpeningFrameState _lastOpening;
         private bool _muted;
         private bool _reducedMotion;
 
@@ -81,6 +85,7 @@ namespace Lumina.Playback
 
         private void Start()
         {
+            Application.runInBackground = true;
             _localRepoRoot = FindLocalRepoRoot();
             _lanClient = new LuminaLanClient(lanServerUrl);
             if (orbitCamera == null && Camera.main != null)
@@ -115,11 +120,21 @@ namespace Lumina.Playback
                 };
             }
 
+            if (openingCeremony != null)
+            {
+                openingCeremony.OnPlaqueIgnited += IgniteFromStandby;
+            }
+
             if (stageDock != null)
             {
-                stageDock.OnPlayPause += () => _playing = !_playing;
+                stageDock.OnPlayPause += () =>
+                {
+                    if (_standby) IgniteFromStandby();
+                    else _playing = !_playing;
+                };
                 stageDock.OnSeek += frac =>
                 {
+                    if (_standby) IgniteFromStandby();
                     if (_line != null && _line.Duration > 0.1)
                         _playbackClock = MathUtil.Clamp(frac, 0f, 0.999f) * _line.Duration;
                 };
@@ -131,8 +146,20 @@ namespace Lumina.Playback
                 stageDock.OnExitToCinema += EnterCinemaLobby;
                 stageDock.OnReplay += () =>
                 {
-                    _playbackClock = 0.0;
-                    spectacleController?.ResetShow(_blueprint);
+                    if (_lastOpening.IsPrologueSkippable && _line != null)
+                    {
+                        _playbackClock = Math.Max(0.0, _line.AwakenAtSec - 0.35);
+                        _playing = true;
+                        Debug.Log($"[Lumina.Opening] Skipped prologue -> t={_playbackClock:F2}s");
+                    }
+                    else
+                    {
+                        _standby = false;
+                        _plaqueIgnitedAt = -999.0;
+                        _playbackClock = 0.0;
+                        _playing = true;
+                        spectacleController?.ResetShow(_blueprint);
+                    }
                 };
                 stageDock.OnNextVenue += AdvanceToNextShow;
                 stageDock.OnRecenter += () => orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
@@ -174,13 +201,37 @@ namespace Lumina.Playback
             }
         }
 
+        public void IgniteFromStandby()
+        {
+            if (!_standby) return;
+            _standby = false;
+            _plaqueIgnitedAt = Time.realtimeSinceStartup;
+            _playbackClock = 0.0;
+            _playing = true;
+            spectacleController?.ResetShow(_blueprint);
+            Debug.Log($"[Lumina.Opening] Curtain raised for '{_blueprint?.Title}' (mode={_blueprint?.EntryMode}, intro={_line?.IntroDuration ?? 0:F0}s)");
+        }
+
+        public void ReturnToStandby()
+        {
+            _standby = true;
+            _playing = false;
+            _playbackClock = 0.0;
+            _plaqueIgnitedAt = -999.0;
+            audioController?.StopAndClear();
+            spectacleController?.ResetShow(_blueprint);
+            Debug.Log($"[Lumina.Opening] Returned to Standby Plaque for '{_blueprint?.Title}'");
+        }
+
         public void EnterCinemaLobby()
         {
             _inCinemaLobby = true;
+            _standby = false;
             _playing = false;
             audioController?.StopAndClear();
             stageManager?.ClearForLobby();
             spectacleController?.SetVisible(false);
+            openingCeremony?.HideAll();
             stageDock?.ResetAnchor();
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
             if (propManager != null && propManager.ShowcaseTableActive)
@@ -193,7 +244,7 @@ namespace Lumina.Playback
             _statusText = "星穹影院大厅 · 请选择剧目";
         }
 
-        public async Task EnterTheatreShowAsync(string showId)
+        public async Task EnterTheatreShowAsync(string showId, bool autoStart = false)
         {
             _inCinemaLobby = false;
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(true);
@@ -214,7 +265,12 @@ namespace Lumina.Playback
             {
                 cinemaLobby?.CloseLobby();
                 orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
-                _playing = true;
+                openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
+                bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
+                _standby = wantsStandby;
+                _plaqueIgnitedAt = -999.0;
+                _playbackClock = 0.0;
+                _playing = !wantsStandby;
             }
         }
 
@@ -543,10 +599,22 @@ namespace Lumina.Playback
                 EnterCinemaLobby();
                 return;
             }
-            if (_input.PlayPausePressed) _playing = !_playing;
+            if (_input.SnapPressed)
+            {
+                if (_standby) IgniteFromStandby();
+                else if (Time.realtimeSinceStartup - _plaqueIgnitedAt > 1.2) ReturnToStandby();
+            }
+            if (_input.PlayPausePressed)
+            {
+                if (_standby) IgniteFromStandby();
+                else _playing = !_playing;
+            }
             if (_input.RestartPressed)
             {
+                _standby = false;
+                _plaqueIgnitedAt = -999.0;
                 _playbackClock = 0.0;
+                _playing = true;
                 spectacleController?.ResetShow(_blueprint);
             }
             if (_input.CycleFfrPressed && xrBootstrap != null) xrBootstrap.CycleFoveationLevel();
@@ -576,7 +644,12 @@ namespace Lumina.Playback
                 }
             }
 
-            if (_playing) _playbackClock += dt;
+            if (_playing && !_standby) _playbackClock += dt;
+
+            // Evaluate Opening Choreography (Standby Plaque, 18/20/24s Prologue, all 6 entryModes, Jade Sign)
+            double sincePlaque = _plaqueIgnitedAt > -100.0 ? (Time.realtimeSinceStartup - _plaqueIgnitedAt) : -1.0;
+            _lastOpening = OpeningChoreography.Evaluate(_line, _blueprint, _standby, sincePlaque, _playbackClock);
+            openingCeremony?.UpdateOpening(_lastOpening, _input, dt);
 
             // Update 2-row World-Space StagePillV2 Dock & Viewing Comfort Zone Guide
             if (stageDock != null)
@@ -586,7 +659,8 @@ namespace Lumina.Playback
                     Title = _blueprint?.Title ?? "LUMINA",
                     Playing = _playing,
                     Ended = _line != null && !_line.Continuous && _playbackClock >= _line.Duration - 0.05,
-                    Standby = false,
+                    Standby = _standby,
+                    Skippable = _lastOpening.IsPrologueSkippable,
                     Continuous = _line != null && _line.Continuous,
                     TimeSec = _playbackClock,
                     DurationSec = _line?.Duration ?? 28.0,
@@ -600,8 +674,11 @@ namespace Lumina.Playback
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
 
-            // Update interactions only when pointer is not over the floating Stage Dock
-            if (stageDock == null || !stageDock.PointerOverDock)
+            // Update interactions only when pointer is not over Dock or Standby Plaque / Prologue Card
+            bool uiClaimed = (stageDock != null && stageDock.PointerOverDock)
+                             || (openingCeremony != null && openingCeremony.PointerOverInteractiveOpening)
+                             || _standby;
+            if (!uiClaimed)
             {
                 interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
             }
@@ -626,12 +703,12 @@ namespace Lumina.Playback
                         actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
                         actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
                         actorRenderer.revealProgress = 1f;
-                        actorRenderer.globalOpacity = 1f;
+                        actorRenderer.globalOpacity = _lastOpening.ActorOpacity;
                     }
                     else
                     {
                         actorRenderer.revealProgress = 1f;
-                        actorRenderer.globalOpacity = 1f;
+                        actorRenderer.globalOpacity = _lastOpening.ActorOpacity;
                         actorRenderer.fxMode = cue.ActorFx switch
                         {
                             "gather" => 12,
@@ -651,9 +728,9 @@ namespace Lumina.Playback
             }
 
             // Update Stage Atmosphere, Widgets & Show Spectacle VFX
-            spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt);
-            stageManager?.UpdateAtmosphereAtTime(_blueprint, _playbackClock, spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f);
-            audioController?.SyncToClock(_playbackClock, _playing);
+            spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening);
+            stageManager?.UpdateAtmosphereAtTime(_blueprint, _playbackClock, spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f, _lastOpening.LightingGain);
+            audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
             // Advance FTC1 or GSSEQ actor playback
             if (_ftcSequence != null && actorRenderer != null)
@@ -808,59 +885,80 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting P1 Cinema Flow visual sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting P2 Opening & Entry Choreography visual sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
             while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
                 yield return null;
-            yield return new WaitForSecondsRealtime(1.2f);
+            yield return new WaitForSecondsRealtime(0.8f);
 
-            // 1. 3D Star Dome Cinema Lobby (with center poster hovered + floor reflection)
-            cinemaLobby?.SimulateHoverCardIndex(1);
-            yield return new WaitForSecondsRealtime(0.5f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_cinema_lobby.png"));
+            // 1. Enter opening-antigravity (18s prologue) -> Standby Calligraphic Plaque ("等待好戏开幕")
+            string prologueShow = _availableShows.Exists(s => s.Id == "opening-antigravity") ? "opening-antigravity" : "celestial-pavilion";
+            Task t1 = EnterTheatreShowAsync(prologueShow, autoStart: false);
+            while (!t1.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(1.8f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p2_standby_plaque.png"));
 
-            // 2. Enter Theatre -> Celestial Pavilion (hero pavilion tower facing audience, SEAT=(0,1.55,-4.2), FOV=49, Dock Row 0)
-            Task tEnter = EnterTheatreShowAsync("celestial-pavilion");
-            while (!tEnter.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(2.2f);
-            _playbackClock = 10.5;
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_celestial_pavilion_aligned.png"));
-
-            // 3. Dunhuang Grotto (hero shrine facing audience) + 2-Row StagePillV2 Dock Expanded
-            Task tDun = SwitchStageOnlyAsync("dunhuang-grotto");
-            while (!tDun.IsCompleted) yield return null;
-            stageDock?.SetExpanded(true);
-            yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_dunhuang_dock_expanded.png"));
+            // 2. Ignite curtain-raise -> Nebula Wormhole Tunnel (t = 4.2s)
+            IgniteFromStandby();
+            if (_blueprint != null && !_blueprint.OpeningEnabled)
+            {
+                _blueprint.OpeningEnabled = true;
+                _blueprint.OpeningVariant = "antigravity";
+                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+            }
+            _plaqueIgnitedAt = -999.0;
+            _playbackClock = 4.2;
+            stageDock?.SetExpanded(true); // Verify "跳过序章" appears in Row 1 during prologue!
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p2_wormhole_tunnel.png"));
             stageDock?.SetExpanded(false);
 
-            // 4. Snowfield Sunrise (冰原烈焰) aligned stage + actor + HDR sky
-            Task tSnow = SwitchStageOnlyAsync("snowfield-sunrise");
-            while (!tSnow.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "04_snowfield_sunrise_aligned.png"));
+            // 3. Antigravity 18s Prologue Calligraphic Title (t = 14.0s)
+            _playbackClock = 14.0;
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p2_prologue_title.png"));
 
-            // 5. Neon Arena + 6 dynamic widgets + soft bokeh particles
-            Task tNeon = SwitchStageOnlyAsync("neon-arena");
-            while (!tNeon.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(0.8f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "05_neon_arena_widgets.png"));
-
-            // 6. Cyber Observatory + remote GSSEQ v2 (latin-solo)
-            Task tCyber = SwitchStageOnlyAsync("cyber-observatory");
-            while (!tCyber.IsCompleted) yield return null;
-            if (_availableSequences.Count > 0)
+            // 4. Default 20s Prologue Floating Holographic Artist Card (t = 13.5s, CanTurnCard=true)
+            if (_blueprint != null)
             {
-                var seq = _availableSequences[0];
-                Task ts = LoadRemoteSequenceAsync(seq.Id, seq.Codec == "sog-quantized", "VisualTest GSSEQ");
-                while (!ts.IsCompleted) yield return null;
+                _blueprint.OpeningEnabled = true;
+                _blueprint.OpeningVariant = "default";
+                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
             }
-            yield return new WaitForSecondsRealtime(1.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "06_cyber_observatory_gsseq.png"));
+            _playbackClock = 13.5;
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "04_p2_prologue_artist_card.png"));
 
-            Debug.Log("[Lumina.VisualTest] COMPLETE (6 P1 screenshots saved).");
+            // 5. Short-form statue-awaken -> Opening Jade Sign + 3-ring Star Core + Statue Gather (t = 1.4s)
+            if (_blueprint != null)
+            {
+                _blueprint.OpeningEnabled = false;
+                _blueprint.EntryMode = "statue-awaken";
+                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+                spectacleController?.ResetShow(_blueprint);
+                openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
+            }
+            _playbackClock = 1.4;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "05_p2_statue_jade_sign.png"));
+
+            // 6. Spotlight Reveal entryMode on Prism Nova (t = 5.2s: Follow Shaft 2.1x boost + emerging dancer)
+            Task t6 = SwitchStageOnlyAsync("prism-nova");
+            while (!t6.IsCompleted) yield return null;
+            if (_blueprint != null)
+            {
+                _blueprint.OpeningEnabled = false;
+                _blueprint.EntryMode = "spotlight-reveal";
+                _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+                spectacleController?.ResetShow(_blueprint);
+            }
+            _playbackClock = 5.2;
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "06_p2_spotlight_reveal.png"));
+
+            Debug.Log("[Lumina.VisualTest] COMPLETE (6 P2 screenshots saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }

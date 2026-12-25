@@ -13,6 +13,7 @@ namespace Lumina.Cinema
         public bool Playing;
         public bool Ended;
         public bool Standby;
+        public bool Skippable;
         public bool Continuous;
         public double TimeSec;
         public double DurationSec;
@@ -265,7 +266,7 @@ namespace Lumina.Cinema
                     case "reality":  c.Label.text = st.InVr ? "VR" : "MR"; break;
                     case "more":     c.Label.text = Expanded ? "收起" : "更多"; break;
                     case "exit":     c.Label.text = "影院"; break;
-                    case "replay":   c.Label.text = "重播"; break;
+                    case "replay":   c.Label.text = st.Skippable ? "跳过序章" : "重播"; break;
                     case "venue":    c.Label.text = "下一场"; break;
                     case "recenter": c.Label.text = "归位"; break;
                     case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;

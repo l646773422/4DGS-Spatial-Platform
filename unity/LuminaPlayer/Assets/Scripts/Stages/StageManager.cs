@@ -104,23 +104,23 @@ namespace Lumina.Stages
                 LoadStageHdrAsync(stageId, lanClient, localRepoRoot, ct));
         }
 
-        public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha)
+        public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f)
         {
             float curveVal = blueprint != null
                 ? ShowBlueprintEvaluator.EvaluateCurve(blueprint.LightIntensityCurve, showTime)
                 : 1f;
-            float intensity = (blueprint?.LightIntensity ?? 1f) * curveVal;
+            float intensity = (blueprint?.LightIntensity ?? 1f) * curveVal * Mathf.Clamp(entryLightGain, 0.01f, 2f);
 
             if (keyLight != null)
             {
-                keyLight.intensity = Mathf.Clamp(_baseKeyIntensity * intensity, 0.05f, 3.0f);
+                keyLight.intensity = Mathf.Clamp(_baseKeyIntensity * intensity, 0.02f, 3.0f);
             }
-            Shader.SetGlobalFloat(IdGlobalEnvIntensity, Mathf.Clamp(intensity, 0.35f, 2.2f));
+            Shader.SetGlobalFloat(IdGlobalEnvIntensity, Mathf.Clamp(intensity, 0.04f, 2.2f));
 
             if (_skyMaterial != null)
             {
                 _skyMaterial.SetFloat(IdScoreTime, (float)showTime);
-                _skyMaterial.SetFloat(IdIntensity, Mathf.Max(0.25f, intensity));
+                _skyMaterial.SetFloat(IdIntensity, Mathf.Max(0.04f, intensity));
                 _skyMaterial.SetFloat(IdAlpha, Mathf.Clamp01(twilightAlpha));
             }
 

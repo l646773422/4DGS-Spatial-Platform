@@ -44,6 +44,7 @@ namespace Lumina.Playback
         public bool DesktopLeftClickPressed => DesktopClickPressed;
         public bool EscapePressed { get; private set; }
         public bool MutePressed { get; private set; }
+        public bool SnapPressed { get; private set; }
         public Vector2 DesktopPointerScreenPos { get; private set; }
 
         public Vector2 MoveStick { get; private set; }
@@ -76,6 +77,7 @@ namespace Lumina.Playback
             DesktopClickPressed = false;
             EscapePressed = false;
             MutePressed = false;
+            SnapPressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -96,6 +98,7 @@ namespace Lumina.Playback
                 if (kb.gKey.wasPressedThisFrame) TogglePropsTablePressed = true;
                 if (kb.escapeKey.wasPressedThisFrame) EscapePressed = true;
                 if (kb.mKey.wasPressedThisFrame) MutePressed = true;
+                if (kb.sKey.wasPressedThisFrame) SnapPressed = true;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -118,6 +121,7 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.G)) TogglePropsTablePressed = true;
             if (Input.GetKeyDown(KeyCode.Escape)) EscapePressed = true;
             if (Input.GetKeyDown(KeyCode.M)) MutePressed = true;
+            if (Input.GetKeyDown(KeyCode.S)) SnapPressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
 #endif

@@ -115,10 +115,18 @@ namespace Lumina.Vfx
             _pulseBoost = Mathf.Max(_pulseBoost, 0.85f);
         }
 
-        public void UpdateSpectacle(ShowBlueprintModel blueprint, PresentationLine line, CueSample cue, double showTime, float dt)
+        public void UpdateSpectacle(ShowBlueprintModel blueprint, PresentationLine line, CueSample cue, double showTime, float dt, OpeningFrameState opening = default)
         {
             _rippleAge += dt;
             _pulseBoost = Mathf.MoveTowards(_pulseBoost, 0f, dt * 1.4f);
+
+            if (opening.InStandby || opening.StageReveal <= 0.01f && !opening.AllowStarCore)
+            {
+                SetVisible(false);
+                TwilightSkyAlpha = 0f;
+                StarCoreInteractive = false;
+                return;
+            }
 
             Color gold = blueprint != null
                 ? new Color(blueprint.Gold.X, blueprint.Gold.Y, blueprint.Gold.Z, 1f)
@@ -131,16 +139,28 @@ namespace Lumina.Vfx
             float beatPulse = 0.5f + 0.5f * Mathf.Sin((float)(showTime * (line?.Bpm ?? 120.0) / 60.0 * Math.PI * 2.0));
             float combinedPulse = Mathf.Clamp01(beatPulse * 0.35f + _pulseBoost);
 
-            // 1. Twilight Sky alpha
-            TwilightSkyAlpha = EvaluateEffectOpacity(blueprint, "twilight-sky", showTime, defaultWhenMissing: 0f);
+            // 1. Twilight Sky alpha (disabled during prologues & natural reveals)
+            TwilightSkyAlpha = opening.AllowTwilightSky
+                ? EvaluateEffectOpacity(blueprint, "twilight-sky", showTime, defaultWhenMissing: 0f)
+                : 0f;
 
-            // 2. Interactive Star Core
-            UpdateStarCore(blueprint, line, showTime, actorPos, gold);
+            // 2. Interactive Star Core (only in statue-awaken short form)
+            if (opening.AllowStarCore)
+            {
+                UpdateStarCore(blueprint, line, showTime, actorPos, gold);
+            }
+            else
+            {
+                StarCoreInteractive = false;
+                if (_starCoreRoot != null && _starCoreRoot.gameObject.activeSelf)
+                    _starCoreRoot.gameObject.SetActive(false);
+            }
 
-            // 3. Follow Shaft volumetric spotlight
+            // 3. Follow Shaft volumetric spotlight (boosted by spotlight-reveal / theatre-lights)
             if (_followShaftGo != null && _followShaftMat != null)
             {
-                float shaftOp = EvaluateEffectOpacity(blueprint, "follow-shaft", showTime, defaultWhenMissing: 0.45f);
+                float baseShaft = EvaluateEffectOpacity(blueprint, "follow-shaft", showTime, defaultWhenMissing: 0.45f) * opening.StageReveal;
+                float shaftOp = Mathf.Max(baseShaft, opening.SpotlightBoost);
                 bool showShaft = shaftOp > 0.01f;
                 if (_followShaftGo.activeSelf != showShaft) _followShaftGo.SetActive(showShaft);
                 if (showShaft)
@@ -156,14 +176,14 @@ namespace Lumina.Vfx
                     _followShaftMat.SetFloat(IdIntensity, shaftOp * (0.6f + 0.25f * combinedPulse));
                     _followShaftMat.SetFloat(IdScoreTime, (float)showTime);
                     _followShaftMat.SetFloat(IdClimax, cue.Act >= 3 ? 1f : 0f);
-                    _followShaftMat.SetFloat(IdOverhead, blueprint?.StageId == "neon-arena" ? 1f : 0f);
+                    _followShaftMat.SetFloat(IdOverhead, (opening.OverheadShaft || blueprint?.StageId == "neon-arena") ? 1f : 0f);
                 }
             }
 
             // 4. Floor Sigil + Interactive Wave Ripples
             if (_floorSigilGo != null && _floorSigilMat != null)
             {
-                float sigilOp = EvaluateEffectOpacity(blueprint, "floor-sigil", showTime, defaultWhenMissing: 0.6f);
+                float sigilOp = EvaluateEffectOpacity(blueprint, "floor-sigil", showTime, defaultWhenMissing: 0.6f) * opening.StageReveal;
                 bool active = sigilOp > 0.01f || _rippleAge < 1.85f;
                 if (_floorSigilGo.activeSelf != active) _floorSigilGo.SetActive(active);
                 if (active)
@@ -177,13 +197,13 @@ namespace Lumina.Vfx
             }
 
             // 5. Orbiting Particle Swarm
-            UpdateParticleSwarm(blueprint, showTime, actorPos, gold, combinedPulse);
+            UpdateParticleSwarm(blueprint, showTime, actorPos, gold, combinedPulse * opening.StageReveal);
 
             // 6. Drive Stage Lighting uniforms on the Gaussian actor
             if (actorRenderer != null)
             {
                 actorRenderer.stageClock = (float)showTime;
-                actorRenderer.stagePulse = combinedPulse;
+                actorRenderer.stagePulse = Mathf.Clamp01(combinedPulse + opening.RimBoost * 0.4f);
                 actorRenderer.stageTint = tint;
                 actorRenderer.stageGold = gold;
                 actorRenderer.fxClock = (float)showTime;

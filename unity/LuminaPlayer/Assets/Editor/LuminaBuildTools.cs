@@ -120,6 +120,7 @@ namespace Lumina.Editor
 
             // Enable GPU FrameTimingManager stats on Vulkan/D3D11
             PlayerSettings.enableFrameTimingStats = true;
+            PlayerSettings.runInBackground = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
 
             EnsureAlwaysIncludedShaders();
@@ -136,6 +137,7 @@ namespace Lumina.Editor
                 "Lumina/ParticleMote",
                 "Lumina/CinemaDome",
                 "Lumina/CinemaFloor",
+                "Lumina/WormholeTunnel",
                 "Lumina/GaussianSplatRender",
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
@@ -312,6 +314,7 @@ namespace Lumina.Editor
             var cinemaFloorSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaFloor.shader");
             var particleMoteSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaParticleMote.shader");
             var simpleColorSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaSimpleColor.shader");
+            var wormholeSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaWormholeTunnel.shader");
 
             var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
             splatRenderer.preprocessShader = preCs;
@@ -359,6 +362,9 @@ namespace Lumina.Editor
 
             var stageDock = appGo.AddComponent<StageDockController>();
             var viewingGuide = appGo.AddComponent<ViewingZoneGuide>();
+            var openingCeremony = appGo.AddComponent<OpeningCeremonyController>();
+            openingCeremony.wormholeShader = wormholeSh;
+            openingCeremony.simpleColorShader = simpleColorSh;
 
             var controller = appGo.AddComponent<ShowPlayerController>();
             controller.actorRenderer = splatRenderer;
@@ -370,6 +376,7 @@ namespace Lumina.Editor
             controller.cinemaLobby = cinemaLobby;
             controller.stageDock = stageDock;
             controller.viewingZoneGuide = viewingGuide;
+            controller.openingCeremony = openingCeremony;
             controller.orbitCamera = orbitCam;
             controller.xrBootstrap = xrBoot;
             controller.audioController = audioCtrl;

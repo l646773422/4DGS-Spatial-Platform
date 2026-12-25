@@ -22,6 +22,7 @@ namespace Lumina.Tests
             var mote = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaParticleMote.shader");
             var cDome = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaDome.shader");
             var cFloor = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaFloor.shader");
+            var wormhole = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaWormholeTunnel.shader");
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");
             Assert.IsNotNull(radix, "GaussianRadixSort.compute missing");
@@ -34,6 +35,7 @@ namespace Lumina.Tests
             Assert.IsNotNull(mote, "LuminaParticleMote.shader missing");
             Assert.IsNotNull(cDome, "LuminaCinemaDome.shader missing");
             Assert.IsNotNull(cFloor, "LuminaCinemaFloor.shader missing");
+            Assert.IsNotNull(wormhole, "LuminaWormholeTunnel.shader missing");
 
             Assert.IsFalse(ShaderUtil.ShaderHasError(render), "GaussianSplatRender.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(sky), "LuminaTwilightSky.shader has compile errors");
@@ -44,6 +46,7 @@ namespace Lumina.Tests
             Assert.IsFalse(ShaderUtil.ShaderHasError(mote), "LuminaParticleMote.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(cDome), "LuminaCinemaDome.shader has compile errors");
             Assert.IsFalse(ShaderUtil.ShaderHasError(cFloor), "LuminaCinemaFloor.shader has compile errors");
+            Assert.IsFalse(ShaderUtil.ShaderHasError(wormhole), "LuminaWormholeTunnel.shader has compile errors");
 
             Assert.IsTrue(pre.HasKernel("CSResetArgs"));
             Assert.IsTrue(pre.HasKernel("CSPreprocess"));
