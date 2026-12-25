@@ -232,8 +232,8 @@ namespace Lumina.Stages
                 bc.center = new Vector3(0f, -0.05f, 0f);
                 bc.size = new Vector3(30f, 0.1f, 30f);
 
-                // Apply per-stage Web Premiere Deck/Glow shader overrides & procedural sky/water/lantern dressing
-                dressingController?.DressStage(stageId, _loadedStageInstance, stageRoot != null ? stageRoot : transform);
+                // Apply per-stage Web Premiere shader overrides, GLB texture extraction & baked skies
+                dressingController?.DressStage(stageId, _loadedStageInstance, stageRoot != null ? stageRoot : transform, glbBytes);
                 if (_skyDome != null && dressingController != null && dressingController.HasCustomSkyDome)
                 {
                     _skyDome.SetActive(false);

@@ -1,20 +1,25 @@
 using System;
 using System.Collections.Generic;
+using Lumina.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Lumina.Stages
 {
     /// <summary>
-    /// Applies Web Premiere per-stage material overrides (Deck / Glow / Video / Coat) and procedural dressing
-    /// across ALL LUMINA stages:
-    /// - celestial-pavilion: Honed celadon-gold Deck, Moon+Mountains Sky, Opaque Moonlit Water Lake, 18 Silk Lanterns.
-    /// - abyssal-aurora: 12-sector brass star-chart volcanic glass Deck, Aurora Curtains + Slender Altar Beam Sky.
-    /// - prism-nova: Reflective brushed lacquer Deck, LED Silk Filament Wall, Concave Cosmic NovaWell, Indigo Sky.
-    /// - cyber-observatory: Crystal Planisphere + Brass Chapter Ring Deck, Sunlit Crescent Planet + Milky Way Sky.
-    /// - dunhuang-grotto: Sunlit Sandstone + Mandala Deck, Candlelit Mural Coat, 12 Flickering Oil-Lamp Flames.
-    /// - snowfield-sunrise: Clear Cracked Glacier Pond Deck, Pastel Sunrise + 22-deg Halo + Alpine Mountains Sky.
-    /// - steppe-horizon: Sun-Dappled Steppe Earth Clearing Deck, Cerulean Cumulus Cloud Sky.
-    /// - neon-arena: 3-Tier Glossy Neon Magenta Circular Dais + 360-deg Diamond Laser-Grid Arena Sky.
+    /// Applies 1:1 Web Premiere per-stage shaders, GLB texture bindings, GPU-baked sky panoramas,
+    /// and procedural dressing across ALL LUMINA stages:
+    /// - celestial-pavilion: Honed celadon-gold Deck, Moon+Mountains Sky, Opaque Water, 18 Silk Lanterns.
+    /// - abyssal-aurora: Brass star-chart volcanic glass Deck, Aurora Curtains + Pillar Sky, Glow Runes.
+    /// - prism-nova: Reflective brushed lacquer Deck, LED Silk Wall, Concave Cosmic NovaWell, Indigo Sky.
+    /// - cyber-observatory: Crystal Planisphere + Brass Deck, Ray-Traced Crescent Planet + Milky Way Sky.
+    /// - dunhuang-grotto: 1:1 grotto-surfaces.js + grotto-light.js across all 10 GLB finishes using real
+    ///   baseMap/bumpMap/dataMap/UV1 lightMap + 12 flickering oil-lamp wicks.
+    /// - snowfield-sunrise: 1:1 snow-ice.js + snow-sky.js + snow-bake.js using real GLB textures
+    ///   (Deck fissure/iceNormal, Snow powder/grain, Basalt crag, Glacier relief) + baked 3-ring mountains + cirrus + skyLUT.
+    /// - steppe-horizon: 1:1 steppe-grass.js + steppe-sky.js + steppe-bake.js using real GLB textures
+    ///   (clay/prairie/aerial/altai/cumulus/stone/cotton/wheel) + baked yurts/Altai panorama + 42-step volumetric clouds + skyLUT.
+    /// - neon-arena: 3-Tier Glossy Neon Dais + 360-deg Diamond Laser-Grid Arena Sky.
     /// </summary>
     public sealed class StageDressingController : MonoBehaviour
     {
@@ -25,20 +30,23 @@ namespace Lumina.Stages
         private Material _customSkyMat;
         private Material _deckMat;
         private Material _glowMat;
-        private Material _extraMatA; // Water / PrismWall
-        private Material _extraMatB; // PrismWell / LanternSilk
-        private Material _extraMatC; // LanternBrass / OilFlame
+        private Material _extraMatA;
+        private Material _extraMatB;
+        private Material _extraMatC;
         private Material _hazeMat;
         private readonly List<Material> _ownedMaterials = new List<Material>();
         private readonly List<Mesh> _ownedMeshes = new List<Mesh>();
+        private readonly List<Texture> _ownedTextures = new List<Texture>();
+        private readonly List<RenderTexture> _ownedRTs = new List<RenderTexture>();
         private readonly List<(Transform pivot, Vector3 basePos, int idx)> _lanternPivots = new List<(Transform, Vector3, int)>();
         private readonly List<Transform> _billboardHazes = new List<Transform>();
         private readonly List<Transform> _oilFlames = new List<Transform>();
-        private readonly List<(Transform ring, float speed, Vector3 axis)> _observatoryRings = new List<(Transform, float, Vector3)>();
+        private readonly Vector4[] _wickArray = new Vector4[12];
         private string _stageId;
 
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
+        private static readonly int IdLightLevel = Shader.PropertyToID("_LightLevel");
         private static readonly int IdPulse = Shader.PropertyToID("_Pulse");
         private static readonly int IdImpact = Shader.PropertyToID("_Impact");
         private static readonly int IdTidePulse = Shader.PropertyToID("_TidePulse");
@@ -51,6 +59,12 @@ namespace Lumina.Stages
         private static readonly int IdGlobalStageStyle = Shader.PropertyToID("_LuminaStageStyle");
         private static readonly int IdGlobalStageClock = Shader.PropertyToID("_LuminaStageClock");
         private static readonly int IdGlobalStagePulse = Shader.PropertyToID("_LuminaStagePulse");
+        private static readonly int IdGlobalDunhuangWicks = Shader.PropertyToID("_DunhuangWicks");
+
+        private static readonly int IdGltfBase = Shader.PropertyToID("_BaseColorTex");
+        private static readonly int IdGltfNorm = Shader.PropertyToID("_NormalTex");
+        private static readonly int IdGltfData = Shader.PropertyToID("_MetallicRoughnessTex");
+        private static readonly int IdGltfOcc  = Shader.PropertyToID("_OcclusionTex");
 
         private static readonly Vector3[] PavilionLampSeedsRh =
         {
@@ -65,7 +79,6 @@ namespace Lumina.Stages
             new(4.68f, 1.74f, -15.60f)
         };
 
-        // Exact 12 offering lamp wicks from dunhuang-grotto/premiere/stage.glb scene.extras.lamps (RH)
         private static readonly Vector3[] DunhuangLampsRh =
         {
             new(-2.446f, 0.640f,  0.148f), new(2.446f, 0.640f,  0.148f),
@@ -75,6 +88,14 @@ namespace Lumina.Stages
             new(-3.465f, 0.813f, -3.085f), new(3.465f, 0.813f, -3.085f),
             new(-2.964f, 1.010f, -5.029f), new(2.964f, 1.010f, -5.029f)
         };
+
+        private struct GlbTexSet
+        {
+            public Texture BaseMap;
+            public Texture BumpMap;
+            public Texture DataMap;
+            public Texture LightMap;
+        }
 
         private void OnDestroy()
         {
@@ -87,7 +108,6 @@ namespace Lumina.Stages
             _lanternPivots.Clear();
             _billboardHazes.Clear();
             _oilFlames.Clear();
-            _observatoryRings.Clear();
             if (_dressingRoot != null) Destroy(_dressingRoot);
             _dressingRoot = null;
             _customSkyDome = null;
@@ -104,6 +124,18 @@ namespace Lumina.Stages
             for (int i = 0; i < _ownedMeshes.Count; i++)
                 if (_ownedMeshes[i] != null) Destroy(_ownedMeshes[i]);
             _ownedMeshes.Clear();
+            for (int i = 0; i < _ownedTextures.Count; i++)
+                if (_ownedTextures[i] != null) Destroy(_ownedTextures[i]);
+            _ownedTextures.Clear();
+            for (int i = 0; i < _ownedRTs.Count; i++)
+            {
+                if (_ownedRTs[i] != null)
+                {
+                    _ownedRTs[i].Release();
+                    Destroy(_ownedRTs[i]);
+                }
+            }
+            _ownedRTs.Clear();
             Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
         }
 
@@ -112,7 +144,7 @@ namespace Lumina.Stages
             if (_dressingRoot != null) _dressingRoot.SetActive(visible);
         }
 
-        public void DressStage(string stageId, GameObject glbInstance, Transform stageRoot)
+        public void DressStage(string stageId, GameObject glbInstance, Transform stageRoot, byte[] glbBytes = null)
         {
             Clear();
             _stageId = stageId;
@@ -137,16 +169,16 @@ namespace Lumina.Stages
                     BuildObservatoryDressing(glbInstance, parent);
                     break;
                 case "dunhuang-grotto":
-                    Shader.SetGlobalFloat(IdGlobalStageStyle, 4f);
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
                     BuildDunhuangDressing(glbInstance, parent);
                     break;
                 case "snowfield-sunrise":
-                    Shader.SetGlobalFloat(IdGlobalStageStyle, 5f);
-                    BuildSnowfieldDressing(glbInstance, parent);
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                    BuildSnowfieldDressing(glbInstance, parent, glbBytes);
                     break;
                 case "steppe-horizon":
-                    Shader.SetGlobalFloat(IdGlobalStageStyle, 6f);
-                    BuildSteppeDressing(glbInstance, parent);
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                    BuildSteppeDressing(glbInstance, parent, glbBytes);
                     break;
                 case "neon-arena":
                     Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
@@ -165,11 +197,25 @@ namespace Lumina.Stages
             Shader.SetGlobalFloat(IdGlobalStageClock, t);
             Shader.SetGlobalFloat(IdGlobalStagePulse, pulse);
 
+            if (_stageId == "dunhuang-grotto")
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    float phase = i * 5.0387f;
+                    float flick = 0.112f * Mathf.Sin((20.34f + i * 0.917f) * t + phase)
+                                + 0.087f * Mathf.Sin((43.5f - i * 0.67f) * t + phase * 2.1f);
+                    Vector3 rh = DunhuangLampsRh[i];
+                    _wickArray[i] = new Vector4(rh.x, rh.y, rh.z, 1.0f + flick);
+                }
+                Shader.SetGlobalVectorArray(IdGlobalDunhuangWicks, _wickArray);
+            }
+
             void UpdateMat(Material m)
             {
                 if (m == null) return;
                 m.SetFloat(IdGain, g);
                 m.SetFloat(IdClock, t);
+                m.SetFloat(IdLightLevel, Mathf.Clamp01(g));
                 m.SetFloat(IdPulse, pulse);
                 m.SetFloat(IdImpact, pulse);
                 m.SetFloat(IdTidePulse, tidePulse);
@@ -181,6 +227,7 @@ namespace Lumina.Stages
             UpdateMat(_glowMat);
             UpdateMat(_extraMatA);
             UpdateMat(_extraMatB);
+            for (int i = 0; i < _ownedMaterials.Count; i++) UpdateMat(_ownedMaterials[i]);
 
             for (int i = 0; i < _lanternPivots.Count; i++)
             {
@@ -195,20 +242,13 @@ namespace Lumina.Stages
                 var fl = _oilFlames[i];
                 if (fl == null) continue;
                 float flick = 0.88f + 0.16f * Mathf.Sin(t * (17.5f + i * 1.1f) + i * 3.7f);
-                fl.localScale = new Vector3(0.024f, 0.068f * flick, 0.024f);
-            }
-            for (int i = 0; i < _observatoryRings.Count; i++)
-            {
-                var (ring, speed, axis) = _observatoryRings[i];
-                if (ring != null) ring.localRotation = Quaternion.AngleAxis(t * speed, axis);
+                fl.localScale = new Vector3(0.022f, 0.062f * flick, 0.022f);
             }
             if (Camera.main != null)
             {
                 Quaternion camRot = Camera.main.transform.rotation;
                 for (int i = 0; i < _billboardHazes.Count; i++)
-                {
                     if (_billboardHazes[i] != null) _billboardHazes[i].rotation = camRot;
-                }
             }
         }
 
@@ -225,6 +265,7 @@ namespace Lumina.Stages
             _customSkyDome.GetComponent<Renderer>().sharedMaterial = _customSkyMat;
         }
 
+        // ==================== 1. CELESTIAL PAVILION ====================
         private void BuildPavilionDressing(GameObject glbInstance, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_CelestialPavilion");
@@ -254,11 +295,10 @@ namespace Lumina.Stages
                 waterGo.AddComponent<MeshFilter>().sharedMesh = discMesh;
                 waterGo.AddComponent<MeshRenderer>().sharedMaterial = _extraMatA;
             }
-
             BuildPavilionLanterns(_dressingRoot.transform);
-            Debug.Log("[Lumina.Stage] Applied Celestial Pavilion dressing (Deck, Moon/Mountains Sky, Water, 18 Silk Lanterns).");
         }
 
+        // ==================== 2. ABYSSAL AURORA ====================
         private void BuildAbyssDressing(GameObject glbInstance, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_AbyssalAurora");
@@ -278,15 +318,13 @@ namespace Lumina.Stages
             if (glbInstance != null)
             {
                 foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
-                {
                     if (r.gameObject.name == "WhaleSpine" || r.gameObject.name == "WhaleVeins")
                         r.gameObject.SetActive(false);
-                }
             }
             SpawnSkyDome("AbyssAuroraSkyDome", "Lumina/AbyssSky");
-            Debug.Log("[Lumina.Stage] Applied Abyssal Aurora dressing (Star-Chart Deck, Aurora+Beam Sky, Glow Runes).");
         }
 
+        // ==================== 3. PRISM NOVA ====================
         private void BuildPrismNovaDressing(GameObject glbInstance, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_PrismNova");
@@ -318,26 +356,19 @@ namespace Lumina.Stages
                     {
                         string mn = mats[m] != null ? mats[m].name : "";
                         if (_deckMat != null && (mn.StartsWith("Deck", StringComparison.OrdinalIgnoreCase) || n == "Mirror"))
-                        {
-                            mats[m] = _deckMat; mod = true;
-                        }
+                        { mats[m] = _deckMat; mod = true; }
                         else if (_extraMatA != null && (mn.StartsWith("Video", StringComparison.OrdinalIgnoreCase) || n == "Ribbon"))
-                        {
-                            mats[m] = _extraMatA; mod = true;
-                        }
+                        { mats[m] = _extraMatA; mod = true; }
                         else if (_glowMat != null && (mn.StartsWith("Glow", StringComparison.OrdinalIgnoreCase)
                                  || n == "Racetrack" || n == "Aisle" || n == "Meters" || n == "Edge"
                                  || n == "Orbit" || n == "Optics" || n == "Balcony" || n == "CrownPrisms"))
-                        {
-                            mats[m] = _glowMat; mod = true;
-                        }
+                        { mats[m] = _glowMat; mod = true; }
                     }
                     if (mod) r.sharedMaterials = mats;
                     if (n == "Iris") r.gameObject.SetActive(false);
                 }
             }
 
-            // Spawn concave cosmic optical portal well inside the central mechanical ring (Web z=-9.13 -> Unity z=+9.13)
             if (_extraMatB != null)
             {
                 Mesh wellMesh = BuildConcaveWellMesh(2.238f, 72);
@@ -348,11 +379,10 @@ namespace Lumina.Stages
                 wellGo.AddComponent<MeshFilter>().sharedMesh = wellMesh;
                 wellGo.AddComponent<MeshRenderer>().sharedMaterial = _extraMatB;
             }
-
             SpawnSkyDome("PrismNovaSkyDome", "Lumina/PrismSky");
-            Debug.Log("[Lumina.Stage] Applied Prism Nova dressing (Mirror Deck, LED Ribbon Wall, Cosmic NovaWell, Indigo Sky).");
         }
 
+        // ==================== 4. CYBER OBSERVATORY ====================
         private void BuildObservatoryDressing(GameObject glbInstance, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_CyberObservatory");
@@ -369,73 +399,60 @@ namespace Lumina.Stages
             }
             ApplyGlbMaterialOverrides(glbInstance, _deckMat, _glowMat, "Planisphere",
                 new[] { "Chronograph", "Charger", "Beacons", "DialA", "DialB", "DialC", "MinuteScale" });
-
             SpawnSkyDome("ObservatorySkyDome", "Lumina/ObservatorySky");
-            Debug.Log("[Lumina.Stage] Applied Cyber Observatory dressing (Planisphere Deck, Crescent Planet + Milky Way Sky).");
         }
 
+        // ==================== 5. DUNHUANG GROTTO (1:1 REAL GLB TEXTURES + grotto-surfaces.js) ====================
         private void BuildDunhuangDressing(GameObject glbInstance, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_DunhuangGrotto");
             _dressingRoot.transform.SetParent(parent, false);
 
-            Shader deckSh = Shader.Find("Lumina/DunhuangDeck");
-            Shader nicheSh = Shader.Find("Lumina/DunhuangNiche");
-            Shader roofSh = Shader.Find("Lumina/DunhuangRoof");
-            if (deckSh != null) _deckMat = new Material(deckSh);
-            if (nicheSh != null) _extraMatA = new Material(nicheSh);
-            if (roofSh != null) _extraMatB = new Material(roofSh);
+            // Sun direction from dunhuang-grotto.js: direction(171.2, 32)
+            Vector4 sunRh = DirectionRh(171.2f, 32f);
+            for (int i = 0; i < 12; i++)
+            {
+                Vector3 rh = DunhuangLampsRh[i];
+                _wickArray[i] = new Vector4(rh.x, rh.y, rh.z, 1.0f);
+            }
+            Shader.SetGlobalVectorArray(IdGlobalDunhuangWicks, _wickArray);
 
-            if (glbInstance != null)
+            Shader surfSh = Shader.Find("Lumina/DunhuangSurface");
+            if (surfSh != null && glbInstance != null)
             {
                 foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    string n = r.gameObject.name;
                     var mats = r.sharedMaterials;
                     bool mod = false;
                     for (int m = 0; m < mats.Length; m++)
                     {
-                        string mn = mats[m] != null ? mats[m].name : "";
-                        if (_deckMat != null && (mn.StartsWith("Deck", StringComparison.OrdinalIgnoreCase)
-                                 || mn.StartsWith("Pavement", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Deck", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Pavement", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = _deckMat; mod = true;
-                        }
-                        else if (_extraMatA != null && (mn.StartsWith("Niche", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Sanctuary", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = _extraMatA; mod = true;
-                        }
-                        else if (_extraMatB != null && (mn.StartsWith("Roof", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Painted vault", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = _extraMatB; mod = true;
-                        }
-                        else if (mats[m] != null && (mn.StartsWith("Fresco", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Pipa and attendants", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            // KTX2 BasisU decodes bottom-up while glTF wall fresco UV is top-down: flip V so mural musicians stand upright
-                            var flipped = new Material(mats[m]);
-                            flipped.SetTextureScale("_BaseColorTex", new Vector2(1f, -1f));
-                            flipped.SetTextureOffset("_BaseColorTex", new Vector2(0f, 1f));
-                            _ownedMaterials.Add(flipped);
-                            mats[m] = flipped;
-                            mod = true;
-                        }
+                        var src = mats[m];
+                        if (src == null) continue;
+                        string mn = src.name;
+                        int mode = ResolveDunhuangMode(mn, r.gameObject.name, out bool doubleSided);
+                        if (mode < 0) continue;
+
+                        var tex = ReadGlbTexSet(src);
+                        var dst = new Material(surfSh) { name = $"Dunhuang_{mn}" };
+                        dst.SetFloat("_SurfaceMode", mode);
+                        dst.SetFloat("_Cull", doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
+                        dst.SetVector("_Sun", sunRh);
+                        BindCommonSurfaceTextures(dst, tex);
+                        _ownedMaterials.Add(dst);
+                        mats[m] = dst;
+                        mod = true;
                     }
                     if (mod) r.sharedMaterials = mats;
                 }
             }
 
-            // Spawn 12 flickering oil-lamp flames + warm amber glow halos at exact offering lamp wicks
+            // 12 flickering oil-lamp flames + warm amber glow halos at exact offering lamp wicks
             Shader flameSh = Shader.Find("Lumina/StageGlow") ?? Shader.Find("Lumina/SimpleColor");
             Shader holoSh = Shader.Find("Lumina/HologramRing") ?? Shader.Find("Lumina/ParticleMote");
             if (flameSh != null)
             {
                 _extraMatC = new Material(flameSh);
-                _extraMatC.SetColor(IdGlowColor, new Color(1.85f, 0.92f, 0.34f, 1f));
+                _extraMatC.SetColor(IdGlowColor, new Color(2.10f, 1.02f, 0.36f, 1f));
                 _extraMatC.SetFloat(IdUseVertexColor, 0f);
             }
             if (holoSh != null)
@@ -443,7 +460,7 @@ namespace Lumina.Stages
                 _hazeMat = new Material(holoSh);
                 _hazeMat.SetColor(IdColor, new Color(1.0f, 0.50f, 0.14f, 1f));
                 _hazeMat.SetFloat(IdMode, 3f);
-                _hazeMat.SetFloat(IdAlpha, 0.42f);
+                _hazeMat.SetFloat(IdAlpha, 0.36f);
             }
 
             var group = new GameObject("DunhuangOilFlames");
@@ -451,14 +468,14 @@ namespace Lumina.Stages
             for (int i = 0; i < DunhuangLampsRh.Length; i++)
             {
                 Vector3 rh = DunhuangLampsRh[i];
-                Vector3 posUnity = new Vector3(rh.x, rh.y + 0.03f, -rh.z);
+                Vector3 posUnity = new Vector3(rh.x, rh.y + 0.025f, -rh.z);
 
                 var flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 flame.name = $"OilFlame_{i}";
                 Destroy(flame.GetComponent<Collider>());
                 flame.transform.SetParent(group.transform, false);
                 flame.transform.localPosition = posUnity;
-                flame.transform.localScale = new Vector3(0.024f, 0.068f, 0.024f);
+                flame.transform.localScale = new Vector3(0.022f, 0.062f, 0.022f);
                 if (_extraMatC != null) flame.GetComponent<Renderer>().sharedMaterial = _extraMatC;
                 _oilFlames.Add(flame.transform);
 
@@ -469,47 +486,97 @@ namespace Lumina.Stages
                     Destroy(halo.GetComponent<Collider>());
                     halo.transform.SetParent(group.transform, false);
                     halo.transform.localPosition = posUnity;
-                    halo.transform.localScale = new Vector3(0.52f, 0.52f, 1f);
+                    halo.transform.localScale = new Vector3(0.46f, 0.46f, 1f);
                     halo.GetComponent<Renderer>().sharedMaterial = _hazeMat;
                     _billboardHazes.Add(halo.transform);
                 }
             }
-            Debug.Log("[Lumina.Stage] Applied Dunhuang Grotto dressing (Seamless Sandstone Deck+Pavement, Sanctuary Niche, Painted Vault Roof, Upright Frescos, 12 Oil Flames).");
+            Debug.Log("[Lumina.Stage] Applied 1:1 Dunhuang Grotto (real GLB baseMap/bumpMap/dataMap/lightMap + 12 lamp pools).");
         }
 
-        private void BuildSnowfieldDressing(GameObject glbInstance, Transform parent)
+        // ==================== 6. SNOWFIELD SUNRISE (1:1 REAL GLB TEXTURES + BAKED MOUNTAINS/CIRRUS/SKYLUT) ====================
+        private void BuildSnowfieldDressing(GameObject glbInstance, Transform parent, byte[] glbBytes)
         {
             _dressingRoot = new GameObject("Dressing_SnowfieldSunrise");
             _dressingRoot.transform.SetParent(parent, false);
 
-            Shader deckSh = Shader.Find("Lumina/SnowDeck");
-            if (deckSh != null) _deckMat = new Material(deckSh);
+            var byMat = ExtractAllGlbTextures(glbInstance);
+            byMat.TryGetValue("Deck", out var deckTex);
+            byMat.TryGetValue("Snow", out var snowTex);
+            byMat.TryGetValue("Basalt", out var basaltTex);
+            byMat.TryGetValue("Glacier", out var glacierTex);
 
-            if (glbInstance != null)
+            // Settled sunrise altitude at age=4s from snow-bake.js: sunriseAltitude(4) = 4.1 deg, az = -10 deg
+            Vector4 sunRh = DirectionRh(-10f, 4.1f);
+            Vector4 skyLayer = new Vector4(4f, (4.1f - 2f) / (4.5f - 2f), 0f, 0f);
+
+            Texture2D skylineTex = CreateSkylineTexture(glbBytes, fillSnowCrest: true);
+            Texture2D skyLutTex = CreateSkyLutTexture(NaturalLightLut.GetSnowSkyLut(), 384);
+
+            // GPU Bake 1: 3-ring snow-covered alpine mountains (exact snow-bake.js rock)
+            RenderTexture mountainRt = null;
+            Shader mtBakeSh = Shader.Find("Lumina/SnowBakeMountain");
+            if (mtBakeSh != null && skylineTex != null)
+            {
+                var bakeMat = new Material(mtBakeSh);
+                bakeMat.SetTexture("_Skyline", skylineTex);
+                if (glacierTex.BaseMap != null) bakeMat.SetTexture("_Relief", glacierTex.BaseMap);
+                if (basaltTex.BaseMap != null) bakeMat.SetTexture("_CragStone", basaltTex.BaseMap);
+                bakeMat.SetVector("_TexSize", new Vector4(2048, 512, 0, 0));
+                mountainRt = BakeRenderTexture(2048, 512, RenderTextureFormat.ARGB32, mipmaps: true, TextureWrapMode.Repeat, bakeMat);
+                Destroy(bakeMat);
+            }
+
+            // GPU Bake 2: Morning cirrus cloud field (exact snow-bake.js cirrus)
+            RenderTexture cirrusRt = null;
+            Shader cirBakeSh = Shader.Find("Lumina/SnowBakeCirrus");
+            if (cirBakeSh != null)
+            {
+                var bakeMat = new Material(cirBakeSh);
+                cirrusRt = BakeRenderTexture(1024, 768, RenderTextureFormat.ARGB32, mipmaps: false, TextureWrapMode.Repeat, bakeMat);
+                Destroy(bakeMat);
+            }
+
+            // Replace ALL 5 visible Snowfield surfaces with 1:1 snow-ice.js HLSL using REAL GLB textures
+            Shader surfSh = Shader.Find("Lumina/SnowSurface");
+            if (surfSh != null && glbInstance != null)
             {
                 foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     string n = r.gameObject.name;
                     var mats = r.sharedMaterials;
+                    bool isGlacier = string.Equals(n, "Seracs", StringComparison.OrdinalIgnoreCase);
                     bool mod = false;
-                    bool isGlacierDataMesh = string.Equals(n, "Seracs", StringComparison.OrdinalIgnoreCase);
                     for (int m = 0; m < mats.Length; m++)
                     {
-                        string mn = mats[m] != null ? mats[m].name : "";
+                        var src = mats[m];
+                        if (src == null) continue;
+                        string mn = src.name;
                         if (mn.StartsWith("Glacier", StringComparison.OrdinalIgnoreCase))
                         {
-                            isGlacierDataMesh = true;
+                            isGlacier = true;
+                            continue;
                         }
-                        else if (_deckMat != null && (mn.StartsWith("Deck", StringComparison.OrdinalIgnoreCase)
-                                 || mn.StartsWith("Snow", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Deck", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Drifts", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = _deckMat; mod = true;
-                        }
+                        int mode = ResolveSnowMode(mn, n);
+                        if (mode < 0) continue;
+
+                        var tex = ReadGlbTexSet(src);
+                        var dst = new Material(surfSh) { name = $"Snow_{mn}" };
+                        dst.SetFloat("_SurfaceMode", mode);
+                        dst.SetVector("_Sun", sunRh);
+                        dst.SetVector("_SkyLayer", skyLayer);
+                        BindCommonSurfaceTextures(dst, tex);
+                        if (snowTex.DataMap != null) dst.SetTexture("_PowderMap", snowTex.DataMap);
+                        if (snowTex.BumpMap != null) dst.SetTexture("_GrainMap", snowTex.BumpMap);
+                        if (deckTex.DataMap != null) dst.SetTexture("_FissureMap", deckTex.DataMap);
+                        if (deckTex.BumpMap != null) dst.SetTexture("_IceNormalMap", deckTex.BumpMap);
+                        if (skylineTex != null) dst.SetTexture("_Skyline", skylineTex);
+                        if (skyLutTex != null) dst.SetTexture("_SkyLUT", skyLutTex);
+                        _ownedMaterials.Add(dst);
+                        mats[m] = dst;
+                        mod = true;
                     }
-                    // Web snowfield-sunrise.js: omitMesh: mesh => mesh.userData.finish === 'Glacier' (Glacier texture is relief data, not a visible mesh)
-                    if (isGlacierDataMesh)
+                    if (isGlacier)
                     {
                         r.gameObject.SetActive(false);
                         continue;
@@ -519,84 +586,116 @@ namespace Lumina.Stages
             }
 
             SpawnSkyDome("SnowfieldSkyDome", "Lumina/SnowSky");
-            Debug.Log("[Lumina.Stage] Applied Snowfield Sunrise dressing (Seamless Glacier Pond + Snow Drifts, Hidden Seracs Data Mesh, Sunrise+Halo+Alpine Sky).");
+            if (_customSkyMat != null)
+            {
+                _customSkyMat.SetVector("_Sun", sunRh);
+                _customSkyMat.SetVector("_SkyLayer", skyLayer);
+                if (mountainRt != null) _customSkyMat.SetTexture("_MountainMap", mountainRt);
+                if (cirrusRt != null) _customSkyMat.SetTexture("_CirrusMap", cirrusRt);
+                if (skyLutTex != null) _customSkyMat.SetTexture("_SkyLUT", skyLutTex);
+            }
+            Debug.Log("[Lumina.Stage] Applied 1:1 Snowfield Sunrise (real GLB fissure/iceNormal/powder/grain/basalt/relief + baked mountains & cirrus + skyLUT).");
         }
 
-        private void BuildSteppeDressing(GameObject glbInstance, Transform parent)
+        // ==================== 7. STEPPE HORIZON (1:1 REAL GLB TEXTURES + BAKED YURTS/ALTAI/VOLUMETRIC CLOUDS) ====================
+        private void BuildSteppeDressing(GameObject glbInstance, Transform parent, byte[] glbBytes)
         {
             _dressingRoot = new GameObject("Dressing_SteppeHorizon");
             _dressingRoot.transform.SetParent(parent, false);
 
-            Shader deckSh = Shader.Find("Lumina/SteppeDeck");
-            Shader simpleSh = Shader.Find("Lumina/SimpleColor");
-            if (deckSh != null) _deckMat = new Material(deckSh);
+            var byMat = ExtractAllGlbTextures(glbInstance);
+            byMat.TryGetValue("Deck", out var deckTex);
+            byMat.TryGetValue("Earth", out var earthTex);
+            byMat.TryGetValue("Grass", out var grassTex);
+            byMat.TryGetValue("BellMetal", out var bellTex);
+            byMat.TryGetValue("Horse", out var horseTex);
 
-            Material grassMat = null, stoneMat = null, timberMat = null, giltMat = null;
-            if (simpleSh != null)
+            // Sun direction from steppe-horizon.js: direction(-35, 28)
+            Vector4 sunRh = DirectionRh(-35f, 28f);
+
+            Texture2D skylineTex = CreateSkylineTexture(glbBytes, fillSnowCrest: false);
+            Texture2D skyLutTex = CreateSkyLutTexture(NaturalLightLut.GetSteppeSkyLut(), 64);
+            Texture2D rootsTex = BuildSteppeRootShade(glbInstance, new Vector3(sunRh.x, sunRh.y, sunRh.z));
+
+            // GPU Bake 1: Cylindrical skyline panorama with Altai mountains, 3 hill rings & 3 Mongolian yurts (gers!)
+            RenderTexture horizonRt = null;
+            Shader horBakeSh = Shader.Find("Lumina/SteppeBakeHorizon");
+            if (horBakeSh != null && skylineTex != null)
             {
-                grassMat = new Material(simpleSh) { color = new Color(0.32f, 0.39f, 0.09f, 1f) };
-                grassMat.SetFloat("_Lit", 1.0f);
-                stoneMat = new Material(simpleSh) { color = new Color(0.28f, 0.30f, 0.32f, 1f) };
-                stoneMat.SetFloat("_Lit", 1.0f);
-                timberMat = new Material(simpleSh) { color = new Color(0.28f, 0.16f, 0.08f, 1f) };
-                timberMat.SetFloat("_Lit", 1.0f);
-                giltMat = new Material(simpleSh) { color = new Color(0.86f, 0.64f, 0.16f, 1f) };
-                giltMat.SetFloat("_Lit", 1.0f);
-                _ownedMaterials.Add(grassMat);
-                _ownedMaterials.Add(stoneMat);
-                _ownedMaterials.Add(timberMat);
-                _ownedMaterials.Add(giltMat);
+                var bakeMat = new Material(horBakeSh);
+                bakeMat.SetVector("_Sun", sunRh);
+                bakeMat.SetVector("_TexSize", new Vector4(2048, 384, 0, 0));
+                bakeMat.SetTexture("_Skyline", skylineTex);
+                if (bellTex.BaseMap != null) bakeMat.SetTexture("_Altai", bellTex.BaseMap);
+                if (grassTex.BaseMap != null) bakeMat.SetTexture("_Aerial", grassTex.BaseMap);
+                horizonRt = BakeRenderTexture(2048, 384, RenderTextureFormat.ARGB32, mipmaps: true, TextureWrapMode.Repeat, bakeMat);
+                Destroy(bakeMat);
             }
 
-            if (glbInstance != null)
+            // GPU Bake 2: 42-step volumetric cumulus cloud dome steered by GLB cumulus texture
+            RenderTexture cloudRt = null;
+            Shader cldBakeSh = Shader.Find("Lumina/SteppeBakeClouds");
+            if (cldBakeSh != null)
+            {
+                Texture3D vapour3d = BuildVapour3D();
+                var bakeMat = new Material(cldBakeSh);
+                bakeMat.SetVector("_Sun", sunRh);
+                bakeMat.SetTexture("_Vapour", vapour3d);
+                if (horseTex.DataMap != null) bakeMat.SetTexture("_Cumulus", horseTex.DataMap);
+                cloudRt = BakeRenderTexture(2048, 576, RenderTextureFormat.ARGB32, mipmaps: false, TextureWrapMode.Repeat, bakeMat);
+                Destroy(bakeMat);
+                Destroy(vapour3d);
+            }
+
+            // Replace ALL 8 Steppe surfaces with 1:1 steppe-grass.js HLSL using REAL GLB textures
+            Shader surfSh = Shader.Find("Lumina/SteppeSurface");
+            if (surfSh != null && glbInstance != null)
             {
                 foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    string n = r.gameObject.name;
                     var mats = r.sharedMaterials;
                     bool mod = false;
                     for (int m = 0; m < mats.Length; m++)
                     {
-                        string mn = mats[m] != null ? mats[m].name : "";
-                        // Web steppe-horizon.js packs data/sky maps into Earth, Grass, BellMetal & Horse slots: override with sunlit steppe materials
-                        if (_deckMat != null && (mn.StartsWith("Deck", StringComparison.OrdinalIgnoreCase)
-                                 || mn.StartsWith("Earth", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Deck", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Steppe", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = _deckMat; mod = true;
-                        }
-                        else if (grassMat != null && (mn.StartsWith("Grass", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Feather grass", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = grassMat; mod = true;
-                        }
-                        else if (stoneMat != null && (mn.StartsWith("Stone", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Ovoo", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = stoneMat; mod = true;
-                        }
-                        else if (timberMat != null && (mn.StartsWith("Timber", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "Larch", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = timberMat; mod = true;
-                        }
-                        else if (giltMat != null && (mn.StartsWith("BellMetal", StringComparison.OrdinalIgnoreCase)
-                                 || mn.StartsWith("Horse", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "PrayerWheel", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(n, "WindHorse", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            mats[m] = giltMat; mod = true;
-                        }
+                        var src = mats[m];
+                        if (src == null) continue;
+                        string mn = src.name;
+                        int mode = ResolveSteppeMode(mn, r.gameObject.name, out bool doubleSided);
+                        if (mode < 0) continue;
+
+                        var tex = ReadGlbTexSet(src);
+                        var dst = new Material(surfSh) { name = $"Steppe_{mn}" };
+                        dst.SetFloat("_SurfaceMode", mode);
+                        dst.SetFloat("_Cull", doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
+                        dst.SetVector("_Sun", sunRh);
+                        BindCommonSurfaceTextures(dst, tex);
+                        if (deckTex.BaseMap != null) dst.SetTexture("_ClayMap", deckTex.BaseMap);
+                        if (deckTex.BumpMap != null) dst.SetTexture("_ClayNMap", deckTex.BumpMap);
+                        if (earthTex.BaseMap != null) dst.SetTexture("_PrairieMap", earthTex.BaseMap);
+                        if (earthTex.BumpMap != null) dst.SetTexture("_PrairieNMap", earthTex.BumpMap);
+                        if (grassTex.BaseMap != null) dst.SetTexture("_AerialMap", grassTex.BaseMap);
+                        if (horseTex.DataMap != null) dst.SetTexture("_CumulusMap", horseTex.DataMap);
+                        if (rootsTex != null) dst.SetTexture("_RootsMap", rootsTex);
+                        _ownedMaterials.Add(dst);
+                        mats[m] = dst;
+                        mod = true;
                     }
                     if (mod) r.sharedMaterials = mats;
                 }
             }
 
             SpawnSkyDome("SteppeSkyDome", "Lumina/SteppeSky");
-            Debug.Log("[Lumina.Stage] Applied Steppe Horizon dressing (Seamless Sunlit Meadow + Earth Clearing, Golden Grass, Stone Ovoo & Gilt Prayer Wheel, Cerulean Cumulus Sky).");
+            if (_customSkyMat != null)
+            {
+                _customSkyMat.SetVector("_Sun", sunRh);
+                if (horizonRt != null) _customSkyMat.SetTexture("_HorizonMap", horizonRt);
+                if (cloudRt != null) _customSkyMat.SetTexture("_CloudMap", cloudRt);
+                if (skyLutTex != null) _customSkyMat.SetTexture("_SkyLUT", skyLutTex);
+            }
+            Debug.Log("[Lumina.Stage] Applied 1:1 Steppe Horizon (real GLB clay/prairie/aerial/altai/cumulus/stone/cotton/wheel + baked yurts & volumetric clouds).");
         }
 
+        // ==================== 8. NEON ARENA ====================
         private void BuildNeonArenaDressing(GameObject arenaRoot, Transform parent)
         {
             _dressingRoot = new GameObject("Dressing_NeonArena");
@@ -611,7 +710,6 @@ namespace Lumina.Stages
                 _glowMat.SetColor(IdGlowColor, new Color(1.55f, 0.45f, 1.05f, 1f));
                 _glowMat.SetFloat(IdUseVertexColor, 0f);
             }
-
             if (arenaRoot != null && _deckMat != null)
             {
                 foreach (var r in arenaRoot.GetComponentsInChildren<MeshRenderer>(true))
@@ -620,9 +718,237 @@ namespace Lumina.Stages
                     else if (r.gameObject.name.StartsWith("NeonStepRim") && _glowMat != null) r.sharedMaterial = _glowMat;
                 }
             }
-
             SpawnSkyDome("NeonArenaSkyDome", "Lumina/NeonSky");
-            Debug.Log("[Lumina.Stage] Applied Neon Arena dressing (Glossy Neon Mirror Deck, 360-deg Laser-Grid Arena Sky).");
+        }
+
+        // ==================== HELPERS ====================
+        private static Vector4 DirectionRh(float azimuthDeg, float altitudeDeg)
+        {
+            float a = azimuthDeg * Mathf.Deg2Rad;
+            float e = altitudeDeg * Mathf.Deg2Rad;
+            return new Vector4(Mathf.Sin(a) * Mathf.Cos(e), Mathf.Sin(e), -Mathf.Cos(a) * Mathf.Cos(e), 0f);
+        }
+
+        private static Dictionary<string, GlbTexSet> ExtractAllGlbTextures(GameObject glb)
+        {
+            var map = new Dictionary<string, GlbTexSet>(StringComparer.OrdinalIgnoreCase);
+            if (glb == null) return map;
+            foreach (var r in glb.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    string key = mats[i].name;
+                    int sp = key.IndexOf(' ');
+                    if (sp > 0) key = key.Substring(0, sp);
+                    if (!map.ContainsKey(key)) map[key] = ReadGlbTexSet(mats[i]);
+                }
+            }
+            return map;
+        }
+
+        private static GlbTexSet ReadGlbTexSet(Material m)
+        {
+            return new GlbTexSet
+            {
+                BaseMap = m.HasProperty(IdGltfBase) ? m.GetTexture(IdGltfBase) : null,
+                BumpMap = m.HasProperty(IdGltfNorm) ? m.GetTexture(IdGltfNorm) : null,
+                DataMap = m.HasProperty(IdGltfData) ? m.GetTexture(IdGltfData) : null,
+                LightMap = m.HasProperty(IdGltfOcc) ? m.GetTexture(IdGltfOcc) : null
+            };
+        }
+
+        private static void BindCommonSurfaceTextures(Material dst, GlbTexSet t)
+        {
+            if (t.BaseMap != null) dst.SetTexture("_BaseMap", t.BaseMap);
+            if (t.BumpMap != null) dst.SetTexture("_BumpMap", t.BumpMap);
+            if (t.DataMap != null) dst.SetTexture("_DataMap", t.DataMap);
+            if (t.LightMap != null) dst.SetTexture("_LightMap", t.LightMap);
+        }
+
+        private Texture2D CreateSkylineTexture(byte[] glbBytes, bool fillSnowCrest)
+        {
+            ushort[] rings = GlbExtrasReader.ExtractSkylineRings(glbBytes);
+            if (rings == null) return null;
+            if (fillSnowCrest) NaturalLightLut.FillSnowfieldCrest(rings);
+
+            var raw = new byte[rings.Length * 2];
+            Buffer.BlockCopy(rings, 0, raw, 0, raw.Length);
+            var tex = new Texture2D(2048, 4, TextureFormat.RHalf, false, true)
+            {
+                name = "GlbSkylineRings",
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            tex.LoadRawTextureData(raw);
+            tex.Apply(false, true);
+            _ownedTextures.Add(tex);
+            return tex;
+        }
+
+        private Texture2D CreateSkyLutTexture(float[] lutFloats, int height)
+        {
+            if (lutFloats == null || lutFloats.Length != 128 * height * 4) return null;
+            var halfBytes = new byte[lutFloats.Length * 2];
+            for (int i = 0; i < lutFloats.Length; i++)
+            {
+                ushort h = NaturalLightLut.FloatToHalf(lutFloats[i]);
+                halfBytes[i * 2 + 0] = (byte)(h & 0xFF);
+                halfBytes[i * 2 + 1] = (byte)(h >> 8);
+            }
+            var tex = new Texture2D(128, height, TextureFormat.RGBAHalf, false, true)
+            {
+                name = $"SkyLUT_{height}",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            tex.LoadRawTextureData(halfBytes);
+            tex.Apply(false, true);
+            _ownedTextures.Add(tex);
+            return tex;
+        }
+
+        private RenderTexture BakeRenderTexture(int w, int h, RenderTextureFormat fmt, bool mipmaps, TextureWrapMode wrapU, Material bakeMat)
+        {
+            var rt = new RenderTexture(w, h, 0, fmt, RenderTextureReadWrite.Linear)
+            {
+                useMipMap = mipmaps,
+                autoGenerateMips = mipmaps,
+                wrapModeU = wrapU,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear,
+                anisoLevel = mipmaps ? 4 : 1
+            };
+            rt.Create();
+            Graphics.Blit(null, rt, bakeMat);
+            _ownedRTs.Add(rt);
+            return rt;
+        }
+
+        private static Texture3D BuildVapour3D()
+        {
+            const int N = 64;
+            var data = new byte[N * N * N];
+            uint seed = 9361u;
+            for (int i = 0; i < data.Length; i++)
+            {
+                seed = unchecked(seed * 1664525u + 1013904223u);
+                data[i] = (byte)(seed >> 24);
+            }
+            var tex = new Texture3D(N, N, N, TextureFormat.R8, false)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+            tex.SetPixelData(data, 0);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private Texture2D BuildSteppeRootShade(GameObject glb, Vector3 sunRh)
+        {
+            const int size = 512;
+            const float scale = size / 18f;
+            var data = new byte[size * size];
+
+            if (glb != null)
+            {
+                MeshFilter grassMf = null;
+                foreach (var mf in glb.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (string.Equals(mf.gameObject.name, "Feather grass", StringComparison.OrdinalIgnoreCase))
+                    { grassMf = mf; break; }
+                }
+                if (grassMf != null && grassMf.sharedMesh != null && grassMf.sharedMesh.isReadable)
+                {
+                    var mesh = grassMf.sharedMesh;
+                    var verts = mesh.vertices;
+                    var uvs = mesh.uv;
+                    float len = Mathf.Sqrt(sunRh.x * sunRh.x + sunRh.z * sunRh.z);
+                    float dx = -sunRh.x / Mathf.Max(1e-5f, len);
+                    float dz = -sunRh.z / Mathf.Max(1e-5f, len);
+                    var xform = grassMf.transform;
+
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        // glTFast flips mesh V: original glTF uv.y <= 0.01 corresponds to 1 - uvs[i].y <= 0.01
+                        if (uvs != null && i < uvs.Length && (1f - uvs[i].y) > 0.01f) continue;
+                        Vector3 ws = xform.TransformPoint(verts[i]);
+                        float px = ws.x, pz = -ws.z; // Web RH
+                        float x = (px + 0.064f * dx) * scale + (size - 1) * 0.5f;
+                        float z = (pz + 0.064f * dz) * scale + (size - 1) * 0.5f;
+                        int v0 = Mathf.Max(0, Mathf.CeilToInt(z - 6f));
+                        int v1 = Mathf.Min(size - 1, Mathf.FloorToInt(z + 6f));
+                        int u0 = Mathf.Max(0, Mathf.CeilToInt(x - 6f));
+                        int u1 = Mathf.Min(size - 1, Mathf.FloorToInt(x + 6f));
+                        for (int v = v0; v <= v1; v++)
+                        {
+                            for (int u = u0; u <= u1; u++)
+                            {
+                                float a = ((u - x) * dx + (v - z) * dz) / 6f;
+                                float b = ((v - z) * dx - (u - x) * dz) / 2.4f;
+                                float w = Mathf.Max(0f, 1f - a * a - b * b);
+                                int idx = v * size + u;
+                                int val = data[idx] + Mathf.RoundToInt(54f * w * w);
+                                data[idx] = (byte)(val > 255 ? 255 : val);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.R8, true, true)
+            {
+                name = "SteppeRootShade",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+            tex.SetPixelData(data, 0);
+            tex.Apply(true, true);
+            _ownedTextures.Add(tex);
+            return tex;
+        }
+
+        private static int ResolveSteppeMode(string matName, string nodeName, out bool doubleSided)
+        {
+            doubleSided = false;
+            if (matName.StartsWith("Deck", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Deck", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (matName.StartsWith("Earth", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Steppe", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (matName.StartsWith("Grass", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Feather grass", StringComparison.OrdinalIgnoreCase)) { doubleSided = true; return 2; }
+            if (matName.StartsWith("Stone", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Ovoo", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (matName.StartsWith("Timber", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Larch", StringComparison.OrdinalIgnoreCase)) return 4;
+            if (matName.StartsWith("Cotton", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Wind prayers", StringComparison.OrdinalIgnoreCase)) { doubleSided = true; return 5; }
+            if (matName.StartsWith("BellMetal", StringComparison.OrdinalIgnoreCase) || matName.StartsWith("Horse", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(nodeName, "PrayerWheel", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "WindHorse", StringComparison.OrdinalIgnoreCase)) return 6;
+            return -1;
+        }
+
+        private static int ResolveSnowMode(string matName, string nodeName)
+        {
+            if (matName.StartsWith("Deck", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Deck", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (matName.StartsWith("Snow", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Drifts", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (matName.StartsWith("Basalt", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Jointed basalt", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Sentinel", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (matName.StartsWith("Chime", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "IceChimes", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (matName.StartsWith("Crystal", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "ChimePrisms", StringComparison.OrdinalIgnoreCase)) return 4;
+            return -1;
+        }
+
+        private static int ResolveDunhuangMode(string matName, string nodeName, out bool doubleSided)
+        {
+            doubleSided = false;
+            if (matName.StartsWith("Deck", StringComparison.OrdinalIgnoreCase) || matName.StartsWith("Pavement", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (matName.StartsWith("Fresco", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Pipa and attendants", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (matName.StartsWith("Niche", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Sanctuary", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (matName.StartsWith("Roof", StringComparison.OrdinalIgnoreCase) || string.Equals(nodeName, "Painted vault", StringComparison.OrdinalIgnoreCase)) { doubleSided = true; return 3; }
+            if (matName.StartsWith("Petals", StringComparison.OrdinalIgnoreCase) || matName.StartsWith("Dust", StringComparison.OrdinalIgnoreCase) || matName.StartsWith("Cliff", StringComparison.OrdinalIgnoreCase)) return 4;
+            if (matName.StartsWith("Gilt", StringComparison.OrdinalIgnoreCase)) return 5;
+            if (matName.StartsWith("Bronze", StringComparison.OrdinalIgnoreCase)) return 6;
+            if (matName.StartsWith("Coffers", StringComparison.OrdinalIgnoreCase)) return 7;
+            if (matName.StartsWith("Relief", StringComparison.OrdinalIgnoreCase)) return 8;
+            if (matName.StartsWith("Silk", StringComparison.OrdinalIgnoreCase)) { doubleSided = true; return 9; }
+            return -1;
         }
 
         private void BuildPavilionLanterns(Transform parent)
@@ -708,15 +1034,9 @@ namespace Lumina.Stages
                 {
                     string mn = mats[m] != null ? mats[m].name : "";
                     if (deckMat != null && (mn.StartsWith("Deck", StringComparison.OrdinalIgnoreCase) || string.Equals(n, deckNodeName, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        mats[m] = deckMat;
-                        modified = true;
-                    }
+                    { mats[m] = deckMat; modified = true; }
                     else if (glowMat != null && (mn.StartsWith("Glow", StringComparison.OrdinalIgnoreCase) || MatchesAny(n, glowNodeNames)))
-                    {
-                        mats[m] = glowMat;
-                        modified = true;
-                    }
+                    { mats[m] = glowMat; modified = true; }
                 }
                 if (modified) r.sharedMaterials = mats;
             }
@@ -759,7 +1079,6 @@ namespace Lumina.Stages
 
         private static Mesh BuildConcaveWellMesh(float radius, int segments)
         {
-            // Concave optical well facing audience (-Z in Unity LH), bulging back toward +Z
             const int rings = 4;
             var verts = new List<Vector3>((rings + 1) * (segments + 1));
             var tris = new List<int>(rings * segments * 6);
@@ -796,25 +1115,16 @@ namespace Lumina.Stages
         private static Mesh BuildHexLanternBodyMesh()
         {
             return BuildLanternLathe(new Vector2[] {
-                new(0.075f, -0.155f),
-                new(0.115f, -0.095f),
-                new(0.130f,  0.000f),
-                new(0.118f,  0.095f),
-                new(0.082f,  0.155f)
+                new(0.075f, -0.155f), new(0.115f, -0.095f), new(0.130f, 0.000f),
+                new(0.118f,  0.095f), new(0.082f,  0.155f)
             }, 6);
         }
 
         private static Mesh BuildHexLanternCapsMesh()
         {
             return BuildLanternLathe(new Vector2[] {
-                new(0.001f, -0.220f),
-                new(0.022f, -0.185f),
-                new(0.095f, -0.160f),
-                new(0.075f, -0.155f),
-                new(0.082f,  0.155f),
-                new(0.145f,  0.175f),
-                new(0.065f,  0.220f),
-                new(0.001f,  0.245f)
+                new(0.001f, -0.220f), new(0.022f, -0.185f), new(0.095f, -0.160f), new(0.075f, -0.155f),
+                new(0.082f,  0.155f), new(0.145f,  0.175f), new(0.065f,  0.220f), new(0.001f,  0.245f)
             }, 6);
         }
 

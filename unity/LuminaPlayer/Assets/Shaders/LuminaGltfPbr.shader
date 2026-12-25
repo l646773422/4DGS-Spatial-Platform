@@ -12,6 +12,7 @@ Shader "Lumina/GltfPbr"
         _HasNormalTex ("Has Normal Tex", Float) = 0
         _OcclusionTex ("Occlusion Texture", 2D) = "white" {}
         _OcclusionStrength ("Occlusion Strength", Range(0, 1)) = 1
+        _OcclusionUvChannel ("Occlusion UV Channel", Float) = 0
         _EmissiveColor ("Emissive Color", Color) = (0, 0, 0, 1)
         _EmissiveTex ("Emissive Texture", 2D) = "white" {}
         _Unlit ("Unlit", Float) = 0
@@ -64,6 +65,7 @@ Shader "Lumina/GltfPbr"
                 float _HasNormalTex;
                 float4 _OcclusionTex_ST;
                 float _OcclusionStrength;
+                float _OcclusionUvChannel;
                 float4 _EmissiveColor;
                 float4 _EmissiveTex_ST;
                 float _Unlit;
@@ -77,6 +79,7 @@ Shader "Lumina/GltfPbr"
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
+                float2 uv1        : TEXCOORD1;
                 float4 color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -87,6 +90,7 @@ Shader "Lumina/GltfPbr"
                 float3 posWS      : TEXCOORD0;
                 float3 normalWS   : TEXCOORD1;
                 float2 uv         : TEXCOORD2;
+                float2 uv1        : TEXCOORD3;
                 float4 color      : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -141,6 +145,7 @@ Shader "Lumina/GltfPbr"
                 OUT.posWS = posWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = IN.uv;
+                OUT.uv1 = IN.uv1;
                 OUT.color = IN.color;
                 return OUT;
             }
@@ -179,7 +184,8 @@ Shader "Lumina/GltfPbr"
                 float roughness = clamp(_RoughnessFactor * mrSample.g, 0.045, 1.0);
                 float metallic  = clamp(_MetallicFactor * mrSample.b, 0.0, 1.0);
 
-                float2 uvOc = IN.uv * _OcclusionTex_ST.xy + _OcclusionTex_ST.zw;
+                float2 uvOcSrc = _OcclusionUvChannel > 0.5 ? IN.uv1 : IN.uv;
+                float2 uvOc = uvOcSrc * _OcclusionTex_ST.xy + _OcclusionTex_ST.zw;
                 float3 aoAtlas = SAMPLE_TEXTURE2D(_OcclusionTex, sampler_OcclusionTex, uvOc).rgb;
                 float ao = lerp(1.0, 0.59 + 0.41 * aoAtlas.r, _OcclusionStrength);
                 float2 bakedArea = 4.0 * aoAtlas.gb * aoAtlas.gb;

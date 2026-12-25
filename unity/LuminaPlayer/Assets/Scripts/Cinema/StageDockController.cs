@@ -27,10 +27,9 @@ namespace Lumina.Cinema
 
     /// <summary>
     /// 1:1 Unity 6 port of ar/xr/premiere/dock.js + dock-renderer.js (StagePillV2):
-    /// 2-row frosted glass world-space control pill (Row 0: title/play/seek/mute/reality/more/exit;
-    /// Row 1 expanded: replay/venue/recenter/palm/lens/comfort/sandbox).
-    /// In VR: gaze-down activation (>18.7 deg open, >8 deg hold) anchored 1.1m ahead, tilted 32 deg up.
-    /// On Desktop: cleanly anchored in front-lower camera space, clickable with Left-click.
+    /// Crisp frosted-ice glass 2-row control pill with anti-aliased SDF vector icons
+    /// (Play/Pause, Speaker/Muted, More dots, Close X), exact thin seek track + circular knob,
+    /// VR gaze-down hysteresis (>18.7 deg open / >8 deg hold), and sleek compact desktop bottom dock.
     /// </summary>
     public sealed class StageDockController : MonoBehaviour
     {
@@ -58,6 +57,7 @@ namespace Lumina.Cinema
             public float Width;
             public BoxCollider Collider;
             public RawImage FocusBg;
+            public RawImage IconImg;
             public Text Label;
         }
 
@@ -66,6 +66,12 @@ namespace Lumina.Cinema
         private GameObject _row1Go;
         private RectTransform _seekFillRt;
         private RectTransform _seekKnobRt;
+        private Texture2D _texPlay;
+        private Texture2D _texPause;
+        private Texture2D _texSoundOn;
+        private Texture2D _texSoundOff;
+        private Texture2D _texMore;
+        private Texture2D _texClose;
         private readonly List<DockCell> _cells = new List<DockCell>();
         private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
 
@@ -136,7 +142,6 @@ namespace Lumina.Cinema
             Transform camT = Camera.main.transform;
             if (XRSettings.isDeviceActive)
             {
-                // Web Premiere gaze-down hysteresis: look down > 18.7 deg (-forward.y > 0.32) to open, hold > 0.14
                 float downDot = -camT.forward.y;
                 if (state.Standby) _xrGazeOpen = true;
                 else if (!_xrGazeOpen && downDot > 0.32f) _xrGazeOpen = true;
@@ -160,7 +165,6 @@ namespace Lumina.Cinema
                     if (flatFwd.sqrMagnitude < 1e-4f) flatFwd = Vector3.forward;
                     flatFwd.Normalize();
 
-                    // Anchor 1.1m forward and slightly down (~32 deg), facing viewer
                     Vector3 towardDock = (flatFwd * 0.8480481f - Vector3.up * 0.5299193f).normalized;
                     _dockRoot.transform.position = camT.position + towardDock * 1.1f;
                     _dockRoot.transform.rotation = Quaternion.LookRotation(towardDock, Vector3.up);
@@ -169,19 +173,18 @@ namespace Lumina.Cinema
             }
             else
             {
-                // Desktop: sleek floating glass pill docked cleanly at bottom-center of viewport
+                // Sleek compact bottom-center pill matching Web dock proportions
                 IsVisible = true;
-                float dist = 1.32f;
-                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.49f;
+                float dist = 1.38f;
+                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.54f;
                 _dockRoot.transform.position = pos;
                 _dockRoot.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
-                _dockRoot.transform.localScale = Vector3.one * 0.68f;
+                _dockRoot.transform.localScale = Vector3.one * 0.56f;
             }
 
             if (!_dockRoot.activeSelf) _dockRoot.SetActive(true);
             if (_row1Go != null && _row1Go.activeSelf != Expanded) _row1Go.SetActive(Expanded);
 
-            // Raycast against dock cells
             _hoveredId = null;
             float seekFraction = 0f;
             bool hasRay = TryGetPointerRay(input, out Ray ray);
@@ -241,15 +244,15 @@ namespace Lumina.Cinema
         private void RefreshVisuals(StageDockState st)
         {
             float progress = st.DurationSec > 0.05 ? Mathf.Clamp01((float)(st.TimeSec / st.DurationSec)) : 0f;
+            float x = 0.055f + 0.89f * progress;
             if (_seekFillRt != null)
             {
-                _seekFillRt.anchorMax = new Vector2(0.06f + 0.88f * progress, 0.72f);
+                _seekFillRt.anchorMax = new Vector2(x, 0.635f);
             }
             if (_seekKnobRt != null)
             {
-                float x = 0.06f + 0.88f * progress;
-                _seekKnobRt.anchorMin = new Vector2(x - 0.025f, 0.56f);
-                _seekKnobRt.anchorMax = new Vector2(x + 0.025f, 0.80f);
+                _seekKnobRt.anchorMin = new Vector2(x - 0.022f, 0.545f);
+                _seekKnobRt.anchorMax = new Vector2(x + 0.022f, 0.680f);
             }
 
             string timeStr = $"{FormatTime(st.TimeSec)} / {(st.Continuous ? "∞" : FormatTime(st.DurationSec))}";
@@ -257,28 +260,36 @@ namespace Lumina.Cinema
             {
                 var c = _cells[i];
                 bool focused = c.Id == _hoveredId;
-                switch (c.Id)
+
+                if (c.IconImg != null)
                 {
-                    case "title":    c.Label.text = string.IsNullOrWhiteSpace(st.Title) ? "LUMINA" : st.Title; break;
-                    case "play":     c.Label.text = st.Ended ? "再演" : (st.Playing ? "❚❚" : "▶"); break;
-                    case "seek":     c.Label.text = timeStr; break;
-                    case "mute":     c.Label.text = st.Muted ? "开声" : "静音"; break;
-                    case "reality":  c.Label.text = st.InVr ? "VR" : "MR"; break;
-                    case "more":     c.Label.text = Expanded ? "收起" : "更多"; break;
-                    case "exit":     c.Label.text = "影院"; break;
-                    case "replay":   c.Label.text = st.Skippable ? "跳过序章" : "重播"; break;
-                    case "venue":    c.Label.text = "下一场"; break;
-                    case "recenter": c.Label.text = "归位"; break;
-                    case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;
-                    case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
-                    case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
-                    case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
+                    if (c.Id == "play") c.IconImg.texture = st.Playing ? _texPause : _texPlay;
+                    else if (c.Id == "mute") c.IconImg.texture = st.Muted ? _texSoundOff : _texSoundOn;
+                    else if (c.Id == "more") c.IconImg.texture = _texMore;
+                    else if (c.Id == "exit") c.IconImg.texture = _texClose;
+                }
+
+                if (c.Label != null)
+                {
+                    switch (c.Id)
+                    {
+                        case "title":    c.Label.text = string.IsNullOrWhiteSpace(st.Title) ? "LUMINA" : st.Title; break;
+                        case "seek":     c.Label.text = timeStr; break;
+                        case "reality":  c.Label.text = st.InVr ? "切至 MR" : "切至 VR"; break;
+                        case "replay":   c.Label.text = st.Skippable ? "跳过序章" : "重播"; break;
+                        case "venue":    c.Label.text = "下一场"; break;
+                        case "recenter": c.Label.text = "归位"; break;
+                        case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;
+                        case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
+                        case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
+                        case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
+                    }
                 }
 
                 if (c.FocusBg != null)
                 {
-                    if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.92f);
-                    else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.55f);
+                    if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.93f);
+                    else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
                     else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "sandbox" && st.SandboxProps))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
@@ -291,25 +302,43 @@ namespace Lumina.Cinema
             _dockRoot = new GameObject("StagePillV2Dock");
             _dockRoot.transform.SetParent(transform, false);
 
+            // Exact dock-renderer.js frosted glass gradient: #ffffffee -> #ecf4f9d9 -> #c2d3e0cd, rim #ffffffdc
             Texture2D glassPillTex = LuminaUiHelper.CreateRoundedPillTexture(
-                512, 96,
-                LuminaUiHelper.Hex(0xFFFFFF, 0.92f),
-                LuminaUiHelper.Hex(0xC2D3E0, 0.84f),
-                LuminaUiHelper.Hex(0xFFFFFF, 0.95f), 0.48f);
+                768, 138,
+                LuminaUiHelper.Hex(0xFFFFFF, 0.91f),
+                LuminaUiHelper.Hex(0xC2D3E0, 0.80f),
+                LuminaUiHelper.Hex(0xFFFFFF, 0.86f), 0.49f);
             _ownedTextures.Add(glassPillTex);
 
             Texture2D focusPillTex = LuminaUiHelper.CreateRoundedPillTexture(
-                128, 80, Color.white, Color.white, Color.white, 0.46f);
+                144, 110, Color.white, Color.white, Color.white, 0.49f);
             _ownedTextures.Add(focusPillTex);
 
-            _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, glassPillTex, focusPillTex);
-            _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, glassPillTex, focusPillTex);
+            Texture2D knobTex = LuminaUiHelper.CreateRoundedPillTexture(
+                48, 48, Color.white, Color.white, Color.white, 0.50f);
+            _ownedTextures.Add(knobTex);
+
+            _texPlay = BuildVectorIconTex(IconKind.Play);
+            _texPause = BuildVectorIconTex(IconKind.Pause);
+            _texSoundOn = BuildVectorIconTex(IconKind.SoundOn);
+            _texSoundOff = BuildVectorIconTex(IconKind.SoundOff);
+            _texMore = BuildVectorIconTex(IconKind.More);
+            _texClose = BuildVectorIconTex(IconKind.Close);
+            _ownedTextures.Add(_texPlay);
+            _ownedTextures.Add(_texPause);
+            _ownedTextures.Add(_texSoundOn);
+            _ownedTextures.Add(_texSoundOff);
+            _ownedTextures.Add(_texMore);
+            _ownedTextures.Add(_texClose);
+
+            _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, glassPillTex, focusPillTex, knobTex);
+            _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, glassPillTex, focusPillTex, knobTex);
             _row1Go.SetActive(false);
             _dockRoot.SetActive(false);
         }
 
         private GameObject BuildRow(string name, int rowIndex, float yMeters, (string Id, float Width)[] spec,
-            Texture2D glassPillTex, Texture2D focusPillTex)
+            Texture2D glassPillTex, Texture2D focusPillTex, Texture2D knobTex)
         {
             float totalW = 0f;
             for (int i = 0; i < spec.Length; i++) totalW += spec[i].Width;
@@ -332,6 +361,9 @@ namespace Lumina.Cinema
             LuminaUiHelper.AddUiRawImage(canvasGo.transform, "GlassBg", glassPillTex, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
+            Color inkPrimary = LuminaUiHelper.Hex(0x172E41);
+            Color inkExit = LuminaUiHelper.Hex(0x603B46);
+
             float left = -totalW * 0.5f;
             for (int i = 0; i < spec.Length; i++)
             {
@@ -345,15 +377,26 @@ namespace Lumina.Cinema
                 {
                     focusBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"Focus_{id}", focusPillTex,
                         new Color(1f, 1f, 1f, 0f),
-                        new Vector2(u0 + 0.006f, 0.10f), new Vector2(u1 - 0.006f, 0.90f),
+                        new Vector2(u0 + 0.005f, 0.10f), new Vector2(u1 - 0.005f, 0.90f),
                         Vector2.zero, Vector2.zero);
                 }
 
-                Color textColor = id == "exit" ? LuminaUiHelper.Hex(0x603B46) : LuminaUiHelper.Hex(0x172E41);
-                Text lbl;
-                if (id == "seek")
+                Color tint = id == "exit" ? inkExit : inkPrimary;
+                Text lbl = null;
+                RawImage iconImg = null;
+
+                if (id == "play" || id == "mute" || id == "more" || id == "exit")
                 {
-                    // Progress track + active fill + knob
+                    float cx = (u0 + u1) * 0.5f;
+                    float halfU = (pxH * 0.52f) / (2f * pxW);
+                    Texture2D initTex = id == "play" ? _texPause : id == "mute" ? _texSoundOn : id == "more" ? _texMore : _texClose;
+                    iconImg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"Icon_{id}", initTex, tint,
+                        new Vector2(cx - halfU, 0.24f), new Vector2(cx + halfU, 0.76f),
+                        Vector2.zero, Vector2.zero);
+                }
+                else if (id == "seek")
+                {
+                    // Exact dock-renderer.js seek track (y=0.61, sleek dark-slate bar + crisp circular knob)
                     var trackContainer = new GameObject("SeekTrack", typeof(RectTransform));
                     trackContainer.transform.SetParent(canvasGo.transform, false);
                     var tcrt = trackContainer.GetComponent<RectTransform>();
@@ -363,27 +406,27 @@ namespace Lumina.Cinema
                     tcrt.offsetMax = Vector2.zero;
 
                     LuminaUiHelper.AddUiRawImage(trackContainer.transform, "TrackBg", Texture2D.whiteTexture,
-                        LuminaUiHelper.Hex(0x425C66, 0.45f),
-                        new Vector2(0.06f, 0.64f), new Vector2(0.94f, 0.72f), Vector2.zero, Vector2.zero);
+                        new Color(0.26f, 0.36f, 0.40f, 0.48f),
+                        new Vector2(0.055f, 0.590f), new Vector2(0.945f, 0.635f), Vector2.zero, Vector2.zero);
                     var fill = LuminaUiHelper.AddUiRawImage(trackContainer.transform, "TrackFill", Texture2D.whiteTexture,
-                        LuminaUiHelper.Hex(0x0B4B69, 0.95f),
-                        new Vector2(0.06f, 0.64f), new Vector2(0.25f, 0.72f), Vector2.zero, Vector2.zero);
+                        new Color(0.02f, 0.10f, 0.14f, 0.96f),
+                        new Vector2(0.055f, 0.590f), new Vector2(0.25f, 0.635f), Vector2.zero, Vector2.zero);
                     _seekFillRt = fill.rectTransform;
-                    var knob = LuminaUiHelper.AddUiRawImage(trackContainer.transform, "TrackKnob", focusPillTex,
-                        LuminaUiHelper.Hex(0x0B3C54, 1f),
-                        new Vector2(0.22f, 0.56f), new Vector2(0.27f, 0.80f), Vector2.zero, Vector2.zero);
+                    var knob = LuminaUiHelper.AddUiRawImage(trackContainer.transform, "TrackKnob", knobTex,
+                        new Color(0.02f, 0.11f, 0.15f, 1f),
+                        new Vector2(0.23f, 0.545f), new Vector2(0.27f, 0.680f), Vector2.zero, Vector2.zero);
                     _seekKnobRt = knob.rectTransform;
 
-                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, "SeekTime", "0:00 / 0:28", 24,
-                        textColor, TextAnchor.MiddleCenter,
-                        new Vector2(u0, 0.08f), new Vector2(u1, 0.54f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, "SeekTime", "0:00 / 0:28", 27,
+                        inkPrimary, TextAnchor.MiddleCenter,
+                        new Vector2(u0, 0.08f), new Vector2(u1, 0.52f), Vector2.zero, Vector2.zero, FontStyle.Bold);
                 }
                 else
                 {
-                    int fSize = id == "play" ? 36 : 30;
-                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"Lbl_{id}", id, fSize,
-                        textColor, TextAnchor.MiddleCenter,
-                        new Vector2(u0, 0f), new Vector2(u1, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"Lbl_{id}", id, 30,
+                        tint, TextAnchor.MiddleCenter,
+                        new Vector2(u0 + (id == "title" ? 0.01f : 0f), 0f), new Vector2(u1, 1f),
+                        Vector2.zero, Vector2.zero, FontStyle.Bold);
                 }
 
                 var hitGo = new GameObject($"DockHit_{id}");
@@ -399,12 +442,112 @@ namespace Lumina.Cinema
                     Width = w,
                     Collider = col,
                     FocusBg = focusBg,
+                    IconImg = iconImg,
                     Label = lbl
                 });
 
                 left += w;
             }
             return rowGo;
+        }
+
+        private enum IconKind { Play, Pause, SoundOn, SoundOff, More, Close }
+
+        /// <summary>Crisp 96x96 SDF vector icons matching ar/xr/premiere/dock-renderer.js icon().</summary>
+        private static Texture2D BuildVectorIconTex(IconKind kind)
+        {
+            const int S = 96;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color32[S * S];
+
+            float DistSeg(Vector2 p, Vector2 a, Vector2 b)
+            {
+                Vector2 pa = p - a, ba = b - a;
+                float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(1e-6f, Vector2.Dot(ba, ba)));
+                return (pa - ba * h).magnitude;
+            }
+            float DistBox(Vector2 p, Vector2 c, Vector2 b)
+            {
+                Vector2 q = new Vector2(Mathf.Abs(p.x - c.x), Mathf.Abs(p.y - c.y)) - b;
+                return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f);
+            }
+            float DistTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+            {
+                Vector2 e0 = b - a, e1 = c - b, e2 = a - c;
+                Vector2 v0 = p - a, v1 = p - b, v2 = p - c;
+                Vector2 pq0 = v0 - e0 * Mathf.Clamp01(Vector2.Dot(v0, e0) / Vector2.Dot(e0, e0));
+                Vector2 pq1 = v1 - e1 * Mathf.Clamp01(Vector2.Dot(v1, e1) / Vector2.Dot(e1, e1));
+                Vector2 pq2 = v2 - e2 * Mathf.Clamp01(Vector2.Dot(v2, e2) / Vector2.Dot(e2, e2));
+                float s = Mathf.Sign(e0.x * e2.y - e0.y * e2.x);
+                float d = Mathf.Min(Mathf.Min(Vector2.Dot(pq0, pq0), Vector2.Dot(pq1, pq1)), Vector2.Dot(pq2, pq2));
+                float inside = Mathf.Min(Mathf.Min(s * (v0.x * e0.y - v0.y * e0.x), s * (v1.x * e1.y - v1.y * e1.x)), s * (v2.x * e2.y - v2.y * e2.x));
+                return -Mathf.Sqrt(d) * Mathf.Sign(inside);
+            }
+
+            // Coordinate space matches dock-renderer.js (-32..+32 units)
+            for (int y = 0; y < S; y++)
+            {
+                float py = ((y + 0.5f) / S - 0.5f) * 64f;
+                for (int x = 0; x < S; x++)
+                {
+                    float pxCoord = ((x + 0.5f) / S - 0.5f) * 64f;
+                    var p = new Vector2(pxCoord, py);
+                    float d = 99f;
+
+                    switch (kind)
+                    {
+                        case IconKind.Pause:
+                            d = Mathf.Min(DistBox(p, new Vector2(-9.5f, 0f), new Vector2(4.5f, 15.5f)) - 1.2f,
+                                          DistBox(p, new Vector2(9.5f, 0f), new Vector2(4.5f, 15.5f)) - 1.2f);
+                            break;
+                        case IconKind.Play:
+                            d = DistTri(p, new Vector2(-11f, -17f), new Vector2(17f, 0f), new Vector2(-11f, 17f)) - 1.6f;
+                            break;
+                        case IconKind.SoundOn:
+                        case IconKind.SoundOff:
+                            float body = DistBox(p, new Vector2(-18.5f, 0f), new Vector2(4.5f, 6.2f));
+                            float cone = DistTri(p, new Vector2(-15f, -6.2f), new Vector2(-3f, -16f), new Vector2(-3f, 16f));
+                            float cone2 = DistTri(p, new Vector2(-15f, -6.2f), new Vector2(-3f, 16f), new Vector2(-15f, 6.2f));
+                            d = Mathf.Min(body, Mathf.Min(cone, cone2));
+                            if (kind == IconKind.SoundOff)
+                            {
+                                float x1 = DistSeg(p, new Vector2(6f, -7f), new Vector2(20f, 7f)) - 2.2f;
+                                float x2 = DistSeg(p, new Vector2(20f, -7f), new Vector2(6f, 7f)) - 2.2f;
+                                d = Mathf.Min(d, Mathf.Min(x1, x2));
+                            }
+                            else
+                            {
+                                float ang = Mathf.Atan2(p.y, p.x);
+                                float rad = p.magnitude;
+                                if (Mathf.Abs(ang) < 0.78f && p.x > 0f)
+                                {
+                                    d = Mathf.Min(d, Mathf.Abs(rad - 12f) - 2.1f);
+                                    d = Mathf.Min(d, Mathf.Abs(rad - 21f) - 2.1f);
+                                }
+                            }
+                            break;
+                        case IconKind.More:
+                            d = Mathf.Min((p - new Vector2(-15f, 0f)).magnitude - 4.2f,
+                                Mathf.Min((p - new Vector2(0f, 0f)).magnitude - 4.2f,
+                                          (p - new Vector2(15f, 0f)).magnitude - 4.2f));
+                            break;
+                        case IconKind.Close:
+                            d = Mathf.Min(DistSeg(p, new Vector2(-12f, -12f), new Vector2(12f, 12f)) - 2.2f,
+                                          DistSeg(p, new Vector2(12f, -12f), new Vector2(-12f, 12f)) - 2.2f);
+                            break;
+                    }
+
+                    float a = 1f - Mathf.Clamp01((d + 0.55f) / 1.10f);
+                    px[y * S + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)

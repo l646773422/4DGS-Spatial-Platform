@@ -155,13 +155,13 @@ namespace Lumina.Interaction
             PointerOverConsole = false;
             SetConsoleVisible(activeInTheatre && showConsole);
 
-            // 1. Sculpted Physical Reality Console (tucked cleanly at stage edge on desktop; XR at arm's reach)
+            // 1. Sculpted Physical Reality Console (tucked unobtrusively at far wing edge on desktop; XR at arm's reach)
             if (activeInTheatre && showConsole && _consoleRoot != null)
             {
                 Vector3 desiredPos = XRSettings.isDeviceActive
                     ? new Vector3(0.53f, 0f, -3.75f)
-                    : new Vector3(1.56f, 0f, -1.52f);
-                float scale = XRSettings.isDeviceActive ? 0.96f : 0.82f;
+                    : new Vector3(2.05f, 0f, -1.25f);
+                float scale = XRSettings.isDeviceActive ? 0.96f : 0.68f;
                 _consoleRoot.transform.localPosition = desiredPos;
                 _consoleRoot.transform.localScale = Vector3.one * scale;
 

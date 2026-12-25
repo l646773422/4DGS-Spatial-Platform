@@ -10,8 +10,8 @@ namespace Lumina.Stages
 {
     /// <summary>
     /// Purpose-built URP glTF 2.0 PBR MaterialGenerator backed by Lumina/GltfPbr.
-    /// Avoids Unity URP ShaderGraph stripping (magenta materials in player builds)
-    /// and compiles in milliseconds for both Windows D3D11 and PICO Vulkan Single-Pass Stereo.
+    /// Correctly applies glTFast KTX2 Y-flip (IsTextureYFlipped) and UV0/UV1 channel selection
+    /// so every embedded KTX2 texture and UV1 lightmap/AO atlas samples right-side-up and aligned.
     /// </summary>
     public sealed class LuminaGltfMaterialGenerator : MaterialGenerator
     {
@@ -25,6 +25,7 @@ namespace Lumina.Stages
         private static readonly int IdHasNormalTex = Shader.PropertyToID("_HasNormalTex");
         private static readonly int IdOcclusionTex = Shader.PropertyToID("_OcclusionTex");
         private static readonly int IdOcclusionStrength = Shader.PropertyToID("_OcclusionStrength");
+        private static readonly int IdOcclusionUvChannel = Shader.PropertyToID("_OcclusionUvChannel");
         private static readonly int IdEmissiveColor = Shader.PropertyToID("_EmissiveColor");
         private static readonly int IdEmissiveTex = Shader.PropertyToID("_EmissiveTex");
         private static readonly int IdUnlit = Shader.PropertyToID("_Unlit");
@@ -84,9 +85,10 @@ namespace Lumina.Stages
                 mat.SetFloat(IdNormalScale, gltfMaterial.NormalTexture.scale);
             }
 
-            if (BindTexture(gltfMaterial.OcclusionTexture, mat, gltf, IdOcclusionTex))
+            if (BindTexture(gltfMaterial.OcclusionTexture, mat, gltf, IdOcclusionTex, out int ocTexCoord))
             {
                 mat.SetFloat(IdOcclusionStrength, gltfMaterial.OcclusionTexture.strength);
+                mat.SetFloat(IdOcclusionUvChannel, ocTexCoord);
             }
 
             Color emissive = gltfMaterial.Emissive;
@@ -126,24 +128,42 @@ namespace Lumina.Stages
 
         private static bool BindTexture(TextureInfoBase texInfo, Material mat, IGltfReadable gltf, int propId)
         {
+            return BindTexture(texInfo, mat, gltf, propId, out _);
+        }
+
+        private static bool BindTexture(TextureInfoBase texInfo, Material mat, IGltfReadable gltf, int propId, out int texCoord)
+        {
+            texCoord = 0;
             if (texInfo == null || texInfo.index < 0) return false;
             var tex = gltf.GetTexture(texInfo.index);
             if (tex == null) return false;
 
             mat.SetTexture(propId, tex);
 
+            texCoord = texInfo.texCoord;
+            Vector2 scale = Vector2.one;
+            Vector2 offset = Vector2.zero;
+
             var transform = texInfo.Extensions?.KHR_texture_transform;
             if (transform != null)
             {
-                Vector2 scale = transform.scale != null && transform.scale.Length >= 2
-                    ? new Vector2(transform.scale[0], transform.scale[1])
-                    : Vector2.one;
-                Vector2 offset = transform.offset != null && transform.offset.Length >= 2
-                    ? new Vector2(transform.offset[0], transform.offset[1])
-                    : Vector2.zero;
-                mat.SetTextureScale(propId, scale);
-                mat.SetTextureOffset(propId, offset);
+                if (transform.texCoord >= 0) texCoord = transform.texCoord;
+                if (transform.scale != null && transform.scale.Length >= 2)
+                    scale = new Vector2(transform.scale[0], transform.scale[1]);
+                if (transform.offset != null && transform.offset.Length >= 2)
+                    offset = new Vector2(transform.offset[0], 1f - transform.offset[1] - scale.y);
             }
+
+            // Match glTFast MaterialGenerator.TrySetTextureTransform: KTX2 BasisU decodes top-down while
+            // glTFast flips Mesh UV.y to bottom-up, so KTX2 textures require scale.y = -scale.y, offset.y = 1 - offset.y.
+            if (gltf.IsTextureYFlipped(texInfo.index))
+            {
+                scale.y = -scale.y;
+                offset.y = 1f - offset.y;
+            }
+
+            mat.SetTextureScale(propId, scale);
+            mat.SetTextureOffset(propId, offset);
             return true;
         }
     }
