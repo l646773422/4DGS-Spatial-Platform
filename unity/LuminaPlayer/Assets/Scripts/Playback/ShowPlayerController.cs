@@ -36,6 +36,7 @@ namespace Lumina.Playback
         public OpeningCeremonyController openingCeremony;
         public OpenXrHandsBridge handsBridge;
         public GestureVfxAndConsole gestureVfx;
+        public LotusRelicController lotusRelic;
         public DesktopOrbitCamera orbitCamera;
         public PicoOpenXrBootstrap xrBootstrap;
         public ShowAudioController audioController;
@@ -133,6 +134,14 @@ namespace Lumina.Playback
             {
                 gestureVfx.OnRealityConsolePressed += ToggleRealityMode;
             }
+            if (lotusRelic != null)
+            {
+                lotusRelic.OnShieldDeflected += pos =>
+                {
+                    audioController?.PlayShieldBell();
+                    spectacleController?.TriggerWaveRipple(pos);
+                };
+            }
 
             if (stageDock != null)
             {
@@ -164,6 +173,7 @@ namespace Lumina.Playback
                         _plaqueIgnitedAt = -999.0;
                         _playbackClock = 0.0;
                         _playing = true;
+                        audioController?.ResetRunCues();
                         spectacleController?.ResetShow(_blueprint);
                     }
                 };
@@ -174,7 +184,8 @@ namespace Lumina.Playback
                 stageDock.OnToggleComfort += ToggleComfort;
                 stageDock.OnToggleSandbox += () =>
                 {
-                    if (propManager != null)
+                    if (lotusRelic != null) lotusRelic.ToggleActive();
+                    else if (propManager != null)
                         _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
                 };
             }
@@ -196,6 +207,7 @@ namespace Lumina.Playback
                 ? Camera.main.transform.position + Camera.main.transform.forward * 1.15f
                 : new Vector3(0f, 1.45f, -3.0f);
             gestureVfx?.TriggerRealityRipBurst(mid, enteringVr: _inVrMode);
+            audioController?.PlayConsolePress(_inVrMode);
             _statusText = _inVrMode ? "已切换至 VR 星穹舞台" : "已切换至 MR 透视现实模式";
             Debug.Log($"[Lumina.Reality] Mode -> {(_inVrMode ? "VR" : "MR")}");
         }
@@ -227,6 +239,8 @@ namespace Lumina.Playback
             _plaqueIgnitedAt = Time.realtimeSinceStartup;
             _playbackClock = 0.0;
             _playing = true;
+            audioController?.ResetRunCues();
+            audioController?.PlaySnapImpact(warmGold: true);
             spectacleController?.ResetShow(_blueprint);
             Debug.Log($"[Lumina.Opening] Curtain raised for '{_blueprint?.Title}' (mode={_blueprint?.EntryMode}, intro={_line?.IntroDuration ?? 0:F0}s)");
         }
@@ -252,6 +266,8 @@ namespace Lumina.Playback
             spectacleController?.SetVisible(false);
             openingCeremony?.HideAll();
             gestureVfx?.SetConsoleVisible(false);
+            lotusRelic?.SetActive(false);
+            audioController?.SetPalmAcousticMode(false);
             _inVrMode = true;
             _desktopTelekinesisActive = false;
             _gestureRecognizer.Reset();
@@ -446,7 +462,7 @@ namespace Lumina.Playback
             }
             if (audioController != null)
             {
-                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _blueprint.StageId, _cts.Token);
+                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _line, _blueprint.StageId, _localRepoRoot, _cts.Token);
             }
 
             var cast = _blueprint.Cast.Count > 0 ? _blueprint.Cast[0] : new ShowCastEntry();
@@ -628,7 +644,8 @@ namespace Lumina.Playback
             Vector3 eyeRight = camT.right;
 
             bool extClaimed = (stageDock != null && stageDock.PointerOverDock)
-                              || (gestureVfx != null && gestureVfx.PointerOverConsole);
+                              || (gestureVfx != null && gestureVfx.PointerOverConsole)
+                              || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld));
             HandGestureResult gestures = _gestureRecognizer.Update(
                 leftHand, rightHand,
                 new Float3(eyePos.x, eyePos.y, eyePos.z),
@@ -646,6 +663,7 @@ namespace Lumina.Playback
             if (_input.CycleHandSkinPressed) handsBridge?.CycleSkin();
             if (_input.RealityTogglePressed || gestures.RipTriggered) ToggleRealityMode();
             if (_input.TelekinesisTogglePressed && !_standby) _desktopTelekinesisActive = !_desktopTelekinesisActive;
+            if (_input.ToggleLotusPressed && !_standby && lotusRelic != null) lotusRelic.ToggleActive();
 
             if (_input.SnapPressed || gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
             {
@@ -662,11 +680,13 @@ namespace Lumina.Playback
                 {
                     ReturnToStandby();
                     gestureVfx?.TriggerSnapImpact(snapPos, warmGold: false);
+                    audioController?.PlaySnapImpact(warmGold: false);
                 }
             }
             if (gestures.WaveRippleTriggered && !_standby)
             {
                 spectacleController?.TriggerWaveRipple(new Vector3(gestures.WaveRipplePos.X, 0f, gestures.WaveRipplePos.Z));
+                audioController?.PlayStageStinger(0, 0.45f);
             }
             if (gestures.PalmMenuTriggered && stageDock != null)
             {
@@ -707,6 +727,7 @@ namespace Lumina.Playback
                 _plaqueIgnitedAt = -999.0;
                 _playbackClock = 0.0;
                 _playing = true;
+                audioController?.ResetRunCues();
                 spectacleController?.ResetShow(_blueprint);
             }
             if (_input.CycleFfrPressed && xrBootstrap != null) xrBootstrap.CycleFoveationLevel();
@@ -761,10 +782,11 @@ namespace Lumina.Playback
                     Palm = interactionController != null && interactionController.PalmModeActive,
                     Lens = interactionController != null && interactionController.XrayMode != 0,
                     ReducedMotion = _reducedMotion,
-                    SandboxProps = propManager != null && propManager.ShowcaseTableActive
+                    SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive)
                 });
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
+            lotusRelic?.UpdateRelic(_input, dt);
 
             bool showConsole = !_standby && _lastOpening.StageReveal > 0.35f && _line != null && _playbackClock >= _line.AwakenAtSec;
             Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
@@ -775,15 +797,18 @@ namespace Lumina.Playback
                 gestureVfx.SetTelekinesisVisualActive(true, actorP, actorYaw);
             }
 
-            // Update interactions only when pointer is not over Dock, Reality Console, or Standby Plaque / Prologue Card
+            // Update interactions only when pointer is not over Dock, Reality Console, Lotus Relic, or Standby Plaque / Prologue Card
             bool uiClaimed = (stageDock != null && stageDock.PointerOverDock)
                              || (gestureVfx != null && gestureVfx.PointerOverConsole)
+                             || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld))
                              || (openingCeremony != null && openingCeremony.PointerOverInteractiveOpening)
                              || _standby;
             if (!uiClaimed)
             {
                 interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
             }
+            bool palmActive = (interactionController != null && interactionController.PalmModeActive) || gestures.JoinedPalmsActive;
+            audioController?.SetPalmAcousticMode(palmActive);
 
             double clipTime = _playbackClock;
             CueSample cue = default;
@@ -829,8 +854,11 @@ namespace Lumina.Playback
                 actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
             }
 
+            // Evaluate actionCues[] & stage-specific couplings (tideAt / alignmentAt)
+            ActionCouplingState coupling = ActionCuesEvaluator.Evaluate(_line, _blueprint?.ActionCues, _playbackClock, clipTime);
+
             // Update Stage Atmosphere, Widgets & Show Spectacle VFX
-            spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening);
+            spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
             stageManager?.UpdateAtmosphereAtTime(_blueprint, _playbackClock, spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f, _lastOpening.LightingGain);
             audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
@@ -987,7 +1015,7 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting P3 Gestures, Reality Console & VFX visual sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting P4 Audio, Lotus Relic & ActionCues visual sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
@@ -995,34 +1023,30 @@ namespace Lumina.Playback
                 yield return null;
             yield return new WaitForSecondsRealtime(0.8f);
 
-            // 1. Celestial Pavilion awakened + Physical Reality Console Pedestal visible on right
+            // 1. Celestial Pavilion awakened + native Ogg Opus decoded + Golden Lotus Relic Lamp hovering
             Task t1 = EnterTheatreShowAsync("celestial-pavilion", autoStart: true);
             while (!t1.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(2.0f);
+            yield return new WaitForSecondsRealtime(2.2f);
             _playbackClock = 10.5;
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p3_reality_console_vr.png"));
+            lotusRelic?.SetActive(true);
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p4_lotus_relic_floating.png"));
 
-            // 2. Snap Impact Shockwave Ring + Telekinesis Floor Compass Ring
-            Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
-            gestureVfx?.TriggerSnapImpact(actorP, warmGold: true);
-            _desktopTelekinesisActive = true;
-            yield return new WaitForSecondsRealtime(0.22f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p3_snap_and_telekinesis.png"));
-            _desktopTelekinesisActive = false;
+            // 2. Launch Lotus Relic into Performer Shield -> deflection ripple + shield bell SFX
+            lotusRelic?.LaunchTowardActorForTest();
+            yield return new WaitForSecondsRealtime(0.28f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p4_lotus_shield_deflection.png"));
+            lotusRelic?.SetActive(false);
 
-            // 3. Reality Rip / Console Press -> MR Passthrough Mode + Plasma Seam VFX
-            ToggleRealityMode();
-            yield return new WaitForSecondsRealtime(0.15f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p3_reality_rip_mr.png"));
+            // 3. Abyssal Aurora stage at post-release Tide Ring Pulse (t=18.9s) + native Ogg Opus audio
+            Task t2 = EnterTheatreShowAsync("abyssal-aurora", autoStart: true);
+            while (!t2.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(2.2f);
+            _playbackClock = 18.9;
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p4_abyssal_aurora_audio_and_tide.png"));
 
-            // 4. Toggle back to VR + Palm Miniature Mode (0.15m/0.28m)
-            ToggleRealityMode();
-            interactionController?.TogglePalmMode();
-            yield return new WaitForSecondsRealtime(0.6f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "04_p3_palm_miniature.png"));
-            interactionController?.TogglePalmMode();
-
-            Debug.Log("[Lumina.VisualTest] COMPLETE (4 P3 screenshots saved).");
+            Debug.Log("[Lumina.VisualTest] COMPLETE (3 P4 screenshots saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }

@@ -115,7 +115,7 @@ namespace Lumina.Vfx
             _pulseBoost = Mathf.Max(_pulseBoost, 0.85f);
         }
 
-        public void UpdateSpectacle(ShowBlueprintModel blueprint, PresentationLine line, CueSample cue, double showTime, float dt, OpeningFrameState opening = default)
+        public void UpdateSpectacle(ShowBlueprintModel blueprint, PresentationLine line, CueSample cue, double showTime, float dt, OpeningFrameState opening = default, ActionCouplingState coupling = default)
         {
             _rippleAge += dt;
             _pulseBoost = Mathf.MoveTowards(_pulseBoost, 0f, dt * 1.4f);
@@ -137,7 +137,11 @@ namespace Lumina.Vfx
 
             Vector3 actorPos = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
             float beatPulse = 0.5f + 0.5f * Mathf.Sin((float)(showTime * (line?.Bpm ?? 120.0) / 60.0 * Math.PI * 2.0));
-            float combinedPulse = Mathf.Clamp01(beatPulse * 0.35f + _pulseBoost);
+            float actionPulse = Mathf.Max(
+                coupling.TideRingPulse * 0.75f,
+                Mathf.Max(coupling.ObservatoryAlignMix * 0.65f,
+                    Mathf.Max(coupling.LiftWeight * 0.5f, Mathf.Max(coupling.SleeveWeight * 0.35f, coupling.OpenWeight * 0.55f))));
+            float combinedPulse = Mathf.Clamp01(beatPulse * 0.35f + _pulseBoost + actionPulse);
 
             // 1. Twilight Sky alpha (disabled during prologues & natural reveals)
             TwilightSkyAlpha = opening.AllowTwilightSky

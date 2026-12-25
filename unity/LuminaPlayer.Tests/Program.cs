@@ -38,6 +38,8 @@ namespace Lumina.Tests
             Run("Real ActorCatalog parser + performanceCenter RH->LH transform", () => TestRealActorCatalog(repoRoot));
             Run("OpeningChoreography standby, 18/20/24s prologues & all 6 entryModes", TestOpeningChoreography);
             Run("HandGestureRecognizer 21-joint Snap, Lens, JoinedPalms, RealityRip, PalmMenu & Telekinesis", TestHandGestureRecognizer);
+            Run("Real Ogg Opus native decoder (celestial-pavilion/audio/main.ogg & phrase-01.ogg) + procedural SFX", () => TestRealOggOpusDecode(repoRoot));
+            Run("ActionCuesEvaluator (lift/sleeve cues, abyssal-aurora tideAt & cyber-observatory alignmentAt)", TestActionCuesAndCouplings);
             Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
             Run("Calibration RH->LH matrix grounds pivot at Y=0 and scales height", TestCalibrationMatrix);
             Run("AudioPcmDecoder int16 LE stereo -> float normalization", TestAudioPcmDecoder);
@@ -422,6 +424,61 @@ namespace Lumina.Tests
             rec.Update(empty, claw0, eye, fwd, rightAxis, 4.25, 0.25f);
             var tkRes = rec.Update(empty, claw1, eye, fwd, rightAxis, 4.30, 0.05f);
             Assert(tkRes.TelekinesisLocked && tkRes.TelekinesisDeltaXZ.X > 0.05f, "Right-hand claw telekinesis failed");
+        }
+
+        private static void TestRealOggOpusDecode(string repoRoot)
+        {
+            string mainOgg = Path.Combine(repoRoot, "ar", "content", "stages", "celestial-pavilion", "audio", "main.ogg");
+            string phraseOgg = Path.Combine(repoRoot, "ar", "content", "stages", "celestial-pavilion", "audio", "phrase-01.ogg");
+            Assert(File.Exists(mainOgg), "Missing " + mainOgg);
+            Assert(File.Exists(phraseOgg), "Missing " + phraseOgg);
+
+            byte[] mainBytes = File.ReadAllBytes(mainOgg);
+            Assert(OggOpusDecoder.IsOggOpus(mainBytes), "main.ogg not recognized as Ogg Opus");
+            var mainPcm = OggOpusDecoder.Decode(mainBytes);
+            Assert(mainPcm.SampleRate == 48000 && mainPcm.Channels >= 1, "Unexpected main.ogg PCM format");
+            Assert(mainPcm.DurationSec > 10.0, $"Expected main.ogg duration > 10s, got {mainPcm.DurationSec:F2}s");
+            double sumSq = 0.0;
+            for (int i = 0; i < mainPcm.Samples.Length; i++) sumSq += mainPcm.Samples[i] * mainPcm.Samples[i];
+            double rms = Math.Sqrt(sumSq / Math.Max(1, mainPcm.Samples.Length));
+            Assert(rms > 0.01, $"main.ogg RMS too low (silent decode?): {rms}");
+
+            byte[] phraseBytes = File.ReadAllBytes(phraseOgg);
+            var phrasePcm = OggOpusDecoder.Decode(phraseBytes);
+            Assert(phrasePcm.DurationSec > 0.35, $"Expected phrase-01.ogg duration > 0.35s, got {phrasePcm.DurationSec:F2}s");
+
+            // Also verify procedural SFX synthesizers produce finite, non-silent stereo buffers
+            var chime = OggOpusDecoder.SynthesizeGlassChime();
+            var snap = OggOpusDecoder.SynthesizeSnapImpact(true);
+            var press = OggOpusDecoder.SynthesizeConsolePress(true);
+            var bell = OggOpusDecoder.SynthesizeShieldBell();
+            Assert(chime.DurationSec > 0.8 && snap.DurationSec > 0.6 && press.DurationSec > 0.4 && bell.DurationSec > 0.5,
+                "Procedural SFX duration mismatch");
+            Console.WriteLine($"         main.ogg: {mainPcm.DurationSec:F2}s ({mainPcm.Channels}ch, RMS={rms:F3}), phrase-01.ogg: {phrasePcm.DurationSec:F2}s");
+        }
+
+        private static void TestActionCuesAndCouplings()
+        {
+            var bp = new ShowBlueprintModel { StageId = "abyssal-aurora" };
+            bp.ActionCues.AddRange(ActionCuesEvaluator.DefaultId01Cues());
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(bp);
+
+            // 1. Lift cue at clipTime=0.75 + observatory held during 1-beat window
+            var stLift = ActionCuesEvaluator.Evaluate(line, bp.ActionCues, showTime: 6.75, actorClipTime: 0.75);
+            Assert(stLift.LiftWeight > 0.9f && stLift.ObservatoryAlignMix > 0.99f && stLift.ObservatoryHeld,
+                "lift cue & cyber-observatory hold mismatch");
+
+            // 2. Sleeve cue at clipTime=2.35
+            var stSleeve = ActionCuesEvaluator.Evaluate(line, bp.ActionCues, showTime: 8.35, actorClipTime: 2.35);
+            Assert(stSleeve.SleeveWeight > 0.8f, "sleeve cue mismatch");
+
+            // 3. abyssal-aurora tideAt freezes during [16, 18] and fires ring pulse at release + 0.94s (t = 18.94)
+            var stFreeze = ActionCuesEvaluator.Evaluate(line, bp.ActionCues, showTime: 17.2, actorClipTime: 9.99);
+            AssertNear((float)stFreeze.TideFlowTime, 16.0f, 1e-4f, "tideAt frozen at FreezeAtSec");
+            AssertNear(stFreeze.TideRingPulse, 0f, 1e-4f, "tideRingPulse during freeze");
+
+            var stPulse = ActionCuesEvaluator.Evaluate(line, bp.ActionCues, showTime: 18.94, actorClipTime: 0.94);
+            Assert(stPulse.TideRingPulse > 0.95f, $"Expected peak TideRingPulse at t=18.94, got {stPulse.TideRingPulse}");
         }
 
         private static void TestOpeningChoreography()

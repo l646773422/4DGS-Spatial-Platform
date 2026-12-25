@@ -58,6 +58,8 @@ namespace Lumina.Core
     public sealed class ShowAudioConfig
     {
         public ShowAudioTrackSpec MainTrack = new ShowAudioTrackSpec();
+        public ShowAudioTrackSpec IntroTrack;
+        public ShowAudioTrackSpec TransitionCue;
         public float Volume = 0.9f;
         public double OffsetSec;
         public string Fit = "trim"; // "trim" | "loop" | "pad"
@@ -151,6 +153,7 @@ namespace Lumina.Core
         public ShowAudioConfig Audio = new ShowAudioConfig();
         public List<ShowCurvePoint> ParticleDensityCurve = new List<ShowCurvePoint>();
         public List<ShowCurvePoint> LightIntensityCurve = new List<ShowCurvePoint>();
+        public List<ShowActionCue> ActionCues = new List<ShowActionCue>();
     }
 
     public sealed class PresentationLine
@@ -511,6 +514,24 @@ namespace Lumina.Core
                 {
                     model.Audio.MainTrack = new ShowAudioTrackSpec { Kind = "stage", StageId = model.StageId };
                 }
+                if (aud["introTrack"] is JObject introObj)
+                {
+                    model.Audio.IntroTrack = new ShowAudioTrackSpec
+                    {
+                        Kind = introObj.Value<string>("kind") ?? "none",
+                        StageId = introObj.Value<string>("stageId"),
+                        MediaId = introObj.Value<string>("mediaId")
+                    };
+                }
+                if (aud["transitionCue"] is JObject transObj)
+                {
+                    model.Audio.TransitionCue = new ShowAudioTrackSpec
+                    {
+                        Kind = transObj.Value<string>("kind") ?? "procedural",
+                        StageId = transObj.Value<string>("stageId"),
+                        MediaId = transObj.Value<string>("mediaId")
+                    };
+                }
             }
             if (root["widgets"] is JArray widgetsArr)
             {
@@ -582,6 +603,26 @@ namespace Lumina.Core
             {
                 ParseCurve(curves["particleDensity"] as JArray, model.Timeline, line.MainOffsetSec, model.ParticleDensityCurve);
                 ParseCurve(curves["lightIntensity"] as JArray, model.Timeline, line.MainOffsetSec, model.LightIntensityCurve);
+            }
+            if (root["actionCues"] is JArray cuesArr && cuesArr.Count > 0)
+            {
+                foreach (JObject ac in cuesArr)
+                {
+                    model.ActionCues.Add(new ShowActionCue
+                    {
+                        Id = ac.Value<string>("id") ?? "",
+                        Kind = ac.Value<string>("kind") ?? "lift",
+                        Side = ac.Value<string>("side") ?? "both",
+                        Take = ac.Value<string>("take") ?? "both",
+                        ActorClipTime = ac.Value<double?>("actorClipTime") ?? ac.Value<double?>("at") ?? 0.0,
+                        Duration = ac.Value<double?>("duration") ?? 0.8
+                    });
+                }
+            }
+            else if (model.Cast.Count > 0 && model.Cast[0].Source.Kind == "catalog" &&
+                     (string.IsNullOrEmpty(model.Cast[0].Source.AssetId) || model.Cast[0].Source.AssetId == "id01"))
+            {
+                model.ActionCues.AddRange(ActionCuesEvaluator.DefaultId01Cues());
             }
 
             return model;

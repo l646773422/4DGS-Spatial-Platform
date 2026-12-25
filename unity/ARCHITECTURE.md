@@ -2,54 +2,70 @@
 
 ## Goal
 
-Provide a high-capacity native XR and desktop 3DGS/4DGS player in Unity 6 LTS (`6000.0.85f2`) that shares the existing binary asset formats (`.gsseq` v1/v2/v4, `FTC1`, `.ply`, `stage.glb`, `house.hdr`, `objects/catalog.json`) and `ShowBlueprint v2` LAN API (`serve.py`) without duplicating the web authoring pipeline.
+Provide a high-capacity native XR and desktop 3DGS/4DGS player in Unity 6 LTS (`6000.0.85f2`) that shares the existing binary asset formats (`.gsseq` v1/v2/v4, `FTC1`, `.ply`, `stage.glb`, `house.hdr`, `objects/catalog.json`, `audio/main.ogg` + `phrase-*.ogg`) and `ShowBlueprint v2` LAN API (`serve.py`), aligned end-to-end with Web Star Dome Premiere (`/ar/xr/premiere.html?profile=v2`) and WebXR hand gestures (`/ar/xr/objects/`).
 
 ## Architecture
 
 - **Authoring and Server stay on Web**: PC Show Editor (`/ar/xr/editor/`) and `serve.py` remain the single source of truth for shows, local sequences, images, and audio.
-- **Pure C# Core (`Assets/Scripts/Core/`)**: Zero `UnityEngine` dependency, C# 9.0 strict. Holds binary decoders (`PlyDecoder`, `GsseqContainer`, `Sog2Decoder` with isolated-splat filter, `Chunk4dvDecoder`, `FtcDecoder`), `HdrReader` (Radiance RGBE `.hdr`), `ObjectCatalog` (`ar/content/objects/catalog.json`), `ArrayPool`-backed zero-GC frame recycling, `AudioPcmDecoder` (48 kHz stereo int16 LE), `RadixSortReference`, calibration math, and the full `ShowBlueprint v2` evaluator (cues, curves, audio, widgets, effects, and interactions).
+- **Pure C# Core (`Assets/Scripts/Core/`)**: Zero `UnityEngine` dependency, C# 9.0 strict.
+  - Binary decoders: `PlyDecoder`, `GsseqContainer`, `Sog2Decoder` (with isolated-splat filter), `Chunk4dvDecoder`, `FtcDecoder`, `HdrReader` (Radiance RGBE `.hdr`), `AudioPcmDecoder` (48 kHz stereo int16 LE), `OggOpusDecoder` (RFC 3533 Ogg + RFC 7845 Opus backed by pure-C# `Concentus.dll`, plus procedural SFX synthesizers).
+  - Evaluators & registries: `ShowBlueprint` (`ShowBlueprint v2`, anchors, `PresentationLine`, `SampleCue`, curves, 3-track audio, `actionCues[]`, widgets, effects, interactions), `OpeningChoreography` (standby plaque, 18/20/24s prologues, all 6 `entryMode`s, Jade Sign), `ActionCuesEvaluator` (`lift`/`sleeve`/`low`/`open`, `abyssal-aurora` `tideAt()`, `cyber-observatory` `alignmentAt()`), `HandGestureRecognizer` (21-joint 6-tier priority stack), `ActorCatalog` (`performanceCenter` RH→LH), `ObjectCatalog`, `ArrayPool`-backed zero-GC frame recycling, `RadixSortReference`, and calibration math.
 - **GPU Compute Splatting & Actor FX (`Assets/Shaders/` + `Assets/Scripts/Rendering/`)**:
-  1. `GaussianPreprocess.compute`: Evaluates FTC continuous-time trajectories (`pos + vel * dt`, Gaussian pulse + marginal gate) on GPU, applies right-handed to Unity left-handed actor calibration, runs actor GPU FX deformations (`Scan`, `Stardust`, `Portal`, `Statue`, `Awaken`, `Gather`, `Ascend`) and hem brush ripples before sorting, performs conservative frustum culling, emits sortable back-to-front depth keys (`~asuint(viewDepth)`), and writes indirect draw instance counts.
-  2. `GaussianRadixSort.compute`: 4-pass 8-bit (256-bucket) GPU radix sort using standard HLSL Compute Shader 5.0 primitives (D3D11, Vulkan on PICO Adreno 840, Metal).
-  3. `GaussianSplatRender.shader` + `GaussianSplatRenderFeature.cs`: Single-pass stereo instanced `DrawProceduralIndirect` injected into URP 17 RenderGraph after opaque geometry, supporting depth testing against `stage.glb`, EWA Jacobian + 0.3px low-pass filter, Mip-Splatting antialiasing, SH0-SH3 view-dependent color, dual-color theatrical stage rim lighting, and global world-space X-Ray Dissection Lens (3 modes: `Core`, `Spectral Depth`, `Cyber Voxel`).
+  1. `GaussianPreprocess.compute`: Evaluates FTC continuous-time trajectories (`pos + vel * dt`, Gaussian pulse + marginal gate) on GPU, applies RH→LH actor calibration, runs actor GPU FX deformations (`Scan`, `Stardust`, `Portal`, `Statue`, `Awaken`, `Gather`, `Ascend`) and hem brush ripples before sorting, performs conservative frustum culling, emits sortable back-to-front depth keys (`~asuint(viewDepth)`), and writes indirect draw instance counts.
+  2. `GaussianRadixSort.compute`: 4-pass 8-bit (256-bucket) GPU radix sort using HLSL Compute Shader 5.0 primitives (D3D11, Vulkan on PICO Adreno 840, Metal).
+  3. `GaussianSplatRender.shader` + `GaussianSplatRenderFeature.cs`: Single-pass stereo instanced `DrawProceduralIndirect` injected into URP 17 RenderGraph after opaque geometry, supporting depth testing against `stage.glb`, EWA Jacobian + 0.3px low-pass filter, Mip-Splatting antialiasing, SH0–SH3 view-dependent color, dual-color theatrical stage rim lighting, and global world-space X-Ray Dissection Lens (3 modes: `Core`, `Spectral Depth`, `Cyber Voxel`).
+- **3D Star Dome Cinema, Opening Ceremony & World-Space Dock (`Assets/Scripts/Cinema/`)**:
+  - `CinemaLobbyController` + `LuminaCinemaDome.shader` + `LuminaCinemaFloor.shader`: Launch-to-cinema 3D dome with 6 gilded pilasters, overhead oculus, 56 drifting motes, curved 3:4 show poster arc, marquee, and utility bar (`SEAT=(0,1.55,-4.2)`, `FOV=49°`).
+  - `OpeningCeremonyController` + `LuminaWormholeTunnel.shader`: Curtain-raise Standby Plaque (0.75s dissolve), 18s (`antigravity`) / 20s (`default`) / 24s (`codex`) prologues + `wormhole-express`, Nebula Wormhole Tunnel, flippable Holographic Artist Folio Card, Prologue Title, Jade Sign, and Theater Blackout Veil covering all 6 `entryMode`s (`statue-awaken`, `blackout-drop`, `spotlight-reveal`, `wormhole-arrive`, `theatre-lights`, `first-light`).
+  - `StageDockController`: 2-row frosted glass world-space `StagePillV2` dock (VR gaze-down hysteresis `>18.7°` / hold `>8°`, desktop bottom pill, dynamic `"跳过序章"` during prologues, `"流金莲灯"` toggle).
+  - `ViewingZoneGuide`: `r = 1.35 m` circular viewing comfort boundary.
 - **Stages, HDR Lighting & Dynamic Widgets (`Assets/Scripts/Stages/`)**:
-  - `StageManager`: Loads all 9 LUMINA stages — 7 `premiere/stage.glb` (`EXT_meshopt_compression` + `KHR_texture_basisu` KTX2 via `glTFast` + `com.unity.cloud.ktx` + `com.unity.meshopt.decompress`) + `premiere/house.hdr` equirectangular panoramas, `snow-sunrise-16k` 6-face cubemap, and procedural `neon-arena` — with `LightIntensityCurve`-driven ambient/key lighting.
+  - `StageManager`: Loads all 9 LUMINA stages — 7 `premiere/stage.glb` (`EXT_meshopt_compression` + `KHR_texture_basisu` KTX2 via `glTFast` + `com.unity.cloud.ktx` + `com.unity.meshopt.decompress`, 180° Y-aligned so hero fronts face the audience) + `premiere/house.hdr` equirectangular panoramas, `snow-sunrise-16k` 6-face cubemap, and procedural `neon-arena` — with `LightIntensityCurve`-driven lighting and MR Passthrough toggle.
   - `StageWidgetsBuilder`: Builds and animates all 6 `ShowBlueprint v2` dynamic stage widgets (`halo-ring`, `top-light-rig`, `scoreboard`, `crystal-shards`, `balloon-cluster`, `basketball-hoop`).
-  - Dedicated URP shaders (`LuminaGltfPbr.shader` + `LuminaGltfMaterialGenerator`, `LuminaTwilightSky.shader`, `LuminaFollowShaft.shader`, `LuminaFloorSigil.shader`, `LuminaParticleMote.shader`, `LuminaSimpleColor.shader`) prevent URP/glTFast ShaderGraph stripping (magenta materials) and keep build shader variants minimal while supporting Single-Pass Instanced Stereo and HDR IBL reflections.
+  - Lean URP shaders (`LuminaGltfPbr.shader` + `LuminaGltfMaterialGenerator`, `LuminaTwilightSky.shader`, `LuminaFollowShaft.shader`, `LuminaFloorSigil.shader`, `LuminaParticleMote.shader`, `LuminaSimpleColor.shader`, `LuminaCinemaDome.shader`, `LuminaCinemaFloor.shader`, `LuminaWormholeTunnel.shader`) guarantee zero URP/glTFast shader stripping and Single-Pass Instanced Stereo support.
 - **Stage Spectacle VFX (`Assets/Scripts/Vfx/`)**:
-  - `ShowSpectacleController`: Interactive Star Core ignition orb (3 counter-rotating rings + launch flight), volumetric Follow Shaft spotlight cone, Floor Sigil with interactive radial Wave Ripples, and 420-mote orbiting Particle Swarm driven by `curves.particleDensity` and effect motif.
-- **XR / Desktop Interactions & Grabbable 3DGS Props (`Assets/Scripts/Interaction/`)**:
-  - `ShowPropManager`: Spawns `ShowBlueprint` tables/props and on-demand Showcase Table (`display-table.ply` + 5 grabbable static 3DGS props: `shiba`, `squirtle`, `jake`, `kunkun`, `yes_hand`) with physics throw & floor bounce.
-  - `ShowInteractionController`: OpenXR 6DoF controllers + Desktop mouse/keyboard support for VR laser pointer, Star Core ignition, X-Ray Dissection Lens + holographic ring, Palm Miniature mode (1.6 m ↔ 0.28 m), 3DGS prop grab & toss, Floor Wave Ripples, actor hem brush, and manual Actor FX preview cycling.
-- **Playback, Audio, Telemetry & XR (`Assets/Scripts/Playback/`, `Assets/Scripts/XR/`)**:
-  - `LuminaLanClient`: Proxy-proof LAN client (`UseProxy = false`) fetching `/api/shows`, `/api/shows/<id>`, `/api/local-media`, `model.ftc`, `stage.glb`, `house.hdr`, `objects/catalog.json`, local PCM audio, and HTTP `Range`-streamed `.gsseq` frames.
-  - `SequenceStreamer`, `ShowAudioController` (native 48 kHz stereo int16 PCM + Ogg Vorbis; cleanly skips browser-targeted Ogg Opus), `LuminaBenchRecorder`, `WorldSpaceHud`, `XrInputAdapter`, and `PicoOpenXrBootstrap` (Vulkan Single-Pass Instanced Stereo + hardware FFR).
+  - `ShowSpectacleController`: Interactive Star Core ignition orb, volumetric Follow Shaft spotlight cone, Floor Sigil with interactive radial Wave Ripples, and orbiting Particle Swarm coupled to `curves.particleDensity`, `actionCues[]`, `tideAt()`, and `alignmentAt()`.
+- **OpenXR Hands, Gestures, Reality Console, Lotus Relic & 3DGS Props (`Assets/Scripts/XR/`, `Assets/Scripts/Interaction/`)**:
+  - `OpenXrHandsBridge`: `com.unity.xr.hands` 21-joint `XRHandSubsystem` bridge + articulated 3-skin Virtual Hands (`Titanium`, `Frosted`, `Ghost`).
+  - `GestureVfxAndConsole`: Physical Reality Console pedestal (`0.92 m`, `16°` deck, `0.078 m` glowing push button for VR/MR toggle), Snap Charge Orb + expanding Floor Shockwave Ring, Reality Rip Plasma Seam, Telekinesis Floor Compass Ring, and Left Palm Menu holographic button.
+  - `LotusRelicController`: Procedural 12+8 petal golden-lacquer Lotus Relic Lamp with grab/throw physics, Performer Shield capsule deflection (`r = 0.435 m`) + mid-air torus ripple + shield bell SFX, and 4.2s auto-return arc.
+  - `ShowPropManager` & `ShowInteractionController`: `ShowBlueprint` tables/props, on-demand Showcase Table (`display-table.ply` + 5 grabbable static 3DGS props), VR/Desktop Star Core ignition, X-Ray Dissection Lens, Palm Miniature mode (`1.6 m ↔ 0.15 m / 0.28 m`), Floor Wave Ripples, actor hem brush, and Actor FX preview.
+- **Playback, Native Ogg Opus Audio & Telemetry (`Assets/Scripts/Playback/`)**:
+  - `LuminaLanClient`: Proxy-proof LAN client (`UseProxy = false`) fetching `/api/shows`, `/api/shows/<id>`, `/api/local-media`, `model.ftc`, `stage.glb`, `house.hdr`, `objects/catalog.json`, `audio/*.ogg`, local PCM audio, and HTTP `Range`-streamed `.gsseq` frames.
+  - `ShowAudioController`: Native pure-C# Ogg Opus decoding (`Concentus.dll`, 317 KiB, works on Windows & PICO ARM64 IL2CPP) for all stage `main.ogg` + `phrase-01..02.ogg`, 48 kHz stereo PCM `local-media` tracks, 3-track programme sync (`introTrack` + `TransitionSec` glass chime + `mainTrack` with `blackout-drop` volume dip), procedural SFX bank (Snap, Console Press, Glass Chime, Shield Bell), and Palm Mode 280 Hz `AudioHighPassFilter`.
+  - `SequenceStreamer`, `LuminaBenchRecorder`, `WorldSpaceHud`, `XrInputAdapter`, and `PicoOpenXrBootstrap` (Vulkan Single-Pass Instanced Stereo + hardware FFR).
 
-## Controls (VR & Desktop)
+## Controls (VR, XR Hands & Desktop)
 
-| Action | Desktop | PICO / OpenXR Controllers |
+| Action | Desktop | PICO / OpenXR Controllers & XR Hands |
 |---|---|---|
+| Enter Show / Flip Prologue Card / Ignite | Left Click | Point + Right Trigger / Index Pinch |
+| Snap (Curtain-Raise / Return to Standby) | `S` | Thumb–Middle Snap (Quick or Charged) |
+| Toggle VR ↔ MR Passthrough | `V` or Click Console / Dock | Poke Physical Reality Console / Two-Hand Reality Rip |
+| Toggle Golden Lotus Relic Lamp | `L` or Dock `"流金莲灯"` | Dock `"流金莲灯"` (Grab & Throw into Performer Shield) |
+| Toggle Palm Miniature Mode (`1.6m ↔ 0.15m`) | `P` or Dock `"掌上"` | Left Grip / Two-Hand Joined Palms |
+| Cycle X-Ray Dissection Lens | `X` or Dock `"透视镜"` | Left Trigger / Two-Hand Aperture Frame |
+| Right-Hand Telekinesis (Move/Rotate Actor) | `T` (visual preview) | Right-Hand Cupped-Claw (200 ms dwell) |
+| Cycle Virtual Hand Skin (`Titanium`/`Frosted`/`Ghost`) | `K` | — |
+| Expand/Collapse StagePillV2 Dock | Click `"更多"` | Look Down (`>18.7°`) / Left Palm-Up Pinch |
 | Play / Pause | `Space` | Right Primary (`A`) |
-| Next Show | `N` | Right Secondary (`B`) |
-| Ignite Star Core | `I` or Click Star Core | Point + Right Trigger |
-| Cycle X-Ray Dissection Lens (Off / Core / Spectral / Voxel) | `X` | Left Trigger |
-| Toggle Palm Miniature Mode (1.6m ↔ 0.28m) | `P` | Left Grip |
-| Cycle Actor GPU FX Preview (Scan / Stardust / Portal / Statue / Awaken / Gather / Ascend) | `E` | HUD Button |
-| Spawn / Clear Showcase Table & 5 Grabbable 3DGS Props | `G` | HUD Button |
-| Grab / Toss 3DGS Prop / Floor Wave Ripple | Left Click & Hold / Release | Point + Right Trigger |
-| Toggle HUD | `H` | Right Grip |
-| Toggle Native Bench Recording | `B` | Left Menu |
+| Restart / Skip Prologue | `R` / Dock `"跳过序章"` | Dock `"重播"` / `"跳过序章"` |
+| Next Show / Return to Cinema Lobby | `N` / `Esc` | Right Secondary (`B`) / Dock `"影院"` |
+| Ignite Star Core / Wave Ripple / Grab Prop | `I` / Left Click & Drag | Point + Right Trigger / Open-Palm Sweep |
+| Spawn Showcase Table (5 Grabbable 3DGS Props) | `G` | HUD Button |
+| Cycle Actor GPU FX / Mute / HUD / Bench / FFR | `E` / `M` / `H` / `B` / `F` | HUD / Right Grip / Left Menu |
 | Orbit / Pan / Zoom | Right-Drag / Middle-Drag / Scroll | Left Stick Move / Right Stick Turn |
 
 ## Coordinate Convention
 
 Source assets (`StageRoot`, `.gsseq`, `FTC1`, `.ply`) are right-handed Y-up (+Z toward viewer). Unity is left-handed Y-up (+Z away from viewer).
-The calibration transform applies `M_model = M_world_unity * diag(1, 1, -1) * M_calibration_rh`. Because projected covariance is `A * A^T` with `A = mat3(MV) * R * diag(scale)`, the determinant sign of `diag(1, 1, -1)` cancels cleanly, and transforming camera eye position by `inv(M_model)` keeps spherical harmonics view vectors in exact source right-handed space.
+- `glTFast` imports glTF RH `(x,y,z)` as Unity LH `(-x,y,+z)`; rotating `_loadedStageInstance` by `180°` around Y converts it to `(+x,y,-z)`, matching `MathUtil.StageRhToUnityLh`, audience `SEAT=(0,1.55,-4.2)` looking `+Z` at `FOCUS=(0,1.25,0)` (`FOV=49°`), and `LuminaTwilightSky.shader` longitude `atan2(d.x, d.z)`.
+- Actor calibration applies `M_model = M_world_unity * diag(1, 1, -1) * M_calibration_rh`. Because projected covariance is `A * A^T` with `A = mat3(MV) * R * diag(scale)`, the determinant sign cancels cleanly, and transforming camera eye position by `inv(M_model)` keeps spherical harmonics view vectors in exact source right-handed space.
 
 ## Build & Deploy Commands
 
 ```powershell
-# 1. Pure C# Core + SequenceStreamer + HDR + ObjectCatalog + live LAN tests (15 checks)
+# 1. Pure C# Core + Ogg Opus + ActionCues + Gestures + Opening + live LAN tests (20 checks)
 .\unity\build-lumina.ps1 -Action test
 
 # 2. HLSL shader compilation check via Windows SDK FXC SM 5.0 + DXC SM 6.0 (16 checks)

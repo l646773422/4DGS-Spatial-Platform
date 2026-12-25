@@ -368,6 +368,8 @@ namespace Lumina.Editor
 
             var handsBridge = appGo.AddComponent<OpenXrHandsBridge>();
             var gestureVfx = appGo.AddComponent<GestureVfxAndConsole>();
+            var lotusRelic = appGo.AddComponent<LotusRelicController>();
+            lotusRelic.actorTransform = actorGo.transform;
 
             var controller = appGo.AddComponent<ShowPlayerController>();
             controller.actorRenderer = splatRenderer;
@@ -382,6 +384,7 @@ namespace Lumina.Editor
             controller.openingCeremony = openingCeremony;
             controller.handsBridge = handsBridge;
             controller.gestureVfx = gestureVfx;
+            controller.lotusRelic = lotusRelic;
             controller.orbitCamera = orbitCam;
             controller.xrBootstrap = xrBoot;
             controller.audioController = audioCtrl;

@@ -48,6 +48,7 @@ namespace Lumina.Playback
         public bool RealityTogglePressed { get; private set; }
         public bool CycleHandSkinPressed { get; private set; }
         public bool TelekinesisTogglePressed { get; private set; }
+        public bool ToggleLotusPressed { get; private set; }
         public Vector2 DesktopPointerScreenPos { get; private set; }
 
         public Vector2 MoveStick { get; private set; }
@@ -84,6 +85,7 @@ namespace Lumina.Playback
             RealityTogglePressed = false;
             CycleHandSkinPressed = false;
             TelekinesisTogglePressed = false;
+            ToggleLotusPressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -108,6 +110,7 @@ namespace Lumina.Playback
                 if (kb.vKey.wasPressedThisFrame) RealityTogglePressed = true;
                 if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
                 if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
+                if (kb.lKey.wasPressedThisFrame) ToggleLotusPressed = true;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -134,6 +137,7 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.V)) RealityTogglePressed = true;
             if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
             if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
+            if (Input.GetKeyDown(KeyCode.L)) ToggleLotusPressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
 #endif

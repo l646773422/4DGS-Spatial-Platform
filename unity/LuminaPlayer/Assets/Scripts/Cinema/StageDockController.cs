@@ -272,7 +272,7 @@ namespace Lumina.Cinema
                     case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;
                     case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
                     case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
-                    case "sandbox":  c.Label.text = st.SandboxProps ? "收道具" : "3DGS桌"; break;
+                    case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
                 }
 
                 if (c.FocusBg != null)
