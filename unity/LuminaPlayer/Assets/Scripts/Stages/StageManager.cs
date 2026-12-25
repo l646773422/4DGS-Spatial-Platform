@@ -22,6 +22,7 @@ namespace Lumina.Stages
         public Shader twilightSkyShader;
         public Shader gltfPbrShader;
         public StageWidgetsBuilder widgetsBuilder;
+        public StageDressingController dressingController;
 
         private GameObject _loadedStageInstance;
         private GameObject _skyDome;
@@ -50,6 +51,8 @@ namespace Lumina.Stages
                 gltfPbrShader = Shader.Find("Lumina/GltfPbr");
             if (widgetsBuilder == null)
                 widgetsBuilder = gameObject.AddComponent<StageWidgetsBuilder>();
+            if (dressingController == null)
+                dressingController = gameObject.AddComponent<StageDressingController>();
             EnsureSkyDome();
         }
 
@@ -104,7 +107,7 @@ namespace Lumina.Stages
                 LoadStageHdrAsync(stageId, lanClient, localRepoRoot, ct));
         }
 
-        public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f)
+        public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f, float pulse = 0f, float tidePulse = 0f, Vector3 actorPos = default)
         {
             float curveVal = blueprint != null
                 ? ShowBlueprintEvaluator.EvaluateCurve(blueprint.LightIntensityCurve, showTime)
@@ -124,6 +127,7 @@ namespace Lumina.Stages
                 _skyMaterial.SetFloat(IdAlpha, Mathf.Clamp01(twilightAlpha));
             }
 
+            dressingController?.UpdateDressing(showTime, intensity, pulse, tidePulse, actorPos);
             widgetsBuilder?.UpdateWidgets(showTime, blueprint?.Timeline?.Duration ?? 28.0);
         }
 
@@ -226,6 +230,13 @@ namespace Lumina.Stages
                 var bc = floorColliderGo.AddComponent<BoxCollider>();
                 bc.center = new Vector3(0f, -0.05f, 0f);
                 bc.size = new Vector3(30f, 0.1f, 30f);
+
+                // Apply per-stage Web Premiere Deck/Glow shader overrides & procedural sky/water/lantern dressing
+                dressingController?.DressStage(stageId, _loadedStageInstance, stageRoot != null ? stageRoot : transform);
+                if (_skyDome != null && dressingController != null && dressingController.HasCustomSkyDome)
+                {
+                    _skyDome.SetActive(false);
+                }
 
                 Debug.Log($"[Lumina.Stage] Loaded GLB stage '{stageId}' ({glbBytes.Length / 1024f:F0} KiB)");
             }
@@ -417,7 +428,9 @@ namespace Lumina.Stages
         public void SetMrPassthroughMode(bool mrMode)
         {
             if (_loadedStageInstance != null) _loadedStageInstance.SetActive(!mrMode);
-            if (_skyDome != null) _skyDome.SetActive(!mrMode && _currentStageId != "snow-sunrise-16k");
+            dressingController?.SetVisible(!mrMode);
+            bool useGenericSky = !mrMode && _currentStageId != "snow-sunrise-16k" && (dressingController == null || !dressingController.HasCustomSkyDome);
+            if (_skyDome != null) _skyDome.SetActive(useGenericSky);
             if (mrMode)
             {
                 RenderSettings.skybox = null;
@@ -450,6 +463,7 @@ namespace Lumina.Stages
 
         private void ClearStageObjects()
         {
+            dressingController?.Clear();
             if (_loadedStageInstance != null)
             {
                 Destroy(_loadedStageInstance);

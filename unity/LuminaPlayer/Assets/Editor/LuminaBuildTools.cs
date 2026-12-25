@@ -142,6 +142,16 @@ namespace Lumina.Editor
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
                 "Lumina/FloorSigil",
+                "Lumina/LotusMetal",
+                "Lumina/Console",
+                "Lumina/Plaque",
+                "Lumina/HologramRing",
+                "Lumina/PavilionDeck",
+                "Lumina/PavilionSky",
+                "Lumina/PavilionWater",
+                "Lumina/AbyssDeck",
+                "Lumina/AbyssSky",
+                "Lumina/StageGlow",
                 "Skybox/6 Sided",
                 "UI/Default"
             };
@@ -259,8 +269,13 @@ namespace Lumina.Editor
             {
                 pipelineAsset = UniversalRenderPipelineAsset.Create(rendererData);
                 pipelineAsset.msaaSampleCount = 4;
-                pipelineAsset.supportsHDR = false;
+                pipelineAsset.supportsHDR = true;
                 AssetDatabase.CreateAsset(pipelineAsset, UrpAssetPath);
+            }
+            else if (!pipelineAsset.supportsHDR)
+            {
+                pipelineAsset.supportsHDR = true;
+                EditorUtility.SetDirty(pipelineAsset);
             }
 
             GraphicsSettings.defaultRenderPipeline = pipelineAsset;
@@ -288,8 +303,30 @@ namespace Lumina.Editor
             camGo.transform.position = new Vector3(0f, 1.55f, -4.2f);
             camGo.transform.LookAt(new Vector3(0f, 1.25f, 0f));
             camGo.AddComponent<AudioListener>();
-            camGo.AddComponent<UniversalAdditionalCameraData>();
+            var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = true;
             var orbitCam = camGo.AddComponent<DesktopOrbitCamera>();
+
+            // Global URP Post-Processing Volume: subtle Bloom for lanterns, moon, lotus flame & aurora curtains
+            var volGo = new GameObject("GlobalPostVolume");
+            var vol = volGo.AddComponent<Volume>();
+            vol.isGlobal = true;
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/LuminaPostProfile.asset");
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, "Assets/Settings/LuminaPostProfile.asset");
+            }
+            if (!profile.TryGet<Bloom>(out var bloom))
+            {
+                bloom = profile.Add<Bloom>(true);
+            }
+            bloom.threshold.Override(1.08f);
+            bloom.intensity.Override(0.26f);
+            bloom.scatter.Override(0.60f);
+            bloom.highQualityFiltering.Override(false);
+            EditorUtility.SetDirty(profile);
+            vol.sharedProfile = profile;
 
             // Key light for stage.glb PBR meshes
             var lightGo = new GameObject("Directional Light");

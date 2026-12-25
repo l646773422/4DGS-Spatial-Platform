@@ -49,6 +49,9 @@ Shader "Lumina/GltfPbr"
             TEXTURE2D(_LuminaEnvHdr);          SAMPLER(sampler_LuminaEnvHdr);
             float _LuminaEnvHasHdr;
             float _LuminaEnvIntensity;
+            float _LuminaStageStyle; // 0=generic, 1=celestial-pavilion, 2=abyssal-aurora
+            float _LuminaStageClock;
+            float _LuminaStagePulse;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -95,13 +98,12 @@ Shader "Lumina/GltfPbr"
                 float3 d = normalize(dir);
                 if (_LuminaEnvHasHdr > 0.5)
                 {
-                    float2 uv = float2(atan2(d.z, d.x) / (2.0 * LUMINA_PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / LUMINA_PI + 0.5);
+                    float2 uv = float2(atan2(d.x, d.z) / (2.0 * LUMINA_PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / LUMINA_PI + 0.5);
                     float3 hdr = SAMPLE_TEXTURE2D(_LuminaEnvHdr, sampler_LuminaEnvHdr, uv).rgb;
-                    return min(hdr, float3(12.0, 12.0, 12.0)) * max(0.2, _LuminaEnvIntensity);
+                    return min(hdr, float3(10.0, 10.0, 10.0)) * max(0.18, _LuminaEnvIntensity);
                 }
-                // Procedural studio fallback when no HDR panorama is loaded
                 float up = saturate(d.y * 0.5 + 0.5);
-                return lerp(float3(0.06, 0.07, 0.10), float3(0.28, 0.34, 0.48), up) * max(0.25, _LuminaEnvIntensity);
+                return lerp(float3(0.05, 0.07, 0.11), float3(0.24, 0.32, 0.48), up) * max(0.22, _LuminaEnvIntensity);
             }
 
             float3 PerturbNormalCotangent(float3 N, float3 posWS, float2 uv, float3 mapN)
@@ -122,6 +124,11 @@ Shader "Lumina/GltfPbr"
             float3 AcesToneMap(float3 x)
             {
                 return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+            }
+
+            float PosMod(float x, float y)
+            {
+                return x - y * floor(x / y);
             }
 
             Varyings vert(Attributes IN)
@@ -173,20 +180,87 @@ Shader "Lumina/GltfPbr"
                 float metallic  = clamp(_MetallicFactor * mrSample.b, 0.0, 1.0);
 
                 float2 uvOc = IN.uv * _OcclusionTex_ST.xy + _OcclusionTex_ST.zw;
-                float aoSample = SAMPLE_TEXTURE2D(_OcclusionTex, sampler_OcclusionTex, uvOc).r;
-                float ao = lerp(1.0, aoSample, _OcclusionStrength);
+                float3 aoAtlas = SAMPLE_TEXTURE2D(_OcclusionTex, sampler_OcclusionTex, uvOc).rgb;
+                float ao = lerp(1.0, 0.59 + 0.41 * aoAtlas.r, _OcclusionStrength);
+                float2 bakedArea = 4.0 * aoAtlas.gb * aoAtlas.gb;
 
                 float3 V = normalize(GetCameraPositionWS() - IN.posWS);
+                float NdotV = saturate(dot(N, V));
+                float grazing = 1.0 - NdotV;
+
+                // Convert Unity LH world space -> Web RH StageRoot space (z = -posWS.z)
+                float3 sitePos = float3(IN.posWS.x, IN.posWS.y, -IN.posWS.z);
+
+                // Stage-specific theatrical coat ported 1:1 from Web celestial-pavilion.js & abyssal-aurora.js
+                if (_LuminaStageStyle > 0.5 && _LuminaStageStyle < 1.5)
+                {
+                    // Celestial Pavilion: cool moonlight roof silhouette + warm under-eave lantern pools + recessed step cove lights
+                    float range = length(sitePos.xz);
+                    float fog = smoothstep(7.0, 20.0, range);
+                    float eave = smoothstep(2.04, 3.1, sitePos.y);
+                    float up = max(N.y, 0.0);
+                    float3 bank = float3(abs(sitePos.x), sitePos.y, sitePos.z);
+
+                    float3 toLamp = bank - float3(2.17, 0.94, -1.58);
+                    float pool = 0.34 / (0.27 + dot(toLamp, toLamp));
+                    float bay = PosMod(sitePos.z + 1.2, 2.4) - 1.2;
+                    float3 toBay = float3(bank.xy - float2(4.68, 1.74), bay);
+                    float porch = 0.30 / (0.21 + dot(toBay, toBay));
+                    float3 toTower = bank - float3(4.0, 2.06, -7.8);
+                    porch += 0.34 / (0.26 + dot(toTower, toTower));
+                    float farWalk = smoothstep(3.0, 17.0, range);
+                    float warm = pool + porch * smoothstep(0.0, 0.72, 1.0 - 0.47 * farWalk);
+
+                    float rim = grazing * grazing * grazing;
+                    float3 cool = float3(0.45, 0.675, 1.0) * (0.014 + 0.055 * rim) * (0.55 + 0.45 * eave);
+
+                    float3 fill = float3(0.15, 0.19, 0.26) * (0.73 + 0.54 * up);
+                    fill += float3(bakedArea.y, lerp(bakedArea.y, bakedArea.x, 0.54), bakedArea.x) * 0.34;
+                    fill *= ao;
+
+                    float3 lMoon = normalize(float3(-0.38, 0.52, 0.76));
+                    float nlMoon = max(dot(N, lMoon), 0.0);
+                    float hMoon = max(dot(N, normalize(V + lMoon)), 0.0);
+                    float specMoon = pow(hMoon, 28.0) * nlMoon;
+                    float3 lWarm = normalize(float3(0.28, 0.48, -0.82));
+                    float nlWarm = max(dot(N, lWarm), 0.0);
+
+                    float3 direct = float3(0.76, 0.86, 1.0) * (1.25 * nlMoon) + float3(1.0, 0.78, 0.55) * (0.45 * nlWarm);
+                    float3 specCol = lerp(float3(0.04, 0.04, 0.04), baseCol.rgb, metallic);
+                    float3 lit = baseCol.rgb * (fill + direct * 0.35) * (1.0 - 0.62 * metallic)
+                               + specCol * (float3(0.76, 0.86, 1.0) * specMoon * 1.35 + fill * (0.34 + 0.48 * rim));
+
+                    float3 night = lit * float3(0.48, 0.55, 0.68) * (0.78 + 0.42 * grazing * grazing);
+                    float walkway = smoothstep(3.5, 4.45, bank.x) * (1.0 - smoothstep(0.19, 1.35, bank.y));
+                    night *= 1.0 - walkway * (0.52 + 0.20 * smoothstep(4.48, 5.35, bank.x));
+                    night += cool + float3(0.010, 0.024, 0.042) * eave * up;
+                    night = lerp(night, float3(0.023, 0.043, 0.074), fog * 0.83);
+
+                    float3 outCol = night;
+                    outCol += float3(1.0, 0.42, 0.12) * warm * (0.045 + baseCol.rgb * 0.82 + metallic * rim * 0.14)
+                            * (0.71 + 0.29 * up) * (1.0 - 0.62 * eave);
+
+                    // 13 cm marble steps with recessed warm cove lights
+                    if (range < 3.12 && sitePos.y < 0.04)
+                    {
+                        float stepY = PosMod(-sitePos.y + 0.014, 0.13);
+                        float apron = 1.0 - smoothstep(2.93, 3.08, range);
+                        float strip = exp2(-abs(stepY - 0.084) * 26.0) * apron * (1.0 - smoothstep(0.0, 0.03, sitePos.y));
+                        outCol += float3(0.85, 0.32, 0.08) * strip * (0.14 + 0.55 * baseCol.rgb);
+                    }
+                    outCol = (outCol + emissive) * max(0.05, _LuminaEnvIntensity);
+                    return half4(AcesToneMap(outCol), baseCol.a);
+                }
+
+                // Generic & Abyssal Aurora PBR path
                 Light mainLight = GetMainLight();
                 float3 L = normalize(mainLight.direction);
                 float3 H = normalize(V + L);
 
                 float NdotL = max(dot(N, L), 0.0);
-                float NdotV = max(dot(N, V), 0.001);
                 float NdotH = max(dot(N, H), 0.0);
                 float VdotH = max(dot(V, H), 0.0);
 
-                // Cook-Torrance GGX direct lighting
                 float3 F0 = lerp(float3(0.04, 0.04, 0.04), baseCol.rgb, metallic);
                 float3 F = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0);
 
@@ -197,30 +271,43 @@ Shader "Lumina/GltfPbr"
 
                 float k = (roughness + 1.0);
                 k = (k * k) * 0.125;
-                float Gv = NdotV / (NdotV * (1.0 - k) + k);
+                float Gv = max(NdotV, 0.001) / (max(NdotV, 0.001) * (1.0 - k) + k);
                 float Gl = NdotL / (NdotL * (1.0 - k) + k);
                 float G = Gv * Gl;
 
-                float3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 1e-4);
+                float3 spec = (D * G * F) / (4.0 * max(NdotV, 0.001) * NdotL + 1e-4);
                 float3 kD = (1.0 - F) * (1.0 - metallic);
                 float3 direct = (kD * baseCol.rgb / LUMINA_PI + spec) * mainLight.color * NdotL;
 
-                // Soft rim fill light from opposite direction so dark architecture stays sculpted
                 float3 L2 = normalize(float3(-L.x, 0.45, -L.z));
                 float fillNdotL = max(dot(N, L2), 0.0);
                 float3 fillDirect = (kD * baseCol.rgb / LUMINA_PI) * (mainLight.color * 0.25) * fillNdotL;
 
-                // Equirectangular HDR IBL (diffuse irradiance + roughness-attenuated specular reflection)
                 float3 R = reflect(-V, N);
                 float3 envDiff = SampleEquirectEnv(N);
                 float3 envSpec = lerp(SampleEquirectEnv(R), envDiff, roughness * roughness);
                 float3 F_env = F0 + (max(float3(1.0 - roughness, 1.0 - roughness, 1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
                 float3 ibl = ((1.0 - F_env) * (1.0 - metallic) * baseCol.rgb * envDiff * 0.42 + F_env * envSpec * (1.0 - roughness * 0.55) * 0.65) * ao;
-
-                // Subtle ambient floor from Unity RenderSettings so unlit shadows never crush to pure black
-                float3 amb = unity_AmbientSky.rgb * baseCol.rgb * (1.0 - metallic) * 0.35 * ao;
+                float3 amb = unity_AmbientSky.rgb * baseCol.rgb * (1.0 - metallic) * 0.30 * ao;
 
                 float3 color = direct + fillDirect + ibl + amb + emissive;
+
+                if (_LuminaStageStyle > 1.5 && _LuminaStageStyle < 2.5)
+                {
+                    // Abyssal Aurora architectural coat (ported from abyssal-aurora.js)
+                    float h = sitePos.y;
+                    float dist = length(sitePos.xz);
+                    float rad = length(sitePos.xz - float2(0.0, -7.15));
+                    float fog = 1.0 - exp(-max(0.0, dist - 6.0) * 0.042 - max(0.0, -h - 1.8) * 0.115);
+                    float edge = grazing * grazing;
+                    float3 glint = float3(0.028, 0.22, 0.19) * exp2(-rad * 0.25);
+                    color *= 0.52 + edge * 0.42;
+                    color += float3(0.002, 0.004, 0.009);
+                    color += glint * (0.16 + 0.88 * edge) * (0.98 + 0.14 * _LuminaStagePulse);
+                    color += float3(0.018, 0.055, 0.078) * edge * edge;
+                    color = lerp(color, float3(0.012, 0.037, 0.063), fog * 0.55);
+                }
+
                 return half4(AcesToneMap(color), baseCol.a);
             }
             ENDHLSL

@@ -279,7 +279,7 @@ namespace Lumina.Playback
             }
 
             orbitCamera?.ResetToPremiereSeat(inCinemaLobby: true);
-            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion);
+            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion, _lanClient, _localRepoRoot, _cts.Token);
             _statusText = "星穹影院大厅 · 请选择剧目";
         }
 
@@ -859,7 +859,13 @@ namespace Lumina.Playback
 
             // Update Stage Atmosphere, Widgets & Show Spectacle VFX
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
-            stageManager?.UpdateAtmosphereAtTime(_blueprint, _playbackClock, spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f, _lastOpening.LightingGain);
+            stageManager?.UpdateAtmosphereAtTime(
+                _blueprint, _playbackClock,
+                spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f,
+                _lastOpening.LightingGain,
+                actorRenderer != null ? actorRenderer.stagePulse : 0f,
+                coupling.TideRingPulse,
+                actorP);
             audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
             // Advance FTC1 or GSSEQ actor playback
@@ -1015,38 +1021,54 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting P4 Audio, Lotus Relic & ActionCues visual sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting Visual Fidelity Overhaul 6-scene sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
             while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
                 yield return null;
-            yield return new WaitForSecondsRealtime(0.8f);
+            // Wait for real stage cover JPGs to load onto cinema lobby posters
+            yield return new WaitForSecondsRealtime(1.6f);
 
-            // 1. Celestial Pavilion awakened + native Ogg Opus decoded + Golden Lotus Relic Lamp hovering
-            Task t1 = EnterTheatreShowAsync("celestial-pavilion", autoStart: true);
-            while (!t1.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(2.2f);
+            // 1. 3D Star Dome Cinema Lobby with REAL stage cover photography
+            yield return CaptureVisualFrame(Path.Combine(outDir, "01_cinema_lobby_covers.png"));
+
+            // 2. Borderless luminous calligraphic Standby Plaque over moonlit Celestial Pavilion
+            Task tStandby = EnterTheatreShowAsync("celestial-pavilion", autoStart: false);
+            while (!tStandby.IsCompleted) yield return null;
+            yield return new WaitForSecondsRealtime(2.0f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "02_standby_plaque_borderless.png"));
+
+            // 3. Celestial Pavilion: Moon + Ink Mountains + Water + 18 Lanterns + Sculpted Lotus + Sculpted Console
+            IgniteFromStandby();
             _playbackClock = 10.5;
             lotusRelic?.SetActive(true);
-            yield return new WaitForSecondsRealtime(0.35f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_p4_lotus_relic_floating.png"));
+            yield return new WaitForSecondsRealtime(0.95f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "03_celestial_pavilion_lotus_console.png"));
 
-            // 2. Launch Lotus Relic into Performer Shield -> deflection ripple + shield bell SFX
+            // 4. Sculpted Lotus deflected by Performer Shield -> smooth additive Torus wave
             lotusRelic?.LaunchTowardActorForTest();
             yield return new WaitForSecondsRealtime(0.28f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_p4_lotus_shield_deflection.png"));
+            yield return CaptureVisualFrame(Path.Combine(outDir, "04_lotus_shield_deflection.png"));
             lotusRelic?.SetActive(false);
 
-            // 3. Abyssal Aurora stage at post-release Tide Ring Pulse (t=18.9s) + native Ogg Opus audio
-            Task t2 = EnterTheatreShowAsync("abyssal-aurora", autoStart: true);
-            while (!t2.IsCompleted) yield return null;
+            // 5. Holographic Snap Shockwave + Fine-Tick Telekinesis Compass
+            Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
+            gestureVfx?.TriggerSnapImpact(actorP, warmGold: true);
+            _desktopTelekinesisActive = true;
+            yield return new WaitForSecondsRealtime(0.22f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "05_snap_and_telekinesis_holo.png"));
+            _desktopTelekinesisActive = false;
+
+            // 6. Abyssal Aurora: Emerald/Violet Aurora Curtains + Slender Pillar + Brass Star-Chart Deck
+            Task tAbyss = EnterTheatreShowAsync("abyssal-aurora", autoStart: true);
+            while (!tAbyss.IsCompleted) yield return null;
             yield return new WaitForSecondsRealtime(2.2f);
             _playbackClock = 18.9;
-            yield return new WaitForSecondsRealtime(0.25f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_p4_abyssal_aurora_audio_and_tide.png"));
+            yield return new WaitForSecondsRealtime(0.30f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "06_abyssal_aurora_overhaul.png"));
 
-            Debug.Log("[Lumina.VisualTest] COMPLETE (3 P4 screenshots saved).");
+            Debug.Log("[Lumina.VisualTest] COMPLETE (6 visual-overhaul screenshots saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }

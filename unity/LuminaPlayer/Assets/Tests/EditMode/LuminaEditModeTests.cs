@@ -13,40 +13,38 @@ namespace Lumina.Tests
         {
             var pre = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianPreprocess.compute");
             var radix = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/GaussianRadixSort.compute");
-            var render = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/GaussianSplatRender.shader");
-            var sky = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaTwilightSky.shader");
-            var shaft = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFollowShaft.shader");
-            var sigil = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaFloorSigil.shader");
-            var simple = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaSimpleColor.shader");
-            var gltfPbr = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaGltfPbr.shader");
-            var mote = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaParticleMote.shader");
-            var cDome = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaDome.shader");
-            var cFloor = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaCinemaFloor.shader");
-            var wormhole = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaWormholeTunnel.shader");
+            string[] shaderPaths =
+            {
+                "Assets/Shaders/GaussianSplatRender.shader",
+                "Assets/Shaders/LuminaTwilightSky.shader",
+                "Assets/Shaders/LuminaFollowShaft.shader",
+                "Assets/Shaders/LuminaFloorSigil.shader",
+                "Assets/Shaders/LuminaSimpleColor.shader",
+                "Assets/Shaders/LuminaGltfPbr.shader",
+                "Assets/Shaders/LuminaParticleMote.shader",
+                "Assets/Shaders/LuminaCinemaDome.shader",
+                "Assets/Shaders/LuminaCinemaFloor.shader",
+                "Assets/Shaders/LuminaWormholeTunnel.shader",
+                "Assets/Shaders/LuminaLotusMetal.shader",
+                "Assets/Shaders/LuminaConsole.shader",
+                "Assets/Shaders/LuminaPlaque.shader",
+                "Assets/Shaders/LuminaHologramRing.shader",
+                "Assets/Shaders/LuminaPavilionDeck.shader",
+                "Assets/Shaders/LuminaPavilionSky.shader",
+                "Assets/Shaders/LuminaPavilionWater.shader",
+                "Assets/Shaders/LuminaAbyssDeck.shader",
+                "Assets/Shaders/LuminaAbyssSky.shader",
+                "Assets/Shaders/LuminaStageGlow.shader"
+            };
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");
             Assert.IsNotNull(radix, "GaussianRadixSort.compute missing");
-            Assert.IsNotNull(render, "GaussianSplatRender.shader missing");
-            Assert.IsNotNull(sky, "LuminaTwilightSky.shader missing");
-            Assert.IsNotNull(shaft, "LuminaFollowShaft.shader missing");
-            Assert.IsNotNull(sigil, "LuminaFloorSigil.shader missing");
-            Assert.IsNotNull(simple, "LuminaSimpleColor.shader missing");
-            Assert.IsNotNull(gltfPbr, "LuminaGltfPbr.shader missing");
-            Assert.IsNotNull(mote, "LuminaParticleMote.shader missing");
-            Assert.IsNotNull(cDome, "LuminaCinemaDome.shader missing");
-            Assert.IsNotNull(cFloor, "LuminaCinemaFloor.shader missing");
-            Assert.IsNotNull(wormhole, "LuminaWormholeTunnel.shader missing");
-
-            Assert.IsFalse(ShaderUtil.ShaderHasError(render), "GaussianSplatRender.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(sky), "LuminaTwilightSky.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(shaft), "LuminaFollowShaft.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(sigil), "LuminaFloorSigil.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(simple), "LuminaSimpleColor.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(gltfPbr), "LuminaGltfPbr.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(mote), "LuminaParticleMote.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(cDome), "LuminaCinemaDome.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(cFloor), "LuminaCinemaFloor.shader has compile errors");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(wormhole), "LuminaWormholeTunnel.shader has compile errors");
+            foreach (string sp in shaderPaths)
+            {
+                var sh = AssetDatabase.LoadAssetAtPath<Shader>(sp);
+                Assert.IsNotNull(sh, $"{sp} missing");
+                Assert.IsFalse(ShaderUtil.ShaderHasError(sh), $"{sp} has compile errors");
+            }
 
             Assert.IsTrue(pre.HasKernel("CSResetArgs"));
             Assert.IsTrue(pre.HasKernel("CSPreprocess"));

@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Lumina.Core;
 using Lumina.Playback;
 using UnityEngine;
@@ -51,6 +54,7 @@ namespace Lumina.Cinema
             public Vector3 TowardViewerNormal;
             public BoxCollider Collider;
             public RawImage Backdrop;
+            public RawImage CoverPhoto;
             public RawImage Halo;
             public float Hover;
         }
@@ -103,7 +107,14 @@ namespace Lumina.Cinema
             ClearLobby();
         }
 
-        public void OpenLobby(IReadOnlyList<RemoteShowSummary> shows, string defaultShowId, bool muted, bool reducedMotion)
+        public void OpenLobby(
+            IReadOnlyList<RemoteShowSummary> shows,
+            string defaultShowId,
+            bool muted,
+            bool reducedMotion,
+            LuminaLanClient lanClient = null,
+            string localRepoRoot = null,
+            CancellationToken ct = default)
         {
             ClearLobby();
             _muted = muted;
@@ -124,6 +135,7 @@ namespace Lumina.Cinema
             BuildUtilityBar();
             RefreshUtilityLabels();
             RefreshMarqueeText(null);
+            _ = LoadPosterCoversAsync(lanClient, localRepoRoot, ct);
             Debug.Log($"[Lumina.Cinema] Opened 3D Star Dome Cinema Lobby ({list.Count} shows)");
         }
 
@@ -217,10 +229,9 @@ namespace Lumina.Cinema
                 float dim = !string.IsNullOrEmpty(_loadingShowId)
                     ? (isLoading ? 1f : 0.36f)
                     : (anyCardHover && !isHover ? 0.72f : 1f);
-                if (c.Backdrop != null)
-                {
-                    c.Backdrop.color = new Color(dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), 1f);
-                }
+                Color cardTint = new Color(dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), dim * (1f + 0.12f * c.Hover), 1f);
+                if (c.Backdrop != null) c.Backdrop.color = cardTint;
+                if (c.CoverPhoto != null && c.CoverPhoto.gameObject.activeSelf) c.CoverPhoto.color = cardTint;
                 if (c.Halo != null)
                 {
                     float pulse = isLoading ? (0.65f + 0.35f * Mathf.Sin(t * 5.2f)) : 1f;
@@ -441,25 +452,33 @@ namespace Lumina.Cinema
             Texture2D haloTex = CreateHaloTexture();
             _ownedTextures.Add(haloTex);
 
-            Texture2D ctaPillTex = LuminaUiHelper.CreateRoundedPillTexture(
-                256, 64,
+            Texture2D scrimTex = CreatePosterVelvetScrimTexture(128, 512);
+            _ownedTextures.Add(scrimTex);
+
+            Texture2D hairlineFrameTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                512, 682, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0),
+                LuminaUiHelper.Hex(0xE8C88A, 0.72f), 22f, 2.5f);
+            _ownedTextures.Add(hairlineFrameTex);
+
+            Texture2D ctaPillTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                384, 72,
                 LuminaUiHelper.Hex(0xF4D6A1, 0.22f),
                 LuminaUiHelper.Hex(0xF4D6A1, 0.14f),
-                LuminaUiHelper.Hex(0xF4D6A1, 0.82f), 0.48f);
+                LuminaUiHelper.Hex(0xF4D6A1, 0.78f), 34f, 2.5f);
             _ownedTextures.Add(ctaPillTex);
 
-            Texture2D badgeDefaultTex = LuminaUiHelper.CreateRoundedPillTexture(
-                192, 56,
-                LuminaUiHelper.Hex(0xF4D6A1, 0.95f),
-                LuminaUiHelper.Hex(0xE8C484, 0.95f),
-                LuminaUiHelper.Hex(0xFFF6DE, 0.95f), 0.48f);
+            Texture2D badgeDefaultTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                220, 58,
+                LuminaUiHelper.Hex(0xF4D6A1, 0.96f),
+                LuminaUiHelper.Hex(0xE6C282, 0.96f),
+                LuminaUiHelper.Hex(0xFFF6DE, 0.95f), 28f, 2f);
             _ownedTextures.Add(badgeDefaultTex);
 
-            Texture2D badgeDarkTex = LuminaUiHelper.CreateRoundedPillTexture(
-                192, 56,
-                LuminaUiHelper.Hex(0x09101E, 0.86f),
+            Texture2D badgeDarkTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                220, 58,
+                LuminaUiHelper.Hex(0x09101E, 0.84f),
                 LuminaUiHelper.Hex(0x060A14, 0.90f),
-                LuminaUiHelper.Hex(0xF4D6A1, 0.70f), 0.48f);
+                LuminaUiHelper.Hex(0xF4D6A1, 0.62f), 28f, 2f);
             _ownedTextures.Add(badgeDarkTex);
 
             for (int i = 0; i < n; i++)
@@ -500,10 +519,26 @@ namespace Lumina.Cinema
                     Vector2.zero, Vector2.zero);
                 haloImg.rectTransform.localPosition = new Vector3(0f, 0f, 32f);
 
-                // Poster gradient backdrop
+                // Poster gradient fallback backdrop
                 Texture2D bgTex = LuminaUiHelper.GetPosterBackdropTexture(show.StageId);
                 var bgImg = LuminaUiHelper.AddUiRawImage(
                     canvasGo.transform, "Backdrop", bgTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // Full-bleed real stage cover photograph (ar/xr/review/<stageId>.jpg) loaded asynchronously
+                var coverImg = LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "CoverPhoto", Texture2D.whiteTexture, Color.white,
+                    new Vector2(0.008f, 0.008f), new Vector2(0.992f, 0.992f), Vector2.zero, Vector2.zero);
+                coverImg.gameObject.SetActive(false);
+
+                // Rich top & bottom velvet scrim for high-contrast poster typography (matches cinema-hall.js)
+                LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "VelvetScrim", scrimTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // Crisp hairline gold border
+                LuminaUiHelper.AddUiRawImage(
+                    canvasGo.transform, "HairlineFrame", hairlineFrameTex, Color.white,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
                 // Index pill (top-left)
@@ -556,6 +591,7 @@ namespace Lumina.Cinema
                     TowardViewerNormal = towardViewer,
                     Collider = col,
                     Backdrop = bgImg,
+                    CoverPhoto = coverImg,
                     Halo = haloImg
                 });
             }
@@ -732,6 +768,104 @@ namespace Lumina.Cinema
             }
             ray = default;
             return false;
+        }
+
+        private async Task LoadPosterCoversAsync(LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        {
+            var cache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                if (ct.IsCancellationRequested || !IsOpen) return;
+                var card = _cards[i];
+                string stageId = card.Show?.StageId ?? "celestial-pavilion";
+                if (!cache.TryGetValue(stageId, out Texture2D tex))
+                {
+                    byte[] imgBytes = await FetchStageCoverBytesAsync(stageId, lanClient, localRepoRoot, ct);
+                    if (ct.IsCancellationRequested || !IsOpen) return;
+                    if (imgBytes != null && imgBytes.Length > 64)
+                    {
+                        tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        if (tex.LoadImage(imgBytes))
+                        {
+                            tex.wrapMode = TextureWrapMode.Clamp;
+                            tex.filterMode = FilterMode.Bilinear;
+                            _ownedTextures.Add(tex);
+                            cache[stageId] = tex;
+                        }
+                        else
+                        {
+                            Destroy(tex);
+                            tex = null;
+                        }
+                    }
+                }
+                if (tex != null && card.CoverPhoto != null)
+                {
+                    card.CoverPhoto.texture = tex;
+                    // Center aspect-fill crop for 3:4 poster card from 16:9 review photo
+                    float imgAspect = tex.width / (float)Mathf.Max(1, tex.height);
+                    const float cardAspect = 0.75f;
+                    if (imgAspect > cardAspect)
+                    {
+                        float wFrac = cardAspect / imgAspect;
+                        card.CoverPhoto.uvRect = new Rect((1f - wFrac) * 0.5f, 0f, wFrac, 1f);
+                    }
+                    else
+                    {
+                        float hFrac = imgAspect / cardAspect;
+                        card.CoverPhoto.uvRect = new Rect(0f, (1f - hFrac) * 0.5f, 1f, hFrac);
+                    }
+                    card.CoverPhoto.gameObject.SetActive(true);
+                }
+            }
+        }
+
+        private static async Task<byte[]> FetchStageCoverBytesAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        {
+            string relUrl = stageId == "snow-sunrise-16k"
+                ? "/ar/content/environments/snow-sunrise/nz.jpg"
+                : $"/ar/xr/review/{Uri.EscapeDataString(stageId)}.jpg";
+
+            if (lanClient != null)
+            {
+                try { return await lanClient.GetBytesAsync(relUrl, ct); }
+                catch { /* try disk */ }
+            }
+            if (!string.IsNullOrEmpty(localRepoRoot))
+            {
+                string diskPath = stageId == "snow-sunrise-16k"
+                    ? Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", "nz.jpg")
+                    : Path.Combine(localRepoRoot, "ar", "xr", "review", stageId + ".jpg");
+                if (File.Exists(diskPath))
+                    return await Task.Run(() => File.ReadAllBytes(diskPath), ct);
+            }
+            return null;
+        }
+
+        private static Texture2D CreatePosterVelvetScrimTexture(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1); // 0=bottom, 1=top
+                float alpha = 0f;
+                if (v < 0.52f)
+                {
+                    float u = 1f - (v / 0.52f);
+                    alpha = Mathf.Clamp01(u * u * 0.96f);
+                }
+                else if (v > 0.78f)
+                {
+                    float u = (v - 0.78f) / 0.22f;
+                    alpha = u * 0.72f;
+                }
+                Color c = new Color(0.022f, 0.036f, 0.072f, alpha);
+                for (int x = 0; x < w; x++) px[y * w + x] = c;
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private static Texture2D CreateHaloTexture()
