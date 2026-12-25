@@ -201,7 +201,7 @@ export async function naturalVenue(layers,assets,signal,style){
   signal.throwIfAborted();
   u.skyLUT=unit(layers.ownTexture(halfTexture(Uint16Array.from(sky,T.DataUtils.toHalfFloat),128,sky.length/512,T.RGBAFormat)));
  }
- if(layers.experiments.noiseLut){
+ if(layers.experiments.noiseLut&&style.id!=='snowfield-sunrise'){
   u.noiseMap=unit(layers.ownTexture(noiseTile()));
  }
  // Three cannot clone render-target textures. Install shared fields in

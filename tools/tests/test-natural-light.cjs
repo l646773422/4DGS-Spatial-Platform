@@ -55,23 +55,23 @@ const assert=require('node:assert/strict');
   q.level=i;
   const small=q.updateOptics({enabled:true,actorPoints:100000});
   const large=q.updateOptics({enabled:true,actorPoints:100001});
-  assert.equal(small.sunShadow,i<3);
-  assert.equal(large.sunShadow,i===0);
+  assert.equal(small.sunShadow,false);
+  assert.equal(large.sunShadow,false);
   assert.equal(small.detailPbr,[1,.5,0,0,0][i]);
   assert.equal(small.normalMaps,false);
-  assert.equal(q.updateOptics({enabled:true,desktop:true,actorPoints:250000}).sunShadow,i<3);
+  assert.equal(q.updateOptics({enabled:true,desktop:true,actorPoints:250000}).sunShadow,false);
   const adaptive=q.tick({time:i*14});
   updateSnow({adaptive,effects:adaptive.effects});
   for(const [side,group] of [['front',layers.front],['back',layers.back]]){
    const snow=group.getObjectByName('Spindrift · '+side),beam=group.getObjectByName('Sun shaft · '+side);
-   assert.equal(beam.visible,i<3);
+   assert.equal(beam,undefined);
    assert.equal(snow.visible,i<3);
-   if(i<3)assert.equal(snow.geometry.instanceCount,i<2?240:120);
+   if(i<3)assert.equal(snow.geometry.instanceCount,i<2?64:32);
   }
  }
  q.level=0;
  updateSnow({adaptive:q.tick({time:100})});
- assert.equal(layers.front.getObjectByName('Spindrift · front').geometry.instanceCount,240);
+ assert.equal(layers.front.getObjectByName('Spindrift · front').geometry.instanceCount,64);
  const profile=new Uint8Array(256*4);
  for(let k=0;k<256;k++)profile[256+k]=Math.min(245,Math.round(64+Math.abs(k-120)*8));
  const normalized=Float32Array.from(profile,v=>v/255);

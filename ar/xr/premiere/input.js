@@ -3,6 +3,7 @@ import {closestOnSegment} from '../objects/hand-interaction.js';
 import {joinedPalms} from '../objects/performance.js';
 import {twoHandLensRing} from '../objects/xray-lens.js';
 import {hitDock,standbyControls} from './dock.js';
+import {hitCinema} from '../objects/stage/cinema-hall.js';
 
 const point=p=>p?.length===3&&p.every(Number.isFinite);
 const mid=(a,b)=>scale(add(a,b),.5);
@@ -173,14 +174,19 @@ export class InputOwnershipStack{
    commands.push({action:'drop',propId:this.heldProp});this.held=this.heldProp=null;
   }
   let focused;
+  const showUiRay=!!dock.pose;
+  const pushRay=(s,hit)=>{
+   if(!showUiRay||!s.ray)return;
+   view.rays.push({origin:s.ray.origin,direction:s.ray.direction,end:hit?.at,kind:s.kind,hit:!!hit,panelHit:!!hit});
+  };
   for(const s of samples){
    const st=s.state;
    const cap=st.neutral&&this.realityConsole?.capture(s);
-   if(cap){own(s,1,cap);continue;}
+   if(cap){own(s,1,cap);pushRay(s,cap);continue;}
    if(st.latch){
     if(!dock.pose){st.latch=false;continue;}
     const hit=hitDock(dock.pose,dock.expanded,s.ray);
-    own(s,1,hit);
+    own(s,1,hit);pushRay(s,hit);
     if(st.latch==='seek'&&hit?.id==='seek'){
      focused=s;dock.touched=time;
      if(s.down)view.scrub={id:s.id,fraction:hit.fraction};
@@ -201,10 +207,15 @@ export class InputOwnershipStack{
     if(gesture==='snap'||gesture==='charge')emit(s,gesture,s.j[4]);
     continue;
    }
-   if(!st.neutral){own(s,0);continue;}
+   if(!st.neutral){
+    const ui=hitDock(dock.pose,dock.expanded,s.ray);
+    own(s,0);
+    pushRay(s,ui&&(!standby||standbyControls.has(ui.id))?ui:null);
+    continue;
+   }
    const ui=hitDock(dock.pose,dock.expanded,s.ray);
    if(ui&&(!standby||standbyControls.has(ui.id))){
-    own(s,1,ui);dock.touched=time;
+    own(s,1,ui);dock.touched=time;pushRay(s,ui);
     if(!focused||s.press||s.id===this.router.dominant)focused=s;
     if(s.press&&ui.id!=='title'){
      st.latch=ui.id;
@@ -213,13 +224,14 @@ export class InputOwnershipStack{
     }
     continue;
    }
-   if(standby)continue;
+   if(standby){pushRay(s,null);continue;}
    const star=interactions.allowIgnite!==false&&targetHit(s,core,.22);
    if(star){
-    own(s,3,star);
+    own(s,3,star);pushRay(s,star);
     if(s.press||star.touch)emit(s,'ignite',star.at);
     continue;
    }
+   if(showUiRay)pushRay(s,null);
    available.push(s);
   }
   const left=available.find(s=>s.kind==='hand'&&s.side==='left');
@@ -283,6 +295,40 @@ export class InputOwnershipStack{
    if(right&&manipulating)own(right,6);
   }
   dock.focus=focused?.hit.id??null;
+  return view;
+ }
+ updateCinema(frame,{root,layout,enabled=true}){
+  const {time}=frame;
+  const view={focus:null,rays:[],owners:{},select:null,input:null};
+  if(frame.spaceId!==this.space||time<this.last||this.last!=null&&time-this.last>STALE_MS)this.reset();
+  this.space=frame.spaceId;this.last=time;
+  if(!enabled||!root||!layout||frame.roomWait||frame.visibility&&frame.visibility!=='visible'){this.reset();return view;}
+  const samples=this.router.samples(frame,false);
+  let focused=null;
+  for(const s of samples){
+   const st=s.state;
+   if(st.latch){
+    const hit=hitCinema(s.ray,root,layout);
+    view.owners[s.id]=1;
+    view.rays.push({origin:s.ray.origin,direction:s.ray.direction,end:hit?.at,kind:s.kind,hit:!!hit,panelHit:!!hit});
+    if(hit)focused=hit;
+    if(s.open)st.latch=false;
+    continue;
+   }
+   const hit=hitCinema(s.ray,root,layout);
+   view.rays.push({origin:s.ray.origin,direction:s.ray.direction,end:hit?.at,kind:s.kind,hit:!!hit,panelHit:!!hit});
+   if(hit&&(!focused||s.press||s.id===this.router.dominant))focused=hit;
+   if(!st.neutral){view.owners[s.id]=0;continue;}
+   if(hit){
+    view.owners[s.id]=1;
+    if(s.press&&!view.select){
+     st.latch=hit.id;
+     view.select=hit.id;
+     view.input=s.input;
+    }
+   }
+  }
+  view.focus=focused?.id??null;
   return view;
  }
 }

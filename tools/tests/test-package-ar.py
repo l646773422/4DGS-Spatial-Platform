@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import struct
 import sys
@@ -181,6 +182,7 @@ def main():
                 rejects(package_ar.validate_entries)
         finally:
             package_ar.AR_ROOT = save
+    subprocess.run(["node", str(ROOT / "tools/tests/test-xr-perf-guards.cjs")], check=True)
     print("Package boundaries, actor contracts, stage integrity, review assets and offline imports: PASS")
 
 

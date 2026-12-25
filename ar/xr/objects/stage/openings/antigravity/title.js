@@ -126,7 +126,7 @@ const fragmentShader = /* glsl */`
  }
 `;
 
-export function createInscription(THREE, parent, cloud) {
+export function createInscription(THREE, parent, cloud, initialConfig = null) {
  const canvas = document.createElement('canvas');
  canvas.width = WIDTH;
  canvas.height = HEIGHT;
@@ -149,16 +149,22 @@ export function createInscription(THREE, parent, cloud) {
  plane.renderOrder = 34;
  parent.add(plane);
  let lastTitle, lastSubtitle;
+ const syncText = cfg => {
+  const title = cfg?.title || '水月引';
+  const subtitle = cfg?.subtitle || 'CELESTIAL PAVILION';
+  if (title !== lastTitle || subtitle !== lastSubtitle) {
+   paint(ctx, title, subtitle);
+   ink.needsUpdate = true;
+   lastTitle = title;
+   lastSubtitle = subtitle;
+  }
+ };
+ // Paint initial title eagerly so ThreeStageHost's loading-screen prime pass
+ // uploads the 2048x640 CanvasTexture + mipmaps before playback starts.
+ if (initialConfig) syncText(initialConfig);
  return {
   update(tl, config, gain, lite) {
-   const title = config?.title || '水月引';
-   const subtitle = config?.subtitle || 'CELESTIAL PAVILION';
-   if (title !== lastTitle || subtitle !== lastSubtitle) {
-    paint(ctx, title, subtitle);
-    ink.needsUpdate = true;
-    lastTitle = title;
-    lastSubtitle = subtitle;
-   }
+   syncText(config);
    plane.visible = tl.focus > 0 && tl.evaporation < 1;
    if (!plane.visible) return;
    const breath = tl.still ? 0 : 0.009 * Math.sin((tl.t - 13.55) * 1.55);

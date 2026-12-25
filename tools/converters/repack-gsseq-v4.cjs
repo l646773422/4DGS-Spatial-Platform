@@ -163,9 +163,10 @@ function decodeSog2Frame(buf) {
     logScale[p3 + 1] = Math.log(Math.max(1e-7, lut[scaleIdx[p4 + 1] * 4]));
     logScale[p3 + 2] = Math.log(Math.max(1e-7, lut[scaleIdx[p4 + 2] * 4]));
 
-    rgb[p3] = Math.min(1, Math.max(0, 0.5 + SH_C0 * lut[sh0Idx[p4] * 4 + 1]));
-    rgb[p3 + 1] = Math.min(1, Math.max(0, 0.5 + SH_C0 * lut[sh0Idx[p4 + 1] * 4 + 1]));
-    rgb[p3 + 2] = Math.min(1, Math.max(0, 0.5 + SH_C0 * lut[sh0Idx[p4 + 2] * 4 + 1]));
+    // SOG2 LUT channel 1 (.g) already stores display RGB in [0, 1] (not f_dc).
+    rgb[p3] = Math.min(1, Math.max(0, lut[sh0Idx[p4] * 4 + 1]));
+    rgb[p3 + 1] = Math.min(1, Math.max(0, lut[sh0Idx[p4 + 1] * 4 + 1]));
+    rgb[p3 + 2] = Math.min(1, Math.max(0, lut[sh0Idx[p4 + 2] * 4 + 1]));
     alpha[i] = Math.min(1, Math.max(0, lut[sh0Idx[p4 + 3] * 4 + 3]));
 
     if (quatEncoding === 0) {

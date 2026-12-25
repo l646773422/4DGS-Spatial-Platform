@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { pruneGaussians, pruneToBudget, compactEvaluatedFrame } = require('../converters/prune-gaussians.cjs');
-const { repackGsseqToV4 } = require('../converters/repack-gsseq-v4.cjs');
+const { repackGsseqToV4, decodeSog2Frame } = require('../converters/repack-gsseq-v4.cjs');
 
 // Build a 1.0 m core cloud of 200 normal opaque splats plus:
 //   - 20 low-alpha fog splats (alpha = 0.005)
@@ -126,6 +126,26 @@ try {
   assert.deepEqual(readHdr(v4Unlim).frames.map(f => f.points), [400, 180]);
   assert.equal(sumCap.prunedFrames, 1);
   assert.deepEqual(readHdr(v4Cap).frames.map(f => f.points), [220, 180]);
+
+  // 4. Verify SOG2 LUT .g is decoded directly as RGB in [0, 1] (regression test against double SH0 scaling).
+  const sogBuf = Buffer.alloc(48 + 4096 + 20);
+  sogBuf.writeUInt32LE(0x32474F53, 0); // 'SOG2'
+  sogBuf.writeUInt32LE(1, 4);          // count = 1
+  sogBuf.writeUInt8(1, 13);            // quatEncoding = 1
+  const sogLut = new Float32Array(sogBuf.buffer, sogBuf.byteOffset + 48, 1024);
+  sogLut[10 * 4] = 0.02;               // scale
+  sogLut[20 * 4 + 1] = 0.12;           // R
+  sogLut[30 * 4 + 1] = 0.88;           // G
+  sogLut[40 * 4 + 1] = 0.04;           // B
+  sogLut[255 * 4 + 3] = 1.0;           // A
+  const qOff = 48 + 4096 + 8;
+  sogBuf[qOff + 3] = 252;              // quat m=0
+  sogBuf[qOff + 4] = 10; sogBuf[qOff + 5] = 10; sogBuf[qOff + 6] = 10;
+  sogBuf[qOff + 8] = 20; sogBuf[qOff + 9] = 30; sogBuf[qOff + 10] = 40; sogBuf[qOff + 11] = 255;
+  const decSog = decodeSog2Frame(sogBuf);
+  assert.ok(Math.abs(decSog.evaluated.rgb[0] - 0.12) < 1e-5, 'SOG2 R mismatch: ' + decSog.evaluated.rgb[0]);
+  assert.ok(Math.abs(decSog.evaluated.rgb[1] - 0.88) < 1e-5, 'SOG2 G mismatch: ' + decSog.evaluated.rgb[1]);
+  assert.ok(Math.abs(decSog.evaluated.rgb[2] - 0.04) < 1e-5, 'SOG2 B mismatch: ' + decSog.evaluated.rgb[2]);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

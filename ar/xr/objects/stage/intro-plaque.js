@@ -111,7 +111,7 @@ const fragmentShader=`
   gl_FragColor=vec4((color*coverage+light*gain)*fade,coverage*fade);
  }`;
 
-export function createPlaque(group,compact=false){
+export function createPlaque(group,compact=false,initialConfig=null){
  const canvas=document.createElement('canvas');
  canvas.width=W;canvas.height=H;
  const ink=compact?new T.DataTexture(new Uint8Array(2*W*H),W,H,T.RGFormat):new T.CanvasTexture(canvas);
@@ -133,22 +133,25 @@ export function createPlaque(group,compact=false){
  mesh.name='Opening plaque';mesh.position.fromArray(PLAQUE_LOCAL);mesh.rotation.x=-.03;
  mesh.visible=false;mesh.renderOrder=80;mesh.frustumCulled=false;group.add(mesh);
  let key;
+ const syncConfig=cfg=>{
+  const next=[cfg.title,cfg.subtitle,cfg.artist?.name].join('|');
+  if(key===next)return;
+  key=next;paint(canvas,cfg);
+  if(compact){
+   const data=canvas.getContext('2d').getImageData(0,0,W,H).data;
+   for(let i=0;i<W*H;i++){
+    ink.image.data[i*2]=data[i*4];
+    ink.image.data[i*2+1]=data[i*4+1];
+   }
+  }
+  ink.needsUpdate=true;
+ };
+ if(initialConfig)syncConfig(initialConfig);
  return {
   update(state){
    mesh.visible=state.plaqueAlpha>.002&&(state.plaqueDissolve??0)<1;
    if(!mesh.visible)return;
-   const cfg=state.config??{},next=[cfg.title,cfg.subtitle,cfg.artist?.name].join('|');
-   if(key!==next){
-    key=next;paint(canvas,cfg);
-    if(compact){
-     const data=canvas.getContext('2d').getImageData(0,0,W,H).data;
-     for(let i=0;i<W*H;i++){
-      ink.image.data[i*2]=data[i*4];
-      ink.image.data[i*2+1]=data[i*4+1];
-     }
-    }
-    ink.needsUpdate=true;
-   }
+   syncConfig(state.config??{});
    uniforms.alpha.value=state.plaqueAlpha;
    uniforms.dissolve.value=state.plaqueDissolve??0;
    uniforms.clock.value=state.standbyClock??state.time??0;

@@ -26,10 +26,21 @@ out vec4 outColor;
 
 float sq(float x){return x*x;}
 
+float puffCS(vec2 p,vec2 c,float len,float wid,float cs,float sn){
+ vec2 d=p-c;
+ float rMax=max(len,wid);
+ if(dot(d,d)>=rMax*rMax)return 0.;
+ vec2 q=vec2(d.x*cs+d.y*sn,-d.x*sn+d.y*cs)/max(vec2(len,wid),vec2(1e-4));
+ float r2=dot(q,q);
+ return r2>=1.?0.:exp(-r2*3.4)*(1.-r2);
+}
+
 float puff(vec2 p,vec2 c,float len,float wid,float ang){
  vec2 d=p-c;
- float cs=cos(-ang),sn=sin(-ang);
- vec2 q=vec2(d.x*cs-d.y*sn,d.x*sn+d.y*cs)/max(vec2(len,wid),vec2(1e-4));
+ float rMax=max(len,wid);
+ if(dot(d,d)>=rMax*rMax)return 0.;
+ float cs=cos(ang),sn=sin(ang);
+ vec2 q=vec2(d.x*cs+d.y*sn,-d.x*sn+d.y*cs)/max(vec2(len,wid),vec2(1e-4));
  float r2=dot(q,q);
  return r2>=1.?0.:exp(-r2*3.4)*(1.-r2);
 }
@@ -39,34 +50,39 @@ void evalWisp(vec2 uv,float baseAng,float reach,float curl,float baseWid,float d
  vec3 mist=vec3(.898,.961,1.);
  vec3 warmWhite=vec3(1.,.957,.776);
  float contraction=1.-pow(max(p,1e-4),1.+curl*.18)*.76;
- // Evaluate 10 continuous smooth overlapping mist puffs along the curling tendril.
- for(int s=1;s<=10;s++){
-  float along=float(s)/11.;
+ // Evaluate 6 smooth overlapping mist puffs with cheap radial reject before trig/exp.
+ for(int s=1;s<=6;s++){
+  float along=float(s)/7.;
   float dist=reach*contraction*(.18+.74*along);
   float ang=baseAng+curl*pow(max(1.-along,1e-4),1.4)+p*.62+t*.42;
   vec2 pos=vec2(cos(ang),sin(ang))*dist;
+  float w=baseWid*(.68+.62*along)*(.58+.42*contraction);
+  vec2 delta=uv-pos;
+  float bound=w*2.35;
+  if(dot(delta,delta)>bound*bound)continue;
+  float eddy=sin(float(s)*1.9+baseAng*3.5+t*3.1+p*2.2);
+  w*=1.+.20*eddy;
   float tangent=ang-atan(curl*along);
+  float cs=cos(tangent),sn=sin(tangent);
   float env=sin(3.14159265*along);
-  float eddy=sin(float(s)*1.25+baseAng*3.5+t*3.1+p*2.2);
-  float w=baseWid*(.58+.52*along)*(.58+.42*contraction)*(1.+.22*eddy);
-  float op=dens*env*(.68+.32*p);
+  float op=dens*env*(.76+.32*p);
 
-  float g1=puff(uv,pos,w*1.75,w*1.22,tangent);
+  float g1=puffCS(uv,pos,w*1.85,w*1.28,cs,sn);
   if(g1>.002){
-   col+=cool*(g1*op*.62);
-   alpha+=g1*op*.56;
+   col+=cool*(g1*op*.68);
+   alpha+=g1*op*.62;
   }
-  float drift=w*(.40+.30*eddy);
-  vec2 offset=vec2(-sin(tangent),cos(tangent))*drift;
-  float g2=puff(uv,pos+offset,w*1.08,w*.64,tangent+.35);
+  float drift=w*(.38+.28*eddy);
+  vec2 offset=vec2(-sn,cs)*drift;
+  float g2=puffCS(uv,pos+offset,w*1.12,w*.68,cs*.94-sn*.34,sn*.94+cs*.34);
   if(g2>.002){
-   col+=mist*(g2*op*(.30+.10*eddy));
-   alpha+=g2*op*.28;
+   col+=mist*(g2*op*(.32+.10*eddy));
+   alpha+=g2*op*.30;
   }
-  if(heat>.02&&mod(float(s),3.)<.5){
-   float sp=puff(uv,pos*.86,.048,.014,tangent);
-   col+=warmWhite*(sp*op*heat*1.45);
-   alpha+=sp*op*heat*.85;
+  if(heat>.02&&(s==2||s==5)){
+   float sp=puffCS(uv,pos*.86,.054,.016,cs,sn);
+   col+=warmWhite*(sp*op*heat*1.55);
+   alpha+=sp*op*heat*.90;
   }
  }
 }

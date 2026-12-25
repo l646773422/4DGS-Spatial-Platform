@@ -666,7 +666,6 @@ export function createGrotto(THREE, parent, textures) {
    rockUniforms.uAlpha.value = ga;
    rockUniforms.uBeam.value = ba;
    rockUniforms.uGain.value = gain;
-   rockMat.depthWrite = ga > 0.92;
 
    skyGlowUniforms.uBeam.value = ba;
    skyGlowUniforms.uTime.value = tl.clock;
