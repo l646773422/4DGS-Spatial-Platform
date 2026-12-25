@@ -1021,54 +1021,37 @@ namespace Lumina.Playback
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)
         {
             Directory.CreateDirectory(outDir);
-            Debug.Log($"[Lumina.VisualTest] Starting Visual Fidelity Overhaul 6-scene sweep -> {outDir}");
+            Debug.Log($"[Lumina.VisualTest] Starting Batch 2 All-6-Stages visual sweep -> {outDir}");
 
             Task initTask = LoadInitialContentAsync();
             float deadline = Time.realtimeSinceStartup + 15f;
             while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
                 yield return null;
-            // Wait for real stage cover JPGs to load onto cinema lobby posters
-            yield return new WaitForSecondsRealtime(1.6f);
+            yield return new WaitForSecondsRealtime(0.8f);
 
-            // 1. 3D Star Dome Cinema Lobby with REAL stage cover photography
-            yield return CaptureVisualFrame(Path.Combine(outDir, "01_cinema_lobby_covers.png"));
+            string[] stages =
+            {
+                "prism-nova",
+                "cyber-observatory",
+                "dunhuang-grotto",
+                "snowfield-sunrise",
+                "steppe-horizon",
+                "neon-arena"
+            };
 
-            // 2. Borderless luminous calligraphic Standby Plaque over moonlit Celestial Pavilion
-            Task tStandby = EnterTheatreShowAsync("celestial-pavilion", autoStart: false);
-            while (!tStandby.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(2.0f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "02_standby_plaque_borderless.png"));
+            for (int i = 0; i < stages.Length; i++)
+            {
+                string sid = stages[i];
+                Task tLoad = EnterTheatreShowAsync(sid, autoStart: true);
+                while (!tLoad.IsCompleted) yield return null;
+                yield return new WaitForSecondsRealtime(2.0f);
+                // Jump cleanly past any 18s/20s/24s opening wormhole prologue into the live stage
+                _playbackClock = Math.Max(10.5, (_line?.AwakenAtSec ?? 6.0) + 4.5);
+                yield return new WaitForSecondsRealtime(0.45f);
+                yield return CaptureVisualFrame(Path.Combine(outDir, $"{i + 1:D2}_{sid}.png"));
+            }
 
-            // 3. Celestial Pavilion: Moon + Ink Mountains + Water + 18 Lanterns + Sculpted Lotus + Sculpted Console
-            IgniteFromStandby();
-            _playbackClock = 10.5;
-            lotusRelic?.SetActive(true);
-            yield return new WaitForSecondsRealtime(0.95f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "03_celestial_pavilion_lotus_console.png"));
-
-            // 4. Sculpted Lotus deflected by Performer Shield -> smooth additive Torus wave
-            lotusRelic?.LaunchTowardActorForTest();
-            yield return new WaitForSecondsRealtime(0.28f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "04_lotus_shield_deflection.png"));
-            lotusRelic?.SetActive(false);
-
-            // 5. Holographic Snap Shockwave + Fine-Tick Telekinesis Compass
-            Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
-            gestureVfx?.TriggerSnapImpact(actorP, warmGold: true);
-            _desktopTelekinesisActive = true;
-            yield return new WaitForSecondsRealtime(0.22f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "05_snap_and_telekinesis_holo.png"));
-            _desktopTelekinesisActive = false;
-
-            // 6. Abyssal Aurora: Emerald/Violet Aurora Curtains + Slender Pillar + Brass Star-Chart Deck
-            Task tAbyss = EnterTheatreShowAsync("abyssal-aurora", autoStart: true);
-            while (!tAbyss.IsCompleted) yield return null;
-            yield return new WaitForSecondsRealtime(2.2f);
-            _playbackClock = 18.9;
-            yield return new WaitForSecondsRealtime(0.30f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "06_abyssal_aurora_overhaul.png"));
-
-            Debug.Log("[Lumina.VisualTest] COMPLETE (6 visual-overhaul screenshots saved).");
+            Debug.Log("[Lumina.VisualTest] COMPLETE (6 Batch-2 stage screenshots saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }

@@ -88,7 +88,8 @@ namespace Lumina.Stages
                 BuildProceduralNeonArena();
                 SetHdrPanorama(null);
                 RenderSettings.skybox = null;
-                if (_skyDome != null) _skyDome.SetActive(true);
+                dressingController?.DressStage("neon-arena", _loadedStageInstance, stageRoot != null ? stageRoot : transform);
+                if (_skyDome != null) _skyDome.SetActive(dressingController == null || !dressingController.HasCustomSkyDome);
                 return;
             }
 
@@ -352,30 +353,38 @@ namespace Lumina.Stages
             root.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
             _loadedStageInstance = root;
 
-            var simple = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
+            var simple = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Sprites/Default");
+            var fMat = new Material(simple) { color = new Color(0.05f, 0.015f, 0.07f, 1f) };
 
+            // Main glossy wide arena floor (overridden with Lumina/NeonDeck shader by StageDressingController)
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             floor.name = "ArenaDanceFloor";
             floor.transform.SetParent(root.transform, false);
             floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-            floor.transform.localScale = new Vector3(11f, 0.05f, 11f);
-            var fMat = new Material(simple) { color = new Color(0.11f, 0.07f, 0.06f, 1f) };
-            fMat.SetFloat("_Lit", 1f);
+            floor.transform.localScale = new Vector3(16f, 0.05f, 16f);
             floor.GetComponent<Renderer>().sharedMaterial = fMat;
 
-            // Glowing magenta/amber perimeter trim
-            var rimMat = new Material(simple) { color = new Color(1.0f, 0.25f, 0.62f, 1f) };
-            const int segs = 48;
-            for (int i = 0; i < segs; i++)
+            // 3 concentric glowing neon stepped rings (matching neon-arena.jpg)
+            float[] radii = { 2.30f, 2.95f, 3.60f };
+            float[] heights = { 0.025f, -0.02f, -0.05f };
+            var rimMat = new Material(simple) { color = new Color(1.45f, 0.35f, 0.95f, 1f) };
+            for (int tier = 0; tier < radii.Length; tier++)
             {
-                float a = (i / (float)segs) * Mathf.PI * 2f;
-                var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(seg.GetComponent<Collider>());
-                seg.transform.SetParent(root.transform, false);
-                seg.transform.localPosition = new Vector3(Mathf.Cos(a) * 5.45f, 0.02f, Mathf.Sin(a) * 5.45f);
-                seg.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
-                seg.transform.localScale = new Vector3(0.06f, 0.04f, 0.74f);
-                seg.GetComponent<Renderer>().sharedMaterial = rimMat;
+                const int segs = 64;
+                float r = radii[tier];
+                float segLen = 2f * Mathf.PI * r / segs;
+                for (int i = 0; i < segs; i++)
+                {
+                    float a = (i / (float)segs) * Mathf.PI * 2f;
+                    var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    seg.name = $"NeonStepRim_{tier}_{i}";
+                    Destroy(seg.GetComponent<Collider>());
+                    seg.transform.SetParent(root.transform, false);
+                    seg.transform.localPosition = new Vector3(Mathf.Cos(a) * r, heights[tier], Mathf.Sin(a) * r);
+                    seg.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+                    seg.transform.localScale = new Vector3(0.045f, 0.036f, segLen * 1.05f);
+                    seg.GetComponent<Renderer>().sharedMaterial = rimMat;
+                }
             }
         }
 

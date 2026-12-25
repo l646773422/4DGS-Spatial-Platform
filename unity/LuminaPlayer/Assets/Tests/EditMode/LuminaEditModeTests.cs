@@ -34,7 +34,22 @@ namespace Lumina.Tests
                 "Assets/Shaders/LuminaPavilionWater.shader",
                 "Assets/Shaders/LuminaAbyssDeck.shader",
                 "Assets/Shaders/LuminaAbyssSky.shader",
-                "Assets/Shaders/LuminaStageGlow.shader"
+                "Assets/Shaders/LuminaStageGlow.shader",
+                "Assets/Shaders/LuminaPrismDeck.shader",
+                "Assets/Shaders/LuminaPrismWall.shader",
+                "Assets/Shaders/LuminaPrismWell.shader",
+                "Assets/Shaders/LuminaPrismSky.shader",
+                "Assets/Shaders/LuminaObservatoryDeck.shader",
+                "Assets/Shaders/LuminaObservatorySky.shader",
+                "Assets/Shaders/LuminaDunhuangDeck.shader",
+                "Assets/Shaders/LuminaDunhuangNiche.shader",
+                "Assets/Shaders/LuminaDunhuangRoof.shader",
+                "Assets/Shaders/LuminaSnowDeck.shader",
+                "Assets/Shaders/LuminaSnowSky.shader",
+                "Assets/Shaders/LuminaSteppeDeck.shader",
+                "Assets/Shaders/LuminaSteppeSky.shader",
+                "Assets/Shaders/LuminaNeonDeck.shader",
+                "Assets/Shaders/LuminaNeonSky.shader"
             };
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");

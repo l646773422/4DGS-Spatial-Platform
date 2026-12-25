@@ -307,6 +307,46 @@ Shader "Lumina/GltfPbr"
                     color += float3(0.018, 0.055, 0.078) * edge * edge;
                     color = lerp(color, float3(0.012, 0.037, 0.063), fog * 0.55);
                 }
+                else if (_LuminaStageStyle > 2.5 && _LuminaStageStyle < 3.5)
+                {
+                    // Cyber Observatory coat: warm bronze solar rim on left, cool sapphire space fill on right
+                    float edge = grazing * grazing;
+                    float dist = length(sitePos - float3(0.0, 1.12, 0.0));
+                    float3 fill = lerp(float3(0.024, 0.048, 0.105), float3(0.12, 0.040, 0.014), 1.0 - smoothstep(-4.0, 1.0, sitePos.x));
+                    color *= 0.74 + edge * 0.26;
+                    color += fill * (0.04 + 0.45 * edge + 0.14 * edge * _LuminaStagePulse);
+                    color = lerp(color, float3(0.010, 0.022, 0.046), 0.14 * smoothstep(6.0, 12.0, dist));
+                }
+                else if (_LuminaStageStyle > 3.5 && _LuminaStageStyle < 4.5)
+                {
+                    // Dunhuang Grotto coat: balanced warm ochre-parchment cave illumination + soft candle pools (preserving turquoise & mineral pigments)
+                    float flicker = 0.95 + 0.05 * sin(_LuminaStageClock * 11.3 + sitePos.z * 1.4);
+                    float3 caveWarm = float3(0.92, 0.78, 0.56) * (0.34 + 0.18 * saturate(1.0 - sitePos.y * 0.20)) * flicker;
+                    float2 ax = float2(abs(sitePos.x), sitePos.z);
+                    float lampGlow = 0.30 / (0.65 + dot(ax - float2(2.45, 0.15), ax - float2(2.45, 0.15)))
+                                   + 0.26 / (0.65 + dot(ax - float2(3.48, -0.94), ax - float2(3.48, -0.94)))
+                                   + 0.24 / (0.65 + dot(ax - float2(3.48, 1.72), ax - float2(3.48, 1.72)));
+                    color = color * float3(1.02, 0.96, 0.88) + baseCol.rgb * (caveWarm * 0.44 + float3(1.0, 0.68, 0.32) * lampGlow * 0.36);
+                }
+                else if (_LuminaStageStyle > 4.5 && _LuminaStageStyle < 5.5)
+                {
+                    // Snowfield Sunrise coat: cool slate basalt columns dusted with crisp sunlit snow on upward ledges
+                    float3 sunL = normalize(float3(-0.08, 0.20, 0.97));
+                    float sNl = saturate(dot(N, sunL));
+                    float baseLum = dot(baseCol.rgb, float3(0.299, 0.587, 0.114));
+                    float isDarkRock = 1.0 - smoothstep(0.18, 0.50, baseLum);
+                    float3 slateRock = lerp(baseCol.rgb, float3(0.20, 0.26, 0.34) * (0.55 + 1.15 * baseLum), isDarkRock * 0.85);
+                    float snowCap = smoothstep(0.62, 0.86, N.y) * isDarkRock;
+                    float3 surfaceAlb = lerp(slateRock, float3(0.86, 0.88, 0.94), snowCap * 0.82);
+                    float3 rim = float3(1.05, 0.74, 0.48) * pow(grazing, 2.2) * (0.14 + 0.32 * sNl);
+                    color = surfaceAlb * (float3(0.98, 0.74, 0.50) * sNl * 0.58 + float3(0.26, 0.34, 0.52) * (0.45 + 0.35 * saturate(N.y))) + rim + emissive;
+                }
+                else if (_LuminaStageStyle > 5.5)
+                {
+                    // Steppe Horizon coat: bright open Mongolian daylight + crisp sky-blue ambient
+                    float up = saturate(N.y * 0.5 + 0.5);
+                    color = color * 1.15 + baseCol.rgb * lerp(float3(0.18, 0.20, 0.12), float3(0.28, 0.40, 0.56), up) * 0.45;
+                }
 
                 return half4(AcesToneMap(color), baseCol.a);
             }
