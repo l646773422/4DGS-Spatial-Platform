@@ -239,7 +239,7 @@ namespace Lumina.Cinema
                             _nebulaMat.SetFloat(IdNebulaAlpha, tl.NebulaAlpha);
                             _nebulaMat.SetFloat(IdOpenProgress, tl.OpenProgress);
                             _nebulaMat.SetFloat(IdPartProgress, tl.PartProgress);
-                            _nebulaMat.SetFloat(IdGain, 1.15f);
+                            _nebulaMat.SetFloat(IdGain, Application.isMobilePlatform ? 1.65f : 1.15f);
                         }
                         if (_streakMat != null)
                         {
@@ -512,8 +512,8 @@ namespace Lumina.Cinema
                 return rngState / 4294967296f;
             }
 
-            // Layer 1: 48 Volumetric Smoky Nebula Slices (single combined mesh, stereo-safe!)
-            const int sliceCount = 48;
+            // Layer 1: Volumetric Smoky Nebula Slices (48 desktop / 20 mobile Vulkan to keep GPU < 11ms with 4x MSAA)
+            int sliceCount = Application.isMobilePlatform ? 20 : 48;
             Mesh nebMesh = BuildNebulaSlicesMesh(sliceCount, 18.5f, 168f, NextRng);
             _ownedMeshes.Add(nebMesh);
             _nebulaMat = new Material(nebSh);

@@ -63,6 +63,7 @@ namespace Lumina.XR
             public GameObject Go;
             public WebHandProfile Profile;
             public Material Mat;
+            public ComputeBuffer BonesBuffer;
             public Matrix4x4[] BonePalette = new Matrix4x4[25];
         }
 
@@ -315,6 +316,11 @@ namespace Lumina.XR
             go.transform.SetParent(transform, false);
             go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var mat = new Material(sh);
+            var bonesBuf = new ComputeBuffer(25, 64);
+            var initMats = new Matrix4x4[25];
+            for (int i = 0; i < 25; i++) initMats[i] = Matrix4x4.identity;
+            bonesBuf.SetData(initMats);
+            mat.SetBuffer(IdBones, bonesBuf);
             var mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = profile.Mesh;
             var mr = go.AddComponent<MeshRenderer>();
@@ -323,7 +329,7 @@ namespace Lumina.XR
             mr.receiveShadows = false;
             go.SetActive(false);
 
-            return new SkinnedHandVisual { Go = go, Profile = profile, Mat = mat };
+            return new SkinnedHandVisual { Go = go, Profile = profile, Mat = mat, BonesBuffer = bonesBuf };
         }
 
         private void UpdateSkinnedHand(SkinnedHandVisual vis, XRHand xrHand, bool tracked)
@@ -368,9 +374,14 @@ namespace Lumina.XR
                 return;
             }
 
-            // Keep mesh transform at world origin since _Bones already transforms directly into Unity world space
+            // Keep mesh transform at world origin since _Bones already transforms directly into Unity world space.
+            // Each hand owns an isolated ComputeBuffer so Vulkan SRP Batcher never aliases left & right bones.
             vis.Go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            vis.Mat.SetMatrixArray(IdBones, vis.BonePalette);
+            if (vis.BonesBuffer != null)
+            {
+                vis.BonesBuffer.SetData(vis.BonePalette);
+                vis.Mat.SetBuffer(IdBones, vis.BonesBuffer);
+            }
         }
 
         private void ApplySkinMode()
@@ -388,6 +399,8 @@ namespace Lumina.XR
         private static void DisposeVisual(ref SkinnedHandVisual vis)
         {
             if (vis == null) return;
+            vis.BonesBuffer?.Release();
+            vis.BonesBuffer = null;
             if (vis.Mat != null) Destroy(vis.Mat);
             if (vis.Profile?.Mesh != null) Destroy(vis.Profile.Mesh);
             if (vis.Go != null) Destroy(vis.Go);

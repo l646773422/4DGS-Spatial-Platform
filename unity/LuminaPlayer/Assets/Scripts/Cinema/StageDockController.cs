@@ -79,7 +79,10 @@ namespace Lumina.Cinema
         private bool _xrGazeOpen;
         private bool _xrAnchored;
         private Vector3 _xrAnchorEye;
+        private Vector3 _xrAnchorFlatFwd = Vector3.forward;
         private string _hoveredId;
+        private RawImage _gestureHintBg;
+        private BoxCollider _gestureHintCollider;
 
         private static readonly (string Id, float Width)[] Row0Spec =
         {
@@ -144,10 +147,11 @@ namespace Lumina.Cinema
             Transform camT = Camera.main.transform;
             if (XRSettings.isDeviceActive)
             {
+                bool wasVisible = IsVisible;
                 float downDot = -camT.forward.y;
                 if (state.Standby) _xrGazeOpen = true;
-                else if (!_xrGazeOpen && downDot > 0.32f) _xrGazeOpen = true;
-                else if (_xrGazeOpen && downDot < 0.14f && !Expanded) _xrGazeOpen = false;
+                else if (!_xrGazeOpen && downDot > 0.24f) _xrGazeOpen = true;
+                else if (_xrGazeOpen && downDot < 0.11f && !Expanded) _xrGazeOpen = false;
 
                 IsVisible = _xrGazeOpen;
                 if (!IsVisible)
@@ -158,27 +162,31 @@ namespace Lumina.Cinema
                     return;
                 }
 
-                bool movedFar = _xrAnchored && Vector3.Distance(camT.position, _xrAnchorEye) > 0.55f && !Expanded && string.IsNullOrEmpty(_hoveredId);
-                if (!_xrAnchored || movedFar)
+                Vector3 flatFwd = new Vector3(camT.forward.x, 0f, camT.forward.z);
+                if (flatFwd.sqrMagnitude < 1e-4f) flatFwd = Vector3.forward;
+                flatFwd.Normalize();
+
+                bool movedFar = _xrAnchored && Vector3.Distance(camT.position, _xrAnchorEye) > 0.45f && !Expanded && string.IsNullOrEmpty(_hoveredId);
+                bool turnedFar = _xrAnchored && Vector3.Dot(flatFwd, _xrAnchorFlatFwd) < 0.74f && !Expanded && string.IsNullOrEmpty(_hoveredId);
+                if (!wasVisible || !_xrAnchored || movedFar || turnedFar)
                 {
                     _xrAnchored = true;
                     _xrAnchorEye = camT.position;
-                    Vector3 flatFwd = new Vector3(camT.forward.x, 0f, camT.forward.z);
-                    if (flatFwd.sqrMagnitude < 1e-4f) flatFwd = Vector3.forward;
-                    flatFwd.Normalize();
+                    _xrAnchorFlatFwd = flatFwd;
 
-                    Vector3 towardDock = (flatFwd * 0.8480481f - Vector3.up * 0.5299193f).normalized;
-                    _dockRoot.transform.position = camT.position + towardDock * 1.1f;
+                    // Comfortable chest-height gaze angle (-24 deg pitch, 0.98m away) so Dock + Gesture Guide are always crisp
+                    Vector3 towardDock = (flatFwd * 0.9135f - Vector3.up * 0.4067f).normalized;
+                    _dockRoot.transform.position = camT.position + towardDock * 0.98f;
                     _dockRoot.transform.rotation = Quaternion.LookRotation(towardDock, Vector3.up);
                     _dockRoot.transform.localScale = Vector3.one;
                 }
             }
             else
             {
-                // Sleek compact bottom-center pill matching Web dock proportions
+                // Sleek compact bottom-center pill + gesture hint strip matching Web dock proportions
                 IsVisible = true;
                 float dist = 1.38f;
-                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.54f;
+                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.49f;
                 _dockRoot.transform.position = pos;
                 _dockRoot.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
                 _dockRoot.transform.localScale = Vector3.one * 0.56f;
@@ -212,6 +220,18 @@ namespace Lumina.Cinema
                         }
                     }
                 }
+                if (_gestureHintCollider != null && _gestureHintCollider.Raycast(ray, out RaycastHit hintHit, bestDist))
+                {
+                    bestDist = hintHit.distance;
+                    _hoveredId = "guide";
+                }
+            }
+
+            if (_gestureHintBg != null)
+            {
+                _gestureHintBg.color = _hoveredId == "guide"
+                    ? LuminaUiHelper.Hex(0xF4D6A1, 0.96f)
+                    : Color.white;
             }
 
             PointerOverDock = !string.IsNullOrEmpty(_hoveredId);
@@ -329,8 +349,47 @@ namespace Lumina.Cinema
 
             _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, focusPillTex, knobTex);
             _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, focusPillTex, knobTex);
+            BuildGestureHintStrip();
             _row1Go.SetActive(false);
             _dockRoot.SetActive(false);
+        }
+
+        private void BuildGestureHintStrip()
+        {
+            const float stripW = 1.052f;
+            const float stripH = 0.056f;
+            const int pxW = 1480;
+            const int pxH = 78;
+
+            Texture2D stripTex = LuminaUiHelper.CreateRoundedPillTexture(
+                pxW, pxH,
+                LuminaUiHelper.Hex(0x0C1424, 0.90f),
+                LuminaUiHelper.Hex(0x070C17, 0.94f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.62f), 0.46f);
+            _ownedTextures.Add(stripTex);
+
+            var stripGo = new GameObject("GestureHintStrip");
+            stripGo.transform.SetParent(_dockRoot.transform, false);
+            stripGo.transform.localPosition = new Vector3(0f, -0.090f, 0f);
+
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(stripGo.transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var crt = canvasGo.GetComponent<RectTransform>();
+            crt.sizeDelta = new Vector2(pxW, pxH);
+            crt.localScale = Vector3.one * (stripW / pxW);
+
+            _gestureHintBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, "Bg", stripTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            LuminaUiHelper.AddUiText(canvasGo.transform, "HintText",
+                "手势指引：捏合点击 · 响指启幕/候场 · 双手成环透视 · 双掌合捧掌上舞 · 双掌拉开MR · 右手牵引  [点此看详情]",
+                25, LuminaUiHelper.Hex(0xF6E5C0), TextAnchor.MiddleCenter,
+                new Vector2(0.02f, 0f), new Vector2(0.98f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            _gestureHintCollider = stripGo.AddComponent<BoxCollider>();
+            _gestureHintCollider.size = new Vector3(stripW * 0.98f, stripH, 0.03f);
         }
 
         private GameObject BuildRow(string name, int rowIndex, float yMeters, (string Id, float Width)[] spec,

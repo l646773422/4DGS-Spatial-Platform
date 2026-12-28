@@ -20,13 +20,13 @@ Shader "Lumina/VirtualHand"
             ZTest LEqual
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ UNITY_SINGLE_PASS_STEREO STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            float4x4 _Bones[25];
+            StructuredBuffer<float4x4> _Bones;
 
             CBUFFER_START(UnityPerMaterial)
                 float _SkinMode;

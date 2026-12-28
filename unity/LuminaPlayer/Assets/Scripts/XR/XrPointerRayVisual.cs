@@ -68,7 +68,7 @@ namespace Lumina.XR
             Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(transform, false);
             mat = new Material(sh) { mainTexture = tex, color = Color.white };
-            mat.renderQueue = 3150;
+            mat.renderQueue = 3200;
             go.GetComponent<Renderer>().sharedMaterial = mat;
             go.SetActive(false);
             return go.transform;
@@ -141,25 +141,25 @@ namespace Lumina.XR
                 }
             }
 
-            // 2. Live thumb-index closing ring (contracts smoothly onto dot as fingers approach pinch!)
+            // 2. Live thumb-index closing ring (contracts smoothly onto reticle as fingers approach pinch!)
             if (_closingRing != null)
             {
-                bool showClose = hitSomething && !pinched && pinchClose > 0.14f;
+                bool showClose = !pinched && pinchClose > 0.10f;
                 if (_closingRing.gameObject.activeSelf != showClose) _closingRing.gameObject.SetActive(showClose);
                 if (showClose)
                 {
-                    float shrink = 2.35f - 1.20f * pinchClose;
+                    float shrink = 2.45f - 1.25f * pinchClose;
                     _closingRing.position = reticlePos;
                     _closingRing.rotation = faceCam;
-                    _closingRing.localScale = Vector3.one * (baseSize * shrink * 2.2f);
-                    if (_closeRingMat != null) _closeRingMat.color = new Color(1f, 1f, 1f, 0.34f + 0.58f * pinchClose);
+                    _closingRing.localScale = Vector3.one * (baseSize * shrink * 2.3f);
+                    if (_closeRingMat != null) _closeRingMat.color = new Color(1f, 1f, 1f, 0.42f + 0.56f * pinchClose);
                 }
             }
 
             // 3. Crisp lime-gold pinch confirmation ripple ring!
             if (_confirmRing != null)
             {
-                bool showConfirm = hitSomething && (pinchPulse > 0.01f || pinched);
+                bool showConfirm = pinchPulse > 0.01f || (hitSomething && pinched);
                 if (_confirmRing.gameObject.activeSelf != showConfirm) _confirmRing.gameObject.SetActive(showConfirm);
                 if (showConfirm)
                 {

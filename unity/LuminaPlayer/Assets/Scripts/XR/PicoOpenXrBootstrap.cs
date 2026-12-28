@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.XR;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings;
@@ -8,15 +10,18 @@ namespace Lumina.XR
 {
     /// <summary>
     /// Configures OpenXR hardware acceleration on PICO (B3110 / PICO 4 Ultra) and Quest:
-    /// - Hardware Vulkan Fixed/Eye-Tracked Foveated Rendering (XR_FB_foveation_vulkan + XR_META_foveation_eye_tracked)
+    /// - Keeps 4x MSAA while disabling mobile HDR + full-screen Bloom (saves FP16 RT + Resolve + Bloom GPU ms)
+    /// - Sets XR eyeTextureResolutionScale = 0.85 and hardware Vulkan FFR = 0.75 (SRPFoveation)
     /// - GPU Boost / CPU SustainedHigh Performance Hints (XR_EXT_performance_settings)
     /// - 90Hz Display Refresh Rate via LuminaOpenXrHardwareFeature (XR_FB_display_refresh_rate)
-    /// - Live SpaceWarp/Passthrough/6DoF/HandTracking telemetry for ADB hardware verification
+    /// - Live rolling P50/P95 CPU/GPU & 6DoF/HandTracking telemetry for ADB profiling
     /// </summary>
     public sealed class PicoOpenXrBootstrap : MonoBehaviour
     {
         [Range(0f, 1f)]
-        public float foveationLevel = 0.5f;
+        public float foveationLevel = 0.75f;
+        [Range(0.5f, 1.2f)]
+        public float xrEyeResolutionScale = 0.85f;
         public bool useNonUniformFoveation = true;
 
         public XrOriginRig xrOrigin;
@@ -25,11 +30,20 @@ namespace Lumina.XR
         public string StatusSummary { get; private set; } = "Desktop (Non-XR)";
 
         private readonly List<XRDisplaySubsystem> _displays = new List<XRDisplaySubsystem>();
+        private readonly FrameTiming[] _timings = new FrameTiming[2];
+        private readonly List<float> _windowCpuMs = new List<float>(512);
+        private readonly List<float> _windowGpuMs = new List<float>(512);
         private float _telemetryTimer;
         private float _fpsSmooth = 90f;
 
+        private void Awake()
+        {
+            ApplyMobileGraphicsProfile();
+        }
+
         private void Start()
         {
+            ApplyMobileGraphicsProfile();
             ApplyXrSettings();
         }
 
@@ -39,6 +53,13 @@ namespace Lumina.XR
             if (dt > 1e-5f) _fpsSmooth = Mathf.Lerp(_fpsSmooth, 1f / dt, 0.08f);
 
             if (!XRSettings.isDeviceActive) return;
+
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, _timings) > 0)
+            {
+                if (_timings[0].cpuFrameTime > 0.01) _windowCpuMs.Add((float)_timings[0].cpuFrameTime);
+                if (_timings[0].gpuFrameTime > 0.01) _windowGpuMs.Add((float)_timings[0].gpuFrameTime);
+            }
 
             _telemetryTimer += dt;
             if (_telemetryTimer >= 5.0f)
@@ -50,13 +71,57 @@ namespace Lumina.XR
                 bool hmdOk = xrOrigin != null && xrOrigin.HasHmdPose;
                 bool handsRun = handsBridge != null && handsBridge.HandSubsystemRunning;
                 bool handsTrk = handsBridge != null && handsBridge.AnyHandTracked;
-                Debug.Log($"[Lumina.Telemetry] FPS={_fpsSmooth:F1} | Hz={LuminaOpenXrHardwareFeature.ActiveRefreshRateHz:F0} | 6DoF={hmdOk} ({originMode}) hmdLocal={hmdLocal:F2} eyeWorld={eyeWorld:F2} | Hands(run={handsRun},trk={handsTrk}) | FFR={foveationLevel:F2}");
+                string perf = FormatPerfWindow();
+                Debug.Log($"[Lumina.Telemetry] FPS={_fpsSmooth:F1} | Hz={LuminaOpenXrHardwareFeature.ActiveRefreshRateHz:F0} | {perf} | 6DoF={hmdOk} ({originMode}) eyeWorld={eyeWorld:F2} | Hands(run={handsRun},trk={handsTrk}) | Scale={XRSettings.eyeTextureResolutionScale:F2} FFR={foveationLevel:F2}");
+            }
+        }
+
+        private string FormatPerfWindow()
+        {
+            float cpuP50 = Percentile(_windowCpuMs, 0.50f);
+            float cpuP95 = Percentile(_windowCpuMs, 0.95f);
+            float gpuP50 = Percentile(_windowGpuMs, 0.50f);
+            float gpuP95 = Percentile(_windowGpuMs, 0.95f);
+            _windowCpuMs.Clear();
+            _windowGpuMs.Clear();
+            return $"CPU={cpuP50:F1}/{cpuP95:F1}ms GPU={gpuP50:F1}/{gpuP95:F1}ms";
+        }
+
+        private static float Percentile(List<float> list, float p)
+        {
+            if (list.Count == 0) return 0f;
+            list.Sort();
+            int idx = Mathf.Clamp((int)((list.Count - 1) * p), 0, list.Count - 1);
+            return list[idx];
+        }
+
+        private void ApplyMobileGraphicsProfile()
+        {
+            if (!Application.isMobilePlatform && !XRSettings.isDeviceActive) return;
+
+            // Keep 4x MSAA for crisp edges, disable mobile HDR + full-screen Bloom + unused shadow map
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.msaaSampleCount = 4;
+                urp.supportsHDR = false;
+                urp.shadowDistance = 0f;
+            }
+            if (Camera.main != null)
+            {
+                Camera.main.allowHDR = false;
+                var camData = Camera.main.GetComponent<UniversalAdditionalCameraData>();
+                if (camData != null) camData.renderPostProcessing = false;
+            }
+            var volumes = FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                if (volumes[i] != null) volumes[i].enabled = false;
             }
         }
 
         public void CycleFoveationLevel()
         {
-            foveationLevel = foveationLevel < 0.2f ? 0.5f : (foveationLevel < 0.7f ? 0.85f : 0f);
+            foveationLevel = foveationLevel < 0.2f ? 0.5f : (foveationLevel < 0.7f ? 0.75f : 0f);
             ApplyXrSettings();
         }
 
@@ -70,13 +135,16 @@ namespace Lumina.XR
                 return;
             }
 
+            ApplyMobileGraphicsProfile();
+            XRSettings.eyeTextureResolutionScale = Mathf.Clamp(xrEyeResolutionScale, 0.6f, 1.0f);
+
             XRDisplaySubsystem display = _displays[0];
             display.foveatedRenderingLevel = foveationLevel;
             display.foveatedRenderingFlags = useNonUniformFoveation
                 ? XRDisplaySubsystem.FoveatedRenderingFlags.GazeAllowed
                 : XRDisplaySubsystem.FoveatedRenderingFlags.None;
 
-            // Request SustainedHigh GPU & CPU clocks via XR_EXT_performance_settings so 90Hz + GPU 4DGS + Bloom stay silky
+            // Request SustainedHigh GPU & CPU clocks via XR_EXT_performance_settings
             bool gpuHigh = false;
             bool cpuHigh = false;
             try
@@ -95,7 +163,9 @@ namespace Lumina.XR
 
             string stereo = XRSettings.stereoRenderingMode.ToString();
             float hz = LuminaOpenXrHardwareFeature.ActiveRefreshRateHz;
-            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | FFR={foveationLevel:F2} | Perf(GPU={gpuHigh},CPU={cpuHigh})";
+            int msaa = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset u ? u.msaaSampleCount : 4;
+            bool hdr = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset u2 && u2.supportsHDR;
+            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | Scale={XRSettings.eyeTextureResolutionScale:F2} MSAA={msaa}x HDR={hdr} FFR={foveationLevel:F2} | Perf(GPU={gpuHigh},CPU={cpuHigh})";
             Debug.Log($"[Lumina.XR] {StatusSummary}");
         }
     }

@@ -48,8 +48,8 @@ namespace Lumina.Editor
         public static void BuildWindowsPlayer()
         {
             ConfigurePlayerAndGraphics();
-            EnsureUrpPipelineWithGaussianFeature();
-            CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765");
+            EnsureUrpPipelineWithGaussianFeature(enableHdr: true);
+            CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765", mobileProfile: false);
             AssetDatabase.SaveAssets();
 
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "Windows"));
@@ -72,7 +72,7 @@ namespace Lumina.Editor
         {
             ConfigurePlayerAndGraphics();
             ConfigureOpenXrForAndroid();
-            EnsureUrpPipelineWithGaussianFeature();
+            EnsureUrpPipelineWithGaussianFeature(enableHdr: false);
 
             string lanUrl = Environment.GetEnvironmentVariable("LUMINA_LAN_URL");
             if (string.IsNullOrWhiteSpace(lanUrl))
@@ -81,7 +81,7 @@ namespace Lumina.Editor
                 lanUrl = !string.IsNullOrEmpty(ip) ? $"http://{ip}:8765" : "http://192.168.0.100:8765";
             }
             Debug.Log($"[LuminaBuildTools] Stamping PICO default LAN server URL: {lanUrl}");
-            CreateMainScene(defaultLanUrl: lanUrl);
+            CreateMainScene(defaultLanUrl: lanUrl, mobileProfile: true);
             AssetDatabase.SaveAssets();
 
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds"));
@@ -292,7 +292,7 @@ namespace Lumina.Editor
             }
         }
 
-        private static void EnsureUrpPipelineWithGaussianFeature()
+        private static void EnsureUrpPipelineWithGaussianFeature(bool enableHdr = true)
         {
             Directory.CreateDirectory(Path.Combine(Application.dataPath, "Settings"));
 
@@ -328,12 +328,16 @@ namespace Lumina.Editor
             {
                 pipelineAsset = UniversalRenderPipelineAsset.Create(rendererData);
                 pipelineAsset.msaaSampleCount = 4;
-                pipelineAsset.supportsHDR = true;
+                pipelineAsset.supportsHDR = enableHdr;
+                pipelineAsset.shadowDistance = 0f;
                 AssetDatabase.CreateAsset(pipelineAsset, UrpAssetPath);
             }
-            else if (!pipelineAsset.supportsHDR)
+            else
             {
-                pipelineAsset.supportsHDR = true;
+                // Keep 4x MSAA on all targets; disable HDR & real-time shadow map on mobile PICO
+                pipelineAsset.msaaSampleCount = 4;
+                pipelineAsset.supportsHDR = enableHdr;
+                pipelineAsset.shadowDistance = 0f;
                 EditorUtility.SetDirty(pipelineAsset);
             }
 
@@ -345,7 +349,7 @@ namespace Lumina.Editor
             }
         }
 
-        public static void CreateMainScene(string defaultLanUrl = "http://127.0.0.1:8765")
+        public static void CreateMainScene(string defaultLanUrl = "http://127.0.0.1:8765", bool mobileProfile = false)
         {
             Directory.CreateDirectory(Path.Combine(Application.dataPath, "Scenes"));
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -368,17 +372,19 @@ namespace Lumina.Editor
             camGo.transform.position = new Vector3(0f, 1.55f, -4.2f);
             camGo.transform.LookAt(new Vector3(0f, 1.25f, 0f));
             camGo.AddComponent<AudioListener>();
+            cam.allowHDR = !mobileProfile;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
-            camData.renderPostProcessing = true;
+            camData.renderPostProcessing = !mobileProfile;
             var orbitCam = camGo.AddComponent<DesktopOrbitCamera>();
             xrOrigin.cameraOffset = camOffsetGo.transform;
             xrOrigin.xrCamera = cam;
             xrOrigin.EnsureHierarchy();
 
-            // Global URP Post-Processing Volume: subtle Bloom for lanterns, moon, lotus flame & aurora curtains
+            // Global URP Post-Processing Volume: enabled on Desktop HDR, disabled on Mobile PICO (no full-screen Bloom cost)
             var volGo = new GameObject("GlobalPostVolume");
             var vol = volGo.AddComponent<Volume>();
             vol.isGlobal = true;
+            vol.enabled = !mobileProfile;
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/LuminaPostProfile.asset");
             if (profile == null)
             {
@@ -396,11 +402,12 @@ namespace Lumina.Editor
             EditorUtility.SetDirty(profile);
             vol.sharedProfile = profile;
 
-            // Key light for stage.glb PBR meshes
+            // Key light for stage.glb PBR meshes (no real-time shadow map pass needed on mobile/stages)
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.2f;
+            light.shadows = LightShadows.None;
             lightGo.transform.rotation = Quaternion.Euler(45f, -30f, 0f);
 
             // Stage root
