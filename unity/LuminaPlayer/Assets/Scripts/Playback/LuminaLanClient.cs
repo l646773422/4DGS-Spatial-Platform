@@ -40,6 +40,8 @@ namespace Lumina.Playback
         public LuminaLanClient(string baseUrl)
         {
             BaseUrl = (baseUrl ?? "http://127.0.0.1:8765").TrimEnd('/');
+            if (ServicePointManager.DefaultConnectionLimit < 16)
+                ServicePointManager.DefaultConnectionLimit = 16;
             var handler = new HttpClientHandler
             {
                 UseProxy = false,

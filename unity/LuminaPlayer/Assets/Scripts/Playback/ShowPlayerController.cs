@@ -32,6 +32,7 @@ namespace Lumina.Playback
         public ShowInteractionController interactionController;
         public CinemaLobbyController cinemaLobby;
         public StageDockController stageDock;
+        public InteractionGuideOverlay interactionGuide;
         public ViewingZoneGuide viewingZoneGuide;
         public OpeningCeremonyController openingCeremony;
         public OpenXrHandsBridge handsBridge;
@@ -79,6 +80,7 @@ namespace Lumina.Playback
         private readonly DecodedGaussianFrame[] _ftcDecodedSegments = new DecodedGaussianFrame[64];
         private SequenceStreamer _gsseqStreamer;
         private int _lastUploadedGsseqFrame = -1;
+        private float _nextActorLogTime;
 
         private bool _playing = true;
         private double _playbackClock;
@@ -110,6 +112,8 @@ namespace Lumina.Playback
             }
             if (pointerRay == null)
                 pointerRay = GetComponent<XrPointerRayVisual>() ?? gameObject.AddComponent<XrPointerRayVisual>();
+            if (interactionGuide == null)
+                interactionGuide = GetComponent<InteractionGuideOverlay>() ?? gameObject.AddComponent<InteractionGuideOverlay>();
             if (nativeAtmosphere == null)
                 nativeAtmosphere = GetComponent<NativeStageAtmosphere>() ?? gameObject.AddComponent<NativeStageAtmosphere>();
 
@@ -133,6 +137,7 @@ namespace Lumina.Playback
             if (cinemaLobby != null)
             {
                 cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
+                cinemaLobby.OnToggleGuide += () => interactionGuide?.Toggle();
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
                 cinemaLobby.OnExitCinema += ExitApplicationCleanly;
@@ -200,6 +205,7 @@ namespace Lumina.Playback
                 stageDock.OnTogglePalm += () => interactionController?.TogglePalmMode();
                 stageDock.OnToggleLens += () => interactionController?.CycleXrayMode();
                 stageDock.OnToggleComfort += ToggleComfort;
+                stageDock.OnToggleGuide += () => interactionGuide?.Toggle();
                 stageDock.OnToggleSandbox += () =>
                 {
                     if (lotusRelic != null) lotusRelic.ToggleActive();
@@ -305,6 +311,8 @@ namespace Lumina.Playback
             _inVrMode = true;
             _desktopTelekinesisActive = false;
             _gestureRecognizer.Reset();
+            _input.ResetPinchArmed();
+            interactionGuide?.SetOpen(false);
             stageDock?.ResetAnchor();
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
             if (propManager != null && propManager.ShowcaseTableActive)
@@ -337,6 +345,8 @@ namespace Lumina.Playback
             finally
             {
                 cinemaLobby?.CloseLobby();
+                interactionGuide?.SetOpen(false);
+                _input.ResetPinchArmed();
                 if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
                     xrOrigin.RecenterToPremiereSeat();
                 else
@@ -546,13 +556,15 @@ namespace Lumina.Playback
         {
             string url = _lanClient.GetLocalSequenceUrl(mediaId);
             var manifest = await _lanClient.InspectRemoteGsseqAsync(url, _cts.Token);
-            SwitchToGsseq(new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: 28, filterIsolated: filterIsolated));
+            int prefetch = Application.isMobilePlatform ? 10 : 20;
+            SwitchToGsseq(new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: prefetch, filterIsolated: filterIsolated));
             DecodedGaussianFrame f0 = await _gsseqStreamer.LoadFrameImmediateAsync(0);
             actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
             _lastUploadedGsseqFrame = 0;
             _playbackClock = 0.0;
-            // Warm a short initial buffer over Wi-Fi so playback begins without an immediate stall
-            await _gsseqStreamer.PrebufferAsync(0, Math.Min(10, manifest.Frames.Length), _cts.Token);
+            // Warm a short initial buffer over Wi-Fi so playback begins smoothly right at awaken
+            await _gsseqStreamer.PrebufferAsync(0, Math.Min(8, manifest.Frames.Length), _cts.Token);
+            Debug.Log($"[Lumina.Actor] Loaded remote GSSEQ '{mediaId}' v{manifest.Version} ({manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, {f0.Count:N0} pts, cached={_gsseqStreamer.CachedFrameCount})");
             _statusText = $"{labelPrefix} | GSSEQ v{manifest.Version} ({manifest.Codec}, {f0.Count:N0} pts)";
         }
 
@@ -671,12 +683,16 @@ namespace Lumina.Playback
 
             if (_inCinemaLobby)
             {
-                cinemaLobby?.UpdateLobby(_input, dt);
+                bool guideOpen = interactionGuide != null && interactionGuide.IsOpen;
+                interactionGuide?.UpdateGuide(_input);
+                cinemaLobby?.UpdateLobby(_input, dt, blockClicks: guideOpen);
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
                 nativeAtmosphere?.SetVisible(false);
                 return;
             }
+
+            interactionGuide?.UpdateGuide(_input);
 
             // Run 6-tier gesture priority arbiter with eye-local world-space hands
             HandFrame21 leftHand = handsBridge != null ? handsBridge.LeftHand : default;
@@ -846,7 +862,8 @@ namespace Lumina.Playback
             }
 
             // Update interactions only when pointer is not over Dock, Reality Console, Lotus Relic, or Standby Plaque / Prologue Card
-            bool uiClaimed = (stageDock != null && stageDock.PointerOverDock)
+            bool uiClaimed = (interactionGuide != null && interactionGuide.IsOpen)
+                             || (stageDock != null && stageDock.PointerOverDock)
                              || (gestureVfx != null && gestureVfx.PointerOverConsole)
                              || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld))
                              || (openingCeremony != null && openingCeremony.PointerOverInteractiveOpening)
@@ -868,7 +885,11 @@ namespace Lumina.Playback
                     spectacleController?.ResetShow(_blueprint);
                 }
 
-                cue = ShowBlueprintEvaluator.SampleCue(_line, _playbackClock);
+                double? clipLengthOpt = _gsseqStreamer != null && _gsseqStreamer.Manifest.Frames.Length > 0
+                    ? _gsseqStreamer.Manifest.Frames.Length / Math.Max(1.0, (double)_gsseqStreamer.Manifest.Fps)
+                    : (_ftcSequence != null && _ftcSequence.TotalDurationSec > 0.05f ? (double?)_ftcSequence.TotalDurationSec : null);
+
+                cue = ShowBlueprintEvaluator.SampleCue(_line, _playbackClock, clipLengthOpt);
                 clipTime = cue.ActorClipTime;
 
                 if (actorRenderer != null)
@@ -960,11 +981,30 @@ namespace Lumina.Playback
             else if (_gsseqStreamer != null && actorRenderer != null)
             {
                 int frameCount = _gsseqStreamer.Manifest.Frames.Length;
-                int targetFrame = (int)Math.Floor(clipTime * _gsseqStreamer.Manifest.Fps) % frameCount;
-                if (targetFrame != _lastUploadedGsseqFrame && _gsseqStreamer.TryGetFrame(targetFrame, out var decoded))
+                int targetFrame = frameCount > 0
+                    ? (int)Math.Floor(Math.Max(0.0, clipTime) * _gsseqStreamer.Manifest.Fps) % frameCount
+                    : 0;
+                _gsseqStreamer.SchedulePrefetch(targetFrame);
+                if (targetFrame != _lastUploadedGsseqFrame &&
+                    _gsseqStreamer.TryGetBestAvailableFrame(targetFrame, _lastUploadedGsseqFrame, out int actualFrame, out var decoded))
                 {
                     actorRenderer.UploadFrame(decoded, _gsseqStreamer.Calibration);
-                    _lastUploadedGsseqFrame = targetFrame;
+                    _lastUploadedGsseqFrame = actualFrame;
+                }
+            }
+
+            if (Time.unscaledTime >= _nextActorLogTime)
+            {
+                _nextActorLogTime = Time.unscaledTime + 4.0f;
+                if (_gsseqStreamer != null)
+                {
+                    int fc = _gsseqStreamer.Manifest.Frames.Length;
+                    int tf = fc > 0 ? (int)Math.Floor(Math.Max(0.0, clipTime) * _gsseqStreamer.Manifest.Fps) % fc : 0;
+                    Debug.Log($"[Lumina.Actor] show={_blueprint?.Id} standby={_standby} playing={_playing} clock={_playbackClock:F2}s clip={clipTime:F2}s target={tf}/{fc} uploaded={_lastUploadedGsseqFrame} cached={_gsseqStreamer.CachedFrameCount} inflight={_gsseqStreamer.InFlightCount}");
+                }
+                else if (_ftcSequence != null && actorRenderer != null)
+                {
+                    Debug.Log($"[Lumina.Actor] show={_blueprint?.Id} standby={_standby} playing={_playing} clock={_playbackClock:F2}s clip={clipTime:F2}s ftcSeg={_activeFtcSegment}/{_ftcSequence.Segments.Length} ftcTime={actorRenderer.ftcPlaybackTime:F2}s");
                 }
             }
 
@@ -1090,19 +1130,31 @@ namespace Lumina.Playback
                 yield return null;
             yield return new WaitForSecondsRealtime(0.8f);
 
-            // 0. Capture full 1:1 Antigravity Opening: Peak 56m/s Wormhole Wave + Sunlit Rocky Cavern Arrival!
+            // Capture Cinema Lobby + Interaction Guide overlay to verify crisp layout & zero magenta
+            interactionGuide?.SetOpen(true);
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00_cinema_lobby_guide.png"));
+            interactionGuide?.SetOpen(false);
+
+            // 0. Capture full 1:1 Antigravity Opening: Peak 56m/s Wormhole Wave + Sunlit Rocky Cavern Arrival + FTC1 motion check
             Task tWormhole = EnterTheatreShowAsync("opening-antigravity", autoStart: true);
             while (!tWormhole.IsCompleted) yield return null;
             yield return new WaitForSecondsRealtime(1.6f);
-            _playbackClock = 4.15; // Exact PEAK_TIME: 56 m/s finite stardust wave + high-impact smoky violet nebula walls
+            _playbackClock = 4.15;
             yield return new WaitForSecondsRealtime(0.25f);
             yield return CaptureVisualFrame(Path.Combine(outDir, "00a_wormhole_peak.png"));
-            _playbackClock = 11.40; // Sunlit Rocky Cavern arrival: overhead skylight rocks + cool-white volumetric sunbeam + violet mist + iridescent crystals
+            _playbackClock = 11.40;
             yield return new WaitForSecondsRealtime(0.25f);
             yield return CaptureVisualFrame(Path.Combine(outDir, "00b_sunlit_grotto_crystals.png"));
-            _playbackClock = 13.60; // Sunlit Cavern skylight inscription reveal inside the diagonal sunbeam
+            _playbackClock = 13.60;
             yield return new WaitForSecondsRealtime(0.25f);
             yield return CaptureVisualFrame(Path.Combine(outDir, "00c_sunlit_grotto_title.png"));
+            _playbackClock = 19.50;
+            yield return new WaitForSecondsRealtime(0.20f);
+            float ftcT0 = actorRenderer != null ? actorRenderer.ftcPlaybackTime : -1f;
+            yield return new WaitForSecondsRealtime(1.05f);
+            float ftcT1 = actorRenderer != null ? actorRenderer.ftcPlaybackTime : -1f;
+            Debug.Log($"[Lumina.VisualTest] FTC1 motion check (opening-antigravity): ftcTime {ftcT0:F2}s -> {ftcT1:F2}s (delta={ftcT1 - ftcT0:F2}s)");
 
             string[] stages =
             {
@@ -1121,12 +1173,20 @@ namespace Lumina.Playback
                 while (!tLoad.IsCompleted) yield return null;
                 yield return new WaitForSecondsRealtime(2.0f);
                 // Jump cleanly past any 18s/20s/24s opening wormhole prologue into the live stage
-                _playbackClock = Math.Max(10.5, (_line?.AwakenAtSec ?? 6.0) + 4.5);
-                yield return new WaitForSecondsRealtime(0.45f);
+                _playbackClock = Math.Max(10.5, (_line?.AwakenAtSec ?? 6.0) + 2.0);
+                yield return new WaitForSecondsRealtime(0.25f);
+                int fStart = _lastUploadedGsseqFrame;
                 yield return CaptureVisualFrame(Path.Combine(outDir, $"{i + 1:D2}_{sid}.png"));
+                if (sid == "snowfield-sunrise")
+                {
+                    yield return new WaitForSecondsRealtime(1.10f);
+                    int fEnd = _lastUploadedGsseqFrame;
+                    Debug.Log($"[Lumina.VisualTest] GSSEQ motion check (snowfield-sunrise latin-solo-120k): uploadedFrame {fStart} -> {fEnd} (delta={fEnd - fStart}, cached={_gsseqStreamer?.CachedFrameCount ?? 0})");
+                    yield return CaptureVisualFrame(Path.Combine(outDir, $"{i + 1:D2}_{sid}_t1.png"));
+                }
             }
 
-            Debug.Log("[Lumina.VisualTest] COMPLETE (6 Batch-2 stage screenshots saved).");
+            Debug.Log("[Lumina.VisualTest] COMPLETE (Cinema+Guide, Antigravity Wormhole+Grotto, 6 Stages + Motion Check saved).");
             yield return new WaitForSecondsRealtime(0.4f);
             Application.Quit(0);
         }

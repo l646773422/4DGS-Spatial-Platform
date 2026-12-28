@@ -30,6 +30,8 @@ namespace Lumina.Playback
         private bool _prevMenu;
         private bool _prevRightTrigger;
         private bool _prevLeftTrigger;
+        private bool _rightTriggerArmed;
+        private float _pinchPulseTimer;
         private string _lastPointerSource = "";
 
         public bool PlayPausePressed { get; private set; }
@@ -65,6 +67,8 @@ namespace Lumina.Playback
 
         public bool HasRightController { get; private set; }
         public bool RightPointerIsHandAim { get; private set; }
+        public float PinchClose01 { get; private set; }
+        public float PinchPulse01 => Mathf.Clamp01(_pinchPulseTimer / 0.26f);
         public Vector3 RightControllerPos { get; private set; }
         public Quaternion RightControllerRot { get; private set; } = Quaternion.identity;
         public Vector3 RightControllerVelocity { get; private set; }
@@ -74,6 +78,18 @@ namespace Lumina.Playback
         public Quaternion LeftControllerRot { get; private set; } = Quaternion.identity;
 
         public string ActivePointerSource => _lastPointerSource;
+
+        /// <summary>
+        /// Disarms the pinch/trigger edge detector (matching Web AmbidextrousInputRouter.reset())
+        /// so entering Cinema Lobby or Theatre NEVER fires a stray click until the user opens their hand/releases trigger.
+        /// </summary>
+        public void ResetPinchArmed()
+        {
+            _rightTriggerArmed = false;
+            _prevRightTrigger = false;
+            RightTriggerPressed = false;
+            RightTriggerHeld = false;
+        }
 
         public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null)
         {
@@ -157,6 +173,8 @@ namespace Lumina.Playback
             HasRightController = false;
             RightPointerIsHandAim = false;
             HasLeftController = false;
+            PinchClose01 = 0f;
+            if (_pinchPulseTimer > 0f) _pinchPulseTimer = Mathf.Max(0f, _pinchPulseTimer - Time.unscaledDeltaTime);
             if (!XRSettings.isDeviceActive)
             {
                 RightTriggerHeld = false;
@@ -165,6 +183,7 @@ namespace Lumina.Playback
 
             bool primary = false, secondary = false, rGrip = false, lGrip = false, menu = false;
             bool rTriggerActive = false;
+            bool rTriggerOpen = true;
             bool lTriggerActive = false;
             string sourceLabel = "None";
 
@@ -257,9 +276,17 @@ namespace Lumina.Playback
                     float pinchVal = activeHi.pinchValue != null ? activeHi.pinchValue.ReadValue() : 0f;
                     float actVal = activeHi.pointerActivateValue != null ? activeHi.pointerActivateValue.ReadValue() : 0f;
                     bool actBtn = activeHi.pointerActivated != null && activeHi.pointerActivated.isPressed;
-                    bool hiPinch = pinchVal > 0.60f || actVal > 0.60f || actBtn;
+                    float jointDist = hands != null ? hands.HandPinchDistance : 1f;
+                    float jointClose = Mathf.Clamp01(1f - (jointDist - 0.020f) / 0.048f);
+                    PinchClose01 = Mathf.Max(Mathf.Max(pinchVal, actVal), jointClose);
+
+                    // Match Web ar/xr/premiere/input.js strict pinch/open hysteresis so relaxed fingers NEVER auto-click!
+                    bool hiPinch = pinchVal > 0.80f || actVal > 0.80f || actBtn;
                     bool jointPinch = hands != null && hands.HandPinchHeld;
+                    bool hiOpen = pinchVal < 0.22f && actVal < 0.22f && !actBtn;
+                    bool jointOpen = hands == null || hands.HandPinchOpen;
                     rTriggerActive = hiPinch || jointPinch;
+                    rTriggerOpen = hiOpen && jointOpen;
                     if (hands != null) RightControllerVelocity = hands.HandAimVelocity;
                 }
             }
@@ -326,22 +353,37 @@ namespace Lumina.Playback
                 RightControllerPos = hands.HandAimOrigin;
                 RightControllerRot = hands.HandAimRotation;
                 RightControllerVelocity = hands.HandAimVelocity;
+                float jointClose = Mathf.Clamp01(1f - (hands.HandPinchDistance - 0.020f) / 0.048f);
+                PinchClose01 = jointClose;
                 rTriggerActive = hands.HandPinchHeld;
+                rTriggerOpen = hands.HandPinchOpen;
                 sourceLabel = hands.ActiveAimIsLeftHand ? "Hand21(Left:shoulderPinch)" : "Hand21(Right:shoulderPinch)";
+            }
+
+            if (!RightPointerIsHandAim)
+            {
+                rTriggerOpen = !rTriggerActive;
             }
 
             if (sourceLabel != _lastPointerSource)
             {
                 _lastPointerSource = sourceLabel;
+                // Disarm on pointer source switch (e.g. hand just entered FOV) so startup pose cannot fire click!
+                _rightTriggerArmed = false;
                 Debug.Log($"[Lumina.Input] Active VR pointer -> {sourceLabel}");
             }
 
-            RightTriggerPressed = rTriggerActive && !_prevRightTrigger;
-            RightTriggerReleased = !rTriggerActive && _prevRightTrigger;
-            RightTriggerHeld = rTriggerActive;
+            // Exact Web AmbidextrousInputRouter neutral-arming discipline:
+            // Click ONLY fires if user had fingers/trigger explicitly OPEN first, then deliberately pinched/pressed!
+            bool nextHeld = rTriggerActive || (_prevRightTrigger && !rTriggerOpen);
+            RightTriggerPressed = _rightTriggerArmed && rTriggerActive && !_prevRightTrigger;
+            RightTriggerReleased = !nextHeld && _prevRightTrigger;
+            RightTriggerHeld = nextHeld;
+            if (rTriggerOpen) _rightTriggerArmed = true;
 
             if (RightTriggerPressed)
             {
+                _pinchPulseTimer = 0.26f;
                 Debug.Log($"[Lumina.Input] VR Click/Pinch PRESSED ({sourceLabel}) origin={RightControllerPos:F2} dir={(RightControllerRot * Vector3.forward):F2}");
             }
 
@@ -357,7 +399,7 @@ namespace Lumina.Playback
             _prevRightGrip = rGrip;
             _prevLeftGrip = lGrip;
             _prevMenu = menu;
-            _prevRightTrigger = rTriggerActive;
+            _prevRightTrigger = nextHeld;
             _prevLeftTrigger = lTriggerActive;
         }
 

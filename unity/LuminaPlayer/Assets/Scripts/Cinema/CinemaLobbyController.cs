@@ -43,6 +43,7 @@ namespace Lumina.Cinema
         public event Action<string> OnShowSelected;
         public event Action OnToggleMute;
         public event Action OnToggleComfort;
+        public event Action OnToggleGuide;
         public event Action OnExitCinema;
 
         private sealed class PosterCardEntry
@@ -88,6 +89,8 @@ namespace Lumina.Cinema
         private string _loadingTitle;
         private bool _muted;
         private bool _reducedMotion;
+        private float _lobbyOpenedAt;
+        private float _hoverDwellSec;
 
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
@@ -123,6 +126,8 @@ namespace Lumina.Cinema
             _loadingTitle = null;
             HoveredItemId = null;
             IsOpen = true;
+            _lobbyOpenedAt = Time.unscaledTime;
+            _hoverDwellSec = 0f;
 
             _lobbyRoot = new GameObject("CinemaLobbyRoot");
             _lobbyRoot.transform.SetParent(transform, false);
@@ -163,7 +168,7 @@ namespace Lumina.Cinema
             RefreshUtilityLabels();
         }
 
-        public void UpdateLobby(XrInputAdapter input, float dt)
+        public void UpdateLobby(XrInputAdapter input, float dt, bool blockClicks = false)
         {
             if (!IsOpen || _lobbyRoot == null) return;
 
@@ -173,8 +178,9 @@ namespace Lumina.Cinema
             AnimateDustMotes(t);
 
             // Resolve interaction ray (OpenXR right controller or Desktop mouse)
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
-            bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
+            Ray ray = default;
+            bool hasRay = !blockClicks && TryGetPointerRay(input, out ray);
+            bool clicked = !blockClicks && (XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed);
 
             string hitId = null;
             PosterCardEntry hoveredCard = null;
@@ -206,8 +212,13 @@ namespace Lumina.Cinema
             if (hitId != HoveredItemId)
             {
                 HoveredItemId = hitId;
+                _hoverDwellSec = 0f;
                 RefreshMarqueeText(hoveredCard);
                 RefreshUtilityLabels();
+            }
+            else if (!string.IsNullOrEmpty(hitId))
+            {
+                _hoverDwellSec += dt;
             }
 
             // Smooth hover lift (+0.24m), scale (1.075x), dim non-hovered posters, glide floor reflection
@@ -250,7 +261,9 @@ namespace Lumina.Cinema
                 _floorMat.SetFloat(IdFocusStrength, _focusStrength);
             }
 
-            if (clicked && !string.IsNullOrEmpty(hitId))
+            // Prevent accidental instant clicks on VR lobby startup or brief ray sweep across posters
+            bool clickAllowed = !XRSettings.isDeviceActive || ((Time.unscaledTime - _lobbyOpenedAt) > 0.90f && _hoverDwellSec >= 0.14f);
+            if (clicked && clickAllowed && !string.IsNullOrEmpty(hitId))
             {
                 if (hitId.StartsWith("show:", StringComparison.Ordinal))
                 {
@@ -260,6 +273,7 @@ namespace Lumina.Cinema
                     OnShowSelected?.Invoke(showId);
                 }
                 else if (hitId == "mute") OnToggleMute?.Invoke();
+                else if (hitId == "guide") OnToggleGuide?.Invoke();
                 else if (hitId == "comfort") OnToggleComfort?.Invoke();
                 else if (hitId == "exit") OnExitCinema?.Invoke();
             }
@@ -650,8 +664,9 @@ namespace Lumina.Cinema
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1200f, 152f);
-            rt.localScale = Vector3.one * (UtilityW / 1200f);
+            rt.sizeDelta = new Vector2(1480f, 152f);
+            float barWidth = UtilityW * 1.24f;
+            rt.localScale = Vector3.one * (barWidth / 1480f);
 
             Texture2D barTex = LuminaUiHelper.CreateRoundedPillTexture(
                 512, 96,
@@ -666,8 +681,8 @@ namespace Lumina.Cinema
                 256, 80, Color.white, Color.white, Color.white, 0.46f);
             _ownedTextures.Add(cellTex);
 
-            string[] ids = { "mute", "comfort", "exit" };
-            float cellW = UtilityW / ids.Length;
+            string[] ids = { "guide", "mute", "comfort", "exit" };
+            float cellW = barWidth / ids.Length;
             for (int i = 0; i < ids.Length; i++)
             {
                 float x0 = i / (float)ids.Length;
@@ -675,14 +690,14 @@ namespace Lumina.Cinema
 
                 var bg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"CellBg_{ids[i]}", cellTex,
                     new Color(1f, 1f, 1f, 0f),
-                    new Vector2(x0 + 0.015f, 0.14f), new Vector2(x1 - 0.015f, 0.86f), Vector2.zero, Vector2.zero);
-                var lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"CellLbl_{ids[i]}", ids[i], 38,
+                    new Vector2(x0 + 0.012f, 0.14f), new Vector2(x1 - 0.012f, 0.86f), Vector2.zero, Vector2.zero);
+                var lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"CellLbl_{ids[i]}", ids[i], 36,
                     LuminaUiHelper.Hex(0xEEF3FC), TextAnchor.MiddleCenter,
                     new Vector2(x0, 0f), new Vector2(x1, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
                 var hitGo = new GameObject($"UtilHit_{ids[i]}");
                 hitGo.transform.SetParent(barRoot.transform, false);
-                hitGo.transform.localPosition = new Vector3(-UtilityW * 0.5f + (i + 0.5f) * cellW, 0f, 0f);
+                hitGo.transform.localPosition = new Vector3(-barWidth * 0.5f + (i + 0.5f) * cellW, 0f, 0f);
                 var col = hitGo.AddComponent<BoxCollider>();
                 col.size = new Vector3(cellW * 0.94f, UtilityH, 0.05f);
 
@@ -715,6 +730,13 @@ namespace Lumina.Cinema
                 _marqueeSub.text = "点击退出全屏影院";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xFFD9DF);
             }
+            else if (HoveredItemId == "guide")
+            {
+                _marqueeTitle.text = "交互指引";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "查看裸手手势与手柄按键说明";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
+            }
             else if (HoveredItemId == "mute" || HoveredItemId == "comfort")
             {
                 _marqueeTitle.text = HoveredItemId == "mute" ? (_muted ? "开启剧场声音" : "静音剧场声音") : (_reducedMotion ? "切换标准动效" : "切换低运动模式");
@@ -737,7 +759,8 @@ namespace Lumina.Cinema
             {
                 var u = _utilCells[i];
                 bool focused = HoveredItemId == u.Id;
-                if (u.Id == "mute") u.Label.text = _muted ? "声音已静音" : "声音开启";
+                if (u.Id == "guide") u.Label.text = "交互指引";
+                else if (u.Id == "mute") u.Label.text = _muted ? "声音已静音" : "声音开启";
                 else if (u.Id == "comfort") u.Label.text = _reducedMotion ? "低运动模式" : "标准动效";
                 else if (u.Id == "exit") u.Label.text = "退出影院";
 

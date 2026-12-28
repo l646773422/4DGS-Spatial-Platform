@@ -49,6 +49,7 @@ namespace Lumina.Cinema
         public event Action OnToggleLens;
         public event Action OnToggleComfort;
         public event Action OnToggleSandbox;
+        public event Action OnToggleGuide;
 
         private sealed class DockCell
         {
@@ -93,13 +94,14 @@ namespace Lumina.Cinema
 
         private static readonly (string Id, float Width)[] Row1Spec =
         {
-            ("replay",   0.126f),
-            ("venue",    0.126f),
-            ("recenter", 0.126f),
-            ("palm",     0.126f),
-            ("lens",     0.126f),
-            ("comfort",  0.126f),
-            ("sandbox",  0.146f)
+            ("replay",   0.118f),
+            ("venue",    0.118f),
+            ("recenter", 0.114f),
+            ("palm",     0.114f),
+            ("lens",     0.118f),
+            ("comfort",  0.118f),
+            ("sandbox",  0.136f),
+            ("guide",    0.116f)
         };
 
         private void Awake()
@@ -238,6 +240,7 @@ namespace Lumina.Cinema
                 case "lens":     OnToggleLens?.Invoke(); break;
                 case "comfort":  OnToggleComfort?.Invoke(); break;
                 case "sandbox":  OnToggleSandbox?.Invoke(); break;
+                case "guide":    OnToggleGuide?.Invoke(); break;
             }
         }
 
@@ -283,6 +286,7 @@ namespace Lumina.Cinema
                         case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
                         case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
                         case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
+                        case "guide":    c.Label.text = "指引"; break;
                     }
                 }
 

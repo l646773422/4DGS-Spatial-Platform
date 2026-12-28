@@ -11,7 +11,8 @@ namespace Lumina.Playback
     /// <summary>
     /// High-throughput asynchronous frame prefetcher for .gsseq v1 (PLY), v2 (SOG2), and v4 (4DV1).
     /// Uses a generous sliding prefetch window (28 frames for Wi-Fi LAN), bounded concurrency,
-    /// and ArrayPool-backed zero-GC reads to eliminate 4DGS actor playback stutters on PICO.
+    /// ArrayPool-backed zero-GC reads, and best-available frame selection so decoded frames
+    /// never get dropped or evicted before display even over variable Wi-Fi.
     /// </summary>
     public sealed class SequenceStreamer : IDisposable
     {
@@ -29,8 +30,11 @@ namespace Lumina.Playback
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _fileLock = new object();
         private FileStream _stream;
+        private int _loggedErrors;
+        private volatile int _latestRequestedFrame;
 
         public int CachedFrameCount => _cache.Count;
+        public int InFlightCount => _inFlight.Count;
 
         public SequenceStreamer(GsseqManifest manifest, string localFilePath, int prefetchAhead = 16, bool filterIsolated = false)
         {
@@ -63,6 +67,55 @@ namespace Lumina.Playback
             return _cache.TryGetValue(idx, out frame);
         }
 
+        /// <summary>
+        /// Always keeps prefetching ahead of targetFrame and returns the closest newly ready frame
+        /// (exact targetFrame first, otherwise up to 10 frames behind targetFrame that are newer than
+        /// lastUploadedFrame, or 1 frame ahead) so Wi-Fi/CPU jitter never freezes the dancer on frame 0.
+        /// </summary>
+        public bool TryGetBestAvailableFrame(int targetFrame, int lastUploadedFrame, out int actualFrame, out DecodedGaussianFrame frame)
+        {
+            int count = Manifest.Frames.Length;
+            int idx = ((targetFrame % count) + count) % count;
+
+            SchedulePrefetch(idx);
+            PruneCache(idx);
+
+            if (_cache.TryGetValue(idx, out frame))
+            {
+                actualFrame = idx;
+                return true;
+            }
+
+            // Look backward up to 10 frames for the most recent ready frame that we haven't already shown
+            int maxBack = Math.Min(10, count - 1);
+            for (int back = 1; back <= maxBack; back++)
+            {
+                int cand = (idx - back + count) % count;
+                if (cand == lastUploadedFrame) break;
+                if (_cache.TryGetValue(cand, out frame))
+                {
+                    actualFrame = cand;
+                    return true;
+                }
+            }
+
+            // Check 1-2 frames ahead if available
+            for (int fwd = 1; fwd <= 2 && fwd < count; fwd++)
+            {
+                int cand = (idx + fwd) % count;
+                if (cand == lastUploadedFrame) continue;
+                if (_cache.TryGetValue(cand, out frame))
+                {
+                    actualFrame = cand;
+                    return true;
+                }
+            }
+
+            actualFrame = lastUploadedFrame;
+            frame = null;
+            return false;
+        }
+
         public async Task<DecodedGaussianFrame> LoadFrameImmediateAsync(int frameIndex)
         {
             int count = Manifest.Frames.Length;
@@ -83,7 +136,7 @@ namespace Lumina.Playback
             int targetCount = Math.Min(countToBuffer, total);
             SchedulePrefetch(startFrame);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (!ct.IsCancellationRequested && sw.ElapsedMilliseconds < 1800)
+            while (!ct.IsCancellationRequested && sw.ElapsedMilliseconds < 2200)
             {
                 int ready = 0;
                 for (int i = 0; i < targetCount; i++)
@@ -95,13 +148,15 @@ namespace Lumina.Playback
             }
         }
 
-        private void SchedulePrefetch(int currentIdx)
+        public void SchedulePrefetch(int currentIdx)
         {
             int total = Manifest.Frames.Length;
+            int start = ((currentIdx % total) + total) % total;
+            _latestRequestedFrame = start;
             int window = Math.Min(_prefetchAhead, total);
             for (int offset = 0; offset < window; offset++)
             {
-                int target = (currentIdx + offset) % total;
+                int target = (start + offset) % total;
                 if (_cache.ContainsKey(target)) continue;
                 if (!_inFlight.TryAdd(target, 0)) continue;
 
@@ -113,6 +168,11 @@ namespace Lumina.Playback
                         await _concurrencyGate.WaitAsync(_cts.Token);
                         entered = true;
                         if (_cts.IsCancellationRequested || _cache.ContainsKey(target)) return;
+
+                        // Drop stale queued frames that already fell far behind playback while waiting for Wi-Fi
+                        int latest = _latestRequestedFrame;
+                        int aheadDist = (target - latest + total) % total;
+                        if (aheadDist > _prefetchAhead + 2 && aheadDist < total - 4) return;
 
                         DecodedGaussianFrame decoded = await DecodeFrameInternalAsync(target, _cts.Token);
                         if (!_cts.IsCancellationRequested)
@@ -126,9 +186,16 @@ namespace Lumina.Playback
                             decoded.Dispose();
                         }
                     }
-                    catch
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex)
                     {
-                        // Swallow transient fetch errors so playback keeps advancing
+                        int n = Interlocked.Increment(ref _loggedErrors);
+#if UNITY_5_3_OR_NEWER
+                        if (n <= 5)
+                            UnityEngine.Debug.LogWarning($"[Lumina.GSSEQ] Frame {target} fetch/decode error #{n}: {ex.Message}");
+#else
+                        _ = ex;
+#endif
                     }
                     finally
                     {
@@ -148,7 +215,8 @@ namespace Lumina.Playback
             foreach (int key in _cache.Keys)
             {
                 int dist = (key - currentIdx + total) % total;
-                if (dist > _prefetchAhead + 2 && dist < total - 2)
+                // Keep [-8 .. +prefetchAhead+2] safe from eviction while capping mobile RAM cleanly
+                if (dist > _prefetchAhead + 2 && dist < total - 8)
                 {
                     if (_cache.TryRemove(key, out var evicted))
                         evicted.Dispose();

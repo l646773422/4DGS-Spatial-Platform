@@ -148,6 +148,7 @@ namespace Lumina.Editor
                 "Lumina/GrottoSunbeam",
                 "Lumina/GrottoMist",
                 "Lumina/GrottoCrystal",
+                "Lumina/VirtualHand",
                 "Lumina/GaussianSplatRender",
                 "Lumina/TwilightSky",
                 "Lumina/FollowShaft",
@@ -465,6 +466,7 @@ namespace Lumina.Editor
             cinemaLobby.simpleColorShader = simpleColorSh;
 
             var stageDock = appGo.AddComponent<StageDockController>();
+            var interactionGuide = appGo.AddComponent<InteractionGuideOverlay>();
             var viewingGuide = appGo.AddComponent<ViewingZoneGuide>();
             var openingCeremony = appGo.AddComponent<OpeningCeremonyController>();
             openingCeremony.wormholeShader = wormholeSh;
@@ -490,6 +492,7 @@ namespace Lumina.Editor
             controller.interactionController = interactCtrl;
             controller.cinemaLobby = cinemaLobby;
             controller.stageDock = stageDock;
+            controller.interactionGuide = interactionGuide;
             controller.viewingZoneGuide = viewingGuide;
             controller.openingCeremony = openingCeremony;
             controller.handsBridge = handsBridge;

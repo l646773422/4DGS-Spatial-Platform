@@ -34,6 +34,7 @@ namespace Lumina.Tests
                 "Assets/Shaders/LuminaGrottoSunbeam.shader",
                 "Assets/Shaders/LuminaGrottoMist.shader",
                 "Assets/Shaders/LuminaGrottoCrystal.shader",
+                "Assets/Shaders/LuminaVirtualHand.shader",
                 "Assets/Shaders/LuminaLotusMetal.shader",
                 "Assets/Shaders/LuminaConsole.shader",
                 "Assets/Shaders/LuminaPlaque.shader",
