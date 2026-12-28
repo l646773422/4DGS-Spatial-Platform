@@ -39,7 +39,7 @@
    <canvas id="screen"></canvas>
    <div id="shade">等待头显接入</div>
    <div id="cone" hidden></div>
-   <div class="hud"><span id="phase">待机</span><span id="zone"></span></div>
+   <div class="hud"><span id="phase">待机</span><span id="zone"></span><span id="activity" hidden></span></div>
    <canvas id="radar" aria-label="舞台与观众位置"></canvas>
    <div id="legend"><span>舞者</span><span>观众</span><span>观影区</span></div>
    <div id="notice"></div>
@@ -63,6 +63,7 @@
     <button data-action="skipIntro"><i data-icon="skip"></i>跳过序章</button>
     <button data-action="replay"><i data-icon="replay"></i>重播</button>
     <button data-action="returnToStandby"><i data-icon="standby"></i>退回准备阶段</button>
+    <button data-action="returnToCinema" id="cinemaBtn"><i data-icon="cinema"></i>退回影院</button>
     <button data-action="exitXr" class="danger"><i data-icon="exit"></i>退出 XR</button>
    </div>
   </section>

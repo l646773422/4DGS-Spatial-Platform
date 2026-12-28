@@ -111,7 +111,7 @@ run(pavilion?'pavilion-lifecycle':'stage-lifecycle',async({page,origin,save})=>{
      await host.load(id,controller.signal,{profile:'premiere-v2'});
      check(!cancel,'missed cancellation at '+phase);
      stats=await draw(host);
-     check(maps.size===(id===ids[1]?1:2),id+' generated '+[...maps.keys()].map(m=>m.name));
+     check(maps.size===(id===ids[1]||id==='snowfield-sunrise'?1:2),id+' generated '+[...maps.keys()].map(m=>m.name));
      for(const map of maps.keys()){
       if(map.name==='Pavilion ink')check(maps.get(map)===1,'bake source retained');
       else check(host.renderer.properties.get(map).__webglTexture,'unused '+map.name);

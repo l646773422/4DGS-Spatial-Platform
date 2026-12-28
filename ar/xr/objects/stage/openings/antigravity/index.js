@@ -5,7 +5,7 @@ import {createTunnel} from './tunnel.js';
 import {createGrotto} from './grotto.js';
 import {createInscription} from './title.js';
 
-export function createOpeningVariant(group, {THREE}) {
+export function createOpeningVariant(group, {THREE, config}) {
  const root = new THREE.Group();
  root.name = 'Antigravity opening root';
  group.add(root);
@@ -18,7 +18,7 @@ export function createOpeningVariant(group, {THREE}) {
  const tunnel = createTunnel(THREE, root, textures);
  const grotto = createGrotto(THREE, root, textures);
 
- const inscription = createInscription(THREE, root, textures.cloud);
+ const inscription = createInscription(THREE, root, textures.cloud, config);
  const tl = {};
  let disposed = false;
 

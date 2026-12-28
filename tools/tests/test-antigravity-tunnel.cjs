@@ -64,7 +64,7 @@ run('antigravity-tunnel',async({page,origin,save})=>{
  assert.deepEqual(result.back,[true,false]);
  for(const [i,row] of result.rows.entries()){
   const {quality,count,r,g,b,hot,changed}=row,label=JSON.stringify(row);
-  assert.equal(count,quality==='high'?42:26);
+  assert.equal(count,quality==='high'?42:14);
   assert.ok(changed<8,label);
   assert.ok(b>115&&b>r+30&&r>g+12&&hot<.05,label);
   if(quality==='lite')assert.ok(Math.abs(b-result.rows[i-1].b)<25,label);

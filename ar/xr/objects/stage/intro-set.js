@@ -31,7 +31,7 @@ export async function createOpening({A,C},signal,config){
    if(shown)part.update(state);
   };
  };
- const plaque=layer(group=>createPlaque(group,config?.plaqueOnly));
+ const plaque=layer(group=>createPlaque(group,config?.plaqueOnly,config));
  if(config?.plaqueOnly)return {update(pose,scene,blend,gain){
   const state=scene.opening;
   root.visible=!!state;
@@ -47,7 +47,7 @@ export async function createOpening({A,C},signal,config){
    const group=new T.Group();
    group.name='Opening variant · '+key;
    root.add(group);
-   const part=VARIANT_FACTORIES[key](group,{THREE:T,createTitle});
+   const part=VARIANT_FACTORIES[key](group,{THREE:T,createTitle,config});
    entry={group,part};
    variantLayers.set(key,entry);
   }
@@ -88,11 +88,16 @@ export async function createOpening({A,C},signal,config){
    // Only materialisation is meant to begin in the room. A half-built
    // arena must not expose the passthrough camera behind the dancer.
    const enclosed=state&&scene.stageState.target===1&&state.preset!=='stage-materialize'&&blend!=='additive';
+   // Once a natural-reveal stage begins fading in (reveal > 0), its own opaque
+   // horizon already covers depth=1 and ramps up from pure black via u.gain.
+   // Leaving the transparent depth=1 curtain active paints black over the sky
+   // while foreground geometry (depth<1) pokes through, causing a hard sky pop.
+   const stageOwnsSky=enclosed&&isNaturalReveal(scene.line?.entryMode)&&(scene.stageState.reveal??0)>.001;
    // Let the unlit curtain go fully black between the plaque, prologue and
    // first spotlight. Retain the original blue backing under the lit scenes.
    const ambient=state&&isNaturalReveal(scene.line?.entryMode)?
     Math.max(state.tunnelAlpha??0,state.vaultAlpha??0,state.bookAlpha??0,state.titleAlpha??0):1;
-   background(instant?0:enclosed?1:dark,ambient);
+   background(instant||stageOwnsSky?0:enclosed?1:dark,ambient);
    fade(instant?dark:0);
    if(!state)return;
    root.position.fromArray(pose.center);root.rotation.y=pose.yaw;

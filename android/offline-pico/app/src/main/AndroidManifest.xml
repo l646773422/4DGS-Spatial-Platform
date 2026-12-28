@@ -22,6 +22,9 @@
             android:exported="true" android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
+            <layout android:defaultWidth="1280dp" android:defaultHeight="760dp"
+                android:minWidth="960dp" android:minHeight="600dp"
+                android:gravity="center"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

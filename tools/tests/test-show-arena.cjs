@@ -59,7 +59,7 @@ run('upgrade-arena',async({page,static:offline,requests,frame,screenshot})=>{
   assert.equal(data.lamps,16);assert.equal(data.bloom,!lite);
   assert.equal(data.brush,classic);assert.equal(data.motes,48);
   assert.deepEqual(data.sides,[classic?0:2,2,2,classic?0:2]);
-  assert.deepEqual(data.enclosure,[4,false,1,3,0]);
+  assert.deepEqual(data.enclosure,[4,false,1,3,5]);
   assert.equal(data.expected,Math.ceil(28-t));
   if(t>=6){
    assert.ok(data.calls<=32&&data.triangles<=48000);

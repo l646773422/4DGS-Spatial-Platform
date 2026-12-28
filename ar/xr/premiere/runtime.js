@@ -36,7 +36,9 @@ export function mount(options){
  let actor=options.checkedActor??cast.find(a=>a.id===(options.content||'id01'))??cast[0];
  const scene=new PremiereScene(R,cast,{media,exit,audio,preview,virtual,preferred:actor.id,intro:{reducedMotion:reduced},
   load:loadObject,loadTableAsset:loadDisplayTable,tableEntry:TABLE_ENTRY,objects,reduced,
-  library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange});
+  library:options.library,editor:!!options.editor,checkNextShow:options.checkNextShow,onShowChange:options.onShowChange,
+  cinemaMode:!!options.cinemaMode,cinemaCatalog:options.cinemaCatalog,onCinemaLobby:options.onCinemaLobby,
+  graphics:options.graphics,getGraphicsStatus:options.getGraphicsStatus,onGraphicsChange:options.onGraphicsChange});
  scene.picoPreview=preview&&!!options.picoExact;
  scene.blackStandby=!!options.blackStandby;
  scene.waitForCue=!!options.waitForCue;
@@ -48,6 +50,14 @@ export function mount(options){
  if(!preview)scene.releaseTasks=beginImmersiveTasks();
  scene.boot=(async()=>{
   const controller=scene.castRequest=new AbortController();
+  if(options.cinemaMode){
+   options.trace?.step('select-stage');
+   await scene.selectStage('cinema-lobby');
+   if(scene.disposed)return;
+   options.trace?.step('stage-ready');
+   notify('');
+   return;
+  }
   if(!options.castId&&(options.blueprint||options.showId)){
    const show=options.blueprint??(await options.library.get(options.showId)).show;
    controller.signal.throwIfAborted();
@@ -59,7 +69,7 @@ export function mount(options){
   }else if(options.localActor){
    if(options.localActor.localSequence){
     const {localSequence}=options.localActor;
-    actor=localSequence.codec==='sog-quantized'?
+    actor=(localSequence.codec==='sog-quantized'||localSequence.codec==='chunk-4dv')?
      {...options.localActor,localSequence:{...localSequence,fitSogFloor:true}}:options.localActor;
    }else if(options.localActor.kind==='local-media'){
     const {localEntry}=await import('./remote-sequence.js');

@@ -51,7 +51,8 @@ export function buildArena({back,uniforms:u,premiere,experiments},assets){
  const enclosureMat=new T.ShaderMaterial({
   uniforms:{enclosureAlpha},vertexShader:enclosureVertex,fragmentShader:enclosureFragment,
   depthWrite:false,depthFunc:T.LessEqualDepth,side:T.BackSide,
-  blending:T.NoBlending,blendSrcAlpha:T.OneFactor
+  blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor
  });
  enclosureMat.forceSinglePass=true;
  const enclosure=new T.Mesh(new T.BoxGeometry(2,2,2),enclosureMat);
@@ -91,9 +92,6 @@ export function buildArena({back,uniforms:u,premiere,experiments},assets){
   back.visible=state.reveal>.001;
   enclosureAlpha.value=T.MathUtils.smoothstep(state.reveal,.02,.35);
   enclosure.visible=enclosureAlpha.value>.001;
-  // The far plane follows the opaque set. Blend only during the reveal,
-  // keeping one compiled program and the same depth test throughout.
-  enclosureMat.blending=enclosureAlpha.value<.99?T.CustomBlending:T.NoBlending;
   applyWaves(waves,state);
   const far=zoneState(state,'far').reveal,wings=zoneState(state,'wings').reveal;
   const lite=state.quality==='lite';

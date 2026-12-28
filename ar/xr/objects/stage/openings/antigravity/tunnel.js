@@ -3,7 +3,7 @@ import {VIEWER_Y, VIEWER_Z, PEAK_TIME, travelAt, smoothstep} from './timeline.js
 
 const PEAK_TRAVEL = travelAt(PEAK_TIME);
 const NEBULA_SLICES_HIGH = 42;
-const NEBULA_SLICES_LITE = 26;
+const NEBULA_SLICES_LITE = 14;
 const NEBULA_SPAN = 168.0;
 
 // A single finite wave crosses the viewer. Its depth never wraps.
@@ -113,6 +113,13 @@ const nebulaVertex = /* glsl */`
   float earlyMask = mix(1.0 - smoothstep(-34.0, -8.0, z), 1.0, uOpenProgress);
 
   vDepthFade = farIn * nearOut * earlyMask * uNebulaAlpha;
+  if (vDepthFade < 0.003) {
+   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+   vViewDepth = 0.0;
+   vLayerPhase = 0.0;
+   vOpenRadius = 0.0;
+   return;
+  }
   vLayerPhase = zMod / ${NEBULA_SPAN.toFixed(1)};
   vOpenRadius = mix(0.11, 0.20, uOpenProgress) + uPartProgress * 0.42;
 
@@ -140,7 +147,8 @@ const nebulaFragment = /* glsl */`
 
   vec2 q = vUv * 2.0 - 1.0;
   float r = length(q);
-  if (r > 0.99) discard;
+  float minR = max(0.0, vOpenRadius * 0.55 - 0.13);
+  if (r > 0.99 || r < minR) discard;
 
   vec2 driftA = vec2(vSeed * 3.7 + uTime * 0.018, vSeed * 5.3 - uTime * 0.014);
   vec2 driftB = vec2(-vSeed * 4.1 - uTime * 0.022, vSeed * 2.9 + uTime * 0.019);
@@ -148,14 +156,14 @@ const nebulaFragment = /* glsl */`
   vec4 n1 = texture2D(uCloud, q * 0.52 + 0.5 + driftA);
   vec2 warp = (n1.rg - 0.5) * 0.24;
   vec4 n2 = texture2D(uCloud, q * 1.08 + 0.5 + warp + driftB);
-  vec4 n3 = texture2D(uCloud, q * 2.15 + 0.5 - warp * 0.65 + vec2(vSeed * 7.1, vLayerPhase * 2.3));
 
   float rPerturbed = r + (n1.r - 0.5) * 0.16 + (n2.g - 0.5) * 0.08;
   float innerHole = smoothstep(vOpenRadius * 0.55, vOpenRadius * 1.48, rPerturbed);
   float outerSkirt = (1.0 - smoothstep(0.42, 0.96, rPerturbed)) * (1.0 - smoothstep(0.84, 0.98, r));
 
   float smoke = smoothstep(0.24, 0.84, n1.r * 0.62 + n2.r * 0.38);
-  float wisps = pow(n2.g * 0.65 + n3.a * 0.35, 1.35);
+  float wispRaw = n2.g * 0.65 + n1.a * 0.35;
+  float wisps = wispRaw * sqrt(wispRaw);
   float density = innerHole * outerSkirt * (smoke * 0.68 + wisps * 0.42);
   if (density < 0.004) discard;
 
@@ -173,7 +181,7 @@ const nebulaFragment = /* glsl */`
    vec3 violet = mix(vec3(0.22, 0.16, 0.62), vec3(0.64, 0.33, 0.92), smoke);
    vec3 lavender = vec3(0.76, 0.58, 0.94) + (irid - 0.5) * 0.16;
    outCol = mix(violet, lavender, innerRim * (0.48 + 0.48 * wisps));
-   alpha *= mix(2.85, 0.96, smoothstep(6.0, 65.0, vViewDepth));
+   alpha = min(0.40, alpha * mix(2.65, 0.92, smoothstep(6.0, 65.0, vViewDepth)));
   } else {
    vec3 deepIndigo = vec3(0.055, 0.048, 0.195);
    vec3 royalViolet = vec3(0.235, 0.145, 0.465);
@@ -393,10 +401,9 @@ export function createTunnel(THREE, parent, textures) {
 
  const aSlice = new Float32Array(NEBULA_SLICES_HIGH * 4);
  for (let i = 0; i < NEBULA_SLICES_HIGH; i++) {
-  // Keep the seeded high layers, but draw every fifth depth slot first
-  // (17 is the inverse of 5 mod 42). Lite then skips at most one slot.
-  const slot = i * 17 % NEBULA_SLICES_HIGH;
-  const offset = (slot * 17 % NEBULA_SLICES_HIGH) * 4;
+  // 42 = 14 * 3: place every 3rd depth slot first so lite=14 is perfectly uniform across the 168 m tunnel.
+  const slot = (i % NEBULA_SLICES_LITE) * 3 + Math.floor(i / NEBULA_SLICES_LITE);
+  const offset = i * 4;
   aSlice[offset] = slot / NEBULA_SLICES_HIGH * NEBULA_SPAN + (rng() - 0.5) * 1.4;
   aSlice[offset + 1] = rng() * Math.PI * 2;
   aSlice[offset + 2] = 0.86 + rng() * 0.34;
@@ -562,7 +569,7 @@ export function createTunnel(THREE, parent, textures) {
    nebulaUniforms.uTravel.value = tl.travel;
    nebulaUniforms.uSpeedNorm.value = tl.speedNorm;
    nebulaUniforms.uTime.value = tl.clock;
-   nebulaUniforms.uNebulaAlpha.value = tl.nebulaAlpha * NEBULA_SLICES_HIGH / nebulaGeo.instanceCount;
+   nebulaUniforms.uNebulaAlpha.value = tl.nebulaAlpha * Math.pow(NEBULA_SLICES_HIGH / nebulaGeo.instanceCount, 0.94);
    nebulaUniforms.uOpenProgress.value = tl.still ? 0.65 : smoothstep(1.55, 4.70, tl.t);
    nebulaUniforms.uPartProgress.value = tl.still ? 0 : smoothstep(7.90, 10.60, tl.t);
    nebulaUniforms.uGain.value = gain;

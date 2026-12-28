@@ -87,15 +87,14 @@ function air(T,snowAir){
   theatreCues:{value:new T.Vector4(1,1,1,1)},uFootWake:{value:wake}
  }};
  const update=snowAir(layers);
- for(const [solarAge,power,fade] of [[2,0,1],[5,.005,1],[6.1,.8,.5],[7.2,0,0],[9,.5,0],[2,0,1]]){
+ for(const [solarAge,power] of [[2,0],[5,.005],[6.1,.8],[7.2,0],[9,.5],[2,0]]){
   wake.w=power;
   update({solarAge});
-  assert.ok(Math.abs(layers.uniforms.beamShape.value.w-.0024*fade)<1e-8);
   for(const side of ['front','back']){
    const find=name=>layers[side].getObjectByName(name+' · '+side);
-   assert.equal(find('Sun shaft').visible,fade>0);
+   assert.equal(find('Sun shaft'),undefined);
    assert.equal(find('Ice dust').visible,power>.005);
-   assert.equal(find('Spindrift').geometry.instanceCount,240);
+   assert.equal(find('Spindrift').geometry.instanceCount,64);
    assert.equal(find('Diamond dust'),undefined);
   }
  }
@@ -111,43 +110,7 @@ async function test(){
  const {scene}=await stageGeometry('snowfield-sunrise');
  solarBounds(T,scene,fillCrest);
  lake(T,scene.getObjectByName('Deck'),deck,reconstruction);
- const mesh=scene.getObjectByName('Drifts'),{geometry}=mesh;
- const {index,groups}=geometry;
- function faces(){
-  const list=[];
-  for(let i=0;i<index.count;i+=3)list.push(index.getX(i)+','+index.getX(i+1)+','+index.getX(i+2));
-  return list.sort();
- }
- const original=faces(),base=new T.ShaderMaterial({uniforms:{clock:{value:0}}});
- const materials=drifts.partition(mesh,base);
- assert.equal(materials[0],base);
- assert.equal(materials[1].uniforms,base.uniforms);
- assert.equal(materials[1].defines.PURE_DRIFT,1);
- assert.equal(base.defines.PURE_DRIFT,undefined);
- assert.deepEqual(faces(),original,'Preserve every oriented triangle exactly once');
- assert.equal(groups.length,2);
- const [bank,dry]=groups;
- assert.deepEqual(bank,{start:0,count:dry.start,materialIndex:0});
- assert.deepEqual(dry,{start:bank.count,count:index.count-bank.count,materialIndex:1});
- assert.ok(dry.count>.75*index.count&&bank.count>0&&bank.count%3===0);
- triangles(mesh,(a,b,c,i)=>{
-  if(i<dry.start)return;
-  // A whole triangle must lie beyond the widest possible channel.
-  const verts=[a,b,c];
-  assert.ok(verts.every(p=>p.z>=-2.3)||[-1,1].some(sign=>verts.every(p=>
-   sign*(p.x-.174*p.z)-.23>=2.54-.152*p.z)),'Possible ice in dry triangle '+i/3);
- });
- mesh.material=materials;
- const wave=reconstruction(mesh,{value:new T.Matrix4()},[.38,0,0],0,0xffce90);
- wave(.5);
- assert.equal(mesh.material.defines.PURE_DRIFT,undefined);
- assert.equal(mesh.material.uniforms,base.uniforms);
- wave(1);
- assert.equal(mesh.material,materials);
- assert.equal(mesh.visible,true);
- wave(0);
- assert.equal(mesh.material,materials);
- assert.equal(mesh.visible,false);
- console.log('PASS snowfield surfaces',original.length,'triangles,',dry.count/3,'dry,',bank.count/3,'mixed');
+ assert.equal(drifts.partition,undefined,'Drifts is now a single pure-snowfield shader without ice channel');
+ console.log('PASS snowfield surfaces (pure snowfield drifts, clean ice deck, 64 spindrift, no sun shaft)');
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

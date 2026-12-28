@@ -33,31 +33,20 @@ export function steppeLife(layers){
  };
  const from=[-8.59,8.09,-12.27],tint=new T.Vector3(1,1,1);
  const window=airBeam(layers,{from,to:[1.06,-.85,1.51],
-  phase:.59,density:.013,radius:1.54,color:[1,.781,.427],tint});
+  phase:.59,density:0,radius:1.54,color:[1,.781,.427],tint});
+ // Steppe opens by sweeping warm sunlight across the pasture and horizon
+ // without a volumetric overhead spotlight shaft. Skip per-eye hull clipping.
+ layers.beamEye=null;
  return state=>{
   const live=(state.zones?.far??state.reveal)>.001;
   fluff(state,live);
   current=state;
   layers.wakeEye();
-  const {theatreCues,beamShape,beamOpacity,beamStart,passage}=layers.uniforms;
-  const age=state.solarAge;
-  if(state.prologue){
-   // Match the projection in cloudGap. Direct adds the shaft after tone
-   // mapping, so preserve its warm edge against the bright cloud layer.
-   beamStart.value.x=from[0]-12*(1-passage.value.x);
-   beamOpacity.value=.18;
-   if(state.accumulation==='direct')tint.set(1.72,1.12,.35);
-   else tint.set(1,.85,.61);
-   const swell=T.MathUtils.smoothstep(age,-.3,.8)*(1-T.MathUtils.smoothstep(age,2.2,4.8));
-   beamShape.value.w=.071*swell;
-  }else{
-   beamStart.value.x=from[0];
-   beamOpacity.value=.06;
-   tint.setScalar(1);
-   // Retire the residual .00189 density after the short opening.
-   const tail=age==null?1:1-T.MathUtils.smoothstep(age,4.8,7.2);
-   beamShape.value.w=.021*theatreCues.value.x*(1.-theatreCues.value.z*.91)*tail;
-  }
-  window(state,live&&beamShape.value.w>.001);
+  const {beamShape,beamOpacity,beamStart}=layers.uniforms;
+  beamStart.value.x=from[0];
+  beamOpacity.value=0;
+  tint.setScalar(1);
+  beamShape.value.w=0;
+  window(state,false);
  };
 }

@@ -78,43 +78,40 @@ const frozen=`
   float path=inversesqrt(1.-eta*eta*(1.-v.y*v.y));
   vec2 drift=-v.xz*(eta*path);
   vec2 uv=p.xz/4.71+.5;
-  vec2 pos=uv+drift*.009;
+  vec2 pos=uv+drift*.007;
   vec3 mask=texture2D(fissureMap,pos).rgb;
   #ifdef ICE_FIELD
   float veil=dye.x+.41*(stageDetail>0.?dye.y:.5);
   #else
   float veil=snowNoise(p.xz*.84)+.41*(stageDetail>0.?snowNoise(p.xz*6.):.5);
   #endif
-  mediump vec3 absorption=exp(-vec3(.45,.09,.05)*.35*path);
-  mediump vec3 deep=vec3(.008,.043,.077)*(.62+.48*veil);
-  deep+=vec3(.085,.17,.21)*(mask.g+.27*mask.r);
-  mediump vec3 c=deep*absorption*(.19+.81*lightLevel);
-  float fres=schlick(.018,dot(v,n));
+  // Clean translucent glacial ice instead of an opaque black disc or harsh plastic bubbles.
+  mediump vec3 absorption=exp(-vec3(.32,.11,.06)*.30*path);
+  mediump vec3 deep=vec3(.048,.094,.145)*(.72+.36*veil);
+  deep+=vec3(.095,.135,.175)*(.10*mask.g+.14*mask.r);
+  mediump vec3 c=deep*absorption*(.26+.74*lightLevel);
+  float fres=schlick(.022,dot(v,n));
   vec3 reflectRay=reflect(-v,n);
   mediump vec3 sky=snowSkyRadiance(reflectRay);
-  c+=sky*fres*(.26+.27*veil);
+  c+=sky*fres*(.36+.22*veil);
   float heating=light*(.72+.32*theatreCues.x);
   float d=length(p.xz-base);
   if(heating>0.){
    float ring=gesture.y>=0.?bell((d-2.3*gesture.y)/.15)*airMotion:0.;
-   vec3 fracture=normalize(vec3(ice.r+.001,.081,ice.g+.002));
-   float gold=pow(max(0.,dot(reflect(-v,fracture),sun)),120.);
-   float gleam=pow(max(0.,dot(-v,sun)),10.);
-   c+=mask.r*sunGold*heating*(.162+1.1*ring+.85*gold+.24*gleam);
-   vec3 h=normalize(v+sun);
-   float smear=exp2(-sq(h.x*6.3)-sq(h.z*1.37))*(1.+.58*ice.r);
-   float highlight=.084*ggx(n,v,sun,.08,varN)+.5*smear;
-   c+=sunGold*heating*(highlight+.022)*(1.+.26*gesture.w);
+   float subtleCrack=mask.r*(.045+.36*ring);
+   c+=subtleCrack*sunGold*heating;
+   // Crisp, natural low-angle GGX sun sheen — no blurry artificial yellow smear band.
+   float highlight=.145*ggx(n,v,sun,.135,varN);
+   c+=sunGold*heating*(highlight+.018)*(1.+.20*gesture.w);
   }
-  // A warm pulse travels along the refracted cracks before direct sun.
-  if(uRitual.x>0.)c+=vec3(.24,.108,.024)*mask.r*uRitual.x*bell((d-uRitual.y)/.21);
+  if(uRitual.x>0.)c+=vec3(.18,.095,.030)*mask.r*uRitual.x*bell((d-uRitual.y)/.21);
   if(dancerGain>0.&&length(p.xz)<2.5){
    vec2 at=(gl_FragCoord.xy-viewport.xy)/viewport.zw+n.xz*.018;
    vec4 actor=textureLod(dancerMap,at,0.);
    vec3 image=pow(clamp(actor.rgb/max(.002,actor.a),0.,1.),vec3(2.2));
    c=mix(c,image*absorption*vec3(.89,1.,1.06),min(.76,actor.a*(.57+fres)));
   }
-  return c*(.83+.17*atlas.r);
+  return c*(.86+.14*atlas.r);
  }
  vec3 frozenBank(vec3 v,vec3 atlas,vec3 fine,float r,float direct,float snow,float tint,vec2 dye){
   vec3 micro=texture2D(grainMap,tile).rgb;
@@ -178,7 +175,7 @@ export const deck={colourNoise:true,steadyGeometry:icePlane,fields:{iceField:'IC
   dye=field.ba;
   #endif
   float snow=0.;
-  if(r>1.35){
+  if(r>1.05){
    #ifdef ICE_FIELD
    float bias=(256.*field.r+field.g)*(.49/257.);
    #else
@@ -186,44 +183,17 @@ export const deck={colourNoise:true,steadyGeometry:icePlane,fields:{iceField:'IC
    float feather=snowNoise(p.xz*vec2(3.6,8.3)+carve*.46);
    float bias=.32*carve+.17*feather;
    #endif
-   float rim=smoothstep(1.72,2.35,r+fine.r*.18+bias-.12);
-   rim=max(rim,smoothstep(2.12,2.29,r));
-   snow=smoothstep(.38,.79,rim+.27*fine.r-.12);
+   // Wide organic frosted snow transition so the glacial pond blends naturally.
+   float rim=smoothstep(1.22,2.28,r+fine.r*.26+bias*.75-.10);
+   rim=max(rim,smoothstep(2.04,2.29,r));
+   snow=smoothstep(.26,.82,rim+.28*fine.r-.10);
   }
   vec3 c=frozenBank(v,atlas,fine,r,direct,snow,1.,dye);
   return groundDancer(c,p.xz);
  }`};
 
-// The channel can reach at most 2.54 - .152*z + .23 from x=.174*z.
-// Each bit describes a half-space. Only a bit shared by all three vertices
-// proves the entire triangle is dry, even at the extrema of the sine/noise.
-function partitionDrifts(mesh,material){
- const {geometry}=mesh,{position}=geometry.attributes,{index}=geometry;
- if(!index||geometry.groups.length)return material;
- mesh.updateWorldMatrix(true,false);
- const vertex=new T.Vector3(),region=new Uint8Array(position.count);
- for(let i=0;i<region.length;i++){
-  const {x,z}=vertex.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
-  region[i]=(z> -2.299?1:0)|(x-.022*z>2.771?2:0)|(-x+.326*z>2.771?4:0);
- }
- const bank=[],field=[];
- for(let i=0;i<index.count;i+=3){
-  const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
-  const dry=region[a]&region[b]&region[c];
-  (dry?field:bank).push(a,b,c);
- }
- if(!field.length||!bank.length)return material;
- index.array.set(bank);index.array.set(field,bank.length);
- index.needsUpdate=true;
- geometry.addGroup(0,bank.length,0);
- geometry.addGroup(bank.length,field.length,1);
- const snow=material.clone();
- snow.uniforms=material.uniforms;
- snow.defines.PURE_DRIFT=1;
- return [material,snow];
-}
-
-export const drifts={colourNoise:true,fields:{morningMap:'ICE_AIR'},partition:partitionDrifts,fragment:frozen+`
+// Continuous sunlit snowfield around the central glacial deck (no disconnected far ice channel).
+export const drifts={fields:{morningMap:'ICE_AIR'},fragment:frozen+`
  vec3 finishSurface(vec3 v,vec3 atlas){
   float r=length(p.xz);
   mediump vec3 fine=texture2D(dataMap,tile).rgb;
@@ -233,16 +203,8 @@ export const drifts={colourNoise:true,fields:{morningMap:'ICE_AIR'},partition:pa
   atlas=mix(atlas,vec3(1.,1.,0.),smoothstep(11.5,15.,r));
   float direct=bankSun(atlas,r)*(1.-actorShade(p,sun,7.5));
   float tint=mix(1.,.71+.36*drift.r+.23*drift.b,smoothstep(2.3,3.,r));
-  #ifdef PURE_DRIFT
   vec3 bank=bankNormal(texture2D(grainMap,tile).rgb,r);
   vec3 c=powderLight(v,bank,fine,atlas,direct,normalVariance(bank))*tint;
-  #else
-  float groove=abs(p.x-.174*p.z+.23*sin(p.z*2.));
-  float band=smoothstep(2.3,3.4,-p.z)*(1.-smoothstep(1.55-.115*p.z,2.54-.152*p.z,
-           groove+.27*fine.r+.38*drift.b));
-  float snow=1.-band*.94;
-  vec3 c=frozenBank(v,atlas,fine,r,direct,snow,tint,vec2(0.));
-  #endif
   if(r>13.6)c=mix(c,snowHorizon(-v),smoothstep(13.6,21.7,r));
   return c;
  }`};

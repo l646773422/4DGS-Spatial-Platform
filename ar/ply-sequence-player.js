@@ -11,7 +11,7 @@ export const SWITCH_MIN_DOT = 0.85;
 export const SWITCH_HOLD_MAX_MS = 120;
 export const UPCOMING_LOOKAHEAD = 3;
 export const MAX_PENDING_SORTS = 4;
-export const SLOT_COOLDOWN_FRAMES = 2;
+export const SLOT_COOLDOWN_FRAMES = 5;
 
 export class PlySequenceController extends SequenceWorkerClient {
   constructor(actor, sequence) {
@@ -121,7 +121,9 @@ export class PlySequenceController extends SequenceWorkerClient {
     const workerUrl = new URL('./ply-sequence-worker.js?v=49', import.meta.url);
     const phone = isMobilePhone();
     const cores = globalThis.navigator?.hardwareConcurrency || 4;
-    const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? (cores >= 8 ? 3 : 2) : 4);
+    // Cap headset decode workers to 2 so 4DV1 decoding (>100 fps on 2 workers)
+    // leaves mobile big-core headroom for Chromium's XR render & GPU threads.
+    const maxDecode = phone ? 1 : (isConstrainedXrDevice() ? 2 : 4);
     const decodeCount = phone ? 1 : Math.min(maxDecode, Math.max(2, cores - 2));
     this.startWorkers(workerUrl, decodeCount);
   }
@@ -401,6 +403,7 @@ export class PlySequenceController extends SequenceWorkerClient {
         lastActiveFrame: -1,
         sortedBack: null,
         uploading: false,
+        gpuTouched: false,
         uploadGen: 0,
         resource: actor.renderer.createStaticSlot(i, plan.rows),
       });
@@ -518,14 +521,20 @@ export class PlySequenceController extends SequenceWorkerClient {
   stepUploads(currentIdx, dir, budgetMs = null) {
     const renderer = this.actor.renderer;
     if (!renderer || this.disposed) return;
-    if (budgetMs == null) budgetMs = isConstrainedXrDevice() ? 2.0 : 3.0;
+    const constrained = isConstrainedXrDevice();
+    if (budgetMs == null) budgetMs = constrained ? 1.6 : 3.0;
+    // Spread 120k chunk4dv uploads (~1.93 MiB packed) smoothly across 2 XR frames
+    // (1.0 MiB steady, 2.0 MiB when <=2 frames ahead) to avoid single-frame Chromium
+    // command-buffer IPC spikes while sustaining >30 fps upload headroom at 72 Hz.
+    const baseMaxBytes = constrained ? 1048576 : Infinity;
+    const urgentMaxBytes = constrained ? 2097152 : Infinity;
 
     this.pruneStaleDecoded(currentIdx, dir);
     const startMs = performance.now();
     let stepBytesTotal = 0;
     const N = this.frameCount;
     const window = this.keepWindow();
-    while (performance.now() - startMs < budgetMs) {
+    while (performance.now() - startMs < budgetMs && stepBytesTotal < urgentMaxBytes) {
       if (!this.uploadJob) {
         if (!this.decodedQueue.size) break;
         const targetFrame = this.pickNextDecodedFrame(currentIdx, dir);
@@ -578,10 +587,15 @@ export class PlySequenceController extends SequenceWorkerClient {
       }
 
       if (this.uploadJob) {
+        const jobAhead = (((this.uploadJob.targetFrame - currentIdx) * dir) % N + N) % N;
+        const maxStepBytes = jobAhead <= 2 ? urgentMaxBytes : baseMaxBytes;
         const remaining = budgetMs - (performance.now() - startMs);
-        if (remaining <= 0.5) break;
+        const remainingBytes = maxStepBytes - stepBytesTotal;
+        // Never let registerSlotInSortWorker starve the first upload batch of a frame.
+        if (remainingBytes <= 0 || (stepBytesTotal > 0 && remaining <= 0.4)) break;
+        const stepBudget = stepBytesTotal === 0 ? Math.max(0.6, remaining) : remaining;
         try {
-          const status = renderer.stepStaticSlotUpload(this.uploadJob.glJob, remaining, false);
+          const status = renderer.stepStaticSlotUpload(this.uploadJob.glJob, stepBudget, false, remainingBytes);
           stepBytesTotal += status.stepBytes || 0;
           this.stats.slotUploadBytes += status.stepBytes || 0;
           if (status.done) {
@@ -743,6 +757,8 @@ export class PlySequenceController extends SequenceWorkerClient {
 
     const N = this.frameCount;
     const active = this.activeSlot;
+    const playingXr = this.actor.playing && isConstrainedXrDevice();
+    const sortMinInterval = 1000 / (playingXr ? Math.min(12, this.actor.sortHz) : this.actor.sortHz);
 
     // Priority 1: Active slot urgently stale (> ~20 deg off) -> re-sort immediately
     if (active && !active.uploading && active.frameIndex >= 0) {
@@ -753,9 +769,10 @@ export class PlySequenceController extends SequenceWorkerClient {
     }
 
     // Priority 2: Held switch target or imminent upcoming frames (< UPCOMING_DOT) must not starve
+    const upcomingDot = playingXr ? 0.94 : UPCOMING_DOT;
     if (this.pendingSwitchIdx >= 0) {
       const heldSlot = this.findSlotForFrame(this.pendingSwitchIdx);
-      if (heldSlot && heldSlot !== active && !heldSlot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(heldSlot)) < UPCOMING_DOT) {
+      if (heldSlot && heldSlot !== active && !heldSlot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(heldSlot)) < upcomingDot) {
         this.dispatchSort(heldSlot, cameraBack, now);
         return;
       }
@@ -764,20 +781,23 @@ export class PlySequenceController extends SequenceWorkerClient {
     for (let step = 1; step <= lookaheadSteps; step++) {
       const idx = ((currentIdx + step * dir) % N + N) % N;
       const slot = this.findSlotForFrame(idx);
-      if (slot && slot !== active && !slot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(slot)) < UPCOMING_DOT) {
+      if (slot && slot !== active && !slot.uploading && this.dotBack(cameraBack, this.effectiveSortedBack(slot)) < upcomingDot) {
         this.dispatchSort(slot, cameraBack, now);
         return;
       }
     }
 
-    // Priority 3: Active normal / fine tracking
+    // Priority 3: Active normal / fine tracking. During active 25 fps playback on
+    // constrained XR, fresh frames arrive pre-sorted every 40 ms so normal head
+    // motion (<10 deg) should not spam extra 480 KiB order-buffer uploads.
     if (active && !active.uploading && active.frameIndex >= 0) {
       const dot = this.dotBack(cameraBack, this.effectiveSortedBack(active));
-      if (dot < STALE_DOT) {
+      const staleDot = playingXr ? 0.985 : STALE_DOT;
+      if (dot < staleDot && (!playingXr || now - this.lastSortSent >= sortMinInterval)) {
         this.dispatchSort(active, cameraBack, now);
         return;
       }
-      if (dot < FINE_DOT && now - this.lastSortSent >= 1000 / this.actor.sortHz) {
+      if (!playingXr && dot < FINE_DOT && now - this.lastSortSent >= sortMinInterval) {
         this.dispatchSort(active, cameraBack, now);
         return;
       }
@@ -790,7 +810,7 @@ export class PlySequenceController extends SequenceWorkerClient {
     const warming = !this.initialViewWarmed;
     const p4Dot = warming ? STALE_DOT : URGENT_ACTIVE_DOT;
     const p4Steps = warming ? N : Math.min(N, UPCOMING_LOOKAHEAD + 3);
-    if (!warming && now - this.lastSortSent < 1000 / this.actor.sortHz) return;
+    if (!warming && now - this.lastSortSent < sortMinInterval) return;
     for (let step = 0; step < p4Steps; step++) {
       const idx = ((currentIdx + step * dir) % N + N) % N;
       const slot = this.findSlotForFrame(idx);
@@ -852,6 +872,16 @@ export class PlySequenceController extends SequenceWorkerClient {
     const resident = this.findSlotForFrame(currentIdx);
     if (resident && resident !== this.activeSlot) {
       this.activateSlot(resident);
+    }
+    // Commit/tile at most one preloaded slot's GPU textures per prologue frame so
+    // Adreno/ANGLE does not stall 50-190 ms per slot when awaken starts advancing frames.
+    if (actor.renderer?.touchStaticSlot) {
+      for (const slot of this.slots) {
+        if (!slot.gpuTouched && !slot.uploading && slot.frameIndex >= 0 && slot.resource.active > 0) {
+          if (actor.renderer.touchStaticSlot(slot.resource)) slot.gpuTouched = true;
+          break;
+        }
+      }
     }
     this.pumpPrefetch(currentIdx);
     this.requestNextSort(currentIdx, dir, actor.camera.back, now);
