@@ -4,20 +4,25 @@ using UnityEngine;
 using UnityEngine.XR;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.XR.OpenXR.Features.Interactions;
 #endif
 
 namespace Lumina.Playback
 {
     /// <summary>
     /// Unified desktop + OpenXR controller + bare-hand pinch input wrapper.
-    /// Transforms all XR controller 6DoF poses through XrOriginRig into world space so
-    /// controller rays, props, dock, lobby posters, and hem-brush align 1:1 with the user's hands.
-    /// When controllers are not tracked in VR, falls back seamlessly to OpenXrHandsBridge pinch-aim ray.
+    /// Always reads OpenXR AIM / POINTER pose (pointerPosition/pointerRotation, NOT grip sword pose!)
+    /// from OculusTouchController / KHRSimpleController / HandInteractionProfile (XR_EXT_hand_interaction),
+    /// transforms through XrOriginRig into world space, and fuses XR_EXT_hand_interaction pinchValue /
+    /// pointerActivated with 21-joint OpenXrHandsBridge pinch so clicking works reliably with both
+    /// PICO controllers and bare hands.
     /// </summary>
     public sealed class XrInputAdapter
     {
-        private readonly List<InputDevice> _rightHand = new List<InputDevice>();
-        private readonly List<InputDevice> _leftHand = new List<InputDevice>();
+        private readonly List<UnityEngine.XR.InputDevice> _rightHand = new List<UnityEngine.XR.InputDevice>();
+        private readonly List<UnityEngine.XR.InputDevice> _leftHand = new List<UnityEngine.XR.InputDevice>();
         private bool _prevPrimary;
         private bool _prevSecondary;
         private bool _prevRightGrip;
@@ -25,6 +30,7 @@ namespace Lumina.Playback
         private bool _prevMenu;
         private bool _prevRightTrigger;
         private bool _prevLeftTrigger;
+        private string _lastPointerSource = "";
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -66,6 +72,8 @@ namespace Lumina.Playback
         public bool HasLeftController { get; private set; }
         public Vector3 LeftControllerPos { get; private set; }
         public Quaternion LeftControllerRot { get; private set; } = Quaternion.identity;
+
+        public string ActivePointerSource => _lastPointerSource;
 
         public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null)
         {
@@ -155,59 +163,162 @@ namespace Lumina.Playback
                 return;
             }
 
-            InputDevices.GetDevicesAtXRNode(XRNode.RightHand, _rightHand);
-            InputDevices.GetDevicesAtXRNode(XRNode.LeftHand, _leftHand);
-
             bool primary = false, secondary = false, rGrip = false, lGrip = false, menu = false;
-            float rTrigVal = 0f, lTrigVal = 0f;
+            bool rTriggerActive = false;
+            bool lTriggerActive = false;
+            string sourceLabel = "None";
 
-            if (_rightHand.Count > 0)
+#if ENABLE_INPUT_SYSTEM
+            // 1. Inspect OpenXR InputSystem devices directly so we ALWAYS get aim/pose (pointerPosition/pointerRotation)
+            //    rather than grip/pose (devicePosition/deviceRotation, which points like holding a sword!).
+            HandInteractionProfile.HandInteraction rightHandInter = null;
+            HandInteractionProfile.HandInteraction leftHandInter = null;
+            XRController rightPhysCtrl = null;
+            XRController leftPhysCtrl = null;
+
+            var allDevices = InputSystem.devices;
+            for (int i = 0; i < allDevices.Count; i++)
             {
-                var r = _rightHand[0];
-                bool tracked = !r.TryGetFeatureValue(CommonUsages.isTracked, out bool tr) || tr;
-                if (tracked &&
-                    r.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rPos) &&
-                    r.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rRot))
+                var dev = allDevices[i];
+                if (dev == null || !dev.enabled) continue;
+
+                bool isRight = HasUsage(dev, UnityEngine.InputSystem.CommonUsages.RightHand);
+                bool isLeft = HasUsage(dev, UnityEngine.InputSystem.CommonUsages.LeftHand);
+                if (!isRight && !isLeft) continue;
+
+                if (dev is HandInteractionProfile.HandInteraction hi)
                 {
+                    if (isRight) rightHandInter = hi;
+                    else leftHandInter = hi;
+                }
+                else if (dev is XRController xrc)
+                {
+                    // Physical controller (OculusTouchController, KHRSimpleController, etc.)
+                    if (isRight) rightPhysCtrl = xrc;
+                    else leftPhysCtrl = xrc;
+                }
+            }
+
+            // 1A. Physical Controllers (when hands are NOT currently overriding them, or when physical controller is tracked)
+            bool physRightTracked = rightPhysCtrl != null && TryReadControllerAimPose(rightPhysCtrl, out Vector3 prPos, out Quaternion prRot);
+            bool physLeftTracked = leftPhysCtrl != null && TryReadControllerAimPose(leftPhysCtrl, out Vector3 plPos, out Quaternion plRot);
+
+            // On PICO, when bare hands are active (XRHandSubsystem tracking hands), OculusTouchController may still report stale state.
+            // Prefer physical controller if its isTracked is true AND bare hands are NOT actively tracked (or if controller trigger/buttons are pressed).
+            bool handsTrackedNow = hands != null && hands.AnyHandTracked;
+
+            if (physLeftTracked && !handsTrackedNow)
+            {
+                HasLeftController = true;
+                LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(plPos) : plPos;
+                LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(plRot) : plRot;
+                ReadControllerButtons(leftPhysCtrl, isRight: false, ref primary, ref secondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
+            }
+
+            if (physRightTracked && !handsTrackedNow)
+            {
+                HasRightController = true;
+                RightPointerIsHandAim = false;
+                RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(prPos) : prPos;
+                RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(prRot) : prRot;
+                ReadControllerButtons(rightPhysCtrl, isRight: true, ref primary, ref secondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
+                sourceLabel = $"Controller({rightPhysCtrl.layout}:aimPose)";
+            }
+
+            // 1B. Bare Hand Tracking: use PICO OS calibrated XR_EXT_hand_interaction aimPose (pointerPosition/pointerRotation)
+            //     and fuse XR_EXT_hand_interaction pinchValue/pointerActivated with 21-joint OpenXrHandsBridge pinch!
+            if (!HasRightController)
+            {
+                HandInteractionProfile.HandInteraction activeHi = null;
+                bool hiRightOk = rightHandInter != null && TryReadHandAimPose(rightHandInter, out Vector3 hiRPos, out Quaternion hiRRot);
+                bool hiLeftOk = leftHandInter != null && TryReadHandAimPose(leftHandInter, out Vector3 hiLPos, out Quaternion hiLRot);
+
+                if (hiRightOk && (hands == null || hands.RightHand.Tracked || !hands.LeftHand.Tracked))
+                {
+                    activeHi = rightHandInter;
                     HasRightController = true;
-                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(rPos) : rPos;
-                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(rRot) : rRot;
+                    RightPointerIsHandAim = true;
+                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiRPos) : hiRPos;
+                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiRRot) : hiRRot;
+                    sourceLabel = "HandInteraction(Right:aimPose)";
                 }
-                if (r.TryGetFeatureValue(CommonUsages.deviceVelocity, out Vector3 rVel))
+                else if (hiLeftOk)
                 {
-                    RightControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(rVel) : rVel;
+                    activeHi = leftHandInter;
+                    HasRightController = true;
+                    RightPointerIsHandAim = true;
+                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiLPos) : hiLPos;
+                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiLRot) : hiLRot;
+                    sourceLabel = "HandInteraction(Left:aimPose)";
                 }
-                r.TryGetFeatureValue(CommonUsages.primaryButton, out primary);
-                r.TryGetFeatureValue(CommonUsages.secondaryButton, out secondary);
-                r.TryGetFeatureValue(CommonUsages.gripButton, out rGrip);
-                r.TryGetFeatureValue(CommonUsages.trigger, out rTrigVal);
-                if (r.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick))
-                    TurnAxis = stick.x;
-            }
 
-            if (_leftHand.Count > 0)
+                if (activeHi != null)
+                {
+                    float pinchVal = activeHi.pinchValue != null ? activeHi.pinchValue.ReadValue() : 0f;
+                    float actVal = activeHi.pointerActivateValue != null ? activeHi.pointerActivateValue.ReadValue() : 0f;
+                    bool actBtn = activeHi.pointerActivated != null && activeHi.pointerActivated.isPressed;
+                    bool hiPinch = pinchVal > 0.60f || actVal > 0.60f || actBtn;
+                    bool jointPinch = hands != null && hands.HandPinchHeld;
+                    rTriggerActive = hiPinch || jointPinch;
+                    if (hands != null) RightControllerVelocity = hands.HandAimVelocity;
+                }
+            }
+#endif
+
+            // 2. Fallback to UnityEngine.XR.InputDevices (only if InputSystem didn't provide physical controller & hands aren't active)
+            if (!HasRightController && (hands == null || !hands.AnyHandTracked))
             {
-                var l = _leftHand[0];
-                bool tracked = !l.TryGetFeatureValue(CommonUsages.isTracked, out bool tr) || tr;
-                if (tracked &&
-                    l.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 lPos) &&
-                    l.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion lRot))
+                InputDevices.GetDevicesAtXRNode(XRNode.RightHand, _rightHand);
+                InputDevices.GetDevicesAtXRNode(XRNode.LeftHand, _leftHand);
+
+                if (_rightHand.Count > 0)
                 {
-                    HasLeftController = true;
-                    LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(lPos) : lPos;
-                    LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(lRot) : lRot;
+                    var r = _rightHand[0];
+                    bool isHandDevice = (r.characteristics & InputDeviceCharacteristics.HandTracking) != 0;
+                    bool tracked = !r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tr) || tr;
+                    if (!isHandDevice && tracked &&
+                        r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.devicePosition, out Vector3 rPos) &&
+                        r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out Quaternion rRot))
+                    {
+                        HasRightController = true;
+                        RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(rPos) : rPos;
+                        RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(rRot) : rRot;
+                        sourceLabel = $"XRNode({r.name}:devicePose)";
+                    }
+                    if (r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceVelocity, out Vector3 rVel))
+                        RightControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(rVel) : rVel;
+                    r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out primary);
+                    r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton, out secondary);
+                    r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.gripButton, out rGrip);
+                    if (r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trigger, out float rTrigVal) && rTrigVal > 0.65f)
+                        rTriggerActive = true;
+                    if (r.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Vector2 stick))
+                        TurnAxis = stick.x;
                 }
-                l.TryGetFeatureValue(CommonUsages.menuButton, out menu);
-                l.TryGetFeatureValue(CommonUsages.gripButton, out lGrip);
-                l.TryGetFeatureValue(CommonUsages.trigger, out lTrigVal);
-                if (l.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick))
-                    MoveStick = stick;
+
+                if (_leftHand.Count > 0 && !HasLeftController)
+                {
+                    var l = _leftHand[0];
+                    bool isHandDevice = (l.characteristics & InputDeviceCharacteristics.HandTracking) != 0;
+                    bool tracked = !l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tr) || tr;
+                    if (!isHandDevice && tracked &&
+                        l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.devicePosition, out Vector3 lPos) &&
+                        l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out Quaternion lRot))
+                    {
+                        HasLeftController = true;
+                        LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(lPos) : lPos;
+                        LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(lRot) : lRot;
+                    }
+                    l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.menuButton, out menu);
+                    l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.gripButton, out lGrip);
+                    if (l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trigger, out float lTrigVal) && lTrigVal > 0.65f)
+                        lTriggerActive = true;
+                    if (l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Vector2 stick))
+                        MoveStick = stick;
+                }
             }
 
-            bool rTrig = rTrigVal > 0.65f;
-            bool lTrig = lTrigVal > 0.65f;
-
-            // Seamless bare-hand pinch aim fallback when physical controllers are set down
+            // 3. Final fallback: 21-joint OpenXrHandsBridge shoulder-to-pinch ray + joint pinch
             if (!HasRightController && hands != null && hands.HasHandAimRay)
             {
                 HasRightController = true;
@@ -215,15 +326,23 @@ namespace Lumina.Playback
                 RightControllerPos = hands.HandAimOrigin;
                 RightControllerRot = hands.HandAimRotation;
                 RightControllerVelocity = hands.HandAimVelocity;
-                RightTriggerPressed = hands.HandPinchPressed;
-                RightTriggerReleased = hands.HandPinchReleased;
-                RightTriggerHeld = hands.HandPinchHeld;
+                rTriggerActive = hands.HandPinchHeld;
+                sourceLabel = hands.ActiveAimIsLeftHand ? "Hand21(Left:shoulderPinch)" : "Hand21(Right:shoulderPinch)";
             }
-            else
+
+            if (sourceLabel != _lastPointerSource)
             {
-                RightTriggerPressed = rTrig && !_prevRightTrigger;
-                RightTriggerReleased = !rTrig && _prevRightTrigger;
-                RightTriggerHeld = rTrig;
+                _lastPointerSource = sourceLabel;
+                Debug.Log($"[Lumina.Input] Active VR pointer -> {sourceLabel}");
+            }
+
+            RightTriggerPressed = rTriggerActive && !_prevRightTrigger;
+            RightTriggerReleased = !rTriggerActive && _prevRightTrigger;
+            RightTriggerHeld = rTriggerActive;
+
+            if (RightTriggerPressed)
+            {
+                Debug.Log($"[Lumina.Input] VR Click/Pinch PRESSED ({sourceLabel}) origin={RightControllerPos:F2} dir={(RightControllerRot * Vector3.forward):F2}");
             }
 
             if (primary && !_prevPrimary) PlayPausePressed = true;
@@ -231,15 +350,147 @@ namespace Lumina.Playback
             if (rGrip && !_prevRightGrip) ToggleHudPressed = true;
             if (lGrip && !_prevLeftGrip) TogglePalmPressed = true;
             if (menu && !_prevMenu) ToggleBenchPressed = true;
-            if (lTrig && !_prevLeftTrigger) CycleXrayPressed = true;
+            if (lTriggerActive && !_prevLeftTrigger) CycleXrayPressed = true;
 
             _prevPrimary = primary;
             _prevSecondary = secondary;
             _prevRightGrip = rGrip;
             _prevLeftGrip = lGrip;
             _prevMenu = menu;
-            _prevRightTrigger = rTrig;
-            _prevLeftTrigger = lTrig;
+            _prevRightTrigger = rTriggerActive;
+            _prevLeftTrigger = lTriggerActive;
         }
+
+#if ENABLE_INPUT_SYSTEM
+        private static bool HasUsage(UnityEngine.InputSystem.InputDevice dev, UnityEngine.InputSystem.Utilities.InternedString usage)
+        {
+            var usages = dev.usages;
+            for (int i = 0; i < usages.Count; i++)
+                if (usages[i] == usage) return true;
+            return false;
+        }
+
+        private static bool TryReadControllerAimPose(XRController ctrl, out Vector3 pos, out Quaternion rot)
+        {
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+            if (ctrl == null) return false;
+
+            var trackedCtrl = ctrl.TryGetChildControl<ButtonControl>("isTracked");
+            if (trackedCtrl != null && !trackedCtrl.isPressed) return false;
+
+            // Prefer OpenXR aim/pose (pointer / pointerPosition / pointerRotation), NOT grip/pose (sword angle!)
+            var ptrPosePos = ctrl.TryGetChildControl<Vector3Control>("pointer/position");
+            var ptrPoseRot = ctrl.TryGetChildControl<QuaternionControl>("pointer/rotation");
+            if (ptrPosePos != null && ptrPoseRot != null)
+            {
+                Vector3 pp = ptrPosePos.ReadValue();
+                Quaternion pq = ptrPoseRot.ReadValue();
+                if (pp.sqrMagnitude > 1e-6f && (pq.x != 0f || pq.y != 0f || pq.z != 0f || pq.w != 0f))
+                {
+                    pos = pp;
+                    rot = pq;
+                    return true;
+                }
+            }
+
+            var ptrPos = ctrl.TryGetChildControl<Vector3Control>("pointerPosition");
+            var ptrRot = ctrl.TryGetChildControl<QuaternionControl>("pointerRotation");
+            if (ptrPos != null && ptrRot != null)
+            {
+                Vector3 p = ptrPos.ReadValue();
+                Quaternion q = ptrRot.ReadValue();
+                if (p.sqrMagnitude > 1e-6f && (q.x != 0f || q.y != 0f || q.z != 0f || q.w != 0f))
+                {
+                    pos = p;
+                    rot = q;
+                    return true;
+                }
+            }
+
+            Vector3 dp = ctrl.devicePosition != null ? ctrl.devicePosition.ReadValue() : Vector3.zero;
+            Quaternion dq = ctrl.deviceRotation != null ? ctrl.deviceRotation.ReadValue() : Quaternion.identity;
+            if (dp.sqrMagnitude > 1e-6f)
+            {
+                pos = dp;
+                rot = dq;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryReadHandAimPose(HandInteractionProfile.HandInteraction hi, out Vector3 pos, out Quaternion rot)
+        {
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+            if (hi == null) return false;
+
+            // Read OpenXR /input/aim/pose strictly from pointer / pointerPosition / pointerRotation (NEVER gripPose!)
+            if (hi.pointer != null)
+            {
+                if (hi.pointer.isTracked != null && !hi.pointer.isTracked.isPressed)
+                    return false;
+                if (hi.pointer.position != null && hi.pointer.rotation != null)
+                {
+                    Vector3 pp = hi.pointer.position.ReadValue();
+                    Quaternion pq = hi.pointer.rotation.ReadValue();
+                    if (pp.sqrMagnitude > 1e-6f && (pq.x != 0f || pq.y != 0f || pq.z != 0f || pq.w != 0f))
+                    {
+                        pos = pp;
+                        rot = pq;
+                        return true;
+                    }
+                }
+            }
+
+            if (hi.pointerPosition != null && hi.pointerRotation != null)
+            {
+                Vector3 p = hi.pointerPosition.ReadValue();
+                Quaternion q = hi.pointerRotation.ReadValue();
+                if (p.sqrMagnitude > 1e-6f && (q.x != 0f || q.y != 0f || q.z != 0f || q.w != 0f))
+                {
+                    pos = p;
+                    rot = q;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void ReadControllerButtons(
+            XRController ctrl, bool isRight,
+            ref bool primary, ref bool secondary, ref bool rGrip, ref bool lGrip,
+            ref bool menu, ref bool rTriggerActive, ref bool lTriggerActive)
+        {
+            var trigAxis = ctrl.TryGetChildControl<AxisControl>("trigger");
+            var trigBtn = ctrl.TryGetChildControl<ButtonControl>("triggerPressed");
+            bool trig = (trigAxis != null && trigAxis.ReadValue() > 0.65f) || (trigBtn != null && trigBtn.isPressed);
+
+            var gripBtn = ctrl.TryGetChildControl<ButtonControl>("gripPressed");
+            var gripAxis = ctrl.TryGetChildControl<AxisControl>("grip");
+            bool grip = (gripBtn != null && gripBtn.isPressed) || (gripAxis != null && gripAxis.ReadValue() > 0.65f);
+
+            var stick = ctrl.TryGetChildControl<Vector2Control>("thumbstick");
+
+            if (isRight)
+            {
+                rTriggerActive = trig;
+                rGrip = grip;
+                var primBtn = ctrl.TryGetChildControl<ButtonControl>("primaryButton");
+                var secBtn = ctrl.TryGetChildControl<ButtonControl>("secondaryButton");
+                if (primBtn != null) primary = primBtn.isPressed;
+                if (secBtn != null) secondary = secBtn.isPressed;
+                if (stick != null) TurnAxis = stick.ReadValue().x;
+            }
+            else
+            {
+                lTriggerActive = trig;
+                lGrip = grip;
+                var menuBtn = ctrl.TryGetChildControl<ButtonControl>("menu");
+                if (menuBtn != null) menu = menuBtn.isPressed;
+                if (stick != null) MoveStick = stick.ReadValue();
+            }
+        }
+#endif
     }
 }

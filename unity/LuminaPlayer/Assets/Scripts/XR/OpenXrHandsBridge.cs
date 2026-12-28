@@ -25,11 +25,13 @@ namespace Lumina.XR
 
         // Bare-hand aim ray & pinch edge detection (for controller-free PICO UI & interaction)
         public bool HasHandAimRay { get; private set; }
+        public bool ActiveAimIsLeftHand { get; private set; }
         public Vector3 HandAimOrigin { get; private set; }
         public Quaternion HandAimRotation { get; private set; } = Quaternion.identity;
         public bool HandPinchHeld { get; private set; }
         public bool HandPinchPressed { get; private set; }
         public bool HandPinchReleased { get; private set; }
+        public float HandPinchDistance { get; private set; } = 1f;
         public Vector3 HandAimVelocity { get; private set; }
 
         public string ActiveSkinLabel => skinMode switch
@@ -234,19 +236,23 @@ namespace Lumina.XR
             {
                 HandPinchHeld = false;
                 HandPinchReleased = _prevPinchHeld;
+                HandPinchDistance = 1f;
+                ActiveAimIsLeftHand = false;
                 _prevPinchHeld = false;
                 _hasSmoothedAim = false;
                 return;
             }
 
+            ActiveAimIsLeftHand = !primary.IsRight;
             Vector3 thumbTip = ToVec3(primary.Joints[4]);
             Vector3 indexTip = ToVec3(primary.Joints[8]);
             Vector3 indexMcp = ToVec3(primary.Joints[5]);
             Vector3 pinchMid = (thumbTip + indexTip) * 0.5f;
             float pinchDist = Vector3.Distance(thumbTip, indexTip);
+            HandPinchDistance = pinchDist;
 
-            // Hysteresis prevents jittery clicks during pinch
-            bool pinched = _prevPinchHeld ? (pinchDist < 0.036f) : (pinchDist < 0.025f);
+            // Generous hysteresis prevents missed clicks or jittery release during bare-hand pinch
+            bool pinched = _prevPinchHeld ? (pinchDist < 0.040f) : (pinchDist < 0.028f);
             HandPinchPressed = pinched && !_prevPinchHeld;
             HandPinchReleased = !pinched && _prevPinchHeld;
             HandPinchHeld = pinched;
@@ -270,7 +276,9 @@ namespace Lumina.XR
             }
             else
             {
-                float alpha = 1f - Mathf.Exp(-dt * 18f);
+                // Damp aim jitter as fingers close into a pinch so the reticle stays locked on target
+                float smoothRate = pinchDist < 0.045f ? 5.5f : 18f;
+                float alpha = 1f - Mathf.Exp(-dt * smoothRate);
                 _smoothedAimDir = Vector3.Slerp(_smoothedAimDir, rawDir, alpha).normalized;
             }
 

@@ -67,25 +67,27 @@ namespace Lumina.XR
 
             Vector3 origin = input.RightControllerPos;
             Vector3 dir = input.RightControllerRot * Vector3.forward;
-            float rayLen = 4.2f;
+            float rayLen = 3.2f;
             bool hitSomething = Physics.Raycast(new Ray(origin, dir), out RaycastHit hit, 12f);
             if (hitSomething) rayLen = hit.distance;
 
-            _line.SetPosition(0, origin + dir * 0.02f);
+            _line.SetPosition(0, origin + dir * 0.015f);
             _line.SetPosition(1, origin + dir * rayLen);
 
             Color beamColor = input.RightTriggerHeld
-                ? new Color(1.0f, 0.90f, 0.52f, 1.0f)
-                : (input.RightPointerIsHandAim
-                    ? new Color(0.48f, 0.88f, 1.0f, 0.78f)
-                    : new Color(0.92f, 0.78f, 0.48f, 0.82f));
+                ? new Color(1.0f, 0.90f, 0.45f, 1.0f)
+                : (hitSomething
+                    ? new Color(1.0f, 0.84f, 0.48f, 0.92f)
+                    : (input.RightPointerIsHandAim
+                        ? new Color(0.55f, 0.86f, 1.0f, 0.55f)
+                        : new Color(0.90f, 0.78f, 0.52f, 0.65f)));
             if (_lineMat != null) _lineMat.color = beamColor;
 
             if (_reticle.gameObject.activeSelf != hitSomething) _reticle.gameObject.SetActive(hitSomething);
             if (hitSomething)
             {
                 _reticle.position = hit.point - dir * 0.008f;
-                float s = Mathf.Clamp(hit.distance * 0.0085f, 0.010f, 0.036f) * (input.RightTriggerHeld ? 1.35f : 1.0f);
+                float s = Mathf.Clamp(hit.distance * 0.010f, 0.014f, 0.042f) * (input.RightTriggerHeld ? 1.45f : 1.0f);
                 _reticle.localScale = Vector3.one * s;
                 if (_reticleMat != null) _reticleMat.color = beamColor;
             }
