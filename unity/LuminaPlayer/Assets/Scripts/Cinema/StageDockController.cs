@@ -302,16 +302,8 @@ namespace Lumina.Cinema
             _dockRoot = new GameObject("StagePillV2Dock");
             _dockRoot.transform.SetParent(transform, false);
 
-            // Exact dock-renderer.js frosted glass gradient: #ffffffee -> #ecf4f9d9 -> #c2d3e0cd, rim #ffffffdc
-            Texture2D glassPillTex = LuminaUiHelper.CreateRoundedPillTexture(
-                768, 138,
-                LuminaUiHelper.Hex(0xFFFFFF, 0.91f),
-                LuminaUiHelper.Hex(0xC2D3E0, 0.80f),
-                LuminaUiHelper.Hex(0xFFFFFF, 0.86f), 0.49f);
-            _ownedTextures.Add(glassPillTex);
-
             Texture2D focusPillTex = LuminaUiHelper.CreateRoundedPillTexture(
-                144, 110, Color.white, Color.white, Color.white, 0.49f);
+                140, 110, Color.white, Color.white, Color.white, 0.49f);
             _ownedTextures.Add(focusPillTex);
 
             Texture2D knobTex = LuminaUiHelper.CreateRoundedPillTexture(
@@ -331,20 +323,28 @@ namespace Lumina.Cinema
             _ownedTextures.Add(_texMore);
             _ownedTextures.Add(_texClose);
 
-            _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, glassPillTex, focusPillTex, knobTex);
-            _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, glassPillTex, focusPillTex, knobTex);
+            _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, focusPillTex, knobTex);
+            _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, focusPillTex, knobTex);
             _row1Go.SetActive(false);
             _dockRoot.SetActive(false);
         }
 
         private GameObject BuildRow(string name, int rowIndex, float yMeters, (string Id, float Width)[] spec,
-            Texture2D glassPillTex, Texture2D focusPillTex, Texture2D knobTex)
+            Texture2D focusPillTex, Texture2D knobTex)
         {
             float totalW = 0f;
             for (int i = 0; i < spec.Length; i++) totalW += spec[i].Width;
             const float rowH = 0.098f;
             const int pxH = 138;
             int pxW = Mathf.RoundToInt(totalW * 1400f);
+
+            // Exact aspect-matched frosted glass capsule (pxW x 138) so semicircular end-caps are 1:1 circles (r=69px)
+            Texture2D glassPillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                pxW, pxH,
+                LuminaUiHelper.Hex(0xFFFFFF, 0.91f),
+                LuminaUiHelper.Hex(0xC2D3E0, 0.80f),
+                LuminaUiHelper.Hex(0xFFFFFF, 0.86f), 0.49f);
+            _ownedTextures.Add(glassPillTex);
 
             var rowGo = new GameObject(name);
             rowGo.transform.SetParent(_dockRoot.transform, false);
@@ -375,9 +375,12 @@ namespace Lumina.Cinema
                 RawImage focusBg = null;
                 if (id != "title")
                 {
+                    // Inset focus capsule strictly inside outer r=69px pill (extra outer-edge margin on first/last cells)
+                    float padL = (i == 0 ? 14f : 8f) / pxW;
+                    float padR = (i == spec.Length - 1 ? 14f : 8f) / pxW;
                     focusBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"Focus_{id}", focusPillTex,
                         new Color(1f, 1f, 1f, 0f),
-                        new Vector2(u0 + 0.005f, 0.10f), new Vector2(u1 - 0.005f, 0.90f),
+                        new Vector2(u0 + padL, 14f / pxH), new Vector2(u1 - padR, 1f - 14f / pxH),
                         Vector2.zero, Vector2.zero);
                 }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
@@ -8,8 +9,9 @@ using Lumina.Core;
 namespace Lumina.Playback
 {
     /// <summary>
-    /// Asynchronous frame prefetcher for .gsseq v1 (PLY), v2 (SOG2), and v4 (4DV1).
-    /// Supports both local FileStream (zero-latency offline PICO playback) and HTTP Range streaming.
+    /// High-throughput asynchronous frame prefetcher for .gsseq v1 (PLY), v2 (SOG2), and v4 (4DV1).
+    /// Uses a generous sliding prefetch window (28 frames for Wi-Fi LAN), bounded concurrency,
+    /// and ArrayPool-backed zero-GC reads to eliminate 4DGS actor playback stutters on PICO.
     /// </summary>
     public sealed class SequenceStreamer : IDisposable
     {
@@ -23,26 +25,29 @@ namespace Lumina.Playback
         private readonly bool _filterIsolated;
         private readonly ConcurrentDictionary<int, DecodedGaussianFrame> _cache = new ConcurrentDictionary<int, DecodedGaussianFrame>();
         private readonly ConcurrentDictionary<int, byte> _inFlight = new ConcurrentDictionary<int, byte>();
+        private readonly SemaphoreSlim _concurrencyGate = new SemaphoreSlim(6, 6);
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _fileLock = new object();
         private FileStream _stream;
 
-        public SequenceStreamer(GsseqManifest manifest, string localFilePath, int prefetchAhead = 5, bool filterIsolated = false)
+        public int CachedFrameCount => _cache.Count;
+
+        public SequenceStreamer(GsseqManifest manifest, string localFilePath, int prefetchAhead = 16, bool filterIsolated = false)
         {
             Manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
             _localFilePath = localFilePath;
-            _prefetchAhead = Math.Max(1, prefetchAhead);
+            _prefetchAhead = Math.Max(4, prefetchAhead);
             _filterIsolated = filterIsolated;
             Calibration = manifest.ActorCalibration;
             _stream = new FileStream(_localFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         }
 
-        public SequenceStreamer(GsseqManifest manifest, LuminaLanClient lanClient, string remoteUrl, int prefetchAhead = 4, bool filterIsolated = false)
+        public SequenceStreamer(GsseqManifest manifest, LuminaLanClient lanClient, string remoteUrl, int prefetchAhead = 28, bool filterIsolated = false)
         {
             Manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
             _lanClient = lanClient ?? throw new ArgumentNullException(nameof(lanClient));
             _remoteUrl = remoteUrl;
-            _prefetchAhead = Math.Max(1, prefetchAhead);
+            _prefetchAhead = Math.Max(6, prefetchAhead);
             _filterIsolated = filterIsolated;
             Calibration = manifest.ActorCalibration;
         }
@@ -72,6 +77,24 @@ namespace Lumina.Playback
             return decoded;
         }
 
+        public async Task PrebufferAsync(int startFrame, int countToBuffer, CancellationToken ct)
+        {
+            int total = Manifest.Frames.Length;
+            int targetCount = Math.Min(countToBuffer, total);
+            SchedulePrefetch(startFrame);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!ct.IsCancellationRequested && sw.ElapsedMilliseconds < 1800)
+            {
+                int ready = 0;
+                for (int i = 0; i < targetCount; i++)
+                {
+                    if (_cache.ContainsKey((startFrame + i) % total)) ready++;
+                }
+                if (ready >= targetCount) break;
+                await Task.Delay(25, ct);
+            }
+        }
+
         private void SchedulePrefetch(int currentIdx)
         {
             int total = Manifest.Frames.Length;
@@ -84,14 +107,23 @@ namespace Lumina.Playback
 
                 _ = Task.Run(async () =>
                 {
+                    bool entered = false;
                     try
                     {
+                        await _concurrencyGate.WaitAsync(_cts.Token);
+                        entered = true;
+                        if (_cts.IsCancellationRequested || _cache.ContainsKey(target)) return;
+
                         DecodedGaussianFrame decoded = await DecodeFrameInternalAsync(target, _cts.Token);
                         if (!_cts.IsCancellationRequested)
                         {
                             _cache[target] = decoded;
                             if (Calibration == null && decoded.Calibration != null)
                                 Calibration = decoded.Calibration;
+                        }
+                        else
+                        {
+                            decoded.Dispose();
                         }
                     }
                     catch
@@ -100,6 +132,7 @@ namespace Lumina.Playback
                     }
                     finally
                     {
+                        if (entered) _concurrencyGate.Release();
                         _inFlight.TryRemove(target, out _);
                     }
                 }, _cts.Token);
@@ -109,13 +142,13 @@ namespace Lumina.Playback
         private void PruneCache(int currentIdx)
         {
             int total = Manifest.Frames.Length;
-            int maxCached = _prefetchAhead + 3;
+            int maxCached = _prefetchAhead + 10;
             if (_cache.Count <= maxCached) return;
 
             foreach (int key in _cache.Keys)
             {
                 int dist = (key - currentIdx + total) % total;
-                if (dist > _prefetchAhead + 1 && dist < total - 1)
+                if (dist > _prefetchAhead + 2 && dist < total - 2)
                 {
                     if (_cache.TryRemove(key, out var evicted))
                         evicted.Dispose();
@@ -126,30 +159,36 @@ namespace Lumina.Playback
         private async Task<DecodedGaussianFrame> DecodeFrameInternalAsync(int frameIdx, CancellationToken ct)
         {
             GsseqFrameEntry entry = Manifest.Frames[frameIdx];
-            byte[] payload;
+            bool needCal = Calibration == null && frameIdx == 0;
+
             if (_stream != null)
             {
-                payload = new byte[entry.ByteLength];
-                lock (_fileLock)
+                byte[] rented = ArrayPool<byte>.Shared.Rent(entry.ByteLength);
+                try
                 {
-                    _stream.Position = entry.Offset;
-                    int read = 0;
-                    while (read < entry.ByteLength)
+                    lock (_fileLock)
                     {
-                        int r = _stream.Read(payload, read, entry.ByteLength - read);
-                        if (r <= 0) throw new EndOfStreamException("GSSEQ local frame read truncated.");
-                        read += r;
+                        _stream.Position = entry.Offset;
+                        int read = 0;
+                        while (read < entry.ByteLength)
+                        {
+                            int r = _stream.Read(rented, read, entry.ByteLength - read);
+                            if (r <= 0) throw new EndOfStreamException("GSSEQ local frame read truncated.");
+                            read += r;
+                        }
                     }
+                    return GsseqContainer.DecodeFrame(Manifest.Codec, new ReadOnlySpan<byte>(rented, 0, entry.ByteLength), needCal, _filterIsolated, usePool: true);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(rented);
                 }
             }
             else
             {
                 var (data, _) = await _lanClient.GetRangeAsync(_remoteUrl, entry.Offset, entry.Offset + entry.ByteLength - 1, ct);
-                payload = data;
+                return GsseqContainer.DecodeFrame(Manifest.Codec, data, needCal, _filterIsolated, usePool: true);
             }
-
-            bool needCal = Calibration == null && frameIdx == 0;
-            return GsseqContainer.DecodeFrame(Manifest.Codec, payload, needCal, _filterIsolated, usePool: true);
         }
 
         public void Dispose()
@@ -164,6 +203,7 @@ namespace Lumina.Playback
             foreach (var kv in _cache) kv.Value.Dispose();
             _cache.Clear();
             _inFlight.Clear();
+            _concurrencyGate.Dispose();
         }
     }
 }

@@ -135,11 +135,7 @@ namespace Lumina.Playback
                 cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
-                cinemaLobby.OnExitCinema += () =>
-                {
-                    if (_availableShows.Count > 0) _ = EnterTheatreShowAsync(_defaultShowId);
-                    else Application.Quit(0);
-                };
+                cinemaLobby.OnExitCinema += ExitApplicationCleanly;
             }
 
             if (openingCeremony != null)
@@ -211,6 +207,21 @@ namespace Lumina.Playback
                         _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
                 };
             }
+        }
+
+        private void ExitApplicationCleanly()
+        {
+            Debug.Log("[Lumina.Cinema] User requested Exit Cinema -> quitting app.");
+            Application.Quit(0);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+                activity?.Call("finish");
+            }
+            catch { }
+#endif
         }
 
         private void ToggleMute()
@@ -535,11 +546,13 @@ namespace Lumina.Playback
         {
             string url = _lanClient.GetLocalSequenceUrl(mediaId);
             var manifest = await _lanClient.InspectRemoteGsseqAsync(url, _cts.Token);
-            SwitchToGsseq(new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: 5, filterIsolated: filterIsolated));
+            SwitchToGsseq(new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: 28, filterIsolated: filterIsolated));
             DecodedGaussianFrame f0 = await _gsseqStreamer.LoadFrameImmediateAsync(0);
             actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
             _lastUploadedGsseqFrame = 0;
             _playbackClock = 0.0;
+            // Warm a short initial buffer over Wi-Fi so playback begins without an immediate stall
+            await _gsseqStreamer.PrebufferAsync(0, Math.Min(10, manifest.Frames.Length), _cts.Token);
             _statusText = $"{labelPrefix} | GSSEQ v{manifest.Version} ({manifest.Codec}, {f0.Count:N0} pts)";
         }
 
@@ -896,7 +909,15 @@ namespace Lumina.Playback
             bool showStageNow = _inVrMode && (_standby || _lastOpening.StageReveal > 0.01f);
             stageManager?.SetStageAndDressingVisible(showStageNow);
 
-            // Update Stage Atmosphere, Widgets, Native GPU Ambient Motes & Show Spectacle VFX
+            // Keep authentic captured 4DGS shading on natural daylight/grotto stages (NO fake spinning neon rim!)
+            if (actorRenderer != null)
+            {
+                string sid = _blueprint?.StageId ?? "";
+                bool isNaturalVenue = sid == "snowfield-sunrise" || sid == "steppe-horizon" || sid == "dunhuang-grotto" || sid == "snow-sunrise-16k";
+                actorRenderer.stageLight = isNaturalVenue ? 0f : 0.22f;
+            }
+
+            // Update Stage Atmosphere, Widgets & Show Spectacle VFX (no fake floating sky polka-dots)
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
             stageManager?.UpdateAtmosphereAtTime(
                 _blueprint, _playbackClock,
@@ -905,13 +926,7 @@ namespace Lumina.Playback
                 actorRenderer != null ? actorRenderer.stagePulse : 0f,
                 coupling.TideRingPulse,
                 actorP);
-            nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
-            nativeAtmosphere?.UpdateAtmosphere(
-                showStageNow && !_standby,
-                Time.timeAsDouble,
-                _lastOpening.StageReveal * _lastOpening.LightingGain,
-                actorRenderer != null ? actorRenderer.stagePulse : 0f,
-                leftHand, rightHand);
+            nativeAtmosphere?.SetVisible(false);
             audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
             // Advance FTC1 or GSSEQ actor playback
@@ -1075,16 +1090,19 @@ namespace Lumina.Playback
                 yield return null;
             yield return new WaitForSecondsRealtime(0.8f);
 
-            // 0. Capture volumetric 4-layer wormhole tunnel mid-flight during opening-antigravity prologue!
+            // 0. Capture full 1:1 Antigravity Opening: Peak 56m/s Wormhole Wave + Sunlit Rocky Cavern Arrival!
             Task tWormhole = EnterTheatreShowAsync("opening-antigravity", autoStart: true);
             while (!tWormhole.IsCompleted) yield return null;
             yield return new WaitForSecondsRealtime(1.6f);
-            _playbackClock = 3.2; // Portal bloom + early smoky nebula
+            _playbackClock = 4.15; // Exact PEAK_TIME: 56 m/s finite stardust wave + high-impact smoky violet nebula walls
             yield return new WaitForSecondsRealtime(0.25f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "00a_wormhole_portal.png"));
-            _playbackClock = 6.2; // Peak hyperspace warp streaks + volumetric nebula + 4-point sparkles
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00a_wormhole_peak.png"));
+            _playbackClock = 11.40; // Sunlit Rocky Cavern arrival: overhead skylight rocks + cool-white volumetric sunbeam + violet mist + iridescent crystals
             yield return new WaitForSecondsRealtime(0.25f);
-            yield return CaptureVisualFrame(Path.Combine(outDir, "00b_wormhole_peak.png"));
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00b_sunlit_grotto_crystals.png"));
+            _playbackClock = 13.60; // Sunlit Cavern skylight inscription reveal inside the diagonal sunbeam
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00c_sunlit_grotto_title.png"));
 
             string[] stages =
             {

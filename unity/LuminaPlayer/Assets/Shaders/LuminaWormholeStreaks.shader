@@ -6,6 +6,7 @@ Shader "Lumina/WormholeStreaks"
         _Speed ("Warp Speed", Float) = 24
         _Alpha ("Alpha", Range(0, 1)) = 0
         _Gain ("Gain", Float) = 1.0
+        _FiniteWave ("Finite Single Wave (1=Antigravity)", Float) = 1.0
     }
     SubShader
     {
@@ -30,6 +31,7 @@ Shader "Lumina/WormholeStreaks"
                 float _Speed;
                 float _Alpha;
                 float _Gain;
+                float _FiniteWave;
             CBUFFER_END
 
             struct Attributes
@@ -66,11 +68,20 @@ Shader "Lumina/WormholeStreaks"
 
                 float4 st = IN.starData;
                 float seed = IN.tintSeed.w;
-                // Smoothly cycling wave along Z so continuous prologues and wormhole-arrive both have relentless warp motion
-                float zMod = GlslMod(st.z + _Travel, STREAK_SPAN);
-                float zRh = (VIEWER_Z_RH + 6.0) - STREAK_SPAN + zMod;
+                // Exact Web tunnel.js: finite single rushing stardust wave for antigravity prologue (never wraps!),
+                // wrapped continuous wave for express wormhole-arrive.
+                float zRh;
+                if (_FiniteWave > 0.5)
+                {
+                    zRh = st.z + _Travel;
+                }
+                else
+                {
+                    float zMod = GlslMod(st.z + _Travel, STREAK_SPAN);
+                    zRh = (VIEWER_Z_RH + 6.0) - STREAK_SPAN + zMod;
+                }
 
-                float streakLen = max(0.28, _Speed * (0.045 + 0.055 * seed));
+                float streakLen = max(0.32, _Speed * (0.044 + 0.052 * seed));
                 float3 headLocal = float3(st.x, VIEWER_Y + st.y, -zRh);
                 float3 tailLocal = float3(st.x, VIEWER_Y + st.y, -(zRh - streakLen));
 
@@ -114,9 +125,9 @@ Shader "Lumina/WormholeStreaks"
                 float energy = (core * tailProfile * 0.96 + headHot * 0.95) * IN.alpha;
                 if (energy < 0.003) discard;
 
-                // HDR boost on hot starlight head so URP Bloom gives crisp cinematic stardust glow
-                float3 col = IN.color * (0.95 + 1.15 * headHot);
-                return half4(col, saturate(energy));
+                // HDR boost on hot starlight head so URP Bloom gives crisp cinematic stardust punch
+                float3 col = IN.color * (1.15 + 1.45 * headHot);
+                return half4(col, saturate(energy * 1.25));
             }
             ENDHLSL
         }

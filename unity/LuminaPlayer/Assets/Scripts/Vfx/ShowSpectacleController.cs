@@ -160,10 +160,10 @@ namespace Lumina.Vfx
                     _starCoreRoot.gameObject.SetActive(false);
             }
 
-            // 3. Follow Shaft volumetric spotlight (boosted by spotlight-reveal / theatre-lights)
+            // 3. Follow Shaft volumetric spotlight (ONLY when ShowBlueprint enables it or spotlight-reveal / theatre-lights)
             if (_followShaftGo != null && _followShaftMat != null)
             {
-                float baseShaft = EvaluateEffectOpacity(blueprint, "follow-shaft", showTime, defaultWhenMissing: 0.45f) * opening.StageReveal;
+                float baseShaft = EvaluateEffectOpacity(blueprint, "follow-shaft", showTime, defaultWhenMissing: 0f) * opening.StageReveal;
                 float shaftOp = Mathf.Max(baseShaft, opening.SpotlightBoost);
                 bool showShaft = shaftOp > 0.01f;
                 if (_followShaftGo.activeSelf != showShaft) _followShaftGo.SetActive(showShaft);
@@ -184,10 +184,10 @@ namespace Lumina.Vfx
                 }
             }
 
-            // 4. Floor Sigil + Interactive Wave Ripples
+            // 4. Floor Sigil + Interactive Wave Ripples (ONLY when ShowBlueprint enables floor-sigil or ripple triggered)
             if (_floorSigilGo != null && _floorSigilMat != null)
             {
-                float sigilOp = EvaluateEffectOpacity(blueprint, "floor-sigil", showTime, defaultWhenMissing: 0.6f) * opening.StageReveal;
+                float sigilOp = EvaluateEffectOpacity(blueprint, "floor-sigil", showTime, defaultWhenMissing: 0f) * opening.StageReveal;
                 bool active = sigilOp > 0.01f || _rippleAge < 1.85f;
                 if (_floorSigilGo.activeSelf != active) _floorSigilGo.SetActive(active);
                 if (active)

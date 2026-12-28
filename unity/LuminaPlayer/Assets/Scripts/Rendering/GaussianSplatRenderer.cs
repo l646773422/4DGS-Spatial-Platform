@@ -53,19 +53,23 @@ namespace Lumina.Rendering
         public int ShCoeffs { get; private set; }
         public bool IsDynamicFtc { get; private set; }
         public bool Antialiased { get; private set; }
-        public bool HasData => SplatCount > 0 && _splatBuffer != null && _material != null;
+        public bool HasData => SplatCount > 0 && _splatBuffers[_activeSlot] != null && _material != null;
 
-        private ComputeBuffer _splatBuffer;
-        private ComputeBuffer _temporalBuffer;
-        private ComputeBuffer _shBuffer;
+        private const int BufferRingSize = 3;
+        private readonly ComputeBuffer[] _splatBuffers = new ComputeBuffer[BufferRingSize];
+        private readonly ComputeBuffer[] _temporalBuffers = new ComputeBuffer[BufferRingSize];
+        private readonly ComputeBuffer[] _shBuffers = new ComputeBuffer[BufferRingSize];
+        private readonly int[] _allocatedCapacities = new int[BufferRingSize];
+        private readonly int[] _allocatedShLengths = new int[BufferRingSize];
+        private int _activeSlot;
+
         private ComputeBuffer _sortKeys;
         private ComputeBuffer _sortValues;
         private ComputeBuffer _drawArgs;
         private GaussianGpuRadixSort _sorter;
         private Material _material;
         private ActorCalibration _calibration = new ActorCalibration();
-        private int _allocatedCapacity;
-        private int _allocatedShLength;
+        private int _sortCapacity;
 
         private int _kResetArgs = -1;
         private int _kPreprocess = -1;
@@ -170,45 +174,53 @@ namespace Lumina.Rendering
             if (frame == null || frame.Count <= 0) return;
             EnsureResources();
 
+            // Rotate across 3 GPU buffer slots so uploading frame N never stalls Vulkan while the GPU reads frame N-1
+            int nextSlot = (_activeSlot + 1) % BufferRingSize;
             int count = frame.Count;
-            if (count > _allocatedCapacity)
+            if (count > _allocatedCapacities[nextSlot])
             {
                 int newCap = Math.Max(256, ((count + 255) / 256) * 256);
-                _splatBuffer?.Release();
-                _temporalBuffer?.Release();
+                _splatBuffers[nextSlot]?.Release();
+                _temporalBuffers[nextSlot]?.Release();
+
+                _splatBuffers[nextSlot] = new ComputeBuffer(newCap, Marshal.SizeOf<GaussianSplatGpu>());
+                _temporalBuffers[nextSlot] = new ComputeBuffer(newCap, Marshal.SizeOf<FtcTemporalGpu>());
+                _allocatedCapacities[nextSlot] = newCap;
+            }
+            if (count > _sortCapacity)
+            {
+                int newCap = Math.Max(256, ((count + 255) / 256) * 256);
                 _sortKeys?.Release();
                 _sortValues?.Release();
-
-                _splatBuffer = new ComputeBuffer(newCap, Marshal.SizeOf<GaussianSplatGpu>());
-                _temporalBuffer = new ComputeBuffer(newCap, Marshal.SizeOf<FtcTemporalGpu>());
                 _sortKeys = new ComputeBuffer(newCap, sizeof(uint));
                 _sortValues = new ComputeBuffer(newCap, sizeof(uint));
-                _allocatedCapacity = newCap;
+                _sortCapacity = newCap;
             }
 
-            _splatBuffer.SetData(frame.Splats, 0, 0, count);
+            _splatBuffers[nextSlot].SetData(frame.Splats, 0, 0, count);
 
             IsDynamicFtc = frame.IsDynamicFtc && frame.Temporal != null && frame.Temporal.Length >= count;
             if (IsDynamicFtc)
             {
-                _temporalBuffer.SetData(frame.Temporal, 0, 0, count);
+                _temporalBuffers[nextSlot].SetData(frame.Temporal, 0, 0, count);
             }
 
             int shLen = frame.ShCoeffs > 0 && frame.ShData != null
                 ? Math.Min(frame.ShData.Length, count * frame.ShCoeffs * 3)
                 : 0;
             int requiredSh = Math.Max(4, shLen);
-            if (_shBuffer == null || requiredSh > _allocatedShLength)
+            if (_shBuffers[nextSlot] == null || requiredSh > _allocatedShLengths[nextSlot])
             {
-                _shBuffer?.Release();
-                _shBuffer = new ComputeBuffer(requiredSh, sizeof(float));
-                _allocatedShLength = requiredSh;
+                _shBuffers[nextSlot]?.Release();
+                _shBuffers[nextSlot] = new ComputeBuffer(requiredSh, sizeof(float));
+                _allocatedShLengths[nextSlot] = requiredSh;
             }
             if (shLen > 0)
             {
-                _shBuffer.SetData(frame.ShData, 0, 0, shLen);
+                _shBuffers[nextSlot].SetData(frame.ShData, 0, 0, shLen);
             }
 
+            _activeSlot = nextSlot;
             SplatCount = count;
             ShCoeffs = shLen > 0 ? frame.ShCoeffs : 0;
             Antialiased = frame.Antialiased;
@@ -265,8 +277,8 @@ namespace Lumina.Rendering
             cmd.SetComputeMatrixParam(preprocessShader, IdCullView, cullView);
             cmd.SetComputeMatrixParam(preprocessShader, IdCullProj, cullProj);
 
-            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSplats, _splatBuffer);
-            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdTemporal, _temporalBuffer);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSplats, _splatBuffers[_activeSlot]);
+            cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdTemporal, _temporalBuffers[_activeSlot]);
             cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdDrawArgs, _drawArgs);
             cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSortKeys, _sortKeys);
             cmd.SetComputeBufferParam(preprocessShader, _kPreprocess, IdSortValues, _sortValues);
@@ -284,9 +296,9 @@ namespace Lumina.Rendering
             Matrix4x4 modelToWorld = ComputeModelToWorldMatrix();
             Matrix4x4 worldToModel = modelToWorld.inverse;
 
-            _material.SetBuffer(IdSplats, _splatBuffer);
-            _material.SetBuffer(IdTemporal, _temporalBuffer);
-            _material.SetBuffer(IdShBuffer, _shBuffer);
+            _material.SetBuffer(IdSplats, _splatBuffers[_activeSlot]);
+            _material.SetBuffer(IdTemporal, _temporalBuffers[_activeSlot]);
+            _material.SetBuffer(IdShBuffer, _shBuffers[_activeSlot]);
             _material.SetBuffer(IdSortedIndices, _sortValues);
             _material.SetMatrix(IdModelToWorld, modelToWorld);
             _material.SetMatrix(IdWorldToModel, worldToModel);
@@ -325,20 +337,24 @@ namespace Lumina.Rendering
 
         private void ReleaseGpuBuffers()
         {
-            _splatBuffer?.Release();
-            _temporalBuffer?.Release();
-            _shBuffer?.Release();
+            for (int i = 0; i < BufferRingSize; i++)
+            {
+                _splatBuffers[i]?.Release();
+                _temporalBuffers[i]?.Release();
+                _shBuffers[i]?.Release();
+                _splatBuffers[i] = null;
+                _temporalBuffers[i] = null;
+                _shBuffers[i] = null;
+                _allocatedCapacities[i] = 0;
+                _allocatedShLengths[i] = 0;
+            }
             _sortKeys?.Release();
             _sortValues?.Release();
             _drawArgs?.Release();
-            _splatBuffer = null;
-            _temporalBuffer = null;
-            _shBuffer = null;
             _sortKeys = null;
             _sortValues = null;
             _drawArgs = null;
-            _allocatedCapacity = 0;
-            _allocatedShLength = 0;
+            _sortCapacity = 0;
             SplatCount = 0;
         }
     }

@@ -144,17 +144,15 @@ Shader "Lumina/WormholeNebula"
                 float3 irid = 0.5 + 0.5 * cos(iridPhase + float3(0.0, 2.1, 4.2));
                 irid = lerp(float3(0.28, 0.68, 0.72), irid, 0.74);
 
-                // Rich linear HDR cosmic palette (deep indigo -> royal violet -> luminous lavender + subtle stage-accent iridescence)
-                float3 deepIndigo   = float3(0.045, 0.040, 0.185);
-                float3 royalViolet  = float3(0.240, 0.135, 0.520);
-                float3 softLavender = lerp(float3(0.48, 0.38, 0.86), _Hue.rgb, 0.25);
+                // Exact Web tunnel.js SDR display-weighted foreground glow so nebula walls have true high-impact depth & punch!
+                float3 violet = lerp(float3(0.18, 0.12, 0.58), float3(0.62, 0.30, 0.94), smoke);
+                float3 lavender = lerp(float3(0.76, 0.58, 0.96), _Hue.rgb, 0.18) + (irid - 0.5) * 0.18;
+                float3 outCol = lerp(violet, lavender, innerRim * (0.48 + 0.48 * wisps));
+                outCol += irid * innerRim * (0.24 + 0.24 * n2.g);
+                outCol += float3(0.32, 0.24, 0.58) * innerRim * wisps * 0.28;
 
-                float3 outCol = lerp(deepIndigo, royalViolet, saturate(smoke * 1.15));
-                outCol = lerp(outCol, softLavender, wisps * 0.42);
-                outCol += irid * innerRim * (0.28 + 0.26 * n2.g);
-                outCol += float3(0.36, 0.26, 0.66) * innerRim * wisps * 0.30;
-
-                float alpha = density * depthFade * eyeFade * (0.088 + 0.032 * _SpeedNorm);
+                float fgWeight = lerp(2.55, 0.96, smoothstep(6.0, 65.0, viewDepth));
+                float alpha = density * depthFade * eyeFade * (0.072 + 0.026 * _SpeedNorm) * fgWeight;
                 return half4(outCol * _Gain, saturate(alpha));
             }
             ENDHLSL

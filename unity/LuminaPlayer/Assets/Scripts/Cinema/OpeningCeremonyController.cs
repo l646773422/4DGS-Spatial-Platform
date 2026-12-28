@@ -43,8 +43,9 @@ namespace Lumina.Cinema
         private Text _plaqueCta;
         private RawImage _plaqueStarGlow;
 
-        // 4-Layer Volumetric 3D Hyperspace Wormhole Tunnel
+        // 4-Layer Volumetric 3D Hyperspace Wormhole Tunnel + 1:1 Sunlit Rocky Cavern (grotto.js)
         private GameObject _tunnelRoot;
+        private AntigravityGrottoRig _grottoRig;
         private Material _nebulaMat;
         private Material _streakMat;
         private Material _sparkleMat;
@@ -84,6 +85,7 @@ namespace Lumina.Cinema
         private static readonly int IdOpenProgress = Shader.PropertyToID("_OpenProgress");
         private static readonly int IdPartProgress = Shader.PropertyToID("_PartProgress");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
+        private static readonly int IdFiniteWave = Shader.PropertyToID("_FiniteWave");
 
         private void Awake()
         {
@@ -95,6 +97,8 @@ namespace Lumina.Cinema
         private void OnDestroy()
         {
             if (_blackoutMat != null) Destroy(_blackoutMat);
+            _grottoRig?.Dispose();
+            _grottoRig = null;
             if (_nebulaMat != null) Destroy(_nebulaMat);
             if (_streakMat != null) Destroy(_streakMat);
             if (_sparkleMat != null) Destroy(_sparkleMat);
@@ -145,6 +149,7 @@ namespace Lumina.Cinema
             if (_blackoutVeil != null) _blackoutVeil.SetActive(false);
             if (_plaqueGo != null) _plaqueGo.SetActive(false);
             if (_tunnelRoot != null) _tunnelRoot.SetActive(false);
+            _grottoRig?.Hide();
             if (_bookGo != null) _bookGo.SetActive(false);
             if (_titleGo != null) _titleGo.SetActive(false);
             if (_jadeSignGo != null) _jadeSignGo.SetActive(false);
@@ -203,56 +208,105 @@ namespace Lumina.Cinema
                 }
             }
 
-            // 3. 4-Layer Volumetric 3D Hyperspace Wormhole Tunnel (ported 1:1 from Web antigravity/tunnel.js)
-            if (_tunnelRoot != null)
+            // 3. 1:1 Volumetric 3D Hyperspace Wormhole Tunnel + Gliding Sunlit Rocky Cavern (antigravity/timeline.js + tunnel.js + grotto.js)
+            Vector3 vrAnchorOffset = Vector3.zero;
+            if (Camera.main != null && XRSettings.isDeviceActive)
             {
-                bool showTunnel = st.TunnelAlpha > 0.004f || st.TunnelImpactBurst > 0.004f;
-                if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
-                if (showTunnel)
+                Vector3 camP = Camera.main.transform.position;
+                vrAnchorOffset = new Vector3(camP.x, camP.y - 1.55f, camP.z + 4.2f);
+            }
+
+            if (st.HasPrologue)
+            {
+                // Map any prologue duration (18s antigravity / 20s default / 24s codex) onto exact 18s antigravity flight + sunlit cavern
+                float mappedT = st.IsAntigravityPrologue
+                    ? st.PrologueTimeSec
+                    : (st.PrologueTimeSec / Mathf.Max(1f, st.PrologueDurationSec)) * AntigravityGrottoRig.Duration;
+                AntigravityGrottoRig.TimelineSample tl = AntigravityGrottoRig.Sample(mappedT);
+
+                if (_tunnelRoot != null)
                 {
-                    if (Camera.main != null && XRSettings.isDeviceActive)
+                    bool showTunnel = tl.NebulaAlpha > 0.002f || tl.Rush > 0.002f || tl.AccentStarsAlpha > 0.002f;
+                    if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
+                    if (showTunnel)
                     {
-                        Vector3 camP = Camera.main.transform.position;
-                        _tunnelRoot.transform.position = new Vector3(camP.x, camP.y - 1.55f, camP.z + 4.2f);
+                        _tunnelRoot.transform.position = vrAnchorOffset;
+                        if (_nebulaMat != null)
+                        {
+                            _nebulaMat.SetFloat(IdTravel, tl.Travel);
+                            _nebulaMat.SetFloat(IdSpeedNorm, tl.SpeedNorm);
+                            _nebulaMat.SetFloat(IdClock, tl.Clock);
+                            _nebulaMat.SetFloat(IdNebulaAlpha, tl.NebulaAlpha);
+                            _nebulaMat.SetFloat(IdOpenProgress, tl.OpenProgress);
+                            _nebulaMat.SetFloat(IdPartProgress, tl.PartProgress);
+                            _nebulaMat.SetFloat(IdGain, 1.15f);
+                        }
+                        if (_streakMat != null)
+                        {
+                            _streakMat.SetFloat(IdFiniteWave, 1.0f);
+                            _streakMat.SetFloat(IdTravel, tl.Travel - AntigravityGrottoRig.PeakTravel);
+                            _streakMat.SetFloat(IdSpeed, tl.Speed);
+                            _streakMat.SetFloat(IdAlpha, tl.Rush);
+                            _streakMat.SetFloat(IdGain, 1.35f);
+                        }
+                        if (_sparkleMat != null)
+                        {
+                            _sparkleMat.SetFloat(IdTravel, tl.Travel);
+                            _sparkleMat.SetFloat(IdClock, tl.Clock);
+                            _sparkleMat.SetFloat(IdAlpha, Mathf.Max(tl.NebulaAlpha * 0.65f, tl.AccentStarsAlpha * 0.78f));
+                            _sparkleMat.SetFloat(IdBurst, tl.NebulaAlpha);
+                            _sparkleMat.SetFloat(IdGain, 1.15f);
+                        }
                     }
-                    else
-                    {
-                        _tunnelRoot.transform.position = Vector3.zero;
-                    }
+                }
 
-                    float p = Mathf.Clamp01(st.TunnelProgress);
-                    // Silky acceleration -> peak hyperspace cruise -> velvety deceleration & cloud parting
-                    float openProg = SmoothStep(0.02f, 0.34f, p);
-                    float partProg = SmoothStep(0.70f, 0.99f, p);
-                    float speedNorm = Mathf.Clamp01(SmoothStep(0.05f, 0.35f, p) * (1f - SmoothStep(0.68f, 0.98f, p)));
-                    float speed = 10f + 56f * speedNorm;
-                    float travel = p * 210f + Time.time * 4.5f;
-                    float rushAlpha = st.TunnelAlpha * (0.28f + 0.92f * speedNorm);
+                // Sunlit Rocky Cavern physically glides in from ahead as hyperspace speed decelerates to 0 m/s!
+                _grottoRig?.Update(tl, gain: 1.15f, vrAnchorOffset);
+            }
+            else
+            {
+                _grottoRig?.Hide();
+                if (_tunnelRoot != null)
+                {
+                    bool showTunnel = st.TunnelAlpha > 0.004f || st.TunnelImpactBurst > 0.004f;
+                    if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
+                    if (showTunnel)
+                    {
+                        _tunnelRoot.transform.position = vrAnchorOffset;
+                        float p = Mathf.Clamp01(st.TunnelProgress);
+                        float openProg = SmoothStep(0.02f, 0.34f, p);
+                        float partProg = SmoothStep(0.70f, 0.99f, p);
+                        float speedNorm = Mathf.Clamp01(SmoothStep(0.05f, 0.35f, p) * (1f - SmoothStep(0.68f, 0.98f, p)));
+                        float speed = 10f + 56f * speedNorm;
+                        float travel = p * 210f + Time.time * 4.5f;
+                        float rushAlpha = st.TunnelAlpha * (0.35f + 0.95f * speedNorm);
 
-                    if (_nebulaMat != null)
-                    {
-                        _nebulaMat.SetFloat(IdTravel, travel);
-                        _nebulaMat.SetFloat(IdSpeedNorm, speedNorm);
-                        _nebulaMat.SetFloat(IdClock, Time.time);
-                        _nebulaMat.SetFloat(IdNebulaAlpha, st.TunnelAlpha * 1.05f);
-                        _nebulaMat.SetFloat(IdOpenProgress, openProg);
-                        _nebulaMat.SetFloat(IdPartProgress, partProg);
-                        _nebulaMat.SetFloat(IdGain, 1.15f + st.TunnelImpactBurst * 0.8f);
-                    }
-                    if (_streakMat != null)
-                    {
-                        _streakMat.SetFloat(IdTravel, travel * 1.25f);
-                        _streakMat.SetFloat(IdSpeed, speed);
-                        _streakMat.SetFloat(IdAlpha, rushAlpha);
-                        _streakMat.SetFloat(IdGain, 1.25f + st.TunnelImpactBurst * 0.6f);
-                    }
-                    if (_sparkleMat != null)
-                    {
-                        _sparkleMat.SetFloat(IdTravel, travel);
-                        _sparkleMat.SetFloat(IdClock, Time.time);
-                        _sparkleMat.SetFloat(IdAlpha, Mathf.Max(st.TunnelAlpha, st.TunnelImpactBurst));
-                        _sparkleMat.SetFloat(IdBurst, st.TunnelImpactBurst + 0.25f * speedNorm);
-                        _sparkleMat.SetFloat(IdGain, 1.2f);
+                        if (_nebulaMat != null)
+                        {
+                            _nebulaMat.SetFloat(IdTravel, travel);
+                            _nebulaMat.SetFloat(IdSpeedNorm, speedNorm);
+                            _nebulaMat.SetFloat(IdClock, Time.time);
+                            _nebulaMat.SetFloat(IdNebulaAlpha, st.TunnelAlpha * 1.05f);
+                            _nebulaMat.SetFloat(IdOpenProgress, openProg);
+                            _nebulaMat.SetFloat(IdPartProgress, partProg);
+                            _nebulaMat.SetFloat(IdGain, 1.20f + st.TunnelImpactBurst * 0.8f);
+                        }
+                        if (_streakMat != null)
+                        {
+                            _streakMat.SetFloat(IdFiniteWave, 0.0f);
+                            _streakMat.SetFloat(IdTravel, travel * 1.25f);
+                            _streakMat.SetFloat(IdSpeed, speed);
+                            _streakMat.SetFloat(IdAlpha, rushAlpha);
+                            _streakMat.SetFloat(IdGain, 1.35f + st.TunnelImpactBurst * 0.6f);
+                        }
+                        if (_sparkleMat != null)
+                        {
+                            _sparkleMat.SetFloat(IdTravel, travel);
+                            _sparkleMat.SetFloat(IdClock, Time.time);
+                            _sparkleMat.SetFloat(IdAlpha, Mathf.Max(st.TunnelAlpha, st.TunnelImpactBurst));
+                            _sparkleMat.SetFloat(IdBurst, st.TunnelImpactBurst + 0.25f * speedNorm);
+                            _sparkleMat.SetFloat(IdGain, 1.2f);
+                        }
                     }
                 }
             }
@@ -490,6 +544,9 @@ namespace Lumina.Cinema
             spkGo.AddComponent<MeshRenderer>().sharedMaterial = _sparkleMat;
 
             _tunnelRoot.SetActive(false);
+
+            // Build 1:1 Sunlit Rocky Cavern / Grotto (ar/xr/objects/stage/openings/antigravity/grotto.js)
+            _grottoRig = new AntigravityGrottoRig(_root.transform, _cloudNoiseTex);
         }
 
         private static Mesh BuildNebulaSlicesMesh(int count, float quadSize, float span, Func<float> rng)
@@ -543,11 +600,12 @@ namespace Lumina.Cinema
             for (int i = 0; i < count; i++)
             {
                 float angle = rng() * Mathf.PI * 2f;
-                float radius = 1.65f + Mathf.Pow(rng(), 1.15f) * 13.5f;
+                float radius = 1.85f + Mathf.Pow(rng(), 1.18f) * 13.0f;
                 float x = Mathf.Cos(angle) * radius;
                 float y = Mathf.Sin(angle) * radius * 0.82f;
-                float z0 = rng() * 96f;
-                float rScale = 0.65f + rng() * 1.15f;
+                // Exact Web tunnel.js single-wave Z placement centered ahead of viewer at PEAK_TIME (4.1s)
+                float z0 = 4.2f - 18f + (rng() - 0.5f) * 66f;
+                float rScale = 0.65f + rng() * 1.10f;
                 var star = new Vector4(x, y, z0, rScale);
 
                 float pick = rng();

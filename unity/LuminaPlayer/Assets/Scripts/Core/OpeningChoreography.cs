@@ -32,6 +32,11 @@ namespace Lumina.Core
 
         public float CameraZOffsetUnity; // Extra Z offset from SEAT (-4.2) during intro breathing
         public float CameraFovDeltaDeg;  // Delta from BASE_FOV (49 deg) during intro breathing
+
+        public bool HasPrologue;
+        public bool IsAntigravityPrologue;
+        public float PrologueTimeSec;
+        public float PrologueDurationSec;
     }
 
     /// <summary>
@@ -101,6 +106,10 @@ namespace Lumina.Core
             if (hasPrologue && showTime < intro)
             {
                 string variant = bp.OpeningVariant ?? "default";
+                st.HasPrologue = true;
+                st.IsAntigravityPrologue = string.Equals(variant, "antigravity", StringComparison.OrdinalIgnoreCase);
+                st.PrologueTimeSec = (float)showTime;
+                st.PrologueDurationSec = (float)intro;
                 st.Darkness = 1f - Smooth(intro - 0.95, intro, showTime);
 
                 if (variant == "antigravity")
