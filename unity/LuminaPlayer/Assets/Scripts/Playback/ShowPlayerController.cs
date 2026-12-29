@@ -70,6 +70,9 @@ namespace Lumina.Playback
         private OpeningFrameState _lastOpening;
         private bool _muted;
         private bool _reducedMotion;
+        [Header("Configurable Stage Optics")]
+        public bool waterReflectionEnabled = false;
+        public bool actorFusionEnabled = true;
 
         private ShowBlueprintModel _blueprint;
         private PresentationLine _line;
@@ -89,6 +92,8 @@ namespace Lumina.Playback
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
 
         private static readonly string[] BuiltinStages = {
+            "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
+            "coastal-retreat", "madagascar-island", "seychelles-beach",
             "celestial-pavilion", "prism-nova", "abyssal-aurora", "cyber-observatory",
             "neon-arena", "dunhuang-grotto", "snowfield-sunrise", "steppe-horizon", "snow-sunrise-16k"
         };
@@ -123,6 +128,12 @@ namespace Lumina.Playback
             if (!string.IsNullOrEmpty(visualOutDir))
             {
                 StartCoroutine(RunVisualSelfTestCoroutine(visualOutDir));
+                return;
+            }
+            string spatialOutDir = GetCommandLineArg("-lumina-spatial-test");
+            if (!string.IsNullOrEmpty(spatialOutDir))
+            {
+                StartCoroutine(RunSpatialEnvVisualTestCoroutine(spatialOutDir));
                 return;
             }
 
@@ -205,6 +216,8 @@ namespace Lumina.Playback
                 stageDock.OnTogglePalm += () => interactionController?.TogglePalmMode();
                 stageDock.OnToggleLens += () => interactionController?.CycleXrayMode();
                 stageDock.OnToggleComfort += ToggleComfort;
+                stageDock.OnToggleWaterReflection += ToggleWaterReflection;
+                stageDock.OnToggleActorFusion += ToggleActorFusion;
                 stageDock.OnToggleGuide += () => interactionGuide?.Toggle();
                 stageDock.OnToggleSandbox += () =>
                 {
@@ -255,6 +268,20 @@ namespace Lumina.Playback
         {
             _reducedMotion = !_reducedMotion;
             cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+        }
+
+        private void ToggleWaterReflection()
+        {
+            waterReflectionEnabled = !waterReflectionEnabled;
+            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | ActorFusion={(actorFusionEnabled ? "ON" : "OFF")}");
+        }
+
+        private void ToggleActorFusion()
+        {
+            actorFusionEnabled = !actorFusionEnabled;
+            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | ActorFusion={(actorFusionEnabled ? "ON" : "OFF")}");
         }
 
         private void AdvanceToNextShow()
@@ -352,6 +379,8 @@ namespace Lumina.Playback
                 else
                     orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
                 nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
+                stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+                xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
                 openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
                 bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
                 _standby = wantsStandby;
@@ -846,7 +875,9 @@ namespace Lumina.Playback
                     Palm = interactionController != null && interactionController.PalmModeActive,
                     Lens = interactionController != null && interactionController.XrayMode != 0,
                     ReducedMotion = _reducedMotion,
-                    SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive)
+                    SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive),
+                    WaterReflection = waterReflectionEnabled,
+                    ActorFusion = actorFusionEnabled
                 });
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
@@ -934,7 +965,8 @@ namespace Lumina.Playback
             if (actorRenderer != null)
             {
                 string sid = _blueprint?.StageId ?? "";
-                bool isNaturalVenue = sid == "snowfield-sunrise" || sid == "steppe-horizon" || sid == "dunhuang-grotto" || sid == "snow-sunrise-16k";
+                bool isNaturalVenue = SpatialEnvStageRegistry.IsSpatialEnvStage(sid)
+                    || sid == "snowfield-sunrise" || sid == "steppe-horizon" || sid == "dunhuang-grotto" || sid == "snow-sunrise-16k";
                 actorRenderer.stageLight = isNaturalVenue ? 0f : 0.22f;
             }
 
@@ -1088,6 +1120,10 @@ namespace Lumina.Playback
                 spectacleController.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
             if (xrBootstrap != null && GUILayout.Button($"FFR:{xrBootstrap.foveationLevel:F2}"))
                 xrBootstrap.CycleFoveationLevel();
+            if (GUILayout.Button($"WaterRefl:{(waterReflectionEnabled ? "ON" : "OFF")}"))
+                ToggleWaterReflection();
+            if (GUILayout.Button($"Fusion:{(actorFusionEnabled ? "ON" : "OFF")}"))
+                ToggleActorFusion();
             GUILayout.EndHorizontal();
 
             if (_availableSequences.Count > 0)
@@ -1188,6 +1224,36 @@ namespace Lumina.Playback
 
             Debug.Log("[Lumina.VisualTest] COMPLETE (Cinema+Guide, Antigravity Wormhole+Grotto, 6 Stages + Motion Check saved).");
             yield return new WaitForSecondsRealtime(0.4f);
+            Application.Quit(0);
+        }
+
+        private IEnumerator RunSpatialEnvVisualTestCoroutine(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            Debug.Log($"[Lumina.VisualTest] Starting 6 Hero SpatialSystemEnv Unity verification sweep -> {outDir}");
+
+            Task initTask = LoadInitialContentAsync();
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (!initTask.IsCompleted && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return CaptureVisualFrame(Path.Combine(outDir, "00_cinema_lobby.png"));
+
+            string[] heroes = SpatialEnvStageRegistry.HeroStageIds;
+            for (int i = 0; i < heroes.Length; i++)
+            {
+                string sid = heroes[i];
+                Task tLoad = EnterTheatreShowAsync(sid, autoStart: true);
+                float tDead = Time.realtimeSinceStartup + 30f;
+                while (!tLoad.IsCompleted && Time.realtimeSinceStartup < tDead) yield return null;
+                yield return new WaitForSecondsRealtime(2.5f);
+                _playbackClock = Math.Max(8.0, (_line?.AwakenAtSec ?? 6.0) + 2.0);
+                yield return new WaitForSecondsRealtime(0.35f);
+                yield return CaptureVisualFrame(Path.Combine(outDir, $"{i + 1:D2}_{sid}.png"));
+            }
+
+            Debug.Log("[Lumina.VisualTest] SpatialSystemEnv 6-Hero Sweep COMPLETE.");
+            yield return new WaitForSecondsRealtime(0.3f);
             Application.Quit(0);
         }
 

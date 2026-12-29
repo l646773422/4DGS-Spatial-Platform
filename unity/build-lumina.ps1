@@ -51,6 +51,8 @@ function Find-UnityEditor {
         }
         if ($fallback) { return $fallback }
     }
+    $dDrive = "D:\Unity\Editors\$targetVersion\Editor\Unity.exe"
+    if (Test-Path $dDrive) { return $dDrive }
     $hubDefault = Join-Path $env:ProgramFiles "Unity\Hub\Editor\$targetVersion\Editor\Unity.exe"
     if (Test-Path $hubDefault) { return $hubDefault }
     throw "Unity $targetVersion Editor not found. Install via Unity Hub or pass -UnityPath / UNITY_EDITOR_PATH."

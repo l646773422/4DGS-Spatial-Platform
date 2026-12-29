@@ -207,9 +207,13 @@ namespace Lumina.Stages
 
             try
             {
+                byte[] gltfLoadBytes = SpatialEnvStageRegistry.IsSpatialEnvStage(stageId)
+                    ? SpatialEnvGlbMetadata.PatchGlbForUnityGltfast(glbBytes)
+                    : glbBytes;
                 var matGen = new LuminaGltfMaterialGenerator(gltfPbrShader);
-                var gltf = new GltfImport(materialGenerator: matGen);
-                bool ok = await gltf.Load(glbBytes, new Uri(sourceUri));
+                var gltf = new GltfImport(materialGenerator: matGen, logger: new GLTFast.Logging.ConsoleLogger());
+                var importSettings = new ImportSettings { AnisotropicFilterLevel = 8 };
+                bool ok = await gltf.Load(gltfLoadBytes, new Uri(sourceUri), importSettings);
                 if (!ok)
                 {
                     Debug.LogWarning($"[Lumina.Stage] glTFast Load() returned false for '{stageId}' ({glbBytes.Length / 1024f:F0} KiB)");
@@ -432,6 +436,11 @@ namespace Lumina.Stages
             }
             Shader.SetGlobalTexture(IdGlobalEnvHdr, tex != null ? tex : Texture2D.blackTexture);
             Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
+        }
+
+        public void SetOpticsOptions(bool waterReflection, bool actorFusion)
+        {
+            dressingController?.SetOpticsOptions(waterReflection, actorFusion);
         }
 
         public void SetStageAndDressingVisible(bool visible)

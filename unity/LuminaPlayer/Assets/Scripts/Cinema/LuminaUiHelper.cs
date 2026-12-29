@@ -47,6 +47,15 @@ namespace Lumina.Cinema
         {
             switch (stageId)
             {
+                case "yangshuo-karst":     return (Hex(0x162F30), Hex(0x366058), Hex(0xE8D298));
+                case "xiata-ancient-path": return (Hex(0x1A2E44), Hex(0x3E6455), Hex(0xF0DFB0));
+                case "heidu-mountain":     return (Hex(0x1C1C22), Hex(0x424048), Hex(0xE8C89E));
+                case "coastal-retreat":    return (Hex(0x182E42), Hex(0x3E6478), Hex(0xF2D4A2));
+                case "madagascar-island":  return (Hex(0x351B14), Hex(0x7A4226), Hex(0xF6C276));
+                case "seychelles-beach":   return (Hex(0x0D3248), Hex(0x21728A), Hex(0xF5E0A4));
+                case "art-gallery":        return (Hex(0x161E2E), Hex(0x324056), Hex(0xD8E2F0));
+                case "beachfront-cinema":  return (Hex(0x12192E), Hex(0x323452), Hex(0xEBB98A));
+                case "minimalist-black":   return (Hex(0x0C0D12), Hex(0x1E2028), Hex(0xD4D8E2));
                 case "snow-sunrise-16k":   return (Hex(0x10233D), Hex(0x284566), Hex(0xF2C98E));
                 case "snowfield-sunrise":  return (Hex(0x181C33), Hex(0x47324B), Hex(0xF5B878));
                 case "steppe-horizon":     return (Hex(0x11272B), Hex(0x2E4B41), Hex(0xE9C88A));
@@ -64,6 +73,15 @@ namespace Lumina.Cinema
         {
             switch (stageId)
             {
+                case "yangshuo-karst":     return "阳朔山水";
+                case "xiata-ancient-path": return "夏塔古道";
+                case "heidu-mountain":     return "黑独山";
+                case "coastal-retreat":    return "海岸别墅";
+                case "madagascar-island":  return "马达加斯加";
+                case "seychelles-beach":   return "塞舌尔海湾";
+                case "art-gallery":        return "极光美术馆";
+                case "beachfront-cinema":  return "海滨剧场";
+                case "minimalist-black":   return "极简暗室";
                 case "celestial-pavilion": return "天穹水亭";
                 case "prism-nova":         return "折光星穹";
                 case "abyssal-aurora":     return "极光深渊";

@@ -119,9 +119,10 @@ namespace Lumina.Editor
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
 
-            // Enable GPU FrameTimingManager stats on Vulkan/D3D11
+            // Enable GPU FrameTimingManager stats & crisp hardware anisotropic filtering
             PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.runInBackground = true;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
 
             EnsureAlwaysIncludedShaders();
@@ -180,6 +181,10 @@ namespace Lumina.Editor
                 "Lumina/SteppeSky",
                 "Lumina/NeonDeck",
                 "Lumina/NeonSky",
+                "Lumina/SpatialEnvUnlit",
+                "Lumina/SpatialEnvWater",
+                "Lumina/SpatialEnvFlipbook",
+                "Lumina/SpatialEnvContactShadow",
                 "Skybox/6 Sided",
                 "UI/Default"
             };

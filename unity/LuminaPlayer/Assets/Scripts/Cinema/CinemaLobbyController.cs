@@ -302,13 +302,28 @@ namespace Lumina.Cinema
             var result = new List<RemoteShowSummary>();
             if (shows != null && shows.Count > 0)
             {
-                // Cap panoramic gallery to at most 8 crisp readable posters, ensuring default show is featured first
+                // Cap panoramic gallery to at most 8 crisp readable posters:
+                // 1) Featured default show, 2) All 6 flagship SpatialSystemEnv hero venues, 3) Remaining shows up to 8.
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < shows.Count; i++)
+                void TryAddByIdOrStage(string key)
                 {
-                    if (shows[i].Id == defaultShowId && seen.Add(shows[i].Id))
-                        result.Add(shows[i]);
+                    if (string.IsNullOrEmpty(key) || result.Count >= 8) return;
+                    for (int i = 0; i < shows.Count; i++)
+                    {
+                        var s = shows[i];
+                        if ((string.Equals(s.Id, key, StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(s.StageId, key, StringComparison.OrdinalIgnoreCase)) &&
+                            seen.Add(s.Id))
+                        {
+                            result.Add(s);
+                            return;
+                        }
+                    }
                 }
+
+                TryAddByIdOrStage(defaultShowId);
+                for (int i = 0; i < SpatialEnvStageRegistry.HeroStageIds.Length; i++)
+                    TryAddByIdOrStage(SpatialEnvStageRegistry.HeroStageIds[i]);
                 for (int i = 0; i < shows.Count && result.Count < 8; i++)
                 {
                     if (seen.Add(shows[i].Id))
@@ -317,12 +332,14 @@ namespace Lumina.Cinema
             }
             else
             {
+                result.Add(new RemoteShowSummary { Id = "yangshuo-karst", Title = "阳朔山水", StageId = "yangshuo-karst" });
+                result.Add(new RemoteShowSummary { Id = "xiata-ancient-path", Title = "夏塔古道", StageId = "xiata-ancient-path" });
+                result.Add(new RemoteShowSummary { Id = "heidu-mountain", Title = "黑独山", StageId = "heidu-mountain" });
+                result.Add(new RemoteShowSummary { Id = "coastal-retreat", Title = "海岸别墅", StageId = "coastal-retreat" });
+                result.Add(new RemoteShowSummary { Id = "madagascar-island", Title = "马达加斯加", StageId = "madagascar-island" });
+                result.Add(new RemoteShowSummary { Id = "seychelles-beach", Title = "塞舌尔海湾", StageId = "seychelles-beach" });
                 result.Add(new RemoteShowSummary { Id = "celestial-pavilion", Title = "水月引", StageId = "celestial-pavilion" });
-                result.Add(new RemoteShowSummary { Id = "prism-nova", Title = "折光脉冲", StageId = "prism-nova" });
                 result.Add(new RemoteShowSummary { Id = "dunhuang-grotto", Title = "反弹琵琶", StageId = "dunhuang-grotto" });
-                result.Add(new RemoteShowSummary { Id = "snowfield-sunrise", Title = "冰原烈焰", StageId = "snowfield-sunrise" });
-                result.Add(new RemoteShowSummary { Id = "cyber-observatory", Title = "子午线的钟摆", StageId = "cyber-observatory" });
-                result.Add(new RemoteShowSummary { Id = "neon-arena", Title = "心动竞技场", StageId = "neon-arena" });
             }
             return result;
         }

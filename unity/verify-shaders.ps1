@@ -69,4 +69,45 @@ if ($dxc) {
     Invoke-Check "DXC ps_6_0 GaussianSplatRender::frag" $dxc @("-T", "ps_6_0", "-E", "frag", "-I", $shDir, $extractedPath, "-Fo", "$tmpDir\splat_ps.dxil")
 }
 
+# 3. Verify all 4 SpatialSystemEnv URP shaders compile cleanly under FXC SM 5.0 + DXC SM 6.0
+$urpStub = @"
+float4x4 unity_ObjectToWorld;
+float4x4 unity_MatrixVP;
+float4x4 unity_MatrixV;
+float3 _WorldSpaceCameraPos;
+#define TEXTURE2D(name) Texture2D name
+#define SAMPLER(name) SamplerState name
+#define SAMPLE_TEXTURE2D(tex, samp, uv) tex.Sample(samp, uv)
+#define SAMPLE_TEXTURE2D_BIAS(tex, samp, uv, bias) tex.SampleBias(samp, uv, bias)
+#define SAMPLE_TEXTURE2D_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)
+#define CBUFFER_START(name) cbuffer name {
+#define CBUFFER_END }
+#define UNITY_VERTEX_INPUT_INSTANCE_ID
+#define UNITY_VERTEX_OUTPUT_STEREO
+#define UNITY_SETUP_INSTANCE_ID(x)
+#define UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(x)
+#define UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(x)
+float3 TransformObjectToWorld(float3 p) { return mul(unity_ObjectToWorld, float4(p, 1.0)).xyz; }
+float4 TransformObjectToHClip(float3 p) { return mul(unity_MatrixVP, float4(TransformObjectToWorld(p), 1.0)); }
+float4 TransformWorldToHClip(float3 p) { return mul(unity_MatrixVP, float4(p, 1.0)); }
+float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)).xyz; }
+float3 GetCameraPositionWS() { return _WorldSpaceCameraPos; }
+float4 ComputeScreenPos(float4 pos) { float4 o = pos * 0.5; o.xy = float2(o.x, o.y) + o.w; o.zw = pos.zw; return o; }
+"@
+foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow")) {
+    $src = Get-Content -Raw "$shDir\$shName.shader"
+    if ($src -notmatch "(?s)HLSLPROGRAM(.*?)ENDHLSL") {
+        throw "Could not extract HLSLPROGRAM from $shName.shader"
+    }
+    $body = $Matches[1] -replace '#include\s+"Packages/com\.unity\.render-pipelines\.universal/ShaderLibrary/Core\.hlsl"', ''
+    $outHlsl = Join-Path $tmpDir "${shName}_extracted.hlsl"
+    [System.IO.File]::WriteAllText($outHlsl, ($urpStub + "`n" + $body), [System.Text.UTF8Encoding]::new($false))
+    Invoke-Check "FXC vs_5_0 ${shName}::vert" $fxc @("/nologo", "/T", "vs_5_0", "/E", "vert", "/I", $shDir, $outHlsl, "/Fo", "$tmpDir\${shName}_vs.cso")
+    Invoke-Check "FXC ps_5_0 ${shName}::frag" $fxc @("/nologo", "/T", "ps_5_0", "/E", "frag", "/I", $shDir, $outHlsl, "/Fo", "$tmpDir\${shName}_ps.cso")
+    if ($dxc) {
+        Invoke-Check "DXC vs_6_0 ${shName}::vert" $dxc @("-T", "vs_6_0", "-E", "vert", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${shName}_vs.dxil")
+        Invoke-Check "DXC ps_6_0 ${shName}::frag" $dxc @("-T", "ps_6_0", "-E", "frag", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${shName}_ps.dxil")
+    }
+}
+
 Write-Host "All HLSL shaders compiled cleanly (FXC SM 5.0 + DXC SM 6.0)." -ForegroundColor Cyan

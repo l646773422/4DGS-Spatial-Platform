@@ -23,6 +23,8 @@ namespace Lumina.Cinema
         public bool Lens;
         public bool ReducedMotion;
         public bool SandboxProps;
+        public bool WaterReflection;
+        public bool ActorFusion;
     }
 
     /// <summary>
@@ -50,6 +52,8 @@ namespace Lumina.Cinema
         public event Action OnToggleComfort;
         public event Action OnToggleSandbox;
         public event Action OnToggleGuide;
+        public event Action OnToggleWaterReflection;
+        public event Action OnToggleActorFusion;
 
         private sealed class DockCell
         {
@@ -97,14 +101,15 @@ namespace Lumina.Cinema
 
         private static readonly (string Id, float Width)[] Row1Spec =
         {
-            ("replay",   0.118f),
-            ("venue",    0.118f),
-            ("recenter", 0.114f),
-            ("palm",     0.114f),
-            ("lens",     0.118f),
-            ("comfort",  0.118f),
-            ("sandbox",  0.136f),
-            ("guide",    0.116f)
+            ("replay",   0.104f),
+            ("venue",    0.104f),
+            ("recenter", 0.098f),
+            ("palm",     0.098f),
+            ("lens",     0.104f),
+            ("refl",     0.118f),
+            ("fusion",   0.118f),
+            ("sandbox",  0.118f),
+            ("guide",    0.098f)
         };
 
         private void Awake()
@@ -259,6 +264,8 @@ namespace Lumina.Cinema
                 case "palm":     OnTogglePalm?.Invoke(); break;
                 case "lens":     OnToggleLens?.Invoke(); break;
                 case "comfort":  OnToggleComfort?.Invoke(); break;
+                case "refl":     OnToggleWaterReflection?.Invoke(); break;
+                case "fusion":   OnToggleActorFusion?.Invoke(); break;
                 case "sandbox":  OnToggleSandbox?.Invoke(); break;
                 case "guide":    OnToggleGuide?.Invoke(); break;
             }
@@ -305,6 +312,8 @@ namespace Lumina.Cinema
                         case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;
                         case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
                         case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
+                        case "refl":     c.Label.text = st.WaterReflection ? "倒影·开" : "倒影·关"; break;
+                        case "fusion":   c.Label.text = st.ActorFusion ? "融合·开" : "融合·关"; break;
                         case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
                         case "guide":    c.Label.text = "指引"; break;
                     }
@@ -314,7 +323,8 @@ namespace Lumina.Cinema
                 {
                     if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.93f);
                     else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
-                    else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "sandbox" && st.SandboxProps))
+                    else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "sandbox" && st.SandboxProps) ||
+                             (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
                 }

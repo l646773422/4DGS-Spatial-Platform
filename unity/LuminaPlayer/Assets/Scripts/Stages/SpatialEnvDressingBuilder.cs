@@ -1,0 +1,604 @@
+using System;
+using System.Collections.Generic;
+using Lumina.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Lumina.Stages
+{
+    /// <summary>
+    /// Native Unity 6 URP runtime for all 9 SpatialSystemEnv.apk reused stages (6 hero flagship venues + 3 extra).
+    /// Aligns rendering 1:1 with SpatialSystemEnv.apk:
+    /// - Zero double ACES tonemapping (applyPostProcessToneMap=false parity via Lumina/SpatialEnvUnlit)
+    /// - Per-material MipmapBias + 8x Anisotropic Filtering + Trilinear on terrain/rocks/foliage
+    /// - 4x MSAA Alpha-to-Coverage (AlphaToMask On) on masked foliage + YangShuo two-pass core/edge foliage
+    /// - Native MaterialX water shaders (yangshuo masked dual-bump, madagascar/coastal box-projected pano, twilight sea)
+    /// - Seychelles 4x4 animated palm shadow flipbook
+    /// - Configurable Actor Contact/Sun-Cast Shadow (ActorFusionEnabled) and Planar Water Reflection (WaterReflectionEnabled)
+    ///   with ZERO GPU cost / allocation when disabled.
+    /// </summary>
+    public sealed class SpatialEnvDressingBuilder
+    {
+        public bool Active { get; private set; }
+        public bool WaterReflectionEnabled { get; private set; }
+        public bool ActorFusionEnabled { get; private set; } = true;
+        public bool HasWaterPlane => _activeRig != null && _activeRig.WaterPlaneY.HasValue && _waterMaterials.Count > 0;
+
+        private SpatialEnvStageRig _activeRig;
+        private GameObject _shadowQuad;
+        private Material _shadowMat;
+        private GameObject _reflCamGo;
+        private Camera _reflCam;
+        private RenderTexture _reflRt;
+        private readonly List<Material> _stageMaterials = new List<Material>();
+        private readonly List<Material> _waterMaterials = new List<Material>();
+        private readonly List<Material> _ownedMaterials = new List<Material>();
+
+        private static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int IdBaseMap = Shader.PropertyToID("_BaseMap");
+        private static readonly int IdGltfBase = Shader.PropertyToID("_BaseColorTex");
+        private static readonly int IdGltfNorm = Shader.PropertyToID("_NormalTex");
+        private static readonly int IdGltfMr = Shader.PropertyToID("_MetallicRoughnessTex");
+        private static readonly int IdGltfEmissive = Shader.PropertyToID("_EmissiveTex");
+        private static readonly int IdGltfOcc = Shader.PropertyToID("_OcclusionTex");
+        private static readonly int IdGain = Shader.PropertyToID("_Gain");
+        private static readonly int IdClock = Shader.PropertyToID("_Clock");
+        private static readonly int IdMipBias = Shader.PropertyToID("_MipBias");
+        private static readonly int IdAlphaCutoff = Shader.PropertyToID("_AlphaCutoff");
+        private static readonly int IdAlphaTest = Shader.PropertyToID("_AlphaTest");
+        private static readonly int IdPassMode = Shader.PropertyToID("_PassMode");
+        private static readonly int IdPassThreshold = Shader.PropertyToID("_PassThreshold");
+        private static readonly int IdAdditive = Shader.PropertyToID("_Additive");
+        private static readonly int IdIsTransparent = Shader.PropertyToID("_IsTransparent");
+        private static readonly int IdAlphaToCoverage = Shader.PropertyToID("_AlphaToCoverage");
+        private static readonly int IdCull = Shader.PropertyToID("_Cull");
+        private static readonly int IdSrcBlend = Shader.PropertyToID("_SrcBlend");
+        private static readonly int IdDstBlend = Shader.PropertyToID("_DstBlend");
+        private static readonly int IdZWrite = Shader.PropertyToID("_ZWrite");
+        private static readonly int IdZTest = Shader.PropertyToID("_ZTest");
+        private static readonly int IdDancerReflGain = Shader.PropertyToID("_DancerReflGain");
+        private static readonly int IdDancerReflTex = Shader.PropertyToID("_DancerReflTex");
+        private static readonly int IdShadowAlpha = Shader.PropertyToID("_ShadowAlpha");
+
+        public void Clear()
+        {
+            Active = false;
+            _activeRig = null;
+            _stageMaterials.Clear();
+            _waterMaterials.Clear();
+            ReleaseReflectionResources();
+            if (_shadowQuad != null) UnityEngine.Object.Destroy(_shadowQuad);
+            _shadowQuad = null;
+            _shadowMat = null;
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] != null) UnityEngine.Object.Destroy(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
+        }
+
+        private void ReleaseReflectionResources()
+        {
+            if (_reflCam != null) _reflCam.targetTexture = null;
+            if (_reflCamGo != null) UnityEngine.Object.Destroy(_reflCamGo);
+            _reflCamGo = null;
+            _reflCam = null;
+            if (_reflRt != null)
+            {
+                _reflRt.Release();
+                UnityEngine.Object.Destroy(_reflRt);
+                _reflRt = null;
+            }
+        }
+
+        private void EnsureReflectionResources()
+        {
+            if (_reflRt != null && _reflCam != null) return;
+            _reflRt = new RenderTexture(512, 512, 0, RenderTextureFormat.ARGB32)
+            {
+                name = "SpatialEnvDancerReflectionRT",
+                antiAliasing = 1,
+                useMipMap = false,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            _reflRt.Create();
+
+            _reflCamGo = new GameObject("SpatialEnvWaterReflectionCamera");
+            _reflCam = _reflCamGo.AddComponent<Camera>();
+            _reflCam.enabled = false;
+            _reflCam.cullingMask = 0; // Renders ZERO scene meshes; GaussianSplatRenderFeature draws actor splats only
+            _reflCam.clearFlags = CameraClearFlags.SolidColor;
+            _reflCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _reflCam.allowHDR = false;
+            _reflCam.allowMSAA = false;
+            _reflCam.nearClipPlane = 0.08f;
+            _reflCam.farClipPlane = 60f;
+            _reflCam.targetTexture = _reflRt;
+            var camData = _reflCamGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = false;
+            camData.renderShadows = false;
+        }
+
+        public void SetOpticsOptions(bool waterReflection, bool actorFusion)
+        {
+            WaterReflectionEnabled = waterReflection;
+            ActorFusionEnabled = actorFusion;
+            ApplyOpticsState();
+        }
+
+        public bool Build(string stageId, GameObject glbInstance, Transform dressingRoot, byte[] glbBytes, bool waterReflection, bool actorFusion)
+        {
+            Clear();
+            if (!SpatialEnvStageRegistry.TryGetRig(stageId, out var rig) || glbInstance == null)
+                return false;
+
+            _activeRig = rig;
+            WaterReflectionEnabled = waterReflection;
+            ActorFusionEnabled = actorFusion;
+
+            Shader unlitSh = Shader.Find("Lumina/SpatialEnvUnlit");
+            Shader waterSh = Shader.Find("Lumina/SpatialEnvWater");
+            Shader flipSh = Shader.Find("Lumina/SpatialEnvFlipbook");
+            Shader shadowSh = Shader.Find("Lumina/SpatialEnvContactShadow");
+            if (unlitSh == null)
+            {
+                Debug.LogWarning($"[Lumina.SpatialEnv] Missing shader Lumina/SpatialEnvUnlit for '{stageId}'.");
+                return false;
+            }
+
+            SpatialEnvGlbMetadata meta = SpatialEnvGlbMetadata.Parse(glbBytes);
+            var replacedCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var transparentRenderers = new List<(MeshRenderer renderer, float dist, bool softOverlay)>();
+
+            // Enforce crisp hardware anisotropic filtering globally while SpatialEnv stage is active
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+
+            var renderers = glbInstance.GetComponentsInChildren<MeshRenderer>(true);
+            for (int ri = 0; ri < renderers.Length; ri++)
+            {
+                var mr = renderers[ri];
+                string objName = mr.gameObject.name;
+                string parentName = mr.transform.parent != null ? mr.transform.parent.name : "";
+                meta.NodesByName.TryGetValue(objName, out var nodeMeta);
+                if (nodeMeta == null && !string.IsNullOrEmpty(parentName))
+                    meta.NodesByName.TryGetValue(parentName, out nodeMeta);
+
+                var mats = mr.sharedMaterials;
+                bool anySky = (nodeMeta != null && nodeMeta.SpatialSky) ||
+                              objName.IndexOf("sky", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool anyTransparent = false;
+                bool anySoftOverlay = false;
+                int skyLayer = 0;
+                bool modified = false;
+
+                for (int mi = 0; mi < mats.Length; mi++)
+                {
+                    Material src = mats[mi];
+                    if (src == null) continue;
+
+                    string matName = StripUnityInstanceSuffix(src.name);
+                    meta.MaterialsByName.TryGetValue(matName, out var matMeta);
+
+                    bool isSky = anySky || (matMeta != null && matMeta.SpatialSky);
+                    if (isSky && matMeta != null) skyLayer = Math.Max(skyLayer, matMeta.SpatialSkyLayer);
+
+                    string cacheKey = $"{src.GetInstanceID()}|{(isSky ? 1 : 0)}";
+                    if (!replacedCache.TryGetValue(cacheKey, out Material dst))
+                    {
+                        dst = BuildMaterial(src, matMeta, rig, isSky, unlitSh, waterSh, flipSh);
+                        if (dst != null)
+                        {
+                            replacedCache[cacheKey] = dst;
+                            _ownedMaterials.Add(dst);
+                            _stageMaterials.Add(dst);
+                            if (matMeta?.Water != null) _waterMaterials.Add(dst);
+                        }
+                    }
+
+                    if (dst != null)
+                    {
+                        mats[mi] = dst;
+                        modified = true;
+                        bool isMatTrans = !isSky && (
+                            (matMeta != null && (matMeta.AlphaMode == "BLEND" || matMeta.IsAdditive || matMeta.Flipbook != null)) ||
+                            (matMeta == null && src.renderQueue >= (int)RenderQueue.Transparent));
+                        if (isMatTrans) anyTransparent = true;
+                        if (matMeta != null && matMeta.Flipbook != null)
+                            anySoftOverlay = true;
+                    }
+                }
+
+                if (modified) mr.sharedMaterials = mats;
+
+                // Turn off Unity shadow casting/receiving on pure baked Unlit SpatialEnv meshes (huge mobile win)
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+
+                if (anySky)
+                {
+                    // Never frustum-cull sky dome
+                    var mf = mr.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                        mf.sharedMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 500f);
+                }
+                else if (anyTransparent)
+                {
+                    float dist = nodeMeta != null ? nodeMeta.SpatialDist : 0f;
+                    transparentRenderers.Add((mr, dist, anySoftOverlay));
+                }
+            }
+
+            // Deterministic far-to-near transparent sorting matching spatial-env-stage.js.
+            // Sort ALL transparent layers (mountains, foliage, clouds) strictly by spatialDist descending
+            // in unique per-renderer queue slots 2150..2484 (strictly AFTER Opaque 2000 & Masked 2100,
+            // and strictly BEFORE BeforeRenderingTransparents 2500 where GaussianSplatRenderFeature draws
+            // the 4DGS actor). Only ground flipbook decals (2488) and actor contact shadow (2495) sit above.
+            transparentRenderers.Sort((a, b) => b.dist.CompareTo(a.dist));
+            int nextTransQ = 2150;
+            var usedQueueMats = new HashSet<Material>();
+            for (int i = 0; i < transparentRenderers.Count; i++)
+            {
+                var (mr, _, isFlipbook) = transparentRenderers[i];
+                int q = isFlipbook ? 2488 : Mathf.Min(2484, nextTransQ++);
+                var mats = mr.sharedMaterials;
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var mat = mats[m];
+                    if (mat == null || mat.renderQueue < 2150) continue;
+                    if (!usedQueueMats.Add(mat))
+                    {
+                        // Clone shared transparent material so each depth layer keeps its own exact queue
+                        mat = new Material(mat) { name = $"{mat.name}_q{q}" };
+                        _ownedMaterials.Add(mat);
+                        _stageMaterials.Add(mat);
+                        mats[m] = mat;
+                        changed = true;
+                        usedQueueMats.Add(mat);
+                    }
+                    mat.renderQueue = q;
+                }
+                if (changed) mr.sharedMaterials = mats;
+            }
+
+            // Configurable Actor Contact + Directional Sun-Cast Shadow quad (0 draw calls when ActorFusionEnabled=false)
+            if (shadowSh != null && dressingRoot != null)
+            {
+                _shadowMat = new Material(shadowSh) { name = $"SpatialShadow_{stageId}" };
+                float keyLen = Mathf.Max(1e-4f, Mathf.Sqrt(rig.KeyDirRh.X * rig.KeyDirRh.X + rig.KeyDirRh.Z * rig.KeyDirRh.Z));
+                // Convert RH shadow cast direction (-key.x, -key.z) to Unity LH quad local XZ (-key.x, +key.z)
+                _shadowMat.SetVector("_CastDir", new Vector4(-rig.KeyDirRh.X / keyLen, rig.KeyDirRh.Z / keyLen, 0f, 0f));
+                _shadowMat.SetColor("_ShadowTint", new Color(rig.ShadowTint.X, rig.ShadowTint.Y, rig.ShadowTint.Z, 1f));
+                _shadowMat.SetFloat("_CastStrength", rig.CastStrength);
+                _shadowMat.SetFloat(IdShadowAlpha, 1f);
+                _shadowMat.SetFloat(IdGain, 1f);
+                _shadowMat.renderQueue = 2495;
+                _ownedMaterials.Add(_shadowMat);
+
+                _shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                _shadowQuad.name = "SpatialEnvActorContactShadow";
+                UnityEngine.Object.Destroy(_shadowQuad.GetComponent<Collider>());
+                _shadowQuad.transform.SetParent(dressingRoot, false);
+                _shadowQuad.transform.localPosition = new Vector3(0f, 0.005f, 0f);
+                _shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                _shadowQuad.transform.localScale = new Vector3(5.0f, 5.0f, 1f);
+                var sr = _shadowQuad.GetComponent<MeshRenderer>();
+                sr.sharedMaterial = _shadowMat;
+                sr.shadowCastingMode = ShadowCastingMode.Off;
+                sr.receiveShadows = false;
+            }
+
+            Active = true;
+            ApplyOpticsState();
+            Debug.Log($"[Lumina.SpatialEnv] Dressed '{stageId}' ({_stageMaterials.Count} mats, {_waterMaterials.Count} water, {transparentRenderers.Count} sorted transparents, fusion={ActorFusionEnabled}, waterRefl={WaterReflectionEnabled}).");
+            return true;
+        }
+
+        public void Update(float clock, float gain, Vector3 actorPosUnity, Texture dancerReflTex = null)
+        {
+            if (!Active) return;
+            float g = Mathf.Max(0.02f, gain);
+
+            for (int i = 0; i < _stageMaterials.Count; i++)
+            {
+                var m = _stageMaterials[i];
+                if (m == null) continue;
+                m.SetFloat(IdGain, g);
+                if (m.HasProperty(IdClock)) m.SetFloat(IdClock, clock);
+            }
+
+            Texture activeRefl = dancerReflTex;
+            if (activeRefl == null && WaterReflectionEnabled && HasWaterPlane && g > 0.05f && Camera.main != null)
+            {
+                EnsureReflectionResources();
+                Camera mainCam = Camera.main;
+                float wy = _activeRig.WaterPlaneY.Value;
+                Vector3 cPos = mainCam.transform.position;
+                Vector3 cFwd = mainCam.transform.forward;
+                Vector3 cUp = mainCam.transform.up;
+                Vector3 reflPos = new Vector3(cPos.x, 2f * wy - cPos.y, cPos.z);
+                Vector3 reflFwd = new Vector3(cFwd.x, -cFwd.y, cFwd.z).normalized;
+                Vector3 reflUp = new Vector3(-cUp.x, cUp.y, -cUp.z).normalized;
+                if (reflFwd.sqrMagnitude > 1e-4f && reflUp.sqrMagnitude > 1e-4f)
+                {
+                    _reflCam.transform.SetPositionAndRotation(reflPos, Quaternion.LookRotation(reflFwd, reflUp));
+                    _reflCam.fieldOfView = mainCam.fieldOfView;
+                    _reflCam.aspect = mainCam.aspect;
+                    _reflCam.Render();
+                    activeRefl = _reflRt;
+                }
+            }
+
+            float reflGain = (WaterReflectionEnabled && activeRefl != null) ? 1f : 0f;
+            for (int i = 0; i < _waterMaterials.Count; i++)
+            {
+                var wm = _waterMaterials[i];
+                if (wm == null) continue;
+                wm.SetFloat(IdDancerReflGain, reflGain);
+                if (reflGain > 0.001f) wm.SetTexture(IdDancerReflTex, activeRefl);
+            }
+
+            if (_shadowQuad != null && _shadowMat != null)
+            {
+                bool showShadow = ActorFusionEnabled && g > 0.03f;
+                if (_shadowQuad.activeSelf != showShadow) _shadowQuad.SetActive(showShadow);
+                if (showShadow)
+                {
+                    _shadowQuad.transform.localPosition = new Vector3(actorPosUnity.x, 0.005f, actorPosUnity.z);
+                    _shadowMat.SetFloat(IdGain, g);
+                }
+            }
+        }
+
+        private void ApplyOpticsState()
+        {
+            if (_shadowQuad != null) _shadowQuad.SetActive(ActorFusionEnabled);
+            if (!WaterReflectionEnabled)
+            {
+                ReleaseReflectionResources();
+                for (int i = 0; i < _waterMaterials.Count; i++)
+                {
+                    if (_waterMaterials[i] != null)
+                        _waterMaterials[i].SetFloat(IdDancerReflGain, 0f);
+                }
+            }
+        }
+
+        private static Material BuildMaterial(
+            Material src,
+            SpatialEnvMaterialMeta meta,
+            SpatialEnvStageRig rig,
+            bool isSky,
+            Shader unlitSh,
+            Shader waterSh,
+            Shader flipSh)
+        {
+            Texture baseTex = src.HasProperty(IdGltfBase) ? src.GetTexture(IdGltfBase) : null;
+            Vector2 baseScale = src.HasProperty(IdGltfBase) ? src.GetTextureScale(IdGltfBase) : Vector2.one;
+            Vector2 baseOffset = src.HasProperty(IdGltfBase) ? src.GetTextureOffset(IdGltfBase) : Vector2.zero;
+            Color baseCol = src.HasProperty(IdBaseColor) ? src.GetColor(IdBaseColor) : Color.white;
+
+            // 1. Seychelles animated palm shadow flipbook
+            if (meta?.Flipbook != null && flipSh != null)
+            {
+                var fb = meta.Flipbook;
+                var dst = new Material(flipSh) { name = $"SpatialFlip_{src.name}" };
+                if (baseTex != null)
+                {
+                    ConfigureStageTexture(baseTex, isEnvPano: false, clampUV: true);
+                    dst.SetTexture(IdBaseMap, baseTex);
+                    dst.SetTextureScale(IdBaseMap, baseScale);
+                    dst.SetTextureOffset(IdBaseMap, baseOffset);
+                }
+                dst.SetVector("_FlipTiles", new Vector4(fb.Cols, fb.Rows, 0f, 0f));
+                dst.SetFloat("_FlipRate", fb.Rate);
+                dst.SetVector("_FlipColor", new Vector4(fb.Color[0], fb.Color[1], fb.Color[2], fb.Color[3]));
+                dst.SetFloat(IdGain, 1f);
+                dst.renderQueue = 2488;
+                return dst;
+            }
+
+            // 2. Authentic MaterialX Water (YangShuo, Madagascar, CoastalRetreat, BeachfrontCinema)
+            if (meta?.Water != null && waterSh != null)
+            {
+                var w = meta.Water;
+                var dst = new Material(waterSh) { name = $"SpatialWater_{src.name}" };
+                dst.SetColor(IdBaseColor, baseCol);
+                if (baseTex != null)
+                {
+                    ConfigureStageTexture(baseTex, isEnvPano: false, clampUV: false);
+                    dst.SetTexture(IdBaseMap, baseTex);
+                    dst.SetTextureScale(IdBaseMap, baseScale);
+                    dst.SetTextureOffset(IdBaseMap, baseOffset);
+                }
+
+                Texture normTex = src.HasProperty(IdGltfNorm) ? src.GetTexture(IdGltfNorm) : null;
+                if (normTex == null && src.HasProperty(IdGltfMr)) normTex = src.GetTexture(IdGltfMr);
+                Texture emiTex = src.HasProperty(IdGltfEmissive) ? src.GetTexture(IdGltfEmissive) : null;
+                Texture occTex = src.HasProperty(IdGltfOcc) ? src.GetTexture(IdGltfOcc) : null;
+
+                bool isTransparent = meta.AlphaMode == "BLEND";
+                dst.SetFloat(IdIsTransparent, isTransparent ? 1f : 0f);
+                dst.SetFloat(IdCull, (float)CullMode.Off);
+                dst.SetFloat(IdSrcBlend, isTransparent ? (float)BlendMode.SrcAlpha : (float)BlendMode.One);
+                dst.SetFloat(IdDstBlend, isTransparent ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero);
+                dst.SetFloat(IdZWrite, isTransparent ? 0f : 1f);
+                dst.renderQueue = isTransparent ? 2485 : (int)RenderQueue.Geometry;
+
+                dst.SetVector("_WaterReflTint", new Vector4(rig.WaterTint.X, rig.WaterTint.Y, rig.WaterTint.Z, 1f));
+                dst.SetFloat(IdDancerReflGain, 0f);
+                dst.SetFloat(IdGain, 1f);
+
+                if (string.Equals(w.Mode, "yangshuo", StringComparison.OrdinalIgnoreCase))
+                {
+                    dst.SetFloat("_WaterMode", 0f);
+                    if (normTex != null) { ConfigureStageTexture(normTex, false, false); dst.SetTexture("_Bump1", normTex); }
+                    if (emiTex != null) { ConfigureStageTexture(emiTex, false, false); dst.SetTexture("_Bump2", emiTex); }
+                    if (occTex != null)
+                    {
+                        ConfigureStageTexture(occTex, false, false);
+                        dst.SetTexture("_WaterMask", occTex);
+                        dst.SetTextureScale("_WaterMask", src.GetTextureScale(IdGltfOcc));
+                        dst.SetTextureOffset("_WaterMask", src.GetTextureOffset(IdGltfOcc));
+                    }
+                    dst.SetVector("_MainTile", new Vector4(w.MainTile[0], w.MainTile[1], w.MainTile[2], w.MainTile[3]));
+                    dst.SetVector("_DetailTile", new Vector4(w.DetailTile[0], w.DetailTile[1], w.DetailTile[2], w.DetailTile[3]));
+                    dst.SetVector("_WaterParams", new Vector4(w.MainScale, w.DetailScale, w.BaseNoise, w.Atten));
+                }
+                else if (string.Equals(w.Mode, "box-pano", StringComparison.OrdinalIgnoreCase))
+                {
+                    dst.SetFloat("_WaterMode", 1f);
+                    if (normTex != null) { ConfigureStageTexture(normTex, false, false); dst.SetTexture("_Bump1", normTex); }
+                    if (occTex != null) { ConfigureStageTexture(occTex, false, false); dst.SetTexture("_Bump2", occTex); }
+                    if (emiTex != null)
+                    {
+                        ConfigureStageTexture(emiTex, isEnvPano: true, clampUV: false);
+                        dst.SetTexture("_EnvPano", emiTex);
+                        dst.SetTextureScale("_EnvPano", src.GetTextureScale(IdGltfEmissive));
+                        dst.SetTextureOffset("_EnvPano", src.GetTextureOffset(IdGltfEmissive));
+                    }
+                    dst.SetVector("_WaterShift", new Vector4(w.Shift[0], w.Shift[1], w.Shift[2], 0f));
+                    dst.SetVector("_WaveTile1", new Vector4(w.Tiling1[0], w.Tiling1[1], w.Speed1[0], w.Speed1[1]));
+                    dst.SetVector("_WaveTile2", new Vector4(w.Tiling2[0], w.Tiling2[1], w.Speed2[0], w.Speed2[1]));
+                    dst.SetVector("_WaveDist", new Vector4(w.Dist1, w.Dist2, w.Falloff, w.ProxyDist));
+                    dst.SetFloat("_EnvIntensity", w.EnvIntensity);
+                    dst.SetVector("_ProbePos", new Vector4(w.ProbePos[0], w.ProbePos[1], w.ProbePos[2], 0f));
+                    dst.SetVector("_BoxMin", new Vector4(w.BoxMin[0], w.BoxMin[1], w.BoxMin[2], 0f));
+                    dst.SetVector("_BoxMax", new Vector4(w.BoxMax[0], w.BoxMax[1], w.BoxMax[2], 0f));
+                    dst.SetVector("_WaterFlags", new Vector4(
+                        (w.HasEnv && emiTex != null) ? 1f : 0f,
+                        (w.HasProxy && baseTex != null) ? 1f : 0f,
+                        w.PanoForwardNegZ ? 1f : 0f,
+                        occTex != null ? 1f : 0f));
+                }
+                else
+                {
+                    dst.SetFloat("_WaterMode", 2f);
+                    dst.SetVector("_WaterShift", new Vector4(w.Shift[0], w.Shift[1], w.Shift[2], 0f));
+                }
+                return dst;
+            }
+
+            // 3. Standard Baked Unlit / Sky / Two-Pass Foliage / Soft Transparent Card
+            {
+                var dst = new Material(unlitSh) { name = $"SpatialUnlit_{src.name}" };
+                dst.SetColor(IdBaseColor, baseCol);
+                if (baseTex != null)
+                {
+                    ConfigureStageTexture(baseTex, isEnvPano: isSky, clampUV: false);
+                    dst.SetTexture(IdBaseMap, baseTex);
+                    dst.SetTextureScale(IdBaseMap, baseScale);
+                    dst.SetTextureOffset(IdBaseMap, baseOffset);
+                }
+
+                bool isAdditive = meta != null && meta.IsAdditive;
+                bool isMasked = !isSky && meta != null && meta.AlphaMode == "MASK";
+                bool isBlend = !isSky && (isAdditive || (meta != null && meta.AlphaMode == "BLEND"));
+                int passRole = meta != null ? meta.TwoPassRole : 0;
+                float mipBias = SpatialEnvStageRegistry.ResolveMaterialMipBias(meta, isSky);
+
+                dst.SetFloat(IdGain, 1f);
+                dst.SetFloat(IdMipBias, mipBias);
+                dst.SetFloat(IdPassMode, passRole);
+                dst.SetFloat(IdPassThreshold, meta != null ? meta.PassThreshold : 0.9f);
+                dst.SetFloat(IdAdditive, isAdditive ? 1f : 0f);
+                dst.SetFloat(IdIsTransparent, (isBlend || (isSky && isAdditive)) ? 1f : 0f);
+
+                bool doubleSided = isSky || isBlend || isMasked || (meta != null && meta.DoubleSided);
+                dst.SetFloat(IdCull, doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
+
+                if (isSky)
+                {
+                    dst.SetFloat(IdAlphaTest, 0f);
+                    dst.SetFloat(IdAlphaToCoverage, 0f);
+                    dst.SetFloat(IdZWrite, 0f);
+                    dst.SetFloat(IdZTest, isAdditive ? (float)CompareFunction.LessEqual : (float)CompareFunction.Always);
+                    dst.SetFloat(IdSrcBlend, isAdditive ? (float)BlendMode.One : (float)BlendMode.One);
+                    dst.SetFloat(IdDstBlend, isAdditive ? (float)BlendMode.One : (float)BlendMode.Zero);
+                    dst.renderQueue = (int)RenderQueue.Background + (meta != null ? meta.SpatialSkyLayer : 0);
+                }
+                else if (passRole == 1 || isMasked)
+                {
+                    // Hardware 4x MSAA Alpha-to-Coverage eliminates jagged bamboo & foliage edges!
+                    dst.SetFloat(IdAlphaTest, 1f);
+                    dst.SetFloat(IdAlphaCutoff, meta != null ? meta.AlphaCutoff : 0.45f);
+                    dst.SetFloat(IdAlphaToCoverage, 1f);
+                    dst.SetFloat(IdZWrite, 1f);
+                    dst.SetFloat(IdZTest, (float)CompareFunction.LessEqual);
+                    dst.SetFloat(IdSrcBlend, (float)BlendMode.One);
+                    dst.SetFloat(IdDstBlend, (float)BlendMode.Zero);
+                    dst.renderQueue = 2100;
+                }
+                else if (isAdditive)
+                {
+                    dst.SetFloat(IdAlphaTest, 0f);
+                    dst.SetFloat(IdAlphaToCoverage, 0f);
+                    dst.SetFloat(IdZWrite, 0f);
+                    dst.SetFloat(IdZTest, (float)CompareFunction.LessEqual);
+                    dst.SetFloat(IdSrcBlend, (float)BlendMode.One);
+                    dst.SetFloat(IdDstBlend, (float)BlendMode.One);
+                    dst.renderQueue = 2480;
+                }
+                else if (isBlend)
+                {
+                    // Soft alpha-blending with APK opacityThreshold (0.10) on foliage/mountain cards to drop
+                    // residual ETC1S/alpha=1..25 background haze while preserving silky leaf silhouettes;
+                    // soft overlays (clouds/mist/glass) keep 0.004 floor for smooth atmospheric falloff.
+                    bool isSoft = meta != null && meta.SpatialSoftOverlay;
+                    dst.SetFloat(IdAlphaTest, 0f);
+                    dst.SetFloat(IdAlphaCutoff, isSoft ? 0.004f : 0.10f);
+                    dst.SetFloat(IdAlphaToCoverage, 0f);
+                    dst.SetFloat(IdZWrite, 0f);
+                    dst.SetFloat(IdZTest, (float)CompareFunction.LessEqual);
+                    dst.SetFloat(IdSrcBlend, (float)BlendMode.SrcAlpha);
+                    dst.SetFloat(IdDstBlend, (float)BlendMode.OneMinusSrcAlpha);
+                    dst.renderQueue = 2150;
+                }
+                else
+                {
+                    dst.SetFloat(IdAlphaTest, 0f);
+                    dst.SetFloat(IdAlphaToCoverage, 0f);
+                    dst.SetFloat(IdZWrite, 1f);
+                    dst.SetFloat(IdZTest, (float)CompareFunction.LessEqual);
+                    dst.SetFloat(IdSrcBlend, (float)BlendMode.One);
+                    dst.SetFloat(IdDstBlend, (float)BlendMode.Zero);
+                    dst.renderQueue = (int)RenderQueue.Geometry;
+                }
+                return dst;
+            }
+        }
+
+        private static void ConfigureStageTexture(Texture tex, bool isEnvPano, bool clampUV)
+        {
+            if (tex == null) return;
+            if (isEnvPano)
+            {
+                // Avoid mipmap seam at equirectangular atan2 wrap-around and keep sky smooth
+                tex.anisoLevel = 1;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.wrapModeU = TextureWrapMode.Repeat;
+                tex.wrapModeV = TextureWrapMode.Clamp;
+                return;
+            }
+
+            // Match SpatialSystemEnv.apk LINEAR_MIPMAP_LINEAR + hardware anisotropic filtering
+            tex.anisoLevel = 8;
+            tex.filterMode = FilterMode.Trilinear;
+            if (clampUV)
+            {
+                tex.wrapModeU = TextureWrapMode.Clamp;
+                tex.wrapModeV = TextureWrapMode.Clamp;
+            }
+        }
+
+        private static string StripUnityInstanceSuffix(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            const string suffix = " (Instance)";
+            if (name.EndsWith(suffix, StringComparison.Ordinal))
+                return name.Substring(0, name.Length - suffix.Length);
+            return name;
+        }
+    }
+}

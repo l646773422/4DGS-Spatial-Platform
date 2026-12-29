@@ -46,6 +46,7 @@ namespace Lumina.Tests
             Run("RadixSortReference 70k multi-chunk (>256 blocks) back-to-front stress test", TestRadixSortMultiChunk);
             Run("SequenceStreamer local ring-buffer prefetch + pooled disposal", TestSequenceStreamerLocal);
             Run("LuminaLanClient live check against local serve.py (:8765 if running)", TestLanClientIfRunning);
+            Run("SpatialSystemEnv 6 hero stage GLB extras, water, flipbook & two-pass metadata", () => TestSpatialEnvSixHeroStages(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -892,6 +893,57 @@ namespace Lumina.Tests
                 writeOff += f.Length;
             }
             return outBuf;
+        }
+
+        private static void TestSpatialEnvSixHeroStages(string repoRoot)
+        {
+            Assert(SpatialEnvStageRegistry.HeroStageIds.Length == 6, "Expected 6 hero SpatialSystemEnv stages");
+            foreach (string stageId in SpatialEnvStageRegistry.HeroStageIds)
+            {
+                Assert(SpatialEnvStageRegistry.IsSpatialEnvStage(stageId), $"Registry missing {stageId}");
+                Assert(SpatialEnvStageRegistry.TryGetRig(stageId, out var rig), $"Rig missing {stageId}");
+                Assert(rig.IsHero, $"Expected hero flag for {stageId}");
+
+                string glbPath = Path.Combine(repoRoot, "ar", "content", "stages", stageId, "premiere", "stage.glb");
+                Assert(File.Exists(glbPath), $"Missing stage.glb: {glbPath}");
+                byte[] glb = File.ReadAllBytes(glbPath);
+                var meta = SpatialEnvGlbMetadata.Parse(glb);
+                Assert(meta.MaterialsByName.Count >= 8, $"{stageId}: expected >=8 materials, got {meta.MaterialsByName.Count}");
+                Assert(meta.NodesByName.Count >= 2, $"{stageId}: expected >=2 nodes with extras, got {meta.NodesByName.Count}");
+
+                bool hasSky = false;
+                bool hasWater = false;
+                bool hasFlipbook = false;
+                int pass1 = 0, pass2 = 0;
+                foreach (var kv in meta.MaterialsByName)
+                {
+                    if (kv.Value.SpatialSky) hasSky = true;
+                    if (kv.Value.Water != null) hasWater = true;
+                    if (kv.Value.Flipbook != null) hasFlipbook = true;
+                    if (kv.Value.TwoPassRole == 1) pass1++;
+                    if (kv.Value.TwoPassRole == 2) pass2++;
+                }
+                Assert(hasSky, $"{stageId}: expected spatialSky material");
+                if (stageId == "yangshuo-karst")
+                {
+                    Assert(hasWater, "yangshuo-karst: expected yangshuo water metadata");
+                    Assert(pass1 == 2 && pass2 == 2, $"yangshuo-karst: expected 2 pass1 + 2 pass2 foliage mats, got {pass1}/{pass2}");
+                    byte[] patched = SpatialEnvGlbMetadata.PatchGlbForUnityGltfast(glb);
+                    Assert(!ReferenceEquals(patched, glb), "yangshuo-karst: expected PatchGlbForUnityGltfast to relocate water normalTexture");
+                    var patchedMeta = SpatialEnvGlbMetadata.Parse(patched);
+                    Assert(patchedMeta.MaterialsByName.Count == meta.MaterialsByName.Count, "yangshuo-karst: patched GLB material count mismatch");
+                }
+                else if (stageId == "madagascar-island" || stageId == "coastal-retreat")
+                {
+                    Assert(hasWater, $"{stageId}: expected box-pano water metadata");
+                    byte[] patched = SpatialEnvGlbMetadata.PatchGlbForUnityGltfast(glb);
+                    Assert(!ReferenceEquals(patched, glb), $"{stageId}: expected PatchGlbForUnityGltfast to relocate water normalTexture");
+                }
+                else if (stageId == "seychelles-beach")
+                {
+                    Assert(hasFlipbook, "seychelles-beach: expected palm shadow flipbook metadata");
+                }
+            }
         }
     }
 }

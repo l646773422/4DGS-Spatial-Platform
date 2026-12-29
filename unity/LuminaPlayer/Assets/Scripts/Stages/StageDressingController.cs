@@ -23,7 +23,12 @@ namespace Lumina.Stages
     /// </summary>
     public sealed class StageDressingController : MonoBehaviour
     {
-        public bool HasCustomSkyDome => _customSkyDome != null && _customSkyDome.activeSelf;
+        public bool HasCustomSkyDome => (_customSkyDome != null && _customSkyDome.activeSelf) || _spatialEnv.Active;
+        public bool IsSpatialEnvActive => _spatialEnv.Active;
+        public bool WaterReflectionEnabled { get; private set; }
+        public bool ActorFusionEnabled { get; private set; } = true;
+
+        private readonly SpatialEnvDressingBuilder _spatialEnv = new SpatialEnvDressingBuilder();
 
         private GameObject _dressingRoot;
         private GameObject _customSkyDome;
@@ -105,6 +110,7 @@ namespace Lumina.Stages
         public void Clear()
         {
             _stageId = null;
+            _spatialEnv.Clear();
             _lanternPivots.Clear();
             _billboardHazes.Clear();
             _oilFlames.Clear();
@@ -144,11 +150,27 @@ namespace Lumina.Stages
             if (_dressingRoot != null) _dressingRoot.SetActive(visible);
         }
 
+        public void SetOpticsOptions(bool waterReflection, bool actorFusion)
+        {
+            WaterReflectionEnabled = waterReflection;
+            ActorFusionEnabled = actorFusion;
+            _spatialEnv.SetOpticsOptions(waterReflection, actorFusion);
+        }
+
         public void DressStage(string stageId, GameObject glbInstance, Transform stageRoot, byte[] glbBytes = null)
         {
             Clear();
             _stageId = stageId;
             Transform parent = stageRoot != null ? stageRoot : transform;
+
+            if (SpatialEnvStageRegistry.IsSpatialEnvStage(stageId))
+            {
+                Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                _dressingRoot = new GameObject($"Dressing_{stageId}");
+                _dressingRoot.transform.SetParent(parent, false);
+                _spatialEnv.Build(stageId, glbInstance, _dressingRoot.transform, glbBytes, WaterReflectionEnabled, ActorFusionEnabled);
+                return;
+            }
 
             switch (stageId)
             {
@@ -196,6 +218,12 @@ namespace Lumina.Stages
             float g = Mathf.Max(0.04f, gain);
             Shader.SetGlobalFloat(IdGlobalStageClock, t);
             Shader.SetGlobalFloat(IdGlobalStagePulse, pulse);
+
+            if (_spatialEnv.Active)
+            {
+                _spatialEnv.Update(t, g, actorPos);
+                return;
+            }
 
             if (_stageId == "dunhuang-grotto")
             {
