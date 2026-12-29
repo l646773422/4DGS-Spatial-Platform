@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -6,8 +7,18 @@ const { pathToFileURL } = require('node:url');
 const worker = require('../../ar/ply-sequence-worker.js');
 
 const ROOT = path.resolve(__dirname, '../..');
-const SEQ_DIR = path.join(ROOT, 'dist', 'latin_250_259');
-const GSSEQ_PATH = path.join(ROOT, 'dist', 'latin_250_259.gsseq');
+function findDistAsset(name) {
+  const dirs = [process.env.GSSEQ_DIST, path.join(ROOT, 'dist')];
+  try {
+    const common = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    dirs.push(path.resolve(ROOT, common, '../dist'));
+  } catch {}
+  return dirs.filter(Boolean).map(dir => path.join(dir, name)).find(p => fs.existsSync(p)) || path.join(ROOT, 'dist', name);
+}
+const SEQ_DIR = findDistAsset('latin_250_259');
+const GSSEQ_PATH = findDistAsset('latin_250_259.gsseq');
 
 function makeNodeFile(filePath, relPath = null) {
   const stat = fs.statSync(filePath);

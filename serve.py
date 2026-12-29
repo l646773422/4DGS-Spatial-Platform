@@ -44,7 +44,7 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
     ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".png": "image/png", ".webp": "image/webp", ".bin": "application/octet-stream",
     ".data": "application/octet-stream", ".ftc": "application/octet-stream",
-    ".gsseq": "application/octet-stream", ".gseq": "application/octet-stream",
+    ".gsseq": "application/octet-stream", ".gseq": "application/octet-stream", ".4dv": "application/octet-stream",
     ".ktx2": "image/ktx2", ".hdr": "application/octet-stream",
     ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
     ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg; codecs=opus", ".m4a": "audio/mp4", ".wav": "audio/wav",
@@ -499,7 +499,7 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
 
     def serve_source(self, source, mime, path, ar_prefix, head, digest=None):
         suffix = source.suffix.lower()
-        asset = suffix in (".ftc", ".gsseq", ".ogg", ".opus", ".m4a", ".mp3", ".wav", ".pcm")
+        asset = suffix in (".ftc", ".gsseq", ".4dv", ".ogg", ".opus", ".m4a", ".mp3", ".wav", ".pcm")
         query = urlsplit(self.path).query
         versioned = (re.search(r"(?:^|&)v=[a-f0-9]{64}(?:&|$)", query)
                      and suffix in (".ftc", ".ply", ".obj", ".json", ".glb", ".wasm", ".jpg", ".jpeg", ".png", ".webp"))

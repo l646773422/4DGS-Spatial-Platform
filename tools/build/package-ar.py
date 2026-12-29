@@ -18,7 +18,13 @@ AR_ROOT = (ROOT / "ar").resolve()
 CONTENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise", "steppe-horizon", "dunhuang-grotto", "snow-sunrise-16k"}
+SPATIAL_ENV_STAGES = {
+    "yangshuo-karst", "xiata-ancient-path", "art-gallery", "heidu-mountain",
+    "coastal-retreat", "beachfront-cinema", "madagascar-island", "seychelles-beach",
+    "minimalist-black",
+}
+
+STAGE_IDS = {"prism-nova", "celestial-pavilion", "abyssal-aurora", "cyber-observatory", "neon-arena", "snowfield-sunrise", "steppe-horizon", "dunhuang-grotto", "snow-sunrise-16k", "panorama-meadow", "basketball-arena", "cycles-alpine", "splat-stage", "cinema-dome", "bistro-plaza", "royal-palace-3d", "mirrored-hall-3d", "sponza-courtyard", "xiata-valley"} | SPATIAL_ENV_STAGES
 
 
 TRIPTYCH = {"snowfield-sunrise", "steppe-horizon", "dunhuang-grotto"}
@@ -217,19 +223,27 @@ def validate_premiere(base, item):
         raise ValueError(f"Incomplete Premiere assets for {stage}")
     if stage=="neon-arena":
         validate_arena(base,item)
-    elif stage == "snow-sunrise-16k":
-        if item["premiere"] != {"cubemap": "snow-sunrise"}:
-            raise ValueError("Invalid snow environment")
+    elif stage == "splat-stage":
+        splat_rel = item["premiere"].get("splat")
+        if splat_rel != "splat-stage/premiere/scene.4dv" or splat_rel not in resources:
+            raise ValueError("Invalid static 3DGS stage resource")
+        with (base / splat_rel).open("rb") as stream:
+            if stream.read(4) != b"4DV1":
+                raise ValueError("Invalid 4DV1 static 3DGS scene")
+    elif stage in ("snow-sunrise-16k", "panorama-meadow"):
+        expected_env = "snow-sunrise" if stage == "snow-sunrise-16k" else "grasslands-sunset"
+        if item["premiere"] != {"cubemap": expected_env}:
+            raise ValueError(f"Invalid cubemap environment for {stage}")
         catalog = json.loads((base.parent / "environments/catalog.json").read_bytes())
-        sky = next((env for env in catalog["items"] if env["id"] == "snow-sunrise"), None)
+        sky = next((env for env in catalog["items"] if env["id"] == expected_env), None)
         for face in ("px", "nx", "py", "ny", "pz", "nz"):
             entry = sky and sky["resources"]["faces"].get(face)
-            path = f"snow-sunrise/{face}.jpg"
+            path = f"{expected_env}/{face}.jpg"
             if not entry or entry["path"] != path or entry["size"] != 4096:
-                raise ValueError("Invalid snow cubemap face")
+                raise ValueError(f"Invalid cubemap face for {stage}")
             image = resolve_asset(base.parent / "environments", path)
             if image.stat().st_size != entry["bytes"] or sha256(image) != entry["sha256"]:
-                raise ValueError("Snow cubemap integrity error")
+                raise ValueError(f"Cubemap integrity error for {stage}")
     elif "premiere" in item:
         p=item["premiere"]
         model,env=p["model"],p["environment"]
@@ -245,31 +259,48 @@ def validate_premiere(base, item):
             header=stream.read(512)
             if not header.startswith(b"#?RADIANCE") or b"-Y 1024 +X 2048" not in header:
                 raise ValueError("Expected 2K Radiance environment")
-        if not data.get("animations") or not all(a.get("channels") and a.get("samplers") for a in data["animations"]):
-            raise ValueError("Missing stage mechanism")
-        surfaces=0
-        for mesh in data["meshes"]:
-            for part in mesh["primitives"]:
-                m=data["materials"][part["material"]]
-                if stage in TRIPTYCH and ("occlusionTexture" not in m or "TANGENT" not in part["attributes"]):
-                    raise ValueError("Missing baked surface or tangent")
-                if "occlusionTexture" not in m:
-                    continue
-                surfaces+=1
-                ao=m["occlusionTexture"]
-                if ao.get("texCoord")!=1 or not {"TEXCOORD_0","TEXCOORD_1"}<=part["attributes"].keys():
-                    raise ValueError("Missing UV channels")
-                pbr=m["pbrMetallicRoughness"]
-                for slot in (ao,m["normalTexture"],pbr["baseColorTexture"],pbr["metallicRoughnessTexture"]):
-                    texture=data["textures"][slot["index"]]
-                    if "KHR_texture_basisu" in texture.get("extensions",{}):
-                        source=texture["extensions"]["KHR_texture_basisu"]["source"]
-                        if data["images"][source]["mimeType"]!="image/ktx2":
-                            raise ValueError("Invalid KTX2 reference")
-                    elif stage in TRIPTYCH or slot is ao or slot is m["normalTexture"]:
-                        raise ValueError("Missing compressed surface")
-        if not surfaces:
-            raise ValueError("Missing PBR surfaces")
+        if stage in ("basketball-arena", "cycles-alpine", "cinema-dome", "bistro-plaza", "royal-palace-3d", "mirrored-hall-3d", "sponza-courtyard", "xiata-valley") or stage in SPATIAL_ENV_STAGES:
+            cubemap_map = {"cinema-dome": "cycles-vista", "royal-palace-3d": "royal-palace", "mirrored-hall-3d": "mirrored-hall", "xiata-valley": "alps-peak"}
+            if stage in cubemap_map:
+                expected_env = cubemap_map[stage]
+                if p.get("cubemap") != expected_env:
+                    raise ValueError(f"Invalid cubemap environment for {stage}")
+                catalog = json.loads((base.parent / "environments/catalog.json").read_bytes())
+                sky = next((env for env in catalog["items"] if env["id"] == expected_env), None)
+                for face in ("px", "nx", "py", "ny", "pz", "nz"):
+                    entry = sky and sky["resources"]["faces"].get(face)
+                    path = f"{expected_env}/{face}.jpg"
+                    if not entry or entry["path"] != path or entry["size"] != 4096:
+                        raise ValueError(f"Invalid cubemap face for {stage}")
+                    image = resolve_asset(base.parent / "environments", path)
+                    if image.stat().st_size != entry["bytes"] or sha256(image) != entry["sha256"]:
+                        raise ValueError(f"Cubemap integrity error for {stage}")
+        else:
+            if not data.get("animations") or not all(a.get("channels") and a.get("samplers") for a in data["animations"]):
+                raise ValueError("Missing stage mechanism")
+            surfaces=0
+            for mesh in data["meshes"]:
+                for part in mesh["primitives"]:
+                    m=data["materials"][part["material"]]
+                    if stage in TRIPTYCH and ("occlusionTexture" not in m or "TANGENT" not in part["attributes"]):
+                        raise ValueError("Missing baked surface or tangent")
+                    if "occlusionTexture" not in m:
+                        continue
+                    surfaces+=1
+                    ao=m["occlusionTexture"]
+                    if ao.get("texCoord")!=1 or not {"TEXCOORD_0","TEXCOORD_1"}<=part["attributes"].keys():
+                        raise ValueError("Missing UV channels")
+                    pbr=m["pbrMetallicRoughness"]
+                    for slot in (ao,m["normalTexture"],pbr["baseColorTexture"],pbr["metallicRoughnessTexture"]):
+                        texture=data["textures"][slot["index"]]
+                        if "KHR_texture_basisu" in texture.get("extensions",{}):
+                            source=texture["extensions"]["KHR_texture_basisu"]["source"]
+                            if data["images"][source]["mimeType"]!="image/ktx2":
+                                raise ValueError("Invalid KTX2 reference")
+                        elif stage in TRIPTYCH or slot is ao or slot is m["normalTexture"]:
+                            raise ValueError("Missing compressed surface")
+            if not surfaces:
+                raise ValueError("Missing PBR surfaces")
     if "show" in item:
         if item["show"]!=stage+"/show.json" or item["show"] not in resources:
             raise ValueError("Unlisted Premiere show")
@@ -281,7 +312,19 @@ def validate_premiere(base, item):
                 len(set(audio["stingers"]))<8 or show["fullSymphony"]["acts"]!=5):
             raise ValueError("Invalid Premiere programme")
         sounds=[stem+ext for stem in [audio["main"],*audio["stingers"]] for ext in (".ogg",".m4a")]
-        bank = {"neon-arena": "prism-nova", "snow-sunrise-16k": "snowfield-sunrise"}.get(stage, stage)
+        bank = {
+            "neon-arena": "prism-nova", "snow-sunrise-16k": "snowfield-sunrise",
+            "panorama-meadow": "steppe-horizon", "cycles-alpine": "steppe-horizon",
+            "splat-stage": "steppe-horizon", "cinema-dome": "steppe-horizon",
+            "bistro-plaza": "steppe-horizon", "royal-palace-3d": "steppe-horizon",
+            "mirrored-hall-3d": "steppe-horizon", "sponza-courtyard": "steppe-horizon",
+            "xiata-valley": "steppe-horizon",
+            "yangshuo-karst": "steppe-horizon", "xiata-ancient-path": "steppe-horizon",
+            "art-gallery": "prism-nova", "heidu-mountain": "snowfield-sunrise",
+            "coastal-retreat": "steppe-horizon", "beachfront-cinema": "prism-nova",
+            "madagascar-island": "steppe-horizon", "seychelles-beach": "steppe-horizon",
+            "minimalist-black": "prism-nova",
+        }.get(stage, stage)
         if audio.get("sourceStageId",stage) != bank:
             raise ValueError("Invalid stage audio bank")
         for f in [*sounds,audio["ir"]]:
@@ -307,7 +350,7 @@ def validate_stages():
                 or any(not isinstance(name, str) or name not in files for name in resources)
                 or len(resources) != len(set(resources))):
             raise ValueError(f"Missing stage resources: {stage}")
-        if stage in ("neon-arena", "snow-sunrise-16k"):
+        if stage in ("neon-arena", "snow-sunrise-16k", "panorama-meadow", "splat-stage"):
             validate_premiere(base,item)
             continue
         if (model not in resources or environment not in resources

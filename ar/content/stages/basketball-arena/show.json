@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 2,
+  "stage": "basketball-arena",
+  "programme": {
+    "title": "鹏城篮球场",
+    "key": "D pentatonic",
+    "instrument": "琵琶 · 古筝 · 编磬 · 铜钵",
+    "acts": [
+      "实景启幕",
+      "蓝金起舞",
+      "双衣流光"
+    ],
+    "tint": [
+      1,
+      1,
+      1
+    ],
+    "gold": [
+      0.98,
+      0.78,
+      0.42
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.06,
+    "silhouette": 0.12,
+    "rimBoost": 1.35
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 90,
+    "requires": "choreography.json",
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive"
+  },
+  "interactions": {
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

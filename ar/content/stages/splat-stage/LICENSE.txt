@@ -1,0 +1,26 @@
+Static 3DGS Stage Asset License & Attribution
+=============================================
+
+Asset: ar/content/stages/splat-stage/premiere/scene.4dv
+Format: 4DV1 single-frame quantized 3D Gaussian Splatting payload
+        (240,000 splats, SH1, Morton 256-point chunks)
+
+Source Scene:
+  "garden" from the Mip-NeRF 360 dataset
+  Authors: Jonathan T. Barron, Ben Mildenhall, Dor Verbin,
+           Pratul P. Srinivasan, Peter Hedman (Google Research, CVPR 2022)
+  Project: https://jonbarron.info/mipnerf360/
+  Citation:
+    @inproceedings{barron2022mipnerf360,
+      title     = {Mip-NeRF 360: Unbounded Anti-Aliased Neural Radiance Fields},
+      author    = {Barron, Jonathan T. and Mildenhall, Ben and Verbin, Dor and
+                   Srinivasan, Pratul P. and Hedman, Peter},
+      booktitle = {CVPR},
+      year      = {2022}
+    }
+
+Trained 3DGS Splat Source:
+  tested_outputs/garden.ply from alexmkwizu/gaussian_training_datasets
+  Generated with msplat (Apache-2.0, https://github.com/SeedeXR/msplat)
+  Converted, ground-leveled, pruned, and packed into 4DV1 using:
+  tools/converters/pack-static-3dgs-stage.cjs

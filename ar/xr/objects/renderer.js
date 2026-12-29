@@ -529,6 +529,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   target?.finishStage(scene.stageState?.effects?.bloom===false?
    {...this.desktopOptions,bloom:false}:this.desktopOptions);
   this.stage.native(1,fb,view,this.vao);
+  if(this.stage.active&&this.stage.warmed&&this.stage.box?.drawNativeBackground){
+   this.stage.box.drawNativeBackground(this.gl,view,fb);
+   this.stage.native(1,fb,view,this.vao);
+  }
  }
 
  renderOpaque(view){

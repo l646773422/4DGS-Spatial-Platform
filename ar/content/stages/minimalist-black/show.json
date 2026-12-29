@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "stage": "minimalist-black",
+  "programme": {
+    "title": "极简暗室",
+    "key": "C minor",
+    "instrument": "低音提琴 · 合成器",
+    "acts": [
+      "暗幕微曦",
+      "光带浮影",
+      "静界收束"
+    ],
+    "tint": [
+      0.96,
+      0.97,
+      1.0
+    ],
+    "gold": [
+      0.94,
+      0.94,
+      0.98
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.08,
+    "silhouette": 0.14,
+    "rimBoost": 1.35
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9,
+    "sourceStageId": "prism-nova"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 180,
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive",
+    "title": "极简暗室",
+    "subtitle": "MINIMALIST OBSIDIAN HALL"
+  },
+  "interactions": {
+    "allowIgnite": false,
+    "allowPetalPick": false,
+    "allowWaveRipple": false,
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

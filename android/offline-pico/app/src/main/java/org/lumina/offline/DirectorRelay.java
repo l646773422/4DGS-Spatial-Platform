@@ -254,11 +254,20 @@ final class DirectorRelay implements Closeable {
             if (query != null && query.contains("probe=1")) {
                 List<DiscoveredHost> found = discover(500);
                 discovered = found;
-                if (!manualOnly && (target == null || !ping(target, 900))) {
-                    target = !found.isEmpty() && ping(found.get(0).url, 900) ? found.get(0).url : null;
+                if (!manualOnly && (target == null || !ping(target, 1200))) {
+                    if (!found.isEmpty() && ping(found.get(0).url, 1200)) {
+                        setTarget(found.get(0).url, false);
+                    }
                 }
-            } else if (target != null && !ping(target, 800)) {
-                target = null;
+            } else if (target != null && !ping(target, 1200)) {
+                // Retry once before dropping so a brief Wi-Fi roam never wipes a valid Director target.
+                if (!ping(target, 1200)) {
+                    List<DiscoveredHost> found = discover(500);
+                    discovered = found;
+                    if (!manualOnly && !found.isEmpty() && ping(found.get(0).url, 1200)) {
+                        setTarget(found.get(0).url, false);
+                    }
+                }
             }
             sendJson(client, "200 OK", statusJson(), "HEAD".equals(method));
             return true;

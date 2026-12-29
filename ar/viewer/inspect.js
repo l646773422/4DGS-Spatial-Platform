@@ -274,7 +274,7 @@ export function sequenceInfo(seq, fps) {
   bytes += f.byteLength;
   peak = Math.max(peak, f.byteLength);
  }
- $('codec').textContent = 'v' + seq.version + ' · ' + seq.codec;
+ $('codec').textContent = seq.formatLabel || ('v' + seq.version + ' · ' + seq.codec);
  $('duration').textContent = n + ' 帧 / ' + (n / fps).toFixed(2) + ' s';
  $('size').textContent = (seq.totalBytes / 1048576).toFixed(2) + ' MiB';
  $('rates').textContent = rate(bytes / n, fps) + ' / ' + rate(peak, fps) + ' Mbit/s';
@@ -283,7 +283,11 @@ export function sequenceInfo(seq, fps) {
 
 // Loose files and older containers may lack counts. Read only the necessary
 // headers (and the occupancy mask for raw I3V1), outside the playback loop.
-async function countFrame(seq, frame) {
+async function countFrame(seq, frame, signal) {
+ if (typeof seq.countFrame === 'function') {
+  frame.points = await seq.countFrame(frame, signal);
+  return;
+ }
  const {offset, byteLength, file} = frame;
  const read = (start, size) => (file ?? seq.reader).slice(offset + start, offset + start + size).arrayBuffer();
  const header = await read(0, Math.min(byteLength, seq.codec === 'ply' ? 16384 : 48));
@@ -304,7 +308,7 @@ export async function distribution(seq, signal) {
  for (const frame of frames) {
   if (frame.points != null) continue;
   signal.throwIfAborted();
-  await countFrame(seq, frame);
+  await countFrame(seq, frame, signal);
  }
  signal.throwIfAborted();
  const sorted = frames.map(f => f.points).sort((a, b) => a - b);

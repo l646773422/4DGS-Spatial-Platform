@@ -1,0 +1,24 @@
+bistro-plaza (巴黎街景·AAA实景)
+
+Built with Blender 4.5.10 LTS Cycles OptiX GPU raytracing from the AAA
+studio-authored Amazon Lumberyard Bistro Exterior environment and a Poly Haven
+CC0 golden-hour sky HDRI:
+
+3D Environment & Textures (CC-BY 4.0):
+- Amazon Lumberyard Bistro (Exterior)
+  Copyright (c) 2017 Amazon Lumberyard.
+  Released under Creative Commons Attribution 4.0 International (CC-BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/
+  Official NVIDIA Open Research Content Archive (ORCA):
+  https://developer.nvidia.com/orca/amazon-lumberyard-bistro
+  Remastered OBJ/PNG distribution via Morgan McGuire, Computer Graphics Archive
+  (July 2017): https://casual-effects.com/data
+  Modifications for WebXR/PICO runtime: spatial culling to plaza vista,
+  selective geometry optimization, Cycles OptiX global illumination & practical
+  lamp lightmap baking into KHR_materials_unlit atlases, and Meshopt GLB packing.
+
+HDRI Environment (CC0-1.0 Public Domain):
+- qwantani_late_afternoon_puresky (Poly Haven, CC0-1.0 Universal)
+  https://polyhaven.com/a/qwantani_late_afternoon_puresky
+
+Audio & sound design reused from LUMINA `steppe-horizon` (`steppe-horizon/LICENSE.txt`).

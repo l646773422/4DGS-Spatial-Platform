@@ -15,7 +15,26 @@ const collection={
  'snowfield-sunrise':["雪原日出","在蓝冰湖面迎接日出，回头能看见雪峰上方的落月。"],
  'snow-sunrise-16k':['雪原日出','穿过时空隧道，置身日出时分的雪原与林海。'],
  'steppe-horizon':["辽阔草原","云影掠过草海，敖包旁的经幡迎风舒展。"],
- 'dunhuang-grotto':["盛唐敦煌","循着一束明窗天光，抬头看三兔共耳的藻井，回身看窟外风沙。"]
+ 'panorama-meadow':["暮色草海","20K 实景暮色草海与前景 3D 摇曳草叶无缝融合。"],
+ 'dunhuang-grotto':["盛唐敦煌","循着一束明窗天光，抬头看三兔共耳的藻井，回身看窟外风沙。"],
+ 'basketball-arena':["鹏城篮球场","实景拍摄实验室篮球馆，枫木球场光影与高棚顶灯环绕。"],
+ 'cycles-alpine':["夏塔松谷","Cycles 光追烘焙摄影测量云杉雪谷与真实苔藓巨石。"],
+ 'splat-stage':["实景高斯","24 万真实拍摄重建 3DGS 花园庭院，6DoF 同屏实景起舞。"],
+ 'cinema-dome':["雪峰镜湖","原生 4096×6 无降采样 16K 光追雪峰冰湖与真实扫描石台。"],
+ 'bistro-plaza':["巴黎街景","AAA 巴黎石板广场与黄昏暖光咖啡馆，Cycles 光追离线烘焙。"],
+ 'royal-palace-3d':["王宫广场","28.7K 真人实拍王宫石板广场，球面深度重构 3D 立体视差。"],
+ 'mirrored-hall-3d':["镜厅舞殿","30K 真人实拍维多利亚古堡镜厅，球面深度重构 3D 立体视差。"],
+ 'sponza-courtyard':["圣殿回廊","双 UV 高频 2K 大理石/砂岩 PBR × 4K Cycles 光追 Lightmap，支持蓝金换装。"],
+ 'xiata-valley':["夏塔雪谷","4 层顶点混合 2K 扫描草苔暗土 × Cycles Lightmap + 原生 4K×6 实拍雪山。"],
+ 'yangshuo-karst':["阳朔山水","桂林阳朔喀斯特峰林与漓江静水竹筏，原版烘焙光影与晨雾。"],
+ 'xiata-ancient-path':["夏塔古道","天山夏塔雪峰、云杉林带与冰川河谷草甸，开阔高原纵深。"],
+ 'art-gallery':["极光美术馆","暗调粗犷主义现代美术馆与极光星空天窗，雕塑光影环绕。"],
+ 'heidu-mountain':["黑独山","青海黑独山冷灰雅丹荒漠山脊，苍茫月球旷野舞台。"],
+ 'coastal-retreat':["海岸别墅","现代海景露台与静谧休息厅，薄雾海面与暖灯环绕。"],
+ 'beachfront-cinema':["海滨剧场","半圆形阶梯露天海滨剧场，面向落日海湾与礁石沙滩。"],
+ 'madagascar-island':["马达加斯加","落日晚霞下的猴面包树大道与静谧湖面倒影。"],
+ 'seychelles-beach':["塞舌尔海湾","印度洋白沙滩、椰林与花岗岩礁石海湾。"],
+ 'minimalist-black':["极简暗室","纯粹极简暗调展厅与低位柔光灯带，极致聚焦舞者本体。"]
 };
 const intros={'wormhole-full':'星穹三幕','wormhole-express':'极速跃迁','holo-totem':'星耀圣物','stage-materialize':'原地建台',instant:'直入'};
 const modes={auto:'自动',hybrid:'混合',interactive:'交互'};

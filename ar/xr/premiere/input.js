@@ -12,6 +12,7 @@ const rayAt=(ray,d)=>add(ray.origin,scale(ray.direction,d));
 const STALE_MS=500,SNAP_GRACE_MS=320,SNAP_MS=260,CHARGE_MS=950;
 const MIN_SNAP_CONTACT_MS=40;
 const HOLD_INDEX=.018;
+const SLAP_COOLDOWN_MS=1400,SLAP_START_SPEED=.65,SLAP_PEAK_SPEED=1.35,SLAP_MIN_TRAVEL=.14,SLAP_MAX_MS=320,SLAP_GAP_MS=120;
 export function palmAxes(joints,side){
  const wrist=joints[0],knuckle=joints[9],index=joints[5],pinky=joints[17];
  if(![wrist,knuckle,index,pinky].every(point))return null;
@@ -91,7 +92,7 @@ export class AmbidextrousInputRouter{
    ray={origin:ray.origin,direction:unit(ray.direction)};
    const origin=palm?.center??(hand?tip:ray.origin);
    if(!state||time-state.time>STALE_MS||time<state.time){
-    state={neutral:false,down:false,waveAt:-Infinity,snapAt:-Infinity,time,origin};
+    state={neutral:false,down:false,waveAt:-Infinity,snapAt:-Infinity,slapAt:-Infinity,slap:null,time,origin};
     this.sources.set(id,state);
    }
    live.add(id);
@@ -148,13 +149,49 @@ function snap(s,time,standby){
   return quick?'snap':'charge';
  }
 }
+export function detectSlapSwipe(s,time,viewerMatrix){
+ const st=s.state;
+ if(!st||!s.open||time-(st.slapAt??-Infinity)<SLAP_COOLDOWN_MS){
+  if(st)st.slap=null;
+  return false;
+ }
+ if(s.kind==='hand'&&!s.palm){st.slap=null;return false;}
+ const p=s.palm?.center??s.tip??s.ray?.origin;
+ if(!point(p)||p[1]<=viewerMatrix[13]-.55){st.slap=null;return false;}
+ const speed=norm(s.velocity);
+ if(!(speed<10)){st.slap=null;return false;}
+ const rx=viewerMatrix[0],rz=viewerMatrix[2],rLen=Math.hypot(rx,rz);
+ const right=rLen>1e-5?[rx/rLen,0,rz/rLen]:[1,0,0];
+ const vLat=s.velocity[0]*right[0]+s.velocity[2]*right[2];
+ const absLat=Math.abs(vLat),absVert=Math.abs(s.velocity[1]);
+ if(absLat>=SLAP_START_SPEED&&absLat>absVert*1.2){
+  const dir=vLat>0?1:-1;
+  if(!st.slap||st.slap.dir!==dir||time-st.slap.lastTime>SLAP_GAP_MS){
+   st.slap={dir,start:p,startTime:time,lastTime:time,peakLat:absLat};
+   return false;
+  }
+  st.slap.lastTime=time;
+  if(absLat>st.slap.peakLat)st.slap.peakLat=absLat;
+  const travel=((p[0]-st.slap.start[0])*right[0]+(p[2]-st.slap.start[2])*right[2])*dir;
+  const dur=time-st.slap.startTime;
+  if(travel>=SLAP_MIN_TRAVEL&&st.slap.peakLat>=SLAP_PEAK_SPEED&&absLat>absVert*1.35&&dur<=SLAP_MAX_MS){
+   st.slap=null;
+   st.slapAt=time;
+   st.waveAt=time+500;
+   return true;
+  }
+  return false;
+ }
+ if(st.slap&&time-st.slap.lastTime>90)st.slap=null;
+ return false;
+}
 export class InputOwnershipStack{
  constructor(realityConsole){this.realityConsole=realityConsole;this.router=new AmbidextrousInputRouter();this.reset();}
  reset(){
   this.router.reset();this.palmSince=null;this.ringUntil=-Infinity;this.ring=null;
   this.palm=null;this.held=null;this.heldProp=null;this.space=null;this.last=null;
  }
- update(frame,{dock,core,performing,standby=false,prop,props,interactions={},enabled=true,placement=false,manipulating=false}){
+ update(frame,{dock,core,performing,standby=false,prop,props,interactions={},enabled=true,placement=false,manipulating=false,allowActorSwap=false}){
   const {time,viewerMatrix}=frame;
   const targets=interactions.allowPropGrab===false?[]:props??(prop?[{id:'relic',position:prop}]:[]);
   const commands=[],owners={};
@@ -271,9 +308,8 @@ export class InputOwnershipStack{
     continue;
    }
    if(!performing||s===right&&manipulating)continue;
-   if(interactions.allowWaveRipple!==false&&Math.hypot(s.velocity[0],Math.max(0,s.velocity[1]),s.velocity[2])>2&&
-             norm(s.velocity)<9&&time-st.waveAt>=450){
-    own(s,5);st.waveAt=time;emit(s,'wave',s.tip??s.ray.origin);
+   if(allowActorSwap&&detectSlapSwipe(s,time,viewerMatrix)){
+    own(s,5);emit(s,'swap-actor',s.palm?.center??s.tip??s.ray.origin);continue;
    }
   }
   // Keep the last tracked feedback visible during a brief occlusion, even without a hand sample.

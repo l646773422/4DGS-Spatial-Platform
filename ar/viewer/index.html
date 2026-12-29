@@ -17,7 +17,7 @@
   <select id="media" aria-label="切换本机素材" hidden><option value="">本机素材</option></select>
   <button id="folder">打开文件夹</button>
   <button class="primary" id="open">＋ 打开文件</button>
-  <input hidden type="file" multiple accept=".gsseq,.gseq,.ply,.i3dv" id="file">
+  <input hidden type="file" multiple accept=".gsseq,.gseq,.ply,.sog,.spz,.splat,.i3dv" id="file">
   <input hidden type="file" multiple webkitdirectory id="directory">
  </header>
  <main>
@@ -125,8 +125,8 @@
      <path stroke-dasharray="2 4" d="M40 6V40L10 57M40 40 70 57 M25 15 55 32V66 M55 15 25 32V66 M10 40 40 57 70 40"/>
      <circle cx="40" cy="40" r="3" fill="currentColor"/>
     </svg>
-    <strong>拖入 .gsseq 或点击打开</strong>
-    <span>也支持 .ply / .i3dv 文件与序列文件夹</span>
+    <strong>拖入 .gsseq / .ply / .sog 或点击打开</strong>
+    <span>也支持 .compressed.ply / .spz / .splat / .i3dv 文件与序列文件夹</span>
     <small>仅在浏览器内读取，文件不会上传</small>
    </button>
    <div id="notice" role="status" hidden></div>

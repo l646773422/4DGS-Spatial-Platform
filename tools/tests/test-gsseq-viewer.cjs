@@ -6,8 +6,10 @@ const {once} = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const {createInterface} = require('node:readline');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {parseZipEntries} = require('../converters/sog-to-ply.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const out = path.join(os.tmpdir(), 'gsseq-viewer');
@@ -31,6 +33,107 @@ function ply(n, phase, lowAlphaHalf = false) {
   }
  }
  return Buffer.concat([Buffer.from(header), data]);
+}
+
+function compressedPly(n, phase, lowAlphaHalf = false) {
+ const chunks = Math.ceil(n / 256);
+ const chunkProps = [
+  'min_x','min_y','min_z','max_x','max_y','max_z',
+  'min_scale_x','min_scale_y','min_scale_z','max_scale_x','max_scale_y','max_scale_z',
+  'min_r','min_g','min_b','max_r','max_g','max_b',
+ ];
+ const shProps = Array.from({length:9}, (_, k) => 'property uchar f_rest_' + k);
+ const hdr = [
+  'ply',
+  'format binary_little_endian 1.0',
+  'element chunk ' + chunks,
+  ...chunkProps.map(k => 'property float ' + k),
+  'element vertex ' + n,
+  'property uint packed_position',
+  'property uint packed_rotation',
+  'property uint packed_scale',
+  'property uint packed_color',
+  'element sh ' + n,
+  ...shProps,
+  'end_header', '',
+ ].join('\n');
+ const chunkBuf = Buffer.alloc(chunks * 18 * 4);
+ for (let c = 0; c < chunks; c++) {
+  const vals = [-.5, 0, -.5, .5, 1.6, .5, -4, -4, -4, -2, -2, -2, 0, 0, 0, 1, 1, 1];
+  for (let j = 0; j < 18; j++) chunkBuf.writeFloatLE(vals[j], (c * 18 + j) * 4);
+ }
+ const vertBuf = Buffer.alloc(n * 16);
+ const shBuf = Buffer.alloc(n * 9, 136);
+ const q11 = t => Math.max(0, Math.min(2047, Math.round(t * 2047)));
+ const q10 = t => Math.max(0, Math.min(1023, Math.round(t * 1023)));
+ const packRotId = ((0 << 30) | (512 << 20) | (512 << 10) | 512) >>> 0;
+ const packScale = ((q11(.5) << 21) | (q10(.5) << 11) | q11(.5)) >>> 0;
+ for (let i = 0; i < n; i++) {
+  const t = i / n, a = t * 15 + phase;
+  const x = .4 * Math.cos(a), y = t * 1.6, z = .4 * Math.sin(a);
+  const packPos = ((q11((x + .5) / 1) << 21) | (q10(y / 1.6) << 11) | q11((z + .5) / 1)) >>> 0;
+  const alphaByte = lowAlphaHalf && i >= n / 2 ? 20 : 250;
+  const packCol = ((220 << 24) | (160 << 16) | (90 << 8) | alphaByte) >>> 0;
+  const off = i * 16;
+  vertBuf.writeUInt32LE(packPos, off);
+  vertBuf.writeUInt32LE(packRotId, off + 4);
+  vertBuf.writeUInt32LE(packScale, off + 8);
+  vertBuf.writeUInt32LE(packCol, off + 12);
+ }
+ return Buffer.concat([Buffer.from(hdr, 'ascii'), chunkBuf, vertBuf, shBuf]);
+}
+
+function spzV3(n, phase, lowAlphaHalf = false) {
+ const fractionalBits = 12, scale = 1 << fractionalBits, shDim = 3;
+ const hdr = Buffer.alloc(16);
+ hdr.writeUInt32LE(0x5053474e, 0); // 'NGSP'
+ hdr.writeUInt32LE(3, 4);
+ hdr.writeUInt32LE(n, 8);
+ hdr.writeUInt8(1, 12); // shDegree = 1
+ hdr.writeUInt8(fractionalBits, 13);
+ hdr.writeUInt8(1, 14); // antialiased flag
+ hdr.writeUInt8(0, 15);
+ const pos = Buffer.alloc(n * 9);
+ const alpha = Buffer.alloc(n);
+ const color = Buffer.alloc(n * 3);
+ const scales = Buffer.alloc(n * 3);
+ const rot = Buffer.alloc(n * 4);
+ const sh = Buffer.alloc(n * shDim * 3, 132);
+ const rotId = (3 << 30) >>> 0; // iLargest=3 (w), x=y=z=0 -> [w=1,x=0,y=0,z=0]
+ for (let i = 0; i < n; i++) {
+  const t = i / n, a = t * 15 + phase;
+  const coords = [.4 * Math.cos(a), t * 1.6, .4 * Math.sin(a)];
+  for (let axis = 0; axis < 3; axis++) {
+   let v = Math.round(coords[axis] * scale);
+   if (v < 0) v += 0x1000000;
+   const o = i * 9 + axis * 3;
+   pos[o] = v & 255;
+   pos[o + 1] = (v >>> 8) & 255;
+   pos[o + 2] = (v >>> 16) & 255;
+  }
+  alpha[i] = lowAlphaHalf && i >= n / 2 ? 20 : 250;
+  color[i * 3] = 210; color[i * 3 + 1] = 170; color[i * 3 + 2] = 110;
+  scales[i * 3] = scales[i * 3 + 1] = scales[i * 3 + 2] = Math.round((-3 + 10) * 16);
+  rot.writeUInt32LE(rotId, i * 4);
+ }
+ return zlib.gzipSync(Buffer.concat([hdr, pos, alpha, color, scales, rot, sh]));
+}
+
+function splatBuf(n, phase) {
+ const buf = Buffer.alloc(n * 32);
+ for (let i = 0; i < n; i++) {
+  const t = i / n, a = t * 15 + phase, off = i * 32;
+  buf.writeFloatLE(.4 * Math.cos(a), off);
+  buf.writeFloatLE(t * 1.6, off + 4);
+  buf.writeFloatLE(.4 * Math.sin(a), off + 8);
+  const s = Math.exp(-3);
+  buf.writeFloatLE(s, off + 12);
+  buf.writeFloatLE(s, off + 16);
+  buf.writeFloatLE(s, off + 20);
+  buf[off + 24] = 220; buf[off + 25] = 150; buf[off + 26] = 90; buf[off + 27] = 250;
+  buf[off + 28] = 255; buf[off + 29] = 128; buf[off + 30] = 128; buf[off + 31] = 128;
+ }
+ return buf;
 }
 
 function fixture() {
@@ -336,6 +439,126 @@ async function test(browser, {origin, wifi, static:standalone, library}) {
   await wait('total', 2);
   await wait('max', '911');
   await wait('source', 2);
+
+  // Real .sog single file, 2-frame .sog sequence folder, and unpacked meta.json + .webp folder
+  const realSog0 = findAsset('Latin_SH3_HairLocked_440_938_Windows/frames/frame000440.sog');
+  const realSog1 = findAsset('Latin_SH3_HairLocked_440_938_Windows/frames/frame000442.sog');
+  if (realSog0) {
+   await page.setInputFiles('#file', realSog0);
+   await ready();
+   assert.match(await text('codec'), /^SOG v[23] · sog-quantized$/);
+   assert.equal(await page.isVisible('#filter'), true);
+   assert.ok((await text('sh')).startsWith('SH3'));
+   const sogPx = await pixels();
+   console.log('real .sog single:', await text('codec'), await text('points'), sogPx.changed, 'foreground pixels');
+   await page.click('#filterModeBudget');
+   await page.click('#budgetPresets button[data-budget="100000"]');
+   await wait('alphaValue', '≤ 10 万');
+   await wait('alphaKept', '100,000');
+   await page.click('#budgetPresets button[data-budget="0"]');
+   await wait('alphaValue', '不限');
+   await page.check('#filter');
+   await page.waitForSelector('#filter:enabled');
+   await wait('index', 1);
+   await pixels();
+   await page.uncheck('#filter');
+   await page.waitForSelector('#filter:enabled');
+   await page.check('#grid');
+   await check();
+
+   if (realSog1) {
+    const sogSeqDir = file('sog-seq');
+    fs.mkdirSync(sogSeqDir, {recursive:true});
+    fs.copyFileSync(realSog0, path.join(sogSeqDir, 'frame000440.sog'));
+    fs.copyFileSync(realSog1, path.join(sogSeqDir, 'frame000442.sog'));
+    await page.setInputFiles('#directory', sogSeqDir);
+    await ready();
+    await wait('total', 2);
+    await wait('source', 440);
+    await pixels();
+    await page.click('#next');
+    await wait('index', 2);
+    await wait('source', 442);
+    await pixels();
+    await page.check('#grid');
+    await check();
+   }
+
+   const unpackedDir = file('sog-unpacked');
+   fs.mkdirSync(unpackedDir, {recursive:true});
+   for (const [entryName, entryData] of parseZipEntries(fs.readFileSync(realSog0))) {
+    const dst = path.join(unpackedDir, path.basename(entryName));
+    fs.writeFileSync(dst, entryData);
+   }
+   await page.setInputFiles('#directory', unpackedDir);
+   await ready();
+   assert.match(await text('codec'), /^SOG v[23] · sog-quantized$/);
+   await pixels();
+   await page.check('#grid');
+   await check();
+  } else {
+   console.log('No real .sog asset found in dist, skipping real .sog checks');
+  }
+
+  // Synthetic .compressed.ply (18-float chunk + SH1 + low-alpha half)
+  await page.setInputFiles('#file', {name:'helix.compressed.ply', mimeType:'application/octet-stream', buffer:compressedPly(320, 0.5, true)});
+  await ready();
+  assert.equal(await text('codec'), 'Compressed PLY · ply');
+  await wait('max', '320');
+  assert.ok((await text('sh')).startsWith('SH1'));
+  const cplyFull = await pixels();
+  await page.click('#filterModeAlpha');
+  await page.click('#alphaPresets button[data-alpha="0.12"]');
+  await wait('alphaKept', '160');
+  assert.notEqual((await pixels()).moment, cplyFull.moment);
+  await page.click('#alphaPresets button[data-alpha="0"]');
+  await page.check('#grid');
+  await check();
+
+  // Synthetic .spz v3 (gzipped NGSP v3 + smallest-three rot + SH1 + antialiased)
+  await page.setInputFiles('#file', {name:'helix.spz', mimeType:'application/octet-stream', buffer:spzV3(360, 0.8, true)});
+  await ready();
+  assert.equal(await text('codec'), 'SPZ v3 · ply');
+  await wait('max', '360');
+  assert.equal(await text('sh'), 'SH1 / 开');
+  const spzFull = await pixels();
+  await page.click('#filterModeAlpha');
+  await page.click('#alphaPresets button[data-alpha="0.12"]');
+  await wait('alphaKept', '180');
+  assert.notEqual((await pixels()).moment, spzFull.moment);
+  await page.click('#alphaPresets button[data-alpha="0"]');
+  await page.check('#grid');
+  await check();
+
+  // Synthetic .splat 2-frame folder sequence
+  const splatDir = file('splat-seq');
+  fs.mkdirSync(splatDir, {recursive:true});
+  fs.writeFileSync(path.join(splatDir, 'frame003.splat'), splatBuf(420, 0));
+  fs.writeFileSync(path.join(splatDir, 'frame005.splat'), splatBuf(512, 1));
+  await page.setInputFiles('#directory', splatDir);
+  await ready();
+  assert.equal(await text('codec'), 'SPLAT · ply');
+  await wait('total', 2);
+  await wait('max', '512');
+  await wait('source', 3);
+  await pixels();
+  await page.click('#next');
+  await wait('index', 2);
+  await wait('source', 5);
+  await pixels();
+  await page.check('#grid');
+  await check();
+
+  // Corrupt .splat (non-multiple of 32 bytes) must be rejected cleanly
+  await page.setInputFiles('#file', {name:'bad.splat', mimeType:'application/octet-stream', buffer:Buffer.alloc(50)});
+  await page.waitForFunction(() => {
+   const n = document.getElementById('notice');
+   return n && !n.hidden && n.textContent.includes('32 字节');
+  });
+  await page.click('#close');
+  await page.waitForSelector('#drop:visible');
+  await check();
+
   await page.selectOption('#media', 'mini');
   await ready();
   await wait('max', '980');

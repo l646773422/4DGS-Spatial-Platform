@@ -40,17 +40,25 @@ with TemporaryDirectory() as tmp:
             reject('empty '+name,app.validate_premiere_entries)
             p.write_bytes(original)
 root=app.AR_ROOT/'content/stages'
+expected=len(cases)
 for row in json.loads((root/'catalog.json').read_bytes())['items']:
     app.validate_premiere(root,row)
     for field in ['show','premiere']:
         reject('missing '+row['id']+'/'+field,app.validate_premiere,root,{k:v for k,v in row.items() if k!=field})
-    if row['id']=='snow-sunrise-16k':
-        reject('unknown cubemap',app.validate_premiere,root,{**row,'premiere':{'cubemap':'unknown'}})
+        expected+=1
+    if row['id'] in ('snow-sunrise-16k','panorama-meadow'):
+        reject('unknown cubemap '+row['id'],app.validate_premiere,root,{**row,'premiere':{'cubemap':'unknown'}})
+        expected+=1
         geometry=[]
+    elif row['id']=='splat-stage':
+        geometry=['scene.4dv']
+    elif row['id']=='neon-arena':
+        geometry=['manifest.json']
     else:
-        geometry=['manifest.json'] if row['id']=='neon-arena' else ['stage.glb','house.hdr']
+        geometry=['stage.glb','house.hdr']
     for suffix in ['main.ogg','main.m4a','space.wav',*geometry]:
         assets=[name for name in row['resources'] if not name.endswith('/'+suffix)]
         reject('unlisted '+row['id']+'/'+suffix,app.validate_premiere,root,{**row,'resources':assets})
-assert len(cases)==44+6+7*len(app.STAGE_IDS & app.TRIPTYCH)
+        expected+=1
+assert len(cases)==expected
 print(json.dumps(dict(rejected=cases,count=len(cases)),indent=2))

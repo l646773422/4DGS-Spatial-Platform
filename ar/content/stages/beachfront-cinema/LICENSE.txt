@@ -1,0 +1,4 @@
+Stage: beachfront-cinema (海滨剧场)
+Source: Internal SpatialSystemEnv scene package (BeachfrontCinema)
+Converted for Lumina WebXR Premiere via tools/stages/build-spatial-env-stages.py.
+Audio bank reused from existing signed stage resource.

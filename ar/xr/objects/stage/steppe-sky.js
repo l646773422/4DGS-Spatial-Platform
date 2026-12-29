@@ -1,11 +1,52 @@
-import {panoramaGLSL} from './sky-bake.js';
-import {weather,cumulusSky} from './steppe-weather.js';
-import {stripMapping} from './steppe-panorama.js';
+import {weather} from './steppe-weather.js';
 
-export const steppeSky=weather+cumulusSky+stripMapping+panoramaGLSL+`
- uniform sampler2D horizonMap;
+export const alpsBackdropGLSL=`
+ uniform samplerCube alpsCube;
+ uniform vec2 skyTurn;
+ // Undo the display curve baked into the 20K sRGB photograph once in linear RGB
+ // so displayRGB(c * gain) preserves true alpine sky, snow peaks, and meadow tones.
+ vec3 alpsSceneLight(vec3 c){
+  vec3 s=clamp(c,0.,.99);
+  vec3 a=2.51-2.43*s,b=.59*s-.03;
+  return max(vec3(0.),(b+sqrt(max(vec3(0.),b*b+.56*a*s)))/(2.*a));
+ }
+ vec3 alpsSample(vec3 d,float bias){
+  vec3 ray=d;
+  ray.xz=mat2(skyTurn.x,skyTurn.y,-skyTurn.y,skyTurn.x)*ray.xz;
+  // Gently lower the photographic horizon pitch so the towering snow-capped
+  // alpine peaks and crisp sky frame the dancer naturally from the viewing seat.
+  ray.y=max(ray.y+.055,-.16);
+  ray=normalize(ray);
+  vec3 photo=alpsSceneLight(texture(alpsCube,ray,bias).rgb)*1.05;
+  float lum=dot(photo,vec3(.2126,.7152,.0722));
+  return mix(vec3(lum),photo,1.06);
+ }
+ vec3 alpsLit(vec3 d,float bias){
+  vec3 photo=alpsSample(d,bias);
+  vec3 twilight=photo*vec3(.22,.34,.52);
+  if(sunSweep.z>.001){
+   float reach=mix(46.,392.,smoothstep(0.,.24,max(0.,d.y)))+dot(normalize(d.xz+1e-5),-sun.xz)*20.;
+   float front=smoothstep(reach-34.,reach+18.,sunSweep.x)*smoothstep(16.,32.,sunSweep.x);
+   float rim=front*(1.-front)*4.*sunSweep.y;
+   return mix(twilight,photo,max(.28*lightLevel,front))+photo*amber*rim*.32;
+  }
+  float daylight=clamp(.42*lightLevel+.58*theatreCues.z,0.,1.);
+  return mix(twilight,photo,daylight);
+ }
+`;
+
+export const steppeSky=weather+alpsBackdropGLSL+`
  uniform vec4 kiteA,kiteB;
  uniform vec2 bank;
+ float dawnShaft(vec3 eye,vec3 d){
+  vec2 slope=sun.xz/sun.y;
+  vec2 o=(eye.xz-eye.y*slope+vec2(12.*(1.-uRitual.y),0.))*vec2(1.,.72);
+  vec2 v=(d.xz-d.y*slope)*vec2(1.,.72);
+  float t=clamp(-dot(o,v)/max(.001,dot(v,v)),0.,min(32.,max(0.,eye.y)/max(.001,-d.y)));
+  float r=length(o+t*v);
+  return uRitual.w*(1.-smoothstep(.55+uRitual.z,1.8+uRitual.z,r))*
+   smoothstep(0.,1.6,t)*(1.-smoothstep(5.,15.,eye.y+t*d.y));
+ }
  vec3 kite(vec3 c,vec3 eye,vec3 d,vec4 center,float tilt){
   float t=(center.z-eye.z)/d.z;
   vec2 q=eye.xy+d.xy*t-center.xy;
@@ -19,46 +60,13 @@ export const steppeSky=weather+cumulusSky+stripMapping+panoramaGLSL+`
   return mix(c,vec3(.039,.038,.041),.92*(1.-smoothstep(-.047,.062,shape)));
  }
  vec3 landscape(vec3 eye,vec3 d){
-  // Reproject the strip at the 76 m camp radius. Both eyes and lateral
-  // head travel see the tents move against the distant cloud layer.
-  vec3 ground=vec3(.137,.165,.083)*(.32+.68*lightLevel);
-  float az=atan(d.x,-d.z+1e-8)*.15915494309;
-  float horizontal=max(.00001,length(d.xz));
-  vec2 dir=d.xz/horizontal;
-  float side=dot(eye.xz,vec2(-dir.y,dir.x))/76.;
-  float distance=sqrt(max(0.,1.-side*side))-dot(eye.xz,dir)/76.;
-  float slope=eye.y/76.+distance*d.y/horizontal;
-  // The cubic expansion stays within half a texel over the 22 m pasture.
-  vec2 uv=stripUV(az*2.*PI_N+side*(1.+side*side/6.),slope);
-  vec4 land=panoramaSample(horizonMap,uv,d.y>=-.12&&d.y<.45);
-  if(d.y<-.12){
-   if(uRitual.w>0.)ground+=amber*.116*dawnShaft(eye,d);
-   return ground;
+  vec3 c=alpsLit(d,-.3);
+  if(sunSweep.w>.001){
+   float glow=exp2(-length(d-sun)*6.);
+   c+=amber*sunSweep.w*glow*(.24+.95*glow);
   }
-  if(d.y<.45){
-   land.rgb*=1.25*land.rgb/max(.001,land.a);
-   vec3 dawn=land.rgb*vec3(.26,.38,.54);
-   if(sunSweep.z>.001){
-    // Estimate depth from the strip's elevation. The camp spans slopes
-    // .05–.10 towards the sun. Keep its roofs ahead of the high ridges.
-    float reach=mix(46.,392.,smoothstep(.018,.22,slope))+dot(dir,-sun.xz)*20.;
-    float front=smoothstep(reach-34.,reach+18.,sunSweep.x)*smoothstep(16.,32.,sunSweep.x);
-    float rim=front*(1.-front)*4.*sunSweep.y;
-    float baseLit=.28*lightLevel;
-    land.rgb=mix(dawn,land.rgb,max(baseLit,front))+land.rgb*amber*rim*.38;
-   }else{
-    land.rgb=mix(dawn,land.rgb,.42*lightLevel+.58*theatreCues.z);
-   }
-   if(d.y<-.055)land=mix(land,vec4(ground,1.),smoothstep(.055,.12,-d.y));
-  }
-  vec3 c=land.rgb;
-  #ifdef STEPPE_DEFER
-   if(land.a<1.)c+=(1.-land.a)*dome(eye,d,az);
-  #else
-   if(d.y>-.055)c+=(1.-land.a)*dome(eye,d,az);
-  #endif
   if(uRitual.w>0.)c+=amber*.116*dawnShaft(eye,d);
-  if(d.z<-.75&&d.y>.069&&d.y<.41&&abs(d.x)<.53){
+  if(d.z<-.75&&d.y>.08&&d.y<.42&&abs(d.x)<.53){
    c=kite(c,eye,d,kiteA,bank.x);
    c=kite(c,eye,d,kiteB,bank.y);
   }

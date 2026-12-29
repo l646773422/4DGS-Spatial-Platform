@@ -1,0 +1,6 @@
+basketball-arena
+
+Pengcheng Laboratory Immersive Capture Lab basketball arena mesh (`stage.glb`),
+internal i3DV capture asset (extracted from m-splat-player `public/arena/`).
+Environment HDR (`house.hdr`), music, and sound design reused from LUMINA
+`dunhuang-grotto` for offline self-contained playback.

@@ -1,0 +1,4 @@
+Stage: yangshuo-karst (阳朔山水)
+Source: Internal SpatialSystemEnv scene package (YangShuo)
+Converted for Lumina WebXR Premiere via tools/stages/build-spatial-env-stages.py.
+Audio bank reused from existing signed stage resource.

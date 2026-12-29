@@ -113,7 +113,7 @@ function selectCadence(session,cur){
   if(cur)cur.rateError=error.name;
  });
 }
-const FEATURED=['opening-antigravity','latin-neon-arena','snow-sunrise-16k','snowfield-sunrise','steppe-horizon','dunhuang-grotto'];
+const FEATURED=['opening-antigravity','latin-neon-arena','snow-sunrise-16k','yangshuo-karst','xiata-ancient-path','heidu-mountain','coastal-retreat','madagascar-island','seychelles-beach','sponza-courtyard','xiata-valley','basketball-arena','dunhuang-grotto','bistro-plaza','snowfield-sunrise'];
 const requestedShow=params.get('show')??params.get('stage');
 const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
 const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);
@@ -473,6 +473,17 @@ function update({clock,stageState,zone}){
  const d=s.director;
  const onStage=!s.standby&&clock.time>=d.clock.line.awakenAtSec&&!clock.ended;
  $('palmDancer').hidden=!onStage||s.compiled?.interactions.allowPalmMode===false;
+ const swapBtn=$('swapActor');
+ if(swapBtn){
+  const canSwap=onStage&&s.swapCast?.length>1;
+  swapBtn.hidden=!canSwap;
+  swapBtn.disabled=!!s.actorSwap;
+  if(canSwap){
+   const next=s.swapCast[(s.swapCastIndex+1)%s.swapCast.length];
+   const nextName=next?.mediaId?.includes('gold')?'金衣':next?.mediaId?.includes('blue')?'蓝衣':'下一位';
+   label('swapActor',s.actorSwap?'切换中…':'换装 · '+nextName);
+  }
+ }
  $('actorReset').hidden=!onStage||!s.hasPlacement;
  label('palmDancer',s.palmMode?'归台':'掌上');
  $('palmDancer').setAttribute('aria-pressed',String(!!s.palmMode));
@@ -484,7 +495,7 @@ function update({clock,stageState,zone}){
   current.dataset.stage=stage;
   current.textContent=s.blueprint?.title??STAGES[stage]?.name??'';
  }
- const notice=$('seatNotice'),away=!!zone?.outside;
+ const notice=$('seatNotice'),away=!!zone?.outside&&!s.preview;
  if(away===notice.hasAttribute('inert')){
   notice.toggleAttribute('inert',!away);
   notice.setAttribute('aria-hidden',String(!away));
@@ -895,7 +906,7 @@ addEventListener('keydown',e=>{
   e.preventDefault();controls();return;
  }
  if(e.target.matches('button,input,select'))return;
- const action={Escape:'exit',' ':'play',m:'mute',r:'replay',v:'reality',l:'lens'}[e.key];
+ const action={Escape:'exit',' ':'play',m:'mute',r:'replay',v:'reality',l:'lens',c:'swap-actor'}[e.key];
  if(action){e.preventDefault();session.scene.command({action});controls();}
 });
 // The 2D browser window can disappear while an XR layer remains visible.
@@ -1065,15 +1076,24 @@ async function enableDirector(){
  return true;
 }
 const deviceCheck=selected&&capabilities();
-if(selected)populateCastPicker().then(async()=>{
- if(!connected)return;
+async function bootstrapDirector(){
+ if(!connected||!selected)return;
  if(offline){
-  try{
-   const response=await fetch(apiURL('director/status'),{cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(2500)});
-   if(!response.ok)return;
-   const info=await response.json();
-   if(!info.available||info.manualOnly)return;
-  }catch{return;}
+  for(let attempt=0;attempt<2;attempt++){
+   try{
+    const response=await fetch(apiURL('director/status'+(attempt?'?probe=1':'')),{cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(2500)});
+    if(!response.ok)continue;
+    const info=await response.json();
+    if(info.manualOnly)return;
+    if(info.available){await enableDirector();return;}
+   }catch{}
+   await new Promise(r=>setTimeout(r,1200));
+  }
+  return;
  }
  await enableDirector();
-});
+}
+if(selected){
+ populateCastPicker().catch(()=>{});
+ Promise.resolve(deviceCheck).catch(()=>{}).then(()=>bootstrapDirector());
+}

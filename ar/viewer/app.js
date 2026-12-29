@@ -1,5 +1,5 @@
 import {ActorPlayer} from '../actor.js';
-import {inspectGsseqFile, inspectLocalPlySequence} from '../ply-sequence-source.js';
+import {openViewerFiles} from './formats.js';
 import {localEntry} from '../xr/premiere/remote-sequence.js';
 import {ground, orbit} from './viewport.js';
 import {clearPanel, computeImageMetrics, distribution, filterSummary, formatBudgetLabel, frameInfo, renderImageMetrics, resolveFilterUniforms, sequenceInfo} from './inspect.js';
@@ -339,6 +339,7 @@ function release() {
  session?.abort();
  session = null;
  actor?.dispose();
+ seq?.reader?.dispose?.();
  actor = seq = lastIndex = lastFrame = pending = null;
  comparingAlpha = false;
  sampleStart = samples = 0;
@@ -434,8 +435,7 @@ function localFiles(files) {
  const list = Array.from(files);
  if (!list.length) return;
  const single = list.length === 1 ? list[0] : null;
- openAsset(signal => single && /\.(gsseq|gseq)$/i.test(single.name)
-  ? inspectGsseqFile(single, {signal}) : inspectLocalPlySequence(list), single?.name);
+ openAsset(signal => openViewerFiles(list, {signal}), single?.name);
 }
 
 async function collect(entry, files) {

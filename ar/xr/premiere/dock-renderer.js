@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three/build/three.module.min.js';
 import {rows,standbyControls} from './dock.js';
+import {createDockGuide} from './dock-guide.js';
 
 const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function labels(v){
@@ -106,10 +107,12 @@ export function createDock(C){
  const group=new T.Group();group.name='Premiere controls';C.add(group);
  group.matrixAutoUpdate=false;group.visible=false;
  const paint=rows.map(row=>build(group,row));
- return {update(view,blend){
+ const guide=createDockGuide(group,rows[0].width);
+ return {update(view,blend,nowMs){
   group.visible=!!view&&view.opacity>0;
   if(!group.visible)return;
   group.matrix.fromArray(view.matrix);group.matrixWorldNeedsUpdate=true;
   const l=labels(view);for(const fn of paint)fn(view,l,blend);
+  guide(view,blend,nowMs);
  }};
 }
