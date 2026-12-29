@@ -148,6 +148,13 @@ export class PremiereScene extends XRObjectScene{
   this.cinemaSettingsOpen=false;
   this.cinemaGraphics=normalizeGraphics(options.graphics,GRAPHICS_DEFAULTS);
   this.cinemaGraphicsDeferred=false;
+  if(this.director?.adaptive){
+   const opt=this.director.adaptive.opticalOptions;
+   if(opt.actorFusion===undefined)opt.actorFusion=!!this.cinemaGraphics.actorFusion;
+   if(opt.reflection===undefined&&(!this.preview||this.cinemaGraphics.waterReflection)){
+    opt.reflection=!!this.cinemaGraphics.waterReflection;
+   }
+  }
   this.cinemaState=null;
   this.snapSeq=0;
   this.lastSnapEvent=null;
@@ -222,10 +229,18 @@ export class PremiereScene extends XRObjectScene{
     patch={splatCutoff:Number(id.slice(16))/255};
    }else if(id.startsWith('gfx:msaa:')){
     patch={msaa:id.slice(9)==='1'};
+   }else if(id==='gfx:toggle:waterReflection'){
+    patch={waterReflection:!this.cinemaGraphics.waterReflection};
+   }else if(id==='gfx:toggle:actorFusion'){
+    patch={actorFusion:!this.cinemaGraphics.actorFusion};
    }
    if(!patch)return false;
    const next=normalizeGraphics({...this.cinemaGraphics,...patch},this.cinemaGraphics);
    this.cinemaGraphics=next;
+   if(this.director?.adaptive){
+    this.director.adaptive.opticalOptions.reflection=!!next.waterReflection;
+    this.director.adaptive.opticalOptions.actorFusion=!!next.actorFusion;
+   }
    const res=this.resources.onGraphicsChange?.(next);
    if(res&&typeof res==='object')this.cinemaGraphicsDeferred=!!res.deferred;
    return true;

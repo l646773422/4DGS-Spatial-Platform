@@ -23,6 +23,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -32,19 +33,46 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SYSTEM_DIR = ROOT / "dist" / "system"
+_DEFAULT_MAIN_ROOT = Path(r"D:\Projects\i3DV\4D-Editing-Results")
+
+
+def _resolve_existing(env_var: str, *candidates: Path) -> Path:
+    val = os.environ.get(env_var)
+    if val:
+        return Path(val)
+    for c in candidates:
+        if c.exists():
+            return c
+    return candidates[0]
+
+
+SYSTEM_DIR = _resolve_existing(
+    "SPATIAL_SYSTEM_DIR",
+    ROOT / "dist" / "system",
+    _DEFAULT_MAIN_ROOT / "dist" / "system",
+)
 TOOLS_DIR = SYSTEM_DIR / "_tools"
 STAGES_DIR = ROOT / "ar" / "content" / "stages"
 REVIEW_DIR = ROOT / "ar" / "xr" / "review"
 WORK_ROOT = ROOT / "tmp" / "spatial-env-work"
-GLTF_TRANSFORM = Path(
-    os.environ.get("GLTF_TRANSFORM", r"D:\Tools\gltf-tools\node_modules\.bin\gltf-transform.cmd")
+KTX2_CACHE_DIR = WORK_ROOT / "_ktx2_cache"
+GLTF_TRANSFORM = _resolve_existing(
+    "GLTF_TRANSFORM",
+    Path(r"D:\Tools\gltf-tools\node_modules\.bin\gltf-transform.cmd"),
+    ROOT / "dist" / "stage-tools" / "node_modules" / ".bin" / "gltf-transform.cmd",
+    _DEFAULT_MAIN_ROOT / "dist" / "stage-tools" / "node_modules" / ".bin" / "gltf-transform.cmd",
+)
+BASISU_EXE = _resolve_existing(
+    "BASISU_EXE",
+    ROOT / "dist" / "stage-tools" / "node_modules" / "@gpu-tex-enc" / "basis" / "bin" / "win32-x64" / "basisu.exe",
+    _DEFAULT_MAIN_ROOT / "dist" / "stage-tools" / "node_modules" / "@gpu-tex-enc" / "basis" / "bin" / "win32-x64" / "basisu.exe",
 )
 
 sys.path.insert(0, str(TOOLS_DIR))
@@ -73,8 +101,11 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.61, 4.2),
         "yawDeg": 0.0,
         "preview": "img.png",
-        "maxOpaqueTex": 2048,
+        "useKtx2": True,
+        "maxOpaqueTex": 4096,
         "maxAlphaTex": 2048,
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": None,
         "skipNames": [],
     },
@@ -93,8 +124,11 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.64, 4.2),
         "yawDeg": 0.0,
         "preview": "xiata.png",
-        "maxOpaqueTex": 2048,
-        "maxAlphaTex": 1024,
+        "useKtx2": True,
+        "maxOpaqueTex": 4096,
+        "maxAlphaTex": 2048,
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": None,
         "skipNames": ["defaultmaterial", "e_xiata_wave", "heshui"],
     },
@@ -113,6 +147,7 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.69, 4.2),
         "yawDeg": 0.0,
         "preview": "ArtGallery.png",
+        "useKtx2": False,
         "maxOpaqueTex": 2048,
         "maxAlphaTex": 1024,
         "simplifyRatio": None,
@@ -133,8 +168,11 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.70, 4.2),
         "yawDeg": 0.0,
         "preview": "HeiduMountain.png",
-        "maxOpaqueTex": 2048,
-        "maxAlphaTex": 1024,
+        "useKtx2": True,
+        "maxOpaqueTex": 4096,
+        "maxAlphaTex": 2048,
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": None,
         "skipNames": [],
     },
@@ -153,8 +191,12 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.34, 2.6),
         "yawDeg": 0.0,
         "preview": "CoastalRetreat.png",
-        "maxOpaqueTex": 1024,
-        "maxAlphaTex": 1024,
+        "useKtx2": True,
+        "maxOpaqueTex": 2048,
+        "maxAlphaTex": 2048,
+        "hero4kTokens": ["kuangjia", "ditan", "shafa_02"],
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": 0.55,
         "skipNames": [],
     },
@@ -173,6 +215,7 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.56, 3.6),
         "yawDeg": 0.0,
         "preview": "image.png",
+        "useKtx2": False,
         "maxOpaqueTex": 2048,
         "maxAlphaTex": 1024,
         "simplifyRatio": 0.45,
@@ -204,8 +247,11 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.57, 4.2),
         "yawDeg": 0.0,
         "preview": "madajiasijia.png",
-        "maxOpaqueTex": 2048,
-        "maxAlphaTex": 1024,
+        "useKtx2": True,
+        "maxOpaqueTex": 4096,
+        "maxAlphaTex": 2048,
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": 0.62,
         "skipNames": ["e_com_niao"],
     },
@@ -224,8 +270,12 @@ SCENE_SPECS: list[dict] = [
         "shift": (0.0, 1.60, 4.2),
         "yawDeg": 0.0,
         "preview": "saisheer.png",
-        "maxOpaqueTex": 1536,
-        "maxAlphaTex": 1024,
+        "useKtx2": True,
+        "maxOpaqueTex": 2048,
+        "maxAlphaTex": 2048,
+        "hero4kTokens": ["dibiao", "rock_01"],
+        "maxSkyTex": 2048,
+        "skyCodec": "uastc",
         "simplifyRatio": 0.55,
         "skipNames": ["e_saisheer_youlingxie", "pangxie_01_pangxie_shadow", "hailang", "paomo"],
     },
@@ -547,30 +597,89 @@ def build_transform_fn(shift: tuple[float, float, float], yaw_deg: float):
 
 
 # ---------------------------------------------------------------------------
-# Texture Encoding Helper
+# Texture Encoding Helpers (Legacy JPEG/WebP + Hardware-Compressed KTX2/ASTC)
 # ---------------------------------------------------------------------------
-def encode_image_bytes(
+def _round4(n: int) -> int:
+    return max(4, ((n + 2) // 4) * 4)
+
+
+def _resize_max(im: Image.Image, max_dim: int, align4: bool = False) -> Image.Image:
+    w, h = im.size
+    if max(w, h) > max_dim:
+        scale = max_dim / float(max(w, h))
+        w = max(4, int(round(w * scale)))
+        h = max(4, int(round(h * scale)))
+    if align4:
+        w, h = _round4(w), _round4(h)
+    if (w, h) != im.size:
+        im = im.resize((w, h), Image.Resampling.LANCZOS)
+    return im
+
+
+def _ktx2_opts(kind: str) -> list[str]:
+    if kind == "etc1s":
+        return ["-ktx2", "-mipmap", "-mip_srgb", "-q", "225", "-comp_level", "2"]
+    if kind == "uastc_srgb":
+        return ["-ktx2", "-mipmap", "-mip_srgb", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "1.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+    if kind == "uastc_nomip_srgb":
+        return ["-ktx2", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "1.2", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+    if kind == "uastc_linear":
+        return ["-ktx2", "-mipmap", "-linear", "-mip_linear", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "2.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+    if kind == "uastc_normal":
+        return ["-ktx2", "-mipmap", "-linear", "-mip_linear", "-normal_map", "-mip_renorm", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "2.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+    raise ValueError(f"Unknown KTX2 profile: {kind}")
+
+
+def encode_pil_to_ktx2(im: Image.Image, kind: str) -> tuple[bytes, str]:
+    """Encode a PIL Image to KTX2 (Basis Universal -> ASTC/BC7/ETC2) with SHA-256 disk cache."""
+    if not BASISU_EXE.exists():
+        raise FileNotFoundError(f"basisu.exe not found at {BASISU_EXE}")
+    im = _resize_max(im, max(im.size), align4=True)
+    png_buf = io.BytesIO()
+    im.save(png_buf, format="PNG", compress_level=1)
+    png_bytes = png_buf.getvalue()
+    opts = _ktx2_opts(kind)
+    digest = hashlib.sha256(png_bytes + b"|" + " ".join(opts).encode("ascii")).hexdigest()
+    KTX2_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cached = KTX2_CACHE_DIR / f"{digest}.ktx2"
+    if cached.exists() and cached.stat().st_size > 64:
+        data = cached.read_bytes()
+        if data.startswith(b"\xabKTX 20\xbb\r\n\x1a\n"):
+            return data, "image/ktx2"
+
+    with tempfile.TemporaryDirectory(prefix="ktx2_") as td:
+        tdir = Path(td)
+        src_png = tdir / "in.png"
+        out_ktx = tdir / "out.ktx2"
+        src_png.write_bytes(png_bytes)
+        subprocess.run(
+            [str(BASISU_EXE), "-file", str(src_png), *opts, "-output_file", str(out_ktx)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        data = out_ktx.read_bytes()
+        if not data.startswith(b"\xabKTX 20\xbb\r\n\x1a\n"):
+            raise RuntimeError("basisu produced invalid KTX2 output")
+    tmp_cache = KTX2_CACHE_DIR / f".{digest}.{os.getpid()}.{time.time_ns()}.tmp"
+    tmp_cache.write_bytes(data)
+    os.replace(tmp_cache, cached)
+    return data, "image/ktx2"
+
+
+def prepare_image_pil(
     src_path: Path,
     need_alpha: bool,
     max_dim: int,
     opacity_path: Path | None = None,
     shadow_multiply_to_alpha: bool = False,
-    jpeg_quality: int = 88,
-) -> tuple[bytes, str]:
+) -> tuple[Image.Image, bool]:
     im = Image.open(src_path)
     if shadow_multiply_to_alpha:
-        gray = im.convert("L")
-        w, h = gray.size
-        if max(w, h) > max_dim:
-            scale = max_dim / float(max(w, h))
-            gray = gray.resize((max(4, int(round(w * scale))), max(4, int(round(h * scale)))), Image.Resampling.LANCZOS)
-        # Convert white-background multiply shadow map to soft dark shadow alpha
+        gray = _resize_max(im.convert("L"), max_dim)
         alpha = gray.point(lambda v: min(255, max(0, int((255 - v) * 0.72))))
         zero = Image.new("L", gray.size, 10)
-        im = Image.merge("RGBA", (zero, zero, zero, alpha))
-        buf = io.BytesIO()
-        im.save(buf, format="WEBP", quality=88, alpha_quality=95, method=4)
-        return buf.getvalue(), "image/webp"
+        return Image.merge("RGBA", (zero, zero, zero, alpha)), True
 
     if opacity_path is not None and opacity_path.exists():
         im = im.convert("RGBA")
@@ -581,23 +690,28 @@ def encode_image_bytes(
         im = Image.merge("RGBA", (r, g, b, op))
         need_alpha = True
 
-    w, h = im.size
-    if max(w, h) > max_dim:
-        scale = max_dim / float(max(w, h))
-        nw = max(4, int(round(w * scale)))
-        nh = max(4, int(round(h * scale)))
-        im = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    im = _resize_max(im, max_dim)
+    return (im.convert("RGBA") if need_alpha else im.convert("RGB")), need_alpha
 
+
+def encode_image_bytes(
+    src_path: Path,
+    need_alpha: bool,
+    max_dim: int,
+    opacity_path: Path | None = None,
+    shadow_multiply_to_alpha: bool = False,
+    jpeg_quality: int = 88,
+    ktx_kind: str | None = None,
+) -> tuple[bytes, str]:
+    im, has_alpha = prepare_image_pil(src_path, need_alpha, max_dim, opacity_path, shadow_multiply_to_alpha)
+    if ktx_kind:
+        return encode_pil_to_ktx2(im, ktx_kind)
     buf = io.BytesIO()
-    if need_alpha:
-        im = im.convert("RGBA")
-        # Lossy WebP with high alpha quality keeps crisp 2K edges at ~1/10th PNG size!
+    if has_alpha:
         im.save(buf, format="WEBP", quality=86, alpha_quality=95, method=4)
         return buf.getvalue(), "image/webp"
-    else:
-        im = im.convert("RGB")
-        im.save(buf, format="JPEG", quality=jpeg_quality, optimize=True, subsampling=1)
-        return buf.getvalue(), "image/jpeg"
+    im.save(buf, format="JPEG", quality=jpeg_quality, optimize=True, subsampling=1)
+    return buf.getvalue(), "image/jpeg"
 
 
 def encode_shadow_flipbook_bytes(
@@ -607,8 +721,9 @@ def encode_shadow_flipbook_bytes(
     out_cols: int = 4,
     out_rows: int = 4,
     cell_size: int = 512,
+    use_ktx2: bool = False,
 ) -> tuple[bytes, str]:
-    """Repack a huge (e.g. 9x10 8K) flipbook shadow atlas into a crisp 4x4 2K WebP flipbook."""
+    """Repack a huge (e.g. 9x10 8K) flipbook shadow atlas into a crisp 4x4 2K atlas."""
     im = Image.open(src_path).convert("L")
     cw = im.width / float(src_cols)
     ch = im.height / float(src_rows)
@@ -628,14 +743,18 @@ def encode_shadow_flipbook_bytes(
         oy = (k // out_cols) * cell_size
         atlas.paste(cell, (ox, oy))
     rgb = Image.merge("RGB", (atlas, atlas, atlas))
+    if use_ktx2:
+        return encode_pil_to_ktx2(rgb, "uastc_linear")
     buf = io.BytesIO()
     rgb.save(buf, format="WEBP", quality=90, method=4)
     return buf.getvalue(), "image/webp"
 
 
-def encode_cubemap_faces_to_pano_bytes(tex_dir: Path, guid: int, out_w: int = 1024, out_h: int = 512) -> tuple[bytes, str]:
+def encode_cubemap_faces_to_pano_bytes(
+    tex_dir: Path, guid: int, out_w: int = 1024, out_h: int = 512, use_ktx2: bool = False
+) -> tuple[bytes, str]:
     """Stitch decoded cubemap faces ({guid}_f0..f5.png) into an equirectangular reflection panorama."""
-    fw = 512
+    fw = 1024 if out_w >= 2048 else 512
     faces = []
     for fi in range(6):
         fp = tex_dir / f"{guid}_f{fi}.png"
@@ -701,17 +820,18 @@ def encode_cubemap_faces_to_pano_bytes(tex_dir: Path, guid: int, out_w: int = 10
                 v = min(fm1, max(0, int((vc * 0.5 + 0.5) * fm1 + 0.5)))
                 dst[x, y] = f_px[fi][u, v]
 
+    if use_ktx2:
+        return encode_pil_to_ktx2(pano, "uastc_nomip_srgb")
     buf = io.BytesIO()
     pano.save(buf, format="JPEG", quality=90, optimize=True, subsampling=1)
     return buf.getvalue(), "image/jpeg"
 
 
-def encode_normal_bytes(src_path: Path, max_dim: int = 512) -> tuple[bytes, str]:
-    """Encode a water normal/mask map cleanly as high-quality RGB WebP (no chroma artifacts)."""
-    im = Image.open(src_path).convert("RGB")
-    if max(im.size) > max_dim:
-        scale = max_dim / float(max(im.size))
-        im = im.resize((max(4, int(round(im.width * scale))), max(4, int(round(im.height * scale)))), Image.Resampling.LANCZOS)
+def encode_normal_bytes(src_path: Path, max_dim: int = 512, use_ktx2: bool = False, is_normal: bool = True) -> tuple[bytes, str]:
+    """Encode a water normal/mask map cleanly (linear UASTC KTX2 or high-quality WebP)."""
+    im = _resize_max(Image.open(src_path).convert("RGB"), max_dim)
+    if use_ktx2:
+        return encode_pil_to_ktx2(im, "uastc_normal" if is_normal else "uastc_linear")
     buf = io.BytesIO()
     im.save(buf, format="WEBP", quality=94, method=4)
     return buf.getvalue(), "image/webp"
@@ -873,19 +993,21 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
     images: list[dict] = []
     textures: list[dict] = []
     tex_cache: dict[tuple, int] = {}
+    img_cache: dict[tuple, int] = {}
+    pending_images: list[tuple[int, object]] = []
+    use_ktx2 = bool(spec.get("useKtx2", False))
 
-    def add_texture_bytes(cache_key: tuple, img_bytes: bytes, mime: str, name: str, sampler: int = 0) -> int:
+    def add_texture_deferred(cache_key: tuple, encode_fn, name: str, sampler: int = 0) -> int:
         full_key = (cache_key, sampler)
         if full_key in tex_cache:
             return tex_cache[full_key]
-        off = add_bin(img_bytes)
-        buffer_views.append({"buffer": 0, "byteOffset": off, "byteLength": len(img_bytes)})
-        images.append({"bufferView": len(buffer_views) - 1, "mimeType": mime, "name": name})
-        img_idx = len(images) - 1
-        if mime == "image/webp":
-            textures.append({"sampler": sampler, "extensions": {"EXT_texture_webp": {"source": img_idx}}})
-        else:
-            textures.append({"source": img_idx, "sampler": sampler})
+        img_idx = img_cache.get(cache_key)
+        if img_idx is None:
+            img_idx = len(images)
+            images.append({"name": name})
+            img_cache[cache_key] = img_idx
+            pending_images.append((img_idx, encode_fn))
+        textures.append({"sampler": sampler, "_img": img_idx})
         idx = len(textures) - 1
         tex_cache[full_key] = idx
         return idx
@@ -1008,8 +1130,12 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             sc_cols, sc_rows = max(1, int(round(tiles[0]))), max(1, int(round(tiles[1])))
             anim_rate = _u_floats("ShadowDecalAnimationScale", [0.1])[0]
             sh_col = _u_floats("ShadowColor", [0.0904, 0.123, 0.1708, 0.87])
-            img_bytes, mime = encode_shadow_flipbook_bytes(src_png, sc_cols, sc_rows, 4, 4, 512)
-            ti = add_texture_bytes(("shadow_flipbook", base_entry["guid"]), img_bytes, mime, f"flip_{base_entry['guid']}", sampler=1)
+            ti = add_texture_deferred(
+                ("shadow_flipbook", base_entry["guid"], use_ktx2),
+                lambda p=src_png, sc=sc_cols, sr=sc_rows, uk=use_ktx2: encode_shadow_flipbook_bytes(p, sc, sr, 4, 4, 512, use_ktx2=uk),
+                f"flip_{base_entry['guid']}",
+                sampler=1,
+            )
             factor = [1.0, 1.0, 1.0, 1.0]
             mode = "TRANSPARENT"
             need_alpha = True
@@ -1020,20 +1146,35 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             mode = "OPAQUE"
             need_alpha = False
             b_png = tex_dir / f"{base_entry['guid']}.png"
-            img_bytes, mime = encode_image_bytes(b_png, False, spec["maxOpaqueTex"])
-            ti = add_texture_bytes(("ys_base", base_entry["guid"]), img_bytes, mime, f"ys_base_{base_entry['guid']}")
+            ti = add_texture_deferred(
+                ("ys_base", base_entry["guid"], use_ktx2),
+                lambda p=b_png, md=spec["maxOpaqueTex"], kk=("etc1s" if use_ktx2 else None): encode_image_bytes(p, False, md, ktx_kind=kk),
+                f"ys_base_{base_entry['guid']}",
+            )
             n1_e = by_sampler_all.get("main_wave_bump_tex")
             n2_e = by_sampler_all.get("detail_wave_bump_tex")
             mk_e = by_sampler_all.get("mask_tex")
             if n1_e and (tex_dir / f"{n1_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n1_e['guid']}.png", 512)
-                normal_ti = add_texture_bytes(("ys_n1", n1_e["guid"]), nb, nm, f"ys_n1_{n1_e['guid']}")
+                p1 = tex_dir / f"{n1_e['guid']}.png"
+                normal_ti = add_texture_deferred(
+                    ("ys_n1", n1_e["guid"], use_ktx2),
+                    lambda p=p1, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"ys_n1_{n1_e['guid']}",
+                )
             if n2_e and (tex_dir / f"{n2_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n2_e['guid']}.png", 512)
-                emissive_ti = add_texture_bytes(("ys_n2", n2_e["guid"]), nb, nm, f"ys_n2_{n2_e['guid']}")
+                p2 = tex_dir / f"{n2_e['guid']}.png"
+                emissive_ti = add_texture_deferred(
+                    ("ys_n2", n2_e["guid"], use_ktx2),
+                    lambda p=p2, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"ys_n2_{n2_e['guid']}",
+                )
             if mk_e and (tex_dir / f"{mk_e['guid']}.png").exists():
-                mb, mm_t = encode_normal_bytes(tex_dir / f"{mk_e['guid']}.png", 1024)
-                ao_ti = add_texture_bytes(("ys_mk", mk_e["guid"]), mb, mm_t, f"ys_mk_{mk_e['guid']}")
+                pmk = tex_dir / f"{mk_e['guid']}.png"
+                ao_ti = add_texture_deferred(
+                    ("ys_mk", mk_e["guid"], use_ktx2),
+                    lambda p=pmk, uk=use_ktx2: encode_normal_bytes(p, 1024, use_ktx2=uk, is_normal=False),
+                    f"ys_mk_{mk_e['guid']}",
+                )
                 ao_texcoord = 1
             spatial_water = {
                 "mode": "yangshuo",
@@ -1054,17 +1195,35 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             n1_e = by_sampler_all.get("WaveBumpTex1")
             n2_e = by_sampler_all.get("WaveBumpTex2")
             if pr_e and (tex_dir / f"{pr_e['guid']}.png").exists():
-                pb, pm = encode_image_bytes(tex_dir / f"{pr_e['guid']}.png", True, 2048)
-                ti = add_texture_bytes(("mada_proxy", pr_e["guid"]), pb, pm, f"mada_proxy_{pr_e['guid']}")
+                ppr = tex_dir / f"{pr_e['guid']}.png"
+                ti = add_texture_deferred(
+                    ("mada_proxy", pr_e["guid"], use_ktx2),
+                    lambda p=ppr, kk=("etc1s" if use_ktx2 else None): encode_image_bytes(p, True, 2048, ktx_kind=kk),
+                    f"mada_proxy_{pr_e['guid']}",
+                )
             if ev_e and (tex_dir / f"{ev_e['guid']}.png").exists():
-                eb, em = encode_image_bytes(tex_dir / f"{ev_e['guid']}.png", False, 2048, jpeg_quality=90)
-                emissive_ti = add_texture_bytes(("mada_env", ev_e["guid"]), eb, em, f"mada_env_{ev_e['guid']}", sampler=1)
+                pev = tex_dir / f"{ev_e['guid']}.png"
+                env_max = 4096 if use_ktx2 else 2048
+                emissive_ti = add_texture_deferred(
+                    ("mada_env", ev_e["guid"], use_ktx2, env_max),
+                    lambda p=pev, md=env_max, kk=("uastc_nomip_srgb" if use_ktx2 else None): encode_image_bytes(p, False, md, jpeg_quality=90, ktx_kind=kk),
+                    f"mada_env_{ev_e['guid']}",
+                    sampler=2,
+                )
             if n1_e and (tex_dir / f"{n1_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n1_e['guid']}.png", 512)
-                normal_ti = add_texture_bytes(("mada_n1", n1_e["guid"]), nb, nm, f"mada_n1_{n1_e['guid']}")
+                p1 = tex_dir / f"{n1_e['guid']}.png"
+                normal_ti = add_texture_deferred(
+                    ("mada_n1", n1_e["guid"], use_ktx2),
+                    lambda p=p1, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"mada_n1_{n1_e['guid']}",
+                )
             if n2_e and (tex_dir / f"{n2_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n2_e['guid']}.png", 512)
-                ao_ti = add_texture_bytes(("mada_n2", n2_e["guid"]), nb, nm, f"mada_n2_{n2_e['guid']}")
+                p2 = tex_dir / f"{n2_e['guid']}.png"
+                ao_ti = add_texture_deferred(
+                    ("mada_n2", n2_e["guid"], use_ktx2),
+                    lambda p=p2, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"mada_n2_{n2_e['guid']}",
+                )
             spatial_water = {
                 "mode": "box-pano",
                 "tiling1": _u_floats("WaveBumpUVTiling1", [0.06, 0.1]),
@@ -1096,20 +1255,37 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
                 mode = "OPAQUE"
                 need_alpha = False
                 if ev_e and (tex_dir / f"{ev_e['guid']}_f0.png").exists():
-                    eb, em = encode_cubemap_faces_to_pano_bytes(tex_dir, ev_e["guid"], 1024, 512)
-                    emissive_ti = add_texture_bytes(("cr_env_pano", ev_e["guid"]), eb, em, f"cr_env_{ev_e['guid']}", sampler=1)
+                    pw, ph = (2048, 1024) if use_ktx2 else (1024, 512)
+                    emissive_ti = add_texture_deferred(
+                        ("cr_env_pano", ev_e["guid"], use_ktx2, pw),
+                        lambda g=ev_e["guid"], w=pw, h=ph, uk=use_ktx2: encode_cubemap_faces_to_pano_bytes(tex_dir, g, w, h, use_ktx2=uk),
+                        f"cr_env_{ev_e['guid']}",
+                        sampler=2,
+                    )
             else:
                 mode = "TRANSPARENT"
                 need_alpha = True
                 if pr_e and (tex_dir / f"{pr_e['guid']}.png").exists():
-                    pb, pm = encode_image_bytes(tex_dir / f"{pr_e['guid']}.png", True, 1024)
-                    ti = add_texture_bytes(("cr_proxy", pr_e["guid"]), pb, pm, f"cr_proxy_{pr_e['guid']}")
+                    ppr = tex_dir / f"{pr_e['guid']}.png"
+                    ti = add_texture_deferred(
+                        ("cr_proxy", pr_e["guid"], use_ktx2),
+                        lambda p=ppr, md=(2048 if use_ktx2 else 1024), kk=("etc1s" if use_ktx2 else None): encode_image_bytes(p, True, md, ktx_kind=kk),
+                        f"cr_proxy_{pr_e['guid']}",
+                    )
             if n1_e and (tex_dir / f"{n1_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n1_e['guid']}.png", 512)
-                normal_ti = add_texture_bytes(("cr_n1", n1_e["guid"]), nb, nm, f"cr_n1_{n1_e['guid']}")
+                p1 = tex_dir / f"{n1_e['guid']}.png"
+                normal_ti = add_texture_deferred(
+                    ("cr_n1", n1_e["guid"], use_ktx2),
+                    lambda p=p1, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"cr_n1_{n1_e['guid']}",
+                )
             if n2_e and (tex_dir / f"{n2_e['guid']}.png").exists():
-                nb, nm = encode_normal_bytes(tex_dir / f"{n2_e['guid']}.png", 512)
-                ao_ti = add_texture_bytes(("cr_n2", n2_e["guid"]), nb, nm, f"cr_n2_{n2_e['guid']}")
+                p2 = tex_dir / f"{n2_e['guid']}.png"
+                ao_ti = add_texture_deferred(
+                    ("cr_n2", n2_e["guid"], use_ktx2),
+                    lambda p=p2, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=True),
+                    f"cr_n2_{n2_e['guid']}",
+                )
             spatial_water = {
                 "mode": "box-pano",
                 "tiling1": _u_floats("WaveBumpUVTiling1", [-0.1, 0.1]),
@@ -1140,18 +1316,25 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             if src_png.exists():
                 is_shadow_decal = any(t["sampler"] == "ShadowDecal" for t in (m["textures"] if m else []))
                 use_alpha_tex = need_alpha or (opacity_entry is not None) or (base_entry["guid"] in alpha_guids) or is_shadow_decal
-                max_dim = spec["maxAlphaTex"] if use_alpha_tex else spec["maxOpaqueTex"]
                 if is_sky:
-                    max_dim = max(max_dim, 2048)
-                cache_key = (base_entry["guid"], opacity_entry["guid"] if opacity_entry else None, use_alpha_tex, max_dim, is_shadow_decal)
-                if cache_key in tex_cache:
-                    ti = tex_cache[cache_key]
+                    max_dim = spec.get("maxSkyTex", max(spec["maxOpaqueTex"], 2048))
+                    ktx_kind = ("uastc_srgb" if spec.get("skyCodec") == "uastc" else "etc1s") if use_ktx2 else None
                 else:
-                    img_bytes, mime = encode_image_bytes(
-                        src_png, use_alpha_tex, max_dim,
-                        opacity_path=op_png, shadow_multiply_to_alpha=is_shadow_decal
-                    )
-                    ti = add_texture_bytes(cache_key, img_bytes, mime, f"tex_{base_entry['guid']}")
+                    max_dim = spec["maxAlphaTex"] if use_alpha_tex else spec["maxOpaqueTex"]
+                    hero_tokens = spec.get("hero4kTokens")
+                    if (not use_alpha_tex) and hero_tokens:
+                        tname = (base_entry.get("name") or "").lower()
+                        if any(tok in tname or tok in ml for tok in hero_tokens):
+                            max_dim = max(max_dim, 4096)
+                    ktx_kind = "etc1s" if use_ktx2 else None
+                cache_key = (base_entry["guid"], opacity_entry["guid"] if opacity_entry else None, use_alpha_tex, max_dim, is_shadow_decal, ktx_kind)
+                ti = add_texture_deferred(
+                    cache_key,
+                    lambda p=src_png, ua=use_alpha_tex, md=max_dim, op=op_png, sm=is_shadow_decal, kk=ktx_kind: encode_image_bytes(
+                        p, ua, md, opacity_path=op, shadow_multiply_to_alpha=sm, ktx_kind=kk
+                    ),
+                    f"tex_{base_entry['guid']}",
+                )
 
         extras: dict = {}
         if is_sky:
@@ -1484,14 +1667,40 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             gl_meshes.append({"name": "OpaqueWorld", "primitives": ow_primitives})
             nodes.append({"name": "OpaqueWorld", "mesh": len(gl_meshes) - 1, "extras": {"spatialDist": 0}})
 
+    # Encode all unique textures in parallel (cached by SHA-256 on disk)
+    if pending_images:
+        workers = min(6, max(1, os.cpu_count() or 4), len(pending_images))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            encoded_list = list(pool.map(lambda item: item[1](), pending_images))
+        for (img_idx, _), (img_bytes, mime) in zip(pending_images, encoded_list):
+            off = add_bin(img_bytes)
+            buffer_views.append({"buffer": 0, "byteOffset": off, "byteLength": len(img_bytes)})
+            images[img_idx]["bufferView"] = len(buffer_views) - 1
+            images[img_idx]["mimeType"] = mime
+
+    for tex in textures:
+        img_idx = tex.pop("_img")
+        mime = images[img_idx]["mimeType"]
+        if mime == "image/ktx2":
+            tex["extensions"] = {"KHR_texture_basisu": {"source": img_idx}}
+        elif mime == "image/webp":
+            tex["extensions"] = {"EXT_texture_webp": {"source": img_idx}}
+        else:
+            tex["source"] = img_idx
+
     blob = b"".join(bin_parts)
     blob += b"\0" * ((-len(blob)) % 4)
     ext_used = ["KHR_materials_unlit"]
+    ext_req = []
+    if any(im.get("mimeType") == "image/ktx2" for im in images):
+        ext_used.append("KHR_texture_basisu")
+        ext_req.append("KHR_texture_basisu")
     if any(im.get("mimeType") == "image/webp" for im in images):
         ext_used.append("EXT_texture_webp")
     gltf = {
         "asset": {"version": "2.0", "generator": "lumina-spatial-env-converter"},
         "extensionsUsed": ext_used,
+        **({"extensionsRequired": ext_req} if ext_req else {}),
         "scene": 0,
         "scenes": [{"name": spec["id"], "nodes": list(range(len(nodes)))}],
         "nodes": nodes,
@@ -1502,6 +1711,7 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
         "samplers": [
             {"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497},
             {"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071},
+            {"magFilter": 9729, "minFilter": 9729, "wrapS": 10497, "wrapT": 33071},
         ],
         "accessors": accessors,
         "bufferViews": buffer_views,

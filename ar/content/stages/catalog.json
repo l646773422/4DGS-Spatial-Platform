@@ -2367,8 +2367,8 @@
     },
     {
       "path": "yangshuo-karst/premiere/stage.glb",
-      "bytes": 11190444,
-      "sha256": "97174fcd38e512339715c17ebfe04356899ece433d3249fe97e42a1c798cbee6",
+      "bytes": 15351092,
+      "sha256": "e9821bfa03b5c4475c80595994200d37b4af2949a18fccec236ea1d79b64916a",
       "license": "yangshuo-karst/LICENSE.txt"
     },
     {
@@ -2391,8 +2391,8 @@
     },
     {
       "path": "xiata-ancient-path/premiere/stage.glb",
-      "bytes": 6332104,
-      "sha256": "f80c05aae0d109b88f4c9e5789682a76dd69201ac32b3481a753b744de4ece16",
+      "bytes": 22985084,
+      "sha256": "118cab17740068eebe4969a6a9ca571e31f9a9609212a3c639a316b2342f318b",
       "license": "xiata-ancient-path/LICENSE.txt"
     },
     {
@@ -2439,8 +2439,8 @@
     },
     {
       "path": "heidu-mountain/premiere/stage.glb",
-      "bytes": 3976964,
-      "sha256": "ee8a072166c8cb43c80b9d720063e5d6570ed05e4f1106c18e402f207035f6a3",
+      "bytes": 14892900,
+      "sha256": "bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b",
       "license": "heidu-mountain/LICENSE.txt"
     },
     {
@@ -2463,8 +2463,8 @@
     },
     {
       "path": "coastal-retreat/premiere/stage.glb",
-      "bytes": 4799384,
-      "sha256": "5f00e6204f46ae0056a38ad014abe6b703542c138f4ede88feaef7a19b7845d0",
+      "bytes": 20393328,
+      "sha256": "81e0acc71aa761959e23d7efa97ff3dc71a70d9de20bae21f294606633062554",
       "license": "coastal-retreat/LICENSE.txt"
     },
     {
@@ -2511,8 +2511,8 @@
     },
     {
       "path": "madagascar-island/premiere/stage.glb",
-      "bytes": 16173692,
-      "sha256": "b9ddfc0aaa2468ef839658333f14ce1c4598e7dd0611ddc11a90826eeb5ff6c5",
+      "bytes": 36556940,
+      "sha256": "89a534528648b8a78f0d402d881a525125594f4aa9d0c0ee792bd83dabdcefb5",
       "license": "madagascar-island/LICENSE.txt"
     },
     {
@@ -2535,8 +2535,8 @@
     },
     {
       "path": "seychelles-beach/premiere/stage.glb",
-      "bytes": 11672160,
-      "sha256": "251cc1e92a41143d54b42c62006df2ac3885e3f98ee3925a5c6f1347426c9af6",
+      "bytes": 29348200,
+      "sha256": "6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36",
       "license": "seychelles-beach/LICENSE.txt"
     },
     {

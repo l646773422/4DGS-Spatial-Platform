@@ -67,6 +67,7 @@
     <label>画质<select id="quality"><option value="high">高精度 · HDR</option><option value="lite">轻量 · SDR</option></select></label>
     <label>高斯<select id="path"><option value="float">Float · 浮点累积</option><option value="direct">Direct · 直接绘制</option></select></label>
     <div class="twins"><button id="bloom" aria-pressed="true">泛光</button><button id="fxaa" aria-pressed="true">FXAA</button></div>
+    <div class="twins"><button id="waterRefl" aria-pressed="false" title="水面演员实时倒影（额外渲染通道，按需开启）">水面倒影</button><button id="actorFusion" aria-pressed="true" title="脚底接触影、方向投射影与场景光影融合">脚底融合</button></div>
    </section>
    <section class="metrics">
     <h2>性能监看<span id="renderer">WEBGL 2</span></h2>

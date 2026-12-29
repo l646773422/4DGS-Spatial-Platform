@@ -101,7 +101,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   radius:{value:0},center:{value:new T.Vector3()},axis:{value:new T.Vector3()},
   theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
   clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()},
-  uRitual:{value:new T.Vector4(0,0,0,0)}
+  uRitual:{value:new T.Vector4(0,0,0,0)},
+  dancerMap:{value:null},dancerGain:{value:0}
  };
  if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
@@ -110,7 +111,7 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const premiere=config?.profile==='premiere-v2';
  if(premiere)Object.assign(uniforms,{
   floorLight:{value:0},replySide:{value:0},waterArc:{value:new T.Vector3()},downbeat:{value:6},
-  stageNormals:{value:false},dancerMap:{value:null},dancerGain:{value:0},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
+  stageNormals:{value:false},responseAge:{value:-1},shortForm:{value:new T.Vector4()}
  });
  const experiments=stageExperiments(undefined,id);
  // A load may be cancelled before generated maps reach a material. Register
@@ -172,9 +173,10 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
  const environmentBytes=assets?.ledger?.pmremBytes??0;
  return {
   experiments,
-  ...(premiere?{mixer,spectacle,widgets,setReflection(map){
+  setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
-  }}:{}),
+  },
+  ...(premiere?{mixer,spectacle,widgets}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??(id==='cinema-lobby'?'星穹影院':id),cardInput:opening?.cardInput,cinemaLayout:set.cinemaLayout??null,grounding:set.grounding,shadow:set.shadow,drawNativeBackground:set.drawNativeBackground??null,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,
    ...(premiere?{pmremWidth:assets?.ledger?.pmremWidth??0,decodedHdrBytes:assets?.ledger?.decodedHdrBytes??0,uploadedHdrBytes:assets?.ledger?.uploadedHdrBytes??0,

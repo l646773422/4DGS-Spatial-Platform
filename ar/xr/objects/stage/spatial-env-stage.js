@@ -5,15 +5,15 @@ import {lensGLSL} from './lens.js';
 
 // Data-driven lighting & grounding presets for all 9 SpatialSystemEnv reused stages.
 export const SPATIAL_ENV_RIGS=Object.freeze({
- 'yangshuo-karst':{left:[.76,.88,1.],right:[1.,.93,.76],key:[.42,.80,.42],strength:.76,shadow:[.018,.026,.022]},
- 'xiata-ancient-path':{left:[.78,.90,1.],right:[1.,.95,.82],key:[.42,.84,.34],strength:.78,shadow:[.020,.028,.018]},
- 'art-gallery':{left:[.60,.78,.96],right:[.94,.90,.82],key:[.22,.90,.36],strength:.68,shadow:[.010,.012,.016]},
- 'heidu-mountain':{left:[.78,.80,.90],right:[.96,.90,.82],key:[.38,.78,.48],strength:.74,shadow:[.018,.018,.022]},
- 'coastal-retreat':{left:[.82,.86,.92],right:[.98,.92,.84],key:[.30,.86,.40],strength:.74,shadow:[.022,.022,.024]},
- 'beachfront-cinema':{left:[.64,.74,.96],right:[1.,.80,.56],key:[.44,.72,.52],strength:.76,shadow:[.016,.014,.018]},
- 'madagascar-island':{left:[.76,.78,.94],right:[1.,.82,.56],key:[.48,.70,.52],strength:.78,shadow:[.024,.018,.014]},
- 'seychelles-beach':{left:[.76,.92,1.],right:[1.,.95,.82],key:[.36,.88,.30],strength:.82,shadow:[.024,.022,.018]},
- 'minimalist-black':{left:[.78,.82,.90],right:[.92,.92,.96],key:[.18,.94,.28],strength:.64,shadow:[.008,.009,.012]}
+ 'yangshuo-karst':{left:[.76,.88,1.],right:[1.,.93,.76],key:[.42,.80,.42],strength:.76,shadow:[.018,.026,.022],cast:.34,waterTint:[.76,.86,.84]},
+ 'xiata-ancient-path':{left:[.78,.90,1.],right:[1.,.95,.82],key:[.42,.84,.34],strength:.78,shadow:[.020,.028,.018],cast:.42,waterTint:[.82,.88,.90]},
+ 'art-gallery':{left:[.60,.78,.96],right:[.94,.90,.82],key:[.22,.90,.36],strength:.68,shadow:[.010,.012,.016],cast:.24,waterTint:[.78,.82,.90]},
+ 'heidu-mountain':{left:[.78,.80,.90],right:[1.,.86,.72],key:[.46,.72,.52],strength:.76,shadow:[.016,.016,.022],cast:.46,waterTint:[.80,.78,.82]},
+ 'coastal-retreat':{left:[.82,.86,.92],right:[.98,.92,.84],key:[.30,.86,.40],strength:.74,shadow:[.022,.022,.024],cast:.28,waterTint:[.84,.88,.90]},
+ 'beachfront-cinema':{left:[.64,.74,.96],right:[1.,.80,.56],key:[.44,.72,.52],strength:.76,shadow:[.016,.014,.018],cast:.38,waterTint:[.82,.76,.74]},
+ 'madagascar-island':{left:[.74,.76,.92],right:[1.,.78,.50],key:[.52,.66,.54],strength:.82,shadow:[.026,.018,.013],cast:.48,waterTint:[.92,.78,.64]},
+ 'seychelles-beach':{left:[.76,.92,1.],right:[1.,.96,.84],key:[.36,.88,.30],strength:.82,shadow:[.022,.028,.034],cast:.44,waterTint:[.78,.92,.96]},
+ 'minimalist-black':{left:[.78,.82,.90],right:[.92,.92,.96],key:[.18,.94,.28],strength:.64,shadow:[.008,.009,.012],cast:.20,waterTint:[.84,.86,.90]}
 });
 
 const SHADOW_VERTEX=`
@@ -25,10 +25,10 @@ const SHADOW_VERTEX=`
 
 const SHADOW_FRAGMENT=lensGLSL+`
  varying vec2 vLocal;
- uniform vec2 base;
+ uniform vec2 base,uCastDir;
  uniform vec4 uContactBody;
  uniform vec3 uContactLeft,uContactRight,uShadowTint;
- uniform float gain,uShadowAlpha,uShadowFallback;
+ uniform float gain,uShadowAlpha,uShadowFallback,uCastStrength;
  float footSpot(vec2 p,vec3 foot){
   if(foot.z<=0.)return 0.;
   vec2 d=(p-foot.xy)*uContactBody.z;
@@ -44,21 +44,30 @@ const SHADOW_FRAGMENT=lensGLSL+`
    vec2 b=q*vec2(4.4,5.8);
    float body=exp2(-dot(b,b));
    float foot=max(footSpot(p,uContactLeft),footSpot(p,uContactRight));
-   alpha=uContactBody.w*(1.-(1.-.42*body)*(1.-.62*foot));
+   // Soft directional cast shadow elongated away from the scene's key sun azimuth
+   vec2 cOff=q-uCastDir*.20;
+   vec2 cDir=normalize(uCastDir+vec2(1e-5,0.));
+   vec2 cPerp=vec2(-cDir.y,cDir.x);
+   vec2 cLobe=vec2(dot(cOff,cDir)*3.2,dot(cOff,cPerp)*5.8);
+   float castShadow=uCastStrength*exp2(-dot(cLobe,cLobe));
+   alpha=uContactBody.w*(1.-(1.-.42*body)*(1.-.64*foot)*(1.-castShadow));
   }else if(uShadowFallback>.001){
    float r2=dot(vLocal,vLocal);
    float broad=exp(-r2*4.6)*.34;
    float core=exp(-r2*17.)*.22;
-   alpha=uShadowFallback*(broad+core);
+   vec2 cOff=vLocal-uCastDir*.22;
+   float castFb=uCastStrength*.38*exp(-dot(cOff,cOff)*5.2);
+   alpha=uShadowFallback*(broad+core+castFb);
   }
-  alpha*=uShadowAlpha*clamp(gain,0.,1.);
+  float edgeFade=smoothstep(2.4,1.35,length(vLocal));
+  alpha*=edgeFade*uShadowAlpha*clamp(gain,0.,1.);
   if(alpha<.002)discard;
   gl_FragColor=vec4(uShadowTint,alpha);
  }`;
 
 function patchUnlitMaterial(material,uniforms,{
  isTransparent,isAdditive,water,flipbook,uStageInv,
- bump1,bump2,envPano,waterMask
+ bump1,bump2,envPano,waterMask,waterTint
 }){
  const waterMode=water&&typeof water==='object'?water.mode:null;
  material.onBeforeCompile=shader=>{
@@ -70,6 +79,9 @@ function patchUnlitMaterial(material,uniforms,{
    center:uniforms.center,
    axis:uniforms.axis,
    radius:uniforms.radius,
+   dancerMap:uniforms.dancerMap??{value:null},
+   dancerGain:uniforms.dancerGain??{value:0},
+   uWaterReflTint:{value:new T.Vector3(...(waterTint||[.84,.88,.90]))},
    uStageInv
   });
 
@@ -128,15 +140,18 @@ function patchUnlitMaterial(material,uniforms,{
    decls+=`
     varying vec2 vWaterUv1;
     varying float vViewDepth;
-    uniform sampler2D uBump1,uBump2,uWaterMask;
+    uniform sampler2D uBump1,uBump2,uWaterMask,dancerMap;
+    uniform float dancerGain;
+    uniform vec3 uWaterReflTint;
     uniform vec4 uMainTile,uDetailTile,uWaterParams;
    `;
   }else if(waterMode==='box-pano'){
    decls+=`
     varying vec3 vStagePos,vStageCam;
-    uniform vec3 uWaterShift,uProbePos,uBoxMin,uBoxMax;
+    uniform vec3 uWaterShift,uProbePos,uBoxMin,uBoxMax,uWaterReflTint;
     uniform vec4 uWaveTile1,uWaveTile2,uWaveDist;
-    uniform float uEnvIntensity;
+    uniform float uEnvIntensity,dancerGain;
+    uniform sampler2D dancerMap;
     ${bump1?'uniform sampler2D uBump1;':''}
     ${bump2?'uniform sampler2D uBump2;':''}
     ${envPano?'uniform sampler2D uEnvPano;':''}
@@ -207,6 +222,14 @@ function patchUnlitMaterial(material,uniforms,{
      vec2 wUv=clamp(vMapUv+nSum.xy*(uWaterParams.z*(1.-wMask.r)),vec2(.002),vec2(.998));
      vec4 sampledDiffuseColor=texture2D(map,wUv,-0.25);
      diffuseColor*=sampledDiffuseColor;
+     if(dancerGain>.001){
+      vec2 rUv=(gl_FragCoord.xy-viewport.xy)/max(viewport.zw,vec2(1.))+nSum.xy*vec2(.022,.042);
+      vec4 ghost=texture2D(dancerMap,clamp(rUv,vec2(.002),vec2(.998)));
+      vec3 gRgb=ghost.rgb/max(ghost.a,.002);
+      vec3 reflCol=pow(clamp(gRgb,vec3(0.),vec3(1.)),vec3(2.2))*uWaterReflTint;
+      float rVis=(1.-wMask.r)*(1.-smoothstep(10.,28.,vViewDepth))*.72*dancerGain;
+      diffuseColor.rgb=mix(diffuseColor.rgb,reflCol,clamp(ghost.a*rVis,0.,.76));
+     }
     #endif`
    );
   }else if(waterMode==='box-pano'){
@@ -238,6 +261,7 @@ function patchUnlitMaterial(material,uniforms,{
      vec3 nWorld=vec3(nNorm.x,nNorm.z,nNorm.y);
      vec3 waterCol=vec3(0.);
      float waterAlpha=1.;
+     float shoreMask=0.;
      ${hasEnv?`
       vec3 reflDir=reflect(-viewRef,nWorld);
       vec3 boxDir=normalize(boxProjectDir(reflDir,posRef,uProbePos,uBoxMin,uBoxMax));
@@ -248,8 +272,19 @@ function patchUnlitMaterial(material,uniforms,{
      ${hasProxy?`
       vec2 proxyUv=vMapUv+nWorld.xz*uWaveDist.w;
       vec4 proxyTex=texture2D(map,proxyUv,-0.25);
+      shoreMask=proxyTex.a;
       ${hasEnv?'waterCol=mix(waterCol,proxyTex.rgb,proxyTex.a);':'waterCol=proxyTex.rgb; waterAlpha=proxyTex.a;'}
      `:''}
+     if(dancerGain>.001){
+      vec2 rUv=(gl_FragCoord.xy-viewport.xy)/max(viewport.zw,vec2(1.))+nWorld.xz*vec2(.028,.052);
+      vec4 ghost=texture2D(dancerMap,clamp(rUv,vec2(.002),vec2(.998)));
+      vec3 gRgb=ghost.rgb/max(ghost.a,.002);
+      vec3 reflCol=pow(clamp(gRgb,vec3(0.),vec3(1.)),vec3(2.2))*uWaterReflTint;
+      float fres=.28+.72*pow(1.-clamp(viewOS.y,0.,1.),3.);
+      float distFade=1.-smoothstep(9.,34.,length(camOS-posOS));
+      float rVis=fres*distFade*(1.-shoreMask*.85)*dancerGain;
+      waterCol=mix(waterCol,reflCol,clamp(ghost.a*rVis,0.,.78));
+     }
      diffuseColor=vec4(waterCol,waterAlpha);
     `
    );
@@ -312,13 +347,30 @@ export function createSpatialEnvBuilder(id){
  return async function buildSpatialEnvStage(layers,assets,signal){
   signal?.throwIfAborted?.();
   const {back,uniforms,renderer}=layers;
-  const grounding=createGrounding({
+  const baseGrounding=createGrounding({
    id,
    left:rig.left,
    right:rig.right,
    key:rig.key,
    strength:rig.strength
   });
+  let fusionEnabled=true;
+  const grounding={
+   uniforms:baseGrounding.uniforms,
+   reset(){baseGrounding.reset();},
+   apply(scene,actor,animation,motion,primary=true){
+    const opt=scene?.stageState?.opticsV2?.actorFusion;
+    fusionEnabled=opt!==undefined?!!opt:true;
+    if(!fusionEnabled){
+     animation.stageLight=null;
+     return;
+    }
+    baseGrounding.apply(scene,actor,animation,motion,primary);
+   }
+  };
+  const keyXZLen=Math.hypot(rig.key[0],rig.key[2])||1;
+  const uCastDir={value:new T.Vector2(-rig.key[0]/keyXZLen,-rig.key[2]/keyXZLen)};
+  const uCastStrength={value:rig.cast??.32};
   const uShadowAlpha={value:1};
   const uShadowFallback={value:0};
   const uShadowTint={value:new T.Vector3(...rig.shadow)};
@@ -364,7 +416,9 @@ export function createSpatialEnvBuilder(id){
     const isTransparent=Boolean(mat.transparent)||isAdditive||Boolean(flipbook);
 
     if(mat.map){
-     mat.map.colorSpace=flipbook?T.NoColorSpace:T.SRGBColorSpace;
+     if(!mat.map.isCompressedTexture){
+      mat.map.colorSpace=flipbook?T.NoColorSpace:T.SRGBColorSpace;
+     }
      mat.map.anisotropy=maxAniso;
      if(flipbook){
       mat.map.wrapS=T.ClampToEdgeWrapping;
@@ -387,17 +441,19 @@ export function createSpatialEnvBuilder(id){
      }
      for(const t of [bump1,bump2,waterMask]){
       if(!t)continue;
-      t.colorSpace=T.NoColorSpace;
+      if(!t.isCompressedTexture)t.colorSpace=T.NoColorSpace;
       t.wrapS=T.RepeatWrapping;
       t.wrapT=T.RepeatWrapping;
       t.anisotropy=maxAniso;
       t.needsUpdate=true;
      }
      if(envPano){
-      envPano.colorSpace=T.SRGBColorSpace;
+      if(!envPano.isCompressedTexture){
+       envPano.colorSpace=T.SRGBColorSpace;
+       envPano.generateMipmaps=false;
+      }
       envPano.wrapS=T.RepeatWrapping;
       envPano.wrapT=T.ClampToEdgeWrapping;
-      envPano.generateMipmaps=false;
       envPano.minFilter=T.LinearFilter;
       envPano.magFilter=T.LinearFilter;
       envPano.anisotropy=1;
@@ -432,7 +488,8 @@ export function createSpatialEnvBuilder(id){
      bump1,
      bump2,
      envPano,
-     waterMask
+     waterMask,
+     waterTint:rig.waterTint
     });
     replaced.set(cacheKey,fresh);
     return fresh;
@@ -454,9 +511,9 @@ export function createSpatialEnvBuilder(id){
    obj.renderOrder=boost+Math.min(28,Math.floor((i/Math.max(1,nTrans))*28));
   }
 
-  const shadowGeo=new T.PlaneGeometry(2.8,2.8);
+  const shadowGeo=new T.PlaneGeometry(5.0,5.0);
   const shadowMat=new T.ShaderMaterial({
-   uniforms:{...uniforms,uShadowAlpha,uShadowFallback,uShadowTint},
+   uniforms:{...uniforms,uShadowAlpha,uShadowFallback,uShadowTint,uCastDir,uCastStrength},
    vertexShader:SHADOW_VERTEX,
    fragmentShader:SHADOW_FRAGMENT,
    transparent:true,
@@ -484,9 +541,12 @@ export function createSpatialEnvBuilder(id){
     uStageInv.value.copy(back.matrixWorld).invert();
     uniforms.gain.value*=reveal;
     const additive=blend==='additive';
-    uShadowAlpha.value=additive?0:1;
+    const optFusion=state?.opticsV2?.actorFusion;
+    fusionEnabled=optFusion!==undefined?!!optFusion:true;
+    shadowMesh.visible=fusionEnabled&&!additive&&reveal>.001;
+    uShadowAlpha.value=(fusionEnabled&&!additive)?1:0;
     const hasRuntime=Array.isArray(scene?.motions);
-    uShadowFallback.value=hasRuntime||additive?0:Math.min(1,reveal);
+    uShadowFallback.value=(!fusionEnabled||hasRuntime||additive)?0:Math.min(1,reveal);
     shadowMesh.position.set(uniforms.base.value.x,.004,uniforms.base.value.y);
    },
    dispose(){

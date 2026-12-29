@@ -24,18 +24,22 @@ const SERIF='"Georgia","Songti SC","Noto Serif CJK SC",serif';
 const MONO='"SF Mono","Consolas","Roboto Mono",ui-monospace,monospace';
 
 const SETTINGS_ROWS=[
- {key:'renderScale',title:'渲染分辨率',hint:'双眼缩放倍率 · 直接影响 GPU 帧时',y:276,options:GRAPHICS_OPTIONS.renderScale.map(o=>({
+ {key:'renderScale',title:'渲染分辨率',hint:'双眼缩放倍率 · 直接影响 GPU 帧时',y:236,options:GRAPHICS_OPTIONS.renderScale.map(o=>({
   id:`gfx:renderScale:${o.value}`,value:o.value,label:o.label
  }))},
- {key:'fixedFoveation',title:'注视点渲染',hint:'降低外圈余光着色率 · 中心无损',y:514,options:GRAPHICS_OPTIONS.fixedFoveation.map(o=>({
+ {key:'fixedFoveation',title:'注视点渲染',hint:'降低外圈余光着色率 · 中心无损',y:434,options:GRAPHICS_OPTIONS.fixedFoveation.map(o=>({
   id:`gfx:fixedFoveation:${o.value}`,value:o.value,label:o.label
  }))},
- {key:'splatCutoff',title:'透明拖尾裁剪',hint:'收紧高斯半透明边缘 · 减少重绘',y:752,options:GRAPHICS_OPTIONS.splatCutoff.map(o=>({
+ {key:'splatCutoff',title:'透明拖尾裁剪',hint:'收紧高斯半透明边缘 · 减少重绘',y:632,options:GRAPHICS_OPTIONS.splatCutoff.map(o=>({
   id:`gfx:splatCutoff:${Math.round(o.value*255)}`,value:o.value,label:o.label
  }))},
- {key:'msaa',title:'硬件抗锯齿',hint:'4× MSAA 边缘平滑 · 关闭可降负载',y:990,options:GRAPHICS_OPTIONS.msaa.map(o=>({
+ {key:'msaa',title:'硬件抗锯齿',hint:'4× MSAA 边缘平滑 · 关闭可降负载',y:830,options:GRAPHICS_OPTIONS.msaa.map(o=>({
   id:`gfx:msaa:${o.value?1:0}`,value:o.value,label:o.value?'4× MSAA 开启':'关闭 MSAA'
- }))}
+ }))},
+ {key:'stageOptics',title:'舞台光影融合',hint:'水面倒影与脚底融合 · 按需开关降载',y:1028,toggles:[
+  {id:'gfx:toggle:waterReflection',key:'waterReflection',labelOn:'水面倒影 · 开',labelOff:'水面倒影 · 关'},
+  {id:'gfx:toggle:actorFusion',key:'actorFusion',labelOn:'脚底融合 · 开',labelOff:'脚底融合 · 关'}
+ ]}
 ];
 
 function buildSettingsButtons(){
@@ -45,14 +49,19 @@ function buildSettingsButtons(){
   list.push({id:`gfx:preset:${p.id}`,kind:'preset',presetId:p.id,label:p.label,x:presetX0+i*(presetW+presetGap),y:82,w:presetW,h:84});
  });
  list.push({id:'gfx:close',kind:'close',label:'完成',x:1726,y:82,w:210,h:84});
- const trackX=616,trackW=1320,pad=12,pillH=108;
+ const trackX=616,trackW=1320,pad=10,pillH=92;
  for(const row of SETTINGS_ROWS){
-  const n=row.options.length,gap=10;
+  const items=row.options??row.toggles;
+  const n=items.length,gap=10;
   const innerW=trackW-pad*2;
   const w=(innerW-gap*(n-1))/n;
-  row.track={x:trackX,y:row.y+28,w:trackW,h:pillH+pad*2};
-  row.options.forEach((opt,i)=>{
-   list.push({id:opt.id,kind:'option',key:row.key,value:opt.value,label:opt.label,x:trackX+pad+i*(w+gap),y:row.y+28+pad,w,h:pillH});
+  row.track={x:trackX,y:row.y+22,w:trackW,h:pillH+pad*2};
+  items.forEach((opt,i)=>{
+   if(row.toggles){
+    list.push({id:opt.id,kind:'toggle',key:opt.key,labelOn:opt.labelOn,labelOff:opt.labelOff,x:trackX+pad+i*(w+gap),y:row.y+22+pad,w,h:pillH});
+   }else{
+    list.push({id:opt.id,kind:'option',key:row.key,value:opt.value,label:opt.label,x:trackX+pad+i*(w+gap),y:row.y+22+pad,w,h:pillH});
+   }
   });
  }
  return list;
@@ -504,31 +513,35 @@ function paintSettingsPanel(canvas,{focus,graphics,status,deferred}){
   const row=SETTINGS_ROWS[r];
   if(r>0){
    c.fillStyle='rgba(255,255,255,0.06)';
-   c.fillRect(96,row.y-24,w-192,1.5);
+   c.fillRect(96,row.y-18,w-192,1.5);
   }
   c.textAlign='left';c.textBaseline='alphabetic';
   c.fillStyle='#f4f6fa';
-  c.font=`500 46px ${SANS}`;
-  drawTrackedText(c,row.title,96,row.y+86,2);
+  c.font=`500 42px ${SANS}`;
+  drawTrackedText(c,row.title,96,row.y+72,2);
   c.fillStyle='#8c9eb8';
-  c.font=`400 28px ${SANS}`;
-  drawTrackedText(c,row.hint,96,row.y+136,1,490);
+  c.font=`400 26px ${SANS}`;
+  drawTrackedText(c,row.hint,96,row.y+118,1,490);
 
   // Recessed dark glass segmented track
   const tr=row.track;
   c.fillStyle='rgba(5,9,17,0.78)';
   c.strokeStyle='rgba(255,255,255,0.09)';
   c.lineWidth=2;
-  c.beginPath();c.roundRect(tr.x,tr.y,tr.w,tr.h,30);c.fill();c.stroke();
+  c.beginPath();c.roundRect(tr.x,tr.y,tr.w,tr.h,28);c.fill();c.stroke();
  }
 
- // Interactive buttons (presets, close, segmented options)
+ // Interactive buttons (presets, close, segmented options, toggles)
  c.textAlign='center';c.textBaseline='middle';
  for(const btn of SETTINGS_BUTTONS){
   const focused=focus===btn.id;
   let selected=false;
+  let label=btn.label;
   if(btn.kind==='preset')selected=activePreset===btn.presetId;
-  else if(btn.kind==='option'){
+  else if(btn.kind==='toggle'){
+   selected=!!cfg[btn.key];
+   label=selected?btn.labelOn:btn.labelOff;
+  }else if(btn.kind==='option'){
    const cur=cfg[btn.key];
    selected=typeof cur==='boolean'?cur===btn.value:Math.abs(Number(cur)-Number(btn.value))<1e-4;
   }
@@ -558,9 +571,9 @@ function paintSettingsPanel(canvas,{focus,graphics,status,deferred}){
     c.beginPath();c.roundRect(btn.x,btn.y,btn.w,btn.h,22);c.fill();c.stroke();
    }
    c.fillStyle=focused?'#15120d':(selected?'#fff5dc':'#b4c3d8');
-   const sz=btn.w<260?36:38;
+   const sz=btn.w<260?34:36;
    c.font=`${focused||selected?600:400} ${sz}px ${SANS}`;
-   drawTrackedText(c,btn.label,btn.x+btn.w*.5,btn.y+btn.h*.5+1,1,btn.w-24);
+   drawTrackedText(c,label,btn.x+btn.w*.5,btn.y+btn.h*.5+1,1,btn.w-24);
   }
  }
 
