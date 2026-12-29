@@ -257,7 +257,8 @@
       "premiere": {
         "model": "steppe-horizon/premiere/stage.glb",
         "environment": "steppe-horizon/premiere/house.hdr",
-        "triangles": 43162
+        "triangles": 43162,
+        "cubemap": "alps-peak"
       },
       "model": "steppe-horizon/premiere/stage.glb",
       "environment": "steppe-horizon/premiere/house.hdr",
@@ -329,6 +330,700 @@
       "premiere": {
         "cubemap": "snow-sunrise"
       }
+    },
+    {
+      "id": "panorama-meadow",
+      "name": "暮色草海",
+      "resources": [
+        "panorama-meadow/show.json",
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav"
+      ],
+      "show": "panorama-meadow/show.json",
+      "premiere": {
+        "cubemap": "grasslands-sunset"
+      }
+    },
+    {
+      "id": "basketball-arena",
+      "name": "鹏城篮球场",
+      "resources": [
+        "basketball-arena/audio/main.ogg",
+        "basketball-arena/audio/main.m4a",
+        "basketball-arena/audio/phrase-01.ogg",
+        "basketball-arena/audio/phrase-01.m4a",
+        "basketball-arena/audio/phrase-02.ogg",
+        "basketball-arena/audio/phrase-02.m4a",
+        "basketball-arena/audio/phrase-03.ogg",
+        "basketball-arena/audio/phrase-03.m4a",
+        "basketball-arena/audio/phrase-04.ogg",
+        "basketball-arena/audio/phrase-04.m4a",
+        "basketball-arena/audio/phrase-05.ogg",
+        "basketball-arena/audio/phrase-05.m4a",
+        "basketball-arena/audio/phrase-06.ogg",
+        "basketball-arena/audio/phrase-06.m4a",
+        "basketball-arena/audio/phrase-07.ogg",
+        "basketball-arena/audio/phrase-07.m4a",
+        "basketball-arena/audio/phrase-08.ogg",
+        "basketball-arena/audio/phrase-08.m4a",
+        "basketball-arena/audio/space.wav",
+        "basketball-arena/show.json",
+        "basketball-arena/premiere/stage.glb",
+        "basketball-arena/premiere/house.hdr"
+      ],
+      "show": "basketball-arena/show.json",
+      "premiere": {
+        "model": "basketball-arena/premiere/stage.glb",
+        "environment": "basketball-arena/premiere/house.hdr",
+        "triangles": 126084
+      },
+      "model": "basketball-arena/premiere/stage.glb",
+      "environment": "basketball-arena/premiere/house.hdr",
+      "triangles": 126084
+    },
+    {
+      "id": "cycles-alpine",
+      "name": "夏塔松谷",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "cycles-alpine/show.json",
+        "cycles-alpine/premiere/stage.glb",
+        "cycles-alpine/premiere/house.hdr"
+      ],
+      "show": "cycles-alpine/show.json",
+      "premiere": {
+        "model": "cycles-alpine/premiere/stage.glb",
+        "environment": "cycles-alpine/premiere/house.hdr",
+        "triangles": 66372
+      },
+      "model": "cycles-alpine/premiere/stage.glb",
+      "environment": "cycles-alpine/premiere/house.hdr",
+      "triangles": 66372
+    },
+    {
+      "id": "splat-stage",
+      "name": "实景高斯",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "splat-stage/show.json",
+        "splat-stage/premiere/scene.4dv"
+      ],
+      "show": "splat-stage/show.json",
+      "premiere": {
+        "splat": "splat-stage/premiere/scene.4dv"
+      }
+    },
+    {
+      "id": "cinema-dome",
+      "name": "雪峰镜湖",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "cinema-dome/show.json",
+        "cinema-dome/premiere/stage.glb",
+        "cinema-dome/premiere/house.hdr"
+      ],
+      "show": "cinema-dome/show.json",
+      "premiere": {
+        "model": "cinema-dome/premiere/stage.glb",
+        "environment": "cinema-dome/premiere/house.hdr",
+        "triangles": 17508,
+        "cubemap": "cycles-vista"
+      },
+      "model": "cinema-dome/premiere/stage.glb",
+      "environment": "cinema-dome/premiere/house.hdr",
+      "triangles": 17508
+    },
+    {
+      "id": "bistro-plaza",
+      "name": "巴黎街景",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "bistro-plaza/show.json",
+        "bistro-plaza/premiere/stage.glb",
+        "bistro-plaza/premiere/house.hdr"
+      ],
+      "show": "bistro-plaza/show.json",
+      "premiere": {
+        "model": "bistro-plaza/premiere/stage.glb",
+        "environment": "bistro-plaza/premiere/house.hdr",
+        "triangles": 123857
+      },
+      "model": "bistro-plaza/premiere/stage.glb",
+      "environment": "bistro-plaza/premiere/house.hdr",
+      "triangles": 123857
+    },
+    {
+      "id": "royal-palace-3d",
+      "name": "王宫广场",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "royal-palace-3d/show.json",
+        "royal-palace-3d/premiere/stage.glb",
+        "royal-palace-3d/premiere/house.hdr"
+      ],
+      "show": "royal-palace-3d/show.json",
+      "premiere": {
+        "model": "royal-palace-3d/premiere/stage.glb",
+        "environment": "royal-palace-3d/premiere/house.hdr",
+        "triangles": 46128,
+        "cubemap": "royal-palace"
+      },
+      "model": "royal-palace-3d/premiere/stage.glb",
+      "environment": "royal-palace-3d/premiere/house.hdr",
+      "triangles": 46128
+    },
+    {
+      "id": "mirrored-hall-3d",
+      "name": "镜厅舞殿",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "mirrored-hall-3d/show.json",
+        "mirrored-hall-3d/premiere/stage.glb",
+        "mirrored-hall-3d/premiere/house.hdr"
+      ],
+      "show": "mirrored-hall-3d/show.json",
+      "premiere": {
+        "model": "mirrored-hall-3d/premiere/stage.glb",
+        "environment": "mirrored-hall-3d/premiere/house.hdr",
+        "triangles": 46128,
+        "cubemap": "mirrored-hall"
+      },
+      "model": "mirrored-hall-3d/premiere/stage.glb",
+      "environment": "mirrored-hall-3d/premiere/house.hdr",
+      "triangles": 46128
+    },
+    {
+      "id": "yangshuo-karst",
+      "name": "阳朔山水",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "yangshuo-karst/show.json",
+        "yangshuo-karst/premiere/stage.glb",
+        "yangshuo-karst/premiere/house.hdr"
+      ],
+      "show": "yangshuo-karst/show.json",
+      "premiere": {
+        "model": "yangshuo-karst/premiere/stage.glb",
+        "environment": "yangshuo-karst/premiere/house.hdr",
+        "triangles": 92529
+      },
+      "model": "yangshuo-karst/premiere/stage.glb",
+      "environment": "yangshuo-karst/premiere/house.hdr",
+      "triangles": 92529
+    },
+    {
+      "id": "xiata-ancient-path",
+      "name": "夏塔古道",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "xiata-ancient-path/show.json",
+        "xiata-ancient-path/premiere/stage.glb",
+        "xiata-ancient-path/premiere/house.hdr"
+      ],
+      "show": "xiata-ancient-path/show.json",
+      "premiere": {
+        "model": "xiata-ancient-path/premiere/stage.glb",
+        "environment": "xiata-ancient-path/premiere/house.hdr",
+        "triangles": 139449
+      },
+      "model": "xiata-ancient-path/premiere/stage.glb",
+      "environment": "xiata-ancient-path/premiere/house.hdr",
+      "triangles": 139449
+    },
+    {
+      "id": "art-gallery",
+      "name": "极光美术馆",
+      "resources": [
+        "prism-nova/audio/main.ogg",
+        "prism-nova/audio/main.m4a",
+        "prism-nova/audio/phrase-01.ogg",
+        "prism-nova/audio/phrase-01.m4a",
+        "prism-nova/audio/phrase-02.ogg",
+        "prism-nova/audio/phrase-02.m4a",
+        "prism-nova/audio/phrase-03.ogg",
+        "prism-nova/audio/phrase-03.m4a",
+        "prism-nova/audio/phrase-04.ogg",
+        "prism-nova/audio/phrase-04.m4a",
+        "prism-nova/audio/phrase-05.ogg",
+        "prism-nova/audio/phrase-05.m4a",
+        "prism-nova/audio/phrase-06.ogg",
+        "prism-nova/audio/phrase-06.m4a",
+        "prism-nova/audio/phrase-07.ogg",
+        "prism-nova/audio/phrase-07.m4a",
+        "prism-nova/audio/phrase-08.ogg",
+        "prism-nova/audio/phrase-08.m4a",
+        "prism-nova/audio/space.wav",
+        "art-gallery/show.json",
+        "art-gallery/premiere/stage.glb",
+        "art-gallery/premiere/house.hdr"
+      ],
+      "show": "art-gallery/show.json",
+      "premiere": {
+        "model": "art-gallery/premiere/stage.glb",
+        "environment": "art-gallery/premiere/house.hdr",
+        "triangles": 124486
+      },
+      "model": "art-gallery/premiere/stage.glb",
+      "environment": "art-gallery/premiere/house.hdr",
+      "triangles": 124486
+    },
+    {
+      "id": "heidu-mountain",
+      "name": "黑独山",
+      "resources": [
+        "snowfield-sunrise/audio/main.ogg",
+        "snowfield-sunrise/audio/main.m4a",
+        "snowfield-sunrise/audio/phrase-01.ogg",
+        "snowfield-sunrise/audio/phrase-01.m4a",
+        "snowfield-sunrise/audio/phrase-02.ogg",
+        "snowfield-sunrise/audio/phrase-02.m4a",
+        "snowfield-sunrise/audio/phrase-03.ogg",
+        "snowfield-sunrise/audio/phrase-03.m4a",
+        "snowfield-sunrise/audio/phrase-04.ogg",
+        "snowfield-sunrise/audio/phrase-04.m4a",
+        "snowfield-sunrise/audio/phrase-05.ogg",
+        "snowfield-sunrise/audio/phrase-05.m4a",
+        "snowfield-sunrise/audio/phrase-06.ogg",
+        "snowfield-sunrise/audio/phrase-06.m4a",
+        "snowfield-sunrise/audio/phrase-07.ogg",
+        "snowfield-sunrise/audio/phrase-07.m4a",
+        "snowfield-sunrise/audio/phrase-08.ogg",
+        "snowfield-sunrise/audio/phrase-08.m4a",
+        "snowfield-sunrise/audio/space.wav",
+        "heidu-mountain/show.json",
+        "heidu-mountain/premiere/stage.glb",
+        "heidu-mountain/premiere/house.hdr"
+      ],
+      "show": "heidu-mountain/show.json",
+      "premiere": {
+        "model": "heidu-mountain/premiere/stage.glb",
+        "environment": "heidu-mountain/premiere/house.hdr",
+        "triangles": 80748
+      },
+      "model": "heidu-mountain/premiere/stage.glb",
+      "environment": "heidu-mountain/premiere/house.hdr",
+      "triangles": 80748
+    },
+    {
+      "id": "coastal-retreat",
+      "name": "海岸别墅",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "coastal-retreat/show.json",
+        "coastal-retreat/premiere/stage.glb",
+        "coastal-retreat/premiere/house.hdr"
+      ],
+      "show": "coastal-retreat/show.json",
+      "premiere": {
+        "model": "coastal-retreat/premiere/stage.glb",
+        "environment": "coastal-retreat/premiere/house.hdr",
+        "triangles": 129365
+      },
+      "model": "coastal-retreat/premiere/stage.glb",
+      "environment": "coastal-retreat/premiere/house.hdr",
+      "triangles": 129365
+    },
+    {
+      "id": "beachfront-cinema",
+      "name": "海滨剧场",
+      "resources": [
+        "prism-nova/audio/main.ogg",
+        "prism-nova/audio/main.m4a",
+        "prism-nova/audio/phrase-01.ogg",
+        "prism-nova/audio/phrase-01.m4a",
+        "prism-nova/audio/phrase-02.ogg",
+        "prism-nova/audio/phrase-02.m4a",
+        "prism-nova/audio/phrase-03.ogg",
+        "prism-nova/audio/phrase-03.m4a",
+        "prism-nova/audio/phrase-04.ogg",
+        "prism-nova/audio/phrase-04.m4a",
+        "prism-nova/audio/phrase-05.ogg",
+        "prism-nova/audio/phrase-05.m4a",
+        "prism-nova/audio/phrase-06.ogg",
+        "prism-nova/audio/phrase-06.m4a",
+        "prism-nova/audio/phrase-07.ogg",
+        "prism-nova/audio/phrase-07.m4a",
+        "prism-nova/audio/phrase-08.ogg",
+        "prism-nova/audio/phrase-08.m4a",
+        "prism-nova/audio/space.wav",
+        "beachfront-cinema/show.json",
+        "beachfront-cinema/premiere/stage.glb",
+        "beachfront-cinema/premiere/house.hdr"
+      ],
+      "show": "beachfront-cinema/show.json",
+      "premiere": {
+        "model": "beachfront-cinema/premiere/stage.glb",
+        "environment": "beachfront-cinema/premiere/house.hdr",
+        "triangles": 153153
+      },
+      "model": "beachfront-cinema/premiere/stage.glb",
+      "environment": "beachfront-cinema/premiere/house.hdr",
+      "triangles": 153153
+    },
+    {
+      "id": "madagascar-island",
+      "name": "马达加斯加",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "madagascar-island/show.json",
+        "madagascar-island/premiere/stage.glb",
+        "madagascar-island/premiere/house.hdr"
+      ],
+      "show": "madagascar-island/show.json",
+      "premiere": {
+        "model": "madagascar-island/premiere/stage.glb",
+        "environment": "madagascar-island/premiere/house.hdr",
+        "triangles": 118786
+      },
+      "model": "madagascar-island/premiere/stage.glb",
+      "environment": "madagascar-island/premiere/house.hdr",
+      "triangles": 118786
+    },
+    {
+      "id": "seychelles-beach",
+      "name": "塞舌尔海湾",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "seychelles-beach/show.json",
+        "seychelles-beach/premiere/stage.glb",
+        "seychelles-beach/premiere/house.hdr"
+      ],
+      "show": "seychelles-beach/show.json",
+      "premiere": {
+        "model": "seychelles-beach/premiere/stage.glb",
+        "environment": "seychelles-beach/premiere/house.hdr",
+        "triangles": 110182
+      },
+      "model": "seychelles-beach/premiere/stage.glb",
+      "environment": "seychelles-beach/premiere/house.hdr",
+      "triangles": 110182
+    },
+    {
+      "id": "minimalist-black",
+      "name": "极简暗室",
+      "resources": [
+        "prism-nova/audio/main.ogg",
+        "prism-nova/audio/main.m4a",
+        "prism-nova/audio/phrase-01.ogg",
+        "prism-nova/audio/phrase-01.m4a",
+        "prism-nova/audio/phrase-02.ogg",
+        "prism-nova/audio/phrase-02.m4a",
+        "prism-nova/audio/phrase-03.ogg",
+        "prism-nova/audio/phrase-03.m4a",
+        "prism-nova/audio/phrase-04.ogg",
+        "prism-nova/audio/phrase-04.m4a",
+        "prism-nova/audio/phrase-05.ogg",
+        "prism-nova/audio/phrase-05.m4a",
+        "prism-nova/audio/phrase-06.ogg",
+        "prism-nova/audio/phrase-06.m4a",
+        "prism-nova/audio/phrase-07.ogg",
+        "prism-nova/audio/phrase-07.m4a",
+        "prism-nova/audio/phrase-08.ogg",
+        "prism-nova/audio/phrase-08.m4a",
+        "prism-nova/audio/space.wav",
+        "minimalist-black/show.json",
+        "minimalist-black/premiere/stage.glb",
+        "minimalist-black/premiere/house.hdr"
+      ],
+      "show": "minimalist-black/show.json",
+      "premiere": {
+        "model": "minimalist-black/premiere/stage.glb",
+        "environment": "minimalist-black/premiere/house.hdr",
+        "triangles": 60
+      },
+      "model": "minimalist-black/premiere/stage.glb",
+      "environment": "minimalist-black/premiere/house.hdr",
+      "triangles": 60
+    },
+    {
+      "id": "sponza-courtyard",
+      "name": "圣殿回廊",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "sponza-courtyard/show.json",
+        "sponza-courtyard/premiere/stage.glb",
+        "sponza-courtyard/premiere/house.hdr"
+      ],
+      "show": "sponza-courtyard/show.json",
+      "premiere": {
+        "model": "sponza-courtyard/premiere/stage.glb",
+        "environment": "sponza-courtyard/premiere/house.hdr",
+        "triangles": 122174
+      },
+      "model": "sponza-courtyard/premiere/stage.glb",
+      "environment": "sponza-courtyard/premiere/house.hdr",
+      "triangles": 122174
+    },
+    {
+      "id": "xiata-valley",
+      "name": "夏塔雪谷",
+      "resources": [
+        "steppe-horizon/audio/main.ogg",
+        "steppe-horizon/audio/main.m4a",
+        "steppe-horizon/audio/phrase-01.ogg",
+        "steppe-horizon/audio/phrase-01.m4a",
+        "steppe-horizon/audio/phrase-02.ogg",
+        "steppe-horizon/audio/phrase-02.m4a",
+        "steppe-horizon/audio/phrase-03.ogg",
+        "steppe-horizon/audio/phrase-03.m4a",
+        "steppe-horizon/audio/phrase-04.ogg",
+        "steppe-horizon/audio/phrase-04.m4a",
+        "steppe-horizon/audio/phrase-05.ogg",
+        "steppe-horizon/audio/phrase-05.m4a",
+        "steppe-horizon/audio/phrase-06.ogg",
+        "steppe-horizon/audio/phrase-06.m4a",
+        "steppe-horizon/audio/phrase-07.ogg",
+        "steppe-horizon/audio/phrase-07.m4a",
+        "steppe-horizon/audio/phrase-08.ogg",
+        "steppe-horizon/audio/phrase-08.m4a",
+        "steppe-horizon/audio/space.wav",
+        "xiata-valley/show.json",
+        "xiata-valley/premiere/stage.glb",
+        "xiata-valley/premiere/house.hdr"
+      ],
+      "show": "xiata-valley/show.json",
+      "premiere": {
+        "model": "xiata-valley/premiere/stage.glb",
+        "environment": "xiata-valley/premiere/house.hdr",
+        "triangles": 59124,
+        "cubemap": "alps-peak"
+      },
+      "model": "xiata-valley/premiere/stage.glb",
+      "environment": "xiata-valley/premiere/house.hdr",
+      "triangles": 59124
     }
   ],
   "files": [
@@ -1381,6 +2076,552 @@
       "bytes": 1445,
       "sha256": "fd23303814fed637e968e1f9dbad1e8aae6a22b42027e23b5826ed66a16f5386",
       "license": "snowfield-sunrise/LICENSE.txt"
+    },
+    {
+      "path": "panorama-meadow/show.json",
+      "bytes": 1547,
+      "sha256": "4860160f2bd520a3feb44fdea1ac1de70ac2ca6090c42c99292d904d1fe1b904",
+      "license": "steppe-horizon/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/main.ogg",
+      "bytes": 766266,
+      "sha256": "814bc03d2b0a44e91be6e816a96c11775a923111827af1138ff7436d76c8477f",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/main.m4a",
+      "bytes": 791477,
+      "sha256": "3a60936d2c78dde6345c2f88cde94a1f34a9cdd08fd7f177e913c2c7bc67fa5b",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-01.ogg",
+      "bytes": 34824,
+      "sha256": "6a37b0d159dae776bf33205b74f591e5187a3da4d4c3ffb005198890893c42c5",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-01.m4a",
+      "bytes": 19776,
+      "sha256": "9d562b41d106dccfd0c67dbf17a600a72eaab710211caceb740d0dcdf9386397",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-02.ogg",
+      "bytes": 36284,
+      "sha256": "481160f3e6fa1e1847cffdf88982c429730e9651b1a9c4a10f731a2abc387d69",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-02.m4a",
+      "bytes": 18862,
+      "sha256": "1c750cf2bd7db4fdf5eb110f9e2222d3e2360ee7bd999b3dc4ffa986dd40d160",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-03.ogg",
+      "bytes": 34070,
+      "sha256": "74d387dcbae2afc633932dc449826aff016ecf4b341f98b341947a96a3823231",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-03.m4a",
+      "bytes": 16966,
+      "sha256": "0c8f93617e5f7075a58d9a3dc1491f05a4c4cc50acbf0f9aa9e183e7470c1fb9",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-04.ogg",
+      "bytes": 33761,
+      "sha256": "4ab972a4c364929d7e9bd98220c283b062342c58f24a6220678224db88cd0932",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-04.m4a",
+      "bytes": 17408,
+      "sha256": "6d562ee0cc4a83bc9037bf282b478957d0bf84bdb5e2c70342d8e6df0aa00cb1",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-05.ogg",
+      "bytes": 39934,
+      "sha256": "df6fa293aba67888d6a5375bafd64c7648278daf56d73c45f31ecccd31dcb6cb",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-05.m4a",
+      "bytes": 24960,
+      "sha256": "60b58398b3b07c7ef47a452a28b63439293c150b9ca1f6e5991a7b19c1ea730f",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-06.ogg",
+      "bytes": 38463,
+      "sha256": "b3321841d35de54e75e69e3acb11a87543d9db1ae8d9ac4f6d915b7a77b9486d",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-06.m4a",
+      "bytes": 27444,
+      "sha256": "0c810a4601355645cb9094e1bc1ec76fbf5675f09ede6b23aa350df32984d0d9",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-07.ogg",
+      "bytes": 28919,
+      "sha256": "57e9f3f012dbb0efad0872fac2e48293ff18a4c2e02b096d2eaa0d3ca84d5ad7",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-07.m4a",
+      "bytes": 11833,
+      "sha256": "e018b2f0f8ba5bc3f3359413dfe4310d7ce2c1df8efe738bd9c7125739d2ea7a",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-08.ogg",
+      "bytes": 33873,
+      "sha256": "48b115c2fb9846b3f09046c45d09b50ed9873dc15c0a8ba567e8d8e6b938eea8",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/phrase-08.m4a",
+      "bytes": 17631,
+      "sha256": "9be1b0103e43b58a1cd740819bee669004ab001c1328e9b76005fd118888e96f",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/audio/space.wav",
+      "bytes": 345644,
+      "sha256": "515bb291263f8a40768c2b909cc9104d97bfa8b57678c6bd26dca5c889f68045",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/show.json",
+      "bytes": 1411,
+      "sha256": "adf63fe328c7dbb6850ae4dc5c118fc7f665522bf9a28b8be1c93d07335ad004",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/premiere/stage.glb",
+      "bytes": 3658936,
+      "sha256": "d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/premiere/house.hdr",
+      "bytes": 3286282,
+      "sha256": "3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "basketball-arena/LICENSE.txt",
+      "bytes": 304,
+      "sha256": "2de822abbbb6517474e349684fb9d977a953bbc13a01c7e57592ff517cb3b776",
+      "license": "basketball-arena/LICENSE.txt"
+    },
+    {
+      "path": "cycles-alpine/show.json",
+      "bytes": 1533,
+      "sha256": "5d54ba6f78e5bfd2b5986a0c837b8cd58eccbd4b7c84b3a2a13ac2f9e68561bb",
+      "license": "cycles-alpine/LICENSE.txt"
+    },
+    {
+      "path": "cycles-alpine/premiere/stage.glb",
+      "bytes": 6331980,
+      "sha256": "9161b234007b32db50f2fc2838064e020f8acc104921f1f2b8044d894af0aec9",
+      "license": "cycles-alpine/LICENSE.txt"
+    },
+    {
+      "path": "cycles-alpine/premiere/house.hdr",
+      "bytes": 5451493,
+      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+      "license": "cycles-alpine/LICENSE.txt"
+    },
+    {
+      "path": "cycles-alpine/LICENSE.txt",
+      "bytes": 1255,
+      "sha256": "81045de33e9a6c3b4fb6712240c2c61cff6f231e2ad3abf3dd822b2f04068744",
+      "license": "cycles-alpine/LICENSE.txt"
+    },
+    {
+      "path": "splat-stage/show.json",
+      "bytes": 1462,
+      "sha256": "993083b0ca65e418272cbc7e28b8f8242b5c826fc62535f2635a1b544e44b03f",
+      "license": "splat-stage/LICENSE.txt"
+    },
+    {
+      "path": "splat-stage/premiere/scene.4dv",
+      "bytes": 6075072,
+      "sha256": "d599ada7a0e590751f4690aa11ef594213c818b29c1d1398fad41f26a8976f2b",
+      "license": "splat-stage/LICENSE.txt"
+    },
+    {
+      "path": "splat-stage/LICENSE.txt",
+      "bytes": 1119,
+      "sha256": "822d56a666519079c2fc4597c6db8ed91e21db5242a80df1d928c50ad9ae8bea",
+      "license": "splat-stage/LICENSE.txt"
+    },
+    {
+      "path": "cinema-dome/show.json",
+      "bytes": 1556,
+      "sha256": "a323ddc0282038cf0af5928c6df850b6c47ad91cae8702ca51eae5d271def2b6",
+      "license": "cinema-dome/LICENSE.txt"
+    },
+    {
+      "path": "cinema-dome/premiere/stage.glb",
+      "bytes": 4609724,
+      "sha256": "1ea9803d61bfde144408c11772adcc29a9220431fa4af41e1645171a0d993d56",
+      "license": "cinema-dome/LICENSE.txt"
+    },
+    {
+      "path": "cinema-dome/premiere/house.hdr",
+      "bytes": 5745370,
+      "sha256": "059fd1bce7a28a8cffdba9080d963e020d75a5b949a10f454588d574e2cde971",
+      "license": "cinema-dome/LICENSE.txt"
+    },
+    {
+      "path": "cinema-dome/LICENSE.txt",
+      "bytes": 1213,
+      "sha256": "a5863f78fe7910909df816bb46b035b9a3fb062a29684bb12d5e45127b2041df",
+      "license": "cinema-dome/LICENSE.txt"
+    },
+    {
+      "path": "bistro-plaza/show.json",
+      "bytes": 1536,
+      "sha256": "fb8d1c68e7fb9160201c1d03a4bb11ee6e8e94a71588be5386637e32b5f3400f",
+      "license": "bistro-plaza/LICENSE.txt"
+    },
+    {
+      "path": "bistro-plaza/premiere/stage.glb",
+      "bytes": 12769228,
+      "sha256": "4cc93dc1864a203b47752a42133d2642b13d02eacda60ba7ace8fe7a415c8138",
+      "license": "bistro-plaza/LICENSE.txt"
+    },
+    {
+      "path": "bistro-plaza/premiere/house.hdr",
+      "bytes": 4429634,
+      "sha256": "d1c4d610811b7b94328d67fa48fc107078af21318197e5b937310c825d72074d",
+      "license": "bistro-plaza/LICENSE.txt"
+    },
+    {
+      "path": "bistro-plaza/LICENSE.txt",
+      "bytes": 1193,
+      "sha256": "a54135866ace542fed3713026e8e2158d4320ab7e0e34e5b0011ae1029143138",
+      "license": "bistro-plaza/LICENSE.txt"
+    },
+    {
+      "path": "royal-palace-3d/show.json",
+      "bytes": 1558,
+      "sha256": "906d1cf872aa99ab2999faa45884d34861a2d8715daaec4c9330ee3744df7fb0",
+      "license": "royal-palace-3d/LICENSE.txt"
+    },
+    {
+      "path": "royal-palace-3d/premiere/stage.glb",
+      "bytes": 138000,
+      "sha256": "1a19310826f061f934eaedb52de7a9fdb4cd8a124f0156deac8af62a0d862d1b",
+      "license": "royal-palace-3d/LICENSE.txt"
+    },
+    {
+      "path": "royal-palace-3d/premiere/house.hdr",
+      "bytes": 5947210,
+      "sha256": "44c2b9619e217483338a577c114e9065e1d4c1949f20b71136741d72fb0a4de4",
+      "license": "royal-palace-3d/LICENSE.txt"
+    },
+    {
+      "path": "royal-palace-3d/LICENSE.txt",
+      "bytes": 309,
+      "sha256": "afd4aec40487465f6e8f53613de3e1664ae17d111877ed465eff2d0056c8f00c",
+      "license": "royal-palace-3d/LICENSE.txt"
+    },
+    {
+      "path": "mirrored-hall-3d/show.json",
+      "bytes": 1562,
+      "sha256": "1ab43b25dd4a95b8b23d35930f4cce6a60001b94c48d3781e182073939bccc98",
+      "license": "mirrored-hall-3d/LICENSE.txt"
+    },
+    {
+      "path": "mirrored-hall-3d/premiere/stage.glb",
+      "bytes": 138844,
+      "sha256": "eabaafde93e0eccdbac5d1e2a3729d4fd23cc0165d21ef7b170e5bb4690b35d3",
+      "license": "mirrored-hall-3d/LICENSE.txt"
+    },
+    {
+      "path": "mirrored-hall-3d/premiere/house.hdr",
+      "bytes": 6920238,
+      "sha256": "5e61502eed04239b3466ef05131e6db4d7c3b08ab7476ff66240632e1014d6c9",
+      "license": "mirrored-hall-3d/LICENSE.txt"
+    },
+    {
+      "path": "mirrored-hall-3d/LICENSE.txt",
+      "bytes": 313,
+      "sha256": "dc2a54bf42cde51a244f5da11012490d06af9e5d49f3a33195febcb07b60e314",
+      "license": "mirrored-hall-3d/LICENSE.txt"
+    },
+    {
+      "path": "yangshuo-karst/show.json",
+      "bytes": 1622,
+      "sha256": "8024c86910470b79cee0e91a01f644355a8295ad6b59a921c49e5d057a0a5952",
+      "license": "yangshuo-karst/LICENSE.txt"
+    },
+    {
+      "path": "yangshuo-karst/premiere/stage.glb",
+      "bytes": 15351092,
+      "sha256": "e9821bfa03b5c4475c80595994200d37b4af2949a18fccec236ea1d79b64916a",
+      "license": "yangshuo-karst/LICENSE.txt"
+    },
+    {
+      "path": "yangshuo-karst/premiere/house.hdr",
+      "bytes": 1204616,
+      "sha256": "c8be92f501ded5729d6a8b1c38bfd6b3ca825903bac6e35033963289c22c414f",
+      "license": "yangshuo-karst/LICENSE.txt"
+    },
+    {
+      "path": "yangshuo-karst/LICENSE.txt",
+      "bytes": 237,
+      "sha256": "750995f0310338ae177a9a6e1fae787d161578d16249ce567d83a287a64088db",
+      "license": "yangshuo-karst/LICENSE.txt"
+    },
+    {
+      "path": "xiata-ancient-path/show.json",
+      "bytes": 1630,
+      "sha256": "2eeaebd114fccf7481a36d912ceddb58cceb56b8eee55578d469b9b2061c6450",
+      "license": "xiata-ancient-path/LICENSE.txt"
+    },
+    {
+      "path": "xiata-ancient-path/premiere/stage.glb",
+      "bytes": 22985084,
+      "sha256": "118cab17740068eebe4969a6a9ca571e31f9a9609212a3c639a316b2342f318b",
+      "license": "xiata-ancient-path/LICENSE.txt"
+    },
+    {
+      "path": "xiata-ancient-path/premiere/house.hdr",
+      "bytes": 1420336,
+      "sha256": "3c12b0361a68a32cbda383d6bc291542759536c81d0ee8071aa999da78ac77a6",
+      "license": "xiata-ancient-path/LICENSE.txt"
+    },
+    {
+      "path": "xiata-ancient-path/LICENSE.txt",
+      "bytes": 249,
+      "sha256": "48e794d06ca731df8e38597ff30ea2920c0cee0151b54876dfab58bca5777ca1",
+      "license": "xiata-ancient-path/LICENSE.txt"
+    },
+    {
+      "path": "art-gallery/show.json",
+      "bytes": 1625,
+      "sha256": "da7771969ba23b6cc646286f745c168295f3bf5d85b4288b2fc43afba624d72d",
+      "license": "art-gallery/LICENSE.txt"
+    },
+    {
+      "path": "art-gallery/premiere/stage.glb",
+      "bytes": 4654092,
+      "sha256": "e5d6d7a40be2b6f193166c8ef3bcc2da799182bcec3fc2656c43fc009595f657",
+      "license": "art-gallery/LICENSE.txt"
+    },
+    {
+      "path": "art-gallery/premiere/house.hdr",
+      "bytes": 1269760,
+      "sha256": "3da5194c5daea51fe7f97e2aa781b4cc78cfe7c760324df9ed7d1b8140fa6d61",
+      "license": "art-gallery/LICENSE.txt"
+    },
+    {
+      "path": "art-gallery/LICENSE.txt",
+      "bytes": 239,
+      "sha256": "ef745115bf73da5ec9ebefa16ef0abb3c2ddd246059ae2a57bdf15e0ba97db82",
+      "license": "art-gallery/LICENSE.txt"
+    },
+    {
+      "path": "heidu-mountain/show.json",
+      "bytes": 1623,
+      "sha256": "876f5dc05852aa8c398b12f0fef5b0b21bacb1bf99921692d1b8038fef9172fa",
+      "license": "heidu-mountain/LICENSE.txt"
+    },
+    {
+      "path": "heidu-mountain/premiere/stage.glb",
+      "bytes": 14892900,
+      "sha256": "bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b",
+      "license": "heidu-mountain/LICENSE.txt"
+    },
+    {
+      "path": "heidu-mountain/premiere/house.hdr",
+      "bytes": 989288,
+      "sha256": "684fbbf160826a742332e8a0faeba9e3dd87096b2c0a1d3bd063999b0580d7c1",
+      "license": "heidu-mountain/LICENSE.txt"
+    },
+    {
+      "path": "heidu-mountain/LICENSE.txt",
+      "bytes": 239,
+      "sha256": "2f11ffdfb067972b7c1e93b6ab17df364c8413ef690a7e3c37aef8f648698064",
+      "license": "heidu-mountain/LICENSE.txt"
+    },
+    {
+      "path": "coastal-retreat/show.json",
+      "bytes": 1626,
+      "sha256": "475c30862c27be46aba276d8367e389e4d4e60da03b4ad65eedbf28cff9c8416",
+      "license": "coastal-retreat/LICENSE.txt"
+    },
+    {
+      "path": "coastal-retreat/premiere/stage.glb",
+      "bytes": 20393328,
+      "sha256": "81e0acc71aa761959e23d7efa97ff3dc71a70d9de20bae21f294606633062554",
+      "license": "coastal-retreat/LICENSE.txt"
+    },
+    {
+      "path": "coastal-retreat/premiere/house.hdr",
+      "bytes": 1145280,
+      "sha256": "b9c20a16b2a1c0856f6f80a756505be333c71e3df28cc829a43a52d688d27d61",
+      "license": "coastal-retreat/LICENSE.txt"
+    },
+    {
+      "path": "coastal-retreat/LICENSE.txt",
+      "bytes": 244,
+      "sha256": "2a081d62c4aa90b88c45f67e5203bdc9547d26842904ddfac0264fad5e6d1127",
+      "license": "coastal-retreat/LICENSE.txt"
+    },
+    {
+      "path": "beachfront-cinema/show.json",
+      "bytes": 1627,
+      "sha256": "bd65c69ce0088ead5f5641b274504bab79f519af55707280abc7414856be4bd2",
+      "license": "beachfront-cinema/LICENSE.txt"
+    },
+    {
+      "path": "beachfront-cinema/premiere/stage.glb",
+      "bytes": 2898416,
+      "sha256": "e1a872e1b0509582582842da43a0fee5de94d3e0f525331fa3ba5e864ee291b4",
+      "license": "beachfront-cinema/LICENSE.txt"
+    },
+    {
+      "path": "beachfront-cinema/premiere/house.hdr",
+      "bytes": 942304,
+      "sha256": "a8ac565146345ccd942e2e5a5da65341020c65a53adb9690cd9c3dfc1542dfc1",
+      "license": "beachfront-cinema/LICENSE.txt"
+    },
+    {
+      "path": "beachfront-cinema/LICENSE.txt",
+      "bytes": 248,
+      "sha256": "2d4102368acbc6f3b60bb70da57bc43e29e3bded3859d610093e78aa89d11068",
+      "license": "beachfront-cinema/LICENSE.txt"
+    },
+    {
+      "path": "madagascar-island/show.json",
+      "bytes": 1635,
+      "sha256": "76147c708c3d889243b457cc398bfcd5ad99516e53a429d0a471d7a226ac84b6",
+      "license": "madagascar-island/LICENSE.txt"
+    },
+    {
+      "path": "madagascar-island/premiere/stage.glb",
+      "bytes": 36556940,
+      "sha256": "89a534528648b8a78f0d402d881a525125594f4aa9d0c0ee792bd83dabdcefb5",
+      "license": "madagascar-island/LICENSE.txt"
+    },
+    {
+      "path": "madagascar-island/premiere/house.hdr",
+      "bytes": 1063320,
+      "sha256": "a3f0d1409e7099838e9bea5e585123f36cd1aca26a0146af2e402305bf1eb7e5",
+      "license": "madagascar-island/LICENSE.txt"
+    },
+    {
+      "path": "madagascar-island/LICENSE.txt",
+      "bytes": 251,
+      "sha256": "5e2026db53905ed975fae754b16cb6cc7b273f16f3f71b88539ac5dd3f2dbe23",
+      "license": "madagascar-island/LICENSE.txt"
+    },
+    {
+      "path": "seychelles-beach/show.json",
+      "bytes": 1636,
+      "sha256": "3338baabefd6f2b54ee26742f8630a2ae330a30e6089c33aecb81f9e8f7bac81",
+      "license": "seychelles-beach/LICENSE.txt"
+    },
+    {
+      "path": "seychelles-beach/premiere/stage.glb",
+      "bytes": 29348200,
+      "sha256": "6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36",
+      "license": "seychelles-beach/LICENSE.txt"
+    },
+    {
+      "path": "seychelles-beach/premiere/house.hdr",
+      "bytes": 1176176,
+      "sha256": "d2f100d26bf289cdf401d95359a8721b8ce974b7b3512d9f5f9a095212e81543",
+      "license": "seychelles-beach/LICENSE.txt"
+    },
+    {
+      "path": "seychelles-beach/LICENSE.txt",
+      "bytes": 244,
+      "sha256": "720dffdeb547415e0cb19754db440c321a60353ea6cfe4d3edbd436eec529fb1",
+      "license": "seychelles-beach/LICENSE.txt"
+    },
+    {
+      "path": "minimalist-black/show.json",
+      "bytes": 1637,
+      "sha256": "77dfd67d3adbf3f8ffd9d53c37483bc0fc620a48babfb1fddd19adcc1494307b",
+      "license": "minimalist-black/LICENSE.txt"
+    },
+    {
+      "path": "minimalist-black/premiere/stage.glb",
+      "bytes": 349992,
+      "sha256": "f74e928f5d7e12ddbe86b39a811cce8a4cdea23f6898dbb95bd4bbb8adc3b1af",
+      "license": "minimalist-black/LICENSE.txt"
+    },
+    {
+      "path": "minimalist-black/premiere/house.hdr",
+      "bytes": 1108336,
+      "sha256": "20dfa332dfef2b9218a016b67cfe42bd2b20410731f084e8924f58d0c08ba752",
+      "license": "minimalist-black/LICENSE.txt"
+    },
+    {
+      "path": "minimalist-black/LICENSE.txt",
+      "bytes": 246,
+      "sha256": "21e3780fc087636376c8946cec4bfb1c155f07e0c141a1a8598fda3027c1683e",
+      "license": "minimalist-black/LICENSE.txt"
+    },
+    {
+      "path": "sponza-courtyard/show.json",
+      "bytes": 1553,
+      "sha256": "a1d99f0dd76066db2cb8148d963b37f817f36c0dfba4f102fe7d122262e46267",
+      "license": "sponza-courtyard/LICENSE.txt"
+    },
+    {
+      "path": "sponza-courtyard/premiere/stage.glb",
+      "bytes": 9810552,
+      "sha256": "fddf25ee81890a20df7de7cffb924e3157b0be8ca22ed345ab717555d3ad7ada",
+      "license": "sponza-courtyard/LICENSE.txt"
+    },
+    {
+      "path": "sponza-courtyard/premiere/house.hdr",
+      "bytes": 5451493,
+      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+      "license": "sponza-courtyard/LICENSE.txt"
+    },
+    {
+      "path": "sponza-courtyard/LICENSE.txt",
+      "bytes": 1784,
+      "sha256": "2b89dd27052c5e752ee9c66de04bab4eca96d137e28b809a877afc642fb082e0",
+      "license": "sponza-courtyard/LICENSE.txt"
+    },
+    {
+      "path": "xiata-valley/show.json",
+      "bytes": 1534,
+      "sha256": "c78a20706d169d6310a40aabae782a935e62a62de45480ca7a4070c6ee6f2a7e",
+      "license": "xiata-valley/LICENSE.txt"
+    },
+    {
+      "path": "xiata-valley/premiere/stage.glb",
+      "bytes": 12045864,
+      "sha256": "0c4f8a2a6d68fd3c1d602ff6d60548e45bd1d51a0bba2c8133baf36754f45b0a",
+      "license": "xiata-valley/LICENSE.txt"
+    },
+    {
+      "path": "xiata-valley/premiere/house.hdr",
+      "bytes": 5451493,
+      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+      "license": "xiata-valley/LICENSE.txt"
+    },
+    {
+      "path": "xiata-valley/LICENSE.txt",
+      "bytes": 1595,
+      "sha256": "4755fbb2b9d152418386d1d21d00dfdcf5fe2a34353fc8cd02c6c1d5786be67a",
+      "license": "xiata-valley/LICENSE.txt"
     }
   ]
 }

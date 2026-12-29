@@ -141,6 +141,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  enablePremiere(optics){
   if(this.motions.size||this.stage)throw Error('Select the Premiere profile before loading');
   this.premiere=optics;
+  this.reflectionOptics=optics;
   if(!this.desktopTarget){
    this.snapCharge.ensureProgram();
    this.snapImpact.ensureTextures();
@@ -157,6 +158,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.prefetch={content,source};
   };
   this.api.setSplatCutoff=value=>this.setSplatCutoff(value);
+ }
+
+ enableReflection(optics){
+  this.reflectionOptics=optics;
  }
 
  setSplatCutoff(value){
@@ -178,14 +183,15 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  }
 
  stageWantsReflection(stageId=this.stage?.id){
-  return !!(this.premiere&&stageId&&Number.isFinite(this.premiere.mirrorHeights[stageId]));
+  const opt=this.reflectionOptics;
+  return !!(opt&&stageId&&Number.isFinite(opt.mirrorHeights[stageId]));
  }
 
  async loadMotion(content,signal,progress){
   const {ActorPlayer}=await import('../../actor.js');
   signal.throwIfAborted();
   const id=Symbol(content.id),actor=new ActorPlayer(this.gl,progress,this.modelQuality,sampleAshGeometry,this.bench);
-  if(this.premiere)actor.createOptics=r=>new this.premiere.ActorOptics(r,{
+  if(this.reflectionOptics)actor.createOptics=r=>new this.reflectionOptics.ActorOptics(r,{
    desktop:!!this.desktopTarget&&!this.picoPreview,
    reflectionEnabled:this.stageWantsReflection()
   });
@@ -220,7 +226,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   this.stagePending=false;
   this.loadingStage?.dispose();this.loadingStage=null;
   this.stage?.dispose();this.stage=null;
-  if(this.premiere)for(const actor of this.motions.values()){
+  if(this.reflectionOptics)for(const actor of this.motions.values()){
    actor.renderer?.device?.releaseReflection();
    actor.renderer?.optics?.releaseShadow();
   }
@@ -305,17 +311,18 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   // framebuffer so mobile tile-based GPUs (Adreno) never flush mid-stereo-pass.
   const scene=this.renderScene;
   const primary=this.motionFrames[0],optics=scene?.stageState?.opticsV2;
-  if(this.premiere&&primary?.primary&&this.stage?.active&&this.stage.warmed){
+  const reflOpt=this.reflectionOptics;
+  if(reflOpt&&primary?.primary&&this.stage?.active&&this.stage.warmed){
    const {actor,animation}=primary;
    actor.renderer.optics?.releaseShadow();
-   const h=this.premiere.mirrorHeights[this.stage.id];
+   const h=reflOpt.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const size=this.desktopTarget&&!scene.picoPreview?512:192;
     const map=new Map();
     let eyeIndex=0;
     for(const view of frame.views){
      if(!view?.viewport||view.viewport.width<=0||view.viewport.height<=0)continue;
-     const mirror=this.premiere.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);
+     const mirror=reflOpt.mirrorView(view.viewMatrix,scene.stageRoot.matrix,h);
      const result=actor.drawView(view.projection,mirror.view,animation,{pass:'reflection',size,mirror,eyeIndex});
      if(result?.texture)map.set(view,result.texture);
      eyeIndex++;
@@ -520,7 +527,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    return;
   }
   const target=this.desktopTarget;
-  if(this.premiere&&this.stage.active&&this.stage.warmed&&this.stage.box.setReflection){
+  if(this.reflectionOptics&&this.stage.active&&this.stage.warmed&&this.stage.box.setReflection){
    const tex=this.eyeReflections?.get(view);
    this.stage.box.setReflection(tex?this.stage.borrowReflection(tex):null);
   }
@@ -529,6 +536,10 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   target?.finishStage(scene.stageState?.effects?.bloom===false?
    {...this.desktopOptions,bloom:false}:this.desktopOptions);
   this.stage.native(1,fb,view,this.vao);
+  if(this.stage.active&&this.stage.warmed&&this.stage.box?.drawNativeBackground){
+   this.stage.box.drawNativeBackground(this.gl,view,fb);
+   this.stage.native(1,fb,view,this.vao);
+  }
  }
 
  renderOpaque(view){

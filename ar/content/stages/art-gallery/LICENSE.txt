@@ -1,0 +1,4 @@
+Stage: art-gallery (极光美术馆)
+Source: Internal SpatialSystemEnv scene package (ArtGallery)
+Converted for Lumina WebXR Premiere via tools/stages/build-spatial-env-stages.py.
+Audio bank reused from existing signed stage resource.

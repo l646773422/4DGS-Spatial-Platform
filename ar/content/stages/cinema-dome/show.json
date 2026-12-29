@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "stage": "cinema-dome",
+  "programme": {
+    "title": "雪峰镜湖",
+    "key": "D minor",
+    "instrument": "马头琴 · 笛箫 · 低音鼓",
+    "acts": [
+      "云岚初开",
+      "雪峰映水",
+      "镜湖长舞"
+    ],
+    "tint": [
+      1.01,
+      1.0,
+      0.98
+    ],
+    "gold": [
+      1.0,
+      0.78,
+      0.44
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.08,
+    "silhouette": 0.14,
+    "rimBoost": 1.55
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9,
+    "sourceStageId": "steppe-horizon"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 180,
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive",
+    "title": "雪峰镜湖",
+    "subtitle": "ALPINE MIRROR LAKE"
+  },
+  "interactions": {
+    "allowIgnite": false,
+    "allowPetalPick": false,
+    "allowWaveRipple": false,
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

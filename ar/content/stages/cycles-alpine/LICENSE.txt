@@ -1,0 +1,28 @@
+cycles-alpine (夏塔松谷·光烘实景)
+
+Built with Blender 4.5.10 LTS Cycles OptiX GPU raytracing and CC0 1.0 Public
+Domain photogrammetry models, PBR textures, and HDRI sky from Poly Haven
+(https://polyhaven.com/, CC0-1.0 Universal):
+
+Models (CC0-1.0):
+- fir_sapling (https://polyhaven.com/a/fir_sapling) — fir branch foliage & needles
+- fir_tree_01 bark textures (https://polyhaven.com/a/fir_tree_01)
+- rock_moss_set_01 (https://polyhaven.com/a/rock_moss_set_01)
+- rock_moss_set_02 (https://polyhaven.com/a/rock_moss_set_02)
+- boulder_01 (https://polyhaven.com/a/boulder_01)
+- fern_02 (https://polyhaven.com/a/fern_02)
+- tree_stump_01 (https://polyhaven.com/a/tree_stump_01)
+- dead_tree_trunk (https://polyhaven.com/a/dead_tree_trunk)
+
+PBR Textures (CC0-1.0):
+- leafy_grass (https://polyhaven.com/a/leafy_grass)
+- forest_ground_04 (https://polyhaven.com/a/forest_ground_04)
+- rocky_trail (https://polyhaven.com/a/rocky_trail)
+- rock_face_03 (https://polyhaven.com/a/rock_face_03)
+- snow_02 (https://polyhaven.com/a/snow_02)
+
+HDRI Environment (CC0-1.0):
+- kloofendal_48d_partly_cloudy_puresky
+  (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+
+Audio & sound design reused from LUMINA `steppe-horizon` (`steppe-horizon/LICENSE.txt`).

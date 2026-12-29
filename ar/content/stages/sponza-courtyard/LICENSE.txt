@@ -1,0 +1,30 @@
+sponza-courtyard (圣殿回廊·双UV光烘)
+
+Built with Blender 4.5.10 LTS Cycles OptiX GPU raytracing using a Dual-UV
+Lightmap workflow (UV0 high-frequency tiled photogrammetry PBR + UV1 pure
+diffuse irradiance lightmap) and Meshopt GLB packing.
+
+3D Architectural Geometry:
+- Crytek Sponza Palace Atrium
+  Original architecture modeled by Marko Dabrovic; remastered by Frank Meinl
+  at Crytek (2010), distributed via Morgan McGuire, Computer Graphics Archive
+  (July 2017): https://casual-effects.com/data
+  Source URL: https://casual-effects.com/g3d/data10/common/model/crytek_sponza/sponza.zip
+  Modifications for WebXR/PICO Space Pro runtime: removed thin aliasing chains
+  and cutout foliage, replaced coplanar ground quads with clean metric floor at
+  y = 0, selectively optimized dense cloth banners/urns while preserving
+  architectural stonework silhouettes, normalized UV0 to metric texel density,
+  unwrapped non-overlapping UV1 lightmap atlases, baked Cycles OptiX pure
+  diffuse irradiance lightmaps, and compressed with EXT_meshopt_compression.
+
+Photogrammetry PBR Textures & Sky HDRI (CC0-1.0 Public Domain, Poly Haven):
+- marble_01             (https://polyhaven.com/a/marble_01)
+- sandstone_blocks_04   (https://polyhaven.com/a/sandstone_blocks_04)
+- castle_brick_02_red   (https://polyhaven.com/a/castle_brick_02_red)
+- white_plaster_02      (https://polyhaven.com/a/white_plaster_02)
+- roof_tiles_14         (https://polyhaven.com/a/roof_tiles_14)
+- dark_wood             (https://polyhaven.com/a/dark_wood)
+- velour_velvet         (https://polyhaven.com/a/velour_velvet)
+- kloofendal_48d_partly_cloudy_puresky (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+
+Audio & sound design reused from LUMINA `steppe-horizon` (`steppe-horizon/LICENSE.txt`).

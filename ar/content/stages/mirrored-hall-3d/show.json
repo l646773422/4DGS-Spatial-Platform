@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "stage": "mirrored-hall-3d",
+  "programme": {
+    "title": "镜厅舞殿",
+    "key": "D minor",
+    "instrument": "弦乐 · 竖琴 · 打击乐",
+    "acts": [
+      "晴窗初映",
+      "穹顶金辉",
+      "镜殿华尔兹"
+    ],
+    "tint": [
+      1.02,
+      0.99,
+      0.95
+    ],
+    "gold": [
+      1.04,
+      0.86,
+      0.54
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.08,
+    "silhouette": 0.14,
+    "rimBoost": 1.48
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9,
+    "sourceStageId": "steppe-horizon"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 180,
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive",
+    "title": "镜厅舞殿",
+    "subtitle": "MIRRORED HALL 30K"
+  },
+  "interactions": {
+    "allowIgnite": false,
+    "allowPetalPick": false,
+    "allowWaveRipple": false,
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

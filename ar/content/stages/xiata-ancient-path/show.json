@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "stage": "xiata-ancient-path",
+  "programme": {
+    "title": "夏塔古道",
+    "key": "D major",
+    "instrument": "马头琴 · 弦乐",
+    "acts": [
+      "雪谷初晴",
+      "林海松风",
+      "天山长歌"
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "gold": [
+      1.0,
+      0.92,
+      0.72
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.08,
+    "silhouette": 0.14,
+    "rimBoost": 1.35
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9,
+    "sourceStageId": "steppe-horizon"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 180,
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive",
+    "title": "夏塔古道",
+    "subtitle": "XIATA ANCIENT VALLEY"
+  },
+  "interactions": {
+    "allowIgnite": false,
+    "allowPetalPick": false,
+    "allowWaveRipple": false,
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

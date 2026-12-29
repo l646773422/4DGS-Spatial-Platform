@@ -24,20 +24,30 @@ export const GRAPHICS_OPTIONS=Object.freeze({
  msaa:Object.freeze([
   {value:true,label:'4× MSAA'},
   {value:false,label:'关闭'}
+ ]),
+ waterReflection:Object.freeze([
+  {value:true,label:'开启'},
+  {value:false,label:'关闭'}
+ ]),
+ actorFusion:Object.freeze([
+  {value:true,label:'开启'},
+  {value:false,label:'关闭'}
  ])
 });
 
 export const GRAPHICS_PRESETS=Object.freeze([
- {id:'perf',label:'极速 72Hz',values:{renderScale:0.72,fixedFoveation:1.0,splatCutoff:3/255,msaa:true}},
- {id:'balanced',label:'均衡推荐',values:{renderScale:0.78,fixedFoveation:0.85,splatCutoff:3/255,msaa:true}},
- {id:'quality',label:'画质默认',values:{renderScale:0.85,fixedFoveation:0.5,splatCutoff:1/255,msaa:true}},
+ {id:'perf',label:'极速 72Hz',values:{renderScale:0.72,fixedFoveation:1.0,splatCutoff:3/255,msaa:true,waterReflection:false,actorFusion:false}},
+ {id:'balanced',label:'均衡推荐',values:{renderScale:0.78,fixedFoveation:0.85,splatCutoff:3/255,msaa:true,waterReflection:false,actorFusion:true}},
+ {id:'quality',label:'画质默认',values:{renderScale:0.85,fixedFoveation:0.5,splatCutoff:1/255,msaa:true,waterReflection:false,actorFusion:true}},
 ]);
 
 export const GRAPHICS_DEFAULTS=Object.freeze({
  renderScale:0.85,
  fixedFoveation:0.5,
  splatCutoff:1/255,
- msaa:true
+ msaa:true,
+ waterReflection:false,
+ actorFusion:true
 });
 
 function snapOption(list,raw,fallback){
@@ -57,7 +67,9 @@ export function normalizeGraphics(input={},base=GRAPHICS_DEFAULTS){
   renderScale:snapOption(GRAPHICS_OPTIONS.renderScale,input?.renderScale,base.renderScale),
   fixedFoveation:snapOption(GRAPHICS_OPTIONS.fixedFoveation,input?.fixedFoveation,base.fixedFoveation),
   splatCutoff:snapOption(GRAPHICS_OPTIONS.splatCutoff,input?.splatCutoff,base.splatCutoff),
-  msaa:snapOption(GRAPHICS_OPTIONS.msaa,input?.msaa,base.msaa)
+  msaa:snapOption(GRAPHICS_OPTIONS.msaa,input?.msaa,base.msaa),
+  waterReflection:snapOption(GRAPHICS_OPTIONS.waterReflection,input?.waterReflection,base.waterReflection),
+  actorFusion:snapOption(GRAPHICS_OPTIONS.actorFusion,input?.actorFusion,base.actorFusion)
  };
 }
 
@@ -85,6 +97,12 @@ export function loadXrGraphics(params=null){
  const msaaParam=params.get('xrMsaa');
  if(msaaParam==='1')cfg.msaa=true;
  else if(msaaParam==='0')cfg.msaa=false;
+ const reflParam=params.get('reflection');
+ if(reflParam==='1'||reflParam==='on')cfg.waterReflection=true;
+ else if(reflParam==='0'||reflParam==='off')cfg.waterReflection=false;
+ const fusionParam=params.get('actorFusion');
+ if(fusionParam==='1'||fusionParam==='on')cfg.actorFusion=true;
+ else if(fusionParam==='0'||fusionParam==='off')cfg.actorFusion=false;
  const cutParam=Number(params.get('splatCutoff'));
  if(Number.isFinite(cutParam)&&cutParam>0){
   cfg.splatCutoff=snapOption(GRAPHICS_OPTIONS.splatCutoff,cutParam>1?cutParam/255:cutParam,cfg.splatCutoff);
@@ -104,7 +122,9 @@ export function matchGraphicsPreset(cfg){
   if(Math.abs(cfg.renderScale-v.renderScale)<1e-4&&
      Math.abs(cfg.fixedFoveation-v.fixedFoveation)<1e-4&&
      Math.abs(cfg.splatCutoff-v.splatCutoff)<1e-4&&
-     cfg.msaa===v.msaa)return preset.id;
+     cfg.msaa===v.msaa&&
+     cfg.waterReflection===v.waterReflection&&
+     cfg.actorFusion===v.actorFusion)return preset.id;
  }
  return null;
 }

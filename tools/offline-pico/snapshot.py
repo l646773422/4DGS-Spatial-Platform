@@ -31,7 +31,7 @@ MIMES = {
     ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
     ".json": "application/json", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".woff2": "font/woff2",
     ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
-    ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav",
+    ".glb": "model/gltf-binary", ".4dv": "application/octet-stream", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav",
     ".txt": "text/plain", ".md": "text/plain", ".obj": "text/plain",
 }
 PUBLIC = runpy.run_path(str(ROOT / "tools/build/package-ar.py"))
@@ -193,6 +193,9 @@ class Snapshot:
         actor = show["cast"][0]["source"]
         if actor["kind"] == "local-media":
             add("/cast/0/source/mediaId", "sequences", actor["mediaId"])
+        for idx, alt in enumerate(show["cast"][0].get("x-swap-cast") or []):
+            if isinstance(alt, dict) and alt.get("kind") == "local-media" and alt.get("mediaId"):
+                add(f"/cast/0/x-swap-cast/{idx}/mediaId", "sequences", alt["mediaId"])
         audio = show["audio"]
         for slot in ("introTrack", "transitionCue", "mainTrack" if audio.get("mainTrack") else "source"):
             track = audio.get(slot)
@@ -311,7 +314,7 @@ def sound_bytes(folder, spec, stage):
             raise ValueError(f"Invalid phrase duration: {name}")
         stingers += length * channels * 4
     tones = {"abyssal-aurora": .89 + 1.49, "cyber-observatory": 1.24}
-    limit = 1.8 if stage == "dunhuang-grotto" else 1.6
+    limit = 1.8 if stage in ("dunhuang-grotto", "basketball-arena") else 1.6
     with wave.open(str(safe_file(folder, spec["ir"])), "rb") as ir:
         if ir.getframerate() != 48000 or ir.getnframes() > limit * 48000 or ir.getnchannels() not in (1, 2):
             raise ValueError(f"Invalid IR: {stage}")

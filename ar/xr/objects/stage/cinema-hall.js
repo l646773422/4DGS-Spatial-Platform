@@ -24,18 +24,22 @@ const SERIF='"Georgia","Songti SC","Noto Serif CJK SC",serif';
 const MONO='"SF Mono","Consolas","Roboto Mono",ui-monospace,monospace';
 
 const SETTINGS_ROWS=[
- {key:'renderScale',title:'渲染分辨率',hint:'双眼缩放倍率 · 直接影响 GPU 帧时',y:276,options:GRAPHICS_OPTIONS.renderScale.map(o=>({
+ {key:'renderScale',title:'渲染分辨率',hint:'双眼缩放倍率 · 直接影响 GPU 帧时',y:236,options:GRAPHICS_OPTIONS.renderScale.map(o=>({
   id:`gfx:renderScale:${o.value}`,value:o.value,label:o.label
  }))},
- {key:'fixedFoveation',title:'注视点渲染',hint:'降低外圈余光着色率 · 中心无损',y:514,options:GRAPHICS_OPTIONS.fixedFoveation.map(o=>({
+ {key:'fixedFoveation',title:'注视点渲染',hint:'降低外圈余光着色率 · 中心无损',y:434,options:GRAPHICS_OPTIONS.fixedFoveation.map(o=>({
   id:`gfx:fixedFoveation:${o.value}`,value:o.value,label:o.label
  }))},
- {key:'splatCutoff',title:'透明拖尾裁剪',hint:'收紧高斯半透明边缘 · 减少重绘',y:752,options:GRAPHICS_OPTIONS.splatCutoff.map(o=>({
+ {key:'splatCutoff',title:'透明拖尾裁剪',hint:'收紧高斯半透明边缘 · 减少重绘',y:632,options:GRAPHICS_OPTIONS.splatCutoff.map(o=>({
   id:`gfx:splatCutoff:${Math.round(o.value*255)}`,value:o.value,label:o.label
  }))},
- {key:'msaa',title:'硬件抗锯齿',hint:'4× MSAA 边缘平滑 · 关闭可降负载',y:990,options:GRAPHICS_OPTIONS.msaa.map(o=>({
+ {key:'msaa',title:'硬件抗锯齿',hint:'4× MSAA 边缘平滑 · 关闭可降负载',y:830,options:GRAPHICS_OPTIONS.msaa.map(o=>({
   id:`gfx:msaa:${o.value?1:0}`,value:o.value,label:o.value?'4× MSAA 开启':'关闭 MSAA'
- }))}
+ }))},
+ {key:'stageOptics',title:'舞台光影融合',hint:'水面倒影与脚底融合 · 按需开关降载',y:1028,toggles:[
+  {id:'gfx:toggle:waterReflection',key:'waterReflection',labelOn:'水面倒影 · 开',labelOff:'水面倒影 · 关'},
+  {id:'gfx:toggle:actorFusion',key:'actorFusion',labelOn:'脚底融合 · 开',labelOff:'脚底融合 · 关'}
+ ]}
 ];
 
 function buildSettingsButtons(){
@@ -45,14 +49,19 @@ function buildSettingsButtons(){
   list.push({id:`gfx:preset:${p.id}`,kind:'preset',presetId:p.id,label:p.label,x:presetX0+i*(presetW+presetGap),y:82,w:presetW,h:84});
  });
  list.push({id:'gfx:close',kind:'close',label:'完成',x:1726,y:82,w:210,h:84});
- const trackX=616,trackW=1320,pad=12,pillH=108;
+ const trackX=616,trackW=1320,pad=10,pillH=92;
  for(const row of SETTINGS_ROWS){
-  const n=row.options.length,gap=10;
+  const items=row.options??row.toggles;
+  const n=items.length,gap=10;
   const innerW=trackW-pad*2;
   const w=(innerW-gap*(n-1))/n;
-  row.track={x:trackX,y:row.y+28,w:trackW,h:pillH+pad*2};
-  row.options.forEach((opt,i)=>{
-   list.push({id:opt.id,kind:'option',key:row.key,value:opt.value,label:opt.label,x:trackX+pad+i*(w+gap),y:row.y+28+pad,w,h:pillH});
+  row.track={x:trackX,y:row.y+22,w:trackW,h:pillH+pad*2};
+  items.forEach((opt,i)=>{
+   if(row.toggles){
+    list.push({id:opt.id,kind:'toggle',key:opt.key,labelOn:opt.labelOn,labelOff:opt.labelOff,x:trackX+pad+i*(w+gap),y:row.y+22+pad,w,h:pillH});
+   }else{
+    list.push({id:opt.id,kind:'option',key:row.key,value:opt.value,label:opt.label,x:trackX+pad+i*(w+gap),y:row.y+22+pad,w,h:pillH});
+   }
   });
  }
  return list;
@@ -63,12 +72,31 @@ const PALETTES={
  'snow-sunrise-16k':['#0f1f36','#243f5e','#ecd0a3'],
  'snowfield-sunrise':['#171b30','#422e48','#f0be88'],
  'steppe-horizon':['#102327','#28443b','#e6cb97'],
+ 'panorama-meadow':['#1c1816','#4c3424','#f2b470'],
  'dunhuang-grotto':['#261512','#522d1e','#ecc481'],
+ 'basketball-arena':['#1a1714','#4a3420','#f3be72'],
+ 'cycles-alpine':['#0f2018','#264832','#e5d5a6'],
+ 'splat-stage':['#142116','#36522e','#e8d29c'],
+ 'cinema-dome':['#0a1d24','#174957','#cfe8f2'],
+ 'bistro-plaza':['#211410','#542d1b','#f2bf7c'],
+ 'royal-palace-3d':['#141e2e','#3b4d66','#edd2b4'],
+ 'mirrored-hall-3d':['#1c1814','#4d3e30','#f2dec0'],
+ 'sponza-courtyard':['#241610','#6b3822','#f4d498'],
+ 'xiata-valley':['#0e1f1c','#244b3c','#e0ecf2'],
  'celestial-pavilion':['#0d192e','#1f3657','#e6cfa0'],
  'prism-nova':['#151130','#342259','#b8d6ff'],
  'abyssal-aurora':['#071c26','#133d4a','#8ce8d5'],
  'cyber-observatory':['#0b1728','#1b3250','#8ec8ff'],
  'neon-arena':['#1c0f28','#42194c','#f5a1ce'],
+ 'yangshuo-karst':['#132229','#2a4742','#e6d8b4'],
+ 'xiata-ancient-path':['#10212b','#29483c','#e4d8ba'],
+ 'art-gallery':['#0a1018','#16283a','#9cd8e8'],
+ 'heidu-mountain':['#16151c','#373542','#d8cfc4'],
+ 'coastal-retreat':['#182026','#434f57','#e3d7c6'],
+ 'beachfront-cinema':['#121928','#363b52','#f0be88'],
+ 'madagascar-island':['#22191c','#59433d','#f4cca0'],
+ 'seychelles-beach':['#0d2a3d','#1f5f7a','#f0dfbc'],
+ 'minimalist-black':['#090a0d','#1c1e24','#d8d8de'],
 };
 
 function toStageLocalRay(ray,root){
@@ -485,31 +513,35 @@ function paintSettingsPanel(canvas,{focus,graphics,status,deferred}){
   const row=SETTINGS_ROWS[r];
   if(r>0){
    c.fillStyle='rgba(255,255,255,0.06)';
-   c.fillRect(96,row.y-24,w-192,1.5);
+   c.fillRect(96,row.y-18,w-192,1.5);
   }
   c.textAlign='left';c.textBaseline='alphabetic';
   c.fillStyle='#f4f6fa';
-  c.font=`500 46px ${SANS}`;
-  drawTrackedText(c,row.title,96,row.y+86,2);
+  c.font=`500 42px ${SANS}`;
+  drawTrackedText(c,row.title,96,row.y+72,2);
   c.fillStyle='#8c9eb8';
-  c.font=`400 28px ${SANS}`;
-  drawTrackedText(c,row.hint,96,row.y+136,1,490);
+  c.font=`400 26px ${SANS}`;
+  drawTrackedText(c,row.hint,96,row.y+118,1,490);
 
   // Recessed dark glass segmented track
   const tr=row.track;
   c.fillStyle='rgba(5,9,17,0.78)';
   c.strokeStyle='rgba(255,255,255,0.09)';
   c.lineWidth=2;
-  c.beginPath();c.roundRect(tr.x,tr.y,tr.w,tr.h,30);c.fill();c.stroke();
+  c.beginPath();c.roundRect(tr.x,tr.y,tr.w,tr.h,28);c.fill();c.stroke();
  }
 
- // Interactive buttons (presets, close, segmented options)
+ // Interactive buttons (presets, close, segmented options, toggles)
  c.textAlign='center';c.textBaseline='middle';
  for(const btn of SETTINGS_BUTTONS){
   const focused=focus===btn.id;
   let selected=false;
+  let label=btn.label;
   if(btn.kind==='preset')selected=activePreset===btn.presetId;
-  else if(btn.kind==='option'){
+  else if(btn.kind==='toggle'){
+   selected=!!cfg[btn.key];
+   label=selected?btn.labelOn:btn.labelOff;
+  }else if(btn.kind==='option'){
    const cur=cfg[btn.key];
    selected=typeof cur==='boolean'?cur===btn.value:Math.abs(Number(cur)-Number(btn.value))<1e-4;
   }
@@ -539,9 +571,9 @@ function paintSettingsPanel(canvas,{focus,graphics,status,deferred}){
     c.beginPath();c.roundRect(btn.x,btn.y,btn.w,btn.h,22);c.fill();c.stroke();
    }
    c.fillStyle=focused?'#15120d':(selected?'#fff5dc':'#b4c3d8');
-   const sz=btn.w<260?36:38;
+   const sz=btn.w<260?34:36;
    c.font=`${focused||selected?600:400} ${sz}px ${SANS}`;
-   drawTrackedText(c,btn.label,btn.x+btn.w*.5,btn.y+btn.h*.5+1,1,btn.w-24);
+   drawTrackedText(c,label,btn.x+btn.w*.5,btn.y+btn.h*.5+1,1,btn.w-24);
   }
  }
 

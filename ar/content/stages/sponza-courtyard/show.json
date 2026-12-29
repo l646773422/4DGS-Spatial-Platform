@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "stage": "sponza-courtyard",
+  "programme": {
+    "title": "圣殿回廊",
+    "key": "D major",
+    "instrument": "竖琴 · 弦乐四重奏",
+    "acts": [
+      "穹光入廊",
+      "金绸流影",
+      "石殿余韵"
+    ],
+    "tint": [
+      1,
+      1,
+      1
+    ],
+    "gold": [
+      1,
+      0.86,
+      0.56
+    ],
+    "entryMode": "first-light",
+    "predawn": 0.08,
+    "silhouette": 0.14,
+    "rimBoost": 1.45
+  },
+  "shortForm": {
+    "duration": 28,
+    "bpm": 120,
+    "clipPeriod": 10,
+    "awakenAtSec": 6,
+    "firstDownbeatSec": 6,
+    "freezeAtSec": 16,
+    "releaseAtSec": 18,
+    "dissolveAtSec": 26.2,
+    "petalAtSec": 12,
+    "openingDuration": 10.5,
+    "continuous": true
+  },
+  "audio": {
+    "main": "main",
+    "duration": 28,
+    "stingers": [
+      "phrase-01",
+      "phrase-02",
+      "phrase-03",
+      "phrase-04",
+      "phrase-05",
+      "phrase-06",
+      "phrase-07",
+      "phrase-08"
+    ],
+    "ir": "space.wav",
+    "rate": 48000,
+    "gain": 0.9,
+    "sourceStageId": "steppe-horizon"
+  },
+  "fullSymphony": {
+    "minDuration": 45,
+    "maxDuration": 180,
+    "acts": 5
+  },
+  "opening": {
+    "enabled": true,
+    "variant": "antigravity",
+    "startMode": "interactive",
+    "title": "圣殿回廊",
+    "subtitle": "SPONZA COURTYARD · DUAL-UV"
+  },
+  "interactions": {
+    "allowIgnite": false,
+    "allowPetalPick": false,
+    "allowWaveRipple": false,
+    "allowPalmMode": true,
+    "allowTelekinesis": true,
+    "allowXrayLens": true,
+    "allowPropGrab": false
+  }
+}

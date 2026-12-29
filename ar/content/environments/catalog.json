@@ -77,6 +77,469 @@
         "license": "CC0-1.0",
         "url": "https://polyhaven.com/a/stierberg_sunrise"
       }
+    },
+    {
+      "id": "grasslands-sunset",
+      "name": "长风暮原",
+      "short": "长风暮原",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": 0.35,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.24,
+          0.14,
+          0.08
+        ],
+        "mid": [
+          0.98,
+          0.62,
+          0.22
+        ],
+        "hot": [
+          1.32,
+          1.06,
+          0.74
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "grasslands-sunset/px.jpg",
+            "sha256": "c27b8c9a567d03ff105a9e354bdd06a99762e01f320ffc2fbc4d2e923047190b",
+            "bytes": 2177979,
+            "size": 4096
+          },
+          "nx": {
+            "path": "grasslands-sunset/nx.jpg",
+            "sha256": "e40790b69212fe8ddfc65d50747157a0c34406d56ffb9b8f86d52d90043be585",
+            "bytes": 2424777,
+            "size": 4096
+          },
+          "py": {
+            "path": "grasslands-sunset/py.jpg",
+            "sha256": "f8911e5569c450fae0ebae843a5e8d6a24996cce68fd5478df6945352e4b1197",
+            "bytes": 607378,
+            "size": 4096
+          },
+          "ny": {
+            "path": "grasslands-sunset/ny.jpg",
+            "sha256": "59a87cd2523bb79b8959b8eb4cafd62674320cf82a9eaabc26784ee14c4d3372",
+            "bytes": 3807819,
+            "size": 4096
+          },
+          "pz": {
+            "path": "grasslands-sunset/pz.jpg",
+            "sha256": "98f67c7209abc58851f2a1035e4e4e9c463e6a470461e7506441a186f0804967",
+            "bytes": 2263124,
+            "size": 4096
+          },
+          "nz": {
+            "path": "grasslands-sunset/nz.jpg",
+            "sha256": "89a68aee0b09260b4839531477e2250bc9ee0136eb62d1acd0f95fe3ce5f6b4c",
+            "bytes": 2339155,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "grasslands_sunset",
+        "resolution": [
+          20478,
+          10239
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/grasslands_sunset"
+      }
+    },
+    {
+      "id": "lilienstein",
+      "name": "翠岭晴原",
+      "short": "翠岭晴原",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": 2.43,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.06,
+          0.22,
+          0.16
+        ],
+        "mid": [
+          0.34,
+          0.78,
+          0.44
+        ],
+        "hot": [
+          1.14,
+          1.24,
+          0.92
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "lilienstein/px.jpg",
+            "sha256": "7fac183f66b22ffb6e18e6957783054674c564f2f8357a2c0242a93a404abf0d",
+            "bytes": 3649599,
+            "size": 4096
+          },
+          "nx": {
+            "path": "lilienstein/nx.jpg",
+            "sha256": "0072910fa1d50759169534dd1e279bb5483d399e8d68c7ac852f540c168dcbf6",
+            "bytes": 5135709,
+            "size": 4096
+          },
+          "py": {
+            "path": "lilienstein/py.jpg",
+            "sha256": "36c119a986576132c7b99280361215e93fdc6bab07d9bb835340bfcccedf73b9",
+            "bytes": 467522,
+            "size": 4096
+          },
+          "ny": {
+            "path": "lilienstein/ny.jpg",
+            "sha256": "fce45dd77a1f8da0d3242e37973d5fb7dce280c67573369405d006e4d3f4006b",
+            "bytes": 6740377,
+            "size": 4096
+          },
+          "pz": {
+            "path": "lilienstein/pz.jpg",
+            "sha256": "6bb86db94a6c9640d723fda0e8781d5e107575401071b9c0288b39059aef4100",
+            "bytes": 4218784,
+            "size": 4096
+          },
+          "nz": {
+            "path": "lilienstein/nz.jpg",
+            "sha256": "33ee5791fc0e2994a927c147c79280dfbe9ad82337f1b3211102af14a5b49963",
+            "bytes": 4374655,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "lilienstein",
+        "resolution": [
+          19662,
+          9831
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/lilienstein"
+      }
+    },
+    {
+      "id": "alps-peak",
+      "name": "阿尔卑斯",
+      "short": "阿尔卑斯",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "mountain",
+      "yawOffset": 0.0,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.06,
+          0.22,
+          0.46
+        ],
+        "mid": [
+          0.32,
+          0.82,
+          1.18
+        ],
+        "hot": [
+          1.12,
+          1.18,
+          1.32
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "alps-peak/px.jpg",
+            "sha256": "7347874779bb6eab0a6b490f42b4985e773aaeaa0ecff02be23def54e70a28d5",
+            "bytes": 4782817,
+            "size": 4096
+          },
+          "nx": {
+            "path": "alps-peak/nx.jpg",
+            "sha256": "9807cf78f0dcf072a06654be1d46f3a5062c151f91e52396926919255c6b28c5",
+            "bytes": 4963375,
+            "size": 4096
+          },
+          "py": {
+            "path": "alps-peak/py.jpg",
+            "sha256": "858c8b673b5348ee9c8c2cd04689798df44dad27fd95d8b7f13132a7ee7be58b",
+            "bytes": 1066815,
+            "size": 4096
+          },
+          "ny": {
+            "path": "alps-peak/ny.jpg",
+            "sha256": "563a17d2c28e6703130d8f30a806fd8c3a0820f91a61006cbbae082b70681bf5",
+            "bytes": 7666916,
+            "size": 4096
+          },
+          "pz": {
+            "path": "alps-peak/pz.jpg",
+            "sha256": "0c4bdbd2f586a92bc4f5238076f84645747bfdae84313d4a9ac06d43d5d74776",
+            "bytes": 4915068,
+            "size": 4096
+          },
+          "nz": {
+            "path": "alps-peak/nz.jpg",
+            "sha256": "344a3a7f91ed450f29b75684dd22d459ae7cff928eb605e155ba383a2d6080e1",
+            "bytes": 5130100,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "alps_field",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/alps_field"
+      }
+    },
+    {
+      "id": "sunset-lake",
+      "name": "暮光山湖",
+      "short": "暮光山湖",
+      "kind": "cubemap",
+      "ground": "grounded",
+      "audio": "lakeside",
+      "yawOffset": -0.55,
+      "tripodHeight": 1.55,
+      "exposure": 1.0,
+      "riftColors": {
+        "deep": [
+          0.34,
+          0.12,
+          0.05
+        ],
+        "mid": [
+          1.02,
+          0.56,
+          0.18
+        ],
+        "hot": [
+          1.32,
+          0.98,
+          0.68
+        ]
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "sunset-lake/px.jpg",
+            "sha256": "af354f1f59bacfffdfc36fe7f72a032ec14670eae1351a6e9d6f6be0ad24e44a",
+            "bytes": 2746058,
+            "size": 4096
+          },
+          "nx": {
+            "path": "sunset-lake/nx.jpg",
+            "sha256": "24f73c6322a2976e5e3d6bfceaf90479ed81bc5e4a9b6b7acc1baccf9de21d7c",
+            "bytes": 3047966,
+            "size": 4096
+          },
+          "py": {
+            "path": "sunset-lake/py.jpg",
+            "sha256": "09edf34f30ca15ad34d29aada84b8546d96dc42d998bd70f9ccc17ea19120686",
+            "bytes": 750953,
+            "size": 4096
+          },
+          "ny": {
+            "path": "sunset-lake/ny.jpg",
+            "sha256": "8a2a27d0f2b8b3e2bebc390122512226f05382f9bfd1de6ce58f9981569487b2",
+            "bytes": 4722737,
+            "size": 4096
+          },
+          "pz": {
+            "path": "sunset-lake/pz.jpg",
+            "sha256": "929c9c369a82ef7a0162b9b6604eab8ba3533e126f84e9f28429d56d496f4b49",
+            "bytes": 2913136,
+            "size": 4096
+          },
+          "nz": {
+            "path": "sunset-lake/nz.jpg",
+            "sha256": "ced1feb6f473bd9f5ff25c824c79a3f7721fe47275285b7a1f5e818f705661a4",
+            "bytes": 2654222,
+            "size": 4096
+          }
+        }
+      },
+      "source": {
+        "id": "qwantani_sunset",
+        "resolution": [
+          16384,
+          8192
+        ],
+        "license": "CC0-1.0",
+        "url": "https://polyhaven.com/a/qwantani_sunset"
+      }
+    },
+    {
+      "id": "cycles-vista",
+      "name": "雪峰镜湖 · 16K Cycles 实景",
+      "short": "雪峰镜湖",
+      "kind": "cubemap",
+      "projection": "cubemap",
+      "source": {
+        "license": "CC0-1.0",
+        "note": "Blender 4.5 Cycles OptiX 4096x6 native cubemap with Poly Haven CC0 assets"
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "cycles-vista/px.jpg",
+            "bytes": 2317538,
+            "sha256": "644c6d395f0af62c8733d958be0649b2dc753c1de243b321b185d66c2a1d747a",
+            "size": 4096
+          },
+          "nx": {
+            "path": "cycles-vista/nx.jpg",
+            "bytes": 2169569,
+            "sha256": "9f5fefe8035d0c08fe844c4f44b45d4c3f31a9c5862a8d5ea5c1dafa5740ae7c",
+            "size": 4096
+          },
+          "py": {
+            "path": "cycles-vista/py.jpg",
+            "bytes": 341493,
+            "sha256": "4f27aa1263f3bbad6140afd2276a7abb0a6dcb3f0e466252ac0ccc2d1f632b8d",
+            "size": 4096
+          },
+          "ny": {
+            "path": "cycles-vista/ny.jpg",
+            "bytes": 428381,
+            "sha256": "ca1756132f949ff9ba0e032bf9def1c97243ca747e102dc63980df018af80a02",
+            "size": 4096
+          },
+          "pz": {
+            "path": "cycles-vista/pz.jpg",
+            "bytes": 2612019,
+            "sha256": "37cf5c21204fe28b5f43bba8e3691575b494ebea3361108ae8f6785b2e868ad2",
+            "size": 4096
+          },
+          "nz": {
+            "path": "cycles-vista/nz.jpg",
+            "bytes": 1615742,
+            "sha256": "ac952c3296d6071a0f8266b0868cd3c39fe9f3909a1d98cc6247248b9ae5b1eb",
+            "size": 4096
+          }
+        }
+      }
+    },
+    {
+      "id": "royal-palace",
+      "name": "王宫广场 · 28.7K 实景",
+      "short": "王宫广场",
+      "kind": "cubemap",
+      "projection": "cubemap",
+      "source": {
+        "id": "furstenstein",
+        "license": "CC0-1.0",
+        "note": "Poly Haven furstenstein 28.7K native 4096x6 ACES cubemap"
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "royal-palace/px.jpg",
+            "bytes": 2365677,
+            "sha256": "a714de4b36195db4e10fe0bde717a7d18d87e2571a93746a1717eaf21c3c644b",
+            "size": 4096
+          },
+          "nx": {
+            "path": "royal-palace/nx.jpg",
+            "bytes": 2703059,
+            "sha256": "1fa2bcd7d3ba661048f79493c45308c731d2c27496974a20d5b01c3e8c7f83ac",
+            "size": 4096
+          },
+          "py": {
+            "path": "royal-palace/py.jpg",
+            "bytes": 382752,
+            "sha256": "9bbabffcb11a87be1f4aa44c4b48479770de0c036b36bcce660feab221413692",
+            "size": 4096
+          },
+          "ny": {
+            "path": "royal-palace/ny.jpg",
+            "bytes": 3477820,
+            "sha256": "a18641a2ae1f93251427e368b5ddb6d82d6f83700aa0bfb3648a2b6ed4679d56",
+            "size": 4096
+          },
+          "pz": {
+            "path": "royal-palace/pz.jpg",
+            "bytes": 2195851,
+            "sha256": "2ad9d3d2d39f57d5d3fda84ba39f5a4df3f158827976cc399674c532c9580f68",
+            "size": 4096
+          },
+          "nz": {
+            "path": "royal-palace/nz.jpg",
+            "bytes": 2038816,
+            "sha256": "bd99532bb2a85d38af5fc147b15010d0ea47ab8c0a553b87bd4af06e6f18867a",
+            "size": 4096
+          }
+        }
+      }
+    },
+    {
+      "id": "mirrored-hall",
+      "name": "镜厅舞殿 · 30K 实景",
+      "short": "镜厅舞殿",
+      "kind": "cubemap",
+      "projection": "cubemap",
+      "source": {
+        "id": "mirrored_hall",
+        "license": "CC0-1.0",
+        "note": "Poly Haven mirrored_hall 30K native 4096x6 ACES cubemap"
+      },
+      "resources": {
+        "faces": {
+          "px": {
+            "path": "mirrored-hall/px.jpg",
+            "bytes": 2093998,
+            "sha256": "c8e3801f18a47b1440963f20ab5f1893e931da807e3cff43a08ec1e2a6c26c98",
+            "size": 4096
+          },
+          "nx": {
+            "path": "mirrored-hall/nx.jpg",
+            "bytes": 2364000,
+            "sha256": "ef5b0d6b3a3f59a7ef02a58a2b2eaba9f1a05696b30dfdea2222ec36e40760a7",
+            "size": 4096
+          },
+          "py": {
+            "path": "mirrored-hall/py.jpg",
+            "bytes": 2046528,
+            "sha256": "05a7e6d99ca20a6b709b3abefc3f5e9ae8861199b9ac0498200ab51de84f3440",
+            "size": 4096
+          },
+          "ny": {
+            "path": "mirrored-hall/ny.jpg",
+            "bytes": 4316921,
+            "sha256": "4cd71ac9171f416e2b9f3257aad36942794b3779871658488f49beed4cf3a80c",
+            "size": 4096
+          },
+          "pz": {
+            "path": "mirrored-hall/pz.jpg",
+            "bytes": 2186912,
+            "sha256": "11fa27ef7dc8dc0af722e1f9faa859501753daba08a667aa1cb9dbc68b90f5d7",
+            "size": 4096
+          },
+          "nz": {
+            "path": "mirrored-hall/nz.jpg",
+            "bytes": 2426698,
+            "sha256": "f09a908429f65afb4e88cdbfc983b35affe06ef6263dd517800d6b9f308b7b65",
+            "size": 4096
+          }
+        }
+      }
     }
   ]
 }

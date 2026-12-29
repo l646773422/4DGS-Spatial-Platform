@@ -51,7 +51,7 @@ const framing={
 };
 export class CameraRig{
  constructor(canvas,notify){
-  this.camera=new PerspectiveCamera(34,1,.04,60);
+  this.camera=new PerspectiveCamera(34,1,.04,220);
   this.focus=new Vector3();
   this.notify=notify;
   this.cut(0);

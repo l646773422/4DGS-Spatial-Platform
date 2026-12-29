@@ -13,7 +13,7 @@ export const LOCAL_SEQUENCE_ASSET_ID='local-3dgs-sequence';
 const FILE_ACCESS_ERRORS=new Set(['NotReadableError','NotFoundError','NotAllowedError','SecurityError']);
 export const MAX_PROPS=32;
 export const PRESET_SCHEMA_VERSION=3;
-export const STAGE_IDS=Object.freeze(['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto','snow-sunrise-16k']);
+export const STAGE_IDS=Object.freeze(['off','studio','prism-nova','celestial-pavilion','abyssal-aurora','cyber-observatory','neon-arena','snowfield-sunrise','steppe-horizon','dunhuang-grotto','snow-sunrise-16k','panorama-meadow','basketball-arena','cycles-alpine','splat-stage','cinema-dome','bistro-plaza','royal-palace-3d','mirrored-hall-3d','sponza-courtyard','xiata-valley','yangshuo-karst','xiata-ancient-path','art-gallery','heidu-mountain','coastal-retreat','beachfront-cinema','madagascar-island','seychelles-beach','minimalist-black']);
 export const INTRO_PRESETS=Object.freeze(['wormhole-full','wormhole-express','holo-totem','stage-materialize','instant']);
 export const INTRO_MODES=Object.freeze(['auto','hybrid','interactive']);
 

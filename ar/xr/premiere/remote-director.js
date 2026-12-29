@@ -298,12 +298,13 @@ export function connectDirector(app){
   Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');
  const base=apiURL('director/devices/'),url=base+deviceId+'/';
  let name=app.params.get('deviceName')||localStorage.directorName||'';
- let source,timer,retry,cursor,closed=false,live=false,chain=Promise.resolve(),lastError=null;
+ let source,timer,retry,sseWatch,cursor,closed=false,userClosed=false,live=false,chain=Promise.resolve(),lastError=null;
  let lastFrame=0,lastSent=-Infinity,keyframe=-Infinity,previous,fps=0,sending=false;
  const pill=$('directorName');
  const availableShows=()=>app.library.items.map(({id,title,stageId})=>({id,title,stageId}));
  function status(online){
   live=!!online;
+  if(live&&sseWatch){clearTimeout(sseWatch);sseWatch=null;}
   pill.dataset.live=String(live);
   pill.textContent=name+' · '+(live?(offline?'导播在线 · 离线片源':'导播在线'):'重连中');
  }
@@ -320,6 +321,7 @@ export function connectDirector(app){
   catch{status(false);}
  };
  function reconnect(){
+  if(sseWatch){clearTimeout(sseWatch);sseWatch=null;}
   source?.close();source=null;
   status(false);
   if(!closed&&!retry)retry=setTimeout(register,2000);
@@ -363,6 +365,7 @@ export function connectDirector(app){
    source.onerror=()=>{
     status(false);
     if(source?.readyState===EventSource.CLOSED)reconnect();
+    else if(!sseWatch&&!closed)sseWatch=setTimeout(()=>{sseWatch=null;if(!live&&!closed)reconnect();},6000);
    };
    source.addEventListener('device',event=>{
     const next=JSON.parse(event.data).name;
@@ -389,24 +392,37 @@ export function connectDirector(app){
    tick();
   }catch{reconnect();}
  }
- function stop(){
+ function stop(explicit=false){
+  if(explicit)userClosed=true;
   closed=true;live=false;
   source?.close();source=null;
   clearInterval(timer);timer=null;
   clearTimeout(retry);retry=null;
+  clearTimeout(sseWatch);sseWatch=null;
  }
  function start(){
   if(timer)return;
-  closed=false;register();timer=setInterval(tick,50);
+  userClosed=false;closed=false;register();timer=setInterval(tick,50);
  }
- addEventListener('pagehide',stop);
- addEventListener('pageshow',e=>{if(e.persisted&&!closed)start();});
+ addEventListener('pagehide',()=>stop(false));
+ addEventListener('pageshow',e=>{if(e.persisted&&!userClosed)start();});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||userClosed)return;
+  if(closed){start();return;}
+  if(!source||source.readyState===EventSource.CLOSED||!live){
+   if(retry){clearTimeout(retry);retry=null;}
+   reconnect();
+  }else{
+   lastSent=-Infinity;
+   tick();
+  }
+ });
  start();
  return {
   fault(message){lastError=message;},
   isConnected(){return !closed&&(live||!!source);},
-  disconnect(){stop();$('directorLink').hidden=true;},
-  reconnect(){stop();start();},
+  disconnect(){stop(true);$('directorLink').hidden=true;},
+  reconnect(){stop(false);start();},
   frame(){
    if(closed)return;
    const now=performance.now(),dt=now-lastFrame;

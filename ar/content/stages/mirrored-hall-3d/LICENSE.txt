@@ -1,0 +1,8 @@
+mirrored-hall-3d
+
+30K real-photography cubemap and Depth-Anything-V2 3D stereo depth-displaced
+shell stage by LUMINA.
+This work incorporates the following CC0-1.0 asset from Poly Haven.
+https://polyhaven.com/license
+
+mirrored_hall (30,000 x 15,000 HDRI) by Sergej Majboroda  https://polyhaven.com/a/mirrored_hall

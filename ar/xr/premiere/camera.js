@@ -42,16 +42,17 @@ export class TheatreCamera extends CameraRig{
  constrain(){
   if(this.editor)return super.constrain();
   const p=this.camera.position;
-  // Allow an excursion past the comfort arc, then progressively resist input.
-  const r=Math.hypot(p.x,p.z-SEAT[2]);
-  if(r>SEAT_RADIUS){
-   const k=(SEAT_RADIUS+.68*Math.tanh((r-SEAT_RADIUS)/.68))/r;
-   p.x*=k;p.z=SEAT[2]+k*(p.z-SEAT[2]);
+  // Allow full 360° free orbit around the stage & performer on desktop while
+  // keeping the camera above the floor and inside reasonable venue bounds.
+  const r=Math.hypot(p.x,p.z);
+  if(r>14){
+   const k=14/r;
+   p.x*=k;p.z*=k;
   }
-  p.y=clamp(p.y,.66,2.46);p.z=Math.max(2.53,p.z);
-  this.focus.x=clamp(this.focus.x,-.96,.96);
-  this.focus.y=clamp(this.focus.y,.5,2);
-  this.focus.z=clamp(this.focus.z,-.64,.64);
+  p.y=clamp(p.y,.2,8.5);
+  this.focus.x=clamp(this.focus.x,-4,4);
+  this.focus.y=clamp(this.focus.y,.1,4);
+  this.focus.z=clamp(this.focus.z,-4,4);
  }
  view(w,h,time,line){
   const c=this.camera,still=this.reduced;

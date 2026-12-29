@@ -11,10 +11,10 @@ export class AdaptiveQuality{
   const params=new URLSearchParams(search);
   this.opticalOptions={};
   this.autoMirror=params.get('reflection')==='auto';
-  for(const k of ['reflection','coreDepth','detailPbr','sunShadow']){
+  for(const k of ['reflection','coreDepth','detailPbr','sunShadow','actorFusion']){
    if(params.has(k))this.opticalOptions[k]=['1','on'].includes(params.get(k));
   }
-  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:0,normalMaps:false,sunShadow:false});
+  this.opticsV2=Object.freeze({reflection:false,coreDepth:false,detailPbr:0,normalMaps:false,sunShadow:false,actorFusion:true});
   const mode=params.get('adaptive');
   this.override=mode==='on'?true:mode==='off'?false:null;
   this.maxLevel=cap(Number(params.get('adaptiveMax')||4));
@@ -40,10 +40,13 @@ export class AdaptiveQuality{
   // Procedural detail is full at L0. Porcelain normal maps remain opt-in on headsets.
   const normalMaps=detailPbr===1&&wants('detailPbr')&&(desktop||!pressure);
   const sunShadow=false;
+  const actorFusion=this.opticalOptions.actorFusion!==undefined
+   ?!!this.opticalOptions.actorFusion
+   :(allow&&level<4);
   const old=this.opticsV2;
   if(old.coreDepth!==coreDepth||old.reflection!==reflection||old.detailPbr!==detailPbr||
-     old.normalMaps!==normalMaps||old.sunShadow!==sunShadow)
-   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr,normalMaps,sunShadow});
+     old.normalMaps!==normalMaps||old.sunShadow!==sunShadow||old.actorFusion!==actorFusion)
+   this.opticsV2=Object.freeze({reflection,coreDepth,detailPbr,normalMaps,sunShadow,actorFusion});
   return this.opticsV2;
  }
 

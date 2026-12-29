@@ -124,7 +124,7 @@ export class StageDirector{
   const adaptive=this.adaptive.tick({time:frame.time,desktop,tier:this.quality,excluded,...scene.media?.objectMetrics?.(),
    bloom:desktop&&(scene.media?.stageBloom?.()??true),gpu,
    hz:frame.callbackHz??scene.media?.stageHz?.(),thermal:frame.thermalThrottled});
-  const opticsV2=scene.profile==='premiere-v2'?this.adaptive.updateOptics({
+  const opticsV2=(scene.profile==='premiere-v2'||scene.enableOptics)?this.adaptive.updateOptics({
    desktop,accumulation:this.accumulation,enabled:true,gpuMs:gpu?.ms??0,
    actorPoints:Math.max(actorPoints,entry?.localSequence?.layout?.peakPoints??0)
   }):null;

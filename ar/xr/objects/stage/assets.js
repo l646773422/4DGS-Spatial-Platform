@@ -32,9 +32,15 @@ async function selection(id,signal,premiere=false){
  const {resources}=entry;
  if(!Array.isArray(resources)||resources.some(name=>!files.has(name)||!files.has(files.get(name).license)))
   throw new Error('Invalid stage resources: '+id);
- if(id==='snow-sunrise-16k'){
-  if(entry.premiere?.cubemap!=='snow-sunrise')throw Error('Invalid snow environment');
+ if(id==='snow-sunrise-16k'||id==='panorama-meadow'){
+  if(!entry.premiere?.cubemap)throw Error('Invalid cubemap environment');
   return {entry,files,cubemap:entry.premiere.cubemap};
+ }
+ if(id==='splat-stage'){
+  const name=entry.premiere?.splat;
+  if(name!=='splat-stage/premiere/scene.4dv'||!resources.includes(name))
+   throw Error('Missing Static 3DGS stage scene');
+  return {entry,files,splat:files.get(name)};
  }
  if(id==='neon-arena'){
   const name=id+'/manifest.json';
@@ -276,8 +282,15 @@ export async function loadSetAssets(id,renderer,signal=new AbortController().sig
  available(renderer,signal);
  const trace=premiere?globalThis.premiere?.trace:null;
  trace?.step('asset-catalogue');
- const {entry,model,environment,procedural,cubemap}=await selection(id,signal,premiere);
+ const {entry,model,environment,procedural,cubemap,splat}=await selection(id,signal,premiere);
  if(cubemap)return {entry,cubemap,scene:new T.Group(),owns:()=>false,dispose(){},ledger:{downloadBytes:0}};
+ if(splat){
+  trace?.step('model-download',{bytes:splat.bytes});
+  const splatBuffer=await verified(splat,signal);
+  signal.throwIfAborted();
+  trace?.step('assets-ready');
+  return {entry,splatBuffer,scene:new T.Group(),owns:()=>false,dispose(){},ledger:{downloadBytes:splat.bytes}};
+ }
  if(procedural){
   const descriptor=JSON.parse(new TextDecoder().decode(await verified(procedural,signal)));
   if(descriptor.schemaVersion!==1||descriptor.stage!==id||descriptor.renderer!=='neon-arena-v1'||
@@ -327,8 +340,10 @@ export async function readStageProgramme(id,signal){
  if(entry.show!==id+'/show.json'||!entry.resources.includes(entry.show))throw Error('Unregistered score');
  const show=JSON.parse(new TextDecoder().decode(await verified(files.get(entry.show),signal)));
  const bank=show.audio?.sourceStageId??id;
- if(bank!==id&&!(id==='neon-arena'&&bank==='prism-nova')&&
-    !(id==='snow-sunrise-16k'&&bank==='snowfield-sunrise'))throw Error('Unregistered stage audio bank');
+ if(bank!==id&&!((id==='neon-arena'||id==='art-gallery'||id==='beachfront-cinema'||id==='minimalist-black')&&bank==='prism-nova')&&
+    !((id==='snow-sunrise-16k'||id==='heidu-mountain')&&bank==='snowfield-sunrise')&&
+    !((id==='panorama-meadow'||id==='cycles-alpine'||id==='splat-stage'||id==='cinema-dome'||id==='bistro-plaza'||id==='royal-palace-3d'||id==='mirrored-hall-3d'||id==='sponza-courtyard'||id==='xiata-valley'||id==='yangshuo-karst'||id==='xiata-ancient-path'||id==='coastal-retreat'||id==='madagascar-island'||id==='seychelles-beach')&&bank==='steppe-horizon'))
+  throw Error('Unregistered stage audio bank');
  const base=new URL(bank+'/audio/',catalogURL),audioFiles=new Map();
  for(const path of entry.resources){
   if(path.startsWith(bank+'/audio/'))audioFiles.set(new URL(path,catalogURL).href,files.get(path));

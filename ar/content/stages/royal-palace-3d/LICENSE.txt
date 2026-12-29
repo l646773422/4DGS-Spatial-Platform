@@ -1,0 +1,8 @@
+royal-palace-3d
+
+30K real-photography cubemap and Depth-Anything-V2 3D stereo depth-displaced
+shell stage by LUMINA.
+This work incorporates the following CC0-1.0 asset from Poly Haven.
+https://polyhaven.com/license
+
+furstenstein (28,672 x 14,336 HDRI) by Andreas Mischok  https://polyhaven.com/a/furstenstein

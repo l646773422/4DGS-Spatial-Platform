@@ -26,6 +26,7 @@ import {arrivalPanel,standbyPanel} from './arrival.js';
 import {premiereAccumulation} from './render-options.js';
 
 const profile='premiere-v2';
+const SWAP_HOLD_OUT_MS=280,SWAP_SCAN_OUT_MS=550,SWAP_SCAN_IN_MS=650,SWAP_HOLD_IN_MS=340;
 const requested=new URLSearchParams(globalThis.location?.search);
 const atView=(m,x,y,z)=>[0,1,2].map(i=>m[i+12]+m[i]*x+m[i+4]*y-m[i+8]*z);
 const venues=Object.keys(STAGES);
@@ -147,6 +148,13 @@ export class PremiereScene extends XRObjectScene{
   this.cinemaSettingsOpen=false;
   this.cinemaGraphics=normalizeGraphics(options.graphics,GRAPHICS_DEFAULTS);
   this.cinemaGraphicsDeferred=false;
+  if(this.director?.adaptive){
+   const opt=this.director.adaptive.opticalOptions;
+   if(opt.actorFusion===undefined)opt.actorFusion=!!this.cinemaGraphics.actorFusion;
+   if(opt.reflection===undefined&&(!this.preview||this.cinemaGraphics.waterReflection)){
+    opt.reflection=!!this.cinemaGraphics.waterReflection;
+   }
+  }
   this.cinemaState=null;
   this.snapSeq=0;
   this.lastSnapEvent=null;
@@ -158,6 +166,12 @@ export class PremiereScene extends XRObjectScene{
   this.spectatorActorOffset=null;
   this.spectatorLens=null;
   this.spectatorCinema=null;
+  this.swapCast=[];
+  this.swapCastIndex=0;
+  this.actorSwap=null;
+  this.actorSwapScan=1;
+  this.actorClipOffset=0;
+  this.pendingClipAnchor=null;
  }
  get wantsVirtualHands(){
   if(this.preview&&this.spectatorHands?.length)return true;
@@ -178,8 +192,12 @@ export class PremiereScene extends XRObjectScene{
   });
  }
  get canPerform(){
-  if(this.inCinemaLobby)return this.stageStatus==='ready';
+  if(this.inCinemaLobby||this.actorSwap)return this.stageStatus==='ready';
   return super.canPerform;
+ }
+ get revealable(){
+  if(this.actorSwap)return true;
+  return super.revealable;
  }
  activateCinemaItem(id,input=null){
   if(!this.inCinemaLobby||this.disposed||this.cinemaLoadingId)return false;
@@ -211,10 +229,18 @@ export class PremiereScene extends XRObjectScene{
     patch={splatCutoff:Number(id.slice(16))/255};
    }else if(id.startsWith('gfx:msaa:')){
     patch={msaa:id.slice(9)==='1'};
+   }else if(id==='gfx:toggle:waterReflection'){
+    patch={waterReflection:!this.cinemaGraphics.waterReflection};
+   }else if(id==='gfx:toggle:actorFusion'){
+    patch={actorFusion:!this.cinemaGraphics.actorFusion};
    }
    if(!patch)return false;
    const next=normalizeGraphics({...this.cinemaGraphics,...patch},this.cinemaGraphics);
    this.cinemaGraphics=next;
+   if(this.director?.adaptive){
+    this.director.adaptive.opticalOptions.reflection=!!next.waterReflection;
+    this.director.adaptive.opticalOptions.actorFusion=!!next.actorFusion;
+   }
    const res=this.resources.onGraphicsChange?.(next);
    if(res&&typeof res==='object')this.cinemaGraphicsDeferred=!!res.deferred;
    return true;
@@ -242,6 +268,7 @@ export class PremiereScene extends XRObjectScene{
   if(this.switching||this.applying||this.disposed)return false;
   this.switching=true;
   try{
+   this.cancelActorSwap();
    this.performerLoad?.abort();this.performerLoad=null;
    this.editRequest?.abort();this.editRequest=null;
    this.dropHeld();this.input.reset();this.closeSandbox();this.resetPlacement();
@@ -375,6 +402,16 @@ export class PremiereScene extends XRObjectScene{
    throw Error('道具超过 PICO 预算，请在编排台中精简');
   this.compiled=compileCueSheet(show);
   this.blueprint=show;
+  this.cancelActorSwap();
+  const rawSwap=Array.isArray(show?.cast?.[0]?.['x-swap-cast'])?show.cast[0]['x-swap-cast']:[];
+  const validSwap=rawSwap.filter(s=>s&&(s.kind==='local-media'&&s.mediaId||s.kind==='catalog'&&s.assetId));
+  this.swapCast=validSwap.length>1?validSwap:[];
+  const primarySrc=show?.cast?.[0]?.source;
+  const matchIdx=this.swapCast.findIndex(s=>s.kind===primarySrc?.kind&&
+   (s.kind==='local-media'?s.mediaId===primarySrc.mediaId:s.assetId===primarySrc.assetId));
+  this.swapCastIndex=matchIdx>=0?matchIdx:0;
+  this.actorClipOffset=0;
+  this.pendingClipAnchor=null;
   this.ritualStage=!this.editor&&isOriginalShow(this.library,show)?ritualStage(show,this.compiled.line):null;
   this.stageConfig.transition=this.editor?'instant':show.stage.transition;
   this.intro.reducedMotion=show.stage.reducedMotion||!!this.resources.reduced;
@@ -382,18 +419,130 @@ export class PremiereScene extends XRObjectScene{
   if(this.director&&!this.compiled.interactions.allowXrayLens)this.director.viewerLens=false;
   this.stageProps??=new StageProps(this.physics,this.audio,this.media,this.resources);
  }
- async actorFor(show,signal){
-  const source=show.cast[0].source;
+ async resolveActorSource(source,signal,castSlot=null){
   if(source.kind==='local-media'){
    const {localEntry}=await import('./remote-sequence.js');
    const entry=await localEntry(source.mediaId,signal);
-   if(entry.localSequence?.codec==='sog-quantized'&&show.cast[0]['x-filter-isolated-splats']===true)
+   if(entry.localSequence?.codec==='sog-quantized'&&castSlot?.['x-filter-isolated-splats']===true)
     entry.localSequence.filterIsolated=true;
    return entry;
   }
   const item=this.items.find(a=>a.id===source.assetId);
   if(!item)throw Error('没有找到主演员 '+source.assetId);
   return item;
+ }
+ async actorFor(show,signal){
+  return this.resolveActorSource(show.cast[0].source,signal,show.cast[0]);
+ }
+ cancelActorSwap(){
+  if(this.actorSwap){
+   this.actorSwap.controller.abort();
+   this.actorSwap=null;
+  }
+  this.actorSwapScan=1;
+ }
+ get canSwapActor(){
+  return this.swapCast.length>1&&!this.inCinemaLobby&&!this.standby&&!this.switching&&!this.applying&&!this.venueChange;
+ }
+ get swapCastName(){
+  const cur=this.swapCast[this.swapCastIndex];
+  const id=cur?.mediaId??cur?.assetId??'';
+  if(id.includes('blue'))return '蓝衣';
+  if(id.includes('gold'))return '金衣';
+  return id;
+ }
+ triggerActorSwap(position){
+  if(!this.canSwapActor||this.actorSwap||!this.motions.length)return false;
+  const nextIndex=(this.swapCastIndex+1)%this.swapCast.length;
+  const nextSource=this.swapCast[nextIndex];
+  const controller=new AbortController();
+  const frozenTime=this.snapshot?.actorTime??this.director?.clock.actorClipTime??0;
+  const swap={phase:'hold-out',timer:0,progress:1,frozenTime,frozenInTime:0,nextIndex,nextSource,loading:false,controller,
+   entryPromise:this.resolveActorSource(nextSource,controller.signal,this.blueprint?.cast?.[0])};
+  // Prevent unhandled rejection if aborted before commitActorSwap awaits entryPromise.
+  swap.entryPromise.catch(()=>{});
+  this.actorSwap=swap;
+  this.actorSwapScan=1;
+  const at=position??this.snapshot?.stageRoot?.center??[0,1,0];
+  this.audio.stinger(4,at,.32);
+  this.onPlaybackAction?.('swap-actor',this.director?.clock.time);
+  return true;
+ }
+ async commitActorSwap(swap){
+  const {signal}=swap.controller;
+  try{
+   const entry=await swap.entryPromise;
+   if(signal.aborted||this.disposed||this.actorSwap!==swap)return;
+   const prevTransform=this.motions[0]?.transform??null;
+   this.performerLoad?.abort();
+   this.performerLoad=swap.controller;
+   this.clearMotions();
+   const token=await this.media.loadMotion(entry,signal);
+   if(signal.aborted||this.disposed||this.actorSwap!==swap){
+    this.media.releaseMotion(token);
+    return;
+   }
+   const center=this.preview?[0,0,0]:this.director?.root.pose?.center??[0,0,-4.2];
+   const transform=prevTransform??{anchor:{x:center[0],y:center[1],z:center[2]},
+    height:entry.defaultHeight??1.6,yaw:this.preview?0:this.director?.root.pose?.yaw??0};
+   this.motions=[{kind:'motion',entry,id:++this.motionSerial,token,onFloor:true,transform}];
+   this.display={phase:'visible',progress:1,transition:null};
+   const newLen=this.media.readMotion(token)?.duration||this.director?.length||10;
+   if(this.director){
+    this.director.length=newLen;
+   }
+   swap.frozenInTime=0;
+   this.swapCastIndex=swap.nextIndex;
+   swap.phase='in';
+   swap.progress=0;
+   this.actorSwapScan=0;
+   this.audio.stinger(6,this.snapshot?.stageRoot?.center??[0,1,0],.26);
+  }catch(error){
+   if(signal.aborted||error?.name==='AbortError'||this.disposed)return;
+   if(this.actorSwap===swap){
+    this.actorSwap=null;
+    this.actorSwapScan=1;
+   }
+   this.onError?.(error,'actor-swap');
+  }
+ }
+ updateActorSwap(elapsed){
+  const swap=this.actorSwap;
+  if(!swap){this.actorSwapScan=1;return;}
+  if(swap.phase==='hold-out'){
+   swap.timer+=elapsed;
+   this.actorSwapScan=1;
+   if(swap.timer>=SWAP_HOLD_OUT_MS){
+    swap.phase='out';
+    swap.progress=1;
+   }
+  }else if(swap.phase==='out'){
+   swap.progress=Math.max(0,swap.progress-elapsed/SWAP_SCAN_OUT_MS);
+   this.actorSwapScan=swap.progress;
+   if(swap.progress===0&&!swap.loading){
+    swap.loading=true;
+    swap.phase='loading';
+    this.commitActorSwap(swap);
+   }
+  }else if(swap.phase==='loading'){
+   this.actorSwapScan=0;
+  }else if(swap.phase==='in'){
+   swap.progress=Math.min(1,swap.progress+elapsed/SWAP_SCAN_IN_MS);
+   this.actorSwapScan=swap.progress;
+   if(swap.progress>=1){
+    swap.phase='hold-in';
+    swap.timer=0;
+    this.actorSwapScan=1;
+   }
+  }else if(swap.phase==='hold-in'){
+   swap.timer+=elapsed;
+   this.actorSwapScan=1;
+   if(swap.timer>=SWAP_HOLD_IN_MS){
+    this.pendingClipAnchor=swap.frozenInTime;
+    this.actorSwap=null;
+    this.actorSwapScan=1;
+   }
+  }
  }
  applyBlueprint(show,{restart=false,reloadActor=false,actor}={}){
   this.queued={show,restart,actor,reloadActor:reloadActor||!!this.queued?.reloadActor};
@@ -530,6 +679,7 @@ export class PremiereScene extends XRObjectScene{
  }
  dispose(){
   if(this.disposed)return;
+  this.cancelActorSwap();
   this.realityConsole?.dispose();
   this.releaseTasks?.();
   this.castRequest?.abort();this.editRequest?.abort();this.dropHeld();
@@ -578,6 +728,9 @@ export class PremiereScene extends XRObjectScene{
   return {...actor.transform,...target.transform};
  }
  replay(){
+  this.cancelActorSwap();
+  this.actorClipOffset=0;
+  this.pendingClipAnchor=null;
   this.resetPlacement();
   this.onPlaybackAction?.('replay',this.director.clock.time);
   this.returnAge=null;
@@ -607,6 +760,7 @@ export class PremiereScene extends XRObjectScene{
  }
  async switchStage(id){
   if(!venues.includes(id)||this.disposed)return;
+  this.cancelActorSwap();
   const d=this.director;
   if(d){d.playing=false;d.clock.suspend();}
   this.input.reset();this.resetPlacement();this.closeSandbox();
@@ -666,6 +820,7 @@ export class PremiereScene extends XRObjectScene{
    this.audio.muted=!this.audio.muted;
    if(!this.audio.muted)this.audio.unlock();
   }else if(action==='palm')this.palmMode=!this.palmMode;
+  else if(action==='swap-actor')this.triggerActorSwap(position);
   else if(action==='lens')d.toggleLens();
   else if(action==='sandbox'){
    if(this.sandbox)this.closeSandbox();else this.sandbox=true;
@@ -819,10 +974,11 @@ export class PremiereScene extends XRObjectScene{
   // down. Hysteresis keeps the dock stable while aiming at its second row.
   this.showPerformanceDock=!this.preview&&onStage&&!standby&&m[9]>(this.showPerformanceDock ? .14 : .32);
   const placement=!this.editor&&!this.preview&&cardOwner==null&&!this.cardHeld&&
-   !this.heldBody&&!d.viewerLens&&!this.palmMode&&!this.palmAnchor&&!this.scrubbing;
+   !this.heldBody&&!d.viewerLens&&!this.palmMode&&!this.palmAnchor&&!this.scrubbing&&!this.actorSwap;
   const manipulating=this.placementGesture?.phase==='locked'||this.placementGesture?.phase==='priming'||
    this.placementGesture?.strength>0;
   const user=this.input.update(inputs,{dock:d.pill,core:this.core,performing,standby,placement,manipulating,
+   allowActorSwap:this.swapCast.length>1&&!this.actorSwap,
    enabled:!this.preview&&!arriving&&this.stageStatus==='ready'&&!this.venueChange,props:this.grabTargets,interactions:flags});
   if(user.scrub&&(!this.scrubbing||this.scrubbing===user.scrub.id)){
    this.scrubbing=user.scrub.id;
@@ -845,7 +1001,11 @@ export class PremiereScene extends XRObjectScene{
    this.palmAnchor=this.spectatorPalm;this.palmScan=1;
   }else if(this.standby||t<line.awakenAtSec){
    if(this.palmAnchor||this.palmMode||this.placementGesture||this.palmScan<1||this.hasPlacement)this.resetPlacement();
-  }else this.updatePalmAnchor(user.palm??(this.palmMode?atView(m,0,-.16,.82):null),elapsed);
+   if(this.actorSwap)this.cancelActorSwap();
+  }else{
+   this.updatePalmAnchor(user.palm??(this.palmMode?atView(m,0,-.16,.82):null),elapsed);
+   this.updateActorSwap(elapsed);
+  }
   // The legacy gesture recognizers receive no sources. Their scene still owns
   // anchoring, room surfaces, asset lifetimes, physics and the sole director tick.
   const state=super.frame({...frame,inputs:[],planes:[]});
@@ -885,7 +1045,7 @@ export class PremiereScene extends XRObjectScene{
    const [actor,...rest]=state.motions;
    const placed=this.placeActor(state,actor,frame,elapsed,user.telekinesis);
    const transform=performanceTransform(placed,'palm',this.palmAnchor,m.slice(12,15));
-   state.motions=[{...actor,transform,scanProgress:this.palmScan},...rest];
+   state.motions=[{...actor,transform,scanProgress:Math.min(this.palmScan,this.actorSwapScan)},...rest];
   }else this.placementGesture=null;
   if(this.preview&&this.spectatorTelekinesis){
    state.telekinesis=this.spectatorTelekinesis;
@@ -905,10 +1065,20 @@ export class PremiereScene extends XRObjectScene{
   if(this.spectatorSnapImpact&&!snapImpactState(this.spectatorSnapImpact,time)){
    this.spectatorSnapImpact=null;
   }
+  const dockInteractions={
+   snap:this.wantsStandby(),
+   swap:this.swapCast.length>1,
+   swapName:this.swapCastName||'',
+   move:flags?.allowTelekinesis!==false,
+   lens:flags?.allowXrayLens!==false,
+   palm:flags?.allowPalmMode!==false,
+   grab:flags?.allowPropGrab!==false&&(this.grabTargets?.length>0||!!this.relic),
+   ignite:flags?.allowIgnite!==false&&!!blueprint?.effects?.some(e=>e.type==='star-core'&&e.enabled),
+  };
   const pill=!this.kioskLock&&!this.preview&&!arriving&&d.pill.pose?d.pill.view(frame,{standby:this.standby,playing:d.playing&&!timecode.ended,ended:timecode.ended,
    skippable:timecode.time<line.introDuration,title:blueprint?.title??d.show?.programme?.title,time:timecode.time,duration:line.duration,continuous:!!line.continuous,
    inVR:this.isInVr,opaque:this.stageOpaque,muted:this.audio.muted,lens:d.viewerLens,
-   palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox,cinemaMode:this.cinemaMode}):null;
+   palm:this.palmMode,reduced:this.intro.reducedMotion,sandbox:this.sandbox,cinemaMode:this.cinemaMode,interactions:dockInteractions}):null;
   const relic=this.relic?.observe();
   if(relic&&autoLamp){relic.intensity=lampFx.intensity;relic.color=lampFx.color;}
   const interaction={relic,touch,origin,viewer:m,core:this.core,ignitedAt:this.ignitedAt,
@@ -920,9 +1090,22 @@ export class PremiereScene extends XRObjectScene{
   const rays=this.preview&&this.spectatorRays?.length?this.spectatorRays:user.rays;
   const snapFeedback=this.preview&&this.spectatorSnapFeedback?this.spectatorSnapFeedback:user.charge;
   const snapImpact=this.preview&&this.spectatorSnapImpact?this.spectatorSnapImpact:state.snapImpact;
+  const swap=this.actorSwap;
+  if(swap){
+   state.actorTime=swap.phase==='in'||swap.phase==='hold-in'?swap.frozenInTime:swap.frozenTime;
+  }else{
+   if(this.pendingClipAnchor!=null&&state.actorTime!=null){
+    this.actorClipOffset=this.pendingClipAnchor-state.actorTime;
+    this.pendingClipAnchor=null;
+   }
+   if(this.actorClipOffset&&state.actorTime!=null){
+    const len=this.director?.length||10;
+    state.actorTime=len>0?((state.actorTime+this.actorClipOffset)%len+len)%len:Math.max(0,state.actorTime+this.actorClipOffset);
+   }
+  }
   return this.snapshot={...state,line,profile,pill,zone,rays,handInputs,wantsVirtualHands:this.wantsVirtualHands,
-   interaction,blackout,
+   interaction,blackout,standby:this.standby,swapCastName:this.swapCastName,
    guides:[],...(arriving?arrivalPanel(this,frame,state.state):blackout?standbyPanel(this,frame,state.state):{panel:null}),
-   snapFeedback,snapImpact,playbackRate:timecode.playing?this.playbackRate:0};
+   snapFeedback,snapImpact,playbackRate:!swap&&timecode.playing?this.playbackRate:0};
  }
 }

@@ -5,6 +5,7 @@ import {XRObjectRenderer} from '../objects/renderer.js';
 import {XRObjectScene} from '../objects/scene.js';
 import {ShowAudio} from '../objects/show-audio.js';
 import {DesktopTarget,fitDesktopSize} from '../objects/stage/desktop-target.js';
+import * as optics from '../objects/stage/optics-v2.js';
 import {validateIntro} from '../objects/stage/opening.js';
 import {introFragment,readIntroLink} from '../objects/stage/intro-link.js';
 import {Vector3} from '../../vendor/three/build/three.module.min.js';
@@ -112,6 +113,7 @@ function reusePausedFrame(s,state,view){
  const {anchor,height,yaw}=motion.transform;
  const key=[canvas.width,canvas.height,s.target.hdr,s.fxaa,s.renderer.desktopOptions.bloom,
   stage.quality,stage.light,stage.accumulation,stage.adaptive.level,stage.pulse,
+  stage.opticsV2?.reflection,stage.opticsV2?.actorFusion,
   state.clock.time,state.actorTime,state.intro.reducedMotion,
   anchor.x,anchor.y,anchor.z,height,yaw,motion.scanProgress,
   ...view.matrix,...view.projection];
@@ -178,6 +180,9 @@ function link(){
  const q=new URLSearchParams({stage:$('stage').value,showcase:'1',path:$('path').value,tier:$('quality').value});
  q.set('content',$('actor').value||'local-3dgs-sequence');
  for(const key of ['adaptive','adaptiveMax','gpuTimer'])if(param.has(key))q.set(key,param.get(key));
+ const dOpt=director()?.adaptive?.opticalOptions;
+ if(dOpt?.reflection!==undefined)q.set('reflection',dOpt.reflection?'1':'0');
+ if(dOpt?.actorFusion!==undefined)q.set('actorFusion',dOpt.actorFusion?'1':'0');
  const op=introSettings();
  if(q.get('stage')!=='studio'){q.set('intro',op.preset);q.set('mode',op.mode);q.set('motion',op.reducedMotion?'reduced':'normal');}
  const target=session?.scene.venueChange?.target??director()?.target;
@@ -192,6 +197,11 @@ function settings(){
  if(!d)return;
  d.accumulation=$('path').value;d.quality=$('quality').value;
  d.light=Number($('light').value);
+ if(d.adaptive){
+  const opt=d.adaptive.opticalOptions;
+  opt.reflection=$('waterRefl').getAttribute('aria-pressed')==='true';
+  opt.actorFusion=$('actorFusion').getAttribute('aria-pressed')==='true';
+ }
  text('level',Math.round(d.light*100)+'%');progress($('light'));link();
 }
 async function select(id){
@@ -248,9 +258,15 @@ async function init(){
  const target=new DesktopTarget(gl);
  const renderer=new XRObjectRenderer(gl,'high');
  renderer.desktopTarget=target;renderer.desktopOptions={bloom:saved?.bloom??true};
+ renderer.enableReflection(optics);
  const scene=new XRObjectScene(R,actors,{media:renderer.api,preferred:actors[0].id,exit(){},
   preview:true,virtual:false,environment:{id:'mr'},audio});
+ scene.enableOptics=true;
  scene.reset('desktop');
+ const reqRefl=param.get('reflection');
+ const reqFusion=param.get('actorFusion');
+ pressed('waterRefl',reqRefl==='1'||reqRefl==='on');
+ pressed('actorFusion',!(reqFusion==='0'||reqFusion==='off'));
  scene.introConfig=imported;
  const autoIntro=param.has('intro')&&param.get('preview')!=='1';
  scene.autoIntro=autoIntro&&!saved?.actor;
@@ -425,6 +441,22 @@ function bind(){
   options.bloom=!options.bloom;pressed('bloom',options.bloom);
  };
  $('fxaa').onclick=()=>{if(session){session.fxaa=!session.fxaa;pressed('fxaa',session.fxaa);}};
+ $('waterRefl').onclick=()=>{
+  const next=$('waterRefl').getAttribute('aria-pressed')!=='true';
+  pressed('waterRefl',next);
+  const opt=director()?.adaptive?.opticalOptions;
+  if(opt)opt.reflection=next;
+  if(session)session.still=null;
+  link();
+ };
+ $('actorFusion').onclick=()=>{
+  const next=$('actorFusion').getAttribute('aria-pressed')!=='true';
+  pressed('actorFusion',next);
+  const opt=director()?.adaptive?.opticalOptions;
+  if(opt)opt.actorFusion=next;
+  if(session)session.still=null;
+  link();
+ };
  $('shot').onclick=()=>capture.shot($('stage').value);
  $('record').disabled=!canvas.captureStream||!window.MediaRecorder;
  $('record').onclick=()=>{try{capture.toggle($('stage').value);}catch(e){error(e);}};

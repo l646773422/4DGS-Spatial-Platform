@@ -1,0 +1,19 @@
+cinema-dome
+
+Original staging, alpine terrain composition, 16K Cycles OptiX vista render,
+and baked photogrammetry lakeside terrace by LUMINA.
+This work incorporates the following CC0-1.0 assets from Poly Haven.
+https://polyhaven.com/license
+
+drakensberg_solitary_mountain_puresky by Dimitrios Savva, Jarod Guest  https://polyhaven.com/a/drakensberg_solitary_mountain_puresky
+boulder_01 by Rico Cilliers  https://polyhaven.com/a/boulder_01
+rock_moss_set_02 by Kless Gyzen  https://polyhaven.com/a/rock_moss_set_02
+rock_07 by Jenelle van Heerden  https://polyhaven.com/a/rock_07
+fir_tree_01 by Rob Tuytel, Rico Cilliers  https://polyhaven.com/a/fir_tree_01
+slate_floor_02 by Dimitrios Savva  https://polyhaven.com/a/slate_floor_02
+lichen_rock by Rico Cilliers  https://polyhaven.com/a/lichen_rock
+rock_pitted_mossy by Dimitrios Savva, Rico Cilliers  https://polyhaven.com/a/rock_pitted_mossy
+river_small_rocks by Rob Tuytel, Rico Cilliers  https://polyhaven.com/a/river_small_rocks
+snow_02 by Rob Tuytel  https://polyhaven.com/a/snow_02
+rock_face_03 by Dario Barresi, Rico Cilliers  https://polyhaven.com/a/rock_face_03
+aerial_grass_rock by Rob Tuytel  https://polyhaven.com/a/aerial_grass_rock

@@ -133,7 +133,7 @@ export class SequenceWorkerClient {
       forceFloat32: this.actor.bench?.plyHalf === false,
       filterIsolated: this.sequence.filterIsolated === true,
       pruneFloaters: this.actor.bench?.pruneFloaters === true,
-      file: frame.file, offset: frame.offset, byteLength: frame.byteLength,
+      file: frame.file, offset: frame.offset, byteLength: payload && reader?.transcoded ? payload.byteLength : frame.byteLength,
       cameraBack: [...cameraBack], needCalibration,
     }, payload ? [payload] : [], 30000);
   }
