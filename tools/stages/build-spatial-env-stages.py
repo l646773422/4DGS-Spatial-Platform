@@ -963,6 +963,56 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
         mesh_cache[e["guid"]] = (e["guid"], raw["name"] or name, arrays, idx, raw["parts"])
         return mesh_cache[e["guid"]]
 
+    # Decode exact bone-0 skinning matrix (invBind * restPose) for rigid skeletal meshes
+    # (fixes YangShuo zhufa_mesh bamboo raft/lantern/fishing net which are authored 26.5m away in Maya
+    #  bind pose and positioned onto the river reflection beneath the cormorant bird by bone 'zhufa03').
+    skeleton_bone0_cache: dict[str, tuple[list[list[float]], list[float]] | None] = {}
+
+    def get_skeleton_bone0_skin(mesh_name: str):
+        if mesh_name in skeleton_bone0_cache:
+            return skeleton_bone0_cache[mesh_name]
+        # Match skeleton asset sitting next to the mesh in the bundle path hierarchy
+        mesh_entry = by_name.get("mesh", {}).get(mesh_name)
+        skel_entry = None
+        if mesh_entry:
+            prefix = mesh_entry["path"].rsplit("/", 1)[0] + "/"
+            for a in assets:
+                if a["type"] == "skeleton" and a["path"].startswith(prefix):
+                    skel_entry = a
+                    break
+        if not skel_entry:
+            skeleton_bone0_cache[mesh_name] = None
+            return None
+        skel_path = bdir / f"{skel_entry['guid']}.skeleton.data"
+        if not skel_path.exists():
+            skeleton_bone0_cache[mesh_name] = None
+            return None
+        d = skel_path.read_bytes()
+        m_pos = d.find(b"TSimdVector<float>")
+        if m_pos < 0:
+            skeleton_bone0_cache[mesh_name] = None
+            return None
+        inv_bind = []
+        pos = m_pos
+        for _ in range(4):
+            t0 = d.find(b"\x09", pos)
+            if t0 < 0 or t0 + 36 > len(d):
+                skeleton_bone0_cache[mesh_name] = None
+                return None
+            inv_bind.append([struct.unpack_from("<d", d, t0 + k * 9 + 1)[0] for k in range(4)])
+            pos = t0 + 36
+        t_pos = d.find(b"ecs::resource::Transform", pos)
+        bpos = [0.0, 0.0, 0.0]
+        if t_pos >= 0:
+            v_pos = d.find(b"TVector3", t_pos)
+            if v_pos >= 0:
+                t0 = d.find(b"\x09", v_pos)
+                if t0 >= 0 and t0 + 27 <= len(d):
+                    bpos = [struct.unpack_from("<d", d, t0 + k * 9 + 1)[0] for k in range(3)]
+        res = (inv_bind, bpos)
+        skeleton_bone0_cache[mesh_name] = res
+        return res
+
     def resolve_tex(t: dict):
         p = t.get("path") or ""
         return (
@@ -1115,7 +1165,11 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
         ao_texcoord = 0
         spatial_water: dict | None = None
         spatial_flipbook: dict | None = None
+        spatial_cloud: dict | None = None
         keep_pbr_slots = False
+        is_flow_cloud = is_cloud and m is not None and any(
+            t["sampler"] in ("mask_tex", "MaskTex") for t in m.get("textures", [])
+        )
 
         if is_glass:
             if spec["id"] == "beachfront-cinema":
@@ -1310,6 +1364,36 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             mode = "OPAQUE"
             need_alpha = False
             spatial_water = {"mode": "twilight-sea", "shift": list(spec["shift"])}
+        elif is_flow_cloud and base_entry is not None:
+            # Authentic SpatialSystemEnv.apk dual-phase flowmap drifting cloud (YangShuo 48.shader_origin_mtlx.data)
+            keep_pbr_slots = True
+            mode = "TRANSPARENT"
+            need_alpha = True
+            src_png = tex_dir / f"{base_entry['guid']}.png"
+            if src_png.exists():
+                kk = "uastc_srgb" if use_ktx2 else None
+                ti = add_texture_deferred(
+                    ("cloud_main", base_entry["guid"], use_ktx2),
+                    lambda p=src_png, md=spec["maxAlphaTex"], k=kk: encode_image_bytes(p, True, md, ktx_kind=k),
+                    f"cloud_{base_entry['guid']}",
+                )
+            flow_e = by_sampler_all.get("mask_tex") or by_sampler_all.get("MaskTex")
+            if flow_e and (tex_dir / f"{flow_e['guid']}.png").exists():
+                pflow = tex_dir / f"{flow_e['guid']}.png"
+                emissive_ti = add_texture_deferred(
+                    ("cloud_flow", flow_e["guid"], use_ktx2),
+                    lambda p=pflow, uk=use_ktx2: encode_normal_bytes(p, 512, use_ktx2=uk, is_normal=False),
+                    f"cloud_flow_{flow_e['guid']}",
+                )
+            flow_v = _u_floats("flow", [2.0, 1.0, 0.0, 0.0])
+            spatial_cloud = {
+                "flow": [flow_v[0], flow_v[1]],
+                "timeScale": _u_floats("time_scale", [0.05])[0],
+                "flowOffset": _u_floats("flow_offset", [0.5])[0],
+                "flowStrength": _u_floats("flow_strength", [0.05])[0],
+                "driftSpeed": [0.018, 0.002],
+                "hasFlowMap": emissive_ti is not None,
+            }
         elif base_entry is not None:
             src_png = tex_dir / f"{base_entry['guid']}.png"
             op_png = (tex_dir / f"{opacity_entry['guid']}.png") if opacity_entry else None
@@ -1346,6 +1430,8 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
             extras["spatialWater"] = spatial_water
         if spatial_flipbook is not None:
             extras["spatialFlipbook"] = spatial_flipbook
+        if spatial_cloud is not None:
+            extras["spatialCloud"] = spatial_cloud
         if is_cloud or is_shadow or is_glass or is_coastal_fanshe:
             extras["spatialSoftOverlay"] = True
 
@@ -1448,9 +1534,39 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
                 world_pos[vi * 3 + 1] = vy + (tmp[vi * 3 + 1] - vy) * sk
                 world_pos[vi * 3 + 2] = vz + (tmp[vi * 3 + 2] - vz) * sk
         else:
+            # Apply rigid bone-0 rest-pose skinning for YangShuo zhufa_mesh boat/net/lantern parts
+            # (keeps boat grounded flush on water & its baked reflection directly under the cormorant bird).
+            skin_bone0 = None
+            if (
+                spec["id"] == "yangshuo-karst"
+                and comp(e, "AnimGraphComponent") is not None
+                and "BONE_INDICES" in arrays
+                and "bird" not in ename_l
+            ):
+                bi_vals = arrays["BONE_INDICES"][1]
+                bw_vals = arrays.get("BONE_WEIGHTS", (0, None))[1]
+                stride = arrays["BONE_INDICES"][0]
+                is_rigid_b0 = True
+                for k in range(0, min(len(bi_vals), stride * 64), stride):
+                    for j in range(stride):
+                        w_val = bw_vals[k + j] if bw_vals is not None else 1.0
+                        if w_val > 0.001 and abs(bi_vals[k + j]) > 1e-4:
+                            is_rigid_b0 = False
+                            break
+                    if not is_rigid_b0:
+                        break
+                if is_rigid_b0:
+                    skin_bone0 = get_skeleton_bone0_skin(e["name"])
+
             y_lift = 0.016 if "dibiao_shadow" in ename_l else 0.0
             for vi in range(vc):
                 x, y, z = pos_raw[vi * 3], pos_raw[vi * 3 + 1], pos_raw[vi * 3 + 2]
+                if skin_bone0 is not None:
+                    M, bp = skin_bone0
+                    sx = x * M[0][0] + y * M[1][0] + z * M[2][0] + M[3][0] + bp[0]
+                    sy = x * M[0][1] + y * M[1][1] + z * M[2][1] + M[3][1] + bp[1]
+                    sz = x * M[0][2] + y * M[1][2] + z * M[2][2] + M[3][2] + bp[2]
+                    x, y, z = sx, sy, sz
                 wx = W[0][0] * x + W[0][1] * y + W[0][2] * z + W[0][3]
                 wy = W[1][0] * x + W[1][1] * y + W[1][2] * z + W[1][3]
                 wz = W[2][0] * x + W[2][1] * y + W[2][2] * z + W[2][3]
@@ -1602,6 +1718,9 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
 
             gl_meshes.append({"name": meshname, "primitives": primitives})
             node_extras = {"spatialDist": round(mean_dist, 2)}
+            dog = comp(e, "DrawOrderGroupComponent")
+            if dog is not None and dog.get("path"):
+                node_extras["spatialDrawOrder"] = int(dog.get("order", 0))
             if is_sky:
                 node_extras["spatialSky"] = True
             nodes.append({"name": e["name"], "mesh": len(gl_meshes) - 1, "extras": node_extras})

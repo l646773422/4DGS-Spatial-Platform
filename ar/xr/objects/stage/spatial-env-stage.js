@@ -328,7 +328,6 @@ function patchUnlitMaterial(material,uniforms,{
     vec3 scene=(bc+sqrt(max(vec3(0.),bc*bc+.56*ac*c0)))/(2.*ac);
     outgoingLight=displayLinear(scene*gain);
     ${isAdditive?'outgoingLight*=diffuseColor.a;diffuseColor.a=1.;':''}
-    ${isTransparent&&!isAdditive?'diffuseColor.a*=clamp(gain,0.,1.);':''}
     #include <opaque_fragment>`)
    .replace('#include <dithering_fragment>',`
     gl_FragColor.rgb+=displayNoise()*step(.0001,gain)*mix(1./1800.,1./255.,stageSDR());`);
