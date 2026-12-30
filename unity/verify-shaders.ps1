@@ -76,10 +76,13 @@ float4x4 unity_MatrixVP;
 float4x4 unity_MatrixV;
 float3 _WorldSpaceCameraPos;
 #define TEXTURE2D(name) Texture2D name
+#define TEXTURECUBE(name) TextureCube name
 #define SAMPLER(name) SamplerState name
 #define SAMPLE_TEXTURE2D(tex, samp, uv) tex.Sample(samp, uv)
 #define SAMPLE_TEXTURE2D_BIAS(tex, samp, uv, bias) tex.SampleBias(samp, uv, bias)
 #define SAMPLE_TEXTURE2D_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)
+#define SAMPLE_TEXTURECUBE(tex, samp, dir) tex.Sample(samp, dir)
+#define SAMPLE_TEXTURECUBE_LOD(tex, samp, dir, lod) tex.SampleLevel(samp, dir, lod)
 #define CBUFFER_START(name) cbuffer name {
 #define CBUFFER_END }
 #define UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -94,7 +97,7 @@ float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)
 float3 GetCameraPositionWS() { return _WorldSpaceCameraPos; }
 float4 ComputeScreenPos(float4 pos) { float4 o = pos * 0.5; o.xy = float2(o.x, o.y) + o.w; o.zw = pos.zw; return o; }
 "@
-foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow", "LuminaAmbientMote")) {
+foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow", "LuminaAmbientMote", "LuminaSponzaDualUv", "LuminaXiataTerrain", "LuminaXiataFoliage", "LuminaPanoramaMeadowSky", "LuminaHybridGrass")) {
     $src = Get-Content -Raw "$shDir\$shName.shader"
     if ($src -notmatch "(?s)HLSLPROGRAM(.*?)ENDHLSL") {
         throw "Could not extract HLSLPROGRAM from $shName.shader"

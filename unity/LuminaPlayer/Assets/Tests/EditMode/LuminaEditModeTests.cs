@@ -65,7 +65,12 @@ namespace Lumina.Tests
                 "Assets/Shaders/LuminaSpatialEnvUnlit.shader",
                 "Assets/Shaders/LuminaSpatialEnvWater.shader",
                 "Assets/Shaders/LuminaSpatialEnvFlipbook.shader",
-                "Assets/Shaders/LuminaSpatialEnvContactShadow.shader"
+                "Assets/Shaders/LuminaSpatialEnvContactShadow.shader",
+                "Assets/Shaders/LuminaSponzaDualUv.shader",
+                "Assets/Shaders/LuminaXiataTerrain.shader",
+                "Assets/Shaders/LuminaXiataFoliage.shader",
+                "Assets/Shaders/LuminaPanoramaMeadowSky.shader",
+                "Assets/Shaders/LuminaHybridGrass.shader"
             };
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");

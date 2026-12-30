@@ -67,6 +67,8 @@ namespace Lumina.Tests
             Run("CameraBreathingEvaluator desktop breath, comfort zeroing & VR 6DoF anti-sickness iron rule", TestCameraBreathingEvaluator);
             Run("StandbyPlaqueFollowSolver 6DoF yaw deadzone, smooth convergence, distance clamp & eye height", TestStandbyPlaqueFollowSolver);
             Run("AutomationCommandParser Stage 3 actions (lobby_page, quality, flip_book, set_head_pose)", TestAutomationCommandParserStage3);
+            Run("DirectorProtocolStateMachine & DirectorSseParser (register, SSE framing, dedup, backoff, telemetry)", TestDirectorProtocolAndSse);
+            Run("Stage4StageRegistry (basketball RH->LH transform, sponza GLB extras, audio fallback, hybrid grass)", () => TestStage4StagesAndHybridGrass(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1790,6 +1792,145 @@ namespace Lumina.Tests
 
             var rHead = AutomationCommandParser.ParseActionJson("{\"action\":\"set_head_pose\",\"pos\":[0,1.55,-4.2],\"yaw\":45,\"pitch\":0}");
             Assert(rHead.Action == "set_head_pose" && rHead.YawDeg == 45f && rHead.Position.HasValue, "set_head_pose parse failed");
+        }
+
+        private static void TestDirectorProtocolAndSse()
+        {
+            // 1. Device ID sanitization & validation
+            string clean = DirectorProtocolStateMachine.SanitizeDeviceId("unity pc.dev#01");
+            Assert(DirectorProtocolStateMachine.IsValidDeviceId(clean), $"Sanitized deviceId invalid: {clean}");
+
+            // 2. Register payload stays strictly under director_hub.py 16 KiB limit & parses response
+            var shows = new System.Collections.Generic.List<DirectorShowEntry>();
+            for (int i = 0; i < 40; i++)
+                shows.Add(new DirectorShowEntry { Id = $"show-{i}", Title = $"剧目 {i}", StageId = $"stage-{i}" });
+            string regJson = DirectorProtocolStateMachine.SerializeRegisterPayload(
+                "unity-pc-test01", "Lumina PC Test", "LuminaNative/Unity6", false, true, "pc",
+                new[] { new DirectorCastEntry { Kind = "catalog", Id = "id01", Name = "古典舞", CastValue = "cat:id01", Ready = true } },
+                shows);
+            Assert(Encoding.UTF8.GetByteCount(regJson) <= DirectorProtocolStateMachine.MaxPayloadBytes, "Register payload exceeded 16 KiB");
+            var regObj = JObject.Parse(regJson);
+            Assert(regObj.Value<string>("deviceId") == "unity-pc-test01", "Register deviceId mismatch");
+
+            var sm = new DirectorProtocolStateMachine("unity-pc-test01", "Lumina PC Test");
+            Assert(sm.State == DirectorClientState.Dormant, "Initial state must be Dormant");
+            sm.MarkConnecting();
+            Assert(sm.State == DirectorClientState.Connecting, "Should transition to Connecting");
+            var parsedReg = DirectorProtocolStateMachine.ParseRegisterResponse("{\"deviceId\":\"unity-pc-test01\",\"name\":\"PC #1\",\"serverTime\":1730000000000,\"cursor\":5}");
+            sm.ApplyRegistration(parsedReg);
+            sm.MarkStreamOpened();
+            Assert(sm.State == DirectorClientState.Connected && sm.AssignedName == "PC #1" && sm.Cursor == 5, "Registration apply failed");
+
+            // 3. Chunked SSE framing + ping comments + command dedup + hub restart cursor reset
+            var sse = new DirectorSseParser();
+            var ev1 = sse.Feed(": ping\n\nid: 6\nevent: comm");
+            Assert(ev1.Count == 0, "Partial SSE frame must not dispatch prematurely");
+            var ev2 = sse.Feed("and\ndata: {\"cmdId\":6,\"seq\":6,\"action\":\"selectShow\",\"payload\":{\"showId\":\"basketball-arena\",\"autoStart\":true}}\n\n");
+            Assert(ev2.Count == 1 && ev2[0].EventType == "command" && ev2[0].Id == "6", "SSE command frame parse failed");
+            Assert(DirectorProtocolStateMachine.TryParseCommandEnvelope(ev2[0].Data, out var cmd6), "Command envelope parse failed");
+            Assert(sm.TryAcceptCommand(cmd6), "Fresh seq=6 command must be accepted");
+            Assert(!sm.TryAcceptCommand(cmd6), "Duplicate seq=6 command must be rejected");
+            Assert(sm.LastProcessedSeq == 6 && sm.LastCommandAction == "selectShow" && sm.ExecutedCommandCount == 1, "State machine seq tracking mismatch");
+
+            // Hub restart resets cursor cleanly when server cursor < local cursor
+            sm.ApplyRegistration(new DirectorRegisterResponse { DeviceId = "unity-pc-test01", Name = "PC #1", Cursor = 0 });
+            Assert(sm.Cursor == 0 && sm.LastProcessedSeq == 0, "Hub restart must reset cursor to 0");
+
+            // 4. Exponential backoff progression & cap
+            Assert(sm.RecordFailure("drop 1") == 1000, "Backoff #1 should be 1000ms");
+            Assert(sm.RecordFailure("drop 2") == 2000, "Backoff #2 should be 2000ms");
+            Assert(sm.RecordFailure("drop 3") == 4000, "Backoff #3 should be 4000ms");
+            Assert(sm.RecordFailure("drop 4") == 8000, "Backoff #4 should be 8000ms");
+            Assert(sm.RecordFailure("drop 5") == 15000, "Backoff #5 should cap at 15000ms");
+            Assert(sm.State == DirectorClientState.Reconnecting, "Failure must enter Reconnecting state");
+
+            // 5. Telemetry & ACK JSON contain zero NaN/Infinity values
+            var snap = new DirectorTelemetrySnapshot
+            {
+                Phase = "playing",
+                ShowId = "basketball-arena",
+                StageId = "basketball-arena",
+                HasClock = true,
+                ClockTime = double.NaN,
+                Fps = float.PositiveInfinity,
+                QualityRenderScale = 0.85f
+            };
+            string telJson = DirectorProtocolStateMachine.SerializeTelemetryPayload(snap);
+            Assert(!telJson.Contains("NaN") && !telJson.Contains("Infinity"), "Telemetry JSON must never contain NaN or Infinity");
+            string ackJson = DirectorProtocolStateMachine.SerializeAckPayload(new DirectorAckPayload { CmdId = 6, Ok = true, Message = "已执行" });
+            var ackObj = JObject.Parse(ackJson);
+            Assert(ackObj.Value<int>("cmdId") == 6 && ackObj.Value<bool>("ok"), "ACK payload serialization mismatch");
+            Assert(DirectorProtocolStateMachine.NormalizeActionName("skip_intro") == "skipintro", "Action normalization failed");
+        }
+
+        private static void TestStage4StagesAndHybridGrass(string repoRoot)
+        {
+            // 1. Basketball Arena exact RH -> LH transform parity against Three.js basketball-arena.js
+            StageTransformLh bbLh = Stage4StageRegistry.ComputeBasketballArenaUnityTransform();
+            Float3[] samplePtsRh =
+            {
+                new Float3(0f, 0f, 0f),
+                new Float3(1.5f, -2.0f, 0.75f),
+                new Float3(-3.2f, 4.1f, -1.8f)
+            };
+            for (int i = 0; i < samplePtsRh.Length; i++)
+            {
+                Float3 expectedRh = Stage4StageRegistry.ApplyBasketballArenaRh(samplePtsRh[i]);
+                Float3 expectedLh = new Float3(expectedRh.X, expectedRh.Y, -expectedRh.Z);
+                // S * p_rh is what glTFast + Euler(0, 180, 0) puts in stageInstance local space
+                Float3 sP = new Float3(samplePtsRh[i].X, samplePtsRh[i].Y, -samplePtsRh[i].Z);
+                Float3 rotLh = Stage4StageRegistry.RotateVec(bbLh.RotationUnity, sP);
+                Float3 actualLh = new Float3(rotLh.X + bbLh.PositionUnity.X, rotLh.Y + bbLh.PositionUnity.Y, rotLh.Z + bbLh.PositionUnity.Z);
+                AssertNear(actualLh.X, expectedLh.X, 1e-4f, $"bb[{i}].X");
+                AssertNear(actualLh.Y, expectedLh.Y, 1e-4f, $"bb[{i}].Y");
+                AssertNear(actualLh.Z, expectedLh.Z, 1e-4f, $"bb[{i}].Z");
+            }
+
+            // 2. Real Sponza Courtyard GLB extras.albedoGain extraction
+            string sponzaGlb = Path.Combine(repoRoot, "ar", "content", "stages", "sponza-courtyard", "premiere", "stage.glb");
+            var gains = Stage4StageRegistry.ReadMaterialAlbedoGains(File.ReadAllBytes(sponzaGlb));
+            Assert(gains.Count >= 10, $"Expected >=10 Sponza albedoGain entries, got {gains.Count}");
+            AssertNear(gains["Sponza_VaultPlaster_Upper"], 1.30f, 0.01f, "Sponza_VaultPlaster_Upper albedoGain");
+            AssertNear(gains["Sponza_CourtyardBrick_Main"], 1.22f, 0.01f, "Sponza_CourtyardBrick_Main albedoGain");
+
+            // 3. Shared audio.sourceStageId resolution for all 6 Stage 4A stages (prevents LAN 404s)
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("basketball-arena") == "basketball-arena", "basketball-arena audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("sponza-courtyard") == "steppe-horizon", "sponza-courtyard audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("xiata-valley") == "steppe-horizon", "xiata-valley audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("bistro-plaza") == "steppe-horizon", "bistro-plaza audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("panorama-meadow") == "steppe-horizon", "panorama-meadow audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("steppe-horizon") == "steppe-horizon", "steppe-horizon audio");
+
+            // 4. Hybrid Grass density budgets (PC vs PICO Mobile across Low/Balanced/High presets)
+            int lowMob = Stage4StageRegistry.ComputeActiveBladeCount(Stage4StageRegistry.SteppeBaseBladeCount, QualityPresetId.Low, isMobilePlatform: true);
+            int balMob = Stage4StageRegistry.ComputeActiveBladeCount(Stage4StageRegistry.SteppeBaseBladeCount, QualityPresetId.Balanced, isMobilePlatform: true);
+            int hiDesk = Stage4StageRegistry.ComputeActiveBladeCount(Stage4StageRegistry.SteppeBaseBladeCount, QualityPresetId.High, isMobilePlatform: false);
+            Assert(lowMob < balMob && balMob < hiDesk && hiDesk == Stage4StageRegistry.SteppeBaseBladeCount,
+                $"Grass density budget ordering invalid: lowMob={lowMob}, balMob={balMob}, hiDesk={hiDesk}");
+
+            // 5. Steppe & Meadow deterministic blade generation + boot clearing + wind wave + parting
+            var steppeBlades = Stage4StageRegistry.GenerateSteppeGrassInstances();
+            Assert(steppeBlades.Length >= 14000, $"Expected >=14000 steppe blades, got {steppeBlades.Length}");
+            for (int i = 0; i < steppeBlades.Length; i++)
+            {
+                float r = MathF.Sqrt(steppeBlades[i].RootX * steppeBlades[i].RootX + steppeBlades[i].RootZ * steppeBlades[i].RootZ);
+                Assert(r >= 0.179f && r <= 11.01f, $"Steppe blade {i} out of radial bounds: r={r}");
+                Assert(steppeBlades[i].Height > 0.02f && steppeBlades[i].Width > 0.004f, $"Steppe blade {i} invalid size");
+            }
+
+            var meadowBlades = Stage4StageRegistry.GenerateMeadowGrassInstances();
+            Assert(meadowBlades.Length == Stage4StageRegistry.MeadowBaseBladeCount, $"Expected 12000 meadow blades, got {meadowBlades.Length}");
+
+            float hCenter = Stage4StageRegistry.SteppeFieldHeight(0f, 0f);
+            AssertNear(hCenter, 0f, 1e-5f, "Steppe field height at center must be 0");
+            float w0 = Stage4StageRegistry.EvaluateWindWave(1.2f, -2.5f, 0.0f);
+            float w1 = Stage4StageRegistry.EvaluateWindWave(1.2f, -2.5f, 1.0f);
+            Assert(MathF.Abs(w0 - w1) > 0.05f, "Wind wave must evolve over time");
+
+            var (pdx, pdz) = Stage4StageRegistry.EvaluateBootParting(0.20f, 0f, 0f, 0f, 0.50f, 0.18f);
+            Assert(pdx > 0.04f && MathF.Abs(pdz) < 1e-5f, "Boot parting must push blade outward away from dancer");
+            var (farDx, farDz) = Stage4StageRegistry.EvaluateBootParting(2.0f, 0f, 0f, 0f, 0.50f, 0.18f);
+            AssertNear(farDx, 0f, 1e-6f, "Far blade must have 0 boot parting");
         }
     }
 }

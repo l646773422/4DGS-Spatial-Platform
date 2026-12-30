@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage3",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage4a",
     [int]$Port = 18765,
     [int]$LanSmokePort = 18789,
     [int]$Width = 1280,
@@ -107,7 +107,7 @@ function Test-PngNotSolid([string]$pngPath) {
     }
 }
 
-Write-Host "=== Lumina Native Player PC Stage 3 E2E Verification ===" -ForegroundColor Cyan
+Write-Host "=== Lumina Native Player PC Stage 4A E2E Verification ===" -ForegroundColor Cyan
 Write-Host "  Exe:     $ExePath"
 Write-Host "  OutDir:  $OutDir"
 Write-Host "  CWD:     $isolatedCwd (isolated outside repo)"
@@ -115,6 +115,7 @@ Write-Host "  Port:    $Port"
 
 $argList = @(
     "--automation-port", $Port.ToString(),
+    "--offline",
     "-screen-width", $Width.ToString(),
     "-screen-height", $Height.ToString(),
     "-screen-fullscreen", "0",
@@ -339,9 +340,9 @@ try {
     Start-Sleep -Milliseconds 300
     Save-AutoScreenshot "08_back_to_lobby.png" | Out-Null
 
-    # Step 7: Stage 3 - Online Full-Catalog Pagination Smoke Test (temporary local serve.py)
+    # Step 7: Stage 4A - Online serve.py Remote Director E2E + Pagination + 6 Stages Visual Acceptance
     if (-not $SkipOnlinePaginationSmoke) {
-        Write-Host "`n[Step 7] Stage 3: Online Full-Catalog Pagination Smoke (temporary serve.py :$LanSmokePort)" -ForegroundColor Yellow
+        Write-Host "`n[Step 7] Stage 4A: Online serve.py Remote Director E2E + 6 Stages (temporary serve.py :$LanSmokePort)" -ForegroundColor Yellow
         $servePy = Join-Path $RepoRoot "serve.py"
         Assert-True (Test-Path -LiteralPath $servePy) "Found repo serve.py at $servePy"
         $pyCmd = Get-Command python -ErrorAction SilentlyContinue
@@ -369,7 +370,24 @@ try {
                 $rConn = Invoke-AutoAction @{ action = "connect_lan"; url = $lanUrl }
                 Assert-True ($rConn.ok -eq $true -and $rConn.connected -eq $true -and $rConn.totalShowCount -ge 28 -and $rConn.lobbyTotalPages -ge 4) "Connected to temporary serve.py (totalShows=$($rConn.totalShowCount), pages=$($rConn.lobbyTotalPages))"
 
-                # Flip to Page 2 and wait for covers
+                # Wait for Unity RemoteDirectorClient to register & open SSE stream with serve.py DirectorHub
+                $dirReady = Wait-Until {
+                    $st = Invoke-AutoGet "/state" 5
+                    if ($st.directorConnected -and -not [string]::IsNullOrWhiteSpace($st.directorClientId)) { return $st }
+                    return $null
+                } 10000 200
+                if ($null -eq $dirReady) { $dirReady = Invoke-AutoGet "/state" 5 }
+                Assert-True ($dirReady.directorConnected -eq $true -and -not [string]::IsNullOrWhiteSpace($dirReady.directorClientId)) "Unity RemoteDirectorClient connected to serve.py (clientId=$($dirReady.directorClientId), name=$($dirReady.directorDeviceName))"
+
+                $hubDevices = Wait-Until {
+                    $d = Invoke-RestMethod -Uri "$lanUrl/ar/api/director/devices" -Method Get -TimeoutSec 5
+                    $match = @($d.devices | Where-Object { $_.deviceId -eq $dirReady.directorClientId -and $_.online -eq $true })
+                    if ($match.Count -ge 1) { return $match[0] }
+                    return $null
+                } 8000 200
+                Assert-True ($null -ne $hubDevices) "serve.py /ar/api/director/devices lists Unity client online (deviceId=$($dirReady.directorClientId))"
+
+                # Pagination regression check (Page 2 / Page 3 / Page 1 instant cache)
                 $rP2 = Invoke-AutoAction @{ action = "lobby_page"; direction = "next" }
                 Assert-True ($rP2.ok -eq $true -and $rP2.changed -eq $true -and $rP2.lobbyPage -eq 2) "Flipped lobby to Page 2 ($($rP2.lobbyPage)/$($rP2.lobbyTotalPages), cards=$($rP2.cardCount))"
                 $p2Ready = Wait-Until {
@@ -383,7 +401,6 @@ try {
                 Start-Sleep -Milliseconds 350
                 Save-AutoScreenshot "lobby_online_page2.png" | Out-Null
 
-                # Flip to Page 3
                 $rP3 = Invoke-AutoAction @{ action = "lobby_page"; direction = "next" }
                 Assert-True ($rP3.ok -eq $true -and $rP3.changed -eq $true -and $rP3.lobbyPage -eq 3) "Flipped lobby to Page 3 ($($rP3.lobbyPage)/$($rP3.lobbyTotalPages), cards=$($rP3.cardCount))"
                 $p3Ready = Wait-Until {
@@ -397,10 +414,88 @@ try {
                 Start-Sleep -Milliseconds 350
                 Save-AutoScreenshot "lobby_online_page3.png" | Out-Null
 
-                # Flip back to Page 1 -> cached covers instantaneous
                 $rP1 = Invoke-AutoAction @{ action = "lobby_page"; page = 1 }
                 $p1Back = Invoke-AutoGet "/state" 5
                 Assert-True ($rP1.lobbyPage -eq 1 -and $p1Back.allCoversLoaded -eq $true) "Returned to Page 1 with instant cached covers (0 re-download)"
+
+                # Helper to dispatch a REAL Director command through serve.py HTTP API
+                $directorTargetId = $dirReady.directorClientId
+                function Send-DirectorCmd([string]$actionName, [hashtable]$payloadObj) {
+                    $bodyHash = @{
+                        targets = @($directorTargetId)
+                        action = $actionName
+                        payload = $payloadObj
+                    }
+                    $json = $bodyHash | ConvertTo-Json -Compress -Depth 6
+                    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+                    return Invoke-RestMethod -Uri "$lanUrl/ar/api/director/command" -Method Post -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 10
+                }
+
+                # Drive all 6 Stage 4A stages via REAL serve.py Remote Director commands!
+                $stage4Targets = @(
+                    @{ id = "basketball-arena"; png = "stage4_basketball_arena.png"; expectGrass = $false; minBlades = 0; sendSeparateSkip = $true },
+                    @{ id = "sponza-courtyard"; png = "stage4_sponza_courtyard.png"; expectGrass = $false; minBlades = 0; sendSeparateSkip = $false },
+                    @{ id = "xiata-valley";     png = "stage4_xiata_valley.png";     expectGrass = $false; minBlades = 0; sendSeparateSkip = $false },
+                    @{ id = "bistro-plaza";     png = "stage4_bistro_plaza.png";     expectGrass = $false; minBlades = 0; sendSeparateSkip = $false },
+                    @{ id = "panorama-meadow";  png = "stage4_panorama_meadow.png";  expectGrass = $true;  minBlades = 6000; sendSeparateSkip = $false },
+                    @{ id = "steppe-horizon";   png = "stage4_steppe_horizon_grass.png"; expectGrass = $true; minBlades = 9000; sendSeparateSkip = $false }
+                )
+
+                foreach ($t in $stage4Targets) {
+                    Write-Host "`n  [Director -> $($t.id)] Dispatching remote command via serve.py..." -ForegroundColor Cyan
+                    $skipFlag = -not $t.sendSeparateSkip
+                    $cmdRes = Send-DirectorCmd "selectShow" @{ showId = $t.id; autoStart = $true; skipIntro = $skipFlag }
+                    Assert-True ($cmdRes.delivered -contains $directorTargetId) "Director hub delivered selectShow($($t.id)) (cmdId=$($cmdRes.cmdId))"
+
+                    if ($t.sendSeparateSkip) {
+                        $inShow = Wait-Until {
+                            $st = Invoke-AutoGet "/state" 5
+                            if (-not $st.inCinemaLobby -and $st.currentStageId -eq $t.id -and $st.splatCount -gt 50000) { return $st }
+                            return $null
+                        } 25000 250
+                        Assert-True ($null -ne $inShow) "Loaded $($t.id) via Director command"
+                        $skipRes = Send-DirectorCmd "skipIntro" @{}
+                        Assert-True ($skipRes.delivered -contains $directorTargetId) "Director hub delivered skipIntro for $($t.id) (cmdId=$($skipRes.cmdId))"
+                    }
+
+                    $stLive = Wait-Until {
+                        $st = Invoke-AutoGet "/state" 5
+                        if (-not $st.inCinemaLobby -and -not $st.standby -and -not $st.inOpening -and
+                            $st.currentStageId -eq $t.id -and $st.splatCount -gt 50000 -and $st.audioLoaded) {
+                            return $st
+                        }
+                        return $null
+                    } 25000 250
+                    if ($null -eq $stLive) { $stLive = Invoke-AutoGet "/state" 5 }
+
+                    Assert-True ($stLive.currentStageId -eq $t.id -and -not $stLive.inCinemaLobby -and -not $stLive.inOpening -and $stLive.splatCount -gt 50000) "Stage $($t.id) live via Director (splats=$($stLive.splatCount), audio=$($stLive.audioSourceStageId), lastCmd=$($stLive.lastDirectorCommand))"
+                    Assert-True ($stLive.audioLoaded -eq $true -and [string]::IsNullOrEmpty($stLive.audioError)) "Stage $($t.id) audio loaded cleanly (source=$($stLive.audioSourceStageId))"
+                    if ($t.expectGrass) {
+                        Assert-True ($stLive.hasHybridGrass -eq $true -and $stLive.hybridGrassBladeCount -ge $t.minBlades) "Stage $($t.id) hybrid grass active (mode=$($stLive.hybridGrassMode), blades=$($stLive.hybridGrassBladeCount))"
+                    }
+                    # Settle 800ms so stage meshes, cubemaps, hybrid grass & dancer settle crisply
+                    Start-Sleep -Milliseconds 800
+                    Save-AutoScreenshot $t.png | Out-Null
+                }
+
+                # Remote Director command: returnToCinema -> verify Unity returns to lobby & telemetry syncs back to serve.py
+                Write-Host "`n  [Director -> returnToCinema] Returning to lobby via serve.py..." -ForegroundColor Cyan
+                $retCmd = Send-DirectorCmd "returnToCinema" @{}
+                Assert-True ($retCmd.delivered -contains $directorTargetId) "Director hub delivered returnToCinema (cmdId=$($retCmd.cmdId))"
+                $lobbySynced = Wait-Until {
+                    $st = Invoke-AutoGet "/state" 5
+                    if ($st.inCinemaLobby -and $st.lastDirectorCommand -eq "returnToCinema") { return $st }
+                    return $null
+                } 10000 200
+                Assert-True ($null -ne $lobbySynced) "Unity returned to Cinema Lobby via Director command (cmdCount=$($lobbySynced.directorCommandCount))"
+
+                $hubSynced = Wait-Until {
+                    $d = Invoke-RestMethod -Uri "$lanUrl/ar/api/director/devices" -Method Get -TimeoutSec 5
+                    $m = @($d.devices | Where-Object { $_.deviceId -eq $directorTargetId -and $_.telemetry -and $_.telemetry.phase -eq "cinema" })
+                    if ($m.Count -ge 1) { return $m[0] }
+                    return $null
+                } 8000 200
+                Assert-True ($null -ne $hubSynced) "serve.py Director telemetry synced back to phase=cinema after returnToCinema"
             }
         }
     }
@@ -452,18 +547,28 @@ if (Test-Path -LiteralPath $logPath) {
     }
 }
 
+$serveErrLogPath = Join-Path $OutDir "serve_smoke_stderr.log"
+if (-not $SkipOnlinePaginationSmoke -and (Test-Path -LiteralPath $serveErrLogPath)) {
+    $serveErrText = Get-Content -Raw -LiteralPath $serveErrLogPath
+    $httpBad = [regex]::Matches($serveErrText, '" (404|500) ', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    Assert-True ($httpBad.Count -eq 0) "serve.py backend log has 0 unexpected 404/500 responses (found $($httpBad.Count))"
+    if ($httpBad.Count -gt 0) {
+        $serveErrText -split "`n" | Where-Object { $_ -match '" (404|500) ' } | ForEach-Object { Write-Host "    [HTTP ERR] $_" -ForegroundColor Red }
+    }
+}
+
 foreach ($png in $capturedFiles) {
     $fi = Get-Item -LiteralPath $png
     $chk = Test-PngNotSolid $png
     Assert-True ($fi.Length -gt 10240 -and $chk.ok) "PNG $(Split-Path -Leaf $png): $($fi.Length) B, avgLuma=$($chk.avgLuma), span=$($chk.lumaSpan), colors=$($chk.distinctColors)"
 }
 
-Write-Host "`n=== PC Stage 3 E2E Verification Summary ===" -ForegroundColor Cyan
+Write-Host "`n=== PC Stage 4A E2E Verification Summary ===" -ForegroundColor Cyan
 if ($failures.Count -gt 0) {
     Write-Host "FAILED ($($failures.Count) assertion(s)):" -ForegroundColor Red
     foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
     exit 1
 } else {
-    Write-Host "ALL PC STAGE 3 E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
+    Write-Host "ALL PC STAGE 4A E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
     exit 0
 }
