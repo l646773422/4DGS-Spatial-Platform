@@ -1,0 +1,783 @@
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Lumina.Core;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace Lumina.Playback
+{
+    /// <summary>
+    /// Built-in lightweight loopback HTTP automation server for deterministic PC & Android E2E testing.
+    /// Completely dormant (zero sockets, zero log hooks, zero Update cost) unless started with:
+    /// - PC CLI:     --automation-port <port>
+    /// - Android:    adb shell am start ... --ei automation_port <port>
+    /// Binds strictly to 127.0.0.1:<port>.
+    /// Endpoints:
+    ///   GET  /health
+    ///   GET  /state
+    ///   GET  /screenshot[?path=<abs_path>&format=json]
+    ///   POST /action  (JSON body: open_show, start_show, skip_opening, switch_stage, toggle_water_reflection,
+    ///                  toggle_props, toggle_mr, toggle_lotus, click_dock, back_to_lobby, set_camera, seek, quit)
+    /// </summary>
+    public sealed class LuminaAutomationServer : MonoBehaviour
+    {
+        public ShowPlayerController controller;
+
+        public bool IsRunning => _port > 0 && _listener != null;
+        public int Port => _port;
+
+        private sealed class HttpResponsePayload
+        {
+            public int StatusCode = 200;
+            public string StatusText = "OK";
+            public string ContentType = "application/json; charset=utf-8";
+            public byte[] Body = Array.Empty<byte>();
+        }
+
+        private sealed class PendingWorkItem
+        {
+            public string Method;
+            public string Path;
+            public Dictionary<string, string> Query;
+            public string BodyText;
+            public TaskCompletionSource<HttpResponsePayload> Tcs;
+        }
+
+        private int _port;
+        private TcpListener _listener;
+        private CancellationTokenSource _serverCts;
+        private Thread _acceptThread;
+        private readonly ConcurrentQueue<PendingWorkItem> _mainThreadQueue = new ConcurrentQueue<PendingWorkItem>();
+
+        private readonly object _logLock = new object();
+        private readonly Queue<string> _recentErrors = new Queue<string>(64);
+        private int _errorCount;
+        private int _warningCount;
+        private int _renderGraphErrorCount;
+        private int _kinematicWarningCount;
+        private int _exceptionCount;
+
+        private void Awake()
+        {
+            if (controller == null)
+                controller = GetComponent<ShowPlayerController>();
+
+            int port = ResolveRequestedPort();
+            if (port <= 0) return;
+
+            StartServer(port);
+        }
+
+        private void OnDestroy()
+        {
+            StopServer();
+        }
+
+        private void OnApplicationQuit()
+        {
+            StopServer();
+        }
+
+        private static int ResolveRequestedPort()
+        {
+            if (AutomationCommandParser.TryParseAutomationPort(Environment.GetCommandLineArgs(), out int cliPort))
+                return cliPort;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+                using var intent = activity?.Call<AndroidJavaObject>("getIntent");
+                if (intent != null)
+                {
+                    int extraInt = intent.Call<int>("getIntExtra", "automation_port", 0);
+                    if (extraInt >= AutomationCommandParser.MinPort && extraInt <= AutomationCommandParser.MaxPort)
+                        return extraInt;
+                    string extraStr = intent.Call<string>("getStringExtra", "automation_port");
+                    if (AutomationCommandParser.TryValidatePortString(extraStr, out int parsedStrPort))
+                        return parsedStrPort;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Lumina.Automation] Android intent extra check skipped: {ex.Message}");
+            }
+#endif
+            return 0;
+        }
+
+        private void StartServer(int port)
+        {
+            try
+            {
+                _serverCts = new CancellationTokenSource();
+                _listener = new TcpListener(IPAddress.Loopback, port);
+                _listener.Start();
+                _port = port;
+                Application.logMessageReceivedThreaded += OnUnityLogMessage;
+
+                _acceptThread = new Thread(AcceptLoop)
+                {
+                    Name = "LuminaAutomationHttp",
+                    IsBackground = true
+                };
+                _acceptThread.Start();
+                Debug.Log($"[Lumina.Automation] Listening on http://127.0.0.1:{_port}/");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Lumina.Automation] Failed to bind 127.0.0.1:{port}: {ex.Message}");
+                StopServer();
+            }
+        }
+
+        private void StopServer()
+        {
+            if (_port > 0)
+            {
+                Application.logMessageReceivedThreaded -= OnUnityLogMessage;
+            }
+            _port = 0;
+
+            try { _serverCts?.Cancel(); } catch { }
+            try { _listener?.Stop(); } catch { }
+            _listener = null;
+
+            if (_acceptThread != null && _acceptThread.IsAlive)
+            {
+                try { _acceptThread.Join(300); } catch { }
+            }
+            _acceptThread = null;
+
+            while (_mainThreadQueue.TryDequeue(out var pending))
+            {
+                pending.Tcs.TrySetCanceled();
+            }
+
+            _serverCts?.Dispose();
+            _serverCts = null;
+        }
+
+        private void OnUnityLogMessage(string condition, string stackTrace, LogType type)
+        {
+            lock (_logLock)
+            {
+                string msg = condition ?? "";
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                {
+                    _errorCount++;
+                    if (type == LogType.Exception || msg.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0)
+                        _exceptionCount++;
+                    if (msg.IndexOf("render graph API", StringComparison.OrdinalIgnoreCase) >= 0)
+                        _renderGraphErrorCount++;
+                    EnqueueRecentLocked($"[{type}] {msg}");
+                }
+                else if (type == LogType.Warning)
+                {
+                    _warningCount++;
+                    if (msg.IndexOf("kinematic body", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _kinematicWarningCount++;
+                        EnqueueRecentLocked($"[Warning] {msg}");
+                    }
+                }
+            }
+        }
+
+        private void EnqueueRecentLocked(string line)
+        {
+            if (_recentErrors.Count >= 40) _recentErrors.Dequeue();
+            _recentErrors.Enqueue(line.Length > 320 ? line.Substring(0, 320) : line);
+        }
+
+        private void Update()
+        {
+            if (_port <= 0) return;
+
+            int processed = 0;
+            while (processed < 8 && _mainThreadQueue.TryDequeue(out var item))
+            {
+                processed++;
+                HandleWorkItemOnMainThread(item);
+            }
+        }
+
+        private void HandleWorkItemOnMainThread(PendingWorkItem item)
+        {
+            try
+            {
+                if (item.Method == "GET" && item.Path == "/health")
+                {
+                    item.Tcs.TrySetResult(JsonOk(new JObject { ["ok"] = true, ["port"] = _port }));
+                    return;
+                }
+
+                if (item.Method == "GET" && item.Path == "/state")
+                {
+                    item.Tcs.TrySetResult(JsonOk(BuildStateJson()));
+                    return;
+                }
+
+                if (item.Method == "GET" && item.Path == "/screenshot")
+                {
+                    string outPath = item.Query != null && item.Query.TryGetValue("path", out var p) ? p : null;
+                    bool wantJson = item.Query != null && item.Query.TryGetValue("format", out var fmt) &&
+                                    string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase);
+                    StartCoroutine(CaptureScreenshotCoroutine(outPath, wantJson, item.Tcs));
+                    return;
+                }
+
+                if (item.Method == "POST" && item.Path == "/action")
+                {
+                    _ = ExecuteActionAsync(item.BodyText, item.Tcs);
+                    return;
+                }
+
+                item.Tcs.TrySetResult(JsonError(404, "Not Found", $"Unknown route {item.Method} {item.Path}"));
+            }
+            catch (Exception ex)
+            {
+                item.Tcs.TrySetResult(JsonError(500, "Internal Server Error", ex.Message));
+            }
+        }
+
+        private JObject BuildStateJson()
+        {
+            var ctrl = controller;
+            var lobby = ctrl?.cinemaLobby;
+            var opening = ctrl?.openingCeremony;
+            var dock = ctrl?.stageDock;
+            var audio = ctrl?.audioController;
+            var props = ctrl?.propManager;
+            var stage = ctrl?.stageManager;
+
+            var showsArr = new JArray();
+            if (lobby != null && lobby.IsOpen)
+            {
+                var cards = lobby.GetCardInfos();
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    var c = cards[i];
+                    showsArr.Add(new JObject
+                    {
+                        ["index"] = c.Index,
+                        ["id"] = c.Id,
+                        ["title"] = c.Title,
+                        ["stageId"] = c.StageId,
+                        ["coverLoaded"] = c.CoverLoaded
+                    });
+                }
+            }
+            else if (ctrl != null)
+            {
+                var list = ctrl.AvailableShows;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    showsArr.Add(new JObject
+                    {
+                        ["index"] = i,
+                        ["id"] = list[i].Id ?? "",
+                        ["title"] = list[i].Title ?? "",
+                        ["stageId"] = list[i].StageId ?? "",
+                        ["coverLoaded"] = false
+                    });
+                }
+            }
+
+            OpeningFrameState op = ctrl != null ? ctrl.LastOpening : default;
+            bool inOpening = ctrl != null && !ctrl.InCinemaLobby && !ctrl.IsStandby && op.HasPrologue;
+            float openingRem = inOpening ? Mathf.Max(0f, op.PrologueDurationSec - op.PrologueTimeSec) : 0f;
+
+            string mode = ctrl == null ? "initializing"
+                : ctrl.InCinemaLobby ? "lobby"
+                : ctrl.IsStandby ? "standby"
+                : inOpening ? "opening"
+                : "live";
+
+            JArray recentArr;
+            int errCnt, warnCnt, rgErrCnt, kinWarnCnt, excCnt;
+            lock (_logLock)
+            {
+                errCnt = _errorCount;
+                warnCnt = _warningCount;
+                rgErrCnt = _renderGraphErrorCount;
+                kinWarnCnt = _kinematicWarningCount;
+                excCnt = _exceptionCount;
+                recentArr = new JArray(_recentErrors);
+            }
+
+            var clickable = new JArray();
+            if (ctrl != null && ctrl.InCinemaLobby)
+            {
+                for (int i = 0; i < showsArr.Count; i++)
+                    clickable.Add("show:" + showsArr[i].Value<string>("id"));
+                clickable.Add("guide");
+                clickable.Add("mute");
+                clickable.Add("comfort");
+                clickable.Add("scan_lan");
+                clickable.Add("exit");
+            }
+            else
+            {
+                if (ctrl != null && ctrl.IsStandby) clickable.Add("standby_plaque");
+                if (opening != null && opening.SkipButtonVisible) clickable.Add("skip_opening");
+                clickable.Add("dock:play");
+                clickable.Add("dock:mute");
+                clickable.Add("dock:reality");
+                clickable.Add("dock:more");
+                clickable.Add("dock:exit");
+                clickable.Add("dock:refl");
+                clickable.Add("dock:fusion");
+                clickable.Add("dock:sandbox");
+            }
+
+            return new JObject
+            {
+                ["ok"] = true,
+                ["mode"] = mode,
+                ["inCinemaLobby"] = ctrl != null && ctrl.InCinemaLobby,
+                ["inVrMode"] = ctrl == null || ctrl.InVrMode,
+                ["mrDesktopHintVisible"] = dock != null && dock.DesktopMrHintVisible,
+                ["offlineBundleLoaded"] = ctrl != null && ctrl.OfflineBundleLoaded,
+                ["offlineBundleShowCount"] = ctrl != null ? ctrl.OfflineBundleShowCount : 0,
+                ["lanConnected"] = ctrl != null && ctrl.LanConnected,
+                ["lanServerUrl"] = ctrl?.ActiveLanServerUrl ?? "",
+                ["shows"] = showsArr,
+                ["allCoversLoaded"] = lobby != null && lobby.IsOpen && lobby.AreAllCoversLoaded(),
+                ["currentShowId"] = ctrl?.CurrentShowId ?? "",
+                ["currentStageId"] = ctrl?.CurrentStageId ?? "",
+                ["currentTitle"] = ctrl?.CurrentTitle ?? "",
+                ["standby"] = ctrl != null && ctrl.IsStandby,
+                ["inOpening"] = inOpening,
+                ["openingRemainingSec"] = Math.Round(openingRem, 2),
+                ["skipOpeningVisible"] = opening != null && opening.SkipButtonVisible,
+                ["playing"] = ctrl != null && ctrl.IsPlaying,
+                ["playbackClock"] = ctrl != null ? Math.Round(ctrl.PlaybackClock, 3) : 0.0,
+                ["splatCount"] = ctrl?.actorRenderer != null ? ctrl.actorRenderer.SplatCount : 0,
+                ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
+                ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
+                ["hasWaterPlane"] = stage != null && stage.HasWaterPlane,
+                ["propsVisible"] = props != null && props.ShowcaseTableActive,
+                ["activePropCount"] = props != null ? props.ActivePropCount : 0,
+                ["lotusActive"] = ctrl?.lotusRelic != null && ctrl.lotusRelic.IsActive,
+                ["audioLoaded"] = audio != null && audio.IsMainLoaded,
+                ["audioPlaying"] = audio != null && audio.IsPlaying,
+                ["audioSourceStageId"] = audio?.LoadedStageAudioId ?? "",
+                ["audioError"] = audio?.LastAudioError ?? "",
+                ["fps"] = ctrl != null ? Math.Round(ctrl.SmoothedFps, 1) : 0.0,
+                ["errorCount"] = errCnt,
+                ["warningCount"] = warnCnt,
+                ["renderGraphErrorCount"] = rgErrCnt,
+                ["kinematicWarningCount"] = kinWarnCnt,
+                ["exceptionCount"] = excCnt,
+                ["recentErrors"] = recentArr,
+                ["availableActions"] = new JArray(
+                    "open_show", "start_show", "skip_opening", "switch_stage",
+                    "toggle_water_reflection", "toggle_props", "toggle_mr", "toggle_lotus",
+                    "click_dock", "back_to_lobby", "set_camera", "seek", "quit"),
+                ["clickableElements"] = clickable
+            };
+        }
+
+        private async Task ExecuteActionAsync(string bodyText, TaskCompletionSource<HttpResponsePayload> tcs)
+        {
+            if (controller == null)
+            {
+                tcs.TrySetResult(JsonError(503, "Service Unavailable", "ShowPlayerController not ready."));
+                return;
+            }
+
+            AutomationActionRequest req;
+            try
+            {
+                req = AutomationCommandParser.ParseActionJson(bodyText);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetResult(JsonError(400, "Bad Request", ex.Message));
+                return;
+            }
+
+            try
+            {
+                var detail = new JObject { ["ok"] = true, ["action"] = req.Action };
+                switch (req.Action)
+                {
+                    case "open_show":
+                    {
+                        string targetId = ResolveShowTarget(req);
+                        if (string.IsNullOrEmpty(targetId))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", "open_show requires stageId, showId, or valid index."));
+                            return;
+                        }
+                        await controller.EnterTheatreShowAsync(targetId, autoStart: req.AutoStart ?? false);
+                        detail["showId"] = targetId;
+                        break;
+                    }
+                    case "start_show":
+                    {
+                        controller.IgniteFromStandby();
+                        detail["standby"] = controller.IsStandby;
+                        break;
+                    }
+                    case "skip_opening":
+                    {
+                        bool skipped = controller.SkipPrologue();
+                        detail["skipped"] = skipped;
+                        detail["playbackClock"] = Math.Round(controller.PlaybackClock, 3);
+                        break;
+                    }
+                    case "switch_stage":
+                    {
+                        string targetStage = !string.IsNullOrWhiteSpace(req.StageId) ? req.StageId : req.ShowId;
+                        if (string.IsNullOrWhiteSpace(targetStage))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", "switch_stage requires stageId."));
+                            return;
+                        }
+                        await controller.EnterTheatreShowAsync(targetStage, autoStart: req.AutoStart ?? true);
+                        detail["stageId"] = targetStage;
+                        break;
+                    }
+                    case "toggle_water_reflection":
+                    {
+                        bool want = req.Enabled ?? !controller.waterReflectionEnabled;
+                        controller.SetWaterReflection(want);
+                        detail["waterReflection"] = controller.waterReflectionEnabled;
+                        break;
+                    }
+                    case "toggle_props":
+                    {
+                        bool want = req.Enabled ?? !(controller.propManager != null && controller.propManager.ShowcaseTableActive);
+                        await controller.SetPropsVisibleAsync(want);
+                        detail["propsVisible"] = controller.propManager != null && controller.propManager.ShowcaseTableActive;
+                        detail["activePropCount"] = controller.propManager != null ? controller.propManager.ActivePropCount : 0;
+                        break;
+                    }
+                    case "toggle_mr":
+                    {
+                        bool wantMr = req.Enabled ?? controller.InVrMode;
+                        controller.SetRealityMode(!wantMr);
+                        detail["inVrMode"] = controller.InVrMode;
+                        break;
+                    }
+                    case "toggle_lotus":
+                    {
+                        bool want = req.Enabled ?? !(controller.lotusRelic != null && controller.lotusRelic.IsActive);
+                        controller.SetLotusActive(want);
+                        detail["lotusActive"] = controller.lotusRelic != null && controller.lotusRelic.IsActive;
+                        break;
+                    }
+                    case "click_dock":
+                    {
+                        bool ok = controller.stageDock != null && controller.stageDock.TriggerActionById(req.DockId, req.Fraction ?? 0f);
+                        if (!ok)
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown dock button id '{req.DockId}'."));
+                            return;
+                        }
+                        detail["dockId"] = req.DockId;
+                        break;
+                    }
+                    case "back_to_lobby":
+                    {
+                        controller.EnterCinemaLobby();
+                        detail["inCinemaLobby"] = controller.InCinemaLobby;
+                        break;
+                    }
+                    case "set_camera":
+                    {
+                        if (controller.orbitCamera != null)
+                        {
+                            Vector3? pos = req.Position.HasValue ? new Vector3(req.Position.Value.X, req.Position.Value.Y, req.Position.Value.Z) : (Vector3?)null;
+                            Vector3? lookAt = req.LookAt.HasValue ? new Vector3(req.LookAt.Value.X, req.LookAt.Value.Y, req.LookAt.Value.Z) : (Vector3?)null;
+                            controller.orbitCamera.SetPoseFromAutomation(req.YawDeg, req.PitchDeg, req.Distance, pos, lookAt);
+                        }
+                        break;
+                    }
+                    case "seek":
+                    {
+                        if (req.TimeSec.HasValue) controller.SeekToTime(req.TimeSec.Value);
+                        else if (req.Fraction.HasValue) controller.SeekToFraction(req.Fraction.Value);
+                        detail["playbackClock"] = Math.Round(controller.PlaybackClock, 3);
+                        break;
+                    }
+                    case "quit":
+                    {
+                        detail["quitting"] = true;
+                        tcs.TrySetResult(JsonOk(detail));
+                        StartCoroutine(DelayedQuitCoroutine());
+                        return;
+                    }
+                    default:
+                    {
+                        tcs.TrySetResult(JsonError(400, "Bad Request", $"Unsupported action '{req.Action}'."));
+                        return;
+                    }
+                }
+
+                tcs.TrySetResult(JsonOk(detail));
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetResult(JsonError(500, "Internal Server Error", ex.Message));
+            }
+        }
+
+        private string ResolveShowTarget(AutomationActionRequest req)
+        {
+            if (!string.IsNullOrWhiteSpace(req.ShowId)) return req.ShowId.Trim();
+            if (!string.IsNullOrWhiteSpace(req.StageId)) return req.StageId.Trim();
+            if (req.Index.HasValue && controller != null)
+            {
+                int idx = req.Index.Value;
+                var list = controller.AvailableShows;
+                if (idx >= 0 && idx < list.Count) return list[idx].Id;
+            }
+            return null;
+        }
+
+        private IEnumerator DelayedQuitCoroutine()
+        {
+            yield return new WaitForSecondsRealtime(0.15f);
+            controller?.TriggerQuitCleanly();
+        }
+
+        private IEnumerator CaptureScreenshotCoroutine(string outPath, bool wantJson, TaskCompletionSource<HttpResponsePayload> tcs)
+        {
+            yield return new WaitForEndOfFrame();
+            Texture2D tex = null;
+            try
+            {
+                int w = Screen.width;
+                int h = Screen.height;
+                tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply(false, false);
+                byte[] png = tex.EncodeToPNG();
+
+                if (!string.IsNullOrWhiteSpace(outPath))
+                {
+                    string dir = Path.GetDirectoryName(outPath);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    File.WriteAllBytes(outPath, png);
+                }
+
+                if (wantJson)
+                {
+                    tcs.TrySetResult(JsonOk(new JObject
+                    {
+                        ["ok"] = true,
+                        ["path"] = outPath ?? "",
+                        ["width"] = w,
+                        ["height"] = h,
+                        ["bytes"] = png.Length
+                    }));
+                }
+                else
+                {
+                    tcs.TrySetResult(new HttpResponsePayload
+                    {
+                        StatusCode = 200,
+                        StatusText = "OK",
+                        ContentType = "image/png",
+                        Body = png
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetResult(JsonError(500, "Internal Server Error", $"Screenshot capture failed: {ex.Message}"));
+            }
+            finally
+            {
+                if (tex != null) Destroy(tex);
+            }
+        }
+
+        private void AcceptLoop()
+        {
+            var token = _serverCts != null ? _serverCts.Token : CancellationToken.None;
+            while (!token.IsCancellationRequested && _listener != null)
+            {
+                try
+                {
+                    TcpClient client = _listener.AcceptTcpClient();
+                    ThreadPool.QueueUserWorkItem(_ => HandleClientConnection(client, token));
+                }
+                catch (SocketException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch
+                {
+                    if (token.IsCancellationRequested) break;
+                }
+            }
+        }
+
+        private void HandleClientConnection(TcpClient client, CancellationToken ct)
+        {
+            using (client)
+            {
+                try
+                {
+                    client.ReceiveTimeout = 5000;
+                    client.SendTimeout = 10000;
+                    using NetworkStream stream = client.GetStream();
+
+                    if (!TryReadHttpRequest(stream, out string method, out string rawTarget, out string body))
+                    {
+                        WriteHttpResponse(stream, JsonError(400, "Bad Request", "Malformed HTTP request."));
+                        return;
+                    }
+
+                    string path = rawTarget;
+                    string queryStr = "";
+                    int qIdx = rawTarget.IndexOf('?');
+                    if (qIdx >= 0)
+                    {
+                        path = rawTarget.Substring(0, qIdx);
+                        queryStr = rawTarget.Substring(qIdx + 1);
+                    }
+
+                    var item = new PendingWorkItem
+                    {
+                        Method = method.ToUpperInvariant(),
+                        Path = path,
+                        Query = AutomationCommandParser.ParseQueryString(queryStr),
+                        BodyText = body,
+                        Tcs = new TaskCompletionSource<HttpResponsePayload>(TaskCreationOptions.RunContinuationsAsynchronously)
+                    };
+                    _mainThreadQueue.Enqueue(item);
+
+                    HttpResponsePayload resp;
+                    if (item.Tcs.Task.Wait(25000, ct))
+                    {
+                        resp = item.Tcs.Task.Result;
+                    }
+                    else
+                    {
+                        resp = JsonError(504, "Gateway Timeout", "Unity main thread action timed out.");
+                    }
+
+                    WriteHttpResponse(stream, resp);
+                }
+                catch
+                {
+                    // Client disconnected or server shutting down
+                }
+            }
+        }
+
+        private static bool TryReadHttpRequest(NetworkStream stream, out string method, out string target, out string body)
+        {
+            method = "";
+            target = "";
+            body = "";
+
+            var headerBytes = new List<byte>(1024);
+            var buf = new byte[1];
+            int state = 0;
+            while (headerBytes.Count < 16384)
+            {
+                int r = stream.Read(buf, 0, 1);
+                if (r <= 0) return false;
+                byte b = buf[0];
+                headerBytes.Add(b);
+                if ((state == 0 && b == '\r') || (state == 1 && b == '\n') || (state == 2 && b == '\r') || (state == 3 && b == '\n'))
+                {
+                    state++;
+                    if (state == 4) break;
+                }
+                else
+                {
+                    state = (b == '\r') ? 1 : 0;
+                }
+            }
+
+            if (state != 4) return false;
+            string headerText = Encoding.ASCII.GetString(headerBytes.ToArray());
+            string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            if (lines.Length == 0) return false;
+
+            string[] reqParts = lines[0].Split(' ');
+            if (reqParts.Length < 2) return false;
+            method = reqParts[0].Trim();
+            target = reqParts[1].Trim();
+
+            int contentLength = 0;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                int colon = lines[i].IndexOf(':');
+                if (colon <= 0) continue;
+                string k = lines[i].Substring(0, colon).Trim();
+                string v = lines[i].Substring(colon + 1).Trim();
+                if (string.Equals(k, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(v, out contentLength);
+                }
+            }
+
+            if (contentLength > 0 && contentLength <= 65536)
+            {
+                var bodyBytes = new byte[contentLength];
+                int read = 0;
+                while (read < contentLength)
+                {
+                    int n = stream.Read(bodyBytes, read, contentLength - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                body = Encoding.UTF8.GetString(bodyBytes, 0, read);
+            }
+            return true;
+        }
+
+        private static void WriteHttpResponse(NetworkStream stream, HttpResponsePayload resp)
+        {
+            byte[] body = resp.Body ?? Array.Empty<byte>();
+            string head =
+                $"HTTP/1.1 {resp.StatusCode} {resp.StatusText}\r\n" +
+                $"Content-Type: {resp.ContentType}\r\n" +
+                $"Content-Length: {body.Length}\r\n" +
+                "Cache-Control: no-store\r\n" +
+                "Connection: close\r\n\r\n";
+            byte[] headBytes = Encoding.ASCII.GetBytes(head);
+            stream.Write(headBytes, 0, headBytes.Length);
+            if (body.Length > 0) stream.Write(body, 0, body.Length);
+            stream.Flush();
+        }
+
+        private static HttpResponsePayload JsonOk(JObject obj) => new HttpResponsePayload
+        {
+            StatusCode = 200,
+            StatusText = "OK",
+            ContentType = "application/json; charset=utf-8",
+            Body = Encoding.UTF8.GetBytes(obj.ToString(Formatting.None))
+        };
+
+        private static HttpResponsePayload JsonError(int code, string status, string message) => new HttpResponsePayload
+        {
+            StatusCode = code,
+            StatusText = status,
+            ContentType = "application/json; charset=utf-8",
+            Body = Encoding.UTF8.GetBytes(new JObject { ["ok"] = false, ["error"] = message }.ToString(Formatting.None))
+        };
+    }
+}

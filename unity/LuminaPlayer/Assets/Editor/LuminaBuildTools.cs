@@ -47,6 +47,7 @@ namespace Lumina.Editor
         [MenuItem("Lumina/2. Build Windows x64 Player")]
         public static void BuildWindowsPlayer()
         {
+            SyncFlagshipOfflineBundle();
             ConfigurePlayerAndGraphics();
             EnsureUrpPipelineWithGaussianFeature(enableHdr: true);
             CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765", mobileProfile: false);
@@ -70,6 +71,7 @@ namespace Lumina.Editor
         [MenuItem("Lumina/3. Build PICO Android ARM64 Vulkan APK")]
         public static void BuildPicoApk()
         {
+            SyncFlagshipOfflineBundle();
             ConfigurePlayerAndGraphics();
             ConfigureOpenXrForAndroid();
             EnsureUrpPipelineWithGaussianFeature(enableHdr: false);
@@ -98,6 +100,52 @@ namespace Lumina.Editor
             };
             BuildReport report = BuildPipeline.BuildPlayer(opts);
             ReportBuildResult("Android/PICO", apkPath, report);
+        }
+
+        private static void SyncFlagshipOfflineBundle()
+        {
+            string unityDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
+            string repoRoot = Path.GetFullPath(Path.Combine(unityDir, ".."));
+            string scriptPath = Path.Combine(unityDir, "sync-lumina-bundle.ps1");
+            string manifestPath = Path.Combine(Application.streamingAssetsPath, "LuminaBundle", "bundle-manifest.json");
+
+            if (!File.Exists(scriptPath))
+            {
+                Debug.LogWarning($"[LuminaBuildTools] sync-lumina-bundle.ps1 not found at {scriptPath}");
+                return;
+            }
+
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -RepoRoot \"{repoRoot}\"",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using var proc = System.Diagnostics.Process.Start(psi);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                proc.WaitForExit();
+                if (!string.IsNullOrWhiteSpace(stdout))
+                    Debug.Log($"[LuminaBuildTools] {stdout.Trim()}");
+                if (proc.ExitCode != 0)
+                {
+                    Debug.LogError($"[LuminaBuildTools] sync-lumina-bundle.ps1 failed (exit={proc.ExitCode}): {stderr}");
+                    if (Application.isBatchMode) EditorApplication.Exit(1);
+                }
+                else if (File.Exists(manifestPath))
+                {
+                    Debug.Log($"[LuminaBuildTools] Verified offline bundle manifest at {manifestPath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[LuminaBuildTools] Bundle sync invocation note: {ex.Message}");
+            }
         }
 
         private static void ConfigurePlayerAndGraphics()
@@ -256,7 +304,8 @@ namespace Lumina.Editor
                 {
                     openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
                     openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
-                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.SRPFoveation;
+                    // Use Legacy OpenXR Vulkan swapchain foveation on PICO to eliminate "FoveatedRenderingInfo struct platform mismatch" warnings
+                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.Legacy;
                     openXrSettings.spacewarpMotionVectorTextureFormat = OpenXRSettings.SpaceWarpMotionVectorTextureFormat.RGBA16f;
 
                     // Filter by exact CLR type name so MicrosoftHandInteraction (which shares featureId with XR Hands!)
@@ -494,8 +543,11 @@ namespace Lumina.Editor
             var gestureVfx = appGo.AddComponent<GestureVfxAndConsole>();
             var lotusRelic = appGo.AddComponent<LotusRelicController>();
             lotusRelic.actorTransform = actorGo.transform;
+            var autoServer = appGo.AddComponent<LuminaAutomationServer>();
 
             var controller = appGo.AddComponent<ShowPlayerController>();
+            autoServer.controller = controller;
+            controller.automationServer = autoServer;
             controller.actorRenderer = splatRenderer;
             controller.stageContainer = stageGo.transform;
             controller.stageManager = stageMgr;

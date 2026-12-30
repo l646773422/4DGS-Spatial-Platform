@@ -46,6 +46,7 @@ namespace Lumina.Playback
         public ShowAudioController audioController;
         public LuminaBenchRecorder benchRecorder;
         public WorldSpaceHud worldHud;
+        public LuminaAutomationServer automationServer;
 
         [Header("Connection & Startup")]
         public string lanServerUrl = "http://127.0.0.1:8765";
@@ -54,6 +55,7 @@ namespace Lumina.Playback
         public bool showDebugHud = false;
 
         private LuminaLanClient _lanClient;
+        private LuminaAssetStore _assetStore;
         private readonly XrInputAdapter _input = new XrInputAdapter();
         private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
         private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
@@ -82,6 +84,8 @@ namespace Lumina.Playback
         private ActorCalibration _ftcCalibration;
         private int _activeFtcSegment = -1;
         private readonly DecodedGaussianFrame[] _ftcDecodedSegments = new DecodedGaussianFrame[64];
+        private CancellationTokenSource _ftcDecodeCts;
+        private Task _ftcDecodeTask;
         private SequenceStreamer _gsseqStreamer;
         private int _lastUploadedGsseqFrame = -1;
         private float _nextActorLogTime;
@@ -93,6 +97,26 @@ namespace Lumina.Playback
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private int _showLoadGeneration;
         private CancellationTokenSource _showLoadCts;
+        private bool _lanProbeRunning;
+
+        // Public read-only accessors for LuminaAutomationServer & diagnostics
+        public bool InCinemaLobby => _inCinemaLobby;
+        public bool InVrMode => _inVrMode;
+        public bool IsStandby => _standby;
+        public bool IsPlaying => _playing;
+        public double PlaybackClock => _playbackClock;
+        public OpeningFrameState LastOpening => _lastOpening;
+        public float SmoothedFps => _smoothedFps;
+        public string CurrentShowId => _blueprint?.Id ?? "";
+        public string CurrentStageId => _blueprint?.StageId ?? "";
+        public string CurrentTitle => _blueprint?.Title ?? "";
+        public bool OfflineBundleLoaded => _assetStore != null && _assetStore.HasOfflineBundle;
+        public int OfflineBundleShowCount => _assetStore?.Manifest?.Shows?.Count ?? 0;
+        public bool LanConnected => _lanClient != null && _lanClient.IsReachable;
+        public string ActiveLanServerUrl => _lanClient?.BaseUrl ?? lanServerUrl;
+        public IReadOnlyList<RemoteShowSummary> AvailableShows => _availableShows;
+        public double ActiveDurationSec => _line?.Duration ?? 28.0;
+        public double AwakenAtSec => _line?.AwakenAtSec ?? 6.0;
 
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
@@ -106,6 +130,7 @@ namespace Lumina.Playback
         {
             Application.runInBackground = true;
             _localRepoRoot = FindLocalRepoRoot();
+            _assetStore = new LuminaAssetStore(_localRepoRoot);
             _lanClient = new LuminaLanClient(lanServerUrl);
             if (orbitCamera == null && Camera.main != null)
                 orbitCamera = Camera.main.GetComponent<DesktopOrbitCamera>();
@@ -124,6 +149,10 @@ namespace Lumina.Playback
                 interactionGuide = GetComponent<InteractionGuideOverlay>() ?? gameObject.AddComponent<InteractionGuideOverlay>();
             if (nativeAtmosphere == null)
                 nativeAtmosphere = GetComponent<NativeStageAtmosphere>() ?? gameObject.AddComponent<NativeStageAtmosphere>();
+            if (automationServer == null)
+                automationServer = GetComponent<LuminaAutomationServer>() ?? gameObject.AddComponent<LuminaAutomationServer>();
+            if (automationServer != null)
+                automationServer.controller = this;
 
             WireCinemaAndDockEvents();
 
@@ -155,11 +184,13 @@ namespace Lumina.Playback
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
                 cinemaLobby.OnExitCinema += ExitApplicationCleanly;
+                cinemaLobby.OnScanLanRequested += () => _ = ProbeLanInBackgroundAsync(userInitiated: true);
             }
 
             if (openingCeremony != null)
             {
                 openingCeremony.OnPlaqueIgnited += IgniteFromStandby;
+                openingCeremony.OnSkipPrologueRequested += () => SkipPrologue();
             }
             if (gestureVfx != null)
             {
@@ -194,9 +225,7 @@ namespace Lumina.Playback
                 {
                     if (_lastOpening.IsPrologueSkippable && _line != null)
                     {
-                        _playbackClock = Math.Max(0.0, _line.AwakenAtSec - 0.35);
-                        _playing = true;
-                        Debug.Log($"[Lumina.Opening] Skipped prologue -> t={_playbackClock:F2}s");
+                        SkipPrologue();
                     }
                     else
                     {
@@ -232,16 +261,82 @@ namespace Lumina.Playback
                 stageDock.OnToggleGuide += () => interactionGuide?.Toggle();
                 stageDock.OnToggleSandbox += () =>
                 {
+                    if (_standby || _lastOpening.HasPrologue) return;
                     if (lotusRelic != null) lotusRelic.ToggleActive();
                     else if (propManager != null)
-                        _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                        _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token, _assetStore);
                 };
             }
+        }
+
+        public bool SkipPrologue()
+        {
+            if (_standby)
+            {
+                IgniteFromStandby();
+            }
+            if (_line == null) return false;
+            if (_line.IntroDuration <= 0.0 && !_lastOpening.IsPrologueSkippable) return false;
+            _playbackClock = Math.Max(0.0, _line.AwakenAtSec);
+            _playing = true;
+            Debug.Log($"[Lumina.Opening] Skipped prologue -> t={_playbackClock:F2}s");
+            return true;
+        }
+
+        public void SetWaterReflection(bool enabled)
+        {
+            if (waterReflectionEnabled == enabled) return;
+            ToggleWaterReflection();
+        }
+
+        public void SetRealityMode(bool vrMode)
+        {
+            if (_inVrMode == vrMode) return;
+            ToggleRealityMode();
+        }
+
+        public void SetLotusActive(bool active)
+        {
+            if (lotusRelic == null) return;
+            if (active && (_standby || _lastOpening.HasPrologue)) return;
+            lotusRelic.SetActive(active);
+        }
+
+        public async Task SetPropsVisibleAsync(bool visible)
+        {
+            if (propManager == null) return;
+            if (visible && !propManager.ShowcaseTableActive)
+            {
+                await propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token, _assetStore);
+            }
+            else if (!visible && propManager.ShowcaseTableActive)
+            {
+                propManager.ClearProps();
+            }
+        }
+
+        public void SeekToTime(double sec)
+        {
+            if (_standby) IgniteFromStandby();
+            double dur = _line != null && _line.Duration > 0.1 ? _line.Duration : 28.0;
+            _playbackClock = MathUtil.Clamp(sec, 0.0, Math.Max(0.0, dur - 0.05));
+        }
+
+        public void SeekToFraction(float frac)
+        {
+            double dur = _line != null && _line.Duration > 0.1 ? _line.Duration : 28.0;
+            SeekToTime(MathUtil.Clamp(frac, 0f, 0.999f) * dur);
+        }
+
+        public void TriggerQuitCleanly()
+        {
+            ExitApplicationCleanly();
         }
 
         private void ExitApplicationCleanly()
         {
             Debug.Log("[Lumina.Cinema] User requested Exit Cinema -> quitting app.");
+            ShutdownBackgroundTasksCleanly();
             Application.Quit(0);
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
@@ -368,10 +463,6 @@ namespace Lumina.Playback
             gestureVfx?.SetConsoleVisible(false);
             lotusRelic?.SetActive(false);
             audioController?.SetPalmAcousticMode(false);
-            if (!_inVrMode)
-            {
-                stageManager?.SetMrPassthroughMode(false);
-            }
             _inVrMode = true;
             gestureVfx?.SetInVrMode(true);
             _desktopTelekinesisActive = false;
@@ -382,11 +473,12 @@ namespace Lumina.Playback
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
             if (propManager != null && propManager.ShowcaseTableActive)
             {
-                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                propManager.ClearProps();
             }
 
             orbitCamera?.ResetToPremiereSeat(inCinemaLobby: true);
-            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion, _lanClient, _localRepoRoot, _cts.Token);
+            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion, _lanClient, _localRepoRoot, _cts.Token, _assetStore);
+            UpdateLobbyLanStatusUi();
             _statusText = "星穹影院大厅 · 请选择剧目";
         }
 
@@ -456,105 +548,234 @@ namespace Lumina.Playback
             }
         }
 
+        private void OnApplicationQuit()
+        {
+            ShutdownBackgroundTasksCleanly();
+        }
+
         private void OnDestroy()
         {
-            CancelActiveShowLoad();
-            _cts.Cancel();
+            ShutdownBackgroundTasksCleanly();
             _cts.Dispose();
-            ClearCurrentMedia();
             _lanClient?.Dispose();
+        }
+
+        private void ShutdownBackgroundTasksCleanly()
+        {
+            CancelActiveShowLoad();
+            CancelAndAwaitFtcDecode(timeoutMs: 600);
+            try { _cts.Cancel(); } catch { }
+            ClearCurrentMedia();
+        }
+
+        private void CancelAndAwaitFtcDecode(int timeoutMs = 400)
+        {
+            var cts = _ftcDecodeCts;
+            _ftcDecodeCts = null;
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+            }
+            var task = _ftcDecodeTask;
+            _ftcDecodeTask = null;
+            if (task != null && !task.IsCompleted)
+            {
+                try { task.Wait(timeoutMs); } catch { }
+            }
+            cts?.Dispose();
         }
 
         private async Task LoadInitialContentAsync()
         {
-            await LoadActorCatalogAsync();
-
             // 1. Drop-in local .gsseq on headset persistentDataPath
             string localGsseq = Path.Combine(Application.persistentDataPath, "actor.gsseq");
             if (File.Exists(localGsseq))
             {
+                await _assetStore.InitializeAsync(_cts.Token);
+                await LoadActorCatalogAsync();
                 await LoadLocalGsseqAsync(localGsseq);
                 return;
             }
 
-            // 2. Live LAN server (serve.py :8765 / :8443) for ShowBlueprint v2 catalog
-            bool lanOk = false;
+            // 2. Zero-network-wait offline-first boot: initialize LuminaBundle (StreamingAssets) & Actor catalog
+            bool bundleOk = await _assetStore.InitializeAsync(_cts.Token);
+            await LoadActorCatalogAsync();
+
+            if (bundleOk)
+            {
+                _defaultShowId = _assetStore.Manifest.DefaultShowId;
+                _availableShows.Clear();
+                _availableShows.AddRange(_assetStore.BuildBundledShowList());
+                Debug.Log($"[Lumina] Offline-first ready: {_availableShows.Count} flagship shows loaded from LuminaBundle (0ms network wait).");
+            }
+            else if (!string.IsNullOrEmpty(_localRepoRoot))
+            {
+                PopulateLocalFallbackShows();
+                Debug.Log($"[Lumina] Dev repo fallback ready: {_availableShows.Count} shows loaded from disk.");
+            }
+            else
+            {
+                PopulateBuiltinFlagshipMetadataFallback();
+            }
+
+            // 3. First frame straight into 3D Star Dome Cinema Lobby (NEVER empty skybox / 60s freeze!)
+            if (startInCinemaLobby && cinemaLobby != null)
+            {
+                EnterCinemaLobby();
+                // Background optional LAN discovery (2.5s timeout + UDP 18765) — never blocks UI
+                _ = ProbeLanInBackgroundAsync(userInitiated: false);
+                return;
+            }
+
+            _currentShowIdx = Math.Max(0, _availableShows.FindIndex(s => s.Id == _defaultShowId));
+            await EnterTheatreShowAsync(_defaultShowId);
+            _ = ProbeLanInBackgroundAsync(userInitiated: false);
+        }
+
+        private void PopulateBuiltinFlagshipMetadataFallback()
+        {
+            _availableShows.Clear();
+            foreach (string stageId in LuminaBundleManifest.FlagshipShowIds)
+            {
+                _availableShows.Add(new RemoteShowSummary
+                {
+                    Id = stageId,
+                    Title = LuminaUiHelper.GetStageDisplayName(stageId),
+                    StageId = stageId,
+                    IsDefault = string.Equals(stageId, LuminaBundleManifest.DefaultShowIdFallback, StringComparison.OrdinalIgnoreCase)
+                });
+            }
+            _defaultShowId = LuminaBundleManifest.DefaultShowIdFallback;
+        }
+
+        private async Task ProbeLanInBackgroundAsync(bool userInitiated)
+        {
+            if (_lanProbeRunning || _cts.IsCancellationRequested) return;
+            _lanProbeRunning = true;
             try
             {
-                _statusText = $"Connecting to {lanServerUrl}...";
-                var (defId, shows) = await _lanClient.ListShowsAsync(_cts.Token);
-                _defaultShowId = string.IsNullOrWhiteSpace(defId) ? "celestial-pavilion" : defId;
-                _availableShows.Clear();
-                _availableShows.AddRange(shows);
-                lanOk = shows.Count > 0;
-                try
+                if (userInitiated)
+                    cinemaLobby?.SetLanStatus(false, "正在扫描局域网 serve.py (UDP 18765)...");
+
+                var candidates = new List<string>();
+                string savedUrl = PlayerPrefs.GetString("LuminaLastLanUrl", "");
+                if (!string.IsNullOrWhiteSpace(savedUrl)) candidates.Add(LuminaLanClient.NormalizeBaseUrl(savedUrl));
+                if (!string.IsNullOrWhiteSpace(lanServerUrl))
                 {
-                    var seqs = await _lanClient.ListLocalSequencesAsync(_cts.Token);
-                    _availableSequences.Clear();
-                    _availableSequences.AddRange(seqs);
+                    string normDef = LuminaLanClient.NormalizeBaseUrl(lanServerUrl);
+                    if (!candidates.Contains(normDef)) candidates.Add(normDef);
                 }
-                catch { /* local-media optional */ }
+
+                // Concurrent UDP 18765 discovery beacon probe (director_hub.py)
+                var udpTask = LuminaLanClient.DiscoverUdpLanServerAsync(timeoutMs: 1200, _cts.Token);
+
+                bool found = false;
+                for (int i = 0; i < candidates.Count && !found; i++)
+                {
+                    _lanClient.SetBaseUrl(candidates[i]);
+                    var (ok, defId, shows) = await _lanClient.ProbeAndListShowsAsync(_cts.Token);
+                    if (ok && shows.Count > 0)
+                    {
+                        found = true;
+                        OnLanConnected(candidates[i], "", defId, shows);
+                    }
+                }
+
+                if (!found)
+                {
+                    LanDiscoveryBeaconResult beacon = await udpTask;
+                    if (beacon.Valid && !string.IsNullOrWhiteSpace(beacon.BaseUrl))
+                    {
+                        _lanClient.SetBaseUrl(beacon.BaseUrl);
+                        var (ok, defId, shows) = await _lanClient.ProbeAndListShowsAsync(_cts.Token);
+                        if (ok && shows.Count > 0)
+                        {
+                            found = true;
+                            _lanClient.SetDiscoveredName(beacon.Name);
+                            OnLanConnected(beacon.BaseUrl, beacon.Name, defId, shows);
+                        }
+                    }
+                }
+
+                if (!found)
+                {
+                    _lanClient.MarkUnreachable("LAN server offline (running in offline flagship mode)");
+                    UpdateLobbyLanStatusUi();
+                    if (userInitiated)
+                    {
+                        Debug.Log("[Lumina] LAN scan finished: no serve.py found; staying in offline flagship mode.");
+                    }
+                }
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Lumina] LAN server unavailable ({ex.Message}); trying local repo fallback.");
+                _lanClient.MarkUnreachable(ex.Message);
+                UpdateLobbyLanStatusUi();
             }
-
-            // Launch into 3D Star Dome Cinema Lobby (matches Web Premiere startCinema flow)
-            if (startInCinemaLobby && cinemaLobby != null && (lanOk || !string.IsNullOrEmpty(_localRepoRoot)))
+            finally
             {
-                if (!lanOk && !string.IsNullOrEmpty(_localRepoRoot))
-                    PopulateLocalFallbackShows();
-                EnterCinemaLobby();
-                return;
+                _lanProbeRunning = false;
             }
+        }
 
-            if (lanOk)
+        private void OnLanConnected(string baseUrl, string hostName, string defId, List<RemoteShowSummary> lanShows)
+        {
+            lanServerUrl = baseUrl;
+            PlayerPrefs.SetString("LuminaLastLanUrl", baseUrl);
+            PlayerPrefs.Save();
+
+            // Merge any extra LAN shows not already in the offline flagship catalog
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _availableShows.Count; i++) existing.Add(_availableShows[i].Id);
+            for (int i = 0; i < lanShows.Count; i++)
             {
-                _currentShowIdx = _availableShows.FindIndex(s => s.Id == _defaultShowId);
-                await EnterTheatreShowAsync(_defaultShowId);
-                return;
+                if (existing.Add(lanShows[i].Id))
+                    _availableShows.Add(lanShows[i]);
             }
 
-            // 3. Desktop/Editor fallback: read directly from sibling ar/content/
-            if (!string.IsNullOrEmpty(_localRepoRoot))
+            _ = LoadOptionalLanSequencesAsync();
+            UpdateLobbyLanStatusUi();
+            Debug.Log($"[Lumina] Background LAN connected: {baseUrl} ({lanShows.Count} LAN shows, total={_availableShows.Count})");
+        }
+
+        private async Task LoadOptionalLanSequencesAsync()
+        {
+            if (_lanClient == null || !_lanClient.IsReachable) return;
+            try
             {
-                string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", "celestial-pavilion", "show.json");
-                if (File.Exists(showPath))
-                {
-                    _blueprint = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
-                    _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
-                    spectacleController?.ResetShow(_blueprint);
-                    if (stageManager != null) _ = stageManager.LoadStageAsync(_blueprint, null, _localRepoRoot, _cts.Token);
-                }
-
-                string repoFtc = Path.Combine(_localRepoRoot, "ar", "content", "id01", "model.ftc");
-                string repoCfg = Path.Combine(_localRepoRoot, "ar", "content", "id01", "config.json");
-                if (File.Exists(repoFtc))
-                {
-                    await LoadLocalFtcAsync(repoFtc, repoCfg);
-                    return;
-                }
+                var seqs = await _lanClient.ListLocalSequencesAsync(_cts.Token);
+                _availableSequences.Clear();
+                _availableSequences.AddRange(seqs);
             }
+            catch { }
+        }
 
-            _statusText = "No local asset or LAN server found. Press H for HUD.";
+        private void UpdateLobbyLanStatusUi()
+        {
+            if (cinemaLobby == null) return;
+            if (_lanClient != null && _lanClient.IsReachable)
+            {
+                string tag = string.IsNullOrWhiteSpace(_lanClient.DiscoveredName)
+                    ? _lanClient.BaseUrl
+                    : $"{_lanClient.DiscoveredName} ({_lanClient.BaseUrl})";
+                cinemaLobby.SetLanStatus(true, $"LAN 已连接 · {tag}");
+            }
+            else if (OfflineBundleLoaded)
+            {
+                cinemaLobby.SetLanStatus(false, $"离线旗舰模式 · {OfflineBundleShowCount} 套剧目就绪");
+            }
+            else
+            {
+                cinemaLobby.SetLanStatus(false, "本地模式 · 旗舰剧目就绪");
+            }
         }
 
         private async Task LoadActorCatalogAsync()
         {
             try
             {
-                string json = null;
-                if (_lanClient != null)
-                {
-                    try { json = await _lanClient.GetStringAsync("/ar/content/catalog.json", _cts.Token); }
-                    catch { /* fallback to disk */ }
-                }
-                if (string.IsNullOrEmpty(json) && !string.IsNullOrEmpty(_localRepoRoot))
-                {
-                    string path = Path.Combine(_localRepoRoot, "ar", "content", "catalog.json");
-                    if (File.Exists(path)) json = await Task.Run(() => File.ReadAllText(path), _cts.Token);
-                }
+                string json = await _assetStore.ReadStringAsync("ar/content/catalog.json", _lanClient, _cts.Token);
                 if (!string.IsNullOrEmpty(json))
                 {
                     _actorCatalog = ActorCatalog.ParseJson(json);
@@ -569,7 +790,7 @@ namespace Lumina.Playback
         private void PopulateLocalFallbackShows()
         {
             _availableShows.Clear();
-            foreach (string stageId in BuiltinStages)
+            foreach (string stageId in LuminaBundleManifest.FlagshipShowIds)
             {
                 string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", stageId, "show.json");
                 string title = LuminaUiHelper.GetStageDisplayName(stageId);
@@ -582,9 +803,15 @@ namespace Lumina.Playback
                     }
                     catch { }
                 }
-                _availableShows.Add(new RemoteShowSummary { Id = stageId, Title = title, StageId = stageId });
+                _availableShows.Add(new RemoteShowSummary
+                {
+                    Id = stageId,
+                    Title = title,
+                    StageId = stageId,
+                    IsDefault = string.Equals(stageId, LuminaBundleManifest.DefaultShowIdFallback, StringComparison.OrdinalIgnoreCase)
+                });
             }
-            _defaultShowId = "celestial-pavilion";
+            _defaultShowId = LuminaBundleManifest.DefaultShowIdFallback;
         }
 
         public Task LoadRemoteShowAsync(string showId)
@@ -593,10 +820,60 @@ namespace Lumina.Playback
             return LoadRemoteShowAsync(showId, gen, showCt);
         }
 
+        private async Task<ShowBlueprintModel> ResolveShowBlueprintAsync(string showId, CancellationToken ct)
+        {
+            // 1. Offline-first: read stage show.json directly from LuminaBundle / local repo (0ms network wait!)
+            string localShowJson = await _assetStore.ReadStringAsync($"ar/content/stages/{showId}/show.json", null, ct);
+            if (!string.IsNullOrWhiteSpace(localShowJson))
+            {
+                var bp = ShowBlueprintEvaluator.ParseBlueprintJson(localShowJson);
+                if (string.IsNullOrWhiteSpace(bp.Id)) bp.Id = showId;
+                if (string.IsNullOrWhiteSpace(bp.StageId)) bp.StageId = showId;
+                if (string.IsNullOrWhiteSpace(bp.Title)) bp.Title = LuminaUiHelper.GetStageDisplayName(bp.StageId);
+                return bp;
+            }
+
+            // 2. Live LAN server fallback for custom shows created in Show Editor
+            if (_lanClient != null && _lanClient.IsReachable)
+            {
+                try { return await _lanClient.GetShowBlueprintAsync(showId, ct); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Lumina] LAN show blueprint fetch failed for '{showId}': {ex.Message}");
+                }
+            }
+
+            // 3. Minimal synthesized fallback
+            return new ShowBlueprintModel
+            {
+                Id = showId,
+                StageId = showId,
+                Title = LuminaUiHelper.GetStageDisplayName(showId)
+            };
+        }
+
+        private async Task<(byte[] ftcBytes, ActorCalibration calibration)> LoadCatalogActorOfflineFirstAsync(string assetId, CancellationToken ct)
+        {
+            string id = string.IsNullOrWhiteSpace(assetId) ? "id01" : assetId;
+            string cfgJson = await _assetStore.ReadStringAsync($"ar/content/{id}/config.json", _lanClient, ct);
+            ActorCalibration cal = null;
+            string fileName = "model.ftc";
+            if (!string.IsNullOrWhiteSpace(cfgJson))
+            {
+                var cfgObj = Newtonsoft.Json.Linq.JObject.Parse(cfgJson);
+                cal = GsseqContainer.ParseCalibrationObject(cfgObj);
+                string assetRel = cfgObj.Value<string>("asset") ?? "./model.ftc";
+                fileName = assetRel.StartsWith("./", StringComparison.Ordinal) ? assetRel.Substring(2) : assetRel;
+            }
+            byte[] ftcBytes = await _assetStore.ReadBytesAsync($"ar/content/{id}/{fileName}", _lanClient, ct);
+            return (ftcBytes, cal);
+        }
+
         private async Task LoadRemoteShowAsync(string showId, int gen, CancellationToken ct)
         {
             _statusText = $"Loading show '{showId}'...";
-            ShowBlueprintModel bp = await _lanClient.GetShowBlueprintAsync(showId, ct);
+            ShowBlueprintModel bp = await ResolveShowBlueprintAsync(showId, ct);
             if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
 
             _blueprint = bp;
@@ -609,30 +886,37 @@ namespace Lumina.Playback
             stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
 
             Task stageTask = stageManager != null
-                ? stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct)
+                ? stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct, _assetStore)
                 : Task.CompletedTask;
             if (propManager != null)
             {
-                _ = propManager.LoadBlueprintPropsAsync(_blueprint, _lanClient, _localRepoRoot, ct);
+                _ = propManager.LoadBlueprintPropsAsync(_blueprint, _lanClient, _localRepoRoot, ct, _assetStore);
             }
             if (audioController != null)
             {
-                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _line, _blueprint.StageId, _localRepoRoot, ct);
+                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _line, _blueprint.StageId, _localRepoRoot, ct, _assetStore);
             }
 
             var cast = _blueprint.Cast.Count > 0 ? _blueprint.Cast[0] : new ShowCastEntry();
             ApplyCastPlacement(cast);
 
-            if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId))
+            if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId) && _lanClient != null && _lanClient.IsReachable)
             {
                 await LoadRemoteSequenceAsync(cast.Source.MediaId, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}", ct);
             }
             else
             {
                 string assetId = cast.Source.AssetId ?? "id01";
-                var (bytes, cal) = await _lanClient.DownloadCatalogActorAsync(assetId, ct);
+                var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync(assetId, ct);
                 if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
-                await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 ({assetId})", ct);
+                if (bytes != null && bytes.Length > 8)
+                {
+                    await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 ({assetId})", ct);
+                }
+                else
+                {
+                    Debug.LogWarning($"[Lumina.Actor] Catalog actor '{assetId}' bytes unavailable.");
+                }
             }
 
             // Wait for stage GLB/dressing to finish so SetOpticsOptions and standby reveal never race ahead of LoadStageAsync
@@ -650,23 +934,21 @@ namespace Lumina.Playback
             ResetBareHandGestureState(restoreActorPose: true);
             if (_blueprint == null) _blueprint = new ShowBlueprintModel();
             _blueprint.StageId = stageId;
-            if (!string.IsNullOrEmpty(_localRepoRoot))
+            string stageShowJson = await _assetStore.ReadStringAsync($"ar/content/stages/{stageId}/show.json", _lanClient, ct);
+            if (!string.IsNullOrWhiteSpace(stageShowJson))
             {
-                string showPath = Path.Combine(_localRepoRoot, "ar", "content", "stages", stageId, "show.json");
-                if (File.Exists(showPath))
-                {
-                    var stageBp = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath));
-                    _blueprint.Tint = stageBp.Tint;
-                    _blueprint.Gold = stageBp.Gold;
-                    _blueprint.Widgets = stageBp.Widgets;
-                    _blueprint.Effects = stageBp.Effects;
-                }
+                var stageBp = ShowBlueprintEvaluator.ParseBlueprintJson(stageShowJson);
+                _blueprint.Tint = stageBp.Tint;
+                _blueprint.Gold = stageBp.Gold;
+                _blueprint.Widgets = stageBp.Widgets;
+                _blueprint.Effects = stageBp.Effects;
+                _blueprint.Audio = stageBp.Audio;
             }
             spectacleController?.ResetShow(_blueprint);
             stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
             if (stageManager != null)
             {
-                await stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct);
+                await stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct, _assetStore);
             }
             if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
             _statusText = $"Stage: {stageId} | Splats: {(actorRenderer != null ? actorRenderer.SplatCount : 0):N0}";
@@ -752,7 +1034,7 @@ namespace Lumina.Playback
 
             var seg0 = seq.Segments[0];
             DecodedGaussianFrame f0 = await Task.Run(() =>
-                FtcDecoder.DecodeSegment(bytes, seg0.ByteStart, seg0.ByteEnd, cal), ct);
+                FtcDecoder.DecodeSegment(bytes, seg0.ByteStart, seg0.ByteEnd, cal, ct), ct);
             if (ct.IsCancellationRequested)
             {
                 f0?.Dispose();
@@ -769,21 +1051,30 @@ namespace Lumina.Playback
             _statusText = $"{label} | {f0.Count:N0} splats ({_ftcSequence.Segments.Length} segs)";
 
             var capturedSeq = _ftcSequence;
-            _ = Task.Run(() =>
+            _ftcDecodeCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct);
+            CancellationToken decodeCt = _ftcDecodeCts.Token;
+            _ftcDecodeTask = Task.Run(() =>
             {
-                for (int i = 1; i < capturedSeq.Segments.Length && i < _ftcDecodedSegments.Length; i++)
+                try
                 {
-                    if (ct.IsCancellationRequested || _cts.IsCancellationRequested || _ftcSequence != capturedSeq) break;
-                    var seg = capturedSeq.Segments[i];
-                    var decoded = FtcDecoder.DecodeSegment(bytes, seg.ByteStart, seg.ByteEnd, cal);
-                    if (ct.IsCancellationRequested || _cts.IsCancellationRequested || _ftcSequence != capturedSeq)
+                    for (int i = 1; i < capturedSeq.Segments.Length && i < _ftcDecodedSegments.Length; i++)
                     {
-                        decoded?.Dispose();
-                        break;
+                        if (decodeCt.IsCancellationRequested || _ftcSequence != capturedSeq) break;
+                        var seg = capturedSeq.Segments[i];
+                        var decoded = FtcDecoder.DecodeSegment(bytes, seg.ByteStart, seg.ByteEnd, cal, decodeCt);
+                        if (decodeCt.IsCancellationRequested || _ftcSequence != capturedSeq)
+                        {
+                            decoded?.Dispose();
+                            break;
+                        }
+                        _ftcDecodedSegments[i] = decoded;
                     }
-                    _ftcDecodedSegments[i] = decoded;
                 }
-            }, ct);
+                catch (OperationCanceledException)
+                {
+                    // Clean cancellation on show switch or application quit
+                }
+            }, decodeCt);
         }
 
         private void ApplyCastPlacement(ShowCastEntry cast)
@@ -809,6 +1100,7 @@ namespace Lumina.Playback
 
         private void ClearCurrentMedia()
         {
+            CancelAndAwaitFtcDecode(timeoutMs: 300);
             _gsseqStreamer?.Dispose();
             _gsseqStreamer = null;
             _ftcSequence = null;
@@ -881,7 +1173,10 @@ namespace Lumina.Playback
             bool allowTelekinesis = _blueprint?.Interactions == null || _blueprint.Interactions.AllowTelekinesis;
             if (_input.TelekinesisTogglePressed && !_standby && allowTelekinesis) _desktopTelekinesisActive = !_desktopTelekinesisActive;
             if (!allowTelekinesis) _desktopTelekinesisActive = false;
-            if (_input.ToggleLotusPressed && !_standby && lotusRelic != null) lotusRelic.ToggleActive();
+            if (_input.ToggleLotusPressed && !_standby && !_lastOpening.HasPrologue && lotusRelic != null)
+                lotusRelic.ToggleActive();
+            if (_input.SkipProloguePressed && _lastOpening.IsPrologueSkippable)
+                SkipPrologue();
 
             if (_input.SnapPressed || gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
             {
@@ -980,7 +1275,7 @@ namespace Lumina.Playback
             }
             if (_input.TogglePropsTablePressed && propManager != null)
             {
-                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token, _assetStore);
             }
             if (_input.NextShowPressed)
             {
@@ -1010,6 +1305,8 @@ namespace Lumina.Playback
             // Evaluate Opening Choreography (Standby Plaque, 18/20/24s Prologue, all 6 entryModes, Jade Sign)
             double sincePlaque = _plaqueIgnitedAt > -100.0 ? (Time.realtimeSinceStartup - _plaqueIgnitedAt) : -1.0;
             _lastOpening = OpeningChoreography.Evaluate(_line, _blueprint, _standby, sincePlaque, _playbackClock);
+            if ((_standby || _lastOpening.HasPrologue) && lotusRelic != null && lotusRelic.IsActive)
+                lotusRelic.SetActive(false);
             openingCeremony?.UpdateOpening(_lastOpening, _input, dt);
 
             // Update 2-row World-Space StagePillV2 Dock & Viewing Comfort Zone Guide
@@ -1195,7 +1492,7 @@ namespace Lumina.Playback
                 }
             }
 
-            if (worldHud != null)
+            if (worldHud != null && worldHud.visibleInXr)
             {
                 int splats = actorRenderer != null ? actorRenderer.SplatCount : 0;
                 string rec = benchRecorder != null && benchRecorder.IsRecording ? " [REC]" : "";
@@ -1270,7 +1567,7 @@ namespace Lumina.Playback
 
             GUILayout.BeginHorizontal();
             if (propManager != null && GUILayout.Button($"3DGS Props Table (G): {(propManager.ShowcaseTableActive ? "ON" : "OFF")}"))
-                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token);
+                _ = propManager.ToggleShowcaseTableAsync(_lanClient, _localRepoRoot, _cts.Token, _assetStore);
             if (spectacleController != null && GUILayout.Button("Wave Ripple"))
                 spectacleController.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
             if (xrBootstrap != null && GUILayout.Button($"FFR:{xrBootstrap.foveationLevel:F2}"))

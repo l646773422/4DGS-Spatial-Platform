@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+
+namespace Lumina.Core
+{
+    public sealed class AutomationActionRequest
+    {
+        public string Action = "";
+        public string ShowId;
+        public string StageId;
+        public int? Index;
+        public bool? Enabled;
+        public bool? AutoStart;
+        public string DockId;
+        public double? TimeSec;
+        public float? Fraction;
+        public float? YawDeg;
+        public float? PitchDeg;
+        public float? Distance;
+        public Float3? Position;
+        public Float3? LookAt;
+        public string LanUrl;
+    }
+
+    /// <summary>
+    /// Pure C# parser for --automation-port CLI arguments, HTTP query parameters,
+    /// and POST /action JSON payloads used by LuminaAutomationServer.
+    /// </summary>
+    public static class AutomationCommandParser
+    {
+        public const int MinPort = 1024;
+        public const int MaxPort = 65535;
+
+        public static bool TryParseAutomationPort(string[] commandLineArgs, out int port)
+        {
+            port = 0;
+            if (commandLineArgs == null) return false;
+            for (int i = 0; i < commandLineArgs.Length; i++)
+            {
+                string arg = commandLineArgs[i] ?? "";
+                if (string.Equals(arg, "--automation-port", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "-automation-port", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i + 1 < commandLineArgs.Length && TryValidatePortString(commandLineArgs[i + 1], out port))
+                        return true;
+                }
+                else if (arg.StartsWith("--automation-port=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (TryValidatePortString(arg.Substring("--automation-port=".Length), out port))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool TryValidatePortString(string raw, out int port)
+        {
+            port = 0;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            if (!int.TryParse(raw.Trim(), out int parsed)) return false;
+            if (parsed < MinPort || parsed > MaxPort) return false;
+            port = parsed;
+            return true;
+        }
+
+        public static Dictionary<string, string> ParseQueryString(string query)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(query)) return result;
+            string q = query.StartsWith("?", StringComparison.Ordinal) ? query.Substring(1) : query;
+            string[] pairs = q.Split('&');
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                if (string.IsNullOrEmpty(pairs[i])) continue;
+                int eq = pairs[i].IndexOf('=');
+                if (eq < 0)
+                {
+                    result[Uri.UnescapeDataString(pairs[i])] = "";
+                }
+                else
+                {
+                    string k = Uri.UnescapeDataString(pairs[i].Substring(0, eq));
+                    string v = Uri.UnescapeDataString(pairs[i].Substring(eq + 1).Replace('+', ' '));
+                    result[k] = v;
+                }
+            }
+            return result;
+        }
+
+        public static AutomationActionRequest ParseActionJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                throw new ArgumentException("Action JSON body is empty.");
+
+            var obj = JObject.Parse(json);
+            string action = (obj.Value<string>("action") ?? obj.Value<string>("type") ?? "").Trim();
+            if (string.IsNullOrEmpty(action))
+                throw new ArgumentException("Missing required 'action' field.");
+
+            var req = new AutomationActionRequest
+            {
+                Action = action.ToLowerInvariant(),
+                ShowId = obj.Value<string>("showId") ?? obj.Value<string>("show_id"),
+                StageId = obj.Value<string>("stageId") ?? obj.Value<string>("stage_id"),
+                Index = obj.Value<int?>("index"),
+                Enabled = obj.Value<bool?>("enabled"),
+                AutoStart = obj.Value<bool?>("autoStart") ?? obj.Value<bool?>("auto_start"),
+                DockId = obj.Value<string>("id") ?? obj.Value<string>("dockId") ?? obj.Value<string>("button"),
+                TimeSec = obj.Value<double?>("timeSec") ?? obj.Value<double?>("time"),
+                Fraction = obj.Value<float?>("fraction"),
+                YawDeg = obj.Value<float?>("yaw") ?? obj.Value<float?>("yawDeg"),
+                PitchDeg = obj.Value<float?>("pitch") ?? obj.Value<float?>("pitchDeg"),
+                Distance = obj.Value<float?>("distance"),
+                LanUrl = obj.Value<string>("url") ?? obj.Value<string>("lanUrl")
+            };
+
+            if (obj["pos"] is JArray posArr && posArr.Count >= 3)
+                req.Position = new Float3(posArr[0].Value<float>(), posArr[1].Value<float>(), posArr[2].Value<float>());
+            if (obj["lookAt"] is JArray lookArr && lookArr.Count >= 3)
+                req.LookAt = new Float3(lookArr[0].Value<float>(), lookArr[1].Value<float>(), lookArr[2].Value<float>());
+
+            return req;
+        }
+    }
+}
