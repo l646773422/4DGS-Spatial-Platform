@@ -35,6 +35,9 @@ namespace Lumina.Core
         public bool? StageAtmosphere;
         public bool? ReducedMotion;
         public string OpeningVariant;
+        public int? FrameIndex;
+        public bool? Pause;
+        public float? ScanProgress;
     }
 
     /// <summary>
@@ -140,7 +143,10 @@ namespace Lumina.Core
                 ActorFusion = obj.Value<bool?>("actorFusion"),
                 StageAtmosphere = obj.Value<bool?>("stageAtmosphere") ?? obj.Value<bool?>("atmosphere"),
                 ReducedMotion = obj.Value<bool?>("reducedMotion") ?? obj.Value<bool?>("comfort"),
-                OpeningVariant = obj.Value<string>("openingVariant") ?? obj.Value<string>("variant")
+                OpeningVariant = obj.Value<string>("openingVariant") ?? obj.Value<string>("variant"),
+                FrameIndex = obj.Value<int?>("frame") ?? obj.Value<int?>("frameIndex"),
+                Pause = obj.Value<bool?>("pause"),
+                ScanProgress = obj.Value<float?>("scanProgress") ?? obj.Value<float?>("progress")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

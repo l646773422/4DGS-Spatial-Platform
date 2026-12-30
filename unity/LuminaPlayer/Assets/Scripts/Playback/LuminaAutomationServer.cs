@@ -457,9 +457,16 @@ namespace Lumina.Playback
                 ["swapRosterCount"] = ctrl != null ? ctrl.SwapRosterCount : 0,
                 ["isActorSwapping"] = ctrl != null && ctrl.IsActorSwapping,
                 ["actorSwapPhase"] = ctrl?.ActorSwapPhaseName ?? "Idle",
+                ["swapPhase"] = ctrl?.ActorSwapPhaseName ?? "Idle",
                 ["actorSwapScanProgress"] = ctrl != null ? Math.Round(ctrl.ActorSwapScanProgress, 3) : 1.0,
-                ["activeActorId"] = ctrl?.ActiveActorId ?? "id01",
+                ["swapScanProgress"] = ctrl != null ? Math.Round(ctrl.ActorSwapScanProgress, 3) : 1.0,
+                ["swapLockedFrame"] = ctrl != null ? ctrl.SwapLockedFrame : 0,
+                ["dualRendererActive"] = ctrl != null && ctrl.DualRendererActive,
+                ["actorId"] = ctrl?.ActiveActorId ?? StageActorCasting.DunhuangGoldActorId,
+                ["activeActorId"] = ctrl?.ActiveActorId ?? StageActorCasting.DunhuangGoldActorId,
                 ["activeActorName"] = ctrl?.ActiveActorName ?? "",
+                ["actorFrameIndex"] = ctrl != null ? ctrl.CurrentActorFrameIndex : 0,
+                ["actorTotalFrames"] = ctrl != null ? ctrl.CurrentActorTotalFrames : 0,
                 ["completedSwapCount"] = ctrl != null ? ctrl.CompletedSwapCount : 0,
                 ["lastSnapKind"] = ctrl?.LastSnapKind ?? "none",
                 ["lastSnapAction"] = ctrl?.LastSnapAction ?? "none",
@@ -482,7 +489,7 @@ namespace Lumina.Playback
                     "switch_stage", "lobby_page", "connect_lan",
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
-                    "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "trigger_snap",
+                    "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
                     "toggle_mr", "toggle_lotus",
                     "click_dock", "back_to_lobby", "set_camera", "set_head_pose", "seek", "quit"),
                 ["clickableElements"] = clickable
@@ -728,7 +735,32 @@ namespace Lumina.Playback
                         detail["triggered"] = triggered;
                         detail["isActorSwapping"] = controller.IsActorSwapping;
                         detail["actorSwapPhase"] = controller.ActorSwapPhaseName;
+                        detail["swapPhase"] = controller.ActorSwapPhaseName;
+                        detail["swapLockedFrame"] = controller.SwapLockedFrame;
+                        detail["actorId"] = controller.ActiveActorId;
                         detail["activeActorId"] = controller.ActiveActorId;
+                        detail["actorFrameIndex"] = controller.CurrentActorFrameIndex;
+                        break;
+                    }
+                    case "seek_frame":
+                    {
+                        int target = req.FrameIndex ?? 0;
+                        int exact = await controller.SeekToFrameAsync(target, req.Pause);
+                        detail["actorId"] = controller.ActiveActorId;
+                        detail["actorFrameIndex"] = exact;
+                        detail["actorTotalFrames"] = controller.CurrentActorTotalFrames;
+                        detail["playing"] = controller.IsPlaying;
+                        break;
+                    }
+                    case "freeze_swap_at":
+                    {
+                        float? hold = req.ScanProgress;
+                        if (hold.HasValue && hold.Value < 0f) hold = null;
+                        controller.SetSwapDebugHold(hold);
+                        detail["freezeSwapAt"] = hold.HasValue ? (JToken)Math.Round(hold.Value, 3) : JValue.CreateNull();
+                        detail["swapPhase"] = controller.ActorSwapPhaseName;
+                        detail["swapScanProgress"] = Math.Round(controller.ActorSwapScanProgress, 3);
+                        detail["dualRendererActive"] = controller.DualRendererActive;
                         break;
                     }
                     case "trigger_snap":

@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-wave1",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-wave2",
     [int]$Port = 18765,
     [int]$LanSmokePort = 18789,
     [int]$Width = 1280,
@@ -107,7 +107,7 @@ function Test-PngNotSolid([string]$pngPath) {
     }
 }
 
-Write-Host "=== Lumina Native Player PC Wave 1 + Full Regression E2E Verification ===" -ForegroundColor Cyan
+Write-Host "=== Lumina Native Player PC Wave 2 + Full Regression E2E Verification ===" -ForegroundColor Cyan
 Write-Host "  Exe:     $ExePath"
 Write-Host "  OutDir:  $OutDir"
 Write-Host "  CWD:     $isolatedCwd (isolated outside repo)"
@@ -249,16 +249,16 @@ try {
     Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
     Start-Sleep -Milliseconds 250
 
-    # Step 3: Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere + Wave 1 Bottom Live Animated Gesture Strip
-    Write-Host "`n[Step 3] Live Yangshuo Stage + Audio + NativeStageAtmosphere + Wave 1 Live Animated Gesture Strip" -ForegroundColor Yellow
+    # Step 3: Live Yangshuo Stage + Dunhuang Gold Dancer + Audio + NativeStageAtmosphere + Wave 1 Bottom Live Animated Gesture Strip
+    Write-Host "`n[Step 3] Live Yangshuo Stage + Dunhuang Gold Actor + Audio + NativeStageAtmosphere + Live Gesture Strip" -ForegroundColor Yellow
     $liveState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
-        if (-not $st.inOpening -and $st.splatCount -gt 50000 -and $st.audioLoaded -and $st.liveGestureStripVisible -and $st.liveGestureStripAtlasReady) { return $st }
+        if (-not $st.inOpening -and $st.splatCount -gt 20000 -and $st.audioLoaded -and $st.liveGestureStripVisible -and $st.liveGestureStripAtlasReady) { return $st }
         return $null
     } 8000 200
     if ($null -eq $liveState) { $liveState = Invoke-AutoGet "/state" 5 }
     Assert-True ($liveState.inOpening -eq $false -and $liveState.skipOpeningVisible -eq $false -and $liveState.starVaultVisible -eq $false -and $liveState.folioBookVisible -eq $false) "Exited opening cleanly and hid all opening objects (vault/folio/skip)"
-    Assert-True ($liveState.splatCount -gt 50000) "4DGS dancer rendered (splatCount=$($liveState.splatCount))"
+    Assert-True ($liveState.splatCount -gt 20000 -and $liveState.actorId -eq "dh-solo-gold" -and $liveState.actorTotalFrames -eq 250) "Yangshuo 4DGS dancer rendered as DH_Solo_PCG_gold_SH0_v4 (actorId=$($liveState.actorId), splats=$($liveState.splatCount), frames=$($liveState.actorTotalFrames))"
     Assert-True ($liveState.audioLoaded -eq $true -and $liveState.audioSourceStageId -eq "steppe-horizon" -and [string]::IsNullOrEmpty($liveState.audioError)) "Audio loaded via sourceStageId=steppe-horizon (playing=$($liveState.audioPlaying))"
     Assert-True ($liveState.atmosphereEnabled -eq $true -and $liveState.atmosphereActive -eq $true) "Restored NativeStageAtmosphere active in Balanced preset"
     $stripF0 = [int]$liveState.liveGestureStripFrameIndex
@@ -313,19 +313,88 @@ try {
     Save-AutoScreenshot "03b_gesture_guide_tray.png" | Out-Null
     Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $false } | Out-Null
 
-    # Step 3C: Stage 2 Regression - Slap Swipe & x-swap-cast Dual-Actor Swap (id01 -> menggu-dance)
-    Write-Host "`n[Step 3C] Regression: Slap Swipe & Dual-Actor Swap (id01 -> menggu-dance)" -ForegroundColor Yellow
+    # Step 3C: Wave 2 Core — Exact Frame 143 Sync + 3-Phase Bottom-to-Top Dual-Actor Simultaneous Scan (Gold -> Blue)
+    Write-Host "`n[Step 3C] Wave 2 Core: Frame 143 Sync + Bottom-to-Top Dual-Scan (DH Gold -> DH Blue)" -ForegroundColor Yellow
+    # Frame closer so both upper-gold and lower-blue costume details + scan band are crystal clear
+    Invoke-AutoAction @{ action = "set_camera"; pos = @(0.0, 1.35, -3.25); lookAt = @(0.0, 0.98, 0.0) } | Out-Null
+    $rSeek143 = Invoke-AutoAction @{ action = "seek_frame"; frame = 143; pause = $true }
+    Assert-True ($rSeek143.ok -eq $true -and $rSeek143.actorId -eq "dh-solo-gold" -and $rSeek143.actorFrameIndex -eq 143) "Seeked DH Gold to exact frame 143 (got $($rSeek143.actorFrameIndex)/$($rSeek143.actorTotalFrames))"
+    Start-Sleep -Milliseconds 250
+    Save-AutoScreenshot "wave2_yangshuo_dh_gold_f143.png" | Out-Null
+
+    # Hold DualScan precisely at 0.50 to inspect upper-gold + lower-blue simultaneous split
+    $rHold = Invoke-AutoAction @{ action = "freeze_swap_at"; scanProgress = 0.50 }
+    Assert-True ($rHold.ok -eq $true) "Armed deterministic DualScan hold at scanProgress=0.50"
+
     $rSwap = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
-    Assert-True ($rSwap.ok -eq $true -and $rSwap.triggered -eq $true) "Triggered slap swipe -> x-swap-cast"
+    Assert-True ($rSwap.ok -eq $true -and $rSwap.triggered -eq $true -and $rSwap.swapPhase -eq "PreHold" -and $rSwap.swapLockedFrame -eq 143) "Triggered slap swipe at frame 143 -> PreHold (lockedFrame=$($rSwap.swapLockedFrame))"
+
+    # Verify re-entrancy guard safely ignores duplicate swipe while swapping
+    $rReenter = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
+    Assert-True ($rReenter.ok -eq $true -and $rReenter.triggered -eq $false) "Re-entrant swipe during active swap safely ignored"
+
+    $mid50State = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if ($st.swapPhase -eq "DualScan" -and $st.dualRendererActive -and [Math]::Abs([double]$st.swapScanProgress - 0.50) -le 0.03) { return $st }
+        return $null
+    } 8000 80
+    if ($null -eq $mid50State) { $mid50State = Invoke-AutoGet "/state" 5 }
+    Assert-True ($mid50State.swapPhase -eq "DualScan" -and $mid50State.dualRendererActive -eq $true -and $mid50State.swapLockedFrame -eq 143 -and [Math]::Abs([double]$mid50State.swapScanProgress - 0.50) -le 0.03) "DualScan reached mid-50% with dual renderers active at frame 143 (phase=$($mid50State.swapPhase), progress=$($mid50State.swapScanProgress), dual=$($mid50State.dualRendererActive))"
+    Start-Sleep -Milliseconds 150
+    Save-AutoScreenshot "wave2_swap_mid50_gold_to_blue_f143.png" | Out-Null
+
+    # Release hold -> DualScan finishes -> PostHold -> resumes DH Blue directly from frame 143 -> 144 -> 145...
+    Invoke-AutoAction @{ action = "freeze_swap_at"; scanProgress = -1.0 } | Out-Null
     $postSwapState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
-        if (-not $st.isActorSwapping -and $st.completedSwapCount -ge 1 -and $st.activeActorId -eq "menggu-dance" -and $st.splatCount -gt 30000) { return $st }
+        if (-not $st.isActorSwapping -and $st.swapPhase -eq "Idle" -and $st.completedSwapCount -ge 1 -and $st.actorId -eq "dh-solo-blue" -and $st.splatCount -gt 20000) { return $st }
         return $null
-    } 10000 150
+    } 10000 80
     if ($null -eq $postSwapState) { $postSwapState = Invoke-AutoGet "/state" 5 }
-    Assert-True (-not $postSwapState.isActorSwapping -and $postSwapState.activeActorId -eq "menggu-dance" -and $postSwapState.splatCount -gt 30000) "Dual-actor swap completed offline -> menggu-dance (splats=$($postSwapState.splatCount))"
-    Start-Sleep -Milliseconds 300
-    Save-AutoScreenshot "03d_actor_swap_menggu.png" | Out-Null
+    $frameAfterSwap0 = [int]$postSwapState.actorFrameIndex
+    Assert-True (-not $postSwapState.isActorSwapping -and $postSwapState.dualRendererActive -eq $false -and $postSwapState.actorId -eq "dh-solo-blue" -and $postSwapState.swapLockedFrame -eq 143 -and $frameAfterSwap0 -ge 143 -and $frameAfterSwap0 -le 180) "Dual-scan swap completed -> dh-solo-blue lockedFrame=143 and resumed at frame $frameAfterSwap0 (splats=$($postSwapState.splatCount))"
+    Save-AutoScreenshot "wave2_swap_done_dh_blue_f143.png" | Out-Null
+
+    Start-Sleep -Milliseconds 400
+    $resumeLater = Invoke-AutoGet "/state" 5
+    $frameAfterSwap1 = [int]$resumeLater.actorFrameIndex
+    Assert-True ($frameAfterSwap1 -gt $frameAfterSwap0) "Post-swap playback advancing sequentially from 143+ (frame $frameAfterSwap0 -> $frameAfterSwap1, never reset to 0)"
+    Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
+    Start-Sleep -Milliseconds 200
+
+    # Step 3D: Wave 2 — 3 Tropical/Coastal Stages Cast LatinSolo_Cropped_v2.gsseq (Single-Actor, Swap Safely Ignored)
+    Write-Host "`n[Step 3D] Wave 2: 3 Tropical/Coastal Stages -> LatinSolo_Cropped_v2.gsseq (Single-Actor Protection)" -ForegroundColor Yellow
+    $latinStages = @(
+        @{ id = "madagascar-island"; png = "wave2_madagascar_latin.png" },
+        @{ id = "coastal-retreat";   png = "wave2_coastal_latin.png" },
+        @{ id = "seychelles-beach";  png = "wave2_seychelles_latin.png" }
+    )
+    foreach ($ls in $latinStages) {
+        $rL = Invoke-AutoAction @{ action = "switch_stage"; stageId = $ls.id; autoStart = $true }
+        Assert-True ($rL.ok -eq $true) "Switched to tropical stage $($ls.id)"
+        Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
+        $lState = Wait-Until {
+            $st = Invoke-AutoGet "/state" 5
+            if (-not $st.inOpening -and $st.currentStageId -eq $ls.id -and $st.actorId -eq "latin-solo-cropped" -and $st.splatCount -gt 100000) { return $st }
+            return $null
+        } 15000 200
+        if ($null -eq $lState) { $lState = Invoke-AutoGet "/state" 5 }
+        Assert-True ($lState.actorId -eq "latin-solo-cropped" -and $lState.actorTotalFrames -eq 250 -and $lState.splatCount -gt 100000 -and $lState.hasSwapRoster -eq $false) "Stage $($ls.id) cast LatinSolo_Cropped_v2 (splats=$($lState.splatCount), swapRoster=$($lState.hasSwapRoster))"
+        # Trigger slap swipe on Latin solo -> must safely ignore with 0 errors
+        $rNoSwap = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
+        Assert-True ($rNoSwap.ok -eq $true -and $rNoSwap.triggered -eq $false -and $rNoSwap.isActorSwapping -eq $false) "Single-actor $($ls.id) safely ignored slap swipe"
+        Start-Sleep -Milliseconds 450
+        Save-AutoScreenshot $ls.png | Out-Null
+    }
+
+    # Return to Yangshuo for Step 4 water reflection + props regression (and test water reflection during active DualScan too!)
+    Invoke-AutoAction @{ action = "switch_stage"; stageId = "yangshuo-karst"; autoStart = $true } | Out-Null
+    Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
+    Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if (-not $st.inOpening -and $st.currentStageId -eq "yangshuo-karst" -and $st.splatCount -gt 20000) { return $st }
+        return $null
+    } 10000 200 | Out-Null
 
     # Step 4: Regression - Water Reflection + Upright Showcase Props Table
     Write-Host "`n[Step 4] Regression: Yangshuo Water Reflection + Upright 3DGS Props Table" -ForegroundColor Yellow
@@ -494,7 +563,7 @@ try {
                     if ($t.sendSeparateSkip) {
                         $inShow = Wait-Until {
                             $st = Invoke-AutoGet "/state" 5
-                            if (-not $st.inCinemaLobby -and $st.currentStageId -eq $t.id -and $st.splatCount -gt 50000) { return $st }
+                            if (-not $st.inCinemaLobby -and $st.currentStageId -eq $t.id -and $st.splatCount -gt 20000) { return $st }
                             return $null
                         } 25000 250
                         Assert-True ($null -ne $inShow) "Loaded $($t.id) via Director command"
@@ -505,14 +574,14 @@ try {
                     $stLive = Wait-Until {
                         $st = Invoke-AutoGet "/state" 5
                         if (-not $st.inCinemaLobby -and -not $st.standby -and -not $st.inOpening -and
-                            $st.currentStageId -eq $t.id -and $st.splatCount -gt 50000 -and $st.audioLoaded) {
+                            $st.currentStageId -eq $t.id -and $st.splatCount -gt 20000 -and $st.audioLoaded) {
                             return $st
                         }
                         return $null
                     } 25000 250
                     if ($null -eq $stLive) { $stLive = Invoke-AutoGet "/state" 5 }
 
-                    Assert-True ($stLive.currentStageId -eq $t.id -and -not $stLive.inCinemaLobby -and -not $stLive.inOpening -and $stLive.splatCount -gt 50000) "Stage $($t.id) live via Director (splats=$($stLive.splatCount), audio=$($stLive.audioSourceStageId), lastCmd=$($stLive.lastDirectorCommand))"
+                    Assert-True ($stLive.currentStageId -eq $t.id -and -not $stLive.inCinemaLobby -and -not $stLive.inOpening -and $stLive.splatCount -gt 20000) "Stage $($t.id) live via Director (actor=$($stLive.actorId), splats=$($stLive.splatCount), audio=$($stLive.audioSourceStageId), lastCmd=$($stLive.lastDirectorCommand))"
                     Assert-True ($stLive.audioLoaded -eq $true -and [string]::IsNullOrEmpty($stLive.audioError)) "Stage $($t.id) audio loaded cleanly (source=$($stLive.audioSourceStageId))"
                     if ($t.expectGrass) {
                         Assert-True ($stLive.hasHybridGrass -eq $true -and $stLive.hybridGrassBladeCount -ge $t.minBlades) "Stage $($t.id) hybrid grass active (mode=$($stLive.hybridGrassMode), blades=$($stLive.hybridGrassBladeCount))"
@@ -607,12 +676,12 @@ foreach ($png in $capturedFiles) {
     Assert-True ($fi.Length -gt 10240 -and $chk.ok) "PNG $(Split-Path -Leaf $png): $($fi.Length) B, avgLuma=$($chk.avgLuma), span=$($chk.lumaSpan), colors=$($chk.distinctColors)"
 }
 
-Write-Host "`n=== PC Stage 4A E2E Verification Summary ===" -ForegroundColor Cyan
+Write-Host "`n=== PC Wave 2 E2E Verification Summary ===" -ForegroundColor Cyan
 if ($failures.Count -gt 0) {
     Write-Host "FAILED ($($failures.Count) assertion(s)):" -ForegroundColor Red
     foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
     exit 1
 } else {
-    Write-Host "ALL PC STAGE 4A E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
+    Write-Host "ALL PC WAVE 2 E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
     exit 0
 }

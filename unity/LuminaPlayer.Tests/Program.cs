@@ -56,7 +56,7 @@ namespace Lumina.Tests
             Run("ObjectCatalogParser display-table.ply upright tabletop calibration (table.js parity)", TestDisplayTableCalibration);
             Run("GestureGuideAtlas 8-row 20-frame @14fps UV inset, standby highlight & permissions", TestGestureGuideAtlas);
             Run("SlapSwipeDetector lateral swipe, rejection guards, cooldown, wave suppression & 6-tier priority", TestSlapSwipeDetector);
-            Run("ActorSwapStateMachine x-swap-cast 5-phase scan transition, re-entrancy guard & stale token", TestActorSwapStateMachine);
+            Run("ActorSwapStateMachine Wave 2 3-phase frame-synced dual-scan, 143->143 sync, round-trip & guards", TestActorSwapStateMachine);
             Run("PropTimelineEvaluator AppearSec/DissolveSec 0.35s envelope, scrub/loop, continuous & table clamp", TestPropTimelineEvaluator);
             Run("SnapGestureEvaluator quick vs charged thresholds, dead-zone cancel & ShowInteractionsConfig", TestSnapGestureEvaluator);
             Run("PointerRayArbitrator left/right controller ray dominance, tie-break & bare-hand coexistence", TestPointerRayArbitrator);
@@ -73,6 +73,9 @@ namespace Lumina.Tests
             Run("Wave 1: OpeningReadinessGate (hold before ready, instant release on ready, max-hold timeout)", TestOpeningReadinessGate);
             Run("Wave 1: SpatialCloudMotion & Yangshuo GLB (cloud flowmap, DrawOrderGroup, grounded raft/bird)", () => TestSpatialCloudAndYangshuoParity(repoRoot));
             Run("Wave 1: GestureGuideAtlas live bottom strip filtering, layout metrics & reduced-motion FPS", TestGestureGuideDockStrip);
+            Run("Wave 2: StageActorCasting 3 authoritative .gsseq stage assignments (Latin solo vs Dunhuang gold/blue)", TestWave2StageActorCasting);
+            Run("Wave 2: Real 3 authoritative .gsseq actors decode at frame 0 & random seek frame 143 + alignment", () => TestWave2RealGsseqActorsAndFrame143(repoRoot));
+            Run("Wave 2: GsseqApkSliceResolver zero-copy STORED ZIP slice & 1 MiB streaming DEFLATED fallback", TestWave2GsseqApkSliceResolver);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1180,7 +1183,11 @@ namespace Lumina.Tests
             {
                 var real = LuminaBundleManifest.ParseJson(File.ReadAllText(realManifestPath, Encoding.UTF8));
                 Assert(real.Shows.Count == 8, $"Expected 8 flagship shows in real bundle-manifest.json, got {real.Shows.Count}");
-                Assert(real.ContainsFile("ar/content/id01/model.ftc"), "Bundle missing id01/model.ftc");
+                Assert(real.ContainsFile(StageActorCasting.LatinSoloBundleRelPath), "Bundle missing LatinSolo_Cropped_v2.gsseq");
+                Assert(real.ContainsFile(StageActorCasting.DunhuangGoldBundleRelPath), "Bundle missing DH_Solo_PCG_gold_SH0_v4.gsseq");
+                Assert(real.ContainsFile(StageActorCasting.DunhuangBlueBundleRelPath), "Bundle missing DH_Solo_PCG_blue_SH0_v4.gsseq");
+                Assert(!real.ContainsFile("ar/content/id01/model.ftc"), "Old placeholder id01/model.ftc must be removed from Wave 2 bundle");
+                Assert(!real.ContainsFile("ar/content/menggu-dance/model.ftc"), "Old placeholder menggu-dance/model.ftc must be removed from Wave 2 bundle");
                 Assert(real.ContainsFile("ar/content/objects/display-table.ply"), "Bundle missing display-table.ply");
                 Assert(real.ContainsFile("ar/content/stages/steppe-horizon/audio/main.ogg"), "Bundle missing steppe-horizon audio");
                 Assert(real.ContainsFile("ar/content/stages/snowfield-sunrise/audio/main.ogg"), "Bundle missing snowfield-sunrise audio");
@@ -1256,6 +1263,12 @@ namespace Lumina.Tests
 
             var req4 = AutomationCommandParser.ParseActionJson("{\"action\":\"load_timed_props_demo\",\"appearSec\":12.0,\"dissolveSec\":19.5}");
             Assert(req4.Action == "load_timed_props_demo" && req4.AppearSec == 12.0 && req4.DissolveSec == 19.5, "load_timed_props_demo parse failed");
+
+            var req5 = AutomationCommandParser.ParseActionJson("{\"action\":\"seek_frame\",\"frame\":143,\"pause\":true}");
+            Assert(req5.Action == "seek_frame" && req5.FrameIndex == 143 && req5.Pause == true, "seek_frame parse failed");
+
+            var req6 = AutomationCommandParser.ParseActionJson("{\"action\":\"freeze_swap_at\",\"scanProgress\":0.5}");
+            Assert(req6.Action == "freeze_swap_at" && req6.ScanProgress.HasValue && MathF.Abs(req6.ScanProgress.Value - 0.5f) < 1e-4f, "freeze_swap_at parse failed");
 
             bool threw = false;
             try { AutomationCommandParser.ParseActionJson("{}"); }
@@ -1350,58 +1363,88 @@ namespace Lumina.Tests
 
         private static void TestActorSwapStateMachine()
         {
-            string json = @"{
-              ""schemaVersion"": 2,
-              ""id"": ""yangshuo-dual"",
-              ""stage"": { ""id"": ""yangshuo-karst"" },
-              ""cast"": [{
-                ""id"": ""actor-main"",
-                ""source"": { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-blue"" },
-                ""x-swap-cast"": [
-                  { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-blue"" },
-                  { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-gold"" }
-                ]
-              }]
-            }";
-            var bp = ShowBlueprintEvaluator.ParseBlueprintJson(json);
-            Assert(bp.Cast[0].SwapCast.Count == 2, "x-swap-cast must parse 2 sources");
+            // 1. Frame sync math: exact 143 -> 143 for equal lengths, safe modulo across mismatched lengths
+            Assert(ActorSwapStateMachine.ComputeSyncedTargetFrame(143, 250) == 143, "143 -> 143 exact sync failed");
+            Assert(ActorSwapStateMachine.ComputeSyncedTargetFrame(143, 100) == 43, "Cross-frame-count modulo failed");
+            Assert(ActorSwapStateMachine.ComputeSyncedTargetFrame(0, 250) == 0, "Frame 0 sync failed");
+            Assert(ActorSwapStateMachine.ComputeSyncedTargetFrame(-1, 250) == 249, "Negative frame wrap failed");
+            double resumeT = ActorSwapStateMachine.ComputeResumeClipTimeSec(143, 25f);
+            Assert((int)Math.Floor(resumeT * 25.0) == 143, $"Resume clip time {resumeT} must map back to exact frame 143");
 
+            // 2. Three-phase PreHold -> DualScan -> PostHold -> Idle (gold -> blue at frame 143)
+            var plan = StageActorCasting.ResolveForStage("yangshuo-karst");
             var sm = new ActorSwapStateMachine();
-            sm.ConfigureRoster(bp.Cast[0].SwapCast, bp.Cast[0].Source);
-            Assert(sm.HasSwapRoster && sm.CurrentIndex == 0 && sm.CurrentActorDisplayName == "蓝衣", "Initial swap roster mismatch");
+            sm.ConfigureRoster(plan.SwapRoster, plan.PrimarySource);
+            Assert(sm.HasSwapRoster && sm.CurrentIndex == 0 && sm.CurrentActorDisplayName == "敦煌 · 金衣", "Initial swap roster mismatch");
             Assert(!sm.CanTrigger(inCinemaLobby: true, inStandby: false, allowActorSwap: true), "Blocked in lobby");
             Assert(!sm.CanTrigger(inCinemaLobby: false, inStandby: true, allowActorSwap: true), "Blocked in standby");
             Assert(!sm.CanTrigger(inCinemaLobby: false, inStandby: false, allowActorSwap: false), "Blocked by interactions flag");
 
-            Assert(sm.TryTriggerSwap(5.2, false, false, true, out var nextSrc, out int gen1), "Swap trigger failed");
-            Assert(nextSrc.MediaId == "dh-solo-gold" && sm.Phase == ActorSwapPhase.HoldOut, "HoldOut phase expected");
+            Assert(sm.TryTriggerSwap(143, false, false, true, out var nextSrc, out int gen1), "Swap trigger failed");
+            Assert(StageActorCasting.ResolveCanonicalActorId(nextSrc) == StageActorCasting.DunhuangBlueActorId &&
+                   sm.Phase == ActorSwapPhase.PreHold && sm.LockedSourceFrame == 143 && !sm.DualRendererActive,
+                "PreHold phase expected at frame 143");
             // Re-entrant trigger during active swap must be rejected
-            Assert(!sm.TryTriggerSwap(5.3, false, false, true, out _, out _), "Re-entrant swap must be rejected");
+            Assert(!sm.TryTriggerSwap(144, false, false, true, out _, out _), "Re-entrant swap must be rejected");
 
-            // HoldOut (0.28s) -> ScanOut (0.55s) -> Loading
-            sm.Update(0.30);
-            Assert(sm.Phase == ActorSwapPhase.ScanOut && sm.ScanProgress == 1f, "Expected ScanOut");
-            sm.Update(0.275);
-            Assert(sm.Phase == ActorSwapPhase.ScanOut && sm.ScanProgress > 0.4f && sm.ScanProgress < 0.6f, "Mid ScanOut progress");
-            var loadStep = sm.Update(0.30);
-            Assert(loadStep.ShouldBeginAsyncLoad && loadStep.SwapGeneration == gen1 && sm.Phase == ActorSwapPhase.Loading && sm.ScanProgress == 0f, "Expected Loading dispatch");
+            // PreHold waits seamlessly if incoming frame 143 is still decoding after PreHoldSec (no blank/flash)
+            var waitStep = sm.Update(ActorSwapStateMachine.PreHoldSec + 0.15);
+            Assert(!waitStep.EnterDualScan && sm.Phase == ActorSwapPhase.PreHold && !sm.DualRendererActive,
+                "PreHold must wait smoothly when incoming is not yet decoded");
 
-            // Stale generation notification must be ignored
-            Assert(!sm.NotifyLoadSucceeded(gen1 - 1), "Stale generation must be rejected");
-            Assert(sm.NotifyLoadSucceeded(gen1) && sm.Phase == ActorSwapPhase.ScanIn && sm.CurrentIndex == 1 && sm.CurrentActorDisplayName == "金衣", "Load success must enter ScanIn with 金衣");
+            // Stale generation notification must be rejected
+            Assert(!sm.NotifyIncomingReady(gen1 - 1, 250, out _), "Stale generation must be rejected");
+            Assert(sm.NotifyIncomingReady(gen1, 250, out int resolved143) && resolved143 == 143,
+                "Incoming ready must resolve exact frame 143");
 
-            // ScanIn (0.65s) -> HoldIn (0.34s) -> Idle
-            sm.Update(0.70);
-            Assert(sm.Phase == ActorSwapPhase.HoldIn && sm.ScanProgress == 1f, "Expected HoldIn");
-            var doneStep = sm.Update(0.36);
-            Assert(doneStep.CompletedSwap && sm.Phase == ActorSwapPhase.Idle && sm.CompletedSwapCount == 1, "Expected completed swap");
+            // Next tick enters DualScan immediately since PreHoldSec elapsed
+            var enterDual = sm.Update(0.016);
+            Assert(enterDual.EnterDualScan && sm.Phase == ActorSwapPhase.DualScan && sm.DualRendererActive && sm.ScanProgress == 0f,
+                "Expected transition to DualScan with DualRendererActive=true");
 
-            // Failure recovery returns cleanly to Idle without corrupting index
-            Assert(sm.TryTriggerSwap(9.0, false, false, true, out _, out int gen2), "Second swap trigger failed");
-            sm.Update(0.30);
-            sm.Update(0.60);
-            Assert(sm.Phase == ActorSwapPhase.Loading, "Expected Loading for gen2");
-            Assert(sm.NotifyLoadFailed(gen2) && sm.Phase == ActorSwapPhase.Idle && sm.CurrentIndex == 1, "Failure recovery must reset to Idle preserving index");
+            // Test debug hold at 0.50 (deterministic waist split)
+            sm.SetDebugHoldScanProgress(0.50f);
+            sm.Update(ActorSwapStateMachine.DualScanSec * 0.75);
+            Assert(sm.Phase == ActorSwapPhase.DualScan && sm.DualRendererActive && MathF.Abs(sm.ScanProgress - 0.50f) < 1e-4f,
+                $"Expected held scanProgress=0.50, got {sm.ScanProgress}");
+            sm.SetDebugHoldScanProgress(null);
+
+            // Finish DualScan -> PromoteIncoming -> PostHold
+            var promoteStep = sm.Update(ActorSwapStateMachine.DualScanSec * 0.60);
+            Assert(promoteStep.PromoteIncoming && sm.Phase == ActorSwapPhase.PostHold && !sm.DualRendererActive &&
+                   sm.CurrentIndex == 1 && sm.CurrentActorDisplayName == "敦煌 · 蓝衣" && sm.LockedTargetFrame == 143,
+                "Expected PromoteIncoming -> PostHold with 敦煌 · 蓝衣 locked at 143");
+
+            // PostHold holds briefly, then completes and resumes strictly at frame 143
+            sm.Update(ActorSwapStateMachine.PostHoldSec * 0.5);
+            Assert(sm.Phase == ActorSwapPhase.PostHold, "Should remain in PostHold mid-window");
+            var doneStep = sm.Update(ActorSwapStateMachine.PostHoldSec * 0.6);
+            Assert(doneStep.CompletedSwap && doneStep.ResumedFrameIndex == 143 &&
+                   sm.Phase == ActorSwapPhase.Idle && sm.CompletedSwapCount == 1,
+                "Expected completed swap resuming at frame 143");
+
+            // 3. Round-trip swap back (blue -> gold) at frame 200
+            Assert(sm.TryTriggerSwap(200, false, false, true, out var backSrc, out int gen2), "Round-trip swap trigger failed");
+            Assert(StageActorCasting.ResolveCanonicalActorId(backSrc) == StageActorCasting.DunhuangGoldActorId, "Round-trip must target gold");
+            Assert(sm.NotifyIncomingReady(gen2, 250, out int resolved200) && resolved200 == 200, "Round-trip frame 200 sync failed");
+            sm.Update(ActorSwapStateMachine.PreHoldSec + 0.01);
+            Assert(sm.Phase == ActorSwapPhase.DualScan, "Round-trip DualScan expected");
+            sm.Update(ActorSwapStateMachine.DualScanSec + 0.01);
+            Assert(sm.Phase == ActorSwapPhase.PostHold && sm.CurrentIndex == 0, "Round-trip PostHold expected");
+            var done2 = sm.Update(ActorSwapStateMachine.PostHoldSec + 0.01);
+            Assert(done2.CompletedSwap && done2.ResumedFrameIndex == 200 && sm.CompletedSwapCount == 2 && sm.CurrentActorDisplayName == "敦煌 · 金衣",
+                "Round-trip completion back to gold at frame 200 failed");
+
+            // 4. Failure recovery returns cleanly to Idle without corrupting index
+            Assert(sm.TryTriggerSwap(50, false, false, true, out _, out int gen3), "Third swap trigger failed");
+            Assert(sm.NotifyLoadFailed(gen3) && sm.Phase == ActorSwapPhase.Idle && sm.CurrentIndex == 0,
+                "Failure recovery must reset to Idle preserving index");
+
+            // 5. Single-actor Latin stage cannot trigger swap
+            var latinPlan = StageActorCasting.ResolveForStage("madagascar-island");
+            sm.ConfigureRoster(latinPlan.SwapRoster, latinPlan.PrimarySource);
+            Assert(!sm.HasSwapRoster && !sm.CanTrigger(false, false, true), "Single-actor Latin roster must block swap");
+            Assert(!sm.TryTriggerSwap(10, false, false, true, out _, out _), "TryTriggerSwap on Latin must return false cleanly");
         }
 
         private static void TestPropTimelineEvaluator()
@@ -2069,6 +2112,159 @@ namespace Lumina.Tests
             int fNorm = GestureGuideAtlas.ComputeFrameIndex(1.0, 0f, reducedMotion: false);
             int fSlow = GestureGuideAtlas.ComputeFrameIndex(1.0, 0f, reducedMotion: true);
             Assert(fNorm == 14 && fSlow == 7, $"Expected 14fps normal / 7fps reduced-motion, got {fNorm}/{fSlow}");
+        }
+
+        private static void TestWave2StageActorCasting()
+        {
+            string[] latinStages = { "madagascar-island", "seychelles-beach", "coastal-retreat" };
+            foreach (string s in latinStages)
+            {
+                var p = StageActorCasting.ResolveForStage(s);
+                Assert(p.IsLatinSoloStage && !p.AllowActorSwap && p.SwapRoster.Count == 1,
+                    $"{s} must be Latin solo with swap disabled");
+                Assert(StageActorCasting.ResolveFileName(p.PrimarySource) == StageActorCasting.LatinSoloFileName,
+                    $"{s} must map to LatinSolo_Cropped_v2.gsseq");
+                Assert(StageActorCasting.ResolveBundleRelPath(p.PrimarySource) == StageActorCasting.LatinSoloBundleRelPath,
+                    $"{s} bundle rel path mismatch");
+            }
+
+            string[] dunhuangStages =
+            {
+                "celestial-pavilion", "yangshuo-karst", "xiata-ancient-path", "heidu-mountain", "dunhuang-grotto",
+                "basketball-arena", "sponza-courtyard", "xiata-valley", "bistro-plaza", "panorama-meadow", "steppe-horizon",
+                "snowfield-sunrise", "neon-arena", "prism-nova", "abyssal-aurora", "cyber-observatory"
+            };
+            foreach (string s in dunhuangStages)
+            {
+                var p = StageActorCasting.ResolveForStage(s);
+                Assert(!p.IsLatinSoloStage && p.AllowActorSwap && p.SwapRoster.Count == 2,
+                    $"{s} must be Dunhuang gold/blue dual-swap stage");
+                Assert(StageActorCasting.ResolveFileName(p.PrimarySource) == StageActorCasting.DunhuangGoldFileName,
+                    $"{s} primary must be DH_Solo_PCG_gold_SH0_v4.gsseq");
+                Assert(StageActorCasting.ResolveFileName(p.SwapRoster[1]) == StageActorCasting.DunhuangBlueFileName,
+                    $"{s} secondary must be DH_Solo_PCG_blue_SH0_v4.gsseq");
+            }
+        }
+
+        private static void TestWave2RealGsseqActorsAndFrame143(string repoRoot)
+        {
+            string bundleActorsDir = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "StreamingAssets", "LuminaBundle", "ar", "content", "actors");
+            string mainDistDir = @"D:\Projects\i3DV\4D-Editing-Results\dist";
+
+            string ResolveGsseq(string fileName)
+            {
+                string p1 = Path.Combine(bundleActorsDir, fileName);
+                if (File.Exists(p1)) return p1;
+                string p2 = Path.Combine(mainDistDir, fileName);
+                if (File.Exists(p2)) return p2;
+                return null;
+            }
+
+            string latinPath = ResolveGsseq(StageActorCasting.LatinSoloFileName);
+            string goldPath = ResolveGsseq(StageActorCasting.DunhuangGoldFileName);
+            string bluePath = ResolveGsseq(StageActorCasting.DunhuangBlueFileName);
+            Assert(latinPath != null && goldPath != null && bluePath != null,
+                "All 3 authoritative .gsseq files must be accessible for Wave 2 verification");
+
+            // 1. LatinSolo_Cropped_v2.gsseq (v2 sog-quantized, 250f @ 25fps, yDown upright)
+            using (var fs = File.OpenRead(latinPath))
+            {
+                var manifest = GsseqContainer.ParseFromStream(fs, StageActorCasting.LatinSoloFileName);
+                Assert(manifest.Version == 2 && manifest.Codec == "sog-quantized" && manifest.Frames.Length == 250,
+                    $"LatinSolo manifest mismatch: v{manifest.Version} {manifest.Codec} {manifest.Frames.Length}f");
+                using var streamer = new Lumina.Playback.SequenceStreamer(manifest, latinPath, prefetchAhead: 4);
+                var f0 = streamer.LoadFrameImmediateAsync(0).GetAwaiter().GetResult();
+                var f143 = streamer.LoadFrameImmediateAsync(143).GetAwaiter().GetResult();
+                Assert(f0.Count > 100000 && f143.Count > 100000, $"LatinSolo point counts unexpected: f0={f0.Count}, f143={f143.Count}");
+                Assert(streamer.Calibration != null && streamer.Calibration.SourceUp.Y < -0.5f && streamer.Calibration.ReferenceHeight > 1.2f,
+                    $"LatinSolo calibration must detect yDown upright (up={streamer.Calibration?.SourceUp.Y}, h={streamer.Calibration?.ReferenceHeight})");
+                Console.WriteLine($"         LatinSolo_Cropped_v2: v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f@{manifest.Fps}fps, f0={f0.Count:N0}, f143={f143.Count:N0}, refH={streamer.Calibration.ReferenceHeight:F3}");
+            }
+
+            // 2. DH_Solo_PCG_gold_SH0_v4.gsseq & DH_Solo_PCG_blue_SH0_v4.gsseq direct seek to frame 143 + alignment
+            DecodedGaussianFrame gold143Copy = null;
+            ActorCalibration goldCal = null;
+            using (var fs = File.OpenRead(goldPath))
+            {
+                var manifest = GsseqContainer.ParseFromStream(fs, StageActorCasting.DunhuangGoldFileName);
+                Assert(manifest.Version == 4 && manifest.Codec == "chunk-4dv" && manifest.Frames.Length == 250,
+                    $"DH gold manifest mismatch: v{manifest.Version} {manifest.Codec} {manifest.Frames.Length}f");
+                using var streamer = new Lumina.Playback.SequenceStreamer(manifest, goldPath, prefetchAhead: 4);
+                var f143 = streamer.LoadFrameImmediateAsync(143).GetAwaiter().GetResult();
+                Assert(f143.Count > 20000 && streamer.Calibration != null && streamer.Calibration.SourceUp.Y > 0.5f,
+                    "DH gold direct frame-143 load must compute canonical upright frame-0 calibration");
+                goldCal = streamer.Calibration;
+                gold143Copy = new DecodedGaussianFrame { Count = f143.Count, Splats = (GaussianSplatGpu[])f143.Splats.Clone() };
+                Console.WriteLine($"         DH_Solo_PCG_gold_SH0_v4: v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f@{manifest.Fps}fps, f143={f143.Count:N0}, refH={goldCal.ReferenceHeight:F3}");
+            }
+
+            using (var fs = File.OpenRead(bluePath))
+            {
+                var manifest = GsseqContainer.ParseFromStream(fs, StageActorCasting.DunhuangBlueFileName);
+                Assert(manifest.Version == 4 && manifest.Codec == "chunk-4dv" && manifest.Frames.Length == 250,
+                    $"DH blue manifest mismatch: v{manifest.Version} {manifest.Codec} {manifest.Frames.Length}f");
+                using var streamer = new Lumina.Playback.SequenceStreamer(manifest, bluePath, prefetchAhead: 4);
+                var f143 = streamer.LoadFrameImmediateAsync(143).GetAwaiter().GetResult();
+                Assert(f143.Count > 20000 && streamer.Calibration != null && streamer.Calibration.SourceUp.Y > 0.5f,
+                    "DH blue direct frame-143 load must compute canonical upright frame-0 calibration");
+
+                Float3 align = StageActorCasting.ComputeSwapHorizontalAlignmentOffset(gold143Copy, goldCal, f143, streamer.Calibration, 1.62f);
+                Assert(float.IsFinite(align.X) && align.Y == 0f && float.IsFinite(align.Z) && MathF.Sqrt(align.X * align.X + align.Z * align.Z) <= 1.25f,
+                    $"Invalid horizontal swap alignment offset: ({align.X}, {align.Y}, {align.Z})");
+                Console.WriteLine($"         DH_Solo_PCG_blue_SH0_v4: v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f@{manifest.Fps}fps, f143={f143.Count:N0}, alignXZ=({align.X:F3}m, {align.Z:F3}m)");
+            }
+        }
+
+        private static void TestWave2GsseqApkSliceResolver()
+        {
+            byte[] ply = BuildSyntheticPly(antialiased: false);
+            byte[] gseq = WrapGsseq(1, "ply", 25f, new[] { ply, ply });
+            string tmpDir = Path.Combine(Path.GetTempPath(), "lumina-apk-slice-test-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmpDir);
+            string zipPath = Path.Combine(tmpDir, "fake.apk");
+            string extractedPath = Path.Combine(tmpDir, "extracted.gsseq");
+            try
+            {
+                using (var fs = File.Create(zipPath))
+                using (var za = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var stored = za.CreateEntry("assets/LuminaBundle/ar/content/actors/stored.gsseq", System.IO.Compression.CompressionLevel.NoCompression);
+                    using (var es = stored.Open()) es.Write(gseq, 0, gseq.Length);
+
+                    var deflated = za.CreateEntry("assets/LuminaBundle/ar/content/actors/deflated.gsseq", System.IO.Compression.CompressionLevel.Fastest);
+                    using (var es = deflated.Open()) es.Write(gseq, 0, gseq.Length);
+                }
+
+                // 1. Zero-copy STORED slice resolution & direct SequenceStreamer decode at baseOffset
+                bool okStored = GsseqApkSliceResolver.TryResolveStoredEntrySlice(
+                    zipPath, "assets/LuminaBundle/ar/content/actors/stored.gsseq", out long off, out long len);
+                Assert(okStored && off > 0 && len == gseq.Length, $"STORED slice resolution failed (ok={okStored}, off={off}, len={len})");
+
+                GsseqManifest mStored;
+                using (var fs = File.OpenRead(zipPath))
+                    mStored = GsseqContainer.ParseFromStream(fs, "stored.gsseq", off, len);
+                Assert(mStored.Frames.Length == 2, "STORED slice manifest frame count mismatch");
+
+                using (var streamer = new Lumina.Playback.SequenceStreamer(mStored, zipPath, prefetchAhead: 4, filterIsolated: false, baseOffset: off))
+                {
+                    var f1 = streamer.LoadFrameImmediateAsync(1).GetAwaiter().GetResult();
+                    Assert(f1.Count == 2, $"Expected 2 splats from STORED APK slice, got {f1.Count}");
+                }
+
+                // 2. DEFLATED entry must return false for zero-copy slice and extract cleanly via fixed streaming buffer
+                bool okDeflated = GsseqApkSliceResolver.TryResolveStoredEntrySlice(
+                    zipPath, "assets/LuminaBundle/ar/content/actors/deflated.gsseq", out _, out _);
+                Assert(!okDeflated, "DEFLATED entry must not report STORED slice");
+
+                bool extracted = GsseqApkSliceResolver.ExtractEntryStreamingAsync(
+                    zipPath, "assets/LuminaBundle/ar/content/actors/deflated.gsseq", extractedPath, bufferBytes: 65536).GetAwaiter().GetResult();
+                Assert(extracted && File.Exists(extractedPath) && new FileInfo(extractedPath).Length == gseq.Length,
+                    "Streaming extraction of DEFLATED entry failed");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, recursive: true); } catch { }
+            }
         }
     }
 }
