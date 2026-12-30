@@ -83,6 +83,7 @@ namespace Lumina.Playback
         public bool TelekinesisTogglePressed { get; private set; }
         public bool ToggleLotusPressed { get; private set; }
         public bool SkipProloguePressed { get; private set; }
+        public bool ToggleFullscreenPressed { get; private set; }
         public Vector2 DesktopPointerScreenPos { get; private set; }
 
         public Vector2 MoveStick { get; private set; }
@@ -247,6 +248,7 @@ namespace Lumina.Playback
             TelekinesisTogglePressed = false;
             ToggleLotusPressed = false;
             SkipProloguePressed = false;
+            ToggleFullscreenPressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -281,7 +283,12 @@ namespace Lumina.Playback
                 if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
                 if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
                 if (kb.lKey.wasPressedThisFrame) ToggleLotusPressed = true;
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame) SkipProloguePressed = true;
+                bool altHeld = kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
+                bool enterPressed = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+                if (kb.f11Key.wasPressedThisFrame || (altHeld && enterPressed))
+                    ToggleFullscreenPressed = true;
+                else if ((!altHeld && enterPressed) || kb.tabKey.wasPressedThisFrame)
+                    SkipProloguePressed = true;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -323,7 +330,12 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
             if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
             if (Input.GetKeyDown(KeyCode.L)) ToggleLotusPressed = true;
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Tab)) SkipProloguePressed = true;
+            bool legacyAlt = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+            bool legacyEnter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+            if (Input.GetKeyDown(KeyCode.F11) || (legacyAlt && legacyEnter))
+                ToggleFullscreenPressed = true;
+            else if ((!legacyAlt && legacyEnter) || Input.GetKeyDown(KeyCode.Tab))
+                SkipProloguePressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
             DesktopLeftClickHeld = Input.GetMouseButton(0);

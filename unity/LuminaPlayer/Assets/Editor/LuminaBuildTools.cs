@@ -173,6 +173,14 @@ namespace Lumina.Editor
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
 
+            // PC Standalone preview window: large comfortable windowed default, free resize, titlebar maximize, Alt+Enter/F11 fullscreen
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.allowFullscreenSwitch = true;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultIsNativeResolution = false;
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+
             EnsureAlwaysIncludedShaders();
         }
 
@@ -434,6 +442,8 @@ namespace Lumina.Editor
             cam.allowHDR = !mobileProfile;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = !mobileProfile;
+            camData.antialiasing = mobileProfile ? AntialiasingMode.None : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camData.antialiasingQuality = AntialiasingQuality.High;
             var orbitCam = camGo.AddComponent<DesktopOrbitCamera>();
             xrOrigin.cameraOffset = camOffsetGo.transform;
             xrOrigin.xrCamera = cam;
