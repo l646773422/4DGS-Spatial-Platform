@@ -82,16 +82,45 @@ function Add-OptionalBundleRelFile([string]$rel, [switch]$AllowCommonRepoFallbac
     return $false
 }
 
-# 1. Actor catalog + lead 4DGS actor (id01) + optional second actor for offline x-swap-cast (menggu-dance)
-Add-BundleRelFile "ar/content/catalog.json"
-Add-BundleRelFile "ar/content/id01/config.json"
-Add-BundleRelFile "ar/content/id01/model.ftc"
+function Add-AuthoritativeGsseqFile([string]$fileName, [string]$bundleRel) {
+    $norm = $bundleRel.Replace('\', '/').TrimStart('/')
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if ($env:LUMINA_GSSEQ_DIST_DIR) {
+        $candidates.Add((Join-Path $env:LUMINA_GSSEQ_DIST_DIR $fileName))
+    }
+    $candidates.Add((Join-Path "D:\Projects\i3DV\4D-Editing-Results\dist" $fileName))
+    if ($OptionalAssetRoot) {
+        $candidates.Add((Join-Path (Join-Path $OptionalAssetRoot "dist") $fileName))
+    }
+    $candidates.Add((Join-Path (Join-Path $RepoRoot "dist") $fileName))
 
+    $src = $null
+    foreach ($cand in $candidates) {
+        if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
+            $src = $cand
+            break
+        }
+    }
+    if (-not $src) {
+        throw "Required authoritative .gsseq asset missing: $fileName (checked: $($candidates -join '; '))"
+    }
+    if ($seenPaths.Add($norm)) {
+        $filesToSync.Add($norm)
+        $fileSources[$norm] = $src
+    }
+}
+
+# 1. Actor catalog + 3 authoritative Wave 2 .gsseq actors (read-only copy from dist/; old id01/menggu FTC placeholders removed)
+Add-BundleRelFile "ar/content/catalog.json"
+$bundledActors = @(
+    @{ file = "LatinSolo_Cropped_v2.gsseq";      rel = "ar/content/actors/LatinSolo_Cropped_v2.gsseq" },
+    @{ file = "DH_Solo_PCG_gold_SH0_v4.gsseq";   rel = "ar/content/actors/DH_Solo_PCG_gold_SH0_v4.gsseq" },
+    @{ file = "DH_Solo_PCG_blue_SH0_v4.gsseq";   rel = "ar/content/actors/DH_Solo_PCG_blue_SH0_v4.gsseq" }
+)
 $bundledAltActors = [System.Collections.Generic.List[string]]::new()
-$altCfgOk = Add-OptionalBundleRelFile "ar/content/menggu-dance/config.json" -AllowCommonRepoFallback
-$altFtcOk = Add-OptionalBundleRelFile "ar/content/menggu-dance/model.ftc" -AllowCommonRepoFallback
-if ($altCfgOk -and $altFtcOk) {
-    $bundledAltActors.Add("menggu-dance")
+foreach ($a in $bundledActors) {
+    Add-AuthoritativeGsseqFile $a.file $a.rel
+    $bundledAltActors.Add($a.file)
 }
 
 # 1B. 8-group animated gesture guide sprite atlas (3200x1280, 8 rows x 20 frames @ 14fps)
@@ -239,6 +268,13 @@ try {
         if (-not $expectedDestSet.Contains($full)) {
             Remove-Item -LiteralPath $full -Force
             $removedCount++
+        }
+    }
+
+    # Remove empty stale subdirectories left behind (e.g. removed id01 / menggu-dance folders)
+    foreach ($dir in (Get-ChildItem -LiteralPath $OutputDir -Recurse -Directory -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending)) {
+        if ((Get-ChildItem -LiteralPath $dir.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0) {
+            Remove-Item -LiteralPath $dir.FullName -Force -ErrorAction SilentlyContinue
         }
     }
 

@@ -119,14 +119,18 @@ namespace Lumina.Core
             };
         }
 
-        public static GsseqManifest ParseFromStream(Stream stream, string fallbackName = "sequence")
+        public static GsseqManifest ParseFromStream(Stream stream, string fallbackName = "sequence", long baseOffset = 0, long? logicalLength = null)
         {
             if (stream == null || !stream.CanRead || !stream.CanSeek)
                 throw new ArgumentException("Seekable readable stream required.", nameof(stream));
-            long totalSize = stream.Length;
+            if (baseOffset < 0 || baseOffset >= stream.Length)
+                throw new ArgumentOutOfRangeException(nameof(baseOffset));
+
+            long maxAvail = stream.Length - baseOffset;
+            long totalSize = logicalLength.HasValue ? Math.Min(logicalLength.Value, maxAvail) : maxAvail;
             if (totalSize < 16) throw new InvalidDataException("GSSEQ stream too small.");
 
-            stream.Position = 0;
+            stream.Position = baseOffset;
             byte[] prefix = new byte[8];
             ReadExact(stream, prefix, 0, 8);
             uint magic = BinaryPrimitives.ReadUInt32LittleEndian(prefix.AsSpan(0, 4));

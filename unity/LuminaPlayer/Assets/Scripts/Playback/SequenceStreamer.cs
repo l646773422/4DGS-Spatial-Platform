@@ -20,6 +20,7 @@ namespace Lumina.Playback
         public ActorCalibration Calibration { get; private set; }
 
         private readonly string _localFilePath;
+        private readonly long _baseOffset;
         private readonly LuminaLanClient _lanClient;
         private readonly string _remoteUrl;
         private readonly int _prefetchAhead;
@@ -36,14 +37,23 @@ namespace Lumina.Playback
         public int CachedFrameCount => _cache.Count;
         public int InFlightCount => _inFlight.Count;
 
-        public SequenceStreamer(GsseqManifest manifest, string localFilePath, int prefetchAhead = 16, bool filterIsolated = false)
+        public SequenceStreamer(GsseqManifest manifest, string localFilePath, int prefetchAhead = 16, bool filterIsolated = false, long baseOffset = 0)
         {
             Manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
             _localFilePath = localFilePath;
+            _baseOffset = Math.Max(0L, baseOffset);
             _prefetchAhead = Math.Max(4, prefetchAhead);
             _filterIsolated = filterIsolated;
             Calibration = manifest.ActorCalibration;
             _stream = new FileStream(_localFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+
+        public static int RecommendPrefetchAhead(GsseqManifest manifest, bool isMobile, bool isRemote = false)
+        {
+            if (isRemote) return isMobile ? 10 : 20;
+            if (manifest != null && string.Equals(manifest.Codec, "sog-quantized", StringComparison.OrdinalIgnoreCase))
+                return isMobile ? 4 : 8;
+            return isMobile ? 10 : 16;
         }
 
         public SequenceStreamer(GsseqManifest manifest, LuminaLanClient lanClient, string remoteUrl, int prefetchAhead = 28, bool filterIsolated = false)
@@ -116,13 +126,28 @@ namespace Lumina.Playback
             return false;
         }
 
-        public async Task<DecodedGaussianFrame> LoadFrameImmediateAsync(int frameIndex)
+        public async Task<DecodedGaussianFrame> LoadFrameImmediateAsync(int frameIndex, CancellationToken ct = default)
         {
             int count = Manifest.Frames.Length;
             int idx = ((frameIndex % count) + count) % count;
+
+            using var linkedCts = ct.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct)
+                : null;
+            CancellationToken effectiveCt = linkedCts != null ? linkedCts.Token : _cts.Token;
+
+            // Always derive canonical floor-grounded Calibration from frame 0 when the container has no explicit calibration,
+            // even when jumping directly to frame 143 during a frame-synced actor swap.
+            if (Calibration == null && idx != 0)
+            {
+                DecodedGaussianFrame f0 = await DecodeFrameInternalAsync(0, effectiveCt, forceCalibration: true);
+                if (f0.Calibration != null) Calibration = f0.Calibration;
+                f0.Dispose();
+            }
+
             if (_cache.TryGetValue(idx, out var cached)) return cached;
 
-            DecodedGaussianFrame decoded = await DecodeFrameInternalAsync(idx, _cts.Token);
+            DecodedGaussianFrame decoded = await DecodeFrameInternalAsync(idx, effectiveCt, forceCalibration: Calibration == null);
             _cache[idx] = decoded;
             if (Calibration == null && decoded.Calibration != null)
                 Calibration = decoded.Calibration;
@@ -224,10 +249,10 @@ namespace Lumina.Playback
             }
         }
 
-        private async Task<DecodedGaussianFrame> DecodeFrameInternalAsync(int frameIdx, CancellationToken ct)
+        private async Task<DecodedGaussianFrame> DecodeFrameInternalAsync(int frameIdx, CancellationToken ct, bool forceCalibration = false)
         {
             GsseqFrameEntry entry = Manifest.Frames[frameIdx];
-            bool needCal = Calibration == null && frameIdx == 0;
+            bool needCal = forceCalibration || (Calibration == null && frameIdx == 0);
 
             if (_stream != null)
             {
@@ -236,7 +261,7 @@ namespace Lumina.Playback
                 {
                     lock (_fileLock)
                     {
-                        _stream.Position = entry.Offset;
+                        _stream.Position = _baseOffset + entry.Offset;
                         int read = 0;
                         while (read < entry.ByteLength)
                         {

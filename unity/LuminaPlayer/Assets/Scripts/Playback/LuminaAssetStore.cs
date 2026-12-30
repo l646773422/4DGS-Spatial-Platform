@@ -11,11 +11,30 @@ using UnityEngine.Networking;
 
 namespace Lumina.Playback
 {
+    public readonly struct GsseqLocalSource
+    {
+        public readonly string FilePath;
+        public readonly long BaseOffset;
+        public readonly long Length;
+        public readonly string Strategy;
+
+        public bool IsValid => !string.IsNullOrEmpty(FilePath) && Length > 16;
+
+        public GsseqLocalSource(string filePath, long baseOffset, long length, string strategy)
+        {
+            FilePath = filePath;
+            BaseOffset = baseOffset;
+            Length = length;
+            Strategy = strategy ?? "";
+        }
+    }
+
     /// <summary>
     /// Unified cross-platform offline + optional LAN asset store for PC Standalone, Unity Editor, and Android/PICO.
     /// Priority order:
-    ///   1. StreamingAssets/LuminaBundle (direct File IO on PC/Editor; UnityWebRequest + persistentDataPath cache on Android jar:file://)
-    ///   2. Local repo root dev fallback (ar/...) on PC/Editor when running inside repo
+    ///   1. StreamingAssets/LuminaBundle (direct File IO on PC/Editor; zero-heap APK STORED slice or 1 MiB streaming
+    ///      persistentDataPath cache on Android jar:file:// — NEVER loads large .gsseq files into managed byte[])
+    ///   2. Local repo root dev fallback (ar/... or dist/...) on PC/Editor when running inside repo
     ///   3. Optional LAN server (ONLY when LanClient.IsReachable is true; zero blocking when offline)
     /// </summary>
     public sealed class LuminaAssetStore
@@ -71,8 +90,10 @@ namespace Lumina.Playback
                     string hashTag = string.IsNullOrWhiteSpace(Manifest.ManifestHash)
                         ? "v1"
                         : Manifest.ManifestHash.Substring(0, Math.Min(16, Manifest.ManifestHash.Length));
-                    AndroidCacheRoot = Path.Combine(Application.persistentDataPath, LuminaBundleManifest.BundleFolderName, hashTag);
+                    string cacheParent = Path.Combine(Application.persistentDataPath, LuminaBundleManifest.BundleFolderName);
+                    AndroidCacheRoot = Path.Combine(cacheParent, hashTag);
                     Directory.CreateDirectory(AndroidCacheRoot);
+                    PruneStaleAndroidCacheFolders(cacheParent, hashTag);
                 }
 
                 Debug.Log($"[Lumina.Bundle] Loaded offline LuminaBundle manifest ({Manifest.Shows.Count} shows, {Manifest.Files.Count} files, {Manifest.TotalBytes / (1024f * 1024f):F1} MiB, jar={UsesJarStreamingAssets})");
@@ -228,6 +249,176 @@ namespace Lumina.Playback
 
             string uri = $"{BundleRootUri}/{normPath}";
             return await ReadStreamingAssetViaWebRequestAsync(uri, ct);
+        }
+
+        /// <summary>
+        /// Resolves a large .gsseq asset as a seekable local FileStream source (file path + optional byte offset slice)
+        /// WITHOUT ever allocating the entire file on the managed heap (anti-OOM for 1.1 GB+ .gsseq on Android/PICO).
+        /// </summary>
+        public async Task<GsseqLocalSource> ResolveGsseqSourceAsync(string relPath, string distFileName, CancellationToken ct = default)
+        {
+            string norm = LuminaBundleManifest.NormalizeRelPath(relPath);
+            if (!string.IsNullOrEmpty(norm) && Manifest != null && Manifest.TryGetFile(norm, out var entry))
+            {
+                if (!UsesJarStreamingAssets)
+                {
+                    string diskPath = Path.Combine(BundleRootUri, norm.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(diskPath))
+                    {
+                        long len = new FileInfo(diskPath).Length;
+                        return new GsseqLocalSource(diskPath, 0L, len, "streaming-assets-disk");
+                    }
+                }
+                else
+                {
+                    // Android APK fast path 1: existing persistentDataPath cache hit (0 bytes copied)
+                    if (!string.IsNullOrEmpty(AndroidCacheRoot))
+                    {
+                        string cachedPath = Path.Combine(AndroidCacheRoot, norm.Replace('/', Path.DirectorySeparatorChar));
+                        if (File.Exists(cachedPath) && (entry.Bytes <= 0 || new FileInfo(cachedPath).Length == entry.Bytes))
+                        {
+                            return new GsseqLocalSource(cachedPath, 0L, new FileInfo(cachedPath).Length, "android-persistent-cache");
+                        }
+                    }
+
+                    // Android APK fast path 2: direct zero-copy FileStream slice on uncompressed (STORED) APK entry
+                    string apkPath = Application.dataPath;
+                    string apkEntry = $"assets/{LuminaBundleManifest.BundleFolderName}/{norm}";
+                    if (!string.IsNullOrEmpty(apkPath) && File.Exists(apkPath))
+                    {
+                        var slice = await Task.Run(() =>
+                            GsseqApkSliceResolver.TryResolveStoredEntrySlice(apkPath, apkEntry, out long off, out long len)
+                                ? (ok: true, off, len)
+                                : (ok: false, off: 0L, len: 0L), ct);
+                        if (slice.ok && slice.len > 16)
+                        {
+                            Debug.Log($"[Lumina.Bundle] Android zero-copy APK STORED slice: {norm} (offset={slice.off}, {slice.len / (1024f * 1024f):F1} MiB)");
+                            return new GsseqLocalSource(apkPath, slice.off, slice.len, "android-apk-stored-slice");
+                        }
+
+                        // Android fallback 3: streaming 1 MiB fixed-buffer extraction from APK ZipArchive -> persistentDataPath
+                        if (!string.IsNullOrEmpty(AndroidCacheRoot))
+                        {
+                            string cachedPath = Path.Combine(AndroidCacheRoot, norm.Replace('/', Path.DirectorySeparatorChar));
+                            string extracted = await EnsureAndroidStreamedFileAsync(norm, apkPath, apkEntry, cachedPath, entry, ct);
+                            if (!string.IsNullOrEmpty(extracted) && File.Exists(extracted))
+                            {
+                                return new GsseqLocalSource(extracted, 0L, new FileInfo(extracted).Length, "android-zip-stream-cache");
+                            }
+                        }
+                    }
+
+                    // Android fallback 4: native DownloadHandlerFile streaming directly to disk (0 managed heap byte[])
+                    if (!string.IsNullOrEmpty(AndroidCacheRoot))
+                    {
+                        string cachedPath = Path.Combine(AndroidCacheRoot, norm.Replace('/', Path.DirectorySeparatorChar));
+                        string downloaded = await StreamStreamingAssetToDiskViaDownloadHandlerAsync($"{BundleRootUri}/{norm}", cachedPath, entry, ct);
+                        if (!string.IsNullOrEmpty(downloaded) && File.Exists(downloaded))
+                        {
+                            return new GsseqLocalSource(downloaded, 0L, new FileInfo(downloaded).Length, "android-download-handler-file");
+                        }
+                    }
+                }
+            }
+
+            // Dev/Editor PC fallback: local repo root or main dist/ directory
+            if (!string.IsNullOrEmpty(LocalRepoRoot))
+            {
+                if (!string.IsNullOrEmpty(norm))
+                {
+                    string p1 = Path.Combine(LocalRepoRoot, norm.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(p1))
+                        return new GsseqLocalSource(p1, 0L, new FileInfo(p1).Length, "local-repo-rel");
+                }
+                if (!string.IsNullOrWhiteSpace(distFileName))
+                {
+                    string p2 = Path.Combine(LocalRepoRoot, "dist", distFileName);
+                    if (File.Exists(p2))
+                        return new GsseqLocalSource(p2, 0L, new FileInfo(p2).Length, "local-repo-dist");
+                }
+            }
+
+            return default;
+        }
+
+        private Task<string> EnsureAndroidStreamedFileAsync(
+            string normPath,
+            string apkPath,
+            string apkEntry,
+            string cachedPath,
+            LuminaBundleFileEntry entry,
+            CancellationToken ct)
+        {
+            return _extractInFlight.GetOrAdd(normPath, key => ExtractAndroidStreamedOneAsync(key, apkPath, apkEntry, cachedPath, ct));
+        }
+
+        private async Task<string> ExtractAndroidStreamedOneAsync(
+            string normPath,
+            string apkPath,
+            string apkEntry,
+            string cachedPath,
+            CancellationToken ct)
+        {
+            try
+            {
+                bool ok = await GsseqApkSliceResolver.ExtractEntryStreamingAsync(
+                    apkPath, apkEntry, cachedPath, GsseqApkSliceResolver.DefaultStreamBufferBytes, ct);
+                return ok ? cachedPath : null;
+            }
+            finally
+            {
+                _extractInFlight.TryRemove(normPath, out _);
+            }
+        }
+
+        private async Task<string> StreamStreamingAssetToDiskViaDownloadHandlerAsync(
+            string uri,
+            string cachedPath,
+            LuminaBundleFileEntry entry,
+            CancellationToken ct)
+        {
+            string dir = Path.GetDirectoryName(cachedPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmp = cachedPath + ".tmp";
+
+            using var req = new UnityWebRequest(uri, UnityWebRequest.kHttpVerbGET);
+            req.downloadHandler = new DownloadHandlerFile(tmp) { removeFileOnAbort = true };
+            var op = req.SendWebRequest();
+            while (!op.isDone)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    req.Abort();
+                    ct.ThrowIfCancellationRequested();
+                }
+                await Task.Yield();
+            }
+            if (req.result != UnityWebRequest.Result.Success || !File.Exists(tmp))
+            {
+                Debug.LogWarning($"[Lumina.Bundle] DownloadHandlerFile failed ({uri}): {req.error}");
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                return null;
+            }
+            if (File.Exists(cachedPath)) File.Delete(cachedPath);
+            File.Move(tmp, cachedPath);
+            return cachedPath;
+        }
+
+        private static void PruneStaleAndroidCacheFolders(string cacheParent, string keepHashTag)
+        {
+            try
+            {
+                if (!Directory.Exists(cacheParent)) return;
+                foreach (string dir in Directory.GetDirectories(cacheParent))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (!string.Equals(name, keepHashTag, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { Directory.Delete(dir, recursive: true); } catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private Task<string> EnsureAndroidCachedFileAsync(string normPath, string cachedPath, LuminaBundleFileEntry entry, CancellationToken ct)
