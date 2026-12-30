@@ -24,6 +24,17 @@ namespace Lumina.Core
         public string SnapMode;
         public double? AppearSec;
         public double? DissolveSec;
+        public string Direction;
+        public int? Page;
+        public string Preset;
+        public float? RenderScale;
+        public int? Msaa;
+        public string Foveation;
+        public bool? WaterReflection;
+        public bool? ActorFusion;
+        public bool? StageAtmosphere;
+        public bool? ReducedMotion;
+        public string OpeningVariant;
     }
 
     /// <summary>
@@ -118,7 +129,18 @@ namespace Lumina.Core
                 LanUrl = obj.Value<string>("url") ?? obj.Value<string>("lanUrl"),
                 SnapMode = obj.Value<string>("mode") ?? obj.Value<string>("kind") ?? obj.Value<string>("snapMode"),
                 AppearSec = obj.Value<double?>("appearSec") ?? obj.Value<double?>("appear"),
-                DissolveSec = obj.Value<double?>("dissolveSec") ?? obj.Value<double?>("dissolve")
+                DissolveSec = obj.Value<double?>("dissolveSec") ?? obj.Value<double?>("dissolve"),
+                Direction = obj.Value<string>("direction") ?? obj.Value<string>("dir"),
+                Page = obj.Value<int?>("page"),
+                Preset = obj.Value<string>("preset"),
+                RenderScale = obj.Value<float?>("renderScale"),
+                Msaa = obj.Value<int?>("msaa"),
+                Foveation = obj.Value<string>("foveation") ?? obj.Value<string>("ffr"),
+                WaterReflection = obj.Value<bool?>("waterReflection"),
+                ActorFusion = obj.Value<bool?>("actorFusion"),
+                StageAtmosphere = obj.Value<bool?>("stageAtmosphere") ?? obj.Value<bool?>("atmosphere"),
+                ReducedMotion = obj.Value<bool?>("reducedMotion") ?? obj.Value<bool?>("comfort"),
+                OpeningVariant = obj.Value<string>("openingVariant") ?? obj.Value<string>("variant")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

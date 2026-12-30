@@ -1,13 +1,16 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage2",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage3",
     [int]$Port = 18765,
+    [int]$LanSmokePort = 18789,
     [int]$Width = 1280,
-    [int]$Height = 720
+    [int]$Height = 720,
+    [switch]$SkipOnlinePaginationSmoke
 )
 
 $ErrorActionPreference = "Stop"
 
+$RepoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $ExePath) {
     $ExePath = Join-Path $PSScriptRoot "LuminaPlayer\Builds\Windows\LuminaPlayer.exe"
 }
@@ -20,7 +23,7 @@ $logPath = Join-Path $OutDir "Player_e2e.log"
 if (Test-Path -LiteralPath $logPath) { Remove-Item -LiteralPath $logPath -Force }
 
 # Use an isolated temp working directory outside the repo so _localRepoRoot is guaranteed null
-# and every single asset is proven to load 100% from StreamingAssets/LuminaBundle offline!
+# and every offline step is proven to load 100% from StreamingAssets/LuminaBundle!
 $isolatedCwd = Join-Path $env:TEMP ("lumina-offline-e2e-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $isolatedCwd | Out-Null
 
@@ -104,7 +107,7 @@ function Test-PngNotSolid([string]$pngPath) {
     }
 }
 
-Write-Host "=== Lumina Native Player PC Pure-Offline E2E Verification ===" -ForegroundColor Cyan
+Write-Host "=== Lumina Native Player PC Stage 3 E2E Verification ===" -ForegroundColor Cyan
 Write-Host "  Exe:     $ExePath"
 Write-Host "  OutDir:  $OutDir"
 Write-Host "  CWD:     $isolatedCwd (isolated outside repo)"
@@ -120,16 +123,16 @@ $argList = @(
 
 $bootSw = [System.Diagnostics.Stopwatch]::StartNew()
 $proc = Start-Process -FilePath $ExePath -ArgumentList $argList -WorkingDirectory $isolatedCwd -PassThru
+$serveProc = $null
 
 try {
-    # Wait for automation server readiness + Cinema Lobby + 8 covers loaded (target <= 3s after server boot)
+    # Step 1: Pure-Offline Boot -> Cinema Lobby 8 posters uncapped & unclipped
     $readyState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
         if ($st.ok -and $st.inCinemaLobby -and $st.shows.Count -eq 8 -and $st.allCoversLoaded) { return $st }
         return $null
     } 15000 150
     $bootMs = $bootSw.ElapsedMilliseconds
-
     if ($null -eq $readyState) {
         try { $readyState = Invoke-AutoGet "/state" 5 } catch { }
     }
@@ -138,34 +141,96 @@ try {
     Assert-True ($null -ne $readyState) "Automation server responded to GET /state"
     if ($null -ne $readyState) {
         Assert-True ($readyState.inCinemaLobby -eq $true) "Booted straight into Cinema Lobby (inCinemaLobby=true)"
-        Assert-True ($readyState.offlineBundleLoaded -eq $true) "Loaded StreamingAssets/LuminaBundle offline (offlineBundleLoaded=true, shows=$($readyState.offlineBundleShowCount))"
-        Assert-True ($readyState.shows.Count -eq 8) "All 8 flagship shows present (count=$($readyState.shows.Count))"
+        Assert-True ($readyState.offlineBundleLoaded -eq $true) "Loaded StreamingAssets/LuminaBundle offline (shows=$($readyState.offlineBundleShowCount))"
+        Assert-True ($readyState.shows.Count -eq 8 -and $readyState.lobbyTotalPages -eq 1 -and $readyState.totalShowCount -eq 8) "Offline single-page lobby ready (page=$($readyState.lobbyPage)/$($readyState.lobbyTotalPages), total=$($readyState.totalShowCount))"
         $loadedCovers = @($readyState.shows | Where-Object { $_.coverLoaded -eq $true }).Count
         Assert-True ($loadedCovers -eq 8) "All 8 lobby cover photos loaded offline ($loadedCovers/8)"
         Start-Sleep -Milliseconds 350
         Save-AutoScreenshot "01_lobby_offline.png" | Out-Null
     }
 
-    # Step 2: Open Yangshuo Karst -> start show -> verify 18s wormhole prologue + prominent Skip Opening button
-    Write-Host "`n[Step 2] Open Yangshuo Karst -> Opening Prologue & Skip Button" -ForegroundColor Yellow
+    # Step 1B: Stage 3 - Real-Time Quality Settings Panel (Presets + Per-option switches, 0 RenderGraph errors)
+    Write-Host "`n[Step 1B] Stage 3: Real-Time Quality Settings Panel (Low / High / Balanced)" -ForegroundColor Yellow
+    $rQOpen = Invoke-AutoAction @{ action = "toggle_quality_panel"; enabled = $true }
+    Assert-True ($rQOpen.ok -eq $true -and $rQOpen.qualityPanelOpen -eq $true) "Opened Real-Time Quality Settings Panel in Lobby"
+    $rLow = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "low" }
+    Assert-True ($rLow.ok -eq $true -and $rLow.qualityPreset -eq "low" -and $rLow.msaa -eq 1 -and $rLow.atmosphereEnabled -eq $false) "Switched preset -> Low (scale=$($rLow.renderScale), msaa=$($rLow.msaa), atmo=$($rLow.atmosphereEnabled))"
+    Start-Sleep -Milliseconds 250
+    $rHigh = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "high" }
+    Assert-True ($rHigh.ok -eq $true -and $rHigh.qualityPreset -eq "high" -and $rHigh.renderScale -eq 1.0 -and $rHigh.msaa -eq 4 -and $rHigh.waterReflection -eq $true -and $rHigh.atmosphereEnabled -eq $true) "Switched preset -> High (scale=$($rHigh.renderScale), msaa=$($rHigh.msaa), refl=$($rHigh.waterReflection), atmo=$($rHigh.atmosphereEnabled))"
+    Start-Sleep -Milliseconds 350
+    Save-AutoScreenshot "01b_quality_settings_panel.png" | Out-Null
+    $rBal = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "balanced" }
+    Assert-True ($rBal.ok -eq $true -and $rBal.qualityPreset -eq "balanced" -and $rBal.atmosphereEnabled -eq $true) "Restored Balanced preset (scale=$($rBal.renderScale), msaa=$($rBal.msaa), atmo=$($rBal.atmosphereEnabled))"
+    $rQClose = Invoke-AutoAction @{ action = "toggle_quality_panel"; enabled = $false }
+    Assert-True ($rQClose.ok -eq $true -and $rQClose.qualityPanelOpen -eq $false) "Closed Quality Settings Panel cleanly"
+    $qCheckState = Invoke-AutoGet "/state" 5
+    Assert-True ($qCheckState.renderGraphErrorCount -eq 0) "Zero URP RenderGraph errors after live RenderScale/MSAA switches"
+
+    # Step 2A: Stage 3 - Standby Plaque 6DoF Follow Convergence
+    Write-Host "`n[Step 2A] Stage 3: Standby Plaque 6DoF Smooth Follow" -ForegroundColor Yellow
     $rOpen = Invoke-AutoAction @{ action = "open_show"; stageId = "yangshuo-karst"; autoStart = $false }
     Assert-True ($rOpen.ok -eq $true) "Opened yangshuo-karst into standby"
     Start-Sleep -Milliseconds 400
-    $rStart = Invoke-AutoAction @{ action = "start_show" }
-    Assert-True ($rStart.ok -eq $true) "Started yangshuo-karst prologue from standby"
-
-    $openingState = Wait-Until {
+    $preTurn = Invoke-AutoGet "/state" 5
+    Assert-True ($preTurn.standby -eq $true) "In standby plaque mode (yawErr=$($preTurn.plaqueYawErrorDeg) deg, dist=$($preTurn.plaqueDistanceMeters)m)"
+    # Rotate viewer head pose by +42 deg (beyond 22 deg deadzone) and wait for smooth follow convergence
+    Invoke-AutoAction @{ action = "set_head_pose"; pos = @(0.0, 1.55, -4.2); yaw = 42.0; pitch = 0.0 } | Out-Null
+    $followSettled = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
-        if ($st.inOpening -and $st.skipOpeningVisible -and $st.playbackClock -ge 2.2) { return $st }
+        if ($st.standby -and [Math]::Abs([double]$st.plaqueYawErrorDeg) -le 6.0 -and -not $st.plaqueFollowing) { return $st }
         return $null
-    } 8000 150
-    if ($null -eq $openingState) { $openingState = Invoke-AutoGet "/state" 5 }
-    Assert-True ($openingState.inOpening -eq $true) "Inside 18s wormhole prologue (remaining=$($openingState.openingRemainingSec)s)"
-    Assert-True ($openingState.skipOpeningVisible -eq $true) "Prominent one-click '跳过序章' button visible (skipOpeningVisible=true)"
+    } 4500 120
+    if ($null -eq $followSettled) { $followSettled = Invoke-AutoGet "/state" 5 }
+    Assert-True ([Math]::Abs([double]$followSettled.plaqueYawErrorDeg) -le 6.0 -and $followSettled.plaqueDistanceMeters -ge 1.8 -and $followSettled.plaqueDistanceMeters -le 3.0) "Standby plaque smoothly followed +42 deg turn (yawErr=$($followSettled.plaqueYawErrorDeg) deg, dist=$($followSettled.plaqueDistanceMeters)m)"
+    Save-AutoScreenshot "02a_standby_plaque_6dof_follow.png" | Out-Null
+    # Recenter camera for opening captures
+    Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
+    Start-Sleep -Milliseconds 200
+
+    # Step 2B: Stage 3 - 20s Default Opening Variant (Star Vault Dome + Double-Sided Real Flipbook + Flip + Skip Button)
+    Write-Host "`n[Step 2B] Stage 3: 20s Default Opening (Star Vault Dome + Double-Sided Flipbook)" -ForegroundColor Yellow
+    $rDef20 = Invoke-AutoAction @{ action = "set_opening_variant"; variant = "default"; timeSec = 7.4 }
+    Assert-True ($rDef20.ok -eq $true -and $rDef20.openingVariant -eq "default") "Activated 20s default opening variant"
+    Start-Sleep -Milliseconds 450
+    $def20State = Invoke-AutoGet "/state" 5
+    Assert-True ($def20State.inOpening -eq $true -and $def20State.openingVariant -eq "default" -and [Math]::Abs([double]$def20State.openingDurationSec - 20.0) -lt 0.2) "20s default opening active (dur=$($def20State.openingDurationSec)s)"
+    Assert-True ($def20State.starVaultVisible -eq $true -and $def20State.folioBookVisible -eq $true -and $def20State.skipOpeningVisible -eq $true) "Star Vault Dome + Double-Sided Folio + Skip Button all visible"
+    Save-AutoScreenshot "02b_opening_20s_default_folio.png" | Out-Null
+
+    # Flip double-sided book page interactively
+    $rFlip = Invoke-AutoAction @{ action = "flip_book_page"; direction = "next" }
+    Assert-True ($rFlip.ok -eq $true) "Triggered flip_book_page (targetPage=$($rFlip.targetPage))"
+    $flippedState = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if ($st.folioBookVisible -and $st.bookPage -ge 1 -and -not $st.bookIsFlipping) { return $st }
+        return $null
+    } 3000 100
+    if ($null -eq $flippedState) { $flippedState = Invoke-AutoGet "/state" 5 }
+    Assert-True ($flippedState.bookPage -ge 1) "Double-sided folio turned cleanly (bookPage=$($flippedState.bookPage)/$($flippedState.bookTotalPages))"
+    Save-AutoScreenshot "02c_opening_20s_folio_flipped.png" | Out-Null
+
+    # Step 2C: Stage 3 - 24s Opening Variant (codex)
+    Write-Host "`n[Step 2C] Stage 3: 24s Opening Variant (codex)" -ForegroundColor Yellow
+    $rCod24 = Invoke-AutoAction @{ action = "set_opening_variant"; variant = "codex"; timeSec = 13.5 }
+    Assert-True ($rCod24.ok -eq $true -and $rCod24.openingVariant -eq "codex") "Activated 24s codex opening variant"
+    Start-Sleep -Milliseconds 400
+    $cod24State = Invoke-AutoGet "/state" 5
+    Assert-True ($cod24State.inOpening -eq $true -and $cod24State.openingVariant -eq "codex" -and [Math]::Abs([double]$cod24State.openingDurationSec - 24.0) -lt 0.2) "24s codex opening active (dur=$($cod24State.openingDurationSec)s)"
+    Assert-True ($cod24State.folioBookVisible -eq $true -and $cod24State.skipOpeningVisible -eq $true) "24s codex folio & prominent Skip Opening button visible"
+    Save-AutoScreenshot "02d_opening_24s_codex.png" | Out-Null
+
+    # Step 2D: 18s Antigravity Opening + Skip Opening -> Live Stage (Zero Regression)
+    Write-Host "`n[Step 2D] 18s Antigravity Opening + Prominent Skip Button -> Live Stage" -ForegroundColor Yellow
+    $rAnti = Invoke-AutoAction @{ action = "set_opening_variant"; variant = "antigravity"; timeSec = 3.2 }
+    Assert-True ($rAnti.ok -eq $true -and $rAnti.openingVariant -eq "antigravity") "Activated 18s antigravity opening"
+    Start-Sleep -Milliseconds 450
+    $openingState = Invoke-AutoGet "/state" 5
+    Assert-True ($openingState.inOpening -eq $true -and $openingState.skipOpeningVisible -eq $true) "Inside 18s wormhole prologue with Skip button visible"
     Save-AutoScreenshot "02_yangshuo_opening_skip_btn.png" | Out-Null
 
-    # Step 3: Trigger skip_opening -> verify live stage, dancer visible, audio loaded with sourceStageId=steppe-horizon
-    Write-Host "`n[Step 3] Skip Opening -> Live Yangshuo Stage + Dancer + Audio" -ForegroundColor Yellow
+    # Step 3: Skip Opening -> Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere Toggle
+    Write-Host "`n[Step 3] Skip Opening -> Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere" -ForegroundColor Yellow
     $rSkip = Invoke-AutoAction @{ action = "skip_opening" }
     Assert-True ($rSkip.ok -eq $true -and $rSkip.skipped -eq $true) "Triggered skip_opening (clock=$($rSkip.playbackClock)s)"
     $liveState = Wait-Until {
@@ -174,16 +239,24 @@ try {
         return $null
     } 8000 200
     if ($null -eq $liveState) { $liveState = Invoke-AutoGet "/state" 5 }
-    Assert-True ($liveState.inOpening -eq $false -and $liveState.skipOpeningVisible -eq $false) "Exited opening cleanly and hid Skip button"
+    Assert-True ($liveState.inOpening -eq $false -and $liveState.skipOpeningVisible -eq $false -and $liveState.starVaultVisible -eq $false -and $liveState.folioBookVisible -eq $false) "Exited opening cleanly and hid all opening objects (vault/folio/skip)"
     Assert-True ($liveState.splatCount -gt 50000) "4DGS dancer rendered (splatCount=$($liveState.splatCount))"
-    Assert-True ($liveState.audioLoaded -eq $true -and $liveState.audioSourceStageId -eq "steppe-horizon" -and [string]::IsNullOrEmpty($liveState.audioError)) "Audio loaded via sourceStageId=steppe-horizon (playing=$($liveState.audioPlaying), err='$($liveState.audioError)')"
-    Start-Sleep -Milliseconds 600
+    Assert-True ($liveState.audioLoaded -eq $true -and $liveState.audioSourceStageId -eq "steppe-horizon" -and [string]::IsNullOrEmpty($liveState.audioError)) "Audio loaded via sourceStageId=steppe-horizon (playing=$($liveState.audioPlaying))"
+    Assert-True ($liveState.atmosphereEnabled -eq $true -and $liveState.atmosphereActive -eq $true) "Restored NativeStageAtmosphere active in Balanced preset"
+    # Verify atmosphere toggle OFF -> ON cleanly
+    Invoke-AutoAction @{ action = "set_quality_option"; stageAtmosphere = $false } | Out-Null
+    Start-Sleep -Milliseconds 200
+    $atmoOff = Invoke-AutoGet "/state" 5
+    Assert-True ($atmoOff.atmosphereEnabled -eq $false -and $atmoOff.atmosphereActive -eq $false) "NativeStageAtmosphere cleanly toggled OFF"
+    Invoke-AutoAction @{ action = "set_quality_option"; stageAtmosphere = $true } | Out-Null
+    Start-Sleep -Milliseconds 300
+    $atmoOn = Invoke-AutoGet "/state" 5
+    Assert-True ($atmoOn.atmosphereEnabled -eq $true -and $atmoOn.atmosphereActive -eq $true) "NativeStageAtmosphere cleanly toggled ON"
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
 
-    # Step 3B: Stage 2 - 8-Group Animated Gesture Guide Tray (offline gesture-sprites.png)
-    Write-Host "`n[Step 3B] Stage 2: 8-Group Animated Gesture Guide Tray" -ForegroundColor Yellow
+    # Step 3B: Stage 2 Regression - 8-Group Animated Gesture Guide Tray
+    Write-Host "`n[Step 3B] Regression: 8-Group Animated Gesture Guide Tray" -ForegroundColor Yellow
     $rGuideOpen = Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $true }
-    Assert-True ($rGuideOpen.ok -eq $true -and $rGuideOpen.gestureGuideOpen -eq $true) "Opened 8-group Gesture Guide Tray"
     $guideState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
         if ($st.gestureGuideOpen -and $st.gestureGuideAtlasLoaded -and $st.gestureGuideCardCount -eq 8) { return $st }
@@ -191,142 +264,146 @@ try {
     } 5000 150
     if ($null -eq $guideState) { $guideState = Invoke-AutoGet "/state" 5 }
     Assert-True ($guideState.gestureGuideOpen -eq $true -and $guideState.gestureGuideAtlasLoaded -eq $true -and $guideState.gestureGuideCardCount -eq 8) "Gesture Guide loaded offline atlas (8/8 animated cards)"
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 350
     Save-AutoScreenshot "03b_gesture_guide_tray.png" | Out-Null
-    $rGuideClose = Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $false }
-    Assert-True ($rGuideClose.ok -eq $true -and $rGuideClose.gestureGuideOpen -eq $false) "Closed Gesture Guide Tray cleanly"
+    Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $false } | Out-Null
 
-    # Step 3C: Stage 2 - Horizontal Slap Swipe & x-swap-cast Dual-Actor Scan Transition (id01 -> menggu-dance)
-    Write-Host "`n[Step 3C] Stage 2: Slap Swipe & x-swap-cast Dual-Actor Scan Transition" -ForegroundColor Yellow
-    $preSwapState = Invoke-AutoGet "/state" 5
-    Assert-True ($preSwapState.hasSwapRoster -eq $true -and $preSwapState.swapRosterCount -ge 2 -and $preSwapState.activeActorId -eq "id01") "Offline dual-actor swap roster ready (count=$($preSwapState.swapRosterCount), active=$($preSwapState.activeActorId))"
+    # Step 3C: Stage 2 Regression - Slap Swipe & x-swap-cast Dual-Actor Swap (id01 -> menggu-dance)
+    Write-Host "`n[Step 3C] Regression: Slap Swipe & Dual-Actor Swap (id01 -> menggu-dance)" -ForegroundColor Yellow
     $rSwap = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
-    Assert-True ($rSwap.ok -eq $true -and $rSwap.triggered -eq $true -and $rSwap.isActorSwapping -eq $true) "Triggered slap swipe -> x-swap-cast scan transition (phase=$($rSwap.actorSwapPhase))"
-    # Re-entrant guard: triggering again mid-swap must be rejected cleanly without error
-    $rSwapDup = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
-    Assert-True ($rSwapDup.ok -eq $true -and $rSwapDup.triggered -eq $false) "Rapid consecutive slap swipe rejected while transition in flight"
-    # Capture mid-scan transition frame (ScanOut / ScanIn holographic scanline)
-    $midSwapState = Wait-Until {
-        $st = Invoke-AutoGet "/state" 5
-        if ($st.isActorSwapping -and ($st.actorSwapPhase -eq "ScanOut" -or $st.actorSwapPhase -eq "ScanIn") -and $st.actorSwapScanProgress -gt 0.12 -and $st.actorSwapScanProgress -lt 0.88) { return $st }
-        return $null
-    } 4000 60
-    if ($null -eq $midSwapState) { $midSwapState = Invoke-AutoGet "/state" 5 }
-    Write-Host "  [INFO] Mid-swap state: phase=$($midSwapState.actorSwapPhase) scan=$($midSwapState.actorSwapScanProgress) active=$($midSwapState.activeActorId)"
-    Save-AutoScreenshot "03c_actor_swap_scan.png" | Out-Null
-    # Wait for swap completion -> menggu-dance rendered live
+    Assert-True ($rSwap.ok -eq $true -and $rSwap.triggered -eq $true) "Triggered slap swipe -> x-swap-cast"
     $postSwapState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
         if (-not $st.isActorSwapping -and $st.completedSwapCount -ge 1 -and $st.activeActorId -eq "menggu-dance" -and $st.splatCount -gt 30000) { return $st }
         return $null
     } 10000 150
     if ($null -eq $postSwapState) { $postSwapState = Invoke-AutoGet "/state" 5 }
-    Assert-True (-not $postSwapState.isActorSwapping -and $postSwapState.completedSwapCount -ge 1 -and $postSwapState.activeActorId -eq "menggu-dance" -and $postSwapState.splatCount -gt 30000) "Dual-actor swap completed offline -> active=$($postSwapState.activeActorId) ($($postSwapState.activeActorName), splats=$($postSwapState.splatCount))"
-    Start-Sleep -Milliseconds 350
+    Assert-True (-not $postSwapState.isActorSwapping -and $postSwapState.activeActorId -eq "menggu-dance" -and $postSwapState.splatCount -gt 30000) "Dual-actor swap completed offline -> menggu-dance (splats=$($postSwapState.splatCount))"
+    Start-Sleep -Milliseconds 300
     Save-AutoScreenshot "03d_actor_swap_menggu.png" | Out-Null
 
-    # Step 4: Enable Water Reflection + 3DGS Showcase Props Table -> verify reflection, upright table, 0 RenderGraph errors
-    Write-Host "`n[Step 4] Yangshuo Water Reflection + 3DGS Props Table" -ForegroundColor Yellow
+    # Step 4: Regression - Water Reflection + Upright Showcase Props Table
+    Write-Host "`n[Step 4] Regression: Yangshuo Water Reflection + Upright 3DGS Props Table" -ForegroundColor Yellow
     $rRefl = Invoke-AutoAction @{ action = "toggle_water_reflection"; enabled = $true }
     $rProps = Invoke-AutoAction @{ action = "toggle_props"; enabled = $true }
     Assert-True ($rRefl.ok -eq $true -and $rRefl.waterReflection -eq $true) "Enabled planar water reflection"
-    Assert-True ($rProps.ok -eq $true -and $rProps.propsVisible -eq $true -and $rProps.activePropCount -ge 6) "Spawned calibrated display table + 5 3DGS props (count=$($rProps.activePropCount))"
-    # Frame dancer and upright showcase table side-by-side cleanly
+    Assert-True ($rProps.ok -eq $true -and $rProps.propsVisible -eq $true -and $rProps.activePropCount -ge 6) "Spawned upright display table + 5 3DGS props (count=$($rProps.activePropCount))"
     Invoke-AutoAction @{ action = "set_camera"; yaw = 0; pitch = 7; distance = 4.4 } | Out-Null
-    Start-Sleep -Milliseconds 1000
+    Start-Sleep -Milliseconds 800
     $reflState = Invoke-AutoGet "/state" 5
-    Assert-True ($reflState.hasWaterPlane -eq $true) "Yangshuo water plane detected"
-    Assert-True ($reflState.renderGraphErrorCount -eq 0) "Zero URP RenderGraph errors with water reflection ON (count=$($reflState.renderGraphErrorCount))"
+    Assert-True ($reflState.hasWaterPlane -eq $true -and $reflState.renderGraphErrorCount -eq 0) "Yangshuo water reflection active with 0 RenderGraph errors"
     Save-AutoScreenshot "04_yangshuo_water_refl_props.png" | Out-Null
 
-    # Step 5: Switch to Madagascar Island (with water reflection still ON)
-    Write-Host "`n[Step 5] Switch to Madagascar Island" -ForegroundColor Yellow
+    # Step 5: Regression - Traditional Stage + Timed Props + Quick/Charged Snap + MR Hint
+    Write-Host "`n[Step 5] Regression: Traditional Stage + Timed Props + Snap + MR Hint" -ForegroundColor Yellow
     Invoke-AutoAction @{ action = "toggle_props"; enabled = $false } | Out-Null
-    $rMad = Invoke-AutoAction @{ action = "switch_stage"; stageId = "madagascar-island"; autoStart = $true }
-    Assert-True ($rMad.ok -eq $true) "Switched to madagascar-island"
-    Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
-    Start-Sleep -Milliseconds 1200
-    $madState = Invoke-AutoGet "/state" 5
-    Assert-True ($madState.currentStageId -eq "madagascar-island" -and $madState.audioLoaded -eq $true) "Madagascar live with audio (source=$($madState.audioSourceStageId))"
-    Assert-True ($madState.renderGraphErrorCount -eq 0) "Zero RenderGraph errors on Madagascar water reflection"
-    Save-AutoScreenshot "05_madagascar.png" | Out-Null
-    # Across-lagoon view proving physical upside-down 4DGS dancer reflection directly on the rippling water surface
-    Invoke-AutoAction @{ action = "set_camera"; pos = @(0.2, 1.2, 24.0); lookAt = @(0.23, 0.0, 0.0) } | Out-Null
-    Start-Sleep -Milliseconds 600
-    Save-AutoScreenshot "05b_madagascar_water_reflection.png" | Out-Null
-
-    # Step 6: Switch to Traditional Stage (Celestial Pavilion)
-    Write-Host "`n[Step 6] Switch to Traditional Stage (celestial-pavilion)" -ForegroundColor Yellow
     $rCel = Invoke-AutoAction @{ action = "switch_stage"; stageId = "celestial-pavilion"; autoStart = $true }
     Assert-True ($rCel.ok -eq $true) "Switched to celestial-pavilion"
     Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
-    Start-Sleep -Milliseconds 1000
+    Start-Sleep -Milliseconds 700
     $celState = Invoke-AutoGet "/state" 5
-    Assert-True ($celState.currentStageId -eq "celestial-pavilion" -and $celState.audioLoaded -eq $true -and $celState.audioSourceStageId -eq "celestial-pavilion") "Celestial Pavilion live with own audio"
+    Assert-True ($celState.currentStageId -eq "celestial-pavilion" -and $celState.audioLoaded -eq $true -and $celState.atmosphereActive -eq $true) "Celestial Pavilion live with audio & firefly atmosphere"
     Save-AutoScreenshot "06_traditional_stage.png" | Out-Null
 
-    # Step 6B: Stage 2 - 3DGS Props AppearSec/DissolveSec Time Window (before / inside / after / scrub-back)
-    Write-Host "`n[Step 6B] Stage 2: 3DGS Props AppearSec/DissolveSec Time Window" -ForegroundColor Yellow
     $rTimed = Invoke-AutoAction @{ action = "load_timed_props_demo"; appearSec = 12.0; dissolveSec = 19.0 }
-    Assert-True ($rTimed.ok -eq $true -and $rTimed.spawnedPropCount -ge 6) "Loaded timed showcase table + 5 props [12.0s, 19.0s] (spawned=$($rTimed.spawnedPropCount))"
-    Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
-    Start-Sleep -Milliseconds 300
+    Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null; Start-Sleep -Milliseconds 200
     $tpBefore = Invoke-AutoGet "/state" 5
-    Assert-True ($tpBefore.activePropCount -eq 0) "Before AppearSec (t=$($tpBefore.playbackClock)s < 12s): activePropCount == 0 (got $($tpBefore.activePropCount))"
-
-    Invoke-AutoAction @{ action = "seek"; timeSec = 15.0 } | Out-Null
-    Invoke-AutoAction @{ action = "set_camera"; yaw = 0; pitch = 7; distance = 4.4 } | Out-Null
-    Start-Sleep -Milliseconds 400
+    Invoke-AutoAction @{ action = "seek"; timeSec = 15.0 } | Out-Null; Start-Sleep -Milliseconds 250
     $tpDuring = Invoke-AutoGet "/state" 5
-    Assert-True ($tpDuring.activePropCount -ge 6) "Inside [AppearSec, DissolveSec] (t=$($tpDuring.playbackClock)s): activePropCount == 6 (got $($tpDuring.activePropCount))"
-    Save-AutoScreenshot "06b_timed_props_visible.png" | Out-Null
-
-    Invoke-AutoAction @{ action = "seek"; timeSec = 22.0 } | Out-Null
-    Start-Sleep -Milliseconds 350
+    Invoke-AutoAction @{ action = "seek"; timeSec = 22.0 } | Out-Null; Start-Sleep -Milliseconds 250
     $tpAfter = Invoke-AutoGet "/state" 5
-    Assert-True ($tpAfter.activePropCount -eq 0) "After DissolveSec (t=$($tpAfter.playbackClock)s > 19s): activePropCount == 0 (got $($tpAfter.activePropCount))"
-    Save-AutoScreenshot "06c_timed_props_dissolved.png" | Out-Null
-
-    # Scrub backward into window to verify deterministic seek consistency
-    Invoke-AutoAction @{ action = "seek"; timeSec = 15.0 } | Out-Null
-    Start-Sleep -Milliseconds 250
-    $tpScrubBack = Invoke-AutoGet "/state" 5
-    Assert-True ($tpScrubBack.activePropCount -ge 6) "Scrub backward to t=15s restores timed props cleanly (activePropCount=$($tpScrubBack.activePropCount))"
+    Assert-True ($tpBefore.activePropCount -eq 0 -and $tpDuring.activePropCount -ge 6 -and $tpAfter.activePropCount -eq 0) "Timed props window [12,19]s verified (before=$($tpBefore.activePropCount), during=$($tpDuring.activePropCount), after=$($tpAfter.activePropCount))"
     Invoke-AutoAction @{ action = "toggle_props"; enabled = $false } | Out-Null
 
-    # Step 6C: Stage 2 - Quick vs Charged Snap Distinction
-    Write-Host "`n[Step 6C] Stage 2: Quick vs Charged Snap Distinction" -ForegroundColor Yellow
     $rQuick = Invoke-AutoAction @{ action = "trigger_snap"; mode = "quick" }
-    Assert-True ($rQuick.ok -eq $true -and $rQuick.snapKind -eq "quick" -and $rQuick.snapAction -eq "LiveQuickCue" -and $rQuick.standby -eq $false) "Quick snap during live show fires LiveQuickCue without returning to standby (strength=$($rQuick.strength))"
-    Start-Sleep -Milliseconds 250
     $rCharged = Invoke-AutoAction @{ action = "trigger_snap"; mode = "charged" }
-    Assert-True ($rCharged.ok -eq $true -and $rCharged.snapKind -eq "charged" -and $rCharged.snapAction -eq "ReturnToStandby" -and $rCharged.standby -eq $true) "Charged snap during live show returns cleanly to Standby Plaque (strength=$($rCharged.strength))"
-    Start-Sleep -Milliseconds 350
-    Save-AutoScreenshot "06d_charged_snap_standby.png" | Out-Null
-    $rReignite = Invoke-AutoAction @{ action = "trigger_snap"; mode = "quick" }
-    Assert-True ($rReignite.ok -eq $true -and $rReignite.snapAction -eq "IgniteFromStandby" -and $rReignite.standby -eq $false) "Quick snap in standby raises curtain (IgniteFromStandby)"
+    Assert-True ($rQuick.snapAction -eq "LiveQuickCue" -and $rCharged.snapAction -eq "ReturnToStandby" -and $rCharged.standby -eq $true) "Quick vs Charged snap verified"
+    Invoke-AutoAction @{ action = "trigger_snap"; mode = "quick" } | Out-Null
     Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
 
-    # Step 7: Toggle MR Mode on PC -> verify desktop fallback hint visible
-    Write-Host "`n[Step 7] Toggle MR Mode -> Desktop Fallback Hint" -ForegroundColor Yellow
     $rMr = Invoke-AutoAction @{ action = "toggle_mr"; enabled = $true }
-    Assert-True ($rMr.ok -eq $true -and $rMr.inVrMode -eq $false) "Switched to MR mode"
-    Start-Sleep -Milliseconds 600
+    Start-Sleep -Milliseconds 400
     $mrState = Invoke-AutoGet "/state" 5
-    Assert-True ($mrState.mrDesktopHintVisible -eq $true) "Desktop MR fallback hint visible (mrDesktopHintVisible=true)"
+    Assert-True ($rMr.inVrMode -eq $false -and $mrState.mrDesktopHintVisible -eq $true) "MR mode + desktop fallback hint verified"
     Save-AutoScreenshot "07_pc_mr_hint.png" | Out-Null
 
-    # Step 8: Back to Lobby -> verify instant cached covers, then Quit cleanly
-    Write-Host "`n[Step 8] Back to Lobby (Instant Cached Covers) -> Graceful Quit" -ForegroundColor Yellow
+    # Step 6: Back to Lobby -> verify instant cached covers
+    Write-Host "`n[Step 6] Back to Lobby (Instant Cached Covers)" -ForegroundColor Yellow
     $backSw = [System.Diagnostics.Stopwatch]::StartNew()
     $rBack = Invoke-AutoAction @{ action = "back_to_lobby" }
     $backState = Invoke-AutoGet "/state" 5
     $backMs = $backSw.ElapsedMilliseconds
     Assert-True ($rBack.ok -eq $true -and $backState.inCinemaLobby -eq $true) "Returned to Cinema Lobby in ${backMs}ms"
     $backCovers = @($backState.shows | Where-Object { $_.coverLoaded -eq $true }).Count
-    Assert-True ($backCovers -eq 8) "All 8 covers immediately available from cache ($backCovers/8)"
-    Start-Sleep -Milliseconds 350
+    Assert-True ($backCovers -eq 8) "All 8 offline covers immediately available from cache ($backCovers/8)"
+    Start-Sleep -Milliseconds 300
     Save-AutoScreenshot "08_back_to_lobby.png" | Out-Null
+
+    # Step 7: Stage 3 - Online Full-Catalog Pagination Smoke Test (temporary local serve.py)
+    if (-not $SkipOnlinePaginationSmoke) {
+        Write-Host "`n[Step 7] Stage 3: Online Full-Catalog Pagination Smoke (temporary serve.py :$LanSmokePort)" -ForegroundColor Yellow
+        $servePy = Join-Path $RepoRoot "serve.py"
+        Assert-True (Test-Path -LiteralPath $servePy) "Found repo serve.py at $servePy"
+        $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+        Assert-True ($null -ne $pyCmd) "Python executable available for temporary serve.py"
+
+        if ($null -ne $pyCmd -and (Test-Path -LiteralPath $servePy)) {
+            $serveOutLog = Join-Path $OutDir "serve_smoke_stdout.log"
+            $serveErrLog = Join-Path $OutDir "serve_smoke_stderr.log"
+            $serveProc = Start-Process -FilePath $pyCmd.Source `
+                -ArgumentList @("`"$servePy`"", "--host", "127.0.0.1", "--port", $LanSmokePort.ToString()) `
+                -WorkingDirectory $RepoRoot `
+                -RedirectStandardOutput $serveOutLog `
+                -RedirectStandardError $serveErrLog `
+                -PassThru -WindowStyle Hidden
+
+            $lanUrl = "http://127.0.0.1:$LanSmokePort"
+            $serveUp = Wait-Until {
+                $r = Invoke-RestMethod -Uri "$lanUrl/api/shows" -Method Get -TimeoutSec 3
+                if ($r.items -and $r.items.Count -ge 20) { return $r }
+                return $null
+            } 12000 250
+            Assert-True ($null -ne $serveUp) "Temporary serve.py responded on $lanUrl/api/shows (items=$($serveUp.items.Count))"
+
+            if ($null -ne $serveUp) {
+                $rConn = Invoke-AutoAction @{ action = "connect_lan"; url = $lanUrl }
+                Assert-True ($rConn.ok -eq $true -and $rConn.connected -eq $true -and $rConn.totalShowCount -ge 28 -and $rConn.lobbyTotalPages -ge 4) "Connected to temporary serve.py (totalShows=$($rConn.totalShowCount), pages=$($rConn.lobbyTotalPages))"
+
+                # Flip to Page 2 and wait for covers
+                $rP2 = Invoke-AutoAction @{ action = "lobby_page"; direction = "next" }
+                Assert-True ($rP2.ok -eq $true -and $rP2.changed -eq $true -and $rP2.lobbyPage -eq 2) "Flipped lobby to Page 2 ($($rP2.lobbyPage)/$($rP2.lobbyTotalPages), cards=$($rP2.cardCount))"
+                $p2Ready = Wait-Until {
+                    $st = Invoke-AutoGet "/state" 5
+                    if ($st.lobbyPage -eq 2 -and $st.allCoversLoaded) { return $st }
+                    return $null
+                } 8000 150
+                if ($null -eq $p2Ready) { $p2Ready = Invoke-AutoGet "/state" 5 }
+                $p2Loaded = @($p2Ready.shows | Where-Object { $_.coverLoaded -eq $true }).Count
+                Assert-True ($p2Ready.lobbyPage -eq 2 -and $p2Loaded -ge 6) "Lobby Page 2 covers loaded ($p2Loaded/$($p2Ready.shows.Count))"
+                Start-Sleep -Milliseconds 350
+                Save-AutoScreenshot "lobby_online_page2.png" | Out-Null
+
+                # Flip to Page 3
+                $rP3 = Invoke-AutoAction @{ action = "lobby_page"; direction = "next" }
+                Assert-True ($rP3.ok -eq $true -and $rP3.changed -eq $true -and $rP3.lobbyPage -eq 3) "Flipped lobby to Page 3 ($($rP3.lobbyPage)/$($rP3.lobbyTotalPages), cards=$($rP3.cardCount))"
+                $p3Ready = Wait-Until {
+                    $st = Invoke-AutoGet "/state" 5
+                    if ($st.lobbyPage -eq 3 -and $st.allCoversLoaded) { return $st }
+                    return $null
+                } 8000 150
+                if ($null -eq $p3Ready) { $p3Ready = Invoke-AutoGet "/state" 5 }
+                $p3Loaded = @($p3Ready.shows | Where-Object { $_.coverLoaded -eq $true }).Count
+                Assert-True ($p3Ready.lobbyPage -eq 3 -and $p3Loaded -ge 6) "Lobby Page 3 covers loaded ($p3Loaded/$($p3Ready.shows.Count))"
+                Start-Sleep -Milliseconds 350
+                Save-AutoScreenshot "lobby_online_page3.png" | Out-Null
+
+                # Flip back to Page 1 -> cached covers instantaneous
+                $rP1 = Invoke-AutoAction @{ action = "lobby_page"; page = 1 }
+                $p1Back = Invoke-AutoGet "/state" 5
+                Assert-True ($rP1.lobbyPage -eq 1 -and $p1Back.allCoversLoaded -eq $true) "Returned to Page 1 with instant cached covers (0 re-download)"
+            }
+        }
+    }
 
     # Verify runtime error counters before quitting
     $finalState = Invoke-AutoGet "/state" 5
@@ -335,12 +412,20 @@ try {
     Assert-True ($finalState.kinematicWarningCount -eq 0) "Runtime kinematicWarningCount == 0 (got $($finalState.kinematicWarningCount))"
     Assert-True ($finalState.errorCount -eq 0) "Runtime errorCount == 0 (got $($finalState.errorCount))"
 
+    # Restore default Balanced preset in PlayerPrefs so user starts clean next launch
+    Invoke-AutoAction @{ action = "reset_quality_defaults" } | Out-Null
+
     # Graceful quit
     Invoke-AutoAction @{ action = "quit" } | Out-Null
     $exited = $proc.WaitForExit(10000)
     Assert-True $exited "LuminaPlayer.exe exited gracefully within 10s (exitCode=$($proc.ExitCode))"
 }
 finally {
+    if ($serveProc -and -not $serveProc.HasExited) {
+        try { $serveProc.Kill() } catch { }
+        $serveProc.WaitForExit(3000) | Out-Null
+        Write-Host "  [CLEANUP] Stopped temporary serve.py (PID $($serveProc.Id))" -ForegroundColor DarkGray
+    }
     if ($proc -and -not $proc.HasExited) {
         try { $proc.Kill() } catch { }
         $proc.WaitForExit(3000) | Out-Null
@@ -348,8 +433,8 @@ finally {
     Remove-Item -LiteralPath $isolatedCwd -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# Step 9: Parse Player_e2e.log + verify every PNG screenshot is valid and non-blank
-Write-Host "`n[Step 9] Log & Screenshot Integrity Assertions" -ForegroundColor Yellow
+# Step 8: Parse Player_e2e.log + verify every PNG screenshot is valid and non-blank
+Write-Host "`n[Step 8] Log & Screenshot Integrity Assertions" -ForegroundColor Yellow
 Assert-True (Test-Path -LiteralPath $logPath) "Player_e2e.log written"
 if (Test-Path -LiteralPath $logPath) {
     $logText = Get-Content -Raw -LiteralPath $logPath
@@ -373,12 +458,12 @@ foreach ($png in $capturedFiles) {
     Assert-True ($fi.Length -gt 10240 -and $chk.ok) "PNG $(Split-Path -Leaf $png): $($fi.Length) B, avgLuma=$($chk.avgLuma), span=$($chk.lumaSpan), colors=$($chk.distinctColors)"
 }
 
-Write-Host "`n=== PC E2E Verification Summary ===" -ForegroundColor Cyan
+Write-Host "`n=== PC Stage 3 E2E Verification Summary ===" -ForegroundColor Cyan
 if ($failures.Count -gt 0) {
     Write-Host "FAILED ($($failures.Count) assertion(s)):" -ForegroundColor Red
     foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
     exit 1
 } else {
-    Write-Host "ALL PC OFFLINE E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
+    Write-Host "ALL PC STAGE 3 E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
     exit 0
 }

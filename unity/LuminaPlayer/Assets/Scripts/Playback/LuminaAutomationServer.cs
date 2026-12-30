@@ -321,7 +321,13 @@ namespace Lumina.Playback
             {
                 for (int i = 0; i < showsArr.Count; i++)
                     clickable.Add("show:" + showsArr[i].Value<string>("id"));
+                if (lobby != null && lobby.HasMultiplePages)
+                {
+                    clickable.Add("page_prev");
+                    clickable.Add("page_next");
+                }
                 clickable.Add("guide");
+                clickable.Add("quality");
                 clickable.Add("mute");
                 clickable.Add("comfort");
                 clickable.Add("scan_lan");
@@ -331,6 +337,7 @@ namespace Lumina.Playback
             {
                 if (ctrl != null && ctrl.IsStandby) clickable.Add("standby_plaque");
                 if (opening != null && opening.SkipButtonVisible) clickable.Add("skip_opening");
+                if (opening != null && opening.FolioBookVisible) clickable.Add("flip_book_page");
                 clickable.Add("dock:play");
                 clickable.Add("dock:mute");
                 clickable.Add("dock:reality");
@@ -339,6 +346,7 @@ namespace Lumina.Playback
                 clickable.Add("dock:refl");
                 clickable.Add("dock:fusion");
                 clickable.Add("dock:swap");
+                clickable.Add("dock:quality");
                 clickable.Add("dock:guide");
                 clickable.Add("dock:sandbox");
             }
@@ -377,18 +385,42 @@ namespace Lumina.Playback
                 ["lanServerUrl"] = ctrl?.ActiveLanServerUrl ?? "",
                 ["shows"] = showsArr,
                 ["allCoversLoaded"] = lobby != null && lobby.IsOpen && lobby.AreAllCoversLoaded(),
+                ["lobbyPage"] = lobby != null ? lobby.CurrentPageNumber : 1,
+                ["lobbyPageIndex"] = lobby != null ? lobby.CurrentPageIndex : 0,
+                ["lobbyTotalPages"] = lobby != null ? lobby.TotalPages : 1,
+                ["totalShowCount"] = lobby != null && lobby.IsOpen ? lobby.TotalShowCount : (ctrl != null ? ctrl.AvailableShows.Count : 0),
                 ["currentShowId"] = ctrl?.CurrentShowId ?? "",
                 ["currentStageId"] = ctrl?.CurrentStageId ?? "",
                 ["currentTitle"] = ctrl?.CurrentTitle ?? "",
                 ["standby"] = ctrl != null && ctrl.IsStandby,
                 ["inOpening"] = inOpening,
+                ["openingVariant"] = ctrl?.CurrentOpeningVariant ?? "default",
+                ["openingDurationSec"] = Math.Round(op.PrologueDurationSec, 2),
                 ["openingRemainingSec"] = Math.Round(openingRem, 2),
                 ["skipOpeningVisible"] = opening != null && opening.SkipButtonVisible,
+                ["starVaultVisible"] = opening != null && opening.StarVaultVisible,
+                ["folioBookVisible"] = opening != null && opening.FolioBookVisible,
+                ["bookPage"] = opening != null ? opening.BookCurrentPage : 0,
+                ["bookTotalPages"] = opening != null ? opening.BookTotalPages : 0,
+                ["bookIsFlipping"] = opening != null && opening.BookIsFlipping,
+                ["plaqueYawErrorDeg"] = opening != null ? Math.Round(opening.PlaqueYawErrorDeg, 2) : 0.0,
+                ["plaqueDistanceMeters"] = opening != null ? Math.Round(opening.PlaqueDistanceMeters, 3) : 0.0,
+                ["plaqueFollowing"] = opening != null && opening.PlaqueFollowing,
                 ["playing"] = ctrl != null && ctrl.IsPlaying,
                 ["playbackClock"] = ctrl != null ? Math.Round(ctrl.PlaybackClock, 3) : 0.0,
                 ["splatCount"] = ctrl?.actorRenderer != null ? ctrl.actorRenderer.SplatCount : 0,
                 ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
                 ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
+                ["atmosphereEnabled"] = ctrl != null && ctrl.StageAtmosphereEnabled,
+                ["atmosphereActive"] = ctrl != null && ctrl.StageAtmosphereActive,
+                ["reducedMotion"] = ctrl != null && ctrl.ReducedMotion,
+                ["qualityPanelOpen"] = ctrl != null && ctrl.QualityPanelOpen,
+                ["qualityPreset"] = ctrl != null ? GraphicsQualityConfig.GetPresetKey(ctrl.ActiveQualityPreset) : "balanced",
+                ["qualityRenderScale"] = ctrl != null ? Math.Round(ctrl.CurrentQualitySettings.RenderScale, 2) : 0.85,
+                ["qualityMsaa"] = ctrl != null ? ctrl.CurrentQualitySettings.MsaaSamples : 4,
+                ["qualityFoveation"] = ctrl != null ? GraphicsQualityConfig.GetFoveationKey(ctrl.CurrentQualitySettings.Foveation) : "medium",
+                ["cameraBreathFovDeltaDeg"] = ctrl?.orbitCamera != null ? Math.Round(ctrl.orbitCamera.ActiveBreathFovDeltaDeg, 3) : 0.0,
+                ["cameraBreathYOffset"] = ctrl?.orbitCamera != null ? Math.Round(ctrl.orbitCamera.ActiveBreathOffset.y, 4) : 0.0,
                 ["hasWaterPlane"] = stage != null && stage.HasWaterPlane,
                 ["propsVisible"] = props != null && (props.ShowcaseTableActive || props.ActivePropCount > 0),
                 ["activePropCount"] = props != null ? props.ActivePropCount : 0,
@@ -424,11 +456,13 @@ namespace Lumina.Playback
                 ["exceptionCount"] = excCnt,
                 ["recentErrors"] = recentArr,
                 ["availableActions"] = new JArray(
-                    "open_show", "start_show", "skip_opening", "switch_stage",
+                    "open_show", "start_show", "skip_opening", "set_opening_variant", "flip_book_page",
+                    "switch_stage", "lobby_page", "connect_lan",
+                    "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "trigger_snap",
                     "toggle_mr", "toggle_lotus",
-                    "click_dock", "back_to_lobby", "set_camera", "seek", "quit"),
+                    "click_dock", "back_to_lobby", "set_camera", "set_head_pose", "seek", "quit"),
                 ["clickableElements"] = clickable
             };
         }
@@ -465,8 +499,144 @@ namespace Lumina.Playback
                             tcs.TrySetResult(JsonError(400, "Bad Request", "open_show requires stageId, showId, or valid index."));
                             return;
                         }
-                        await controller.EnterTheatreShowAsync(targetId, autoStart: req.AutoStart ?? false);
+                        await controller.EnterTheatreShowAsync(targetId, autoStart: req.AutoStart ?? false, openingVariantOverride: req.OpeningVariant);
                         detail["showId"] = targetId;
+                        detail["openingVariant"] = controller.CurrentOpeningVariant;
+                        break;
+                    }
+                    case "set_opening_variant":
+                    {
+                        string v = !string.IsNullOrWhiteSpace(req.OpeningVariant) ? req.OpeningVariant : "default";
+                        bool ok = controller.SetOpeningVariantAndStart(v, req.TimeSec ?? -1.0);
+                        if (!ok)
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Cannot activate opening variant '{v}' (enter a theatre show first or use default/antigravity/codex/codebuddy)."));
+                            return;
+                        }
+                        detail["openingVariant"] = controller.CurrentOpeningVariant;
+                        detail["playbackClock"] = Math.Round(controller.PlaybackClock, 3);
+                        break;
+                    }
+                    case "flip_book_page":
+                    {
+                        var opening = controller.openingCeremony;
+                        if (opening == null)
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", "OpeningCeremonyController unavailable."));
+                            return;
+                        }
+                        int targetPage;
+                        if (req.Page.HasValue)
+                            targetPage = opening.FlipBookToPage(req.Page.Value);
+                        else if (string.Equals(req.Direction, "prev", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(req.Direction, "previous", StringComparison.OrdinalIgnoreCase))
+                            targetPage = opening.FlipBookPrev();
+                        else
+                            targetPage = opening.FlipBookNext();
+                        detail["targetPage"] = targetPage;
+                        detail["bookPage"] = opening.BookCurrentPage;
+                        detail["bookTotalPages"] = opening.BookTotalPages;
+                        break;
+                    }
+                    case "lobby_page":
+                    {
+                        var lobby = controller.cinemaLobby;
+                        if (lobby == null || !lobby.IsOpen)
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", "Cinema lobby is not open."));
+                            return;
+                        }
+                        bool changed;
+                        if (req.Page.HasValue)
+                        {
+                            // Accept 1-based page number (e.g. page=2 -> index 1), or 0 -> index 0
+                            int idx = req.Page.Value > 0 ? req.Page.Value - 1 : 0;
+                            changed = lobby.GoToPage(idx);
+                        }
+                        else if (string.Equals(req.Direction, "prev", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(req.Direction, "previous", StringComparison.OrdinalIgnoreCase))
+                        {
+                            changed = lobby.PreviousPage();
+                        }
+                        else
+                        {
+                            changed = lobby.NextPage();
+                        }
+                        detail["changed"] = changed;
+                        detail["lobbyPage"] = lobby.CurrentPageNumber;
+                        detail["lobbyTotalPages"] = lobby.TotalPages;
+                        detail["totalShowCount"] = lobby.TotalShowCount;
+                        detail["cardCount"] = lobby.CardCount;
+                        break;
+                    }
+                    case "connect_lan":
+                    {
+                        string url = !string.IsNullOrWhiteSpace(req.LanUrl) ? req.LanUrl : controller.ActiveLanServerUrl;
+                        bool connected = await controller.ConnectLanUrlAsync(url);
+                        detail["connected"] = connected;
+                        detail["lanServerUrl"] = controller.ActiveLanServerUrl;
+                        detail["totalShowCount"] = controller.AvailableShows.Count;
+                        if (controller.cinemaLobby != null && controller.cinemaLobby.IsOpen)
+                        {
+                            detail["lobbyPage"] = controller.cinemaLobby.CurrentPageNumber;
+                            detail["lobbyTotalPages"] = controller.cinemaLobby.TotalPages;
+                        }
+                        break;
+                    }
+                    case "toggle_quality_panel":
+                    {
+                        bool want = req.Enabled ?? !controller.QualityPanelOpen;
+                        controller.SetQualityPanelOpen(want);
+                        detail["qualityPanelOpen"] = controller.QualityPanelOpen;
+                        detail["qualityPreset"] = GraphicsQualityConfig.GetPresetKey(controller.ActiveQualityPreset);
+                        break;
+                    }
+                    case "set_quality_preset":
+                    {
+                        if (!GraphicsQualityConfig.TryParsePreset(req.Preset, out QualityPresetId preset))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown quality preset '{req.Preset}'. Use low, balanced, or high."));
+                            return;
+                        }
+                        controller.ApplyQualityPreset(preset, persist: true);
+                        var qs = controller.CurrentQualitySettings;
+                        detail["qualityPreset"] = GraphicsQualityConfig.GetPresetKey(controller.ActiveQualityPreset);
+                        detail["renderScale"] = Math.Round(qs.RenderScale, 2);
+                        detail["msaa"] = qs.MsaaSamples;
+                        detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(qs.Foveation);
+                        detail["waterReflection"] = qs.WaterReflection;
+                        detail["actorFusion"] = qs.ActorFusion;
+                        detail["atmosphereEnabled"] = qs.StageAtmosphere;
+                        detail["reducedMotion"] = qs.ReducedMotion;
+                        break;
+                    }
+                    case "set_quality_option":
+                    {
+                        var qs = controller.CurrentQualitySettings;
+                        if (req.RenderScale.HasValue) qs.RenderScale = req.RenderScale.Value;
+                        if (req.Msaa.HasValue) qs.MsaaSamples = req.Msaa.Value;
+                        if (!string.IsNullOrWhiteSpace(req.Foveation) && GraphicsQualityConfig.TryParseFoveation(req.Foveation, out FoveationTier fTier))
+                            qs.Foveation = fTier;
+                        if (req.WaterReflection.HasValue) qs.WaterReflection = req.WaterReflection.Value;
+                        if (req.ActorFusion.HasValue) qs.ActorFusion = req.ActorFusion.Value;
+                        if (req.StageAtmosphere.HasValue) qs.StageAtmosphere = req.StageAtmosphere.Value;
+                        if (req.ReducedMotion.HasValue) qs.ReducedMotion = req.ReducedMotion.Value;
+                        controller.ApplyQualitySettings(qs, persist: true);
+                        var applied = controller.CurrentQualitySettings;
+                        detail["qualityPreset"] = GraphicsQualityConfig.GetPresetKey(controller.ActiveQualityPreset);
+                        detail["renderScale"] = Math.Round(applied.RenderScale, 2);
+                        detail["msaa"] = applied.MsaaSamples;
+                        detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(applied.Foveation);
+                        detail["waterReflection"] = applied.WaterReflection;
+                        detail["actorFusion"] = applied.ActorFusion;
+                        detail["atmosphereEnabled"] = applied.StageAtmosphere;
+                        detail["reducedMotion"] = applied.ReducedMotion;
+                        break;
+                    }
+                    case "reset_quality_defaults":
+                    {
+                        controller.ResetQualityDefaults(persist: true);
+                        detail["qualityPreset"] = GraphicsQualityConfig.GetPresetKey(controller.ActiveQualityPreset);
                         break;
                     }
                     case "start_show":
@@ -590,6 +760,16 @@ namespace Lumina.Playback
                             Vector3? lookAt = req.LookAt.HasValue ? new Vector3(req.LookAt.Value.X, req.LookAt.Value.Y, req.LookAt.Value.Z) : (Vector3?)null;
                             controller.orbitCamera.SetPoseFromAutomation(req.YawDeg, req.PitchDeg, req.Distance, pos, lookAt);
                         }
+                        break;
+                    }
+                    case "set_head_pose":
+                    {
+                        if (controller.orbitCamera != null)
+                        {
+                            Vector3? pos = req.Position.HasValue ? new Vector3(req.Position.Value.X, req.Position.Value.Y, req.Position.Value.Z) : (Vector3?)null;
+                            controller.orbitCamera.SetHeadPoseFromAutomation(pos, req.YawDeg, req.PitchDeg);
+                        }
+                        detail["plaqueYawErrorDeg"] = controller.openingCeremony != null ? Math.Round(controller.openingCeremony.PlaqueYawErrorDeg, 2) : 0.0;
                         break;
                     }
                     case "seek":

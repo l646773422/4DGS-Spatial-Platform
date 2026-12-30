@@ -61,6 +61,12 @@ namespace Lumina.Tests
             Run("SnapGestureEvaluator quick vs charged thresholds, dead-zone cancel & ShowInteractionsConfig", TestSnapGestureEvaluator);
             Run("PointerRayArbitrator left/right controller ray dominance, tie-break & bare-hand coexistence", TestPointerRayArbitrator);
             Run("Real alternate FTC1 asset in offline LuminaBundle (menggu-dance if synced)", () => TestOfflineMengguDanceFtc(repoRoot));
+            Run("LobbyPaginationStateMachine 28-show paging, priority page 1, bounds & catalog shrink", TestLobbyPaginationStateMachine);
+            Run("GraphicsQualityConfig Low/Balanced/High presets, snapping, FFR tiers & JSON round-trip", TestGraphicsQualityConfig);
+            Run("OpeningChoreography 20s default + 24s codex timelines & FlipbookStateMachine double-sided leaves", TestOpeningVariantsAndFlipbook);
+            Run("CameraBreathingEvaluator desktop breath, comfort zeroing & VR 6DoF anti-sickness iron rule", TestCameraBreathingEvaluator);
+            Run("StandbyPlaqueFollowSolver 6DoF yaw deadzone, smooth convergence, distance clamp & eye height", TestStandbyPlaqueFollowSolver);
+            Run("AutomationCommandParser Stage 3 actions (lobby_page, quality, flip_book, set_head_pose)", TestAutomationCommandParserStage3);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1574,6 +1580,216 @@ namespace Lumina.Tests
             using var f0 = FtcDecoder.DecodeSegment(bytes, seq.Segments[0].ByteStart, seq.Segments[0].ByteEnd, cal);
             Assert(f0 != null && f0.Count > 10000, $"Expected >10k splats in menggu-dance seg0, got {f0?.Count ?? 0}");
             Console.WriteLine($"         menggu-dance: {seq.Segments.Length} segment(s), {seq.TotalDurationSec:F2}s, seg0={f0.Count} splats");
+        }
+
+        private static void TestLobbyPaginationStateMachine()
+        {
+            var pager = new LobbyPaginationStateMachine<(string Id, string StageId)>(pageSize: 8);
+
+            // 1. Offline 8-show flagship catalog -> single page, no next/prev
+            var offline8 = new System.Collections.Generic.List<(string Id, string StageId)>();
+            for (int i = 0; i < LuminaBundleManifest.FlagshipShowIds.Length; i++)
+            {
+                string sid = LuminaBundleManifest.FlagshipShowIds[i];
+                offline8.Add((sid, sid));
+            }
+            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: true);
+            Assert(pager.TotalItems == 8 && pager.TotalPages == 1 && !pager.HasMultiplePages, "Offline 8 shows must fit on 1 page");
+            Assert(!pager.CanGoPrevious && !pager.CanGoNext && !pager.NextPage(), "Single-page mode must block Next/Prev");
+
+            // 2. Full 28-show catalog -> 4 pages (8 + 8 + 8 + 4), page 1 preserves featured default + 6 hero stages
+            var online28 = new System.Collections.Generic.List<(string Id, string StageId)>(offline8);
+            for (int i = 0; i < 20; i++)
+            {
+                online28.Add(($"extra-show-{i:D2}", $"extra-stage-{i:D2}"));
+            }
+            // Add a duplicate to verify deduplication
+            online28.Add(("yangshuo-karst", "yangshuo-karst"));
+            pager.SetCatalog(online28, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: true);
+            Assert(pager.TotalItems == 28 && pager.TotalPages == 4 && pager.HasMultiplePages, $"Expected 28 items / 4 pages, got {pager.TotalItems}/{pager.TotalPages}");
+            var p1 = pager.GetCurrentPageItems();
+            Assert(p1.Count == 8 && p1[0].Id == "celestial-pavilion", "Page 1 must start with defaultShowId");
+            Assert(p1[1].Id == "yangshuo-karst", "Page 1 must preserve HeroStageIds priority");
+
+            // 3. Page navigation through all 4 pages + boundary guards
+            Assert(pager.NextPage() && pager.CurrentPageNumber == 2 && pager.GetCurrentPageItems().Count == 8, "Page 2 mismatch");
+            Assert(pager.NextPage() && pager.CurrentPageNumber == 3 && pager.GetCurrentPageItems().Count == 8, "Page 3 mismatch");
+            Assert(pager.NextPage() && pager.CurrentPageNumber == 4 && pager.GetCurrentPageItems().Count == 4, "Page 4 tail count must be 4");
+            Assert(!pager.CanGoNext && !pager.NextPage(), "Page 4 must reject NextPage");
+            Assert(pager.PreviousPage() && pager.CurrentPageNumber == 3, "Prev from page 4 must reach page 3");
+            Assert(pager.FormatPageIndicator() == "3 / 4", $"Unexpected indicator: {pager.FormatPageIndicator()}");
+
+            // 4. Shrinking catalog clamps CurrentPageIndex safely
+            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: false);
+            Assert(pager.CurrentPageIndex == 0 && pager.TotalPages == 1, "Shrinking catalog must clamp page index to 0");
+        }
+
+        private static void TestGraphicsQualityConfig()
+        {
+            var low = GraphicsQualityConfig.GetPreset(QualityPresetId.Low);
+            var bal = GraphicsQualityConfig.GetPreset(QualityPresetId.Balanced);
+            var high = GraphicsQualityConfig.GetPreset(QualityPresetId.High);
+
+            Assert(GraphicsQualityConfig.MatchPreset(low) == QualityPresetId.Low, "Low preset must match Low");
+            Assert(GraphicsQualityConfig.MatchPreset(bal) == QualityPresetId.Balanced, "Balanced preset must match Balanced");
+            Assert(GraphicsQualityConfig.MatchPreset(high) == QualityPresetId.High, "High preset must match High");
+            Assert(!low.StageAtmosphere && bal.StageAtmosphere && high.StageAtmosphere, "Atmosphere must be off in Low, on in Balanced/High");
+            Assert(low.MsaaSamples == 1 && bal.MsaaSamples == 4 && high.MsaaSamples == 4, "Preset MSAA mismatch");
+            Assert(high.WaterReflection && !bal.WaterReflection && !low.WaterReflection, "Preset WaterReflection mismatch");
+
+            // ReducedMotion comfort toggle does not break preset matching
+            var balComfort = bal;
+            balComfort.ReducedMotion = true;
+            Assert(GraphicsQualityConfig.MatchPreset(balComfort) == QualityPresetId.Balanced, "ReducedMotion must not invalidate Balanced preset match");
+
+            // Custom tweak yields Custom
+            var custom = bal;
+            custom.MsaaSamples = 2;
+            Assert(GraphicsQualityConfig.MatchPreset(custom) == QualityPresetId.Custom, "Modified MSAA=2 must report Custom");
+
+            // Snapping & FFR tier conversions
+            AssertNear(GraphicsQualityConfig.SnapRenderScale(0.79f), 0.75f, 1e-4f, "SnapRenderScale 0.79->0.75");
+            AssertNear(GraphicsQualityConfig.SnapRenderScale(1.40f), 1.00f, 1e-4f, "SnapRenderScale clamp high");
+            Assert(GraphicsQualityConfig.SnapMsaa(3) == 4 && GraphicsQualityConfig.SnapMsaa(0) == 1, "SnapMsaa mismatch");
+            Assert(GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.Low) < GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.High), "FFR tier monotonicity");
+
+            // JSON persistence round-trip & invalid JSON fallback
+            string json = GraphicsQualityConfig.SerializeToJson(custom);
+            var restored = GraphicsQualityConfig.DeserializeFromJson(json);
+            Assert(restored.Equals(GraphicsQualityConfig.Normalize(custom)), "JSON round-trip mismatch");
+            var fallback = GraphicsQualityConfig.DeserializeFromJson("{not-valid-json");
+            Assert(fallback.Equals(GraphicsQualityConfig.Default), "Malformed JSON must fall back to Default");
+
+            Assert(GraphicsQualityConfig.TryParsePreset("流畅", out var pLow) && pLow == QualityPresetId.Low, "Parse preset 流畅 failed");
+            Assert(GraphicsQualityConfig.TryParsePreset("high", out var pHigh) && pHigh == QualityPresetId.High, "Parse preset high failed");
+        }
+
+        private static void TestOpeningVariantsAndFlipbook()
+        {
+            // 1. 20s default opening variant
+            var bpDefault = new ShowBlueprintModel { OpeningEnabled = true, OpeningVariant = "default", EntryMode = "first-light" };
+            var line20 = ShowBlueprintEvaluator.BuildPresentationLine(bpDefault);
+            AssertNear((float)line20.IntroDuration, 20f, 0.01f, "default prologue duration");
+            var st20Mid = OpeningChoreography.Evaluate(line20, bpDefault, standby: false, sincePlaqueIgniteSec: -1, showTime: 8.5);
+            Assert(st20Mid.HasPrologue && st20Mid.IsDefaultPrologue && st20Mid.IsPrologueSkippable, "20s default mid state");
+            Assert(st20Mid.VaultAlpha > 0.9f && st20Mid.BookAlpha > 0.9f && st20Mid.CanTurnCard, "20s default vault & book must be visible at t=8.5s");
+
+            // 2. 24s codex opening variant
+            var bp24 = new ShowBlueprintModel { OpeningEnabled = true, OpeningVariant = "codex", EntryMode = "first-light" };
+            var line24 = ShowBlueprintEvaluator.BuildPresentationLine(bp24);
+            AssertNear((float)line24.IntroDuration, 24f, 0.01f, "codex prologue duration");
+            var st24Mid = OpeningChoreography.Evaluate(line24, bp24, standby: false, sincePlaqueIgniteSec: -1, showTime: 14.0);
+            Assert(st24Mid.HasPrologue && st24Mid.Is24sVariantPrologue && st24Mid.IsPrologueSkippable, "24s codex mid state");
+            Assert(st24Mid.VaultAlpha > 0.9f && st24Mid.BookAlpha > 0.9f && st24Mid.CanTurnCard, "24s codex vault & book must be visible at t=14s");
+
+            // 3. Double-sided FlipbookStateMachine smooth turning & front/back visibility at 90 deg
+            var fb = new FlipbookStateMachine(leafCount: 4, turnDurationSec: 0.72f);
+            Assert(fb.CurrentPage == 0 && fb.IsLeafFrontFacing(0), "Initial leaf 0 must face front");
+            fb.FlipNext();
+            Assert(fb.ManualOverride && fb.TargetPage == 1, "Manual FlipNext must set target page 1");
+            fb.Update(0.20f, autoNormalizedProgress: 0f, reducedMotion: false);
+            float midAngle = fb.GetLeafAngleDeg(0);
+            Assert(midAngle > 10f && midAngle < 85f && fb.IsLeafFrontFacing(0), $"Leaf 0 early flip angle unexpected: {midAngle}");
+            fb.Update(0.30f, autoNormalizedProgress: 0f, reducedMotion: false);
+            Assert(fb.GetLeafAngleDeg(0) > 90f && !fb.IsLeafFrontFacing(0), "Leaf 0 past 90 deg must switch to back face");
+            fb.Update(0.40f, autoNormalizedProgress: 0f, reducedMotion: false);
+            AssertNear(fb.GetLeafAngleDeg(0), 180f, 0.01f, "Leaf 0 finished angle");
+            Assert(fb.CurrentPage == 1 && !fb.IsFlipping, "Leaf 0 must settle at page 1");
+
+            // ReducedMotion snaps cleanly without lingering mid-flip
+            fb.FlipNext();
+            fb.Update(0.016f, autoNormalizedProgress: 0f, reducedMotion: true);
+            AssertNear(fb.GetLeafAngleDeg(1), 180f, 0.01f, "ReducedMotion must snap leaf cleanly");
+        }
+
+        private static void TestCameraBreathingEvaluator()
+        {
+            var cfg = CameraBreathingConfig.Default;
+            var bp = new ShowBlueprintModel { OpeningEnabled = true, OpeningVariant = "default", EntryMode = "first-light" };
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(bp);
+            var openSt = OpeningChoreography.Evaluate(line, bp, standby: false, sincePlaqueIgniteSec: -1, showTime: 3.4);
+            var liveSt = OpeningChoreography.Evaluate(line, bp, standby: false, sincePlaqueIgniteSec: -1, showTime: 22.0);
+
+            // 1. Desktop opening & live breathing produce smooth non-zero offsets
+            var deskOpen = CameraBreathingEvaluator.Evaluate(cfg, openSt, 3.4, isVr: false, reducedMotion: false, inStandby: false);
+            Assert(MathF.Abs(deskOpen.FovDeltaDeg) > 0.5f, $"Desktop opening breathing FOV delta should be active, got {deskOpen.FovDeltaDeg}");
+
+            var deskLive = CameraBreathingEvaluator.Evaluate(cfg, liveSt, 1.55, isVr: false, reducedMotion: false, inStandby: false);
+            Assert(MathF.Abs(deskLive.PositionOffsetUnity.Y) > 0.005f, $"Desktop live breathing Y offset should be non-zero, got {deskLive.PositionOffsetUnity.Y}");
+
+            // 2. Comfort Mode (reducedMotion=true) zeros camera position and FOV delta
+            var comfortOpen = CameraBreathingEvaluator.Evaluate(cfg, openSt, 3.4, isVr: false, reducedMotion: true, inStandby: false);
+            AssertNear(comfortOpen.PositionOffsetUnity.X, 0f, 1e-5f, "Comfort X");
+            AssertNear(comfortOpen.PositionOffsetUnity.Y, 0f, 1e-5f, "Comfort Y");
+            AssertNear(comfortOpen.PositionOffsetUnity.Z, 0f, 1e-5f, "Comfort Z");
+            AssertNear(comfortOpen.FovDeltaDeg, 0f, 1e-5f, "Comfort FOV");
+
+            // 3. VR 6DoF Anti-Sickness Iron Rule: STRICT zero camera position & FOV override in VR!
+            var vrOpen = CameraBreathingEvaluator.Evaluate(cfg, openSt, 3.4, isVr: true, reducedMotion: false, inStandby: false);
+            var vrLive = CameraBreathingEvaluator.Evaluate(cfg, liveSt, 1.55, isVr: true, reducedMotion: false, inStandby: false);
+            AssertNear(vrOpen.PositionOffsetUnity.X, 0f, 1e-5f, "VR opening X must be 0");
+            AssertNear(vrOpen.PositionOffsetUnity.Y, 0f, 1e-5f, "VR opening Y must be 0");
+            AssertNear(vrOpen.PositionOffsetUnity.Z, 0f, 1e-5f, "VR opening Z must be 0");
+            AssertNear(vrOpen.FovDeltaDeg, 0f, 1e-5f, "VR opening FOV must be 0");
+            AssertNear(vrLive.PositionOffsetUnity.Y, 0f, 1e-5f, "VR live Y must be 0");
+            AssertNear(vrLive.FovDeltaDeg, 0f, 1e-5f, "VR live FOV must be 0");
+            Assert(vrLive.EnvironmentBreath01 >= 0f && vrLive.EnvironmentBreath01 <= 1f, "VR env breath wave out of range");
+        }
+
+        private static void TestStandbyPlaqueFollowSolver()
+        {
+            var solver = new StandbyPlaqueFollowSolver();
+            var headPos = new Float3(0f, 1.55f, -4.2f);
+            var fwdZ = new Float3(0f, 0f, 1f);
+
+            var init = solver.Reset(headPos, fwdZ);
+            Assert(init.Initialized && !init.IsFollowing, "Initial plaque pose should be settled");
+            AssertNear(init.Position.Y, 1.46f, 0.01f, "Initial plaque eye-height Y");
+            AssertNear(init.DistanceToHead, 2.40f, 0.02f, "Initial plaque distance");
+
+            // 1. Small head turn inside 22 deg yaw deadzone must NOT trigger following (zero jitter)
+            float smallRad = 12f * (MathF.PI / 180f);
+            var smallFwd = new Float3(MathF.Sin(smallRad), 0f, MathF.Cos(smallRad));
+            var afterSmall = solver.Update(headPos, smallFwd, 0.05f);
+            Assert(!afterSmall.IsFollowing, "12 deg head turn inside deadzone must not jitter plaque");
+
+            // 2. Large head turn (48 deg) triggers smooth follow and converges cleanly within ~1.4s
+            float bigRad = 48f * (MathF.PI / 180f);
+            var bigFwd = new Float3(MathF.Sin(bigRad), 0f, MathF.Cos(bigRad));
+            var firstFollow = solver.Update(headPos, bigFwd, 0.05f);
+            Assert(firstFollow.IsFollowing, "48 deg head turn must activate follow");
+            StandbyPlaquePose converged = firstFollow;
+            for (int i = 0; i < 45; i++)
+                converged = solver.Update(headPos, bigFwd, 0.033f);
+            Assert(MathF.Abs(converged.YawErrorDeg) <= 5.0f, $"Plaque failed to converge yaw error: {converged.YawErrorDeg:F2} deg");
+            AssertNear(converged.DistanceToHead, 2.40f, 0.12f, "Converged plaque distance");
+            Assert(!converged.IsFollowing, "Plaque should release follow once converged");
+
+            // 3. Walking close to plaque pushes it gently back to comfortable distance (never crowds face)
+            var walkedHead = new Float3(converged.Position.X - bigFwd.X * 1.1f, 1.62f, converged.Position.Z - bigFwd.Z * 1.1f);
+            StandbyPlaquePose backedOff = solver.Update(walkedHead, bigFwd, 0.033f);
+            Assert(backedOff.IsFollowing, "Walking within MinDistanceMeters must trigger follow");
+            for (int i = 0; i < 45; i++)
+                backedOff = solver.Update(walkedHead, bigFwd, 0.033f);
+            Assert(backedOff.DistanceToHead >= 2.25f && backedOff.DistanceToHead <= 2.55f, $"Backed-off distance out of comfort zone: {backedOff.DistanceToHead:F2}m");
+        }
+
+        private static void TestAutomationCommandParserStage3()
+        {
+            var rPage = AutomationCommandParser.ParseActionJson("{\"action\":\"lobby_page\",\"direction\":\"next\",\"page\":2}");
+            Assert(rPage.Action == "lobby_page" && rPage.Direction == "next" && rPage.Page == 2, "lobby_page parse failed");
+
+            var rPreset = AutomationCommandParser.ParseActionJson("{\"action\":\"set_quality_preset\",\"preset\":\"high\"}");
+            Assert(rPreset.Action == "set_quality_preset" && rPreset.Preset == "high", "set_quality_preset parse failed");
+
+            var rOpt = AutomationCommandParser.ParseActionJson("{\"action\":\"set_quality_option\",\"renderScale\":0.75,\"msaa\":2,\"foveation\":\"low\",\"stageAtmosphere\":false,\"reducedMotion\":true}");
+            Assert(rOpt.RenderScale == 0.75f && rOpt.Msaa == 2 && rOpt.Foveation == "low" && rOpt.StageAtmosphere == false && rOpt.ReducedMotion == true, "set_quality_option parse failed");
+
+            var rOpen = AutomationCommandParser.ParseActionJson("{\"action\":\"set_opening_variant\",\"variant\":\"default\",\"timeSec\":7.5}");
+            Assert(rOpen.OpeningVariant == "default" && rOpen.TimeSec == 7.5, "set_opening_variant parse failed");
+
+            var rHead = AutomationCommandParser.ParseActionJson("{\"action\":\"set_head_pose\",\"pos\":[0,1.55,-4.2],\"yaw\":45,\"pitch\":0}");
+            Assert(rHead.Action == "set_head_pose" && rHead.YawDeg == 45f && rHead.Position.HasValue, "set_head_pose parse failed");
         }
     }
 }
