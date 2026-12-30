@@ -218,6 +218,13 @@ def validate_crop_params(cfg: dict) -> dict:
     if output_target not in ("dist", "local-media"):
         raise CropApiError(400, "INVALID_PARAMS", f"不支持的输出目标: {output_target}。")
 
+    raw_jobs = cfg.get("jobs")
+    jobs = None
+    if raw_jobs is not None and raw_jobs != "":
+        if isinstance(raw_jobs, bool) or not isinstance(raw_jobs, (int, float)) or int(raw_jobs) != raw_jobs or not (1 <= int(raw_jobs) <= 64):
+            raise CropApiError(400, "INVALID_PARAMS", "jobs 必须为 1 到 64 之间的整数。")
+        jobs = int(raw_jobs)
+
     return {
         "mode": mode,
         "maxPoints": max_points,
@@ -225,6 +232,7 @@ def validate_crop_params(cfg: dict) -> dict:
         "filterIsolated": bool(cfg.get("filterIsolated", False)),
         "startFrame": start_frame,
         "endFrame": end_frame,
+        "jobs": jobs,
         "outputTarget": output_target,
         "outputDir": cfg.get("outputDir"),
         "outputName": cfg.get("outputName"),
@@ -256,6 +264,8 @@ def run_node_crop(input_path: Path, output_path: Path, params: dict, display_nam
         cmd.extend(["--start-frame", str(params["startFrame"])])
     if params["endFrame"] is not None:
         cmd.extend(["--end-frame", str(params["endFrame"])])
+    if params.get("jobs") is not None:
+        cmd.extend(["--jobs", str(params["jobs"])])
     if display_name:
         cmd.extend(["--name", display_name])
     if params["overwrite"]:

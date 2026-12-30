@@ -18,7 +18,9 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { mortonOrder, packFrameTo4dv1 } = require('./pack-gs4d-gsseq-v4.cjs');
 const { pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
 const { mergeGaussiansToBudget } = require('./merge-gaussians.cjs');
@@ -107,6 +109,27 @@ function readExact(fd, length, offset) {
     got += n;
   }
   return buf;
+}
+
+function readExactArrayBuffer(fd, length, offset) {
+  const ab = new ArrayBuffer(length);
+  const view = Buffer.from(ab);
+  let got = 0;
+  while (got < length) {
+    const n = fs.readSync(fd, view, got, length - got, offset + got);
+    if (n <= 0) throw new CropError('INVALID_INPUT', '读取源 .gsseq 帧数据时意外到达文件尾。');
+    got += n;
+  }
+  return ab;
+}
+
+function bufferToStandaloneArrayBuffer(buf) {
+  if (buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength && !(buf.buffer instanceof SharedArrayBuffer)) {
+    return buf.buffer;
+  }
+  const ab = new ArrayBuffer(buf.byteLength);
+  Buffer.from(ab).set(buf);
+  return ab;
 }
 
 function writeAll(fd, buf, offset) {
@@ -1110,6 +1133,14 @@ function normalizeCropOptions(opts = {}) {
   if (startFrame !== null && endFrame !== null && startFrame > endFrame) {
     throw new CropError('INVALID_PARAMS', '起始帧不能大于结束帧。');
   }
+  let jobs = null;
+  if (opts.jobs != null && opts.jobs !== '') {
+    const parsedJobs = Number(opts.jobs);
+    if (!Number.isSafeInteger(parsedJobs) || parsedJobs < 1 || parsedJobs > 64) {
+      throw new CropError('INVALID_PARAMS', '并行工作线程数 (--jobs) 必须为 1 到 64 之间的整数。');
+    }
+    jobs = parsedJobs;
+  }
   return {
     mode,
     maxPoints,
@@ -1119,12 +1150,27 @@ function normalizeCropOptions(opts = {}) {
     endFrame,
     name: typeof opts.name === 'string' && opts.name.trim() ? opts.name.trim() : null,
     overwrite: Boolean(opts.overwrite),
+    jobs,
     mergeOpts: opts.mergeOpts && typeof opts.mergeOpts === 'object' ? opts.mergeOpts : null,
   };
 }
 
-function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
-  const opts = normalizeCropOptions(rawOpts);
+function resolveEffectiveJobs(frameCount, opts) {
+  if (frameCount <= 1) return 1;
+  if (opts.jobs != null) return Math.min(frameCount, opts.jobs);
+  const autoCap = Math.max(1, Math.min((os.cpus()?.length || 1) - 1, 8));
+  if (opts.mode === 'merge') return Math.min(frameCount, autoCap);
+  // Avoid worker startup cost on tiny 2-3 frame budget/alpha crops; parallelize larger sequences automatically.
+  return frameCount >= 4 ? Math.min(frameCount, autoCap) : 1;
+}
+
+function processSingleFrame(codec, raw, opts, frameCtx, mortonScratch) {
+  if (codec === 'ply') return cropPlyFrame(raw, opts, frameCtx);
+  if (codec === 'sog-quantized') return cropSog2Frame(raw, opts, frameCtx);
+  return crop4dv1Frame(raw, opts, frameCtx, mortonScratch);
+}
+
+function prepareCropContext(inputPath, outputPath, opts) {
   const resolvedIn = path.resolve(inputPath);
   const resolvedOut = path.resolve(outputPath);
 
@@ -1140,10 +1186,6 @@ function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
 
   const inStat = fs.statSync(resolvedIn);
   const inFd = fs.openSync(resolvedIn, 'r');
-  let outFd = null;
-  const tmpPath = `${resolvedOut}.${crypto.randomUUID()}.tmp`;
-  const t0 = Date.now();
-
   try {
     const hdr = readGsseqHeader(inFd, inStat.size);
     const supported =
@@ -1167,40 +1209,46 @@ function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
       );
     }
     const selectedFrames = hdr.frames.slice(startIdx, endIdx + 1);
-
     const outName = opts.name || path.basename(resolvedOut).replace(/\.(gsseq|gseq)$/i, '') || hdr.name || 'cropped';
     const outFps = Number.isFinite(hdr.fps) && hdr.fps > 0 ? hdr.fps : 25;
     const reservedDataStart = align8(8 + Math.max(4096, selectedFrames.length * 160 + 2048));
     const reservedHeaderLen = reservedDataStart - 8;
 
-    fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
-    outFd = fs.openSync(tmpPath, 'wx');
+    return {
+      resolvedIn,
+      resolvedOut,
+      inStat,
+      inFd,
+      hdr,
+      totalSourceFrames,
+      startIdx,
+      endIdx,
+      selectedFrames,
+      outName,
+      outFps,
+      reservedDataStart,
+      reservedHeaderLen,
+    };
+  } catch (err) {
+    try { fs.closeSync(inFd); } catch {}
+    throw err;
+  }
+}
 
-    let cursor = reservedDataStart;
-    const outFrames = [];
-    const mortonScratch = {};
-    const sha256 = crypto.createHash('sha256');
-    let sourceTotalPoints = 0;
-    let croppedTotalPoints = 0;
-    let sourceFirstFramePoints = 0;
-    let croppedFirstFramePoints = 0;
-    let sourcePeakPoints = 0;
-    let croppedPeakPoints = 0;
-    let prunedFrames = 0;
+function createOrderedFrameWriter(outFd, reservedDataStart) {
+  const padZero = Buffer.alloc(8);
+  let cursor = reservedDataStart;
+  const outFrames = [];
+  let sourceTotalPoints = 0;
+  let croppedTotalPoints = 0;
+  let sourceFirstFramePoints = 0;
+  let croppedFirstFramePoints = 0;
+  let sourcePeakPoints = 0;
+  let croppedPeakPoints = 0;
+  let prunedFrames = 0;
 
-    // Reserve header bytes at file start; filled cleanly before fsync & atomic rename.
-    const padZero = Buffer.alloc(8);
-
-    for (let i = 0; i < selectedFrames.length; i++) {
-      const f = selectedFrames[i];
-      const raw = readExact(inFd, f.byteLength, f.offset);
-      const frameCtx = { frameNumber: startIdx + i + 1, sourceFrame: f.sourceFrame ?? (startIdx + i) };
-      const cropped =
-        hdr.codec === 'ply' ? cropPlyFrame(raw, opts, frameCtx) :
-        hdr.codec === 'sog-quantized' ? cropSog2Frame(raw, opts, frameCtx) :
-        crop4dv1Frame(raw, opts, frameCtx, mortonScratch);
-
-      const frameBuf = cropped.frameBuf;
+  return {
+    writeFrame(index, frameCtx, frameBuf, inPoints, outPoints, pruned) {
       writeAll(outFd, frameBuf, cursor);
       const nextCursor = align8(cursor + frameBuf.length);
       const padLen = nextCursor - (cursor + frameBuf.length);
@@ -1210,114 +1258,346 @@ function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
         sourceFrame: frameCtx.sourceFrame,
         offset: cursor,
         byteLength: frameBuf.length,
-        points: cropped.outPoints,
+        points: outPoints,
       });
       cursor = nextCursor;
 
-      sourceTotalPoints += cropped.inPoints;
-      croppedTotalPoints += cropped.outPoints;
-      if (i === 0) {
-        sourceFirstFramePoints = cropped.inPoints;
-        croppedFirstFramePoints = cropped.outPoints;
+      sourceTotalPoints += inPoints;
+      croppedTotalPoints += outPoints;
+      if (index === 0) {
+        sourceFirstFramePoints = inPoints;
+        croppedFirstFramePoints = outPoints;
       }
-      if (cropped.inPoints > sourcePeakPoints) sourcePeakPoints = cropped.inPoints;
-      if (cropped.outPoints > croppedPeakPoints) croppedPeakPoints = cropped.outPoints;
-      if (cropped.pruned) prunedFrames++;
+      if (inPoints > sourcePeakPoints) sourcePeakPoints = inPoints;
+      if (outPoints > croppedPeakPoints) croppedPeakPoints = outPoints;
+      if (pruned) prunedFrames++;
+    },
+    getStats() {
+      return {
+        outFrames,
+        sourceTotalPoints,
+        croppedTotalPoints,
+        sourceFirstFramePoints,
+        croppedFirstFramePoints,
+        sourcePeakPoints,
+        croppedPeakPoints,
+        prunedFrames,
+      };
+    },
+  };
+}
+
+function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJobs }) {
+  const { hdr, outName, outFps, reservedHeaderLen, resolvedOut, inStat, startIdx, endIdx, totalSourceFrames } = ctx;
+  const stats = writer.getStats();
+  const outHdr = {
+    version: hdr.version,
+    codec: hdr.codec,
+    compression: 'none',
+    name: outName,
+    fps: outFps,
+    frameCount: stats.outFrames.length,
+    frames: stats.outFrames,
+  };
+  const jsonBuf = Buffer.from(JSON.stringify(outHdr), 'utf8');
+  if (jsonBuf.length > reservedHeaderLen) {
+    throw new CropError('INTERNAL', `文件头长度超出预留空间 (${jsonBuf.length} > ${reservedHeaderLen})。`);
+  }
+  const headerBuf = Buffer.alloc(reservedHeaderLen, 0x20);
+  jsonBuf.copy(headerBuf, 0);
+  const lenBuf = Buffer.allocUnsafe(4);
+  lenBuf.writeUInt32LE(reservedHeaderLen, 0);
+
+  writeAll(outFd, GSEQ_MAGIC, 0);
+  writeAll(outFd, lenBuf, 4);
+  writeAll(outFd, headerBuf, 8);
+  fs.fsyncSync(outFd);
+  fs.closeSync(outFd);
+
+  if (!opts.overwrite && fs.existsSync(resolvedOut)) {
+    throw new CropError('TARGET_EXISTS', `目标文件已存在，为防误覆盖已拒绝写入: ${path.basename(resolvedOut)}`);
+  }
+  fs.renameSync(tmpPath, resolvedOut);
+
+  const sha256 = crypto.createHash('sha256');
+  const outStat = fs.statSync(resolvedOut);
+  const hashFd = fs.openSync(resolvedOut, 'r');
+  try {
+    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let pos = 0;
+    while (pos < outStat.size) {
+      const n = fs.readSync(hashFd, chunk, 0, Math.min(chunk.length, outStat.size - pos), pos);
+      if (n <= 0) break;
+      sha256.update(chunk.subarray(0, n));
+      pos += n;
     }
-
-    const outHdr = {
-      version: hdr.version,
-      codec: hdr.codec,
-      compression: 'none',
-      name: outName,
-      fps: outFps,
-      frameCount: outFrames.length,
-      frames: outFrames,
-    };
-    const jsonBuf = Buffer.from(JSON.stringify(outHdr), 'utf8');
-    if (jsonBuf.length > reservedHeaderLen) {
-      throw new CropError('INTERNAL', `文件头长度超出预留空间 (${jsonBuf.length} > ${reservedHeaderLen})。`);
-    }
-    const headerBuf = Buffer.alloc(reservedHeaderLen, 0x20);
-    jsonBuf.copy(headerBuf, 0);
-    const lenBuf = Buffer.allocUnsafe(4);
-    lenBuf.writeUInt32LE(reservedHeaderLen, 0);
-
-    writeAll(outFd, GSEQ_MAGIC, 0);
-    writeAll(outFd, lenBuf, 4);
-    writeAll(outFd, headerBuf, 8);
-    fs.fsyncSync(outFd);
-    fs.closeSync(outFd);
-    outFd = null;
-
-    if (!opts.overwrite && fs.existsSync(resolvedOut)) {
-      throw new CropError('TARGET_EXISTS', `目标文件已存在，为防误覆盖已拒绝写入: ${path.basename(resolvedOut)}`);
-    }
-    fs.renameSync(tmpPath, resolvedOut);
-
-    // Compute final sha256 by streaming the committed output file.
-    const outStat = fs.statSync(resolvedOut);
-    const hashFd = fs.openSync(resolvedOut, 'r');
-    try {
-      const chunk = Buffer.allocUnsafe(1024 * 1024);
-      let pos = 0;
-      while (pos < outStat.size) {
-        const n = fs.readSync(hashFd, chunk, 0, Math.min(chunk.length, outStat.size - pos), pos);
-        if (n <= 0) break;
-        sha256.update(chunk.subarray(0, n));
-        pos += n;
-      }
-    } finally {
-      fs.closeSync(hashFd);
-    }
-
-    const prunedPoints = Math.max(0, sourceTotalPoints - croppedTotalPoints);
-    const prunedRatio = sourceTotalPoints > 0 ? +(prunedPoints / sourceTotalPoints).toFixed(6) : 0;
-    const prunedPct = sourceTotalPoints > 0 ? +((prunedPoints * 100) / sourceTotalPoints).toFixed(2) : 0;
-    const elapsedMs = Date.now() - t0;
-
-    return {
-      ok: true,
-      version: hdr.version,
-      codec: hdr.codec,
-      name: outName,
-      fps: outFps,
-      outputPath: resolvedOut,
-      mode: opts.mode,
-      maxPoints: opts.maxPoints,
-      minAlpha: opts.minAlpha,
-      filterIsolated: hdr.codec === 'sog-quantized' ? opts.filterIsolated : false,
-      frameRange: {
-        startFrame: startIdx + 1,
-        endFrame: endIdx + 1,
-        sourceTotalFrames: totalSourceFrames,
-      },
-      frameCount: outFrames.length,
-      sourceTotalPoints,
-      croppedTotalPoints,
-      sourceFirstFramePoints,
-      croppedFirstFramePoints,
-      sourcePeakPoints,
-      croppedPeakPoints,
-      prunedPoints,
-      prunedRatio,
-      prunedPct,
-      prunedFrames,
-      sourceBytes: inStat.size,
-      outputBytes: outStat.size,
-      outputMiB: +(outStat.size / 1048576).toFixed(2),
-      elapsedMs,
-      elapsedSec: +(elapsedMs / 1000).toFixed(2),
-      sha256: sha256.digest('hex'),
-    };
   } finally {
-    try { fs.closeSync(inFd); } catch {}
+    fs.closeSync(hashFd);
+  }
+
+  const prunedPoints = Math.max(0, stats.sourceTotalPoints - stats.croppedTotalPoints);
+  const prunedRatio = stats.sourceTotalPoints > 0 ? +(prunedPoints / stats.sourceTotalPoints).toFixed(6) : 0;
+  const prunedPct = stats.sourceTotalPoints > 0 ? +((prunedPoints * 100) / stats.sourceTotalPoints).toFixed(2) : 0;
+  const elapsedMs = Date.now() - t0;
+
+  return {
+    ok: true,
+    version: hdr.version,
+    codec: hdr.codec,
+    name: outName,
+    fps: outFps,
+    outputPath: resolvedOut,
+    mode: opts.mode,
+    jobs: effectiveJobs,
+    maxPoints: opts.maxPoints,
+    minAlpha: opts.minAlpha,
+    filterIsolated: hdr.codec === 'sog-quantized' ? opts.filterIsolated : false,
+    frameRange: {
+      startFrame: startIdx + 1,
+      endFrame: endIdx + 1,
+      sourceTotalFrames: totalSourceFrames,
+    },
+    frameCount: stats.outFrames.length,
+    sourceTotalPoints: stats.sourceTotalPoints,
+    croppedTotalPoints: stats.croppedTotalPoints,
+    sourceFirstFramePoints: stats.sourceFirstFramePoints,
+    croppedFirstFramePoints: stats.croppedFirstFramePoints,
+    sourcePeakPoints: stats.sourcePeakPoints,
+    croppedPeakPoints: stats.croppedPeakPoints,
+    prunedPoints,
+    prunedRatio,
+    prunedPct,
+    prunedFrames: stats.prunedFrames,
+    sourceBytes: inStat.size,
+    outputBytes: outStat.size,
+    outputMiB: +(outStat.size / 1048576).toFixed(2),
+    elapsedMs,
+    elapsedSec: +(elapsedMs / 1000).toFixed(2),
+    sha256: sha256.digest('hex'),
+  };
+}
+
+function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
+  const opts = normalizeCropOptions(rawOpts);
+  const t0 = Date.now();
+  const ctx = prepareCropContext(inputPath, outputPath, opts);
+  const tmpPath = `${ctx.resolvedOut}.${crypto.randomUUID()}.tmp`;
+  let outFd = null;
+
+  try {
+    fs.mkdirSync(path.dirname(ctx.resolvedOut), { recursive: true });
+    outFd = fs.openSync(tmpPath, 'wx');
+    const writer = createOrderedFrameWriter(outFd, ctx.reservedDataStart);
+    const mortonScratch = {};
+
+    for (let i = 0; i < ctx.selectedFrames.length; i++) {
+      const f = ctx.selectedFrames[i];
+      const raw = readExact(ctx.inFd, f.byteLength, f.offset);
+      const frameCtx = { frameNumber: ctx.startIdx + i + 1, sourceFrame: f.sourceFrame ?? (ctx.startIdx + i) };
+      const cropped = processSingleFrame(ctx.hdr.codec, raw, opts, frameCtx, mortonScratch);
+      writer.writeFrame(i, frameCtx, cropped.frameBuf, cropped.inPoints, cropped.outPoints, cropped.pruned);
+    }
+
+    const fdToClose = outFd;
+    outFd = null;
+    return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs: 1 });
+  } finally {
+    try { fs.closeSync(ctx.inFd); } catch {}
     if (outFd !== null) try { fs.closeSync(outFd); } catch {}
     if (fs.existsSync(tmpPath)) try { fs.unlinkSync(tmpPath); } catch {}
   }
 }
 
-function main() {
+async function cropGsseqFileAsync(inputPath, outputPath, rawOpts = {}) {
+  const opts = normalizeCropOptions(rawOpts);
+  const t0 = Date.now();
+  const ctx = prepareCropContext(inputPath, outputPath, opts);
+  const totalFrames = ctx.selectedFrames.length;
+  const effectiveJobs = resolveEffectiveJobs(totalFrames, opts);
+
+  // Zero-overhead synchronous main-thread path for single-frame or --jobs 1
+  if (effectiveJobs <= 1) {
+    const tmpPath = `${ctx.resolvedOut}.${crypto.randomUUID()}.tmp`;
+    let outFd = null;
+    try {
+      fs.mkdirSync(path.dirname(ctx.resolvedOut), { recursive: true });
+      outFd = fs.openSync(tmpPath, 'wx');
+      const writer = createOrderedFrameWriter(outFd, ctx.reservedDataStart);
+      const mortonScratch = {};
+      for (let i = 0; i < totalFrames; i++) {
+        const f = ctx.selectedFrames[i];
+        const raw = readExact(ctx.inFd, f.byteLength, f.offset);
+        const frameCtx = { frameNumber: ctx.startIdx + i + 1, sourceFrame: f.sourceFrame ?? (ctx.startIdx + i) };
+        const cropped = processSingleFrame(ctx.hdr.codec, raw, opts, frameCtx, mortonScratch);
+        writer.writeFrame(i, frameCtx, cropped.frameBuf, cropped.inPoints, cropped.outPoints, cropped.pruned);
+      }
+      const fdToClose = outFd;
+      outFd = null;
+      return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs: 1 });
+    } finally {
+      try { fs.closeSync(ctx.inFd); } catch {}
+      if (outFd !== null) try { fs.closeSync(outFd); } catch {}
+      if (fs.existsSync(tmpPath)) try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  }
+
+  const tmpPath = `${ctx.resolvedOut}.${crypto.randomUUID()}.tmp`;
+  let outFd = null;
+  const workers = [];
+
+  try {
+    fs.mkdirSync(path.dirname(ctx.resolvedOut), { recursive: true });
+    outFd = fs.openSync(tmpPath, 'wx');
+    const writer = createOrderedFrameWriter(outFd, ctx.reservedDataStart);
+
+    // Bounded in-flight window prevents unbounded heap growth on 550+ frame sequences
+    const maxInFlightWindow = Math.max(effectiveJobs * 2, effectiveJobs + 4);
+
+    await new Promise((resolve, reject) => {
+      let nextDispatchIdx = 0;
+      let nextWriteIdx = 0;
+      let settled = false;
+      const idleWorkers = [];
+      const completed = new Map();
+
+      const fail = err => {
+        if (settled) return;
+        settled = true;
+        completed.clear();
+        reject(err);
+      };
+
+      const dispatch = () => {
+        while (
+          !settled &&
+          idleWorkers.length > 0 &&
+          nextDispatchIdx < totalFrames &&
+          (nextDispatchIdx - nextWriteIdx) < maxInFlightWindow
+        ) {
+          const worker = idleWorkers.pop();
+          const idx = nextDispatchIdx++;
+          const f = ctx.selectedFrames[idx];
+          const frameCtx = { frameNumber: ctx.startIdx + idx + 1, sourceFrame: f.sourceFrame ?? (ctx.startIdx + idx) };
+          let rawAb;
+          try {
+            rawAb = readExactArrayBuffer(ctx.inFd, f.byteLength, f.offset);
+          } catch (err) {
+            fail(err);
+            return;
+          }
+          worker.postMessage({ idx, frameCtx, rawAb }, [rawAb]);
+        }
+      };
+
+      const drainOrdered = () => {
+        while (!settled && completed.has(nextWriteIdx)) {
+          const item = completed.get(nextWriteIdx);
+          completed.delete(nextWriteIdx);
+          try {
+            writer.writeFrame(
+              nextWriteIdx,
+              item.frameCtx,
+              Buffer.from(item.outAb),
+              item.inPoints,
+              item.outPoints,
+              item.pruned
+            );
+          } catch (err) {
+            fail(err);
+            return;
+          }
+          nextWriteIdx++;
+        }
+        if (!settled && nextWriteIdx === totalFrames) {
+          settled = true;
+          resolve();
+        }
+      };
+
+      for (let w = 0; w < effectiveJobs; w++) {
+        const worker = new Worker(__filename, {
+          workerData: {
+            cropWorker: true,
+            codec: ctx.hdr.codec,
+            opts,
+          },
+        });
+        workers.push(worker);
+        idleWorkers.push(worker);
+
+        worker.on('message', msg => {
+          if (settled) return;
+          if (!msg || !msg.ok) {
+            fail(new CropError(msg?.code || 'INTERNAL', msg?.message || '并行工作线程执行失败。'));
+            return;
+          }
+          completed.set(msg.idx, msg);
+          drainOrdered();
+          if (!settled) {
+            idleWorkers.push(worker);
+            dispatch();
+          }
+        });
+
+        worker.on('error', err => {
+          fail(err instanceof CropError ? err : new CropError('INTERNAL', err?.message || String(err)));
+        });
+
+        worker.on('exit', code => {
+          if (!settled && nextWriteIdx < totalFrames) {
+            fail(new CropError('INTERNAL', `并行工作线程异常退出 (exit=${code})。`));
+          }
+        });
+      }
+
+      dispatch();
+    });
+
+    const fdToClose = outFd;
+    outFd = null;
+    return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs });
+  } finally {
+    if (workers.length > 0) {
+      await Promise.allSettled(workers.map(w => w.terminate()));
+    }
+    try { fs.closeSync(ctx.inFd); } catch {}
+    if (outFd !== null) try { fs.closeSync(outFd); } catch {}
+    if (fs.existsSync(tmpPath)) try { fs.unlinkSync(tmpPath); } catch {}
+  }
+}
+
+function runWorkerLoop() {
+  const { codec, opts } = workerData;
+  const mortonScratch = {};
+  parentPort.on('message', msg => {
+    try {
+      const raw = Buffer.from(msg.rawAb);
+      const cropped = processSingleFrame(codec, raw, opts, msg.frameCtx, mortonScratch);
+      const outAb = bufferToStandaloneArrayBuffer(cropped.frameBuf);
+      parentPort.postMessage(
+        {
+          ok: true,
+          idx: msg.idx,
+          frameCtx: msg.frameCtx,
+          inPoints: cropped.inPoints,
+          outPoints: cropped.outPoints,
+          pruned: cropped.pruned,
+          outAb,
+        },
+        [outAb]
+      );
+    } catch (err) {
+      parentPort.postMessage({
+        ok: false,
+        idx: msg.idx,
+        code: err instanceof CropError ? err.code : 'INTERNAL',
+        message: err?.message || String(err),
+      });
+    }
+  });
+}
+
+async function main() {
   const args = process.argv.slice(2);
   let inputPath = null;
   let outputPath = null;
@@ -1329,6 +1609,7 @@ function main() {
   let endFrame = null;
   let name = null;
   let overwrite = false;
+  let jobs = null;
   let jsonOut = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -1342,6 +1623,7 @@ function main() {
     else if (a === '--end-frame') endFrame = Number(args[++i]);
     else if (a === '--name') name = args[++i];
     else if (a === '--overwrite') overwrite = true;
+    else if (a === '-j' || a === '--jobs') jobs = Number(args[++i]);
     else if (a === '--json') jsonOut = true;
     else if (!inputPath && !a.startsWith('-')) inputPath = a;
     else throw new CropError('INVALID_PARAMS', `未知参数: ${a}`);
@@ -1351,22 +1633,22 @@ function main() {
     console.error(
       'Usage: node tools/converters/crop-gsseq.cjs <in.gsseq> -o <out.gsseq> ' +
       '[--mode budget|merge|alpha] [--max-points N] [--min-alpha A] [--filter-isolated] ' +
-      '[--start-frame N] [--end-frame N] [--name <name>] [--overwrite] [--json]'
+      '[--start-frame N] [--end-frame N] [--jobs N] [--name <name>] [--overwrite] [--json]'
     );
     process.exit(2);
   }
   const resolvedIn = path.resolve(inputPath);
   const defaultOut = resolvedIn.replace(/\.(gsseq|gseq)$/i, '') + '_cropped.gsseq';
-  const summary = cropGsseqFile(resolvedIn, outputPath || defaultOut, {
-    mode, maxPoints, minAlpha, filterIsolated, startFrame, endFrame, name, overwrite,
+  const summary = await cropGsseqFileAsync(resolvedIn, outputPath || defaultOut, {
+    mode, maxPoints, minAlpha, filterIsolated, startFrame, endFrame, name, overwrite, jobs,
   });
   console.log(JSON.stringify(summary, null, jsonOut ? 0 : 2));
 }
 
-if (require.main === module) {
-  try {
-    main();
-  } catch (err) {
+if (!isMainThread && workerData && workerData.cropWorker) {
+  runWorkerLoop();
+} else if (isMainThread && require.main === module) {
+  main().catch(err => {
     const payload = {
       ok: false,
       code: err instanceof CropError ? err.code : 'INTERNAL',
@@ -1374,12 +1656,14 @@ if (require.main === module) {
     };
     console.error(JSON.stringify(payload));
     process.exit(1);
-  }
+  });
 }
 
 module.exports = {
   CropError,
   cropGsseqFile,
+  cropGsseqFileAsync,
+  resolveEffectiveJobs,
   cropPlyFrame,
   cropSog2Frame,
   crop4dv1Frame,
