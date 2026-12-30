@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import parse_qs, unquote, urlsplit
 import show_store
+import viewer_crop
 from director_hub import DirectorHub, start_discovery_beacon
 from show_store import byte_range
 from ftc_uploads import MAX_UPLOAD_BYTES, UPLOAD_ID, validate_and_calibrate
@@ -157,6 +158,9 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
         if req_path.startswith("/api/local-media"):
             self.do_PUT()
             return
+        if req_path in ("/api/viewer/crop-export", "/ar/api/viewer/crop-export", "/4dgs/api/viewer/crop-export"):
+            self.handle_viewer_crop_export()
+            return
         if req_path in ("/ar/api/uploads", "/4dgs/api/uploads"):
             self.upload_ftc()
             return
@@ -204,6 +208,27 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
             self.send_error(403)
             return False
         return True
+
+    def _crop_export_root(self):
+        explicit = getattr(self.server, "crop_export_root", None)
+        if explicit is not None:
+            return Path(explicit).resolve()
+        shows = getattr(self.server, "shows", None)
+        if shows is not None:
+            return shows.media.root.parent.resolve()
+        return ROOT
+
+    def handle_viewer_crop_export(self):
+        viewer_crop.handle_crop_export_request(self, self._crop_export_root())
+
+    def serve_viewer_exported(self, export_id, head=False):
+        registry = getattr(self.server, "exported_gsseq", None)
+        target = registry.resolve(export_id) if registry else None
+        if target is None:
+            self.send_error(404)
+            return
+        headers = {"Cross-Origin-Resource-Policy": "same-origin"}
+        show_store.send_file(self, target, "application/octet-stream", head, cache="no-store", headers=headers, ranges=True)
 
     def handle_bench_report_init(self):
         if not self._check_same_origin():
@@ -440,6 +465,9 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
             return
         if path.startswith("/bench-assets/"):
             self.serve_bench_asset(path[len("/bench-assets/"):], request_url.query, head)
+            return
+        if path.startswith("/api/viewer/exported/"):
+            self.serve_viewer_exported(path[len("/api/viewer/exported/"):], head)
             return
         ar_prefix = next((prefix for prefix in AR_PREFIXES if path.startswith(prefix)), None)
         if ar_prefix:
