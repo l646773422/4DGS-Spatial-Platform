@@ -39,6 +39,8 @@ namespace Lumina.Playback
         private bool _mainLoaded;
         private bool _muted;
         private bool _chimeFiredForRun;
+        private int _loadGeneration;
+        private CancellationTokenSource _loadCts;
 
         private void Awake()
         {
@@ -70,6 +72,7 @@ namespace Lumina.Playback
 
         private void OnDestroy()
         {
+            CancelActiveLoad();
             ReleaseShowClips();
             DestroyIfNotNull(_chimeClip);
             DestroyIfNotNull(_snapGoldClip);
@@ -136,8 +139,23 @@ namespace Lumina.Playback
                 _sfxSource.PlayOneShot(_chimeClip, volume * 0.6f);
         }
 
+        private void CancelActiveLoad()
+        {
+            _loadGeneration++;
+            if (_loadCts != null)
+            {
+                try { _loadCts.Cancel(); } catch { }
+                _loadCts.Dispose();
+                _loadCts = null;
+            }
+        }
+
+        private bool IsStale(int generation, CancellationToken ct) =>
+            generation != _loadGeneration || ct.IsCancellationRequested;
+
         public void StopAndClear()
         {
+            CancelActiveLoad();
             if (_mainSource != null) _mainSource.Stop();
             if (_introSource != null) _introSource.Stop();
             ReleaseShowClips();
@@ -156,6 +174,10 @@ namespace Lumina.Playback
             CancellationToken ct)
         {
             StopAndClear();
+            int gen = _loadGeneration;
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            CancellationToken linkedCt = _loadCts.Token;
+
             _config = config ?? new ShowAudioConfig();
             _line = line;
             _mainSource.volume = Mathf.Clamp01(_config.Volume);
@@ -169,11 +191,12 @@ namespace Lumina.Playback
                 // 1. Load main track (local-media PCM OR stage Ogg Opus decoded natively in pure C#!)
                 if (_config.MainTrack.Kind == "local-media" && !string.IsNullOrEmpty(_config.MainTrack.MediaId))
                 {
+                    if (lanClient == null) return;
                     byte[] pcm = await lanClient.GetBytesAsync(
-                        $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.MainTrack.MediaId)}/track.pcm", ct);
-                    if (ct.IsCancellationRequested) return;
-                    float[] samples = await Task.Run(() => AudioPcmDecoder.DecodeInt16LeToFloat(pcm), ct);
-                    if (ct.IsCancellationRequested) return;
+                        $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.MainTrack.MediaId)}/track.pcm", linkedCt);
+                    if (IsStale(gen, linkedCt)) return;
+                    float[] samples = await Task.Run(() => AudioPcmDecoder.DecodeInt16LeToFloat(pcm), linkedCt);
+                    if (IsStale(gen, linkedCt)) return;
                     _mainClip = CreateClipFromPcm("local-pcm-" + _config.MainTrack.MediaId,
                         new DecodedPcmAudio { SampleRate = AudioPcmDecoder.SampleRate, Channels = AudioPcmDecoder.Channels, Samples = samples });
                     _mainSource.clip = _mainClip;
@@ -185,11 +208,12 @@ namespace Lumina.Playback
                     string stageId = !string.IsNullOrEmpty(_config.MainTrack.StageId) ? _config.MainTrack.StageId : fallbackStageId;
                     if (!string.IsNullOrEmpty(stageId))
                     {
-                        byte[] oggBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, "main.ogg", ct);
-                        if (oggBytes != null && !ct.IsCancellationRequested && OggOpusDecoder.IsOggOpus(oggBytes))
+                        byte[] oggBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, "main.ogg", linkedCt);
+                        if (IsStale(gen, linkedCt)) return;
+                        if (oggBytes != null && OggOpusDecoder.IsOggOpus(oggBytes))
                         {
-                            var decoded = await Task.Run(() => OggOpusDecoder.Decode(oggBytes), ct);
-                            if (ct.IsCancellationRequested) return;
+                            var decoded = await Task.Run(() => OggOpusDecoder.Decode(oggBytes), linkedCt);
+                            if (IsStale(gen, linkedCt)) return;
                             _mainClip = CreateClipFromPcm($"stage-opus-{stageId}", decoded);
                             _mainSource.clip = _mainClip;
                             _mainLoaded = _mainClip != null;
@@ -199,36 +223,42 @@ namespace Lumina.Playback
                         // Preload first 2 interactive phrase stingers in background
                         for (int p = 1; p <= 2; p++)
                         {
-                            if (ct.IsCancellationRequested) break;
-                            byte[] pBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, $"phrase-{p:D2}.ogg", ct);
+                            if (IsStale(gen, linkedCt)) return;
+                            byte[] pBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, $"phrase-{p:D2}.ogg", linkedCt);
+                            if (IsStale(gen, linkedCt)) return;
                             if (pBytes != null && OggOpusDecoder.IsOggOpus(pBytes))
                             {
-                                var pDec = await Task.Run(() => OggOpusDecoder.Decode(pBytes), ct);
-                                if (!ct.IsCancellationRequested)
-                                    _stageStingers.Add(CreateClipFromPcm($"stinger-{stageId}-{p}", pDec));
+                                var pDec = await Task.Run(() => OggOpusDecoder.Decode(pBytes), linkedCt);
+                                if (IsStale(gen, linkedCt)) return;
+                                _stageStingers.Add(CreateClipFromPcm($"stinger-{stageId}-{p}", pDec));
                             }
                         }
                     }
                 }
 
                 // 2. Optional Intro Track (local-media PCM)
-                if (_config.IntroTrack != null && _config.IntroTrack.Kind == "local-media" && !string.IsNullOrEmpty(_config.IntroTrack.MediaId))
+                if (!IsStale(gen, linkedCt) && _config.IntroTrack != null && _config.IntroTrack.Kind == "local-media" &&
+                    !string.IsNullOrEmpty(_config.IntroTrack.MediaId) && lanClient != null)
                 {
                     byte[] pcm = await lanClient.GetBytesAsync(
-                        $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.IntroTrack.MediaId)}/track.pcm", ct);
-                    if (!ct.IsCancellationRequested)
-                    {
-                        float[] samples = await Task.Run(() => AudioPcmDecoder.DecodeInt16LeToFloat(pcm), ct);
-                        _introClip = CreateClipFromPcm("intro-pcm-" + _config.IntroTrack.MediaId,
-                            new DecodedPcmAudio { SampleRate = AudioPcmDecoder.SampleRate, Channels = AudioPcmDecoder.Channels, Samples = samples });
-                        _introSource.clip = _introClip;
-                        _introSource.volume = 0.85f * Mathf.Clamp01(_config.Volume);
-                    }
+                        $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.IntroTrack.MediaId)}/track.pcm", linkedCt);
+                    if (IsStale(gen, linkedCt)) return;
+                    float[] samples = await Task.Run(() => AudioPcmDecoder.DecodeInt16LeToFloat(pcm), linkedCt);
+                    if (IsStale(gen, linkedCt)) return;
+                    _introClip = CreateClipFromPcm("intro-pcm-" + _config.IntroTrack.MediaId,
+                        new DecodedPcmAudio { SampleRate = AudioPcmDecoder.SampleRate, Channels = AudioPcmDecoder.Channels, Samples = samples });
+                    _introSource.clip = _introClip;
+                    _introSource.volume = 0.85f * Mathf.Clamp01(_config.Volume);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal cancellation on rapid stage/show switch
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Lumina.Audio] Audio load note: {ex.Message}");
+                if (!IsStale(gen, linkedCt))
+                    Debug.LogWarning($"[Lumina.Audio] Audio load note: {ex.Message}");
             }
         }
 

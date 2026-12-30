@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,10 +12,12 @@ using UnityEngine;
 namespace Lumina.Stages
 {
     /// <summary>
-    /// Loads and manages all 9 LUMINA stages:
-    /// - 7 GLB + Radiance HDR stages (premiere/stage.glb + premiere/house.hdr)
+    /// Loads and manages all LUMINA stages:
+    /// - GLB + Radiance HDR stages (premiere/stage.glb + premiere/house.hdr) and SpatialSystemEnv stages
     /// - snow-sunrise-16k 6-face cubemap skybox
     /// - neon-arena procedural dance floor + lighting + dynamic widgets
+    /// Tracks and disposes GltfImport instances and temporary runtime Materials, and guards async stage
+    /// switching with a monotonic load generation + linked CancellationTokenSource.
     /// </summary>
     public sealed class StageManager : MonoBehaviour
     {
@@ -26,6 +29,8 @@ namespace Lumina.Stages
         public StageDressingController dressingController;
 
         private GameObject _loadedStageInstance;
+        private GltfImport _activeGltfImport;
+        private readonly List<Material> _stageOwnedMaterials = new List<Material>();
         private GameObject _skyDome;
         private Material _skyMaterial;
         private Texture2D _hdrTexture;
@@ -34,6 +39,8 @@ namespace Lumina.Stages
         private string _currentStageId;
         private float _baseKeyIntensity = 1.2f;
         private bool _mrPassthroughMode;
+        private int _loadGeneration;
+        private CancellationTokenSource _loadCts;
 
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
         private static readonly int IdIntensity = Shader.PropertyToID("_Intensity");
@@ -60,6 +67,7 @@ namespace Lumina.Stages
 
         private void OnDestroy()
         {
+            CancelActiveLoad();
             if (_mrPassthroughMode)
             {
                 _mrPassthroughMode = false;
@@ -71,6 +79,28 @@ namespace Lumina.Stages
             if (_hdrTexture != null) Destroy(_hdrTexture);
             DisposeCubemapFaces();
         }
+
+        private int BeginNewLoadGeneration(CancellationToken externalCt, out CancellationToken linkedCt)
+        {
+            CancelActiveLoad();
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
+            linkedCt = _loadCts.Token;
+            return _loadGeneration;
+        }
+
+        private void CancelActiveLoad()
+        {
+            _loadGeneration++;
+            if (_loadCts != null)
+            {
+                try { _loadCts.Cancel(); } catch { }
+                _loadCts.Dispose();
+                _loadCts = null;
+            }
+        }
+
+        private bool IsStale(int generation, CancellationToken ct) =>
+            generation != _loadGeneration || ct.IsCancellationRequested;
 
         public async Task LoadStageAsync(
             ShowBlueprintModel blueprint,
@@ -87,6 +117,7 @@ namespace Lumina.Stages
                 return;
             }
 
+            int gen = BeginNewLoadGeneration(ct, out CancellationToken linkedCt);
             ClearStageObjects();
             _currentStageId = stageId;
 
@@ -96,23 +127,24 @@ namespace Lumina.Stages
                 SetHdrPanorama(null);
                 RenderSettings.skybox = null;
                 dressingController?.DressStage("neon-arena", _loadedStageInstance, stageRoot != null ? stageRoot : transform);
-                if (_skyDome != null) _skyDome.SetActive(dressingController == null || !dressingController.HasCustomSkyDome);
+                ApplyVisibilityState();
                 return;
             }
 
             if (stageId == "snow-sunrise-16k")
             {
                 BuildSnowFloor();
-                await LoadSnowSunriseCubemapAsync(lanClient, localRepoRoot, ct);
+                ApplyVisibilityState();
+                await LoadSnowSunriseCubemapAsync(lanClient, localRepoRoot, gen, linkedCt);
                 return;
             }
 
-            // Standard GLB + HDR stage (7 premiere stages)
+            // Standard GLB + HDR stage
             RenderSettings.skybox = null;
-            if (_skyDome != null) _skyDome.SetActive(true);
+            if (_skyDome != null) _skyDome.SetActive(!_mrPassthroughMode);
             await Task.WhenAll(
-                LoadStageGlbAsync(stageId, lanClient, localRepoRoot, ct),
-                LoadStageHdrAsync(stageId, lanClient, localRepoRoot, ct));
+                LoadStageGlbAsync(stageId, lanClient, localRepoRoot, gen, linkedCt),
+                LoadStageHdrAsync(stageId, lanClient, localRepoRoot, gen, linkedCt));
         }
 
         public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f, float pulse = 0f, float tidePulse = 0f, Vector3 actorPos = default)
@@ -170,7 +202,7 @@ namespace Lumina.Stages
             _skyDome.GetComponent<Renderer>().sharedMaterial = _skyMaterial;
         }
 
-        private async Task LoadStageGlbAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private async Task LoadStageGlbAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             byte[] glbBytes = null;
             string sourceUri = $"http://local/stages/{stageId}/premiere/stage.glb";
@@ -183,16 +215,27 @@ namespace Lumina.Stages
                     glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/stage.glb", ct);
                     sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: true);
                 }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
                 catch
                 {
+                    if (IsStale(gen, ct)) return;
                     try
                     {
                         glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/stage.glb", ct);
                         sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: false);
                     }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
                     catch { /* fallback below */ }
                 }
             }
+
+            if (IsStale(gen, ct)) return;
 
             if (glbBytes == null && !string.IsNullOrEmpty(localRepoRoot))
             {
@@ -201,40 +244,71 @@ namespace Lumina.Stages
                 string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
                 if (chosen != null)
                 {
-                    glbBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct);
-                    sourceUri = "file://" + chosen.Replace('\\', '/');
+                    try
+                    {
+                        glbBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct);
+                        sourceUri = "file://" + chosen.Replace('\\', '/');
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
                 }
             }
 
-            if (glbBytes == null || ct.IsCancellationRequested)
+            if (IsStale(gen, ct)) return;
+
+            if (glbBytes == null)
             {
                 BuildFallbackFloor();
+                ApplyVisibilityState();
                 return;
             }
 
+            GltfImport gltf = null;
+            GameObject stageInstance = null;
             try
             {
                 byte[] gltfLoadBytes = SpatialEnvStageRegistry.IsSpatialEnvStage(stageId)
                     ? SpatialEnvGlbMetadata.PatchGlbForUnityGltfast(glbBytes)
                     : glbBytes;
                 var matGen = new LuminaGltfMaterialGenerator(gltfPbrShader);
-                var gltf = new GltfImport(materialGenerator: matGen, logger: new GLTFast.Logging.ConsoleLogger());
+                gltf = new GltfImport(materialGenerator: matGen, logger: new GLTFast.Logging.ConsoleLogger());
                 var importSettings = new ImportSettings { AnisotropicFilterLevel = 8 };
                 bool ok = await gltf.Load(gltfLoadBytes, new Uri(sourceUri), importSettings);
-                if (!ok)
+                if (IsStale(gen, ct))
                 {
-                    Debug.LogWarning($"[Lumina.Stage] glTFast Load() returned false for '{stageId}' ({glbBytes.Length / 1024f:F0} KiB)");
-                    BuildFallbackFloor();
+                    gltf.Dispose();
                     return;
                 }
-                if (ct.IsCancellationRequested) return;
+                if (!ok)
+                {
+                    gltf.Dispose();
+                    Debug.LogWarning($"[Lumina.Stage] glTFast Load() returned false for '{stageId}' ({glbBytes.Length / 1024f:F0} KiB)");
+                    BuildFallbackFloor();
+                    ApplyVisibilityState();
+                    return;
+                }
 
-                _loadedStageInstance = new GameObject($"Stage_{stageId}");
-                _loadedStageInstance.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
+                stageInstance = new GameObject($"Stage_{stageId}");
+                stageInstance.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
                 // glTFast converts glTF RH (x,y,z) -> Unity LH (-x,y,+z); rotating 180 deg around Y yields (+x,y,-z),
                 // matching MathUtil.StageRhToUnityLh so hero stage architecture faces the audience at Unity z=-4.2.
-                _loadedStageInstance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                await gltf.InstantiateMainSceneAsync(_loadedStageInstance.transform);
+                stageInstance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                await gltf.InstantiateMainSceneAsync(stageInstance.transform);
+
+                if (IsStale(gen, ct))
+                {
+                    Destroy(stageInstance);
+                    gltf.Dispose();
+                    return;
+                }
+
+                // Commit ownership only after all awaits succeed for the active generation
+                _loadedStageInstance = stageInstance;
+                _activeGltfImport = gltf;
+                stageInstance = null;
+                gltf = null;
 
                 // Ensure a floor collider exists for interactive raycast floor ripples
                 var floorColliderGo = new GameObject("InteractiveFloorCollider");
@@ -245,21 +319,27 @@ namespace Lumina.Stages
 
                 // Apply per-stage Web Premiere shader overrides, GLB texture extraction & baked skies
                 dressingController?.DressStage(stageId, _loadedStageInstance, stageRoot != null ? stageRoot : transform, glbBytes);
-                if (_skyDome != null && dressingController != null && dressingController.HasCustomSkyDome)
-                {
-                    _skyDome.SetActive(false);
-                }
+                ApplyVisibilityState();
 
                 Debug.Log($"[Lumina.Stage] Loaded GLB stage '{stageId}' ({glbBytes.Length / 1024f:F0} KiB)");
             }
+            catch (OperationCanceledException)
+            {
+                if (stageInstance != null) Destroy(stageInstance);
+                gltf?.Dispose();
+            }
             catch (Exception ex)
             {
+                if (stageInstance != null) Destroy(stageInstance);
+                gltf?.Dispose();
+                if (IsStale(gen, ct)) return;
                 Debug.LogWarning($"[Lumina.Stage] GLB instantiate failed for '{stageId}': {ex.Message}");
                 BuildFallbackFloor();
+                ApplyVisibilityState();
             }
         }
 
-        private async Task LoadStageHdrAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private async Task LoadStageHdrAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             byte[] hdrBytes = null;
             if (lanClient != null)
@@ -268,21 +348,35 @@ namespace Lumina.Stages
                 {
                     hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/house.hdr", ct);
                 }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
                 catch
                 {
+                    if (IsStale(gen, ct)) return;
                     try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/house.hdr", ct); }
+                    catch (OperationCanceledException) { return; }
                     catch { }
                 }
             }
+            if (IsStale(gen, ct)) return;
+
             if (hdrBytes == null && !string.IsNullOrEmpty(localRepoRoot))
             {
                 string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "house.hdr");
                 string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "house.hdr");
                 string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
-                if (chosen != null) hdrBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct);
+                if (chosen != null)
+                {
+                    try { hdrBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct); }
+                    catch (OperationCanceledException) { return; }
+                }
             }
 
-            if (hdrBytes == null || ct.IsCancellationRequested)
+            if (IsStale(gen, ct)) return;
+
+            if (hdrBytes == null)
             {
                 SetHdrPanorama(null);
                 return;
@@ -291,7 +385,7 @@ namespace Lumina.Stages
             try
             {
                 HdrImage img = await Task.Run(() => HdrReader.Decode(hdrBytes, flipY: true), ct);
-                if (ct.IsCancellationRequested) return;
+                if (IsStale(gen, ct)) return;
 
                 var tex = new Texture2D(img.Width, img.Height, TextureFormat.RGBAHalf, mipChain: false, linear: true)
                 {
@@ -310,51 +404,82 @@ namespace Lumina.Stages
                 SetHdrPanorama(tex);
                 Debug.Log($"[Lumina.Stage] Loaded HDR panorama '{stageId}' ({img.Width}x{img.Height})");
             }
+            catch (OperationCanceledException)
+            {
+                // Normal cancellation during stage switch
+            }
             catch (Exception ex)
             {
+                if (IsStale(gen, ct)) return;
                 Debug.LogWarning($"[Lumina.Stage] HDR decode skipped for '{stageId}': {ex.Message}");
                 SetHdrPanorama(null);
             }
         }
 
-        private async Task LoadSnowSunriseCubemapAsync(LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private async Task LoadSnowSunriseCubemapAsync(LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             string[] names = { "pz", "nz", "px", "nx", "py", "ny" };
             string[] props = { "_FrontTex", "_BackTex", "_LeftTex", "_RightTex", "_UpTex", "_DownTex" };
             var faces = new Texture2D[6];
 
-            for (int i = 0; i < 6; i++)
+            void CleanupTempFaces()
             {
-                byte[] jpg = null;
-                if (lanClient != null)
+                for (int k = 0; k < faces.Length; k++)
                 {
-                    try { jpg = await lanClient.GetBytesAsync($"/ar/content/environments/snow-sunrise/{names[i]}.jpg", ct); }
-                    catch { }
+                    if (faces[k] != null) Destroy(faces[k]);
+                    faces[k] = null;
                 }
-                if (jpg == null && !string.IsNullOrEmpty(localRepoRoot))
-                {
-                    string p = Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", names[i] + ".jpg");
-                    if (File.Exists(p)) jpg = await Task.Run(() => File.ReadAllBytes(p), ct);
-                }
-                if (jpg == null || ct.IsCancellationRequested) return;
-                var tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
-                tex.LoadImage(jpg);
-                tex.wrapMode = TextureWrapMode.Clamp;
-                faces[i] = tex;
             }
 
-            DisposeCubemapFaces();
-            _cubemapFaces = faces;
-            Shader sky6 = Shader.Find("Skybox/6 Sided");
-            if (sky6 != null)
+            try
             {
-                if (_cubemapSkyboxMat != null) Destroy(_cubemapSkyboxMat);
-                _cubemapSkyboxMat = new Material(sky6);
-                for (int i = 0; i < 6; i++) _cubemapSkyboxMat.SetTexture(props[i], faces[i]);
-                RenderSettings.skybox = _cubemapSkyboxMat;
-                if (Camera.main != null) Camera.main.clearFlags = CameraClearFlags.Skybox;
-                if (_skyDome != null) _skyDome.SetActive(false);
-                Debug.Log("[Lumina.Stage] Loaded snow-sunrise-16k 6-sided cubemap skybox.");
+                for (int i = 0; i < 6; i++)
+                {
+                    if (IsStale(gen, ct)) { CleanupTempFaces(); return; }
+                    byte[] jpg = null;
+                    if (lanClient != null)
+                    {
+                        try { jpg = await lanClient.GetBytesAsync($"/ar/content/environments/snow-sunrise/{names[i]}.jpg", ct); }
+                        catch (OperationCanceledException) { CleanupTempFaces(); return; }
+                        catch { }
+                    }
+                    if (IsStale(gen, ct)) { CleanupTempFaces(); return; }
+
+                    if (jpg == null && !string.IsNullOrEmpty(localRepoRoot))
+                    {
+                        string p = Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", names[i] + ".jpg");
+                        if (File.Exists(p)) jpg = await Task.Run(() => File.ReadAllBytes(p), ct);
+                    }
+                    if (jpg == null || IsStale(gen, ct)) { CleanupTempFaces(); return; }
+
+                    var tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+                    tex.LoadImage(jpg);
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    faces[i] = tex;
+                }
+
+                if (IsStale(gen, ct)) { CleanupTempFaces(); return; }
+
+                DisposeCubemapFaces();
+                _cubemapFaces = faces;
+                Shader sky6 = Shader.Find("Skybox/6 Sided");
+                if (sky6 != null)
+                {
+                    if (_cubemapSkyboxMat != null) Destroy(_cubemapSkyboxMat);
+                    _cubemapSkyboxMat = new Material(sky6);
+                    for (int i = 0; i < 6; i++) _cubemapSkyboxMat.SetTexture(props[i], faces[i]);
+                    if (!_mrPassthroughMode)
+                    {
+                        RenderSettings.skybox = _cubemapSkyboxMat;
+                        if (Camera.main != null) Camera.main.clearFlags = CameraClearFlags.Skybox;
+                    }
+                    if (_skyDome != null) _skyDome.SetActive(false);
+                    Debug.Log("[Lumina.Stage] Loaded snow-sunrise-16k 6-sided cubemap skybox.");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                CleanupTempFaces();
             }
         }
 
@@ -366,6 +491,7 @@ namespace Lumina.Stages
 
             var simple = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Sprites/Default");
             var fMat = new Material(simple) { color = new Color(0.05f, 0.015f, 0.07f, 1f) };
+            _stageOwnedMaterials.Add(fMat);
 
             // Main glossy wide arena floor (overridden with Lumina/NeonDeck shader by StageDressingController)
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -379,6 +505,7 @@ namespace Lumina.Stages
             float[] radii = { 2.30f, 2.95f, 3.60f };
             float[] heights = { 0.025f, -0.02f, -0.05f };
             var rimMat = new Material(simple) { color = new Color(1.45f, 0.35f, 0.95f, 1f) };
+            _stageOwnedMaterials.Add(rimMat);
             for (int tier = 0; tier < radii.Length; tier++)
             {
                 const int segs = 64;
@@ -413,6 +540,7 @@ namespace Lumina.Stages
             var simple = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
             var snowMat = new Material(simple) { color = new Color(0.86f, 0.90f, 0.96f, 1f) };
             snowMat.SetFloat("_Lit", 1f);
+            _stageOwnedMaterials.Add(snowMat);
             floor.GetComponent<Renderer>().sharedMaterial = snowMat;
         }
 
@@ -429,6 +557,7 @@ namespace Lumina.Stages
             var simple = Shader.Find("Lumina/SimpleColor") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
             var fbMat = new Material(simple) { color = new Color(0.08f, 0.09f, 0.12f, 1f) };
             fbMat.SetFloat("_Lit", 1f);
+            _stageOwnedMaterials.Add(fbMat);
             floor.GetComponent<Renderer>().sharedMaterial = fbMat;
         }
 
@@ -445,13 +574,9 @@ namespace Lumina.Stages
             Shader.SetGlobalFloat(IdGlobalEnvHasHdr, tex != null ? 1f : 0f);
         }
 
-        public void SetOpticsOptions(bool waterReflection, bool actorFusion)
+        private void ApplyVisibilityState()
         {
-            dressingController?.SetOpticsOptions(waterReflection, actorFusion);
-        }
-
-        public void SetStageAndDressingVisible(bool visible)
-        {
+            bool visible = !_mrPassthroughMode;
             if (_loadedStageInstance != null && _loadedStageInstance.activeSelf != visible)
                 _loadedStageInstance.SetActive(visible);
             dressingController?.SetVisible(visible);
@@ -460,15 +585,28 @@ namespace Lumina.Stages
                 _skyDome.SetActive(useGenericSky);
         }
 
+        public void SetOpticsOptions(bool waterReflection, bool actorFusion)
+        {
+            dressingController?.SetOpticsOptions(waterReflection, actorFusion);
+        }
+
+        public void SetStageAndDressingVisible(bool visible)
+        {
+            bool effective = visible && !_mrPassthroughMode;
+            if (_loadedStageInstance != null && _loadedStageInstance.activeSelf != effective)
+                _loadedStageInstance.SetActive(effective);
+            dressingController?.SetVisible(effective);
+            bool useGenericSky = effective && _currentStageId != "snow-sunrise-16k" && (dressingController == null || !dressingController.HasCustomSkyDome);
+            if (_skyDome != null && _skyDome.activeSelf != useGenericSky)
+                _skyDome.SetActive(useGenericSky);
+        }
+
         public void SetMrPassthroughMode(bool mrMode)
         {
             _mrPassthroughMode = mrMode;
             LuminaOpenXrHardwareFeature.SetPassthroughEnabled(mrMode);
+            ApplyVisibilityState();
 
-            if (_loadedStageInstance != null) _loadedStageInstance.SetActive(!mrMode);
-            dressingController?.SetVisible(!mrMode);
-            bool useGenericSky = !mrMode && _currentStageId != "snow-sunrise-16k" && (dressingController == null || !dressingController.HasCustomSkyDome);
-            if (_skyDome != null) _skyDome.SetActive(useGenericSky);
             if (mrMode)
             {
                 RenderSettings.skybox = null;
@@ -492,6 +630,7 @@ namespace Lumina.Stages
 
         public void ClearForLobby()
         {
+            CancelActiveLoad();
             if (_mrPassthroughMode)
             {
                 _mrPassthroughMode = false;
@@ -517,6 +656,17 @@ namespace Lumina.Stages
                 Destroy(_loadedStageInstance);
                 _loadedStageInstance = null;
             }
+            if (_activeGltfImport != null)
+            {
+                _activeGltfImport.Dispose();
+                _activeGltfImport = null;
+            }
+            for (int i = 0; i < _stageOwnedMaterials.Count; i++)
+            {
+                if (_stageOwnedMaterials[i] != null)
+                    Destroy(_stageOwnedMaterials[i]);
+            }
+            _stageOwnedMaterials.Clear();
         }
 
         private void DisposeCubemapFaces()

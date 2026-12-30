@@ -80,6 +80,8 @@ namespace Lumina.Interaction
         private Dictionary<string, StaticPropCatalogItem> _catalog;
         private readonly Dictionary<string, DecodedGaussianFrame> _plyCache = new Dictionary<string, DecodedGaussianFrame>(StringComparer.Ordinal);
         private readonly List<GameObject> _spawnedObjects = new List<GameObject>();
+        private int _loadGeneration;
+        private CancellationTokenSource _loadCts;
 
         private void OnDestroy()
         {
@@ -88,8 +90,23 @@ namespace Lumina.Interaction
             _plyCache.Clear();
         }
 
+        private void CancelActiveLoad()
+        {
+            _loadGeneration++;
+            if (_loadCts != null)
+            {
+                try { _loadCts.Cancel(); } catch { }
+                _loadCts.Dispose();
+                _loadCts = null;
+            }
+        }
+
+        private bool IsStale(int generation, CancellationToken ct) =>
+            generation != _loadGeneration || ct.IsCancellationRequested;
+
         public void ClearProps()
         {
+            CancelActiveLoad();
             for (int i = 0; i < _spawnedObjects.Count; i++)
                 if (_spawnedObjects[i] != null) Destroy(_spawnedObjects[i]);
             _spawnedObjects.Clear();
@@ -106,26 +123,40 @@ namespace Lumina.Interaction
             if (blueprint == null || (blueprint.Tables.Count == 0 && blueprint.Props.Count == 0))
                 return;
 
-            await EnsureCatalogAsync(lanClient, localRepoRoot, ct);
-            Transform parent = stageRoot != null ? stageRoot : transform;
+            int gen = _loadGeneration;
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            CancellationToken linkedCt = _loadCts.Token;
 
-            var tableMap = new Dictionary<string, ShowTableEntry>(StringComparer.Ordinal);
-            foreach (var tb in blueprint.Tables)
+            try
             {
-                tableMap[tb.Id] = tb;
-                await SpawnTableAsync(parent, tb.Id, tb.Position, tb.Yaw, lanClient, localRepoRoot, ct);
-            }
+                await EnsureCatalogAsync(lanClient, localRepoRoot, linkedCt);
+                if (IsStale(gen, linkedCt)) return;
+                Transform parent = stageRoot != null ? stageRoot : transform;
 
-            foreach (var pr in blueprint.Props)
-            {
-                Float3 posRh = pr.Position;
-                float yawRh = pr.Yaw;
-                if (!string.IsNullOrEmpty(pr.TableId) && tableMap.TryGetValue(pr.TableId, out var tb))
+                var tableMap = new Dictionary<string, ShowTableEntry>(StringComparer.Ordinal);
+                foreach (var tb in blueprint.Tables)
                 {
-                    posRh = ShowBlueprintEvaluator.LocalToWorldRh(tb.Position, tb.Yaw, new Float3(pr.SlotXZAndYaw.X, 0.75f, pr.SlotXZAndYaw.Y));
-                    yawRh = tb.Yaw + pr.SlotXZAndYaw.Z;
+                    if (IsStale(gen, linkedCt)) return;
+                    tableMap[tb.Id] = tb;
+                    await SpawnTableAsync(parent, tb.Id, tb.Position, tb.Yaw, lanClient, localRepoRoot, gen, linkedCt);
                 }
-                await SpawnPropAsync(parent, pr.Id, pr.AssetId, posRh, yawRh, pr.Scale, pr.Behavior == "grabbable", lanClient, localRepoRoot, ct);
+
+                foreach (var pr in blueprint.Props)
+                {
+                    if (IsStale(gen, linkedCt)) return;
+                    Float3 posRh = pr.Position;
+                    float yawRh = pr.Yaw;
+                    if (!string.IsNullOrEmpty(pr.TableId) && tableMap.TryGetValue(pr.TableId, out var tb))
+                    {
+                        posRh = ShowBlueprintEvaluator.LocalToWorldRh(tb.Position, tb.Yaw, new Float3(pr.SlotXZAndYaw.X, 0.75f, pr.SlotXZAndYaw.Y));
+                        yawRh = tb.Yaw + pr.SlotXZAndYaw.Z;
+                    }
+                    await SpawnPropAsync(parent, pr.Id, pr.AssetId, posRh, yawRh, pr.Scale, pr.Behavior == "grabbable", lanClient, localRepoRoot, gen, linkedCt);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal cancellation on show/stage switch
             }
         }
 
@@ -138,20 +169,33 @@ namespace Lumina.Interaction
             }
 
             ClearProps();
-            await EnsureCatalogAsync(lanClient, localRepoRoot, ct);
-            Transform parent = stageRoot != null ? stageRoot : transform;
-            ShowcaseTableActive = true;
+            int gen = _loadGeneration;
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            CancellationToken linkedCt = _loadCts.Token;
 
-            var tablePos = new Float3(1.45f, 0f, -0.35f);
-            float tableYaw = -0.45f;
-            await SpawnTableAsync(parent, "showcase-table", tablePos, tableYaw, lanClient, localRepoRoot, ct);
-
-            string[] propIds = { "shiba", "squirtle", "jake", "kunkun", "yes_hand" };
-            for (int i = 0; i < propIds.Length; i++)
+            try
             {
-                float sx = (i - 2) * 0.24f;
-                Float3 posRh = ShowBlueprintEvaluator.LocalToWorldRh(tablePos, tableYaw, new Float3(sx, 0.78f, 0f));
-                await SpawnPropAsync(parent, $"showcase-{propIds[i]}", propIds[i], posRh, tableYaw, 1.0f, true, lanClient, localRepoRoot, ct);
+                await EnsureCatalogAsync(lanClient, localRepoRoot, linkedCt);
+                if (IsStale(gen, linkedCt)) return;
+                Transform parent = stageRoot != null ? stageRoot : transform;
+                ShowcaseTableActive = true;
+
+                var tablePos = new Float3(1.45f, 0f, -0.35f);
+                float tableYaw = -0.45f;
+                await SpawnTableAsync(parent, "showcase-table", tablePos, tableYaw, lanClient, localRepoRoot, gen, linkedCt);
+
+                string[] propIds = { "shiba", "squirtle", "jake", "kunkun", "yes_hand" };
+                for (int i = 0; i < propIds.Length; i++)
+                {
+                    if (IsStale(gen, linkedCt)) return;
+                    float sx = (i - 2) * 0.24f;
+                    Float3 posRh = ShowBlueprintEvaluator.LocalToWorldRh(tablePos, tableYaw, new Float3(sx, 0.78f, 0f));
+                    await SpawnPropAsync(parent, $"showcase-{propIds[i]}", propIds[i], posRh, tableYaw, 1.0f, true, lanClient, localRepoRoot, gen, linkedCt);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal cancellation on show/stage switch
             }
         }
 
@@ -172,10 +216,10 @@ namespace Lumina.Interaction
             _catalog = json != null ? ObjectCatalogParser.Parse(json) : new Dictionary<string, StaticPropCatalogItem>();
         }
 
-        private async Task SpawnTableAsync(Transform parent, string id, Float3 posRh, float yawRh, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private async Task SpawnTableAsync(Transform parent, string id, Float3 posRh, float yawRh, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             DecodedGaussianFrame frame = await LoadPlyCachedAsync("display-table", "display-table.ply", lanClient, localRepoRoot, ct);
-            if (frame == null || ct.IsCancellationRequested) return;
+            if (frame == null || IsStale(gen, ct)) return;
 
             var go = new GameObject($"Table_{id}");
             go.transform.SetParent(parent, false);
@@ -204,11 +248,12 @@ namespace Lumina.Interaction
             bool grabbable,
             LuminaLanClient lanClient,
             string localRepoRoot,
+            int gen,
             CancellationToken ct)
         {
             if (_catalog == null || !_catalog.TryGetValue(assetId, out var meta)) return;
             DecodedGaussianFrame frame = await LoadPlyCachedAsync(assetId, meta.PlyRelPath, lanClient, localRepoRoot, ct);
-            if (frame == null || ct.IsCancellationRequested) return;
+            if (frame == null || IsStale(gen, ct)) return;
 
             var go = new GameObject($"Prop_{id}_{assetId}");
             go.transform.SetParent(parent, false);
@@ -264,6 +309,16 @@ namespace Lumina.Interaction
             if (bytes == null || ct.IsCancellationRequested) return null;
 
             DecodedGaussianFrame decoded = await Task.Run(() => PlyDecoder.Decode(bytes, computeCalibration: true), ct);
+            if (ct.IsCancellationRequested)
+            {
+                decoded?.Dispose();
+                return null;
+            }
+            if (_plyCache.TryGetValue(key, out var existing))
+            {
+                decoded?.Dispose();
+                return existing;
+            }
             _plyCache[key] = decoded;
             return decoded;
         }

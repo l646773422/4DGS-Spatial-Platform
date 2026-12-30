@@ -28,7 +28,6 @@ namespace Lumina.Interaction
         public int ManualFxOverrideMode { get; private set; }
         public float ManualFxProgress { get; private set; } = 1f;
 
-        private LineRenderer _rayLine;
         private Transform _lensRingRoot;
         private Material _lensRingMat;
         private GrabbableGaussianProp _heldProp;
@@ -291,31 +290,12 @@ namespace Lumina.Interaction
             return false;
         }
 
-        private void UpdateLaserVisual(bool show, Ray ray)
-        {
-            if (_rayLine == null) return;
-            if (_rayLine.enabled != show) _rayLine.enabled = show;
-            if (!show) return;
-            _rayLine.SetPosition(0, ray.origin);
-            _rayLine.SetPosition(1, ray.origin + ray.direction * 4.5f);
-        }
-
         private void BuildVisualGuides()
         {
             var unlit = Shader.Find("Lumina/SimpleColor")
                         ?? Shader.Find("Universal Render Pipeline/Unlit")
                         ?? Shader.Find("Sprites/Default");
             if (unlit == null) return;
-
-            // VR Laser Pointer
-            var rayGo = new GameObject("XrPointerRay");
-            rayGo.transform.SetParent(transform, false);
-            _rayLine = rayGo.AddComponent<LineRenderer>();
-            _rayLine.positionCount = 2;
-            _rayLine.startWidth = 0.004f;
-            _rayLine.endWidth = 0.002f;
-            _rayLine.material = new Material(unlit) { color = new Color(0.45f, 0.90f, 1.0f, 0.8f) };
-            _rayLine.enabled = false;
 
             // Holographic X-Ray Lens Ring
             var ringGo = new GameObject("XRayLensRing");

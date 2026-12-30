@@ -91,6 +91,8 @@ namespace Lumina.Playback
         private string _statusText = "Initializing...";
         private float _smoothedFps = 90f;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+        private int _showLoadGeneration;
+        private CancellationTokenSource _showLoadCts;
 
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
@@ -351,12 +353,14 @@ namespace Lumina.Playback
 
         public void EnterCinemaLobby()
         {
+            CancelActiveShowLoad();
             _inCinemaLobby = true;
             _standby = false;
             _playing = false;
             ResetBareHandGestureState(restoreActorPose: false);
             interactionController?.ResetInteractionState(restoreActorTransform: false);
             audioController?.StopAndClear();
+            propManager?.ClearProps();
             stageManager?.ClearForLobby();
             spectacleController?.SetVisible(false);
             nativeAtmosphere?.SetVisible(false);
@@ -386,46 +390,75 @@ namespace Lumina.Playback
             _statusText = "星穹影院大厅 · 请选择剧目";
         }
 
+        private int BeginNewShowLoad(out CancellationToken showCt)
+        {
+            CancelActiveShowLoad();
+            _showLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            showCt = _showLoadCts.Token;
+            return _showLoadGeneration;
+        }
+
+        private void CancelActiveShowLoad()
+        {
+            _showLoadGeneration++;
+            if (_showLoadCts != null)
+            {
+                try { _showLoadCts.Cancel(); } catch { }
+                _showLoadCts.Dispose();
+                _showLoadCts = null;
+            }
+        }
+
         public async Task EnterTheatreShowAsync(string showId, bool autoStart = false)
         {
+            int gen = BeginNewShowLoad(out CancellationToken showCt);
             _inCinemaLobby = false;
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(true);
             try
             {
+                stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
                 if (_availableShows.Count > 0)
                 {
                     int idx = _availableShows.FindIndex(s => string.Equals(s.Id, showId, StringComparison.OrdinalIgnoreCase));
                     if (idx >= 0) _currentShowIdx = idx;
-                    await LoadRemoteShowAsync(showId);
+                    await LoadRemoteShowAsync(showId, gen, showCt);
                 }
                 else
                 {
-                    await SwitchStageOnlyAsync(showId);
+                    await SwitchStageOnlyAsync(showId, gen, showCt);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             finally
             {
-                cinemaLobby?.CloseLobby();
-                interactionGuide?.SetOpen(false);
-                _input.ResetPinchArmed();
-                if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
-                    xrOrigin.RecenterToPremiereSeat();
-                else
-                    orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
-                nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
-                stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
-                xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
-                openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
-                bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
-                _standby = wantsStandby;
-                _plaqueIgnitedAt = -999.0;
-                _playbackClock = 0.0;
-                _playing = !wantsStandby;
+                if (gen == _showLoadGeneration && !_inCinemaLobby && !_cts.IsCancellationRequested)
+                {
+                    cinemaLobby?.CloseLobby();
+                    interactionGuide?.SetOpen(false);
+                    _input.ResetPinchArmed();
+                    if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
+                        xrOrigin.RecenterToPremiereSeat();
+                    else
+                        orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                    nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
+                    stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+                    xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
+                    openingCeremony?.ConfigureForShow(_blueprint, _lanClient, showCt);
+                    bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
+                    _standby = wantsStandby;
+                    _plaqueIgnitedAt = -999.0;
+                    _playbackClock = 0.0;
+                    _playing = !wantsStandby;
+                }
             }
         }
 
         private void OnDestroy()
         {
+            CancelActiveShowLoad();
             _cts.Cancel();
             _cts.Dispose();
             ClearCurrentMedia();
@@ -554,28 +587,37 @@ namespace Lumina.Playback
             _defaultShowId = "celestial-pavilion";
         }
 
-        public async Task LoadRemoteShowAsync(string showId)
+        public Task LoadRemoteShowAsync(string showId)
+        {
+            int gen = BeginNewShowLoad(out CancellationToken showCt);
+            return LoadRemoteShowAsync(showId, gen, showCt);
+        }
+
+        private async Task LoadRemoteShowAsync(string showId, int gen, CancellationToken ct)
         {
             _statusText = $"Loading show '{showId}'...";
-            _blueprint = await _lanClient.GetShowBlueprintAsync(showId, _cts.Token);
+            ShowBlueprintModel bp = await _lanClient.GetShowBlueprintAsync(showId, ct);
+            if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
+
+            _blueprint = bp;
             _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
             _playbackClock = 0.0;
             ResetBareHandGestureState(restoreActorPose: false);
             interactionController?.ResetInteractionState(restoreActorTransform: false);
             interactionController?.ClearManualFxOverride();
             spectacleController?.ResetShow(_blueprint);
+            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
 
-            if (stageManager != null)
-            {
-                _ = stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
-            }
+            Task stageTask = stageManager != null
+                ? stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct)
+                : Task.CompletedTask;
             if (propManager != null)
             {
-                _ = propManager.LoadBlueprintPropsAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
+                _ = propManager.LoadBlueprintPropsAsync(_blueprint, _lanClient, _localRepoRoot, ct);
             }
             if (audioController != null)
             {
-                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _line, _blueprint.StageId, _localRepoRoot, _cts.Token);
+                _ = audioController.LoadAudioAsync(_lanClient, _blueprint.Audio, _line, _blueprint.StageId, _localRepoRoot, ct);
             }
 
             var cast = _blueprint.Cast.Count > 0 ? _blueprint.Cast[0] : new ShowCastEntry();
@@ -583,17 +625,27 @@ namespace Lumina.Playback
 
             if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId))
             {
-                await LoadRemoteSequenceAsync(cast.Source.MediaId, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}");
+                await LoadRemoteSequenceAsync(cast.Source.MediaId, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}", ct);
             }
             else
             {
                 string assetId = cast.Source.AssetId ?? "id01";
-                var (bytes, cal) = await _lanClient.DownloadCatalogActorAsync(assetId, _cts.Token);
-                await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 ({assetId})");
+                var (bytes, cal) = await _lanClient.DownloadCatalogActorAsync(assetId, ct);
+                if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
+                await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 ({assetId})", ct);
             }
+
+            // Wait for stage GLB/dressing to finish so SetOpticsOptions and standby reveal never race ahead of LoadStageAsync
+            await stageTask;
         }
 
-        public async Task SwitchStageOnlyAsync(string stageId)
+        public Task SwitchStageOnlyAsync(string stageId)
+        {
+            int gen = BeginNewShowLoad(out CancellationToken showCt);
+            return SwitchStageOnlyAsync(stageId, gen, showCt);
+        }
+
+        private async Task SwitchStageOnlyAsync(string stageId, int gen, CancellationToken ct)
         {
             ResetBareHandGestureState(restoreActorPose: true);
             if (_blueprint == null) _blueprint = new ShowBlueprintModel();
@@ -611,27 +663,48 @@ namespace Lumina.Playback
                 }
             }
             spectacleController?.ResetShow(_blueprint);
+            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
             if (stageManager != null)
             {
-                await stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, _cts.Token);
+                await stageManager.LoadStageAsync(_blueprint, _lanClient, _localRepoRoot, ct);
             }
+            if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
             _statusText = $"Stage: {stageId} | Splats: {(actorRenderer != null ? actorRenderer.SplatCount : 0):N0}";
         }
 
-        public async Task LoadRemoteSequenceAsync(string mediaId, bool filterIsolated, string labelPrefix = "LAN GSSEQ")
+        public Task LoadRemoteSequenceAsync(string mediaId, bool filterIsolated, string labelPrefix = "LAN GSSEQ")
+            => LoadRemoteSequenceAsync(mediaId, filterIsolated, labelPrefix, _cts.Token);
+
+        private async Task LoadRemoteSequenceAsync(string mediaId, bool filterIsolated, string labelPrefix, CancellationToken ct)
         {
             string url = _lanClient.GetLocalSequenceUrl(mediaId);
-            var manifest = await _lanClient.InspectRemoteGsseqAsync(url, _cts.Token);
+            var manifest = await _lanClient.InspectRemoteGsseqAsync(url, ct);
+            if (ct.IsCancellationRequested) return;
             int prefetch = Application.isMobilePlatform ? 10 : 20;
-            SwitchToGsseq(new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: prefetch, filterIsolated: filterIsolated));
-            DecodedGaussianFrame f0 = await _gsseqStreamer.LoadFrameImmediateAsync(0);
-            actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
-            _lastUploadedGsseqFrame = 0;
-            _playbackClock = 0.0;
-            // Warm a short initial buffer over Wi-Fi so playback begins smoothly right at awaken
-            await _gsseqStreamer.PrebufferAsync(0, Math.Min(8, manifest.Frames.Length), _cts.Token);
-            Debug.Log($"[Lumina.Actor] Loaded remote GSSEQ '{mediaId}' v{manifest.Version} ({manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, {f0.Count:N0} pts, cached={_gsseqStreamer.CachedFrameCount})");
-            _statusText = $"{labelPrefix} | GSSEQ v{manifest.Version} ({manifest.Codec}, {f0.Count:N0} pts)";
+            var streamer = new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: prefetch, filterIsolated: filterIsolated);
+            try
+            {
+                DecodedGaussianFrame f0 = await streamer.LoadFrameImmediateAsync(0);
+                if (ct.IsCancellationRequested)
+                {
+                    streamer.Dispose();
+                    return;
+                }
+                SwitchToGsseq(streamer);
+                actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
+                _lastUploadedGsseqFrame = 0;
+                _playbackClock = 0.0;
+                // Warm a short initial buffer over Wi-Fi so playback begins smoothly right at awaken
+                await _gsseqStreamer.PrebufferAsync(0, Math.Min(8, manifest.Frames.Length), ct);
+                if (ct.IsCancellationRequested) return;
+                Debug.Log($"[Lumina.Actor] Loaded remote GSSEQ '{mediaId}' v{manifest.Version} ({manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, {f0.Count:N0} pts, cached={_gsseqStreamer.CachedFrameCount})");
+                _statusText = $"{labelPrefix} | GSSEQ v{manifest.Version} ({manifest.Codec}, {f0.Count:N0} pts)";
+            }
+            catch
+            {
+                if (_gsseqStreamer != streamer) streamer.Dispose();
+                throw;
+            }
         }
 
         public async Task LoadLocalFtcAsync(string ftcPath, string configPath)
@@ -664,35 +737,53 @@ namespace Lumina.Playback
             _statusText = $"Local GSSEQ v{manifest.Version} ({manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps}fps)";
         }
 
-        private async Task LoadFtcBytesAsync(byte[] bytes, ActorCalibration cal, string label)
+        private Task LoadFtcBytesAsync(byte[] bytes, ActorCalibration cal, string label)
+            => LoadFtcBytesAsync(bytes, cal, label, _cts.Token);
+
+        private async Task LoadFtcBytesAsync(byte[] bytes, ActorCalibration cal, string label, CancellationToken ct)
         {
-            ClearCurrentMedia();
-            _ftcBytes = bytes;
-            _ftcCalibration = cal;
-            _ftcSequence = await Task.Run(() => FtcDecoder.InspectSequence(bytes), _cts.Token);
-            if (_ftcSequence == null || _ftcSequence.Segments.Length == 0)
+            FtcSequenceInfo seq = await Task.Run(() => FtcDecoder.InspectSequence(bytes), ct);
+            if (ct.IsCancellationRequested) return;
+            if (seq == null || seq.Segments.Length == 0)
             {
                 _statusText = "Invalid FTC1 file.";
                 return;
             }
 
-            var seg0 = _ftcSequence.Segments[0];
+            var seg0 = seq.Segments[0];
             DecodedGaussianFrame f0 = await Task.Run(() =>
-                FtcDecoder.DecodeSegment(_ftcBytes, seg0.ByteStart, seg0.ByteEnd, _ftcCalibration), _cts.Token);
+                FtcDecoder.DecodeSegment(bytes, seg0.ByteStart, seg0.ByteEnd, cal), ct);
+            if (ct.IsCancellationRequested)
+            {
+                f0?.Dispose();
+                return;
+            }
+
+            ClearCurrentMedia();
+            _ftcBytes = bytes;
+            _ftcCalibration = cal;
+            _ftcSequence = seq;
             _ftcDecodedSegments[0] = f0;
             _activeFtcSegment = 0;
             actorRenderer.UploadFrame(f0, _ftcCalibration);
             _statusText = $"{label} | {f0.Count:N0} splats ({_ftcSequence.Segments.Length} segs)";
 
+            var capturedSeq = _ftcSequence;
             _ = Task.Run(() =>
             {
-                for (int i = 1; i < _ftcSequence.Segments.Length && i < _ftcDecodedSegments.Length; i++)
+                for (int i = 1; i < capturedSeq.Segments.Length && i < _ftcDecodedSegments.Length; i++)
                 {
-                    if (_cts.IsCancellationRequested) break;
-                    var seg = _ftcSequence.Segments[i];
-                    _ftcDecodedSegments[i] = FtcDecoder.DecodeSegment(_ftcBytes, seg.ByteStart, seg.ByteEnd, _ftcCalibration);
+                    if (ct.IsCancellationRequested || _cts.IsCancellationRequested || _ftcSequence != capturedSeq) break;
+                    var seg = capturedSeq.Segments[i];
+                    var decoded = FtcDecoder.DecodeSegment(bytes, seg.ByteStart, seg.ByteEnd, cal);
+                    if (ct.IsCancellationRequested || _cts.IsCancellationRequested || _ftcSequence != capturedSeq)
+                    {
+                        decoded?.Dispose();
+                        break;
+                    }
+                    _ftcDecodedSegments[i] = decoded;
                 }
-            }, _cts.Token);
+            }, ct);
         }
 
         private void ApplyCastPlacement(ShowCastEntry cast)
