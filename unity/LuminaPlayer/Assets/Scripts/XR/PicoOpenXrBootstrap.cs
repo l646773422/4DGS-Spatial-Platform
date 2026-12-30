@@ -145,10 +145,23 @@ namespace Lumina.XR
                 urp.msaaSampleCount = _configuredMsaaSamples;
                 if (!XRSettings.isDeviceActive)
                 {
-                    urp.renderScale = xrEyeResolutionScale;
+                    // On PC desktop, keep Balanced & High crisp at native 1.0x renderScale (avoiding 0.85x upscale jaggies);
+                    // still honor explicit Low (<0.80) scale for performance testing.
+                    urp.renderScale = xrEyeResolutionScale >= 0.82f ? Mathf.Max(1.0f, xrEyeResolutionScale) : xrEyeResolutionScale;
                 }
             }
             QualitySettings.antiAliasing = _configuredMsaaSamples <= 1 ? 0 : _configuredMsaaSamples;
+            if (!XRSettings.isDeviceActive && !Application.isMobilePlatform && Camera.main != null)
+            {
+                var camData = Camera.main.GetComponent<UniversalAdditionalCameraData>();
+                if (camData != null)
+                {
+                    camData.antialiasing = _configuredMsaaSamples >= 2
+                        ? AntialiasingMode.SubpixelMorphologicalAntiAliasing
+                        : AntialiasingMode.None;
+                    camData.antialiasingQuality = AntialiasingQuality.High;
+                }
+            }
 
             ApplyXrSettings();
             Debug.Log($"[Lumina.Quality] Applied real-time graphics: scale={xrEyeResolutionScale:F2} msaa={_configuredMsaaSamples}x ffr={foveationLevel:F2} (xr={XRSettings.isDeviceActive})");

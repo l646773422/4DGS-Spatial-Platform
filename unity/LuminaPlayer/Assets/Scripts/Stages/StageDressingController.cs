@@ -30,6 +30,8 @@ namespace Lumina.Stages
             || _stageId == "basketball-arena";
         public bool IsSpatialEnvActive => _spatialEnv.Active;
         public bool HasWaterPlane => _spatialEnv.HasWaterPlane;
+        public int CloudMaterialCount => _spatialEnv.CloudMaterialCount;
+        public float CloudAnimationPhase => _spatialEnv.LastCloudClock;
         public bool WaterReflectionEnabled { get; private set; }
         public bool ActorFusionEnabled { get; private set; } = true;
         public bool HasHybridGrass => _hybridGrass.IsActive;
@@ -501,7 +503,7 @@ namespace Lumina.Stages
             if (_spatialEnv.Active)
             {
                 if (_isVisible)
-                    _spatialEnv.Update(t, g, actorPos);
+                    _spatialEnv.Update(t, g, actorPos, _reducedMotion);
                 return;
             }
 

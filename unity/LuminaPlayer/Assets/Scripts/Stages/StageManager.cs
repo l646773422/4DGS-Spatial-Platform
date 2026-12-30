@@ -41,12 +41,18 @@ namespace Lumina.Stages
         private float _baseKeyIntensity = 1.2f;
         private bool _mrPassthroughMode;
         private int _loadGeneration;
+        private bool _stageReady;
+        private bool _stageLoading;
         private CancellationTokenSource _loadCts;
 
         public bool HasWaterPlane => dressingController != null && dressingController.HasWaterPlane;
         public bool HasHybridGrass => dressingController != null && dressingController.HasHybridGrass;
         public int HybridGrassBladeCount => dressingController != null ? dressingController.HybridGrassBladeCount : 0;
         public string HybridGrassMode => dressingController != null ? dressingController.HybridGrassMode : "none";
+        public int CloudMaterialCount => dressingController != null ? dressingController.CloudMaterialCount : 0;
+        public float CloudAnimationPhase => dressingController != null ? dressingController.CloudAnimationPhase : 0f;
+        public bool IsStageReady => _stageReady && !_stageLoading && _loadedStageInstance != null;
+        public bool IsStageLoading => _stageLoading;
         public string CurrentStageId => _currentStageId;
 
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
@@ -120,52 +126,66 @@ namespace Lumina.Stages
             ApplyAtmosphere(blueprint);
             widgetsBuilder?.Rebuild(stageRoot != null ? stageRoot : transform, blueprint?.Widgets);
 
-            if (stageId == _currentStageId && _loadedStageInstance != null)
+            if (stageId == _currentStageId && _loadedStageInstance != null && _stageReady)
             {
                 return;
             }
 
             int gen = BeginNewLoadGeneration(ct, out CancellationToken linkedCt);
+            _stageReady = false;
+            _stageLoading = true;
             ClearStageObjects();
             _currentStageId = stageId;
 
-            if (stageId == "neon-arena")
+            try
             {
-                BuildProceduralNeonArena();
-                SetHdrPanorama(null);
+                if (stageId == "neon-arena")
+                {
+                    BuildProceduralNeonArena();
+                    SetHdrPanorama(null);
+                    RenderSettings.skybox = null;
+                    dressingController?.DressStage("neon-arena", _loadedStageInstance, stageRoot != null ? stageRoot : transform);
+                    ApplyVisibilityState();
+                    _stageReady = true;
+                    return;
+                }
+
+                if (stageId == "snow-sunrise-16k")
+                {
+                    BuildSnowFloor();
+                    ApplyVisibilityState();
+                    await LoadSnowSunriseCubemapAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                    if (!IsStale(gen, linkedCt)) _stageReady = true;
+                    return;
+                }
+
+                if (stageId == "panorama-meadow")
+                {
+                    RenderSettings.skybox = null;
+                    SetHdrPanorama(null);
+                    await LoadPanoramaMeadowStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                    if (!IsStale(gen, linkedCt)) _stageReady = true;
+                    return;
+                }
+
+                // Standard GLB + HDR stage (plus optional alpine cubemap for xiata-valley)
                 RenderSettings.skybox = null;
-                dressingController?.DressStage("neon-arena", _loadedStageInstance, stageRoot != null ? stageRoot : transform);
-                ApplyVisibilityState();
-                return;
+                if (_skyDome != null) _skyDome.SetActive(!_mrPassthroughMode);
+                if (stageId == "xiata-valley")
+                {
+                    await LoadXiataValleyStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                    if (!IsStale(gen, linkedCt)) _stageReady = true;
+                    return;
+                }
+                await Task.WhenAll(
+                    LoadStageGlbAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt),
+                    LoadStageHdrAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt));
+                if (!IsStale(gen, linkedCt)) _stageReady = true;
             }
-
-            if (stageId == "snow-sunrise-16k")
+            finally
             {
-                BuildSnowFloor();
-                ApplyVisibilityState();
-                await LoadSnowSunriseCubemapAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
-                return;
+                if (gen == _loadGeneration) _stageLoading = false;
             }
-
-            if (stageId == "panorama-meadow")
-            {
-                RenderSettings.skybox = null;
-                SetHdrPanorama(null);
-                await LoadPanoramaMeadowStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
-                return;
-            }
-
-            // Standard GLB + HDR stage (plus optional alpine cubemap for xiata-valley)
-            RenderSettings.skybox = null;
-            if (_skyDome != null) _skyDome.SetActive(!_mrPassthroughMode);
-            if (stageId == "xiata-valley")
-            {
-                await LoadXiataValleyStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
-                return;
-            }
-            await Task.WhenAll(
-                LoadStageGlbAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt),
-                LoadStageHdrAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt));
         }
 
         public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f, float pulse = 0f, float tidePulse = 0f, Vector3 actorPos = default)
@@ -306,7 +326,7 @@ namespace Lumina.Stages
                     : glbBytes;
                 var matGen = new LuminaGltfMaterialGenerator(gltfPbrShader);
                 gltf = new GltfImport(materialGenerator: matGen, logger: new GLTFast.Logging.ConsoleLogger());
-                var importSettings = new ImportSettings { AnisotropicFilterLevel = 8 };
+                var importSettings = new ImportSettings { AnisotropicFilterLevel = 16 };
                 bool ok = await gltf.Load(gltfLoadBytes, new Uri(sourceUri), importSettings);
                 if (IsStale(gen, ct))
                 {
@@ -910,6 +930,8 @@ namespace Lumina.Stages
 
         private void ClearStageObjects()
         {
+            _stageReady = false;
+            _stageLoading = false;
             dressingController?.Clear();
             SetStageOwnedCubemap(null);
             if (_loadedStageInstance != null)

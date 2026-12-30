@@ -41,6 +41,16 @@ namespace Lumina.Core
         public float[] Color = { 0.0904f, 0.123f, 0.1708f, 0.87f };
     }
 
+    public sealed class SpatialEnvCloudSpec
+    {
+        public float[] Flow = { 2.0f, 1.0f };
+        public float TimeScale = 0.05f;
+        public float FlowOffset = 0.5f;
+        public float FlowStrength = 0.05f;
+        public float[] DriftSpeed = { 0.018f, 0.002f };
+        public bool HasFlowMap;
+    }
+
     public sealed class SpatialEnvMaterialMeta
     {
         public string Name = "";
@@ -56,6 +66,7 @@ namespace Lumina.Core
         public int TwoPassRole; // 0=none, 1=pass1(core masked), 2=pass2(feathered blend)
         public SpatialEnvWaterSpec Water;
         public SpatialEnvFlipbookSpec Flipbook;
+        public SpatialEnvCloudSpec Cloud;
     }
 
     public sealed class SpatialEnvNodeMeta
@@ -63,6 +74,7 @@ namespace Lumina.Core
         public string Name = "";
         public bool SpatialSky;
         public float SpatialDist;
+        public int? SpatialDrawOrder;
     }
 
     public sealed class SpatialEnvGlbMetadata
@@ -156,6 +168,19 @@ namespace Lumina.Core
                                 Color = ReadFloatArray(fb["color"], 4, new[] { 0.0904f, 0.123f, 0.1708f, 0.87f })
                             };
                         }
+
+                        if (ex["spatialCloud"] is JObject cl)
+                        {
+                            entry.Cloud = new SpatialEnvCloudSpec
+                            {
+                                Flow = ReadFloatArray(cl["flow"], 2, new[] { 2.0f, 1.0f }),
+                                TimeScale = cl.Value<float?>("timeScale") ?? 0.05f,
+                                FlowOffset = cl.Value<float?>("flowOffset") ?? 0.5f,
+                                FlowStrength = cl.Value<float?>("flowStrength") ?? 0.05f,
+                                DriftSpeed = ReadFloatArray(cl["driftSpeed"], 2, new[] { 0.018f, 0.002f }),
+                                HasFlowMap = cl.Value<bool?>("hasFlowMap") ?? false
+                            };
+                        }
                     }
 
                     if (!meta.MaterialsByName.ContainsKey(name))
@@ -175,7 +200,8 @@ namespace Lumina.Core
                     {
                         Name = name,
                         SpatialSky = ex.Value<bool?>("spatialSky") ?? false,
-                        SpatialDist = ex.Value<float?>("spatialDist") ?? 0f
+                        SpatialDist = ex.Value<float?>("spatialDist") ?? 0f,
+                        SpatialDrawOrder = ex["spatialDrawOrder"] != null ? ex.Value<int?>("spatialDrawOrder") : null
                     };
                 }
             }
@@ -401,18 +427,18 @@ namespace Lumina.Core
         {
             if (isSky) return 0.0f;
             if (meta != null && meta.ExplicitMipBias.HasValue)
-                return MathUtil.Clamp(meta.ExplicitMipBias.Value, -1.25f, 0.0f);
+                return MathUtil.Clamp(meta.ExplicitMipBias.Value, -0.65f, 0.0f);
 
             string nl = (meta?.Name ?? "").ToLowerInvariant();
             if (nl.Contains("sky") || nl.Contains("water") || nl.Contains("yun") || nl.Contains("cloud"))
                 return 0.0f;
             if (nl.Contains("ground") || nl.Contains("groung") || nl.Contains("dibiao") || nl.Contains("ditan") || nl.Contains("shafa") || nl.Contains("dimian"))
-                return -0.85f;
+                return -0.45f;
             if (nl.Contains("shitou") || nl.Contains("rock") || nl.Contains("guanmu"))
-                return -0.75f;
+                return -0.40f;
             if (nl.Contains("zhuzi") || nl.Contains("zhibei") || nl.Contains("yezishu") || nl.Contains("mianbaoshu") || nl.Contains("zacao"))
-                return -0.50f;
-            return -0.35f;
+                return -0.30f;
+            return -0.25f;
         }
     }
 }

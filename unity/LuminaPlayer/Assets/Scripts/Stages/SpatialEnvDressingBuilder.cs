@@ -24,6 +24,8 @@ namespace Lumina.Stages
         public bool WaterReflectionEnabled { get; private set; }
         public bool ActorFusionEnabled { get; private set; } = true;
         public bool HasWaterPlane => _activeRig != null && _activeRig.WaterPlaneY.HasValue && _waterMaterials.Count > 0;
+        public int CloudMaterialCount => _cloudMaterials.Count;
+        public float LastCloudClock { get; private set; }
 
         private SpatialEnvStageRig _activeRig;
         private Transform _dressingRoot;
@@ -35,6 +37,9 @@ namespace Lumina.Stages
         private RenderTexture _reflRt;
         private readonly List<Material> _stageMaterials = new List<Material>();
         private readonly List<Material> _waterMaterials = new List<Material>();
+        private readonly List<Material> _cloudMaterials = new List<Material>();
+        private readonly List<(Transform tr, Vector3 baseLocalPos, float phaseOffset, float driftAmp)> _cloudNodes =
+            new List<(Transform, Vector3, float, float)>();
         private readonly List<Material> _ownedMaterials = new List<Material>();
 
         private static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
@@ -46,6 +51,11 @@ namespace Lumina.Stages
         private static readonly int IdGltfOcc = Shader.PropertyToID("_OcclusionTex");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
+        private static readonly int IdCloudClock = Shader.PropertyToID("_CloudClock");
+        private static readonly int IdCloudParams = Shader.PropertyToID("_CloudParams");
+        private static readonly int IdCloudFlowParams = Shader.PropertyToID("_CloudFlowParams");
+        private static readonly int IdHasCloudFlowMap = Shader.PropertyToID("_HasCloudFlowMap");
+        private static readonly int IdCloudFlowMap = Shader.PropertyToID("_CloudFlowMap");
         private static readonly int IdMipBias = Shader.PropertyToID("_MipBias");
         private static readonly int IdAlphaCutoff = Shader.PropertyToID("_AlphaCutoff");
         private static readonly int IdAlphaTest = Shader.PropertyToID("_AlphaTest");
@@ -74,8 +84,11 @@ namespace Lumina.Stages
             Active = false;
             _activeRig = null;
             _dressingRoot = null;
+            LastCloudClock = 0f;
             _stageMaterials.Clear();
             _waterMaterials.Clear();
+            _cloudMaterials.Clear();
+            _cloudNodes.Clear();
             ReleaseReflectionResources();
             if (_shadowQuad != null) UnityEngine.Object.Destroy(_shadowQuad);
             _shadowQuad = null;
@@ -167,7 +180,7 @@ namespace Lumina.Stages
 
             SpatialEnvGlbMetadata meta = SpatialEnvGlbMetadata.Parse(glbBytes);
             var replacedCache = new Dictionary<string, Material>(StringComparer.Ordinal);
-            var transparentRenderers = new List<(MeshRenderer renderer, float dist, bool softOverlay)>();
+            var transparentRenderers = new List<(MeshRenderer renderer, float dist, int? drawOrder, bool softOverlay)>();
 
             // Enforce crisp hardware anisotropic filtering globally while SpatialEnv stage is active
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
@@ -187,6 +200,7 @@ namespace Lumina.Stages
                               objName.IndexOf("sky", StringComparison.OrdinalIgnoreCase) >= 0;
                 bool anyTransparent = false;
                 bool anySoftOverlay = false;
+                bool anyCloudOnRenderer = false;
                 int skyLayer = 0;
                 bool modified = false;
 
@@ -204,14 +218,23 @@ namespace Lumina.Stages
                     string cacheKey = $"{src.GetInstanceID()}|{(isSky ? 1 : 0)}";
                     if (!replacedCache.TryGetValue(cacheKey, out Material dst))
                     {
-                        dst = BuildMaterial(src, matMeta, rig, isSky, unlitSh, waterSh, flipSh);
+                        dst = BuildMaterial(src, matMeta, objName, rig, isSky, unlitSh, waterSh, flipSh, out bool isAnimatedCloud);
                         if (dst != null)
                         {
                             replacedCache[cacheKey] = dst;
                             _ownedMaterials.Add(dst);
                             _stageMaterials.Add(dst);
                             if (matMeta?.Water != null) _waterMaterials.Add(dst);
+                            if (isAnimatedCloud)
+                            {
+                                _cloudMaterials.Add(dst);
+                                anyCloudOnRenderer = true;
+                            }
                         }
+                    }
+                    else if (dst != null && _cloudMaterials.Contains(dst))
+                    {
+                        anyCloudOnRenderer = true;
                     }
 
                     if (dst != null)
@@ -233,6 +256,13 @@ namespace Lumina.Stages
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
 
+                if (anyCloudOnRenderer && !anySky)
+                {
+                    float phaseOff = (_cloudNodes.Count * 1.13f);
+                    float amp = 2.6f + (_cloudNodes.Count % 3) * 0.9f;
+                    _cloudNodes.Add((mr.transform, mr.transform.localPosition, phaseOff, amp));
+                }
+
                 if (anySky)
                 {
                     // Never frustum-cull sky dome
@@ -243,21 +273,29 @@ namespace Lumina.Stages
                 else if (anyTransparent)
                 {
                     float dist = nodeMeta != null ? nodeMeta.SpatialDist : 0f;
-                    transparentRenderers.Add((mr, dist, anySoftOverlay));
+                    int? drawOrder = nodeMeta?.SpatialDrawOrder;
+                    transparentRenderers.Add((mr, dist, drawOrder, anySoftOverlay));
                 }
             }
 
-            // Deterministic far-to-near transparent sorting matching spatial-env-stage.js.
-            // Sort ALL transparent layers (mountains, foliage, clouds) strictly by spatialDist descending
-            // in unique per-renderer queue slots 2150..2484 (strictly AFTER Opaque 2000 & Masked 2100,
-            // and strictly BEFORE BeforeRenderingTransparents 2500 where GaussianSplatRenderFeature draws
-            // the 4DGS actor). Only ground flipbook decals (2488) and actor contact shadow (2495) sit above.
-            transparentRenderers.Sort((a, b) => b.dist.CompareTo(a.dist));
+            // Deterministic far-to-near transparent sorting matching SpatialSystemEnv.apk DrawOrderGroup
+            // (when spatialDrawOrder is present, strictly follow APK order ascending; otherwise fall back
+            // to spatialDist descending) in unique per-renderer queue slots 2150..2484 (strictly BEFORE
+            // BeforeRenderingTransparents 2500 where GaussianSplatRenderFeature draws the 4DGS actor).
+            transparentRenderers.Sort((a, b) =>
+            {
+                if (a.drawOrder.HasValue && b.drawOrder.HasValue)
+                {
+                    int cmp = a.drawOrder.Value.CompareTo(b.drawOrder.Value);
+                    if (cmp != 0) return cmp;
+                }
+                return b.dist.CompareTo(a.dist);
+            });
             int nextTransQ = 2150;
             var usedQueueMats = new HashSet<Material>();
             for (int i = 0; i < transparentRenderers.Count; i++)
             {
-                var (mr, _, isFlipbook) = transparentRenderers[i];
+                var (mr, _, _, isFlipbook) = transparentRenderers[i];
                 int q = isFlipbook ? 2488 : Mathf.Min(2484, nextTransQ++);
                 var mats = mr.sharedMaterials;
                 bool changed = false;
@@ -267,10 +305,12 @@ namespace Lumina.Stages
                     if (mat == null || mat.renderQueue < 2150) continue;
                     if (!usedQueueMats.Add(mat))
                     {
+                        bool wasCloud = _cloudMaterials.Contains(mat);
                         // Clone shared transparent material so each depth layer keeps its own exact queue
                         mat = new Material(mat) { name = $"{mat.name}_q{q}" };
                         _ownedMaterials.Add(mat);
                         _stageMaterials.Add(mat);
+                        if (wasCloud) _cloudMaterials.Add(mat);
                         mats[m] = mat;
                         changed = true;
                         usedQueueMats.Add(mat);
@@ -309,11 +349,11 @@ namespace Lumina.Stages
 
             Active = true;
             ApplyOpticsState();
-            Debug.Log($"[Lumina.SpatialEnv] Dressed '{stageId}' ({_stageMaterials.Count} mats, {_waterMaterials.Count} water, {transparentRenderers.Count} sorted transparents, fusion={ActorFusionEnabled}, waterRefl={WaterReflectionEnabled}).");
+            Debug.Log($"[Lumina.SpatialEnv] Dressed '{stageId}' ({_stageMaterials.Count} mats, {_waterMaterials.Count} water, {_cloudMaterials.Count} animated clouds, {transparentRenderers.Count} sorted transparents, fusion={ActorFusionEnabled}, waterRefl={WaterReflectionEnabled}).");
             return true;
         }
 
-        public void Update(float clock, float gain, Vector3 actorPosUnity, Texture dancerReflTex = null)
+        public void Update(float clock, float gain, Vector3 actorPosUnity, bool reducedMotion = false, Texture dancerReflTex = null)
         {
             if (!Active) return;
 
@@ -321,6 +361,8 @@ namespace Lumina.Stages
             if (!stageVisible) return;
 
             float g = Mathf.Max(0.02f, gain);
+            float cloudClock = SpatialCloudMotion.ComputeCloudClock(clock, reducedMotion);
+            LastCloudClock = cloudClock;
 
             for (int i = 0; i < _stageMaterials.Count; i++)
             {
@@ -328,6 +370,20 @@ namespace Lumina.Stages
                 if (m == null) continue;
                 m.SetFloat(IdGain, g);
                 if (m.HasProperty(IdClock)) m.SetFloat(IdClock, clock);
+            }
+            for (int i = 0; i < _cloudMaterials.Count; i++)
+            {
+                var cm = _cloudMaterials[i];
+                if (cm != null) cm.SetFloat(IdCloudClock, cloudClock);
+            }
+            // Gentle multi-layer parallax drift of cloud cards across distant mountain ridges
+            for (int i = 0; i < _cloudNodes.Count; i++)
+            {
+                var (tr, basePos, phaseOff, amp) = _cloudNodes[i];
+                if (tr == null) continue;
+                float dx = Mathf.Sin(cloudClock * 0.14f + phaseOff) * amp;
+                float dy = Mathf.Cos(cloudClock * 0.09f + phaseOff * 1.3f) * (amp * 0.12f);
+                tr.localPosition = new Vector3(basePos.x + dx, basePos.y + dy, basePos.z);
             }
 
             Texture activeRefl = dancerReflTex;
@@ -429,12 +485,15 @@ namespace Lumina.Stages
         private static Material BuildMaterial(
             Material src,
             SpatialEnvMaterialMeta meta,
+            string nodeName,
             SpatialEnvStageRig rig,
             bool isSky,
             Shader unlitSh,
             Shader waterSh,
-            Shader flipSh)
+            Shader flipSh,
+            out bool isAnimatedCloud)
         {
+            isAnimatedCloud = false;
             Texture baseTex = src.HasProperty(IdGltfBase) ? src.GetTexture(IdGltfBase) : null;
             Vector2 baseScale = src.HasProperty(IdGltfBase) ? src.GetTextureScale(IdGltfBase) : Vector2.one;
             Vector2 baseOffset = src.HasProperty(IdGltfBase) ? src.GetTextureOffset(IdGltfBase) : Vector2.zero;
@@ -569,6 +628,32 @@ namespace Lumina.Stages
                 bool doubleSided = isSky || isBlend || isMasked || (meta != null && meta.DoubleSided);
                 dst.SetFloat(IdCull, doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
 
+                // Animated drifting clouds (YangShuo m_yangshuo_yun, Xiata m_Flowmapyun_*, Seychelles SG_Flowmap_cloud)
+                SpatialCloudMotionParams cloudParams = !isSky ? SpatialCloudMotion.Resolve(meta, src.name, nodeName) : default;
+                if (cloudParams.IsAnimatedCloud && baseTex != null)
+                {
+                    isAnimatedCloud = true;
+                    baseTex.wrapModeU = TextureWrapMode.Repeat;
+                    baseTex.wrapModeV = TextureWrapMode.Clamp;
+                    dst.SetVector(IdCloudParams, new Vector4(1f, cloudParams.DriftSpeedU, cloudParams.DriftSpeedV, cloudParams.FlowStrength));
+                    dst.SetVector(IdCloudFlowParams, new Vector4(cloudParams.TimeScale, cloudParams.FlowOffset, cloudParams.FlowDirX, cloudParams.FlowDirY));
+                    dst.SetFloat(IdCloudClock, 0f);
+
+                    Texture flowTex = src.HasProperty(IdGltfEmissive) ? src.GetTexture(IdGltfEmissive) : null;
+                    if (flowTex != null && cloudParams.HasFlowMap)
+                    {
+                        ConfigureStageTexture(flowTex, isEnvPano: false, clampUV: false);
+                        dst.SetTexture(IdCloudFlowMap, flowTex);
+                        dst.SetTextureScale(IdCloudFlowMap, src.GetTextureScale(IdGltfEmissive));
+                        dst.SetTextureOffset(IdCloudFlowMap, src.GetTextureOffset(IdGltfEmissive));
+                        dst.SetFloat(IdHasCloudFlowMap, 1f);
+                    }
+                    else
+                    {
+                        dst.SetFloat(IdHasCloudFlowMap, 0f);
+                    }
+                }
+
                 if (isSky)
                 {
                     dst.SetFloat(IdAlphaTest, 0f);
@@ -643,8 +728,8 @@ namespace Lumina.Stages
                 return;
             }
 
-            // Match SpatialSystemEnv.apk LINEAR_MIPMAP_LINEAR + hardware anisotropic filtering
-            tex.anisoLevel = 8;
+            // Match SpatialSystemEnv.apk LINEAR_MIPMAP_LINEAR + crisp hardware anisotropic filtering (up to 16x)
+            tex.anisoLevel = 16;
             tex.filterMode = FilterMode.Trilinear;
             if (clampUV)
             {

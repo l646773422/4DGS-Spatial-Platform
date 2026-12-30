@@ -138,7 +138,8 @@ namespace Lumina.Stages
             var tex = gltf.GetTexture(texInfo.index);
             if (tex == null) return false;
 
-            if (tex.anisoLevel < 8) tex.anisoLevel = 8;
+            if (tex.anisoLevel < 16) tex.anisoLevel = 16;
+            if (tex.filterMode == FilterMode.Bilinear) tex.filterMode = FilterMode.Trilinear;
             mat.SetTexture(propId, tex);
 
             texCoord = texInfo.texCoord;

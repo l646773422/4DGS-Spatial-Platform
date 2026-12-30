@@ -299,11 +299,7 @@ Shader "Lumina/SpatialEnvWater"
                     waterCol = lerp(waterCol, horCol, smoothstep(0.55, 1.0, fres + rip * 0.05));
                 }
 
-                if (_IsTransparent > 0.5)
-                {
-                    waterAlpha *= saturate(g);
-                }
-
+                // Keep water alpha solid under exposure dimming (linear scaling: (F*a + B*(1-a))*g)
                 return half4(waterCol * g, waterAlpha);
             }
             ENDHLSL
