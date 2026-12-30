@@ -54,6 +54,13 @@ namespace Lumina.Tests
             Run("LobbyLayoutMath eye-height adaptation (seated/standing/desktop) & ExitConfirmStateMachine", TestLobbyEyeHeightAndExitConfirm);
             Run("AutomationCommandParser CLI --automation-port, query string & POST /action JSON", TestAutomationCommandParser);
             Run("ObjectCatalogParser display-table.ply upright tabletop calibration (table.js parity)", TestDisplayTableCalibration);
+            Run("GestureGuideAtlas 8-row 20-frame @14fps UV inset, standby highlight & permissions", TestGestureGuideAtlas);
+            Run("SlapSwipeDetector lateral swipe, rejection guards, cooldown, wave suppression & 6-tier priority", TestSlapSwipeDetector);
+            Run("ActorSwapStateMachine x-swap-cast 5-phase scan transition, re-entrancy guard & stale token", TestActorSwapStateMachine);
+            Run("PropTimelineEvaluator AppearSec/DissolveSec 0.35s envelope, scrub/loop, continuous & table clamp", TestPropTimelineEvaluator);
+            Run("SnapGestureEvaluator quick vs charged thresholds, dead-zone cancel & ShowInteractionsConfig", TestSnapGestureEvaluator);
+            Run("PointerRayArbitrator left/right controller ray dominance, tie-break & bare-hand coexistence", TestPointerRayArbitrator);
+            Run("Real alternate FTC1 asset in offline LuminaBundle (menggu-dance if synced)", () => TestOfflineMengguDanceFtc(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1232,6 +1239,12 @@ namespace Lumina.Tests
             Assert(req2.Action == "set_camera" && req2.YawDeg.HasValue && req2.Position.HasValue && req2.LookAt.HasValue, "set_camera parse failed");
             AssertNear(req2.Position.Value.Z, -4.2f, 1e-4f, "set_camera pos.z");
 
+            var req3 = AutomationCommandParser.ParseActionJson("{\"action\":\"trigger_snap\",\"mode\":\"charged\"}");
+            Assert(req3.Action == "trigger_snap" && req3.SnapMode == "charged", "trigger_snap parse failed");
+
+            var req4 = AutomationCommandParser.ParseActionJson("{\"action\":\"load_timed_props_demo\",\"appearSec\":12.0,\"dissolveSec\":19.5}");
+            Assert(req4.Action == "load_timed_props_demo" && req4.AppearSec == 12.0 && req4.DissolveSec == 19.5, "load_timed_props_demo parse failed");
+
             bool threw = false;
             try { AutomationCommandParser.ParseActionJson("{}"); }
             catch (ArgumentException) { threw = true; }
@@ -1256,6 +1269,311 @@ namespace Lumina.Tests
             AssertNear(ux, 0f, 1e-3f, "tabletop center X");
             AssertNear(uy, ObjectCatalogParser.DisplayTableTopHeightMeters, 1e-3f, "tabletop height Y");
             AssertNear(uz, 0f, 1e-3f, "tabletop center Z");
+        }
+
+        private static void TestGestureGuideAtlas()
+        {
+            var all = GestureGuideAtlas.BuildAllEightCards(null, canSwapActor: true, inStandby: false);
+            Assert(all.Count == 8, $"Expected 8 gesture cards, got {all.Count}");
+            Assert(all[0].Key == "snap" && all[0].Row == 0 && all[0].StandbyReady, "Row 0 must be snap (standbyReady)");
+            Assert(all[1].Key == "swap" && all[1].Row == 1 && !all[1].StandbyReady, "Row 1 must be swap");
+            Assert(all[7].Key == "ignite" && all[7].Row == 7, "Row 7 must be ignite");
+
+            // Standby dims non-standby gestures while keeping snap active
+            var standbyCards = GestureGuideAtlas.BuildAllEightCards(null, canSwapActor: true, inStandby: true);
+            Assert(standbyCards[0].Enabled && !standbyCards[1].Enabled && !standbyCards[2].Enabled, "Standby gating mismatch");
+
+            // Permission gating disables disallowed gestures cleanly
+            var restricted = new ShowInteractionsConfig { AllowActorSwap = false, AllowXrayLens = false, AllowPropGrab = false };
+            var resCards = GestureGuideAtlas.BuildAllEightCards(restricted, canSwapActor: true, inStandby: false);
+            Assert(!resCards[1].Enabled && !resCards[3].Enabled && !resCards[6].Enabled && resCards[0].Enabled, "Permission filter mismatch");
+
+            // Frame index wrap at 14 FPS over 20 frames
+            Assert(GestureGuideAtlas.ComputeFrameIndex(0.0, 0f) == 0, "t=0 frame 0");
+            Assert(GestureGuideAtlas.ComputeFrameIndex(1.0 / 14.0 + 1e-4, 0f) == 1, "1/14s frame 1");
+            Assert(GestureGuideAtlas.ComputeFrameIndex(20.0 / 14.0 + 1e-4, 0f) == 0, "20/14s wraps to frame 0");
+
+            // Row 0 sits at top of Unity texture (V in [7/8, 1]) with inward 0.006 inset
+            var uvTop = GestureGuideAtlas.ComputeCellUvRect(0, 0);
+            AssertNear(uvTop.X, 0.006f / 20f, 1e-5f, "row0 col0 uMin");
+            AssertNear(uvTop.Y, (7f + 0.006f) / 8f, 1e-5f, "row0 col0 vMin");
+            AssertNear(uvTop.Width, (1f - 0.012f) / 20f, 1e-5f, "cell uWidth");
+            AssertNear(uvTop.Height, (1f - 0.012f) / 8f, 1e-5f, "cell vHeight");
+
+            var uvBot = GestureGuideAtlas.ComputeCellUvRect(7, 19);
+            AssertNear(uvBot.X, (19f + 0.006f) / 20f, 1e-5f, "row7 col19 uMin");
+            AssertNear(uvBot.Y, 0.006f / 8f, 1e-5f, "row7 col19 vMin");
+        }
+
+        private static void TestSlapSwipeDetector()
+        {
+            var det = new SlapSwipeDetector();
+            var eye = new Float3(0f, 1.55f, 0f);
+            var right = new Float3(1f, 0f, 0f);
+
+            // 1. Fast lateral open-hand swipe across 0.22m in 150ms triggers + suppresses wave for 500ms
+            bool t0 = det.EvaluateSample(true, new Float3(-0.10f, 1.35f, -0.45f), new Float3(1.1f, 0.1f, 0f), true, eye, right, 1.00, true, out _, out _);
+            bool t1 = det.EvaluateSample(true, new Float3(0.02f, 1.35f, -0.45f), new Float3(1.8f, 0.1f, 0f), true, eye, right, 1.07, true, out _, out _);
+            bool t2 = det.EvaluateSample(true, new Float3(0.12f, 1.35f, -0.45f), new Float3(1.6f, 0.1f, 0f), true, eye, right, 1.14, true, out int dir, out _);
+            Assert(!t0 && !t1 && t2 && dir == 1, "Lateral open-hand swipe must trigger with dir=+1");
+            Assert(det.IsWaveSuppressed(true, 1.40), "Wave must be suppressed within 500ms after slap swipe");
+            Assert(!det.IsWaveSuppressed(true, 1.70), "Wave suppression must expire after 500ms");
+
+            // 2. Cooldown (1.40s) blocks immediate second swipe
+            bool cd0 = det.EvaluateSample(true, new Float3(0.10f, 1.35f, -0.45f), new Float3(-1.8f, 0f, 0f), true, eye, right, 1.80, true, out _, out _);
+            bool cd1 = det.EvaluateSample(true, new Float3(-0.15f, 1.35f, -0.45f), new Float3(-1.9f, 0f, 0f), true, eye, right, 1.90, true, out _, out _);
+            Assert(!cd0 && !cd1, "Cooldown must reject swipe inside 1.40s window");
+
+            // 3. After cooldown: vertical swipe, closed fist, too-low hand, and allowActorSwap=false must all be rejected
+            Assert(!det.EvaluateSample(true, new Float3(0f, 1.30f, -0.45f), new Float3(1.2f, 1.5f, 0f), true, eye, right, 3.00, true, out _, out _), "Vertical motion rejected");
+            Assert(!det.EvaluateSample(true, new Float3(0f, 1.35f, -0.45f), new Float3(2.0f, 0f, 0f), false, eye, right, 3.10, true, out _, out _), "Closed hand rejected");
+            Assert(!det.EvaluateSample(true, new Float3(0f, 0.80f, -0.45f), new Float3(2.0f, 0f, 0f), true, eye, right, 3.20, true, out _, out _), "Hand >0.55m below eye rejected");
+            Assert(!det.EvaluateSample(true, new Float3(-0.1f, 1.35f, -0.45f), new Float3(2.0f, 0f, 0f), true, eye, right, 3.30, false, out _, out _), "allowActorSwap=false rejected");
+
+            // 4. Reverse swipe (-X) after cooldown triggers cleanly with dir=-1
+            det.EvaluateSample(true, new Float3(0.15f, 1.35f, -0.45f), new Float3(-1.0f, 0f, 0f), true, eye, right, 3.50, true, out _, out _);
+            bool rev = det.EvaluateSample(true, new Float3(-0.08f, 1.35f, -0.45f), new Float3(-1.9f, 0.05f, 0f), true, eye, right, 3.60, true, out int revDir, out _);
+            Assert(rev && revDir == -1, "Reverse left swipe after cooldown must trigger dir=-1");
+        }
+
+        private static void TestActorSwapStateMachine()
+        {
+            string json = @"{
+              ""schemaVersion"": 2,
+              ""id"": ""yangshuo-dual"",
+              ""stage"": { ""id"": ""yangshuo-karst"" },
+              ""cast"": [{
+                ""id"": ""actor-main"",
+                ""source"": { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-blue"" },
+                ""x-swap-cast"": [
+                  { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-blue"" },
+                  { ""kind"": ""local-media"", ""mediaId"": ""dh-solo-gold"" }
+                ]
+              }]
+            }";
+            var bp = ShowBlueprintEvaluator.ParseBlueprintJson(json);
+            Assert(bp.Cast[0].SwapCast.Count == 2, "x-swap-cast must parse 2 sources");
+
+            var sm = new ActorSwapStateMachine();
+            sm.ConfigureRoster(bp.Cast[0].SwapCast, bp.Cast[0].Source);
+            Assert(sm.HasSwapRoster && sm.CurrentIndex == 0 && sm.CurrentActorDisplayName == "蓝衣", "Initial swap roster mismatch");
+            Assert(!sm.CanTrigger(inCinemaLobby: true, inStandby: false, allowActorSwap: true), "Blocked in lobby");
+            Assert(!sm.CanTrigger(inCinemaLobby: false, inStandby: true, allowActorSwap: true), "Blocked in standby");
+            Assert(!sm.CanTrigger(inCinemaLobby: false, inStandby: false, allowActorSwap: false), "Blocked by interactions flag");
+
+            Assert(sm.TryTriggerSwap(5.2, false, false, true, out var nextSrc, out int gen1), "Swap trigger failed");
+            Assert(nextSrc.MediaId == "dh-solo-gold" && sm.Phase == ActorSwapPhase.HoldOut, "HoldOut phase expected");
+            // Re-entrant trigger during active swap must be rejected
+            Assert(!sm.TryTriggerSwap(5.3, false, false, true, out _, out _), "Re-entrant swap must be rejected");
+
+            // HoldOut (0.28s) -> ScanOut (0.55s) -> Loading
+            sm.Update(0.30);
+            Assert(sm.Phase == ActorSwapPhase.ScanOut && sm.ScanProgress == 1f, "Expected ScanOut");
+            sm.Update(0.275);
+            Assert(sm.Phase == ActorSwapPhase.ScanOut && sm.ScanProgress > 0.4f && sm.ScanProgress < 0.6f, "Mid ScanOut progress");
+            var loadStep = sm.Update(0.30);
+            Assert(loadStep.ShouldBeginAsyncLoad && loadStep.SwapGeneration == gen1 && sm.Phase == ActorSwapPhase.Loading && sm.ScanProgress == 0f, "Expected Loading dispatch");
+
+            // Stale generation notification must be ignored
+            Assert(!sm.NotifyLoadSucceeded(gen1 - 1), "Stale generation must be rejected");
+            Assert(sm.NotifyLoadSucceeded(gen1) && sm.Phase == ActorSwapPhase.ScanIn && sm.CurrentIndex == 1 && sm.CurrentActorDisplayName == "金衣", "Load success must enter ScanIn with 金衣");
+
+            // ScanIn (0.65s) -> HoldIn (0.34s) -> Idle
+            sm.Update(0.70);
+            Assert(sm.Phase == ActorSwapPhase.HoldIn && sm.ScanProgress == 1f, "Expected HoldIn");
+            var doneStep = sm.Update(0.36);
+            Assert(doneStep.CompletedSwap && sm.Phase == ActorSwapPhase.Idle && sm.CompletedSwapCount == 1, "Expected completed swap");
+
+            // Failure recovery returns cleanly to Idle without corrupting index
+            Assert(sm.TryTriggerSwap(9.0, false, false, true, out _, out int gen2), "Second swap trigger failed");
+            sm.Update(0.30);
+            sm.Update(0.60);
+            Assert(sm.Phase == ActorSwapPhase.Loading, "Expected Loading for gen2");
+            Assert(sm.NotifyLoadFailed(gen2) && sm.Phase == ActorSwapPhase.Idle && sm.CurrentIndex == 1, "Failure recovery must reset to Idle preserving index");
+        }
+
+        private static void TestPropTimelineEvaluator()
+        {
+            string json = @"{
+              ""schemaVersion"": 2,
+              ""id"": ""prop-window-test"",
+              ""stage"": { ""id"": ""celestial-pavilion"" },
+              ""timeline"": { ""duration"": 28, ""awakenAtSec"": 6, ""petalAtSec"": 12, ""freezeAtSec"": 16, ""releaseAtSec"": 18, ""dissolveAtSec"": 26, ""openingDuration"": 10 },
+              ""tables"": [
+                { ""id"": ""t1"", ""position"": [1, 0, 0], ""yaw"": 0, ""appear"": 4.0, ""dissolve"": 18.0 }
+              ],
+              ""props"": [
+                { ""id"": ""p-timed"", ""assetId"": ""shiba"", ""tableId"": ""t1"", ""slot"": { ""x"": 0, ""z"": 0, ""yaw"": 0 }, ""scale"": 1, ""behavior"": ""grabbable"", ""appear"": ""awaken"", ""dissolve"": ""freeze"" },
+                { ""id"": ""p-unbounded"", ""assetId"": ""jake"", ""position"": [-1, 0, 0], ""yaw"": 0, ""scale"": 1, ""behavior"": ""decor"", ""decorMotion"": { ""floatAmp"": 0.05, ""spinSpeed"": 1.0 } }
+              ]
+            }";
+            var bp = ShowBlueprintEvaluator.ParseBlueprintJson(json);
+            var line = ShowBlueprintEvaluator.BuildPresentationLine(bp);
+            var table = bp.Tables[0];
+            var timed = bp.Props[0];
+            var unbounded = bp.Props[1];
+
+            AssertNear((float)timed.AppearSec, 6.0f, 1e-4f, "timed appear");
+            AssertNear((float)timed.DissolveSec, 16.0f, 1e-4f, "timed dissolve");
+            var before = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 5.9);
+            Assert(!before.Visible && before.Opacity == 0f, "Prop before AppearSec must be hidden");
+            var fadeIn = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 6.175);
+            Assert(fadeIn.Visible, "Prop mid fade-in must be visible");
+            AssertNear(fadeIn.Opacity, 0.5f, 0.02f, "mid fade-in opacity");
+            var plateau = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 10.0);
+            Assert(plateau.Visible && plateau.Opacity >= 0.999f, "Prop in plateau must be fully opaque");
+            var fadeOut = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 15.825);
+            Assert(fadeOut.Visible, "Prop mid fade-out must be visible");
+            AssertNear(fadeOut.Opacity, 0.5f, 0.02f, "mid fade-out opacity");
+            var after = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 16.05);
+            Assert(!after.Visible && after.Opacity == 0f, "Prop after DissolveSec must be hidden");
+
+            var scrubBack = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 10.0);
+            AssertNear(scrubBack.Opacity, plateau.Opacity, 1e-5f, "scrub backward consistency");
+            var loopReset = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 0.0);
+            Assert(!loopReset.Visible, "loop reset t=0 must hide timed prop");
+
+            var standbyState = PropTimelineEvaluator.EvaluatePropWindow(timed, table, line, 10.0, inStandby: true);
+            Assert(!standbyState.Visible && standbyState.Opacity == 0f, "standby must hide timed props");
+
+            var shortTable = new ShowTableEntry { Id = "t-short", AppearSec = 4.0, DissolveSec = 10.0, Persists = false };
+            var clamped = PropTimelineEvaluator.EvaluatePropWindow(timed, shortTable, line, 9.825);
+            AssertNear(clamped.Opacity, 0.5f, 0.02f, "prop clamped by table fade-out");
+            var clampedGone = PropTimelineEvaluator.EvaluatePropWindow(timed, shortTable, line, 10.2);
+            Assert(!clampedGone.Visible, "prop hidden once parent table dissolves");
+
+            Assert(unbounded.Persists && double.IsPositiveInfinity(unbounded.DissolveSec), "omitted dissolve must default unbounded");
+            var uMid = PropTimelineEvaluator.EvaluatePropWindow(unbounded, null, line, 10.0);
+            Assert(uMid.Visible && uMid.Opacity >= 0.999f && MathF.Abs(uMid.DecorSpinRad - 10f) < 1e-3f, "unbounded decor prop active");
+
+            string contJson = @"{
+              ""schemaVersion"": 2,
+              ""id"": ""prop-cont-test"",
+              ""stage"": { ""id"": ""celestial-pavilion"" },
+              ""opening"": { ""enabled"": true, ""variant"": ""antigravity"" },
+              ""timeline"": { ""duration"": 28, ""awakenAtSec"": 6, ""petalAtSec"": 12, ""freezeAtSec"": 16, ""releaseAtSec"": 18, ""dissolveAtSec"": 26, ""openingDuration"": 10, ""continuous"": true },
+              ""props"": [
+                { ""id"": ""p-cont"", ""assetId"": ""shiba"", ""position"": [0,0,0], ""yaw"": 0, ""scale"": 1, ""behavior"": ""decor"", ""appear"": 0, ""dissolve"": ""end"" }
+              ]
+            }";
+            var bpCont = ShowBlueprintEvaluator.ParseBlueprintJson(contJson);
+            var lineCont = ShowBlueprintEvaluator.BuildPresentationLine(bpCont);
+            var pCont = bpCont.Props[0];
+            Assert(pCont.Persists, "continuous show dissolve='end' must persist");
+            var duringPrologue = PropTimelineEvaluator.EvaluatePropWindow(pCont, null, lineCont, 12.0);
+            Assert(!duringPrologue.Visible, "prologue (t < IntroDuration=18) must hide props");
+            var farContinuous = PropTimelineEvaluator.EvaluatePropWindow(pCont, null, lineCont, 120.0);
+            Assert(farContinuous.Visible && farContinuous.Opacity >= 0.999f, "continuous persisting prop stays visible past Duration");
+        }
+
+        private static void TestSnapGestureEvaluator()
+        {
+            var eval = new SnapGestureEvaluator();
+            var eye = new Float3(0f, 1.55f, 0f);
+            var fwd = new Float3(0f, 0f, -1f);
+            HandFrame21 emptyRight = default;
+
+            static HandFrame21 MakeSnapHand(float middleGap, float indexSpread)
+            {
+                var j = new Float3[21];
+                j[0] = new Float3(-0.12f, 1.45f, -0.45f);
+                j[9] = new Float3(-0.12f, 1.53f, -0.45f);
+                j[4] = new Float3(-0.10f, 1.54f, -0.45f);
+                j[8] = new Float3(-0.10f, 1.54f + indexSpread, -0.45f);
+                j[11] = new Float3(-0.10f + middleGap, 1.55f, -0.45f);
+                j[12] = new Float3(-0.10f + middleGap, 1.54f, -0.45f);
+                return new HandFrame21 { Tracked = true, IsRight = false, Joints = j, PalmCenter = j[9] };
+            }
+
+            // 1. Quick snap: contact 0.08s (< 0.26s) then release -> SnapTriggerKind.Quick
+            eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 1.00, false);
+            eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 1.08, false);
+            var quickRes = eval.Update(MakeSnapHand(0.065f, 0.055f), emptyRight, eye, fwd, 1.12, false);
+            Assert(quickRes.Triggered == SnapTriggerKind.Quick, $"Expected Quick snap, got {quickRes.Triggered}");
+
+            // 2. Dead-zone early release (0.50s in [0.26s, 0.95s)): must cancel cleanly, NOT misfire Quick!
+            eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 2.00, false);
+            var chMid = eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 2.50, false);
+            Assert(chMid.Phase == 1 && chMid.ChargeProgress > 0.2f && chMid.ChargeProgress < 0.6f, "Expected Charging phase at 0.50s");
+            var cancel1 = eval.Update(MakeSnapHand(0.065f, 0.055f), emptyRight, eye, fwd, 2.54, false);
+            var cancel2 = eval.Update(MakeSnapHand(0.065f, 0.055f), emptyRight, eye, fwd, 2.58, false);
+            Assert(cancel1.Triggered == SnapTriggerKind.None && cancel2.Triggered == SnapTriggerKind.None, "Early release in charge window must NOT misfire Quick snap");
+
+            // 3. Full charged snap: hold >= 0.95s (Phase 2 Ready) then release -> SnapTriggerKind.Charged
+            eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 4.00, false);
+            var ready = eval.Update(MakeSnapHand(0.015f, 0.055f), emptyRight, eye, fwd, 5.02, false);
+            Assert(ready.Phase == 2 && ready.ChargeProgress >= 0.99f, "Expected Ready phase at 1.02s");
+            var chargedRes = eval.Update(MakeSnapHand(0.065f, 0.055f), emptyRight, eye, fwd, 5.06, false);
+            Assert(chargedRes.Triggered == SnapTriggerKind.Charged, $"Expected Charged snap, got {chargedRes.Triggered}");
+
+            // 4. SnapActionResolver distinguishes Quick vs Charged and obeys ShowInteractionsConfig
+            var dQuickLive = SnapGestureEvaluator.ResolveAction(SnapTriggerKind.Quick, inStandby: false, wantsStandby: true, 5.0, null);
+            Assert(dQuickLive.Action == SnapActionType.LiveQuickCue && MathF.Abs(dQuickLive.Strength - 0.32f) < 1e-4f, "Live quick snap -> LiveQuickCue");
+            var dChargedLive = SnapGestureEvaluator.ResolveAction(SnapTriggerKind.Charged, inStandby: false, wantsStandby: true, 5.0, null);
+            Assert(dChargedLive.Action == SnapActionType.ReturnToStandby && MathF.Abs(dChargedLive.Strength - 0.44f) < 1e-4f, "Live charged snap -> ReturnToStandby");
+            var dBlocked = SnapGestureEvaluator.ResolveAction(SnapTriggerKind.Quick, inStandby: false, wantsStandby: true, 5.0, new ShowInteractionsConfig { AllowSnap = false });
+            Assert(dBlocked.Action == SnapActionType.BlockedByPermission, "AllowSnap=false must block snap");
+            var dIgnite = SnapGestureEvaluator.ResolveAction(SnapTriggerKind.Quick, inStandby: true, wantsStandby: true, -1.0, null);
+            Assert(dIgnite.Action == SnapActionType.IgniteFromStandby, "Standby snap -> IgniteFromStandby");
+        }
+
+        private static void TestPointerRayArbitrator()
+        {
+            var arb = new PointerRayArbitrator();
+
+            // 1. Left controller hovering UI while right misses -> Left wins cleanly
+            var r1 = arb.Resolve(new PointerArbitrationInput(
+                isXrActive: true, hasRightRay: true, rightIsBareHand: false,
+                rightPressed: false, rightHeld: false, rightHitUi: false, rightHitDistance: 99f,
+                hasLeftRay: true, leftPressed: false, leftHeld: false, leftHitUi: true, leftHitDistance: 2.1f));
+            Assert(r1.ActiveSide == PointerHandSide.Left && !r1.Clicked && r1.ShowLeftVisual && r1.ShowRightVisual, "Left hover must win when right misses");
+
+            // 2. Left trigger press while both hit UI -> Left becomes dominant and clicks
+            var r2 = arb.Resolve(new PointerArbitrationInput(
+                isXrActive: true, hasRightRay: true, rightIsBareHand: false,
+                rightPressed: false, rightHeld: false, rightHitUi: true, rightHitDistance: 1.5f,
+                hasLeftRay: true, leftPressed: true, leftHeld: true, leftHitUi: true, leftHitDistance: 2.0f));
+            Assert(r2.ActiveSide == PointerHandSide.Left && r2.Clicked && arb.DominantHand == PointerHandSide.Left, "Left click must gain dominance");
+
+            // 3. Subsequent tie favors Left (dominant), then Right press switches dominance back to Right
+            var r3 = arb.Resolve(new PointerArbitrationInput(
+                isXrActive: true, hasRightRay: true, rightIsBareHand: false,
+                rightPressed: false, rightHeld: false, rightHitUi: true, rightHitDistance: 1.5f,
+                hasLeftRay: true, leftPressed: false, leftHeld: false, leftHitUi: true, leftHitDistance: 2.0f));
+            Assert(r3.ActiveSide == PointerHandSide.Left, "Tie must favor last-active Left");
+
+            var r4 = arb.Resolve(new PointerArbitrationInput(
+                isXrActive: true, hasRightRay: true, rightIsBareHand: false,
+                rightPressed: true, rightHeld: true, rightHitUi: true, rightHitDistance: 1.5f,
+                hasLeftRay: true, leftPressed: false, leftHeld: false, leftHitUi: true, leftHitDistance: 2.0f));
+            Assert(r4.ActiveSide == PointerHandSide.Right && r4.Clicked && arb.DominantHand == PointerHandSide.Right, "Right click must restore Right dominance");
+
+            // 4. Bare-hand mode disables physical left controller beam to prevent stale ghost beams
+            var r5 = arb.Resolve(new PointerArbitrationInput(
+                isXrActive: true, hasRightRay: true, rightIsBareHand: true,
+                rightPressed: true, rightHeld: true, rightHitUi: true, rightHitDistance: 1.8f,
+                hasLeftRay: true, leftPressed: true, leftHeld: true, leftHitUi: true, leftHitDistance: 1.2f));
+            Assert(r5.ActiveSide == PointerHandSide.Right && !r5.ShowLeftVisual && r5.ShowRightVisual, "Bare-hand mode must suppress stale physical left ray");
+        }
+
+        private static void TestOfflineMengguDanceFtc(string repoRoot)
+        {
+            string bundleFtc = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "StreamingAssets", "LuminaBundle", "ar", "content", "menggu-dance", "model.ftc");
+            string bundleCfg = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "StreamingAssets", "LuminaBundle", "ar", "content", "menggu-dance", "config.json");
+            if (!File.Exists(bundleFtc))
+            {
+                Console.WriteLine("         menggu-dance not present in LuminaBundle (skipped optional alt-actor decode)");
+                return;
+            }
+            byte[] bytes = File.ReadAllBytes(bundleFtc);
+            var seq = FtcDecoder.InspectSequence(bytes);
+            Assert(seq != null && seq.Segments.Length >= 1, "menggu-dance FTC1 inspect failed");
+            ActorCalibration cal = File.Exists(bundleCfg)
+                ? GsseqContainer.ParseCalibrationObject(JObject.Parse(File.ReadAllText(bundleCfg)))
+                : null;
+            using var f0 = FtcDecoder.DecodeSegment(bytes, seq.Segments[0].ByteStart, seq.Segments[0].ByteEnd, cal);
+            Assert(f0 != null && f0.Count > 10000, $"Expected >10k splats in menggu-dance seg0, got {f0?.Count ?? 0}");
+            Console.WriteLine($"         menggu-dance: {seq.Segments.Length} segment(s), {seq.TotalDurationSec:F2}s, seg0={f0.Count} splats");
         }
     }
 }

@@ -21,6 +21,9 @@ namespace Lumina.Core
         public Float3? Position;
         public Float3? LookAt;
         public string LanUrl;
+        public string SnapMode;
+        public double? AppearSec;
+        public double? DissolveSec;
     }
 
     /// <summary>
@@ -112,7 +115,10 @@ namespace Lumina.Core
                 YawDeg = obj.Value<float?>("yaw") ?? obj.Value<float?>("yawDeg"),
                 PitchDeg = obj.Value<float?>("pitch") ?? obj.Value<float?>("pitchDeg"),
                 Distance = obj.Value<float?>("distance"),
-                LanUrl = obj.Value<string>("url") ?? obj.Value<string>("lanUrl")
+                LanUrl = obj.Value<string>("url") ?? obj.Value<string>("lanUrl"),
+                SnapMode = obj.Value<string>("mode") ?? obj.Value<string>("kind") ?? obj.Value<string>("snapMode"),
+                AppearSec = obj.Value<double?>("appearSec") ?? obj.Value<double?>("appear"),
+                DissolveSec = obj.Value<double?>("dissolveSec") ?? obj.Value<double?>("dissolve")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

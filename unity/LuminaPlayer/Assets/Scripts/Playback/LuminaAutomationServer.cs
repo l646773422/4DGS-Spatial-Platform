@@ -338,7 +338,30 @@ namespace Lumina.Playback
                 clickable.Add("dock:exit");
                 clickable.Add("dock:refl");
                 clickable.Add("dock:fusion");
+                clickable.Add("dock:swap");
+                clickable.Add("dock:guide");
                 clickable.Add("dock:sandbox");
+            }
+
+            var timedPropsArr = new JArray();
+            if (props != null)
+            {
+                var tInfos = props.GetTimedPropInfos();
+                for (int i = 0; i < tInfos.Count; i++)
+                {
+                    var tp = tInfos[i];
+                    timedPropsArr.Add(new JObject
+                    {
+                        ["id"] = tp.Id,
+                        ["assetId"] = tp.AssetId,
+                        ["appearSec"] = double.IsInfinity(tp.AppearSec) ? -1.0 : Math.Round(tp.AppearSec, 3),
+                        ["dissolveSec"] = double.IsInfinity(tp.DissolveSec) ? -1.0 : Math.Round(tp.DissolveSec, 3),
+                        ["persists"] = tp.Persists,
+                        ["visible"] = tp.Visible,
+                        ["opacity"] = Math.Round(tp.Opacity, 3),
+                        ["isHeld"] = tp.IsHeld
+                    });
+                }
             }
 
             return new JObject
@@ -367,8 +390,27 @@ namespace Lumina.Playback
                 ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
                 ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
                 ["hasWaterPlane"] = stage != null && stage.HasWaterPlane,
-                ["propsVisible"] = props != null && props.ShowcaseTableActive,
+                ["propsVisible"] = props != null && (props.ShowcaseTableActive || props.ActivePropCount > 0),
                 ["activePropCount"] = props != null ? props.ActivePropCount : 0,
+                ["spawnedPropCount"] = props != null ? props.SpawnedPropCount : 0,
+                ["hasTimedProps"] = props != null && props.HasTimedProps,
+                ["timedProps"] = timedPropsArr,
+                ["gestureGuideOpen"] = ctrl != null && ctrl.GestureGuideOpen,
+                ["gestureGuideAtlasLoaded"] = ctrl != null && ctrl.GestureGuideAtlasLoaded,
+                ["gestureGuideCardCount"] = ctrl != null ? ctrl.GestureGuideCardCount : 0,
+                ["canSwapActor"] = ctrl != null && ctrl.CanSwapActor,
+                ["hasSwapRoster"] = ctrl != null && ctrl.HasSwapRoster,
+                ["swapRosterCount"] = ctrl != null ? ctrl.SwapRosterCount : 0,
+                ["isActorSwapping"] = ctrl != null && ctrl.IsActorSwapping,
+                ["actorSwapPhase"] = ctrl?.ActorSwapPhaseName ?? "Idle",
+                ["actorSwapScanProgress"] = ctrl != null ? Math.Round(ctrl.ActorSwapScanProgress, 3) : 1.0,
+                ["activeActorId"] = ctrl?.ActiveActorId ?? "id01",
+                ["activeActorName"] = ctrl?.ActiveActorName ?? "",
+                ["completedSwapCount"] = ctrl != null ? ctrl.CompletedSwapCount : 0,
+                ["lastSnapKind"] = ctrl?.LastSnapKind ?? "none",
+                ["lastSnapAction"] = ctrl?.LastSnapAction ?? "none",
+                ["lastSnapStrength"] = ctrl != null ? Math.Round(ctrl.LastSnapStrength, 3) : 0.0,
+                ["snapTriggerCount"] = ctrl != null ? ctrl.SnapTriggerCount : 0,
                 ["lotusActive"] = ctrl?.lotusRelic != null && ctrl.lotusRelic.IsActive,
                 ["audioLoaded"] = audio != null && audio.IsMainLoaded,
                 ["audioPlaying"] = audio != null && audio.IsPlaying,
@@ -383,7 +425,9 @@ namespace Lumina.Playback
                 ["recentErrors"] = recentArr,
                 ["availableActions"] = new JArray(
                     "open_show", "start_show", "skip_opening", "switch_stage",
-                    "toggle_water_reflection", "toggle_props", "toggle_mr", "toggle_lotus",
+                    "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
+                    "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "trigger_snap",
+                    "toggle_mr", "toggle_lotus",
                     "click_dock", "back_to_lobby", "set_camera", "seek", "quit"),
                 ["clickableElements"] = clickable
             };
@@ -463,6 +507,48 @@ namespace Lumina.Playback
                         await controller.SetPropsVisibleAsync(want);
                         detail["propsVisible"] = controller.propManager != null && controller.propManager.ShowcaseTableActive;
                         detail["activePropCount"] = controller.propManager != null ? controller.propManager.ActivePropCount : 0;
+                        break;
+                    }
+                    case "load_timed_props_demo":
+                    {
+                        double appearSec = req.AppearSec ?? 12.0;
+                        double dissolveSec = req.DissolveSec ?? 20.0;
+                        await controller.LoadTimedPropsDemoAsync(appearSec, dissolveSec);
+                        detail["appearSec"] = appearSec;
+                        detail["dissolveSec"] = dissolveSec;
+                        detail["spawnedPropCount"] = controller.propManager != null ? controller.propManager.SpawnedPropCount : 0;
+                        detail["activePropCount"] = controller.propManager != null ? controller.propManager.ActivePropCount : 0;
+                        break;
+                    }
+                    case "toggle_gesture_guide":
+                    {
+                        bool want = req.Enabled ?? !controller.GestureGuideOpen;
+                        controller.SetGestureGuideOpen(want);
+                        detail["gestureGuideOpen"] = controller.GestureGuideOpen;
+                        detail["gestureGuideAtlasLoaded"] = controller.GestureGuideAtlasLoaded;
+                        detail["gestureGuideCardCount"] = controller.GestureGuideCardCount;
+                        break;
+                    }
+                    case "trigger_slap_swipe":
+                    case "swap_cast":
+                    {
+                        bool triggered = controller.TriggerActorSwap();
+                        detail["triggered"] = triggered;
+                        detail["isActorSwapping"] = controller.IsActorSwapping;
+                        detail["actorSwapPhase"] = controller.ActorSwapPhaseName;
+                        detail["activeActorId"] = controller.ActiveActorId;
+                        break;
+                    }
+                    case "trigger_snap":
+                    {
+                        bool isCharged = string.Equals(req.SnapMode, "charged", StringComparison.OrdinalIgnoreCase) ||
+                                         string.Equals(req.SnapMode, "charge", StringComparison.OrdinalIgnoreCase);
+                        SnapTriggerKind kind = isCharged ? SnapTriggerKind.Charged : SnapTriggerKind.Quick;
+                        SnapActionDecision decision = controller.TriggerSnap(kind);
+                        detail["snapKind"] = isCharged ? "charged" : "quick";
+                        detail["snapAction"] = decision.Action.ToString();
+                        detail["strength"] = Math.Round(decision.Strength, 3);
+                        detail["standby"] = controller.IsStandby;
                         break;
                     }
                     case "toggle_mr":

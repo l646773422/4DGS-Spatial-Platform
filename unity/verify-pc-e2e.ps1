@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage2",
     [int]$Port = 18765,
     [int]$Width = 1280,
     [int]$Height = 720
@@ -180,6 +180,51 @@ try {
     Start-Sleep -Milliseconds 600
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
 
+    # Step 3B: Stage 2 - 8-Group Animated Gesture Guide Tray (offline gesture-sprites.png)
+    Write-Host "`n[Step 3B] Stage 2: 8-Group Animated Gesture Guide Tray" -ForegroundColor Yellow
+    $rGuideOpen = Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $true }
+    Assert-True ($rGuideOpen.ok -eq $true -and $rGuideOpen.gestureGuideOpen -eq $true) "Opened 8-group Gesture Guide Tray"
+    $guideState = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if ($st.gestureGuideOpen -and $st.gestureGuideAtlasLoaded -and $st.gestureGuideCardCount -eq 8) { return $st }
+        return $null
+    } 5000 150
+    if ($null -eq $guideState) { $guideState = Invoke-AutoGet "/state" 5 }
+    Assert-True ($guideState.gestureGuideOpen -eq $true -and $guideState.gestureGuideAtlasLoaded -eq $true -and $guideState.gestureGuideCardCount -eq 8) "Gesture Guide loaded offline atlas (8/8 animated cards)"
+    Start-Sleep -Milliseconds 400
+    Save-AutoScreenshot "03b_gesture_guide_tray.png" | Out-Null
+    $rGuideClose = Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $false }
+    Assert-True ($rGuideClose.ok -eq $true -and $rGuideClose.gestureGuideOpen -eq $false) "Closed Gesture Guide Tray cleanly"
+
+    # Step 3C: Stage 2 - Horizontal Slap Swipe & x-swap-cast Dual-Actor Scan Transition (id01 -> menggu-dance)
+    Write-Host "`n[Step 3C] Stage 2: Slap Swipe & x-swap-cast Dual-Actor Scan Transition" -ForegroundColor Yellow
+    $preSwapState = Invoke-AutoGet "/state" 5
+    Assert-True ($preSwapState.hasSwapRoster -eq $true -and $preSwapState.swapRosterCount -ge 2 -and $preSwapState.activeActorId -eq "id01") "Offline dual-actor swap roster ready (count=$($preSwapState.swapRosterCount), active=$($preSwapState.activeActorId))"
+    $rSwap = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
+    Assert-True ($rSwap.ok -eq $true -and $rSwap.triggered -eq $true -and $rSwap.isActorSwapping -eq $true) "Triggered slap swipe -> x-swap-cast scan transition (phase=$($rSwap.actorSwapPhase))"
+    # Re-entrant guard: triggering again mid-swap must be rejected cleanly without error
+    $rSwapDup = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
+    Assert-True ($rSwapDup.ok -eq $true -and $rSwapDup.triggered -eq $false) "Rapid consecutive slap swipe rejected while transition in flight"
+    # Capture mid-scan transition frame (ScanOut / ScanIn holographic scanline)
+    $midSwapState = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if ($st.isActorSwapping -and ($st.actorSwapPhase -eq "ScanOut" -or $st.actorSwapPhase -eq "ScanIn") -and $st.actorSwapScanProgress -gt 0.12 -and $st.actorSwapScanProgress -lt 0.88) { return $st }
+        return $null
+    } 4000 60
+    if ($null -eq $midSwapState) { $midSwapState = Invoke-AutoGet "/state" 5 }
+    Write-Host "  [INFO] Mid-swap state: phase=$($midSwapState.actorSwapPhase) scan=$($midSwapState.actorSwapScanProgress) active=$($midSwapState.activeActorId)"
+    Save-AutoScreenshot "03c_actor_swap_scan.png" | Out-Null
+    # Wait for swap completion -> menggu-dance rendered live
+    $postSwapState = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if (-not $st.isActorSwapping -and $st.completedSwapCount -ge 1 -and $st.activeActorId -eq "menggu-dance" -and $st.splatCount -gt 30000) { return $st }
+        return $null
+    } 10000 150
+    if ($null -eq $postSwapState) { $postSwapState = Invoke-AutoGet "/state" 5 }
+    Assert-True (-not $postSwapState.isActorSwapping -and $postSwapState.completedSwapCount -ge 1 -and $postSwapState.activeActorId -eq "menggu-dance" -and $postSwapState.splatCount -gt 30000) "Dual-actor swap completed offline -> active=$($postSwapState.activeActorId) ($($postSwapState.activeActorName), splats=$($postSwapState.splatCount))"
+    Start-Sleep -Milliseconds 350
+    Save-AutoScreenshot "03d_actor_swap_menggu.png" | Out-Null
+
     # Step 4: Enable Water Reflection + 3DGS Showcase Props Table -> verify reflection, upright table, 0 RenderGraph errors
     Write-Host "`n[Step 4] Yangshuo Water Reflection + 3DGS Props Table" -ForegroundColor Yellow
     $rRefl = Invoke-AutoAction @{ action = "toggle_water_reflection"; enabled = $true }
@@ -219,6 +264,48 @@ try {
     $celState = Invoke-AutoGet "/state" 5
     Assert-True ($celState.currentStageId -eq "celestial-pavilion" -and $celState.audioLoaded -eq $true -and $celState.audioSourceStageId -eq "celestial-pavilion") "Celestial Pavilion live with own audio"
     Save-AutoScreenshot "06_traditional_stage.png" | Out-Null
+
+    # Step 6B: Stage 2 - 3DGS Props AppearSec/DissolveSec Time Window (before / inside / after / scrub-back)
+    Write-Host "`n[Step 6B] Stage 2: 3DGS Props AppearSec/DissolveSec Time Window" -ForegroundColor Yellow
+    $rTimed = Invoke-AutoAction @{ action = "load_timed_props_demo"; appearSec = 12.0; dissolveSec = 19.0 }
+    Assert-True ($rTimed.ok -eq $true -and $rTimed.spawnedPropCount -ge 6) "Loaded timed showcase table + 5 props [12.0s, 19.0s] (spawned=$($rTimed.spawnedPropCount))"
+    Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
+    Start-Sleep -Milliseconds 300
+    $tpBefore = Invoke-AutoGet "/state" 5
+    Assert-True ($tpBefore.activePropCount -eq 0) "Before AppearSec (t=$($tpBefore.playbackClock)s < 12s): activePropCount == 0 (got $($tpBefore.activePropCount))"
+
+    Invoke-AutoAction @{ action = "seek"; timeSec = 15.0 } | Out-Null
+    Invoke-AutoAction @{ action = "set_camera"; yaw = 0; pitch = 7; distance = 4.4 } | Out-Null
+    Start-Sleep -Milliseconds 400
+    $tpDuring = Invoke-AutoGet "/state" 5
+    Assert-True ($tpDuring.activePropCount -ge 6) "Inside [AppearSec, DissolveSec] (t=$($tpDuring.playbackClock)s): activePropCount == 6 (got $($tpDuring.activePropCount))"
+    Save-AutoScreenshot "06b_timed_props_visible.png" | Out-Null
+
+    Invoke-AutoAction @{ action = "seek"; timeSec = 22.0 } | Out-Null
+    Start-Sleep -Milliseconds 350
+    $tpAfter = Invoke-AutoGet "/state" 5
+    Assert-True ($tpAfter.activePropCount -eq 0) "After DissolveSec (t=$($tpAfter.playbackClock)s > 19s): activePropCount == 0 (got $($tpAfter.activePropCount))"
+    Save-AutoScreenshot "06c_timed_props_dissolved.png" | Out-Null
+
+    # Scrub backward into window to verify deterministic seek consistency
+    Invoke-AutoAction @{ action = "seek"; timeSec = 15.0 } | Out-Null
+    Start-Sleep -Milliseconds 250
+    $tpScrubBack = Invoke-AutoGet "/state" 5
+    Assert-True ($tpScrubBack.activePropCount -ge 6) "Scrub backward to t=15s restores timed props cleanly (activePropCount=$($tpScrubBack.activePropCount))"
+    Invoke-AutoAction @{ action = "toggle_props"; enabled = $false } | Out-Null
+
+    # Step 6C: Stage 2 - Quick vs Charged Snap Distinction
+    Write-Host "`n[Step 6C] Stage 2: Quick vs Charged Snap Distinction" -ForegroundColor Yellow
+    $rQuick = Invoke-AutoAction @{ action = "trigger_snap"; mode = "quick" }
+    Assert-True ($rQuick.ok -eq $true -and $rQuick.snapKind -eq "quick" -and $rQuick.snapAction -eq "LiveQuickCue" -and $rQuick.standby -eq $false) "Quick snap during live show fires LiveQuickCue without returning to standby (strength=$($rQuick.strength))"
+    Start-Sleep -Milliseconds 250
+    $rCharged = Invoke-AutoAction @{ action = "trigger_snap"; mode = "charged" }
+    Assert-True ($rCharged.ok -eq $true -and $rCharged.snapKind -eq "charged" -and $rCharged.snapAction -eq "ReturnToStandby" -and $rCharged.standby -eq $true) "Charged snap during live show returns cleanly to Standby Plaque (strength=$($rCharged.strength))"
+    Start-Sleep -Milliseconds 350
+    Save-AutoScreenshot "06d_charged_snap_standby.png" | Out-Null
+    $rReignite = Invoke-AutoAction @{ action = "trigger_snap"; mode = "quick" }
+    Assert-True ($rReignite.ok -eq $true -and $rReignite.snapAction -eq "IgniteFromStandby" -and $rReignite.standby -eq $false) "Quick snap in standby raises curtain (IgniteFromStandby)"
+    Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
 
     # Step 7: Toggle MR Mode on PC -> verify desktop fallback hint visible
     Write-Host "`n[Step 7] Toggle MR Mode -> Desktop Fallback Hint" -ForegroundColor Yellow
