@@ -190,14 +190,15 @@ export function resolveFilterUniforms(slot, visibleCount, cfg, comparing = false
 
 export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = {
  value: 'alphaValue', kept: 'alphaKept', ratio: 'alphaRatio',
-}) {
- if (!cfg || cfg.mode !== 'budget') {
+}, mergeInfo = null) {
+ if (!cfg || (cfg.mode !== 'budget' && cfg.mode !== 'merge')) {
   return alphaSummary(slot, visibleCount, cfg?.alpha ?? 0, comparing, ids);
  }
+ const isMerge = cfg.mode === 'merge';
  const cap = Math.floor(Number(cfg.maxPoints) || 0);
  $(ids.value).textContent = comparing
   ? '原图对比中（不限）'
-  : cap > 0 ? '≤ ' + formatBudgetLabel(cap) : '不限';
+  : cap > 0 ? (isMerge ? '合并 ≤ ' : '≤ ') + formatBudgetLabel(cap) : '不限';
  const keptEl = $(ids.kept), ratioEl = $(ids.ratio);
  keptEl.classList.remove('ok', 'warn');
  if (!slot && !visibleCount) {
@@ -213,8 +214,30 @@ export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = 
  if (visibleCount <= cap) {
   keptEl.textContent = fmt(visibleCount);
   keptEl.classList.add(visibleCount > budget ? 'warn' : 'ok');
-  ratioEl.textContent = '未超预算（0 裁剪）';
+  ratioEl.textContent = isMerge ? '未超预算（0 合并）' : '未超预算（0 裁剪）';
   return visibleCount;
+ }
+ if (isMerge) {
+  if (mergeInfo?.pending) {
+   keptEl.textContent = '计算中…';
+   keptEl.classList.add('warn');
+   ratioEl.textContent = '矩匹配合并中';
+   return null;
+  }
+  if (mergeInfo?.error) {
+   keptEl.textContent = '合并失败';
+   keptEl.classList.add('warn');
+   ratioEl.textContent = mergeInfo.error;
+   return null;
+  }
+  const outCount = mergeInfo?.count ?? Math.min(visibleCount, cap);
+  const keptPct = visibleCount > 0 ? outCount * 100 / visibleCount : 0;
+  const cutPct = Math.max(0, 100 - keptPct);
+  const msTag = mergeInfo?.elapsedMs != null ? ' · ' + Math.round(mergeInfo.elapsedMs) + 'ms' : '';
+  keptEl.textContent = fmt(outCount);
+  keptEl.classList.add(outCount > budget ? 'warn' : 'ok');
+  ratioEl.textContent = '合并保留 ' + keptPct.toFixed(1) + '%（减 ' + cutPct.toFixed(1) + '%' + msTag + '）';
+  return outCount;
  }
  const res = resolveBudgetFilter(slot, visibleCount, cap);
  if (res.kept == null) {
@@ -356,7 +379,7 @@ function sampledBounds({sampledGeometry: samples, model}) {
  return spans.join(' × ') + ' m';
 }
 
-export function frameInfo(seq, actor, frame, fps, filterCfg = null, comparing = false) {
+export function frameInfo(seq, actor, frame, fps, filterCfg = null, comparing = false, mergeInfo = null) {
  const m = actor.metrics, f = seq.frames[m.currentFrame];
  $('cursor').setAttribute('d', 'M' + x(m.currentFrame, seq.frames.length) + ' 0V100');
  $('index').textContent = m.currentFrame + 1;
@@ -371,5 +394,5 @@ export function frameInfo(seq, actor, frame, fps, filterCfg = null, comparing = 
  $('calibration').textContent = (seq.actorCalibration ? '显式标定' : '首帧估算') +
   ' / ' + actor.config.referenceHeight.toFixed(3) + ' m';
  $('bounds').textContent = sampledBounds(frame);
- filterSummary(frame.slot, m.points, filterCfg ?? {mode:'alpha', alpha:0}, comparing);
+ filterSummary(frame.slot, m.points, filterCfg ?? {mode:'alpha', alpha:0}, comparing, undefined, mergeInfo);
 }

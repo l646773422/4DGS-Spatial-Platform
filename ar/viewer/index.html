@@ -45,6 +45,7 @@
       <strong>左侧</strong>
       <div class="mode-pills" id="leftModePills">
        <button type="button" data-mode="budget" aria-pressed="true">预算</button>
+       <button type="button" data-mode="merge" aria-pressed="false">合并</button>
        <button type="button" data-mode="alpha" aria-pressed="false">Alpha</button>
       </div>
       <span id="leftAlphaValue">不限</span>
@@ -84,6 +85,7 @@
       <strong>右侧</strong>
       <div class="mode-pills" id="rightModePills">
        <button type="button" data-mode="budget" aria-pressed="true">预算</button>
+       <button type="button" data-mode="merge" aria-pressed="false">合并</button>
        <button type="button" data-mode="alpha" aria-pressed="false">Alpha</button>
       </div>
       <span id="rightAlphaValue">≤ 12 万</span>
@@ -164,7 +166,8 @@
    <h2>点云裁剪 <span id="alphaHeadRight"><span id="alphaValue">不限</span><button id="splitToggle" type="button" aria-pressed="false" disabled>分屏对比</button></span></h2>
    <div id="singleAlphaControls">
     <div class="mode-tabs" id="filterModeTabs" role="tablist" aria-label="裁剪模式">
-     <button id="filterModeBudget" type="button" data-mode="budget" aria-pressed="true" disabled>预算上限（视觉贡献）</button>
+     <button id="filterModeBudget" type="button" data-mode="budget" aria-pressed="true" disabled>视觉贡献裁剪</button>
+     <button id="filterModeMerge" type="button" data-mode="merge" aria-pressed="false" disabled>矩匹配合并</button>
      <button id="filterModeAlpha" type="button" data-mode="alpha" aria-pressed="false" disabled>Alpha 阈值</button>
     </div>
     <div id="budgetControlBox">
@@ -199,7 +202,7 @@
     </div>
     <div class="row">裁剪后 <b id="alphaKept">—</b><span id="alphaRatio">—</span></div>
    </div>
-   <div id="splitAlphaHint" hidden>分屏对比中：左右面板可各自切换「预算上限（贡献度）」或「Alpha 阈值」</div>
+   <div id="splitAlphaHint" hidden>分屏对比中：左右面板可各自切换「视觉贡献裁剪」「矩匹配合并」或「Alpha 阈值」</div>
    <div class="alpha-metrics" id="alphaMetrics" title="基于无网格前景主体区域（ROI）对比计算">
     <div class="row"><span id="metricScope">质量（主体 ROI）</span><b id="metricMaxDiff">—</b></div>
     <div class="metric-grid">

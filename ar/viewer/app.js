@@ -1,4 +1,4 @@
-import {ActorPlayer} from '../actor.js';
+import {ActorPlayer, localCamera} from '../actor.js';
 import {openViewerFiles} from './formats.js';
 import {inspectGsseqFile} from '../ply-sequence-source.js';
 import {localEntry} from '../xr/premiere/remote-sequence.js';
@@ -45,12 +45,189 @@ const camera = orbit(canvas, () => { scheduleMetrics(160); invalidate(); });
 const LEFT_IDS = {value:'leftAlphaValue', kept:'leftAlphaKept', ratio:'leftAlphaRatio'};
 const RIGHT_IDS = {value:'rightAlphaValue', kept:'rightAlphaKept', ratio:'rightAlphaRatio'};
 
-const isCfgActive = cfg => cfg.mode === 'budget' ? cfg.maxPoints > 0 : cfg.alpha > 0;
-const cfgSignature = cfg => cfg.mode === 'budget' ? 'b:' + cfg.maxPoints : 'a:' + cfg.alpha.toFixed(3);
+const isCfgActive = cfg => (cfg.mode === 'budget' || cfg.mode === 'merge') ? cfg.maxPoints > 0 : cfg.alpha > 0;
+const cfgSignature = cfg => cfg.mode === 'budget'
+ ? 'b:' + cfg.maxPoints
+ : cfg.mode === 'merge' ? 'm:' + cfg.maxPoints : 'a:' + cfg.alpha.toFixed(3);
 const cfgShortLabel = cfg => cfg.mode === 'budget'
  ? (cfg.maxPoints > 0 ? formatBudgetLabel(cfg.maxPoints) : '原图')
- : (cfg.alpha > 0 ? 'α' + cfg.alpha.toFixed(3) : '原图');
+ : cfg.mode === 'merge'
+  ? (cfg.maxPoints > 0 ? '合并 ' + formatBudgetLabel(cfg.maxPoints) : '原图')
+  : (cfg.alpha > 0 ? 'α' + cfg.alpha.toFixed(3) : '原图');
 const fmtInt = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
+
+let mergeWorker = null;
+let mergeReqSeq = 0;
+const mergeCache = new Map(); // slotKey -> { status:'pending'|'ready'|'error', slot, count, elapsedMs, sortedBack, sorting, error, lastUsed }
+let mergeGpuSlots = [];
+
+function mergeSlotKey(frameIndex, maxPoints) {
+ const iso = seq?.codec === 'sog-quantized' && $('filter').checked ? 1 : 0;
+ return frameIndex + ':' + maxPoints + ':' + iso;
+}
+
+function disposeMergeState() {
+ if (mergeWorker) {
+  mergeWorker.terminate();
+  mergeWorker = null;
+ }
+ mergeCache.clear();
+ mergeGpuSlots = [];
+ mergeReqSeq++;
+}
+
+function ensureMergeWorker() {
+ if (mergeWorker) return mergeWorker;
+ mergeWorker = new Worker(new URL('./moment-merge-worker.js', import.meta.url));
+ mergeWorker.onmessage = async ({data}) => {
+  if (!actor?.metrics.ready || !seq) return;
+  const entry = mergeCache.get(data.slotKey);
+  if (!entry) return;
+  if (data.type === 'error') {
+   if (entry.reqId === data.requestId) {
+    entry.status = 'error';
+    entry.error = data.message || '合并失败';
+    refreshMergeUi();
+   }
+   return;
+  }
+  if (data.type === 'sorted') {
+   entry.sorting = false;
+   if (entry.status === 'ready' && entry.slot && !entry.slot.released && actor?.renderer) {
+    actor.renderer.uploadOrderImmediate(entry.slot, data.order);
+    entry.sortedBack = entry.pendingBack || entry.sortedBack;
+    entry.pendingBack = null;
+    invalidate();
+   }
+   return;
+  }
+  if (data.type === 'sort-miss') {
+   entry.sorting = false;
+   return;
+  }
+  if (data.type === 'merged' && entry.reqId === data.requestId) {
+   try {
+    let slot = entry.slot;
+    if (!slot || slot.released) {
+     if (mergeGpuSlots.length < 2) {
+      slot = actor.renderer.createStaticSlot('viewer-merge-' + mergeGpuSlots.length);
+      mergeGpuSlots.push(slot);
+     } else {
+      // Reuse the least recently used merge slot
+      let lruKey = null, lruTime = Infinity;
+      for (const [k, v] of mergeCache.entries()) {
+       if (k !== data.slotKey && v.slot && v.lastUsed < lruTime) {
+        lruTime = v.lastUsed;
+        lruKey = k;
+       }
+      }
+      if (lruKey) {
+       slot = mergeCache.get(lruKey).slot;
+       mergeCache.delete(lruKey);
+      } else {
+       slot = mergeGpuSlots[0];
+      }
+     }
+    }
+    await actor.renderer.uploadStaticSlot(slot, data.frame);
+    if (!actor?.metrics.ready || mergeCache.get(data.slotKey) !== entry) return;
+    entry.slot = slot;
+    entry.status = 'ready';
+    entry.count = data.stats?.outputCount ?? data.frame.count;
+    entry.elapsedMs = data.stats?.elapsedMs ?? null;
+    entry.sortedBack = entry.initBack || [0, 0, 1];
+    entry.lastUsed = performance.now();
+    refreshMergeUi();
+    scheduleMetrics(60);
+    invalidate();
+   } catch (err) {
+    entry.status = 'error';
+    entry.error = err?.message || String(err);
+    refreshMergeUi();
+   }
+  }
+ };
+ return mergeWorker;
+}
+
+async function readFrameArrayBuffer(frameIndex) {
+ const frame = seq?.frames?.[frameIndex];
+ if (!frame) throw new Error('帧索引无效');
+ if (typeof seq.reader?.frame === 'function') return await seq.reader.frame(frameIndex);
+ const src = frame.file ?? seq.reader;
+ if (typeof src?.slice === 'function') {
+  return await src.slice(frame.offset, frame.offset + frame.byteLength).arrayBuffer();
+ }
+ throw new Error('当前素材来源不支持矩匹配合并预览');
+}
+
+function getMergeEntryForCfg(cfg, comparing = false) {
+ if (comparing || !cfg || cfg.mode !== 'merge' || !(cfg.maxPoints > 0) || !actor?.metrics.ready || !seq) return null;
+ const vis = actor.metrics.points ?? 0;
+ if (vis > 0 && vis <= cfg.maxPoints) return null;
+ if (!['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)) {
+  return {status:'error', error:'仅支持 PLY/SOG2/4DV1'};
+ }
+ const frameIndex = actor.metrics.currentFrame ?? 0;
+ const key = mergeSlotKey(frameIndex, cfg.maxPoints);
+ const existing = mergeCache.get(key);
+ if (existing) {
+  existing.lastUsed = performance.now();
+  return existing;
+ }
+ // Launch async merge in worker
+ const reqId = ++mergeReqSeq;
+ const camBack = lastFrame?.model
+  ? localCamera(lastFrame.model, camera.matrices().view).back
+  : [0, 0, 1];
+ const entry = {status:'pending', reqId, slot:null, count:null, elapsedMs:null, initBack:[...camBack], sortedBack:null, sorting:false, error:null, lastUsed:performance.now()};
+ mergeCache.set(key, entry);
+ const worker = ensureMergeWorker();
+ const codec = seq.codec;
+ const filterIsolated = codec === 'sog-quantized' && $('filter').checked;
+ readFrameArrayBuffer(frameIndex).then(buffer => {
+  if (mergeCache.get(key) !== entry || !mergeWorker) return;
+  worker.postMessage(
+   {type:'merge', requestId:reqId, slotKey:key, codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack},
+   [buffer]
+  );
+ }).catch(err => {
+  if (mergeCache.get(key) !== entry) return;
+  entry.status = 'error';
+  entry.error = err?.message || String(err);
+  refreshMergeUi();
+ });
+ return entry;
+}
+
+function maybeResortMergeEntry(entry, slotKey, frame, view) {
+ if (!entry || entry.status !== 'ready' || entry.sorting || !mergeWorker || !frame?.model) return;
+ const back = localCamera(frame.model, view).back;
+ const sb = entry.sortedBack;
+ const dot = sb ? (back[0] * sb[0] + back[1] * sb[1] + back[2] * sb[2]) : -1;
+ if (dot >= 0.995) return;
+ entry.sorting = true;
+ entry.pendingBack = [...back];
+ mergeWorker.postMessage({type:'sort', requestId:++mergeReqSeq, slotKey, cameraBack:back});
+}
+
+function mergeInfoForSummary(cfg, comparing = false) {
+ const entry = getMergeEntryForCfg(cfg, comparing);
+ if (!entry) return null;
+ if (entry.status === 'pending') return {pending:true};
+ if (entry.status === 'error') return {error:entry.error};
+ return {count:entry.count, elapsedMs:entry.elapsedMs};
+}
+
+function refreshMergeUi() {
+ if (!actor?.metrics.ready) return;
+ if (splitCompare) {
+  filterSummary(lastFrame?.slot, actor.metrics.points, leftCfg, false, LEFT_IDS, mergeInfoForSummary(leftCfg, false));
+  filterSummary(lastFrame?.slot, actor.metrics.points, rightCfg, false, RIGHT_IDS, mergeInfoForSummary(rightCfg, false));
+ } else {
+  filterSummary(lastFrame?.slot, actor.metrics.points, singleCfg, comparingAlpha, undefined, mergeInfoForSummary(singleCfg, comparingAlpha));
+ }
+}
 
 class ExportedRangeFile {
  constructor(url, size, name) {
@@ -114,10 +291,11 @@ function buildDefaultExportName() {
  const rawBase = (currentAsset?.mediaId || currentAsset?.name || seq?.name || 'sequence').replace(/\.(gsseq|gseq)$/i, '');
  const cfg = activeExportCfg();
  let tag = 'cropped';
- if (cfg.mode === 'budget' && cfg.maxPoints > 0) {
+ if ((cfg.mode === 'budget' || cfg.mode === 'merge') && cfg.maxPoints > 0) {
+  const prefix = cfg.mode === 'merge' ? 'merge' : 'max';
   tag = cfg.maxPoints >= 1000 && cfg.maxPoints % 1000 === 0
-   ? 'max' + (cfg.maxPoints / 1000) + 'k'
-   : 'max' + cfg.maxPoints;
+   ? prefix + (cfg.maxPoints / 1000) + 'k'
+   : prefix + cfg.maxPoints;
  } else if (cfg.mode === 'alpha' && cfg.alpha > 0) {
   tag = 'alpha' + cfg.alpha.toFixed(3).replace('.', '');
  }
@@ -177,9 +355,26 @@ function syncExportUi() {
 
 function applyFilterToRenderer(cfg, comparing = false) {
  if (!actor?.renderer) return;
+ if (!comparing && cfg?.mode === 'merge') {
+  actor.renderer.minAlpha = 0;
+  actor.renderer.pruneScore = [0, 0, 0, 0];
+  return;
+ }
  const u = resolveFilterUniforms(lastFrame?.slot, actor.metrics.points, cfg, comparing);
  actor.renderer.minAlpha = u.minAlpha;
  actor.renderer.pruneScore = u.pruneScore;
+}
+
+function resolveSlotForCfg(cfg, frame, view, comparing = false) {
+ if (!comparing && cfg?.mode === 'merge' && cfg.maxPoints > 0) {
+  const entry = getMergeEntryForCfg(cfg, false);
+  if (entry?.status === 'ready' && entry.slot && !entry.slot.released) {
+   maybeResortMergeEntry(entry, mergeSlotKey(actor.metrics.currentFrame ?? 0, cfg.maxPoints), frame, view);
+   return {slot:entry.slot, ready:true, pending:false};
+  }
+  if (entry?.status === 'pending') return {slot:frame.slot, ready:false, pending:true};
+ }
+ return {slot:frame.slot, ready:true, pending:false};
 }
 
 function metricPair() {
@@ -193,9 +388,9 @@ function isSameEffect(a, b) {
  if (!isCfgActive(a) && !isCfgActive(b)) return true;
  const vis = actor?.metrics.points ?? 0;
  if (vis > 0) {
-  const ua = resolveFilterUniforms(lastFrame?.slot, vis, a, false);
-  const ub = resolveFilterUniforms(lastFrame?.slot, vis, b, false);
-  if (!ua.active && !ub.active) return true;
+  const aActive = a.mode === 'merge' ? (a.maxPoints > 0 && vis > a.maxPoints) : resolveFilterUniforms(lastFrame?.slot, vis, a, false).active;
+  const bActive = b.mode === 'merge' ? (b.maxPoints > 0 && vis > b.maxPoints) : resolveFilterUniforms(lastFrame?.slot, vis, b, false).active;
+  if (!aActive && !bActive) return true;
  }
  return false;
 }
@@ -236,7 +431,10 @@ function evaluateMetrics(projection, view, frame, accumulation) {
   refReadBuf = new Uint8Array(bytes);
   testReadBuf = new Uint8Array(bytes);
  }
- const clearAndDraw = (cfg, dst) => {
+ const refSlotRes = resolveSlotForCfg(pair.ref, frame, view, false);
+ const testSlotRes = resolveSlotForCfg(pair.test, frame, view, false);
+ if (refSlotRes.pending || testSlotRes.pending) return;
+ const clearAndDraw = (cfg, slotObj, dst) => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.disable(gl.SCISSOR_TEST);
   gl.disable(gl.DEPTH_TEST);
@@ -244,19 +442,19 @@ function evaluateMetrics(projection, view, frame, accumulation) {
   gl.clearColor(background[0] / 255, background[1] / 255, background[2] / 255, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
   applyFilterToRenderer(cfg, false);
-  actor.drawView(projection, view, frame, {accumulation});
+  actor.drawView(projection, view, frame, {accumulation}, slotObj);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, dst);
  };
- clearAndDraw(pair.ref, refReadBuf);
- clearAndDraw(pair.test, testReadBuf);
+ clearAndDraw(pair.ref, refSlotRes.slot, refReadBuf);
+ clearAndDraw(pair.test, testSlotRes.slot, testReadBuf);
  renderImageMetrics(computeImageMetrics(refReadBuf, testReadBuf, W, H, background), pair.scope);
 }
 
 function setAlphaControlsDisabled(disabled) {
  $('budgetSlider').disabled = $('alphaSlider').disabled = $('splitToggle').disabled = disabled;
  $('budgetInput').disabled = $('alphaInput').disabled = disabled;
- $('filterModeBudget').disabled = $('filterModeAlpha').disabled = disabled;
+ $('filterModeBudget').disabled = $('filterModeMerge').disabled = $('filterModeAlpha').disabled = disabled;
  for (const b of $('budgetPresets').children) b.disabled = disabled;
  for (const b of $('alphaPresets').children) b.disabled = disabled;
  $('budgetCompare').disabled = disabled || singleCfg.maxPoints <= 0;
@@ -292,7 +490,7 @@ function syncSplitUi() {
  $('splitDivider').style.left = (splitRatio * 100).toFixed(3) + '%';
 
  syncModePills('leftModePills', leftCfg.mode);
- $('leftBudgetBox').hidden = leftCfg.mode !== 'budget';
+ $('leftBudgetBox').hidden = leftCfg.mode === 'alpha';
  $('leftAlphaBox').hidden = leftCfg.mode !== 'alpha';
  syncSliderAndInput('leftBudgetSlider', 'leftBudgetInput', leftCfg.maxPoints, budgetSliderBase, v => String(v));
  syncSliderAndInput('leftAlphaSlider', 'leftAlphaInput', leftCfg.alpha, .25, v => v > 0 ? v.toFixed(3).replace(/\.?0+$/, '') : '0');
@@ -300,7 +498,7 @@ function syncSplitUi() {
  syncPresets('leftAlphaPresets', 'alpha', leftCfg.alpha);
 
  syncModePills('rightModePills', rightCfg.mode);
- $('rightBudgetBox').hidden = rightCfg.mode !== 'budget';
+ $('rightBudgetBox').hidden = rightCfg.mode === 'alpha';
  $('rightAlphaBox').hidden = rightCfg.mode !== 'alpha';
  syncSliderAndInput('rightBudgetSlider', 'rightBudgetInput', rightCfg.maxPoints, budgetSliderBase, v => String(v));
  syncSliderAndInput('rightAlphaSlider', 'rightAlphaInput', rightCfg.alpha, .25, v => v > 0 ? v.toFixed(3).replace(/\.?0+$/, '') : '0');
@@ -309,15 +507,15 @@ function syncSplitUi() {
 
  if (active) {
   $('alphaValue').textContent = cfgShortLabel(leftCfg) + ' | ' + cfgShortLabel(rightCfg);
-  filterSummary(lastFrame?.slot, actor.metrics.points, leftCfg, false, LEFT_IDS);
-  filterSummary(lastFrame?.slot, actor.metrics.points, rightCfg, false, RIGHT_IDS);
+  filterSummary(lastFrame?.slot, actor.metrics.points, leftCfg, false, LEFT_IDS, mergeInfoForSummary(leftCfg, false));
+  filterSummary(lastFrame?.slot, actor.metrics.points, rightCfg, false, RIGHT_IDS, mergeInfoForSummary(rightCfg, false));
  }
 }
 
 function syncAlphaUi() {
  const budgetSliderBase = Math.max(250000, seq?.frames?.[peak]?.points ?? 0);
  syncModePills('filterModeTabs', singleCfg.mode);
- $('budgetControlBox').hidden = singleCfg.mode !== 'budget';
+ $('budgetControlBox').hidden = singleCfg.mode === 'alpha';
  $('alphaControlBox').hidden = singleCfg.mode !== 'alpha';
  syncSliderAndInput('budgetSlider', 'budgetInput', singleCfg.maxPoints, budgetSliderBase, v => String(v));
  syncSliderAndInput('alphaSlider', 'alphaInput', singleCfg.alpha, .25, v => v > 0 ? v.toFixed(3).replace(/\.?0+$/, '') : '0');
@@ -325,15 +523,15 @@ function syncAlphaUi() {
  syncPresets('alphaPresets', 'alpha', singleCfg.alpha);
  $('budgetCompare').disabled = !actor?.metrics.ready || singleCfg.maxPoints <= 0;
  $('alphaCompare').disabled = !actor?.metrics.ready || singleCfg.alpha <= 0;
- $('budgetCompare').classList.toggle('active', comparingAlpha && singleCfg.mode === 'budget');
+ $('budgetCompare').classList.toggle('active', comparingAlpha && singleCfg.mode !== 'alpha');
  $('alphaCompare').classList.toggle('active', comparingAlpha && singleCfg.mode === 'alpha');
  applyFilterToRenderer(singleCfg, comparingAlpha);
  syncSplitUi();
  if (!splitCompare) {
-  if (actor?.metrics.ready) filterSummary(lastFrame?.slot, actor.metrics.points, singleCfg, comparingAlpha);
-  else $('alphaValue').textContent = singleCfg.mode === 'budget'
-   ? (singleCfg.maxPoints > 0 ? '≤ ' + formatBudgetLabel(singleCfg.maxPoints) : '不限')
-   : (singleCfg.alpha > 0 ? '≥ ' + singleCfg.alpha.toFixed(3) : '关 (≥ 0.000)');
+  if (actor?.metrics.ready) filterSummary(lastFrame?.slot, actor.metrics.points, singleCfg, comparingAlpha, undefined, mergeInfoForSummary(singleCfg, comparingAlpha));
+  else $('alphaValue').textContent = singleCfg.mode === 'alpha'
+   ? (singleCfg.alpha > 0 ? '≥ ' + singleCfg.alpha.toFixed(3) : '关 (≥ 0.000)')
+   : (singleCfg.maxPoints > 0 ? (singleCfg.mode === 'merge' ? '合并 ≤ ' : '≤ ') + formatBudgetLabel(singleCfg.maxPoints) : '不限');
  }
  syncExportUi();
  scheduleMetrics(90);
@@ -389,24 +587,27 @@ function render(now) {
     const W = canvas.width, H = canvas.height;
     const splitPx = Math.max(1, Math.min(W - 1, Math.round(W * splitRatio)));
     const viewport = {x:0, y:0, width:W, height:H};
+    const leftSlot = resolveSlotForCfg(leftCfg, frame, view, false).slot;
     applyFilterToRenderer(leftCfg, false);
     actor.drawView(projection, view, frame, {
      framebuffer:null, viewport, scissor:{x:0, y:0, width:splitPx, height:H}, accumulation,
-    });
+    }, leftSlot);
+    const rightSlot = resolveSlotForCfg(rightCfg, frame, view, false).slot;
     applyFilterToRenderer(rightCfg, false);
     actor.drawView(projection, view, frame, {
      framebuffer:null, viewport, scissor:{x:splitPx, y:0, width:W - splitPx, height:H}, accumulation,
-    });
+    }, rightSlot);
     gl.disable(gl.SCISSOR_TEST);
    } else {
+    const activeSlot = resolveSlotForCfg(singleCfg, frame, view, comparingAlpha).slot;
     applyFilterToRenderer(singleCfg, comparingAlpha);
-    actor.drawView(projection, view, frame, {accumulation});
+    actor.drawView(projection, view, frame, {accumulation}, activeSlot);
    }
    const m = actor.metrics, draw = actor.renderer.lastDrawStats;
    if (m.currentFrame === pending) pending = null;
    if (lastIndex !== m.currentFrame) {
     lastIndex = m.currentFrame;
-    frameInfo(seq, actor, frame, fps(), singleCfg, comparingAlpha);
+    frameInfo(seq, actor, frame, fps(), singleCfg, comparingAlpha, mergeInfoForSummary(singleCfg, comparingAlpha));
     if (splitCompare) syncSplitUi();
     if (!actor.playing) scheduleMetrics(80);
     if (pending == null) $('timeline').value = lastIndex;
@@ -470,6 +671,7 @@ function release() {
  metricTimer = null;
  metricDirty = false;
  refReadBuf = testReadBuf = null;
+ disposeMergeState();
  session?.abort();
  session = null;
  actor?.dispose();
@@ -663,7 +865,11 @@ function bindCustomInput(inputId, cfg, field, clampFn, onUpdate) {
   if (el.value.trim() === '') return;
   const parsed = Number(el.value);
   if (!Number.isFinite(parsed)) return;
-  cfg.mode = field === 'maxPoints' ? 'budget' : 'alpha';
+  if (field === 'maxPoints') {
+   if (cfg.mode !== 'merge') cfg.mode = 'budget';
+  } else {
+   cfg.mode = 'alpha';
+  }
   cfg[field] = clampFn(parsed);
   comparingAlpha = false;
   onUpdate();
@@ -684,7 +890,7 @@ bindCustomInput('leftAlphaInput', leftCfg, 'alpha', clampAlpha, syncAlphaUi);
 bindCustomInput('rightBudgetInput', rightCfg, 'maxPoints', clampBudget, syncAlphaUi);
 bindCustomInput('rightAlphaInput', rightCfg, 'alpha', clampAlpha, syncAlphaUi);
 $('budgetSlider').oninput = e => {
- singleCfg.mode = 'budget';
+ if (singleCfg.mode !== 'merge') singleCfg.mode = 'budget';
  singleCfg.maxPoints = clampBudget(e.target.valueAsNumber);
  comparingAlpha = false;
  syncAlphaUi();
@@ -692,7 +898,7 @@ $('budgetSlider').oninput = e => {
 $('budgetPresets').onclick = e => {
  const btn = e.target.closest('button[data-budget]');
  if (!btn || btn.disabled) return;
- singleCfg.mode = 'budget';
+ if (singleCfg.mode !== 'merge') singleCfg.mode = 'budget';
  singleCfg.maxPoints = Number(btn.dataset.budget);
  comparingAlpha = false;
  syncAlphaUi();
@@ -717,7 +923,7 @@ $('splitToggle').onclick = () => {
  comparingAlpha = false;
  if (splitCompare && isCfgActive(singleCfg)) {
   rightCfg.mode = singleCfg.mode;
-  if (singleCfg.mode === 'budget') rightCfg.maxPoints = singleCfg.maxPoints;
+  if (singleCfg.mode === 'budget' || singleCfg.mode === 'merge') rightCfg.maxPoints = singleCfg.maxPoints;
   else rightCfg.alpha = singleCfg.alpha;
  }
  syncAlphaUi();
@@ -734,10 +940,10 @@ $('rightModePills').onclick = e => {
  rightCfg.mode = btn.dataset.mode;
  syncAlphaUi();
 };
-$('leftBudgetSlider').oninput = e => { leftCfg.mode = 'budget'; leftCfg.maxPoints = clampBudget(e.target.valueAsNumber); syncAlphaUi(); };
-$('rightBudgetSlider').oninput = e => { rightCfg.mode = 'budget'; rightCfg.maxPoints = clampBudget(e.target.valueAsNumber); syncAlphaUi(); };
-$('leftBudgetPresets').onclick = e => { const b = e.target.closest('button[data-budget]'); if (b) { leftCfg.mode = 'budget'; leftCfg.maxPoints = Number(b.dataset.budget); syncAlphaUi(); } };
-$('rightBudgetPresets').onclick = e => { const b = e.target.closest('button[data-budget]'); if (b) { rightCfg.mode = 'budget'; rightCfg.maxPoints = Number(b.dataset.budget); syncAlphaUi(); } };
+$('leftBudgetSlider').oninput = e => { if (leftCfg.mode !== 'merge') leftCfg.mode = 'budget'; leftCfg.maxPoints = clampBudget(e.target.valueAsNumber); syncAlphaUi(); };
+$('rightBudgetSlider').oninput = e => { if (rightCfg.mode !== 'merge') rightCfg.mode = 'budget'; rightCfg.maxPoints = clampBudget(e.target.valueAsNumber); syncAlphaUi(); };
+$('leftBudgetPresets').onclick = e => { const b = e.target.closest('button[data-budget]'); if (b) { if (leftCfg.mode !== 'merge') leftCfg.mode = 'budget'; leftCfg.maxPoints = Number(b.dataset.budget); syncAlphaUi(); } };
+$('rightBudgetPresets').onclick = e => { const b = e.target.closest('button[data-budget]'); if (b) { if (rightCfg.mode !== 'merge') rightCfg.mode = 'budget'; rightCfg.maxPoints = Number(b.dataset.budget); syncAlphaUi(); } };
 $('leftAlphaSlider').oninput = e => { leftCfg.mode = 'alpha'; leftCfg.alpha = clampAlpha(e.target.valueAsNumber); syncAlphaUi(); };
 $('rightAlphaSlider').oninput = e => { rightCfg.mode = 'alpha'; rightCfg.alpha = clampAlpha(e.target.valueAsNumber); syncAlphaUi(); };
 $('leftAlphaPresets').onclick = e => { const b = e.target.closest('button[data-alpha]'); if (b) { leftCfg.mode = 'alpha'; leftCfg.alpha = Number(b.dataset.alpha); syncAlphaUi(); } };
@@ -804,6 +1010,7 @@ $('filter').onchange = async () => {
  const index = pending ?? lastIndex ?? 0, resume = actor.playing;
  $('transport').disabled = $('filter').disabled = true;
  notice('正在重新解码…');
+ disposeMergeState();
  actor.dispose();
  seq.filterIsolated = $('filter').checked;
  try { await loadPlayer(signal, index, resume); }
@@ -864,7 +1071,7 @@ async function runCropExport() {
  const filterIsolated = seq.codec === 'sog-quantized' && $('filter').checked;
  const payload = {
   mode: cfg.mode,
-  maxPoints: cfg.mode === 'budget' ? cfg.maxPoints : 0,
+  maxPoints: (cfg.mode === 'budget' || cfg.mode === 'merge') ? cfg.maxPoints : 0,
   minAlpha: cfg.mode === 'alpha' ? cfg.alpha : 0,
   filterIsolated,
   startFrame,
