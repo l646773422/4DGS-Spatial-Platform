@@ -154,8 +154,8 @@ namespace Lumina.Interaction
 
             bool hasRay = TryGetPointerRay(input, out Ray ray);
             bool pressed = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
-            bool held = XRSettings.isDeviceActive ? input.RightTriggerHeld : input.DesktopLeftClickPressed;
-            bool released = XRSettings.isDeviceActive ? input.RightTriggerReleased : (!input.DesktopLeftClickPressed && IsHeld);
+            bool held = XRSettings.isDeviceActive ? input.RightTriggerHeld : input.DesktopLeftClickHeld;
+            bool released = XRSettings.isDeviceActive ? input.RightTriggerReleased : (input.DesktopLeftClickReleased || (!input.DesktopLeftClickHeld && IsHeld));
 
             if (!IsHeld && hasRay && _col != null && _col.Raycast(ray, out _, 6f))
             {

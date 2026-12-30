@@ -53,6 +53,8 @@ namespace Lumina.Playback
         public bool RightTriggerReleased { get; private set; }
         public bool DesktopClickPressed { get; private set; }
         public bool DesktopLeftClickPressed => DesktopClickPressed;
+        public bool DesktopLeftClickHeld { get; private set; }
+        public bool DesktopLeftClickReleased { get; private set; }
         public bool EscapePressed { get; private set; }
         public bool MutePressed { get; private set; }
         public bool SnapPressed { get; private set; }
@@ -107,6 +109,8 @@ namespace Lumina.Playback
             RightTriggerPressed = false;
             RightTriggerReleased = false;
             DesktopClickPressed = false;
+            DesktopLeftClickHeld = false;
+            DesktopLeftClickReleased = false;
             EscapePressed = false;
             MutePressed = false;
             SnapPressed = false;
@@ -144,8 +148,13 @@ namespace Lumina.Playback
             if (mouse != null)
             {
                 DesktopPointerScreenPos = mouse.position.ReadValue();
-                if (mouse.leftButton.wasPressedThisFrame && (kb == null || !kb.altKey.isPressed))
+                bool noAlt = kb == null || !kb.altKey.isPressed;
+                if (mouse.leftButton.wasPressedThisFrame && noAlt)
                     DesktopClickPressed = true;
+                if (mouse.leftButton.isPressed && noAlt)
+                    DesktopLeftClickHeld = true;
+                if (mouse.leftButton.wasReleasedThisFrame)
+                    DesktopLeftClickReleased = true;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.Space)) PlayPausePressed = true;
@@ -168,6 +177,8 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.L)) ToggleLotusPressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
+            DesktopLeftClickHeld = Input.GetMouseButton(0);
+            if (Input.GetMouseButtonUp(0)) DesktopLeftClickReleased = true;
 #endif
 
             HasRightController = false;

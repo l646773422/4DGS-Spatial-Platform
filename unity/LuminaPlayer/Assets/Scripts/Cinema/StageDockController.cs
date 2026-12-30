@@ -101,15 +101,16 @@ namespace Lumina.Cinema
 
         private static readonly (string Id, float Width)[] Row1Spec =
         {
-            ("replay",   0.104f),
-            ("venue",    0.104f),
-            ("recenter", 0.098f),
-            ("palm",     0.098f),
-            ("lens",     0.104f),
+            ("replay",   0.112f),
+            ("venue",    0.102f),
+            ("recenter", 0.090f),
+            ("palm",     0.090f),
+            ("lens",     0.102f),
+            ("comfort",  0.102f),
             ("refl",     0.118f),
             ("fusion",   0.118f),
-            ("sandbox",  0.118f),
-            ("guide",    0.098f)
+            ("sandbox",  0.128f),
+            ("guide",    0.090f)
         };
 
         private void Awake()
@@ -323,8 +324,8 @@ namespace Lumina.Cinema
                 {
                     if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.93f);
                     else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
-                    else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "sandbox" && st.SandboxProps) ||
-                             (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion))
+                    else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "comfort" && st.ReducedMotion) ||
+                             (c.Id == "sandbox" && st.SandboxProps) || (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
                 }
