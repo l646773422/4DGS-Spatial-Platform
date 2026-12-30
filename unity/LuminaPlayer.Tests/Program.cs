@@ -69,6 +69,10 @@ namespace Lumina.Tests
             Run("AutomationCommandParser Stage 3 actions (lobby_page, quality, flip_book, set_head_pose)", TestAutomationCommandParserStage3);
             Run("DirectorProtocolStateMachine & DirectorSseParser (register, SSE framing, dedup, backoff, telemetry)", TestDirectorProtocolAndSse);
             Run("Stage4StageRegistry (basketball RH->LH transform, sponza GLB extras, audio fallback, hybrid grass)", () => TestStage4StagesAndHybridGrass(repoRoot));
+            Run("Wave 1: DesktopWindowPolicy (default 1600x900/82% sizing, CLI flag override, Alt+Enter/F11 toggle)", TestDesktopWindowPolicy);
+            Run("Wave 1: OpeningReadinessGate (hold before ready, instant release on ready, max-hold timeout)", TestOpeningReadinessGate);
+            Run("Wave 1: SpatialCloudMotion & Yangshuo GLB (cloud flowmap, DrawOrderGroup, grounded raft/bird)", () => TestSpatialCloudAndYangshuoParity(repoRoot));
+            Run("Wave 1: GestureGuideAtlas live bottom strip filtering, layout metrics & reduced-motion FPS", TestGestureGuideDockStrip);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1931,6 +1935,140 @@ namespace Lumina.Tests
             Assert(pdx > 0.04f && MathF.Abs(pdz) < 1e-5f, "Boot parting must push blade outward away from dancer");
             var (farDx, farDz) = Stage4StageRegistry.EvaluateBootParting(2.0f, 0f, 0f, 0f, 0.50f, 0.18f);
             AssertNear(farDx, 0f, 1e-6f, "Far blade must have 0 boot parting");
+        }
+
+        private static void TestDesktopWindowPolicy()
+        {
+            Assert(!DesktopWindowPolicy.HasExplicitScreenArgs(null), "null args should not report explicit screen args");
+            Assert(!DesktopWindowPolicy.HasExplicitScreenArgs(new[] { "LuminaPlayer.exe", "--offline" }), "no screen args");
+            Assert(DesktopWindowPolicy.HasExplicitScreenArgs(new[] { "LuminaPlayer.exe", "-screen-width", "1280", "-screen-height", "720" }), "explicit -screen-width");
+            Assert(DesktopWindowPolicy.HasExplicitScreenArgs(new[] { "LuminaPlayer.exe", "-screen-fullscreen", "0" }), "explicit -screen-fullscreen");
+
+            WindowSizePx fhd = DesktopWindowPolicy.ComputeDefaultWindowSize(1920, 1080);
+            Assert(fhd.Width == 1600 && fhd.Height == 900, $"Expected 1600x900 on 1080p, got {fhd}");
+
+            WindowSizePx qhd = DesktopWindowPolicy.ComputeDefaultWindowSize(2560, 1440);
+            Assert(qhd.Width >= 1920 && qhd.Width <= 2496 && qhd.Height <= 1330 && (qhd.Width & 1) == 0 && (qhd.Height & 1) == 0,
+                $"Invalid 1440p default size: {qhd}");
+
+            WindowSizePx uhd = DesktopWindowPolicy.ComputeDefaultWindowSize(3840, 2160);
+            Assert(uhd.Width <= DesktopWindowPolicy.MaxDefaultWidth && uhd.Height <= DesktopWindowPolicy.MaxDefaultHeight,
+                $"4K default should respect max cap, got {uhd}");
+
+            WindowSizePx laptop = DesktopWindowPolicy.ComputeDefaultWindowSize(1366, 768);
+            Assert(laptop.Width <= 1366 - 64 && laptop.Height <= 768 - 110 && laptop.Width >= 960,
+                $"Small laptop default out of work area: {laptop}");
+
+            DesktopFullscreenTransition toFs = DesktopWindowPolicy.ComputeToggleFullscreen(
+                currentlyFullscreen: false, currentWidth: 1600, currentHeight: 900,
+                savedWindowWidth: 1280, savedWindowHeight: 720, displayWidth: 1920, displayHeight: 1080);
+            Assert(toFs.TargetFullscreen && toFs.TargetWidth == 1920 && toFs.TargetHeight == 1080 &&
+                   toFs.SavedWindowWidth == 1600 && toFs.SavedWindowHeight == 900,
+                "Toggle windowed -> fullscreen must save current windowed size and target native display");
+
+            DesktopFullscreenTransition toWin = DesktopWindowPolicy.ComputeToggleFullscreen(
+                currentlyFullscreen: true, currentWidth: 1920, currentHeight: 1080,
+                savedWindowWidth: toFs.SavedWindowWidth, savedWindowHeight: toFs.SavedWindowHeight,
+                displayWidth: 1920, displayHeight: 1080);
+            Assert(!toWin.TargetFullscreen && toWin.TargetWidth == 1600 && toWin.TargetHeight == 900,
+                "Toggle fullscreen -> windowed must restore saved windowed size");
+        }
+
+        private static void TestOpeningReadinessGate()
+        {
+            var gate = new OpeningReadinessGate(maxHoldSec: 2.0, curtainLeadSec: 0.95);
+            var notReady = new OpeningReadinessSnapshot(stageReady: false, actorReady: true, materialsReady: false);
+            var allReady = new OpeningReadinessSnapshot(stageReady: true, actorReady: true, materialsReady: true);
+
+            // Early in prologue (< 17.05s): never hold even if not ready
+            var dEarly = gate.Evaluate(10.0, 18.0, hasPrologue: true, notReady, 0.016);
+            Assert(!dEarly.IsHolding && Math.Abs(dEarly.EffectiveShowTime - 10.0) < 1e-6, "Should not hold early in prologue");
+
+            // Crossing curtain-lift point (17.05s) while stage is still loading -> must clamp at 17.05s
+            var dHold1 = gate.Evaluate(17.5, 18.0, hasPrologue: true, notReady, 0.2);
+            Assert(dHold1.IsHolding && Math.Abs(dHold1.EffectiveShowTime - 17.05) < 1e-6, "Should hold at intro-0.95 when not ready");
+
+            // Once stage + actor + materials are all ready -> release immediately
+            var dRelease = gate.Evaluate(17.8, 18.0, hasPrologue: true, allReady, 0.016);
+            Assert(!dRelease.IsHolding && Math.Abs(dRelease.EffectiveShowTime - 17.8) < 1e-6, "Should release immediately once ready");
+
+            // Safety timeout fallback prevents infinite stall
+            gate.Reset();
+            OpeningReadinessDecision dTimeout = default;
+            for (int i = 0; i < 15; i++)
+                dTimeout = gate.Evaluate(17.6, 18.0, hasPrologue: true, notReady, 0.2);
+            Assert(!dTimeout.IsHolding && dTimeout.TimedOut && Math.Abs(dTimeout.EffectiveShowTime - 17.6) < 1e-6,
+                "Readiness gate must release via timeout fallback after MaxHoldSec");
+        }
+
+        private static void TestSpatialCloudAndYangshuoParity(string repoRoot)
+        {
+            string ysGlbPath = Path.Combine(repoRoot, "ar", "content", "stages", "yangshuo-karst", "premiere", "stage.glb");
+            byte[] glbBytes = File.ReadAllBytes(ysGlbPath);
+            SpatialEnvGlbMetadata meta = SpatialEnvGlbMetadata.Parse(glbBytes);
+
+            Assert(meta.MaterialsByName.TryGetValue("m_yangshuo_yun", out var yunMat), "m_yangshuo_yun material missing");
+            Assert(yunMat.Cloud != null && yunMat.Cloud.HasFlowMap, "m_yangshuo_yun must carry spatialCloud + hasFlowMap=true");
+            Assert(meta.NodesByName.TryGetValue("e_yangshuo_zuoanzhibei_02", out var zuoanNode) && zuoanNode.SpatialDrawOrder == 10,
+                "e_yangshuo_zuoanzhibei_02 must carry APK DrawOrderGroup order=10");
+            Assert(meta.NodesByName.TryGetValue("e_yangshuo_yun_01", out var yunNode) && yunNode.SpatialDrawOrder == 9,
+                "e_yangshuo_yun_01 must carry APK DrawOrderGroup order=9");
+
+            // Verify rebuilt raft fishing net (m_yangshuo_wang_01) sits next to bird (dist ~26m, NOT old 44.95m!)
+            Assert(meta.NodesByName.TryGetValue("m_yangshuo_wang_01", out var wangNode), "m_yangshuo_wang_01 node missing");
+            Assert(meta.NodesByName.TryGetValue("m_yangshuo_bird_01_02", out var birdNode), "m_yangshuo_bird_01_02 node missing");
+            Assert(MathF.Abs(wangNode.SpatialDist - birdNode.SpatialDist) < 1.5f,
+                $"Raft net dist ({wangNode.SpatialDist}) must match cormorant bird dist ({birdNode.SpatialDist})");
+
+            // Verify SpatialCloudMotion normal vs reduced-motion speed scaling & UV drift
+            SpatialCloudMotionParams cp = SpatialCloudMotion.Resolve(yunMat, "m_yangshuo_yun", "e_yangshuo_yun_01");
+            Assert(cp.IsAnimatedCloud && cp.HasFlowMap && cp.DriftSpeedU > 0.005f, "Resolved Yangshuo cloud motion params invalid");
+            var (u0, _) = SpatialCloudMotion.ComputeUvDrift(0.0, cp, reducedMotion: false);
+            var (u4, _) = SpatialCloudMotion.ComputeUvDrift(4.0, cp, reducedMotion: false);
+            var (u4Slow, _) = SpatialCloudMotion.ComputeUvDrift(4.0, cp, reducedMotion: true);
+            Assert(u4 - u0 > 0.05f, $"Expected visible cloud UV drift over 4s, got {u4 - u0}");
+            AssertNear(u4Slow, u4 * SpatialCloudMotion.ReducedMotionSpeedScale, 1e-5f, "ReducedMotion cloud speed scale");
+
+            // Fallback name-based cloud detection for Xiata/Seychelles even without spatialCloud JSON extras
+            var xiataFallback = SpatialCloudMotion.Resolve(null, "m_Flowmapyun_1", "e_xiata_yun_01");
+            Assert(xiataFallback.IsAnimatedCloud && !xiataFallback.HasFlowMap, "Name-based cloud fallback failed");
+        }
+
+        private static void TestGestureGuideDockStrip()
+        {
+            var ysCfg = new ShowInteractionsConfig
+            {
+                AllowIgnite = false,
+                AllowWaveRipple = false,
+                AllowPropGrab = false,
+                AllowPalmMode = true,
+                AllowTelekinesis = true,
+                AllowXrayLens = true,
+                AllowSnap = true,
+                AllowActorSwap = true
+            };
+            var liveItems = GestureGuideAtlas.BuildDockStripItems(ysCfg, canSwapActor: true, inStandby: false);
+            Assert(liveItems.Count == 5, $"Expected 5 live gestures for Yangshuo, got {liveItems.Count}");
+            Assert(liveItems[0].Key == "snap" && liveItems[1].Key == "swap" && liveItems[2].Key == "move" &&
+                   liveItems[3].Key == "lens" && liveItems[4].Key == "palm",
+                "Yangshuo dock strip gesture ordering mismatch");
+
+            var standbyItems = GestureGuideAtlas.BuildDockStripItems(ysCfg, canSwapActor: true, inStandby: true);
+            Assert(standbyItems[0].Enabled && standbyItems[0].StandbyReady, "Snap must remain active/highlighted in standby");
+            Assert(!standbyItems[1].Enabled, "Non-standby gestures must dim in standby");
+
+            var singleActorItems = GestureGuideAtlas.BuildDockStripItems(ysCfg, canSwapActor: false, inStandby: false);
+            Assert(singleActorItems.Count == 4, $"Swap must hide when canSwapActor=false, got {singleActorItems.Count}");
+
+            GestureGuideAtlas.ComputeDockStripTileMetrics(5, 1280f, 210f,
+                out float trayX, out float trayW, out float startX,
+                out float tileW, out float tileH, out float gap, out float padY);
+            Assert(trayX >= 0f && trayX + trayW <= 1280.1f && tileW > 120f && tileH > 150f && startX >= trayX,
+                $"Invalid dock strip layout metrics: trayX={trayX}, trayW={trayW}, tileW={tileW}, tileH={tileH}");
+
+            int fNorm = GestureGuideAtlas.ComputeFrameIndex(1.0, 0f, reducedMotion: false);
+            int fSlow = GestureGuideAtlas.ComputeFrameIndex(1.0, 0f, reducedMotion: true);
+            Assert(fNorm == 14 && fSlow == 7, $"Expected 14fps normal / 7fps reduced-motion, got {fNorm}/{fSlow}");
         }
     }
 }

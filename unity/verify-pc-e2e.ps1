@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-stage4a",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-wave1",
     [int]$Port = 18765,
     [int]$LanSmokePort = 18789,
     [int]$Width = 1280,
@@ -107,7 +107,7 @@ function Test-PngNotSolid([string]$pngPath) {
     }
 }
 
-Write-Host "=== Lumina Native Player PC Stage 4A E2E Verification ===" -ForegroundColor Cyan
+Write-Host "=== Lumina Native Player PC Wave 1 + Full Regression E2E Verification ===" -ForegroundColor Cyan
 Write-Host "  Exe:     $ExePath"
 Write-Host "  OutDir:  $OutDir"
 Write-Host "  CWD:     $isolatedCwd (isolated outside repo)"
@@ -142,6 +142,7 @@ try {
     Assert-True ($null -ne $readyState) "Automation server responded to GET /state"
     if ($null -ne $readyState) {
         Assert-True ($readyState.inCinemaLobby -eq $true) "Booted straight into Cinema Lobby (inCinemaLobby=true)"
+        Assert-True ($readyState.windowWidth -eq $Width -and $readyState.windowHeight -eq $Height -and $readyState.isFullscreen -eq $false) "CLI window resolution respected (${Width}x${Height}, got $($readyState.windowWidth)x$($readyState.windowHeight), fs=$($readyState.isFullscreen))"
         Assert-True ($readyState.offlineBundleLoaded -eq $true) "Loaded StreamingAssets/LuminaBundle offline (shows=$($readyState.offlineBundleShowCount))"
         Assert-True ($readyState.shows.Count -eq 8 -and $readyState.lobbyTotalPages -eq 1 -and $readyState.totalShowCount -eq 8) "Offline single-page lobby ready (page=$($readyState.lobbyPage)/$($readyState.lobbyTotalPages), total=$($readyState.totalShowCount))"
         $loadedCovers = @($readyState.shows | Where-Object { $_.coverLoaded -eq $true }).Count
@@ -221,8 +222,8 @@ try {
     Assert-True ($cod24State.folioBookVisible -eq $true -and $cod24State.skipOpeningVisible -eq $true) "24s codex folio & prominent Skip Opening button visible"
     Save-AutoScreenshot "02d_opening_24s_codex.png" | Out-Null
 
-    # Step 2D: 18s Antigravity Opening + Skip Opening -> Live Stage (Zero Regression)
-    Write-Host "`n[Step 2D] 18s Antigravity Opening + Prominent Skip Button -> Live Stage" -ForegroundColor Yellow
+    # Step 2D: 18s Antigravity Opening + Prominent Skip Button -> Natural Post-Intro Reveal (Wave 1 Boss Fig 1 & Fig 5 Check!)
+    Write-Host "`n[Step 2D] Wave 1: 18s Antigravity Opening -> Natural Post-Intro Reveal (0:18..0:19 Zero Ghost Wall Check)" -ForegroundColor Yellow
     $rAnti = Invoke-AutoAction @{ action = "set_opening_variant"; variant = "antigravity"; timeSec = 3.2 }
     Assert-True ($rAnti.ok -eq $true -and $rAnti.openingVariant -eq "antigravity") "Activated 18s antigravity opening"
     Start-Sleep -Milliseconds 450
@@ -230,13 +231,29 @@ try {
     Assert-True ($openingState.inOpening -eq $true -and $openingState.skipOpeningVisible -eq $true) "Inside 18s wormhole prologue with Skip button visible"
     Save-AutoScreenshot "02_yangshuo_opening_skip_btn.png" | Out-Null
 
-    # Step 3: Skip Opening -> Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere Toggle
-    Write-Host "`n[Step 3] Skip Opening -> Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere" -ForegroundColor Yellow
-    $rSkip = Invoke-AutoAction @{ action = "skip_opening" }
-    Assert-True ($rSkip.ok -eq $true -and $rSkip.skipped -eq $true) "Triggered skip_opening (clock=$($rSkip.playbackClock)s)"
+    # Fast-forward to 17.55s and let prologue naturally cross 18.0s into live Yangshuo (exact boss Fig 1 / Fig 5 window!)
+    Invoke-AutoAction @{ action = "seek"; timeSec = 17.55 } | Out-Null
+    $postIntroState = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if (-not $st.inOpening -and $st.stageReady -and $st.actorReady -and [double]$st.playbackClock -ge 18.25) { return $st }
+        return $null
+    } 6000 120
+    if ($null -eq $postIntroState) { $postIntroState = Invoke-AutoGet "/state" 5 }
+    Assert-True ($postIntroState.inOpening -eq $false -and $postIntroState.stageReady -eq $true -and $postIntroState.actorReady -eq $true -and $postIntroState.openingReadinessHeld -eq $false) "Natural post-intro reveal landed 100% ready (clock=$($postIntroState.playbackClock)s, stageReady=$($postIntroState.stageReady), actorReady=$($postIntroState.actorReady))"
+    Save-AutoScreenshot "wave1_yangshuo_post_intro_ready.png" | Out-Null
+
+    # Also inspect back view right at ~0:19 (exact boss Fig 5 angle behind dancer!) to prove zero pale-white translucent curtain
+    Invoke-AutoAction @{ action = "set_camera"; yaw = 150; pitch = 5; distance = 4.2 } | Out-Null
+    Start-Sleep -Milliseconds 250
+    Save-AutoScreenshot "wave1_yangshuo_post_intro_back_t19.png" | Out-Null
+    Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
+    Start-Sleep -Milliseconds 250
+
+    # Step 3: Live Yangshuo Stage + Dancer + Audio + NativeStageAtmosphere + Wave 1 Bottom Live Animated Gesture Strip
+    Write-Host "`n[Step 3] Live Yangshuo Stage + Audio + NativeStageAtmosphere + Wave 1 Live Animated Gesture Strip" -ForegroundColor Yellow
     $liveState = Wait-Until {
         $st = Invoke-AutoGet "/state" 5
-        if (-not $st.inOpening -and $st.splatCount -gt 50000 -and $st.audioLoaded) { return $st }
+        if (-not $st.inOpening -and $st.splatCount -gt 50000 -and $st.audioLoaded -and $st.liveGestureStripVisible -and $st.liveGestureStripAtlasReady) { return $st }
         return $null
     } 8000 200
     if ($null -eq $liveState) { $liveState = Invoke-AutoGet "/state" 5 }
@@ -244,6 +261,13 @@ try {
     Assert-True ($liveState.splatCount -gt 50000) "4DGS dancer rendered (splatCount=$($liveState.splatCount))"
     Assert-True ($liveState.audioLoaded -eq $true -and $liveState.audioSourceStageId -eq "steppe-horizon" -and [string]::IsNullOrEmpty($liveState.audioError)) "Audio loaded via sourceStageId=steppe-horizon (playing=$($liveState.audioPlaying))"
     Assert-True ($liveState.atmosphereEnabled -eq $true -and $liveState.atmosphereActive -eq $true) "Restored NativeStageAtmosphere active in Balanced preset"
+    $stripF0 = [int]$liveState.liveGestureStripFrameIndex
+    Assert-True ($liveState.liveGestureStripVisible -eq $true -and $liveState.liveGestureStripAtlasReady -eq $true -and $liveState.liveGestureStripItemCount -ge 4) "Bottom live animated gesture strip active (items=$($liveState.liveGestureStripItemCount), atlas=$($liveState.liveGestureStripAtlasReady), frame=$stripF0)"
+    Save-AutoScreenshot "wave1_bottom_live_gesture_strip.png" | Out-Null
+    Start-Sleep -Milliseconds 420
+    $stripLater = Invoke-AutoGet "/state" 5
+    Assert-True ([int]$stripLater.liveGestureStripFrameIndex -ne $stripF0) "Bottom live gesture strip sprite animation actively looping (frame $stripF0 -> $($stripLater.liveGestureStripFrameIndex))"
+
     # Verify atmosphere toggle OFF -> ON cleanly
     Invoke-AutoAction @{ action = "set_quality_option"; stageAtmosphere = $false } | Out-Null
     Start-Sleep -Milliseconds 200
@@ -254,6 +278,26 @@ try {
     $atmoOn = Invoke-AutoGet "/state" 5
     Assert-True ($atmoOn.atmosphereEnabled -eq $true -and $atmoOn.atmosphereActive -eq $true) "NativeStageAtmosphere cleanly toggled ON"
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
+
+    # Step 3A-Wave1: Yangshuo Boat + Cormorant Bird Close-Up (Boss Fig 2) & Drifting Clouds t0 -> t4 (4s delta)
+    Write-Host "`n[Step 3A] Wave 1: Yangshuo Boat/Duck Close-Up (Boss Fig 2) & Drifting Clouds (t0 -> t4)" -ForegroundColor Yellow
+    # Close-up camera aimed directly at grounded bamboo raft (Unity X=[-12.1,-6.0], Y=[-1.34,-0.68], Z=[17.7,24.4]) & cormorant bird (X=-9.9, Y=0.3, Z=20.1)
+    Invoke-AutoAction @{ action = "set_camera"; pos = @(-5.0, 0.85, 11.2); lookAt = @(-9.6, -0.55, 20.4) } | Out-Null
+    Start-Sleep -Milliseconds 450
+    Save-AutoScreenshot "wave1_yangshuo_boat_duck_closeup.png" | Out-Null
+
+    # Sky / karst peak framing for drifting clouds check (4s apart)
+    Invoke-AutoAction @{ action = "set_camera"; pos = @(0.0, 1.55, -4.2); lookAt = @(-4.5, 4.6, 12.0) } | Out-Null
+    Start-Sleep -Milliseconds 400
+    $cloudSt0 = Invoke-AutoGet "/state" 5
+    Save-AutoScreenshot "wave1_yangshuo_clouds_t0.png" | Out-Null
+    Start-Sleep -Milliseconds 4000
+    $cloudSt4 = Invoke-AutoGet "/state" 5
+    Save-AutoScreenshot "wave1_yangshuo_clouds_t4.png" | Out-Null
+    $cloudPhaseDelta = [double]$cloudSt4.cloudAnimationPhase - [double]$cloudSt0.cloudAnimationPhase
+    Assert-True ($cloudSt0.cloudMaterialCount -ge 1 -and $cloudPhaseDelta -ge 3.0) "Yangshuo drifting clouds active (mats=$($cloudSt0.cloudMaterialCount), phase $($cloudSt0.cloudAnimationPhase) -> $($cloudSt4.cloudAnimationPhase), delta=$([Math]::Round($cloudPhaseDelta,2))s)"
+    Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
+    Start-Sleep -Milliseconds 250
 
     # Step 3B: Stage 2 Regression - 8-Group Animated Gesture Guide Tray
     Write-Host "`n[Step 3B] Regression: 8-Group Animated Gesture Guide Tray" -ForegroundColor Yellow
