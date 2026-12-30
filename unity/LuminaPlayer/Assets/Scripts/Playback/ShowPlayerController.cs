@@ -62,6 +62,9 @@ namespace Lumina.Playback
         private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
         private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
         private readonly ActorSwapStateMachine _actorSwap = new ActorSwapStateMachine();
+        private readonly OpeningReadinessGate _openingReadinessGate = new OpeningReadinessGate();
+        private int _savedWindowWidth = DesktopWindowPolicy.FallbackWidth;
+        private int _savedWindowHeight = DesktopWindowPolicy.FallbackHeight;
         private CancellationTokenSource _actorSwapCts;
         private string _lastSnapKind = "none";
         private string _lastSnapAction = "none";
@@ -125,6 +128,15 @@ namespace Lumina.Playback
         public bool HasHybridGrass => stageManager != null && stageManager.HasHybridGrass;
         public int HybridGrassBladeCount => stageManager != null ? stageManager.HybridGrassBladeCount : 0;
         public string HybridGrassMode => stageManager?.HybridGrassMode ?? "none";
+        public int CloudMaterialCount => stageManager != null ? stageManager.CloudMaterialCount : 0;
+        public float CloudAnimationPhase => stageManager != null ? stageManager.CloudAnimationPhase : 0f;
+        public bool IsStageReady => stageManager != null && stageManager.IsStageReady;
+        public bool IsActorReady => actorRenderer != null && actorRenderer.SplatCount > 0;
+        public bool OpeningReadinessHeld => _openingReadinessGate.IsHolding;
+        public double OpeningReadinessHoldSec => _openingReadinessGate.HoldElapsedSec;
+        public bool IsFullscreen => Screen.fullScreenMode != FullScreenMode.Windowed;
+        public int WindowWidth => Screen.width;
+        public int WindowHeight => Screen.height;
         public double PlaybackClock => _playbackClock;
         public OpeningFrameState LastOpening => _lastOpening;
         public float SmoothedFps => _smoothedFps;
@@ -176,6 +188,7 @@ namespace Lumina.Playback
         private void Start()
         {
             Application.runInBackground = true;
+            ApplyDesktopDefaultWindowOnStart();
             string cliLanUrl = GetCommandLineArg("--lan-url") ?? GetCommandLineArg("-lan-url");
             if (!string.IsNullOrWhiteSpace(cliLanUrl))
             {
@@ -214,6 +227,13 @@ namespace Lumina.Playback
             {
                 directorClient.controller = this;
                 directorClient.OnConnectionStatusChanged += (_, __) => UpdateLobbyLanStatusUi();
+            }
+
+            if (interactionGuide != null)
+            {
+                interactionGuide.OnAtlasLoaded += tex => stageDock?.SetGestureAtlasTexture(tex);
+                if (interactionGuide.AtlasTexture != null)
+                    stageDock?.SetGestureAtlasTexture(interactionGuide.AtlasTexture);
             }
 
             WireCinemaAndDockEvents();
@@ -858,6 +878,7 @@ namespace Lumina.Playback
                     _standby = wantsStandby;
                     _plaqueIgnitedAt = -999.0;
                     _playbackClock = 0.0;
+                    _openingReadinessGate.Reset();
                     _playing = !wantsStandby;
                 }
             }
@@ -1581,6 +1602,7 @@ namespace Lumina.Playback
             if (_input.MutePressed) ToggleMute();
             if (_input.ToggleGuidePressed) ToggleGestureGuide();
             if (_input.ToggleQualityPressed) ToggleQualityPanel();
+            if (_input.ToggleFullscreenPressed) ToggleDesktopFullscreen();
 
             if (_inCinemaLobby)
             {
@@ -1766,6 +1788,23 @@ namespace Lumina.Playback
 
             if (_playing && !_standby) _playbackClock += dt;
 
+            // Pre-reveal 100% readiness gate: never lift the prologue curtain onto an unready stage/actor/materials
+            bool hasPrologueTimeline = _line != null && _line.IntroDuration > 0.0;
+            var readinessSnap = new OpeningReadinessSnapshot(
+                stageReady: stageManager == null || stageManager.IsStageReady,
+                actorReady: actorRenderer == null || actorRenderer.SplatCount > 0,
+                materialsReady: stageManager == null || !stageManager.IsStageLoading);
+            OpeningReadinessDecision gateDecision = _openingReadinessGate.Evaluate(
+                _playbackClock,
+                _line != null ? _line.IntroDuration : 0.0,
+                hasPrologueTimeline && !_standby,
+                readinessSnap,
+                dt);
+            if (gateDecision.IsHolding)
+            {
+                _playbackClock = gateDecision.EffectiveShowTime;
+            }
+
             // Evaluate Opening Choreography (Standby Plaque, 18/20/24s Prologue, all 6 entryModes, Jade Sign)
             double sincePlaque = _plaqueIgnitedAt > -100.0 ? (Time.realtimeSinceStartup - _plaqueIgnitedAt) : -1.0;
             _lastOpening = OpeningChoreography.Evaluate(_line, _blueprint, _standby, sincePlaque, _playbackClock);
@@ -1810,7 +1849,8 @@ namespace Lumina.Playback
                     ActorFusion = actorFusionEnabled,
                     CanSwapActor = HasSwapRoster,
                     IsSwappingActor = _actorSwap.IsSwapping,
-                    SwapActorName = _actorSwap.CurrentActorDisplayName
+                    SwapActorName = _actorSwap.CurrentActorDisplayName,
+                    Interactions = _blueprint?.Interactions
                 });
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
@@ -2110,6 +2150,52 @@ namespace Lumina.Playback
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndArea();
+        }
+
+        private void ApplyDesktopDefaultWindowOnStart()
+        {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+            if (UnityEngine.XR.XRSettings.isDeviceActive) return;
+            string[] args = Environment.GetCommandLineArgs();
+            if (DesktopWindowPolicy.HasExplicitScreenArgs(args))
+            {
+                _savedWindowWidth = Screen.width;
+                _savedWindowHeight = Screen.height;
+                Debug.Log($"[Lumina.Window] Respecting explicit CLI screen args ({Screen.width}x{Screen.height}, mode={Screen.fullScreenMode}).");
+                return;
+            }
+            int dispW = Display.main != null ? Display.main.systemWidth : 1920;
+            int dispH = Display.main != null ? Display.main.systemHeight : 1080;
+            WindowSizePx target = DesktopWindowPolicy.ComputeDefaultWindowSize(dispW, dispH);
+            _savedWindowWidth = target.Width;
+            _savedWindowHeight = target.Height;
+            Screen.SetResolution(target.Width, target.Height, FullScreenMode.Windowed);
+            Debug.Log($"[Lumina.Window] Initialized desktop preview window {target.Width}x{target.Height} (display={dispW}x{dispH}, resizable=true).");
+#endif
+        }
+
+        public void ToggleDesktopFullscreen()
+        {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+            if (UnityEngine.XR.XRSettings.isDeviceActive) return;
+            int dispW = Display.main != null ? Display.main.systemWidth : Screen.currentResolution.width;
+            int dispH = Display.main != null ? Display.main.systemHeight : Screen.currentResolution.height;
+            DesktopFullscreenTransition tr = DesktopWindowPolicy.ComputeToggleFullscreen(
+                currentlyFullscreen: Screen.fullScreenMode != FullScreenMode.Windowed,
+                currentWidth: Screen.width,
+                currentHeight: Screen.height,
+                savedWindowWidth: _savedWindowWidth,
+                savedWindowHeight: _savedWindowHeight,
+                displayWidth: dispW,
+                displayHeight: dispH);
+            _savedWindowWidth = tr.SavedWindowWidth;
+            _savedWindowHeight = tr.SavedWindowHeight;
+            Screen.SetResolution(
+                tr.TargetWidth,
+                tr.TargetHeight,
+                tr.TargetFullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+            Debug.Log($"[Lumina.Window] Toggled fullscreen -> {(tr.TargetFullscreen ? "FullScreenWindow" : "Windowed")} ({tr.TargetWidth}x{tr.TargetHeight})");
+#endif
         }
 
         private static string GetCommandLineArg(string name)

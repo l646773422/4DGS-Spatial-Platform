@@ -72,6 +72,33 @@ namespace Lumina.Core
             (7, "ignite", "点亮星核", "指向星核 / 序章画册点击", false)
         };
 
+        // Dock bottom strip display order aligned with ar/xr/premiere/dock-guide.js buildInteractionItems()
+        private static readonly int[] DockStripOrderIndices = { 0, 7, 1, 2, 3, 4, 5, 6 };
+
+        public static List<GestureGuideCardSpec> BuildDockStripItems(
+            ShowInteractionsConfig config,
+            bool canSwapActor,
+            bool inStandby)
+        {
+            var list = new List<GestureGuideCardSpec>(RowCount);
+            for (int oi = 0; oi < DockStripOrderIndices.Length; oi++)
+            {
+                var def = AllDefinitions[DockStripOrderIndices[oi]];
+                if (!IsGestureAllowed(def.Key, config, canSwapActor)) continue;
+                bool activeNow = !inStandby || def.StandbyReady;
+                float phase = (list.Count * 0.17f) % 1f;
+                list.Add(new GestureGuideCardSpec(
+                    def.Row,
+                    def.Key,
+                    def.Label,
+                    def.Subtitle,
+                    def.StandbyReady,
+                    activeNow,
+                    phase));
+            }
+            return list;
+        }
+
         public static List<GestureGuideCardSpec> BuildAllEightCards(
             ShowInteractionsConfig config,
             bool canSwapActor,
@@ -121,15 +148,42 @@ namespace Lumina.Core
             };
         }
 
-        public static int ComputeFrameIndex(double timeSec, float phaseOffset01 = 0f)
+        public static int ComputeFrameIndex(double timeSec, float phaseOffset01 = 0f, bool reducedMotion = false)
         {
             if (double.IsNaN(timeSec) || double.IsInfinity(timeSec)) return 0;
-            double raw = timeSec * PlayFps + phaseOffset01 * FrameCount;
+            float fps = reducedMotion ? (PlayFps * 0.5f) : PlayFps;
+            double raw = timeSec * fps + phaseOffset01 * FrameCount;
             double wrapped = raw % FrameCount;
             if (wrapped < 0.0) wrapped += FrameCount;
             int idx = (int)Math.Floor(wrapped);
             if (idx < 0) return 0;
             return idx >= FrameCount ? FrameCount - 1 : idx;
+        }
+
+        public static void ComputeDockStripTileMetrics(
+            int itemCount,
+            float canvasW,
+            float canvasH,
+            out float trayX,
+            out float trayW,
+            out float startX,
+            out float tileW,
+            out float tileH,
+            out float gap,
+            out float padY)
+        {
+            int count = itemCount < 1 ? 1 : (itemCount > RowCount ? RowCount : itemCount);
+            float padX = 18f;
+            padY = 12f;
+            gap = 12f;
+            float maxTileW = 246f;
+            float availW = Math.Max(64f, canvasW - padX * 2f - gap * (count - 1));
+            tileW = Math.Min(maxTileW, availW / count);
+            tileH = Math.Max(48f, canvasH - padY * 2f);
+            float totalInnerW = tileW * count + gap * (count - 1);
+            trayW = Math.Min(canvasW - 4f, totalInnerW + padX * 2f);
+            trayX = (canvasW - trayW) * 0.5f;
+            startX = (canvasW - totalInnerW) * 0.5f;
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Lumina.Core;
 using Lumina.Playback;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,7 @@ namespace Lumina.Cinema
         public bool CanSwapActor;
         public bool IsSwappingActor;
         public string SwapActorName;
+        public ShowInteractionsConfig Interactions;
     }
 
     /// <summary>
@@ -42,6 +44,10 @@ namespace Lumina.Cinema
         public bool IsVisible { get; private set; }
         public bool PointerOverDock { get; private set; }
         public bool DesktopMrHintVisible { get; private set; }
+        public bool LiveGestureStripVisible { get; private set; }
+        public int LiveGestureStripItemCount { get; private set; }
+        public bool LiveGestureStripAtlasReady => _sharedGestureAtlas != null;
+        public int LiveGestureStripFrameIndex { get; private set; }
 
         public event Action OnPlayPause;
         public event Action<float> OnSeek;
@@ -86,13 +92,32 @@ namespace Lumina.Cinema
         private readonly List<DockCell> _cells = new List<DockCell>();
         private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
 
+        private sealed class GestureStripTileVisual
+        {
+            public GameObject RootGo;
+            public RectTransform Rect;
+            public CanvasGroup Group;
+            public RawImage CardBg;
+            public RawImage SpriteImg;
+            public Text Label;
+            public GestureGuideCardSpec Spec;
+        }
+
         private bool _xrGazeOpen;
         private bool _xrAnchored;
         private Vector3 _xrAnchorEye;
         private Vector3 _xrAnchorFlatFwd = Vector3.forward;
         private string _hoveredId;
+        private GameObject _gestureStripGo;
+        private RectTransform _gestureStripBgRt;
         private RawImage _gestureHintBg;
         private BoxCollider _gestureHintCollider;
+        private Texture2D _stripCardNormalTex;
+        private Texture2D _stripCardHighlightTex;
+        private Texture2D _sharedGestureAtlas; // Owned by InteractionGuideOverlay; never destroyed here
+        private readonly List<GestureStripTileVisual> _gestureStripTiles = new List<GestureStripTileVisual>(GestureGuideAtlas.RowCount);
+        private List<GestureGuideCardSpec> _cachedStripItems = new List<GestureGuideCardSpec>(GestureGuideAtlas.RowCount);
+        private string _lastGestureStripKey = "";
         private GameObject _desktopMrHintGo;
 
         private static readonly (string Id, float Width)[] Row0Spec =
@@ -136,6 +161,26 @@ namespace Lumina.Cinema
             _ownedTextures.Clear();
         }
 
+        public void SetGestureAtlasTexture(Texture2D atlas)
+        {
+            _sharedGestureAtlas = atlas;
+            for (int i = 0; i < _gestureStripTiles.Count; i++)
+            {
+                var tile = _gestureStripTiles[i];
+                if (tile.SpriteImg == null) continue;
+                if (atlas != null)
+                {
+                    tile.SpriteImg.texture = atlas;
+                    tile.SpriteImg.color = Color.white;
+                }
+                else
+                {
+                    tile.SpriteImg.texture = Texture2D.whiteTexture;
+                    tile.SpriteImg.color = new Color(0.20f, 0.28f, 0.40f, 0.35f);
+                }
+            }
+        }
+
         public void SetExpanded(bool expanded)
         {
             Expanded = expanded;
@@ -156,6 +201,7 @@ namespace Lumina.Cinema
                 IsVisible = false;
                 PointerOverDock = false;
                 DesktopMrHintVisible = false;
+                LiveGestureStripVisible = false;
                 if (_dockRoot != null && _dockRoot.activeSelf) _dockRoot.SetActive(false);
                 if (_desktopMrHintGo != null && _desktopMrHintGo.activeSelf) _desktopMrHintGo.SetActive(false);
                 return;
@@ -177,6 +223,7 @@ namespace Lumina.Cinema
                 {
                     _xrAnchored = false;
                     PointerOverDock = false;
+                    LiveGestureStripVisible = false;
                     if (_dockRoot != null && _dockRoot.activeSelf) _dockRoot.SetActive(false);
                     return;
                 }
@@ -202,13 +249,13 @@ namespace Lumina.Cinema
             }
             else
             {
-                // Sleek compact bottom-center pill + gesture hint strip matching Web dock proportions
+                // Sleek compact bottom-center pill + live animated gesture strip matching Web dock-guide.js proportions
                 IsVisible = true;
                 float dist = 1.36f;
-                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.48f;
+                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.405f;
                 _dockRoot.transform.position = pos;
                 _dockRoot.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
-                _dockRoot.transform.localScale = Vector3.one * 0.64f;
+                _dockRoot.transform.localScale = Vector3.one * 0.59f;
             }
 
             if (!_dockRoot.activeSelf) _dockRoot.SetActive(true);
@@ -240,7 +287,7 @@ namespace Lumina.Cinema
                         }
                     }
                 }
-                if (_gestureHintCollider != null && _gestureHintCollider.Raycast(ray, out RaycastHit hintHit, bestDist))
+                if (LiveGestureStripVisible && _gestureHintCollider != null && _gestureHintCollider.Raycast(ray, out RaycastHit hintHit, bestDist))
                 {
                     bestDist = hintHit.distance;
                     _hoveredId = "guide";
@@ -250,12 +297,13 @@ namespace Lumina.Cinema
             if (_gestureHintBg != null)
             {
                 _gestureHintBg.color = _hoveredId == "guide"
-                    ? LuminaUiHelper.Hex(0xF4D6A1, 0.96f)
+                    ? LuminaUiHelper.Hex(0xFCE7BC, 0.98f)
                     : Color.white;
             }
 
             PointerOverDock = !string.IsNullOrEmpty(_hoveredId);
             RefreshVisuals(state);
+            RefreshLiveGestureStrip(state);
 
             if (clicked && !string.IsNullOrEmpty(_hoveredId))
             {
@@ -458,40 +506,190 @@ namespace Lumina.Cinema
 
         private void BuildGestureHintStrip()
         {
+            // Live animated bottom gesture strip aligned 1:1 with Web ar/xr/premiere/dock-guide.js:
+            // Directly below Row 0 (-0.064m gap -> centered at -0.156m), plays offline gesture-sprites.png
+            // animations in a compact frosted dark-glass tray, and opens the full 4x2 detailed tray on click.
             const float stripW = 1.052f;
-            const float stripH = 0.056f;
-            const int pxW = 1480;
-            const int pxH = 78;
+            const float stripH = 0.172f;
+            const int pxW = 1280;
+            const int pxH = 210;
 
-            Texture2D stripTex = LuminaUiHelper.CreateRoundedPillTexture(
+            Texture2D stripTex = OpeningCeremonyController.CreateHairlineGlassCard(
                 pxW, pxH,
-                LuminaUiHelper.Hex(0x0C1424, 0.90f),
-                LuminaUiHelper.Hex(0x070C17, 0.94f),
-                LuminaUiHelper.Hex(0xF4D6A1, 0.62f), 0.46f);
+                LuminaUiHelper.Hex(0x0A1421, 0.88f),
+                LuminaUiHelper.Hex(0x0D1928, 0.93f),
+                LuminaUiHelper.Hex(0xE2F0FF, 0.44f), 28f, 2.2f);
+            _stripCardNormalTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                240, 186,
+                LuminaUiHelper.Hex(0x132236, 0.72f),
+                LuminaUiHelper.Hex(0x0E1A2B, 0.78f),
+                LuminaUiHelper.Hex(0xE2F0FF, 0.22f), 20f, 1.6f);
+            _stripCardHighlightTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                240, 186,
+                LuminaUiHelper.Hex(0x3F2D13, 0.86f),
+                LuminaUiHelper.Hex(0x281C0C, 0.90f),
+                LuminaUiHelper.Hex(0xFBBF24, 0.86f), 20f, 2.2f);
             _ownedTextures.Add(stripTex);
+            _ownedTextures.Add(_stripCardNormalTex);
+            _ownedTextures.Add(_stripCardHighlightTex);
 
-            var stripGo = new GameObject("GestureHintStrip");
-            stripGo.transform.SetParent(_dockRoot.transform, false);
-            stripGo.transform.localPosition = new Vector3(0f, -0.090f, 0f);
+            _gestureStripGo = new GameObject("LiveGestureStrip");
+            _gestureStripGo.transform.SetParent(_dockRoot.transform, false);
+            _gestureStripGo.transform.localPosition = new Vector3(0f, -0.150f, 0f);
 
             var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
-            canvasGo.transform.SetParent(stripGo.transform, false);
+            canvasGo.transform.SetParent(_gestureStripGo.transform, false);
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var crt = canvasGo.GetComponent<RectTransform>();
             crt.sizeDelta = new Vector2(pxW, pxH);
             crt.localScale = Vector3.one * (stripW / pxW);
 
-            _gestureHintBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, "Bg", stripTex, Color.white,
+            _gestureHintBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, "TrayBg", stripTex, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _gestureStripBgRt = _gestureHintBg.rectTransform;
 
-            LuminaUiHelper.AddUiText(canvasGo.transform, "HintText",
-                "手势指引：捏合点击 · 响指启幕/候场 · 双手成环透视 · 双掌合捧掌上舞 · 双掌拉开MR · 右手牵引  [点此看详情]",
-                25, LuminaUiHelper.Hex(0xF6E5C0), TextAnchor.MiddleCenter,
-                new Vector2(0.02f, 0f), new Vector2(0.98f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+            // Pre-allocate 8 reusable animated tile slots (zero per-frame allocations)
+            _gestureStripTiles.Clear();
+            for (int i = 0; i < GestureGuideAtlas.RowCount; i++)
+            {
+                var tileGo = new GameObject($"GestureTile_{i}", typeof(RectTransform), typeof(CanvasGroup));
+                tileGo.transform.SetParent(canvasGo.transform, false);
+                var trt = tileGo.GetComponent<RectTransform>();
+                trt.anchorMin = Vector2.zero;
+                trt.anchorMax = Vector2.zero;
+                trt.pivot = new Vector2(0f, 1f);
+                trt.anchoredPosition = Vector2.zero;
+                trt.sizeDelta = new Vector2(180f, 180f);
 
-            _gestureHintCollider = stripGo.AddComponent<BoxCollider>();
+                var cardBg = LuminaUiHelper.AddUiRawImage(tileGo.transform, "TileBg", _stripCardNormalTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // Square 1:1 sprite frame inside upper portion of tile (matches 160x160 cell aspect)
+                var spriteGo = new GameObject("Sprite", typeof(RectTransform), typeof(RawImage));
+                spriteGo.transform.SetParent(tileGo.transform, false);
+                var srt = spriteGo.GetComponent<RectTransform>();
+                srt.anchorMin = new Vector2(0.5f, 0.58f);
+                srt.anchorMax = new Vector2(0.5f, 0.58f);
+                srt.pivot = new Vector2(0.5f, 0.5f);
+                srt.sizeDelta = new Vector2(138f, 138f);
+                var spriteImg = spriteGo.GetComponent<RawImage>();
+                spriteImg.texture = _sharedGestureAtlas != null ? (Texture)_sharedGestureAtlas : Texture2D.whiteTexture;
+                spriteImg.color = _sharedGestureAtlas != null ? Color.white : new Color(0.20f, 0.28f, 0.40f, 0.35f);
+
+                var lbl = LuminaUiHelper.AddUiText(tileGo.transform, "Label", "", 24,
+                    LuminaUiHelper.Hex(0xF1F5F9), TextAnchor.MiddleCenter,
+                    new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.24f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                tileGo.SetActive(false);
+                _gestureStripTiles.Add(new GestureStripTileVisual
+                {
+                    RootGo = tileGo,
+                    Rect = trt,
+                    Group = tileGo.GetComponent<CanvasGroup>(),
+                    CardBg = cardBg,
+                    SpriteImg = spriteImg,
+                    Label = lbl
+                });
+            }
+
+            _gestureHintCollider = _gestureStripGo.AddComponent<BoxCollider>();
             _gestureHintCollider.size = new Vector3(stripW * 0.98f, stripH, 0.03f);
+            _gestureStripGo.SetActive(false);
+        }
+
+        private void RefreshLiveGestureStrip(StageDockState st)
+        {
+            if (_gestureStripGo == null) return;
+
+            const float pxW = 1280f;
+            const float pxH = 210f;
+            const float stripW = 1.052f;
+            const float stripH = 0.172f;
+
+            // Rebuild tile list, geometry & standby highlight ONLY when state/filter key changes (0 per-frame GC!)
+            string key = $"{(st.Standby ? 1 : 0)}|{(st.CanSwapActor ? 1 : 0)}|" +
+                         $"{(st.Interactions?.AllowSnap ?? true)}|{(st.Interactions?.AllowIgnite ?? true)}|{(st.Interactions?.AllowActorSwap ?? true)}|" +
+                         $"{(st.Interactions?.AllowTelekinesis ?? true)}|{(st.Interactions?.AllowXrayLens ?? true)}|{(st.Interactions?.AllowPalmMode ?? true)}|" +
+                         $"{(st.Interactions?.AllowWaveRipple ?? true)}|{(st.Interactions?.AllowPropGrab ?? true)}";
+            if (key != _lastGestureStripKey)
+            {
+                _lastGestureStripKey = key;
+                _cachedStripItems = GestureGuideAtlas.BuildDockStripItems(st.Interactions, st.CanSwapActor, st.Standby);
+                int count = _cachedStripItems.Count;
+                LiveGestureStripItemCount = count;
+                if (count > 0)
+                {
+                    GestureGuideAtlas.ComputeDockStripTileMetrics(
+                        count, pxW, pxH,
+                        out float trayX, out float trayW, out float startX,
+                        out float tileW, out float tileH, out float gap, out float padY);
+
+                    if (_gestureStripBgRt != null)
+                    {
+                        _gestureStripBgRt.anchorMin = new Vector2(trayX / pxW, 0f);
+                        _gestureStripBgRt.anchorMax = new Vector2((trayX + trayW) / pxW, 1f);
+                        _gestureStripBgRt.offsetMin = Vector2.zero;
+                        _gestureStripBgRt.offsetMax = Vector2.zero;
+                    }
+                    if (_gestureHintCollider != null)
+                    {
+                        _gestureHintCollider.size = new Vector3(stripW * (trayW / pxW), stripH, 0.03f);
+                    }
+
+                    float spriteSize = Mathf.Min(tileW - 14f, tileH - 36f);
+                    for (int i = 0; i < _gestureStripTiles.Count; i++)
+                    {
+                        var tile = _gestureStripTiles[i];
+                        bool active = i < count;
+                        if (tile.RootGo.activeSelf != active) tile.RootGo.SetActive(active);
+                        if (!active) continue;
+
+                        var spec = _cachedStripItems[i];
+                        tile.Spec = spec;
+                        float xPx = startX + i * (tileW + gap);
+                        tile.Rect.anchoredPosition = new Vector2(xPx, pxH - padY);
+                        tile.Rect.sizeDelta = new Vector2(tileW, tileH);
+
+                        if (tile.SpriteImg != null)
+                        {
+                            tile.SpriteImg.rectTransform.sizeDelta = new Vector2(spriteSize, spriteSize);
+                        }
+
+                        bool highlight = st.Standby && spec.StandbyReady;
+                        bool dimmed = st.Standby && !spec.StandbyReady;
+                        if (tile.CardBg != null)
+                            tile.CardBg.texture = highlight ? _stripCardHighlightTex : _stripCardNormalTex;
+                        if (tile.Group != null)
+                            tile.Group.alpha = dimmed ? 0.52f : 1.0f;
+                        if (tile.Label != null)
+                        {
+                            tile.Label.text = spec.Label;
+                            tile.Label.color = highlight ? LuminaUiHelper.Hex(0xFEF3C7) : LuminaUiHelper.Hex(0xF1F5F9);
+                        }
+                    }
+                }
+            }
+
+            bool showStrip = _cachedStripItems.Count > 0;
+            LiveGestureStripVisible = showStrip;
+            if (_gestureStripGo.activeSelf != showStrip) _gestureStripGo.SetActive(showStrip);
+            if (!showStrip) return;
+
+            // Update GPU sprite UV rects every frame (0 allocations, 14 FPS normal / 7 FPS reduced motion)
+            if (_sharedGestureAtlas != null)
+            {
+                double nowSec = Time.unscaledTimeAsDouble;
+                for (int i = 0; i < _cachedStripItems.Count && i < _gestureStripTiles.Count; i++)
+                {
+                    var tile = _gestureStripTiles[i];
+                    if (tile.SpriteImg == null) continue;
+                    int frame = GestureGuideAtlas.ComputeFrameIndex(nowSec, tile.Spec.PhaseOffset, st.ReducedMotion);
+                    if (i == 0) LiveGestureStripFrameIndex = frame;
+                    AtlasUvRect uv = GestureGuideAtlas.ComputeCellUvRect(tile.Spec.Row, frame);
+                    tile.SpriteImg.uvRect = new Rect(uv.X, uv.Y, uv.Width, uv.Height);
+                }
+            }
         }
 
         private GameObject BuildRow(string name, int rowIndex, float yMeters, (string Id, float Width)[] spec,

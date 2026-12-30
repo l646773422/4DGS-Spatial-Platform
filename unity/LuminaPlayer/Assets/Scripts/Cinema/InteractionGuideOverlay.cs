@@ -23,8 +23,11 @@ namespace Lumina.Cinema
         public bool IsOpen { get; private set; }
         public bool PointerOverGuide { get; private set; }
         public bool IsAtlasLoaded => _atlasTex != null;
+        public Texture2D AtlasTexture => _atlasTex;
         public int VisibleCardCount => _cards.Count;
         public int LastRenderedFrameIndex { get; private set; }
+
+        public event Action<Texture2D> OnAtlasLoaded;
 
         private sealed class GestureCardVisual
         {
@@ -126,6 +129,7 @@ namespace Lumina.Cinema
                 }
             }
             UpdateSpriteFrames(Time.unscaledTimeAsDouble);
+            OnAtlasLoaded?.Invoke(_atlasTex);
             Debug.Log($"[Lumina.Guide] Loaded 8-group gesture sprite atlas ({_atlasTex.width}x{_atlasTex.height})");
             return true;
         }
