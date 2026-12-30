@@ -49,6 +49,11 @@ namespace Lumina.Tests
             Run("LuminaLanClient live check against local serve.py (:8765 if running)", TestLanClientIfRunning);
             Run("SpatialSystemEnv 6 hero stage GLB extras, water, flipbook & two-pass metadata", () => TestSpatialEnvSixHeroStages(repoRoot));
             Run("PlanarReflectionMath horizontal mirror camera frame, collinearity & stereo FOV coverage", TestPlanarReflectionMath);
+            Run("ShowBlueprint audio.sourceStageId resolution across 6 SpatialEnv + 2 traditional flagship stages", () => TestAudioSourceStageIdResolution(repoRoot));
+            Run("LuminaBundleManifest parsing, path safety, real 8-show bundle manifest & UDP 18765 discovery parser", () => TestOfflineBundleManifestAndDiscovery(repoRoot));
+            Run("LobbyLayoutMath eye-height adaptation (seated/standing/desktop) & ExitConfirmStateMachine", TestLobbyEyeHeightAndExitConfirm);
+            Run("AutomationCommandParser CLI --automation-port, query string & POST /action JSON", TestAutomationCommandParser);
+            Run("ObjectCatalogParser display-table.ply upright tabletop calibration (table.js parity)", TestDisplayTableCalibration);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1100,6 +1105,157 @@ namespace Lumina.Tests
                     Assert(hasFlipbook, "seychelles-beach: expected palm shadow flipbook metadata");
                 }
             }
+        }
+
+        private static void TestAudioSourceStageIdResolution(string repoRoot)
+        {
+            var expectedAudio = new (string stageId, string audioStageId)[]
+            {
+                ("yangshuo-karst",     "steppe-horizon"),
+                ("xiata-ancient-path", "steppe-horizon"),
+                ("heidu-mountain",     "snowfield-sunrise"),
+                ("coastal-retreat",    "steppe-horizon"),
+                ("madagascar-island",  "steppe-horizon"),
+                ("seychelles-beach",   "steppe-horizon"),
+                ("celestial-pavilion", "celestial-pavilion"),
+                ("dunhuang-grotto",    "dunhuang-grotto")
+            };
+
+            foreach (var (stageId, expectedSource) in expectedAudio)
+            {
+                string showPath = Path.Combine(repoRoot, "ar", "content", "stages", stageId, "show.json");
+                Assert(File.Exists(showPath), $"Missing show.json for {stageId}");
+                var bp = ShowBlueprintEvaluator.ParseBlueprintJson(File.ReadAllText(showPath, Encoding.UTF8));
+                string resolved = ShowBlueprintEvaluator.ResolveStageAudioId(bp.Audio, bp.StageId);
+                Assert(resolved == expectedSource, $"{stageId}: expected audio stage '{expectedSource}', got '{resolved}'");
+
+                string oggPath = Path.Combine(repoRoot, "ar", "content", "stages", resolved, "audio", "main.ogg");
+                Assert(File.Exists(oggPath), $"Resolved audio file missing on disk: {oggPath}");
+            }
+
+            // Explicit mainTrack.stageId overrides sourceStageId
+            string customJson = "{\"schemaVersion\":2,\"stage\":\"yangshuo-karst\",\"audio\":{\"sourceStageId\":\"steppe-horizon\",\"mainTrack\":{\"kind\":\"stage\",\"stageId\":\"dunhuang-grotto\"}}}";
+            var customBp = ShowBlueprintEvaluator.ParseBlueprintJson(customJson);
+            Assert(ShowBlueprintEvaluator.ResolveStageAudioId(customBp.Audio, customBp.StageId) == "dunhuang-grotto",
+                "Explicit mainTrack.stageId should override sourceStageId");
+        }
+
+        private static void TestOfflineBundleManifestAndDiscovery(string repoRoot)
+        {
+            // 1. Synthetic manifest parsing + path normalization + traversal guard
+            string synthetic = "{\"schemaVersion\":1,\"manifestHash\":\"abc123\",\"defaultShowId\":\"celestial-pavilion\",\"shows\":[{\"id\":\"yangshuo-karst\",\"title\":\"阳朔山水\",\"stageId\":\"yangshuo-karst\",\"isDefault\":false,\"audioSourceStageId\":\"steppe-horizon\"}],\"files\":[{\"path\":\"/ar\\\\xr\\\\review\\\\yangshuo-karst.jpg\",\"bytes\":1234,\"sha256\":\"deadbeef\"}]}";
+            var m = LuminaBundleManifest.ParseJson(synthetic);
+            Assert(m.Shows.Count == 1 && m.Shows[0].AudioSourceStageId == "steppe-horizon", "Synthetic show parse mismatch");
+            Assert(m.ContainsFile("ar/xr/review/yangshuo-karst.jpg"), "Normalized path lookup failed");
+            Assert(m.ContainsFile("/ar/xr/review/yangshuo-karst.jpg"), "Leading slash lookup failed");
+            Assert(!m.ContainsFile("../secret.txt"), "Path traversal must not match");
+
+            bool threw = false;
+            try { LuminaBundleManifest.NormalizeRelPath("ar/../etc/passwd"); }
+            catch (ArgumentException) { threw = true; }
+            Assert(threw, "NormalizeRelPath must reject '..'");
+
+            // 2. Real synced StreamingAssets/LuminaBundle/bundle-manifest.json (if synced on disk)
+            string realManifestPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "StreamingAssets", "LuminaBundle", "bundle-manifest.json");
+            if (File.Exists(realManifestPath))
+            {
+                var real = LuminaBundleManifest.ParseJson(File.ReadAllText(realManifestPath, Encoding.UTF8));
+                Assert(real.Shows.Count == 8, $"Expected 8 flagship shows in real bundle-manifest.json, got {real.Shows.Count}");
+                Assert(real.ContainsFile("ar/content/id01/model.ftc"), "Bundle missing id01/model.ftc");
+                Assert(real.ContainsFile("ar/content/objects/display-table.ply"), "Bundle missing display-table.ply");
+                Assert(real.ContainsFile("ar/content/stages/steppe-horizon/audio/main.ogg"), "Bundle missing steppe-horizon audio");
+                Assert(real.ContainsFile("ar/content/stages/snowfield-sunrise/audio/main.ogg"), "Bundle missing snowfield-sunrise audio");
+                foreach (var s in real.Shows)
+                {
+                    Assert(real.ContainsFile($"ar/xr/review/{s.StageId}.jpg"), $"Bundle missing cover for {s.StageId}");
+                }
+            }
+
+            // 3. UDP 18765 LAN discovery beacon parser
+            var okBeacon = LanDiscoveryParser.ParseBeaconResponse("192.168.0.100", "{\"service\":\"lumina-director\",\"version\":1,\"port\":8765,\"name\":\"StudioPC\"}");
+            Assert(okBeacon.Valid && okBeacon.BaseUrl == "http://192.168.0.100:8765" && okBeacon.Name == "StudioPC", "Valid HTTP beacon parse failed");
+            var httpsBeacon = LanDiscoveryParser.ParseBeaconResponse("192.168.0.100", "{\"service\":\"lumina-director\",\"version\":1,\"port\":8443,\"name\":\"StudioTLS\"}");
+            Assert(httpsBeacon.Valid && httpsBeacon.BaseUrl == "https://192.168.0.100:8443", "Valid HTTPS beacon parse failed");
+            var badBeacon = LanDiscoveryParser.ParseBeaconResponse("192.168.0.100", "{\"service\":\"other\",\"port\":8765}");
+            Assert(!badBeacon.Valid, "Foreign service beacon must be rejected");
+        }
+
+        private static void TestLobbyEyeHeightAndExitConfirm()
+        {
+            // Seated XR user (eyeY = 0.81m, exact PICO triage reproduction): posters centered near eye, utility bar well below
+            var seated = LobbyLayoutMath.ComputeAdaptiveHeights(0.81f, 0.59f, isXr: true);
+            AssertNear(seated.CardY, 0.84f, 0.02f, "seated CardY");
+            Assert(seated.UtilityY <= 0.40f, $"Seated UtilityY ({seated.UtilityY:F2}m) must sit well below eyeY=0.81m to prevent accidental Exit click");
+            Assert(seated.MarqueeY > seated.CardY + 0.45f, "Seated MarqueeY must sit above poster tops");
+
+            // Standing XR user (eyeY = 1.65m)
+            var standing = LobbyLayoutMath.ComputeAdaptiveHeights(1.65f, 0.59f, isXr: true);
+            AssertNear(standing.CardY, 1.68f, 0.02f, "standing CardY");
+            Assert(standing.UtilityY <= 1.20f && standing.UtilityY >= 0.90f, $"Standing UtilityY unexpected: {standing.UtilityY:F2}");
+
+            // Desktop mode stays on fixed studio framing
+            var desktop = LobbyLayoutMath.ComputeAdaptiveHeights(0.50f, 0.59f, isXr: false);
+            AssertNear(desktop.CardY, LobbyLayoutMath.DesktopCardY, 1e-4f, "desktop CardY");
+            AssertNear(desktop.UtilityY, LobbyLayoutMath.DesktopUtilityY, 1e-4f, "desktop UtilityY");
+
+            // Exit confirmation state machine: 1st click arms, 2nd click within window confirms, timeout resets
+            var exitSm = new ExitConfirmStateMachine(confirmWindowSec: 4.0f);
+            Assert(!exitSm.IsArmed, "ExitConfirm should start disarmed");
+            Assert(!exitSm.OnExitClicked(10.0f), "First click must NOT exit immediately");
+            Assert(exitSm.IsArmed, "First click must arm confirmation");
+            Assert(!exitSm.Update(12.5f) && exitSm.IsArmed, "Should remain armed inside 4s window");
+            Assert(exitSm.Update(14.5f) && !exitSm.IsArmed, "Should auto-disarm after 4s timeout");
+
+            Assert(!exitSm.OnExitClicked(20.0f), "Re-arm click must not exit");
+            Assert(exitSm.OnExitClicked(21.2f), "Second click within window must confirm exit");
+            Assert(!exitSm.IsArmed, "Confirmed exit must reset armed flag");
+        }
+
+        private static void TestAutomationCommandParser()
+        {
+            Assert(AutomationCommandParser.TryParseAutomationPort(new[] { "LuminaPlayer.exe", "--automation-port", "18765" }, out int p1) && p1 == 18765,
+                "CLI --automation-port 18765 parse failed");
+            Assert(AutomationCommandParser.TryParseAutomationPort(new[] { "--automation-port=19000" }, out int p2) && p2 == 19000,
+                "CLI --automation-port=19000 parse failed");
+            Assert(!AutomationCommandParser.TryParseAutomationPort(new[] { "--automation-port", "80" }, out _),
+                "Privileged port <1024 must be rejected");
+            Assert(!AutomationCommandParser.TryParseAutomationPort(new[] { "-screen-width", "1280" }, out _),
+                "Missing --automation-port must return false");
+
+            var q = AutomationCommandParser.ParseQueryString("?path=D%3A%2Fout%2F01.png&format=json");
+            Assert(q["path"] == "D:/out/01.png" && q["format"] == "json", "Query string decode failed");
+
+            var req1 = AutomationCommandParser.ParseActionJson("{\"action\":\"open_show\",\"stageId\":\"yangshuo-karst\",\"autoStart\":true}");
+            Assert(req1.Action == "open_show" && req1.StageId == "yangshuo-karst" && req1.AutoStart == true, "open_show parse failed");
+
+            var req2 = AutomationCommandParser.ParseActionJson("{\"action\":\"set_camera\",\"yaw\":12.5,\"pitch\":8,\"distance\":4.2,\"pos\":[0,1.5,-4.2],\"lookAt\":[0,1.2,0]}");
+            Assert(req2.Action == "set_camera" && req2.YawDeg.HasValue && req2.Position.HasValue && req2.LookAt.HasValue, "set_camera parse failed");
+            AssertNear(req2.Position.Value.Z, -4.2f, 1e-4f, "set_camera pos.z");
+
+            bool threw = false;
+            try { AutomationCommandParser.ParseActionJson("{}"); }
+            catch (ArgumentException) { threw = true; }
+            Assert(threw, "Missing 'action' field must throw ArgumentException");
+        }
+
+        private static void TestDisplayTableCalibration()
+        {
+            ActorCalibration cal = ObjectCatalogParser.CreateDisplayTableCalibration();
+            AssertNear(cal.ReferenceHeight, 1f / ObjectCatalogParser.DisplayTableScale, 1e-4f, "table refHeight");
+            // Basis vectors must be mutually orthogonal and unit length
+            AssertNear(Float3.Dot(cal.SourceRight, cal.SourceUp), 0f, 1e-3f, "right.up");
+            AssertNear(Float3.Dot(cal.SourceRight, cal.SourceFront), 0f, 1e-3f, "right.front");
+            AssertNear(Float3.Dot(cal.SourceUp, cal.SourceFront), 0f, 1e-3f, "up.front");
+
+            // Web tabletop pivot [1.60495903, -0.54980926, 1.86433374] must transform to local (0, +0.75m, 0)
+            Mat4 m = cal.BuildSourceToUnityActorMatrix(1.0f);
+            float tx = 1.60495903f, ty = -0.54980926f, tz = 1.86433374f;
+            float ux = m.M00 * tx + m.M01 * ty + m.M02 * tz + m.M03;
+            float uy = m.M10 * tx + m.M11 * ty + m.M12 * tz + m.M13;
+            float uz = m.M20 * tx + m.M21 * ty + m.M22 * tz + m.M23;
+            AssertNear(ux, 0f, 1e-3f, "tabletop center X");
+            AssertNear(uy, ObjectCatalogParser.DisplayTableTopHeightMeters, 1e-3f, "tabletop height Y");
+            AssertNear(uz, 0f, 1e-3f, "tabletop center Z");
         }
     }
 }
