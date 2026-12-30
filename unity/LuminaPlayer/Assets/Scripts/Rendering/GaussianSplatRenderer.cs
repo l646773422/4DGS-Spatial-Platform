@@ -54,6 +54,7 @@ namespace Lumina.Rendering
         public bool IsDynamicFtc { get; private set; }
         public bool Antialiased { get; private set; }
         public bool HasData => SplatCount > 0 && _splatBuffers[_activeSlot] != null && _material != null;
+        public ActorCalibration CurrentCalibration => _calibration;
 
         private const int BufferRingSize = 3;
         private readonly ComputeBuffer[] _splatBuffers = new ComputeBuffer[BufferRingSize];
@@ -334,6 +335,33 @@ namespace Lumina.Rendering
 
         public Material RenderMaterial => _material;
         public ComputeBuffer IndirectDrawArgs => _drawArgs;
+
+        /// <summary>
+        /// Clears active splat data and frees large GPU buffers (e.g. when hiding the dual-scan transition slot)
+        /// while preserving shader/material/sorter handles for instant reuse on the next swap.
+        /// </summary>
+        public void ClearData()
+        {
+            for (int i = 0; i < BufferRingSize; i++)
+            {
+                _splatBuffers[i]?.Release();
+                _temporalBuffers[i]?.Release();
+                _shBuffers[i]?.Release();
+                _splatBuffers[i] = null;
+                _temporalBuffers[i] = null;
+                _shBuffers[i] = null;
+                _allocatedCapacities[i] = 0;
+                _allocatedShLengths[i] = 0;
+            }
+            _sortKeys?.Release();
+            _sortValues?.Release();
+            _sortKeys = null;
+            _sortValues = null;
+            _sortCapacity = 0;
+            SplatCount = 0;
+            ShCoeffs = 0;
+            IsDynamicFtc = false;
+        }
 
         private void ReleaseGpuBuffers()
         {

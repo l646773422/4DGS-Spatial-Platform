@@ -273,6 +273,23 @@ void ApplyActorEffect(
         float3 goldDust = lerp(float3(1.23, 0.57, 0.10), float3(1.28, 1.09, 0.69), seed.y);
         tint = float4(lerp(baseCol, goldDust, dust), ascent ? dust : 0.94);
     }
+    else if (fxMode == 14u || fxMode == 15u) // Wave 2 Dual-Actor Bottom-to-Top Simultaneous Scan (14=Outgoing disappears, 15=Incoming appears)
+    {
+        float scanY = lerp(-0.08, 1.08, t);
+        float normY = p.y;
+        float dist = (fxMode == 14u) ? (normY - scanY) : (scanY - normY);
+        float vis = smoothstep(-0.028, 0.022, dist);
+        float bandFade = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.92, 1.0, t));
+        float band = (1.0 - smoothstep(0.0, 0.062, abs(dist))) * bandFade;
+        float coreLine = (1.0 - smoothstep(0.0, 0.018, abs(dist))) * bandFade;
+        float shimmer = 0.68 + 0.32 * sin(96.0 * normY - 22.0 * t + seed.x * 6.2831853);
+
+        alpha *= saturate(vis + 0.22 * coreLine);
+        scale *= 1.0 + 0.16 * band;
+        float3 energyCol = lerp(float3(0.30, 0.96, 1.45), float3(1.42, 1.08, 0.46), fxMode == 14u ? 0.58 : 0.42);
+        energyCol = lerp(energyCol, float3(1.55, 1.52, 1.40), coreLine * 0.65);
+        tint = float4(energyCol * shimmer, saturate(band * 0.78 + coreLine * 0.42));
+    }
 
     if (fxMode < 7u)
     {

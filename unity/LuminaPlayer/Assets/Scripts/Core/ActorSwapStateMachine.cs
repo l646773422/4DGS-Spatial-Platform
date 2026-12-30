@@ -6,62 +6,73 @@ namespace Lumina.Core
     public enum ActorSwapPhase
     {
         Idle = 0,
-        HoldOut = 1,
-        ScanOut = 2,
-        Loading = 3,
-        ScanIn = 4,
-        HoldIn = 5
+        PreHold = 1,
+        DualScan = 2,
+        PostHold = 3
     }
 
     public readonly struct ActorSwapStepResult
     {
-        public readonly bool ShouldBeginAsyncLoad;
+        public readonly bool EnterDualScan;
+        public readonly bool PromoteIncoming;
+        public readonly bool CompletedSwap;
         public readonly int SwapGeneration;
         public readonly ShowActorSource NextSource;
-        public readonly bool CompletedSwap;
-        public readonly double RestoredClipTime;
+        public readonly int ResumedFrameIndex;
 
         public ActorSwapStepResult(
-            bool shouldBeginAsyncLoad,
+            bool enterDualScan,
+            bool promoteIncoming,
+            bool completedSwap,
             int swapGeneration,
             ShowActorSource nextSource,
-            bool completedSwap,
-            double restoredClipTime)
+            int resumedFrameIndex)
         {
-            ShouldBeginAsyncLoad = shouldBeginAsyncLoad;
+            EnterDualScan = enterDualScan;
+            PromoteIncoming = promoteIncoming;
+            CompletedSwap = completedSwap;
             SwapGeneration = swapGeneration;
             NextSource = nextSource;
-            CompletedSwap = completedSwap;
-            RestoredClipTime = restoredClipTime;
+            ResumedFrameIndex = resumedFrameIndex;
         }
     }
 
     /// <summary>
-    /// Parity port of ar/xr/premiere/scene.js x-swap-cast 5-phase dual-actor scan transition:
-    /// HoldOut (280ms) -> ScanOut (550ms, 1->0) -> Loading (0) -> ScanIn (650ms, 0->1) -> HoldIn (340ms) -> Idle.
-    /// Guards against rapid consecutive swipes and stale async completions via monotonic SwapGeneration.
+    /// Wave 2 three-phase frame-synced bottom-to-top dual-actor simultaneous scan state machine:
+    ///   1. PreHold  (0.30s): Freeze outgoing actor at frame N while async-decoding incoming actor frame N
+    ///                        into the secondary transition renderer. Waits seamlessly if decode takes longer.
+    ///   2. DualScan (0.88s): Render outgoing (normY >= scanProgress) AND incoming (normY <= scanProgress)
+    ///                        simultaneously at the exact same pose & frame N as scanProgress sweeps 0 -> 1.
+    ///                        At scanProgress = 0.50: upper half = outgoing actor, lower half = incoming actor.
+    ///   3. PostHold (0.30s): Hide/release outgoing, promote incoming to primary frozen at frame N, then resume
+    ///                        sequential playback directly from N -> N+1 -> N+2... (never resetting to frame 0).
+    /// Guards against rapid consecutive swipes, single-actor stages, and stale async loads via SwapGeneration.
     /// </summary>
     public sealed class ActorSwapStateMachine
     {
-        public const double HoldOutSec = 0.28;
-        public const double ScanOutSec = 0.55;
-        public const double ScanInSec = 0.65;
-        public const double HoldInSec = 0.34;
+        public const double PreHoldSec = 0.30;
+        public const double DualScanSec = 0.88;
+        public const double PostHoldSec = 0.30;
 
         private readonly List<ShowActorSource> _roster = new List<ShowActorSource>();
         private double _phaseTimer;
         private int _pendingNextIndex = -1;
         private ShowActorSource _pendingNextSource;
-        private bool _loadDispatched;
+        private bool _incomingReady;
+        private float? _debugHoldScanProgress;
 
         public ActorSwapPhase Phase { get; private set; } = ActorSwapPhase.Idle;
         public float ScanProgress { get; private set; } = 1f;
         public int CurrentIndex { get; private set; }
         public int SwapGeneration { get; private set; }
         public int CompletedSwapCount { get; private set; }
-        public double FrozenOutClipTime { get; private set; }
+        public int LockedSourceFrame { get; private set; }
+        public int LockedTargetFrame { get; private set; }
+        public bool IsIncomingReady => _incomingReady;
+        public float? DebugHoldScanProgress => _debugHoldScanProgress;
 
         public bool IsSwapping => Phase != ActorSwapPhase.Idle;
+        public bool DualRendererActive => Phase == ActorSwapPhase.DualScan;
         public bool HasSwapRoster => _roster.Count > 1;
         public IReadOnlyList<ShowActorSource> Roster => _roster;
 
@@ -69,6 +80,8 @@ namespace Lumina.Core
             _roster.Count > 0 && CurrentIndex >= 0 && CurrentIndex < _roster.Count
                 ? _roster[CurrentIndex]
                 : null;
+
+        public ShowActorSource PendingNextSource => _pendingNextSource;
 
         public string CurrentActorDisplayName => FormatActorDisplayName(CurrentSource);
 
@@ -81,15 +94,37 @@ namespace Lumina.Core
             }
         }
 
-        public static string FormatActorDisplayName(ShowActorSource src)
+        public static string FormatActorDisplayName(ShowActorSource src) =>
+            StageActorCasting.FormatDisplayName(src);
+
+        /// <summary>
+        /// Maps outgoing swap frame index N onto the incoming actor's frame count safely via non-negative modulo.
+        /// When both actors share the same frame count (e.g. 250f gold <-> 250f blue), 143 maps exactly to 143.
+        /// </summary>
+        public static int ComputeSyncedTargetFrame(int sourceFrameIndex, int targetTotalFrames)
         {
-            if (src == null) return "";
-            string id = !string.IsNullOrWhiteSpace(src.MediaId) ? src.MediaId : (src.AssetId ?? "");
-            if (id.IndexOf("blue", StringComparison.OrdinalIgnoreCase) >= 0) return "蓝衣";
-            if (id.IndexOf("gold", StringComparison.OrdinalIgnoreCase) >= 0) return "金衣";
-            if (string.Equals(id, "id01", StringComparison.OrdinalIgnoreCase)) return "主舞 · ID01";
-            if (string.Equals(id, "menggu-dance", StringComparison.OrdinalIgnoreCase)) return "蒙古舞 · Menggu";
-            return id;
+            if (targetTotalFrames <= 0) return 0;
+            int idx = sourceFrameIndex % targetTotalFrames;
+            return idx < 0 ? idx + targetTotalFrames : idx;
+        }
+
+        /// <summary>
+        /// Computes clip time (seconds) corresponding to targetFrameIndex with a +0.05 frame epsilon
+        /// so Math.Floor(clipTime * fps) deterministically hits targetFrameIndex without float underflow.
+        /// </summary>
+        public static double ComputeResumeClipTimeSec(int targetFrameIndex, float targetFps)
+        {
+            double fps = targetFps > 1e-3f ? targetFps : 25.0;
+            int frame = Math.Max(0, targetFrameIndex);
+            return (frame + 0.05) / fps;
+        }
+
+        public void SetDebugHoldScanProgress(float? progress)
+        {
+            if (progress.HasValue && float.IsFinite(progress.Value) && progress.Value >= 0f && progress.Value <= 1f)
+                _debugHoldScanProgress = progress.Value;
+            else
+                _debugHoldScanProgress = null;
         }
 
         public void ConfigureRoster(
@@ -146,7 +181,7 @@ namespace Lumina.Core
         }
 
         public bool TryTriggerSwap(
-            double currentActorClipTime,
+            int currentFrameIndex,
             bool inCinemaLobby,
             bool inStandby,
             bool allowActorSwap,
@@ -162,13 +197,41 @@ namespace Lumina.Core
             _pendingNextIndex = (CurrentIndex + 1) % _roster.Count;
             _pendingNextSource = _roster[_pendingNextIndex];
             _phaseTimer = 0.0;
-            _loadDispatched = false;
-            FrozenOutClipTime = currentActorClipTime;
-            Phase = ActorSwapPhase.HoldOut;
-            ScanProgress = 1f;
+            _incomingReady = false;
+            LockedSourceFrame = Math.Max(0, currentFrameIndex);
+            LockedTargetFrame = LockedSourceFrame;
+            Phase = ActorSwapPhase.PreHold;
+            ScanProgress = 0f;
 
             nextSource = _pendingNextSource;
             swapGeneration = SwapGeneration;
+            return true;
+        }
+
+        public bool NotifyIncomingReady(int swapGeneration, int targetTotalFrames, out int resolvedTargetFrame)
+        {
+            resolvedTargetFrame = LockedTargetFrame;
+            if (swapGeneration != SwapGeneration || Phase != ActorSwapPhase.PreHold)
+                return false;
+
+            resolvedTargetFrame = targetTotalFrames > 0
+                ? ComputeSyncedTargetFrame(LockedSourceFrame, targetTotalFrames)
+                : LockedSourceFrame;
+            LockedTargetFrame = resolvedTargetFrame;
+            _incomingReady = true;
+            return true;
+        }
+
+        public bool NotifyLoadFailed(int swapGeneration)
+        {
+            if (swapGeneration != SwapGeneration || Phase == ActorSwapPhase.Idle)
+                return false;
+            Phase = ActorSwapPhase.Idle;
+            ScanProgress = 1f;
+            _phaseTimer = 0.0;
+            _pendingNextIndex = -1;
+            _pendingNextSource = null;
+            _incomingReady = false;
             return true;
         }
 
@@ -183,82 +246,78 @@ namespace Lumina.Core
 
             switch (Phase)
             {
-                case ActorSwapPhase.HoldOut:
+                case ActorSwapPhase.PreHold:
                     _phaseTimer += dtSec;
-                    ScanProgress = 1f;
-                    if (_phaseTimer >= HoldOutSec)
-                    {
-                        Phase = ActorSwapPhase.ScanOut;
-                        _phaseTimer = 0.0;
-                    }
-                    return default;
-
-                case ActorSwapPhase.ScanOut:
-                    ScanProgress = (float)Math.Max(0.0, ScanProgress - dtSec / ScanOutSec);
-                    if (ScanProgress <= 0f && !_loadDispatched)
-                    {
-                        ScanProgress = 0f;
-                        _loadDispatched = true;
-                        Phase = ActorSwapPhase.Loading;
-                        return new ActorSwapStepResult(true, SwapGeneration, _pendingNextSource, false, 0.0);
-                    }
-                    return default;
-
-                case ActorSwapPhase.Loading:
                     ScanProgress = 0f;
+                    if (_phaseTimer >= PreHoldSec && _incomingReady)
+                    {
+                        Phase = ActorSwapPhase.DualScan;
+                        _phaseTimer = 0.0;
+                        ScanProgress = 0f;
+                        return new ActorSwapStepResult(
+                            enterDualScan: true,
+                            promoteIncoming: false,
+                            completedSwap: false,
+                            swapGeneration: SwapGeneration,
+                            nextSource: _pendingNextSource,
+                            resumedFrameIndex: LockedTargetFrame);
+                    }
                     return default;
 
-                case ActorSwapPhase.ScanIn:
-                    ScanProgress = (float)Math.Min(1.0, ScanProgress + dtSec / ScanInSec);
-                    if (ScanProgress >= 1f)
+                case ActorSwapPhase.DualScan:
+                {
+                    float nextProgress = (float)(ScanProgress + dtSec / DualScanSec);
+                    if (_debugHoldScanProgress.HasValue)
+                    {
+                        ScanProgress = Math.Min(nextProgress, _debugHoldScanProgress.Value);
+                        return default;
+                    }
+
+                    if (nextProgress >= 1f)
                     {
                         ScanProgress = 1f;
-                        Phase = ActorSwapPhase.HoldIn;
+                        if (_pendingNextIndex >= 0 && _pendingNextIndex < _roster.Count)
+                            CurrentIndex = _pendingNextIndex;
+                        Phase = ActorSwapPhase.PostHold;
                         _phaseTimer = 0.0;
+                        return new ActorSwapStepResult(
+                            enterDualScan: false,
+                            promoteIncoming: true,
+                            completedSwap: false,
+                            swapGeneration: SwapGeneration,
+                            nextSource: CurrentSource,
+                            resumedFrameIndex: LockedTargetFrame);
                     }
-                    return default;
 
-                case ActorSwapPhase.HoldIn:
+                    ScanProgress = nextProgress;
+                    return default;
+                }
+
+                case ActorSwapPhase.PostHold:
                     _phaseTimer += dtSec;
                     ScanProgress = 1f;
-                    if (_phaseTimer >= HoldInSec)
+                    if (_phaseTimer >= PostHoldSec)
                     {
+                        int resumedFrame = LockedTargetFrame;
                         Phase = ActorSwapPhase.Idle;
+                        _phaseTimer = 0.0;
                         _pendingNextIndex = -1;
                         _pendingNextSource = null;
-                        _loadDispatched = false;
+                        _incomingReady = false;
                         CompletedSwapCount++;
-                        return new ActorSwapStepResult(false, SwapGeneration, CurrentSource, true, 0.0);
+                        return new ActorSwapStepResult(
+                            enterDualScan: false,
+                            promoteIncoming: false,
+                            completedSwap: true,
+                            swapGeneration: SwapGeneration,
+                            nextSource: CurrentSource,
+                            resumedFrameIndex: resumedFrame);
                     }
                     return default;
 
                 default:
                     return default;
             }
-        }
-
-        public bool NotifyLoadSucceeded(int swapGeneration)
-        {
-            if (swapGeneration != SwapGeneration || Phase != ActorSwapPhase.Loading)
-                return false;
-            if (_pendingNextIndex >= 0 && _pendingNextIndex < _roster.Count)
-                CurrentIndex = _pendingNextIndex;
-            Phase = ActorSwapPhase.ScanIn;
-            ScanProgress = 0f;
-            _phaseTimer = 0.0;
-            return true;
-        }
-
-        public bool NotifyLoadFailed(int swapGeneration)
-        {
-            if (swapGeneration != SwapGeneration || Phase == ActorSwapPhase.Idle)
-                return false;
-            Phase = ActorSwapPhase.Idle;
-            ScanProgress = 1f;
-            _pendingNextIndex = -1;
-            _pendingNextSource = null;
-            _loadDispatched = false;
-            return true;
         }
 
         public void Cancel()
@@ -269,12 +328,15 @@ namespace Lumina.Core
             _phaseTimer = 0.0;
             _pendingNextIndex = -1;
             _pendingNextSource = null;
-            _loadDispatched = false;
+            _incomingReady = false;
+            _debugHoldScanProgress = null;
         }
 
         private static bool IsValidSource(ShowActorSource s)
         {
             if (s == null) return false;
+            if (string.Equals(s.Kind, StageActorCasting.SourceKindBundleGsseq, StringComparison.OrdinalIgnoreCase))
+                return !string.IsNullOrWhiteSpace(s.MediaId) || !string.IsNullOrWhiteSpace(s.AssetId);
             if (string.Equals(s.Kind, "local-media", StringComparison.OrdinalIgnoreCase))
                 return !string.IsNullOrWhiteSpace(s.MediaId);
             if (string.Equals(s.Kind, "catalog", StringComparison.OrdinalIgnoreCase))
@@ -293,6 +355,8 @@ namespace Lumina.Core
         {
             if (a == null || b == null) return false;
             if (!string.Equals(a.Kind, b.Kind, StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.Equals(a.Kind, StageActorCasting.SourceKindBundleGsseq, StringComparison.OrdinalIgnoreCase))
+                return string.Equals(StageActorCasting.ResolveCanonicalActorId(a), StageActorCasting.ResolveCanonicalActorId(b), StringComparison.OrdinalIgnoreCase);
             if (string.Equals(a.Kind, "local-media", StringComparison.OrdinalIgnoreCase))
                 return string.Equals(a.MediaId, b.MediaId, StringComparison.OrdinalIgnoreCase);
             return string.Equals(a.AssetId, b.AssetId, StringComparison.OrdinalIgnoreCase);

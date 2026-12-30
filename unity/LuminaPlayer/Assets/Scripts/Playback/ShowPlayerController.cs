@@ -100,6 +100,13 @@ namespace Lumina.Playback
         private CancellationTokenSource _ftcDecodeCts;
         private Task _ftcDecodeTask;
         private SequenceStreamer _gsseqStreamer;
+        private SequenceStreamer _incomingGsseqStreamer;
+        private DecodedGaussianFrame _incomingSwapFrame;
+        private GaussianSplatRenderer _transitionActorRenderer;
+        private Vector3 _incomingAlignedLocalPos;
+        private Quaternion _incomingLocalRot;
+        private float _incomingTargetHeight = 1.6f;
+        private double _actorAnimClockSec;
         private int _lastUploadedGsseqFrame = -1;
         private float _nextActorLogTime;
 
@@ -165,9 +172,18 @@ namespace Lumina.Playback
         public bool IsActorSwapping => _actorSwap.IsSwapping;
         public string ActorSwapPhaseName => _actorSwap.Phase.ToString();
         public float ActorSwapScanProgress => _actorSwap.ScanProgress;
+        public int SwapLockedFrame => _actorSwap.LockedTargetFrame;
+        public bool DualRendererActive => _actorSwap.DualRendererActive
+            && _transitionActorRenderer != null
+            && _transitionActorRenderer.gameObject.activeSelf
+            && _transitionActorRenderer.HasData;
+        public int CurrentActorFrameIndex => _gsseqStreamer != null && _gsseqStreamer.Manifest.Frames.Length > 0
+            ? Math.Max(0, _lastUploadedGsseqFrame)
+            : 0;
+        public int CurrentActorTotalFrames => _gsseqStreamer?.Manifest?.Frames?.Length ?? 0;
         public string ActiveActorId => _actorSwap.CurrentSource != null
-            ? (!string.IsNullOrWhiteSpace(_actorSwap.CurrentSource.MediaId) ? _actorSwap.CurrentSource.MediaId : (_actorSwap.CurrentSource.AssetId ?? "id01"))
-            : "id01";
+            ? StageActorCasting.ResolveCanonicalActorId(_actorSwap.CurrentSource)
+            : StageActorCasting.DunhuangGoldActorId;
         public string ActiveActorName => _actorSwap.CurrentActorDisplayName;
         public int SwapRosterCount => _actorSwap.Roster.Count;
         public int CompletedSwapCount => _actorSwap.CompletedSwapCount;
@@ -326,6 +342,7 @@ namespace Lumina.Playback
                         _standby = false;
                         _plaqueIgnitedAt = -999.0;
                         _playbackClock = 0.0;
+                        _actorAnimClockSec = 0.0;
                         _playing = true;
                         audioController?.ResetRunCues();
                         spectacleController?.ResetShow(_blueprint);
@@ -536,16 +553,56 @@ namespace Lumina.Playback
         public bool TriggerActorSwap(Vector3? triggerPos = null)
         {
             bool allowSwap = _blueprint?.Interactions == null || _blueprint.Interactions.AllowActorSwap;
-            if (!_actorSwap.TryTriggerSwap(_playbackClock, _inCinemaLobby, _standby, allowSwap, out ShowActorSource nextSource, out int swapGen))
+            if (!_actorSwap.HasSwapRoster || !allowSwap)
+            {
+                if (!_inCinemaLobby && !_standby && !_actorSwap.IsSwapping)
+                {
+                    _statusText = "当前为单人演出剧目（无需双人切换）";
+                    Debug.Log($"[Lumina.Swap] Ignored swap on single-actor stage '{_blueprint?.StageId}' (actor={ActiveActorId}).");
+                }
+                return false;
+            }
+
+            int lockedFrame = Math.Max(0, CurrentActorFrameIndex);
+            if (!_actorSwap.TryTriggerSwap(lockedFrame, _inCinemaLobby, _standby, allowSwap, out ShowActorSource nextSource, out int swapGen))
                 return false;
 
             audioController?.PlayStageStinger(4, 0.36f);
             Vector3 fxPos = triggerPos ?? (actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
             if (_blueprint?.Interactions == null || _blueprint.Interactions.AllowWaveRipple)
                 spectacleController?.TriggerWaveRipple(fxPos);
-            _statusText = $"横扫换装 -> {ActorSwapStateMachine.FormatActorDisplayName(nextSource)}";
-            Debug.Log($"[Lumina.Swap] Triggered actor swap gen={swapGen} -> {nextSource.SourceId} ({ActorSwapStateMachine.FormatActorDisplayName(nextSource)})");
+            _statusText = $"横扫换装 (第 {lockedFrame} 帧) -> {ActorSwapStateMachine.FormatActorDisplayName(nextSource)}";
+            Debug.Log($"[Lumina.Swap] Triggered 3-phase frame-synced swap gen={swapGen} frame={lockedFrame} -> {nextSource.SourceId} ({ActorSwapStateMachine.FormatActorDisplayName(nextSource)})");
+            _ = PrepareIncomingSwapActorAsync(nextSource, lockedFrame, swapGen);
             return true;
+        }
+
+        public void SetSwapDebugHold(float? scanProgress)
+        {
+            _actorSwap.SetDebugHoldScanProgress(scanProgress);
+        }
+
+        public async Task<int> SeekToFrameAsync(int frameIndex, bool? pauseAfterSeek = null)
+        {
+            if (_standby) IgniteFromStandby();
+            if (_gsseqStreamer == null || _gsseqStreamer.Manifest == null || _gsseqStreamer.Manifest.Frames.Length == 0)
+                return CurrentActorFrameIndex;
+
+            int total = _gsseqStreamer.Manifest.Frames.Length;
+            int exact = ActorSwapStateMachine.ComputeSyncedTargetFrame(frameIndex, total);
+            DecodedGaussianFrame decoded = await _gsseqStreamer.LoadFrameImmediateAsync(exact, _cts.Token);
+            if (actorRenderer != null && decoded != null)
+            {
+                actorRenderer.UploadFrame(decoded, _gsseqStreamer.Calibration);
+            }
+            _lastUploadedGsseqFrame = exact;
+            _actorAnimClockSec = ActorSwapStateMachine.ComputeResumeClipTimeSec(exact, _gsseqStreamer.Manifest.Fps);
+            if (pauseAfterSeek.HasValue)
+            {
+                _playing = !pauseAfterSeek.Value;
+            }
+            Debug.Log($"[Lumina.Actor] Seeked actor '{ActiveActorId}' to exact frame {exact}/{total} (playing={_playing})");
+            return exact;
         }
 
         public SnapActionDecision TriggerSnap(SnapTriggerKind kind, Vector3? snapWorldPos = null)
@@ -878,6 +935,7 @@ namespace Lumina.Playback
                     _standby = wantsStandby;
                     _plaqueIgnitedAt = -999.0;
                     _playbackClock = 0.0;
+                    _actorAnimClockSec = 0.0;
                     _openingReadinessGate.Reset();
                     _playing = !wantsStandby;
                 }
@@ -915,33 +973,54 @@ namespace Lumina.Playback
                 _actorSwapCts.Dispose();
                 _actorSwapCts = null;
             }
+            DisposeIncomingSwapResources();
+            if (actorRenderer != null && (actorRenderer.fxMode == 14 || actorRenderer.fxMode == 15 || actorRenderer.fxMode == 1))
+            {
+                actorRenderer.fxMode = 0;
+                actorRenderer.fxProgress = 1f;
+            }
         }
 
-        private List<ShowActorSource> BuildOfflineFallbackSwapRoster(ShowActorSource primary)
+        private void DisposeIncomingSwapResources()
         {
-            bool hasMenggu = (_assetStore?.Manifest != null && _assetStore.Manifest.TryGetFile("ar/content/menggu-dance/model.ftc", out _))
-                             || (_assetStore != null && _assetStore.TryResolveLocalDiskPath("ar/content/menggu-dance/model.ftc", out _));
-            if (!hasMenggu) return null;
-
-            string primaryAsset = (primary != null && primary.Kind == "catalog" && !string.IsNullOrWhiteSpace(primary.AssetId))
-                ? primary.AssetId
-                : "id01";
-            var roster = new List<ShowActorSource>
+            _incomingSwapFrame = null;
+            if (_incomingGsseqStreamer != null)
             {
-                new ShowActorSource { Kind = "catalog", AssetId = primaryAsset }
-            };
-            if (!string.Equals(primaryAsset, "menggu-dance", StringComparison.OrdinalIgnoreCase))
-            {
-                roster.Add(new ShowActorSource { Kind = "catalog", AssetId = "menggu-dance" });
+                _incomingGsseqStreamer.Dispose();
+                _incomingGsseqStreamer = null;
             }
-            else
+            if (_transitionActorRenderer != null)
             {
-                roster.Add(new ShowActorSource { Kind = "catalog", AssetId = "id01" });
+                _transitionActorRenderer.ClearData();
+                _transitionActorRenderer.fxMode = 0;
+                _transitionActorRenderer.fxProgress = 1f;
+                if (_transitionActorRenderer.gameObject.activeSelf)
+                    _transitionActorRenderer.gameObject.SetActive(false);
             }
-            return roster;
         }
 
-        private async Task CommitActorSwapAsync(ShowActorSource nextSource, int swapGen)
+        private GaussianSplatRenderer EnsureTransitionActorRenderer()
+        {
+            if (_transitionActorRenderer != null) return _transitionActorRenderer;
+            if (actorRenderer == null) return null;
+
+            var go = new GameObject("TransitionGaussianActor");
+            if (actorRenderer.transform.parent != null)
+                go.transform.SetParent(actorRenderer.transform.parent, false);
+            go.SetActive(false);
+
+            var r = go.AddComponent<GaussianSplatRenderer>();
+            r.preprocessShader = actorRenderer.preprocessShader;
+            r.radixSortShader = actorRenderer.radixSortShader;
+            r.renderShader = actorRenderer.renderShader;
+            r.targetHeightMeters = actorRenderer.targetHeightMeters;
+            r.nearClamp = actorRenderer.nearClamp;
+            r.frustumPad = actorRenderer.frustumPad;
+            _transitionActorRenderer = r;
+            return r;
+        }
+
+        private async Task PrepareIncomingSwapActorAsync(ShowActorSource nextSource, int lockedFrame, int swapGen)
         {
             if (nextSource == null)
             {
@@ -954,61 +1033,184 @@ namespace Lumina.Playback
                 try { _actorSwapCts.Cancel(); } catch { }
                 _actorSwapCts.Dispose();
             }
+            DisposeIncomingSwapResources();
             _actorSwapCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
             CancellationToken ct = _actorSwapCts.Token;
 
+            SequenceStreamer incomingStreamer = null;
             try
             {
-                ShowCastEntry baseCast = _blueprint != null && _blueprint.Cast.Count > 0
-                    ? _blueprint.Cast[0]
-                    : new ShowCastEntry();
-                var nextCast = new ShowCastEntry
-                {
-                    Id = baseCast.Id,
-                    Source = nextSource,
-                    Position = baseCast.Position,
-                    Yaw = baseCast.Yaw,
-                    Height = baseCast.Height,
-                    FilterIsolatedSplats = baseCast.FilterIsolatedSplats
-                };
+                bool filterIso = _blueprint != null && _blueprint.Cast.Count > 0 && _blueprint.Cast[0].FilterIsolatedSplats;
 
-                if (string.Equals(nextSource.Kind, "local-media", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(nextSource.MediaId) &&
-                    _lanClient != null && _lanClient.IsReachable)
+                if (string.Equals(nextSource.Kind, StageActorCasting.SourceKindBundleGsseq, StringComparison.OrdinalIgnoreCase))
                 {
-                    await LoadRemoteSequenceAsync(nextSource.MediaId, baseCast.FilterIsolatedSplats, $"Swap: {_blueprint?.Title}", ct);
-                }
-                else
-                {
-                    string assetId = !string.IsNullOrWhiteSpace(nextSource.AssetId) ? nextSource.AssetId : "id01";
-                    var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync(assetId, ct);
+                    string relPath = StageActorCasting.ResolveBundleRelPath(nextSource);
+                    string distName = StageActorCasting.ResolveFileName(nextSource);
+                    GsseqLocalSource src = await _assetStore.ResolveGsseqSourceAsync(relPath, distName, ct);
                     if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
-                    if (bytes == null || bytes.Length <= 8)
+                    if (!src.IsValid)
                     {
-                        Debug.LogWarning($"[Lumina.Swap] Actor asset '{assetId}' unavailable.");
+                        Debug.LogWarning($"[Lumina.Swap] Authoritative GSSEQ '{distName}' unavailable.");
                         _actorSwap.NotifyLoadFailed(swapGen);
                         return;
                     }
-                    await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint?.Title} | {ActorSwapStateMachine.FormatActorDisplayName(nextSource)}", ct);
+
+                    GsseqManifest manifest = await Task.Run(() =>
+                    {
+                        using var fs = new FileStream(src.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        return GsseqContainer.ParseFromStream(fs, distName, src.BaseOffset, src.Length);
+                    }, ct);
+                    if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
+
+                    int prefetch = SequenceStreamer.RecommendPrefetchAhead(manifest, Application.isMobilePlatform, isRemote: false);
+                    incomingStreamer = new SequenceStreamer(manifest, src.FilePath, prefetchAhead: prefetch, filterIsolated: filterIso, baseOffset: src.BaseOffset);
+                }
+                else if (string.Equals(nextSource.Kind, "local-media", StringComparison.OrdinalIgnoreCase) &&
+                         !string.IsNullOrWhiteSpace(nextSource.MediaId) &&
+                         _lanClient != null && _lanClient.IsReachable)
+                {
+                    string url = _lanClient.GetLocalSequenceUrl(nextSource.MediaId);
+                    GsseqManifest manifest = await _lanClient.InspectRemoteGsseqAsync(url, ct);
+                    if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
+                    int prefetch = SequenceStreamer.RecommendPrefetchAhead(manifest, Application.isMobilePlatform, isRemote: true);
+                    incomingStreamer = new SequenceStreamer(manifest, _lanClient, url, prefetchAhead: prefetch, filterIsolated: filterIso);
+                }
+                else
+                {
+                    Debug.LogWarning($"[Lumina.Swap] Unsupported swap source kind '{nextSource.Kind}'.");
+                    _actorSwap.NotifyLoadFailed(swapGen);
+                    return;
                 }
 
-                if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
-                ApplyCastPlacement(nextCast);
-                if (_actorSwap.NotifyLoadSucceeded(swapGen))
+                int targetTotal = incomingStreamer.Manifest.Frames.Length;
+                int targetFrame = ActorSwapStateMachine.ComputeSyncedTargetFrame(lockedFrame, targetTotal);
+                DecodedGaussianFrame inFrame = await incomingStreamer.LoadFrameImmediateAsync(targetFrame, ct);
+                if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration)
                 {
-                    audioController?.PlayStageStinger(6, 0.30f);
-                    Debug.Log($"[Lumina.Swap] Swapped actor cleanly -> {nextSource.SourceId} (splats={(actorRenderer != null ? actorRenderer.SplatCount : 0):N0})");
+                    incomingStreamer.Dispose();
+                    return;
+                }
+
+                // Warm upcoming frames [targetFrame .. targetFrame + 6] concurrently during PreHold/DualScan for stutter-free resume
+                incomingStreamer.SchedulePrefetch(targetFrame);
+
+                // Compute horizontal XZ alignment so outgoing upper-half & incoming lower-half meet cleanly at waist during DualScan
+                DecodedGaussianFrame outFrame = null;
+                if (_gsseqStreamer != null)
+                {
+                    if (!_gsseqStreamer.TryGetFrame(lockedFrame, out outFrame))
+                    {
+                        try { outFrame = await _gsseqStreamer.LoadFrameImmediateAsync(lockedFrame, ct); }
+                        catch { outFrame = null; }
+                    }
+                }
+                if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration)
+                {
+                    incomingStreamer.Dispose();
+                    return;
+                }
+
+                float targetH = actorRenderer != null ? actorRenderer.targetHeightMeters : 1.62f;
+                Vector3 baseLocalPos = actorRenderer != null ? actorRenderer.transform.localPosition : Vector3.zero;
+                Quaternion baseLocalRot = actorRenderer != null ? actorRenderer.transform.localRotation : Quaternion.identity;
+
+                Float3 alignLocal = StageActorCasting.ComputeSwapHorizontalAlignmentOffset(
+                    outFrame,
+                    _gsseqStreamer?.Calibration ?? actorRenderer?.CurrentCalibration,
+                    inFrame,
+                    incomingStreamer.Calibration,
+                    targetH);
+                Vector3 rotatedOffset = baseLocalRot * new Vector3(alignLocal.X, 0f, alignLocal.Z);
+
+                _incomingGsseqStreamer = incomingStreamer;
+                incomingStreamer = null;
+                _incomingSwapFrame = inFrame;
+                _incomingAlignedLocalPos = baseLocalPos + rotatedOffset;
+                _incomingLocalRot = baseLocalRot;
+                _incomingTargetHeight = targetH;
+
+                var trans = EnsureTransitionActorRenderer();
+                if (trans != null)
+                {
+                    trans.transform.localPosition = _incomingAlignedLocalPos;
+                    trans.transform.localRotation = _incomingLocalRot;
+                    trans.targetHeightMeters = _incomingTargetHeight;
+                    trans.fxMode = 15;
+                    trans.fxProgress = 0f;
+                    trans.revealProgress = 1f;
+                    trans.globalOpacity = _lastOpening.ActorOpacity;
+                    trans.stageLight = actorRenderer != null ? actorRenderer.stageLight : 0f;
+                    trans.UploadFrame(inFrame, _incomingGsseqStreamer.Calibration);
+                    trans.gameObject.SetActive(false); // Activated on exact PreHold -> DualScan boundary
+                }
+
+                if (_actorSwap.NotifyIncomingReady(swapGen, targetTotal, out int resolvedFrame))
+                {
+                    Debug.Log($"[Lumina.Swap] Incoming actor ready: {nextSource.SourceId} frame={resolvedFrame}/{targetTotal} (splats={inFrame.Count:N0}, alignXZ=({rotatedOffset.x:F3},{rotatedOffset.z:F3}))");
                 }
             }
             catch (OperationCanceledException)
             {
-                // Clean cancellation on show switch or lobby exit
+                incomingStreamer?.Dispose();
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Lumina.Swap] Actor swap failed: {ex.Message}");
+                incomingStreamer?.Dispose();
+                Debug.LogWarning($"[Lumina.Swap] Incoming actor preparation failed: {ex.Message}");
                 _actorSwap.NotifyLoadFailed(swapGen);
             }
+        }
+
+        private void PromoteIncomingActorToPrimary()
+        {
+            if (_incomingGsseqStreamer == null || _incomingSwapFrame == null) return;
+
+            int lockedFrame = _actorSwap.LockedTargetFrame;
+            SequenceStreamer nextStreamer = _incomingGsseqStreamer;
+            DecodedGaussianFrame nextFrame = _incomingSwapFrame;
+            _incomingGsseqStreamer = null;
+            _incomingSwapFrame = null;
+
+            // Dispose outgoing media without clearing _incomingGsseqStreamer (already detached above)
+            CancelAndAwaitFtcDecode(timeoutMs: 300);
+            _gsseqStreamer?.Dispose();
+            _gsseqStreamer = nextStreamer;
+            _ftcSequence = null;
+            _ftcBytes = null;
+            _activeFtcSegment = -1;
+            for (int i = 0; i < _ftcDecodedSegments.Length; i++)
+            {
+                _ftcDecodedSegments[i]?.Dispose();
+                _ftcDecodedSegments[i] = null;
+            }
+
+            if (actorRenderer != null)
+            {
+                actorRenderer.transform.localPosition = _incomingAlignedLocalPos;
+                actorRenderer.transform.localRotation = _incomingLocalRot;
+                actorRenderer.targetHeightMeters = _incomingTargetHeight;
+                actorRenderer.fxMode = 0;
+                actorRenderer.fxProgress = 1f;
+                actorRenderer.revealProgress = 1f;
+                actorRenderer.UploadFrame(nextFrame, _gsseqStreamer.Calibration);
+            }
+
+            _lastUploadedGsseqFrame = lockedFrame;
+            _actorAnimClockSec = ActorSwapStateMachine.ComputeResumeClipTimeSec(lockedFrame, _gsseqStreamer.Manifest.Fps);
+            _gsseqStreamer.SchedulePrefetch(lockedFrame);
+
+            // Hide and release transition GPU buffers immediately (zero VRAM leak)
+            if (_transitionActorRenderer != null)
+            {
+                _transitionActorRenderer.ClearData();
+                _transitionActorRenderer.fxMode = 0;
+                _transitionActorRenderer.fxProgress = 1f;
+                _transitionActorRenderer.gameObject.SetActive(false);
+            }
+
+            audioController?.PlayStageStinger(6, 0.30f);
+            _statusText = $"换装就绪: {ActiveActorName} (第 {lockedFrame} 帧)";
+            Debug.Log($"[Lumina.Swap] Promoted incoming actor -> {ActiveActorId} ({ActiveActorName}) locked at frame {lockedFrame}/{CurrentActorTotalFrames} (splats={nextFrame.Count:N0})");
         }
 
         private void CancelAndAwaitFtcDecode(int timeoutMs = 400)
@@ -1367,10 +1569,23 @@ namespace Lumina.Playback
             }
 
             var cast = _blueprint.Cast.Count > 0 ? _blueprint.Cast[0] : new ShowCastEntry();
-            _actorSwap.ConfigureRoster(cast.SwapCast, cast.Source, BuildOfflineFallbackSwapRoster(cast.Source));
+            ApplyWave2CastingPlan(_blueprint, cast);
             ApplyCastPlacement(cast);
 
-            if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId) && _lanClient != null && _lanClient.IsReachable)
+            if (string.Equals(cast.Source.Kind, StageActorCasting.SourceKindBundleGsseq, StringComparison.OrdinalIgnoreCase))
+            {
+                bool loaded = await LoadBundleGsseqAsync(cast.Source, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}", gen, ct);
+                if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
+                if (!loaded)
+                {
+                    Debug.LogWarning($"[Lumina.Actor] Authoritative bundle GSSEQ '{cast.Source.SourceId}' unavailable; falling back to catalog actor.");
+                    var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync("id01", ct);
+                    if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
+                    if (bytes != null && bytes.Length > 8)
+                        await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 Fallback", ct);
+                }
+            }
+            else if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId) && _lanClient != null && _lanClient.IsReachable)
             {
                 await LoadRemoteSequenceAsync(cast.Source.MediaId, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}", ct);
             }
@@ -1391,6 +1606,78 @@ namespace Lumina.Playback
 
             // Wait for stage GLB/dressing to finish so SetOpticsOptions and standby reveal never race ahead of LoadStageAsync
             await stageTask;
+        }
+
+        private void ApplyWave2CastingPlan(ShowBlueprintModel bp, ShowCastEntry cast)
+        {
+            if (bp == null || cast == null) return;
+            StageActorCastingPlan plan = StageActorCasting.ResolveForStage(bp.StageId);
+
+            bool hasCustomExternalSeq = cast.Source != null
+                && string.Equals(cast.Source.Kind, "local-media", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(cast.Source.MediaId);
+
+            if (!hasCustomExternalSeq)
+            {
+                cast.Source = new ShowActorSource
+                {
+                    Kind = plan.PrimarySource.Kind,
+                    AssetId = plan.PrimarySource.AssetId,
+                    MediaId = plan.PrimarySource.MediaId
+                };
+                cast.SwapCast = new List<ShowActorSource>(plan.SwapRoster);
+                cast.Height = plan.DefaultHeightMeters;
+                cast.FilterIsolatedSplats = plan.FilterIsolatedSplats;
+                if (bp.Interactions != null)
+                {
+                    bp.Interactions.AllowActorSwap = plan.AllowActorSwap;
+                }
+            }
+
+            _actorSwap.ConfigureRoster(cast.SwapCast, cast.Source);
+        }
+
+        private async Task<bool> LoadBundleGsseqAsync(ShowActorSource source, bool filterIsolated, string labelPrefix, int gen, CancellationToken ct)
+        {
+            if (source == null || _assetStore == null) return false;
+            string relPath = StageActorCasting.ResolveBundleRelPath(source);
+            string fileName = StageActorCasting.ResolveFileName(source);
+
+            GsseqLocalSource gsseqSrc = await _assetStore.ResolveGsseqSourceAsync(relPath, fileName, ct);
+            if (gen != _showLoadGeneration || ct.IsCancellationRequested) return false;
+            if (!gsseqSrc.IsValid) return false;
+
+            GsseqManifest manifest = await Task.Run(() =>
+            {
+                using var fs = new FileStream(gsseqSrc.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return GsseqContainer.ParseFromStream(fs, fileName, gsseqSrc.BaseOffset, gsseqSrc.Length);
+            }, ct);
+            if (gen != _showLoadGeneration || ct.IsCancellationRequested) return false;
+
+            int prefetch = SequenceStreamer.RecommendPrefetchAhead(manifest, Application.isMobilePlatform, isRemote: false);
+            var streamer = new SequenceStreamer(manifest, gsseqSrc.FilePath, prefetchAhead: prefetch, filterIsolated: filterIsolated, baseOffset: gsseqSrc.BaseOffset);
+            try
+            {
+                DecodedGaussianFrame f0 = await streamer.LoadFrameImmediateAsync(0, ct);
+                if (gen != _showLoadGeneration || ct.IsCancellationRequested)
+                {
+                    streamer.Dispose();
+                    return false;
+                }
+                SwitchToGsseq(streamer);
+                actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
+                _lastUploadedGsseqFrame = 0;
+                _actorAnimClockSec = 0.0;
+                _gsseqStreamer.SchedulePrefetch(0);
+                Debug.Log($"[Lumina.Actor] Loaded Wave 2 GSSEQ '{fileName}' via {gsseqSrc.Strategy} (v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, f0={f0.Count:N0} pts, offset={gsseqSrc.BaseOffset})");
+                _statusText = $"{labelPrefix} | {StageActorCasting.FormatDisplayName(source)} (v{manifest.Version}, {f0.Count:N0} pts)";
+                return true;
+            }
+            catch
+            {
+                if (_gsseqStreamer != streamer) streamer.Dispose();
+                throw;
+            }
         }
 
         public Task SwitchStageOnlyAsync(string stageId)
@@ -1446,6 +1733,7 @@ namespace Lumina.Playback
                 SwitchToGsseq(streamer);
                 actorRenderer.UploadFrame(f0, _gsseqStreamer.Calibration);
                 _lastUploadedGsseqFrame = 0;
+                _actorAnimClockSec = 0.0;
                 _playbackClock = 0.0;
                 // Warm a short initial buffer over Wi-Fi so playback begins smoothly right at awaken
                 await _gsseqStreamer.PrebufferAsync(0, Math.Min(8, manifest.Frames.Length), ct);
@@ -1486,6 +1774,7 @@ namespace Lumina.Playback
             DecodedGaussianFrame first = await _gsseqStreamer.LoadFrameImmediateAsync(0);
             actorRenderer.UploadFrame(first, _gsseqStreamer.Calibration);
             _lastUploadedGsseqFrame = 0;
+            _actorAnimClockSec = 0.0;
             _playbackClock = 0.0;
             _statusText = $"Local GSSEQ v{manifest.Version} ({manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps}fps)";
         }
@@ -1557,8 +1846,9 @@ namespace Lumina.Playback
                 _actorCatalog.TryGetValue(cast.Source.AssetId, out meta);
             }
             var (posUnity, yawDeg, height) = ActorCatalog.ResolveActorUnityTransform(cast, meta);
+            float extraYaw = StageActorCasting.ResolveExtraYawDeg(cast.Source);
             actorRenderer.transform.localPosition = new Vector3(posUnity.X, posUnity.Y, posUnity.Z);
-            actorRenderer.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            actorRenderer.transform.localRotation = Quaternion.Euler(0f, yawDeg + extraYaw, 0f);
             actorRenderer.targetHeightMeters = height;
         }
 
@@ -1572,11 +1862,14 @@ namespace Lumina.Playback
         private void ClearCurrentMedia()
         {
             CancelAndAwaitFtcDecode(timeoutMs: 300);
+            DisposeIncomingSwapResources();
             _gsseqStreamer?.Dispose();
             _gsseqStreamer = null;
             _ftcSequence = null;
             _ftcBytes = null;
             _activeFtcSegment = -1;
+            _lastUploadedGsseqFrame = -1;
+            _actorAnimClockSec = 0.0;
             for (int i = 0; i < _ftcDecodedSegments.Length; i++)
             {
                 _ftcDecodedSegments[i]?.Dispose();
@@ -1880,11 +2173,30 @@ namespace Lumina.Playback
             bool palmActive = (interactionController != null && interactionController.PalmModeActive) || handActions.ApplyJoinedPalms;
             audioController?.SetPalmAcousticMode(palmActive);
 
-            // Advance dual-actor scan-dissolve transition state machine (x-swap-cast)
+            // Advance Wave 2 three-phase frame-synced bottom-to-top dual-actor scan state machine
             ActorSwapStepResult swapStep = _actorSwap.Update(dt);
-            if (swapStep.ShouldBeginAsyncLoad)
+            if (swapStep.EnterDualScan)
             {
-                _ = CommitActorSwapAsync(swapStep.NextSource, swapStep.SwapGeneration);
+                if (_transitionActorRenderer != null && _transitionActorRenderer.HasData)
+                {
+                    _transitionActorRenderer.fxMode = 15;
+                    _transitionActorRenderer.fxProgress = 0f;
+                    _transitionActorRenderer.gameObject.SetActive(true);
+                }
+            }
+            if (swapStep.PromoteIncoming)
+            {
+                PromoteIncomingActorToPrimary();
+            }
+            if (swapStep.CompletedSwap)
+            {
+                if (_gsseqStreamer != null && _gsseqStreamer.Manifest != null)
+                {
+                    _actorAnimClockSec = ActorSwapStateMachine.ComputeResumeClipTimeSec(swapStep.ResumedFrameIndex, _gsseqStreamer.Manifest.Fps);
+                    _lastUploadedGsseqFrame = swapStep.ResumedFrameIndex;
+                }
+                _playing = true;
+                Debug.Log($"[Lumina.Swap] PostHold complete -> seamlessly resuming '{ActiveActorId}' from frame {swapStep.ResumedFrameIndex}");
             }
 
             double clipTime = _playbackClock;
@@ -1905,14 +2217,40 @@ namespace Lumina.Playback
                 cue = ShowBlueprintEvaluator.SampleCue(_line, _playbackClock, clipLengthOpt);
                 clipTime = cue.ActorClipTime;
 
+                bool canAdvanceActorAnim = _playing && !_standby && !_actorSwap.IsSwapping
+                    && !cue.Hold && _playbackClock >= _line.AwakenAtSec;
+                if (canAdvanceActorAnim)
+                {
+                    _actorAnimClockSec += dt;
+                    if (clipLengthOpt.HasValue && clipLengthOpt.Value > 0.05)
+                        _actorAnimClockSec %= clipLengthOpt.Value;
+                }
+
                 if (actorRenderer != null)
                 {
-                    if (_actorSwap.IsSwapping)
+                    if (_actorSwap.Phase == ActorSwapPhase.DualScan)
                     {
-                        actorRenderer.fxMode = 1; // Holographic Scan dissolve/materialize shader
-                        actorRenderer.fxProgress = Mathf.Clamp01(_actorSwap.ScanProgress);
+                        float p = Mathf.Clamp01(_actorSwap.ScanProgress);
+                        actorRenderer.fxMode = 14; // Outgoing disappears bottom-to-top (keeps normY >= scanY)
+                        actorRenderer.fxProgress = p;
                         actorRenderer.revealProgress = 1f;
-                        actorRenderer.globalOpacity = _actorSwap.Phase == ActorSwapPhase.Loading ? 0f : _lastOpening.ActorOpacity;
+                        actorRenderer.globalOpacity = _lastOpening.ActorOpacity;
+                        if (_transitionActorRenderer != null && _transitionActorRenderer.gameObject.activeSelf)
+                        {
+                            _transitionActorRenderer.fxMode = 15; // Incoming appears bottom-to-top (keeps normY <= scanY)
+                            _transitionActorRenderer.fxProgress = p;
+                            _transitionActorRenderer.fxClock = (float)_playbackClock;
+                            _transitionActorRenderer.revealProgress = 1f;
+                            _transitionActorRenderer.globalOpacity = _lastOpening.ActorOpacity;
+                        }
+                    }
+                    else if (_actorSwap.IsSwapping)
+                    {
+                        // PreHold or PostHold: hold current actor cleanly frozen at locked frame N with no clip
+                        actorRenderer.fxMode = 0;
+                        actorRenderer.fxProgress = 1f;
+                        actorRenderer.revealProgress = 1f;
+                        actorRenderer.globalOpacity = _lastOpening.ActorOpacity;
                     }
                     else if (interactionController != null && interactionController.ManualFxOverrideMode != 0)
                     {
@@ -1937,14 +2275,29 @@ namespace Lumina.Playback
                     }
                 }
             }
-            else if (actorRenderer != null && interactionController != null)
+            else if (actorRenderer != null)
             {
-                if (_actorSwap.IsSwapping)
+                if (_playing && !_standby && !_actorSwap.IsSwapping)
+                    _actorAnimClockSec += dt;
+
+                if (_actorSwap.Phase == ActorSwapPhase.DualScan)
                 {
-                    actorRenderer.fxMode = 1;
-                    actorRenderer.fxProgress = Mathf.Clamp01(_actorSwap.ScanProgress);
+                    float p = Mathf.Clamp01(_actorSwap.ScanProgress);
+                    actorRenderer.fxMode = 14;
+                    actorRenderer.fxProgress = p;
+                    if (_transitionActorRenderer != null && _transitionActorRenderer.gameObject.activeSelf)
+                    {
+                        _transitionActorRenderer.fxMode = 15;
+                        _transitionActorRenderer.fxProgress = p;
+                        _transitionActorRenderer.fxClock = (float)_playbackClock;
+                    }
                 }
-                else
+                else if (_actorSwap.IsSwapping)
+                {
+                    actorRenderer.fxMode = 0;
+                    actorRenderer.fxProgress = 1f;
+                }
+                else if (interactionController != null)
                 {
                     actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
                     actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
@@ -1967,6 +2320,14 @@ namespace Lumina.Playback
                 string sid = _blueprint?.StageId ?? "";
                 bool isNaturalVenue = Stage4StageRegistry.IsNaturalVenueStage(sid);
                 actorRenderer.stageLight = isNaturalVenue ? 0f : 0.22f;
+                if (_transitionActorRenderer != null)
+                {
+                    _transitionActorRenderer.stageLight = actorRenderer.stageLight;
+                    _transitionActorRenderer.stageClock = actorRenderer.stageClock;
+                    _transitionActorRenderer.stagePulse = actorRenderer.stagePulse;
+                    _transitionActorRenderer.stageTint = actorRenderer.stageTint;
+                    _transitionActorRenderer.stageGold = actorRenderer.stageGold;
+                }
             }
 
             // Update Stage Atmosphere, Widgets, Restored Quality-Gated NativeStageAtmosphere & Show Spectacle VFX
@@ -2018,11 +2379,11 @@ namespace Lumina.Playback
                 var activeSeg = _ftcSequence.Segments[Math.Max(0, _activeFtcSegment)];
                 actorRenderer.ftcPlaybackTime = (float)(loopTime - activeSeg.StartSec);
             }
-            else if (_gsseqStreamer != null && actorRenderer != null)
+            else if (_gsseqStreamer != null && actorRenderer != null && !_actorSwap.IsSwapping)
             {
                 int frameCount = _gsseqStreamer.Manifest.Frames.Length;
                 int targetFrame = frameCount > 0
-                    ? (int)Math.Floor(Math.Max(0.0, clipTime) * _gsseqStreamer.Manifest.Fps) % frameCount
+                    ? (int)Math.Floor(Math.Max(0.0, _actorAnimClockSec) * _gsseqStreamer.Manifest.Fps) % frameCount
                     : 0;
                 _gsseqStreamer.SchedulePrefetch(targetFrame);
                 if (targetFrame != _lastUploadedGsseqFrame &&
@@ -2354,7 +2715,8 @@ namespace Lumina.Playback
             string dir = Directory.GetCurrentDirectory();
             for (int depth = 0; depth < 6 && dir != null; depth++)
             {
-                if (File.Exists(Path.Combine(dir, "ar", "content", "id01", "model.ftc")))
+                if (File.Exists(Path.Combine(dir, "ar", "content", "catalog.json")) ||
+                    File.Exists(Path.Combine(dir, "ar", "content", "id01", "model.ftc")))
                     return dir;
                 dir = Directory.GetParent(dir)?.FullName;
             }
