@@ -162,7 +162,7 @@ Shader "Lumina/SpatialEnvUnlit"
                     // (SpatialSystemEnv.apk has applyPostProcessToneMap=false on all 6 hero scenes).
                     tex = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, IN.uv, _MipBias);
                 }
-                float4 vCol = lerp(float4(1.0, 1.0, 1.0, 1.0), IN.color, _UseVertexColor);
+                float4 vCol = (_UseVertexColor > 0.5) ? IN.color : float4(1.0, 1.0, 1.0, 1.0);
                 float4 col = tex * _BaseColor * vCol;
 
                 // Two-pass foliage parity (YangShuo sg_twopass_foliage):

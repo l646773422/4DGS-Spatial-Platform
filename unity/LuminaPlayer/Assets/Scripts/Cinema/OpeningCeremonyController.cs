@@ -440,7 +440,14 @@ namespace Lumina.Cinema
             {
                 _grottoRig?.Hide();
                 if (_starVaultRoot != null && _starVaultRoot.activeSelf) _starVaultRoot.SetActive(false);
-                UpdateExpressStyleTunnel(st.TunnelAlpha, st.TunnelProgress, st.TunnelImpactBurst, vrAnchorOffset);
+                if (st.TunnelAlpha <= 0.004f && st.TunnelImpactBurst <= 0.004f)
+                {
+                    if (_tunnelRoot != null && _tunnelRoot.activeSelf) _tunnelRoot.SetActive(false);
+                }
+                else
+                {
+                    UpdateExpressStyleTunnel(st.TunnelAlpha, st.TunnelProgress, st.TunnelImpactBurst, vrAnchorOffset);
+                }
             }
 
             // 4. Double-Sided 3D Hinged Star Folio Flipbook (20s default & 24s codex/codebuddy)
