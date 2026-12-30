@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using GLTFast;
 using Lumina.Core;
 using Lumina.Playback;
+using Lumina.XR;
 using UnityEngine;
 
 namespace Lumina.Stages
@@ -32,6 +33,7 @@ namespace Lumina.Stages
         private Texture2D[] _cubemapFaces;
         private string _currentStageId;
         private float _baseKeyIntensity = 1.2f;
+        private bool _mrPassthroughMode;
 
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
         private static readonly int IdIntensity = Shader.PropertyToID("_Intensity");
@@ -58,6 +60,11 @@ namespace Lumina.Stages
 
         private void OnDestroy()
         {
+            if (_mrPassthroughMode)
+            {
+                _mrPassthroughMode = false;
+                LuminaOpenXrHardwareFeature.SetPassthroughEnabled(false);
+            }
             ClearStageObjects();
             if (_skyMaterial != null) Destroy(_skyMaterial);
             if (_cubemapSkyboxMat != null) Destroy(_cubemapSkyboxMat);
@@ -455,6 +462,9 @@ namespace Lumina.Stages
 
         public void SetMrPassthroughMode(bool mrMode)
         {
+            _mrPassthroughMode = mrMode;
+            LuminaOpenXrHardwareFeature.SetPassthroughEnabled(mrMode);
+
             if (_loadedStageInstance != null) _loadedStageInstance.SetActive(!mrMode);
             dressingController?.SetVisible(!mrMode);
             bool useGenericSky = !mrMode && _currentStageId != "snow-sunrise-16k" && (dressingController == null || !dressingController.HasCustomSkyDome);
@@ -465,7 +475,7 @@ namespace Lumina.Stages
                 if (Camera.main != null)
                 {
                     Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                    Camera.main.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0f);
+                    Camera.main.backgroundColor = Color.clear;
                 }
             }
             else if (_currentStageId == "snow-sunrise-16k" && _cubemapSkyboxMat != null)
@@ -482,11 +492,21 @@ namespace Lumina.Stages
 
         public void ClearForLobby()
         {
+            if (_mrPassthroughMode)
+            {
+                _mrPassthroughMode = false;
+                LuminaOpenXrHardwareFeature.SetPassthroughEnabled(false);
+            }
             ClearStageObjects();
             widgetsBuilder?.Clear();
             _currentStageId = null;
             RenderSettings.skybox = null;
             if (_skyDome != null) _skyDome.SetActive(false);
+            if (Camera.main != null)
+            {
+                Camera.main.clearFlags = CameraClearFlags.Skybox;
+                Camera.main.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
+            }
         }
 
         private void ClearStageObjects()

@@ -572,10 +572,10 @@ MonoBehaviour:
   m_Name: LuminaOpenXrHardwareFeature Android
   m_EditorClassIdentifier: 
   m_enabled: 1
-  nameUi: Lumina PICO Hardware Refresh Rate & Color Space
-  version: 1.1.0
+  nameUi: Lumina PICO Hardware Refresh Rate, Color Space & Passthrough
+  version: 1.2.0
   featureIdInternal: com.i3dv.lumina.openxr.hardware
-  openxrExtensionStrings: XR_FB_display_refresh_rate XR_FB_color_space
+  openxrExtensionStrings: XR_FB_display_refresh_rate XR_FB_color_space XR_FB_passthrough
   company: i3DV
   priority: 0
   required: 0

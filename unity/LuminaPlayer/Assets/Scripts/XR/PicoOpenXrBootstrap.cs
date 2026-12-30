@@ -185,7 +185,9 @@ namespace Lumina.XR
             bool hdr = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset u2 && u2.supportsHDR;
             string cs = LuminaOpenXrHardwareFeature.ActiveColorSpaceName;
             bool etfr = LuminaOpenXrHardwareFeature.EyeTrackedFoveationAvailable;
-            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | Scale={XRSettings.eyeTextureResolutionScale:F2} MSAA={msaa}x HDR={hdr} FFR={foveationLevel:F2}(ETFR={etfr}) CS={cs} | Perf(GPU={gpuHigh},CPU={cpuHigh})";
+            bool ptExt = LuminaOpenXrHardwareFeature.PassthroughExtensionEnabled;
+            bool ptAb = LuminaOpenXrHardwareFeature.AlphaBlendSupported;
+            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | Scale={XRSettings.eyeTextureResolutionScale:F2} MSAA={msaa}x HDR={hdr} FFR={foveationLevel:F2}(ETFR={etfr}) CS={cs} PT(fb={ptExt},ab={ptAb}) | Perf(GPU={gpuHigh},CPU={cpuHigh})";
             Debug.Log($"[Lumina.XR] {StatusSummary}");
         }
     }

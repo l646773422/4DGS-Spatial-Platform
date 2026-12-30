@@ -335,7 +335,12 @@ namespace Lumina.Playback
             gestureVfx?.SetConsoleVisible(false);
             lotusRelic?.SetActive(false);
             audioController?.SetPalmAcousticMode(false);
+            if (!_inVrMode)
+            {
+                stageManager?.SetMrPassthroughMode(false);
+            }
             _inVrMode = true;
+            gestureVfx?.SetInVrMode(true);
             _desktopTelekinesisActive = false;
             _gestureRecognizer.Reset();
             _input.ResetPinchArmed();
