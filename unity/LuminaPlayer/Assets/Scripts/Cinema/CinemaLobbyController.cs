@@ -322,10 +322,11 @@ namespace Lumina.Cinema
                 }
             }
 
-            // Resolve interaction ray (OpenXR right controller or Desktop mouse)
+            // Resolve interaction ray (ambidextrous Left/Right OpenXR controllers, bare-hand aim, or Desktop mouse)
             Ray ray = default;
-            bool hasRay = !blockClicks && TryGetPointerRay(input, out ray);
-            bool clicked = !blockClicks && (XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed);
+            bool clicked = false;
+            bool hasRay = !blockClicks && input != null &&
+                          input.TryResolveUiPointer(RaycastLobbyDistance, out ray, out clicked, out _);
 
             string hitId = null;
             PosterCardEntry hoveredCard = null;
@@ -1025,20 +1026,30 @@ namespace Lumina.Cinema
             }
         }
 
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        private float RaycastLobbyDistance(Ray ray)
         {
-            if (XRSettings.isDeviceActive && input.HasRightController)
+            if (!string.IsNullOrEmpty(_loadingShowId)) return -1f;
+            float best = 12f;
+            bool hitAny = false;
+            for (int i = 0; i < _cards.Count; i++)
             {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
+                var card = _cards[i];
+                if (card.Collider != null && card.Collider.Raycast(ray, out RaycastHit hit, best))
+                {
+                    best = hit.distance;
+                    hitAny = true;
+                }
             }
-            if (Camera.main != null)
+            for (int i = 0; i < _utilCells.Count; i++)
             {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
+                var u = _utilCells[i];
+                if (u.Collider != null && u.Collider.Raycast(ray, out RaycastHit hit, best))
+                {
+                    best = hit.distance;
+                    hitAny = true;
+                }
             }
-            ray = default;
-            return false;
+            return hitAny ? best : -1f;
         }
 
         private async Task LoadPosterCoversAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)

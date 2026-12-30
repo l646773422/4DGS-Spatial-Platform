@@ -25,6 +25,9 @@ namespace Lumina.Cinema
         public bool SandboxProps;
         public bool WaterReflection;
         public bool ActorFusion;
+        public bool CanSwapActor;
+        public bool IsSwappingActor;
+        public string SwapActorName;
     }
 
     /// <summary>
@@ -55,6 +58,7 @@ namespace Lumina.Cinema
         public event Action OnToggleGuide;
         public event Action OnToggleWaterReflection;
         public event Action OnToggleActorFusion;
+        public event Action OnSwapActor;
 
         private sealed class DockCell
         {
@@ -103,16 +107,17 @@ namespace Lumina.Cinema
 
         private static readonly (string Id, float Width)[] Row1Spec =
         {
-            ("replay",   0.112f),
-            ("venue",    0.102f),
-            ("recenter", 0.090f),
-            ("palm",     0.090f),
-            ("lens",     0.102f),
-            ("comfort",  0.102f),
-            ("refl",     0.118f),
-            ("fusion",   0.118f),
-            ("sandbox",  0.128f),
-            ("guide",    0.090f)
+            ("replay",   0.104f),
+            ("venue",    0.094f),
+            ("recenter", 0.082f),
+            ("swap",     0.096f),
+            ("palm",     0.082f),
+            ("lens",     0.094f),
+            ("comfort",  0.094f),
+            ("refl",     0.108f),
+            ("fusion",   0.108f),
+            ("sandbox",  0.114f),
+            ("guide",    0.084f)
         };
 
         private void Awake()
@@ -209,8 +214,9 @@ namespace Lumina.Cinema
 
             _hoveredId = null;
             float seekFraction = 0f;
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
-            bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
+            Ray ray = default;
+            bool clicked = false;
+            bool hasRay = input != null && input.TryResolveUiPointer(RaycastDockDistance, out ray, out clicked, out _);
 
             if (hasRay)
             {
@@ -270,6 +276,7 @@ namespace Lumina.Cinema
                 case "replay":
                 case "venue":
                 case "recenter":
+                case "swap":
                 case "palm":
                 case "lens":
                 case "comfort":
@@ -308,6 +315,7 @@ namespace Lumina.Cinema
                 case "replay":   OnReplay?.Invoke(); break;
                 case "venue":    OnNextVenue?.Invoke(); break;
                 case "recenter": OnRecenter?.Invoke(); break;
+                case "swap":     OnSwapActor?.Invoke(); break;
                 case "palm":     OnTogglePalm?.Invoke(); break;
                 case "lens":     OnToggleLens?.Invoke(); break;
                 case "comfort":  OnToggleComfort?.Invoke(); break;
@@ -356,6 +364,7 @@ namespace Lumina.Cinema
                         case "replay":   c.Label.text = st.Skippable ? "跳过序章" : "重播"; break;
                         case "venue":    c.Label.text = "下一场"; break;
                         case "recenter": c.Label.text = "归位"; break;
+                        case "swap":     c.Label.text = st.IsSwappingActor ? "切换中…" : (st.CanSwapActor ? "横扫换装" : "单演员"); break;
                         case "palm":     c.Label.text = st.Palm ? "归台" : "掌上"; break;
                         case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
                         case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
@@ -371,7 +380,8 @@ namespace Lumina.Cinema
                     if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.93f);
                     else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
                     else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "comfort" && st.ReducedMotion) ||
-                             (c.Id == "sandbox" && st.SandboxProps) || (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion))
+                             (c.Id == "sandbox" && st.SandboxProps) || (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion) ||
+                             (c.Id == "swap" && st.IsSwappingActor))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
                 }
@@ -703,20 +713,27 @@ namespace Lumina.Cinema
             return tex;
         }
 
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        private float RaycastDockDistance(Ray ray)
         {
-            if (XRSettings.isDeviceActive && input.HasRightController)
+            float best = 4.0f;
+            bool hitAny = false;
+            for (int i = 0; i < _cells.Count; i++)
             {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
+                var cell = _cells[i];
+                if (cell.Row == 1 && !Expanded) continue;
+                if (cell.Id == "title") continue;
+                if (cell.Collider != null && cell.Collider.Raycast(ray, out RaycastHit hit, best))
+                {
+                    best = hit.distance;
+                    hitAny = true;
+                }
             }
-            if (Camera.main != null)
+            if (_gestureHintCollider != null && _gestureHintCollider.Raycast(ray, out RaycastHit hintHit, best))
             {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
+                best = hintHit.distance;
+                hitAny = true;
             }
-            ray = default;
-            return false;
+            return hitAny ? best : -1f;
         }
 
         private static string FormatTime(double sec)

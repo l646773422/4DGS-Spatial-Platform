@@ -43,6 +43,7 @@ namespace Lumina.Interaction
         private readonly Vector3 _homePos = new Vector3(-0.78f, LotusBaseOffset, -1.22f);
         private Vector3 _prevGrabPos;
         private Vector3 _grabVel;
+        private bool _heldByLeft;
         private float _freeElapsed;
         private bool _returning;
         private float _returnAge;
@@ -155,10 +156,10 @@ namespace Lumina.Interaction
                 _flameTransform.localScale = new Vector3(1f, 0.87f + 0.18f * spark, 1f);
             }
 
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
-            bool pressed = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
-            bool held = XRSettings.isDeviceActive ? input.RightTriggerHeld : input.DesktopLeftClickHeld;
-            bool released = XRSettings.isDeviceActive ? input.RightTriggerReleased : (input.DesktopLeftClickReleased || (!input.DesktopLeftClickHeld && IsHeld));
+            Ray ray = default;
+            bool pressed = false;
+            bool isLeftRay = false;
+            bool hasRay = input != null && input.TryResolveUiPointer(RaycastRelicDistance, out ray, out pressed, out isLeftRay);
 
             if (!IsHeld && hasRay && _col != null && _col.Raycast(ray, out _, 6f))
             {
@@ -166,6 +167,7 @@ namespace Lumina.Interaction
                 if (pressed)
                 {
                     IsHeld = true;
+                    _heldByLeft = isLeftRay;
                     _returning = false;
                     _freeElapsed = 0f;
                     if (_rb != null) _rb.isKinematic = true;
@@ -176,7 +178,22 @@ namespace Lumina.Interaction
             bool readyOnFloor = false;
             if (IsHeld)
             {
-                Vector3 holdTarget = hasRay ? ray.origin + ray.direction * 1.15f : _homePos;
+                Ray holdRay = ray;
+                bool hasHoldRay = hasRay;
+                if (XRSettings.isDeviceActive)
+                {
+                    hasHoldRay = _heldByLeft
+                        ? input.TryGetLeftPointerRay(out holdRay)
+                        : input.TryGetRightPointerRay(out holdRay);
+                }
+                bool held = XRSettings.isDeviceActive
+                    ? (_heldByLeft ? input.LeftTriggerHeld : input.RightTriggerHeld)
+                    : input.DesktopLeftClickHeld;
+                bool released = XRSettings.isDeviceActive
+                    ? (_heldByLeft ? input.LeftTriggerReleased : input.RightTriggerReleased)
+                    : (input.DesktopLeftClickReleased || !held);
+
+                Vector3 holdTarget = hasHoldRay ? holdRay.origin + holdRay.direction * 1.15f : _homePos;
                 if (Camera.main != null)
                 {
                     Vector3 fromEye = holdTarget - Camera.main.transform.position;
@@ -192,11 +209,12 @@ namespace Lumina.Interaction
                 if (released || (!XRSettings.isDeviceActive && !held))
                 {
                     IsHeld = false;
+                    _heldByLeft = false;
                     _freeElapsed = 0f;
                     if (_rb != null)
                     {
                         _rb.isKinematic = false;
-                        Vector3 throwVel = hasRay ? (ray.direction * 4.21f + new Vector3(0f, 2.24f, 0f)) : _grabVel;
+                        Vector3 throwVel = hasHoldRay ? (holdRay.direction * 4.21f + new Vector3(0f, 2.24f, 0f)) : _grabVel;
                         if (throwVel.magnitude > 5.5f) throwVel = throwVel.normalized * 5.5f;
                         _rb.linearVelocity = throwVel;
                     }
@@ -540,20 +558,11 @@ namespace Lumina.Interaction
             return mesh;
         }
 
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        private float RaycastRelicDistance(Ray ray)
         {
-            if (XRSettings.isDeviceActive && input.HasRightController)
-            {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
-            }
-            if (Camera.main != null)
-            {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
-            }
-            ray = default;
-            return false;
+            if (_col != null && _col.Raycast(ray, out RaycastHit hit, 6f))
+                return hit.distance;
+            return -1f;
         }
     }
 }

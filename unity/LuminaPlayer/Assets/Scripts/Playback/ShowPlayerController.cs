@@ -59,6 +59,12 @@ namespace Lumina.Playback
         private readonly XrInputAdapter _input = new XrInputAdapter();
         private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
         private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
+        private readonly ActorSwapStateMachine _actorSwap = new ActorSwapStateMachine();
+        private CancellationTokenSource _actorSwapCts;
+        private string _lastSnapKind = "none";
+        private string _lastSnapAction = "none";
+        private float _lastSnapStrength;
+        private int _snapTriggerCount;
         private bool _inVrMode = true;
         private bool _desktopTelekinesisActive;
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
@@ -117,6 +123,24 @@ namespace Lumina.Playback
         public IReadOnlyList<RemoteShowSummary> AvailableShows => _availableShows;
         public double ActiveDurationSec => _line?.Duration ?? 28.0;
         public double AwakenAtSec => _line?.AwakenAtSec ?? 6.0;
+        public bool GestureGuideOpen => interactionGuide != null && interactionGuide.IsOpen;
+        public bool GestureGuideAtlasLoaded => interactionGuide != null && interactionGuide.IsAtlasLoaded;
+        public int GestureGuideCardCount => interactionGuide != null ? interactionGuide.VisibleCardCount : 0;
+        public bool CanSwapActor => _actorSwap.CanTrigger(_inCinemaLobby, _standby, _blueprint?.Interactions == null || _blueprint.Interactions.AllowActorSwap);
+        public bool HasSwapRoster => _actorSwap.HasSwapRoster;
+        public bool IsActorSwapping => _actorSwap.IsSwapping;
+        public string ActorSwapPhaseName => _actorSwap.Phase.ToString();
+        public float ActorSwapScanProgress => _actorSwap.ScanProgress;
+        public string ActiveActorId => _actorSwap.CurrentSource != null
+            ? (!string.IsNullOrWhiteSpace(_actorSwap.CurrentSource.MediaId) ? _actorSwap.CurrentSource.MediaId : (_actorSwap.CurrentSource.AssetId ?? "id01"))
+            : "id01";
+        public string ActiveActorName => _actorSwap.CurrentActorDisplayName;
+        public int SwapRosterCount => _actorSwap.Roster.Count;
+        public int CompletedSwapCount => _actorSwap.CompletedSwapCount;
+        public string LastSnapKind => _lastSnapKind;
+        public string LastSnapAction => _lastSnapAction;
+        public float LastSnapStrength => _lastSnapStrength;
+        public int SnapTriggerCount => _snapTriggerCount;
 
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
@@ -180,7 +204,7 @@ namespace Lumina.Playback
             if (cinemaLobby != null)
             {
                 cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
-                cinemaLobby.OnToggleGuide += () => interactionGuide?.Toggle();
+                cinemaLobby.OnToggleGuide += ToggleGestureGuide;
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
                 cinemaLobby.OnExitCinema += ExitApplicationCleanly;
@@ -216,7 +240,10 @@ namespace Lumina.Playback
                 {
                     if (_standby) IgniteFromStandby();
                     if (_line != null && _line.Duration > 0.1)
+                    {
                         _playbackClock = MathUtil.Clamp(frac, 0f, 0.999f) * _line.Duration;
+                        propManager?.UpdateAtTime(_line, _playbackClock, _standby);
+                    }
                 };
                 stageDock.OnToggleMute += ToggleMute;
                 stageDock.OnToggleReality += ToggleRealityMode;
@@ -235,6 +262,8 @@ namespace Lumina.Playback
                         _playing = true;
                         audioController?.ResetRunCues();
                         spectacleController?.ResetShow(_blueprint);
+                        propManager?.ResetPropsToHome();
+                        propManager?.UpdateAtTime(_line, _playbackClock, _standby);
                     }
                 };
                 stageDock.OnNextVenue += AdvanceToNextShow;
@@ -245,6 +274,7 @@ namespace Lumina.Playback
                     else
                         orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
                 };
+                stageDock.OnSwapActor += () => TriggerActorSwap();
                 stageDock.OnTogglePalm += () =>
                 {
                     if (_blueprint?.Interactions == null || _blueprint.Interactions.AllowPalmMode)
@@ -258,7 +288,7 @@ namespace Lumina.Playback
                 stageDock.OnToggleComfort += ToggleComfort;
                 stageDock.OnToggleWaterReflection += ToggleWaterReflection;
                 stageDock.OnToggleActorFusion += ToggleActorFusion;
-                stageDock.OnToggleGuide += () => interactionGuide?.Toggle();
+                stageDock.OnToggleGuide += ToggleGestureGuide;
                 stageDock.OnToggleSandbox += () =>
                 {
                     if (_standby || _lastOpening.HasPrologue) return;
@@ -315,11 +345,103 @@ namespace Lumina.Playback
             }
         }
 
+        public void SetGestureGuideOpen(bool open)
+        {
+            if (interactionGuide == null) return;
+            if (open && !interactionGuide.IsAtlasLoaded && _assetStore != null)
+            {
+                _ = interactionGuide.EnsureAtlasLoadedAsync(_assetStore, _lanClient, _cts.Token);
+            }
+            interactionGuide.SetOpen(open);
+        }
+
+        public void ToggleGestureGuide()
+        {
+            if (interactionGuide == null) return;
+            SetGestureGuideOpen(!interactionGuide.IsOpen);
+        }
+
+        public async Task LoadTimedPropsDemoAsync(double appearSec, double dissolveSec)
+        {
+            if (propManager == null) return;
+            await propManager.LoadTimedShowcasePropsAsync(appearSec, dissolveSec, _lanClient, _localRepoRoot, _cts.Token, _assetStore);
+            propManager.UpdateAtTime(_line, _playbackClock, _standby);
+        }
+
+        public bool TriggerActorSwap(Vector3? triggerPos = null)
+        {
+            bool allowSwap = _blueprint?.Interactions == null || _blueprint.Interactions.AllowActorSwap;
+            if (!_actorSwap.TryTriggerSwap(_playbackClock, _inCinemaLobby, _standby, allowSwap, out ShowActorSource nextSource, out int swapGen))
+                return false;
+
+            audioController?.PlayStageStinger(4, 0.36f);
+            Vector3 fxPos = triggerPos ?? (actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+            if (_blueprint?.Interactions == null || _blueprint.Interactions.AllowWaveRipple)
+                spectacleController?.TriggerWaveRipple(fxPos);
+            _statusText = $"横扫换装 -> {ActorSwapStateMachine.FormatActorDisplayName(nextSource)}";
+            Debug.Log($"[Lumina.Swap] Triggered actor swap gen={swapGen} -> {nextSource.SourceId} ({ActorSwapStateMachine.FormatActorDisplayName(nextSource)})");
+            return true;
+        }
+
+        public SnapActionDecision TriggerSnap(SnapTriggerKind kind, Vector3? snapWorldPos = null)
+        {
+            bool wantsStandby = _blueprint == null || _blueprint.OpeningStartMode != "auto";
+            double sincePlaque = _plaqueIgnitedAt > -100.0 ? (Time.realtimeSinceStartup - _plaqueIgnitedAt) : -1.0;
+            SnapActionDecision decision = SnapGestureEvaluator.ResolveAction(
+                kind, _standby, wantsStandby, sincePlaque, _blueprint?.Interactions);
+
+            _lastSnapKind = kind == SnapTriggerKind.Charged ? "charged"
+                : (kind == SnapTriggerKind.Quick ? "quick" : "none");
+            _lastSnapAction = decision.Action.ToString();
+            _lastSnapStrength = decision.Strength;
+            if (decision.Action != SnapActionType.None) _snapTriggerCount++;
+
+            Vector3 pos = snapWorldPos ?? (actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
+            switch (decision.Action)
+            {
+                case SnapActionType.IgniteFromStandby:
+                    IgniteFromStandby();
+                    gestureVfx?.TriggerSnapImpact(pos, warmGold: true);
+                    if (decision.EmitRipple)
+                        spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : pos);
+                    if (kind == SnapTriggerKind.Charged)
+                        audioController?.PlayStageStinger(6, 0.44f);
+                    break;
+
+                case SnapActionType.ReturnToStandby:
+                    ReturnToStandby();
+                    gestureVfx?.TriggerSnapImpact(pos, warmGold: false);
+                    audioController?.PlaySnapImpact(warmGold: false);
+                    break;
+
+                case SnapActionType.LiveQuickCue:
+                    gestureVfx?.TriggerSnapImpact(pos, warmGold: true);
+                    audioController?.PlaySnapImpact(warmGold: true);
+                    if (decision.EmitRipple)
+                        spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : pos);
+                    if (actorRenderer != null) actorRenderer.stagePulse = Mathf.Max(actorRenderer.stagePulse, 0.72f);
+                    break;
+
+                case SnapActionType.LiveChargedCue:
+                    gestureVfx?.TriggerSnapImpact(pos, warmGold: true);
+                    audioController?.PlaySnapImpact(warmGold: true);
+                    audioController?.PlayStageStinger(6, 0.44f);
+                    if (decision.EmitRipple)
+                        spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : pos);
+                    if (actorRenderer != null) actorRenderer.stagePulse = 1.0f;
+                    break;
+            }
+
+            Debug.Log($"[Lumina.Snap] kind={_lastSnapKind} -> action={_lastSnapAction} strength={_lastSnapStrength:F2} standby={_standby}");
+            return decision;
+        }
+
         public void SeekToTime(double sec)
         {
             if (_standby) IgniteFromStandby();
             double dur = _line != null && _line.Duration > 0.1 ? _line.Duration : 28.0;
             _playbackClock = MathUtil.Clamp(sec, 0.0, Math.Max(0.0, dur - 0.05));
+            propManager?.UpdateAtTime(_line, _playbackClock, _standby);
         }
 
         public void SeekToFraction(float frac)
@@ -449,6 +571,7 @@ namespace Lumina.Playback
         public void EnterCinemaLobby()
         {
             CancelActiveShowLoad();
+            CancelActorSwap();
             _inCinemaLobby = true;
             _standby = false;
             _playing = false;
@@ -563,9 +686,115 @@ namespace Lumina.Playback
         private void ShutdownBackgroundTasksCleanly()
         {
             CancelActiveShowLoad();
+            CancelActorSwap();
             CancelAndAwaitFtcDecode(timeoutMs: 600);
             try { _cts.Cancel(); } catch { }
             ClearCurrentMedia();
+        }
+
+        private void CancelActorSwap()
+        {
+            _actorSwap.Cancel();
+            if (_actorSwapCts != null)
+            {
+                try { _actorSwapCts.Cancel(); } catch { }
+                _actorSwapCts.Dispose();
+                _actorSwapCts = null;
+            }
+        }
+
+        private List<ShowActorSource> BuildOfflineFallbackSwapRoster(ShowActorSource primary)
+        {
+            bool hasMenggu = (_assetStore?.Manifest != null && _assetStore.Manifest.TryGetFile("ar/content/menggu-dance/model.ftc", out _))
+                             || (_assetStore != null && _assetStore.TryResolveLocalDiskPath("ar/content/menggu-dance/model.ftc", out _));
+            if (!hasMenggu) return null;
+
+            string primaryAsset = (primary != null && primary.Kind == "catalog" && !string.IsNullOrWhiteSpace(primary.AssetId))
+                ? primary.AssetId
+                : "id01";
+            var roster = new List<ShowActorSource>
+            {
+                new ShowActorSource { Kind = "catalog", AssetId = primaryAsset }
+            };
+            if (!string.Equals(primaryAsset, "menggu-dance", StringComparison.OrdinalIgnoreCase))
+            {
+                roster.Add(new ShowActorSource { Kind = "catalog", AssetId = "menggu-dance" });
+            }
+            else
+            {
+                roster.Add(new ShowActorSource { Kind = "catalog", AssetId = "id01" });
+            }
+            return roster;
+        }
+
+        private async Task CommitActorSwapAsync(ShowActorSource nextSource, int swapGen)
+        {
+            if (nextSource == null)
+            {
+                _actorSwap.NotifyLoadFailed(swapGen);
+                return;
+            }
+
+            if (_actorSwapCts != null)
+            {
+                try { _actorSwapCts.Cancel(); } catch { }
+                _actorSwapCts.Dispose();
+            }
+            _actorSwapCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            CancellationToken ct = _actorSwapCts.Token;
+
+            try
+            {
+                ShowCastEntry baseCast = _blueprint != null && _blueprint.Cast.Count > 0
+                    ? _blueprint.Cast[0]
+                    : new ShowCastEntry();
+                var nextCast = new ShowCastEntry
+                {
+                    Id = baseCast.Id,
+                    Source = nextSource,
+                    Position = baseCast.Position,
+                    Yaw = baseCast.Yaw,
+                    Height = baseCast.Height,
+                    FilterIsolatedSplats = baseCast.FilterIsolatedSplats
+                };
+
+                if (string.Equals(nextSource.Kind, "local-media", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(nextSource.MediaId) &&
+                    _lanClient != null && _lanClient.IsReachable)
+                {
+                    await LoadRemoteSequenceAsync(nextSource.MediaId, baseCast.FilterIsolatedSplats, $"Swap: {_blueprint?.Title}", ct);
+                }
+                else
+                {
+                    string assetId = !string.IsNullOrWhiteSpace(nextSource.AssetId) ? nextSource.AssetId : "id01";
+                    var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync(assetId, ct);
+                    if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
+                    if (bytes == null || bytes.Length <= 8)
+                    {
+                        Debug.LogWarning($"[Lumina.Swap] Actor asset '{assetId}' unavailable.");
+                        _actorSwap.NotifyLoadFailed(swapGen);
+                        return;
+                    }
+                    await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint?.Title} | {ActorSwapStateMachine.FormatActorDisplayName(nextSource)}", ct);
+                }
+
+                if (ct.IsCancellationRequested || swapGen != _actorSwap.SwapGeneration) return;
+                ApplyCastPlacement(nextCast);
+                if (_actorSwap.NotifyLoadSucceeded(swapGen))
+                {
+                    audioController?.PlayStageStinger(6, 0.30f);
+                    Debug.Log($"[Lumina.Swap] Swapped actor cleanly -> {nextSource.SourceId} (splats={(actorRenderer != null ? actorRenderer.SplatCount : 0):N0})");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Clean cancellation on show switch or lobby exit
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Lumina.Swap] Actor swap failed: {ex.Message}");
+                _actorSwap.NotifyLoadFailed(swapGen);
+            }
         }
 
         private void CancelAndAwaitFtcDecode(int timeoutMs = 400)
@@ -600,6 +829,10 @@ namespace Lumina.Playback
             // 2. Zero-network-wait offline-first boot: initialize LuminaBundle (StreamingAssets) & Actor catalog
             bool bundleOk = await _assetStore.InitializeAsync(_cts.Token);
             await LoadActorCatalogAsync();
+            if (interactionGuide != null)
+            {
+                _ = interactionGuide.EnsureAtlasLoadedAsync(_assetStore, _lanClient, _cts.Token);
+            }
 
             if (bundleOk)
             {
@@ -780,6 +1013,16 @@ namespace Lumina.Playback
                 {
                     _actorCatalog = ActorCatalog.ParseJson(json);
                 }
+                if (!_actorCatalog.ContainsKey("menggu-dance"))
+                {
+                    _actorCatalog["menggu-dance"] = new ActorCatalogEntry
+                    {
+                        Id = "menggu-dance",
+                        Type = "4dgs",
+                        Name = "蒙古舞 · Menggu",
+                        DefaultHeight = 1.6f
+                    };
+                }
             }
             catch (Exception ex)
             {
@@ -879,6 +1122,7 @@ namespace Lumina.Playback
             _blueprint = bp;
             _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
             _playbackClock = 0.0;
+            CancelActorSwap();
             ResetBareHandGestureState(restoreActorPose: false);
             interactionController?.ResetInteractionState(restoreActorTransform: false);
             interactionController?.ClearManualFxOverride();
@@ -898,6 +1142,7 @@ namespace Lumina.Playback
             }
 
             var cast = _blueprint.Cast.Count > 0 ? _blueprint.Cast[0] : new ShowCastEntry();
+            _actorSwap.ConfigureRoster(cast.SwapCast, cast.Source, BuildOfflineFallbackSwapRoster(cast.Source));
             ApplyCastPlacement(cast);
 
             if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId) && _lanClient != null && _lanClient.IsReachable)
@@ -931,6 +1176,7 @@ namespace Lumina.Playback
 
         private async Task SwitchStageOnlyAsync(string stageId, int gen, CancellationToken ct)
         {
+            CancelActorSwap();
             ResetBareHandGestureState(restoreActorPose: true);
             if (_blueprint == null) _blueprint = new ShowBlueprintModel();
             _blueprint.StageId = stageId;
@@ -1129,11 +1375,12 @@ namespace Lumina.Playback
                 if (worldHud != null) worldHud.visibleInXr = !worldHud.visibleInXr;
             }
             if (_input.MutePressed) ToggleMute();
+            if (_input.ToggleGuidePressed) ToggleGestureGuide();
 
             if (_inCinemaLobby)
             {
                 bool guideOpen = interactionGuide != null && interactionGuide.IsOpen;
-                interactionGuide?.UpdateGuide(_input);
+                interactionGuide?.UpdateGuide(_input, null, canSwapActor: true, inStandby: false);
                 cinemaLobby?.UpdateLobby(_input, dt, blockClicks: guideOpen);
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
@@ -1141,7 +1388,7 @@ namespace Lumina.Playback
                 return;
             }
 
-            interactionGuide?.UpdateGuide(_input);
+            interactionGuide?.UpdateGuide(_input, _blueprint?.Interactions, CanSwapActor || HasSwapRoster, _standby);
 
             // Run 6-tier gesture priority arbiter with eye-local world-space hands
             HandFrame21 leftHand = handsBridge != null ? handsBridge.LeftHand : default;
@@ -1151,7 +1398,8 @@ namespace Lumina.Playback
             Vector3 eyeFwd = camT.forward;
             Vector3 eyeRight = camT.right;
 
-            bool extClaimed = (stageDock != null && stageDock.PointerOverDock)
+            bool extClaimed = (interactionGuide != null && interactionGuide.IsOpen)
+                              || (stageDock != null && stageDock.PointerOverDock)
                               || (gestureVfx != null && gestureVfx.PointerOverConsole)
                               || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld));
             HandGestureResult gestures = _gestureRecognizer.Update(
@@ -1161,7 +1409,8 @@ namespace Lumina.Playback
                 new Float3(eyeRight.x, eyeRight.y, eyeRight.z),
                 Time.realtimeSinceStartupAsDouble, dt,
                 externalUiOrPropClaimed: extClaimed,
-                inStandby: _standby);
+                inStandby: _standby,
+                allowActorSwap: CanSwapActor);
 
             if (_input.EscapePressed && cinemaLobby != null)
             {
@@ -1178,23 +1427,23 @@ namespace Lumina.Playback
             if (_input.SkipProloguePressed && _lastOpening.IsPrologueSkippable)
                 SkipPrologue();
 
-            if (_input.SnapPressed || gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
+            if (_input.ChargedSnapPressed || gestures.ChargedSnapTriggered)
             {
-                Vector3 snapPos = (gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
+                Vector3? pos = gestures.ChargedSnapTriggered
                     ? new Vector3(gestures.SnapWorldPos.X, gestures.SnapWorldPos.Y, gestures.SnapWorldPos.Z)
-                    : (actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
-                if (_standby)
-                {
-                    IgniteFromStandby();
-                    gestureVfx?.TriggerSnapImpact(snapPos, warmGold: true);
-                    spectacleController?.TriggerWaveRipple(actorRenderer != null ? actorRenderer.transform.position : Vector3.zero);
-                }
-                else if (Time.realtimeSinceStartup - _plaqueIgnitedAt > 1.2)
-                {
-                    ReturnToStandby();
-                    gestureVfx?.TriggerSnapImpact(snapPos, warmGold: false);
-                    audioController?.PlaySnapImpact(warmGold: false);
-                }
+                    : (Vector3?)null;
+                TriggerSnap(SnapTriggerKind.Charged, pos);
+            }
+            else if (_input.SnapPressed || gestures.QuickSnapTriggered)
+            {
+                Vector3? pos = gestures.QuickSnapTriggered
+                    ? new Vector3(gestures.SnapWorldPos.X, gestures.SnapWorldPos.Y, gestures.SnapWorldPos.Z)
+                    : (Vector3?)null;
+                TriggerSnap(SnapTriggerKind.Quick, pos);
+            }
+            if (_input.SwapActorPressed)
+            {
+                TriggerActorSwap();
             }
             if (gestures.PalmMenuTriggered && stageDock != null)
             {
@@ -1217,6 +1466,10 @@ namespace Lumina.Playback
             {
                 spectacleController?.TriggerWaveRipple(new Vector3(handActions.WaveRipplePos.X, 0f, handActions.WaveRipplePos.Z));
                 audioController?.PlayStageStinger(0, 0.45f);
+            }
+            if (handActions.TriggerActorSwap)
+            {
+                TriggerActorSwap(new Vector3(handActions.SwapSwipePos.X, handActions.SwapSwipePos.Y, handActions.SwapSwipePos.Z));
             }
             if (handActions.ApplyTwoHandLens && actorRenderer != null)
             {
@@ -1267,6 +1520,8 @@ namespace Lumina.Playback
                 _playing = true;
                 audioController?.ResetRunCues();
                 spectacleController?.ResetShow(_blueprint);
+                propManager?.ResetPropsToHome();
+                propManager?.UpdateAtTime(_line, _playbackClock, _standby);
             }
             if (_input.CycleFfrPressed && xrBootstrap != null) xrBootstrap.CycleFoveationLevel();
             if (_input.ToggleBenchPressed && benchRecorder != null)
@@ -1329,7 +1584,10 @@ namespace Lumina.Playback
                     ReducedMotion = _reducedMotion,
                     SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive),
                     WaterReflection = waterReflectionEnabled,
-                    ActorFusion = actorFusionEnabled
+                    ActorFusion = actorFusionEnabled,
+                    CanSwapActor = HasSwapRoster,
+                    IsSwappingActor = _actorSwap.IsSwapping,
+                    SwapActorName = _actorSwap.CurrentActorDisplayName
                 });
             }
             viewingZoneGuide?.UpdateZone(activeInTheatre: true, dt);
@@ -1358,6 +1616,13 @@ namespace Lumina.Playback
             bool palmActive = (interactionController != null && interactionController.PalmModeActive) || handActions.ApplyJoinedPalms;
             audioController?.SetPalmAcousticMode(palmActive);
 
+            // Advance dual-actor scan-dissolve transition state machine (x-swap-cast)
+            ActorSwapStepResult swapStep = _actorSwap.Update(dt);
+            if (swapStep.ShouldBeginAsyncLoad)
+            {
+                _ = CommitActorSwapAsync(swapStep.NextSource, swapStep.SwapGeneration);
+            }
+
             double clipTime = _playbackClock;
             CueSample cue = default;
             if (_line != null)
@@ -1366,6 +1631,7 @@ namespace Lumina.Playback
                 {
                     _playbackClock %= Math.Max(1.0, _line.Duration);
                     spectacleController?.ResetShow(_blueprint);
+                    propManager?.ResetPropsToHome();
                 }
 
                 double? clipLengthOpt = _gsseqStreamer != null && _gsseqStreamer.Manifest.Frames.Length > 0
@@ -1377,7 +1643,14 @@ namespace Lumina.Playback
 
                 if (actorRenderer != null)
                 {
-                    if (interactionController != null && interactionController.ManualFxOverrideMode != 0)
+                    if (_actorSwap.IsSwapping)
+                    {
+                        actorRenderer.fxMode = 1; // Holographic Scan dissolve/materialize shader
+                        actorRenderer.fxProgress = Mathf.Clamp01(_actorSwap.ScanProgress);
+                        actorRenderer.revealProgress = 1f;
+                        actorRenderer.globalOpacity = _actorSwap.Phase == ActorSwapPhase.Loading ? 0f : _lastOpening.ActorOpacity;
+                    }
+                    else if (interactionController != null && interactionController.ManualFxOverrideMode != 0)
                     {
                         actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
                         actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
@@ -1402,9 +1675,20 @@ namespace Lumina.Playback
             }
             else if (actorRenderer != null && interactionController != null)
             {
-                actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
-                actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
+                if (_actorSwap.IsSwapping)
+                {
+                    actorRenderer.fxMode = 1;
+                    actorRenderer.fxProgress = Mathf.Clamp01(_actorSwap.ScanProgress);
+                }
+                else
+                {
+                    actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
+                    actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
+                }
             }
+
+            // Update 3DGS props AppearSec/DissolveSec time windows (fade-in/out, scrub/loop consistency, auto-drop)
+            propManager?.UpdateAtTime(_line, _playbackClock, _standby);
 
             // Evaluate actionCues[] & stage-specific couplings (tideAt / alignmentAt)
             ActionCouplingState coupling = ActionCuesEvaluator.Evaluate(_line, _blueprint?.ActionCues, _playbackClock, clipTime);

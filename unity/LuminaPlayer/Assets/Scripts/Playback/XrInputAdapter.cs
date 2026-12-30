@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Lumina.Core;
 using Lumina.XR;
 using UnityEngine;
 using UnityEngine.XR;
@@ -25,17 +27,22 @@ namespace Lumina.Playback
         private readonly List<UnityEngine.XR.InputDevice> _leftHand = new List<UnityEngine.XR.InputDevice>();
         private bool _prevPrimary;
         private bool _prevSecondary;
+        private bool _prevLeftPrimary;
+        private bool _prevLeftSecondary;
         private bool _prevRightGrip;
         private bool _prevLeftGrip;
         private bool _prevMenu;
         private bool _prevRightTrigger;
         private bool _prevLeftTrigger;
         private bool _rightTriggerArmed;
+        private bool _leftTriggerArmed;
         private float _pinchPulseTimer;
+        private float _leftTriggerPulseTimer;
         private string _lastPointerSource = "";
         private bool _hasSmoothedHandPose;
         private Vector3 _smoothedHandPos;
         private Quaternion _smoothedHandRot = Quaternion.identity;
+        private readonly PointerRayArbitrator _pointerArbitrator = new PointerRayArbitrator();
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -54,6 +61,10 @@ namespace Lumina.Playback
         public bool RightTriggerHeld { get; private set; }
         public bool RightTriggerPressed { get; private set; }
         public bool RightTriggerReleased { get; private set; }
+        public bool LeftTriggerHeld { get; private set; }
+        public bool LeftTriggerPressed { get; private set; }
+        public bool LeftTriggerReleased { get; private set; }
+        public float LeftTriggerPulse01 => Mathf.Clamp01(_leftTriggerPulseTimer / 0.26f);
         public bool DesktopClickPressed { get; private set; }
         public bool DesktopLeftClickPressed => DesktopClickPressed;
         public bool DesktopLeftClickHeld { get; private set; }
@@ -61,6 +72,9 @@ namespace Lumina.Playback
         public bool EscapePressed { get; private set; }
         public bool MutePressed { get; private set; }
         public bool SnapPressed { get; private set; }
+        public bool ChargedSnapPressed { get; private set; }
+        public bool SwapActorPressed { get; private set; }
+        public bool ToggleGuidePressed { get; private set; }
         public bool RealityTogglePressed { get; private set; }
         public bool CycleHandSkinPressed { get; private set; }
         public bool TelekinesisTogglePressed { get; private set; }
@@ -82,8 +96,10 @@ namespace Lumina.Playback
         public bool HasLeftController { get; private set; }
         public Vector3 LeftControllerPos { get; private set; }
         public Quaternion LeftControllerRot { get; private set; } = Quaternion.identity;
+        public Vector3 LeftControllerVelocity { get; private set; }
 
         public string ActivePointerSource => _lastPointerSource;
+        public PointerHandSide DominantPointerHand => _pointerArbitrator.DominantHand;
 
         /// <summary>
         /// Disarms the pinch/trigger edge detector (matching Web AmbidextrousInputRouter.reset())
@@ -92,9 +108,106 @@ namespace Lumina.Playback
         public void ResetPinchArmed()
         {
             _rightTriggerArmed = false;
+            _leftTriggerArmed = false;
             _prevRightTrigger = false;
+            _prevLeftTrigger = false;
             RightTriggerPressed = false;
             RightTriggerHeld = false;
+            LeftTriggerPressed = false;
+            LeftTriggerHeld = false;
+            _pointerArbitrator.Reset();
+        }
+
+        public bool TryGetRightPointerRay(out Ray ray)
+        {
+            if (XRSettings.isDeviceActive && HasRightController)
+            {
+                ray = new Ray(RightControllerPos, RightControllerRot * Vector3.forward);
+                return true;
+            }
+            ray = default;
+            return false;
+        }
+
+        public bool TryGetLeftPointerRay(out Ray ray)
+        {
+            if (XRSettings.isDeviceActive && HasLeftController && !RightPointerIsHandAim)
+            {
+                ray = new Ray(LeftControllerPos, LeftControllerRot * Vector3.forward);
+                return true;
+            }
+            ray = default;
+            return false;
+        }
+
+        public bool TryGetDesktopPointerRay(out Ray ray)
+        {
+            if (!XRSettings.isDeviceActive && Camera.main != null)
+            {
+                ray = Camera.main.ScreenPointToRay(DesktopPointerScreenPos);
+                return true;
+            }
+            ray = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Ambidextrous UI ray resolver: tests both Right (controller or bare-hand aim) and Left controller rays
+        /// via PointerRayArbitrator so either hand can hover and click any UI panel seamlessly without conflicts.
+        /// hitDistanceTester returns hit distance (&gt;= 0) on hit, or negative (&lt; 0) on miss.
+        /// </summary>
+        public bool TryResolveUiPointer(
+            Func<Ray, float> hitDistanceTester,
+            out Ray activeRay,
+            out bool clicked,
+            out bool isLeftHand)
+        {
+            activeRay = default;
+            clicked = false;
+            isLeftHand = false;
+
+            if (!XRSettings.isDeviceActive)
+            {
+                if (!TryGetDesktopPointerRay(out Ray deskRay)) return false;
+                activeRay = deskRay;
+                clicked = DesktopLeftClickPressed;
+                return true;
+            }
+
+            bool hasRight = TryGetRightPointerRay(out Ray rRay);
+            bool hasLeft = TryGetLeftPointerRay(out Ray lRay);
+            float rDist = hasRight && hitDistanceTester != null ? hitDistanceTester(rRay) : -1f;
+            float lDist = hasLeft && hitDistanceTester != null ? hitDistanceTester(lRay) : -1f;
+
+            var arb = _pointerArbitrator.Resolve(new PointerArbitrationInput(
+                isXrActive: true,
+                hasRightRay: hasRight,
+                rightIsBareHand: RightPointerIsHandAim,
+                rightPressed: RightTriggerPressed,
+                rightHeld: RightTriggerHeld,
+                rightHitUi: rDist >= 0f,
+                rightHitDistance: rDist >= 0f ? rDist : float.MaxValue,
+                hasLeftRay: hasLeft,
+                leftPressed: LeftTriggerPressed,
+                leftHeld: LeftTriggerHeld,
+                leftHitUi: lDist >= 0f,
+                leftHitDistance: lDist >= 0f ? lDist : float.MaxValue));
+
+            if (arb.ActiveSide == PointerHandSide.Left && hasLeft)
+            {
+                activeRay = lRay;
+                clicked = arb.Clicked;
+                isLeftHand = true;
+                return true;
+            }
+            if (arb.ActiveSide == PointerHandSide.Right && hasRight)
+            {
+                activeRay = rRay;
+                clicked = arb.Clicked;
+                isLeftHand = false;
+                return true;
+            }
+            return false;
         }
 
         public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null)
@@ -112,12 +225,17 @@ namespace Lumina.Playback
             TogglePropsTablePressed = false;
             RightTriggerPressed = false;
             RightTriggerReleased = false;
+            LeftTriggerPressed = false;
+            LeftTriggerReleased = false;
             DesktopClickPressed = false;
             DesktopLeftClickHeld = false;
             DesktopLeftClickReleased = false;
             EscapePressed = false;
             MutePressed = false;
             SnapPressed = false;
+            ChargedSnapPressed = false;
+            SwapActorPressed = false;
+            ToggleGuidePressed = false;
             RealityTogglePressed = false;
             CycleHandSkinPressed = false;
             TelekinesisTogglePressed = false;
@@ -143,7 +261,13 @@ namespace Lumina.Playback
                 if (kb.gKey.wasPressedThisFrame) TogglePropsTablePressed = true;
                 if (kb.escapeKey.wasPressedThisFrame) EscapePressed = true;
                 if (kb.mKey.wasPressedThisFrame) MutePressed = true;
-                if (kb.sKey.wasPressedThisFrame) SnapPressed = true;
+                if (kb.sKey.wasPressedThisFrame)
+                {
+                    if (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) ChargedSnapPressed = true;
+                    else SnapPressed = true;
+                }
+                if (kb.cKey.wasPressedThisFrame) SwapActorPressed = true;
+                if (kb.f1Key.wasPressedThisFrame) ToggleGuidePressed = true;
                 if (kb.vKey.wasPressedThisFrame) RealityTogglePressed = true;
                 if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
                 if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
@@ -176,7 +300,13 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.G)) TogglePropsTablePressed = true;
             if (Input.GetKeyDown(KeyCode.Escape)) EscapePressed = true;
             if (Input.GetKeyDown(KeyCode.M)) MutePressed = true;
-            if (Input.GetKeyDown(KeyCode.S)) SnapPressed = true;
+            if (Input.GetKeyDown(KeyCode.S))
+            {
+                if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ChargedSnapPressed = true;
+                else SnapPressed = true;
+            }
+            if (Input.GetKeyDown(KeyCode.C)) SwapActorPressed = true;
+            if (Input.GetKeyDown(KeyCode.F1)) ToggleGuidePressed = true;
             if (Input.GetKeyDown(KeyCode.V)) RealityTogglePressed = true;
             if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
             if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
@@ -193,13 +323,15 @@ namespace Lumina.Playback
             HasLeftController = false;
             PinchClose01 = 0f;
             if (_pinchPulseTimer > 0f) _pinchPulseTimer = Mathf.Max(0f, _pinchPulseTimer - Time.unscaledDeltaTime);
+            if (_leftTriggerPulseTimer > 0f) _leftTriggerPulseTimer = Mathf.Max(0f, _leftTriggerPulseTimer - Time.unscaledDeltaTime);
             if (!XRSettings.isDeviceActive)
             {
                 RightTriggerHeld = false;
+                LeftTriggerHeld = false;
                 return;
             }
 
-            bool primary = false, secondary = false, rGrip = false, lGrip = false, menu = false;
+            bool primary = false, secondary = false, leftPrimary = false, leftSecondary = false, rGrip = false, lGrip = false, menu = false;
             bool rTriggerActive = false;
             bool rTriggerOpen = true;
             bool lTriggerActive = false;
@@ -256,7 +388,13 @@ namespace Lumina.Playback
                 HasLeftController = true;
                 LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(plPos) : plPos;
                 LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(plRot) : plRot;
-                ReadControllerButtons(leftPhysCtrl, isRight: false, ref primary, ref secondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
+                var velCtrl = leftPhysCtrl.TryGetChildControl<Vector3Control>("deviceVelocity");
+                if (velCtrl != null)
+                {
+                    Vector3 lv = velCtrl.ReadValue();
+                    LeftControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(lv) : lv;
+                }
+                ReadControllerButtons(leftPhysCtrl, isRight: false, ref primary, ref secondary, ref leftPrimary, ref leftSecondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
             }
 
             if (physRightTracked && !handsTrackedNow)
@@ -265,7 +403,13 @@ namespace Lumina.Playback
                 RightPointerIsHandAim = false;
                 RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(prPos) : prPos;
                 RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(prRot) : prRot;
-                ReadControllerButtons(rightPhysCtrl, isRight: true, ref primary, ref secondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
+                var velCtrl = rightPhysCtrl.TryGetChildControl<Vector3Control>("deviceVelocity");
+                if (velCtrl != null)
+                {
+                    Vector3 rv = velCtrl.ReadValue();
+                    RightControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(rv) : rv;
+                }
+                ReadControllerButtons(rightPhysCtrl, isRight: true, ref primary, ref secondary, ref leftPrimary, ref leftSecondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
                 sourceLabel = $"Controller({rightPhysCtrl.layout}:aimPose)";
             }
 
@@ -385,6 +529,10 @@ namespace Lumina.Playback
                         LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(lPos) : lPos;
                         LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(lRot) : lRot;
                     }
+                    if (l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceVelocity, out Vector3 lVel))
+                        LeftControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(lVel) : lVel;
+                    l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out leftPrimary);
+                    l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton, out leftSecondary);
                     l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.menuButton, out menu);
                     l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.gripButton, out lGrip);
                     if (l.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trigger, out float lTrigVal) && lTrigVal > 0.65f)
@@ -433,23 +581,39 @@ namespace Lumina.Playback
             if (RightTriggerPressed)
             {
                 _pinchPulseTimer = 0.26f;
-                Debug.Log($"[Lumina.Input] VR Click/Pinch PRESSED ({sourceLabel}) origin={RightControllerPos:F2} dir={(RightControllerRot * Vector3.forward):F2}");
+                Debug.Log($"[Lumina.Input] VR Right Click/Pinch PRESSED ({sourceLabel}) origin={RightControllerPos:F2} dir={(RightControllerRot * Vector3.forward):F2}");
+            }
+
+            // Left controller pointer trigger with the same neutral-arming discipline
+            bool leftValid = HasLeftController && !RightPointerIsHandAim;
+            bool nextLeftHeld = leftValid && lTriggerActive;
+            LeftTriggerPressed = leftValid && _leftTriggerArmed && lTriggerActive && !_prevLeftTrigger;
+            LeftTriggerReleased = !nextLeftHeld && _prevLeftTrigger;
+            LeftTriggerHeld = nextLeftHeld;
+            if (!lTriggerActive) _leftTriggerArmed = true;
+            if (LeftTriggerPressed)
+            {
+                _leftTriggerPulseTimer = 0.26f;
+                Debug.Log($"[Lumina.Input] VR Left Click PRESSED origin={LeftControllerPos:F2} dir={(LeftControllerRot * Vector3.forward):F2}");
             }
 
             if (primary && !_prevPrimary) PlayPausePressed = true;
             if (secondary && !_prevSecondary) NextShowPressed = true;
+            if (leftPrimary && !_prevLeftPrimary) CycleXrayPressed = true;
+            if (leftSecondary && !_prevLeftSecondary) SwapActorPressed = true;
             if (rGrip && !_prevRightGrip) ToggleHudPressed = true;
             if (lGrip && !_prevLeftGrip) TogglePalmPressed = true;
             if (menu && !_prevMenu) ToggleBenchPressed = true;
-            if (lTriggerActive && !_prevLeftTrigger) CycleXrayPressed = true;
 
             _prevPrimary = primary;
             _prevSecondary = secondary;
+            _prevLeftPrimary = leftPrimary;
+            _prevLeftSecondary = leftSecondary;
             _prevRightGrip = rGrip;
             _prevLeftGrip = lGrip;
             _prevMenu = menu;
             _prevRightTrigger = nextHeld;
-            _prevLeftTrigger = lTriggerActive;
+            _prevLeftTrigger = nextLeftHeld;
         }
 
         private void ApplyHandRayAntiJitter(Vector3 rawPos, Quaternion rawRot, float pinchClose01, float dt)
@@ -587,7 +751,7 @@ namespace Lumina.Playback
 
         private void ReadControllerButtons(
             XRController ctrl, bool isRight,
-            ref bool primary, ref bool secondary, ref bool rGrip, ref bool lGrip,
+            ref bool primary, ref bool secondary, ref bool leftPrimary, ref bool leftSecondary, ref bool rGrip, ref bool lGrip,
             ref bool menu, ref bool rTriggerActive, ref bool lTriggerActive)
         {
             var trigAxis = ctrl.TryGetChildControl<AxisControl>("trigger");
@@ -614,6 +778,10 @@ namespace Lumina.Playback
             {
                 lTriggerActive = trig;
                 lGrip = grip;
+                var primBtn = ctrl.TryGetChildControl<ButtonControl>("primaryButton");
+                var secBtn = ctrl.TryGetChildControl<ButtonControl>("secondaryButton");
+                if (primBtn != null) leftPrimary = primBtn.isPressed;
+                if (secBtn != null) leftSecondary = secBtn.isPressed;
                 var menuBtn = ctrl.TryGetChildControl<ButtonControl>("menu");
                 if (menuBtn != null) menu = menuBtn.isPressed;
                 if (stick != null) MoveStick = stick.ReadValue();

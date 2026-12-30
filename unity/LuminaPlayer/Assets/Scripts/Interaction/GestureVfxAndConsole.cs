@@ -189,12 +189,11 @@ namespace Lumina.Interaction
                     }
                 }
 
-                if (TryGetPointerRay(input, out Ray ray) && _consoleCollider != null &&
-                    _consoleCollider.Raycast(ray, out _, 6.5f))
+                if (input != null && input.TryResolveUiPointer(RaycastConsoleDistance, out Ray ray, out bool clicked, out _) &&
+                    _consoleCollider != null && _consoleCollider.Raycast(ray, out _, 6.5f))
                 {
                     PointerOverConsole = true;
                     hovered = true;
-                    bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
                     if (clicked && Time.realtimeSinceStartup >= _consoleCooldownUntil)
                         PressConsole();
                 }
@@ -581,20 +580,11 @@ namespace Lumina.Interaction
             return mesh;
         }
 
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        private float RaycastConsoleDistance(Ray ray)
         {
-            if (XRSettings.isDeviceActive && input.HasRightController)
-            {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
-            }
-            if (Camera.main != null)
-            {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
-            }
-            ray = default;
-            return false;
+            if (_consoleCollider != null && _consoleCollider.Raycast(ray, out RaycastHit hit, 6.5f))
+                return hit.distance;
+            return -1f;
         }
 
         private static Vector3 ToVec3(Float3 v) => new Vector3(v.X, v.Y, v.Z);

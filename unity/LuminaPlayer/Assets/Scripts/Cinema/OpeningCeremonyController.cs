@@ -175,8 +175,10 @@ namespace Lumina.Cinema
         public void UpdateOpening(OpeningFrameState st, XrInputAdapter input, float dt)
         {
             PointerOverInteractiveOpening = false;
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
-            bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
+            Ray ray = default;
+            bool clicked = false;
+            bool hasRay = input != null && input.TryResolveUiPointer(
+                r => RaycastOpeningDistance(r, st), out ray, out clicked, out _);
 
             // 1. Deep Cosmic Void / Theater Blackout Veil (renders at queue 2950 behind additive wormhole layers)
             if (_blackoutVeil != null && _blackoutMat != null)
@@ -1047,20 +1049,29 @@ namespace Lumina.Cinema
             catch { /* optional artwork */ }
         }
 
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
+        private float RaycastOpeningDistance(Ray ray, OpeningFrameState st)
         {
-            if (XRSettings.isDeviceActive && input.HasRightController)
+            float best = 10f;
+            bool hitAny = false;
+            if (st.InStandby && _plaqueGo != null && _plaqueGo.activeSelf && _plaqueCollider != null &&
+                _plaqueCollider.Raycast(ray, out RaycastHit hPlaque, best))
             {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
+                best = hPlaque.distance;
+                hitAny = true;
             }
-            if (Camera.main != null)
+            if (st.CanTurnCard && _bookGo != null && _bookGo.activeSelf && _bookCollider != null &&
+                _bookCollider.Raycast(ray, out RaycastHit hBook, best))
             {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
+                best = hBook.distance;
+                hitAny = true;
             }
-            ray = default;
-            return false;
+            if (st.IsPrologueSkippable && _skipBtnGo != null && _skipBtnGo.activeSelf && _skipBtnCollider != null &&
+                _skipBtnCollider.Raycast(ray, out RaycastHit hSkip, best))
+            {
+                best = hSkip.distance;
+                hitAny = true;
+            }
+            return hitAny ? best : -1f;
         }
     }
 }
