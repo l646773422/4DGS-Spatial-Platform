@@ -66,6 +66,11 @@ namespace Lumina.Core
         public float PalmMenuProximity;
         public bool PalmMenuTriggered;
 
+        // Horizontal Slap Swipe (x-swap-cast)
+        public bool SlapSwipeTriggered;
+        public int SlapSwipeDirection; // +1 right, -1 left
+        public Float3 SlapSwipePos;
+
         // Wave Ripple
         public bool WaveRippleTriggered;
         public Float3 WaveRipplePos;
@@ -84,13 +89,9 @@ namespace Lumina.Core
         private bool _prevRightPinch;
         private bool _rightPinchNeutral = true;
 
-        // Snap state (ambidextrous)
-        private bool _snapContact;
-        private double _snapStartSec;
-        private double _snapLastSeenSec;
-        private double _snapCooldownUntilSec;
-        private double _snapReleaseFlashUntilSec;
-        private Float3 _snapLastPos;
+        // Snap & Slap-Swipe evaluators
+        private readonly SnapGestureEvaluator _snapEvaluator = new SnapGestureEvaluator();
+        private readonly SlapSwipeDetector _slapDetector = new SlapSwipeDetector();
 
         // Joined palms state
         private double _palmsDwellSec;
@@ -135,7 +136,8 @@ namespace Lumina.Core
         {
             _prevRightPinch = false;
             _rightPinchNeutral = true;
-            _snapContact = false;
+            _snapEvaluator.Reset();
+            _slapDetector.Reset();
             _palmsActive = false;
             _palmsDwellSec = 0;
             _lensActive = false;
@@ -196,7 +198,8 @@ namespace Lumina.Core
             double nowSec,
             float dt,
             bool externalUiOrPropClaimed = false,
-            bool inStandby = false)
+            bool inStandby = false,
+            bool allowActorSwap = true)
         {
             var res = new HandGestureResult();
 
@@ -351,28 +354,52 @@ namespace Lumina.Core
                 _ripDwellSec = 0;
             }
 
-            // --- Priority 5A: Ambidextrous Finger Snap / Charge ---
+            // --- Priority 5A: Ambidextrous Finger Snap (Quick vs Charged) ---
             if (nowSec >= _postLensLockoutUntilSec)
             {
-                EvaluateSnap(left, right, viewerPos, viewerForward, nowSec, inStandby, ref res);
-                if (res.SnapPhase > 0 || res.QuickSnapTriggered || res.ChargedSnapTriggered)
+                SnapEvaluationResult snapRes = _snapEvaluator.Update(left, right, viewerPos, viewerForward, nowSec, inStandby);
+                res.SnapPhase = snapRes.Phase;
+                res.SnapChargeProgress = snapRes.ChargeProgress;
+                res.SnapWorldPos = snapRes.WorldPos;
+                res.QuickSnapTriggered = snapRes.Triggered == SnapTriggerKind.Quick;
+                res.ChargedSnapTriggered = snapRes.Triggered == SnapTriggerKind.Charged;
+                if (snapRes.Phase > 0 || snapRes.Holding || res.QuickSnapTriggered || res.ChargedSnapTriggered)
                 {
                     res.OwnerPriority = 5;
                     return res;
                 }
             }
 
-            // --- Priority 5B: Left Palm Menu Button (open palm facing viewer + right index poke <= 0.034m) ---
+            // --- Priority 5B: Horizontal Open-Hand Slap Swipe (x-swap-cast) ---
+            if (!inStandby && nowSec >= _postLensLockoutUntilSec)
+            {
+                int rDir = 0, lDir = 0;
+                Float3 rPos = default, lPos = default;
+                bool rightSwiped = !_tkLocked && _slapDetector.EvaluateHand(
+                    right, viewerPos, viewerRight, nowSec, allowActorSwap, out rDir, out rPos);
+                bool leftSwiped = !rightSwiped && _slapDetector.EvaluateHand(
+                    left, viewerPos, viewerRight, nowSec, allowActorSwap, out lDir, out lPos);
+                if (rightSwiped || leftSwiped)
+                {
+                    res.SlapSwipeTriggered = true;
+                    res.SlapSwipeDirection = rightSwiped ? rDir : lDir;
+                    res.SlapSwipePos = rightSwiped ? rPos : lPos;
+                    res.OwnerPriority = 5;
+                    return res;
+                }
+            }
+
+            // --- Priority 5C: Left Palm Menu Button (open palm facing viewer + right index poke <= 0.034m) ---
             if (left.Tracked && left.Joints != null && left.Joints.Length >= 21 && !inStandby)
             {
                 EvaluateLeftPalmMenu(left, right, viewerPos, viewerForward, nowSec, ref res);
             }
 
-            // --- Priority 5C: Wave Ripple (speed 2.0..9.0 m/s, cooldown 450ms) ---
+            // --- Priority 5D: Wave Ripple (speed 2.0..9.0 m/s, cooldown 450ms, suppressed 500ms after slap swipe) ---
             if (!inStandby && nowSec >= _waveCooldownUntilSec)
             {
-                float lSpd = left.Tracked ? left.PalmVelocity.Length : 0f;
-                float rSpd = right.Tracked ? right.PalmVelocity.Length : 0f;
+                float lSpd = left.Tracked && !_slapDetector.IsWaveSuppressed(false, nowSec) ? left.PalmVelocity.Length : 0f;
+                float rSpd = right.Tracked && !_slapDetector.IsWaveSuppressed(true, nowSec) ? right.PalmVelocity.Length : 0f;
                 bool lWave = lSpd > 2.0f && lSpd < 9.0f;
                 bool rWave = rSpd > 2.0f && rSpd < 9.0f;
                 if (lWave || rWave)
@@ -398,96 +425,6 @@ namespace Lumina.Core
             }
 
             return res;
-        }
-
-        private void EvaluateSnap(in HandFrame21 left, in HandFrame21 right, Float3 viewerPos, Float3 viewerForward,
-            double nowSec, bool inStandby, ref HandGestureResult res)
-        {
-            if (nowSec < _snapReleaseFlashUntilSec)
-            {
-                res.SnapPhase = 3;
-                res.SnapChargeProgress = 1f;
-                res.SnapWorldPos = _snapLastPos;
-                return;
-            }
-            if (nowSec < _snapCooldownUntilSec) return;
-
-            // Check Left hand first (matches Web classic left-hand snap), then Right hand
-            if (!TryCheckSnapHand(left, viewerPos, viewerForward, inStandby, out bool contact, out bool released, out Float3 pos))
-                TryCheckSnapHand(right, viewerPos, viewerForward, inStandby, out contact, out released, out pos);
-
-            if (contact)
-            {
-                if (!_snapContact)
-                {
-                    _snapContact = true;
-                    _snapStartSec = nowSec;
-                }
-                _snapLastSeenSec = nowSec;
-                _snapLastPos = pos;
-
-                double held = nowSec - _snapStartSec;
-                if (held >= 0.12)
-                {
-                    res.SnapChargeProgress = (float)MathUtil.Clamp(held / 0.95, 0.0, 1.0);
-                    res.SnapPhase = held >= 0.95 ? 2 : 1;
-                    res.SnapWorldPos = pos;
-                }
-            }
-            else if (_snapContact)
-            {
-                double held = nowSec - _snapStartSec;
-                if (released && held >= 0.04)
-                {
-                    _snapContact = false;
-                    _snapCooldownUntilSec = nowSec + 0.45;
-                    _snapReleaseFlashUntilSec = nowSec + 0.26;
-                    res.SnapPhase = 3;
-                    res.SnapWorldPos = _snapLastPos;
-                    if (held >= 0.95) res.ChargedSnapTriggered = true;
-                    else if (held < 0.35) res.QuickSnapTriggered = true;
-                    else res.QuickSnapTriggered = true;
-                }
-                else if (nowSec - _snapLastSeenSec > 0.32)
-                {
-                    _snapContact = false;
-                }
-                else
-                {
-                    res.SnapChargeProgress = (float)MathUtil.Clamp(held / 0.95, 0.0, 1.0);
-                    res.SnapPhase = held >= 0.95 ? 2 : (held >= 0.12 ? 1 : 0);
-                    res.SnapWorldPos = _snapLastPos;
-                }
-            }
-        }
-
-        private bool TryCheckSnapHand(in HandFrame21 hand, Float3 viewerPos, Float3 viewerForward, bool inStandby,
-            out bool contact, out bool released, out Float3 pos)
-        {
-            contact = false;
-            released = false;
-            pos = default;
-            if (!hand.Tracked || hand.Joints == null || hand.Joints.Length < 21) return false;
-
-            Float3 wrist = hand.Joints[0];
-            Float3 delta = wrist - viewerPos;
-            float dist = delta.Length;
-            if (dist < 0.15f || dist > 0.85f) return false;
-            if (delta.Y < (inStandby ? -0.52f : -0.38f)) return false;
-            if (Float3.Dot(delta.Normalized(), viewerForward) < (inStandby ? 0.25f : 0.45f)) return false;
-
-            Float3 thumbTip = hand.Joints[4];
-            Float3 indexTip = hand.Joints[8];
-            Float3 midTip = hand.Joints[12];
-            float middleGap = Dist(thumbTip, midTip);
-            float indexGap = Dist(thumbTip, indexTip);
-            pos = (thumbTip + midTip) * 0.5f;
-
-            float contactMax = _snapContact ? 0.030f : 0.024f;
-            float minIndexSpread = _snapContact ? 0.018f : 0.020f;
-            contact = middleGap <= contactMax && indexGap >= minIndexSpread;
-            released = middleGap >= 0.044f;
-            return contact || (_snapContact && released);
         }
 
         private void EvaluateRealityRip(in HandFrame21 left, in HandFrame21 right, Float3 viewerPos,

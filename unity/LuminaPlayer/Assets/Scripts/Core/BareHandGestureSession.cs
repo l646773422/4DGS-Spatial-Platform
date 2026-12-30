@@ -21,6 +21,9 @@ namespace Lumina.Core
         public bool TriggerWaveRipple;
         public Float3 WaveRipplePos;
 
+        public bool TriggerActorSwap;
+        public Float3 SwapSwipePos;
+
         public bool ApplyTwoHandLens;
         public int LensModeToApply;
         public Float3 LensCenter;
@@ -70,11 +73,16 @@ namespace Lumina.Core
             bool allowPalm = config == null || config.AllowPalmMode;
             bool allowWave = config == null || config.AllowWaveRipple;
             bool allowTelekinesis = config == null || config.AllowTelekinesis;
+            bool allowSwap = config == null || config.AllowActorSwap;
 
             HandGestureResult filtered = raw;
             if (!allowWave || inStandby)
             {
                 filtered.WaveRippleTriggered = false;
+            }
+            if (!allowSwap || inStandby)
+            {
+                filtered.SlapSwipeTriggered = false;
             }
             if (!allowXray || inStandby)
             {
@@ -100,6 +108,11 @@ namespace Lumina.Core
             {
                 actions.TriggerWaveRipple = true;
                 actions.WaveRipplePos = filtered.WaveRipplePos;
+            }
+            if (filtered.SlapSwipeTriggered)
+            {
+                actions.TriggerActorSwap = true;
+                actions.SwapSwipePos = filtered.SlapSwipePos;
             }
 
             // Two-Hand X-Ray Lens: apply while active, restore to controllerXrayMode on exit

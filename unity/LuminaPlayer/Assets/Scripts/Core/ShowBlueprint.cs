@@ -19,6 +19,7 @@ namespace Lumina.Core
     {
         public string Id = "lead";
         public ShowActorSource Source = new ShowActorSource();
+        public List<ShowActorSource> SwapCast = new List<ShowActorSource>();
         public Float3 Position = new Float3(0f, 0f, 0f);
         public float Yaw;
         public float Height = 1.6f;
@@ -31,7 +32,8 @@ namespace Lumina.Core
         public Float3 Position = new Float3(0f, 0f, 0f);
         public float Yaw;
         public double AppearSec;
-        public double DissolveSec;
+        public double DissolveSec = double.PositiveInfinity;
+        public bool Persists;
     }
 
     public sealed class ShowPropEntry
@@ -45,7 +47,10 @@ namespace Lumina.Core
         public float Scale = 1f;
         public string Behavior = "decor"; // "decor" | "grabbable"
         public double AppearSec;
-        public double DissolveSec;
+        public double DissolveSec = double.PositiveInfinity;
+        public bool Persists;
+        public float DecorFloatAmp;
+        public float DecorSpinSpeed;
     }
 
     public sealed class ShowAudioTrackSpec
@@ -103,6 +108,8 @@ namespace Lumina.Core
         public bool AllowXrayLens = true;
         public bool AllowPropGrab = true;
         public bool AllowTelekinesis = true;
+        public bool AllowSnap = true;
+        public bool AllowActorSwap = true;
     }
 
     public sealed class ShowTimeline
@@ -459,6 +466,27 @@ namespace Lumina.Core
                             MediaId = src.Value<string>("mediaId")
                         };
                     }
+                    if (c["x-swap-cast"] is JArray swapArr)
+                    {
+                        foreach (JToken swapTok in swapArr)
+                        {
+                            if (swapTok is not JObject sObj) continue;
+                            string kind = sObj.Value<string>("kind") ?? "catalog";
+                            string assetId = sObj.Value<string>("assetId");
+                            string mediaId = sObj.Value<string>("mediaId");
+                            bool valid = (kind == "local-media" && !string.IsNullOrWhiteSpace(mediaId)) ||
+                                         (kind == "catalog" && !string.IsNullOrWhiteSpace(assetId));
+                            if (valid)
+                            {
+                                entry.SwapCast.Add(new ShowActorSource
+                                {
+                                    Kind = kind,
+                                    AssetId = assetId,
+                                    MediaId = mediaId
+                                });
+                            }
+                        }
+                    }
                     model.Cast.Add(entry);
                 }
             }
@@ -472,13 +500,19 @@ namespace Lumina.Core
             {
                 foreach (JObject tb in tablesArr)
                 {
+                    JToken appearTok = tb["appear"];
+                    JToken dissolveTok = tb["dissolve"];
+                    string rawDissolve = dissolveTok?.Type == JTokenType.String ? dissolveTok.Value<string>() : null;
+                    bool unbounded = dissolveTok == null;
+                    bool persists = unbounded || (model.Timeline.Continuous && (rawDissolve == "end" || rawDissolve == "dissolve"));
                     model.Tables.Add(new ShowTableEntry
                     {
                         Id = tb.Value<string>("id") ?? "",
                         Position = ReadColor3(tb["position"], new Float3(0f, 0f, 0f)),
                         Yaw = tb.Value<float?>("yaw") ?? 0f,
-                        AppearSec = ResolveAnchor(tb["appear"], model.Timeline) + line.MainOffsetSec,
-                        DissolveSec = ResolveAnchor(tb["dissolve"], model.Timeline) + line.MainOffsetSec
+                        AppearSec = appearTok != null ? ResolveAnchor(appearTok, model.Timeline) + line.MainOffsetSec : 0.0,
+                        DissolveSec = unbounded ? double.PositiveInfinity : ResolveAnchor(dissolveTok, model.Timeline) + line.MainOffsetSec,
+                        Persists = persists
                     });
                 }
             }
@@ -486,6 +520,11 @@ namespace Lumina.Core
             {
                 foreach (JObject pr in propsArr)
                 {
+                    JToken appearTok = pr["appear"];
+                    JToken dissolveTok = pr["dissolve"];
+                    string rawDissolve = dissolveTok?.Type == JTokenType.String ? dissolveTok.Value<string>() : null;
+                    bool unbounded = dissolveTok == null;
+                    bool persists = unbounded || (model.Timeline.Continuous && (rawDissolve == "end" || rawDissolve == "dissolve"));
                     var pe = new ShowPropEntry
                     {
                         Id = pr.Value<string>("id") ?? "",
@@ -495,8 +534,9 @@ namespace Lumina.Core
                         Yaw = pr.Value<float?>("yaw") ?? 0f,
                         Scale = pr.Value<float?>("scale") ?? 1f,
                         Behavior = pr.Value<string>("behavior") ?? "decor",
-                        AppearSec = ResolveAnchor(pr["appear"], model.Timeline) + line.MainOffsetSec,
-                        DissolveSec = ResolveAnchor(pr["dissolve"], model.Timeline) + line.MainOffsetSec
+                        AppearSec = appearTok != null ? ResolveAnchor(appearTok, model.Timeline) + line.MainOffsetSec : 0.0,
+                        DissolveSec = unbounded ? double.PositiveInfinity : ResolveAnchor(dissolveTok, model.Timeline) + line.MainOffsetSec,
+                        Persists = persists
                     };
                     if (pr["slot"] is JObject slot)
                     {
@@ -504,6 +544,11 @@ namespace Lumina.Core
                             slot.Value<float?>("x") ?? 0f,
                             slot.Value<float?>("z") ?? 0f,
                             slot.Value<float?>("yaw") ?? 0f);
+                    }
+                    if (pr["decorMotion"] is JObject dm)
+                    {
+                        pe.DecorFloatAmp = dm.Value<float?>("floatAmp") ?? 0f;
+                        pe.DecorSpinSpeed = dm.Value<float?>("spinSpeed") ?? 0f;
                     }
                     model.Props.Add(pe);
                 }
@@ -615,7 +660,9 @@ namespace Lumina.Core
                     AllowPalmMode = inter.Value<bool?>("allowPalmMode") ?? true,
                     AllowXrayLens = inter.Value<bool?>("allowXrayLens") ?? true,
                     AllowPropGrab = inter.Value<bool?>("allowPropGrab") ?? true,
-                    AllowTelekinesis = inter.Value<bool?>("allowTelekinesis") ?? true
+                    AllowTelekinesis = inter.Value<bool?>("allowTelekinesis") ?? true,
+                    AllowSnap = inter.Value<bool?>("allowSnap") ?? true,
+                    AllowActorSwap = inter.Value<bool?>("allowActorSwap") ?? true
                 };
             }
             if (root["curves"] is JObject curves)
