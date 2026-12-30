@@ -104,13 +104,27 @@ namespace Lumina.Vfx
                     break;
 
                 case "steppe-horizon":
-                    // Warm summer prairie dandelion seeds & golden pollen on the breeze
+                case "panorama-meadow":
+                case "xiata-valley":
+                    // Warm summer prairie / alpine valley dandelion seeds & golden pollen on the breeze
                     _mat.SetFloat(IdMode, 3f);
                     _mat.SetColor(IdColorA, new Color(0.90f, 0.80f, 0.52f, 1f));
                     _mat.SetColor(IdColorB, new Color(0.82f, 0.86f, 0.68f, 1f));
                     _mat.SetVector(IdBounds, new Vector4(7.2f, 3.6f, 7.2f, 0f));
                     _mat.SetVector(IdDrift, new Vector4(0.32f, 0.05f, -0.10f, 0.32f));
-                    _stageGainScale = 0.72f;
+                    _stageGainScale = stageId == "xiata-valley" ? 0.55f : 0.70f;
+                    break;
+
+                case "sponza-courtyard":
+                case "bistro-plaza":
+                case "basketball-arena":
+                    // Restrained sunlit architectural dust motes (kept subtle so masonry/court stays crisp)
+                    _mat.SetFloat(IdMode, 1f);
+                    _mat.SetColor(IdColorA, new Color(0.94f, 0.84f, 0.64f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.80f, 0.84f, 0.90f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(6.2f, 4.0f, 6.2f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.05f, -0.02f, 0.03f, 0.18f));
+                    _stageGainScale = stageId == "basketball-arena" ? 0.32f : 0.54f;
                     break;
 
                 case "abyssal-aurora":

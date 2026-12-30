@@ -368,14 +368,17 @@ namespace Lumina.Core
 
         public static string ResolveStageAudioId(ShowAudioConfig config, string fallbackStageId)
         {
+            string raw = null;
             if (config != null)
             {
                 if (config.MainTrack != null && !string.IsNullOrWhiteSpace(config.MainTrack.StageId))
-                    return config.MainTrack.StageId.Trim();
-                if (!string.IsNullOrWhiteSpace(config.SourceStageId))
-                    return config.SourceStageId.Trim();
+                    raw = config.MainTrack.StageId.Trim();
+                else if (!string.IsNullOrWhiteSpace(config.SourceStageId))
+                    raw = config.SourceStageId.Trim();
             }
-            return string.IsNullOrWhiteSpace(fallbackStageId) ? "" : fallbackStageId.Trim();
+            if (string.IsNullOrWhiteSpace(raw))
+                raw = string.IsNullOrWhiteSpace(fallbackStageId) ? "" : fallbackStageId.Trim();
+            return Stage4StageRegistry.ResolveDefaultAudioSourceStageId(raw);
         }
 
         public static Float3 LocalToWorldRh(Float3 center, float yawRad, Float3 local)

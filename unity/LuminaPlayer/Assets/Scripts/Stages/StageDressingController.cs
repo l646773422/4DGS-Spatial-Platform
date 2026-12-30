@@ -23,13 +23,24 @@ namespace Lumina.Stages
     /// </summary>
     public sealed class StageDressingController : MonoBehaviour
     {
-        public bool HasCustomSkyDome => (_customSkyDome != null && _customSkyDome.activeSelf) || _spatialEnv.Active;
+        public bool HasCustomSkyDome => (_customSkyDome != null && _customSkyDome.activeSelf)
+            || _spatialEnv.Active
+            || _stageId == "sponza-courtyard"
+            || _stageId == "bistro-plaza"
+            || _stageId == "basketball-arena";
         public bool IsSpatialEnvActive => _spatialEnv.Active;
         public bool HasWaterPlane => _spatialEnv.HasWaterPlane;
         public bool WaterReflectionEnabled { get; private set; }
         public bool ActorFusionEnabled { get; private set; } = true;
+        public bool HasHybridGrass => _hybridGrass.IsActive;
+        public int HybridGrassBladeCount => _hybridGrass.ActiveBladeCount;
+        public int HybridGrassMaxBladeCount => _hybridGrass.MaxBladeCount;
+        public string HybridGrassMode => _hybridGrass.ActiveMode;
 
         private readonly SpatialEnvDressingBuilder _spatialEnv = new SpatialEnvDressingBuilder();
+        private readonly HybridGrassBuilder _hybridGrass = new HybridGrassBuilder();
+        private QualityPresetId _qualityPreset = QualityPresetId.Balanced;
+        private bool _reducedMotion;
 
         private GameObject _dressingRoot;
         private GameObject _customSkyDome;
@@ -72,6 +83,14 @@ namespace Lumina.Stages
         private static readonly int IdGltfNorm = Shader.PropertyToID("_NormalTex");
         private static readonly int IdGltfData = Shader.PropertyToID("_MetallicRoughnessTex");
         private static readonly int IdGltfOcc  = Shader.PropertyToID("_OcclusionTex");
+        private static readonly int IdGltfEmissive = Shader.PropertyToID("_EmissiveTex");
+        private static readonly int IdGltfBaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int IdGltfRoughness = Shader.PropertyToID("_RoughnessFactor");
+        private static readonly int IdGltfNormalScale = Shader.PropertyToID("_NormalScale");
+        private static readonly int IdGltfAlphaTest = Shader.PropertyToID("_AlphaTest");
+        private static readonly int IdGltfAlphaCutoff = Shader.PropertyToID("_AlphaCutoff");
+        private static readonly int IdGltfCull = Shader.PropertyToID("_Cull");
+        private static readonly int IdGltfZWrite = Shader.PropertyToID("_ZWrite");
 
         private static readonly Vector3[] PavilionLampSeedsRh =
         {
@@ -113,6 +132,7 @@ namespace Lumina.Stages
         {
             _stageId = null;
             _spatialEnv.Clear();
+            _hybridGrass.Clear();
             _lanternPivots.Clear();
             _billboardHazes.Clear();
             _oilFlames.Clear();
@@ -152,6 +172,7 @@ namespace Lumina.Stages
             _isVisible = visible;
             if (_dressingRoot != null && _dressingRoot.activeSelf != visible) _dressingRoot.SetActive(visible);
             _spatialEnv.SetVisible(visible);
+            _hybridGrass.SetVisible(visible);
         }
 
         public void SetOpticsOptions(bool waterReflection, bool actorFusion)
@@ -159,6 +180,246 @@ namespace Lumina.Stages
             WaterReflectionEnabled = waterReflection;
             ActorFusionEnabled = actorFusion;
             _spatialEnv.SetOpticsOptions(waterReflection, actorFusion);
+        }
+
+        public void SetQualitySettings(QualityPresetId preset, bool reducedMotion)
+        {
+            _qualityPreset = preset;
+            _reducedMotion = reducedMotion;
+            _hybridGrass.ApplyQualityPreset(preset);
+        }
+
+        public void DressPanoramaMeadow(Transform stageRoot, Cubemap landscapeCube)
+        {
+            Clear();
+            _stageId = "panorama-meadow";
+            Transform parent = stageRoot != null ? stageRoot : transform;
+            Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+
+            _dressingRoot = new GameObject("Dressing_PanoramaMeadow");
+            _dressingRoot.transform.SetParent(parent, false);
+            _dressingRoot.SetActive(_isVisible);
+
+            // grasslands-sunset preset from ar/xr/objects/stage/panorama-meadow.js
+            const float yawOffset = 0.35f;
+            const float tripodHeight = 1.55f;
+            const float exposure = 1.0f;
+            Vector3 sunDirRh = new Vector3(0.28f, 0.16f, -0.95f).normalized;
+            Color sunColor = new Color(1.42f, 0.78f, 0.32f, 1f);
+            Color hazeColor = new Color(0.62f, 0.46f, 0.32f, 1f);
+
+            SpawnSkyDome("PanoramaMeadowSkyDome", "Lumina/PanoramaMeadowSky");
+            if (_customSkyMat != null)
+            {
+                if (landscapeCube != null) _customSkyMat.SetTexture("_LandscapeCube", landscapeCube);
+                _customSkyMat.SetVector("_Turn", new Vector4(Mathf.Cos(yawOffset), Mathf.Sin(yawOffset), 0f, 0f));
+                _customSkyMat.SetFloat("_TripodHeight", tripodHeight);
+                _customSkyMat.SetFloat("_Exposure", exposure);
+                _customSkyMat.SetFloat("_BowlMode", 1f);
+                _customSkyMat.SetFloat("_BowlRadius", 38f);
+                _customSkyMat.SetFloat("_BowlBlend", 22f);
+                _customSkyMat.SetColor("_HazeColor", hazeColor);
+                _customSkyMat.SetFloat("_HazeStrength", 0.20f);
+                _customSkyMat.SetFloat(IdGain, 1f);
+            }
+
+            _hybridGrass.BuildPanoramaMeadowGrass(
+                _dressingRoot.transform,
+                _qualityPreset,
+                landscapeCube,
+                yawOffset,
+                tripodHeight,
+                exposure,
+                sunDirRh,
+                sunColor,
+                hazeColor,
+                hazeStrength: 0.20f,
+                dryMix: 0.38f,
+                windScale: 1.0f);
+            _hybridGrass.SetVisible(_isVisible);
+
+            Debug.Log($"[Lumina.Stage] Applied 1:1 Panorama Meadow (grasslands-sunset bowl cubemap + {_hybridGrass.ActiveBladeCount:N0} hybrid grass blades).");
+        }
+
+        public void DressXiataValley(GameObject glbInstance, Transform stageRoot, Cubemap alpineCube, float yawOffsetRad, bool isAlpsPeakCube)
+        {
+            Clear();
+            _stageId = "xiata-valley";
+            Transform parent = stageRoot != null ? stageRoot : transform;
+            Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+
+            _dressingRoot = new GameObject("Dressing_XiataValley");
+            _dressingRoot.transform.SetParent(parent, false);
+            _dressingRoot.SetActive(_isVisible);
+
+            // Sun direction in Unity LH matching xiata-valley.js (-0.6046, 0.6896, -0.3987 RH -> z flipped)
+            Vector4 sunDirWs = new Vector4(-0.6046f, 0.6896f, 0.3987f, 0f).normalized;
+            Color sunColor = new Color(1.0f, 0.95f, 0.84f, 1f);
+            Color hazeColor = new Color(0.46f, 0.62f, 0.86f, 1f);
+            Vector4 turn = new Vector4(Mathf.Cos(yawOffsetRad), Mathf.Sin(yawOffsetRad), 0f, 0f);
+
+            if (alpineCube != null)
+            {
+                SpawnSkyDome("XiataAlpineSkyDome", "Lumina/PanoramaMeadowSky");
+                if (_customSkyMat != null)
+                {
+                    _customSkyMat.SetTexture("_LandscapeCube", alpineCube);
+                    _customSkyMat.SetVector("_Turn", turn);
+                    _customSkyMat.SetFloat("_Exposure", 1.0f);
+                    _customSkyMat.SetFloat("_BowlMode", 0f);
+                    _customSkyMat.SetFloat(IdGain, 1f);
+                }
+            }
+
+            // 1. Extract 4 tiled 2K PBR terrain layers from hidden XiataTexCarrier
+            var layerAlbedos = new Texture[4];
+            var layerNormals = new Texture[4];
+            var layerAlbedoScale = new Vector2[4];
+            var layerAlbedoOff = new Vector2[4];
+            for (int i = 0; i < 4; i++) { layerAlbedoScale[i] = Vector2.one; layerAlbedoOff[i] = Vector2.zero; }
+
+            if (glbInstance != null)
+            {
+                foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!r.gameObject.name.StartsWith("XiataTexCarrier", StringComparison.OrdinalIgnoreCase)) continue;
+                    var mats = r.sharedMaterials;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        var mat = mats[m];
+                        if (mat == null || string.IsNullOrEmpty(mat.name)) continue;
+                        if (mat.name.StartsWith("XiataLayer", StringComparison.OrdinalIgnoreCase) && mat.name.Length >= 11)
+                        {
+                            int idx = mat.name[10] - '0';
+                            if (idx >= 0 && idx < 4)
+                            {
+                                if (mat.HasProperty(IdGltfBase))
+                                {
+                                    layerAlbedos[idx] = mat.GetTexture(IdGltfBase);
+                                    layerAlbedoScale[idx] = mat.GetTextureScale(IdGltfBase);
+                                    layerAlbedoOff[idx] = mat.GetTextureOffset(IdGltfBase);
+                                    ConfigureWrapRepeat(layerAlbedos[idx]);
+                                }
+                                if (mat.HasProperty(IdGltfNorm))
+                                {
+                                    layerNormals[idx] = mat.GetTexture(IdGltfNorm);
+                                    ConfigureWrapRepeat(layerNormals[idx]);
+                                }
+                            }
+                        }
+                    }
+                    r.gameObject.SetActive(false);
+                }
+
+                Shader terrainSh = Shader.Find("Lumina/XiataTerrain");
+                Shader propSh = Shader.Find("Lumina/SponzaDualUv");
+                Shader foliageSh = Shader.Find("Lumina/XiataFoliage");
+                var replaced = new Dictionary<Material, Material>();
+
+                foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!r.gameObject.activeSelf) continue;
+                    var mats = r.sharedMaterials;
+                    bool mod = false;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        var src = mats[m];
+                        if (src == null) continue;
+                        if (replaced.TryGetValue(src, out var cached))
+                        {
+                            mats[m] = cached;
+                            mod = true;
+                            continue;
+                        }
+
+                        string mn = src.name ?? "";
+                        if (mn.StartsWith("XiataTerrainDualUV", StringComparison.OrdinalIgnoreCase) && terrainSh != null)
+                        {
+                            var dst = new Material(terrainSh) { name = "XiataTerrain_Shader" };
+                            Texture a0 = layerAlbedos[0] ?? (src.HasProperty(IdGltfBase) ? src.GetTexture(IdGltfBase) : null);
+                            Texture n0 = layerNormals[0] ?? (src.HasProperty(IdGltfNorm) ? src.GetTexture(IdGltfNorm) : null);
+                            ConfigureWrapRepeat(a0);
+                            ConfigureWrapRepeat(n0);
+                            if (a0 != null)
+                            {
+                                dst.SetTexture("_Albedo0", a0);
+                                dst.SetTextureScale("_Albedo0", layerAlbedoScale[0]);
+                                dst.SetTextureOffset("_Albedo0", layerAlbedoOff[0]);
+                            }
+                            if (layerAlbedos[1] != null || a0 != null) dst.SetTexture("_Albedo1", layerAlbedos[1] ?? a0);
+                            if (layerAlbedos[2] != null || a0 != null) dst.SetTexture("_Albedo2", layerAlbedos[2] ?? a0);
+                            if (layerAlbedos[3] != null || a0 != null) dst.SetTexture("_Albedo3", layerAlbedos[3] ?? a0);
+                            if (n0 != null) dst.SetTexture("_Normal0", n0);
+                            if (layerNormals[1] != null || n0 != null) dst.SetTexture("_Normal1", layerNormals[1] ?? n0);
+                            if (layerNormals[2] != null || n0 != null) dst.SetTexture("_Normal2", layerNormals[2] ?? n0);
+                            if (layerNormals[3] != null || n0 != null) dst.SetTexture("_Normal3", layerNormals[3] ?? n0);
+                            CopyTextureSlot(src, IdGltfEmissive, dst, "_Lightmap", clamp: true);
+                            if (alpineCube != null)
+                            {
+                                dst.SetTexture("_LandscapeCube", alpineCube);
+                                dst.SetFloat("_HasLandscapeCube", 1f);
+                                dst.SetFloat("_DissolveToCube", isAlpsPeakCube ? 1f : 0f);
+                            }
+                            dst.SetVector("_Turn", turn);
+                            dst.SetVector("_SunDir", sunDirWs);
+                            dst.SetColor("_SunColor", sunColor);
+                            dst.SetColor("_HazeColor", hazeColor);
+                            dst.SetFloat("_LightmapScale", 4.0f);
+                            dst.SetFloat("_Exposure", 1.0f);
+                            dst.SetFloat(IdGain, 1.0f);
+                            _ownedMaterials.Add(dst);
+                            replaced[src] = dst;
+                            mats[m] = dst;
+                            mod = true;
+                        }
+                        else if (mn.StartsWith("HeroProp_", StringComparison.OrdinalIgnoreCase) && propSh != null)
+                        {
+                            var dst = new Material(propSh) { name = mn + "_DualUV" };
+                            CopyTextureSlot(src, IdGltfBase, dst, "_BaseMap", clamp: false);
+                            CopyTextureSlot(src, IdGltfNorm, dst, "_NormalMap", clamp: false);
+                            CopyTextureSlot(src, IdGltfEmissive, dst, "_Lightmap", clamp: true);
+                            dst.SetColor("_Tint", Color.white);
+                            dst.SetVector("_SunDir", sunDirWs);
+                            dst.SetColor("_SunColor", sunColor);
+                            dst.SetColor("_HazeColor", hazeColor);
+                            dst.SetFloat("_HazeStrength", 0.06f);
+                            dst.SetFloat("_AlbedoGain", 1.0f);
+                            dst.SetFloat("_Roughness", 0.62f);
+                            dst.SetFloat("_NormalScale", 1.15f);
+                            dst.SetFloat("_LightmapScale", 4.0f);
+                            dst.SetFloat("_Exposure", 1.0f);
+                            dst.SetFloat("_Cull", (float)CullMode.Back);
+                            dst.SetFloat(IdGain, 1.0f);
+                            _ownedMaterials.Add(dst);
+                            replaced[src] = dst;
+                            mats[m] = dst;
+                            mod = true;
+                        }
+                        else if ((mn.StartsWith("FirBoughsUnlitMask", StringComparison.OrdinalIgnoreCase) ||
+                                  mn.StartsWith("FirTrunksUnlit", StringComparison.OrdinalIgnoreCase) ||
+                                  mn.StartsWith("ForestFernsUnlit", StringComparison.OrdinalIgnoreCase)) && foliageSh != null)
+                        {
+                            bool isMask = mn.StartsWith("FirBoughsUnlitMask", StringComparison.OrdinalIgnoreCase);
+                            bool isFern = mn.StartsWith("ForestFernsUnlit", StringComparison.OrdinalIgnoreCase);
+                            var dst = new Material(foliageSh) { name = mn + "_Linear" };
+                            CopyTextureSlot(src, IdGltfBase, dst, "_BaseMap", clamp: false);
+                            dst.SetColor("_HazeColor", hazeColor);
+                            dst.SetFloat("_AlphaCutoff", isMask ? 0.40f : 0.0f);
+                            dst.SetFloat("_Boost", isMask ? 1.55f : (isFern ? 1.45f : 1.40f));
+                            dst.SetFloat("_Cull", (isMask || isFern) ? (float)CullMode.Off : (float)CullMode.Back);
+                            dst.renderQueue = isMask ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+                            dst.SetFloat(IdGain, 1.0f);
+                            _ownedMaterials.Add(dst);
+                            replaced[src] = dst;
+                            mats[m] = dst;
+                            mod = true;
+                        }
+                    }
+                    if (mod) r.sharedMaterials = mats;
+                }
+            }
+
+            Debug.Log($"[Lumina.Stage] Applied 1:1 Xiata Valley (4-layer PBR terrain + Dual-UV hero rocks + spruce foliage + {(isAlpsPeakCube ? "alps-peak" : "cycles-vista")} cubemap).");
         }
 
         public void DressStage(string stageId, GameObject glbInstance, Transform stageRoot, byte[] glbBytes = null)
@@ -212,6 +473,18 @@ namespace Lumina.Stages
                     Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
                     BuildNeonArenaDressing(glbInstance, parent);
                     break;
+                case "basketball-arena":
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                    BuildBasketballArenaDressing(glbInstance, parent);
+                    break;
+                case "sponza-courtyard":
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                    BuildSponzaCourtyardDressing(glbInstance, parent, glbBytes);
+                    break;
+                case "bistro-plaza":
+                    Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
+                    BuildBistroPlazaDressing(glbInstance, parent);
+                    break;
                 default:
                     Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
                     break;
@@ -263,6 +536,7 @@ namespace Lumina.Stages
             UpdateMat(_extraMatA);
             UpdateMat(_extraMatB);
             for (int i = 0; i < _ownedMaterials.Count; i++) UpdateMat(_ownedMaterials[i]);
+            _hybridGrass.Update(t, g, actorPos, _reducedMotion);
 
             float hazeGain = Mathf.Clamp01((gain - 0.05f) * 2.4f);
             if (_hazeMat != null)
@@ -694,13 +968,20 @@ namespace Lumina.Stages
                 Destroy(vapour3d);
             }
 
-            // Replace ALL 8 Steppe surfaces with 1:1 steppe-grass.js HLSL using REAL GLB textures
+            // Replace Steppe Deck & Earth with 1:1 alpine meadow surface and hide legacy clutter
+            // (matching steppe-horizon.js OMITTED_NAMES so 3D hybrid grass owns the sweeping meadow).
             Shader surfSh = Shader.Find("Lumina/SteppeSurface");
             if (surfSh != null && glbInstance != null)
             {
                 foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     var mats = r.sharedMaterials;
+                    string firstMatName = (mats.Length > 0 && mats[0] != null) ? mats[0].name : "";
+                    if (Stage4StageRegistry.IsSteppeClutterMesh(r.gameObject.name, firstMatName))
+                    {
+                        r.gameObject.SetActive(false);
+                        continue;
+                    }
                     bool mod = false;
                     for (int m = 0; m < mats.Length; m++)
                     {
@@ -708,7 +989,7 @@ namespace Lumina.Stages
                         if (src == null) continue;
                         string mn = src.name;
                         int mode = ResolveSteppeMode(mn, r.gameObject.name, out bool doubleSided);
-                        if (mode < 0) continue;
+                        if (mode < 0 || mode >= 2) continue;
 
                         var tex = ReadGlbTexSet(src);
                         var dst = new Material(surfSh) { name = $"Steppe_{mn}" };
@@ -731,6 +1012,10 @@ namespace Lumina.Stages
                 }
             }
 
+            // Backport 15,500-blade GPU Hybrid Alpine Grass from steppe-hybrid-grass.js
+            _hybridGrass.BuildSteppeGrass(_dressingRoot.transform, _qualityPreset, new Vector3(sunRh.x, sunRh.y, sunRh.z));
+            _hybridGrass.SetVisible(_isVisible);
+
             SpawnSkyDome("SteppeSkyDome", "Lumina/SteppeSky");
             if (_customSkyMat != null)
             {
@@ -739,7 +1024,267 @@ namespace Lumina.Stages
                 if (cloudRt != null) _customSkyMat.SetTexture("_CloudMap", cloudRt);
                 if (skyLutTex != null) _customSkyMat.SetTexture("_SkyLUT", skyLutTex);
             }
-            Debug.Log("[Lumina.Stage] Applied 1:1 Steppe Horizon (real GLB clay/prairie/aerial/altai/cumulus/stone/cotton/wheel + baked yurts & volumetric clouds).");
+            Debug.Log($"[Lumina.Stage] Applied 1:1 Steppe Horizon + Hybrid Grass ({_hybridGrass.ActiveBladeCount:N0} blades, baked horizon & volumetric clouds).");
+        }
+
+        // ==================== 9. BASKETBALL ARENA (basketball-arena.js 1:1) ====================
+        private void BuildBasketballArenaDressing(GameObject glbInstance, Transform parent)
+        {
+            _dressingRoot = new GameObject("Dressing_BasketballArena");
+            _dressingRoot.transform.SetParent(parent, false);
+            _dressingRoot.SetActive(_isVisible);
+
+            Shader unlitSh = Shader.Find("Lumina/SpatialEnvUnlit");
+            if (glbInstance != null && unlitSh != null)
+            {
+                var replaced = new Dictionary<Material, Material>();
+                foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    string nodeName = r.gameObject.name ?? "";
+                    if (string.Equals(nodeName, "Net", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(nodeName, "Braid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        r.gameObject.SetActive(false);
+                        continue;
+                    }
+
+                    var mf = r.GetComponent<MeshFilter>();
+                    bool hasVertexColor = mf != null && mf.sharedMesh != null && mf.sharedMesh.HasVertexAttribute(VertexAttribute.Color);
+
+                    var mats = r.sharedMaterials;
+                    bool mod = false;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        var src = mats[m];
+                        if (src == null) continue;
+                        if (replaced.TryGetValue(src, out var cached))
+                        {
+                            mats[m] = cached;
+                            mod = true;
+                            continue;
+                        }
+
+                        string mn = src.name ?? nodeName;
+                        bool isGlass = string.Equals(mn, "Glass", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(nodeName, "Glass", StringComparison.OrdinalIgnoreCase);
+                        bool isTransparent = isGlass || src.renderQueue >= (int)RenderQueue.Transparent;
+                        var dst = CreateUnlitCopyFromGltf(unlitSh, src, isTransparent, doubleSidedOverride: isGlass, isSkyDome: false);
+                        if (hasVertexColor) dst.SetFloat("_UseVertexColor", 1f);
+                        if (isGlass) dst.renderQueue = (int)RenderQueue.Transparent + 3;
+                        _ownedMaterials.Add(dst);
+                        replaced[src] = dst;
+                        mats[m] = dst;
+                        mod = true;
+                    }
+                    if (mod) r.sharedMaterials = mats;
+                }
+            }
+            Debug.Log("[Lumina.Stage] Applied 1:1 Basketball Arena (leveled maple court, hidden badminton net, glass backboard, unlit baked stadium).");
+        }
+
+        // ==================== 10. SPONZA COURTYARD (sponza-courtyard.js 1:1 Dual-UV Cycles GI) ====================
+        private void BuildSponzaCourtyardDressing(GameObject glbInstance, Transform parent, byte[] glbBytes)
+        {
+            _dressingRoot = new GameObject("Dressing_SponzaCourtyard");
+            _dressingRoot.transform.SetParent(parent, false);
+            _dressingRoot.SetActive(_isVisible);
+
+            // Sun dir matching SUN_AZIMUTH_DEG=26, SUN_ELEVATION_DEG=72 in Web RH -> Unity LH (z flipped)
+            float el = 72f * Mathf.Deg2Rad;
+            float az = 26f * Mathf.Deg2Rad;
+            Vector4 sunDirWs = new Vector4(
+                Mathf.Cos(el) * Mathf.Sin(az),
+                Mathf.Sin(el),
+                -Mathf.Cos(el) * Mathf.Cos(az),
+                0f).normalized;
+
+            Dictionary<string, float> albedoGains = Stage4StageRegistry.ReadMaterialAlbedoGains(glbBytes);
+            Shader dualUvSh = Shader.Find("Lumina/SponzaDualUv");
+            Shader unlitSh = Shader.Find("Lumina/SpatialEnvUnlit");
+
+            if (glbInstance != null)
+            {
+                var replaced = new Dictionary<Material, Material>();
+                foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    string nodeName = r.gameObject.name ?? "";
+                    bool isSky = string.Equals(nodeName, "SponzaSkyDome", StringComparison.OrdinalIgnoreCase);
+                    var mats = r.sharedMaterials;
+                    bool mod = false;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        var src = mats[m];
+                        if (src == null) continue;
+                        bool matIsSky = isSky || (src.name != null && src.name.IndexOf("SkyDome", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                        if (replaced.TryGetValue(src, out var cached))
+                        {
+                            mats[m] = cached;
+                            mod = true;
+                            continue;
+                        }
+
+                        if (matIsSky && unlitSh != null)
+                        {
+                            var dst = CreateUnlitCopyFromGltf(unlitSh, src, isTransparent: false, doubleSidedOverride: true, isSkyDome: true);
+                            _ownedMaterials.Add(dst);
+                            replaced[src] = dst;
+                            mats[m] = dst;
+                            mod = true;
+                            continue;
+                        }
+
+                        if (dualUvSh != null && src.HasProperty(IdGltfEmissive) && src.GetTexture(IdGltfEmissive) != null)
+                        {
+                            var dst = new Material(dualUvSh) { name = (src.name ?? "Sponza") + "_DualUV" };
+                            CopyTextureSlot(src, IdGltfBase, dst, "_BaseMap", clamp: false);
+                            CopyTextureSlot(src, IdGltfNorm, dst, "_NormalMap", clamp: false);
+                            CopyTextureSlot(src, IdGltfEmissive, dst, "_Lightmap", clamp: true);
+                            Color tint = src.HasProperty(IdGltfBaseColor) ? src.GetColor(IdGltfBaseColor) : Color.white;
+                            float rough = src.HasProperty(IdGltfRoughness) ? src.GetFloat(IdGltfRoughness) : 0.65f;
+                            float nScale = src.HasProperty(IdGltfNormalScale) ? src.GetFloat(IdGltfNormalScale) : 1.0f;
+                            float cull = src.HasProperty(IdGltfCull) ? src.GetFloat(IdGltfCull) : (float)CullMode.Back;
+                            float albedoGain = (src.name != null && albedoGains.TryGetValue(src.name, out float ag)) ? ag : 1.0f;
+
+                            dst.SetColor("_Tint", tint);
+                            dst.SetVector("_SunDir", sunDirWs);
+                            dst.SetColor("_SunColor", new Color(1.0f, 0.93f, 0.80f, 1f));
+                            dst.SetFloat("_HazeStrength", 0.0f);
+                            dst.SetFloat("_AlbedoGain", albedoGain);
+                            dst.SetFloat("_Roughness", rough);
+                            dst.SetFloat("_NormalScale", nScale);
+                            dst.SetFloat("_LightmapScale", 5.0f);
+                            dst.SetFloat("_Exposure", 0.82f);
+                            dst.SetFloat("_Cull", cull);
+                            dst.SetFloat(IdGain, 1.0f);
+                            _ownedMaterials.Add(dst);
+                            replaced[src] = dst;
+                            mats[m] = dst;
+                            mod = true;
+                        }
+                    }
+                    if (mod) r.sharedMaterials = mats;
+                }
+            }
+            Debug.Log("[Lumina.Stage] Applied 1:1 Sponza Courtyard (Dual-UV Cycles GI lightmaps + micro-specular marble + SponzaSkyDome).");
+        }
+
+        // ==================== 11. BISTRO PLAZA (bistro-plaza.js 1:1) ====================
+        private void BuildBistroPlazaDressing(GameObject glbInstance, Transform parent)
+        {
+            _dressingRoot = new GameObject("Dressing_BistroPlaza");
+            _dressingRoot.transform.SetParent(parent, false);
+            _dressingRoot.SetActive(_isVisible);
+
+            Shader unlitSh = Shader.Find("Lumina/SpatialEnvUnlit");
+            if (glbInstance != null && unlitSh != null)
+            {
+                var replaced = new Dictionary<Material, Material>();
+                foreach (var r in glbInstance.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    bool isSky = string.Equals(r.gameObject.name, "ParisianSkyDome", StringComparison.OrdinalIgnoreCase);
+                    var mats = r.sharedMaterials;
+                    bool mod = false;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        var src = mats[m];
+                        if (src == null) continue;
+                        if (replaced.TryGetValue(src, out var cached))
+                        {
+                            mats[m] = cached;
+                            mod = true;
+                            continue;
+                        }
+
+                        bool matIsSky = isSky || (src.name != null && src.name.IndexOf("SkyDome", StringComparison.OrdinalIgnoreCase) >= 0);
+                        bool isTransparent = !matIsSky && src.renderQueue >= (int)RenderQueue.Transparent;
+                        bool alphaTest = src.HasProperty(IdGltfAlphaTest) && src.GetFloat(IdGltfAlphaTest) > 0.5f;
+                        var dst = CreateUnlitCopyFromGltf(unlitSh, src, isTransparent, doubleSidedOverride: matIsSky || alphaTest, isSkyDome: matIsSky);
+                        _ownedMaterials.Add(dst);
+                        replaced[src] = dst;
+                        mats[m] = dst;
+                        mod = true;
+                    }
+                    if (mod) r.sharedMaterials = mats;
+                }
+            }
+            Debug.Log("[Lumina.Stage] Applied 1:1 Parisian Bistro Plaza (unlit Cycles baked facades + cobblestone plaza + ParisianSkyDome).");
+        }
+
+        private static Material CreateUnlitCopyFromGltf(Shader unlitSh, Material src, bool isTransparent, bool doubleSidedOverride, bool isSkyDome)
+        {
+            var dst = new Material(unlitSh) { name = (src.name ?? "Stage") + "_Unlit" };
+            CopyTextureSlot(src, IdGltfBase, dst, "_BaseMap", clamp: false);
+            Color baseCol = src.HasProperty(IdGltfBaseColor) ? src.GetColor(IdGltfBaseColor) : Color.white;
+            dst.SetColor("_BaseColor", baseCol);
+            dst.SetFloat("_Gain", 1.0f);
+            dst.SetFloat("_MipBias", -0.25f);
+
+            bool alphaTest = !isSkyDome && src.HasProperty(IdGltfAlphaTest) && src.GetFloat(IdGltfAlphaTest) > 0.5f;
+            float alphaCutoff = src.HasProperty(IdGltfAlphaCutoff) ? src.GetFloat(IdGltfAlphaCutoff) : 0.5f;
+            float srcCull = src.HasProperty(IdGltfCull) ? src.GetFloat(IdGltfCull) : (float)CullMode.Back;
+
+            dst.SetFloat("_AlphaTest", alphaTest ? 1f : 0f);
+            dst.SetFloat("_AlphaCutoff", alphaTest ? alphaCutoff : 0f);
+            dst.SetFloat("_AlphaToCoverage", alphaTest ? 1f : 0f);
+            dst.SetFloat("_Cull", doubleSidedOverride ? (float)CullMode.Off : srcCull);
+
+            if (isSkyDome)
+            {
+                dst.SetFloat("_IsTransparent", 0f);
+                dst.SetFloat("_SrcBlend", (float)BlendMode.One);
+                dst.SetFloat("_DstBlend", (float)BlendMode.Zero);
+                dst.SetFloat("_ZWrite", 0f);
+                dst.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+                dst.renderQueue = (int)RenderQueue.Background + 1;
+            }
+            else if (isTransparent)
+            {
+                dst.SetFloat("_IsTransparent", 1f);
+                dst.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                dst.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                dst.SetFloat("_ZWrite", 0f);
+                dst.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+                dst.renderQueue = (int)RenderQueue.Transparent;
+            }
+            else
+            {
+                dst.SetFloat("_IsTransparent", 0f);
+                dst.SetFloat("_SrcBlend", (float)BlendMode.One);
+                dst.SetFloat("_DstBlend", (float)BlendMode.Zero);
+                dst.SetFloat("_ZWrite", 1f);
+                dst.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+                dst.renderQueue = alphaTest ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+            }
+            return dst;
+        }
+
+        private static void CopyTextureSlot(Material src, int srcPropId, Material dst, string dstPropName, bool clamp)
+        {
+            if (src == null || dst == null || !src.HasProperty(srcPropId)) return;
+            Texture tex = src.GetTexture(srcPropId);
+            if (tex == null) return;
+            if (clamp)
+            {
+                tex.wrapModeU = TextureWrapMode.Clamp;
+                tex.wrapModeV = TextureWrapMode.Clamp;
+            }
+            else
+            {
+                tex.wrapModeU = TextureWrapMode.Repeat;
+                tex.wrapModeV = TextureWrapMode.Repeat;
+            }
+            dst.SetTexture(dstPropName, tex);
+            dst.SetTextureScale(dstPropName, src.GetTextureScale(srcPropId));
+            dst.SetTextureOffset(dstPropName, src.GetTextureOffset(srcPropId));
+        }
+
+        private static void ConfigureWrapRepeat(Texture tex)
+        {
+            if (tex == null) return;
+            tex.wrapModeU = TextureWrapMode.Repeat;
+            tex.wrapModeV = TextureWrapMode.Repeat;
+            if (tex.anisoLevel < 8) tex.anisoLevel = 8;
         }
 
         // ==================== 8. NEON ARENA ====================

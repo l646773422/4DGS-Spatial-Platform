@@ -48,6 +48,7 @@ namespace Lumina.Playback
         public LuminaBenchRecorder benchRecorder;
         public WorldSpaceHud worldHud;
         public LuminaAutomationServer automationServer;
+        public RemoteDirectorClient directorClient;
 
         [Header("Connection & Startup")]
         public string lanServerUrl = "http://127.0.0.1:8765";
@@ -107,12 +108,23 @@ namespace Lumina.Playback
         private int _showLoadGeneration;
         private CancellationTokenSource _showLoadCts;
         private bool _lanProbeRunning;
+        private bool _skipStartupLanProbe;
 
         // Public read-only accessors for LuminaAutomationServer & diagnostics
         public bool InCinemaLobby => _inCinemaLobby;
         public bool InVrMode => _inVrMode;
         public bool IsStandby => _standby;
         public bool IsPlaying => _playing;
+        public bool IsMuted => _muted;
+        public bool DirectorConnected => directorClient != null && directorClient.IsConnected;
+        public string DirectorClientId => directorClient?.ClientId ?? "";
+        public string DirectorDeviceName => directorClient?.DeviceName ?? "";
+        public string LastDirectorCommand => directorClient?.LastCommandAction ?? "";
+        public int LastDirectorCommandSeq => directorClient != null ? directorClient.LastCommandSeq : 0;
+        public int DirectorCommandCount => directorClient != null ? directorClient.ExecutedCommandCount : 0;
+        public bool HasHybridGrass => stageManager != null && stageManager.HasHybridGrass;
+        public int HybridGrassBladeCount => stageManager != null ? stageManager.HybridGrassBladeCount : 0;
+        public string HybridGrassMode => stageManager?.HybridGrassMode ?? "none";
         public double PlaybackClock => _playbackClock;
         public OpeningFrameState LastOpening => _lastOpening;
         public float SmoothedFps => _smoothedFps;
@@ -155,6 +167,7 @@ namespace Lumina.Playback
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
             "coastal-retreat", "madagascar-island", "seychelles-beach",
+            "basketball-arena", "sponza-courtyard", "xiata-valley", "bistro-plaza", "panorama-meadow",
             "celestial-pavilion", "prism-nova", "abyssal-aurora", "cyber-observatory",
             "neon-arena", "dunhuang-grotto", "snowfield-sunrise", "steppe-horizon", "snow-sunrise-16k"
         };
@@ -168,6 +181,7 @@ namespace Lumina.Playback
             {
                 lanServerUrl = LuminaLanClient.NormalizeBaseUrl(cliLanUrl);
             }
+            _skipStartupLanProbe = HasCommandLineFlag("--offline") || HasCommandLineFlag("-offline");
             _localRepoRoot = FindLocalRepoRoot();
             _assetStore = new LuminaAssetStore(_localRepoRoot);
             _lanClient = new LuminaLanClient(lanServerUrl);
@@ -194,6 +208,13 @@ namespace Lumina.Playback
                 automationServer = GetComponent<LuminaAutomationServer>() ?? gameObject.AddComponent<LuminaAutomationServer>();
             if (automationServer != null)
                 automationServer.controller = this;
+            if (directorClient == null)
+                directorClient = GetComponent<RemoteDirectorClient>() ?? gameObject.AddComponent<RemoteDirectorClient>();
+            if (directorClient != null)
+            {
+                directorClient.controller = this;
+                directorClient.OnConnectionStatusChanged += (_, __) => UpdateLobbyLanStatusUi();
+            }
 
             WireCinemaAndDockEvents();
             LoadPersistedQualitySettings();
@@ -333,10 +354,11 @@ namespace Lumina.Playback
                 IgniteFromStandby();
             }
             if (_line == null) return false;
-            if (_line.IntroDuration <= 0.0 && !_lastOpening.IsPrologueSkippable) return false;
+            bool beforeAwaken = _playbackClock < _line.AwakenAtSec;
+            if (_line.IntroDuration <= 0.0 && !_lastOpening.IsPrologueSkippable && !beforeAwaken) return false;
             _playbackClock = Math.Max(0.0, _line.AwakenAtSec);
             _playing = true;
-            Debug.Log($"[Lumina.Opening] Skipped prologue -> t={_playbackClock:F2}s");
+            Debug.Log($"[Lumina.Opening] Skipped intro/prologue -> t={_playbackClock:F2}s");
             return true;
         }
 
@@ -436,6 +458,7 @@ namespace Lumina.Playback
 
             xrBootstrap?.ApplyQualitySettings(_qualitySettings);
             stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            stageManager?.SetQualitySettings(ActiveQualityPreset, _reducedMotion);
             cinemaLobby?.SyncSettings(_muted, _reducedMotion);
             openingCeremony?.SetReducedMotion(_reducedMotion);
             qualitySettingsPanel?.SyncSettings(_qualitySettings);
@@ -593,11 +616,46 @@ namespace Lumina.Playback
 #endif
         }
 
-        private void ToggleMute()
+        public void SetMuted(bool muted)
         {
-            _muted = !_muted;
+            if (_muted == muted) return;
+            _muted = muted;
             audioController?.SetMuted(_muted);
             cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+        }
+
+        public void DirectorPlay()
+        {
+            if (_standby) IgniteFromStandby();
+            else _playing = true;
+        }
+
+        public void DirectorPause()
+        {
+            _playing = false;
+        }
+
+        public void DirectorTogglePlay()
+        {
+            if (_standby) IgniteFromStandby();
+            else _playing = !_playing;
+        }
+
+        public void DirectorReplay()
+        {
+            _standby = false;
+            _plaqueIgnitedAt = -999.0;
+            _playbackClock = 0.0;
+            _playing = true;
+            audioController?.ResetRunCues();
+            spectacleController?.ResetShow(_blueprint);
+            propManager?.ResetPropsToHome();
+            propManager?.UpdateAtTime(_line, _playbackClock, _standby);
+        }
+
+        private void ToggleMute()
+        {
+            SetMuted(!_muted);
         }
 
         private void ToggleRealityMode()
@@ -819,6 +877,7 @@ namespace Lumina.Playback
 
         private void ShutdownBackgroundTasksCleanly()
         {
+            directorClient?.Disconnect();
             CancelActiveShowLoad();
             CancelActorSwap();
             CancelAndAwaitFtcDecode(timeoutMs: 600);
@@ -990,13 +1049,15 @@ namespace Lumina.Playback
             {
                 EnterCinemaLobby();
                 // Background optional LAN discovery (2.5s timeout + UDP 18765) — never blocks UI
-                _ = ProbeLanInBackgroundAsync(userInitiated: false);
+                if (!_skipStartupLanProbe)
+                    _ = ProbeLanInBackgroundAsync(userInitiated: false);
                 return;
             }
 
             _currentShowIdx = Math.Max(0, _availableShows.FindIndex(s => s.Id == _defaultShowId));
             await EnterTheatreShowAsync(_defaultShowId);
-            _ = ProbeLanInBackgroundAsync(userInitiated: false);
+            if (!_skipStartupLanProbe)
+                _ = ProbeLanInBackgroundAsync(userInitiated: false);
         }
 
         private void PopulateBuiltinFlagshipMetadataFallback()
@@ -1102,6 +1163,7 @@ namespace Lumina.Playback
             }
 
             _ = LoadOptionalLanSequencesAsync();
+            directorClient?.AttachToLan(baseUrl);
             if (_inCinemaLobby && cinemaLobby != null)
             {
                 cinemaLobby.RefreshCatalog(_availableShows, _defaultShowId, _lanClient, _localRepoRoot, _cts.Token, _assetStore);
@@ -1128,10 +1190,13 @@ namespace Lumina.Playback
             int totalShows = cinemaLobby.IsOpen ? Math.Max(_availableShows.Count, cinemaLobby.TotalShowCount) : _availableShows.Count;
             if (_lanClient != null && _lanClient.IsReachable)
             {
-                string tag = string.IsNullOrWhiteSpace(_lanClient.DiscoveredName)
-                    ? _lanClient.BaseUrl
-                    : $"{_lanClient.DiscoveredName} ({_lanClient.BaseUrl})";
-                cinemaLobby.SetLanStatus(true, $"LAN 已连接 · 共 {totalShows} 套剧目 · {tag}");
+                string dirTag = directorClient != null && directorClient.IsConnected
+                    ? " · 导播在线"
+                    : (directorClient != null && directorClient.ConnectionState != DirectorClientState.Dormant ? " · 导播重连中" : "");
+                string hostTag = string.IsNullOrWhiteSpace(_lanClient.DiscoveredName)
+                    ? _lanClient.BaseUrl.Replace("http://", "").Replace("https://", "")
+                    : _lanClient.DiscoveredName;
+                cinemaLobby.SetLanStatus(true, $"LAN 已连接{dirTag} · {totalShows} 套剧目 · {hostTag}");
             }
             else if (OfflineBundleLoaded)
             {
@@ -1856,12 +1921,11 @@ namespace Lumina.Playback
             bool showStageNow = _inVrMode && (_standby || _lastOpening.StageReveal > 0.01f);
             stageManager?.SetStageAndDressingVisible(showStageNow);
 
-            // Keep authentic captured 4DGS shading on natural daylight/grotto stages (NO fake spinning neon rim!)
+            // Keep authentic captured 4DGS shading on natural daylight/grotto/Stage 4A venues (NO fake spinning neon rim!)
             if (actorRenderer != null)
             {
                 string sid = _blueprint?.StageId ?? "";
-                bool isNaturalVenue = SpatialEnvStageRegistry.IsSpatialEnvStage(sid)
-                    || sid == "snowfield-sunrise" || sid == "steppe-horizon" || sid == "dunhuang-grotto" || sid == "snow-sunrise-16k";
+                bool isNaturalVenue = Stage4StageRegistry.IsNaturalVenueStage(sid);
                 actorRenderer.stageLight = isNaturalVenue ? 0f : 0.22f;
             }
 
@@ -2057,6 +2121,17 @@ namespace Lumina.Playback
                     return args[i + 1];
             }
             return null;
+        }
+
+        private static bool HasCommandLineFlag(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private IEnumerator RunVisualSelfTestCoroutine(string outDir)

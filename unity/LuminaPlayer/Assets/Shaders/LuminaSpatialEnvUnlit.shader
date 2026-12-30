@@ -12,6 +12,7 @@ Shader "Lumina/SpatialEnvUnlit"
         _PassThreshold ("TwoPass Threshold", Range(0.1, 0.99)) = 0.9
         _Additive ("Additive Blend", Float) = 0.0
         _IsTransparent ("Is Transparent", Float) = 0.0
+        _UseVertexColor ("Use Vertex Color", Float) = 0.0
         [Enum(Off, 0, On, 1)] _AlphaToCoverage ("Alpha To Coverage (MSAA)", Float) = 0.0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("SrcBlend", Float) = 1
@@ -54,6 +55,7 @@ Shader "Lumina/SpatialEnvUnlit"
                 float _PassThreshold;
                 float _Additive;
                 float _IsTransparent;
+                float _UseVertexColor;
                 float _AlphaToCoverage;
             CBUFFER_END
 
@@ -61,6 +63,7 @@ Shader "Lumina/SpatialEnvUnlit"
             {
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
+                float4 color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -68,6 +71,7 @@ Shader "Lumina/SpatialEnvUnlit"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
+                float4 color      : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -78,6 +82,7 @@ Shader "Lumina/SpatialEnvUnlit"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
                 OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = IN.uv * _BaseMap_ST.xy + _BaseMap_ST.zw;
+                OUT.color = IN.color;
                 return OUT;
             }
 
@@ -88,7 +93,8 @@ Shader "Lumina/SpatialEnvUnlit"
                 // Exact MaterialX MipmapBiasImage sampling without double ACES tonemapping
                 // (SpatialSystemEnv.apk has applyPostProcessToneMap=false on all 6 hero scenes).
                 float4 tex = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, IN.uv, _MipBias);
-                float4 col = tex * _BaseColor;
+                float4 vCol = lerp(float4(1.0, 1.0, 1.0, 1.0), IN.color, _UseVertexColor);
+                float4 col = tex * _BaseColor * vCol;
 
                 // Two-pass foliage parity (YangShuo sg_twopass_foliage):
                 // Pass 1 (MASKED, ZWrite On, AlphaToMask On): opaque core alpha >= _PassThreshold (0.9)

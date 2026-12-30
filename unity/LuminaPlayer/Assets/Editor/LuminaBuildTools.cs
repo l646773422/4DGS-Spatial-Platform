@@ -233,6 +233,11 @@ namespace Lumina.Editor
                 "Lumina/SpatialEnvWater",
                 "Lumina/SpatialEnvFlipbook",
                 "Lumina/SpatialEnvContactShadow",
+                "Lumina/SponzaDualUv",
+                "Lumina/XiataTerrain",
+                "Lumina/XiataFoliage",
+                "Lumina/PanoramaMeadowSky",
+                "Lumina/HybridGrass",
                 "Skybox/6 Sided",
                 "UI/Default"
             };
@@ -544,10 +549,13 @@ namespace Lumina.Editor
             var lotusRelic = appGo.AddComponent<LotusRelicController>();
             lotusRelic.actorTransform = actorGo.transform;
             var autoServer = appGo.AddComponent<LuminaAutomationServer>();
+            var directorClient = appGo.AddComponent<RemoteDirectorClient>();
 
             var controller = appGo.AddComponent<ShowPlayerController>();
             autoServer.controller = controller;
             controller.automationServer = autoServer;
+            directorClient.controller = controller;
+            controller.directorClient = directorClient;
             controller.actorRenderer = splatRenderer;
             controller.stageContainer = stageGo.transform;
             controller.stageManager = stageMgr;

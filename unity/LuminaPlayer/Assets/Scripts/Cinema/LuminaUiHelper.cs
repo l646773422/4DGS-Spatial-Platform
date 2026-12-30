@@ -56,6 +56,11 @@ namespace Lumina.Cinema
                 case "art-gallery":        return (Hex(0x161E2E), Hex(0x324056), Hex(0xD8E2F0));
                 case "beachfront-cinema":  return (Hex(0x12192E), Hex(0x323452), Hex(0xEBB98A));
                 case "minimalist-black":   return (Hex(0x0C0D12), Hex(0x1E2028), Hex(0xD4D8E2));
+                case "basketball-arena":   return (Hex(0x1A2634), Hex(0x3D5248), Hex(0xF6D28B));
+                case "sponza-courtyard":   return (Hex(0x2E1D14), Hex(0x6E492D), Hex(0xF4D594));
+                case "xiata-valley":       return (Hex(0x12262E), Hex(0x2E503B), Hex(0xE8DFB4));
+                case "bistro-plaza":       return (Hex(0x231918), Hex(0x523929), Hex(0xF4C578));
+                case "panorama-meadow":    return (Hex(0x241B22), Hex(0x524234), Hex(0xF5B56E));
                 case "snow-sunrise-16k":   return (Hex(0x10233D), Hex(0x284566), Hex(0xF2C98E));
                 case "snowfield-sunrise":  return (Hex(0x181C33), Hex(0x47324B), Hex(0xF5B878));
                 case "steppe-horizon":     return (Hex(0x11272B), Hex(0x2E4B41), Hex(0xE9C88A));
@@ -82,6 +87,11 @@ namespace Lumina.Cinema
                 case "art-gallery":        return "极光美术馆";
                 case "beachfront-cinema":  return "海滨剧场";
                 case "minimalist-black":   return "极简暗室";
+                case "basketball-arena":   return "鹏城篮球场";
+                case "sponza-courtyard":   return "圣殿回廊";
+                case "xiata-valley":       return "夏塔雪谷";
+                case "bistro-plaza":       return "巴黎街景";
+                case "panorama-meadow":    return "暮色草海";
                 case "celestial-pavilion": return "天穹水亭";
                 case "prism-nova":         return "折光星穹";
                 case "abyssal-aurora":     return "极光深渊";

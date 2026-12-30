@@ -194,8 +194,9 @@ Shader "Lumina/SteppeSurface"
 
                 if (_SurfaceMode < 1.5)
                 {
-                    // Deck & Earth pasture
+                    // Deck & Earth pasture (match steppe-grass.js RELIEF_SCALE = 0.12 so hybrid grass sits 100% flush!)
                     flow = float2(wave(p.xz, _Clock), groundWindow(p, _Clock));
+                    delta = float3(0.0, -p.y * 0.88, 0.0);
                 }
                 else if (_SurfaceMode < 2.5)
                 {
@@ -249,54 +250,44 @@ Shader "Lumina/SteppeSurface"
 
                 if (_SurfaceMode < 1.5)
                 {
-                    // 0 = Deck (packed clay clearing blending seamlessly into prairie), 1 = Earth (rolling steppe pasture)
+                    // 0 = Deck & 1 = Earth: sunlit alpine meadow turf harmonized with 3D hybrid grass (steppe-grass.js parity)
                     float r = length(p.xz);
                     float wnd = IN.flow.x;
-                    float3 field = SAMPLE_TEXTURE2D_BIAS(_AerialMap, sampler_AerialMap, p.xz * 0.036, 2.4).rgb;
-                    float2 tuft = tile * 1.72 + 0.025 * field.rg;
-                    float3 turf = SAMPLE_TEXTURE2D(_PrairieMap, sampler_PrairieMap, tuft).rgb;
-                    float3 relief = SAMPLE_TEXTURE2D(_PrairieNMap, sampler_PrairieNMap, tuft).rgb;
-                    float patchiness = field.r + 0.016 * wnd + 0.24 * (turf.r - 0.08);
-                    float dry = smoothstep(0.091, 0.288, patchiness);
-                    float3 leaves = lerp(float3(0.072, 0.114, 0.051), float3(0.197, 0.189, 0.091), dry);
-                    leaves += float3(0.063, 0.04, 0.017) * smoothstep(0.098, 0.164, turf.r);
-                    leaves *= 0.64 + 0.58 * smoothstep(0.03, 0.14, turf.r) + 0.126 * wnd;
-
-                    float3 baseColour = leaves;
-                    float bump = 0.31;
-                    float cover = 1.0;
-                    float3 grain = float3(0.5, 0.5, 0.5);
-
+                    float3 field = SAMPLE_TEXTURE2D_BIAS(_AerialMap, sampler_AerialMap, p.xz * 0.036, 2.1).rgb;
+                    float2 tuftA = tile * 1.85 + 0.022 * field.rg;
+                    float2 tuftB = tile * 0.57 - 0.018 * field.gr;
+                    float3 turfA = SAMPLE_TEXTURE2D(_PrairieMap, sampler_PrairieMap, tuftA).rgb;
+                    float3 turfB = SAMPLE_TEXTURE2D(_PrairieMap, sampler_PrairieMap, tuftB).rgb;
+                    float3 relief = normalize(SAMPLE_TEXTURE2D(_PrairieNMap, sampler_PrairieNMap, tuftA).rgb * 0.7
+                                            + SAMPLE_TEXTURE2D(_PrairieNMap, sampler_PrairieNMap, tuftB).rgb * 0.3);
+                    float macroPatch = field.r * 0.58 + field.g * 0.42 + 0.22 * (turfB.r - 0.08) + 0.014 * wnd;
+                    float meadowMix = smoothstep(0.05, 0.27, macroPatch);
+                    float cloverTip = smoothstep(0.08, 0.18, turfA.r);
+                    float3 deepTurf = float3(0.058, 0.094, 0.026);
+                    float3 lushMeadow = float3(0.112, 0.158, 0.046);
+                    float3 sunlitStraw = float3(0.198, 0.224, 0.074);
+                    float3 leaves = lerp(deepTurf, lushMeadow, meadowMix);
+                    leaves = lerp(leaves, sunlitStraw, 0.34 * cloverTip);
+                    leaves *= 0.78 + 0.42 * smoothstep(0.02, 0.15, turfA.r) + 0.085 * wnd;
                     if (_SurfaceMode < 0.5)
                     {
-                        float edge = r + 1.65 * (field.g - 0.12) + 1.42 * (turf.r - 0.08);
-                        cover = max(smoothstep(1.17, 2.32, edge), smoothstep(2.04, 2.39, r));
-                        float2 earthUv = tile * 1.32;
-                        grain = SAMPLE_TEXTURE2D(_DataMap, sampler_DataMap, earthUv).rgb;
-                        float3 soil = SAMPLE_TEXTURE2D(_ClayMap, sampler_ClayMap, earthUv).rgb * float3(1.1, 1.035, 0.955) * (0.56 + 0.44 * grain.r);
-                        baseColour = lerp(soil, leaves, cover);
-                        relief = lerp(SAMPLE_TEXTURE2D(_ClayNMap, sampler_ClayNMap, earthUv).rgb, relief, cover);
-                        bump = lerp(0.51, 0.31, cover);
+                        float underfoot = 1.0 - smoothstep(0.45, 2.25, r);
+                        leaves *= lerp(1.0, 0.90, underfoot * 0.4);
                     }
 
-                    float3 n = bumpNormal(IN.n0, IN.tan0, relief, bump);
-                    float visible = 0.1 + 0.9 * smoothstep(-0.038, 0.038, 0.48869219 - atlas.b * 0.56);
-                    float direct = IN.flow.y * visible;
-                    float light = max(0.03, dot(n, sun));
-                    float3 sky = steppeDiffuse(_LightLevel) * (0.36 + 0.64 * atlas.g);
-                    float3 sunlit = float3(1.0, 0.881, 0.695) * direct * (0.09 + 1.55 * light);
-                    c = baseColour * (sky + sunlit) * (0.46 + 0.54 * atlas.r);
+                    float3 upN = normalize(lerp(float3(0.0, 1.0, 0.0), normalize(IN.n0), 0.16));
+                    float3 n = bumpNormal(upN, IN.tan0, relief, 0.28);
+                    float direct = IN.flow.y;
+                    float light = max(0.08, dot(n, sun));
+                    float3 sky = steppeDiffuse(_LightLevel) * (0.76 + 0.24 * saturate(n.y));
+                    float3 sunlit = float3(1.0, 0.92, 0.77) * direct * (0.14 + 1.45 * light);
+                    c = leaves * (sky + sunlit);
 
-                    if (_SurfaceMode < 0.5)
-                    {
-                        float lobe = max(0.0, dot(n, normalize(v + sun)));
-                        lobe *= lobe; lobe *= lobe;
-                        c += sunlit * (1.0 - cover) * 0.024 * (1.0 - grain.g) * lobe;
-                    }
+                    float rim = pow(1.0 - max(0.0, dot(n, v)), 3.0) * max(0.0, dot(-v, sun));
+                    c += float3(0.16, 0.19, 0.05) * rim * direct * 0.20;
 
-                    c *= 1.0 - (0.14 + 0.18 * direct) * SAMPLE_TEXTURE2D(_RootsMap, sampler_RootsMap, p.xz / 18.0 + 0.5).r;
-                    float3 haze = lerp(float3(0.062, 0.107, 0.15), float3(0.206, 0.259, 0.168), _LightLevel);
-                    c = lerp(c, haze, 0.33 * smoothstep(8.0, 21.8, r));
+                    float3 haze = lerp(float3(0.062, 0.107, 0.15), float3(0.24, 0.31, 0.22), _LightLevel);
+                    c = lerp(c, haze, 0.28 * smoothstep(10.0, 22.0, r));
 
                     // Soft dancer grounding contact shadow
                     float2 dDancer = p.xz - float2(_ContactBody.x, -_ContactBody.z);

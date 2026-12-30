@@ -36,6 +36,7 @@ namespace Lumina.Stages
         private Texture2D _hdrTexture;
         private Material _cubemapSkyboxMat;
         private Texture2D[] _cubemapFaces;
+        private Cubemap _stageOwnedCubemap;
         private string _currentStageId;
         private float _baseKeyIntensity = 1.2f;
         private bool _mrPassthroughMode;
@@ -43,6 +44,9 @@ namespace Lumina.Stages
         private CancellationTokenSource _loadCts;
 
         public bool HasWaterPlane => dressingController != null && dressingController.HasWaterPlane;
+        public bool HasHybridGrass => dressingController != null && dressingController.HasHybridGrass;
+        public int HybridGrassBladeCount => dressingController != null ? dressingController.HybridGrassBladeCount : 0;
+        public string HybridGrassMode => dressingController != null ? dressingController.HybridGrassMode : "none";
         public string CurrentStageId => _currentStageId;
 
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
@@ -143,9 +147,22 @@ namespace Lumina.Stages
                 return;
             }
 
-            // Standard GLB + HDR stage
+            if (stageId == "panorama-meadow")
+            {
+                RenderSettings.skybox = null;
+                SetHdrPanorama(null);
+                await LoadPanoramaMeadowStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                return;
+            }
+
+            // Standard GLB + HDR stage (plus optional alpine cubemap for xiata-valley)
             RenderSettings.skybox = null;
             if (_skyDome != null) _skyDome.SetActive(!_mrPassthroughMode);
+            if (stageId == "xiata-valley")
+            {
+                await LoadXiataValleyStageAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                return;
+            }
             await Task.WhenAll(
                 LoadStageGlbAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt),
                 LoadStageHdrAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt));
@@ -307,9 +324,20 @@ namespace Lumina.Stages
 
                 stageInstance = new GameObject($"Stage_{stageId}");
                 stageInstance.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
-                // glTFast converts glTF RH (x,y,z) -> Unity LH (-x,y,+z); rotating 180 deg around Y yields (+x,y,-z),
-                // matching MathUtil.StageRhToUnityLh so hero stage architecture faces the audience at Unity z=-4.2.
-                stageInstance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                if (stageId == "basketball-arena")
+                {
+                    // Exact Z-up->Y-up leveling + court yaw + Z framing offset from basketball-arena.js
+                    StageTransformLh bb = Stage4StageRegistry.ComputeBasketballArenaUnityTransform();
+                    var bbRot = new Quaternion(bb.RotationUnity.X, bb.RotationUnity.Y, bb.RotationUnity.Z, bb.RotationUnity.W);
+                    stageInstance.transform.localPosition = new Vector3(bb.PositionUnity.X, bb.PositionUnity.Y, bb.PositionUnity.Z);
+                    stageInstance.transform.localRotation = bbRot * Quaternion.Euler(0f, 180f, 0f);
+                }
+                else
+                {
+                    // glTFast converts glTF RH (x,y,z) -> Unity LH (-x,y,+z); rotating 180 deg around Y yields (+x,y,-z),
+                    // matching MathUtil.StageRhToUnityLh so hero stage architecture faces the audience at Unity z=-4.2.
+                    stageInstance.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                }
                 await gltf.InstantiateMainSceneAsync(stageInstance.transform);
 
                 if (IsStale(gen, ct))
@@ -325,9 +353,17 @@ namespace Lumina.Stages
                 stageInstance = null;
                 gltf = null;
 
-                // Ensure a floor collider exists for interactive raycast floor ripples
+                // Ensure a world-aligned floor collider exists for interactive raycast floor ripples
                 var floorColliderGo = new GameObject("InteractiveFloorCollider");
                 floorColliderGo.transform.SetParent(_loadedStageInstance.transform, false);
+                if (stageId == "basketball-arena")
+                {
+                    floorColliderGo.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
+                    // Re-attach cleanly under a neutral wrapper if needed; keep collider level at y=0
+                    floorColliderGo.transform.SetParent(_loadedStageInstance.transform, true);
+                    floorColliderGo.transform.rotation = Quaternion.identity;
+                    floorColliderGo.transform.position = (stageRoot != null ? stageRoot.position : transform.position);
+                }
                 var bc = floorColliderGo.AddComponent<BoxCollider>();
                 bc.center = new Vector3(0f, -0.05f, 0f);
                 bc.size = new Vector3(30f, 0.1f, 30f);
@@ -606,6 +642,208 @@ namespace Lumina.Stages
                 _skyDome.SetActive(useGenericSky);
         }
 
+        private async Task LoadPanoramaMeadowStageAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        {
+            var root = new GameObject("Stage_panorama-meadow");
+            root.transform.SetParent(stageRoot != null ? stageRoot : transform, false);
+            var floorColliderGo = new GameObject("InteractiveFloorCollider");
+            floorColliderGo.transform.SetParent(root.transform, false);
+            var bc = floorColliderGo.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, -0.05f, 0f);
+            bc.size = new Vector3(30f, 0.1f, 30f);
+            _loadedStageInstance = root;
+
+            int faceSize = Application.isMobilePlatform ? 1024 : 2048;
+            Cubemap cube = await LoadCubemapAssetAsync("grasslands-sunset", faceSize, assetStore, lanClient, localRepoRoot, gen, ct);
+            if (IsStale(gen, ct))
+            {
+                if (cube != null) Destroy(cube);
+                return;
+            }
+            SetStageOwnedCubemap(cube);
+            dressingController?.DressPanoramaMeadow(stageRoot != null ? stageRoot : transform, cube);
+            ApplyVisibilityState();
+        }
+
+        private async Task LoadXiataValleyStageAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        {
+            // Check locally for optional alps-peak pack first (0 network 404s when absent); otherwise use git-tracked cycles-vista!
+            bool hasLocalAlps = HasLocalEnvironmentFace("alps-peak", assetStore, localRepoRoot);
+            string envId = hasLocalAlps ? "alps-peak" : "cycles-vista";
+            float yawOffset = hasLocalAlps ? 1.62f : Mathf.PI;
+            int faceSize = Application.isMobilePlatform ? 1024 : 2048;
+
+            Task glbTask = LoadStageGlbAsync("xiata-valley", assetStore, lanClient, localRepoRoot, gen, ct);
+            Task hdrTask = LoadStageHdrAsync("xiata-valley", assetStore, lanClient, localRepoRoot, gen, ct);
+            Task<Cubemap> cubeTask = LoadCubemapAssetAsync(envId, faceSize, assetStore, lanClient, localRepoRoot, gen, ct);
+
+            await Task.WhenAll(glbTask, hdrTask, cubeTask);
+            Cubemap cube = cubeTask.Result;
+            if (IsStale(gen, ct))
+            {
+                if (cube != null) Destroy(cube);
+                return;
+            }
+
+            SetStageOwnedCubemap(cube);
+            dressingController?.DressXiataValley(_loadedStageInstance, stageRoot != null ? stageRoot : transform, cube, yawOffset, hasLocalAlps);
+            ApplyVisibilityState();
+        }
+
+        private static bool HasLocalEnvironmentFace(string envId, LuminaAssetStore assetStore, string localRepoRoot)
+        {
+            string rel = $"ar/content/environments/{envId}/px.jpg";
+            if (assetStore != null && assetStore.TryResolveLocalDiskPath(rel, out _)) return true;
+            if (!string.IsNullOrEmpty(localRepoRoot))
+            {
+                string p = Path.Combine(localRepoRoot, "ar", "content", "environments", envId, "px.jpg");
+                if (File.Exists(p)) return true;
+            }
+            return false;
+        }
+
+        private async Task<Cubemap> LoadCubemapAssetAsync(
+            string envId,
+            int targetFaceSize,
+            LuminaAssetStore assetStore,
+            LuminaLanClient lanClient,
+            string localRepoRoot,
+            int gen,
+            CancellationToken ct)
+        {
+            string[] names = { "px", "nx", "py", "ny", "pz", "nz" };
+            CubemapFace[] cubeFaces =
+            {
+                CubemapFace.PositiveX, CubemapFace.NegativeX,
+                CubemapFace.PositiveY, CubemapFace.NegativeY,
+                CubemapFace.PositiveZ, CubemapFace.NegativeZ
+            };
+
+            var faceBytes = new byte[6][];
+            for (int i = 0; i < 6; i++)
+            {
+                if (IsStale(gen, ct)) return null;
+                string rel = $"ar/content/environments/{envId}/{names[i]}.jpg";
+                byte[] jpg = null;
+                if (assetStore != null)
+                {
+                    jpg = await assetStore.ReadBytesAsync(rel, lanClient, ct);
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(localRepoRoot))
+                    {
+                        string p = Path.Combine(localRepoRoot, "ar", "content", "environments", envId, names[i] + ".jpg");
+                        if (File.Exists(p)) jpg = await Task.Run(() => File.ReadAllBytes(p), ct);
+                    }
+                    if (jpg == null && lanClient != null && lanClient.IsReachable)
+                    {
+                        try { jpg = await lanClient.GetBytesAsync("/" + rel, ct); }
+                        catch (OperationCanceledException) { return null; }
+                        catch { }
+                    }
+                }
+                if (jpg == null || IsStale(gen, ct)) return null;
+                faceBytes[i] = jpg;
+            }
+
+            if (IsStale(gen, ct)) return null;
+
+            int actualSize = Mathf.Clamp(targetFaceSize, 512, 2048);
+            Cubemap cube = null;
+            Texture2D scratch = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false, linear: false);
+            try
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    if (!scratch.LoadImage(faceBytes[i], markNonReadable: false))
+                        throw new InvalidOperationException($"Failed to decode cubemap face {envId}/{names[i]}.jpg");
+
+                    int faceDim = Mathf.Min(actualSize, Mathf.Min(scratch.width, scratch.height));
+                    if (cube == null)
+                    {
+                        cube = new Cubemap(faceDim, TextureFormat.RGBA32, mipChain: true)
+                        {
+                            name = $"Cubemap_{envId}",
+                            wrapMode = TextureWrapMode.Clamp,
+                            filterMode = FilterMode.Trilinear,
+                            anisoLevel = 4
+                        };
+                    }
+
+                    Color[] pixels = ReadFacePixelsTopDown(scratch, cube.width);
+                    cube.SetPixels(pixels, cubeFaces[i]);
+                }
+
+                cube?.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                Debug.Log($"[Lumina.Stage] Loaded 6-face cubemap '{envId}' ({cube?.width ?? 0}px/face, mipmaps=on).");
+                return cube;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Lumina.Stage] Cubemap build failed for '{envId}': {ex.Message}");
+                if (cube != null) Destroy(cube);
+                return null;
+            }
+            finally
+            {
+                Destroy(scratch);
+            }
+        }
+
+        private static Color[] ReadFacePixelsTopDown(Texture2D src, int dstSize)
+        {
+            if (src.width == dstSize && src.height == dstSize)
+            {
+                Color[] raw = src.GetPixels();
+                var flipped = new Color[raw.Length];
+                for (int y = 0; y < dstSize; y++)
+                {
+                    Array.Copy(raw, (dstSize - 1 - y) * dstSize, flipped, y * dstSize, dstSize);
+                }
+                return flipped;
+            }
+
+            // GPU bilinear downsample via temporary RenderTexture (fast, crisp, zero CPU box-filter stutter)
+            RenderTexture rt = RenderTexture.GetTemporary(dstSize, dstSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Texture2D readback = new Texture2D(dstSize, dstSize, TextureFormat.RGBA32, mipChain: false, linear: false);
+            RenderTexture prev = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(src, rt);
+                RenderTexture.active = rt;
+                readback.ReadPixels(new Rect(0, 0, dstSize, dstSize), 0, 0);
+                readback.Apply(false, false);
+                Color[] raw = readback.GetPixels();
+                var flipped = new Color[raw.Length];
+                for (int y = 0; y < dstSize; y++)
+                {
+                    Array.Copy(raw, (dstSize - 1 - y) * dstSize, flipped, y * dstSize, dstSize);
+                }
+                return flipped;
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+                Destroy(readback);
+            }
+        }
+
+        private void SetStageOwnedCubemap(Cubemap next)
+        {
+            if (_stageOwnedCubemap != null && _stageOwnedCubemap != next)
+            {
+                Destroy(_stageOwnedCubemap);
+            }
+            _stageOwnedCubemap = next;
+        }
+
+        public void SetQualitySettings(QualityPresetId preset, bool reducedMotion)
+        {
+            dressingController?.SetQualitySettings(preset, reducedMotion);
+        }
+
         public void SetOpticsOptions(bool waterReflection, bool actorFusion)
         {
             dressingController?.SetOpticsOptions(waterReflection, actorFusion);
@@ -673,6 +911,7 @@ namespace Lumina.Stages
         private void ClearStageObjects()
         {
             dressingController?.Clear();
+            SetStageOwnedCubemap(null);
             if (_loadedStageInstance != null)
             {
                 Destroy(_loadedStageInstance);
