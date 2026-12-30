@@ -1,0 +1,223 @@
+param(
+    [string]$RepoRoot = "",
+    [string]$OutputDir = "",
+    [switch]$Clean
+)
+
+$ErrorActionPreference = "Stop"
+
+if (-not $RepoRoot) {
+    $RepoRoot = Split-Path -Parent $PSScriptRoot
+}
+if (-not $OutputDir) {
+    $OutputDir = Join-Path $PSScriptRoot "LuminaPlayer\Assets\StreamingAssets\LuminaBundle"
+}
+
+$flagshipShows = @(
+    "celestial-pavilion",
+    "yangshuo-karst",
+    "xiata-ancient-path",
+    "heidu-mountain",
+    "coastal-retreat",
+    "madagascar-island",
+    "seychelles-beach",
+    "dunhuang-grotto"
+)
+
+$defaultShowId = "celestial-pavilion"
+
+$filesToSync = [System.Collections.Generic.List[string]]::new()
+$seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+function Add-BundleRelFile([string]$rel) {
+    $norm = $rel.Replace('\', '/').TrimStart('/')
+    $src = Join-Path $RepoRoot ($norm.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+        throw "Required offline bundle asset missing: $src"
+    }
+    if ($seenPaths.Add($norm)) {
+        $filesToSync.Add($norm)
+    }
+}
+
+function Add-OptionalBundleRelFile([string]$rel) {
+    $norm = $rel.Replace('\', '/').TrimStart('/')
+    $src = Join-Path $RepoRoot ($norm.Replace('/', '\'))
+    if ((Test-Path -LiteralPath $src -PathType Leaf) -and $seenPaths.Add($norm)) {
+        $filesToSync.Add($norm)
+    }
+}
+
+# 1. Actor catalog + lead 4DGS actor (id01)
+Add-BundleRelFile "ar/content/catalog.json"
+Add-BundleRelFile "ar/content/id01/config.json"
+Add-BundleRelFile "ar/content/id01/model.ftc"
+
+# 2. Static 3DGS objects catalog, display table, and 5 showcase props
+Add-BundleRelFile "ar/content/objects/catalog.json"
+Add-BundleRelFile "ar/content/objects/display-table.ply"
+$objCatalog = Get-Content -Raw -Encoding UTF8 (Join-Path $RepoRoot "ar\content\objects\catalog.json") | ConvertFrom-Json
+foreach ($item in $objCatalog.items) {
+    if ($item.resources -and $item.resources.ply -and $item.resources.ply.path) {
+        Add-BundleRelFile ("ar/content/objects/" + $item.resources.ply.path)
+    }
+}
+
+# 3. 8 Flagship shows: show.json, premiere/stage.glb, premiere/house.hdr, cover JPG, and resolved audio stages
+$audioStages = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$showEntries = [System.Collections.Generic.List[object]]::new()
+
+foreach ($stageId in $flagshipShows) {
+    $showRel = "ar/content/stages/$stageId/show.json"
+    Add-BundleRelFile $showRel
+
+    $showPath = Join-Path $RepoRoot ($showRel.Replace('/', '\'))
+    $showJson = Get-Content -Raw -Encoding UTF8 $showPath | ConvertFrom-Json
+
+    $title = $stageId
+    if ($showJson.title) { $title = [string]$showJson.title }
+    elseif ($showJson.programme -and $showJson.programme.title) { $title = [string]$showJson.programme.title }
+
+    $audioSrc = $stageId
+    if ($showJson.audio -and $showJson.audio.sourceStageId) {
+        $audioSrc = [string]$showJson.audio.sourceStageId
+    }
+    elseif ($showJson.audio -and $showJson.audio.mainTrack -and $showJson.audio.mainTrack.stageId) {
+        $audioSrc = [string]$showJson.audio.mainTrack.stageId
+    }
+    [void]$audioStages.Add($audioSrc)
+
+    # Prefer premiere/stage.glb + premiere/house.hdr, fall back to root stage.glb/house.hdr
+    $premGlb = "ar/content/stages/$stageId/premiere/stage.glb"
+    $rootGlb = "ar/content/stages/$stageId/stage.glb"
+    if (Test-Path -LiteralPath (Join-Path $RepoRoot ($premGlb.Replace('/', '\')))) {
+        Add-BundleRelFile $premGlb
+    } else {
+        Add-BundleRelFile $rootGlb
+    }
+
+    $premHdr = "ar/content/stages/$stageId/premiere/house.hdr"
+    $rootHdr = "ar/content/stages/$stageId/house.hdr"
+    if (Test-Path -LiteralPath (Join-Path $RepoRoot ($premHdr.Replace('/', '\')))) {
+        Add-BundleRelFile $premHdr
+    } else {
+        Add-OptionalBundleRelFile $rootHdr
+    }
+
+    # Lobby cover photo
+    Add-BundleRelFile "ar/xr/review/$stageId.jpg"
+
+    $showEntries.Add([ordered]@{
+        id                 = $stageId
+        title              = $title
+        stageId            = $stageId
+        isDefault          = ($stageId -eq $defaultShowId)
+        audioSourceStageId = $audioSrc
+    })
+}
+
+# 4. Audio Ogg Opus tracks (main.ogg + phrase-01..08.ogg) for every referenced audio source stage
+foreach ($audStage in ($audioStages | Sort-Object)) {
+    Add-BundleRelFile "ar/content/stages/$audStage/audio/main.ogg"
+    for ($p = 1; $p -le 8; $p++) {
+        $pName = ("phrase-{0:D2}.ogg" -f $p)
+        Add-OptionalBundleRelFile "ar/content/stages/$audStage/audio/$pName"
+    }
+}
+
+if ($Clean -and (Test-Path -LiteralPath $OutputDir)) {
+    Remove-Item -LiteralPath $OutputDir -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+
+# Ensure StreamingAssets parent exists (Unity tracks Assets/StreamingAssets.meta if needed, LuminaBundle itself is gitignored)
+$expectedDestSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$manifestFiles = [System.Collections.Generic.List[object]]::new()
+$copiedCount = 0
+$skippedCount = 0
+[long]$totalBytes = 0
+
+$sha256Alg = [System.Security.Cryptography.SHA256]::Create()
+$manifestHashInput = [System.Text.StringBuilder]::new()
+
+try {
+    foreach ($rel in ($filesToSync | Sort-Object)) {
+        $src = Join-Path $RepoRoot ($rel.Replace('/', '\'))
+        $dst = Join-Path $OutputDir ($rel.Replace('/', '\'))
+        [void]$expectedDestSet.Add([System.IO.Path]::GetFullPath($dst))
+
+        $srcInfo = Get-Item -LiteralPath $src
+        $needCopy = $true
+        if (Test-Path -LiteralPath $dst -PathType Leaf) {
+            $dstInfo = Get-Item -LiteralPath $dst
+            if ($dstInfo.Length -eq $srcInfo.Length -and $dstInfo.LastWriteTimeUtc -eq $srcInfo.LastWriteTimeUtc) {
+                $needCopy = $false
+            }
+        }
+
+        if ($needCopy) {
+            $dstParent = Split-Path -Parent $dst
+            if (-not (Test-Path -LiteralPath $dstParent)) {
+                New-Item -ItemType Directory -Force -Path $dstParent | Out-Null
+            }
+            Copy-Item -LiteralPath $src -Destination $dst -Force
+            (Get-Item -LiteralPath $dst).LastWriteTimeUtc = $srcInfo.LastWriteTimeUtc
+            $copiedCount++
+        } else {
+            $skippedCount++
+        }
+
+        $stream = [System.IO.File]::OpenRead($dst)
+        try {
+            $hashBytes = $sha256Alg.ComputeHash($stream)
+        } finally {
+            $stream.Dispose()
+        }
+        $shaHex = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()
+
+        $totalBytes += $srcInfo.Length
+        [void]$manifestHashInput.Append($rel).Append('|').Append($srcInfo.Length).Append('|').Append($shaHex).Append("`n")
+
+        $manifestFiles.Add([ordered]@{
+            path   = $rel
+            bytes  = $srcInfo.Length
+            sha256 = $shaHex
+        })
+    }
+
+    # Remove stale files in LuminaBundle (preserve bundle-manifest.json which we rewrite below)
+    $manifestOutPath = Join-Path $OutputDir "bundle-manifest.json"
+    [void]$expectedDestSet.Add([System.IO.Path]::GetFullPath($manifestOutPath))
+    $removedCount = 0
+    foreach ($existing in (Get-ChildItem -LiteralPath $OutputDir -Recurse -File -ErrorAction SilentlyContinue)) {
+        if ($existing.Extension -eq ".meta") { continue }
+        $full = [System.IO.Path]::GetFullPath($existing.FullName)
+        if (-not $expectedDestSet.Contains($full)) {
+            Remove-Item -LiteralPath $full -Force
+            $removedCount++
+        }
+    }
+
+    $hashInputBytes = [System.Text.Encoding]::UTF8.GetBytes($manifestHashInput.ToString())
+    $bundleHashBytes = $sha256Alg.ComputeHash($hashInputBytes)
+    $bundleHashHex = ([System.BitConverter]::ToString($bundleHashBytes)).Replace("-", "").ToLowerInvariant()
+
+    $manifestObj = [ordered]@{
+        schemaVersion = 1
+        manifestHash  = $bundleHashHex
+        generatedUtc  = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+        defaultShowId = $defaultShowId
+        totalBytes    = $totalBytes
+        shows         = $showEntries
+        files         = $manifestFiles
+    }
+
+    $jsonText = $manifestObj | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText($manifestOutPath, $jsonText, [System.Text.UTF8Encoding]::new($false))
+
+    $mib = [Math]::Round($totalBytes / 1048576.0, 2)
+    Write-Host "[LuminaBundle] Synced $($showEntries.Count) flagship shows ($($manifestFiles.Count) files, $mib MiB, copied=$copiedCount, upToDate=$skippedCount, removed=$removedCount, hash=$($bundleHashHex.Substring(0,12))) -> $OutputDir" -ForegroundColor Cyan
+}
+finally {
+    $sha256Alg.Dispose()
+}

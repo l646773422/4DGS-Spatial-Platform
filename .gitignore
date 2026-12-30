@@ -70,6 +70,9 @@ offline-manifest.sig
 offline-manifest.json
 
 # Unity Native Player generated caches, IDE files, and build outputs
+unity/LuminaPlayer/Assets/StreamingAssets/LuminaBundle/
+unity/LuminaPlayer/Assets/StreamingAssets/LuminaBundle.meta
+unity/LuminaPlayer/Assets/StreamingAssets.meta
 unity/**/Library/
 unity/**/Temp/
 unity/**/.utmp/
