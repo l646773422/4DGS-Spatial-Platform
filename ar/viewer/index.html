@@ -207,6 +207,43 @@
      <span>SSIM<b id="metricSsim">—</b></span>
     </div>
    </div>
+   <div class="crop-export" id="cropExportBox">
+    <div class="row export-head">
+     <span>裁剪落盘</span>
+     <div class="mode-pills" id="exportSidePills" hidden aria-label="选择分屏导出侧">
+      <button type="button" data-side="right" aria-pressed="true">右侧</button>
+      <button type="button" data-side="left" aria-pressed="false">左侧</button>
+     </div>
+     <span id="exportSourceHint">支持 .gsseq</span>
+    </div>
+    <div class="export-row">
+     <select id="exportTarget" aria-label="落盘位置" disabled>
+      <option value="dist">dist/cropped/（文件）</option>
+      <option value="local-media">本机素材库（local-media）</option>
+     </select>
+    </div>
+    <div class="export-row">
+     <input id="exportName" class="text-input" type="text" placeholder="输出文件名.gsseq" aria-label="裁剪导出文件名" spellcheck="false" autocomplete="off" disabled>
+    </div>
+    <div class="export-row export-meta-row">
+     <span class="export-label">帧范围</span>
+     <input id="exportStartFrame" class="num-input frame-num" type="number" min="1" step="1" value="1" disabled aria-label="起始帧">
+     <span class="export-sep">–</span>
+     <input id="exportEndFrame" class="num-input frame-num" type="number" min="1" step="1" value="1" disabled aria-label="结束帧">
+     <label class="export-check" title="默认禁止覆盖同名输出文件，勾选后允许覆盖（仍禁止覆盖源文件）"><input id="exportOverwrite" type="checkbox" disabled>覆盖</label>
+    </div>
+    <div class="export-actions">
+     <button id="exportBtn" class="primary" type="button" disabled>导出落盘</button>
+    </div>
+    <div id="exportStatus" class="export-status" role="status" aria-live="polite" hidden>
+     <div id="exportStatusText"></div>
+     <div id="exportStatusDetail" class="export-detail" hidden></div>
+     <div id="exportStatusActions" class="export-status-actions" hidden>
+      <button id="exportPreviewBtn" type="button" hidden>一键预览裁剪结果</button>
+      <button id="exportUseSuggestedBtn" type="button" hidden>改用建议文件名</button>
+     </div>
+    </div>
+   </div>
   </section>
   <section>
    <h2>逐帧分布 <button id="peak" disabled>跳至峰值 ↗</button></h2>

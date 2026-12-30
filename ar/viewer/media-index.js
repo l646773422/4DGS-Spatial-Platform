@@ -4,13 +4,14 @@ async function list() {
   const res = await fetch('/api/local-media', {
    mode:'same-origin', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(10000),
   });
-  if (!res.ok) return [];
-  return (await res.json()).sequences.filter(row => [1, 2, 3, 4].includes(row.version));
+  if (!res.ok) return {available:false, rows:[]};
+  const rows = (await res.json()).sequences.filter(row => [1, 2, 3, 4].includes(row.version));
+  return {available:true, rows};
  } catch {
-  return [];
+  return {available:false, rows:[]};
  }
 }
-list().then(rows => {
- postMessage(rows);
+list().then(result => {
+ postMessage(result);
  close();
 });

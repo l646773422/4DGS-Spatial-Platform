@@ -112,6 +112,35 @@ main { display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0 }
 .metric-grid b { display:block; margin-top:2px; font:600 14px var(--mono); color:var(--ink) }
 .metric-grid b.ok { color:var(--sage) }
 .metric-grid b.warn { color:var(--gold) }
+.crop-export { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line); display:grid; gap:6px }
+.export-head { font-size:11px; line-height:1.4; color:var(--ink) }
+#exportSourceHint { font:10px var(--mono); color:var(--muted); margin-left:auto }
+.export-row { display:flex; align-items:center; gap:6px }
+.export-row select { width:100%; min-height:27px; font-size:11px; padding:0 7px }
+.text-input {
+ width:100%; background:#0c131b; border:1px solid #35434f; border-radius:5px; color:var(--ink);
+ font:11px var(--mono); height:27px; padding:0 7px; cursor:text;
+}
+.text-input:focus { outline:1.5px solid var(--sage); border-color:var(--sage) }
+.text-input:disabled { opacity:.55; cursor:default }
+.export-meta-row { font-size:11px; gap:5px }
+.export-label { color:var(--muted); white-space:nowrap }
+.export-sep { color:var(--muted) }
+.frame-num { width:52px; height:24px }
+.export-check { margin-left:auto; gap:4px; font-size:11px; color:var(--muted); white-space:nowrap; cursor:pointer }
+.export-actions { display:flex; gap:6px }
+#exportBtn { width:100%; min-height:30px; font-size:12px }
+.export-status {
+ background:#0c131b; border:1px solid #2b3844; border-radius:6px;
+ padding:7px 9px; font-size:11px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere;
+}
+.export-status.ok { border-color:#5a7034; background:#111c14 }
+.export-status.err { border-color:#7d3a3a; background:#211215; color:#ffbbb6 }
+.export-detail { margin-top:4px; font:10.5px/1.55 var(--mono); color:var(--muted); white-space:pre-line }
+.export-status-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px }
+.export-status-actions button { min-height:25px; padding:0 9px; font-size:11px }
+#exportPreviewBtn { color:#151b10; background:var(--sage); border:none; font-weight:600 }
+#exportPreviewBtn:hover:enabled { background:#edff99; color:#151b10 }
 .tools { top:16px; left:16px; right:16px; justify-content:space-between; pointer-events:none }
 .group { pointer-events:auto; gap:0; padding:2px; background:#111922ed }
 .group button { min-height:28px; padding:0 10px; border:none; background:none }

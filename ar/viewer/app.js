@@ -1,5 +1,6 @@
 import {ActorPlayer} from '../actor.js';
 import {openViewerFiles} from './formats.js';
+import {inspectGsseqFile} from '../ply-sequence-source.js';
 import {localEntry} from '../xr/premiere/remote-sequence.js';
 import {ground, orbit} from './viewport.js';
 import {clearPanel, computeImageMetrics, distribution, filterSummary, formatBudgetLabel, frameInfo, renderImageMetrics, resolveFilterUniforms, sequenceInfo} from './inspect.js';
@@ -29,6 +30,14 @@ const rightCfg = {
 let comparingAlpha = false;
 let splitCompare = false;
 let splitRatio = .5;
+let exportSide = 'right';
+let exportNameDirty = false;
+let exporting = false;
+let currentAsset = null;
+let lastExportResult = null;
+let lastSuggestedName = '';
+let localMediaAvailable = false;
+let localMediaRows = [];
 let metricTimer = null, metricDirty = false, refReadBuf = null, testReadBuf = null;
 let sampleStart = 0, samples = 0;
 const fps = () => Number($('rate').value) || seq.fps;
@@ -41,6 +50,130 @@ const cfgSignature = cfg => cfg.mode === 'budget' ? 'b:' + cfg.maxPoints : 'a:' 
 const cfgShortLabel = cfg => cfg.mode === 'budget'
  ? (cfg.maxPoints > 0 ? formatBudgetLabel(cfg.maxPoints) : '原图')
  : (cfg.alpha > 0 ? 'α' + cfg.alpha.toFixed(3) : '原图');
+const fmtInt = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
+
+class ExportedRangeFile {
+ constructor(url, size, name) {
+  this.url = new URL(url, location.href);
+  this.size = size;
+  this.name = name || 'cropped.gsseq';
+  this.epoch = new AbortController();
+  this.frames = [];
+ }
+ abort() {
+  this.epoch.abort();
+  this.epoch = new AbortController();
+ }
+ dispose() {
+  this.epoch.abort();
+ }
+ async read(start, length, signal = this.epoch.signal) {
+  const end = start + length - 1;
+  const combined = AbortSignal.any([signal, this.epoch.signal, AbortSignal.timeout(20000)]);
+  const res = await fetch(this.url, {
+   signal: combined,
+   headers: {Range: 'bytes=' + start + '-' + end},
+   mode: 'same-origin',
+   redirect: 'error',
+   cache: 'no-store',
+  });
+  if (res.status !== 206 && !(res.status === 200 && start === 0 && length === this.size)) {
+   throw Error('读取裁剪结果失败（HTTP ' + res.status + '）');
+  }
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength !== length) throw Error('裁剪结果数据长度异常');
+  return buf;
+ }
+ slice(start = 0, end = this.size) {
+  const len = Math.max(0, end - start);
+  return {size: len, arrayBuffer: () => this.read(start, len, this.epoch.signal)};
+ }
+ frame(index) {
+  const {offset, byteLength} = this.frames[index];
+  return this.read(offset, byteLength, this.epoch.signal);
+ }
+}
+
+function activeExportCfg() {
+ return splitCompare ? (exportSide === 'left' ? leftCfg : rightCfg) : singleCfg;
+}
+
+function exportEligibility() {
+ if (!actor?.metrics.ready || !seq) return {ok:false, reason:'载入 .gsseq 后可落盘'};
+ if (seq.kind !== 'gsseq') return {ok:false, reason:'仅支持 .gsseq 落盘'};
+ if (![1, 2, 4].includes(seq.version) || !['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)) {
+  return {ok:false, reason:'v' + seq.version + ' 暂不支持落盘'};
+ }
+ if (!currentAsset || !['local-media', 'local-file', 'server-path'].includes(currentAsset.kind)) {
+  return {ok:false, reason:'当前来源不支持落盘'};
+ }
+ return {ok:true, reason:'v' + seq.version + ' · ' + seq.codec};
+}
+
+function buildDefaultExportName() {
+ const rawBase = (currentAsset?.mediaId || currentAsset?.name || seq?.name || 'sequence').replace(/\.(gsseq|gseq)$/i, '');
+ const cfg = activeExportCfg();
+ let tag = 'cropped';
+ if (cfg.mode === 'budget' && cfg.maxPoints > 0) {
+  tag = cfg.maxPoints >= 1000 && cfg.maxPoints % 1000 === 0
+   ? 'max' + (cfg.maxPoints / 1000) + 'k'
+   : 'max' + cfg.maxPoints;
+ } else if (cfg.mode === 'alpha' && cfg.alpha > 0) {
+  tag = 'alpha' + cfg.alpha.toFixed(3).replace('.', '');
+ }
+ const total = seq?.frames?.length || 0;
+ const s = Math.floor(Number($('exportStartFrame').value) || 1);
+ const e = Math.floor(Number($('exportEndFrame').value) || total);
+ const rangeTag = total > 1 && (s > 1 || e < total) ? 'f' + s + '-' + e : '';
+ const parts = [rawBase, tag, rangeTag].filter(Boolean);
+ if ($('exportTarget').value === 'local-media') {
+  const slug = parts.join('-').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-$/g, '');
+  return slug || 'cropped-seq';
+ }
+ const safeStem = parts.join('_').replace(/[^A-Za-z0-9._\-\u4e00-\u9fff]+/g, '_').replace(/^_+|_+$/g, '') || 'cropped';
+ return safeStem + '.gsseq';
+}
+
+function setExportStatus(kind, text, detail = '', {preview = false, suggested = ''} = {}) {
+ const box = $('exportStatus');
+ box.hidden = !text;
+ box.classList.remove('ok', 'err');
+ if (kind === 'ok' || kind === 'err') box.classList.add(kind);
+ $('exportStatusText').textContent = text || '';
+ $('exportStatusDetail').hidden = !detail;
+ $('exportStatusDetail').textContent = detail || '';
+ lastSuggestedName = suggested || '';
+ $('exportPreviewBtn').hidden = !preview;
+ $('exportUseSuggestedBtn').hidden = !suggested;
+ if (suggested) $('exportUseSuggestedBtn').textContent = '改用 ' + suggested;
+ $('exportStatusActions').hidden = !preview && !suggested;
+}
+
+function syncExportUi() {
+ const elig = exportEligibility();
+ const disabled = exporting || !elig.ok;
+ $('exportSidePills').hidden = !(splitCompare && actor?.metrics.ready);
+ for (const b of $('exportSidePills').children) {
+  b.setAttribute('aria-pressed', String(b.dataset.side === exportSide));
+ }
+ $('exportSourceHint').textContent = elig.reason;
+ const localMediaOpt = $('exportTarget').querySelector('option[value="local-media"]');
+ if (localMediaOpt) localMediaOpt.disabled = !localMediaAvailable;
+ if (!localMediaAvailable && $('exportTarget').value === 'local-media') {
+  $('exportTarget').value = 'dist';
+ }
+ $('exportTarget').disabled = disabled;
+ $('exportName').disabled = disabled;
+ $('exportStartFrame').disabled = disabled;
+ $('exportEndFrame').disabled = disabled;
+ $('exportOverwrite').disabled = disabled;
+ $('exportBtn').disabled = disabled;
+ $('exportBtn').textContent = exporting ? '正在裁剪落盘…' : '导出落盘';
+ $('exportName').placeholder = $('exportTarget').value === 'local-media' ? '本机素材 ID（如 demo-max120k）' : '输出文件名.gsseq';
+ if (elig.ok && !exporting && !exportNameDirty && document.activeElement !== $('exportName')) {
+  $('exportName').value = buildDefaultExportName();
+ }
+}
 
 function applyFilterToRenderer(cfg, comparing = false) {
  if (!actor?.renderer) return;
@@ -202,6 +335,7 @@ function syncAlphaUi() {
    ? (singleCfg.maxPoints > 0 ? '≤ ' + formatBudgetLabel(singleCfg.maxPoints) : '不限')
    : (singleCfg.alpha > 0 ? '≥ ' + singleCfg.alpha.toFixed(3) : '关 (≥ 0.000)');
  }
+ syncExportUi();
  scheduleMetrics(90);
  invalidate();
 }
@@ -341,10 +475,16 @@ function release() {
  actor?.dispose();
  seq?.reader?.dispose?.();
  actor = seq = lastIndex = lastFrame = pending = null;
+ currentAsset = null;
+ exportNameDirty = false;
  comparingAlpha = false;
  sampleStart = samples = 0;
  $('transport').disabled = $('close').hidden = $('filterRow').hidden = true;
  $('filter').checked = false;
+ $('exportStartFrame').value = $('exportEndFrame').value = '1';
+ $('exportStartFrame').max = $('exportEndFrame').max = '1';
+ $('exportName').value = '';
+ $('exportOverwrite').checked = false;
  setAlphaControlsDisabled(true);
  $('alphaCompare').classList.remove('active');
  $('file').value = $('directory').value = $('media').value = '';
@@ -367,6 +507,8 @@ function closeAsset() {
  rightCfg.mode = 'budget'; rightCfg.maxPoints = 120000; rightCfg.alpha = .025;
  splitCompare = false;
  splitRatio = .5;
+ lastExportResult = null;
+ setExportStatus('', '');
  release();
  camera.reset('reset', 1.6);
  notice();
@@ -397,8 +539,12 @@ async function loadPlayer(signal, index = 0, resume = false) {
  invalidate();
 }
 
-async function openAsset(read, name, mediaId = '') {
+async function openAsset(read, name, mediaId = '', assetSource = null, {keepExportStatus = false} = {}) {
  release();
+ if (!keepExportStatus) {
+  lastExportResult = null;
+  setExportStatus('', '');
+ }
  session = new AbortController();
  const {signal} = session;
  $('close').hidden = false;
@@ -409,11 +555,19 @@ async function openAsset(read, name, mediaId = '') {
   const source = await read(signal);
   if (signal.aborted) return;
   seq = source;
+  currentAsset = assetSource || (mediaId
+   ? {kind:'local-media', mediaId, name:name || mediaId}
+   : {kind:'other', mediaId:'', name:name || source.name});
   height = seq.actorCalibration?.referenceHeight ?? 1.6;
   camera.reset('reset', height);
   $('name').textContent = $('name').title = name || seq.name;
   $('total').textContent = seq.frames.length;
   $('timeline').max = seq.frames.length - 1;
+  $('exportStartFrame').value = '1';
+  $('exportEndFrame').value = String(seq.frames.length);
+  $('exportStartFrame').max = $('exportEndFrame').max = String(seq.frames.length);
+  if (currentAsset.kind === 'local-media' && localMediaAvailable) $('exportTarget').value = 'local-media';
+  else $('exportTarget').value = 'dist';
   $('rate').options[0].text = '默认 ' + seq.fps + ' fps';
   $('filterRow').hidden = seq.codec !== 'sog-quantized';
   $('filter').disabled = true;
@@ -435,7 +589,10 @@ function localFiles(files) {
  const list = Array.from(files);
  if (!list.length) return;
  const single = list.length === 1 ? list[0] : null;
- openAsset(signal => openViewerFiles(list, {signal}), single?.name);
+ const assetSource = single && /\.(gsseq|gseq)$/i.test(single.name || '')
+  ? {kind:'local-file', mediaId:'', file:single, name:single.name}
+  : {kind:'other', mediaId:'', name:single?.name || ''};
+ openAsset(signal => openViewerFiles(list, {signal}), single?.name, '', assetSource);
 }
 
 async function collect(entry, files) {
@@ -671,8 +828,195 @@ $('rate').onchange = () => {
  lastIndex = null;
  sequenceInfo(seq, fps());
 };
+async function refreshMediaList(selectId = '') {
+ try {
+  const res = await fetch('/api/local-media', {mode:'same-origin', redirect:'error', cache:'no-store'});
+  if (!res.ok) return;
+  const rows = (await res.json()).sequences.filter(row => [1, 2, 3, 4].includes(row.version));
+  localMediaRows = rows;
+  localMediaAvailable = true;
+  const currentVal = selectId || $('media').value;
+  while ($('media').options.length > 1) $('media').remove(1);
+  for (const row of rows) $('media').add(new Option(row.id + ' · v' + row.version, row.id));
+  $('media').hidden = !rows.length;
+  if (currentVal && rows.some(r => r.id === currentVal)) $('media').value = currentVal;
+ } catch {}
+}
+
+async function runCropExport() {
+ if (exporting) return;
+ const elig = exportEligibility();
+ if (!elig.ok) {
+  setExportStatus('err', '当前素材暂不支持点云裁剪落盘：' + elig.reason);
+  return;
+ }
+ const totalFrames = seq.frames.length;
+ const startFrame = Math.floor(Number($('exportStartFrame').value) || 1);
+ const endFrame = Math.floor(Number($('exportEndFrame').value) || totalFrames);
+ if (!(startFrame >= 1 && endFrame >= startFrame && endFrame <= totalFrames)) {
+  setExportStatus('err', '帧范围无效：请输入 1 到 ' + totalFrames + ' 之间的起止帧。');
+  return;
+ }
+ const cfg = activeExportCfg();
+ const outputTarget = $('exportTarget').value;
+ const outputName = $('exportName').value.trim() || buildDefaultExportName();
+ const overwrite = $('exportOverwrite').checked;
+ const filterIsolated = seq.codec === 'sog-quantized' && $('filter').checked;
+ const payload = {
+  mode: cfg.mode,
+  maxPoints: cfg.mode === 'budget' ? cfg.maxPoints : 0,
+  minAlpha: cfg.mode === 'alpha' ? cfg.alpha : 0,
+  filterIsolated,
+  startFrame,
+  endFrame,
+  outputTarget,
+  outputName,
+  overwrite,
+ };
+
+ exporting = true;
+ syncExportUi();
+ setExportStatus('', currentAsset.kind === 'local-file' ? '正在上传并裁剪落盘，请稍候…' : '正在裁剪点云并写入磁盘，请稍候…');
+
+ try {
+  let response;
+  if (currentAsset.kind === 'local-media') {
+   response = await fetch('/api/viewer/crop-export', {
+    method: 'POST',
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({...payload, sourceMediaId: currentAsset.mediaId}),
+   });
+  } else if (currentAsset.kind === 'server-path') {
+   response = await fetch('/api/viewer/crop-export', {
+    method: 'POST',
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({...payload, sourcePath: currentAsset.sourcePath}),
+   });
+  } else if (currentAsset.kind === 'local-file' && currentAsset.file) {
+   const cfgHeader = encodeURIComponent(JSON.stringify({...payload, sourceFileName: currentAsset.file.name}));
+   response = await fetch('/api/viewer/crop-export', {
+    method: 'POST',
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    headers: {
+     'Content-Type': 'application/octet-stream',
+     'X-Crop-Config': cfgHeader,
+    },
+    body: currentAsset.file,
+   });
+  } else {
+   throw Error('当前素材来源不支持落盘导出。');
+  }
+
+  let data = null;
+  const ct = response.headers.get('Content-Type') || '';
+  if (ct.includes('application/json')) {
+   try { data = await response.json(); } catch {}
+  }
+  if (!response.ok || !data?.ok) {
+   if (data?.error) {
+    setExportStatus('err', data.error, '', {suggested: data.code === 'TARGET_EXISTS' ? (data.suggestedName || '') : ''});
+   } else if (response.status === 404 || response.status === 405) {
+    setExportStatus('err', '当前静态站点未提供裁剪落盘接口，请通过 serve.py 启动本地服务后使用。');
+   } else {
+    setExportStatus('err', '裁剪落盘失败（HTTP ' + response.status + '），请检查服务端日志。');
+   }
+   return;
+  }
+
+  lastExportResult = data;
+  const detail = [
+   '落盘路径：' + data.relativePath,
+   '总点数：' + fmtInt(data.sourceTotalPoints) + ' → ' + fmtInt(data.croppedTotalPoints) + '（裁 ' + Number(data.prunedPct).toFixed(1) + '%）',
+   '首帧点数：' + fmtInt(data.sourceFirstFramePoints) + ' → ' + fmtInt(data.croppedFirstFramePoints) + ' · ' + data.frameCount + ' 帧',
+   '文件大小：' + Number(data.outputMiB).toFixed(2) + ' MiB · 耗时 ' + Number(data.elapsedSec).toFixed(2) + ' s',
+  ].join('\n');
+  setExportStatus('ok', '落盘成功：' + data.fileName, detail, {preview: Boolean(data.previewUrl)});
+  $('exportStatusDetail').title = data.outputPath;
+  if (data.outputTarget === 'local-media' && data.outputMediaId) {
+   await refreshMediaList();
+  }
+ } catch (error) {
+  const msg = error instanceof TypeError
+   ? '无法连接本地导出服务，请确认 serve.py 已启动。'
+   : (error?.message || String(error));
+  setExportStatus('err', msg);
+ } finally {
+  exporting = false;
+  syncExportUi();
+ }
+}
+
+async function previewExportedResult() {
+ if (!lastExportResult || !lastExportResult.previewUrl) return;
+ const res = lastExportResult;
+ singleCfg.mode = 'budget';
+ singleCfg.maxPoints = 0;
+ singleCfg.alpha = 0;
+ comparingAlpha = false;
+ splitCompare = false;
+ if (res.outputTarget === 'local-media' && res.outputMediaId) {
+  await refreshMediaList(res.outputMediaId);
+  const row = localMediaRows.find(item => item.id === res.outputMediaId);
+  openAsset(
+   async signal => (await localEntry(res.outputMediaId, signal, row)).localSequence,
+   res.outputMediaId,
+   res.outputMediaId,
+   {kind:'local-media', mediaId:res.outputMediaId, name:res.outputMediaId},
+   {keepExportStatus:true},
+  );
+  return;
+ }
+ openAsset(
+  async signal => {
+   const file = new ExportedRangeFile(res.previewUrl, res.outputBytes, res.fileName);
+   const onAbort = () => file.abort();
+   signal.addEventListener('abort', onAbort, {once:true});
+   try {
+    const index = await inspectGsseqFile(file, {signal});
+    signal.throwIfAborted();
+    file.frames = index.frames.map(({file: _f, ...frame}) => frame);
+    return {...index, frames:file.frames, reader:file};
+   } finally {
+    signal.removeEventListener('abort', onAbort);
+   }
+  },
+  res.fileName,
+  '',
+  {kind:'server-path', sourcePath:res.relativePath, name:res.fileName},
+  {keepExportStatus:true},
+ );
+}
+
+$('exportSidePills').onclick = e => {
+ const btn = e.target.closest('button[data-side]');
+ if (!btn) return;
+ exportSide = btn.dataset.side;
+ syncExportUi();
+};
+$('exportTarget').onchange = () => {
+ exportNameDirty = false;
+ syncExportUi();
+};
+$('exportName').oninput = () => { exportNameDirty = $('exportName').value.trim().length > 0; };
+$('exportStartFrame').onchange = $('exportEndFrame').onchange = () => {
+ if (!exportNameDirty) syncExportUi();
+};
+$('exportBtn').onclick = () => runCropExport();
+$('exportPreviewBtn').onclick = () => previewExportedResult();
+$('exportUseSuggestedBtn').onclick = () => {
+ if (!lastSuggestedName) return;
+ $('exportName').value = lastSuggestedName;
+ exportNameDirty = true;
+ setExportStatus('', '');
+};
+
 window.onkeydown = e => {
- if (!actor?.metrics.ready || e.target.matches('select, input[type=checkbox], input[type=number], textarea') || e.altKey || e.ctrlKey || e.metaKey) return;
+ if (!actor?.metrics.ready || e.target.matches('select, input[type=checkbox], input[type=number], input[type=text], textarea') || e.altKey || e.ctrlKey || e.metaKey) return;
  if (e.code === 'Space') play(!actor.playing);
  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.matches('#alphaSlider, #budgetSlider, #leftAlphaSlider, #rightAlphaSlider, #leftBudgetSlider, #rightBudgetSlider, #splitDivider')) step(e.key === 'ArrowRight' ? 1 : -1);
  else return;
@@ -682,16 +1026,25 @@ window.onkeydown = e => {
 function listMedia() {
  const id = new URLSearchParams(location.search).get('media');
  const worker = new Worker(new URL('./media-index.js', import.meta.url));
- worker.onmessage = ({data:rows}) => {
+ worker.onmessage = ({data}) => {
   worker.terminate();
+  const rows = Array.isArray(data) ? data : (data?.rows || []);
+  localMediaRows = rows;
+  localMediaAvailable = Array.isArray(data) ? rows.length > 0 : Boolean(data?.available);
   for (const row of rows) $('media').add(new Option(row.id + ' · v' + row.version, row.id));
   $('media').hidden = !rows.length;
   function choose(value) {
-   const row = rows.find(item => item.id === value);
+   const row = localMediaRows.find(item => item.id === value);
    if (!row) return fail(Error('未找到本机序列，请检查索引或打开本地文件'));
-   openAsset(async signal => (await localEntry(value, signal, row)).localSequence, value, value);
+   openAsset(
+    async signal => (await localEntry(value, signal, row)).localSequence,
+    value,
+    value,
+    {kind:'local-media', mediaId:value, name:value},
+   );
   }
   $('media').onchange = e => { if (e.target.value) choose(e.target.value); };
+  syncExportUi();
   if (id && !session) choose(id);
  };
  window.addEventListener('pagehide', () => worker.terminate(), {once:true});
