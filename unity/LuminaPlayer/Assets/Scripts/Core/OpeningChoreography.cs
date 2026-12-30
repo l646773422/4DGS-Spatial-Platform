@@ -30,11 +30,17 @@ namespace Lumina.Core
         public bool AllowTwilightSky;    // Disabled in natural reveals & prologues
         public bool IsPrologueSkippable; // True while inside 18/20/24s prologue before awaken
 
+        public float CameraXOffsetUnity; // Extra X offset from SEAT during intro breathing
+        public float CameraYOffsetUnity; // Extra Y offset from SEAT during intro breathing
         public float CameraZOffsetUnity; // Extra Z offset from SEAT (-4.2) during intro breathing
         public float CameraFovDeltaDeg;  // Delta from BASE_FOV (49 deg) during intro breathing
 
         public bool HasPrologue;
+        public string OpeningVariant;     // "default" (20s) | "antigravity" (18s) | "codex"/"codebuddy" (24s)
         public bool IsAntigravityPrologue;
+        public bool IsDefaultPrologue;
+        public bool Is24sVariantPrologue;
+        public float BookAutoProgress;    // 0..1 auto page-turning progress across prologue folio window
         public float PrologueTimeSec;
         public float PrologueDurationSec;
     }
@@ -105,57 +111,88 @@ namespace Lumina.Core
             // 2. Long Prologue Sequences (default 20s / antigravity 18s / codex 24s)
             if (hasPrologue && showTime < intro)
             {
-                string variant = bp.OpeningVariant ?? "default";
+                string variant = string.IsNullOrWhiteSpace(bp.OpeningVariant) ? "default" : bp.OpeningVariant.Trim().ToLowerInvariant();
                 st.HasPrologue = true;
-                st.IsAntigravityPrologue = string.Equals(variant, "antigravity", StringComparison.OrdinalIgnoreCase);
+                st.OpeningVariant = variant;
+                st.IsAntigravityPrologue = variant == "antigravity";
+                st.IsDefaultPrologue = variant == "default";
+                st.Is24sVariantPrologue = !st.IsAntigravityPrologue && !st.IsDefaultPrologue;
                 st.PrologueTimeSec = (float)showTime;
                 st.PrologueDurationSec = (float)intro;
                 st.Darkness = 1f - Smooth(intro - 0.95, intro, showTime);
 
-                if (variant == "antigravity")
+                if (st.IsAntigravityPrologue)
                 {
-                    // 18s Antigravity prologue: tunnel 1.60..12.60, vault 10.00..16.15, no book, title 12.15..16.15
+                    // 18s Antigravity prologue: tunnel 1.60..12.60, vault/grotto 10.00..16.15, no book, title 12.15..16.15
                     st.TunnelProgress = (float)MathUtil.Clamp((showTime - 1.60) / (12.60 - 1.60), 0.0, 1.0);
                     st.TunnelAlpha = Smooth(1.20, 2.00, showTime) * (1f - Smooth(11.60, 12.80, showTime));
                     st.VaultAlpha = Smooth(10.00, 11.20, showTime) * (1f - Smooth(15.60, 16.40, showTime));
                     st.BookAlpha = 0f;
+                    st.BookAutoProgress = 0f;
                     st.TitleAlpha = Smooth(12.15, 13.05, showTime) * (1f - Smooth(15.55, 16.35, showTime));
                     st.StageReveal = Smooth(17.00, 18.00, showTime);
                     st.ActorOpacity = Smooth(17.20, 18.00, showTime);
                 }
-                else if (variant != "default")
+                else if (st.Is24sVariantPrologue)
                 {
-                    // 24s Codex/Codebuddy prologue: tunnel 1.60..12.60, vault 10.00..22.30, book 11.80..19.80, title 19.00..22.30
+                    // 24s Codex/Codebuddy prologue: tunnel 1.60..12.60, cavern+vault 10.00..22.30, book 11.80..19.80, title 19.00..22.30
                     st.TunnelProgress = (float)MathUtil.Clamp((showTime - 1.60) / (12.60 - 1.60), 0.0, 1.0);
                     st.TunnelAlpha = Smooth(1.20, 2.00, showTime) * (1f - Smooth(11.60, 12.80, showTime));
-                    st.VaultAlpha = Smooth(10.00, 11.20, showTime) * (1f - Smooth(21.60, 22.50, showTime));
-                    st.BookAlpha = Smooth(11.80, 12.80, showTime) * (1f - Smooth(18.80, 19.90, showTime));
-                    st.CanTurnCard = showTime >= 13.60 && showTime <= 18.20;
-                    st.TitleAlpha = Smooth(19.00, 19.80, showTime) * (1f - Smooth(21.60, 22.50, showTime));
+                    st.VaultAlpha = Smooth(10.00, 13.00, showTime) * (1f - Smooth(21.60, 22.30, showTime));
+                    st.BookAlpha = Smooth(11.80, 13.40, showTime) * (1f - Smooth(19.00, 19.80, showTime));
+                    st.BookAutoProgress = (float)MathUtil.Clamp((showTime - 13.20) / (18.40 - 13.20), 0.0, 1.0);
+                    st.CanTurnCard = showTime >= 12.60 && showTime <= 18.90;
+                    st.TitleAlpha = Smooth(19.00, 19.80, showTime) * (1f - Smooth(21.60, 22.30, showTime));
                     st.StageReveal = Smooth(23.00, 24.00, showTime);
                     st.ActorOpacity = Smooth(23.20, 24.00, showTime);
                 }
                 else
                 {
-                    // 20s Default wormhole-full: tunnel 1.15..5.60, vault 4.85..18.60, book 4.90..16.05, card 12.6..15.2, title 15.65..18.55
+                    // 20s Default wormhole-full: nebula 1.15..5.60, star vault 4.85..18.60, double-sided folio 4.90..16.05, title 15.65..18.55
                     st.TunnelProgress = (float)MathUtil.Clamp((showTime - 1.15) / (5.60 - 1.15), 0.0, 1.0);
                     st.TunnelAlpha = Smooth(1.05, 1.55, showTime) * (1f - Smooth(5.15, 5.85, showTime));
-                    st.VaultAlpha = Smooth(4.85, 5.65, showTime) * (1f - Smooth(17.90, 18.65, showTime));
-                    st.BookAlpha = Smooth(4.90, 5.90, showTime) * (1f - Smooth(15.25, 16.05, showTime));
-                    st.CanTurnCard = showTime >= 12.60 && showTime <= 15.20;
-                    st.TitleAlpha = Smooth(15.65, 16.35, showTime) * (1f - Smooth(17.95, 18.60, showTime));
+                    st.VaultAlpha = Smooth(4.85, 5.75, showTime) * (1f - Smooth(18.15, 18.60, showTime));
+                    st.BookAlpha = Smooth(4.90, 5.65, showTime) * (1f - Smooth(15.55, 16.05, showTime));
+                    st.BookAutoProgress = (float)MathUtil.Clamp((showTime - 7.80) / (13.40 - 7.80), 0.0, 1.0);
+                    st.CanTurnCard = showTime >= 5.60 && showTime <= 15.40;
+                    st.TitleAlpha = Smooth(15.65, 16.05, showTime) * (1f - Smooth(18.15, 18.55, showTime));
                     st.StageReveal = Smooth(19.20, 20.00, showTime);
                     st.ActorOpacity = Smooth(19.35, 20.00, showTime);
                 }
 
                 st.LightingGain = Math.Max(0.02f, st.StageReveal);
 
-                // Intro camera breathing (z: 4.42 -> 4.2, fov: 39 -> 40 -> 49 + warp surge)
-                float settle = Smooth(intro - 1.1, intro, showTime);
-                float progress = (float)MathUtil.Clamp(showTime / Math.Max(0.1, intro), 0.0, 1.0);
-                st.CameraZOffsetUnity = -0.22f * (1f - progress) * (1f - settle);
-                float warpSurge = st.TunnelAlpha * 6.0f * (float)Math.Sin(st.TunnelProgress * Math.PI);
-                st.CameraFovDeltaDeg = (-10.0f + progress * 1.0f + warpSurge) * (1f - settle);
+                // Exact ar/xr/premiere/camera.js intro camera breathing curves
+                float settle = Smooth(intro - 1.1, intro - (natural ? 0.2 : 0.0), showTime);
+                float mix = 1f - settle;
+                if (!st.IsDefaultPrologue)
+                {
+                    // 18s antigravity & 24s codex/codebuddy: warp tremor + gentle grotto sway + FOV breath
+                    float speed = showTime < 4.1
+                        ? Smooth(2.4, 4.1, showTime)
+                        : (float)Math.Pow(1.0 - Smooth(4.1, 10.6, showTime), 1.35);
+                    float tremor = speed * 0.0038f * (1f - Smooth(4.5, 6.4, showTime));
+                    float tx = (float)Math.Sin(showTime * 17.3) * tremor;
+                    float ty = (float)Math.Cos(showTime * 13.7) * tremor * 0.7f;
+                    float sway = Smooth(10.6, 12.6, showTime) * (float)Math.Sin(showTime * 0.35) * 0.06f;
+                    st.CameraXOffsetUnity = (tx + sway) * mix;
+                    st.CameraYOffsetUnity = ty * mix;
+                    st.CameraZOffsetUnity = 0f;
+                    st.CameraFovDeltaDeg = ((42f + 4.5f * speed) - 49f) * mix;
+                }
+                else
+                {
+                    // 20s default: silky nebula FOV breath + calm arrival drift
+                    float warpU = (float)MathUtil.Clamp((showTime - 1.15) / 4.45, 0.0, 1.0);
+                    float accel = Smooth(0.22, 0.52, warpU);
+                    float decel = 1f - Smooth(0.60, 0.94, warpU);
+                    float speed = (float)Math.Pow(Math.Max(0f, accel * decel), 1.2);
+                    float arrive = Smooth(1.15, 6.2, showTime);
+                    st.CameraXOffsetUnity = 0f;
+                    st.CameraYOffsetUnity = (-0.01f + 0.01f * arrive + 0.015f * speed) * mix;
+                    st.CameraZOffsetUnity = (-0.22f * (1f - arrive) + 0.06f * speed) * mix;
+                    st.CameraFovDeltaDeg = ((39f + 1.0f * arrive + 6.0f * speed) - 49f) * mix;
+                }
                 return st;
             }
 

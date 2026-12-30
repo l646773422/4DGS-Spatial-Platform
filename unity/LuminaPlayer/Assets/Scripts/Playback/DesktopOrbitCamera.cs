@@ -36,6 +36,14 @@ namespace Lumina.Playback
 
         private Vector3 _lastMouse;
         private Camera _cam;
+        private Vector3 _breathPosOffset;
+        private float _breathFovDeltaDeg;
+        private float _baseFovDeg = PremiereFovDeg;
+        private bool _headPoseOverrideActive;
+        private Vector3 _headPoseOverridePos = PremiereSeatPos;
+
+        public Vector3 ActiveBreathOffset => _breathPosOffset;
+        public float ActiveBreathFovDeltaDeg => _breathFovDeltaDeg;
 
         private void Awake()
         {
@@ -46,12 +54,16 @@ namespace Lumina.Playback
         public void ResetToPremiereSeat(bool inCinemaLobby)
         {
             seatLookMode = inCinemaLobby;
+            _headPoseOverrideActive = false;
+            _breathPosOffset = Vector3.zero;
+            _breathFovDeltaDeg = 0f;
             Vector3 seat = PremiereSeatPos;
             Vector3 focus = inCinemaLobby ? CinemaLobbyFocusPos : PremiereFocusPos;
 
+            _baseFovDeg = inCinemaLobby ? CinemaLobbyFovDeg : PremiereFovDeg;
             if (_cam != null && !XRSettings.isDeviceActive)
             {
-                _cam.fieldOfView = inCinemaLobby ? CinemaLobbyFovDeg : PremiereFovDeg;
+                _cam.fieldOfView = _baseFovDeg;
             }
 
             target = focus;
@@ -64,8 +76,34 @@ namespace Lumina.Playback
             ApplyPose();
         }
 
+        /// <summary>
+        /// Applies gentle desktop camera breathing offsets (strictly ignored when XR HMD is active).
+        /// </summary>
+        public void SetBreathingOffset(Vector3 posOffset, float fovDeltaDeg)
+        {
+            if (XRSettings.isDeviceActive)
+            {
+                _breathPosOffset = Vector3.zero;
+                _breathFovDeltaDeg = 0f;
+                return;
+            }
+            _breathPosOffset = posOffset;
+            _breathFovDeltaDeg = Mathf.Clamp(fovDeltaDeg, -14f, 14f);
+            ApplyPose();
+        }
+
+        public void SetHeadPoseFromAutomation(Vector3? headPos, float? yaw, float? pitch)
+        {
+            _headPoseOverrideActive = true;
+            _headPoseOverridePos = headPos ?? (transform != null ? transform.position : PremiereSeatPos);
+            if (yaw.HasValue) yawDeg = NormalizeAngle(yaw.Value);
+            if (pitch.HasValue) pitchDeg = Mathf.Clamp(pitch.Value, -65f, 75f);
+            ApplyPose();
+        }
+
         public void SetPoseFromAutomation(float? yaw, float? pitch, float? dist, Vector3? pos, Vector3? lookAt)
         {
+            _headPoseOverrideActive = false;
             if (pos.HasValue && lookAt.HasValue)
             {
                 Vector3 toTarget = lookAt.Value - pos.Value;
@@ -149,15 +187,27 @@ namespace Lumina.Playback
         private void ApplyPose()
         {
             Quaternion rot = Quaternion.Euler(pitchDeg, yawDeg, 0f);
-            if (seatLookMode)
+            if (_headPoseOverrideActive)
+            {
+                transform.position = _headPoseOverridePos;
+                transform.rotation = rot;
+            }
+            else if (seatLookMode)
             {
                 transform.position = PremiereSeatPos;
                 transform.rotation = rot;
             }
             else
             {
-                transform.position = target - rot * Vector3.forward * distance;
+                transform.position = target - rot * Vector3.forward * distance + _breathPosOffset;
                 transform.rotation = rot;
+            }
+
+            if (_cam != null && !XRSettings.isDeviceActive)
+            {
+                float wantFov = seatLookMode ? _baseFovDeg : Mathf.Clamp(_baseFovDeg + _breathFovDeltaDeg, 32f, 75f);
+                if (Mathf.Abs(_cam.fieldOfView - wantFov) > 0.01f)
+                    _cam.fieldOfView = wantFov;
             }
         }
 

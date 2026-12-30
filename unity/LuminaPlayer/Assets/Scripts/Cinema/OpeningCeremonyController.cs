@@ -29,9 +29,18 @@ namespace Lumina.Cinema
         public event Action OnPlaqueIgnited;
         public event Action OnSkipPrologueRequested;
 
-        public bool CardFlipped { get; private set; }
+        public bool CardFlipped => _flipbook.CurrentPage > 0;
         public bool PointerOverInteractiveOpening { get; private set; }
         public bool SkipButtonVisible { get; private set; }
+        public int BookCurrentPage => _flipbook.CurrentPage;
+        public int BookTotalPages => _flipbook.LeafCount;
+        public bool BookIsFlipping => _flipbook.IsFlipping;
+        public bool StarVaultVisible => _starVaultRoot != null && _starVaultRoot.activeSelf;
+        public bool FolioBookVisible => _folioRoot != null && _folioRoot.activeSelf;
+        public float PlaqueYawErrorDeg => _plaqueFollow.CurrentPose.YawErrorDeg;
+        public float PlaqueDistanceMeters => _plaqueFollow.CurrentPose.DistanceToHead;
+        public bool PlaqueFollowing => _plaqueFollow.CurrentPose.IsFollowing;
+        public Vector3 PlaqueWorldPosition => _plaqueGo != null ? _plaqueGo.transform.position : Vector3.zero;
 
         private GameObject _root;
         private GameObject _blackoutVeil;
@@ -55,12 +64,40 @@ namespace Lumina.Cinema
         private Texture2D _sparkleTex;
         private readonly List<Mesh> _ownedMeshes = new List<Mesh>();
 
-        private GameObject _bookGo;
-        private CanvasGroup _bookGroup;
-        private BoxCollider _bookCollider;
-        private Text _bookTitle;
-        private Text _bookHint;
-        private float _cardFlipAngle;
+        // 20s Default & 24s Star Vault Dome + Double-Sided 3D Flipbook
+        private sealed class FolioLeafEntry
+        {
+            public Transform Pivot;
+            public GameObject FrontGo;
+            public GameObject BackGo;
+            public Canvas FrontCanvas;
+            public Canvas BackCanvas;
+            public CanvasGroup FrontGroup;
+            public CanvasGroup BackGroup;
+            public Text FrontEyebrow;
+            public Text FrontTitle;
+            public Text FrontBody;
+            public Text BackEyebrow;
+            public Text BackTitle;
+            public Text BackBody;
+        }
+
+        private GameObject _starVaultRoot;
+        private Material _vaultDomeMat;
+        private Material _vaultGoldMat;
+        private Material _vaultCrystalMat;
+        private readonly List<Transform> _vaultCrystals = new List<Transform>();
+
+        private GameObject _folioRoot;
+        private BoxCollider _folioCollider;
+        private Text _folioHintText;
+        private Material _folioBoardMat;
+        private Material _folioGoldMat;
+        private readonly List<FolioLeafEntry> _folioLeaves = new List<FolioLeafEntry>(FlipbookStateMachine.DefaultLeafCount);
+        private readonly FlipbookStateMachine _flipbook = new FlipbookStateMachine(FlipbookStateMachine.DefaultLeafCount);
+        private readonly StandbyPlaqueFollowSolver _plaqueFollow = new StandbyPlaqueFollowSolver();
+        private bool _wasInStandby;
+        private bool _reducedMotion;
 
         private GameObject _titleGo;
         private CanvasGroup _titleGroup;
@@ -95,6 +132,8 @@ namespace Lumina.Cinema
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
         private static readonly int IdFiniteWave = Shader.PropertyToID("_FiniteWave");
 
+        private readonly List<Texture2D> _dynamicShowTextures = new List<Texture2D>();
+
         private void Awake()
         {
             if (wormholeShader == null) wormholeShader = Shader.Find("Lumina/WormholeTunnel");
@@ -110,7 +149,12 @@ namespace Lumina.Cinema
             if (_nebulaMat != null) Destroy(_nebulaMat);
             if (_streakMat != null) Destroy(_streakMat);
             if (_sparkleMat != null) Destroy(_sparkleMat);
-            if (_loadedPortraitTex != null) Destroy(_loadedPortraitTex);
+            if (_vaultDomeMat != null) Destroy(_vaultDomeMat);
+            if (_vaultGoldMat != null) Destroy(_vaultGoldMat);
+            if (_vaultCrystalMat != null) Destroy(_vaultCrystalMat);
+            if (_folioBoardMat != null) Destroy(_folioBoardMat);
+            if (_folioGoldMat != null) Destroy(_folioGoldMat);
+            ReleaseDynamicShowResources();
             for (int i = 0; i < _ownedMeshes.Count; i++)
                 if (_ownedMeshes[i] != null) Destroy(_ownedMeshes[i]);
             _ownedMeshes.Clear();
@@ -119,10 +163,31 @@ namespace Lumina.Cinema
             _ownedTextures.Clear();
         }
 
+        private void ReleaseDynamicShowResources()
+        {
+            if (_loadedPortraitTex != null)
+            {
+                Destroy(_loadedPortraitTex);
+                _loadedPortraitTex = null;
+            }
+            for (int i = 0; i < _dynamicShowTextures.Count; i++)
+            {
+                if (_dynamicShowTextures[i] != null) Destroy(_dynamicShowTextures[i]);
+            }
+            _dynamicShowTextures.Clear();
+        }
+
+        public void SetReducedMotion(bool reducedMotion)
+        {
+            _reducedMotion = reducedMotion;
+        }
+
         public void ConfigureForShow(ShowBlueprintModel bp, LuminaLanClient lanClient, CancellationToken ct)
         {
-            CardFlipped = false;
-            _cardFlipAngle = 0f;
+            ReleaseDynamicShowResources();
+            _flipbook.Reset();
+            _plaqueFollow.Invalidate();
+            _wasInStandby = false;
 
             string title = !string.IsNullOrWhiteSpace(bp?.Title) ? bp.Title : "星穹首映";
             string stageName = LuminaUiHelper.GetStageDisplayName(bp?.StageId);
@@ -133,11 +198,12 @@ namespace Lumina.Cinema
 
             if (_plaqueTitle != null) _plaqueTitle.text = SpaceOutCjk(title);
             if (_plaqueSub != null) _plaqueSub.text = $"{subUpper}   ·   {artist}";
-            if (_bookTitle != null) _bookTitle.text = $"{title}\n<size=24>{artist}</size>";
             if (_prologueTitleText != null) _prologueTitleText.text = SpaceOutCjk(title);
             if (_prologueSubText != null) _prologueSubText.text = subUpper;
             if (_jadeTitleText != null) _jadeTitleText.text = title;
             if (_jadeArtistText != null) _jadeArtistText.text = artist;
+
+            PopulateFolioSpreadTexts(bp, title, stageName, subUpper, artist);
 
             if (_nebulaMat != null && bp != null)
             {
@@ -151,25 +217,110 @@ namespace Lumina.Cinema
             }
         }
 
+        private void PopulateFolioSpreadTexts(ShowBlueprintModel bp, string title, string stageName, string subUpper, string artist)
+        {
+            string p0Title = bp?.OpeningPages != null && bp.OpeningPages.Count > 0 && !string.IsNullOrWhiteSpace(bp.OpeningPages[0].Title)
+                ? bp.OpeningPages[0].Title : "星 穹 序 章";
+            string p0Body = bp?.OpeningPages != null && bp.OpeningPages.Count > 0 && !string.IsNullOrWhiteSpace(bp.OpeningPages[0].Body)
+                ? bp.OpeningPages[0].Body
+                : $"穿越星尘拱顶，步入《{title}》沉浸全息剧场。\n\n本场实景舞台：{stageName}\n请佩戴舒适，静候灯火亮台。";
+
+            string p1Title = bp?.OpeningPages != null && bp.OpeningPages.Count > 1 && !string.IsNullOrWhiteSpace(bp.OpeningPages[1].Title)
+                ? bp.OpeningPages[1].Title : "舞 美 与 演 员";
+            string p1Body = bp?.OpeningPages != null && bp.OpeningPages.Count > 1 && !string.IsNullOrWhiteSpace(bp.OpeningPages[1].Body)
+                ? bp.OpeningPages[1].Body
+                : $"领衔演出：{artist}\n场景代码：{subUpper}\n\n支持 6DoF 自由移步观演、裸手手势与手柄射线交互。";
+
+            (string fEye, string fTit, string fBody, string bEye, string bTit, string bBody)[] spreads =
+            {
+                (
+                    "L U M I N A  ·  S T A R   F O L I O",
+                    $"《{title}》",
+                    $"{subUpper}\n\n领衔：{artist}\n场馆：{stageName}\n\n✦  星穹首映纪念画册  ✦",
+                    "P A G E   0 1  ·  P R O L O G U E",
+                    p0Title,
+                    p0Body
+                ),
+                (
+                    "P A G E   0 2  ·  A R T I S T",
+                    p1Title,
+                    p1Body,
+                    "P A G E   0 3  ·  S T A G E   C R A F T",
+                    stageName,
+                    "实时 4D 高斯泼溅渲染\n支持水面倒影、脚底融合、舞台氛围与多档画质实时切换。"
+                ),
+                (
+                    "P A G E   0 4  ·  I N T E R A C T I O N",
+                    "全息手势交互",
+                    "• 响指：启幕 / 舞台音浪 / 蓄力候场\n• 横扫换装：全息扫描切换舞者\n• 双掌合捧：掌上舞者微缩\n• 双手成环：透视镜探索细节",
+                    "P A G E   0 5  ·  C U R T A I N   C A L L",
+                    "星 穹 铭 文",
+                    "「光影流转，四维如诗」\n\n序章即将落幕，灯火即将为舞台点亮。"
+                ),
+                (
+                    "P A G E   0 6  ·  O V E R T U R E",
+                    SpaceOutCjk(title),
+                    $"即将切入实景主舞台\n{stageName}\n\n点击「跳过序章」可即刻亮台。",
+                    "L U M I N A  ·  F I N I S",
+                    "✦  L U M I N A  ✦",
+                    "星穹全息影院 · 双端原声剧场"
+                )
+            };
+
+            for (int i = 0; i < _folioLeaves.Count && i < spreads.Length; i++)
+            {
+                var leaf = _folioLeaves[i];
+                var s = spreads[i];
+                if (leaf.FrontEyebrow != null) leaf.FrontEyebrow.text = s.fEye;
+                if (leaf.FrontTitle != null) leaf.FrontTitle.text = s.fTit;
+                if (leaf.FrontBody != null) leaf.FrontBody.text = s.fBody;
+                if (leaf.BackEyebrow != null) leaf.BackEyebrow.text = s.bEye;
+                if (leaf.BackTitle != null) leaf.BackTitle.text = s.bTit;
+                if (leaf.BackBody != null) leaf.BackBody.text = s.bBody;
+            }
+        }
+
         public void HideAll()
         {
             PointerOverInteractiveOpening = false;
             SkipButtonVisible = false;
             _skipBtnHovered = false;
+            _wasInStandby = false;
+            _plaqueFollow.Invalidate();
+            _flipbook.Reset();
             if (_blackoutVeil != null) _blackoutVeil.SetActive(false);
             if (_plaqueGo != null) _plaqueGo.SetActive(false);
             if (_tunnelRoot != null) _tunnelRoot.SetActive(false);
             _grottoRig?.Hide();
-            if (_bookGo != null) _bookGo.SetActive(false);
+            if (_starVaultRoot != null) _starVaultRoot.SetActive(false);
+            if (_folioRoot != null) _folioRoot.SetActive(false);
             if (_titleGo != null) _titleGo.SetActive(false);
             if (_jadeSignGo != null) _jadeSignGo.SetActive(false);
             if (_skipBtnGo != null) _skipBtnGo.SetActive(false);
+            ReleaseDynamicShowResources();
         }
 
-        public void FlipArtistCard()
+        public void FlipArtistCard() => FlipBookNext();
+
+        public int FlipBookNext()
         {
-            CardFlipped = !CardFlipped;
-            Debug.Log($"[Lumina.Opening] Holographic Artist Card flipped -> {(CardFlipped ? "back" : "front")}");
+            _flipbook.FlipNext();
+            Debug.Log($"[Lumina.Opening] Star Folio flip next -> targetPage={_flipbook.TargetPage}/{_flipbook.LeafCount}");
+            return _flipbook.TargetPage;
+        }
+
+        public int FlipBookPrev()
+        {
+            _flipbook.FlipPrevious();
+            Debug.Log($"[Lumina.Opening] Star Folio flip prev -> targetPage={_flipbook.TargetPage}/{_flipbook.LeafCount}");
+            return _flipbook.TargetPage;
+        }
+
+        public int FlipBookToPage(int page)
+        {
+            _flipbook.SetTargetPage(page, manual: true);
+            Debug.Log($"[Lumina.Opening] Star Folio set targetPage={_flipbook.TargetPage}/{_flipbook.LeafCount}");
+            return _flipbook.TargetPage;
         }
 
         public void UpdateOpening(OpeningFrameState st, XrInputAdapter input, float dt)
@@ -180,10 +331,15 @@ namespace Lumina.Cinema
             bool hasRay = input != null && input.TryResolveUiPointer(
                 r => RaycastOpeningDistance(r, st), out ray, out clicked, out _);
 
-            // 1. Deep Cosmic Void / Theater Blackout Veil (renders at queue 2950 behind additive wormhole layers)
+            // 1. Deep Cosmic Void / Theater Blackout Veil (renders at queue 2950 behind additive wormhole layers;
+            //    yields smoothly to StarVaultSanctuaryDome during 20s default & 24s vault sanctuary so stars shine!)
             if (_blackoutVeil != null && _blackoutMat != null)
             {
                 float targetDark = Mathf.Max(st.Darkness, st.TunnelAlpha * 0.96f);
+                if (st.HasPrologue && !st.IsAntigravityPrologue && st.VaultAlpha > 0.01f)
+                {
+                    targetDark *= 1f - Mathf.Clamp01(st.VaultAlpha);
+                }
                 bool showVeil = targetDark > 0.01f;
                 if (_blackoutVeil.activeSelf != showVeil) _blackoutVeil.SetActive(showVeil);
                 if (showVeil)
@@ -194,20 +350,38 @@ namespace Lumina.Cinema
                 }
             }
 
-            // 2. Borderless Luminous Calligraphic Standby Plaque
+            // 2. Borderless Luminous Calligraphic Standby Plaque with 6DoF smooth follow
             if (_plaqueGo != null)
             {
                 bool showPlaque = st.PlaqueVisible && st.PlaqueOpacity > 0.01f;
                 if (_plaqueGo.activeSelf != showPlaque) _plaqueGo.SetActive(showPlaque);
                 if (showPlaque)
                 {
-                    float lift = st.PlaqueDissolve * 0.35f;
-                    _plaqueGo.transform.localPosition = new Vector3(0f, 1.46f + lift, -1.78f);
+                    if (Camera.main != null)
+                    {
+                        Transform camT = Camera.main.transform;
+                        var headP = new Float3(camT.position.x, camT.position.y, camT.position.z);
+                        var headF = new Float3(camT.forward.x, camT.forward.y, camT.forward.z);
+                        if (st.InStandby && !_wasInStandby)
+                        {
+                            _plaqueFollow.Reset(headP, headF);
+                        }
+                        StandbyPlaquePose pose = _plaqueFollow.Update(headP, headF, dt, _reducedMotion);
+                        float lift = st.PlaqueDissolve * 0.35f;
+                        _plaqueGo.transform.position = new Vector3(pose.Position.X, pose.Position.Y + lift, pose.Position.Z);
+                        _plaqueGo.transform.rotation = Quaternion.Euler(1.7f, pose.YawDeg, 0f);
+                    }
+                    else
+                    {
+                        float lift = st.PlaqueDissolve * 0.35f;
+                        _plaqueGo.transform.localPosition = new Vector3(0f, 1.46f + lift, -1.78f);
+                        _plaqueGo.transform.localRotation = Quaternion.Euler(1.7f, 0f, 0f);
+                    }
                     float baseScale = 2.66f / 1400f;
                     _plaqueGo.transform.localScale = Vector3.one * (baseScale * (1f + st.PlaqueDissolve * 0.08f));
                     if (_plaqueGroup != null) _plaqueGroup.alpha = st.PlaqueOpacity;
 
-                    float breath = 0.66f + 0.34f * Mathf.Sin(Time.time * 1.7f);
+                    float breath = _reducedMotion ? 0.85f : (0.66f + 0.34f * Mathf.Sin(Time.time * 1.7f));
                     if (_plaqueCta != null)
                         _plaqueCta.color = new Color(0.95f, 0.82f, 0.56f, breath);
                     if (_plaqueStarGlow != null)
@@ -219,9 +393,17 @@ namespace Lumina.Cinema
                         if (clicked) OnPlaqueIgnited?.Invoke();
                     }
                 }
+                else if (!st.InStandby)
+                {
+                    _plaqueFollow.Invalidate();
+                }
+                _wasInStandby = st.InStandby;
             }
 
-            // 3. 1:1 Volumetric 3D Hyperspace Wormhole Tunnel + Gliding Sunlit Rocky Cavern (antigravity/timeline.js + tunnel.js + grotto.js)
+            // 3. Prologue Variants:
+            //    - 18s antigravity: Volumetric Wormhole Tunnel + Sunlit Rocky Cavern (AntigravityGrottoRig)
+            //    - 20s default: Compact Nebula Portal -> Star Vault Dome + Double-Sided 3D Flipbook
+            //    - 24s codex/codebuddy: Extended Wormhole Flight -> Cavern + Star Vault + Double-Sided 3D Flipbook
             Vector3 vrAnchorOffset = Vector3.zero;
             if (Camera.main != null && XRSettings.isDeviceActive)
             {
@@ -229,127 +411,40 @@ namespace Lumina.Cinema
                 vrAnchorOffset = new Vector3(camP.x, camP.y - 1.55f, camP.z + 4.2f);
             }
 
-            if (st.HasPrologue)
+            if (st.HasPrologue && st.IsAntigravityPrologue)
             {
-                // Map any prologue duration (18s antigravity / 20s default / 24s codex) onto exact 18s antigravity flight + sunlit cavern
-                float mappedT = st.IsAntigravityPrologue
-                    ? st.PrologueTimeSec
-                    : (st.PrologueTimeSec / Mathf.Max(1f, st.PrologueDurationSec)) * AntigravityGrottoRig.Duration;
-                AntigravityGrottoRig.TimelineSample tl = AntigravityGrottoRig.Sample(mappedT);
-
-                if (_tunnelRoot != null)
-                {
-                    bool showTunnel = tl.NebulaAlpha > 0.002f || tl.Rush > 0.002f || tl.AccentStarsAlpha > 0.002f;
-                    if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
-                    if (showTunnel)
-                    {
-                        _tunnelRoot.transform.position = vrAnchorOffset;
-                        if (_nebulaMat != null)
-                        {
-                            _nebulaMat.SetFloat(IdTravel, tl.Travel);
-                            _nebulaMat.SetFloat(IdSpeedNorm, tl.SpeedNorm);
-                            _nebulaMat.SetFloat(IdClock, tl.Clock);
-                            _nebulaMat.SetFloat(IdNebulaAlpha, tl.NebulaAlpha);
-                            _nebulaMat.SetFloat(IdOpenProgress, tl.OpenProgress);
-                            _nebulaMat.SetFloat(IdPartProgress, tl.PartProgress);
-                            _nebulaMat.SetFloat(IdGain, Application.isMobilePlatform ? 1.65f : 1.15f);
-                        }
-                        if (_streakMat != null)
-                        {
-                            _streakMat.SetFloat(IdFiniteWave, 1.0f);
-                            _streakMat.SetFloat(IdTravel, tl.Travel - AntigravityGrottoRig.PeakTravel);
-                            _streakMat.SetFloat(IdSpeed, tl.Speed);
-                            _streakMat.SetFloat(IdAlpha, tl.Rush);
-                            _streakMat.SetFloat(IdGain, 1.35f);
-                        }
-                        if (_sparkleMat != null)
-                        {
-                            _sparkleMat.SetFloat(IdTravel, tl.Travel);
-                            _sparkleMat.SetFloat(IdClock, tl.Clock);
-                            _sparkleMat.SetFloat(IdAlpha, Mathf.Max(tl.NebulaAlpha * 0.65f, tl.AccentStarsAlpha * 0.78f));
-                            _sparkleMat.SetFloat(IdBurst, tl.NebulaAlpha);
-                            _sparkleMat.SetFloat(IdGain, 1.15f);
-                        }
-                    }
-                }
-
-                // Sunlit Rocky Cavern physically glides in from ahead as hyperspace speed decelerates to 0 m/s!
-                _grottoRig?.Update(tl, gain: 1.15f, vrAnchorOffset);
+                if (_starVaultRoot != null && _starVaultRoot.activeSelf) _starVaultRoot.SetActive(false);
+                AntigravityGrottoRig.TimelineSample tl = AntigravityGrottoRig.Sample(st.PrologueTimeSec);
+                UpdateAntigravityTunnelAndGrotto(tl, vrAnchorOffset);
+            }
+            else if (st.HasPrologue && st.IsDefaultPrologue)
+            {
+                // 20s default: short nebula portal (1.15..5.60s) -> Star Vault Dome (4.85..18.60s) + Double-Sided Folio
+                _grottoRig?.Hide();
+                UpdateExpressStyleTunnel(st.TunnelAlpha, st.TunnelProgress, st.TunnelImpactBurst, vrAnchorOffset);
+                UpdateStarVaultDome(st.VaultAlpha, vrAnchorOffset, Time.time);
+            }
+            else if (st.HasPrologue && st.Is24sVariantPrologue)
+            {
+                // 24s codex/codebuddy: extended flight (1.60..12.60s) -> cavern arrival + star vault (10.0..22.3s) + double-sided folio (11.8..19.8s)
+                float mappedGrottoT = st.PrologueTimeSec < 12.6f
+                    ? st.PrologueTimeSec * (11.2f / 12.6f)
+                    : 11.2f + Mathf.Clamp01((st.PrologueTimeSec - 12.6f) / 9.7f) * 4.4f;
+                AntigravityGrottoRig.TimelineSample tl = AntigravityGrottoRig.Sample(mappedGrottoT);
+                tl.GrottoAlpha *= Mathf.Clamp01(st.VaultAlpha * 1.1f);
+                tl.BeamAlpha *= Mathf.Clamp01(st.VaultAlpha * 0.9f);
+                UpdateAntigravityTunnelAndGrotto(tl, vrAnchorOffset);
+                UpdateStarVaultDome(st.VaultAlpha * 0.72f, vrAnchorOffset, Time.time);
             }
             else
             {
                 _grottoRig?.Hide();
-                if (_tunnelRoot != null)
-                {
-                    bool showTunnel = st.TunnelAlpha > 0.004f || st.TunnelImpactBurst > 0.004f;
-                    if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
-                    if (showTunnel)
-                    {
-                        _tunnelRoot.transform.position = vrAnchorOffset;
-                        float p = Mathf.Clamp01(st.TunnelProgress);
-                        float openProg = SmoothStep(0.02f, 0.34f, p);
-                        float partProg = SmoothStep(0.70f, 0.99f, p);
-                        float speedNorm = Mathf.Clamp01(SmoothStep(0.05f, 0.35f, p) * (1f - SmoothStep(0.68f, 0.98f, p)));
-                        float speed = 10f + 56f * speedNorm;
-                        float travel = p * 210f + Time.time * 4.5f;
-                        float rushAlpha = st.TunnelAlpha * (0.35f + 0.95f * speedNorm);
-
-                        if (_nebulaMat != null)
-                        {
-                            _nebulaMat.SetFloat(IdTravel, travel);
-                            _nebulaMat.SetFloat(IdSpeedNorm, speedNorm);
-                            _nebulaMat.SetFloat(IdClock, Time.time);
-                            _nebulaMat.SetFloat(IdNebulaAlpha, st.TunnelAlpha * 1.05f);
-                            _nebulaMat.SetFloat(IdOpenProgress, openProg);
-                            _nebulaMat.SetFloat(IdPartProgress, partProg);
-                            _nebulaMat.SetFloat(IdGain, 1.20f + st.TunnelImpactBurst * 0.8f);
-                        }
-                        if (_streakMat != null)
-                        {
-                            _streakMat.SetFloat(IdFiniteWave, 0.0f);
-                            _streakMat.SetFloat(IdTravel, travel * 1.25f);
-                            _streakMat.SetFloat(IdSpeed, speed);
-                            _streakMat.SetFloat(IdAlpha, rushAlpha);
-                            _streakMat.SetFloat(IdGain, 1.35f + st.TunnelImpactBurst * 0.6f);
-                        }
-                        if (_sparkleMat != null)
-                        {
-                            _sparkleMat.SetFloat(IdTravel, travel);
-                            _sparkleMat.SetFloat(IdClock, Time.time);
-                            _sparkleMat.SetFloat(IdAlpha, Mathf.Max(st.TunnelAlpha, st.TunnelImpactBurst));
-                            _sparkleMat.SetFloat(IdBurst, st.TunnelImpactBurst + 0.25f * speedNorm);
-                            _sparkleMat.SetFloat(IdGain, 1.2f);
-                        }
-                    }
-                }
+                if (_starVaultRoot != null && _starVaultRoot.activeSelf) _starVaultRoot.SetActive(false);
+                UpdateExpressStyleTunnel(st.TunnelAlpha, st.TunnelProgress, st.TunnelImpactBurst, vrAnchorOffset);
             }
 
-            // 4. Floating Holographic Artist Folio Card
-            if (_bookGo != null)
-            {
-                bool showBook = st.BookAlpha > 0.01f;
-                if (_bookGo.activeSelf != showBook) _bookGo.SetActive(showBook);
-                if (showBook)
-                {
-                    float hoverY = Mathf.Sin(Time.time * 1.4f) * 0.035f;
-                    _bookGo.transform.localPosition = new Vector3(0f, 1.48f + hoverY, -2.35f);
-                    float targetFlip = CardFlipped ? 180f : 0f;
-                    _cardFlipAngle = Mathf.MoveTowards(_cardFlipAngle, targetFlip, dt * (180f / 0.64f));
-                    _bookGo.transform.localRotation = Quaternion.Euler(0f, _cardFlipAngle + Mathf.Sin(Time.time * 0.8f) * 4f, 0f);
-                    if (_bookGroup != null) _bookGroup.alpha = st.BookAlpha;
-                    if (_bookHint != null)
-                    {
-                        _bookHint.text = st.CanTurnCard
-                            ? (CardFlipped ? "已翻阅 · 点击翻回封面" : "点击或捏合 · 翻阅演出画册")
-                            : "L U M I N A  ·  剧 目 画 册";
-                    }
-                    if (st.CanTurnCard && hasRay && _bookCollider != null && _bookCollider.Raycast(ray, out _, 8f))
-                    {
-                        PointerOverInteractiveOpening = true;
-                        if (clicked) FlipArtistCard();
-                    }
-                }
-            }
+            // 4. Double-Sided 3D Hinged Star Folio Flipbook (20s default & 24s codex/codebuddy)
+            UpdateDoubleSidedFolio(st, input, hasRay, ray, clicked, dt, vrAnchorOffset);
 
             // 5. Calligraphic Prologue Title Overlay
             if (_titleGo != null)
@@ -383,6 +478,217 @@ namespace Lumina.Cinema
 
             // 7. Prominent One-Click "跳过序章" Floating Pill Button (visible throughout 18s wormhole prologue)
             UpdateSkipPrologueButton(st, hasRay, ray, clicked);
+        }
+
+        private void UpdateAntigravityTunnelAndGrotto(in AntigravityGrottoRig.TimelineSample tl, Vector3 vrAnchorOffset)
+        {
+            if (_tunnelRoot != null)
+            {
+                bool showTunnel = tl.NebulaAlpha > 0.002f || tl.Rush > 0.002f || tl.AccentStarsAlpha > 0.002f;
+                if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
+                if (showTunnel)
+                {
+                    _tunnelRoot.transform.position = vrAnchorOffset;
+                    if (_nebulaMat != null)
+                    {
+                        _nebulaMat.SetFloat(IdTravel, tl.Travel);
+                        _nebulaMat.SetFloat(IdSpeedNorm, tl.SpeedNorm);
+                        _nebulaMat.SetFloat(IdClock, tl.Clock);
+                        _nebulaMat.SetFloat(IdNebulaAlpha, tl.NebulaAlpha);
+                        _nebulaMat.SetFloat(IdOpenProgress, tl.OpenProgress);
+                        _nebulaMat.SetFloat(IdPartProgress, tl.PartProgress);
+                        _nebulaMat.SetFloat(IdGain, Application.isMobilePlatform ? 1.65f : 1.15f);
+                    }
+                    if (_streakMat != null)
+                    {
+                        _streakMat.SetFloat(IdFiniteWave, 1.0f);
+                        _streakMat.SetFloat(IdTravel, tl.Travel - AntigravityGrottoRig.PeakTravel);
+                        _streakMat.SetFloat(IdSpeed, tl.Speed);
+                        _streakMat.SetFloat(IdAlpha, tl.Rush);
+                        _streakMat.SetFloat(IdGain, 1.35f);
+                    }
+                    if (_sparkleMat != null)
+                    {
+                        _sparkleMat.SetFloat(IdTravel, tl.Travel);
+                        _sparkleMat.SetFloat(IdClock, tl.Clock);
+                        _sparkleMat.SetFloat(IdAlpha, Mathf.Max(tl.NebulaAlpha * 0.65f, tl.AccentStarsAlpha * 0.78f));
+                        _sparkleMat.SetFloat(IdBurst, tl.NebulaAlpha);
+                        _sparkleMat.SetFloat(IdGain, 1.15f);
+                    }
+                }
+            }
+            _grottoRig?.Update(tl, gain: 1.15f, vrAnchorOffset);
+        }
+
+        private void UpdateExpressStyleTunnel(float tunnelAlpha, float tunnelProgress, float burst, Vector3 vrAnchorOffset)
+        {
+            if (_tunnelRoot == null) return;
+            bool showTunnel = tunnelAlpha > 0.004f || burst > 0.004f;
+            if (_tunnelRoot.activeSelf != showTunnel) _tunnelRoot.SetActive(showTunnel);
+            if (!showTunnel) return;
+
+            _tunnelRoot.transform.position = vrAnchorOffset;
+            float p = Mathf.Clamp01(tunnelProgress);
+            float openProg = SmoothStep(0.02f, 0.34f, p);
+            float partProg = SmoothStep(0.70f, 0.99f, p);
+            float speedNorm = Mathf.Clamp01(SmoothStep(0.05f, 0.35f, p) * (1f - SmoothStep(0.68f, 0.98f, p)));
+            float speed = 10f + 56f * speedNorm;
+            float travel = p * 210f + Time.time * 4.5f;
+            float rushAlpha = tunnelAlpha * (0.35f + 0.95f * speedNorm);
+
+            if (_nebulaMat != null)
+            {
+                _nebulaMat.SetFloat(IdTravel, travel);
+                _nebulaMat.SetFloat(IdSpeedNorm, speedNorm);
+                _nebulaMat.SetFloat(IdClock, Time.time);
+                _nebulaMat.SetFloat(IdNebulaAlpha, tunnelAlpha * 1.05f);
+                _nebulaMat.SetFloat(IdOpenProgress, openProg);
+                _nebulaMat.SetFloat(IdPartProgress, partProg);
+                _nebulaMat.SetFloat(IdGain, 1.20f + burst * 0.8f);
+            }
+            if (_streakMat != null)
+            {
+                _streakMat.SetFloat(IdFiniteWave, 0.0f);
+                _streakMat.SetFloat(IdTravel, travel * 1.25f);
+                _streakMat.SetFloat(IdSpeed, speed);
+                _streakMat.SetFloat(IdAlpha, rushAlpha);
+                _streakMat.SetFloat(IdGain, 1.35f + burst * 0.6f);
+            }
+            if (_sparkleMat != null)
+            {
+                _sparkleMat.SetFloat(IdTravel, travel);
+                _sparkleMat.SetFloat(IdClock, Time.time);
+                _sparkleMat.SetFloat(IdAlpha, Mathf.Max(tunnelAlpha, burst));
+                _sparkleMat.SetFloat(IdBurst, burst + 0.25f * speedNorm);
+                _sparkleMat.SetFloat(IdGain, 1.2f);
+            }
+        }
+
+        private void UpdateStarVaultDome(float vaultAlpha, Vector3 vrAnchorOffset, float clockSec)
+        {
+            if (_starVaultRoot == null) return;
+            bool show = vaultAlpha > 0.004f;
+            if (_starVaultRoot.activeSelf != show) _starVaultRoot.SetActive(show);
+            if (!show) return;
+
+            _starVaultRoot.transform.position = vrAnchorOffset;
+            if (_vaultDomeMat != null)
+            {
+                _vaultDomeMat.SetFloat(IdClock, _reducedMotion ? 0f : clockSec);
+                _vaultDomeMat.SetFloat(IdGain, Mathf.Clamp01(vaultAlpha));
+            }
+            if (_vaultGoldMat != null)
+            {
+                _vaultGoldMat.color = new Color(0.92f * vaultAlpha, 0.76f * vaultAlpha, 0.44f * vaultAlpha, vaultAlpha);
+            }
+            if (_vaultCrystalMat != null)
+            {
+                _vaultCrystalMat.color = new Color(0.68f * vaultAlpha, 0.84f * vaultAlpha, 1.0f * vaultAlpha, 0.72f * vaultAlpha);
+            }
+            for (int i = 0; i < _vaultCrystals.Count; i++)
+            {
+                Transform c = _vaultCrystals[i];
+                if (c == null) continue;
+                float phase = i * 2.41f;
+                float side = (i % 2 == 0) ? 1f : -1f;
+                float baseY = 0.85f + (i * 0.37f) % 1.85f;
+                float bob = _reducedMotion ? 0f : Mathf.Sin(clockSec * 0.85f + phase) * 0.06f;
+                c.localPosition = new Vector3(
+                    side * (1.88f + 0.56f * Mathf.Cos(i * 2.17f)),
+                    baseY + bob,
+                    -1.45f + 0.72f * Mathf.Sin(i * 1.73f));
+                if (!_reducedMotion)
+                    c.localRotation = Quaternion.Euler(14f * i + clockSec * 12f, 38f * i + clockSec * 18f, 9f * i);
+            }
+        }
+
+        private void UpdateDoubleSidedFolio(
+            OpeningFrameState st,
+            XrInputAdapter input,
+            bool hasRay,
+            Ray ray,
+            bool clicked,
+            float dt,
+            Vector3 vrAnchorOffset)
+        {
+            if (_folioRoot == null) return;
+            bool showBook = st.BookAlpha > 0.01f;
+            if (_folioRoot.activeSelf != showBook) _folioRoot.SetActive(showBook);
+            if (!showBook) return;
+
+            // Keyboard left/right arrows also turn double-sided book pages interactively
+            if (st.CanTurnCard && input != null)
+            {
+                if (input.PageNextPressed) FlipBookNext();
+                else if (input.PagePrevPressed) FlipBookPrev();
+            }
+
+            _flipbook.Update(dt, st.BookAutoProgress, _reducedMotion);
+
+            float hoverY = _reducedMotion ? 0f : Mathf.Sin(Time.time * 1.35f) * 0.025f;
+            float arrivalScale = Mathf.Lerp(0.72f, 1.0f, SmoothStep(0f, 0.85f, st.BookAlpha));
+            _folioRoot.transform.position = vrAnchorOffset + new Vector3(0f, 1.44f + hoverY, -2.28f);
+            _folioRoot.transform.localScale = Vector3.one * arrivalScale;
+            float swayYaw = _reducedMotion ? 0f : Mathf.Sin(Time.time * 0.65f) * 3.2f;
+            _folioRoot.transform.localRotation = Quaternion.Euler(-7f, swayYaw, 0f);
+
+            int count = _folioLeaves.Count;
+            // Find topmost resting right leaf (smallest i with angle < 1 deg) and topmost resting left leaf (largest i with angle > 179 deg)
+            int topRightResting = count;
+            int topLeftResting = -1;
+            for (int i = 0; i < count; i++)
+            {
+                float a = _flipbook.GetLeafAngleDeg(i);
+                if (a <= 1f && i < topRightResting) topRightResting = i;
+                if (a >= 179f && i > topLeftResting) topLeftResting = i;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                var leaf = _folioLeaves[i];
+                float angle = _flipbook.GetLeafAngleDeg(i);
+                float p = _flipbook.GetLeafSmoothProgress(i);
+                bool flipping = angle > 1f && angle < 179f;
+                bool frontSide = angle <= 90f;
+
+                // Show flipping leaves + the topmost leaf on each stack (and the leaf directly beneath a flipping leaf)
+                bool showFront = frontSide && (flipping || i == topRightResting || (i == topRightResting + 1 && _flipbook.IsFlipping));
+                bool showBack = !frontSide && (flipping || i == topLeftResting || (i == topLeftResting - 1 && _flipbook.IsFlipping));
+
+                // Smoothly interpolate page stack depth so turned and unturned leaves never Z-fight
+                float zRight = -0.005f * (count - 1 - i) - 0.006f;
+                float zLeft = -0.005f * i - 0.006f;
+                float zLift = -Mathf.Sin(p * Mathf.PI) * 0.036f;
+                leaf.Pivot.localPosition = new Vector3(0f, 0f, Mathf.Lerp(zRight, zLeft, p) + zLift);
+                leaf.Pivot.localRotation = Quaternion.Euler(0f, angle, 0f);
+
+                if (leaf.FrontCanvas != null)
+                    leaf.FrontCanvas.sortingOrder = flipping ? 32 : (20 + (count - 1 - i));
+                if (leaf.BackCanvas != null)
+                    leaf.BackCanvas.sortingOrder = flipping ? 32 : (20 + i);
+
+                if (leaf.FrontGo != null && leaf.FrontGo.activeSelf != showFront)
+                    leaf.FrontGo.SetActive(showFront);
+                if (leaf.BackGo != null && leaf.BackGo.activeSelf != showBack)
+                    leaf.BackGo.SetActive(showBack);
+
+                if (leaf.FrontGroup != null) leaf.FrontGroup.alpha = st.BookAlpha;
+                if (leaf.BackGroup != null) leaf.BackGroup.alpha = st.BookAlpha;
+            }
+
+            if (_folioHintText != null)
+            {
+                string pageTxt = $"第 {_flipbook.CurrentPage + 1} / {_flipbook.LeafCount + 1} 跨页";
+                _folioHintText.text = st.CanTurnCard
+                    ? $"{pageTxt}  ·  点击画册或按 ← / → 翻页"
+                    : $"L U M I N A  星 穹 画 册  ·  {pageTxt}";
+            }
+
+            if (st.CanTurnCard && hasRay && _folioCollider != null && _folioCollider.Raycast(ray, out _, 8f))
+            {
+                PointerOverInteractiveOpening = true;
+                if (clicked) FlipBookNext();
+            }
         }
 
         private void UpdateSkipPrologueButton(OpeningFrameState st, bool hasRay, Ray ray, bool clicked)
@@ -506,30 +812,11 @@ namespace Lumina.Cinema
             // 3. 1:1 Volumetric 4-Layer 3D Hyperspace Wormhole Tunnel
             BuildVolumetricWormholeTunnel();
 
-            // 4. Refined Hairline-Gold Glass Artist Folio Card
-            Texture2D bookTex = CreateHairlineGlassCard(512, 682,
-                LuminaUiHelper.Hex(0x101A2E, 0.88f),
-                LuminaUiHelper.Hex(0x070C17, 0.94f),
-                LuminaUiHelper.Hex(0xE8C88A, 0.72f), 26, 2.5f);
-            _ownedTextures.Add(bookTex);
+            // 3B. Star Vault Sanctuary Dome + Oculus + Floating Prism Crystals (for 20s default & 24s codex openings)
+            BuildStarVaultDome();
 
-            _bookGo = CreateWorldCanvas("PrologueArtistCard", 0.84f, 1.12f, 512, 682, out _bookGroup);
-            _bookCollider = _bookGo.AddComponent<BoxCollider>();
-            _bookCollider.size = new Vector3(512f, 682f, 20f);
-            LuminaUiHelper.AddUiRawImage(_bookGo.transform, "CardBg", bookTex, Color.white,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            LuminaUiHelper.AddUiRawImage(_bookGo.transform, "CardRule", taperRuleTex, new Color(1, 1, 1, 0.65f),
-                new Vector2(0.18f, 0.79f), new Vector2(0.82f, 0.798f), Vector2.zero, Vector2.zero);
-            LuminaUiHelper.AddUiText(_bookGo.transform, "CardTop", "P R O L O G U E   F O L I O", 20,
-                LuminaUiHelper.Hex(0xE6C687), TextAnchor.MiddleCenter,
-                new Vector2(0.08f, 0.82f), new Vector2(0.92f, 0.90f), Vector2.zero, Vector2.zero);
-            _bookTitle = LuminaUiHelper.AddUiText(_bookGo.transform, "CardTitle", "水月引", 54,
-                LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleCenter,
-                new Vector2(0.08f, 0.34f), new Vector2(0.92f, 0.74f), Vector2.zero, Vector2.zero, FontStyle.Bold);
-            _bookHint = LuminaUiHelper.AddUiText(_bookGo.transform, "CardHint", "点击或捏合 · 翻阅演出画册", 22,
-                LuminaUiHelper.Hex(0xDFC48E), TextAnchor.MiddleCenter,
-                new Vector2(0.08f, 0.10f), new Vector2(0.92f, 0.22f), Vector2.zero, Vector2.zero);
-            _bookGo.SetActive(false);
+            // 4. Double-Sided 3D Hinged Star Folio Flipbook (front/back real 3D turning leaves)
+            BuildDoubleSidedStarFolio(taperRuleTex);
 
             // 5. Calligraphic Prologue Title Overlay
             _titleGo = CreateWorldCanvas("PrologueTitle", 2.20f, 0.60f, 1100, 300, out _titleGroup);
@@ -640,6 +927,242 @@ namespace Lumina.Cinema
 
             // Build 1:1 Sunlit Rocky Cavern / Grotto (ar/xr/objects/stage/openings/antigravity/grotto.js)
             _grottoRig = new AntigravityGrottoRig(_root.transform, _cloudNoiseTex);
+        }
+
+        private void BuildStarVaultDome()
+        {
+            _starVaultRoot = new GameObject("StarVaultSanctuaryDome");
+            _starVaultRoot.transform.SetParent(_root.transform, false);
+
+            Shader domeSh = Shader.Find("Lumina/CinemaDome");
+            if (domeSh != null)
+            {
+                var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                dome.name = "VaultCelestialSphere";
+                Destroy(dome.GetComponent<Collider>());
+                dome.transform.SetParent(_starVaultRoot.transform, false);
+                dome.transform.localPosition = new Vector3(0f, 1.4f, -4.2f);
+                dome.transform.localScale = Vector3.one * 34f;
+                _vaultDomeMat = new Material(domeSh);
+                _vaultDomeMat.SetFloat(IdGain, 1f);
+                dome.GetComponent<Renderer>().sharedMaterial = _vaultDomeMat;
+            }
+
+            Shader solidSh = simpleColorShader ?? Shader.Find("Sprites/Default");
+            if (solidSh != null)
+            {
+                _vaultGoldMat = new Material(solidSh) { color = new Color(0.92f, 0.76f, 0.44f, 1f) };
+                _vaultGoldMat.SetFloat("_Lit", 0.55f);
+
+                // Overhead celestial oculus arch ring
+                const int segs = 36;
+                const float r = 3.85f;
+                float segLen = 2f * Mathf.PI * r / segs;
+                var oculusRoot = new GameObject("VaultOculusRing").transform;
+                oculusRoot.SetParent(_starVaultRoot.transform, false);
+                oculusRoot.localPosition = new Vector3(0f, 4.45f, -2.6f);
+                for (int i = 0; i < segs; i++)
+                {
+                    float a = (i / (float)segs) * Mathf.PI * 2f;
+                    var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Destroy(seg.GetComponent<Collider>());
+                    seg.transform.SetParent(oculusRoot, false);
+                    seg.transform.localPosition = new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
+                    seg.transform.localRotation = Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
+                    seg.transform.localScale = new Vector3(segLen * 1.05f, 0.08f, 0.14f);
+                    seg.GetComponent<Renderer>().sharedMaterial = _vaultGoldMat;
+                }
+
+                // 12 flanking iridescent prism fragments (aligned with intro-gallery.js)
+                _vaultCrystalMat = new Material(solidSh) { color = new Color(0.68f, 0.84f, 1.0f, 0.72f) };
+                _vaultCrystalMat.SetFloat("_Lit", 0.85f);
+                for (int i = 0; i < 12; i++)
+                {
+                    var shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    shard.name = $"VaultPrism_{i}";
+                    Destroy(shard.GetComponent<Collider>());
+                    shard.transform.SetParent(_starVaultRoot.transform, false);
+                    float s = 0.036f + 0.018f * Mathf.Sin(i * 2.1f);
+                    shard.transform.localScale = new Vector3(s, s * 3.4f, s * 0.72f);
+                    shard.GetComponent<Renderer>().sharedMaterial = _vaultCrystalMat;
+                    _vaultCrystals.Add(shard.transform);
+                }
+            }
+
+            _starVaultRoot.SetActive(false);
+        }
+
+        private void BuildDoubleSidedStarFolio(Texture2D taperRuleTex)
+        {
+            const float leafW = 0.56f;
+            const float leafH = 0.74f;
+            const int pxW = 560;
+            const int pxH = 740;
+
+            Texture2D frontPageTex = CreateHairlineGlassCard(512, 682,
+                LuminaUiHelper.Hex(0x13203A, 1.00f),
+                LuminaUiHelper.Hex(0x0A1122, 1.00f),
+                LuminaUiHelper.Hex(0xECCB88, 0.92f), 18f, 3.2f);
+            Texture2D backPageTex = CreateHairlineGlassCard(512, 682,
+                LuminaUiHelper.Hex(0x1C172B, 1.00f),
+                LuminaUiHelper.Hex(0x0E0B18, 1.00f),
+                LuminaUiHelper.Hex(0xA6DDF0, 0.88f), 18f, 3.2f);
+            Texture2D hintPillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 72,
+                LuminaUiHelper.Hex(0x12192A, 0.90f),
+                LuminaUiHelper.Hex(0x080D18, 0.94f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.68f), 0.44f);
+            _ownedTextures.Add(frontPageTex);
+            _ownedTextures.Add(backPageTex);
+            _ownedTextures.Add(hintPillTex);
+
+            _folioRoot = new GameObject("DoubleSidedStarFolio");
+            _folioRoot.transform.SetParent(_root.transform, false);
+
+            // Physical leather+gold hardcover boards and central gilded spine
+            Shader solidSh = simpleColorShader ?? Shader.Find("Sprites/Default");
+            if (solidSh != null)
+            {
+                _folioBoardMat = new Material(solidSh) { color = new Color(0.055f, 0.072f, 0.135f, 1f) };
+                _folioBoardMat.SetFloat("_Lit", 0.65f);
+                _folioGoldMat = new Material(solidSh) { color = new Color(0.91f, 0.74f, 0.40f, 1f) };
+                _folioGoldMat.SetFloat("_Lit", 0.75f);
+
+                var leftBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                leftBoard.name = "FolioLeftCover";
+                Destroy(leftBoard.GetComponent<Collider>());
+                leftBoard.transform.SetParent(_folioRoot.transform, false);
+                leftBoard.transform.localPosition = new Vector3(-(leafW * 0.5f + 0.015f), 0f, 0.016f);
+                leftBoard.transform.localScale = new Vector3(leafW + 0.03f, leafH + 0.04f, 0.016f);
+                leftBoard.GetComponent<Renderer>().sharedMaterial = _folioBoardMat;
+
+                var rightBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rightBoard.name = "FolioRightCover";
+                Destroy(rightBoard.GetComponent<Collider>());
+                rightBoard.transform.SetParent(_folioRoot.transform, false);
+                rightBoard.transform.localPosition = new Vector3(leafW * 0.5f + 0.015f, 0f, 0.016f);
+                rightBoard.transform.localScale = new Vector3(leafW + 0.03f, leafH + 0.04f, 0.016f);
+                rightBoard.GetComponent<Renderer>().sharedMaterial = _folioBoardMat;
+
+                var spine = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                spine.name = "FolioGildedSpine";
+                Destroy(spine.GetComponent<Collider>());
+                spine.transform.SetParent(_folioRoot.transform, false);
+                spine.transform.localPosition = new Vector3(0f, 0f, 0.012f);
+                spine.transform.localScale = new Vector3(0.032f, (leafH + 0.05f) * 0.5f, 0.032f);
+                spine.GetComponent<Renderer>().sharedMaterial = _folioGoldMat;
+            }
+
+            // Build 4 hinged double-sided leaves (each leaf has independent Front and Back 3D canvases!)
+            _folioLeaves.Clear();
+            for (int i = 0; i < FlipbookStateMachine.DefaultLeafCount; i++)
+            {
+                var pivotGo = new GameObject($"FolioLeafPivot_{i}");
+                pivotGo.transform.SetParent(_folioRoot.transform, false);
+
+                // Front face (visible when leaf angle in [0, 90] deg)
+                var frontGo = new GameObject($"Leaf_{i}_Front", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+                frontGo.transform.SetParent(pivotGo.transform, false);
+                frontGo.transform.localPosition = new Vector3(leafW * 0.5f, 0f, -0.002f);
+                frontGo.transform.localRotation = Quaternion.identity;
+                var frontCanvas = frontGo.GetComponent<Canvas>();
+                frontCanvas.renderMode = RenderMode.WorldSpace;
+                frontCanvas.sortingOrder = 20 + i;
+                var frt = frontGo.GetComponent<RectTransform>();
+                frt.sizeDelta = new Vector2(pxW, pxH);
+                frt.localScale = Vector3.one * (leafW / pxW);
+                var fGroup = frontGo.GetComponent<CanvasGroup>();
+
+                LuminaUiHelper.AddUiRawImage(frontGo.transform, "Bg", frontPageTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                LuminaUiHelper.AddUiRawImage(frontGo.transform, "Rule", taperRuleTex, Color.white,
+                    new Vector2(0.14f, 0.77f), new Vector2(0.86f, 0.780f), Vector2.zero, Vector2.zero);
+                var fEye = LuminaUiHelper.AddUiText(frontGo.transform, "Eyebrow", "L U M I N A", 20,
+                    LuminaUiHelper.Hex(0xF0D292), TextAnchor.MiddleCenter,
+                    new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.90f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                var fTitle = LuminaUiHelper.AddUiText(frontGo.transform, "Title", "星穹画册", 46,
+                    LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleCenter,
+                    new Vector2(0.06f, 0.58f), new Vector2(0.94f, 0.75f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                var fBody = LuminaUiHelper.AddUiText(frontGo.transform, "Body", "", 24,
+                    LuminaUiHelper.Hex(0xD8E4F6), TextAnchor.UpperCenter,
+                    new Vector2(0.09f, 0.14f), new Vector2(0.91f, 0.55f), Vector2.zero, Vector2.zero);
+                fBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+                fBody.verticalOverflow = VerticalWrapMode.Truncate;
+                LuminaUiHelper.AddUiText(frontGo.transform, "PageNum", $"F · {i * 2 + 1:D2}", 20,
+                    LuminaUiHelper.Hex(0xC9B080), TextAnchor.MiddleRight,
+                    new Vector2(0.60f, 0.04f), new Vector2(0.92f, 0.11f), Vector2.zero, Vector2.zero);
+
+                // Back face (rotated 180 deg around Y, visible when leaf angle in (90, 180] deg)
+                var backGo = new GameObject($"Leaf_{i}_Back", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+                backGo.transform.SetParent(pivotGo.transform, false);
+                backGo.transform.localPosition = new Vector3(leafW * 0.5f, 0f, 0.002f);
+                backGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                var backCanvas = backGo.GetComponent<Canvas>();
+                backCanvas.renderMode = RenderMode.WorldSpace;
+                backCanvas.sortingOrder = 20 + i;
+                var brt = backGo.GetComponent<RectTransform>();
+                brt.sizeDelta = new Vector2(pxW, pxH);
+                brt.localScale = Vector3.one * (leafW / pxW);
+                var bGroup = backGo.GetComponent<CanvasGroup>();
+
+                LuminaUiHelper.AddUiRawImage(backGo.transform, "Bg", backPageTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                LuminaUiHelper.AddUiRawImage(backGo.transform, "Rule", taperRuleTex, new Color(0.75f, 0.92f, 1f, 0.85f),
+                    new Vector2(0.14f, 0.77f), new Vector2(0.86f, 0.780f), Vector2.zero, Vector2.zero);
+                var bEye = LuminaUiHelper.AddUiText(backGo.transform, "Eyebrow", "S P R E A D", 20,
+                    LuminaUiHelper.Hex(0xA4E0F5), TextAnchor.MiddleCenter,
+                    new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.90f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                var bTitle = LuminaUiHelper.AddUiText(backGo.transform, "Title", "序章", 44,
+                    LuminaUiHelper.Hex(0xFFF6E0), TextAnchor.MiddleCenter,
+                    new Vector2(0.06f, 0.58f), new Vector2(0.94f, 0.75f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                var bBody = LuminaUiHelper.AddUiText(backGo.transform, "Body", "", 24,
+                    LuminaUiHelper.Hex(0xDCEAF8), TextAnchor.UpperCenter,
+                    new Vector2(0.09f, 0.14f), new Vector2(0.91f, 0.55f), Vector2.zero, Vector2.zero);
+                bBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+                bBody.verticalOverflow = VerticalWrapMode.Truncate;
+                LuminaUiHelper.AddUiText(backGo.transform, "PageNum", $"B · {i * 2 + 2:D2}", 20,
+                    LuminaUiHelper.Hex(0x98C4DA), TextAnchor.MiddleLeft,
+                    new Vector2(0.08f, 0.04f), new Vector2(0.40f, 0.11f), Vector2.zero, Vector2.zero);
+                backGo.SetActive(false);
+
+                _folioLeaves.Add(new FolioLeafEntry
+                {
+                    Pivot = pivotGo.transform,
+                    FrontGo = frontGo,
+                    BackGo = backGo,
+                    FrontCanvas = frontCanvas,
+                    BackCanvas = backCanvas,
+                    FrontGroup = fGroup,
+                    BackGroup = bGroup,
+                    FrontEyebrow = fEye,
+                    FrontTitle = fTitle,
+                    FrontBody = fBody,
+                    BackEyebrow = bEye,
+                    BackTitle = bTitle,
+                    BackBody = bBody
+                });
+            }
+
+            // Bottom floating interactive hint bar below the open folio
+            var hintGo = new GameObject("FolioHintBar", typeof(RectTransform), typeof(Canvas));
+            hintGo.transform.SetParent(_folioRoot.transform, false);
+            hintGo.transform.localPosition = new Vector3(0f, -(leafH * 0.5f + 0.085f), -0.01f);
+            var hCanvas = hintGo.GetComponent<Canvas>();
+            hCanvas.renderMode = RenderMode.WorldSpace;
+            hCanvas.sortingOrder = 28;
+            var hrt = hintGo.GetComponent<RectTransform>();
+            hrt.sizeDelta = new Vector2(880f, 92f);
+            hrt.localScale = Vector3.one * (0.96f / 880f);
+            LuminaUiHelper.AddUiRawImage(hintGo.transform, "Bg", hintPillTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _folioHintText = LuminaUiHelper.AddUiText(hintGo.transform, "Hint", "第 1 / 5 跨页 · 点击画册翻页", 28,
+                LuminaUiHelper.Hex(0xFFF3D4), TextAnchor.MiddleCenter,
+                new Vector2(0.04f, 0f), new Vector2(0.96f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            _folioCollider = _folioRoot.AddComponent<BoxCollider>();
+            _folioCollider.size = new Vector3(leafW * 2.08f, leafH + 0.14f, 0.12f);
+
+            _folioRoot.SetActive(false);
         }
 
         private static Mesh BuildNebulaSlicesMesh(int count, float quadSize, float span, Func<float> rng)
@@ -1059,8 +1582,8 @@ namespace Lumina.Cinema
                 best = hPlaque.distance;
                 hitAny = true;
             }
-            if (st.CanTurnCard && _bookGo != null && _bookGo.activeSelf && _bookCollider != null &&
-                _bookCollider.Raycast(ray, out RaycastHit hBook, best))
+            if (st.CanTurnCard && _folioRoot != null && _folioRoot.activeSelf && _folioCollider != null &&
+                _folioCollider.Raycast(ray, out RaycastHit hBook, best))
             {
                 best = hBook.distance;
                 hitAny = true;

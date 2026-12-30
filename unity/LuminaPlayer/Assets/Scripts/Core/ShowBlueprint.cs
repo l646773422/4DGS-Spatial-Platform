@@ -135,6 +135,13 @@ namespace Lumina.Core
         public string Interpolation = "linear"; // "linear" | "smooth" | "step"
     }
 
+    public sealed class ShowOpeningPageEntry
+    {
+        public string Title = "";
+        public string Body = "";
+        public string ImageId = "";
+    }
+
     public sealed class ShowBlueprintModel
     {
         public int SchemaVersion = 2;
@@ -148,6 +155,8 @@ namespace Lumina.Core
         public string OpeningSubtitle = "";
         public string ArtistName = "";
         public string ArtistPortraitImageId = "";
+        public List<ShowOpeningPageEntry> OpeningPages = new List<ShowOpeningPageEntry>();
+        public CameraBreathingConfig CameraBreathing = CameraBreathingConfig.Default;
         public Float3 Tint = new Float3(1f, 1f, 1f);
         public Float3 Gold = new Float3(1f, 0.7f, 0.25f);
         public float LightIntensity = 1f;
@@ -404,8 +413,33 @@ namespace Lumina.Core
                 if (openingObj["artist"] is JObject artistObj)
                 {
                     model.ArtistName = artistObj.Value<string>("name") ?? "";
-                    model.ArtistPortraitImageId = artistObj.Value<string>("portraitImageId") ?? "";
+                    model.ArtistPortraitImageId = artistObj.Value<string>("portraitImageId")
+                        ?? artistObj.Value<string>("portrait") ?? "";
                 }
+                if (openingObj["pages"] is JArray pagesArr)
+                {
+                    foreach (JToken pt in pagesArr)
+                    {
+                        if (pt is not JObject po) continue;
+                        model.OpeningPages.Add(new ShowOpeningPageEntry
+                        {
+                            Title = po.Value<string>("title") ?? "",
+                            Body = po.Value<string>("body") ?? "",
+                            ImageId = po.Value<string>("image") ?? ""
+                        });
+                    }
+                }
+            }
+            var breathObj = (root["camera"]?["breathing"] ?? root["opening"]?["x-camera-breathing"] ?? root["x-camera-breathing"]) as JObject;
+            if (breathObj != null)
+            {
+                var cfg = CameraBreathingConfig.Default;
+                cfg.Enabled = breathObj.Value<bool?>("enabled") ?? cfg.Enabled;
+                cfg.AmplitudeMeters = breathObj.Value<float?>("amplitude") ?? breathObj.Value<float?>("amplitudeMeters") ?? cfg.AmplitudeMeters;
+                cfg.FrequencyHz = breathObj.Value<float?>("frequencyHz") ?? breathObj.Value<float?>("frequency") ?? cfg.FrequencyHz;
+                cfg.FovBreathDeg = breathObj.Value<float?>("fovDeg") ?? breathObj.Value<float?>("fovBreathDeg") ?? cfg.FovBreathDeg;
+                cfg.OpeningMultiplier = breathObj.Value<float?>("openingMultiplier") ?? cfg.OpeningMultiplier;
+                model.CameraBreathing = CameraBreathingEvaluator.Normalize(cfg);
             }
             if (string.IsNullOrEmpty(model.ArtistName) && root["programme"] is JObject progMeta)
             {
