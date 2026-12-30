@@ -181,12 +181,12 @@ def validate_crop_params(cfg: dict) -> dict:
     if not isinstance(cfg, dict):
         raise CropApiError(400, "INVALID_PARAMS", "裁剪配置必须为 JSON 对象。")
     mode = cfg.get("mode", "budget")
-    if mode not in ("budget", "alpha"):
-        raise CropApiError(400, "INVALID_PARAMS", f"不支持的裁剪模式: {mode}（仅支持 budget 或 alpha）。")
+    if mode not in ("budget", "alpha", "merge"):
+        raise CropApiError(400, "INVALID_PARAMS", f"不支持的裁剪模式: {mode}（仅支持 budget、merge 或 alpha）。")
 
     max_points = 0
     min_alpha = 0.0
-    if mode == "budget":
+    if mode in ("budget", "merge"):
         raw_mp = cfg.get("maxPoints", 0)
         if isinstance(raw_mp, bool) or not isinstance(raw_mp, (int, float)) or not math.isfinite(raw_mp) or raw_mp < 0:
             raise CropApiError(400, "INVALID_PARAMS", "maxPoints 必须为非负整数。")
@@ -246,7 +246,7 @@ def run_node_crop(input_path: Path, output_path: Path, params: dict, display_nam
         "--mode", params["mode"],
         "--json",
     ]
-    if params["mode"] == "budget":
+    if params["mode"] in ("budget", "merge"):
         cmd.extend(["--max-points", str(params["maxPoints"])])
     else:
         cmd.extend(["--min-alpha", f"{params['minAlpha']:.6f}"])

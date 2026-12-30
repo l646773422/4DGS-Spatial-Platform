@@ -21,12 +21,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { mortonOrder, packFrameTo4dv1 } = require('./pack-gs4d-gsseq-v4.cjs');
 const { pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
+const { mergeGaussiansToBudget } = require('./merge-gaussians.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const SOG2_MAGIC = 0x32474F53;
 const CHUNK4DV_MAGIC = 0x31564434;
 const SH_BAND_COEFFS = [0, 3, 8, 15];
+const SH_DC = 0.28209479177387814;
 const INV_SQRT2 = Math.SQRT1_2;
+const SQRT2 = Math.SQRT2;
+const HALF_PI = Math.PI * 0.5;
 const MIN_VISIBLE_ALPHA = 1 / 255;
 
 const PLY_TYPES = {
@@ -182,6 +186,71 @@ function sigmoid(x) {
   return e / (1 + e);
 }
 
+function logit(a) {
+  const c = Math.min(1 - 1e-5, Math.max(1e-5, a));
+  return Math.log(c / (1 - c));
+}
+
+function decodeSogQuat(qm0, qm1, qm2, qm3, quatEncoding, out, off) {
+  if (quatEncoding === 0) {
+    const ax0 = (qm0 - 128) / 127;
+    const ax1 = (qm1 - 128) / 127;
+    const ax2 = (qm2 - 128) / 127;
+    const d = Math.hypot(ax0, ax1, ax2);
+    const n = d * HALF_PI;
+    const k = d > 1e-6 ? Math.sin(n) / d : HALF_PI;
+    const w = Math.cos(n), x = ax0 * k, y = ax1 * k, z = ax2 * k;
+    const inv = 1 / (Math.hypot(w, x, y, z) || 1);
+    out[off] = w * inv; out[off + 1] = x * inv; out[off + 2] = y * inv; out[off + 3] = z * inv;
+    return;
+  }
+  const t0 = (qm0 / 255 - 0.5) * SQRT2;
+  const t1 = (qm1 / 255 - 0.5) * SQRT2;
+  const t2 = (qm2 / 255 - 0.5) * SQRT2;
+  const d = Math.sqrt(Math.max(0, 1 - (t0 * t0 + t1 * t1 + t2 * t2)));
+  const m = qm3 - 252;
+  let w, x, y, z;
+  if (m === 0) { w = d; x = t0; y = t1; z = t2; }
+  else if (m === 1) { w = t0; x = d; y = t1; z = t2; }
+  else if (m === 2) { w = t0; x = t1; y = d; z = t2; }
+  else { w = t0; x = t1; y = t2; z = d; }
+  const inv = 1 / (Math.hypot(w, x, y, z) || 1);
+  out[off] = w * inv; out[off + 1] = x * inv; out[off + 2] = y * inv; out[off + 3] = z * inv;
+}
+
+function encodeSogQuat(qw, qx, qy, qz, quatEncoding, out, off) {
+  const inv = 1 / (Math.hypot(qw, qx, qy, qz) || 1);
+  let w = qw * inv, x = qx * inv, y = qy * inv, z = qz * inv;
+  if (quatEncoding === 0) {
+    if (w < 0) { w = -w; x = -x; y = -y; z = -z; }
+    const wc = Math.min(1, Math.max(0, w));
+    const n = Math.acos(wc);
+    const d = n / HALF_PI;
+    const vLen = Math.hypot(x, y, z);
+    const s = vLen > 1e-8 ? d / vLen : 0;
+    out[off] = Math.max(0, Math.min(255, Math.round(x * s * 127 + 128)));
+    out[off + 1] = Math.max(0, Math.min(255, Math.round(y * s * 127 + 128)));
+    out[off + 2] = Math.max(0, Math.min(255, Math.round(z * s * 127 + 128)));
+    return;
+  }
+  const a0 = Math.abs(w), a1 = Math.abs(x), a2 = Math.abs(y), a3 = Math.abs(z);
+  let m = 0, maxA = a0;
+  if (a1 > maxA) { maxA = a1; m = 1; }
+  if (a2 > maxA) { maxA = a2; m = 2; }
+  if (a3 > maxA) { m = 3; }
+  const sign = (m === 0 ? w : m === 1 ? x : m === 2 ? y : z) < 0 ? -1 : 1;
+  w *= sign; x *= sign; y *= sign; z *= sign;
+  let t0, t1, t2;
+  if (m === 0) { t0 = x; t1 = y; t2 = z; }
+  else if (m === 1) { t0 = w; t1 = y; t2 = z; }
+  else if (m === 2) { t0 = w; t1 = x; t2 = z; }
+  else { t0 = w; t1 = x; t2 = y; }
+  out[off] = Math.max(0, Math.min(255, Math.round((t0 * INV_SQRT2 + 0.5) * 255)));
+  out[off + 1] = Math.max(0, Math.min(255, Math.round((t1 * INV_SQRT2 + 0.5) * 255)));
+  out[off + 2] = Math.max(0, Math.min(255, Math.round((t2 * INV_SQRT2 + 0.5) * 255)));
+  out[off + 3] = 252 + m;
+}
+
 /**
  * Compute per-point keep mask matching viewer GPU shader & worker rules.
  * `eligibleMask` (optional Uint8Array) restricts eligible points before budget/alpha pruning.
@@ -237,7 +306,128 @@ function buildCropKeepMask({ count, pos, scale = null, logScale = null, alpha, v
   };
 }
 
+function mergePlyFrame(raw, opts, frameCtx) {
+  const meta = parsePlyMeta(raw);
+  const { count, dataStart, stride, props, headerText, eol } = meta;
+  const cap = Math.floor(Number(opts.maxPoints) || 0);
+  if (!(cap > 0) || count <= cap) {
+    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+  }
+
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const px = props.get('x'), py = props.get('y'), pz = props.get('z');
+  const ps0 = props.get('scale_0'), ps1 = props.get('scale_1'), ps2 = props.get('scale_2');
+  const pop = props.get('opacity');
+  const pdc0 = props.get('f_dc_0'), pdc1 = props.get('f_dc_1'), pdc2 = props.get('f_dc_2');
+  const pr0 = props.get('rot_0'), pr1 = props.get('rot_1'), pr2 = props.get('rot_2'), pr3 = props.get('rot_3');
+
+  const shRestProps = [];
+  for (let k = 0; k < 45; k++) {
+    const p = props.get(`f_rest_${k}`);
+    if (!p) break;
+    shRestProps.push(p);
+  }
+  const shDim = [0, 9, 24, 45].includes(shRestProps.length) ? shRestProps.length : 0;
+  const shCoeffs = shDim / 3;
+
+  const pos = new Float32Array(count * 3);
+  const logScale = new Float32Array(count * 3);
+  const quat = new Float32Array(count * 4);
+  const rgb = new Float32Array(count * 3);
+  const alpha = new Float32Array(count);
+  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  let visibleCount = 0;
+
+  for (let i = 0; i < count; i++) {
+    const row = dataStart + i * stride;
+    const p3 = i * 3, p4 = i * 4;
+    pos[p3] = readPlyScalar(view, row, px);
+    pos[p3 + 1] = readPlyScalar(view, row, py);
+    pos[p3 + 2] = readPlyScalar(view, row, pz);
+    logScale[p3] = readPlyScalar(view, row, ps0);
+    logScale[p3 + 1] = readPlyScalar(view, row, ps1);
+    logScale[p3 + 2] = readPlyScalar(view, row, ps2);
+    alpha[i] = sigmoid(readPlyScalar(view, row, pop));
+    if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+    rgb[p3] = pdc0 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc0) : 0.5;
+    rgb[p3 + 1] = pdc1 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc1) : 0.5;
+    rgb[p3 + 2] = pdc2 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc2) : 0.5;
+    if (pr0 && pr1 && pr2 && pr3) {
+      quat[p4] = readPlyScalar(view, row, pr0);
+      quat[p4 + 1] = readPlyScalar(view, row, pr1);
+      quat[p4 + 2] = readPlyScalar(view, row, pr2);
+      quat[p4 + 3] = readPlyScalar(view, row, pr3);
+    } else {
+      quat[p4] = 1;
+    }
+    if (shN) {
+      // PLY f_rest is channel-major [R0..Rc-1, G0..Gc-1, B0..Bc-1] -> interleaved [R0,G0,B0,...]
+      const base = i * shDim;
+      for (let k = 0; k < shCoeffs; k++) {
+        shN[base + k * 3] = readPlyScalar(view, row, shRestProps[k]);
+        shN[base + k * 3 + 1] = readPlyScalar(view, row, shRestProps[shCoeffs + k]);
+        shN[base + k * 3 + 2] = readPlyScalar(view, row, shRestProps[shCoeffs * 2 + k]);
+      }
+    }
+  }
+
+  if (visibleCount <= cap) {
+    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+  }
+
+  const merged = mergeGaussiansToBudget({
+    count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: cap, ...(opts.mergeOpts || {}),
+  });
+  if (merged.count <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+
+  // Write canonical float32 binary little-endian PLY preserving antialiased comment & SH bands
+  const hasAntialiased = /^comment\s+antialiased\s+1\b/mi.test(headerText);
+  const fields = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2'];
+  for (let k = 0; k < shDim; k++) fields.push(`f_rest_${k}`);
+  fields.push('opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3');
+  const hdrLines = ['ply', 'format binary_little_endian 1.0'];
+  if (hasAntialiased) hdrLines.push('comment antialiased 1');
+  hdrLines.push(`element vertex ${merged.count}`, ...fields.map(f => `property float ${f}`));
+  const hdrBuf = buildUpdatedPlyHeader(hdrLines.join(eol), eol, merged.count);
+
+  const outFloats = fields.length;
+  const outStride = outFloats * 4;
+  const outBuf = Buffer.allocUnsafe(hdrBuf.length + merged.count * outStride);
+  hdrBuf.copy(outBuf, 0);
+  const outView = new DataView(outBuf.buffer, outBuf.byteOffset + hdrBuf.length, merged.count * outStride);
+  const invDc = 1 / SH_DC;
+
+  for (let i = 0; i < merged.count; i++) {
+    let off = i * outStride;
+    const p3 = i * 3, p4 = i * 4;
+    outView.setFloat32(off, merged.pos[p3], true); off += 4;
+    outView.setFloat32(off, merged.pos[p3 + 1], true); off += 4;
+    outView.setFloat32(off, merged.pos[p3 + 2], true); off += 4;
+    outView.setFloat32(off, (merged.rgb[p3] - 0.5) * invDc, true); off += 4;
+    outView.setFloat32(off, (merged.rgb[p3 + 1] - 0.5) * invDc, true); off += 4;
+    outView.setFloat32(off, (merged.rgb[p3 + 2] - 0.5) * invDc, true); off += 4;
+    if (shDim > 0) {
+      const shBase = i * shDim;
+      for (let k = 0; k < shCoeffs; k++) { outView.setFloat32(off, merged.shN[shBase + k * 3], true); off += 4; }
+      for (let k = 0; k < shCoeffs; k++) { outView.setFloat32(off, merged.shN[shBase + k * 3 + 1], true); off += 4; }
+      for (let k = 0; k < shCoeffs; k++) { outView.setFloat32(off, merged.shN[shBase + k * 3 + 2], true); off += 4; }
+    }
+    outView.setFloat32(off, logit(merged.alpha[i]), true); off += 4;
+    outView.setFloat32(off, merged.logScale[p3], true); off += 4;
+    outView.setFloat32(off, merged.logScale[p3 + 1], true); off += 4;
+    outView.setFloat32(off, merged.logScale[p3 + 2], true); off += 4;
+    outView.setFloat32(off, merged.quat[p4], true); off += 4;
+    outView.setFloat32(off, merged.quat[p4 + 1], true); off += 4;
+    outView.setFloat32(off, merged.quat[p4 + 2], true); off += 4;
+    outView.setFloat32(off, merged.quat[p4 + 3], true);
+  }
+  return { frameBuf: outBuf, inPoints: count, outPoints: merged.count, pruned: merged.count < count };
+}
+
 function cropPlyFrame(raw, opts, frameCtx) {
+  if (opts.mode === 'merge') return mergePlyFrame(raw, opts, frameCtx);
   const meta = parsePlyMeta(raw);
   const { count, dataStart, stride, props, headerText, eol } = meta;
 
@@ -349,7 +539,212 @@ function occupiedSogCells(count, meansLabel, sh0, lut) {
   return rejected > 0 && rejected <= visible * 0.005 ? keep : null;
 }
 
+function mergeSog2Frame(raw, opts, frameCtx) {
+  if (raw.length < 48) throw new CropError('INVALID_INPUT', 'SOG2 帧长度不足。');
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (view.getUint32(0, true) !== SOG2_MAGIC) throw new CropError('INVALID_INPUT', '无效的 SOG2 帧头。');
+  const count = view.getUint32(4, true);
+  const shNCount = view.getUint32(8, true);
+  const shBands = view.getUint8(12);
+  const quatEncoding = view.getUint8(13);
+  const flags = view.getUint8(14);
+  const shCoeffs = SH_BAND_COEFFS[shBands];
+  if (!(count > 0) || shCoeffs === undefined || (quatEncoding !== 0 && quatEncoding !== 1)) {
+    throw new CropError('INVALID_INPUT', 'SOG2 帧头字段无效。');
+  }
+  const hasShN = shCoeffs > 0 && shNCount > 0;
+  const rawShStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
+  const shRowBytes = rawShStride * 4;
+  const expectedBytes = 48 + 4096 + count * 20 + (hasShN ? shNCount * shRowBytes : 0);
+  if (raw.length < expectedBytes) throw new CropError('INVALID_INPUT', 'SOG2 帧数据被截断。');
+
+  const cap = Math.floor(Number(opts.maxPoints) || 0);
+  if (!(cap > 0) && !opts.filterIsolated) {
+    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+  }
+
+  const min0 = view.getFloat32(16, true), min1 = view.getFloat32(20, true), min2 = view.getFloat32(24, true);
+  const sp0 = view.getFloat32(28, true) - min0;
+  const sp1 = view.getFloat32(32, true) - min1;
+  const sp2 = view.getFloat32(36, true) - min2;
+  const lut = new Float32Array(raw.buffer, raw.byteOffset + 48, 1024);
+
+  let off = 48 + 4096;
+  const meansLabel = new Uint16Array(raw.buffer, raw.byteOffset + off, count * 4); off += count * 8;
+  const quatMeta = new Uint8Array(raw.buffer, raw.byteOffset + off, count * 4); off += count * 4;
+  const scaleIdx = new Uint8Array(raw.buffer, raw.byteOffset + off, count * 4); off += count * 4;
+  const sh0Idx = new Uint8Array(raw.buffer, raw.byteOffset + off, count * 4); off += count * 4;
+  const shNCentroids = hasShN ? new Uint8Array(raw.buffer, raw.byteOffset + off, shNCount * shRowBytes) : null;
+
+  const occupied = opts.filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut) : null;
+  const pos = new Float32Array(count * 3);
+  const scale = new Float32Array(count * 3);
+  const quat = new Float32Array(count * 4);
+  const rgb = new Float32Array(count * 3);
+  const alpha = new Float32Array(count);
+  const shLabels = hasShN ? new Uint32Array(count) : null;
+  const decAxis = (q, lo, sp) => {
+    const v = lo + (q / 65535) * sp;
+    return v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
+  };
+
+  let visibleCount = 0;
+  for (let i = 0; i < count; i++) {
+    const p3 = i * 3, p4 = i * 4;
+    pos[p3] = decAxis(meansLabel[p4], min0, sp0);
+    pos[p3 + 1] = decAxis(meansLabel[p4 + 1], min1, sp1);
+    pos[p3 + 2] = decAxis(meansLabel[p4 + 2], min2, sp2);
+    scale[p3] = lut[scaleIdx[p4] * 4];
+    scale[p3 + 1] = lut[scaleIdx[p4 + 1] * 4];
+    scale[p3 + 2] = lut[scaleIdx[p4 + 2] * 4];
+    rgb[p3] = lut[sh0Idx[p4] * 4 + 1];
+    rgb[p3 + 1] = lut[sh0Idx[p4 + 1] * 4 + 1];
+    rgb[p3 + 2] = lut[sh0Idx[p4 + 2] * 4 + 1];
+    const ok = !occupied || occupied[sogCell(meansLabel, p4)];
+    const a = ok ? lut[sh0Idx[p4 + 3] * 4 + 3] : 0;
+    alpha[i] = a;
+    if (a >= MIN_VISIBLE_ALPHA) visibleCount++;
+    decodeSogQuat(quatMeta[p4], quatMeta[p4 + 1], quatMeta[p4 + 2], quatMeta[p4 + 3], quatEncoding, quat, p4);
+    if (shLabels) {
+      shLabels[i] = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
+    }
+  }
+
+  if (cap > 0 && visibleCount <= cap && !occupied) {
+    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+  }
+  const effCap = cap > 0 ? cap : visibleCount;
+  if (effCap <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+
+  const merged = mergeGaussiansToBudget({
+    count, pos, scale, quat, rgb, alpha, shLabels, maxPoints: effCap, ...(opts.mergeOpts || {}),
+  });
+  const M = merged.count;
+  if (M <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+
+  // Re-encode merged Gaussians into SOG2 format with adaptive LUTs & compacted SHN codebook
+  let newShNCount = 0;
+  let labelRemap = null;
+  let usedOldLabels = null;
+  if (hasShN) {
+    labelRemap = new Int32Array(shNCount).fill(-1);
+    usedOldLabels = [];
+    for (let i = 0; i < M; i++) {
+      const oldLabel = merged.shLabels[i];
+      if (oldLabel >= shNCount) {
+        throw new CropError('INVALID_INPUT', `SOG2 SH 码本索引越界 (${oldLabel} >= ${shNCount})。`);
+      }
+      if (labelRemap[oldLabel] === -1) {
+        labelRemap[oldLabel] = newShNCount++;
+        usedOldLabels.push(oldLabel);
+      }
+    }
+  }
+
+  const newFlags = (flags & ~1) | ((hasShN && newShNCount > 65535 && quatEncoding === 0) ? 1 : 0);
+  const shBytes = hasShN ? newShNCount * shRowBytes : 0;
+  const outBuf = Buffer.allocUnsafe(48 + 4096 + M * 20 + shBytes);
+  raw.copy(outBuf, 0, 0, 48 + 4096);
+  const outView = new DataView(outBuf.buffer, outBuf.byteOffset, outBuf.byteLength);
+  outView.setUint32(4, M, true);
+  outView.setUint32(8, hasShN ? newShNCount : 0, true);
+  outView.setUint8(14, newFlags);
+
+  // Recompute signed-log1p means range, logScale range, and RGB range
+  const slog1p = v => (v >= 0 ? Math.log1p(v) : -Math.log1p(-v));
+  let mMin0 = Infinity, mMin1 = Infinity, mMin2 = Infinity;
+  let mMax0 = -Infinity, mMax1 = -Infinity, mMax2 = -Infinity;
+  let sMin = Infinity, sMax = -Infinity;
+  let cMin = Infinity, cMax = -Infinity;
+  for (let i = 0; i < M; i++) {
+    const p3 = i * 3;
+    const lx = slog1p(merged.pos[p3]), ly = slog1p(merged.pos[p3 + 1]), lz = slog1p(merged.pos[p3 + 2]);
+    if (lx < mMin0) mMin0 = lx; if (lx > mMax0) mMax0 = lx;
+    if (ly < mMin1) mMin1 = ly; if (ly > mMax1) mMax1 = ly;
+    if (lz < mMin2) mMin2 = lz; if (lz > mMax2) mMax2 = lz;
+    for (let k = 0; k < 3; k++) {
+      const ls = merged.logScale[p3 + k];
+      if (ls < sMin) sMin = ls; if (ls > sMax) sMax = ls;
+      const cv = merged.rgb[p3 + k];
+      if (cv < cMin) cMin = cv; if (cv > cMax) cMax = cv;
+    }
+  }
+  if (!(mMax0 > mMin0)) mMax0 = mMin0 + 1e-6;
+  if (!(mMax1 > mMin1)) mMax1 = mMin1 + 1e-6;
+  if (!(mMax2 > mMin2)) mMax2 = mMin2 + 1e-6;
+  sMin = Math.max(-14, sMin);
+  if (!(sMax > sMin)) sMax = sMin + 1e-6;
+  if (!(cMax > cMin)) cMax = cMin + 1e-6;
+
+  outView.setFloat32(16, mMin0, true); outView.setFloat32(20, mMin1, true); outView.setFloat32(24, mMin2, true);
+  outView.setFloat32(28, mMax0, true); outView.setFloat32(32, mMax1, true); outView.setFloat32(36, mMax2, true);
+
+  const outLut = new Float32Array(outBuf.buffer, outBuf.byteOffset + 48, 1024);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    outLut[i * 4 + 0] = Math.exp(sMin + t * (sMax - sMin));
+    outLut[i * 4 + 1] = cMin + t * (cMax - cMin);
+    // Keep original SHN LUT channel (.b) intact for shNCentroids
+    outLut[i * 4 + 2] = lut[i * 4 + 2];
+    outLut[i * 4 + 3] = t;
+  }
+
+  let outOff = 48 + 4096;
+  const outMeansLabel = new Uint16Array(outBuf.buffer, outBuf.byteOffset + outOff, M * 4); outOff += M * 8;
+  const outQuatMeta = new Uint8Array(outBuf.buffer, outBuf.byteOffset + outOff, M * 4); outOff += M * 4;
+  const outScale = new Uint8Array(outBuf.buffer, outBuf.byteOffset + outOff, M * 4); outOff += M * 4;
+  const outSh0 = new Uint8Array(outBuf.buffer, outBuf.byteOffset + outOff, M * 4); outOff += M * 4;
+
+  const invM0 = 65535 / (mMax0 - mMin0), invM1 = 65535 / (mMax1 - mMin1), invM2 = 65535 / (mMax2 - mMin2);
+  const invS = 255 / (sMax - sMin), invC = 255 / (cMax - cMin);
+  const q16 = v => (v < 0 ? 0 : v > 65535 ? 65535 : Math.round(v));
+  const q8 = v => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
+
+  for (let i = 0; i < M; i++) {
+    const p3 = i * 3, p4 = i * 4;
+    outMeansLabel[p4] = q16((slog1p(merged.pos[p3]) - mMin0) * invM0);
+    outMeansLabel[p4 + 1] = q16((slog1p(merged.pos[p3 + 1]) - mMin1) * invM1);
+    outMeansLabel[p4 + 2] = q16((slog1p(merged.pos[p3 + 2]) - mMin2) * invM2);
+
+    encodeSogQuat(merged.quat[p4], merged.quat[p4 + 1], merged.quat[p4 + 2], merged.quat[p4 + 3], quatEncoding, outQuatMeta, p4);
+    if (hasShN) {
+      const newLabel = labelRemap[merged.shLabels[i]];
+      outMeansLabel[p4 + 3] = newLabel & 0xFFFF;
+      if (quatEncoding === 0) outQuatMeta[p4 + 3] = (newFlags & 1) ? ((newLabel >>> 16) & 0xFF) : 0;
+    } else {
+      outMeansLabel[p4 + 3] = 0;
+      if (quatEncoding === 0) outQuatMeta[p4 + 3] = 0;
+    }
+
+    outScale[p4] = q8((merged.logScale[p3] - sMin) * invS);
+    outScale[p4 + 1] = q8((merged.logScale[p3 + 1] - sMin) * invS);
+    outScale[p4 + 2] = q8((merged.logScale[p3 + 2] - sMin) * invS);
+    outScale[p4 + 3] = 0;
+
+    outSh0[p4] = q8((merged.rgb[p3] - cMin) * invC);
+    outSh0[p4 + 1] = q8((merged.rgb[p3 + 1] - cMin) * invC);
+    outSh0[p4 + 2] = q8((merged.rgb[p3 + 2] - cMin) * invC);
+    outSh0[p4 + 3] = Math.max(1, q8(merged.alpha[i] * 255));
+  }
+
+  if (hasShN) {
+    const outShC = new Uint8Array(outBuf.buffer, outBuf.byteOffset + outOff, shBytes);
+    for (let c = 0; c < newShNCount; c++) {
+      const srcBase = usedOldLabels[c] * shRowBytes;
+      const dstBase = c * shRowBytes;
+      outShC.set(shNCentroids.subarray(srcBase, srcBase + shRowBytes), dstBase);
+    }
+  }
+
+  return { frameBuf: outBuf, inPoints: count, outPoints: M, pruned: M < count };
+}
+
 function cropSog2Frame(raw, opts, frameCtx) {
+  if (opts.mode === 'merge') return mergeSog2Frame(raw, opts, frameCtx);
   if (raw.length < 48) throw new CropError('INVALID_INPUT', 'SOG2 帧长度不足。');
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   if (view.getUint32(0, true) !== SOG2_MAGIC) throw new CropError('INVALID_INPUT', '无效的 SOG2 帧头。');
@@ -602,8 +997,56 @@ function crop4dv1Frame(raw, opts, frameCtx, mortonScratch) {
   const { evaluated, shNFull, shBands, antialiased } = dec;
   const count = evaluated.count;
 
-  if ((opts.mode === 'budget' && !(opts.maxPoints > 0)) || (opts.mode === 'alpha' && !(opts.minAlpha > 0))) {
+  if (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) || (opts.mode === 'alpha' && !(opts.minAlpha > 0))) {
     return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+  }
+
+  if (opts.mode === 'merge') {
+    const cap = Math.floor(Number(opts.maxPoints) || 0);
+    let visibleCount = 0;
+    for (let i = 0; i < count; i++) {
+      if (evaluated.alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+    }
+    if (visibleCount <= cap) {
+      return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    }
+    const shDim = SH_BAND_COEFFS[shBands] * 3;
+    const merged = mergeGaussiansToBudget({
+      count,
+      pos: evaluated.pos,
+      logScale: evaluated.logScale,
+      quat: evaluated.quat,
+      rgb: evaluated.rgb,
+      alpha: evaluated.alpha,
+      shN: shNFull,
+      shDim,
+      shStride: shDim > 0 ? 45 : 0,
+      maxPoints: cap,
+      ...(opts.mergeOpts || {}),
+    });
+    if (merged.count <= 0) {
+      throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+    }
+    const M = merged.count;
+    const srcIdx = new Uint32Array(M);
+    for (let i = 0; i < M; i++) srcIdx[i] = i;
+    let mergedSh45 = null;
+    if (shDim > 0 && merged.shN) {
+      mergedSh45 = new Float32Array(M * 45);
+      for (let i = 0; i < M; i++) {
+        const sBase = i * shDim, dBase = i * 45;
+        for (let d = 0; d < shDim; d++) mergedSh45[dBase + d] = merged.shN[sBase + d];
+      }
+    }
+    const order = mortonOrder(merged.pos, M, mortonScratch);
+    const frameBuf = packFrameTo4dv1(
+      { count: M, srcIdx, pos: merged.pos, logScale: merged.logScale, quat: merged.quat, rgb: merged.rgb, alpha: merged.alpha },
+      order,
+      mergedSh45,
+      shBands
+    );
+    if (antialiased) frameBuf[13] |= 2;
+    return { frameBuf, inPoints: count, outPoints: M, pruned: M < count };
   }
 
   const validMask = new Uint8Array(count);
@@ -643,8 +1086,12 @@ function crop4dv1Frame(raw, opts, frameCtx, mortonScratch) {
 }
 
 function normalizeCropOptions(opts = {}) {
-  const mode = opts.mode === 'alpha' ? 'alpha' : 'budget';
-  const maxPoints = mode === 'budget' ? Math.floor(Number(opts.maxPoints) || 0) : 0;
+  const rawMode = opts.mode || 'budget';
+  if (!['budget', 'alpha', 'merge'].includes(rawMode)) {
+    throw new CropError('INVALID_PARAMS', `不支持的裁剪模式: ${rawMode}（仅支持 budget、merge 或 alpha）。`);
+  }
+  const mode = rawMode;
+  const maxPoints = (mode === 'budget' || mode === 'merge') ? Math.floor(Number(opts.maxPoints) || 0) : 0;
   const minAlpha = mode === 'alpha' ? Number(opts.minAlpha) || 0 : 0;
   if (!Number.isFinite(maxPoints) || maxPoints < 0) {
     throw new CropError('INVALID_PARAMS', '点数预算上限必须为非负整数。');
@@ -672,6 +1119,7 @@ function normalizeCropOptions(opts = {}) {
     endFrame,
     name: typeof opts.name === 'string' && opts.name.trim() ? opts.name.trim() : null,
     overwrite: Boolean(opts.overwrite),
+    mergeOpts: opts.mergeOpts && typeof opts.mergeOpts === 'object' ? opts.mergeOpts : null,
   };
 }
 
@@ -902,7 +1350,7 @@ function main() {
   if (!inputPath) {
     console.error(
       'Usage: node tools/converters/crop-gsseq.cjs <in.gsseq> -o <out.gsseq> ' +
-      '[--mode budget|alpha] [--max-points N] [--min-alpha A] [--filter-isolated] ' +
+      '[--mode budget|merge|alpha] [--max-points N] [--min-alpha A] [--filter-isolated] ' +
       '[--start-frame N] [--end-frame N] [--name <name>] [--overwrite] [--json]'
     );
     process.exit(2);
