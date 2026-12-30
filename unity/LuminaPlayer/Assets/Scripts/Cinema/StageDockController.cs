@@ -56,6 +56,7 @@ namespace Lumina.Cinema
         public event Action OnToggleComfort;
         public event Action OnToggleSandbox;
         public event Action OnToggleGuide;
+        public event Action OnToggleQuality;
         public event Action OnToggleWaterReflection;
         public event Action OnToggleActorFusion;
         public event Action OnSwapActor;
@@ -107,17 +108,18 @@ namespace Lumina.Cinema
 
         private static readonly (string Id, float Width)[] Row1Spec =
         {
-            ("replay",   0.104f),
-            ("venue",    0.094f),
-            ("recenter", 0.082f),
-            ("swap",     0.096f),
-            ("palm",     0.082f),
-            ("lens",     0.094f),
-            ("comfort",  0.094f),
-            ("refl",     0.108f),
-            ("fusion",   0.108f),
-            ("sandbox",  0.114f),
-            ("guide",    0.084f)
+            ("replay",   0.098f),
+            ("venue",    0.090f),
+            ("recenter", 0.080f),
+            ("swap",     0.094f),
+            ("palm",     0.078f),
+            ("lens",     0.090f),
+            ("comfort",  0.090f),
+            ("refl",     0.102f),
+            ("fusion",   0.102f),
+            ("sandbox",  0.108f),
+            ("quality",  0.084f),
+            ("guide",    0.080f)
         };
 
         private void Awake()
@@ -283,6 +285,7 @@ namespace Lumina.Cinema
                 case "refl":
                 case "fusion":
                 case "sandbox":
+                case "quality":
                 case "guide":
                     DispatchAction(norm, seekFraction);
                     return true;
@@ -322,6 +325,7 @@ namespace Lumina.Cinema
                 case "refl":     OnToggleWaterReflection?.Invoke(); break;
                 case "fusion":   OnToggleActorFusion?.Invoke(); break;
                 case "sandbox":  OnToggleSandbox?.Invoke(); break;
+                case "quality":  OnToggleQuality?.Invoke(); break;
                 case "guide":    OnToggleGuide?.Invoke(); break;
             }
         }
@@ -371,6 +375,7 @@ namespace Lumina.Cinema
                         case "refl":     c.Label.text = st.WaterReflection ? "倒影·开" : "倒影·关"; break;
                         case "fusion":   c.Label.text = st.ActorFusion ? "融合·开" : "融合·关"; break;
                         case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
+                        case "quality":  c.Label.text = "画质"; break;
                         case "guide":    c.Label.text = "指引"; break;
                     }
                 }

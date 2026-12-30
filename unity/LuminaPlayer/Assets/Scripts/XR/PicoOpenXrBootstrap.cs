@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Lumina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -107,10 +108,10 @@ namespace Lumina.XR
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             if (!Application.isMobilePlatform && !XRSettings.isDeviceActive) return;
 
-            // Keep 4x MSAA for crisp edges, disable mobile HDR + full-screen Bloom + unused shadow map
+            // Keep user-configured MSAA (default 4x), disable mobile HDR + full-screen Bloom + unused shadow map
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
-                urp.msaaSampleCount = 4;
+                urp.msaaSampleCount = _configuredMsaaSamples;
                 urp.supportsHDR = false;
                 urp.shadowDistance = 0f;
             }
@@ -128,8 +129,34 @@ namespace Lumina.XR
             }
         }
 
+        private bool _hasExplicitQualityOverride;
+        private int _configuredMsaaSamples = 4;
+
+        public void ApplyQualitySettings(GraphicsQualitySettings settings)
+        {
+            settings = GraphicsQualityConfig.Normalize(settings);
+            _hasExplicitQualityOverride = true;
+            xrEyeResolutionScale = Mathf.Clamp(settings.RenderScale, 0.6f, 1.25f);
+            foveationLevel = GraphicsQualityConfig.FoveationTierToLevel(settings.Foveation);
+            _configuredMsaaSamples = GraphicsQualityConfig.SnapMsaa(settings.MsaaSamples);
+
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.msaaSampleCount = _configuredMsaaSamples;
+                if (!XRSettings.isDeviceActive)
+                {
+                    urp.renderScale = xrEyeResolutionScale;
+                }
+            }
+            QualitySettings.antiAliasing = _configuredMsaaSamples <= 1 ? 0 : _configuredMsaaSamples;
+
+            ApplyXrSettings();
+            Debug.Log($"[Lumina.Quality] Applied real-time graphics: scale={xrEyeResolutionScale:F2} msaa={_configuredMsaaSamples}x ffr={foveationLevel:F2} (xr={XRSettings.isDeviceActive})");
+        }
+
         public void SetStageRenderProfile(bool isSpatialEnvUnlit)
         {
+            if (_hasExplicitQualityOverride) return;
             // Keep PICO 90Hz headroom with 4x MSAA: 0.88x for baked SpatialSystemEnv, 0.85x for standard shader stages
             float targetScale = isSpatialEnvUnlit ? 0.88f : 0.85f;
             float targetFfr = isSpatialEnvUnlit ? 0.45f : 0.55f;

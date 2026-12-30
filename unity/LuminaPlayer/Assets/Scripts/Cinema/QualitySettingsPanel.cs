@@ -1,0 +1,508 @@
+using System;
+using System.Collections.Generic;
+using Lumina.Core;
+using Lumina.Playback;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.XR;
+
+namespace Lumina.Cinema
+{
+    /// <summary>
+    /// Real-time 3D World-Space Graphics & Comfort Settings Panel matching InteractionGuideOverlay's
+    /// frosted obsidian + fine gold hairline border aesthetic:
+    /// - 3 one-click presets: 流畅 (Low) / 均衡 (Balanced) / 高清 (High) + 恢复默认 + 完成
+    /// - Fine-grained real-time controls:
+    ///     1. 渲染缩放 (65% / 75% / 85% / 100%)
+    ///     2. 抗锯齿 MSAA (关闭 / 2x / 4x)
+    ///     3. PICO 注视点渲染 FFR (低 / 中 / 高; explicitly labeled VR-only on Desktop)
+    ///     4. 视觉与舒适开关 (水面倒影 / 脚底融合 / 舞台氛围 / 低运动舒适)
+    /// - Supports ambidextrous Left & Right OpenXR controller rays, bare-hand pinch, and PC mouse clicks.
+    /// - Zero per-frame texture allocations; releases all Texture2D resources cleanly on OnDestroy.
+    /// </summary>
+    public sealed class QualitySettingsPanel : MonoBehaviour
+    {
+        public bool IsOpen { get; private set; }
+        public bool PointerOverPanel { get; private set; }
+        public string HoveredButtonId { get; private set; }
+
+        public event Action<QualityPresetId> OnPresetSelected;
+        public event Action<GraphicsQualitySettings> OnSettingsChanged;
+        public event Action OnResetDefaults;
+
+        private sealed class ButtonEntry
+        {
+            public string Id;
+            public BoxCollider Collider;
+            public RawImage Bg;
+            public Text Label;
+        }
+
+        private GameObject _root;
+        private readonly List<ButtonEntry> _buttons = new List<ButtonEntry>(24);
+        private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
+
+        private Texture2D _panelBgTex;
+        private Texture2D _rowTrackTex;
+        private Texture2D _pillNormalTex;
+        private Texture2D _pillActiveTex;
+        private Texture2D _pillHoverTex;
+        private Texture2D _closeNormalTex;
+        private Texture2D _closeHoverTex;
+
+        private Text _statusSubtitle;
+        private Text _ffrHintLabel;
+        private GraphicsQualitySettings _current = GraphicsQualityConfig.Default;
+
+        private void Awake()
+        {
+            BuildPanel();
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _ownedTextures.Count; i++)
+            {
+                if (_ownedTextures[i] != null) Destroy(_ownedTextures[i]);
+            }
+            _ownedTextures.Clear();
+        }
+
+        public void SyncSettings(GraphicsQualitySettings settings)
+        {
+            _current = GraphicsQualityConfig.Normalize(settings);
+            RefreshVisuals();
+        }
+
+        public void SetOpen(bool open)
+        {
+            IsOpen = open;
+            if (_root != null) _root.SetActive(open);
+            if (!open)
+            {
+                PointerOverPanel = false;
+                HoveredButtonId = null;
+            }
+            else
+            {
+                AnchorInFrontOfViewer();
+                RefreshVisuals();
+            }
+        }
+
+        public void Toggle() => SetOpen(!IsOpen);
+
+        public void UpdatePanel(XrInputAdapter input)
+        {
+            PointerOverPanel = false;
+            if (!IsOpen || _root == null) return;
+
+            string hitId = null;
+            bool clicked = false;
+            if (input != null && input.TryResolveUiPointer(RaycastPanelDistance, out Ray ray, out bool ptrClicked, out _))
+            {
+                float best = 10f;
+                for (int i = 0; i < _buttons.Count; i++)
+                {
+                    var btn = _buttons[i];
+                    if (btn.Collider != null && btn.Collider.Raycast(ray, out RaycastHit hit, best))
+                    {
+                        best = hit.distance;
+                        hitId = btn.Id;
+                    }
+                }
+                clicked = ptrClicked;
+            }
+
+            PointerOverPanel = !string.IsNullOrEmpty(hitId);
+            if (hitId != HoveredButtonId)
+            {
+                HoveredButtonId = hitId;
+                RefreshVisuals();
+            }
+
+            if (clicked && !string.IsNullOrEmpty(hitId))
+            {
+                HandleButtonClick(hitId);
+            }
+        }
+
+        private float RaycastPanelDistance(Ray ray)
+        {
+            float best = 10f;
+            bool hitAny = false;
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var btn = _buttons[i];
+                if (btn.Collider != null && btn.Collider.Raycast(ray, out RaycastHit hit, best))
+                {
+                    best = hit.distance;
+                    hitAny = true;
+                }
+            }
+            return hitAny ? best : -1f;
+        }
+
+        private void HandleButtonClick(string id)
+        {
+            if (id == "close")
+            {
+                SetOpen(false);
+                return;
+            }
+            if (id == "reset")
+            {
+                OnResetDefaults?.Invoke();
+                return;
+            }
+            if (id == "preset:low")
+            {
+                OnPresetSelected?.Invoke(QualityPresetId.Low);
+                return;
+            }
+            if (id == "preset:balanced")
+            {
+                OnPresetSelected?.Invoke(QualityPresetId.Balanced);
+                return;
+            }
+            if (id == "preset:high")
+            {
+                OnPresetSelected?.Invoke(QualityPresetId.High);
+                return;
+            }
+
+            var next = _current;
+            switch (id)
+            {
+                case "scale:65": next.RenderScale = 0.65f; break;
+                case "scale:75": next.RenderScale = 0.75f; break;
+                case "scale:85": next.RenderScale = 0.85f; break;
+                case "scale:100": next.RenderScale = 1.00f; break;
+                case "msaa:1": next.MsaaSamples = 1; break;
+                case "msaa:2": next.MsaaSamples = 2; break;
+                case "msaa:4": next.MsaaSamples = 4; break;
+                case "ffr:low": next.Foveation = FoveationTier.Low; break;
+                case "ffr:medium": next.Foveation = FoveationTier.Medium; break;
+                case "ffr:high": next.Foveation = FoveationTier.High; break;
+                case "fx:water": next.WaterReflection = !next.WaterReflection; break;
+                case "fx:fusion": next.ActorFusion = !next.ActorFusion; break;
+                case "fx:atmo": next.StageAtmosphere = !next.StageAtmosphere; break;
+                case "fx:comfort": next.ReducedMotion = !next.ReducedMotion; break;
+                default: return;
+            }
+            OnSettingsChanged?.Invoke(GraphicsQualityConfig.Normalize(next));
+        }
+
+        private void AnchorInFrontOfViewer()
+        {
+            if (_root == null) return;
+            if (Camera.main != null)
+            {
+                Transform cam = Camera.main.transform;
+                Vector3 fwd = new Vector3(cam.forward.x, 0f, cam.forward.z);
+                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+                fwd.Normalize();
+                float dist = XRSettings.isDeviceActive ? 1.52f : 1.72f;
+                Vector3 pos = cam.position + fwd * dist;
+                pos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
+                _root.transform.position = pos;
+                _root.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+            }
+            else
+            {
+                _root.transform.position = new Vector3(0f, 1.48f, -2.5f);
+                _root.transform.rotation = Quaternion.identity;
+            }
+        }
+
+        private void RefreshVisuals()
+        {
+            QualityPresetId activePreset = GraphicsQualityConfig.MatchPreset(_current);
+            bool isVr = XRSettings.isDeviceActive;
+
+            if (_statusSubtitle != null)
+            {
+                string msaaStr = _current.MsaaSamples <= 1 ? "关闭" : $"{_current.MsaaSamples}×";
+                string ffrStr = GraphicsQualityConfig.GetFoveationDisplayName(_current.Foveation);
+                string presetName = GraphicsQualityConfig.GetPresetDisplayName(activePreset);
+                _statusSubtitle.text =
+                    $"当前档位：{presetName}  ·  缩放 {Mathf.RoundToInt(_current.RenderScale * 100f)}%  ·  MSAA {msaaStr}  ·  FFR {ffrStr}" +
+                    (isVr ? " (VR 实时生效)" : " (桌面实时缩放 · FFR 仅 VR 生效)");
+            }
+
+            if (_ffrHintLabel != null)
+            {
+                _ffrHintLabel.text = isVr
+                    ? "PICO 注视点渲染（低=外圈更清晰 · 高=极限流畅）"
+                    : "仅 VR 头显生效（桌面端自动保存偏好）";
+            }
+
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var btn = _buttons[i];
+                bool hover = btn.Id == HoveredButtonId;
+                bool active = IsButtonActive(btn.Id, activePreset);
+
+                if (btn.Id == "close" || btn.Id == "reset")
+                {
+                    if (btn.Bg != null) btn.Bg.texture = hover ? _closeHoverTex : _closeNormalTex;
+                    if (btn.Label != null) btn.Label.color = hover ? LuminaUiHelper.Hex(0x16120C) : LuminaUiHelper.Hex(0xFFF6DF);
+                    continue;
+                }
+
+                if (btn.Bg != null)
+                {
+                    btn.Bg.texture = active ? _pillActiveTex : (hover ? _pillHoverTex : _pillNormalTex);
+                }
+                if (btn.Label != null)
+                {
+                    btn.Label.color = active
+                        ? LuminaUiHelper.Hex(0x18130B)
+                        : (hover ? LuminaUiHelper.Hex(0xFFF6DE) : LuminaUiHelper.Hex(0xD8E2F2));
+                }
+
+                if (btn.Id == "fx:water" && btn.Label != null)
+                    btn.Label.text = _current.WaterReflection ? "水面倒影 · 开" : "水面倒影 · 关";
+                else if (btn.Id == "fx:fusion" && btn.Label != null)
+                    btn.Label.text = _current.ActorFusion ? "脚底融合 · 开" : "脚底融合 · 关";
+                else if (btn.Id == "fx:atmo" && btn.Label != null)
+                    btn.Label.text = _current.StageAtmosphere ? "舞台氛围 · 开" : "舞台氛围 · 关";
+                else if (btn.Id == "fx:comfort" && btn.Label != null)
+                    btn.Label.text = _current.ReducedMotion ? "低运动 · 开" : "低运动 · 关";
+            }
+        }
+
+        private bool IsButtonActive(string id, QualityPresetId activePreset)
+        {
+            switch (id)
+            {
+                case "preset:low": return activePreset == QualityPresetId.Low;
+                case "preset:balanced": return activePreset == QualityPresetId.Balanced;
+                case "preset:high": return activePreset == QualityPresetId.High;
+                case "scale:65": return Mathf.Abs(_current.RenderScale - 0.65f) < 0.01f;
+                case "scale:75": return Mathf.Abs(_current.RenderScale - 0.75f) < 0.01f;
+                case "scale:85": return Mathf.Abs(_current.RenderScale - 0.85f) < 0.01f;
+                case "scale:100": return Mathf.Abs(_current.RenderScale - 1.00f) < 0.01f;
+                case "msaa:1": return _current.MsaaSamples <= 1;
+                case "msaa:2": return _current.MsaaSamples == 2;
+                case "msaa:4": return _current.MsaaSamples >= 4;
+                case "ffr:low": return _current.Foveation == FoveationTier.Low;
+                case "ffr:medium": return _current.Foveation == FoveationTier.Medium;
+                case "ffr:high": return _current.Foveation == FoveationTier.High;
+                case "fx:water": return _current.WaterReflection;
+                case "fx:fusion": return _current.ActorFusion;
+                case "fx:atmo": return _current.StageAtmosphere;
+                case "fx:comfort": return _current.ReducedMotion;
+                default: return false;
+            }
+        }
+
+        private void BuildPanel()
+        {
+            const float widthM = 1.62f;
+            const float heightM = 1.06f;
+            const int pxW = 1620;
+            const int pxH = 1060;
+
+            _panelBgTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                512, 340,
+                LuminaUiHelper.Hex(0x0B1220, 0.96f),
+                LuminaUiHelper.Hex(0x060A14, 0.98f),
+                LuminaUiHelper.Hex(0xE8C88A, 0.84f), 26f, 2.6f);
+            _rowTrackTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                512, 96,
+                LuminaUiHelper.Hex(0x111A2C, 0.84f),
+                LuminaUiHelper.Hex(0x090E1A, 0.90f),
+                LuminaUiHelper.Hex(0xE8C88A, 0.34f), 20f, 1.8f);
+            _pillNormalTex = LuminaUiHelper.CreateRoundedPillTexture(
+                280, 76,
+                LuminaUiHelper.Hex(0x172338, 0.90f),
+                LuminaUiHelper.Hex(0x0E1626, 0.94f),
+                LuminaUiHelper.Hex(0xC9B48B, 0.44f), 0.38f);
+            _pillActiveTex = LuminaUiHelper.CreateRoundedPillTexture(
+                280, 76,
+                LuminaUiHelper.Hex(0xF8DDA3, 0.98f),
+                LuminaUiHelper.Hex(0xE2BC73, 0.98f),
+                LuminaUiHelper.Hex(0xFFF6DE, 0.98f), 0.38f);
+            _pillHoverTex = LuminaUiHelper.CreateRoundedPillTexture(
+                280, 76,
+                LuminaUiHelper.Hex(0x283A5A, 0.96f),
+                LuminaUiHelper.Hex(0x1B2942, 0.96f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.86f), 0.38f);
+            _closeNormalTex = LuminaUiHelper.CreateRoundedPillTexture(
+                256, 76,
+                LuminaUiHelper.Hex(0x241E14, 0.95f),
+                LuminaUiHelper.Hex(0x14100B, 0.97f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.86f), 0.44f);
+            _closeHoverTex = LuminaUiHelper.CreateRoundedPillTexture(
+                256, 76,
+                LuminaUiHelper.Hex(0xFFE7B3, 0.99f),
+                LuminaUiHelper.Hex(0xE8C37A, 0.99f),
+                LuminaUiHelper.Hex(0xFFFDF5, 0.99f), 0.44f);
+
+            _ownedTextures.Add(_panelBgTex);
+            _ownedTextures.Add(_rowTrackTex);
+            _ownedTextures.Add(_pillNormalTex);
+            _ownedTextures.Add(_pillActiveTex);
+            _ownedTextures.Add(_pillHoverTex);
+            _ownedTextures.Add(_closeNormalTex);
+            _ownedTextures.Add(_closeHoverTex);
+
+            _root = new GameObject("QualitySettingsPanel");
+            _root.transform.SetParent(transform, false);
+
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(_root.transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.sortingOrder = 55;
+            var crt = canvasGo.GetComponent<RectTransform>();
+            crt.sizeDelta = new Vector2(pxW, pxH);
+            crt.localScale = Vector3.one * (widthM / pxW);
+
+            LuminaUiHelper.AddUiRawImage(canvasGo.transform, "Bg", _panelBgTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            // Header title & live summary subtitle
+            LuminaUiHelper.AddUiText(canvasGo.transform, "Title",
+                "画 质 与 舒 适 设 置   ·   Q U A L I T Y", 38,
+                LuminaUiHelper.Hex(0xFFF3D2), TextAnchor.MiddleLeft,
+                new Vector2(0.036f, 0.885f), new Vector2(0.56f, 0.955f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            _statusSubtitle = LuminaUiHelper.AddUiText(canvasGo.transform, "Subtitle",
+                "当前档位：均衡 · 缩放 85% · MSAA 4× · FFR 中", 22,
+                LuminaUiHelper.Hex(0xB8C8DF), TextAnchor.MiddleLeft,
+                new Vector2(0.036f, 0.822f), new Vector2(0.964f, 0.878f), Vector2.zero, Vector2.zero);
+
+            // Top-right action buttons: Reset Default + Done/Close
+            AddButton(canvasGo.transform, widthM, heightM, "reset", "恢复默认", 0.695f, 0.888f, 0.822f, 0.954f, 25);
+            AddButton(canvasGo.transform, widthM, heightM, "close", "完成", 0.836f, 0.888f, 0.964f, 0.954f, 27);
+
+            // Row 0: 3 One-Click Presets
+            BuildRowHeader(canvasGo.transform, "一键画质预设", "快速在流畅、均衡与高清之间切换", 0.682f, 0.800f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.682f, 0.800f, new[]
+            {
+                ("preset:low", "流畅 · 性能优先"),
+                ("preset:balanced", "均衡 · 默认推荐"),
+                ("preset:high", "高清 · 极致画质")
+            }, 26);
+
+            // Row 1: Render Scale
+            BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.526f, 0.644f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.526f, 0.644f, new[]
+            {
+                ("scale:65", "65%"),
+                ("scale:75", "75%"),
+                ("scale:85", "85%"),
+                ("scale:100", "100%")
+            }, 27);
+
+            // Row 2: MSAA
+            BuildRowHeader(canvasGo.transform, "抗锯齿 MSAA", "硬件多重采样边缘平滑", 0.370f, 0.488f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.370f, 0.488f, new[]
+            {
+                ("msaa:1", "关闭"),
+                ("msaa:2", "2× MSAA"),
+                ("msaa:4", "4× MSAA")
+            }, 27);
+
+            // Row 3: PICO FFR
+            BuildRowHeader(canvasGo.transform, "PICO 注视点 FFR", "仅 VR 头显生效（桌面端自动保存偏好）", 0.214f, 0.332f, out _ffrHintLabel);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.214f, 0.332f, new[]
+            {
+                ("ffr:low", "低 · 边缘清晰"),
+                ("ffr:medium", "中 · 均衡推荐"),
+                ("ffr:high", "高 · 强力降载")
+            }, 26);
+
+            // Row 4: Visual FX & Comfort switches
+            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.056f, 0.176f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.056f, 0.176f, new[]
+            {
+                ("fx:water", "水面倒影 · 关"),
+                ("fx:fusion", "脚底融合 · 开"),
+                ("fx:atmo", "舞台氛围 · 开"),
+                ("fx:comfort", "低运动 · 关")
+            }, 24);
+
+            RefreshVisuals();
+            _root.SetActive(false);
+        }
+
+        private void BuildRowHeader(Transform canvasTransform, string title, string hint, float yMin, float yMax, out Text hintText)
+        {
+            LuminaUiHelper.AddUiRawImage(canvasTransform, $"RowBg_{title}", _rowTrackTex, Color.white,
+                new Vector2(0.032f, yMin), new Vector2(0.968f, yMax), Vector2.zero, Vector2.zero);
+
+            LuminaUiHelper.AddUiText(canvasTransform, $"RowTitle_{title}", title, 28,
+                LuminaUiHelper.Hex(0xF6E4BE), TextAnchor.MiddleLeft,
+                new Vector2(0.050f, yMin + (yMax - yMin) * 0.44f), new Vector2(0.34f, yMax - 0.008f),
+                Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            hintText = LuminaUiHelper.AddUiText(canvasTransform, $"RowHint_{title}", hint, 19,
+                LuminaUiHelper.Hex(0x9BB0CE), TextAnchor.MiddleLeft,
+                new Vector2(0.050f, yMin + 0.010f), new Vector2(0.34f, yMin + (yMax - yMin) * 0.48f),
+                Vector2.zero, Vector2.zero);
+        }
+
+        private void AddOptionRow(
+            Transform canvasTransform,
+            float panelW,
+            float panelH,
+            float yMin,
+            float yMax,
+            (string Id, string Label)[] options,
+            int fontSize)
+        {
+            const float xStart = 0.355f;
+            const float xEnd = 0.952f;
+            const float gap = 0.010f;
+            int n = options.Length;
+            float cellW = (xEnd - xStart - gap * (n - 1)) / n;
+            float padY = (yMax - yMin) * 0.14f;
+
+            for (int i = 0; i < n; i++)
+            {
+                float x0 = xStart + i * (cellW + gap);
+                float x1 = x0 + cellW;
+                AddButton(canvasTransform, panelW, panelH, options[i].Id, options[i].Label,
+                    x0, yMin + padY, x1, yMax - padY, fontSize);
+            }
+        }
+
+        private void AddButton(
+            Transform canvasTransform,
+            float panelW,
+            float panelH,
+            string id,
+            string label,
+            float x0,
+            float y0,
+            float x1,
+            float y1,
+            int fontSize)
+        {
+            var bg = LuminaUiHelper.AddUiRawImage(canvasTransform, $"BtnBg_{id}", _pillNormalTex, Color.white,
+                new Vector2(x0, y0), new Vector2(x1, y1), Vector2.zero, Vector2.zero);
+            var txt = LuminaUiHelper.AddUiText(canvasTransform, $"BtnLbl_{id}", label, fontSize,
+                LuminaUiHelper.Hex(0xEEF3FC), TextAnchor.MiddleCenter,
+                new Vector2(x0, y0), new Vector2(x1, y1), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            var hitGo = new GameObject($"Hit_{id}");
+            hitGo.transform.SetParent(_root.transform, false);
+            float cx = ((x0 + x1) * 0.5f - 0.5f) * panelW;
+            float cy = ((y0 + y1) * 0.5f - 0.5f) * panelH;
+            hitGo.transform.localPosition = new Vector3(cx, cy, -0.005f);
+            var col = hitGo.AddComponent<BoxCollider>();
+            col.size = new Vector3((x1 - x0) * panelW, (y1 - y0) * panelH, 0.04f);
+
+            _buttons.Add(new ButtonEntry
+            {
+                Id = id,
+                Collider = col,
+                Bg = bg,
+                Label = txt
+            });
+        }
+    }
+}
