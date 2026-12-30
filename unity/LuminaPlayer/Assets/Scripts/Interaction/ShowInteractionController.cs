@@ -103,6 +103,31 @@ namespace Lumina.Interaction
             ManualFxProgress = 1f;
         }
 
+        public void ResetInteractionState(bool restoreActorTransform)
+        {
+            if (PalmModeActive)
+            {
+                PalmModeActive = false;
+                if (restoreActorTransform && actorRenderer != null)
+                {
+                    actorRenderer.targetHeightMeters = _savedStageActorHeight;
+                    actorRenderer.transform.position = _savedStageActorPos;
+                    actorRenderer.transform.rotation = _savedStageActorRot;
+                }
+            }
+            if (XrayMode != 0 || GaussianSplatRenderer.GlobalLensMode != 0)
+            {
+                XrayMode = 0;
+                GaussianSplatRenderer.GlobalLensMode = 0;
+                if (_lensRingRoot != null) _lensRingRoot.gameObject.SetActive(false);
+            }
+            if (_heldProp != null)
+            {
+                _heldProp.EndGrab(Vector3.zero);
+                _heldProp = null;
+            }
+        }
+
         public void UpdateInteractions(XrInputAdapter input, ShowBlueprintModel blueprint, double showTime, float dt)
         {
             var inter = blueprint?.Interactions ?? new ShowInteractionsConfig();

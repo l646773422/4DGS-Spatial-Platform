@@ -38,6 +38,7 @@ namespace Lumina.Tests
             Run("Real ActorCatalog parser + performanceCenter RH->LH transform", () => TestRealActorCatalog(repoRoot));
             Run("OpeningChoreography standby, 18/20/24s prologues & all 6 entryModes", TestOpeningChoreography);
             Run("HandGestureRecognizer 21-joint Snap, Lens, JoinedPalms, RealityRip, PalmMenu & Telekinesis", TestHandGestureRecognizer);
+            Run("BareHandGestureSession enter->exit restore, stage-reset restore & ShowInteractionsConfig permissions", TestBareHandGestureSession);
             Run("Real Ogg Opus native decoder (celestial-pavilion/audio/main.ogg & phrase-01.ogg) + procedural SFX", () => TestRealOggOpusDecode(repoRoot));
             Run("ActionCuesEvaluator (lift/sleeve cues, abyssal-aurora tideAt & cyber-observatory alignmentAt)", TestActionCuesAndCouplings);
             Run("ShowBlueprint widgets/effects/interactions (neon-arena/show.json)", () => TestNeonArenaWidgetsAndEffects(repoRoot));
@@ -425,6 +426,117 @@ namespace Lumina.Tests
             rec.Update(empty, claw0, eye, fwd, rightAxis, 4.25, 0.25f);
             var tkRes = rec.Update(empty, claw1, eye, fwd, rightAxis, 4.30, 0.05f);
             Assert(tkRes.TelekinesisLocked && tkRes.TelekinesisDeltaXZ.X > 0.05f, "Right-hand claw telekinesis failed");
+        }
+
+        private static void TestBareHandGestureSession()
+        {
+            var session = new BareHandGestureSession();
+            var allAllowed = new ShowInteractionsConfig();
+            var origPose = new ActorPoseSnapshot(
+                new Float3(0.25f, 0f, -0.15f),
+                new Float4(0f, 0.258819f, 0f, 0.9659258f),
+                1.62f);
+
+            // 1. Two-Hand Lens enter -> exit restores GlobalLensMode back to 0 when manual X-Ray is off
+            var lensOn = new HandGestureResult
+            {
+                TwoHandLensActive = true,
+                LensCenter = new Float3(0f, 1.4f, -3.5f),
+                LensRadius = 0.14f
+            };
+            var a1 = session.Evaluate(lensOn, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            Assert(a1.ApplyTwoHandLens && a1.LensModeToApply == 1 && !a1.RestoreLensMode, "Two-hand lens should activate");
+            Assert(session.TwoHandLensActive, "Session should record lens active");
+
+            var idle = new HandGestureResult();
+            var a2 = session.Evaluate(idle, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            Assert(!a2.ApplyTwoHandLens && a2.RestoreLensMode && a2.RestoredLensMode == 0, "Exiting lens must restore mode to 0");
+            Assert(!session.TwoHandLensActive, "Session should clear lens active");
+
+            // 1b. Two-Hand Lens enter -> exit restores manual X-Ray mode (e.g. mode 2) when active on controller
+            session.Evaluate(lensOn, allAllowed, inStandby: false, controllerXrayMode: 2, origPose);
+            var a3 = session.Evaluate(idle, allAllowed, inStandby: false, controllerXrayMode: 2, origPose);
+            Assert(a3.RestoreLensMode && a3.RestoredLensMode == 2, "Exiting lens must restore controller X-Ray mode 2");
+
+            // 2. Joined-Palms enter -> saves original height/pose -> exit accurately restores & clears cache
+            var palmsOn = new HandGestureResult
+            {
+                JoinedPalmsActive = true,
+                PalmAnchorPos = new Float3(0.05f, 1.32f, -3.80f)
+            };
+            var p1 = session.Evaluate(palmsOn, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            Assert(p1.ApplyJoinedPalms && !p1.RestoreActorPose, "Joined palms should activate");
+            AssertNear(p1.PalmTargetHeightMeters, 0.15f, 1e-5f, "palm target height");
+            Assert(session.HasSavedActorPose, "Original dancer pose should be cached");
+
+            // While held with shrunk actor pose, cache must keep the original stage pose (NOT overwrite with 0.15f)
+            var shrunkPose = new ActorPoseSnapshot(new Float3(0.05f, 1.32f, -3.80f), new Float4(0f, 1f, 0f, 0f), 0.15f);
+            var p2 = session.Evaluate(palmsOn, allAllowed, inStandby: false, controllerXrayMode: 0, shrunkPose);
+            Assert(p2.ApplyJoinedPalms && !p2.RestoreActorPose, "Joined palms steady frame");
+
+            var p3 = session.Evaluate(idle, allAllowed, inStandby: false, controllerXrayMode: 0, shrunkPose);
+            Assert(!p3.ApplyJoinedPalms && p3.RestoreActorPose, "Exiting joined palms must restore actor pose");
+            AssertNear(p3.RestoredActorPose.TargetHeightMeters, 1.62f, 1e-5f, "restored height");
+            AssertNear(p3.RestoredActorPose.Position.X, 0.25f, 1e-5f, "restored pos X");
+            AssertNear(p3.RestoredActorPose.Position.Z, -0.15f, 1e-5f, "restored pos Z");
+            AssertNear(p3.RestoredActorPose.Rotation.W, 0.9659258f, 1e-5f, "restored rot W");
+            Assert(!session.HasSavedActorPose, "Saved pose cache must be cleared after exit");
+
+            // Subsequent idle tick must not re-fire restore
+            var p4 = session.Evaluate(idle, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            Assert(!p4.RestoreActorPose && !p4.RestoreLensMode, "No duplicate restore after cleanup");
+
+            // 3. Stage switch / reset while active restores lens and clears cached pose without cross-show leak
+            session.Evaluate(lensOn, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            var rLensSwitch = session.Reset(controllerXrayMode: 0, restoreSavedActorPose: false);
+            Assert(rLensSwitch.RestoreLensMode && rLensSwitch.RestoredLensMode == 0 && !session.TwoHandLensActive,
+                "Reset while lens active must restore lens mode");
+
+            session.Evaluate(palmsOn, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            var rStageSwitch = session.Reset(controllerXrayMode: 0, restoreSavedActorPose: false);
+            Assert(!rStageSwitch.RestoreActorPose && !session.HasSavedActorPose && !session.JoinedPalmsActive,
+                "Show-switch reset must drop saved pose cache without re-applying old show pose");
+
+            // Same-show reset (e.g. ReturnToStandby / SwitchStageOnly) restores saved pose and clears cache
+            session.Evaluate(palmsOn, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            var rSameShow = session.Reset(controllerXrayMode: 0, restoreSavedActorPose: true);
+            Assert(rSameShow.RestoreActorPose && MathF.Abs(rSameShow.RestoredActorPose.TargetHeightMeters - 1.62f) < 1e-5f,
+                "Same-show reset must restore dancer pose");
+            Assert(!session.HasSavedActorPose, "Cache must be empty after reset");
+
+            // 4. ShowInteractionsConfig permissions block disallowed bare-hand gestures
+            var allBlocked = new ShowInteractionsConfig
+            {
+                AllowXrayLens = false,
+                AllowPalmMode = false,
+                AllowWaveRipple = false,
+                AllowTelekinesis = false
+            };
+            var allActiveRaw = new HandGestureResult
+            {
+                TwoHandLensActive = true,
+                LensCenter = new Float3(0f, 1.4f, -3.5f),
+                LensRadius = 0.14f,
+                JoinedPalmsActive = true,
+                PalmAnchorPos = new Float3(0f, 1.3f, -3.7f),
+                WaveRippleTriggered = true,
+                WaveRipplePos = new Float3(0.3f, 0f, -0.5f),
+                TelekinesisLocked = true,
+                TelekinesisDeltaXZ = new Float3(0.1f, 0f, 0.2f),
+                TelekinesisDeltaYawRad = 0.15f
+            };
+            var blockedRes = session.Evaluate(allActiveRaw, allBlocked, inStandby: false, controllerXrayMode: 0, origPose);
+            Assert(!blockedRes.ApplyTwoHandLens && !blockedRes.FilteredGestures.TwoHandLensActive, "AllowXrayLens=false must block lens");
+            Assert(!blockedRes.ApplyJoinedPalms && !blockedRes.FilteredGestures.JoinedPalmsActive, "AllowPalmMode=false must block palm mode");
+            Assert(!blockedRes.TriggerWaveRipple && !blockedRes.FilteredGestures.WaveRippleTriggered, "AllowWaveRipple=false must block wave ripple");
+            Assert(!blockedRes.ApplyTelekinesis && !blockedRes.FilteredGestures.TelekinesisLocked, "AllowTelekinesis=false must block telekinesis");
+
+            // 4b. If permissions become false mid-gesture, active lens & palm mode cleanly exit and restore
+            session.Evaluate(allActiveRaw, allAllowed, inStandby: false, controllerXrayMode: 0, origPose);
+            var revRes = session.Evaluate(allActiveRaw, allBlocked, inStandby: false, controllerXrayMode: 0, shrunkPose);
+            Assert(revRes.RestoreLensMode && revRes.RestoredLensMode == 0, "Revoking AllowXrayLens mid-gesture must restore lens");
+            Assert(revRes.RestoreActorPose && MathF.Abs(revRes.RestoredActorPose.TargetHeightMeters - 1.62f) < 1e-5f,
+                "Revoking AllowPalmMode mid-gesture must restore dancer pose");
         }
 
         private static void TestRealOggOpusDecode(string repoRoot)

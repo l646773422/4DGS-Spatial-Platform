@@ -56,6 +56,7 @@ namespace Lumina.Playback
         private LuminaLanClient _lanClient;
         private readonly XrInputAdapter _input = new XrInputAdapter();
         private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
+        private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
         private bool _inVrMode = true;
         private bool _desktopTelekinesisActive;
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
@@ -213,8 +214,16 @@ namespace Lumina.Playback
                     else
                         orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
                 };
-                stageDock.OnTogglePalm += () => interactionController?.TogglePalmMode();
-                stageDock.OnToggleLens += () => interactionController?.CycleXrayMode();
+                stageDock.OnTogglePalm += () =>
+                {
+                    if (_blueprint?.Interactions == null || _blueprint.Interactions.AllowPalmMode)
+                        interactionController?.TogglePalmMode();
+                };
+                stageDock.OnToggleLens += () =>
+                {
+                    if (_blueprint?.Interactions == null || _blueprint.Interactions.AllowXrayLens)
+                        interactionController?.CycleXrayMode();
+                };
                 stageDock.OnToggleComfort += ToggleComfort;
                 stageDock.OnToggleWaterReflection += ToggleWaterReflection;
                 stageDock.OnToggleActorFusion += ToggleActorFusion;
@@ -313,6 +322,7 @@ namespace Lumina.Playback
 
         public void ReturnToStandby()
         {
+            ResetBareHandGestureState(restoreActorPose: true);
             _standby = true;
             _playing = false;
             _playbackClock = 0.0;
@@ -322,11 +332,30 @@ namespace Lumina.Playback
             Debug.Log($"[Lumina.Opening] Returned to Standby Plaque for '{_blueprint?.Title}'");
         }
 
+        private void ResetBareHandGestureState(bool restoreActorPose)
+        {
+            int controllerLensMode = interactionController != null ? interactionController.XrayMode : 0;
+            BareHandGestureActions resetActions = _bareHandSession.Reset(controllerLensMode, restoreActorPose);
+            if (resetActions.RestoreLensMode)
+            {
+                GaussianSplatRenderer.GlobalLensMode = resetActions.RestoredLensMode;
+            }
+            if (resetActions.RestoreActorPose && actorRenderer != null)
+            {
+                var p = resetActions.RestoredActorPose;
+                actorRenderer.targetHeightMeters = p.TargetHeightMeters;
+                actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
+            }
+        }
+
         public void EnterCinemaLobby()
         {
             _inCinemaLobby = true;
             _standby = false;
             _playing = false;
+            ResetBareHandGestureState(restoreActorPose: false);
+            interactionController?.ResetInteractionState(restoreActorTransform: false);
             audioController?.StopAndClear();
             stageManager?.ClearForLobby();
             spectacleController?.SetVisible(false);
@@ -531,6 +560,8 @@ namespace Lumina.Playback
             _blueprint = await _lanClient.GetShowBlueprintAsync(showId, _cts.Token);
             _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
             _playbackClock = 0.0;
+            ResetBareHandGestureState(restoreActorPose: false);
+            interactionController?.ResetInteractionState(restoreActorTransform: false);
             interactionController?.ClearManualFxOverride();
             spectacleController?.ResetShow(_blueprint);
 
@@ -564,6 +595,7 @@ namespace Lumina.Playback
 
         public async Task SwitchStageOnlyAsync(string stageId)
         {
+            ResetBareHandGestureState(restoreActorPose: true);
             if (_blueprint == null) _blueprint = new ShowBlueprintModel();
             _blueprint.StageId = stageId;
             if (!string.IsNullOrEmpty(_localRepoRoot))
@@ -755,7 +787,9 @@ namespace Lumina.Playback
             }
             if (_input.CycleHandSkinPressed) handsBridge?.CycleSkin();
             if (_input.RealityTogglePressed || gestures.RipTriggered) ToggleRealityMode();
-            if (_input.TelekinesisTogglePressed && !_standby) _desktopTelekinesisActive = !_desktopTelekinesisActive;
+            bool allowTelekinesis = _blueprint?.Interactions == null || _blueprint.Interactions.AllowTelekinesis;
+            if (_input.TelekinesisTogglePressed && !_standby && allowTelekinesis) _desktopTelekinesisActive = !_desktopTelekinesisActive;
+            if (!allowTelekinesis) _desktopTelekinesisActive = false;
             if (_input.ToggleLotusPressed && !_standby && lotusRelic != null) lotusRelic.ToggleActive();
 
             if (_input.SnapPressed || gestures.QuickSnapTriggered || gestures.ChargedSnapTriggered)
@@ -776,38 +810,63 @@ namespace Lumina.Playback
                     audioController?.PlaySnapImpact(warmGold: false);
                 }
             }
-            if (gestures.WaveRippleTriggered && !_standby)
-            {
-                spectacleController?.TriggerWaveRipple(new Vector3(gestures.WaveRipplePos.X, 0f, gestures.WaveRipplePos.Z));
-                audioController?.PlayStageStinger(0, 0.45f);
-            }
             if (gestures.PalmMenuTriggered && stageDock != null)
             {
                 stageDock.SetExpanded(!stageDock.Expanded);
             }
-            if (gestures.TwoHandLensActive && actorRenderer != null)
+
+            int controllerXrayMode = interactionController != null ? interactionController.XrayMode : 0;
+            ActorPoseSnapshot currentActorPose = actorRenderer != null
+                ? new ActorPoseSnapshot(
+                    new Float3(actorRenderer.transform.position.x, actorRenderer.transform.position.y, actorRenderer.transform.position.z),
+                    new Float4(actorRenderer.transform.rotation.x, actorRenderer.transform.rotation.y, actorRenderer.transform.rotation.z, actorRenderer.transform.rotation.w),
+                    actorRenderer.targetHeightMeters)
+                : default;
+
+            BareHandGestureActions handActions = _bareHandSession.Evaluate(
+                gestures, _blueprint?.Interactions, _standby, controllerXrayMode, currentActorPose);
+            HandGestureResult effectiveGestures = handActions.FilteredGestures;
+
+            if (handActions.TriggerWaveRipple)
             {
-                GaussianSplatRenderer.GlobalLensMode = 1;
-                GaussianSplatRenderer.GlobalLensCenterWS = new Vector3(gestures.LensCenter.X, gestures.LensCenter.Y, gestures.LensCenter.Z);
-                GaussianSplatRenderer.GlobalLensRadius = gestures.LensRadius;
+                spectacleController?.TriggerWaveRipple(new Vector3(handActions.WaveRipplePos.X, 0f, handActions.WaveRipplePos.Z));
+                audioController?.PlayStageStinger(0, 0.45f);
             }
-            if (gestures.JoinedPalmsActive && actorRenderer != null)
+            if (handActions.ApplyTwoHandLens && actorRenderer != null)
             {
-                actorRenderer.targetHeightMeters = 0.15f;
-                Vector3 anchor = new Vector3(gestures.PalmAnchorPos.X, gestures.PalmAnchorPos.Y, gestures.PalmAnchorPos.Z);
+                GaussianSplatRenderer.GlobalLensMode = handActions.LensModeToApply;
+                GaussianSplatRenderer.GlobalLensCenterWS = new Vector3(handActions.LensCenter.X, handActions.LensCenter.Y, handActions.LensCenter.Z);
+                GaussianSplatRenderer.GlobalLensRadius = handActions.LensRadius;
+                GaussianSplatRenderer.GlobalLensClock = (float)_playbackClock;
+            }
+            else if (handActions.RestoreLensMode)
+            {
+                GaussianSplatRenderer.GlobalLensMode = handActions.RestoredLensMode;
+            }
+            if (handActions.ApplyJoinedPalms && actorRenderer != null)
+            {
+                actorRenderer.targetHeightMeters = handActions.PalmTargetHeightMeters;
+                Vector3 anchor = new Vector3(handActions.PalmAnchorPos.X, handActions.PalmAnchorPos.Y, handActions.PalmAnchorPos.Z);
                 actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, anchor, 1f - Mathf.Exp(-dt / 0.045f));
                 Vector3 toEye = eyePos - actorRenderer.transform.position;
                 toEye.y = 0f;
                 if (toEye.sqrMagnitude > 1e-4f)
                     actorRenderer.transform.rotation = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
             }
-            if (gestures.TelekinesisLocked && actorRenderer != null)
+            else if (handActions.RestoreActorPose && actorRenderer != null)
             {
-                Vector3 nextPos = actorRenderer.transform.position + new Vector3(gestures.TelekinesisDeltaXZ.X, 0f, gestures.TelekinesisDeltaXZ.Z);
+                var p = handActions.RestoredActorPose;
+                actorRenderer.targetHeightMeters = p.TargetHeightMeters;
+                actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
+            }
+            if (handActions.ApplyTelekinesis && actorRenderer != null)
+            {
+                Vector3 nextPos = actorRenderer.transform.position + new Vector3(handActions.TelekinesisDeltaXZ.X, 0f, handActions.TelekinesisDeltaXZ.Z);
                 Vector2 flat = new Vector2(nextPos.x, nextPos.z);
                 if (flat.magnitude > 1.8f) flat = flat.normalized * 1.8f;
                 actorRenderer.transform.position = new Vector3(flat.x, nextPos.y, flat.y);
-                actorRenderer.transform.Rotate(0f, gestures.TelekinesisDeltaYawRad * Mathf.Rad2Deg, 0f, Space.World);
+                actorRenderer.transform.Rotate(0f, handActions.TelekinesisDeltaYawRad * Mathf.Rad2Deg, 0f, Space.World);
             }
             if (_input.PlayPausePressed)
             {
@@ -891,8 +950,8 @@ namespace Lumina.Playback
             bool showConsole = !_standby && _lastOpening.StageReveal > 0.35f && _line != null && _playbackClock >= _line.AwakenAtSec;
             Vector3 actorP = actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
             float actorYaw = actorRenderer != null ? actorRenderer.transform.eulerAngles.y : 0f;
-            gestureVfx?.UpdateAll(activeInTheatre: true, showConsole, _input, leftHand, rightHand, gestures, actorP, actorYaw, dt);
-            if (_desktopTelekinesisActive && gestureVfx != null && !gestures.TelekinesisLocked)
+            gestureVfx?.UpdateAll(activeInTheatre: true, showConsole, _input, leftHand, rightHand, effectiveGestures, actorP, actorYaw, dt);
+            if (_desktopTelekinesisActive && gestureVfx != null && !effectiveGestures.TelekinesisLocked)
             {
                 gestureVfx.SetTelekinesisVisualActive(true, actorP, actorYaw);
             }
@@ -908,7 +967,7 @@ namespace Lumina.Playback
             {
                 interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
             }
-            bool palmActive = (interactionController != null && interactionController.PalmModeActive) || gestures.JoinedPalmsActive;
+            bool palmActive = (interactionController != null && interactionController.PalmModeActive) || handActions.ApplyJoinedPalms;
             audioController?.SetPalmAcousticMode(palmActive);
 
             double clipTime = _playbackClock;
