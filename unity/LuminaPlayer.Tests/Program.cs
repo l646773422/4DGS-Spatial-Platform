@@ -48,6 +48,7 @@ namespace Lumina.Tests
             Run("SequenceStreamer local ring-buffer prefetch + pooled disposal", TestSequenceStreamerLocal);
             Run("LuminaLanClient live check against local serve.py (:8765 if running)", TestLanClientIfRunning);
             Run("SpatialSystemEnv 6 hero stage GLB extras, water, flipbook & two-pass metadata", () => TestSpatialEnvSixHeroStages(repoRoot));
+            Run("PlanarReflectionMath horizontal mirror camera frame, collinearity & stereo FOV coverage", TestPlanarReflectionMath);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -537,6 +538,49 @@ namespace Lumina.Tests
             Assert(revRes.RestoreLensMode && revRes.RestoredLensMode == 0, "Revoking AllowXrayLens mid-gesture must restore lens");
             Assert(revRes.RestoreActorPose && MathF.Abs(revRes.RestoredActorPose.TargetHeightMeters - 1.62f) < 1e-5f,
                 "Revoking AllowPalmMode mid-gesture must restore dancer pose");
+        }
+
+        private static void TestPlanarReflectionMath()
+        {
+            // 1. Viewer below or on water plane skips reflection
+            Assert(!PlanarReflectionMath.ComputeHorizontalPlaneMirrorPose(
+                new Float3(0f, -0.5f, -4f), new Float3(0f, 0f, 1f), new Float3(0f, 1f, 0f),
+                waterPlaneY: -0.5f, out _, out _, out _), "Viewer at water plane must skip reflection");
+
+            // 2. Arbitrary pitched + rolled VR head pose reflects into a proper right-handed orthonormal frame
+            float wy = -0.35f;
+            Float3 camPos = new Float3(0.4f, 1.55f, -4.2f);
+            Float3 camFwd = new Float3(0.18f, -0.25f, 0.95f).Normalized();
+            Float3 approxUp = new Float3(0.15f, 0.96f, 0.22f).Normalized();
+            Float3 camRight = Float3.Cross(approxUp, camFwd).Normalized();
+            Float3 camUp = Float3.Cross(camFwd, camRight).Normalized();
+
+            bool ok = PlanarReflectionMath.ComputeHorizontalPlaneMirrorPose(
+                camPos, camFwd, camUp, wy, out Float3 rPos, out Float3 rFwd, out Float3 rUp);
+            Assert(ok, "Mirror pose should succeed above water plane");
+            AssertNear(rPos.X, camPos.X, 1e-5f, "reflPos.X");
+            AssertNear(rPos.Y, 2f * wy - camPos.Y, 1e-5f, "reflPos.Y");
+            AssertNear(rPos.Z, camPos.Z, 1e-5f, "reflPos.Z");
+            AssertNear(Float3.Dot(rFwd, rUp), 0f, 1e-5f, "reflFwd ortho reflUp");
+
+            // 3. Collinearity invariant: ray from reflPos through water point P hits dancer head Q at identical direction
+            Float3 dancerHead = new Float3(0f, 1.6f, 0f);
+            float tHit = (wy - rPos.Y) / (dancerHead.Y - rPos.Y);
+            Float3 waterHit = rPos + (dancerHead - rPos) * tHit;
+            AssertNear(waterHit.Y, wy, 1e-5f, "water hit Y");
+            Float3 dirToWater = (waterHit - rPos).Normalized();
+            Float3 dirToHead = (dancerHead - rPos).Normalized();
+            AssertNear(Float3.Dot(dirToWater, dirToHead), 1f, 1e-5f, "water point and reflected head must project identically");
+            Assert(Float3.Dot(dancerHead - rPos, rUp) > Float3.Dot(new Float3(0f, wy, 0f) - rPos, rUp),
+                "Dancer head must lie above feet along reflUp (no vertical inversion)");
+
+            // 4. Asymmetric stereo projection FOV/aspect extraction covers canted VR lenses
+            bool stereoOk = PlanarReflectionMath.ComputeStereoCoveringFovAspect(
+                leftM00: 0.92f, leftM02: -0.08f, leftM11: 0.96f, leftM12: 0.03f,
+                rightM00: 0.92f, rightM02: 0.08f, rightM11: 0.96f, rightM12: 0.03f,
+                out float fovDeg, out float aspect);
+            Assert(stereoOk && fovDeg > 90f && fovDeg <= 120f && aspect > 0.9f && aspect < 2.0f,
+                $"Unexpected stereo covering frustum: fov={fovDeg}, aspect={aspect}");
         }
 
         private static void TestRealOggOpusDecode(string repoRoot)

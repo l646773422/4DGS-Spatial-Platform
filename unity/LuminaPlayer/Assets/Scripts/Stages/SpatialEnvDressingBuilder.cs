@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Lumina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.XR;
 
 namespace Lumina.Stages
 {
@@ -25,6 +26,8 @@ namespace Lumina.Stages
         public bool HasWaterPlane => _activeRig != null && _activeRig.WaterPlaneY.HasValue && _waterMaterials.Count > 0;
 
         private SpatialEnvStageRig _activeRig;
+        private Transform _dressingRoot;
+        private bool _isVisible = true;
         private GameObject _shadowQuad;
         private Material _shadowMat;
         private GameObject _reflCamGo;
@@ -58,12 +61,19 @@ namespace Lumina.Stages
         private static readonly int IdZTest = Shader.PropertyToID("_ZTest");
         private static readonly int IdDancerReflGain = Shader.PropertyToID("_DancerReflGain");
         private static readonly int IdDancerReflTex = Shader.PropertyToID("_DancerReflTex");
+        private static readonly int IdReflVP = Shader.PropertyToID("_ReflVP");
         private static readonly int IdShadowAlpha = Shader.PropertyToID("_ShadowAlpha");
+
+        public void SetVisible(bool visible)
+        {
+            _isVisible = visible;
+        }
 
         public void Clear()
         {
             Active = false;
             _activeRig = null;
+            _dressingRoot = null;
             _stageMaterials.Clear();
             _waterMaterials.Clear();
             ReleaseReflectionResources();
@@ -134,6 +144,7 @@ namespace Lumina.Stages
                 return false;
 
             _activeRig = rig;
+            _dressingRoot = dressingRoot;
             WaterReflectionEnabled = waterReflection;
             ActorFusionEnabled = actorFusion;
 
@@ -298,6 +309,10 @@ namespace Lumina.Stages
         public void Update(float clock, float gain, Vector3 actorPosUnity, Texture dancerReflTex = null)
         {
             if (!Active) return;
+
+            bool stageVisible = _isVisible && (_dressingRoot == null || _dressingRoot.gameObject.activeInHierarchy);
+            if (!stageVisible) return;
+
             float g = Mathf.Max(0.02f, gain);
 
             for (int i = 0; i < _stageMaterials.Count; i++)
@@ -309,34 +324,73 @@ namespace Lumina.Stages
             }
 
             Texture activeRefl = dancerReflTex;
+            Matrix4x4 reflVP = Matrix4x4.identity;
+            bool hasReflVP = false;
+
             if (activeRefl == null && WaterReflectionEnabled && HasWaterPlane && g > 0.05f && Camera.main != null)
             {
-                EnsureReflectionResources();
                 Camera mainCam = Camera.main;
                 float wy = _activeRig.WaterPlaneY.Value;
                 Vector3 cPos = mainCam.transform.position;
                 Vector3 cFwd = mainCam.transform.forward;
                 Vector3 cUp = mainCam.transform.up;
-                Vector3 reflPos = new Vector3(cPos.x, 2f * wy - cPos.y, cPos.z);
-                Vector3 reflFwd = new Vector3(cFwd.x, -cFwd.y, cFwd.z).normalized;
-                Vector3 reflUp = new Vector3(-cUp.x, cUp.y, -cUp.z).normalized;
-                if (reflFwd.sqrMagnitude > 1e-4f && reflUp.sqrMagnitude > 1e-4f)
+
+                if (PlanarReflectionMath.ComputeHorizontalPlaneMirrorPose(
+                    new Float3(cPos.x, cPos.y, cPos.z),
+                    new Float3(cFwd.x, cFwd.y, cFwd.z),
+                    new Float3(cUp.x, cUp.y, cUp.z),
+                    wy,
+                    out Float3 rPos, out Float3 rFwd, out Float3 rUp))
                 {
-                    _reflCam.transform.SetPositionAndRotation(reflPos, Quaternion.LookRotation(reflFwd, reflUp));
-                    _reflCam.fieldOfView = mainCam.fieldOfView;
-                    _reflCam.aspect = mainCam.aspect;
+                    EnsureReflectionResources();
+                    _reflCam.transform.SetPositionAndRotation(
+                        new Vector3(rPos.X, rPos.Y, rPos.Z),
+                        Quaternion.LookRotation(new Vector3(rFwd.X, rFwd.Y, rFwd.Z), new Vector3(rUp.X, rUp.Y, rUp.Z)));
+
+                    if (XRSettings.isDeviceActive)
+                    {
+                        Matrix4x4 pLeft = mainCam.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left);
+                        Matrix4x4 pRight = mainCam.GetStereoProjectionMatrix(Camera.StereoscopicEye.Right);
+                        if (PlanarReflectionMath.ComputeStereoCoveringFovAspect(
+                            pLeft.m00, pLeft.m02, pLeft.m11, pLeft.m12,
+                            pRight.m00, pRight.m02, pRight.m11, pRight.m12,
+                            out float stereoFov, out float stereoAspect))
+                        {
+                            _reflCam.fieldOfView = stereoFov;
+                            _reflCam.aspect = stereoAspect;
+                        }
+                        else
+                        {
+                            _reflCam.fieldOfView = Mathf.Clamp(mainCam.fieldOfView, 65f, 115f);
+                            _reflCam.aspect = Mathf.Clamp(mainCam.aspect, 0.85f, 1.8f);
+                        }
+                    }
+                    else
+                    {
+                        _reflCam.fieldOfView = mainCam.fieldOfView;
+                        _reflCam.aspect = mainCam.aspect;
+                    }
+
                     _reflCam.Render();
+                    // Standard un-flipped projection * view maps worldPos directly into Unity RenderTexture [0,1] UV
+                    // consistently across D3D11, Vulkan (PICO), OpenGL, and Single-Pass Instanced Stereo VR.
+                    reflVP = _reflCam.projectionMatrix * _reflCam.worldToCameraMatrix;
+                    hasReflVP = true;
                     activeRefl = _reflRt;
                 }
             }
 
-            float reflGain = (WaterReflectionEnabled && activeRefl != null) ? 1f : 0f;
+            float reflGain = (WaterReflectionEnabled && activeRefl != null && (hasReflVP || dancerReflTex != null)) ? 1f : 0f;
             for (int i = 0; i < _waterMaterials.Count; i++)
             {
                 var wm = _waterMaterials[i];
                 if (wm == null) continue;
                 wm.SetFloat(IdDancerReflGain, reflGain);
-                if (reflGain > 0.001f) wm.SetTexture(IdDancerReflTex, activeRefl);
+                if (reflGain > 0.001f)
+                {
+                    wm.SetTexture(IdDancerReflTex, activeRefl);
+                    if (hasReflVP) wm.SetMatrix(IdReflVP, reflVP);
+                }
             }
 
             if (_shadowQuad != null && _shadowMat != null)

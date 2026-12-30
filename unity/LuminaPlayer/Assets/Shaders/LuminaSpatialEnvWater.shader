@@ -81,6 +81,7 @@ Shader "Lumina/SpatialEnvWater"
                 float4 _BoxMax;
                 float4 _WaterFlags;
                 float4 _WaterReflTint;
+                float4x4 _ReflVP;
                 float _DancerReflGain;
                 float _IsTransparent;
             CBUFFER_END
@@ -99,10 +100,23 @@ Shader "Lumina/SpatialEnvWater"
                 float2 uv         : TEXCOORD0;
                 float2 uv1        : TEXCOORD1;
                 float3 posWS      : TEXCOORD2;
-                float4 screenPos  : TEXCOORD3;
-                float  viewDepth  : TEXCOORD4;
+                float  viewDepth  : TEXCOORD3;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
+
+            bool TrySampleDancerReflection(float3 posWS, float2 rippleOffset, out float4 ghost)
+            {
+                ghost = float4(0.0, 0.0, 0.0, 0.0);
+                float4 reflClip = mul(_ReflVP, float4(posWS, 1.0));
+                if (reflClip.w <= 1e-4)
+                    return false;
+                float2 rUvBase = (reflClip.xy / reflClip.w) * 0.5 + 0.5;
+                if (rUvBase.x < 0.001 || rUvBase.x > 0.999 || rUvBase.y < 0.001 || rUvBase.y > 0.999)
+                    return false;
+                float2 rUv = clamp(rUvBase + rippleOffset, float2(0.002, 0.002), float2(0.998, 0.998));
+                ghost = SAMPLE_TEXTURE2D(_DancerReflTex, sampler_DancerReflTex, rUv);
+                return ghost.a > 0.002;
+            }
 
             float3 BoxProjectDir(float3 refl, float3 posOS, float3 probePos, float3 bMin, float3 bMax)
             {
@@ -148,7 +162,6 @@ Shader "Lumina/SpatialEnvWater"
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.uv = IN.uv;
                 OUT.uv1 = IN.uv1;
-                OUT.screenPos = ComputeScreenPos(OUT.positionCS);
                 float3 posVS = TransformWorldToView(posWS);
                 OUT.viewDepth = -posVS.z;
                 return OUT;
@@ -192,12 +205,13 @@ Shader "Lumina/SpatialEnvWater"
 
                     if (_DancerReflGain > 0.001)
                     {
-                        float2 sUv = IN.screenPos.xy / max(IN.screenPos.w, 1e-5);
-                        float2 rUv = clamp(float2(sUv.x, 1.0 - sUv.y) + nSum.xy * float2(0.022, 0.042), float2(0.002, 0.002), float2(0.998, 0.998));
-                        float4 ghost = SAMPLE_TEXTURE2D(_DancerReflTex, sampler_DancerReflTex, rUv);
-                        float3 gRgb = ghost.rgb / max(ghost.a, 0.002);
-                        float rVis = (1.0 - wMask.r) * (1.0 - smoothstep(10.0, 28.0, IN.viewDepth)) * 0.72 * _DancerReflGain;
-                        waterCol = lerp(waterCol, gRgb * _WaterReflTint.rgb, clamp(ghost.a * rVis, 0.0, 0.76));
+                        float4 ghost;
+                        if (TrySampleDancerReflection(IN.posWS, nSum.xy * float2(0.022, 0.042), ghost))
+                        {
+                            float3 gRgb = ghost.rgb / max(ghost.a, 0.002);
+                            float rVis = (1.0 - wMask.r) * (1.0 - smoothstep(10.0, 28.0, IN.viewDepth)) * 0.72 * _DancerReflGain;
+                            waterCol = lerp(waterCol, gRgb * _WaterReflTint.rgb, clamp(ghost.a * rVis, 0.0, 0.76));
+                        }
                     }
                 }
                 else if (_WaterMode < 1.5)
@@ -253,14 +267,15 @@ Shader "Lumina/SpatialEnvWater"
 
                     if (_DancerReflGain > 0.001)
                     {
-                        float2 sUv = IN.screenPos.xy / max(IN.screenPos.w, 1e-5);
-                        float2 rUv = clamp(float2(sUv.x, 1.0 - sUv.y) + nWorld.xz * float2(0.028, 0.052), float2(0.002, 0.002), float2(0.998, 0.998));
-                        float4 ghost = SAMPLE_TEXTURE2D(_DancerReflTex, sampler_DancerReflTex, rUv);
-                        float3 gRgb = ghost.rgb / max(ghost.a, 0.002);
-                        float fres = 0.28 + 0.72 * pow(1.0 - saturate(viewOS.y), 3.0);
-                        float distFade = 1.0 - smoothstep(9.0, 34.0, distToCam);
-                        float rVis = fres * distFade * (1.0 - shoreMask * 0.85) * _DancerReflGain;
-                        waterCol = lerp(waterCol, gRgb * _WaterReflTint.rgb, clamp(ghost.a * rVis, 0.0, 0.78));
+                        float4 ghost;
+                        if (TrySampleDancerReflection(IN.posWS, nWorld.xz * float2(0.028, 0.052), ghost))
+                        {
+                            float3 gRgb = ghost.rgb / max(ghost.a, 0.002);
+                            float fres = 0.28 + 0.72 * pow(1.0 - saturate(viewOS.y), 3.0);
+                            float distFade = 1.0 - smoothstep(9.0, 34.0, distToCam);
+                            float rVis = fres * distFade * (1.0 - shoreMask * 0.85) * _DancerReflGain;
+                            waterCol = lerp(waterCol, gRgb * _WaterReflTint.rgb, clamp(ghost.a * rVis, 0.0, 0.78));
+                        }
                     }
                 }
                 else

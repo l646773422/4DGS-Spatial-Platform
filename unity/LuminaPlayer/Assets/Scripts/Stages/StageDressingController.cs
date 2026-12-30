@@ -48,6 +48,7 @@ namespace Lumina.Stages
         private readonly List<Transform> _oilFlames = new List<Transform>();
         private readonly Vector4[] _wickArray = new Vector4[12];
         private string _stageId;
+        private bool _isVisible = true;
 
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
@@ -147,7 +148,9 @@ namespace Lumina.Stages
 
         public void SetVisible(bool visible)
         {
-            if (_dressingRoot != null) _dressingRoot.SetActive(visible);
+            _isVisible = visible;
+            if (_dressingRoot != null && _dressingRoot.activeSelf != visible) _dressingRoot.SetActive(visible);
+            _spatialEnv.SetVisible(visible);
         }
 
         public void SetOpticsOptions(bool waterReflection, bool actorFusion)
@@ -168,6 +171,8 @@ namespace Lumina.Stages
                 Shader.SetGlobalFloat(IdGlobalStageStyle, 0f);
                 _dressingRoot = new GameObject($"Dressing_{stageId}");
                 _dressingRoot.transform.SetParent(parent, false);
+                _dressingRoot.SetActive(_isVisible);
+                _spatialEnv.SetVisible(_isVisible);
                 _spatialEnv.Build(stageId, glbInstance, _dressingRoot.transform, glbBytes, WaterReflectionEnabled, ActorFusionEnabled);
                 return;
             }
@@ -221,7 +226,8 @@ namespace Lumina.Stages
 
             if (_spatialEnv.Active)
             {
-                _spatialEnv.Update(t, g, actorPos);
+                if (_isVisible)
+                    _spatialEnv.Update(t, g, actorPos);
                 return;
             }
 
