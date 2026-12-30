@@ -31,8 +31,15 @@ const keys=(file,pattern)=>[...read(file).match(pattern)[1].matchAll(/['"]([a-z]
  const snow='snow-sunrise-16k';
  assert.ok(featured.includes("'"+snow+"'"));
  assert.ok(existsSync(new URL(stageCover(snow))),'missing shared snow cover');
- check('covers',[...keys('tools/stages/covers.cjs',/const params=\{([^;]+)\};/),snow]);
- check('motor',[...keys('tools/stages/publish-v2.py',/MOTORS=\{([^}]+)\}/),'neon-arena',snow]);
+ const v2MotorStages=keys('tools/stages/publish-v2.py',/MOTORS=\{([^}]+)\}/);
+ const coverStages=keys('tools/stages/covers.cjs',/const params=\{([^;]+)\};/);
+ for(const id of coverStages)assert.ok(expected.includes(id),'unknown cover stage '+id);
+ for(const id of v2MotorStages){
+  assert.ok(expected.includes(id),'unknown motor stage '+id);
+  assert.ok(coverStages.includes(id),'v2 motor stage missing in covers.cjs: '+id);
+ }
+ assert.ok(coverStages.includes('neon-arena'),'neon-arena missing in covers.cjs');
+ for(const id of expected)assert.ok(existsSync(new URL(stageCover(id))),id+' missing cover');
  const stages=JSON.parse(execFileSync(process.env.PYTHON||'python',['-c',
   'import runpy,sys,json;sys.path.insert(0,"tools"); print(json.dumps(sorted(runpy.run_path("tools/build/package-ar.py")["STAGE_IDS"])))'],{cwd:root}));
  check('package-ar',stages);

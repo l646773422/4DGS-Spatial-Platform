@@ -113,7 +113,7 @@ function selectCadence(session,cur){
   if(cur)cur.rateError=error.name;
  });
 }
-const FEATURED=['opening-antigravity','latin-neon-arena','snow-sunrise-16k','yangshuo-karst','xiata-ancient-path','heidu-mountain','coastal-retreat','madagascar-island','seychelles-beach','sponza-courtyard','xiata-valley','basketball-arena','dunhuang-grotto','bistro-plaza','snowfield-sunrise'];
+const FEATURED=['opening-antigravity','latin-neon-arena','snow-sunrise-16k','yangshuo-karst','xiata-ancient-path','heidu-mountain','coastal-retreat','madagascar-island','seychelles-beach','sponza-courtyard','xiata-valley','basketball-arena','dunhuang-grotto','bistro-plaza','snowfield-sunrise','steppe-horizon'];
 const requestedShow=params.get('show')??params.get('stage');
 const featuredIds=[...new Set([library.defaultShowId,...FEATURED])];
 const featured=featuredIds.map(id=>library.items.find(row=>row.id===id)).filter(Boolean);

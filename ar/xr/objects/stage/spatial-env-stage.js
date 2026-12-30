@@ -59,7 +59,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
    float castFb=uCastStrength*.38*exp(-dot(cOff,cOff)*5.2);
    alpha=uShadowFallback*(broad+core+castFb);
   }
-  float edgeFade=smoothstep(2.4,1.35,length(vLocal));
+  float edgeFade=1.-smoothstep(1.35,2.4,length(vLocal));
   alpha*=edgeFade*uShadowAlpha*clamp(gain,0.,1.);
   if(alpha<.002)discard;
   gl_FragColor=vec4(uShadowTint,alpha);

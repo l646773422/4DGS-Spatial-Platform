@@ -690,7 +690,7 @@ export function buildCinemaHall({back,uniforms},config={}){
     float vein=sin(q.x*1.2+sin(q.y*1.0)*.7)*cos(q.y*1.1-q.x*.6);
     vec3 col=vec3(.0016,.0024,.0048)+vec3(.0006,.0009,.0016)*(.5+.5*vein);
     // Broad luminous reflection pool beneath the curved poster gallery
-    float forwardMask=smoothstep(.45,-.35,fromSeat.y/max(rSeat,.001));
+    float forwardMask=1.-smoothstep(-.35,.45,fromSeat.y/max(rSeat,.001));
     float arcPool=exp(-pow((rSeat-${ARC_RADIUS.toFixed(2)})*.95,2.))*forwardMask;
     col+=vec3(.034,.024,.014)*arcPool;
     // Whisper-soft ambient halo right beneath the viewer's feet for spatial grounding
