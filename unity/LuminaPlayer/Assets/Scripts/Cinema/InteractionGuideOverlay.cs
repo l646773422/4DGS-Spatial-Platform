@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Lumina.Core;
 using Lumina.Playback;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,22 +11,45 @@ using UnityEngine.XR;
 namespace Lumina.Cinema
 {
     /// <summary>
-    /// Sleek VisionOS dark-obsidian + hairline-gold 3D floating Interaction Guide panel
-    /// showing all VR bare-hand gestures and controller bindings cleanly.
-    /// Toggleable anytime from Cinema Lobby Utility Bar ("交互指引") or StagePillV2 Dock ("指引").
+    /// 8-group animated sprite-sheet Gesture Guide Tray aligned with ar/xr/premiere/dock-guide.js
+    /// + ar/xr/premiere/gesture-sprites.png (3200x1280, 8 rows x 20 frames @ 14 FPS):
+    /// - Toggleable from Cinema Lobby ("交互指引"), StageDock ("指引" / gesture hint strip), F1, or automation
+    /// - Zero-network offline sprite-sheet playback via LuminaAssetStore
+    /// - Ambidextrous Left + Right controller ray, bare-hand pinch, and desktop mouse close interaction
+    /// - Zero per-frame texture allocations; full disposal on destroy.
     /// </summary>
     public sealed class InteractionGuideOverlay : MonoBehaviour
     {
         public bool IsOpen { get; private set; }
         public bool PointerOverGuide { get; private set; }
+        public bool IsAtlasLoaded => _atlasTex != null;
+        public int VisibleCardCount => _cards.Count;
+        public int LastRenderedFrameIndex { get; private set; }
+
+        private sealed class GestureCardVisual
+        {
+            public GestureGuideCardSpec Spec;
+            public RawImage CardBg;
+            public RawImage SpriteImg;
+            public Text TitleLbl;
+            public Text SubLbl;
+            public CanvasGroup Group;
+        }
 
         private GameObject _root;
         private BoxCollider _closeCollider;
         private RawImage _closeBtnBg;
         private Texture2D _panelTex;
+        private Texture2D _cardNormalTex;
+        private Texture2D _cardHighlightTex;
         private Texture2D _btnTex;
         private Texture2D _btnHoverTex;
+        private Texture2D _atlasTex;
         private bool _closeHovered;
+        private bool _atlasLoadInFlight;
+
+        private readonly List<GestureCardVisual> _cards = new List<GestureCardVisual>(GestureGuideAtlas.RowCount);
+        private string _lastStyleKey = "";
 
         private void Awake()
         {
@@ -30,32 +58,118 @@ namespace Lumina.Cinema
 
         private void OnDestroy()
         {
-            if (_panelTex != null) Destroy(_panelTex);
-            if (_btnTex != null) Destroy(_btnTex);
-            if (_btnHoverTex != null) Destroy(_btnHoverTex);
+            ReleaseTextures();
+        }
+
+        private void ReleaseTextures()
+        {
+            if (_panelTex != null) { Destroy(_panelTex); _panelTex = null; }
+            if (_cardNormalTex != null) { Destroy(_cardNormalTex); _cardNormalTex = null; }
+            if (_cardHighlightTex != null) { Destroy(_cardHighlightTex); _cardHighlightTex = null; }
+            if (_btnTex != null) { Destroy(_btnTex); _btnTex = null; }
+            if (_btnHoverTex != null) { Destroy(_btnHoverTex); _btnHoverTex = null; }
+            if (_atlasTex != null) { Destroy(_atlasTex); _atlasTex = null; }
+        }
+
+        public async Task EnsureAtlasLoadedAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, CancellationToken ct)
+        {
+            if (_atlasTex != null || _atlasLoadInFlight || assetStore == null) return;
+            _atlasLoadInFlight = true;
+            try
+            {
+                byte[] bytes = await assetStore.ReadBytesAsync(GestureGuideAtlas.BundleRelPath, lanClient, ct);
+                if (ct.IsCancellationRequested || this == null) return;
+                if (bytes != null && bytes.Length > 1024)
+                {
+                    ApplyAtlasBytes(bytes);
+                }
+                else
+                {
+                    Debug.LogWarning($"[Lumina.Guide] gesture-sprites.png bytes unavailable ({GestureGuideAtlas.BundleRelPath}).");
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Lumina.Guide] Failed to load gesture sprite atlas: {ex.Message}");
+            }
+            finally
+            {
+                _atlasLoadInFlight = false;
+            }
+        }
+
+        public bool ApplyAtlasBytes(byte[] pngBytes)
+        {
+            if (pngBytes == null || pngBytes.Length < 64) return false;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            if (!tex.LoadImage(pngBytes, markNonReadable: true))
+            {
+                Destroy(tex);
+                return false;
+            }
+
+            if (_atlasTex != null) Destroy(_atlasTex);
+            _atlasTex = tex;
+
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                var card = _cards[i];
+                if (card.SpriteImg != null)
+                {
+                    card.SpriteImg.texture = _atlasTex;
+                    card.SpriteImg.color = Color.white;
+                }
+            }
+            UpdateSpriteFrames(Time.unscaledTimeAsDouble);
+            Debug.Log($"[Lumina.Guide] Loaded 8-group gesture sprite atlas ({_atlasTex.width}x{_atlasTex.height})");
+            return true;
         }
 
         public void SetOpen(bool open)
         {
             IsOpen = open;
             if (_root != null) _root.SetActive(open);
-            if (!open) PointerOverGuide = false;
-            else AnchorInFrontOfViewer();
+            if (!open)
+            {
+                PointerOverGuide = false;
+                _closeHovered = false;
+                if (_closeBtnBg != null && _btnTex != null) _closeBtnBg.texture = _btnTex;
+            }
+            else
+            {
+                AnchorInFrontOfViewer();
+                UpdateSpriteFrames(Time.unscaledTimeAsDouble);
+            }
         }
 
         public void Toggle() => SetOpen(!IsOpen);
 
-        public void UpdateGuide(XrInputAdapter input)
+        public void UpdateGuide(
+            XrInputAdapter input,
+            ShowInteractionsConfig interactions = null,
+            bool canSwapActor = true,
+            bool inStandby = false)
         {
             PointerOverGuide = false;
             if (!IsOpen || _root == null) return;
 
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
-            bool clicked = XRSettings.isDeviceActive ? input.RightTriggerPressed : input.DesktopLeftClickPressed;
+            RefreshCardAvailability(interactions, canSwapActor, inStandby);
+            UpdateSpriteFrames(Time.unscaledTimeAsDouble);
 
-            bool hitClose = hasRay && _closeCollider != null && _closeCollider.Raycast(ray, out _, 10f);
+            bool hitClose = false;
+            bool clicked = false;
+            if (input != null && input.TryResolveUiPointer(RaycastCloseDistance, out Ray ray, out bool ptrClicked, out _))
+            {
+                hitClose = _closeCollider != null && _closeCollider.Raycast(ray, out _, 10f);
+                clicked = ptrClicked;
+            }
+
             PointerOverGuide = hitClose;
-
             if (hitClose != _closeHovered)
             {
                 _closeHovered = hitClose;
@@ -68,6 +182,49 @@ namespace Lumina.Cinema
             }
         }
 
+        private float RaycastCloseDistance(Ray ray)
+        {
+            if (_closeCollider != null && _closeCollider.Raycast(ray, out RaycastHit hit, 10f))
+                return hit.distance;
+            return -1f;
+        }
+
+        private void RefreshCardAvailability(ShowInteractionsConfig interactions, bool canSwapActor, bool inStandby)
+        {
+            var specs = GestureGuideAtlas.BuildAllEightCards(interactions, canSwapActor, inStandby);
+            string key = $"{(inStandby ? 1 : 0)}|{(canSwapActor ? 1 : 0)}|{(interactions?.AllowSnap ?? true)}|{(interactions?.AllowActorSwap ?? true)}|{(interactions?.AllowTelekinesis ?? true)}|{(interactions?.AllowXrayLens ?? true)}|{(interactions?.AllowPalmMode ?? true)}|{(interactions?.AllowWaveRipple ?? true)}|{(interactions?.AllowPropGrab ?? true)}|{(interactions?.AllowIgnite ?? true)}";
+            if (key == _lastStyleKey) return;
+            _lastStyleKey = key;
+
+            for (int i = 0; i < _cards.Count && i < specs.Count; i++)
+            {
+                var card = _cards[i];
+                var spec = specs[i];
+                card.Spec = spec;
+                bool highlight = inStandby && spec.StandbyReady && spec.Enabled;
+                if (card.CardBg != null)
+                    card.CardBg.texture = highlight ? _cardHighlightTex : _cardNormalTex;
+                if (card.Group != null)
+                    card.Group.alpha = spec.Enabled ? 1f : 0.52f;
+                if (card.TitleLbl != null)
+                    card.TitleLbl.color = highlight ? LuminaUiHelper.Hex(0xFEF3C7) : LuminaUiHelper.Hex(0xF8FAFC);
+            }
+        }
+
+        private void UpdateSpriteFrames(double nowSec)
+        {
+            if (_atlasTex == null) return;
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                var card = _cards[i];
+                if (card.SpriteImg == null) continue;
+                int frame = GestureGuideAtlas.ComputeFrameIndex(nowSec, card.Spec.PhaseOffset);
+                if (i == 0) LastRenderedFrameIndex = frame;
+                AtlasUvRect uv = GestureGuideAtlas.ComputeCellUvRect(card.Spec.Row, frame);
+                card.SpriteImg.uvRect = new Rect(uv.X, uv.Y, uv.Width, uv.Height);
+            }
+        }
+
         private void AnchorInFrontOfViewer()
         {
             if (_root == null) return;
@@ -77,9 +234,9 @@ namespace Lumina.Cinema
                 Vector3 fwd = new Vector3(cam.forward.x, 0f, cam.forward.z);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
                 fwd.Normalize();
-                float dist = XRSettings.isDeviceActive ? 1.55f : 1.85f;
+                float dist = XRSettings.isDeviceActive ? 1.50f : 1.72f;
                 Vector3 pos = cam.position + fwd * dist;
-                pos.y = Mathf.Clamp(cam.position.y - 0.04f, 0.95f, 1.80f);
+                pos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
                 _root.transform.position = pos;
                 _root.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
             }
@@ -92,33 +249,42 @@ namespace Lumina.Cinema
 
         private void BuildPanel()
         {
-            const float wMeters = 1.24f;
-            const float hMeters = 0.86f;
-            const int pxW = 1240;
-            const int pxH = 860;
+            const float wMeters = 1.44f;
+            const int pxW = 1440;
+            const int pxH = 880;
 
             _panelTex = OpeningCeremonyController.CreateHairlineGlassCard(
                 pxW, pxH,
-                LuminaUiHelper.Hex(0x0B1221, 0.97f),
-                LuminaUiHelper.Hex(0x050912, 0.99f),
-                LuminaUiHelper.Hex(0xE8C88A, 0.84f), 34f, 3f);
+                LuminaUiHelper.Hex(0x0A1421, 0.94f),
+                LuminaUiHelper.Hex(0x0D1928, 0.97f),
+                LuminaUiHelper.Hex(0xE2F0FF, 0.56f), 34f, 3f);
+            _cardNormalTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                320, 290,
+                LuminaUiHelper.Hex(0x132236, 0.88f),
+                LuminaUiHelper.Hex(0x0D1726, 0.92f),
+                LuminaUiHelper.Hex(0xE2F0FF, 0.24f), 22f, 2f);
+            _cardHighlightTex = OpeningCeremonyController.CreateHairlineGlassCard(
+                320, 290,
+                LuminaUiHelper.Hex(0x3B2B14, 0.92f),
+                LuminaUiHelper.Hex(0x231A0E, 0.95f),
+                LuminaUiHelper.Hex(0xFBBF24, 0.86f), 22f, 2.5f);
             _btnTex = OpeningCeremonyController.CreateHairlineGlassCard(
-                360, 84,
+                360, 82,
                 LuminaUiHelper.Hex(0xF4D6A1, 0.22f),
                 LuminaUiHelper.Hex(0xF4D6A1, 0.14f),
-                LuminaUiHelper.Hex(0xF4D6A1, 0.80f), 40f, 2.5f);
+                LuminaUiHelper.Hex(0xF4D6A1, 0.82f), 38f, 2.5f);
             _btnHoverTex = OpeningCeremonyController.CreateHairlineGlassCard(
-                360, 84,
+                360, 82,
                 LuminaUiHelper.Hex(0xF4D6A1, 0.88f),
                 LuminaUiHelper.Hex(0xE2BC76, 0.88f),
-                LuminaUiHelper.Hex(0xFFF6DF, 0.96f), 40f, 2.5f);
+                LuminaUiHelper.Hex(0xFFF6DF, 0.96f), 38f, 2.5f);
 
             _root = new GameObject("InteractionGuideOverlay", typeof(RectTransform), typeof(Canvas));
             _root.transform.SetParent(transform, false);
             var canvas = _root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.overrideSorting = true;
-            canvas.sortingOrder = 50;
+            canvas.sortingOrder = 55;
             var rt = _root.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(pxW, pxH);
             rt.localScale = Vector3.one * (wMeters / pxW);
@@ -126,68 +292,90 @@ namespace Lumina.Cinema
             LuminaUiHelper.AddUiRawImage(_root.transform, "Bg", _panelTex, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            LuminaUiHelper.AddUiText(_root.transform, "Eyebrow", "L U M I N A   ·   X R   交 互 指 引", 24,
+            LuminaUiHelper.AddUiText(_root.transform, "Eyebrow", "L U M I N A   ·   8 组 裸 手 动 图 指 引 托 盘", 22,
                 LuminaUiHelper.Hex(0xDFC187), TextAnchor.MiddleCenter,
-                new Vector2(0.06f, 0.87f), new Vector2(0.94f, 0.94f), Vector2.zero, Vector2.zero);
-            LuminaUiHelper.AddUiText(_root.transform, "Title", "裸手手势与手柄操作指南", 46,
+                new Vector2(0.05f, 0.905f), new Vector2(0.95f, 0.965f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+            LuminaUiHelper.AddUiText(_root.transform, "Title", "裸手手势动图与左右手柄交互指南", 40,
                 LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleCenter,
-                new Vector2(0.06f, 0.77f), new Vector2(0.94f, 0.87f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                new Vector2(0.05f, 0.825f), new Vector2(0.95f, 0.905f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
-            (string gesture, string desc)[] rows =
-            {
-                ("指向 + 拇食指捏合 / 右扳机", "选择影院海报 · 点击控场浮条 · 翻转画册 · 抓取道具"),
-                ("拇指与中指打响指 / 键盘 S", "候场时启幕开演 · 演出中再次打响指回到候场"),
-                ("低头看脚下 / 左掌心朝上捏合", "呼出或收起星穹控场浮条（暂停 / 跳序章 / 换场 / 归位）"),
-                ("双手拇食指成环 / 左扳机", "魔术透视镜 · 实时解构 4DGS 高斯核与深度层"),
-                ("双掌胸前合捧 / 左握键", "掌上舞者 · 将舞台舞者缩放到掌心近距离观赏"),
-                ("右手虚握牵引 / 左右摇杆", "隔空移动旋转舞者 · VR 中 6DoF 自由走动与转向"),
-                ("双掌胸前拉开 / 按维度操作台", "无缝切换沉浸 VR 星穹舞台 ↔ 现实穿透 MR 模式")
-            };
+            // 4 columns x 2 rows = 8 animated gesture sprite cards
+            var initialSpecs = GestureGuideAtlas.BuildAllEightCards(null, canSwapActor: true, inStandby: false);
+            const int cols = 4;
+            const int rows = 2;
+            const float marginX = 0.036f;
+            const float gapX = 0.016f;
+            const float cardW = (1f - marginX * 2f - gapX * (cols - 1)) / cols;
+            const float gridTop = 0.810f;
+            const float gridBottom = 0.145f;
+            const float gapY = 0.022f;
+            const float cardH = (gridTop - gridBottom - gapY * (rows - 1)) / rows;
 
-            float topY = 0.72f;
-            float rowH = 0.075f;
-            for (int i = 0; i < rows.Length; i++)
+            _cards.Clear();
+            for (int i = 0; i < initialSpecs.Count; i++)
             {
-                float y1 = topY - i * rowH;
-                float y0 = y1 - rowH * 0.86f;
-                LuminaUiHelper.AddUiText(_root.transform, $"G_{i}", "✦  " + rows[i].gesture, 27,
-                    LuminaUiHelper.Hex(0xF6D99C), TextAnchor.MiddleLeft,
-                    new Vector2(0.06f, y0), new Vector2(0.45f, y1), Vector2.zero, Vector2.zero, FontStyle.Bold);
-                LuminaUiHelper.AddUiText(_root.transform, $"D_{i}", rows[i].desc, 25,
-                    LuminaUiHelper.Hex(0xDDE6F2), TextAnchor.MiddleLeft,
-                    new Vector2(0.46f, y0), new Vector2(0.94f, y1), Vector2.zero, Vector2.zero);
+                var spec = initialSpecs[i];
+                int r = i / cols;
+                int c = i % cols;
+                float x0 = marginX + c * (cardW + gapX);
+                float x1 = x0 + cardW;
+                float y1 = gridTop - r * (cardH + gapY);
+                float y0 = y1 - cardH;
+
+                var cardGo = new GameObject($"GestureCard_{spec.Key}", typeof(RectTransform), typeof(CanvasGroup));
+                cardGo.transform.SetParent(_root.transform, false);
+                var crt = cardGo.GetComponent<RectTransform>();
+                crt.anchorMin = new Vector2(x0, y0);
+                crt.anchorMax = new Vector2(x1, y1);
+                crt.offsetMin = Vector2.zero;
+                crt.offsetMax = Vector2.zero;
+
+                var bg = LuminaUiHelper.AddUiRawImage(cardGo.transform, "CardBg", _cardNormalTex, Color.white,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // Square sprite viewport in top 64% of card (preserves 160x160 1:1 aspect ratio)
+                var spriteImg = LuminaUiHelper.AddUiRawImage(cardGo.transform, "Sprite", Texture2D.whiteTexture,
+                    new Color(0.18f, 0.25f, 0.36f, 0.35f),
+                    new Vector2(0.20f, 0.32f), new Vector2(0.80f, 0.94f), Vector2.zero, Vector2.zero);
+
+                var titleLbl = LuminaUiHelper.AddUiText(cardGo.transform, "Label", spec.Label, 28,
+                    LuminaUiHelper.Hex(0xF8FAFC), TextAnchor.MiddleCenter,
+                    new Vector2(0.05f, 0.16f), new Vector2(0.95f, 0.31f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+                var subLbl = LuminaUiHelper.AddUiText(cardGo.transform, "Sub", spec.Subtitle, 18,
+                    LuminaUiHelper.Hex(0xCBD5E1), TextAnchor.MiddleCenter,
+                    new Vector2(0.05f, 0.03f), new Vector2(0.95f, 0.16f), Vector2.zero, Vector2.zero);
+
+                _cards.Add(new GestureCardVisual
+                {
+                    Spec = spec,
+                    CardBg = bg,
+                    SpriteImg = spriteImg,
+                    TitleLbl = titleLbl,
+                    SubLbl = subLbl,
+                    Group = cardGo.GetComponent<CanvasGroup>()
+                });
             }
 
-            // Bottom dismiss button
+            // Bottom dismiss button + keyboard / left-right controller hint
+            LuminaUiHelper.AddUiText(_root.transform, "FooterHint",
+                "左/右手柄射线均可悬停点击 · 键盘 C 换装 · S 快打响指 · Shift+S 蓄力响指 · F1 开关指引",
+                20, LuminaUiHelper.Hex(0x94A3B8), TextAnchor.MiddleLeft,
+                new Vector2(0.04f, 0.035f), new Vector2(0.67f, 0.115f), Vector2.zero, Vector2.zero);
+
             _closeBtnBg = LuminaUiHelper.AddUiRawImage(_root.transform, "CloseBtn", _btnTex, Color.white,
-                new Vector2(0.35f, 0.045f), new Vector2(0.65f, 0.145f), Vector2.zero, Vector2.zero);
-            LuminaUiHelper.AddUiText(_root.transform, "CloseLbl", "我知道了 · 关闭指引", 30,
+                new Vector2(0.70f, 0.032f), new Vector2(0.96f, 0.118f), Vector2.zero, Vector2.zero);
+            LuminaUiHelper.AddUiText(_root.transform, "CloseLbl", "关闭指引", 28,
                 LuminaUiHelper.Hex(0xFFF6DF), TextAnchor.MiddleCenter,
-                new Vector2(0.35f, 0.045f), new Vector2(0.65f, 0.145f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                new Vector2(0.70f, 0.032f), new Vector2(0.96f, 0.118f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
             var hitGo = new GameObject("GuideCloseHit");
             hitGo.transform.SetParent(_root.transform, false);
-            hitGo.transform.localPosition = new Vector3(0f, -pxH * 0.405f, 0f);
+            hitGo.transform.localPosition = new Vector3(pxW * 0.33f, -pxH * 0.425f, 0f);
             _closeCollider = hitGo.AddComponent<BoxCollider>();
-            _closeCollider.size = new Vector3(pxW * 0.34f, pxH * 0.14f, 40f);
+            _closeCollider.size = new Vector3(pxW * 0.28f, pxH * 0.12f, 40f);
 
             _root.SetActive(false);
-        }
-
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
-        {
-            if (XRSettings.isDeviceActive && input.HasRightController)
-            {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
-            }
-            if (Camera.main != null)
-            {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
-            }
-            ray = default;
-            return false;
         }
     }
 }

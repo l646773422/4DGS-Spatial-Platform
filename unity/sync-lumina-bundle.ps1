@@ -27,7 +27,31 @@ $flagshipShows = @(
 $defaultShowId = "celestial-pavilion"
 
 $filesToSync = [System.Collections.Generic.List[string]]::new()
+$fileSources = @{}
 $seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+function Resolve-OptionalAssetRepoRoot {
+    try {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $raw = & git -C $RepoRoot rev-parse --git-common-dir 2>$null
+        $ErrorActionPreference = $prevEap
+        if ($LASTEXITCODE -eq 0 -and $raw) {
+            $trimmed = ($raw | Select-Object -First 1).Trim()
+            $gitCommon = if ([System.IO.Path]::IsPathRooted($trimmed)) {
+                [System.IO.Path]::GetFullPath($trimmed)
+            } else {
+                [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $trimmed))
+            }
+            if ((Split-Path -Leaf $gitCommon) -ieq ".git") {
+                return (Split-Path -Parent $gitCommon)
+            }
+        }
+    } catch { }
+    return $null
+}
+
+$OptionalAssetRoot = Resolve-OptionalAssetRepoRoot
 
 function Add-BundleRelFile([string]$rel) {
     $norm = $rel.Replace('\', '/').TrimStart('/')
@@ -37,21 +61,41 @@ function Add-BundleRelFile([string]$rel) {
     }
     if ($seenPaths.Add($norm)) {
         $filesToSync.Add($norm)
+        $fileSources[$norm] = $src
     }
 }
 
-function Add-OptionalBundleRelFile([string]$rel) {
+function Add-OptionalBundleRelFile([string]$rel, [switch]$AllowCommonRepoFallback) {
     $norm = $rel.Replace('\', '/').TrimStart('/')
     $src = Join-Path $RepoRoot ($norm.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $src -PathType Leaf) -and $AllowCommonRepoFallback -and $OptionalAssetRoot) {
+        $fallback = Join-Path $OptionalAssetRoot ($norm.Replace('/', '\'))
+        if (Test-Path -LiteralPath $fallback -PathType Leaf) {
+            $src = $fallback
+        }
+    }
     if ((Test-Path -LiteralPath $src -PathType Leaf) -and $seenPaths.Add($norm)) {
         $filesToSync.Add($norm)
+        $fileSources[$norm] = $src
+        return $true
     }
+    return $false
 }
 
-# 1. Actor catalog + lead 4DGS actor (id01)
+# 1. Actor catalog + lead 4DGS actor (id01) + optional second actor for offline x-swap-cast (menggu-dance)
 Add-BundleRelFile "ar/content/catalog.json"
 Add-BundleRelFile "ar/content/id01/config.json"
 Add-BundleRelFile "ar/content/id01/model.ftc"
+
+$bundledAltActors = [System.Collections.Generic.List[string]]::new()
+$altCfgOk = Add-OptionalBundleRelFile "ar/content/menggu-dance/config.json" -AllowCommonRepoFallback
+$altFtcOk = Add-OptionalBundleRelFile "ar/content/menggu-dance/model.ftc" -AllowCommonRepoFallback
+if ($altCfgOk -and $altFtcOk) {
+    $bundledAltActors.Add("menggu-dance")
+}
+
+# 1B. 8-group animated gesture guide sprite atlas (3200x1280, 8 rows x 20 frames @ 14fps)
+Add-BundleRelFile "ar/xr/premiere/gesture-sprites.png"
 
 # 2. Static 3DGS objects catalog, display table, and 5 showcase props
 Add-BundleRelFile "ar/content/objects/catalog.json"
@@ -101,7 +145,7 @@ foreach ($stageId in $flagshipShows) {
     if (Test-Path -LiteralPath (Join-Path $RepoRoot ($premHdr.Replace('/', '\')))) {
         Add-BundleRelFile $premHdr
     } else {
-        Add-OptionalBundleRelFile $rootHdr
+        [void](Add-OptionalBundleRelFile $rootHdr)
     }
 
     # Lobby cover photo
@@ -121,7 +165,7 @@ foreach ($audStage in ($audioStages | Sort-Object)) {
     Add-BundleRelFile "ar/content/stages/$audStage/audio/main.ogg"
     for ($p = 1; $p -le 8; $p++) {
         $pName = ("phrase-{0:D2}.ogg" -f $p)
-        Add-OptionalBundleRelFile "ar/content/stages/$audStage/audio/$pName"
+        [void](Add-OptionalBundleRelFile "ar/content/stages/$audStage/audio/$pName")
     }
 }
 
@@ -142,7 +186,7 @@ $manifestHashInput = [System.Text.StringBuilder]::new()
 
 try {
     foreach ($rel in ($filesToSync | Sort-Object)) {
-        $src = Join-Path $RepoRoot ($rel.Replace('/', '\'))
+        $src = if ($fileSources.ContainsKey($rel)) { $fileSources[$rel] } else { Join-Path $RepoRoot ($rel.Replace('/', '\')) }
         $dst = Join-Path $OutputDir ($rel.Replace('/', '\'))
         [void]$expectedDestSet.Add([System.IO.Path]::GetFullPath($dst))
 
@@ -216,7 +260,8 @@ try {
     [System.IO.File]::WriteAllText($manifestOutPath, $jsonText, [System.Text.UTF8Encoding]::new($false))
 
     $mib = [Math]::Round($totalBytes / 1048576.0, 2)
-    Write-Host "[LuminaBundle] Synced $($showEntries.Count) flagship shows ($($manifestFiles.Count) files, $mib MiB, copied=$copiedCount, upToDate=$skippedCount, removed=$removedCount, hash=$($bundleHashHex.Substring(0,12))) -> $OutputDir" -ForegroundColor Cyan
+    $altTag = if ($bundledAltActors.Count -gt 0) { ", altActors=" + ($bundledAltActors -join ",") } else { ", altActors=none" }
+    Write-Host "[LuminaBundle] Synced $($showEntries.Count) flagship shows ($($manifestFiles.Count) files, $mib MiB$altTag, copied=$copiedCount, upToDate=$skippedCount, removed=$removedCount, hash=$($bundleHashHex.Substring(0,12))) -> $OutputDir" -ForegroundColor Cyan
 }
 finally {
     $sha256Alg.Dispose()
