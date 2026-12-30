@@ -15,7 +15,7 @@ const {
   computeMassWeight,
   mergeGaussiansToBudget,
 } = require('../converters/merge-gaussians.cjs');
-const { cropGsseqFile } = require('../converters/crop-gsseq.cjs');
+const { cropGsseqFile, cropGsseqFileAsync, resolveEffectiveJobs, CropError } = require('../converters/crop-gsseq.cjs');
 const v4 = require('../converters/pack-gs4d-gsseq-v4.cjs');
 const worker = require('../../ar/ply-sequence-worker.js');
 
@@ -460,7 +460,97 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
       assert.equal(d4.antialiased, true);
     }
 
-    console.log('PASS: test-gs-moment-merge.cjs (Jacobi 3x3 precision/RH, 2-Gaussian moment & optical-mass invariants, dirty stress, v1/v2/v4 --mode merge CLI round-trip)');
+    // -------------------------------------------------------------------------
+    // 5. Multi-core worker_threads parallelism: bit-exact SHA-256, edge counts, & clean error abort
+    // -------------------------------------------------------------------------
+    assert.equal(resolveEffectiveJobs(1, { mode: 'merge', jobs: null }), 1, '1 frame must run synchronously');
+    assert.equal(resolveEffectiveJobs(10, { mode: 'merge', jobs: 1 }), 1, '--jobs 1 must force single-thread');
+    assert.equal(resolveEffectiveJobs(2, { mode: 'merge', jobs: 8 }), 2, 'jobs must clamp to frameCount');
+
+    // 12-frame v4 4DV1 (exceeds bounded window for jobs=3 -> maxInFlight=7)
+    const v4MultiIn = path.join(tmpDir, 'in_v4_12f.gsseq');
+    const v4MultiFrames = [];
+    const v4MultiBufs = [];
+    for (let i = 0; i < 12; i++) {
+      const pts = 320 + (i % 5) * 80;
+      v4MultiFrames.push({ sourceFrame: 100 + i, points: pts });
+      v4MultiBufs.push(build4dv1Frame(pts, { shBands: 1, antialiased: true }));
+    }
+    fs.writeFileSync(v4MultiIn, packGsseqContainer({
+      version: 4, codec: 'chunk-4dv', fps: 25, frames: v4MultiFrames, frameBuffers: v4MultiBufs,
+    }));
+
+    for (const mode of ['merge', 'budget']) {
+      const outJ1 = path.join(tmpDir, `v4_12f_${mode}_j1.gsseq`);
+      const outJ3 = path.join(tmpDir, `v4_12f_${mode}_j3.gsseq`);
+      const r1 = await cropGsseqFileAsync(v4MultiIn, outJ1, { mode, maxPoints: 240, jobs: 1, name: 'det-v4' });
+      const r3 = await cropGsseqFileAsync(v4MultiIn, outJ3, { mode, maxPoints: 240, jobs: 3, name: 'det-v4' });
+      assert.equal(r1.jobs, 1);
+      assert.equal(r3.jobs, 3);
+      assert.equal(r3.sha256, r1.sha256, `v4 ${mode} parallel SHA-256 mismatch vs --jobs 1`);
+      assert.equal(r3.outputBytes, r1.outputBytes);
+      assert.equal(Buffer.compare(fs.readFileSync(outJ1), fs.readFileSync(outJ3)), 0);
+    }
+
+    // Single-frame edge case (must report jobs=1 and match sync)
+    const out1f = path.join(tmpDir, 'v4_1f_merge.gsseq');
+    const r1f = await cropGsseqFileAsync(v4MultiIn, out1f, { mode: 'merge', maxPoints: 200, startFrame: 2, endFrame: 2 });
+    assert.equal(r1f.jobs, 1);
+    assert.equal(r1f.frameCount, 1);
+    assert.equal(r1f.croppedFirstFramePoints, 200);
+
+    // 2-frame edge case (auto multi-core on merge)
+    const out2fJ1 = path.join(tmpDir, 'v4_2f_j1.gsseq');
+    const out2fAuto = path.join(tmpDir, 'v4_2f_auto.gsseq');
+    const r2f1 = await cropGsseqFileAsync(v4MultiIn, out2fJ1, { mode: 'merge', maxPoints: 200, startFrame: 1, endFrame: 2, jobs: 1, name: 'two' });
+    const r2fA = await cropGsseqFileAsync(v4MultiIn, out2fAuto, { mode: 'merge', maxPoints: 200, startFrame: 1, endFrame: 2, name: 'two' });
+    assert.equal(r2fA.sha256, r2f1.sha256);
+
+    // 8-frame v1 PLY and 6-frame v2 SOG2 parallel vs --jobs 1 bit-exact match
+    const v1MultiIn = path.join(tmpDir, 'in_v1_8f.gsseq');
+    fs.writeFileSync(v1MultiIn, packGsseqContainer({
+      version: 1, codec: 'ply', fps: 25,
+      frames: Array.from({ length: 8 }, (_, i) => ({ sourceFrame: i, points: 360 + (i % 3) * 40 })),
+      frameBuffers: Array.from({ length: 8 }, (_, i) => buildPlyFrame(360 + (i % 3) * 40, { shBands: 1, antialiased: true })),
+    }));
+    const v1J1 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j1.gsseq'), { mode: 'merge', maxPoints: 200, jobs: 1, name: 'det-v1' });
+    const v1J4 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j4.gsseq'), { mode: 'merge', maxPoints: 200, jobs: 4, name: 'det-v1' });
+    assert.equal(v1J4.sha256, v1J1.sha256, 'v1 PLY parallel SHA-256 mismatch');
+
+    const v2MultiIn = path.join(tmpDir, 'in_v2_6f.gsseq');
+    fs.writeFileSync(v2MultiIn, packGsseqContainer({
+      version: 2, codec: 'sog-quantized', fps: 30,
+      frames: Array.from({ length: 6 }, (_, i) => ({ sourceFrame: i, points: 420 + (i % 2) * 80 })),
+      frameBuffers: Array.from({ length: 6 }, (_, i) => buildSog2Frame({ count: 420 + (i % 2) * 80, shBands: 3, quatEncoding: 1, shNCount: 16 })),
+    }));
+    const v2J1 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j1.gsseq'), { mode: 'merge', maxPoints: 220, jobs: 1, name: 'det-v2' });
+    const v2J3 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j3.gsseq'), { mode: 'merge', maxPoints: 220, jobs: 3, name: 'det-v2' });
+    assert.equal(v2J3.sha256, v2J1.sha256, 'v2 SOG2 parallel SHA-256 mismatch');
+
+    // CLI --jobs 1 vs --jobs 4 exact match
+    const cliOut1 = path.join(tmpDir, 'cli_j1.gsseq');
+    const cliOut4 = path.join(tmpDir, 'cli_j4.gsseq');
+    const cli1 = JSON.parse(execFileSync(process.execPath, [
+      path.join(ROOT, 'tools/converters/crop-gsseq.cjs'), v4MultiIn, '-o', cliOut1,
+      '--mode', 'merge', '--max-points', '240', '--jobs', '1', '--name', 'cli-det', '--json',
+    ], { encoding: 'utf8' }));
+    const cli4 = JSON.parse(execFileSync(process.execPath, [
+      path.join(ROOT, 'tools/converters/crop-gsseq.cjs'), v4MultiIn, '-o', cliOut4,
+      '--mode', 'merge', '--max-points', '240', '--jobs', '4', '--name', 'cli-det', '--json',
+    ], { encoding: 'utf8' }));
+    assert.equal(cli4.sha256, cli1.sha256, 'CLI --jobs 4 SHA-256 must equal --jobs 1');
+    assert.equal(cli4.jobs, 4);
+
+    // Worker error propagation: EMPTY_CROP on parallel alpha must reject cleanly & remove temp files
+    const errOut = path.join(tmpDir, 'err_parallel.gsseq');
+    await assert.rejects(
+      () => cropGsseqFileAsync(v1MultiIn, errOut, { mode: 'alpha', minAlpha: 0.9999, jobs: 4 }),
+      err => err instanceof CropError && err.code === 'EMPTY_CROP'
+    );
+    assert.equal(fs.existsSync(errOut), false, 'Failed parallel crop must not write output');
+    assert.equal(fs.readdirSync(tmpDir).some(n => n.endsWith('.tmp')), false, 'Failed parallel crop must clean up .tmp');
+
+    console.log('PASS: test-gs-moment-merge.cjs (Jacobi 3x3 precision/RH, 2-Gaussian moment & optical-mass invariants, dirty stress, v1/v2/v4 --mode merge CLI & multi-core worker_threads SHA-256 determinism)');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -214,20 +214,34 @@ class ViewerCropApiTest(unittest.TestCase):
         self.assertEqual(res_up["croppedFirstFramePoints"], 150)
         self.assertTrue((self.root / "dist" / "cropped" / "uploaded_cropped.gsseq").is_file())
 
-        # 3. Moment-matching merge mode via JSON API
+        # 3. Moment-matching merge mode via JSON API (with explicit jobs passthrough)
         st_m, _, body_m = self.post_json({
             "sourcePath": "dist/sample_dist.gsseq",
             "mode": "merge",
             "maxPoints": 160,
+            "jobs": 2,
             "outputTarget": "dist",
             "outputName": "sample_dist_merge160.gsseq",
         })
         self.assertEqual(st_m, 201, body_m)
         res_m = json.loads(body_m)
         self.assertEqual(res_m["mode"], "merge")
+        self.assertEqual(res_m["jobs"], 2)
         self.assertEqual(res_m["croppedFirstFramePoints"], 160)
         self.assertEqual(res_m["croppedTotalPoints"], 160 + 140)
         self.assertTrue((self.root / "dist" / "cropped" / "sample_dist_merge160.gsseq").is_file())
+
+        # Invalid jobs rejected with 400
+        for bad_jobs in (0, -2, 65, True, "abc"):
+            st_bj, _, _ = self.post_json({
+                "sourcePath": "dist/sample_dist.gsseq",
+                "mode": "merge",
+                "maxPoints": 160,
+                "jobs": bad_jobs,
+                "outputTarget": "dist",
+                "outputName": "bad_jobs.gsseq",
+            })
+            self.assertEqual(st_bj, 400)
 
     def test_security_and_boundary_errors(self):
         # Cross-origin CSRF blocked
