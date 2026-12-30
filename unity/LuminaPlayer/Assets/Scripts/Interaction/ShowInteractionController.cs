@@ -31,6 +31,7 @@ namespace Lumina.Interaction
         private Transform _lensRingRoot;
         private Material _lensRingMat;
         private GrabbableGaussianProp _heldProp;
+        private bool _heldByLeft;
         private float _grabDistance = 1.2f;
 
         private Vector3 _savedStageActorPos;
@@ -124,6 +125,7 @@ namespace Lumina.Interaction
             {
                 _heldProp.EndGrab(Vector3.zero);
                 _heldProp = null;
+                _heldByLeft = false;
             }
         }
 
@@ -165,9 +167,9 @@ namespace Lumina.Interaction
                 actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, palmTarget, dt * 10f);
             }
 
-            // Compute active pointer ray (VR right controller/hand-aim or desktop mouse)
-            // Visual VR ray + hit reticle is rendered globally by XrPointerRayVisual
-            bool hasRay = TryGetPointerRay(input, out Ray ray);
+            // Compute active pointer ray (ambidextrous Left/Right VR controller, bare-hand aim, or desktop mouse)
+            // Visual VR rays + hit reticles are rendered globally by XrPointerRayVisual
+            bool hasRay = input.TryResolveUiPointer(RaycastInteractiveDistance, out Ray ray, out bool fireAction, out bool isLeftRay);
 
             // X-Ray Lens tracking
             if (XrayMode > 0 && hasRay)
@@ -194,27 +196,51 @@ namespace Lumina.Interaction
             // Update actor hem brush when controller or pointer is near actor skirt
             UpdateHemBrush(hasRay, ray, input);
 
-            // Held 3DGS prop tracking & release
+            // Held 3DGS prop tracking & release (drop immediately if dissolved out of time window)
             if (_heldProp != null)
             {
-                if (hasRay)
+                if (!_heldProp.gameObject.activeInHierarchy || !_heldProp.IsHeld)
                 {
-                    Vector3 target = ray.origin + ray.direction * _grabDistance;
-                    _heldProp.transform.position = Vector3.Lerp(_heldProp.transform.position, target, dt * 18f);
-                    if (XRSettings.isDeviceActive && input.HasRightController)
-                        _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, input.RightControllerRot, dt * 16f);
-                }
-                if (input.RightTriggerReleased || (!XRSettings.isDeviceActive && input.DesktopClickPressed))
-                {
-                    Vector3 throwVel = XRSettings.isDeviceActive ? input.RightControllerVelocity * 1.4f : Vector3.zero;
-                    _heldProp.EndGrab(throwVel);
                     _heldProp = null;
+                    _heldByLeft = false;
                 }
-                return;
+                else
+                {
+                    Ray holdRay = ray;
+                    bool hasHoldRay = hasRay;
+                    if (XRSettings.isDeviceActive)
+                    {
+                        hasHoldRay = _heldByLeft
+                            ? input.TryGetLeftPointerRay(out holdRay)
+                            : input.TryGetRightPointerRay(out holdRay);
+                    }
+                    if (hasHoldRay)
+                    {
+                        Vector3 target = holdRay.origin + holdRay.direction * _grabDistance;
+                        _heldProp.transform.position = Vector3.Lerp(_heldProp.transform.position, target, dt * 18f);
+                        if (XRSettings.isDeviceActive)
+                        {
+                            Quaternion ctrlRot = _heldByLeft ? input.LeftControllerRot : input.RightControllerRot;
+                            _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, ctrlRot, dt * 16f);
+                        }
+                    }
+                    bool released = XRSettings.isDeviceActive
+                        ? (_heldByLeft ? input.LeftTriggerReleased : input.RightTriggerReleased)
+                        : input.DesktopClickPressed;
+                    if (released)
+                    {
+                        Vector3 throwVel = XRSettings.isDeviceActive
+                            ? (_heldByLeft ? input.LeftControllerVelocity : input.RightControllerVelocity) * 1.4f
+                            : Vector3.zero;
+                        _heldProp.EndGrab(throwVel);
+                        _heldProp = null;
+                        _heldByLeft = false;
+                    }
+                    return;
+                }
             }
 
             // Trigger / Click raycast dispatch: Star Core -> Grabbable 3DGS Prop -> Floor Ripple
-            bool fireAction = input.RightTriggerPressed || (!XRSettings.isDeviceActive && input.DesktopClickPressed);
             if (!fireAction || !hasRay) return;
 
             if (Physics.Raycast(ray, out RaycastHit hit, 25f))
@@ -230,6 +256,7 @@ namespace Lumina.Interaction
                 if (inter.AllowPropGrab && prop != null && prop.isGrabbable)
                 {
                     _heldProp = prop;
+                    _heldByLeft = isLeftRay;
                     _grabDistance = Mathf.Clamp(hit.distance, 0.35f, 3.0f);
                     _heldProp.BeginGrab();
                     return;
@@ -240,6 +267,18 @@ namespace Lumina.Interaction
                     spectacle.TriggerWaveRipple(hit.point);
                 }
             }
+        }
+
+        private float RaycastInteractiveDistance(Ray ray)
+        {
+            if (Physics.Raycast(ray, out RaycastHit hit, 25f))
+            {
+                if (spectacle != null && spectacle.StarCoreObject != null && hit.collider.gameObject == spectacle.StarCoreObject)
+                    return hit.distance;
+                if (hit.collider.GetComponentInParent<GrabbableGaussianProp>() != null)
+                    return hit.distance;
+            }
+            return -1f;
         }
 
         private void UpdateHemBrush(bool hasRay, Ray ray, XrInputAdapter input)
@@ -272,22 +311,6 @@ namespace Lumina.Interaction
             {
                 actorRenderer.touchLocal = Vector4.zero;
             }
-        }
-
-        private static bool TryGetPointerRay(XrInputAdapter input, out Ray ray)
-        {
-            if (XRSettings.isDeviceActive && input.HasRightController)
-            {
-                ray = new Ray(input.RightControllerPos, input.RightControllerRot * Vector3.forward);
-                return true;
-            }
-            if (Camera.main != null)
-            {
-                ray = Camera.main.ScreenPointToRay(input.DesktopPointerScreenPos);
-                return true;
-            }
-            ray = default;
-            return false;
         }
 
         private void BuildVisualGuides()

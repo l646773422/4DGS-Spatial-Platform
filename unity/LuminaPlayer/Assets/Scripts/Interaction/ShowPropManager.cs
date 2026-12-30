@@ -81,11 +81,77 @@ namespace Lumina.Interaction
         public Shader renderShader;
 
         public bool ShowcaseTableActive { get; private set; }
-        public int ActivePropCount => _spawnedObjects.Count;
+        public int ActivePropCount
+        {
+            get
+            {
+                int active = 0;
+                for (int i = 0; i < _spawnedObjects.Count; i++)
+                    if (_spawnedObjects[i] != null && _spawnedObjects[i].activeSelf) active++;
+                return active;
+            }
+        }
+        public int SpawnedPropCount => _spawnedObjects.Count;
+        public bool HasTimedProps => _timedProps.Count > 0 || _timedTables.Count > 0;
+
+        public readonly struct TimedPropRuntimeInfo
+        {
+            public readonly string Id;
+            public readonly string AssetId;
+            public readonly double AppearSec;
+            public readonly double DissolveSec;
+            public readonly bool Persists;
+            public readonly bool Visible;
+            public readonly float Opacity;
+            public readonly bool IsHeld;
+
+            public TimedPropRuntimeInfo(
+                string id, string assetId, double appearSec, double dissolveSec,
+                bool persists, bool visible, float opacity, bool isHeld)
+            {
+                Id = id;
+                AssetId = assetId;
+                AppearSec = appearSec;
+                DissolveSec = dissolveSec;
+                Persists = persists;
+                Visible = visible;
+                Opacity = opacity;
+                IsHeld = isHeld;
+            }
+        }
+
+        private sealed class TimedTableInstance
+        {
+            public ShowTableEntry Entry;
+            public GameObject Go;
+            public GaussianSplatRenderer Renderer;
+            public Collider Collider;
+            public bool WasVisible;
+        }
+
+        private sealed class TimedPropInstance
+        {
+            public ShowPropEntry Entry;
+            public ShowTableEntry ParentTable;
+            public GameObject Go;
+            public GaussianSplatRenderer Renderer;
+            public Collider Collider;
+            public GrabbableGaussianProp Grabbable;
+            public Vector3 BaseLocalPos;
+            public Quaternion BaseLocalRot;
+            public bool WasVisible;
+            public float LastOpacity;
+        }
 
         private Dictionary<string, StaticPropCatalogItem> _catalog;
         private readonly Dictionary<string, DecodedGaussianFrame> _plyCache = new Dictionary<string, DecodedGaussianFrame>(StringComparer.Ordinal);
         private readonly List<GameObject> _spawnedObjects = new List<GameObject>();
+        private readonly List<TimedTableInstance> _timedTables = new List<TimedTableInstance>();
+        private readonly List<TimedPropInstance> _timedProps = new List<TimedPropInstance>();
+        private PresentationLine _lastLine;
+        private double _lastShowTime;
+        private bool _lastInStandby;
+        private bool _hasTimelineSample;
         private int _loadGeneration;
         private CancellationTokenSource _loadCts;
 
@@ -116,7 +182,116 @@ namespace Lumina.Interaction
             for (int i = 0; i < _spawnedObjects.Count; i++)
                 if (_spawnedObjects[i] != null) Destroy(_spawnedObjects[i]);
             _spawnedObjects.Clear();
+            _timedTables.Clear();
+            _timedProps.Clear();
             ShowcaseTableActive = false;
+        }
+
+        public void ResetPropsToHome()
+        {
+            for (int i = 0; i < _timedProps.Count; i++)
+            {
+                var inst = _timedProps[i];
+                if (inst.Grabbable != null) inst.Grabbable.ResetHome();
+                else if (inst.Go != null)
+                {
+                    inst.Go.transform.localPosition = inst.BaseLocalPos;
+                    inst.Go.transform.localRotation = inst.BaseLocalRot;
+                }
+            }
+        }
+
+        public List<TimedPropRuntimeInfo> GetTimedPropInfos()
+        {
+            var list = new List<TimedPropRuntimeInfo>(_timedProps.Count);
+            for (int i = 0; i < _timedProps.Count; i++)
+            {
+                var inst = _timedProps[i];
+                list.Add(new TimedPropRuntimeInfo(
+                    inst.Entry?.Id ?? "",
+                    inst.Entry?.AssetId ?? "",
+                    inst.Entry?.AppearSec ?? 0.0,
+                    inst.Entry?.DissolveSec ?? double.PositiveInfinity,
+                    inst.Entry?.Persists ?? true,
+                    inst.Go != null && inst.Go.activeSelf,
+                    inst.LastOpacity,
+                    inst.Grabbable != null && inst.Grabbable.IsHeld));
+            }
+            return list;
+        }
+
+        public void UpdateAtTime(PresentationLine line, double showTime, bool inStandby)
+        {
+            bool jumpedBack = _hasTimelineSample && (showTime + 0.25 < _lastShowTime);
+            _lastLine = line;
+            _lastShowTime = showTime;
+            _lastInStandby = inStandby;
+            _hasTimelineSample = true;
+
+            if (ShowcaseTableActive && _timedTables.Count == 0 && _timedProps.Count == 0) return;
+
+            for (int i = 0; i < _timedTables.Count; i++)
+            {
+                ApplyTableWindow(_timedTables[i], line, showTime, inStandby);
+            }
+
+            for (int i = 0; i < _timedProps.Count; i++)
+            {
+                ApplyPropWindow(_timedProps[i], line, showTime, inStandby, jumpedBack);
+            }
+        }
+
+        private static void ApplyTableWindow(TimedTableInstance inst, PresentationLine line, double showTime, bool inStandby)
+        {
+            if (inst.Go == null) return;
+            float op = PropTimelineEvaluator.EvaluateTableOpacity(inst.Entry, line, showTime, inStandby);
+            bool visible = op > PropTimelineEvaluator.VisibleThreshold;
+
+            if (inst.Go.activeSelf != visible) inst.Go.SetActive(visible);
+            if (inst.Collider != null && inst.Collider.enabled != visible) inst.Collider.enabled = visible;
+            if (inst.Renderer != null)
+            {
+                inst.Renderer.globalOpacity = op;
+                inst.Renderer.revealProgress = visible ? Mathf.Clamp01(op * 1.15f) : 0f;
+            }
+            inst.WasVisible = visible;
+        }
+
+        private static void ApplyPropWindow(TimedPropInstance inst, PresentationLine line, double showTime, bool inStandby, bool jumpedBack)
+        {
+            if (inst.Go == null) return;
+            PropWindowState st = PropTimelineEvaluator.EvaluatePropWindow(inst.Entry, inst.ParentTable, line, showTime, inStandby);
+            inst.LastOpacity = st.Opacity;
+
+            // Smooth auto-release & home reset whenever prop dissolves, appears, or timeline scrubs backward
+            if (inst.WasVisible != st.Visible || (jumpedBack && st.Visible))
+            {
+                if (inst.Grabbable != null) inst.Grabbable.ResetHome();
+                else
+                {
+                    inst.Go.transform.localPosition = inst.BaseLocalPos;
+                    inst.Go.transform.localRotation = inst.BaseLocalRot;
+                }
+            }
+
+            if (inst.Go.activeSelf != st.Visible) inst.Go.SetActive(st.Visible);
+            if (inst.Collider != null && inst.Collider.enabled != st.Visible) inst.Collider.enabled = st.Visible;
+            if (inst.Renderer != null)
+            {
+                inst.Renderer.globalOpacity = st.Opacity;
+                inst.Renderer.revealProgress = st.RevealProgress;
+            }
+
+            if (st.Visible && (inst.Grabbable == null || !inst.Grabbable.isGrabbable))
+            {
+                if (Mathf.Abs(st.DecorOffsetY) > 1e-6f || Mathf.Abs(st.DecorSpinRad) > 1e-6f)
+                {
+                    inst.Go.transform.localPosition = inst.BaseLocalPos + new Vector3(0f, st.DecorOffsetY, 0f);
+                    inst.Go.transform.localRotation = inst.BaseLocalRot * Quaternion.Euler(0f, -st.DecorSpinRad * Mathf.Rad2Deg, 0f);
+                }
+            }
+
+            inst.WasVisible = st.Visible;
         }
 
         public async Task LoadBlueprintPropsAsync(
@@ -145,7 +320,7 @@ namespace Lumina.Interaction
                 {
                     if (IsStale(gen, linkedCt)) return;
                     tableMap[tb.Id] = tb;
-                    await SpawnTableAsync(parent, tb.Id, tb.Position, tb.Yaw, assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                    await SpawnTableAsync(parent, tb.Id, tb.Position, tb.Yaw, assetStore, lanClient, localRepoRoot, gen, linkedCt, tb);
                 }
 
                 foreach (var pr in blueprint.Props)
@@ -153,12 +328,14 @@ namespace Lumina.Interaction
                     if (IsStale(gen, linkedCt)) return;
                     Float3 posRh = pr.Position;
                     float yawRh = pr.Yaw;
+                    ShowTableEntry parentTb = null;
                     if (!string.IsNullOrEmpty(pr.TableId) && tableMap.TryGetValue(pr.TableId, out var tb))
                     {
+                        parentTb = tb;
                         posRh = ShowBlueprintEvaluator.LocalToWorldRh(tb.Position, tb.Yaw, new Float3(pr.SlotXZAndYaw.X, ObjectCatalogParser.DisplayTableTopHeightMeters, pr.SlotXZAndYaw.Y));
                         yawRh = tb.Yaw + pr.SlotXZAndYaw.Z;
                     }
-                    await SpawnPropAsync(parent, pr.Id, pr.AssetId, posRh, yawRh, pr.Scale, pr.Behavior == "grabbable", assetStore, lanClient, localRepoRoot, gen, linkedCt);
+                    await SpawnPropAsync(parent, pr.Id, pr.AssetId, posRh, yawRh, pr.Scale, pr.Behavior == "grabbable", assetStore, lanClient, localRepoRoot, gen, linkedCt, pr, parentTb);
                 }
             }
             catch (OperationCanceledException)
@@ -229,7 +406,75 @@ namespace Lumina.Interaction
             _catalog = json != null ? ObjectCatalogParser.Parse(json) : new Dictionary<string, StaticPropCatalogItem>();
         }
 
-        private async Task SpawnTableAsync(Transform parent, string id, Float3 posRh, float yawRh, LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        /// <summary>
+        /// Spawns a calibrated display table + 5 3DGS props bound to an explicit [appearSec, dissolveSec] time window
+        /// so offline demos and E2E automation can verify AppearSec/DissolveSec visibility, seek consistency, and auto-release.
+        /// </summary>
+        public async Task LoadTimedShowcasePropsAsync(
+            double appearSec,
+            double dissolveSec,
+            LuminaLanClient lanClient,
+            string localRepoRoot,
+            CancellationToken ct,
+            LuminaAssetStore assetStore = null)
+        {
+            ClearProps();
+            int gen = _loadGeneration;
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            CancellationToken linkedCt = _loadCts.Token;
+
+            try
+            {
+                await EnsureCatalogAsync(assetStore, lanClient, localRepoRoot, linkedCt);
+                if (IsStale(gen, linkedCt)) return;
+                Transform parent = stageRoot != null ? stageRoot : transform;
+
+                var tablePos = new Float3(1.52f, 0f, -0.45f);
+                float tableYaw = -0.52f;
+                var tableEntry = new ShowTableEntry
+                {
+                    Id = "timed-showcase-table",
+                    Position = tablePos,
+                    Yaw = tableYaw,
+                    AppearSec = appearSec,
+                    DissolveSec = dissolveSec,
+                    Persists = double.IsPositiveInfinity(dissolveSec)
+                };
+                await SpawnTableAsync(parent, tableEntry.Id, tablePos, tableYaw, assetStore, lanClient, localRepoRoot, gen, linkedCt, tableEntry);
+
+                var slots = ObjectCatalogParser.DisplayTableSlots;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (IsStale(gen, linkedCt)) return;
+                    var slot = slots[i];
+                    Float3 posRh = ShowBlueprintEvaluator.LocalToWorldRh(
+                        tablePos, tableYaw,
+                        new Float3(slot.SlotX, ObjectCatalogParser.DisplayTableTopHeightMeters, slot.SlotZ));
+                    var propEntry = new ShowPropEntry
+                    {
+                        Id = $"timed-{slot.AssetId}",
+                        AssetId = slot.AssetId,
+                        TableId = tableEntry.Id,
+                        Position = posRh,
+                        Yaw = tableYaw,
+                        Scale = 1.0f,
+                        Behavior = "grabbable",
+                        AppearSec = appearSec,
+                        DissolveSec = dissolveSec,
+                        Persists = double.IsPositiveInfinity(dissolveSec)
+                    };
+                    await SpawnPropAsync(parent, propEntry.Id, propEntry.AssetId, posRh, tableYaw, 1.0f, true, assetStore, lanClient, localRepoRoot, gen, linkedCt, propEntry, tableEntry);
+                }
+
+                if (_hasTimelineSample)
+                {
+                    UpdateAtTime(_lastLine, _lastShowTime, _lastInStandby);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private async Task SpawnTableAsync(Transform parent, string id, Float3 posRh, float yawRh, LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct, ShowTableEntry timedEntry = null)
         {
             DecodedGaussianFrame frame = await LoadPlyCachedAsync("display-table", "display-table.ply", assetStore, lanClient, localRepoRoot, ct);
             if (frame == null || IsStale(gen, ct)) return;
@@ -251,6 +496,21 @@ namespace Lumina.Interaction
             r.stageLight = 0.25f;
             r.UploadFrame(frame, tableCal);
             _spawnedObjects.Add(go);
+
+            if (timedEntry != null)
+            {
+                var inst = new TimedTableInstance
+                {
+                    Entry = timedEntry,
+                    Go = go,
+                    Renderer = r,
+                    Collider = col,
+                    WasVisible = true
+                };
+                _timedTables.Add(inst);
+                if (_hasTimelineSample)
+                    ApplyTableWindow(inst, _lastLine, _lastShowTime, _lastInStandby);
+            }
         }
 
         private async Task SpawnPropAsync(
@@ -265,7 +525,9 @@ namespace Lumina.Interaction
             LuminaLanClient lanClient,
             string localRepoRoot,
             int gen,
-            CancellationToken ct)
+            CancellationToken ct,
+            ShowPropEntry timedEntry = null,
+            ShowTableEntry parentTable = null)
         {
             if (_catalog == null || !_catalog.TryGetValue(assetId, out var meta)) return;
             DecodedGaussianFrame frame = await LoadPlyCachedAsync(assetId, meta.PlyRelPath, assetStore, lanClient, localRepoRoot, ct);
@@ -297,6 +559,26 @@ namespace Lumina.Interaction
             r.stageLight = 0.35f;
             r.UploadFrame(frame, meta.Calibration);
             _spawnedObjects.Add(go);
+
+            if (timedEntry != null)
+            {
+                var inst = new TimedPropInstance
+                {
+                    Entry = timedEntry,
+                    ParentTable = parentTable,
+                    Go = go,
+                    Renderer = r,
+                    Collider = col,
+                    Grabbable = grab,
+                    BaseLocalPos = go.transform.localPosition,
+                    BaseLocalRot = go.transform.localRotation,
+                    WasVisible = true,
+                    LastOpacity = 1f
+                };
+                _timedProps.Add(inst);
+                if (_hasTimelineSample)
+                    ApplyPropWindow(inst, _lastLine, _lastShowTime, _lastInStandby, jumpedBack: false);
+            }
         }
 
         private GaussianSplatRenderer AttachRenderer(GameObject go)
