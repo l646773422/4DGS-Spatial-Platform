@@ -6,14 +6,16 @@ namespace Lumina.Core
     {
         public readonly float ReferenceEyeY;
         public readonly float CardY;
+        public readonly float PaginationY;
         public readonly float UtilityY;
         public readonly float MarqueeY;
         public readonly float LanBadgeY;
 
-        public LobbyVerticalLayout(float referenceEyeY, float cardY, float utilityY, float marqueeY, float lanBadgeY)
+        public LobbyVerticalLayout(float referenceEyeY, float cardY, float utilityY, float marqueeY, float lanBadgeY, float paginationY = 1.055f)
         {
             ReferenceEyeY = referenceEyeY;
             CardY = cardY;
+            PaginationY = paginationY;
             UtilityY = utilityY;
             MarqueeY = marqueeY;
             LanBadgeY = lanBadgeY;
@@ -39,9 +41,10 @@ namespace Lumina.Core
             {
                 float cardY = DesktopCardY;
                 float utilY = DesktopUtilityY;
+                float paginationY = 0.5f * ((cardY - safeCardH * 0.5f) + (utilY + 0.088f));
                 float marqueeY = cardY + safeCardH * 0.5f + 0.27f;
                 float lanBadgeY = utilY - 0.16f;
-                return new LobbyVerticalLayout(DefaultDesktopEyeY, cardY, utilY, marqueeY, lanBadgeY);
+                return new LobbyVerticalLayout(DefaultDesktopEyeY, cardY, utilY, marqueeY, lanBadgeY, paginationY);
             }
 
             float clampedEye = MathUtil.Clamp(eyeY, MinXrEyeY, MaxXrEyeY);
@@ -51,9 +54,10 @@ namespace Lumina.Core
             float belowCards = xrCardY - safeCardH * 0.5f - 0.22f;
             float belowEye = clampedEye - 0.46f;
             float xrUtilY = MathF.Max(0.32f, MathF.Min(belowCards, belowEye));
+            float xrPaginationY = MathF.Max(xrUtilY + 0.135f, 0.5f * ((xrCardY - safeCardH * 0.5f) + (xrUtilY + 0.09f)));
             float xrMarqueeY = xrCardY + safeCardH * 0.5f + 0.26f;
             float xrLanBadgeY = MathF.Max(0.18f, xrUtilY - 0.15f);
-            return new LobbyVerticalLayout(clampedEye, xrCardY, xrUtilY, xrMarqueeY, xrLanBadgeY);
+            return new LobbyVerticalLayout(clampedEye, xrCardY, xrUtilY, xrMarqueeY, xrLanBadgeY, xrPaginationY);
         }
     }
 

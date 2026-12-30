@@ -75,6 +75,9 @@ namespace Lumina.Playback
         public bool ChargedSnapPressed { get; private set; }
         public bool SwapActorPressed { get; private set; }
         public bool ToggleGuidePressed { get; private set; }
+        public bool ToggleQualityPressed { get; private set; }
+        public bool PagePrevPressed { get; private set; }
+        public bool PageNextPressed { get; private set; }
         public bool RealityTogglePressed { get; private set; }
         public bool CycleHandSkinPressed { get; private set; }
         public bool TelekinesisTogglePressed { get; private set; }
@@ -236,6 +239,9 @@ namespace Lumina.Playback
             ChargedSnapPressed = false;
             SwapActorPressed = false;
             ToggleGuidePressed = false;
+            ToggleQualityPressed = false;
+            PagePrevPressed = false;
+            PageNextPressed = false;
             RealityTogglePressed = false;
             CycleHandSkinPressed = false;
             TelekinesisTogglePressed = false;
@@ -268,6 +274,9 @@ namespace Lumina.Playback
                 }
                 if (kb.cKey.wasPressedThisFrame) SwapActorPressed = true;
                 if (kb.f1Key.wasPressedThisFrame) ToggleGuidePressed = true;
+                if (kb.f2Key.wasPressedThisFrame) ToggleQualityPressed = true;
+                if (kb.leftArrowKey.wasPressedThisFrame || kb.pageUpKey.wasPressedThisFrame) PagePrevPressed = true;
+                if (kb.rightArrowKey.wasPressedThisFrame || kb.pageDownKey.wasPressedThisFrame) PageNextPressed = true;
                 if (kb.vKey.wasPressedThisFrame) RealityTogglePressed = true;
                 if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
                 if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
@@ -307,6 +316,9 @@ namespace Lumina.Playback
             }
             if (Input.GetKeyDown(KeyCode.C)) SwapActorPressed = true;
             if (Input.GetKeyDown(KeyCode.F1)) ToggleGuidePressed = true;
+            if (Input.GetKeyDown(KeyCode.F2)) ToggleQualityPressed = true;
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.PageUp)) PagePrevPressed = true;
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.PageDown)) PageNextPressed = true;
             if (Input.GetKeyDown(KeyCode.V)) RealityTogglePressed = true;
             if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
             if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
