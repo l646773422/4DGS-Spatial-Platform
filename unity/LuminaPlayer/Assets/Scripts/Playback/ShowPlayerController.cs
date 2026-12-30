@@ -33,6 +33,7 @@ namespace Lumina.Playback
         public CinemaLobbyController cinemaLobby;
         public StageDockController stageDock;
         public InteractionGuideOverlay interactionGuide;
+        public QualitySettingsPanel qualitySettingsPanel;
         public ViewingZoneGuide viewingZoneGuide;
         public OpeningCeremonyController openingCeremony;
         public OpenXrHandsBridge handsBridge;
@@ -79,9 +80,11 @@ namespace Lumina.Playback
         private OpeningFrameState _lastOpening;
         private bool _muted;
         private bool _reducedMotion;
+        private GraphicsQualitySettings _qualitySettings = GraphicsQualityConfig.Default;
         [Header("Configurable Stage Optics")]
         public bool waterReflectionEnabled = false;
         public bool actorFusionEnabled = true;
+        public bool stageAtmosphereEnabled = true;
 
         private ShowBlueprintModel _blueprint;
         private PresentationLine _line;
@@ -126,6 +129,13 @@ namespace Lumina.Playback
         public bool GestureGuideOpen => interactionGuide != null && interactionGuide.IsOpen;
         public bool GestureGuideAtlasLoaded => interactionGuide != null && interactionGuide.IsAtlasLoaded;
         public int GestureGuideCardCount => interactionGuide != null ? interactionGuide.VisibleCardCount : 0;
+        public bool QualityPanelOpen => qualitySettingsPanel != null && qualitySettingsPanel.IsOpen;
+        public GraphicsQualitySettings CurrentQualitySettings => _qualitySettings;
+        public QualityPresetId ActiveQualityPreset => GraphicsQualityConfig.MatchPreset(_qualitySettings);
+        public bool StageAtmosphereEnabled => _qualitySettings.StageAtmosphere;
+        public bool StageAtmosphereActive => nativeAtmosphere != null && nativeAtmosphere.IsVisible;
+        public bool ReducedMotion => _reducedMotion;
+        public string CurrentOpeningVariant => _blueprint?.OpeningVariant ?? "default";
         public bool CanSwapActor => _actorSwap.CanTrigger(_inCinemaLobby, _standby, _blueprint?.Interactions == null || _blueprint.Interactions.AllowActorSwap);
         public bool HasSwapRoster => _actorSwap.HasSwapRoster;
         public bool IsActorSwapping => _actorSwap.IsSwapping;
@@ -153,6 +163,11 @@ namespace Lumina.Playback
         private void Start()
         {
             Application.runInBackground = true;
+            string cliLanUrl = GetCommandLineArg("--lan-url") ?? GetCommandLineArg("-lan-url");
+            if (!string.IsNullOrWhiteSpace(cliLanUrl))
+            {
+                lanServerUrl = LuminaLanClient.NormalizeBaseUrl(cliLanUrl);
+            }
             _localRepoRoot = FindLocalRepoRoot();
             _assetStore = new LuminaAssetStore(_localRepoRoot);
             _lanClient = new LuminaLanClient(lanServerUrl);
@@ -171,6 +186,8 @@ namespace Lumina.Playback
                 pointerRay = GetComponent<XrPointerRayVisual>() ?? gameObject.AddComponent<XrPointerRayVisual>();
             if (interactionGuide == null)
                 interactionGuide = GetComponent<InteractionGuideOverlay>() ?? gameObject.AddComponent<InteractionGuideOverlay>();
+            if (qualitySettingsPanel == null)
+                qualitySettingsPanel = GetComponent<QualitySettingsPanel>() ?? gameObject.AddComponent<QualitySettingsPanel>();
             if (nativeAtmosphere == null)
                 nativeAtmosphere = GetComponent<NativeStageAtmosphere>() ?? gameObject.AddComponent<NativeStageAtmosphere>();
             if (automationServer == null)
@@ -179,6 +196,7 @@ namespace Lumina.Playback
                 automationServer.controller = this;
 
             WireCinemaAndDockEvents();
+            LoadPersistedQualitySettings();
 
             string visualOutDir = GetCommandLineArg("-lumina-visual-test");
             if (!string.IsNullOrEmpty(visualOutDir))
@@ -205,10 +223,18 @@ namespace Lumina.Playback
             {
                 cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
                 cinemaLobby.OnToggleGuide += ToggleGestureGuide;
+                cinemaLobby.OnToggleQuality += ToggleQualityPanel;
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
                 cinemaLobby.OnExitCinema += ExitApplicationCleanly;
                 cinemaLobby.OnScanLanRequested += () => _ = ProbeLanInBackgroundAsync(userInitiated: true);
+            }
+
+            if (qualitySettingsPanel != null)
+            {
+                qualitySettingsPanel.OnPresetSelected += preset => ApplyQualityPreset(preset, persist: true);
+                qualitySettingsPanel.OnSettingsChanged += settings => ApplyQualitySettings(settings, persist: true);
+                qualitySettingsPanel.OnResetDefaults += () => ResetQualityDefaults(persist: true);
             }
 
             if (openingCeremony != null)
@@ -288,6 +314,7 @@ namespace Lumina.Playback
                 stageDock.OnToggleComfort += ToggleComfort;
                 stageDock.OnToggleWaterReflection += ToggleWaterReflection;
                 stageDock.OnToggleActorFusion += ToggleActorFusion;
+                stageDock.OnToggleQuality += ToggleQualityPanel;
                 stageDock.OnToggleGuide += ToggleGestureGuide;
                 stageDock.OnToggleSandbox += () =>
                 {
@@ -348,6 +375,8 @@ namespace Lumina.Playback
         public void SetGestureGuideOpen(bool open)
         {
             if (interactionGuide == null) return;
+            if (open && qualitySettingsPanel != null && qualitySettingsPanel.IsOpen)
+                qualitySettingsPanel.SetOpen(false);
             if (open && !interactionGuide.IsAtlasLoaded && _assetStore != null)
             {
                 _ = interactionGuide.EnsureAtlasLoadedAsync(_assetStore, _lanClient, _cts.Token);
@@ -359,6 +388,99 @@ namespace Lumina.Playback
         {
             if (interactionGuide == null) return;
             SetGestureGuideOpen(!interactionGuide.IsOpen);
+        }
+
+        public void SetQualityPanelOpen(bool open)
+        {
+            if (qualitySettingsPanel == null) return;
+            if (open && interactionGuide != null && interactionGuide.IsOpen)
+                interactionGuide.SetOpen(false);
+            qualitySettingsPanel.SyncSettings(_qualitySettings);
+            qualitySettingsPanel.SetOpen(open);
+        }
+
+        public void ToggleQualityPanel()
+        {
+            if (qualitySettingsPanel == null) return;
+            SetQualityPanelOpen(!qualitySettingsPanel.IsOpen);
+        }
+
+        private void LoadPersistedQualitySettings()
+        {
+            string savedJson = PlayerPrefs.GetString(GraphicsQualityConfig.PlayerPrefsKey, "");
+            GraphicsQualitySettings loaded = string.IsNullOrWhiteSpace(savedJson)
+                ? GraphicsQualityConfig.Default
+                : GraphicsQualityConfig.DeserializeFromJson(savedJson);
+            ApplyQualitySettings(loaded, persist: false);
+        }
+
+        public void ApplyQualityPreset(QualityPresetId preset, bool persist = true)
+        {
+            var next = GraphicsQualityConfig.GetPreset(preset);
+            next.ReducedMotion = _qualitySettings.ReducedMotion;
+            ApplyQualitySettings(next, persist);
+        }
+
+        public void ResetQualityDefaults(bool persist = true)
+        {
+            ApplyQualitySettings(GraphicsQualityConfig.Default, persist);
+        }
+
+        public void ApplyQualitySettings(GraphicsQualitySettings settings, bool persist = true)
+        {
+            _qualitySettings = GraphicsQualityConfig.Normalize(settings);
+            waterReflectionEnabled = _qualitySettings.WaterReflection;
+            actorFusionEnabled = _qualitySettings.ActorFusion;
+            stageAtmosphereEnabled = _qualitySettings.StageAtmosphere;
+            _reducedMotion = _qualitySettings.ReducedMotion;
+
+            xrBootstrap?.ApplyQualitySettings(_qualitySettings);
+            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+            openingCeremony?.SetReducedMotion(_reducedMotion);
+            qualitySettingsPanel?.SyncSettings(_qualitySettings);
+            if (!stageAtmosphereEnabled) nativeAtmosphere?.SetVisible(false);
+
+            if (persist)
+            {
+                PlayerPrefs.SetString(GraphicsQualityConfig.PlayerPrefsKey, GraphicsQualityConfig.SerializeToJson(_qualitySettings));
+                PlayerPrefs.Save();
+            }
+        }
+
+        public bool SetOpeningVariantAndStart(string variant, double seekTimeSec = -1.0)
+        {
+            if (_blueprint == null || _inCinemaLobby) return false;
+            string norm = string.IsNullOrWhiteSpace(variant) ? "default" : variant.Trim().ToLowerInvariant();
+            if (norm != "default" && norm != "antigravity" && norm != "codex" && norm != "codebuddy")
+                return false;
+
+            _blueprint.OpeningEnabled = true;
+            _blueprint.OpeningVariant = norm;
+            _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+            openingCeremony?.ConfigureForShow(_blueprint, _lanClient, _cts.Token);
+            openingCeremony?.SetReducedMotion(_reducedMotion);
+            _standby = false;
+            _plaqueIgnitedAt = -999.0;
+            _playbackClock = seekTimeSec >= 0.0 ? MathUtil.Clamp(seekTimeSec, 0.0, Math.Max(0.1, _line.IntroDuration - 0.1)) : 0.0;
+            _playing = true;
+            Debug.Log($"[Lumina.Opening] Activated variant='{norm}' duration={_line.IntroDuration:F0}s clock={_playbackClock:F2}s");
+            return true;
+        }
+
+        public async Task<bool> ConnectLanUrlAsync(string baseUrl)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl) || _lanClient == null) return false;
+            string norm = LuminaLanClient.NormalizeBaseUrl(baseUrl);
+            _lanClient.SetBaseUrl(norm);
+            var (ok, defId, shows) = await _lanClient.ProbeAndListShowsAsync(_cts.Token);
+            if (ok && shows.Count > 0)
+            {
+                OnLanConnected(norm, "", defId, shows);
+                return true;
+            }
+            UpdateLobbyLanStatusUi();
+            return false;
         }
 
         public async Task LoadTimedPropsDemoAsync(double appearSec, double dissolveSec)
@@ -494,21 +616,24 @@ namespace Lumina.Playback
 
         private void ToggleComfort()
         {
-            _reducedMotion = !_reducedMotion;
-            cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+            var next = _qualitySettings;
+            next.ReducedMotion = !next.ReducedMotion;
+            ApplyQualitySettings(next, persist: true);
         }
 
         private void ToggleWaterReflection()
         {
-            waterReflectionEnabled = !waterReflectionEnabled;
-            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            var next = _qualitySettings;
+            next.WaterReflection = !next.WaterReflection;
+            ApplyQualitySettings(next, persist: true);
             Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | ActorFusion={(actorFusionEnabled ? "ON" : "OFF")}");
         }
 
         private void ToggleActorFusion()
         {
-            actorFusionEnabled = !actorFusionEnabled;
-            stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
+            var next = _qualitySettings;
+            next.ActorFusion = !next.ActorFusion;
+            ApplyQualitySettings(next, persist: true);
             Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | ActorFusion={(actorFusionEnabled ? "ON" : "OFF")}");
         }
 
@@ -592,6 +717,7 @@ namespace Lumina.Playback
             _gestureRecognizer.Reset();
             _input.ResetPinchArmed();
             interactionGuide?.SetOpen(false);
+            qualitySettingsPanel?.SetOpen(false);
             stageDock?.ResetAnchor();
             if (actorRenderer != null) actorRenderer.gameObject.SetActive(false);
             if (propManager != null && propManager.ShowcaseTableActive)
@@ -624,7 +750,7 @@ namespace Lumina.Playback
             }
         }
 
-        public async Task EnterTheatreShowAsync(string showId, bool autoStart = false)
+        public async Task EnterTheatreShowAsync(string showId, bool autoStart = false, string openingVariantOverride = null)
         {
             int gen = BeginNewShowLoad(out CancellationToken showCt);
             _inCinemaLobby = false;
@@ -651,8 +777,15 @@ namespace Lumina.Playback
             {
                 if (gen == _showLoadGeneration && !_inCinemaLobby && !_cts.IsCancellationRequested)
                 {
+                    if (!string.IsNullOrWhiteSpace(openingVariantOverride) && _blueprint != null)
+                    {
+                        _blueprint.OpeningEnabled = true;
+                        _blueprint.OpeningVariant = openingVariantOverride.Trim().ToLowerInvariant();
+                        _line = ShowBlueprintEvaluator.BuildPresentationLine(_blueprint);
+                    }
                     cinemaLobby?.CloseLobby();
                     interactionGuide?.SetOpen(false);
+                    qualitySettingsPanel?.SetOpen(false);
                     _input.ResetPinchArmed();
                     if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
                         xrOrigin.RecenterToPremiereSeat();
@@ -662,6 +795,7 @@ namespace Lumina.Playback
                     stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
                     xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
                     openingCeremony?.ConfigureForShow(_blueprint, _lanClient, showCt);
+                    openingCeremony?.SetReducedMotion(_reducedMotion);
                     bool wantsStandby = !autoStart && (_blueprint == null || _blueprint.OpeningStartMode != "auto");
                     _standby = wantsStandby;
                     _plaqueIgnitedAt = -999.0;
@@ -968,6 +1102,10 @@ namespace Lumina.Playback
             }
 
             _ = LoadOptionalLanSequencesAsync();
+            if (_inCinemaLobby && cinemaLobby != null)
+            {
+                cinemaLobby.RefreshCatalog(_availableShows, _defaultShowId, _lanClient, _localRepoRoot, _cts.Token, _assetStore);
+            }
             UpdateLobbyLanStatusUi();
             Debug.Log($"[Lumina] Background LAN connected: {baseUrl} ({lanShows.Count} LAN shows, total={_availableShows.Count})");
         }
@@ -987,12 +1125,13 @@ namespace Lumina.Playback
         private void UpdateLobbyLanStatusUi()
         {
             if (cinemaLobby == null) return;
+            int totalShows = cinemaLobby.IsOpen ? Math.Max(_availableShows.Count, cinemaLobby.TotalShowCount) : _availableShows.Count;
             if (_lanClient != null && _lanClient.IsReachable)
             {
                 string tag = string.IsNullOrWhiteSpace(_lanClient.DiscoveredName)
                     ? _lanClient.BaseUrl
                     : $"{_lanClient.DiscoveredName} ({_lanClient.BaseUrl})";
-                cinemaLobby.SetLanStatus(true, $"LAN 已连接 · {tag}");
+                cinemaLobby.SetLanStatus(true, $"LAN 已连接 · 共 {totalShows} 套剧目 · {tag}");
             }
             else if (OfflineBundleLoaded)
             {
@@ -1000,7 +1139,7 @@ namespace Lumina.Playback
             }
             else
             {
-                cinemaLobby.SetLanStatus(false, "本地模式 · 旗舰剧目就绪");
+                cinemaLobby.SetLanStatus(false, $"本地模式 · {totalShows} 套剧目就绪");
             }
         }
 
@@ -1376,12 +1515,15 @@ namespace Lumina.Playback
             }
             if (_input.MutePressed) ToggleMute();
             if (_input.ToggleGuidePressed) ToggleGestureGuide();
+            if (_input.ToggleQualityPressed) ToggleQualityPanel();
 
             if (_inCinemaLobby)
             {
-                bool guideOpen = interactionGuide != null && interactionGuide.IsOpen;
+                bool modalOpen = (interactionGuide != null && interactionGuide.IsOpen)
+                                 || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen);
                 interactionGuide?.UpdateGuide(_input, null, canSwapActor: true, inStandby: false);
-                cinemaLobby?.UpdateLobby(_input, dt, blockClicks: guideOpen);
+                qualitySettingsPanel?.UpdatePanel(_input);
+                cinemaLobby?.UpdateLobby(_input, dt, blockClicks: modalOpen);
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
                 nativeAtmosphere?.SetVisible(false);
@@ -1389,6 +1531,7 @@ namespace Lumina.Playback
             }
 
             interactionGuide?.UpdateGuide(_input, _blueprint?.Interactions, CanSwapActor || HasSwapRoster, _standby);
+            qualitySettingsPanel?.UpdatePanel(_input);
 
             // Run 6-tier gesture priority arbiter with eye-local world-space hands
             HandFrame21 leftHand = handsBridge != null ? handsBridge.LeftHand : default;
@@ -1399,6 +1542,7 @@ namespace Lumina.Playback
             Vector3 eyeRight = camT.right;
 
             bool extClaimed = (interactionGuide != null && interactionGuide.IsOpen)
+                              || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen)
                               || (stageDock != null && stageDock.PointerOverDock)
                               || (gestureVfx != null && gestureVfx.PointerOverConsole)
                               || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld));
@@ -1562,7 +1706,21 @@ namespace Lumina.Playback
             _lastOpening = OpeningChoreography.Evaluate(_line, _blueprint, _standby, sincePlaque, _playbackClock);
             if ((_standby || _lastOpening.HasPrologue) && lotusRelic != null && lotusRelic.IsActive)
                 lotusRelic.SetActive(false);
+            openingCeremony?.SetReducedMotion(_reducedMotion);
             openingCeremony?.UpdateOpening(_lastOpening, _input, dt);
+
+            // Consume ShowBlueprint camera breathing parameters (Desktop only; strictly zeroed in VR 6DoF & Comfort mode)
+            CameraBreathingConfig breathCfg = _blueprint != null ? _blueprint.CameraBreathing : CameraBreathingConfig.Default;
+            CameraBreathingSample breath = CameraBreathingEvaluator.Evaluate(
+                breathCfg,
+                _lastOpening,
+                _playbackClock,
+                UnityEngine.XR.XRSettings.isDeviceActive,
+                _reducedMotion,
+                _standby);
+            orbitCamera?.SetBreathingOffset(
+                new Vector3(breath.PositionOffsetUnity.X, breath.PositionOffsetUnity.Y, breath.PositionOffsetUnity.Z),
+                breath.FovDeltaDeg);
 
             // Update 2-row World-Space StagePillV2 Dock & Viewing Comfort Zone Guide
             if (stageDock != null)
@@ -1604,6 +1762,7 @@ namespace Lumina.Playback
 
             // Update interactions only when pointer is not over Dock, Reality Console, Lotus Relic, or Standby Plaque / Prologue Card
             bool uiClaimed = (interactionGuide != null && interactionGuide.IsOpen)
+                             || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen)
                              || (stageDock != null && stageDock.PointerOverDock)
                              || (gestureVfx != null && gestureVfx.PointerOverConsole)
                              || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld))
@@ -1706,7 +1865,7 @@ namespace Lumina.Playback
                 actorRenderer.stageLight = isNaturalVenue ? 0f : 0.22f;
             }
 
-            // Update Stage Atmosphere, Widgets & Show Spectacle VFX (no fake floating sky polka-dots)
+            // Update Stage Atmosphere, Widgets, Restored Quality-Gated NativeStageAtmosphere & Show Spectacle VFX
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
             stageManager?.UpdateAtmosphereAtTime(
                 _blueprint, _playbackClock,
@@ -1715,7 +1874,16 @@ namespace Lumina.Playback
                 actorRenderer != null ? actorRenderer.stagePulse : 0f,
                 coupling.TideRingPulse,
                 actorP);
-            nativeAtmosphere?.SetVisible(false);
+            bool showAtmo = stageAtmosphereEnabled && _inVrMode && !_standby && !_lastOpening.HasPrologue && _lastOpening.StageReveal > 0.25f;
+            nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
+            nativeAtmosphere?.UpdateAtmosphere(
+                showAtmo,
+                _playbackClock,
+                _lastOpening.LightingGain,
+                actorRenderer != null ? actorRenderer.stagePulse : 0f,
+                leftHand,
+                rightHand,
+                _reducedMotion);
             audioController?.SyncToClock(_playbackClock, _playing && !_standby);
 
             // Advance FTC1 or GSSEQ actor playback

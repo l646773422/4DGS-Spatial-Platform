@@ -6,22 +6,24 @@ namespace Lumina.Vfx
 {
     /// <summary>
     /// Native-first GPU Atmospheric Stage Particles (single static GPU quad-batch, zero CPU per-frame loops).
-    /// Tailors living 3D atmosphere to each LUMINA stage with HDR Bloom glints and real-time 6DoF VR hand swirl:
-    /// - celestial-pavilion: warm golden fireflies & silk-lantern embers rising over the moonlit lake
-    /// - dunhuang-grotto: sunlit floating mineral dust motes drifting across the cave skylight shaft
-    /// - snowfield-sunrise: golden-rimmed ice crystals & gentle snow flurries catching the sunrise
-    /// - steppe-horizon: sunlit golden dandelion seeds & warm summer prairie pollen drifting on the wind
-    /// - abyssal-aurora: bioluminescent emerald/cyan deep-sea stardust rising with aurora currents
-    /// - prism-nova / cyber-observatory / neon-arena: iridescent cosmic bokeh motes & prism micro-sparks
+    /// Stage 3 audit & safe restoration:
+    /// - Eliminates foreground "floating polka-dots" via near-camera fade (1.30m..2.65m), central dancer sightline clearance,
+    ///   and refined micro-mote sizing (6..17mm) with non-overexposed palettes.
+    /// - Tailors subtle natural sunlit pollen/sea-mist glints for SpatialSystemEnv outdoor stages instead of neon bokeh.
+    /// - Uses a PICO-friendly static particle budget (180 mobile / 280 desktop), controlled by QualitySettings (off in Low preset).
     /// </summary>
     public sealed class NativeStageAtmosphere : MonoBehaviour
     {
-        private const int MoteCount = 420;
-
         private GameObject _go;
         private Mesh _mesh;
         private Material _mat;
         private string _activeStageId;
+        private float _stageGainScale = 1f;
+        private int _moteCount;
+
+        public bool IsVisible => _go != null && _go.activeSelf;
+        public string ActiveStageId => _activeStageId ?? "";
+        public int MoteCount => _moteCount;
 
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
@@ -56,74 +58,100 @@ namespace Lumina.Vfx
             if (_mat == null || _activeStageId == stageId) return;
             _activeStageId = stageId;
 
+            if (SpatialEnvStageRegistry.IsSpatialEnvStage(stageId))
+            {
+                // Restrained sunlit pollen / coastal air glints for real-world SpatialSystemEnv stages (zero neon dots)
+                _mat.SetFloat(IdMode, 1f);
+                _mat.SetColor(IdColorA, new Color(0.84f, 0.78f, 0.62f, 1f));
+                _mat.SetColor(IdColorB, new Color(0.68f, 0.78f, 0.84f, 1f));
+                _mat.SetVector(IdBounds, new Vector4(6.8f, 3.8f, 6.8f, 0f));
+                _mat.SetVector(IdDrift, new Vector4(0.14f, 0.04f, -0.05f, 0.22f));
+                _stageGainScale = 0.52f;
+                return;
+            }
+
             switch (stageId)
             {
                 case "celestial-pavilion":
-                    // Golden fireflies & warm lantern embers floating gently upward
+                    // Delicate golden fireflies & silk-lantern embers rising over the moonlit lake
                     _mat.SetFloat(IdMode, 0f);
-                    _mat.SetColor(IdColorA, new Color(1.45f, 0.92f, 0.38f, 1f));
-                    _mat.SetColor(IdColorB, new Color(1.15f, 0.56f, 0.22f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(6.2f, 4.0f, 6.2f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(0.05f, 0.14f, -0.04f, 0.42f));
+                    _mat.SetColor(IdColorA, new Color(0.96f, 0.76f, 0.36f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.84f, 0.48f, 0.22f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(6.2f, 3.9f, 6.2f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.05f, 0.12f, -0.04f, 0.32f));
+                    _stageGainScale = 0.85f;
                     break;
 
                 case "dunhuang-grotto":
-                    // Sunlit golden Mogao mineral dust motes hanging in the vaulted skylight beam
+                    // Sunlit Mogao mineral dust motes drifting across the cave skylight shaft
                     _mat.SetFloat(IdMode, 1f);
-                    _mat.SetColor(IdColorA, new Color(1.38f, 1.02f, 0.56f, 1f));
-                    _mat.SetColor(IdColorB, new Color(0.95f, 0.68f, 0.36f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(4.4f, 4.4f, 5.2f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(0.03f, -0.04f, 0.02f, 0.28f));
+                    _mat.SetColor(IdColorA, new Color(0.92f, 0.74f, 0.44f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.72f, 0.54f, 0.30f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(4.6f, 4.2f, 5.2f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.03f, -0.03f, 0.02f, 0.22f));
+                    _stageGainScale = 0.78f;
                     break;
 
                 case "snowfield-sunrise":
                 case "snow-sunrise-16k":
-                    // Shimmering sunrise-gilded snow crystals & diamond dust
+                    // Sunrise-gilded diamond ice crystals & gentle snow flurries
                     _mat.SetFloat(IdMode, 2f);
-                    _mat.SetColor(IdColorA, new Color(1.35f, 1.42f, 1.55f, 1f));
-                    _mat.SetColor(IdColorB, new Color(1.45f, 1.08f, 0.72f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(7.2f, 4.6f, 7.2f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(0.28f, -0.32f, -0.10f, 0.48f));
+                    _mat.SetColor(IdColorA, new Color(0.86f, 0.92f, 1.00f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.96f, 0.78f, 0.56f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(7.0f, 4.4f, 7.0f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.22f, -0.26f, -0.08f, 0.36f));
+                    _stageGainScale = 0.82f;
                     break;
 
                 case "steppe-horizon":
-                    // Sun-kissed golden dandelion seeds & warm summer prairie pollen drifting on wind
+                    // Warm summer prairie dandelion seeds & golden pollen on the breeze
                     _mat.SetFloat(IdMode, 3f);
-                    _mat.SetColor(IdColorA, new Color(1.32f, 1.16f, 0.68f, 1f));
-                    _mat.SetColor(IdColorB, new Color(1.18f, 1.24f, 0.96f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(7.5f, 3.8f, 7.5f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(0.42f, 0.06f, -0.12f, 0.45f));
+                    _mat.SetColor(IdColorA, new Color(0.90f, 0.80f, 0.52f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.82f, 0.86f, 0.68f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(7.2f, 3.6f, 7.2f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.32f, 0.05f, -0.10f, 0.32f));
+                    _stageGainScale = 0.72f;
                     break;
 
                 case "abyssal-aurora":
                     // Bioluminescent emerald & ice-cyan deep-sea stardust rising in aurora currents
                     _mat.SetFloat(IdMode, 4f);
-                    _mat.SetColor(IdColorA, new Color(0.32f, 1.48f, 1.08f, 1f));
-                    _mat.SetColor(IdColorB, new Color(0.46f, 0.88f, 1.55f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(6.4f, 4.4f, 6.4f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(-0.06f, 0.22f, 0.05f, 0.50f));
+                    _mat.SetColor(IdColorA, new Color(0.26f, 0.96f, 0.74f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.36f, 0.68f, 0.98f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(6.4f, 4.2f, 6.4f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(-0.05f, 0.16f, 0.04f, 0.36f));
+                    _stageGainScale = 0.85f;
                     break;
 
                 default:
-                    // Prism Nova / Cyber Observatory / Neon Arena: iridescent cosmic bokeh motes
+                    // Prism Nova / Cyber Observatory / Neon Arena: refined cosmic bokeh glints
                     _mat.SetFloat(IdMode, 5f);
-                    _mat.SetColor(IdColorA, new Color(0.68f, 0.88f, 1.50f, 1f));
-                    _mat.SetColor(IdColorB, new Color(1.38f, 0.68f, 1.32f, 1f));
-                    _mat.SetVector(IdBounds, new Vector4(6.5f, 4.5f, 6.5f, 0f));
-                    _mat.SetVector(IdDrift, new Vector4(0.07f, 0.14f, -0.05f, 0.44f));
+                    _mat.SetColor(IdColorA, new Color(0.56f, 0.74f, 1.00f, 1f));
+                    _mat.SetColor(IdColorB, new Color(0.92f, 0.58f, 0.88f, 1f));
+                    _mat.SetVector(IdBounds, new Vector4(6.4f, 4.2f, 6.4f, 0f));
+                    _mat.SetVector(IdDrift, new Vector4(0.06f, 0.10f, -0.04f, 0.32f));
+                    _stageGainScale = 0.76f;
                     break;
             }
         }
 
-        public void UpdateAtmosphere(bool visible, double clockSec, float gain, float pulse, in HandFrame21 leftHand, in HandFrame21 rightHand)
+        public void UpdateAtmosphere(
+            bool visible,
+            double clockSec,
+            float gain,
+            float pulse,
+            in HandFrame21 leftHand,
+            in HandFrame21 rightHand,
+            bool reducedMotion = false)
         {
-            bool show = visible && gain > 0.04f;
+            float effGain = Mathf.Clamp01(gain) * _stageGainScale * (reducedMotion ? 0.65f : 1f);
+            bool show = visible && effGain > 0.03f;
             SetVisible(show);
             if (!show || _mat == null) return;
 
-            _mat.SetFloat(IdClock, (float)clockSec);
-            _mat.SetFloat(IdGain, Mathf.Clamp01(gain));
-            _mat.SetFloat(IdPulse, Mathf.Clamp01(pulse));
+            _mat.SetFloat(IdClock, reducedMotion ? (float)(clockSec * 0.25) : (float)clockSec);
+            _mat.SetFloat(IdGain, effGain);
+            _mat.SetFloat(IdPulse, reducedMotion ? 0f : Mathf.Clamp01(pulse));
 
             if (leftHand.Tracked)
                 _mat.SetVector(IdLeftHand, new Vector4(leftHand.PalmCenter.X, leftHand.PalmCenter.Y, leftHand.PalmCenter.Z, 1f));
@@ -142,11 +170,12 @@ namespace Lumina.Vfx
             if (sh == null) return;
 
             _mat = new Material(sh);
+            _moteCount = Application.isMobilePlatform ? 180 : 280;
 
-            var verts = new Vector3[MoteCount * 4];
-            var uvs = new Vector2[MoteCount * 4];
-            var seeds = new List<Vector4>(MoteCount * 4);
-            var tris = new int[MoteCount * 6];
+            var verts = new Vector3[_moteCount * 4];
+            var uvs = new Vector2[_moteCount * 4];
+            var seeds = new List<Vector4>(_moteCount * 4);
+            var tris = new int[_moteCount * 6];
 
             uint rng = 0x51A7F00Du;
             float Next()
@@ -157,16 +186,16 @@ namespace Lumina.Vfx
 
             Vector2[] corners = { new(-1f, -1f), new(1f, -1f), new(1f, 1f), new(-1f, 1f) };
 
-            for (int i = 0; i < MoteCount; i++)
+            for (int i = 0; i < _moteCount; i++)
             {
-                // Spread motes across stage AND audience viewing corridor (z in [-5.8, +5.8]) so VR users feel immersed!
                 Vector3 anchor = new Vector3(
                     (Next() * 2f - 1f) * 6.5f,
-                    Next() * 4.2f,
+                    0.2f + Next() * 3.8f,
                     (Next() * 2f - 1f) * 6.5f);
                 float phase = Next();
-                float speedScale = 0.65f + Next() * 0.85f;
-                float size = 0.011f + Mathf.Pow(Next(), 2.2f) * 0.032f;
+                float speedScale = 0.55f + Next() * 0.70f;
+                // Delicate micro-mote radius (6..17mm) for crisp atmospheric depth with zero oversized polka-dots
+                float size = 0.006f + Mathf.Pow(Next(), 2.2f) * 0.011f;
                 float colorMix = Next();
                 Vector4 seed = new Vector4(phase, speedScale, size, colorMix);
 

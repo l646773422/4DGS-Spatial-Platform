@@ -94,7 +94,7 @@ float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)
 float3 GetCameraPositionWS() { return _WorldSpaceCameraPos; }
 float4 ComputeScreenPos(float4 pos) { float4 o = pos * 0.5; o.xy = float2(o.x, o.y) + o.w; o.zw = pos.zw; return o; }
 "@
-foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow")) {
+foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow", "LuminaAmbientMote")) {
     $src = Get-Content -Raw "$shDir\$shName.shader"
     if ($src -notmatch "(?s)HLSLPROGRAM(.*?)ENDHLSL") {
         throw "Could not extract HLSLPROGRAM from $shName.shader"
