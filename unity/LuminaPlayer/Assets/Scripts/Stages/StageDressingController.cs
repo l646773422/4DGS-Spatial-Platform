@@ -25,6 +25,7 @@ namespace Lumina.Stages
     {
         public bool HasCustomSkyDome => (_customSkyDome != null && _customSkyDome.activeSelf) || _spatialEnv.Active;
         public bool IsSpatialEnvActive => _spatialEnv.Active;
+        public bool HasWaterPlane => _spatialEnv.HasWaterPlane;
         public bool WaterReflectionEnabled { get; private set; }
         public bool ActorFusionEnabled { get; private set; } = true;
 

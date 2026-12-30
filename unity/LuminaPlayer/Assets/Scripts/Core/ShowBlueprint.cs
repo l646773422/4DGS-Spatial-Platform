@@ -60,6 +60,7 @@ namespace Lumina.Core
         public ShowAudioTrackSpec MainTrack = new ShowAudioTrackSpec();
         public ShowAudioTrackSpec IntroTrack;
         public ShowAudioTrackSpec TransitionCue;
+        public string SourceStageId;
         public float Volume = 0.9f;
         public double OffsetSec;
         public string Fit = "trim"; // "trim" | "loop" | "pad"
@@ -349,6 +350,18 @@ namespace Lumina.Core
             return points[points.Count - 1].Value;
         }
 
+        public static string ResolveStageAudioId(ShowAudioConfig config, string fallbackStageId)
+        {
+            if (config != null)
+            {
+                if (config.MainTrack != null && !string.IsNullOrWhiteSpace(config.MainTrack.StageId))
+                    return config.MainTrack.StageId.Trim();
+                if (!string.IsNullOrWhiteSpace(config.SourceStageId))
+                    return config.SourceStageId.Trim();
+            }
+            return string.IsNullOrWhiteSpace(fallbackStageId) ? "" : fallbackStageId.Trim();
+        }
+
         public static Float3 LocalToWorldRh(Float3 center, float yawRad, Float3 local)
         {
             float c = MathF.Cos(yawRad);
@@ -500,19 +513,25 @@ namespace Lumina.Core
                 model.Audio.Volume = aud.Value<float?>("volume") ?? aud.Value<float?>("gain") ?? 0.9f;
                 model.Audio.OffsetSec = aud.Value<double?>("offsetSec") ?? 0.0;
                 model.Audio.Fit = aud.Value<string>("fit") ?? "trim";
+                string sourceStageId = aud.Value<string>("sourceStageId");
+                if (!string.IsNullOrWhiteSpace(sourceStageId))
+                    model.Audio.SourceStageId = sourceStageId.Trim();
+                string resolvedStageAudioId = !string.IsNullOrWhiteSpace(sourceStageId) ? sourceStageId.Trim() : model.StageId;
+
                 var trackObj = (aud["mainTrack"] ?? aud["source"]) as JObject;
                 if (trackObj != null)
                 {
+                    string explicitStageId = trackObj.Value<string>("stageId");
                     model.Audio.MainTrack = new ShowAudioTrackSpec
                     {
                         Kind = trackObj.Value<string>("kind") ?? "stage",
-                        StageId = trackObj.Value<string>("stageId") ?? model.StageId,
+                        StageId = !string.IsNullOrWhiteSpace(explicitStageId) ? explicitStageId.Trim() : resolvedStageAudioId,
                         MediaId = trackObj.Value<string>("mediaId")
                     };
                 }
                 else
                 {
-                    model.Audio.MainTrack = new ShowAudioTrackSpec { Kind = "stage", StageId = model.StageId };
+                    model.Audio.MainTrack = new ShowAudioTrackSpec { Kind = "stage", StageId = resolvedStageAudioId };
                 }
                 if (aud["introTrack"] is JObject introObj)
                 {

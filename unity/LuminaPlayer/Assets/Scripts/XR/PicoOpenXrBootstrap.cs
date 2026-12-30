@@ -21,9 +21,9 @@ namespace Lumina.XR
     public sealed class PicoOpenXrBootstrap : MonoBehaviour
     {
         [Range(0f, 1f)]
-        public float foveationLevel = 0.35f;
+        public float foveationLevel = 0.45f;
         [Range(0.6f, 1.25f)]
-        public float xrEyeResolutionScale = 1.0f;
+        public float xrEyeResolutionScale = 0.88f;
         public bool useNonUniformFoveation = true;
 
         public XrOriginRig xrOrigin;
@@ -37,6 +37,7 @@ namespace Lumina.XR
         private readonly List<float> _windowGpuMs = new List<float>(512);
         private float _telemetryTimer;
         private float _fpsSmooth = 90f;
+        private int _frameCounter;
 
         private void Awake()
         {
@@ -56,11 +57,15 @@ namespace Lumina.XR
 
             if (!XRSettings.isDeviceActive) return;
 
-            FrameTimingManager.CaptureFrameTimings();
-            if (FrameTimingManager.GetLatestTimings(1, _timings) > 0)
+            _frameCounter++;
+            if ((_frameCounter & 3) == 0)
             {
-                if (_timings[0].cpuFrameTime > 0.01) _windowCpuMs.Add((float)_timings[0].cpuFrameTime);
-                if (_timings[0].gpuFrameTime > 0.01) _windowGpuMs.Add((float)_timings[0].gpuFrameTime);
+                FrameTimingManager.CaptureFrameTimings();
+                if (FrameTimingManager.GetLatestTimings(1, _timings) > 0)
+                {
+                    if (_timings[0].cpuFrameTime > 0.01) _windowCpuMs.Add((float)_timings[0].cpuFrameTime);
+                    if (_timings[0].gpuFrameTime > 0.01) _windowGpuMs.Add((float)_timings[0].gpuFrameTime);
+                }
             }
 
             _telemetryTimer += dt;
@@ -125,9 +130,9 @@ namespace Lumina.XR
 
         public void SetStageRenderProfile(bool isSpatialEnvUnlit)
         {
-            // SpatialSystemEnv baked Unlit stages have tiny fragment cost -> run crisp native 1.0x + gentle 0.35 ETFR
-            float targetScale = isSpatialEnvUnlit ? 1.0f : 0.95f;
-            float targetFfr = isSpatialEnvUnlit ? 0.35f : 0.50f;
+            // Keep PICO 90Hz headroom with 4x MSAA: 0.88x for baked SpatialSystemEnv, 0.85x for standard shader stages
+            float targetScale = isSpatialEnvUnlit ? 0.88f : 0.85f;
+            float targetFfr = isSpatialEnvUnlit ? 0.45f : 0.55f;
             if (Mathf.Abs(xrEyeResolutionScale - targetScale) > 0.01f || Mathf.Abs(foveationLevel - targetFfr) > 0.01f)
             {
                 xrEyeResolutionScale = targetScale;

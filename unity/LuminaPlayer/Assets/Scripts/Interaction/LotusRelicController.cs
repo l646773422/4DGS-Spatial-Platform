@@ -86,9 +86,12 @@ namespace Lumina.Interaction
                     _relicGo.transform.rotation = Quaternion.identity;
                     if (_rb != null)
                     {
+                        if (!_rb.isKinematic)
+                        {
+                            _rb.linearVelocity = Vector3.zero;
+                            _rb.angularVelocity = Vector3.zero;
+                        }
                         _rb.isKinematic = true;
-                        _rb.linearVelocity = Vector3.zero;
-                        _rb.angularVelocity = Vector3.zero;
                     }
                 }
             }
@@ -235,8 +238,12 @@ namespace Lumina.Interaction
                     _returning = true;
                     _returnAge = 0f;
                     _returnStart = pos;
+                    if (!_rb.isKinematic)
+                    {
+                        _rb.linearVelocity = Vector3.zero;
+                        _rb.angularVelocity = Vector3.zero;
+                    }
                     _rb.isKinematic = true;
-                    _rb.linearVelocity = Vector3.zero;
                 }
             }
             else if (_returning)

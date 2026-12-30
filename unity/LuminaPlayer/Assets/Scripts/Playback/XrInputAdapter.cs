@@ -33,6 +33,9 @@ namespace Lumina.Playback
         private bool _rightTriggerArmed;
         private float _pinchPulseTimer;
         private string _lastPointerSource = "";
+        private bool _hasSmoothedHandPose;
+        private Vector3 _smoothedHandPos;
+        private Quaternion _smoothedHandRot = Quaternion.identity;
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -62,6 +65,7 @@ namespace Lumina.Playback
         public bool CycleHandSkinPressed { get; private set; }
         public bool TelekinesisTogglePressed { get; private set; }
         public bool ToggleLotusPressed { get; private set; }
+        public bool SkipProloguePressed { get; private set; }
         public Vector2 DesktopPointerScreenPos { get; private set; }
 
         public Vector2 MoveStick { get; private set; }
@@ -118,6 +122,7 @@ namespace Lumina.Playback
             CycleHandSkinPressed = false;
             TelekinesisTogglePressed = false;
             ToggleLotusPressed = false;
+            SkipProloguePressed = false;
             MoveStick = Vector2.zero;
             TurnAxis = 0f;
 
@@ -143,6 +148,7 @@ namespace Lumina.Playback
                 if (kb.kKey.wasPressedThisFrame) CycleHandSkinPressed = true;
                 if (kb.tKey.wasPressedThisFrame) TelekinesisTogglePressed = true;
                 if (kb.lKey.wasPressedThisFrame) ToggleLotusPressed = true;
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame) SkipProloguePressed = true;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -175,6 +181,7 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.K)) CycleHandSkinPressed = true;
             if (Input.GetKeyDown(KeyCode.T)) TelekinesisTogglePressed = true;
             if (Input.GetKeyDown(KeyCode.L)) ToggleLotusPressed = true;
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Tab)) SkipProloguePressed = true;
             DesktopPointerScreenPos = Input.mousePosition;
             if (Input.GetMouseButtonDown(0)) DesktopClickPressed = true;
             DesktopLeftClickHeld = Input.GetMouseButton(0);
@@ -203,6 +210,8 @@ namespace Lumina.Playback
             //    rather than grip/pose (devicePosition/deviceRotation, which points like holding a sword!).
             HandInteractionProfile.HandInteraction rightHandInter = null;
             HandInteractionProfile.HandInteraction leftHandInter = null;
+            HandCommonPosesInteraction.HandInteractionPoses rightCommonPoses = null;
+            HandCommonPosesInteraction.HandInteractionPoses leftCommonPoses = null;
             XRController rightPhysCtrl = null;
             XRController leftPhysCtrl = null;
 
@@ -220,6 +229,11 @@ namespace Lumina.Playback
                 {
                     if (isRight) rightHandInter = hi;
                     else leftHandInter = hi;
+                }
+                else if (dev is HandCommonPosesInteraction.HandInteractionPoses hp)
+                {
+                    if (isRight) rightCommonPoses = hp;
+                    else leftCommonPoses = hp;
                 }
                 else if (dev is XRController xrc)
                 {
@@ -255,46 +269,70 @@ namespace Lumina.Playback
                 sourceLabel = $"Controller({rightPhysCtrl.layout}:aimPose)";
             }
 
-            // 1B. Bare Hand Tracking: use PICO OS calibrated XR_EXT_hand_interaction aimPose (pointerPosition/pointerRotation)
+            // 1B. Bare Hand Tracking: use PICO OS calibrated XR_EXT_hand_interaction aimPose
+            //     (checking both HandInteractionProfile and HandCommonPosesInteraction) with anti-jitter filtering,
             //     and fuse XR_EXT_hand_interaction pinchValue/pointerActivated with 21-joint OpenXrHandsBridge pinch!
             if (!HasRightController)
             {
                 HandInteractionProfile.HandInteraction activeHi = null;
                 bool hiRightOk = rightHandInter != null && TryReadHandAimPose(rightHandInter, out Vector3 hiRPos, out Quaternion hiRRot);
                 bool hiLeftOk = leftHandInter != null && TryReadHandAimPose(leftHandInter, out Vector3 hiLPos, out Quaternion hiLRot);
+                bool cpRightOk = !hiRightOk && rightCommonPoses != null && TryReadCommonHandAimPose(rightCommonPoses, out Vector3 cpRPos, out Quaternion cpRRot);
+                bool cpLeftOk = !hiLeftOk && leftCommonPoses != null && TryReadCommonHandAimPose(leftCommonPoses, out Vector3 cpLPos, out Quaternion cpLRot);
 
-                if (hiRightOk && (hands == null || hands.RightHand.Tracked || !hands.LeftHand.Tracked))
+                bool preferRight = hands == null || hands.RightHand.Tracked || !hands.LeftHand.Tracked;
+                Vector3 rawPos = Vector3.zero;
+                Quaternion rawRot = Quaternion.identity;
+
+                if (hiRightOk && preferRight)
                 {
                     activeHi = rightHandInter;
                     HasRightController = true;
                     RightPointerIsHandAim = true;
-                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiRPos) : hiRPos;
-                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiRRot) : hiRRot;
+                    rawPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiRPos) : hiRPos;
+                    rawRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiRRot) : hiRRot;
                     sourceLabel = "HandInteraction(Right:aimPose)";
+                }
+                else if (cpRightOk && preferRight)
+                {
+                    HasRightController = true;
+                    RightPointerIsHandAim = true;
+                    rawPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(cpRPos) : cpRPos;
+                    rawRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(cpRRot) : cpRRot;
+                    sourceLabel = "HandCommonPoses(Right:aimPose)";
                 }
                 else if (hiLeftOk)
                 {
                     activeHi = leftHandInter;
                     HasRightController = true;
                     RightPointerIsHandAim = true;
-                    RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiLPos) : hiLPos;
-                    RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiLRot) : hiLRot;
+                    rawPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(hiLPos) : hiLPos;
+                    rawRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(hiLRot) : hiLRot;
                     sourceLabel = "HandInteraction(Left:aimPose)";
                 }
-
-                if (activeHi != null)
+                else if (cpLeftOk)
                 {
-                    float pinchVal = activeHi.pinchValue != null ? activeHi.pinchValue.ReadValue() : 0f;
-                    float actVal = activeHi.pointerActivateValue != null ? activeHi.pointerActivateValue.ReadValue() : 0f;
-                    bool actBtn = activeHi.pointerActivated != null && activeHi.pointerActivated.isPressed;
+                    HasRightController = true;
+                    RightPointerIsHandAim = true;
+                    rawPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(cpLPos) : cpLPos;
+                    rawRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(cpLRot) : cpLRot;
+                    sourceLabel = "HandCommonPoses(Left:aimPose)";
+                }
+
+                if (HasRightController && RightPointerIsHandAim)
+                {
+                    float pinchVal = activeHi?.pinchValue != null ? activeHi.pinchValue.ReadValue() : 0f;
+                    float actVal = activeHi?.pointerActivateValue != null ? activeHi.pointerActivateValue.ReadValue() : 0f;
+                    bool actBtn = activeHi?.pointerActivated != null && activeHi.pointerActivated.isPressed;
                     float jointDist = hands != null ? hands.HandPinchDistance : 1f;
                     float jointClose = Mathf.Clamp01(1f - (jointDist - 0.020f) / 0.048f);
                     PinchClose01 = Mathf.Max(Mathf.Max(pinchVal, actVal), jointClose);
 
-                    // Match Web ar/xr/premiere/input.js strict pinch/open hysteresis so relaxed fingers NEVER auto-click!
-                    bool hiPinch = pinchVal > 0.80f || actVal > 0.80f || actBtn;
+                    ApplyHandRayAntiJitter(rawPos, rawRot, PinchClose01, Time.unscaledDeltaTime);
+
+                    bool hiPinch = pinchVal > 0.78f || actVal > 0.78f || actBtn;
                     bool jointPinch = hands != null && hands.HandPinchHeld;
-                    bool hiOpen = pinchVal < 0.22f && actVal < 0.22f && !actBtn;
+                    bool hiOpen = activeHi == null || (pinchVal < 0.24f && actVal < 0.24f && !actBtn);
                     bool jointOpen = hands == null || hands.HandPinchOpen;
                     rTriggerActive = hiPinch || jointPinch;
                     rTriggerOpen = hiOpen && jointOpen;
@@ -361,11 +399,10 @@ namespace Lumina.Playback
             {
                 HasRightController = true;
                 RightPointerIsHandAim = true;
-                RightControllerPos = hands.HandAimOrigin;
-                RightControllerRot = hands.HandAimRotation;
-                RightControllerVelocity = hands.HandAimVelocity;
                 float jointClose = Mathf.Clamp01(1f - (hands.HandPinchDistance - 0.020f) / 0.048f);
                 PinchClose01 = jointClose;
+                ApplyHandRayAntiJitter(hands.HandAimOrigin, hands.HandAimRotation, PinchClose01, Time.unscaledDeltaTime);
+                RightControllerVelocity = hands.HandAimVelocity;
                 rTriggerActive = hands.HandPinchHeld;
                 rTriggerOpen = hands.HandPinchOpen;
                 sourceLabel = hands.ActiveAimIsLeftHand ? "Hand21(Left:shoulderPinch)" : "Hand21(Right:shoulderPinch)";
@@ -373,6 +410,7 @@ namespace Lumina.Playback
 
             if (!RightPointerIsHandAim)
             {
+                _hasSmoothedHandPose = false;
                 rTriggerOpen = !rTriggerActive;
             }
 
@@ -412,6 +450,27 @@ namespace Lumina.Playback
             _prevMenu = menu;
             _prevRightTrigger = nextHeld;
             _prevLeftTrigger = lTriggerActive;
+        }
+
+        private void ApplyHandRayAntiJitter(Vector3 rawPos, Quaternion rawRot, float pinchClose01, float dt)
+        {
+            if (!_hasSmoothedHandPose || dt <= 0f || dt > 0.25f)
+            {
+                _smoothedHandPos = rawPos;
+                _smoothedHandRot = rawRot;
+                _hasSmoothedHandPose = true;
+            }
+            else
+            {
+                // Tighten stabilization during pinch approach so fingertip contact never jerks the ray off a button
+                float angularDeg = Quaternion.Angle(_smoothedHandRot, rawRot);
+                float baseRate = pinchClose01 > 0.45f ? 5.5f : (angularDeg > 8f ? 22f : 12f);
+                float alpha = 1f - Mathf.Exp(-dt * baseRate);
+                _smoothedHandPos = Vector3.Lerp(_smoothedHandPos, rawPos, alpha);
+                _smoothedHandRot = Quaternion.Slerp(_smoothedHandRot, rawRot, alpha);
+            }
+            RightControllerPos = _smoothedHandPos;
+            RightControllerRot = _smoothedHandRot;
         }
 
 #if ENABLE_INPUT_SYSTEM
@@ -478,21 +537,18 @@ namespace Lumina.Playback
             rot = Quaternion.identity;
             if (hi == null) return false;
 
-            // Read OpenXR /input/aim/pose strictly from pointer / pointerPosition / pointerRotation (NEVER gripPose!)
-            if (hi.pointer != null)
+            // Read OpenXR /input/aim/pose from pointer PoseControl OR direct pointerPosition/pointerRotation (NEVER gripPose).
+            // Note: on some PICO OpenXR runtimes pointer.isTracked may remain false while pointerPosition/pointerRotation
+            // carry valid non-zero aim poses; accept valid non-zero poses when position & quaternion are populated.
+            if (hi.pointer != null && hi.pointer.position != null && hi.pointer.rotation != null)
             {
-                if (hi.pointer.isTracked != null && !hi.pointer.isTracked.isPressed)
-                    return false;
-                if (hi.pointer.position != null && hi.pointer.rotation != null)
+                Vector3 pp = hi.pointer.position.ReadValue();
+                Quaternion pq = hi.pointer.rotation.ReadValue();
+                if (pp.sqrMagnitude > 1e-6f && (pq.x * pq.x + pq.y * pq.y + pq.z * pq.z + pq.w * pq.w) > 0.25f)
                 {
-                    Vector3 pp = hi.pointer.position.ReadValue();
-                    Quaternion pq = hi.pointer.rotation.ReadValue();
-                    if (pp.sqrMagnitude > 1e-6f && (pq.x != 0f || pq.y != 0f || pq.z != 0f || pq.w != 0f))
-                    {
-                        pos = pp;
-                        rot = pq;
-                        return true;
-                    }
+                    pos = pp;
+                    rot = Quaternion.Normalize(pq);
+                    return true;
                 }
             }
 
@@ -500,10 +556,29 @@ namespace Lumina.Playback
             {
                 Vector3 p = hi.pointerPosition.ReadValue();
                 Quaternion q = hi.pointerRotation.ReadValue();
-                if (p.sqrMagnitude > 1e-6f && (q.x != 0f || q.y != 0f || q.z != 0f || q.w != 0f))
+                if (p.sqrMagnitude > 1e-6f && (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 0.25f)
                 {
                     pos = p;
-                    rot = q;
+                    rot = Quaternion.Normalize(q);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool TryReadCommonHandAimPose(HandCommonPosesInteraction.HandInteractionPoses hp, out Vector3 pos, out Quaternion rot)
+        {
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+            if (hp == null || hp.pointer == null) return false;
+            if (hp.pointer.position != null && hp.pointer.rotation != null)
+            {
+                Vector3 pp = hp.pointer.position.ReadValue();
+                Quaternion pq = hp.pointer.rotation.ReadValue();
+                if (pp.sqrMagnitude > 1e-6f && (pq.x * pq.x + pq.y * pq.y + pq.z * pq.z + pq.w * pq.w) > 0.25f)
+                {
+                    pos = pp;
+                    rot = Quaternion.Normalize(pq);
                     return true;
                 }
             }

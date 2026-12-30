@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 
 namespace Lumina.Core
@@ -89,8 +90,9 @@ namespace Lumina.Core
             };
         }
 
-        public static DecodedGaussianFrame DecodeSegment(byte[] fileBytes, int byteStart, int byteEnd, ActorCalibration calibration = null)
+        public static DecodedGaussianFrame DecodeSegment(byte[] fileBytes, int byteStart, int byteEnd, ActorCalibration calibration = null, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             var span = fileBytes.AsSpan(byteStart, byteEnd - byteStart);
             if (span.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(0, 4)) != Magic)
                 throw new InvalidDataException("Invalid FTC1 segment magic.");
@@ -114,6 +116,7 @@ namespace Lumina.Core
 
             foreach (JObject b in blocks)
             {
+                ct.ThrowIfCancellationRequested();
                 string name = b.Value<string>("name");
                 string kind = b.Value<string>("kind");
                 int channels = b.Value<int>("channels");
@@ -197,6 +200,7 @@ namespace Lumina.Core
 
             for (int i = 0; i < count; i++)
             {
+                if ((i & 8191) == 0) ct.ThrowIfCancellationRequested();
                 int p3 = i * 3;
                 int q4 = i * 4;
 

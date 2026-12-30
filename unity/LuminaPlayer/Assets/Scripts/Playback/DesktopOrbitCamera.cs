@@ -19,6 +19,7 @@ namespace Lumina.Playback
         public static readonly Vector3 PremiereFocusPos = new Vector3(0f, 1.25f, 0f);
         public static readonly Vector3 CinemaLobbyFocusPos = new Vector3(0f, 1.48f, 0f);
         public const float PremiereFovDeg = 49f;
+        public const float CinemaLobbyFovDeg = 66f;
 
         public Vector3 target = new Vector3(0f, 1.25f, 0f);
         public float distance = 4.2107f;
@@ -50,7 +51,7 @@ namespace Lumina.Playback
 
             if (_cam != null && !XRSettings.isDeviceActive)
             {
-                _cam.fieldOfView = PremiereFovDeg;
+                _cam.fieldOfView = inCinemaLobby ? CinemaLobbyFovDeg : PremiereFovDeg;
             }
 
             target = focus;
@@ -63,10 +64,36 @@ namespace Lumina.Playback
             ApplyPose();
         }
 
+        public void SetPoseFromAutomation(float? yaw, float? pitch, float? dist, Vector3? pos, Vector3? lookAt)
+        {
+            if (pos.HasValue && lookAt.HasValue)
+            {
+                Vector3 toTarget = lookAt.Value - pos.Value;
+                if (toTarget.sqrMagnitude > 1e-5f)
+                {
+                    target = lookAt.Value;
+                    distance = toTarget.magnitude;
+                    Quaternion look = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
+                    Vector3 e = look.eulerAngles;
+                    yawDeg = NormalizeAngle(e.y);
+                    pitchDeg = NormalizeAngle(e.x);
+                }
+            }
+            else
+            {
+                if (lookAt.HasValue) target = lookAt.Value;
+                if (yaw.HasValue) yawDeg = NormalizeAngle(yaw.Value);
+                if (pitch.HasValue) pitchDeg = Mathf.Clamp(pitch.Value, -65f, 75f);
+                if (dist.HasValue) distance = Mathf.Clamp(dist.Value, 0.75f, 16f);
+            }
+            ApplyPose();
+        }
+
         private void LateUpdate()
         {
             if (XRSettings.isDeviceActive) return;
 
+            float dragScale = seatLookMode ? orbitSpeed * 0.48f : orbitSpeed;
 #if ENABLE_INPUT_SYSTEM
             var mouse = Mouse.current;
             if (mouse != null)
@@ -74,8 +101,9 @@ namespace Lumina.Playback
                 Vector2 delta = mouse.delta.ReadValue();
                 if (mouse.rightButton.isPressed)
                 {
-                    yawDeg += delta.x * orbitSpeed;
-                    pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, seatLookMode ? -45f : -65f, seatLookMode ? 45f : 75f);
+                    yawDeg += delta.x * dragScale;
+                    if (seatLookMode) yawDeg = Mathf.Clamp(yawDeg, -65f, 65f);
+                    pitchDeg = Mathf.Clamp(pitchDeg - delta.y * dragScale, seatLookMode ? -35f : -65f, seatLookMode ? 35f : 75f);
                 }
                 else if (mouse.middleButton.isPressed && !seatLookMode)
                 {
@@ -96,8 +124,9 @@ namespace Lumina.Playback
             {
                 Vector3 delta = Input.mousePosition - _lastMouse;
                 _lastMouse = Input.mousePosition;
-                yawDeg += delta.x * orbitSpeed;
-                pitchDeg = Mathf.Clamp(pitchDeg - delta.y * orbitSpeed, seatLookMode ? -45f : -65f, seatLookMode ? 45f : 75f);
+                yawDeg += delta.x * dragScale;
+                if (seatLookMode) yawDeg = Mathf.Clamp(yawDeg, -65f, 65f);
+                pitchDeg = Mathf.Clamp(pitchDeg - delta.y * dragScale, seatLookMode ? -35f : -65f, seatLookMode ? 35f : 75f);
             }
             else if (Input.GetMouseButton(2) && !seatLookMode)
             {

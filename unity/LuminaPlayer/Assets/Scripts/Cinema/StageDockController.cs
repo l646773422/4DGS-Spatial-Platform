@@ -38,6 +38,7 @@ namespace Lumina.Cinema
         public bool Expanded { get; private set; }
         public bool IsVisible { get; private set; }
         public bool PointerOverDock { get; private set; }
+        public bool DesktopMrHintVisible { get; private set; }
 
         public event Action OnPlayPause;
         public event Action<float> OnSeek;
@@ -87,6 +88,7 @@ namespace Lumina.Cinema
         private string _hoveredId;
         private RawImage _gestureHintBg;
         private BoxCollider _gestureHintCollider;
+        private GameObject _desktopMrHintGo;
 
         private static readonly (string Id, float Width)[] Row0Spec =
         {
@@ -146,11 +148,15 @@ namespace Lumina.Cinema
             {
                 IsVisible = false;
                 PointerOverDock = false;
+                DesktopMrHintVisible = false;
                 if (_dockRoot != null && _dockRoot.activeSelf) _dockRoot.SetActive(false);
+                if (_desktopMrHintGo != null && _desktopMrHintGo.activeSelf) _desktopMrHintGo.SetActive(false);
                 return;
             }
 
             Transform camT = Camera.main.transform;
+            UpdateDesktopMrHint(camT, !state.InVr && !XRSettings.isDeviceActive);
+
             if (XRSettings.isDeviceActive)
             {
                 bool wasVisible = IsVisible;
@@ -191,11 +197,11 @@ namespace Lumina.Cinema
             {
                 // Sleek compact bottom-center pill + gesture hint strip matching Web dock proportions
                 IsVisible = true;
-                float dist = 1.38f;
-                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.49f;
+                float dist = 1.36f;
+                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.48f;
                 _dockRoot.transform.position = pos;
                 _dockRoot.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
-                _dockRoot.transform.localScale = Vector3.one * 0.56f;
+                _dockRoot.transform.localScale = Vector3.one * 0.64f;
             }
 
             if (!_dockRoot.activeSelf) _dockRoot.SetActive(true);
@@ -247,6 +253,46 @@ namespace Lumina.Cinema
             {
                 DispatchAction(_hoveredId, seekFraction);
             }
+        }
+
+        public bool TriggerActionById(string id, float seekFraction = 0f)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            string norm = id.Trim().ToLowerInvariant();
+            switch (norm)
+            {
+                case "play":
+                case "seek":
+                case "mute":
+                case "reality":
+                case "more":
+                case "exit":
+                case "replay":
+                case "venue":
+                case "recenter":
+                case "palm":
+                case "lens":
+                case "comfort":
+                case "refl":
+                case "fusion":
+                case "sandbox":
+                case "guide":
+                    DispatchAction(norm, seekFraction);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void UpdateDesktopMrHint(Transform camT, bool show)
+        {
+            DesktopMrHintVisible = show;
+            if (_desktopMrHintGo == null) return;
+            if (_desktopMrHintGo.activeSelf != show) _desktopMrHintGo.SetActive(show);
+            if (!show) return;
+            Vector3 pos = camT.position + camT.forward * 1.45f + camT.up * 0.47f;
+            _desktopMrHintGo.transform.position = pos;
+            _desktopMrHintGo.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
         }
 
         private void DispatchAction(string id, float seekFraction)
@@ -361,8 +407,38 @@ namespace Lumina.Cinema
             _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, focusPillTex, knobTex);
             _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, focusPillTex, knobTex);
             BuildGestureHintStrip();
+            BuildDesktopMrHintBanner();
             _row1Go.SetActive(false);
             _dockRoot.SetActive(false);
+        }
+
+        private void BuildDesktopMrHintBanner()
+        {
+            const int pxW = 1120;
+            const int pxH = 96;
+            Texture2D bannerTex = LuminaUiHelper.CreateRoundedPillTexture(
+                pxW, pxH,
+                LuminaUiHelper.Hex(0x132036, 0.90f),
+                LuminaUiHelper.Hex(0x0A1222, 0.94f),
+                LuminaUiHelper.Hex(0x7CCBFF, 0.78f), 0.46f);
+            _ownedTextures.Add(bannerTex);
+
+            _desktopMrHintGo = new GameObject("DesktopMrHintBanner", typeof(RectTransform), typeof(Canvas));
+            _desktopMrHintGo.transform.SetParent(transform, false);
+            var canvas = _desktopMrHintGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.sortingOrder = 35;
+            var rt = _desktopMrHintGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(pxW, pxH);
+            rt.localScale = Vector3.one * (0.76f / pxW);
+
+            LuminaUiHelper.AddUiRawImage(_desktopMrHintGo.transform, "Bg", bannerTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            LuminaUiHelper.AddUiText(_desktopMrHintGo.transform, "Label",
+                "桌面端无摄像头透视 · 当前为 MR 透明背景预览（按 V 或点「切至 VR」恢复舞台）",
+                27, LuminaUiHelper.Hex(0xE8F4FF), TextAnchor.MiddleCenter,
+                new Vector2(0.03f, 0f), new Vector2(0.97f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+            _desktopMrHintGo.SetActive(false);
         }
 
         private void BuildGestureHintStrip()

@@ -27,9 +27,11 @@ namespace Lumina.Cinema
         public Shader simpleColorShader;
 
         public event Action OnPlaqueIgnited;
+        public event Action OnSkipPrologueRequested;
 
         public bool CardFlipped { get; private set; }
         public bool PointerOverInteractiveOpening { get; private set; }
+        public bool SkipButtonVisible { get; private set; }
 
         private GameObject _root;
         private GameObject _blackoutVeil;
@@ -71,6 +73,12 @@ namespace Lumina.Cinema
         private Text _jadeArtistText;
         private RawImage _jadePortraitImg;
         private Texture2D _loadedPortraitTex;
+
+        private GameObject _skipBtnGo;
+        private BoxCollider _skipBtnCollider;
+        private RawImage _skipBtnBg;
+        private Text _skipBtnLabel;
+        private bool _skipBtnHovered;
 
         private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
 
@@ -137,7 +145,7 @@ namespace Lumina.Cinema
             }
 
             if (_jadePortraitImg != null) _jadePortraitImg.gameObject.SetActive(false);
-            if (bp != null && !string.IsNullOrEmpty(bp.ArtistPortraitImageId) && lanClient != null)
+            if (bp != null && !string.IsNullOrEmpty(bp.ArtistPortraitImageId) && lanClient != null && lanClient.IsReachable)
             {
                 _ = LoadPortraitAsync(bp.ArtistPortraitImageId, lanClient, ct);
             }
@@ -146,6 +154,8 @@ namespace Lumina.Cinema
         public void HideAll()
         {
             PointerOverInteractiveOpening = false;
+            SkipButtonVisible = false;
+            _skipBtnHovered = false;
             if (_blackoutVeil != null) _blackoutVeil.SetActive(false);
             if (_plaqueGo != null) _plaqueGo.SetActive(false);
             if (_tunnelRoot != null) _tunnelRoot.SetActive(false);
@@ -153,6 +163,7 @@ namespace Lumina.Cinema
             if (_bookGo != null) _bookGo.SetActive(false);
             if (_titleGo != null) _titleGo.SetActive(false);
             if (_jadeSignGo != null) _jadeSignGo.SetActive(false);
+            if (_skipBtnGo != null) _skipBtnGo.SetActive(false);
         }
 
         public void FlipArtistCard()
@@ -367,6 +378,66 @@ namespace Lumina.Cinema
                     if (_jadeSignGroup != null) _jadeSignGroup.alpha = st.JadeSignOpacity;
                 }
             }
+
+            // 7. Prominent One-Click "跳过序章" Floating Pill Button (visible throughout 18s wormhole prologue)
+            UpdateSkipPrologueButton(st, hasRay, ray, clicked);
+        }
+
+        private void UpdateSkipPrologueButton(OpeningFrameState st, bool hasRay, Ray ray, bool clicked)
+        {
+            if (_skipBtnGo == null) return;
+            bool showSkip = st.IsPrologueSkippable && Camera.main != null;
+            SkipButtonVisible = showSkip;
+            if (_skipBtnGo.activeSelf != showSkip) _skipBtnGo.SetActive(showSkip);
+            if (!showSkip)
+            {
+                _skipBtnHovered = false;
+                return;
+            }
+
+            Transform camT = Camera.main.transform;
+            // Place prominently in lower-right foreground so it is unmistakably readable and clickable on both PC & VR
+            float dist = XRSettings.isDeviceActive ? 1.15f : 1.20f;
+            Vector3 rightOff = camT.right * (XRSettings.isDeviceActive ? 0.28f : 0.36f);
+            Vector3 downOff = -camT.up * (XRSettings.isDeviceActive ? 0.20f : 0.22f);
+            Vector3 btnPos = camT.position + camT.forward * dist + rightOff + downOff;
+            _skipBtnGo.transform.position = btnPos;
+            _skipBtnGo.transform.rotation = camT.rotation;
+
+            float remSec = Mathf.Max(1f, Mathf.Ceil(st.PrologueDurationSec - st.PrologueTimeSec));
+            if (_skipBtnLabel != null)
+            {
+                _skipBtnLabel.text = XRSettings.isDeviceActive
+                    ? $"跳过序章 ({remSec:F0}s)  ⏭"
+                    : $"跳过序章 ({remSec:F0}s)  [Enter]";
+            }
+
+            bool hit = hasRay && _skipBtnCollider != null && _skipBtnCollider.Raycast(ray, out _, 5f);
+            if (hit != _skipBtnHovered)
+            {
+                _skipBtnHovered = hit;
+                if (_skipBtnBg != null)
+                {
+                    _skipBtnBg.color = hit
+                        ? LuminaUiHelper.Hex(0xFFE7B3, 1f)
+                        : Color.white;
+                }
+                if (_skipBtnLabel != null)
+                {
+                    _skipBtnLabel.color = hit
+                        ? LuminaUiHelper.Hex(0x16120D)
+                        : LuminaUiHelper.Hex(0xFFF6DF);
+                }
+            }
+
+            if (hit)
+            {
+                PointerOverInteractiveOpening = true;
+                if (clicked)
+                {
+                    OnSkipPrologueRequested?.Invoke();
+                }
+            }
         }
 
         private void BuildVisuals()
@@ -488,6 +559,26 @@ namespace Lumina.Cinema
                 LuminaUiHelper.Hex(0xE4C88F), TextAnchor.MiddleCenter,
                 new Vector2(0.08f, 0.14f), new Vector2(0.92f, 0.44f), Vector2.zero, Vector2.zero);
             _jadeSignGo.SetActive(false);
+
+            // 7. Prominent Floating One-Click "跳过序章" Pill Button
+            Texture2D skipPillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 128,
+                LuminaUiHelper.Hex(0x282115, 0.94f),
+                LuminaUiHelper.Hex(0x14100A, 0.96f),
+                LuminaUiHelper.Hex(0xF8DA9B, 0.96f), 0.46f);
+            _ownedTextures.Add(skipPillTex);
+
+            _skipBtnGo = CreateWorldCanvas("SkipPrologueButton", 0.36f, 0.092f, 560, 144, out _);
+            var skipCanvas = _skipBtnGo.GetComponent<Canvas>();
+            if (skipCanvas != null) skipCanvas.sortingOrder = 40;
+            _skipBtnCollider = _skipBtnGo.AddComponent<BoxCollider>();
+            _skipBtnCollider.size = new Vector3(580f, 168f, 24f);
+            _skipBtnBg = LuminaUiHelper.AddUiRawImage(_skipBtnGo.transform, "SkipBg", skipPillTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _skipBtnLabel = LuminaUiHelper.AddUiText(_skipBtnGo.transform, "SkipLabel", "跳过序章  ⏭", 38,
+                LuminaUiHelper.Hex(0xFFF6DF), TextAnchor.MiddleCenter,
+                new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.94f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+            _skipBtnGo.SetActive(false);
         }
 
         private void BuildVolumetricWormholeTunnel()

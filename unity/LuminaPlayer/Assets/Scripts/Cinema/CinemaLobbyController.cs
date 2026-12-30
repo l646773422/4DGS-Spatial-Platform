@@ -24,9 +24,9 @@ namespace Lumina.Cinema
     public sealed class CinemaLobbyController : MonoBehaviour
     {
         public const float SeatZUnity = -4.2f;
-        public const float ArcRadius = 2.34f;
+        public const float ArcRadius = 2.48f;
         public const float CardY = 1.52f;
-        public const float UtilityY = 0.78f;
+        public const float UtilityY = 0.80f;
         public const float UtilityZUnity = SeatZUnity + 2.02f; // -2.18
         public const float UtilityW = 1.38f;
         public const float UtilityH = 0.175f;
@@ -39,12 +39,33 @@ namespace Lumina.Cinema
 
         public bool IsOpen { get; private set; }
         public string HoveredItemId { get; private set; }
+        public bool IsExitConfirmArmed => _exitConfirm.IsArmed;
+        public int CardCount => _cards.Count;
 
         public event Action<string> OnShowSelected;
         public event Action OnToggleMute;
         public event Action OnToggleComfort;
         public event Action OnToggleGuide;
         public event Action OnExitCinema;
+        public event Action OnScanLanRequested;
+
+        public readonly struct LobbyCardInfo
+        {
+            public readonly int Index;
+            public readonly string Id;
+            public readonly string Title;
+            public readonly string StageId;
+            public readonly bool CoverLoaded;
+
+            public LobbyCardInfo(int index, string id, string title, string stageId, bool coverLoaded)
+            {
+                Index = index;
+                Id = id;
+                Title = title;
+                StageId = stageId;
+                CoverLoaded = coverLoaded;
+            }
+        }
 
         private sealed class PosterCardEntry
         {
@@ -58,6 +79,7 @@ namespace Lumina.Cinema
             public RawImage CoverPhoto;
             public RawImage Halo;
             public float Hover;
+            public bool CoverLoaded;
         }
 
         private sealed class UtilityCellEntry
@@ -80,9 +102,16 @@ namespace Lumina.Cinema
         private readonly List<PosterCardEntry> _cards = new List<PosterCardEntry>();
         private readonly List<UtilityCellEntry> _utilCells = new List<UtilityCellEntry>();
         private readonly List<Texture2D> _ownedTextures = new List<Texture2D>();
+        // Persistent stageId -> cover Texture2D cache so returning to lobby displays all 8 covers instantaneously
+        private readonly Dictionary<string, Texture2D> _persistentCoverCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly ExitConfirmStateMachine _exitConfirm = new ExitConfirmStateMachine();
 
+        private Transform _marqueeTransform;
+        private Transform _utilityBarTransform;
+        private Transform _lanBarTransform;
         private Text _marqueeTitle;
         private Text _marqueeSub;
+        private Text _lanStatusText;
         private float _focusAngle;
         private float _focusStrength;
         private string _loadingShowId;
@@ -91,6 +120,10 @@ namespace Lumina.Cinema
         private bool _reducedMotion;
         private float _lobbyOpenedAt;
         private float _hoverDwellSec;
+        private float _cardHeight = 0.59f;
+        private float _lastAppliedEyeY = -999f;
+        private string _lanStatusLabel = "离线旗舰模式 · 8 套剧目就绪";
+        private bool _lanConnected;
 
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
@@ -108,6 +141,52 @@ namespace Lumina.Cinema
         private void OnDestroy()
         {
             ClearLobby();
+            foreach (var kv in _persistentCoverCache)
+            {
+                if (kv.Value != null) Destroy(kv.Value);
+            }
+            _persistentCoverCache.Clear();
+        }
+
+        public List<LobbyCardInfo> GetCardInfos()
+        {
+            var list = new List<LobbyCardInfo>(_cards.Count);
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                var c = _cards[i];
+                list.Add(new LobbyCardInfo(
+                    i,
+                    c.Show?.Id ?? "",
+                    c.Show?.Title ?? "",
+                    c.Show?.StageId ?? "",
+                    c.CoverLoaded));
+            }
+            return list;
+        }
+
+        public bool AreAllCoversLoaded()
+        {
+            if (_cards.Count == 0) return false;
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                if (!_cards[i].CoverLoaded) return false;
+            }
+            return true;
+        }
+
+        public void SetLanStatus(bool connected, string statusLabel)
+        {
+            _lanConnected = connected;
+            _lanStatusLabel = string.IsNullOrWhiteSpace(statusLabel)
+                ? (connected ? "LAN 已连接" : "离线旗舰模式 · 8 套剧目就绪")
+                : statusLabel;
+            if (_lanStatusText != null)
+            {
+                _lanStatusText.text = _lanStatusLabel;
+                _lanStatusText.color = _lanConnected
+                    ? LuminaUiHelper.Hex(0x9BF2C8)
+                    : LuminaUiHelper.Hex(0xEED8A8);
+            }
         }
 
         public void OpenLobby(
@@ -117,7 +196,8 @@ namespace Lumina.Cinema
             bool reducedMotion,
             LuminaLanClient lanClient = null,
             string localRepoRoot = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            LuminaAssetStore assetStore = null)
         {
             ClearLobby();
             _muted = muted;
@@ -128,6 +208,8 @@ namespace Lumina.Cinema
             IsOpen = true;
             _lobbyOpenedAt = Time.unscaledTime;
             _hoverDwellSec = 0f;
+            _lastAppliedEyeY = -999f;
+            _exitConfirm.Cancel();
 
             _lobbyRoot = new GameObject("CinemaLobbyRoot");
             _lobbyRoot.transform.SetParent(transform, false);
@@ -138,10 +220,56 @@ namespace Lumina.Cinema
             BuildPosterGallery(list, defaultShowId);
             BuildMarquee(list.Count);
             BuildUtilityBar();
+            BuildLanStatusBar();
+            ApplyEyeHeightLayout(ResolveCurrentEyeY());
             RefreshUtilityLabels();
             RefreshMarqueeText(null);
-            _ = LoadPosterCoversAsync(lanClient, localRepoRoot, ct);
+            _ = LoadPosterCoversAsync(assetStore, lanClient, localRepoRoot, ct);
             Debug.Log($"[Lumina.Cinema] Opened 3D Star Dome Cinema Lobby ({list.Count} shows)");
+        }
+
+        public void RefreshEyeHeightLayout()
+        {
+            if (!IsOpen || _lobbyRoot == null) return;
+            _lastAppliedEyeY = -999f;
+            ApplyEyeHeightLayout(ResolveCurrentEyeY());
+        }
+
+        private static float ResolveCurrentEyeY()
+        {
+            if (!XRSettings.isDeviceActive) return LobbyLayoutMath.DefaultDesktopEyeY;
+            if (Camera.main != null && Camera.main.transform.position.y > 0.25f)
+                return Camera.main.transform.position.y;
+            return LobbyLayoutMath.DefaultDesktopEyeY;
+        }
+
+        private void ApplyEyeHeightLayout(float eyeY)
+        {
+            LobbyVerticalLayout layout = LobbyLayoutMath.ComputeAdaptiveHeights(eyeY, _cardHeight, XRSettings.isDeviceActive);
+            _lastAppliedEyeY = layout.ReferenceEyeY;
+
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                var c = _cards[i];
+                c.BasePos = new Vector3(c.BasePos.x, layout.CardY, c.BasePos.z);
+                float lift = 0.24f * c.Hover;
+                c.Root.localPosition = c.BasePos + c.TowardViewerNormal * lift;
+            }
+            if (_marqueeTransform != null)
+            {
+                Vector3 mp = _marqueeTransform.localPosition;
+                _marqueeTransform.localPosition = new Vector3(mp.x, layout.MarqueeY, mp.z);
+            }
+            if (_utilityBarTransform != null)
+            {
+                Vector3 up = _utilityBarTransform.localPosition;
+                _utilityBarTransform.localPosition = new Vector3(up.x, layout.UtilityY, up.z);
+            }
+            if (_lanBarTransform != null)
+            {
+                Vector3 lp = _lanBarTransform.localPosition;
+                _lanBarTransform.localPosition = new Vector3(lp.x, layout.LanBadgeY, lp.z);
+            }
         }
 
         public void CloseLobby()
@@ -176,6 +304,23 @@ namespace Lumina.Cinema
             if (_domeMat != null) _domeMat.SetFloat(IdClock, t);
             if (_floorMat != null) _floorMat.SetFloat(IdClock, t);
             AnimateDustMotes(t);
+
+            // Auto-expire two-step exit confirmation after timeout
+            if (_exitConfirm.Update(Time.unscaledTime))
+            {
+                RefreshUtilityLabels();
+                RefreshMarqueeText(null);
+            }
+
+            // On XR startup, HMD 6DoF Floor eye height settles a few frames after lobby opens; adapt once it shifts
+            if (XRSettings.isDeviceActive && (Time.unscaledTime - _lobbyOpenedAt) < 3.5f)
+            {
+                float curEyeY = ResolveCurrentEyeY();
+                if (Mathf.Abs(curEyeY - _lastAppliedEyeY) > 0.08f)
+                {
+                    ApplyEyeHeightLayout(curEyeY);
+                }
+            }
 
             // Resolve interaction ray (OpenXR right controller or Desktop mouse)
             Ray ray = default;
@@ -262,9 +407,15 @@ namespace Lumina.Cinema
             }
 
             // Prevent accidental instant clicks on VR lobby startup or brief ray sweep across posters
-            bool clickAllowed = !XRSettings.isDeviceActive || ((Time.unscaledTime - _lobbyOpenedAt) > 0.90f && _hoverDwellSec >= 0.14f);
+            bool clickAllowed = !XRSettings.isDeviceActive || ((Time.unscaledTime - _lobbyOpenedAt) > 0.65f && _hoverDwellSec >= 0.06f);
             if (clicked && clickAllowed && !string.IsNullOrEmpty(hitId))
             {
+                if (hitId != "exit" && _exitConfirm.IsArmed)
+                {
+                    _exitConfirm.Cancel();
+                    RefreshUtilityLabels();
+                }
+
                 if (hitId.StartsWith("show:", StringComparison.Ordinal))
                 {
                     string showId = hitId.Substring(5);
@@ -275,7 +426,19 @@ namespace Lumina.Cinema
                 else if (hitId == "mute") OnToggleMute?.Invoke();
                 else if (hitId == "guide") OnToggleGuide?.Invoke();
                 else if (hitId == "comfort") OnToggleComfort?.Invoke();
-                else if (hitId == "exit") OnExitCinema?.Invoke();
+                else if (hitId == "scan_lan") OnScanLanRequested?.Invoke();
+                else if (hitId == "exit")
+                {
+                    if (_exitConfirm.OnExitClicked(Time.unscaledTime))
+                    {
+                        OnExitCinema?.Invoke();
+                    }
+                    else
+                    {
+                        RefreshUtilityLabels();
+                        RefreshMarqueeText(null);
+                    }
+                }
             }
         }
 
@@ -474,10 +637,12 @@ namespace Lumina.Cinema
         private void BuildPosterGallery(List<RemoteShowSummary> shows, string defaultShowId)
         {
             int n = shows.Count;
-            float maxArc = n <= 5 ? 1.16f : 1.72f;
-            float step = Mathf.Min(0.375f, maxArc / Mathf.Max(1, n - 1));
-            float cardW = Mathf.Clamp(ArcRadius * step * 0.84f, 0.40f, 0.74f);
+            // Tighter 1.44 rad arc at 2.48m radius fits all 8 flagship posters comfortably in 1280x720 desktop FOV (66 deg) and VR
+            float maxArc = n <= 5 ? 1.08f : 1.44f;
+            float step = Mathf.Min(0.36f, maxArc / Mathf.Max(1, n - 1));
+            float cardW = Mathf.Clamp(ArcRadius * step * 0.86f, 0.40f, 0.72f);
             float cardH = cardW * 1.3333f;
+            _cardHeight = cardH;
 
             // Soft radial halo texture shared across all posters
             Texture2D haloTex = CreateHaloTexture();
@@ -531,7 +696,7 @@ namespace Lumina.Cinema
                 root.transform.localRotation = Quaternion.LookRotation(-towardViewer, Vector3.up);
 
                 var col = root.AddComponent<BoxCollider>();
-                col.size = new Vector3(cardW, cardH, 0.04f);
+                col.size = new Vector3(cardW + 0.04f, cardH + 0.04f, 0.06f);
 
                 // World-space Canvas (768x1024 virtual units scaled to cardW x cardH meters)
                 var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
@@ -630,15 +795,11 @@ namespace Lumina.Cinema
 
         private void BuildMarquee(int showCount)
         {
-            float maxArc = showCount <= 5 ? 1.16f : 1.72f;
-            float step = Mathf.Min(0.375f, maxArc / Mathf.Max(1, showCount - 1));
-            float cardW = Mathf.Clamp(ArcRadius * step * 0.84f, 0.40f, 0.74f);
-            float cardH = cardW * 1.3333f;
-
             var go = new GameObject("CinemaMarquee", typeof(RectTransform), typeof(Canvas));
             go.transform.SetParent(_lobbyRoot.transform, false);
-            go.transform.localPosition = new Vector3(0f, CardY + cardH * 0.5f + 0.29f, SeatZUnity + ArcRadius + 0.02f);
+            go.transform.localPosition = new Vector3(0f, CardY + _cardHeight * 0.5f + 0.27f, SeatZUnity + ArcRadius + 0.02f);
             go.transform.localRotation = Quaternion.identity;
+            _marqueeTransform = go.transform;
 
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -675,6 +836,7 @@ namespace Lumina.Cinema
             barRoot.transform.SetParent(_lobbyRoot.transform, false);
             barRoot.transform.localPosition = new Vector3(0f, UtilityY, UtilityZUnity);
             barRoot.transform.localRotation = Quaternion.Euler(UtilityTiltDeg, 0f, 0f);
+            _utilityBarTransform = barRoot.transform;
 
             var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
             canvasGo.transform.SetParent(barRoot.transform, false);
@@ -716,10 +878,62 @@ namespace Lumina.Cinema
                 hitGo.transform.SetParent(barRoot.transform, false);
                 hitGo.transform.localPosition = new Vector3(-barWidth * 0.5f + (i + 0.5f) * cellW, 0f, 0f);
                 var col = hitGo.AddComponent<BoxCollider>();
-                col.size = new Vector3(cellW * 0.94f, UtilityH, 0.05f);
+                col.size = new Vector3(cellW * 0.96f, UtilityH + 0.03f, 0.06f);
 
                 _utilCells.Add(new UtilityCellEntry { Id = ids[i], Collider = col, Bg = bg, Label = lbl });
             }
+        }
+
+        private void BuildLanStatusBar()
+        {
+            var barRoot = new GameObject("CinemaLanStatusBar");
+            barRoot.transform.SetParent(_lobbyRoot.transform, false);
+            barRoot.transform.localPosition = new Vector3(0f, UtilityY - 0.16f, UtilityZUnity);
+            barRoot.transform.localRotation = Quaternion.Euler(UtilityTiltDeg, 0f, 0f);
+            _lanBarTransform = barRoot.transform;
+
+            const float barW = 1.24f;
+            const float barH = 0.095f;
+            const int pxW = 1240;
+            const int pxH = 96;
+
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(barRoot.transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(pxW, pxH);
+            rt.localScale = Vector3.one * (barW / pxW);
+
+            Texture2D pillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 72,
+                LuminaUiHelper.Hex(0x0D1526, 0.88f),
+                LuminaUiHelper.Hex(0x070C18, 0.92f),
+                LuminaUiHelper.Hex(0xF4D6A1, 0.42f), 0.46f);
+            _ownedTextures.Add(pillTex);
+            LuminaUiHelper.AddUiRawImage(canvasGo.transform, "LanBg", pillTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            _lanStatusText = LuminaUiHelper.AddUiText(canvasGo.transform, "LanStatus", _lanStatusLabel, 28,
+                _lanConnected ? LuminaUiHelper.Hex(0x9BF2C8) : LuminaUiHelper.Hex(0xEED8A8),
+                TextAnchor.MiddleLeft,
+                new Vector2(0.04f, 0f), new Vector2(0.72f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            Texture2D btnTex = LuminaUiHelper.CreateRoundedPillTexture(256, 72, Color.white, Color.white, Color.white, 0.46f);
+            _ownedTextures.Add(btnTex);
+            var scanBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, "ScanLanBg", btnTex,
+                new Color(1f, 1f, 1f, 0.14f),
+                new Vector2(0.73f, 0.14f), new Vector2(0.97f, 0.86f), Vector2.zero, Vector2.zero);
+            var scanLbl = LuminaUiHelper.AddUiText(canvasGo.transform, "ScanLanLbl", "扫描局域网", 27,
+                LuminaUiHelper.Hex(0xF6E3B8), TextAnchor.MiddleCenter,
+                new Vector2(0.73f, 0f), new Vector2(0.97f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+
+            var hitGo = new GameObject("UtilHit_scan_lan");
+            hitGo.transform.SetParent(barRoot.transform, false);
+            hitGo.transform.localPosition = new Vector3(barW * 0.35f, 0f, 0f);
+            var col = hitGo.AddComponent<BoxCollider>();
+            col.size = new Vector3(barW * 0.28f, barH + 0.03f, 0.06f);
+            _utilCells.Add(new UtilityCellEntry { Id = "scan_lan", Collider = col, Bg = scanBg, Label = scanLbl });
         }
 
         private void RefreshMarqueeText(PosterCardEntry hoveredCard)
@@ -740,12 +954,21 @@ namespace Lumina.Cinema
                 _marqueeSub.text = "已对准剧目 · 点击或扣动扳机进入剧场";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
             }
-            else if (HoveredItemId == "exit")
+            else if (HoveredItemId == "exit" || _exitConfirm.IsArmed)
             {
-                _marqueeTitle.text = "退出星穹影院";
+                _marqueeTitle.text = _exitConfirm.IsArmed ? "再次点击确认退出" : "退出星穹影院";
                 _marqueeTitle.color = LuminaUiHelper.Hex(0xFFB8C3);
-                _marqueeSub.text = "点击退出全屏影院";
+                _marqueeSub.text = _exitConfirm.IsArmed
+                    ? "为防误触 · 请再次点击「确认退出」关闭应用"
+                    : "点击一次进入退出确认（防止误触关闭）";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xFFD9DF);
+            }
+            else if (HoveredItemId == "scan_lan")
+            {
+                _marqueeTitle.text = "局域网服务发现";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "点击扫描局域网 serve.py · 无后端时默认离线畅玩 8 套旗舰剧目";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
             }
             else if (HoveredItemId == "guide")
             {
@@ -765,7 +988,9 @@ namespace Lumina.Cinema
             {
                 _marqueeTitle.text = "星 穹 影 院";
                 _marqueeTitle.color = LuminaUiHelper.Hex(0xFFFAF0);
-                _marqueeSub.text = "点击或用射线指向海报 · 选择剧目进入剧场";
+                _marqueeSub.text = XRSettings.isDeviceActive
+                    ? "射线指向海报并捏合/扣扳机进入剧场 · 离线 8 套旗舰已就绪"
+                    : "左键点击海报进入剧场 · 右键拖拽环视 · Esc 返回大厅";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xC6D5EB);
             }
         }
@@ -779,16 +1004,22 @@ namespace Lumina.Cinema
                 if (u.Id == "guide") u.Label.text = "交互指引";
                 else if (u.Id == "mute") u.Label.text = _muted ? "声音已静音" : "声音开启";
                 else if (u.Id == "comfort") u.Label.text = _reducedMotion ? "低运动模式" : "标准动效";
-                else if (u.Id == "exit") u.Label.text = "退出影院";
+                else if (u.Id == "exit") u.Label.text = _exitConfirm.IsArmed ? "再次点击确认退出" : "退出影院";
+                else if (u.Id == "scan_lan") u.Label.text = _lanConnected ? "重新扫描 LAN" : "扫描局域网";
 
-                if (focused)
+                if (u.Id == "exit" && _exitConfirm.IsArmed)
+                {
+                    u.Bg.color = LuminaUiHelper.Hex(0xE04A60, 0.96f);
+                    u.Label.color = Color.white;
+                }
+                else if (focused)
                 {
                     u.Bg.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xE04A60, 0.95f) : LuminaUiHelper.Hex(0xF4D6A1, 0.95f);
                     u.Label.color = u.Id == "exit" ? Color.white : LuminaUiHelper.Hex(0x181510);
                 }
                 else
                 {
-                    u.Bg.color = new Color(1f, 1f, 1f, 0f);
+                    u.Bg.color = u.Id == "scan_lan" ? new Color(1f, 1f, 1f, 0.14f) : new Color(1f, 1f, 1f, 0f);
                     u.Label.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xFFB8C2) : LuminaUiHelper.Hex(0xEEF3FC);
                 }
             }
@@ -810,74 +1041,133 @@ namespace Lumina.Cinema
             return false;
         }
 
-        private async Task LoadPosterCoversAsync(LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private async Task LoadPosterCoversAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
         {
-            var cache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+            // 1. Apply any already-cached covers synchronously on frame 0 (instant return-to-lobby)
+            var pending = new List<(PosterCardEntry card, string stageId)>();
             for (int i = 0; i < _cards.Count; i++)
             {
-                if (ct.IsCancellationRequested || !IsOpen) return;
                 var card = _cards[i];
                 string stageId = card.Show?.StageId ?? "celestial-pavilion";
-                if (!cache.TryGetValue(stageId, out Texture2D tex))
+                if (_persistentCoverCache.TryGetValue(stageId, out Texture2D cached) && cached != null)
                 {
-                    byte[] imgBytes = await FetchStageCoverBytesAsync(stageId, lanClient, localRepoRoot, ct);
-                    if (ct.IsCancellationRequested || !IsOpen) return;
-                    if (imgBytes != null && imgBytes.Length > 64)
-                    {
-                        tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (tex.LoadImage(imgBytes))
-                        {
-                            tex.wrapMode = TextureWrapMode.Clamp;
-                            tex.filterMode = FilterMode.Bilinear;
-                            _ownedTextures.Add(tex);
-                            cache[stageId] = tex;
-                        }
-                        else
-                        {
-                            Destroy(tex);
-                            tex = null;
-                        }
-                    }
+                    ApplyCoverTexture(card, cached);
                 }
-                if (tex != null && card.CoverPhoto != null)
+                else
                 {
-                    card.CoverPhoto.texture = tex;
-                    // Center aspect-fill crop for 3:4 poster card from 16:9 review photo
-                    float imgAspect = tex.width / (float)Mathf.Max(1, tex.height);
-                    const float cardAspect = 0.75f;
-                    if (imgAspect > cardAspect)
+                    pending.Add((card, stageId));
+                }
+            }
+            if (pending.Count == 0) return;
+
+            // 2. Fetch remaining unique stage covers CONCURRENTLY from offline LuminaBundle -> localRepo -> LAN (only if reachable)
+            var uniqueStages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var fetchTasks = new List<Task<(string stageId, byte[] bytes)>>();
+            for (int i = 0; i < pending.Count; i++)
+            {
+                string sid = pending[i].stageId;
+                if (uniqueStages.Add(sid))
+                {
+                    fetchTasks.Add(FetchStageCoverTaggedAsync(sid, assetStore, lanClient, localRepoRoot, ct));
+                }
+            }
+
+            (string stageId, byte[] bytes)[] results;
+            try
+            {
+                results = await Task.WhenAll(fetchTasks);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            if (ct.IsCancellationRequested || !IsOpen) return;
+
+            for (int i = 0; i < results.Length; i++)
+            {
+                var (sid, imgBytes) = results[i];
+                if (imgBytes == null || imgBytes.Length <= 64) continue;
+                if (!_persistentCoverCache.TryGetValue(sid, out Texture2D tex) || tex == null)
+                {
+                    tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (tex.LoadImage(imgBytes))
                     {
-                        float wFrac = cardAspect / imgAspect;
-                        card.CoverPhoto.uvRect = new Rect((1f - wFrac) * 0.5f, 0f, wFrac, 1f);
+                        tex.wrapMode = TextureWrapMode.Clamp;
+                        tex.filterMode = FilterMode.Bilinear;
+                        _persistentCoverCache[sid] = tex;
                     }
                     else
                     {
-                        float hFrac = imgAspect / cardAspect;
-                        card.CoverPhoto.uvRect = new Rect(0f, (1f - hFrac) * 0.5f, 1f, hFrac);
+                        Destroy(tex);
+                        continue;
                     }
-                    card.CoverPhoto.gameObject.SetActive(true);
+                }
+                for (int c = 0; c < _cards.Count; c++)
+                {
+                    if (string.Equals(_cards[c].Show?.StageId, sid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ApplyCoverTexture(_cards[c], tex);
+                    }
                 }
             }
         }
 
-        private static async Task<byte[]> FetchStageCoverBytesAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, CancellationToken ct)
+        private static void ApplyCoverTexture(PosterCardEntry card, Texture2D tex)
         {
-            string relUrl = stageId == "snow-sunrise-16k"
-                ? "/ar/content/environments/snow-sunrise/nz.jpg"
-                : $"/ar/xr/review/{Uri.EscapeDataString(stageId)}.jpg";
-
-            if (lanClient != null)
+            if (card == null || card.CoverPhoto == null || tex == null) return;
+            card.CoverPhoto.texture = tex;
+            float imgAspect = tex.width / (float)Mathf.Max(1, tex.height);
+            const float cardAspect = 0.75f;
+            if (imgAspect > cardAspect)
             {
-                try { return await lanClient.GetBytesAsync(relUrl, ct); }
-                catch { /* try disk */ }
+                float wFrac = cardAspect / imgAspect;
+                card.CoverPhoto.uvRect = new Rect((1f - wFrac) * 0.5f, 0f, wFrac, 1f);
+            }
+            else
+            {
+                float hFrac = imgAspect / cardAspect;
+                card.CoverPhoto.uvRect = new Rect(0f, (1f - hFrac) * 0.5f, 1f, hFrac);
+            }
+            card.CoverPhoto.gameObject.SetActive(true);
+            card.CoverLoaded = true;
+        }
+
+        private static async Task<(string stageId, byte[] bytes)> FetchStageCoverTaggedAsync(
+            string stageId,
+            LuminaAssetStore assetStore,
+            LuminaLanClient lanClient,
+            string localRepoRoot,
+            CancellationToken ct)
+        {
+            byte[] bytes = await FetchStageCoverBytesAsync(stageId, assetStore, lanClient, localRepoRoot, ct);
+            return (stageId, bytes);
+        }
+
+        private static async Task<byte[]> FetchStageCoverBytesAsync(
+            string stageId,
+            LuminaAssetStore assetStore,
+            LuminaLanClient lanClient,
+            string localRepoRoot,
+            CancellationToken ct)
+        {
+            string relPath = stageId == "snow-sunrise-16k"
+                ? "ar/content/environments/snow-sunrise/nz.jpg"
+                : $"ar/xr/review/{stageId}.jpg";
+
+            if (assetStore != null)
+            {
+                return await assetStore.ReadBytesAsync(relPath, lanClient, ct);
             }
             if (!string.IsNullOrEmpty(localRepoRoot))
             {
-                string diskPath = stageId == "snow-sunrise-16k"
-                    ? Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", "nz.jpg")
-                    : Path.Combine(localRepoRoot, "ar", "xr", "review", stageId + ".jpg");
+                string diskPath = Path.Combine(localRepoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(diskPath))
                     return await Task.Run(() => File.ReadAllBytes(diskPath), ct);
+            }
+            if (lanClient != null && lanClient.IsReachable)
+            {
+                try { return await lanClient.GetBytesAsync("/" + relPath, ct); }
+                catch { }
             }
             return null;
         }
@@ -934,6 +1224,12 @@ namespace Lumina.Cinema
         {
             _cards.Clear();
             _utilCells.Clear();
+            _marqueeTransform = null;
+            _utilityBarTransform = null;
+            _lanBarTransform = null;
+            _marqueeTitle = null;
+            _marqueeSub = null;
+            _lanStatusText = null;
             if (_lobbyRoot != null) Destroy(_lobbyRoot);
             _lobbyRoot = null;
             if (_domeMat != null) Destroy(_domeMat);

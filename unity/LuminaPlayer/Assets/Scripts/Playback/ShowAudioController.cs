@@ -42,6 +42,11 @@ namespace Lumina.Playback
         private int _loadGeneration;
         private CancellationTokenSource _loadCts;
 
+        public bool IsMainLoaded => _mainLoaded;
+        public bool IsPlaying => (_mainSource != null && _mainSource.isPlaying) || (_introSource != null && _introSource.isPlaying);
+        public string LoadedStageAudioId { get; private set; } = "";
+        public string LastAudioError { get; private set; } = "";
+
         private void Awake()
         {
             _mainSource = GetComponent<AudioSource>();
@@ -163,6 +168,8 @@ namespace Lumina.Playback
             _line = null;
             _mainLoaded = false;
             _chimeFiredForRun = false;
+            LoadedStageAudioId = "";
+            LastAudioError = "";
         }
 
         public async Task LoadAudioAsync(
@@ -171,7 +178,8 @@ namespace Lumina.Playback
             PresentationLine line,
             string fallbackStageId,
             string localRepoRoot,
-            CancellationToken ct)
+            CancellationToken ct,
+            LuminaAssetStore assetStore = null)
         {
             StopAndClear();
             int gen = _loadGeneration;
@@ -191,7 +199,7 @@ namespace Lumina.Playback
                 // 1. Load main track (local-media PCM OR stage Ogg Opus decoded natively in pure C#!)
                 if (_config.MainTrack.Kind == "local-media" && !string.IsNullOrEmpty(_config.MainTrack.MediaId))
                 {
-                    if (lanClient == null) return;
+                    if (lanClient == null || !lanClient.IsReachable) return;
                     byte[] pcm = await lanClient.GetBytesAsync(
                         $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.MainTrack.MediaId)}/track.pcm", linkedCt);
                     if (IsStale(gen, linkedCt)) return;
@@ -201,14 +209,15 @@ namespace Lumina.Playback
                         new DecodedPcmAudio { SampleRate = AudioPcmDecoder.SampleRate, Channels = AudioPcmDecoder.Channels, Samples = samples });
                     _mainSource.clip = _mainClip;
                     _mainLoaded = _mainClip != null;
+                    LoadedStageAudioId = _config.MainTrack.MediaId;
                     Debug.Log($"[Lumina.Audio] Loaded local PCM main track '{_config.MainTrack.MediaId}' ({_mainClip?.length:F2}s)");
                 }
                 else
                 {
-                    string stageId = !string.IsNullOrEmpty(_config.MainTrack.StageId) ? _config.MainTrack.StageId : fallbackStageId;
+                    string stageId = ShowBlueprintEvaluator.ResolveStageAudioId(_config, fallbackStageId);
                     if (!string.IsNullOrEmpty(stageId))
                     {
-                        byte[] oggBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, "main.ogg", linkedCt);
+                        byte[] oggBytes = await FetchStageAudioBytesAsync(assetStore, lanClient, localRepoRoot, stageId, "main.ogg", linkedCt);
                         if (IsStale(gen, linkedCt)) return;
                         if (oggBytes != null && OggOpusDecoder.IsOggOpus(oggBytes))
                         {
@@ -217,14 +226,20 @@ namespace Lumina.Playback
                             _mainClip = CreateClipFromPcm($"stage-opus-{stageId}", decoded);
                             _mainSource.clip = _mainClip;
                             _mainLoaded = _mainClip != null;
+                            LoadedStageAudioId = stageId;
                             Debug.Log($"[Lumina.Audio] Decoded stage Ogg Opus '{stageId}/main.ogg' natively ({decoded.DurationSec:F2}s, {decoded.Channels}ch)");
+                        }
+                        else
+                        {
+                            LastAudioError = $"Stage audio '{stageId}/main.ogg' not found or invalid Ogg Opus.";
+                            Debug.LogWarning($"[Lumina.Audio] {LastAudioError}");
                         }
 
                         // Preload first 2 interactive phrase stingers in background
                         for (int p = 1; p <= 2; p++)
                         {
                             if (IsStale(gen, linkedCt)) return;
-                            byte[] pBytes = await FetchStageAudioBytesAsync(lanClient, localRepoRoot, stageId, $"phrase-{p:D2}.ogg", linkedCt);
+                            byte[] pBytes = await FetchStageAudioBytesAsync(assetStore, lanClient, localRepoRoot, stageId, $"phrase-{p:D2}.ogg", linkedCt);
                             if (IsStale(gen, linkedCt)) return;
                             if (pBytes != null && OggOpusDecoder.IsOggOpus(pBytes))
                             {
@@ -238,7 +253,7 @@ namespace Lumina.Playback
 
                 // 2. Optional Intro Track (local-media PCM)
                 if (!IsStale(gen, linkedCt) && _config.IntroTrack != null && _config.IntroTrack.Kind == "local-media" &&
-                    !string.IsNullOrEmpty(_config.IntroTrack.MediaId) && lanClient != null)
+                    !string.IsNullOrEmpty(_config.IntroTrack.MediaId) && lanClient != null && lanClient.IsReachable)
                 {
                     byte[] pcm = await lanClient.GetBytesAsync(
                         $"/ar/content/local-media/audio/{Uri.EscapeDataString(_config.IntroTrack.MediaId)}/track.pcm", linkedCt);
@@ -258,7 +273,10 @@ namespace Lumina.Playback
             catch (Exception ex)
             {
                 if (!IsStale(gen, linkedCt))
+                {
+                    LastAudioError = ex.Message;
                     Debug.LogWarning($"[Lumina.Audio] Audio load note: {ex.Message}");
+                }
             }
         }
 
@@ -341,17 +359,28 @@ namespace Lumina.Playback
             }
         }
 
-        private static async Task<byte[]> FetchStageAudioBytesAsync(LuminaLanClient lanClient, string localRepoRoot, string stageId, string fileName, CancellationToken ct)
+        private static async Task<byte[]> FetchStageAudioBytesAsync(
+            LuminaAssetStore assetStore,
+            LuminaLanClient lanClient,
+            string localRepoRoot,
+            string stageId,
+            string fileName,
+            CancellationToken ct)
         {
-            if (lanClient != null)
+            string relPath = $"ar/content/stages/{stageId}/audio/{fileName}";
+            if (assetStore != null)
             {
-                try { return await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/audio/{fileName}", ct); }
-                catch { /* fallback to disk */ }
+                return await assetStore.ReadBytesAsync(relPath, lanClient, ct);
             }
             if (!string.IsNullOrEmpty(localRepoRoot))
             {
                 string path = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "audio", fileName);
                 if (File.Exists(path)) return await Task.Run(() => File.ReadAllBytes(path), ct);
+            }
+            if (lanClient != null && lanClient.IsReachable)
+            {
+                try { return await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/audio/{fileName}", ct); }
+                catch { }
             }
             return null;
         }

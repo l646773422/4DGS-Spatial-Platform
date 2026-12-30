@@ -42,6 +42,9 @@ namespace Lumina.Stages
         private int _loadGeneration;
         private CancellationTokenSource _loadCts;
 
+        public bool HasWaterPlane => dressingController != null && dressingController.HasWaterPlane;
+        public string CurrentStageId => _currentStageId;
+
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
         private static readonly int IdIntensity = Shader.PropertyToID("_Intensity");
         private static readonly int IdAlpha = Shader.PropertyToID("_Alpha");
@@ -106,7 +109,8 @@ namespace Lumina.Stages
             ShowBlueprintModel blueprint,
             LuminaLanClient lanClient,
             string localRepoRoot,
-            CancellationToken ct)
+            CancellationToken ct,
+            LuminaAssetStore assetStore = null)
         {
             string stageId = string.IsNullOrWhiteSpace(blueprint?.StageId) ? "celestial-pavilion" : blueprint.StageId;
             ApplyAtmosphere(blueprint);
@@ -135,7 +139,7 @@ namespace Lumina.Stages
             {
                 BuildSnowFloor();
                 ApplyVisibilityState();
-                await LoadSnowSunriseCubemapAsync(lanClient, localRepoRoot, gen, linkedCt);
+                await LoadSnowSunriseCubemapAsync(assetStore, lanClient, localRepoRoot, gen, linkedCt);
                 return;
             }
 
@@ -143,8 +147,8 @@ namespace Lumina.Stages
             RenderSettings.skybox = null;
             if (_skyDome != null) _skyDome.SetActive(!_mrPassthroughMode);
             await Task.WhenAll(
-                LoadStageGlbAsync(stageId, lanClient, localRepoRoot, gen, linkedCt),
-                LoadStageHdrAsync(stageId, lanClient, localRepoRoot, gen, linkedCt));
+                LoadStageGlbAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt),
+                LoadStageHdrAsync(stageId, assetStore, lanClient, localRepoRoot, gen, linkedCt));
         }
 
         public void UpdateAtmosphereAtTime(ShowBlueprintModel blueprint, double showTime, float twilightAlpha, float entryLightGain = 1f, float pulse = 0f, float tidePulse = 0f, Vector3 actorPos = default)
@@ -202,56 +206,67 @@ namespace Lumina.Stages
             _skyDome.GetComponent<Renderer>().sharedMaterial = _skyMaterial;
         }
 
-        private async Task LoadStageGlbAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        private async Task LoadStageGlbAsync(string stageId, LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             byte[] glbBytes = null;
             string sourceUri = $"http://local/stages/{stageId}/premiere/stage.glb";
 
-            // Try LAN premiere/stage.glb first, then stage.glb, then local repo disk fallback
-            if (lanClient != null)
+            // 1. Unified offline-first LuminaAssetStore (bundle -> local repo -> LAN if reachable)
+            if (assetStore != null)
             {
-                try
+                string premRel = $"ar/content/stages/{stageId}/premiere/stage.glb";
+                string rootRel = $"ar/content/stages/{stageId}/stage.glb";
+                glbBytes = await assetStore.ReadBytesAsync(premRel, lanClient, ct);
+                if (glbBytes != null)
                 {
-                    glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/stage.glb", ct);
-                    sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: true);
+                    sourceUri = assetStore.TryResolveLocalDiskPath(premRel, out string diskP)
+                        ? "file://" + diskP.Replace('\\', '/')
+                        : $"http://local/{premRel}";
                 }
-                catch (OperationCanceledException)
+                else if (!IsStale(gen, ct))
                 {
-                    return;
-                }
-                catch
-                {
-                    if (IsStale(gen, ct)) return;
-                    try
+                    glbBytes = await assetStore.ReadBytesAsync(rootRel, lanClient, ct);
+                    if (glbBytes != null)
                     {
-                        glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/stage.glb", ct);
-                        sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: false);
+                        sourceUri = assetStore.TryResolveLocalDiskPath(rootRel, out string diskP)
+                            ? "file://" + diskP.Replace('\\', '/')
+                            : $"http://local/{rootRel}";
                     }
-                    catch (OperationCanceledException)
-                    {
-                        return;
-                    }
-                    catch { /* fallback below */ }
                 }
             }
-
-            if (IsStale(gen, ct)) return;
-
-            if (glbBytes == null && !string.IsNullOrEmpty(localRepoRoot))
+            else
             {
-                string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "stage.glb");
-                string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "stage.glb");
-                string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
-                if (chosen != null)
+                // Legacy direct fallback when no assetStore is provided
+                if (!string.IsNullOrEmpty(localRepoRoot))
                 {
-                    try
+                    string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "stage.glb");
+                    string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "stage.glb");
+                    string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
+                    if (chosen != null)
                     {
                         glbBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct);
                         sourceUri = "file://" + chosen.Replace('\\', '/');
                     }
-                    catch (OperationCanceledException)
+                }
+
+                if (glbBytes == null && lanClient != null && lanClient.IsReachable && !IsStale(gen, ct))
+                {
+                    try
                     {
-                        return;
+                        glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/stage.glb", ct);
+                        sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: true);
+                    }
+                    catch (OperationCanceledException) { return; }
+                    catch
+                    {
+                        if (IsStale(gen, ct)) return;
+                        try
+                        {
+                            glbBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/stage.glb", ct);
+                            sourceUri = lanClient.GetStageGlbUrl(stageId, premiere: false);
+                        }
+                        catch (OperationCanceledException) { return; }
+                        catch { }
                     }
                 }
             }
@@ -339,38 +354,39 @@ namespace Lumina.Stages
             }
         }
 
-        private async Task LoadStageHdrAsync(string stageId, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        private async Task LoadStageHdrAsync(string stageId, LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             byte[] hdrBytes = null;
-            if (lanClient != null)
+            if (assetStore != null)
             {
-                try
-                {
-                    hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/house.hdr", ct);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                catch
-                {
-                    if (IsStale(gen, ct)) return;
-                    try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/house.hdr", ct); }
-                    catch (OperationCanceledException) { return; }
-                    catch { }
-                }
+                hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{stageId}/premiere/house.hdr", lanClient, ct);
+                if (hdrBytes == null && !IsStale(gen, ct))
+                    hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{stageId}/house.hdr", lanClient, ct);
             }
-            if (IsStale(gen, ct)) return;
-
-            if (hdrBytes == null && !string.IsNullOrEmpty(localRepoRoot))
+            else
             {
-                string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "house.hdr");
-                string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "house.hdr");
-                string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
-                if (chosen != null)
+                if (!string.IsNullOrEmpty(localRepoRoot))
                 {
-                    try { hdrBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct); }
+                    string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "house.hdr");
+                    string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "house.hdr");
+                    string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
+                    if (chosen != null)
+                    {
+                        try { hdrBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct); }
+                        catch (OperationCanceledException) { return; }
+                    }
+                }
+                if (hdrBytes == null && lanClient != null && lanClient.IsReachable && !IsStale(gen, ct))
+                {
+                    try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/house.hdr", ct); }
                     catch (OperationCanceledException) { return; }
+                    catch
+                    {
+                        if (IsStale(gen, ct)) return;
+                        try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/house.hdr", ct); }
+                        catch (OperationCanceledException) { return; }
+                        catch { }
+                    }
                 }
             }
 
@@ -416,7 +432,7 @@ namespace Lumina.Stages
             }
         }
 
-        private async Task LoadSnowSunriseCubemapAsync(LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
+        private async Task LoadSnowSunriseCubemapAsync(LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
             string[] names = { "pz", "nz", "px", "nx", "py", "ny" };
             string[] props = { "_FrontTex", "_BackTex", "_LeftTex", "_RightTex", "_UpTex", "_DownTex" };
@@ -437,18 +453,23 @@ namespace Lumina.Stages
                 {
                     if (IsStale(gen, ct)) { CleanupTempFaces(); return; }
                     byte[] jpg = null;
-                    if (lanClient != null)
+                    if (assetStore != null)
                     {
-                        try { jpg = await lanClient.GetBytesAsync($"/ar/content/environments/snow-sunrise/{names[i]}.jpg", ct); }
-                        catch (OperationCanceledException) { CleanupTempFaces(); return; }
-                        catch { }
+                        jpg = await assetStore.ReadBytesAsync($"ar/content/environments/snow-sunrise/{names[i]}.jpg", lanClient, ct);
                     }
-                    if (IsStale(gen, ct)) { CleanupTempFaces(); return; }
-
-                    if (jpg == null && !string.IsNullOrEmpty(localRepoRoot))
+                    else
                     {
-                        string p = Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", names[i] + ".jpg");
-                        if (File.Exists(p)) jpg = await Task.Run(() => File.ReadAllBytes(p), ct);
+                        if (!string.IsNullOrEmpty(localRepoRoot))
+                        {
+                            string p = Path.Combine(localRepoRoot, "ar", "content", "environments", "snow-sunrise", names[i] + ".jpg");
+                            if (File.Exists(p)) jpg = await Task.Run(() => File.ReadAllBytes(p), ct);
+                        }
+                        if (jpg == null && lanClient != null && lanClient.IsReachable)
+                        {
+                            try { jpg = await lanClient.GetBytesAsync($"/ar/content/environments/snow-sunrise/{names[i]}.jpg", ct); }
+                            catch (OperationCanceledException) { CleanupTempFaces(); return; }
+                            catch { }
+                        }
                     }
                     if (jpg == null || IsStale(gen, ct)) { CleanupTempFaces(); return; }
 
@@ -637,6 +658,7 @@ namespace Lumina.Stages
                 LuminaOpenXrHardwareFeature.SetPassthroughEnabled(false);
             }
             ClearStageObjects();
+            SetHdrPanorama(null);
             widgetsBuilder?.Clear();
             _currentStageId = null;
             RenderSettings.skybox = null;

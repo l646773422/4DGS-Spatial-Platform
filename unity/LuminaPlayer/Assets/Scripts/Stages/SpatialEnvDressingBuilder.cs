@@ -104,11 +104,18 @@ namespace Lumina.Stages
         private void EnsureReflectionResources()
         {
             if (_reflRt != null && _reflCam != null) return;
-            _reflRt = new RenderTexture(512, 512, 0, RenderTextureFormat.ARGB32)
+            // Unity 6 URP RenderGraph requires a valid depth-stencil buffer on any camera output RenderTexture.
+            var desc = new RenderTextureDescriptor(512, 512)
+            {
+                graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
+                depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.D16_UNorm,
+                msaaSamples = 1,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+            _reflRt = new RenderTexture(desc)
             {
                 name = "SpatialEnvDancerReflectionRT",
-                antiAliasing = 1,
-                useMipMap = false,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
