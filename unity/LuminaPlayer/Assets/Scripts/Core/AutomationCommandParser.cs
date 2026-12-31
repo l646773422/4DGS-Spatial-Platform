@@ -32,12 +32,14 @@ namespace Lumina.Core
         public string Foveation;
         public bool? WaterReflection;
         public bool? ActorFusion;
+        public string DynamicShadow;
         public bool? StageAtmosphere;
         public bool? ReducedMotion;
         public string OpeningVariant;
         public int? FrameIndex;
         public bool? Pause;
         public float? ScanProgress;
+        public int? XrayMode;
     }
 
     /// <summary>
@@ -141,12 +143,14 @@ namespace Lumina.Core
                 Foveation = obj.Value<string>("foveation") ?? obj.Value<string>("ffr"),
                 WaterReflection = obj.Value<bool?>("waterReflection"),
                 ActorFusion = obj.Value<bool?>("actorFusion"),
+                DynamicShadow = obj.Value<string>("dynamicShadow") ?? obj.Value<string>("shadowMode"),
                 StageAtmosphere = obj.Value<bool?>("stageAtmosphere") ?? obj.Value<bool?>("atmosphere"),
                 ReducedMotion = obj.Value<bool?>("reducedMotion") ?? obj.Value<bool?>("comfort"),
                 OpeningVariant = obj.Value<string>("openingVariant") ?? obj.Value<string>("variant"),
                 FrameIndex = obj.Value<int?>("frame") ?? obj.Value<int?>("frameIndex"),
                 Pause = obj.Value<bool?>("pause"),
-                ScanProgress = obj.Value<float?>("scanProgress") ?? obj.Value<float?>("progress")
+                ScanProgress = obj.Value<float?>("scanProgress") ?? obj.Value<float?>("progress"),
+                XrayMode = obj.Value<int?>("xrayMode")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

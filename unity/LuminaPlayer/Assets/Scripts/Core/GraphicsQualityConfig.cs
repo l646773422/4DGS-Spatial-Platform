@@ -19,6 +19,13 @@ namespace Lumina.Core
         High = 2    // Stronger foveation (0.65), extra PICO FPS headroom (Low preset)
     }
 
+    public enum DynamicShadowMode
+    {
+        Off = 0,       // 关闭（0.00ms GPU / 0 B VRAM）
+        Eco = 1,       // 轻量剪影（192^2 RG16F, stride=6, 1级模糊, 关独立AO）
+        Realistic = 2  // 真实动态影（默认：随画质档位自动匹配 Eco/Balanced/High）
+    }
+
     public struct GraphicsQualitySettings : IEquatable<GraphicsQualitySettings>
     {
         public float RenderScale;
@@ -26,6 +33,7 @@ namespace Lumina.Core
         public FoveationTier Foveation;
         public bool WaterReflection;
         public bool ActorFusion;
+        public DynamicShadowMode DynamicShadow;
         public bool StageAtmosphere;
         public bool ReducedMotion;
 
@@ -36,6 +44,7 @@ namespace Lumina.Core
                    Foveation == other.Foveation &&
                    WaterReflection == other.WaterReflection &&
                    ActorFusion == other.ActorFusion &&
+                   DynamicShadow == other.DynamicShadow &&
                    StageAtmosphere == other.StageAtmosphere &&
                    ReducedMotion == other.ReducedMotion;
         }
@@ -51,6 +60,7 @@ namespace Lumina.Core
                 hash = (hash * 397) ^ (int)Foveation;
                 hash = (hash * 397) ^ (WaterReflection ? 1 : 0);
                 hash = (hash * 397) ^ (ActorFusion ? 1 : 0);
+                hash = (hash * 397) ^ (int)DynamicShadow;
                 hash = (hash * 397) ^ (StageAtmosphere ? 1 : 0);
                 hash = (hash * 397) ^ (ReducedMotion ? 1 : 0);
                 return hash;
@@ -83,7 +93,8 @@ namespace Lumina.Core
                         MsaaSamples = 2,
                         Foveation = FoveationTier.High,
                         WaterReflection = false,
-                        ActorFusion = false,
+                        ActorFusion = true,
+                        DynamicShadow = DynamicShadowMode.Realistic, // Auto-resolves to Eco (192^2, stride=6) on Low
                         StageAtmosphere = false,
                         ReducedMotion = false
                     };
@@ -96,6 +107,7 @@ namespace Lumina.Core
                         Foveation = FoveationTier.Low,
                         WaterReflection = true,
                         ActorFusion = true,
+                        DynamicShadow = DynamicShadowMode.Realistic,
                         StageAtmosphere = true,
                         ReducedMotion = false
                     };
@@ -108,6 +120,7 @@ namespace Lumina.Core
                         Foveation = FoveationTier.Low,
                         WaterReflection = false,
                         ActorFusion = true,
+                        DynamicShadow = DynamicShadowMode.Realistic,
                         StageAtmosphere = true,
                         ReducedMotion = false
                     };
@@ -120,6 +133,8 @@ namespace Lumina.Core
             raw.MsaaSamples = SnapMsaa(raw.MsaaSamples);
             if (!Enum.IsDefined(typeof(FoveationTier), raw.Foveation))
                 raw.Foveation = FoveationTier.Low;
+            if (!Enum.IsDefined(typeof(DynamicShadowMode), raw.DynamicShadow))
+                raw.DynamicShadow = DynamicShadowMode.Realistic;
             return raw;
         }
 
@@ -206,6 +221,62 @@ namespace Lumina.Core
             };
         }
 
+        public static string GetDynamicShadowDisplayName(DynamicShadowMode mode)
+        {
+            return mode switch
+            {
+                DynamicShadowMode.Off => "关闭 (0ms)",
+                DynamicShadowMode.Eco => "轻量剪影",
+                _ => "真实动态影"
+            };
+        }
+
+        public static string GetDynamicShadowKey(DynamicShadowMode mode)
+        {
+            return mode switch
+            {
+                DynamicShadowMode.Off => "off",
+                DynamicShadowMode.Eco => "eco",
+                _ => "realistic"
+            };
+        }
+
+        public static bool TryParseDynamicShadow(string raw, out DynamicShadowMode mode)
+        {
+            mode = DynamicShadowMode.Realistic;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "off":
+                case "none":
+                case "disabled":
+                case "false":
+                case "0":
+                case "关闭":
+                    mode = DynamicShadowMode.Off;
+                    return true;
+                case "eco":
+                case "light":
+                case "low":
+                case "轻量":
+                case "轻量剪影":
+                    mode = DynamicShadowMode.Eco;
+                    return true;
+                case "realistic":
+                case "on":
+                case "default":
+                case "true":
+                case "real":
+                case "high":
+                case "真实动态影":
+                case "开启":
+                    mode = DynamicShadowMode.Realistic;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static bool TryParsePreset(string raw, out QualityPresetId preset)
         {
             preset = QualityPresetId.Balanced;
@@ -276,6 +347,7 @@ namespace Lumina.Core
                     settings.Foveation == p.Foveation &&
                     settings.WaterReflection == p.WaterReflection &&
                     settings.ActorFusion == p.ActorFusion &&
+                    settings.DynamicShadow == p.DynamicShadow &&
                     settings.StageAtmosphere == p.StageAtmosphere)
                 {
                     return presets[i];
@@ -294,6 +366,7 @@ namespace Lumina.Core
                 ["foveation"] = GetFoveationKey(settings.Foveation),
                 ["waterReflection"] = settings.WaterReflection,
                 ["actorFusion"] = settings.ActorFusion,
+                ["dynamicShadow"] = GetDynamicShadowKey(settings.DynamicShadow),
                 ["stageAtmosphere"] = settings.StageAtmosphere,
                 ["reducedMotion"] = settings.ReducedMotion
             };
@@ -313,6 +386,8 @@ namespace Lumina.Core
                 if (TryParseFoveation(fov, out FoveationTier tier)) cfg.Foveation = tier;
                 if (obj["waterReflection"] != null) cfg.WaterReflection = obj.Value<bool>("waterReflection");
                 if (obj["actorFusion"] != null) cfg.ActorFusion = obj.Value<bool>("actorFusion");
+                string dynShadow = obj.Value<string>("dynamicShadow");
+                if (TryParseDynamicShadow(dynShadow, out DynamicShadowMode dsMode)) cfg.DynamicShadow = dsMode;
                 if (obj["stageAtmosphere"] != null) cfg.StageAtmosphere = obj.Value<bool>("stageAtmosphere");
                 if (obj["reducedMotion"] != null) cfg.ReducedMotion = obj.Value<bool>("reducedMotion");
                 return Normalize(cfg);
