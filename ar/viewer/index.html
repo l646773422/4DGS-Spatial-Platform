@@ -221,8 +221,9 @@
     </div>
     <div class="export-row">
      <select id="exportTarget" aria-label="落盘位置" disabled>
-      <option value="dist">dist/cropped/（文件）</option>
-      <option value="local-media">本机素材库（local-media）</option>
+      <option value="browser">浏览器本地保存（纯 Web，无需后端）</option>
+      <option value="local-media" hidden disabled>本机素材库（local-media）</option>
+      <option value="dist" hidden disabled>dist/cropped/（本机服务）</option>
      </select>
     </div>
     <div class="export-row">
@@ -233,10 +234,24 @@
      <input id="exportStartFrame" class="num-input frame-num" type="number" min="1" step="1" value="1" disabled aria-label="起始帧">
      <span class="export-sep">–</span>
      <input id="exportEndFrame" class="num-input frame-num" type="number" min="1" step="1" value="1" disabled aria-label="结束帧">
-     <label class="export-check" title="默认禁止覆盖同名输出文件，勾选后允许覆盖（仍禁止覆盖源文件）"><input id="exportOverwrite" type="checkbox" disabled>覆盖</label>
+     <label id="exportOverwriteRow" class="export-check" hidden title="默认禁止覆盖同名输出文件，勾选后允许覆盖（仍禁止覆盖源文件）"><input id="exportOverwrite" type="checkbox" disabled>覆盖</label>
     </div>
     <div class="export-actions">
      <button id="exportBtn" class="primary" type="button" disabled>导出落盘</button>
+     <button id="exportCancelBtn" type="button" hidden>取消导出</button>
+    </div>
+    <div id="exportProgressBox" class="export-progress" hidden>
+     <div class="export-progress-head">
+      <span id="exportProgressFrames">0 / 0 帧</span>
+      <span id="exportProgressBackend" class="backend-badge">WebGPU</span>
+     </div>
+     <div class="export-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="exportProgressTrack">
+      <div id="exportProgressFill" class="export-progress-fill"></div>
+     </div>
+     <div class="export-progress-meta">
+      <span id="exportProgressSpeed">— fps</span>
+      <span id="exportProgressEta">预计剩余 —</span>
+     </div>
     </div>
     <div id="exportStatus" class="export-status" role="status" aria-live="polite" hidden>
      <div id="exportStatusText"></div>

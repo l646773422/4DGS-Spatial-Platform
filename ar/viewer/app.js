@@ -4,6 +4,8 @@ import {inspectGsseqFile} from '../ply-sequence-source.js';
 import {localEntry} from '../xr/premiere/remote-sequence.js';
 import {ground, orbit} from './viewport.js';
 import {clearPanel, computeImageMetrics, distribution, filterSummary, formatBudgetLabel, frameInfo, renderImageMetrics, resolveFilterUniforms, sequenceInfo} from './inspect.js';
+import {getWebGpuMergeEngine, isWebGpuSupported, sortDepthsFast} from './moment-merge-webgpu.js';
+import {exportGsseqInBrowser, pickBrowserSaveTarget} from './gsseq-browser-exporter.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view');
@@ -33,11 +35,13 @@ let splitRatio = .5;
 let exportSide = 'right';
 let exportNameDirty = false;
 let exporting = false;
+let exportAbort = null;
 let currentAsset = null;
 let lastExportResult = null;
 let lastSuggestedName = '';
 let localMediaAvailable = false;
 let localMediaRows = [];
+const webgpuSortScratch = {};
 let metricTimer = null, metricDirty = false, refReadBuf = null, testReadBuf = null;
 let sampleStart = 0, samples = 0;
 const fps = () => Number($('rate').value) || seq.fps;
@@ -76,6 +80,44 @@ function disposeMergeState() {
  mergeReqSeq++;
 }
 
+async function commitMergedPreviewSlot(slotKey, entry, frame, stats, sortMeta = null) {
+ if (!actor?.metrics.ready || mergeCache.get(slotKey) !== entry) return;
+ let slot = entry.slot;
+ if (!slot || slot.released) {
+  if (mergeGpuSlots.length < 2) {
+   slot = actor.renderer.createStaticSlot('viewer-merge-' + mergeGpuSlots.length);
+   mergeGpuSlots.push(slot);
+  } else {
+   let lruKey = null, lruTime = Infinity;
+   for (const [k, v] of mergeCache.entries()) {
+    if (k !== slotKey && v.slot && v.lastUsed < lruTime) {
+     lruTime = v.lastUsed;
+     lruKey = k;
+    }
+   }
+   if (lruKey) {
+    slot = mergeCache.get(lruKey).slot;
+    mergeCache.delete(lruKey);
+   } else {
+    slot = mergeGpuSlots[0];
+   }
+  }
+ }
+ await actor.renderer.uploadStaticSlot(slot, frame);
+ if (!actor?.metrics.ready || mergeCache.get(slotKey) !== entry) return;
+ entry.slot = slot;
+ entry.status = 'ready';
+ entry.count = stats?.outputCount ?? frame.count;
+ entry.elapsedMs = stats?.elapsedMs ?? null;
+ entry.backend = stats?.backend || entry.backend || 'cpu';
+ entry.sortMeta = sortMeta;
+ entry.sortedBack = entry.initBack || [0, 0, 1];
+ entry.lastUsed = performance.now();
+ refreshMergeUi();
+ scheduleMetrics(60);
+ invalidate();
+}
+
 function ensureMergeWorker() {
  if (mergeWorker) return mergeWorker;
  mergeWorker = new Worker(new URL('./moment-merge-worker.js', import.meta.url));
@@ -107,39 +149,7 @@ function ensureMergeWorker() {
   }
   if (data.type === 'merged' && entry.reqId === data.requestId) {
    try {
-    let slot = entry.slot;
-    if (!slot || slot.released) {
-     if (mergeGpuSlots.length < 2) {
-      slot = actor.renderer.createStaticSlot('viewer-merge-' + mergeGpuSlots.length);
-      mergeGpuSlots.push(slot);
-     } else {
-      // Reuse the least recently used merge slot
-      let lruKey = null, lruTime = Infinity;
-      for (const [k, v] of mergeCache.entries()) {
-       if (k !== data.slotKey && v.slot && v.lastUsed < lruTime) {
-        lruTime = v.lastUsed;
-        lruKey = k;
-       }
-      }
-      if (lruKey) {
-       slot = mergeCache.get(lruKey).slot;
-       mergeCache.delete(lruKey);
-      } else {
-       slot = mergeGpuSlots[0];
-      }
-     }
-    }
-    await actor.renderer.uploadStaticSlot(slot, data.frame);
-    if (!actor?.metrics.ready || mergeCache.get(data.slotKey) !== entry) return;
-    entry.slot = slot;
-    entry.status = 'ready';
-    entry.count = data.stats?.outputCount ?? data.frame.count;
-    entry.elapsedMs = data.stats?.elapsedMs ?? null;
-    entry.sortedBack = entry.initBack || [0, 0, 1];
-    entry.lastUsed = performance.now();
-    refreshMergeUi();
-    scheduleMetrics(60);
-    invalidate();
+    await commitMergedPreviewSlot(data.slotKey, entry, data.frame, {...(data.stats || {}), backend:'cpu'});
    } catch (err) {
     entry.status = 'error';
     entry.error = err?.message || String(err);
@@ -175,37 +185,78 @@ function getMergeEntryForCfg(cfg, comparing = false) {
   existing.lastUsed = performance.now();
   return existing;
  }
- // Launch async merge in worker
  const reqId = ++mergeReqSeq;
  const camBack = lastFrame?.model
   ? localCamera(lastFrame.model, camera.matrices().view).back
   : [0, 0, 1];
- const entry = {status:'pending', reqId, slot:null, count:null, elapsedMs:null, initBack:[...camBack], sortedBack:null, sorting:false, error:null, lastUsed:performance.now()};
+ const preferGpu = isWebGpuSupported();
+ const entry = {
+  status:'pending', reqId, slot:null, count:null, elapsedMs:null,
+  backend: preferGpu ? 'webgpu' : 'cpu', sortMeta:null,
+  initBack:[...camBack], sortedBack:null, sorting:false, error:null, lastUsed:performance.now(),
+ };
  mergeCache.set(key, entry);
- const worker = ensureMergeWorker();
  const codec = seq.codec;
  const filterIsolated = codec === 'sog-quantized' && $('filter').checked;
- readFrameArrayBuffer(frameIndex).then(buffer => {
-  if (mergeCache.get(key) !== entry || !mergeWorker) return;
-  worker.postMessage(
-   {type:'merge', requestId:reqId, slotKey:key, codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack},
-   [buffer]
-  );
- }).catch(err => {
-  if (mergeCache.get(key) !== entry) return;
-  entry.status = 'error';
-  entry.error = err?.message || String(err);
-  refreshMergeUi();
- });
+
+ (async () => {
+  try {
+   const [buffer, gpuEngine] = await Promise.all([
+    readFrameArrayBuffer(frameIndex),
+    preferGpu ? getWebGpuMergeEngine() : Promise.resolve(null),
+   ]);
+   if (mergeCache.get(key) !== entry) return;
+
+   if (gpuEngine && !gpuEngine.lost) {
+    try {
+     const res = await gpuEngine.mergeFrameForViewer({
+      codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack,
+     });
+     if (mergeCache.get(key) !== entry) return;
+     await commitMergedPreviewSlot(key, entry, res.frame, res.stats, {
+      visibleIds: res.visibleIds,
+      sortPositions: res.sortPositions,
+     });
+     return;
+    } catch {
+     // Smoothly fall back to CPU Web Worker if WebGPU errors or loses device mid-frame
+     if (mergeCache.get(key) !== entry) return;
+    }
+   }
+
+   entry.backend = 'cpu';
+   const worker = ensureMergeWorker();
+   if (mergeCache.get(key) !== entry || !mergeWorker) return;
+   worker.postMessage(
+    {type:'merge', requestId:reqId, slotKey:key, codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack},
+    [buffer]
+   );
+  } catch (err) {
+   if (mergeCache.get(key) !== entry) return;
+   entry.status = 'error';
+   entry.error = err?.message || String(err);
+   refreshMergeUi();
+  }
+ })();
+
  return entry;
 }
 
 function maybeResortMergeEntry(entry, slotKey, frame, view) {
- if (!entry || entry.status !== 'ready' || entry.sorting || !mergeWorker || !frame?.model) return;
+ if (!entry || entry.status !== 'ready' || entry.sorting || !frame?.model) return;
  const back = localCamera(frame.model, view).back;
  const sb = entry.sortedBack;
  const dot = sb ? (back[0] * sb[0] + back[1] * sb[1] + back[2] * sb[2]) : -1;
  if (dot >= 0.995) return;
+ if (entry.sortMeta && entry.slot && !entry.slot.released && actor?.renderer) {
+  const {visibleIds, sortPositions} = entry.sortMeta;
+  const order = sortDepthsFast(visibleIds, sortPositions, visibleIds.length, back, webgpuSortScratch);
+  actor.renderer.uploadOrderImmediate(entry.slot, order);
+  entry.sortedBack = [...back];
+  invalidate();
+  return;
+ }
+ if (!mergeWorker) return;
  entry.sorting = true;
  entry.pendingBack = [...back];
  mergeWorker.postMessage({type:'sort', requestId:++mergeReqSeq, slotKey, cameraBack:back});
@@ -214,9 +265,9 @@ function maybeResortMergeEntry(entry, slotKey, frame, view) {
 function mergeInfoForSummary(cfg, comparing = false) {
  const entry = getMergeEntryForCfg(cfg, comparing);
  if (!entry) return null;
- if (entry.status === 'pending') return {pending:true};
- if (entry.status === 'error') return {error:entry.error};
- return {count:entry.count, elapsedMs:entry.elapsedMs};
+ if (entry.status === 'pending') return {pending:true, backend:entry.backend};
+ if (entry.status === 'error') return {error:entry.error, backend:entry.backend};
+ return {count:entry.count, elapsedMs:entry.elapsedMs, backend:entry.backend};
 }
 
 function refreshMergeUi() {
@@ -279,10 +330,7 @@ function exportEligibility() {
  if (!actor?.metrics.ready || !seq) return {ok:false, reason:'载入 .gsseq 后可落盘'};
  if (seq.kind !== 'gsseq') return {ok:false, reason:'仅支持 .gsseq 落盘'};
  if (![1, 2, 4].includes(seq.version) || !['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)) {
-  return {ok:false, reason:'v' + seq.version + ' 暂不支持落盘'};
- }
- if (!currentAsset || !['local-media', 'local-file', 'server-path'].includes(currentAsset.kind)) {
-  return {ok:false, reason:'当前来源不支持落盘'};
+  return {ok:false, reason:'v' + seq.version + ' 锚点格式暂不支持落盘'};
  }
  return {ok:true, reason:'v' + seq.version + ' · ' + seq.codec};
 }
@@ -327,6 +375,35 @@ function setExportStatus(kind, text, detail = '', {preview = false, suggested = 
  $('exportStatusActions').hidden = !preview && !suggested;
 }
 
+function updateExportProgress(info) {
+ const box = $('exportProgressBox');
+ if (!info) {
+  box.hidden = true;
+  $('exportProgressFill').style.width = '0%';
+  $('exportProgressTrack').setAttribute('aria-valuenow', '0');
+  return;
+ }
+ box.hidden = false;
+ const pct = info.total > 0 ? Math.min(100, Math.round((info.done * 100) / info.total)) : 0;
+ $('exportProgressFrames').textContent = info.done + ' / ' + info.total + ' 帧 (' + pct + '%)';
+ const badge = $('exportProgressBackend');
+ badge.textContent = info.backend || 'CPU';
+ badge.classList.toggle('cpu', info.backendId !== 'webgpu');
+ $('exportProgressFill').style.width = pct + '%';
+ $('exportProgressTrack').setAttribute('aria-valuenow', String(pct));
+ $('exportProgressSpeed').textContent = info.fps > 0 ? info.fps.toFixed(1) + ' fps' : '准备中…';
+ if (info.done >= info.total && info.total > 0) {
+  $('exportProgressEta').textContent = '正在封包写头…';
+ } else if (Number.isFinite(info.etaSec) && info.done > 0) {
+  const s = Math.max(0, Math.ceil(info.etaSec));
+  $('exportProgressEta').textContent = s >= 60
+   ? '预计剩余 ' + Math.floor(s / 60) + 'm ' + (s % 60) + 's'
+   : '预计剩余 ' + s + ' s';
+ } else {
+  $('exportProgressEta').textContent = '预计剩余 —';
+ }
+}
+
 function syncExportUi() {
  const elig = exportEligibility();
  const disabled = exporting || !elig.ok;
@@ -336,17 +413,29 @@ function syncExportUi() {
  }
  $('exportSourceHint').textContent = elig.reason;
  const localMediaOpt = $('exportTarget').querySelector('option[value="local-media"]');
- if (localMediaOpt) localMediaOpt.disabled = !localMediaAvailable;
- if (!localMediaAvailable && $('exportTarget').value === 'local-media') {
-  $('exportTarget').value = 'dist';
+ const distOpt = $('exportTarget').querySelector('option[value="dist"]');
+ if (localMediaOpt) {
+  localMediaOpt.hidden = !localMediaAvailable;
+  localMediaOpt.disabled = !localMediaAvailable;
  }
+ if (distOpt) {
+  distOpt.hidden = !localMediaAvailable;
+  distOpt.disabled = !localMediaAvailable;
+ }
+ if (!localMediaAvailable && $('exportTarget').value !== 'browser') {
+  $('exportTarget').value = 'browser';
+ }
+ const isBrowserTarget = $('exportTarget').value === 'browser';
+ $('exportOverwriteRow').hidden = isBrowserTarget;
  $('exportTarget').disabled = disabled;
  $('exportName').disabled = disabled;
  $('exportStartFrame').disabled = disabled;
  $('exportEndFrame').disabled = disabled;
- $('exportOverwrite').disabled = disabled;
+ $('exportOverwrite').disabled = disabled || isBrowserTarget;
  $('exportBtn').disabled = disabled;
  $('exportBtn').textContent = exporting ? '正在裁剪落盘…' : '导出落盘';
+ $('exportCancelBtn').hidden = !(exporting && isBrowserTarget);
+ $('exportCancelBtn').disabled = !exportAbort || exportAbort.signal.aborted;
  $('exportName').placeholder = $('exportTarget').value === 'local-media' ? '本机素材 ID（如 demo-max120k）' : '输出文件名.gsseq';
  if (elig.ok && !exporting && !exportNameDirty && document.activeElement !== $('exportName')) {
   $('exportName').value = buildDefaultExportName();
@@ -671,6 +760,11 @@ function release() {
  metricTimer = null;
  metricDirty = false;
  refReadBuf = testReadBuf = null;
+ if (exportAbort) {
+  exportAbort.abort();
+  exportAbort = null;
+ }
+ updateExportProgress(null);
  disposeMergeState();
  session?.abort();
  session = null;
@@ -768,8 +862,7 @@ async function openAsset(read, name, mediaId = '', assetSource = null, {keepExpo
   $('exportStartFrame').value = '1';
   $('exportEndFrame').value = String(seq.frames.length);
   $('exportStartFrame').max = $('exportEndFrame').max = String(seq.frames.length);
-  if (currentAsset.kind === 'local-media' && localMediaAvailable) $('exportTarget').value = 'local-media';
-  else $('exportTarget').value = 'dist';
+  $('exportTarget').value = 'browser';
   $('rate').options[0].text = '默认 ' + seq.fps + ' fps';
   $('filterRow').hidden = seq.codec !== 'sog-quantized';
   $('filter').disabled = true;
@@ -1069,6 +1162,65 @@ async function runCropExport() {
  const outputName = $('exportName').value.trim() || buildDefaultExportName();
  const overwrite = $('exportOverwrite').checked;
  const filterIsolated = seq.codec === 'sog-quantized' && $('filter').checked;
+
+ // Pure-Web zero-backend streaming save (default path)
+ if (outputTarget === 'browser') {
+  const saveTarget = await pickBrowserSaveTarget(outputName);
+  if (saveTarget.mode === 'cancelled') return;
+
+  exportAbort = new AbortController();
+  exporting = true;
+  syncExportUi();
+  setExportStatus('', saveTarget.mode === 'fsa'
+   ? '正在浏览器本地流式处理并直写磁盘…'
+   : '正在浏览器本地处理并准备下载保存…');
+
+  try {
+   const res = await exportGsseqInBrowser({
+    seq,
+    mode: cfg.mode,
+    maxPoints: (cfg.mode === 'budget' || cfg.mode === 'merge') ? cfg.maxPoints : 0,
+    minAlpha: cfg.mode === 'alpha' ? cfg.alpha : 0,
+    filterIsolated,
+    startFrame,
+    endFrame,
+    fileName: saveTarget.fileName,
+    fileHandle: saveTarget.fileHandle,
+    signal: exportAbort.signal,
+    onProgress: info => {
+     updateExportProgress(info);
+     if (info.warning) {
+      setExportStatus('', info.warning);
+     }
+    },
+   });
+
+   lastExportResult = res;
+   const writeDesc = res.writeMode === 'fsa' ? '浏览器直写磁盘（流式零 OOM）' : '浏览器本地下载保存';
+   const detail = [
+    '保存方式：' + writeDesc + ' · 后端 ' + res.backendLabel,
+    '总点数：' + fmtInt(res.sourceTotalPoints) + ' → ' + fmtInt(res.croppedTotalPoints) + '（减 ' + Number(res.prunedPct).toFixed(1) + '%）',
+    '首帧点数：' + fmtInt(res.sourceFirstFramePoints) + ' → ' + fmtInt(res.croppedFirstFramePoints) + ' · ' + res.frameCount + ' 帧',
+    '文件大小：' + Number(res.outputMiB).toFixed(2) + ' MiB · 耗时 ' + Number(res.elapsedSec).toFixed(2) + ' s（' + Number(res.avgFps).toFixed(1) + ' fps）',
+   ].join('\n');
+   setExportStatus('ok', '本地保存成功：' + res.fileName, detail, {preview: Boolean(res.fileHandle || res.previewFile)});
+   $('exportStatusDetail').title = res.fileName;
+  } catch (error) {
+   if (error?.name === 'AbortError') {
+    setExportStatus('', '已取消导出。');
+   } else {
+    setExportStatus('err', error?.message || String(error));
+   }
+  } finally {
+   exporting = false;
+   exportAbort = null;
+   updateExportProgress(null);
+   syncExportUi();
+  }
+  return;
+ }
+
+ // Optional secondary server-side export when serve.py is online
  const payload = {
   mode: cfg.mode,
   maxPoints: (cfg.mode === 'budget' || cfg.mode === 'merge') ? cfg.maxPoints : 0,
@@ -1116,7 +1268,7 @@ async function runCropExport() {
     body: currentAsset.file,
    });
   } else {
-   throw Error('当前素材来源不支持落盘导出。');
+   throw Error('当前素材来源不支持服务端落盘导出，请改用「浏览器本地保存」。');
   }
 
   let data = null;
@@ -1128,7 +1280,7 @@ async function runCropExport() {
    if (data?.error) {
     setExportStatus('err', data.error, '', {suggested: data.code === 'TARGET_EXISTS' ? (data.suggestedName || '') : ''});
    } else if (response.status === 404 || response.status === 405) {
-    setExportStatus('err', '当前静态站点未提供裁剪落盘接口，请通过 serve.py 启动本地服务后使用。');
+    setExportStatus('err', '当前静态站点未提供本机素材库写入接口，请切换为「浏览器本地保存（纯 Web，无需后端）」。');
    } else {
     setExportStatus('err', '裁剪落盘失败（HTTP ' + response.status + '），请检查服务端日志。');
    }
@@ -1149,7 +1301,7 @@ async function runCropExport() {
   }
  } catch (error) {
   const msg = error instanceof TypeError
-   ? '无法连接本地导出服务，请确认 serve.py 已启动。'
+   ? '无法连接本机素材库服务，请改选「浏览器本地保存（纯 Web，无需后端）」直接导出。'
    : (error?.message || String(error));
   setExportStatus('err', msg);
  } finally {
@@ -1159,13 +1311,30 @@ async function runCropExport() {
 }
 
 async function previewExportedResult() {
- if (!lastExportResult || !lastExportResult.previewUrl) return;
+ if (!lastExportResult) return;
  const res = lastExportResult;
  singleCfg.mode = 'budget';
  singleCfg.maxPoints = 0;
  singleCfg.alpha = 0;
  comparingAlpha = false;
  splitCompare = false;
+ if (res.outputTarget === 'browser') {
+  try {
+   const file = res.fileHandle ? await res.fileHandle.getFile() : res.previewFile;
+   if (!file) throw Error('未能读取本地导出文件，请重新打开。');
+   openAsset(
+    signal => openViewerFiles([file], {signal}),
+    file.name || res.fileName,
+    '',
+    {kind:'local-file', mediaId:'', file, name:file.name || res.fileName},
+    {keepExportStatus:true},
+   );
+  } catch (err) {
+   setExportStatus('err', '打开本地导出结果失败：' + (err?.message || String(err)));
+  }
+  return;
+ }
+ if (!res.previewUrl) return;
  if (res.outputTarget === 'local-media' && res.outputMediaId) {
   await refreshMediaList(res.outputMediaId);
   const row = localMediaRows.find(item => item.id === res.outputMediaId);
@@ -1214,6 +1383,13 @@ $('exportStartFrame').onchange = $('exportEndFrame').onchange = () => {
  if (!exportNameDirty) syncExportUi();
 };
 $('exportBtn').onclick = () => runCropExport();
+$('exportCancelBtn').onclick = () => {
+ if (exportAbort && !exportAbort.signal.aborted) {
+  exportAbort.abort();
+  $('exportCancelBtn').disabled = true;
+  setExportStatus('', '正在取消导出…');
+ }
+};
 $('exportPreviewBtn').onclick = () => previewExportedResult();
 $('exportUseSuggestedBtn').onclick = () => {
  if (!lastSuggestedName) return;

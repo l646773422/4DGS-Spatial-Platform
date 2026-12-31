@@ -66,7 +66,7 @@ main { display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0 }
 .split-panel.left { left:16px }
 .split-panel.right { right:16px }
 .split-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; gap:6px }
-.split-head strong { color:var(--ink); font-size:12px }
+.split-head strong { color:var(--ink); font-size:12px; white-space:nowrap }
 .split-head span { font:11px var(--mono); color:var(--sage); white-space:nowrap }
 .mode-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-bottom:8px }
 .mode-tabs button { min-height:26px; padding:0 4px; font-size:11px; color:var(--muted) }
@@ -129,7 +129,31 @@ main { display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0 }
 .frame-num { width:52px; height:24px }
 .export-check { margin-left:auto; gap:4px; font-size:11px; color:var(--muted); white-space:nowrap; cursor:pointer }
 .export-actions { display:flex; gap:6px }
-#exportBtn { width:100%; min-height:30px; font-size:12px }
+#exportBtn { flex:1; min-width:0; min-height:30px; font-size:12px }
+#exportCancelBtn { min-height:30px; padding:0 10px; font-size:11px; color:#ffbbb6; border-color:#7d3a3a; background:#211215 }
+#exportCancelBtn:hover:enabled { background:#34191d; color:#ffd7d4 }
+.export-progress {
+ background:#0c131b; border:1px solid #2b3844; border-radius:6px;
+ padding:7px 9px; display:grid; gap:5px; font-size:11px;
+}
+.export-progress-head, .export-progress-meta {
+ display:flex; align-items:center; justify-content:space-between; gap:6px; font:11px var(--mono);
+}
+.export-progress-head span:first-child { color:var(--ink) }
+.export-progress-meta { color:var(--muted); font-size:10.5px }
+.backend-badge {
+ padding:1px 6px; border-radius:4px; font:600 10px var(--mono);
+ background:#1d2f18; color:var(--sage); border:1px solid #4d672b;
+ max-width:58%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.backend-badge.cpu { background:#27241a; color:var(--gold); border-color:#68572d }
+.export-progress-track {
+ height:6px; border-radius:999px; background:#19242f; overflow:hidden;
+}
+.export-progress-fill {
+ height:100%; width:0%; background:linear-gradient(90deg, #b6ce5e, var(--sage));
+ transition:width .08s linear;
+}
 .export-status {
  background:#0c131b; border:1px solid #2b3844; border-radius:6px;
  padding:7px 9px; font-size:11px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere;

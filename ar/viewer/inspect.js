@@ -221,7 +221,7 @@ export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = 
   if (mergeInfo?.pending) {
    keptEl.textContent = '计算中…';
    keptEl.classList.add('warn');
-   ratioEl.textContent = '矩匹配合并中';
+   ratioEl.textContent = mergeInfo.backend === 'webgpu' ? 'WebGPU 合并中' : '矩匹配合并中';
    return null;
   }
   if (mergeInfo?.error) {
@@ -233,7 +233,8 @@ export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = 
   const outCount = mergeInfo?.count ?? Math.min(visibleCount, cap);
   const keptPct = visibleCount > 0 ? outCount * 100 / visibleCount : 0;
   const cutPct = Math.max(0, 100 - keptPct);
-  const msTag = mergeInfo?.elapsedMs != null ? ' · ' + Math.round(mergeInfo.elapsedMs) + 'ms' : '';
+  const backendTag = mergeInfo?.backend === 'webgpu' ? 'WebGPU ' : (mergeInfo?.backend === 'cpu' ? 'CPU ' : '');
+  const msTag = mergeInfo?.elapsedMs != null ? ' · ' + backendTag + Math.round(mergeInfo.elapsedMs) + 'ms' : '';
   keptEl.textContent = fmt(outCount);
   keptEl.classList.add(outCount > budget ? 'warn' : 'ok');
   ratioEl.textContent = '合并保留 ' + keptPct.toFixed(1) + '%（减 ' + cutPct.toFixed(1) + '%' + msTag + '）';
