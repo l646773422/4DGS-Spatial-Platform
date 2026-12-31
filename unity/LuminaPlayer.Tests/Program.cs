@@ -85,6 +85,11 @@ namespace Lumina.Tests
             Run("Wave 4b: PICO Vulkan single-NativeRenderPass, safe OpenXR settings & exit-crash guards", () => TestWave4bPicoStereoBlackScreenPrevention(repoRoot));
             Run("Wave 4.5: StageFusionLightingRig 8 flagship stages + MR, projection UV math & Phase 2 reserve", TestWave45StageFusionLightingRigAndProjection);
             Run("Wave 4.5: Dual-layer shadow switches, Low=Eco default, Palm fade, DualScan conservation & receiver filter", TestWave45ShadowQualitySwitchesAndBoundaries);
+            Run("Wave 5: One-Euro gaze filter stationary jitter suppression & rapid saccade tracking", TestWave5OneEuroFilterJitterAndSaccade);
+            Run("Wave 5: GazeStabilizer 250ms blink hold & Bell-phenomenon eyelid spike rejection", TestWave5BlinkHoldAndBellSpikeRejection);
+            Run("Wave 5: GazeStabilizer pre-pinch 110ms focus lock, 100ms lookback & target hysteresis", TestWave5PrePinchFocusLockAndHysteresis);
+            Run("Wave 5: GazePointerMode Eye<->Head fallback, 3-frame recovery, LegacyRay default OFF & zero-ray reticle policy", TestWave5GazeModeFallbackAndZeroRayPolicy);
+            Run("Wave 5: LookPinchMoveCalculator indirect prop manipulation & Wave 5 AutomationCommandParser", TestWave5LookPinchMoveAndAutomationParser);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -2801,6 +2806,225 @@ namespace Lumina.Tests
             Assert(reqQ.DynamicShadow == "eco" && reqQ.ActorFusion == true, "Parse set_quality_option dynamicShadow failed");
             var reqXray = AutomationCommandParser.ParseActionJson("{\"action\":\"set_xray\",\"xrayMode\":2}");
             Assert(reqXray.Action == "set_xray" && reqXray.XrayMode == 2, "Parse set_xray failed");
+        }
+
+        private static void TestWave5OneEuroFilterJitterAndSaccade()
+        {
+            var filter = new OneEuroDirectionFilter(minCutoff: 1.2f, beta: 3.5f, dCutoff: 1.0f);
+            float dt = 1f / 72f;
+            Float3 center = new Float3(0f, 0f, 1f);
+
+            // Warm up on center gaze
+            for (int i = 0; i < 10; i++)
+                filter.Filter(center, dt);
+
+            // Inject +/- 1.2 deg high-frequency ocular micro-tremor at 72Hz
+            float jitterRad = 1.2f * (MathF.PI / 180f);
+            float maxOutErrDeg = 0f;
+            for (int i = 0; i < 72; i++)
+            {
+                float sign = (i % 2 == 0) ? 1f : -1f;
+                Float3 noisy = new Float3(MathF.Sin(jitterRad * sign), MathF.Sin(jitterRad * 0.5f * -sign), MathF.Cos(jitterRad));
+                Float3 smooth = filter.Filter(noisy, dt);
+                float errDeg = OneEuroDirectionFilter.AngleDegrees(center, smooth);
+                if (errDeg > maxOutErrDeg) maxOutErrDeg = errDeg;
+            }
+            Assert(maxOutErrDeg < 0.35f, $"Expected micro-jitter attenuation < 0.35 deg, got {maxOutErrDeg:F3} deg");
+
+            // Rapid 22 deg horizontal saccade must converge quickly (< 150ms)
+            float sacRad = 22f * (MathF.PI / 180f);
+            Float3 saccadeTarget = new Float3(MathF.Sin(sacRad), 0f, MathF.Cos(sacRad));
+            Float3 cur = center;
+            for (int i = 0; i < 10; i++) // ~138ms
+                cur = filter.Filter(saccadeTarget, dt);
+            float remDeg = OneEuroDirectionFilter.AngleDegrees(cur, saccadeTarget);
+            Assert(remDeg < 3.5f, $"Saccade lagged too far after 10 frames: remaining {remDeg:F2} deg");
+        }
+
+        private static void TestWave5BlinkHoldAndBellSpikeRejection()
+        {
+            var stab = new GazeStabilizer();
+            float dt = 1f / 72f;
+            Float3 eyeOrigin = new Float3(0f, 1.55f, -4.2f);
+            Float3 gazeA = OneEuroDirectionFilter.NormalizeOrFallback(new Float3(0.18f, 0.02f, 1f), new Float3(0f, 0f, 1f));
+            Float3 headDir = new Float3(0f, 0f, 1f);
+
+            // Establish steady EyeGaze on target A
+            GazeFrameOutput o = default;
+            for (int i = 0; i < 10; i++)
+            {
+                o = stab.Step(new GazeFrameInput(
+                    isXrOrSimulated: true, legacyRayEnabled: false,
+                    eyeHardwareSupported: true, eyePermissionAuthorized: true, eyeTracked: true,
+                    rawEyeOrigin: eyeOrigin, rawEyeDirection: gazeA,
+                    headOrigin: eyeOrigin, headDirection: headDir,
+                    pinchClose01: 0f, confirmPressed: false, deltaTime: dt));
+                stab.ResolveStableTarget("show:yangshuo-karst", o.AimDirection, dt);
+            }
+            Assert(o.Mode == GazePointerMode.EyeGaze && o.EyeTrackingActive, "Should be in active EyeGaze");
+            Assert(stab.StableHoveredTargetId == "show:yangshuo-karst", "Target A should be stably hovered");
+
+            // Bell's phenomenon upward eye-roll (+28 deg jump in 1 frame) must be rejected into blink hold
+            Float3 bellSpike = OneEuroDirectionFilter.NormalizeOrFallback(new Float3(0.18f, 0.55f, 0.82f), gazeA);
+            o = stab.Step(new GazeFrameInput(
+                isXrOrSimulated: true, legacyRayEnabled: false,
+                eyeHardwareSupported: true, eyePermissionAuthorized: true, eyeTracked: true,
+                rawEyeOrigin: eyeOrigin, rawEyeDirection: bellSpike,
+                headOrigin: eyeOrigin, headDirection: headDir,
+                pinchClose01: 0f, confirmPressed: false, deltaTime: dt));
+            Assert(o.InBlinkHold && o.Mode == GazePointerMode.EyeGaze, "Bell spike must enter blink hold without dropping to HeadGaze");
+            Assert(OneEuroDirectionFilter.AngleDegrees(o.AimDirection, gazeA) < 1.0f, "Bell spike must not jerk aim ray upward");
+
+            // Full tracking dropout for 200ms (inside 250ms blink hold window): stays in EyeGaze with frozen ray!
+            for (int i = 0; i < 14; i++) // 14 / 72 = 0.194s
+            {
+                o = stab.Step(new GazeFrameInput(
+                    isXrOrSimulated: true, legacyRayEnabled: false,
+                    eyeHardwareSupported: true, eyePermissionAuthorized: true, eyeTracked: false,
+                    rawEyeOrigin: eyeOrigin, rawEyeDirection: default,
+                    headOrigin: eyeOrigin, headDirection: headDir,
+                    pinchClose01: 0f, confirmPressed: false, deltaTime: dt));
+            }
+            Assert(o.Mode == GazePointerMode.EyeGaze && o.InBlinkHold && o.EyeTrackingActive,
+                $"200ms blink must stay in EyeGaze blink hold, got mode={o.Mode}, hold={o.InBlinkHold}");
+            Assert(OneEuroDirectionFilter.AngleDegrees(o.AimDirection, gazeA) < 1.0f, "Blink hold must preserve last valid aim ray");
+        }
+
+        private static void TestWave5PrePinchFocusLockAndHysteresis()
+        {
+            var stab = new GazeStabilizer();
+            float dt = 1f / 72f;
+            Float3 origin = new Float3(0f, 1.55f, -4.2f);
+            Float3 dirBtnA = OneEuroDirectionFilter.NormalizeOrFallback(new Float3(-0.15f, -0.05f, 1f), new Float3(0f, 0f, 1f));
+            Float3 dirAway = OneEuroDirectionFilter.NormalizeOrFallback(new Float3(0.45f, 0.20f, 1f), new Float3(0f, 0f, 1f));
+
+            // Settle EyeGaze on button A
+            GazeFrameOutput o = default;
+            for (int i = 0; i < 12; i++)
+            {
+                o = stab.Step(new GazeFrameInput(
+                    true, false, true, true, true,
+                    origin, dirBtnA, origin, dirBtnA,
+                    pinchClose01: 0f, confirmPressed: false, deltaTime: dt));
+                stab.ResolveStableTarget("dock:play", o.AimDirection, dt);
+            }
+            Assert(stab.StableHoveredTargetId == "dock:play", "Button A must be hovered");
+
+            // 1. Target hysteresis: brief 60ms micro-drift off border (< 120ms) keeps dock:play hovered
+            for (int i = 0; i < 4; i++)
+            {
+                string stable = stab.ResolveStableTarget(null, dirBtnA, dt);
+                Assert(stable == "dock:play", $"Hysteresis grace failed at frame {i}: got '{stable}'");
+            }
+
+            // 2. Pre-pinch focus lock: user begins pinching (pinchClose01=0.45) and eyes flick away toward dirAway
+            o = stab.Step(new GazeFrameInput(
+                true, false, true, true, true,
+                origin, dirAway, origin, dirBtnA,
+                pinchClose01: 0.45f, confirmPressed: false, deltaTime: dt));
+            Assert(o.PrePinchLocked, "Pre-pinch lock must engage when pinchClose01 >= 0.35");
+            Assert(OneEuroDirectionFilter.AngleDegrees(o.AimDirection, dirBtnA) < 1.5f,
+                "Pre-pinch lock must hold button A direction even after eyes glance away");
+            string lockedTarget = stab.ResolveStableTarget("dock:exit", o.AimDirection, dt);
+            Assert(lockedTarget == "dock:play", $"Pre-pinch lock must hold dock:play, got '{lockedTarget}'");
+
+            // Release pinch and verify lock expires after ~110ms window
+            for (int i = 0; i < 12; i++) // 166ms > 110ms
+            {
+                o = stab.Step(new GazeFrameInput(
+                    true, false, true, true, true,
+                    origin, dirAway, origin, dirAway,
+                    pinchClose01: 0f, confirmPressed: false, deltaTime: dt));
+            }
+            Assert(!o.PrePinchLocked, "Pre-pinch lock must release after 110ms window when fingers open");
+        }
+
+        private static void TestWave5GazeModeFallbackAndZeroRayPolicy()
+        {
+            // 1. Persisted LegacyRay default OFF + zero-ray subtle reticle rules
+            Assert(GazePointerConfig.DefaultLegacyRayEnabled == false, "Legacy ray must default OFF");
+            Assert(!GazePointerConfig.ResolvePersistedLegacyRay(hasKey: false, storedValue: 1), "Fresh install must keep legacy ray OFF");
+            Assert(GazePointerConfig.ResolvePersistedLegacyRay(hasKey: true, storedValue: 1), "Persisted ON must restore true");
+            Assert(!GazePointerConfig.ResolvePersistedLegacyRay(hasKey: true, storedValue: 0), "Persisted OFF must restore false");
+
+            Assert(!GazePointerConfig.ShouldShowSubtleReticle(GazePointerMode.EyeGaze, hasInteractiveHit: true),
+                "EyeGaze MUST have 0 reticle dot even when hitting UI (pure spatial highlight)");
+            Assert(!GazePointerConfig.ShouldShowSubtleReticle(GazePointerMode.EyeGaze, hasInteractiveHit: false),
+                "EyeGaze watching stage must hide reticle");
+            Assert(GazePointerConfig.ShouldShowSubtleReticle(GazePointerMode.HeadGaze, hasInteractiveHit: true),
+                "HeadGaze fallback must show subtle reticle when hitting interactive UI");
+            Assert(!GazePointerConfig.ShouldShowSubtleReticle(GazePointerMode.HeadGaze, hasInteractiveHit: false),
+                "HeadGaze watching stage/dancer MUST hide reticle");
+            Assert(!GazePointerConfig.ShouldShowSubtleReticle(GazePointerMode.DesktopMouse, hasInteractiveHit: true),
+                "DesktopMouse must not show XR reticle");
+
+            // 2. EyeGaze -> HeadGaze seamless fallback (>0.60s tracking loss) and 3-frame recovery
+            var stab = new GazeStabilizer();
+            float dt = 0.05f;
+            Float3 origin = new Float3(0f, 1.55f, -4.2f);
+            Float3 eyeDir = OneEuroDirectionFilter.NormalizeOrFallback(new Float3(0.2f, 0f, 1f), new Float3(0f, 0f, 1f));
+            Float3 headDir = new Float3(0f, 0f, 1f);
+
+            var o = stab.Step(new GazeFrameInput(true, false, true, true, true, origin, eyeDir, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.EyeGaze && o.EyeTrackingActive, "Initial valid eye sample must be EyeGaze");
+
+            // Lose eye tracking for 0.70s (> 0.60s fallback timeout)
+            for (int i = 0; i < 14; i++)
+                o = stab.Step(new GazeFrameInput(true, false, true, true, false, origin, default, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.HeadGaze && !o.EyeTrackingActive, "Prolonged eye loss must auto-fallback to HeadGaze");
+
+            // 1st & 2nd recovered frame stay HeadGaze; 3rd consecutive valid frame recovers seamlessly to EyeGaze
+            o = stab.Step(new GazeFrameInput(true, false, true, true, true, origin, eyeDir, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.HeadGaze, "1st recovery frame must wait for stability");
+            o = stab.Step(new GazeFrameInput(true, false, true, true, true, origin, eyeDir, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.HeadGaze, "2nd recovery frame must wait for stability");
+            o = stab.Step(new GazeFrameInput(true, false, true, true, true, origin, eyeDir, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.EyeGaze && o.EyeTrackingActive, "3rd valid frame must recover to EyeGaze");
+
+            // Manual LegacyRay toggle overrides cleanly; turning OFF returns to EyeGaze
+            o = stab.Step(new GazeFrameInput(true, true, true, true, true, origin, eyeDir, origin, headDir, 0f, false, dt));
+            Assert(o.Mode == GazePointerMode.LegacyRay, "LegacyRay debug toggle must switch mode to LegacyRay");
+
+            // PICO 4 Ultra (eyeHardwareSupported=false) immediately runs HeadGaze with zero error
+            var stab4u = new GazeStabilizer();
+            var o4u = stab4u.Step(new GazeFrameInput(true, false, eyeHardwareSupported: false, eyePermissionAuthorized: false, eyeTracked: false,
+                origin, default, origin, headDir, 0f, false, dt));
+            Assert(o4u.Mode == GazePointerMode.HeadGaze && !o4u.EyeTrackingActive, "Unsupported HMD must run HeadGaze");
+
+            // Non-XR desktop mode runs DesktopMouse
+            var oDesk = stab4u.Step(new GazeFrameInput(false, false, false, false, false, origin, default, origin, headDir, 0f, false, dt));
+            Assert(oDesk.Mode == GazePointerMode.DesktopMouse, "Desktop non-XR must be DesktopMouse");
+        }
+
+        private static void TestWave5LookPinchMoveAndAutomationParser()
+        {
+            // Look-Pinch-Move indirect displacement: hand moves +0.20m right & +0.10m up -> prop follows with 1.45x gain
+            Float3 eye = new Float3(0f, 1.55f, -4.2f);
+            Float3 objStart = new Float3(-0.78f, 0.062f, -1.22f);
+            Float3 handStart = new Float3(0.20f, 1.10f, -3.70f);
+            Float3 handMoved = new Float3(0.40f, 1.25f, -3.50f);
+
+            Float3 nextObj = LookPinchMoveCalculator.ComputeTargetPosition(objStart, handStart, handMoved, eye, 1.5f);
+            AssertNear(nextObj.X, objStart.X + 0.30f, 0.01f, "Look-Pinch-Move X");
+            AssertNear(nextObj.Y, objStart.Y + 0.225f, 0.01f, "Look-Pinch-Move Y");
+            AssertNear(nextObj.Z, objStart.Z + 0.30f, 0.01f, "Look-Pinch-Move Z");
+
+            // Throw velocity clamps safely and gives gentle forward arc if hand velocity is near zero
+            Float3 gentleThrow = LookPinchMoveCalculator.ComputeThrowVelocity(new Float3(0f, 0f, 0f), new Float3(0f, 0f, 1f));
+            Assert(gentleThrow.Z > 1.0f && gentleThrow.Y > 0.5f, "Zero-flick release should produce gentle forward arc");
+            Float3 fastThrow = LookPinchMoveCalculator.ComputeThrowVelocity(new Float3(0f, 2f, 10f), new Float3(0f, 0f, 1f), maxSpeed: 5.5f);
+            float fastMag = MathF.Sqrt(fastThrow.X * fastThrow.X + fastThrow.Y * fastThrow.Y + fastThrow.Z * fastThrow.Z);
+            Assert(fastMag <= 5.51f, $"Throw velocity exceeded clamp: {fastMag:F2}");
+
+            // AutomationCommandParser Wave 5 actions
+            var req = AutomationCommandParser.ParseActionJson(
+                "{\"action\":\"set_gaze_sim\",\"mode\":\"eye\",\"target\":\"show:yangshuo-karst\",\"eyeTracked\":true,\"pinchClose\":0.42,\"confirm\":true,\"hand\":\"left\"}");
+            Assert(req.Action == "set_gaze_sim", "Action mismatch");
+            Assert(req.GazeMode == "eye", "GazeMode mismatch");
+            Assert(req.TargetId == "show:yangshuo-karst", "TargetId mismatch");
+            Assert(req.EyeTracked == true, "EyeTracked mismatch");
+            AssertNear(req.PinchClose01 ?? 0f, 0.42f, 0.001f, "PinchClose01");
+            Assert(req.Confirm == true && req.Hand == "left", "Confirm/Hand mismatch");
         }
     }
 }

@@ -40,6 +40,14 @@ namespace Lumina.Core
         public bool? Pause;
         public float? ScanProgress;
         public int? XrayMode;
+        public string GazeMode;
+        public string TargetId;
+        public bool? EyeTracked;
+        public float? PinchClose01;
+        public bool? Confirm;
+        public string Hand;
+        public Float3? Origin;
+        public Float3? GazeDirection;
     }
 
     /// <summary>
@@ -150,13 +158,25 @@ namespace Lumina.Core
                 FrameIndex = obj.Value<int?>("frame") ?? obj.Value<int?>("frameIndex"),
                 Pause = obj.Value<bool?>("pause"),
                 ScanProgress = obj.Value<float?>("scanProgress") ?? obj.Value<float?>("progress"),
-                XrayMode = obj.Value<int?>("xrayMode")
+                XrayMode = obj.Value<int?>("xrayMode"),
+                GazeMode = obj.Value<string>("gazeMode") ?? obj.Value<string>("mode"),
+                TargetId = obj.Value<string>("target") ?? obj.Value<string>("targetId"),
+                EyeTracked = obj.Value<bool?>("eyeTracked") ?? obj.Value<bool?>("tracked"),
+                PinchClose01 = obj.Value<float?>("pinchClose") ?? obj.Value<float?>("pinchClose01"),
+                Confirm = obj.Value<bool?>("confirm"),
+                Hand = obj.Value<string>("hand")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)
                 req.Position = new Float3(posArr[0].Value<float>(), posArr[1].Value<float>(), posArr[2].Value<float>());
             if (obj["lookAt"] is JArray lookArr && lookArr.Count >= 3)
                 req.LookAt = new Float3(lookArr[0].Value<float>(), lookArr[1].Value<float>(), lookArr[2].Value<float>());
+            if (obj["origin"] is JArray orgArr && orgArr.Count >= 3)
+                req.Origin = new Float3(orgArr[0].Value<float>(), orgArr[1].Value<float>(), orgArr[2].Value<float>());
+            if (obj["gazeDir"] is JArray dirArr && dirArr.Count >= 3)
+                req.GazeDirection = new Float3(dirArr[0].Value<float>(), dirArr[1].Value<float>(), dirArr[2].Value<float>());
+            else if (obj["direction"] is JArray dirArr2 && dirArr2.Count >= 3)
+                req.GazeDirection = new Float3(dirArr2[0].Value<float>(), dirArr2[1].Value<float>(), dirArr2[2].Value<float>());
 
             return req;
         }

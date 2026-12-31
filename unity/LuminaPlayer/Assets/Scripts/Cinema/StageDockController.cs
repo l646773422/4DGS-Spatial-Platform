@@ -288,13 +288,14 @@ namespace Lumina.Cinema
 
             _hoveredId = null;
             float seekFraction = 0f;
+            Vector3 hitPointWS = Vector3.zero;
+            float bestDist = 4.0f;
             Ray ray = default;
             bool clicked = false;
             bool hasRay = input != null && input.TryResolveUiPointer(RaycastDockDistance, out ray, out clicked, out _);
 
             if (hasRay)
             {
-                float bestDist = 4.0f;
                 for (int i = 0; i < _cells.Count; i++)
                 {
                     var cell = _cells[i];
@@ -304,6 +305,7 @@ namespace Lumina.Cinema
                     {
                         bestDist = hit.distance;
                         _hoveredId = cell.Id;
+                        hitPointWS = hit.point;
                         if (cell.Id == "seek")
                         {
                             Vector3 localHit = cell.Collider.transform.InverseTransformPoint(hit.point);
@@ -316,7 +318,13 @@ namespace Lumina.Cinema
                 {
                     bestDist = hintHit.distance;
                     _hoveredId = "guide";
+                    hitPointWS = hintHit.point;
                 }
+            }
+
+            if (!string.IsNullOrEmpty(_hoveredId))
+            {
+                input?.ReportInteractiveHover("dock:" + _hoveredId, hitPointWS, bestDist);
             }
 
             if (_gestureHintBg != null)
@@ -334,6 +342,32 @@ namespace Lumina.Cinema
             {
                 DispatchAction(_hoveredId, seekFraction);
             }
+        }
+
+        public bool TryGetTargetWorldPoint(string dockId, out Vector3 worldPoint)
+        {
+            worldPoint = Vector3.zero;
+            if (!IsVisible || string.IsNullOrEmpty(dockId)) return false;
+            string norm = dockId.StartsWith("dock:", StringComparison.OrdinalIgnoreCase)
+                ? dockId.Substring(5)
+                : dockId;
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                var cell = _cells[i];
+                if (cell.Row == 1 && !Expanded) continue;
+                if (cell.Collider != null && string.Equals(cell.Id, norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    worldPoint = cell.Collider.bounds.center;
+                    return true;
+                }
+            }
+            if (string.Equals(norm, "guide", StringComparison.OrdinalIgnoreCase) &&
+                LiveGestureStripVisible && _gestureHintCollider != null)
+            {
+                worldPoint = _gestureHintCollider.bounds.center;
+                return true;
+            }
+            return false;
         }
 
         public bool TriggerActionById(string id, float seekFraction = 0f)
@@ -516,13 +550,21 @@ namespace Lumina.Cinema
 
                 if (c.FocusBg != null)
                 {
-                    if (focused) c.FocusBg.color = new Color(1f, 1f, 1f, 0.93f);
+                    if (focused) c.FocusBg.color = LuminaUiHelper.Hex(0xFFEFC8, 0.96f);
                     else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
                     else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "comfort" && st.ReducedMotion) ||
                              (c.Id == "sandbox" && st.SandboxProps) || (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion) ||
                              (c.Id == "debug" && st.DebugHudVisible) || (c.Id == "swap" && st.IsSwappingActor))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
+
+                    float targetScale = focused ? 1.07f : 1.0f;
+                    float scaleEase = st.ReducedMotion ? 1f : (1f - Mathf.Exp(-Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.1f) * 18f));
+                    float nextScale = Mathf.Lerp(c.FocusBg.rectTransform.localScale.x, targetScale, scaleEase);
+                    c.FocusBg.rectTransform.localScale = new Vector3(nextScale, nextScale, 1f);
+                    if (c.IconImg != null) c.IconImg.rectTransform.localScale = new Vector3(nextScale, nextScale, 1f);
+                    if (c.Label != null && c.Id != "seek" && c.Id != "title")
+                        c.Label.rectTransform.localScale = new Vector3(nextScale, nextScale, 1f);
                 }
             }
         }

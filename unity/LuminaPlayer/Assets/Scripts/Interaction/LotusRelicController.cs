@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Lumina.Core;
 using Lumina.Playback;
 using UnityEngine;
 using UnityEngine.XR;
@@ -44,6 +45,9 @@ namespace Lumina.Interaction
         private Vector3 _prevGrabPos;
         private Vector3 _grabVel;
         private bool _heldByLeft;
+        private bool _heldViaLookPinchMove;
+        private Vector3 _grabStartHandPos;
+        private Vector3 _grabStartObjPos;
         private float _freeElapsed;
         private bool _returning;
         private float _returnAge;
@@ -144,9 +148,34 @@ namespace Lumina.Interaction
 
             if (!IsActive || _relicGo == null) return;
 
-            // Living flame flicker & lacquer spark modulation (exact lotus.js formula)
+            // Living flame flicker & lacquer spark modulation (exact lotus.js formula + spatial hover glow)
             float t = Time.time;
             float spark = 0.57f + 0.13f * Mathf.Sin(4f * t) + 0.08f * Mathf.Cos(7f * t) + (IsHeld ? 0.23f : 0f);
+
+            Ray ray = default;
+            bool pressed = false;
+            bool isLeftRay = false;
+            bool hasRay = input != null && input.TryResolveUiPointer(RaycastRelicDistance, out ray, out pressed, out isLeftRay);
+
+            if (!IsHeld && hasRay && _col != null && _col.Raycast(ray, out RaycastHit relicHit, 6f))
+            {
+                PointerOverRelic = true;
+                input.ReportInteractiveHover("prop:lotus", relicHit.point, relicHit.distance);
+                spark += 0.18f;
+                if (pressed)
+                {
+                    IsHeld = true;
+                    _heldByLeft = isLeftRay;
+                    _returning = false;
+                    _freeElapsed = 0f;
+                    if (_rb != null) _rb.isKinematic = true;
+                    _prevGrabPos = _relicGo.transform.position;
+                    _grabStartObjPos = _relicGo.transform.position;
+                    bool gazeMode = input.CurrentGazeMode == GazePointerMode.EyeGaze || input.CurrentGazeMode == GazePointerMode.HeadGaze;
+                    _heldViaLookPinchMove = gazeMode && input.TryGetGrabHandPose(_heldByLeft, out _grabStartHandPos, out _, out _);
+                }
+            }
+
             for (int i = 0; i < _lotusMats.Count; i++)
                 _lotusMats[i].SetFloat(IdSpark, spark);
 
@@ -156,66 +185,82 @@ namespace Lumina.Interaction
                 _flameTransform.localScale = new Vector3(1f, 0.87f + 0.18f * spark, 1f);
             }
 
-            Ray ray = default;
-            bool pressed = false;
-            bool isLeftRay = false;
-            bool hasRay = input != null && input.TryResolveUiPointer(RaycastRelicDistance, out ray, out pressed, out isLeftRay);
-
-            if (!IsHeld && hasRay && _col != null && _col.Raycast(ray, out _, 6f))
-            {
-                PointerOverRelic = true;
-                if (pressed)
-                {
-                    IsHeld = true;
-                    _heldByLeft = isLeftRay;
-                    _returning = false;
-                    _freeElapsed = 0f;
-                    if (_rb != null) _rb.isKinematic = true;
-                    _prevGrabPos = _relicGo.transform.position;
-                }
-            }
+            float targetRelicScale = (PointerOverRelic && !IsHeld) ? 1.54f : 1.45f;
+            _relicGo.transform.localScale = Vector3.Lerp(_relicGo.transform.localScale, Vector3.one * targetRelicScale, 1f - Mathf.Exp(-dt * 14f));
 
             bool readyOnFloor = false;
             if (IsHeld)
             {
+                Vector3 holdTarget = _relicGo.transform.position;
+                Vector3 handVel = Vector3.zero;
+                bool hasHoldRay = false;
                 Ray holdRay = ray;
-                bool hasHoldRay = hasRay;
-                if (XRSettings.isDeviceActive)
-                {
-                    hasHoldRay = _heldByLeft
-                        ? input.TryGetLeftPointerRay(out holdRay)
-                        : input.TryGetRightPointerRay(out holdRay);
-                }
-                bool held = XRSettings.isDeviceActive
-                    ? (_heldByLeft ? input.LeftTriggerHeld : input.RightTriggerHeld)
-                    : input.DesktopLeftClickHeld;
-                bool released = XRSettings.isDeviceActive
-                    ? (_heldByLeft ? input.LeftTriggerReleased : input.RightTriggerReleased)
-                    : (input.DesktopLeftClickReleased || !held);
 
-                Vector3 holdTarget = hasHoldRay ? holdRay.origin + holdRay.direction * 1.15f : _homePos;
-                if (Camera.main != null)
+                if (_heldViaLookPinchMove && input != null && input.TryGetGrabHandPose(_heldByLeft, out Vector3 handPos, out handVel, out _))
                 {
-                    Vector3 fromEye = holdTarget - Camera.main.transform.position;
-                    if (fromEye.magnitude < 0.75f)
-                        holdTarget = Camera.main.transform.position + fromEye.normalized * 0.75f;
+                    Vector3 eyePos = Camera.main != null ? Camera.main.transform.position : new Vector3(0f, 1.55f, -4.2f);
+                    Float3 tgt = LookPinchMoveCalculator.ComputeTargetPosition(
+                        new Float3(_grabStartObjPos.x, _grabStartObjPos.y, _grabStartObjPos.z),
+                        new Float3(_grabStartHandPos.x, _grabStartHandPos.y, _grabStartHandPos.z),
+                        new Float3(handPos.x, handPos.y, handPos.z),
+                        new Float3(eyePos.x, eyePos.y, eyePos.z),
+                        displacementGain: 1.55f,
+                        minEyeDistance: 0.72f,
+                        minFloorY: LotusBaseOffset);
+                    holdTarget = new Vector3(tgt.X, tgt.Y, tgt.Z);
                 }
-                Vector3 nextPos = Vector3.Lerp(_relicGo.transform.position, holdTarget, 1f - Mathf.Exp(-dt * 12f));
+                else
+                {
+                    hasHoldRay = hasRay;
+                    if (XRSettings.isDeviceActive && input != null)
+                    {
+                        hasHoldRay = _heldByLeft
+                            ? input.TryGetLeftPointerRay(out holdRay)
+                            : input.TryGetRightPointerRay(out holdRay);
+                    }
+                    holdTarget = hasHoldRay ? holdRay.origin + holdRay.direction * 1.15f : _homePos;
+                    if (Camera.main != null)
+                    {
+                        Vector3 fromEye = holdTarget - Camera.main.transform.position;
+                        if (fromEye.magnitude < 0.75f)
+                            holdTarget = Camera.main.transform.position + fromEye.normalized * 0.75f;
+                    }
+                }
+
+                bool held = input != null && input.IsGrabHandHeld(_heldByLeft);
+                bool released = input == null || input.IsGrabHandReleased(_heldByLeft);
+
+                Vector3 nextPos = Vector3.Lerp(_relicGo.transform.position, holdTarget, 1f - Mathf.Exp(-dt * 14f));
                 if (dt > 1e-4f) _grabVel = (nextPos - _prevGrabPos) / dt;
                 _prevGrabPos = nextPos;
                 _relicGo.transform.position = nextPos;
                 _relicGo.transform.Rotate(0f, dt * 36f, 0f, Space.World);
 
-                if (released || (!XRSettings.isDeviceActive && !held))
+                if (released || (!XRSettings.isDeviceActive && !input.IsGazeSimulationActive && !held))
                 {
+                    bool wasLookPinch = _heldViaLookPinchMove;
                     IsHeld = false;
                     _heldByLeft = false;
+                    _heldViaLookPinchMove = false;
                     _freeElapsed = 0f;
                     if (_rb != null)
                     {
                         _rb.isKinematic = false;
-                        Vector3 throwVel = hasHoldRay ? (holdRay.direction * 4.21f + new Vector3(0f, 2.24f, 0f)) : _grabVel;
-                        if (throwVel.magnitude > 5.5f) throwVel = throwVel.normalized * 5.5f;
+                        Vector3 throwVel;
+                        if (wasLookPinch)
+                        {
+                            Vector3 headFwd = Camera.main != null ? Camera.main.transform.forward : Vector3.forward;
+                            Vector3 effectiveVel = handVel.sqrMagnitude > _grabVel.sqrMagnitude ? handVel : _grabVel;
+                            Float3 tv = LookPinchMoveCalculator.ComputeThrowVelocity(
+                                new Float3(effectiveVel.x, effectiveVel.y, effectiveVel.z),
+                                new Float3(headFwd.x, headFwd.y, headFwd.z));
+                            throwVel = new Vector3(tv.X, tv.Y, tv.Z);
+                        }
+                        else
+                        {
+                            throwVel = hasHoldRay ? (holdRay.direction * 4.21f + new Vector3(0f, 2.24f, 0f)) : _grabVel;
+                            if (throwVel.magnitude > 5.5f) throwVel = throwVel.normalized * 5.5f;
+                        }
                         _rb.linearVelocity = throwVel;
                     }
                 }

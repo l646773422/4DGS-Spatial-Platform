@@ -32,6 +32,11 @@ namespace Lumina.Interaction
         private Material _lensRingMat;
         private GrabbableGaussianProp _heldProp;
         private bool _heldByLeft;
+        private bool _heldViaLookPinchMove;
+        private Vector3 _grabStartHandPos;
+        private Vector3 _grabStartObjPos;
+        private Vector3 _prevPropPos;
+        private Vector3 _propGrabVel;
         private float _grabDistance = 1.2f;
 
         private Vector3 _savedStageActorPos;
@@ -206,73 +211,124 @@ namespace Lumina.Interaction
             // Update actor hem brush when controller or pointer is near actor skirt
             UpdateHemBrush(hasRay, ray, input);
 
-            // Held 3DGS prop tracking & release (drop immediately if dissolved out of time window)
+            // Held 3DGS prop tracking & release (VisionOS Look-Pinch-Move in Gaze mode, ray-follow in LegacyRay/Desktop)
             if (_heldProp != null)
             {
                 if (!_heldProp.gameObject.activeInHierarchy || !_heldProp.IsHeld)
                 {
                     _heldProp = null;
                     _heldByLeft = false;
+                    _heldViaLookPinchMove = false;
                 }
                 else
                 {
-                    Ray holdRay = ray;
-                    bool hasHoldRay = hasRay;
-                    if (XRSettings.isDeviceActive)
+                    Vector3 handVel = Vector3.zero;
+                    if (_heldViaLookPinchMove && input.TryGetGrabHandPose(_heldByLeft, out Vector3 handPos, out handVel, out Quaternion handRot))
                     {
-                        hasHoldRay = _heldByLeft
-                            ? input.TryGetLeftPointerRay(out holdRay)
-                            : input.TryGetRightPointerRay(out holdRay);
+                        Vector3 eyePos = Camera.main != null ? Camera.main.transform.position : new Vector3(0f, 1.55f, -4.2f);
+                        Float3 tgt = LookPinchMoveCalculator.ComputeTargetPosition(
+                            new Float3(_grabStartObjPos.x, _grabStartObjPos.y, _grabStartObjPos.z),
+                            new Float3(_grabStartHandPos.x, _grabStartHandPos.y, _grabStartHandPos.z),
+                            new Float3(handPos.x, handPos.y, handPos.z),
+                            new Float3(eyePos.x, eyePos.y, eyePos.z),
+                            displacementGain: 1.45f,
+                            minEyeDistance: 0.60f,
+                            minFloorY: 0.12f);
+                        Vector3 nextPos = Vector3.Lerp(_heldProp.transform.position, new Vector3(tgt.X, tgt.Y, tgt.Z), 1f - Mathf.Exp(-dt * 16f));
+                        if (dt > 1e-4f) _propGrabVel = (nextPos - _prevPropPos) / dt;
+                        _prevPropPos = nextPos;
+                        _heldProp.transform.position = nextPos;
+                        if (handRot != Quaternion.identity)
+                            _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, handRot, dt * 14f);
                     }
-                    if (hasHoldRay)
+                    else
                     {
-                        Vector3 target = holdRay.origin + holdRay.direction * _grabDistance;
-                        _heldProp.transform.position = Vector3.Lerp(_heldProp.transform.position, target, dt * 18f);
+                        Ray holdRay = ray;
+                        bool hasHoldRay = hasRay;
                         if (XRSettings.isDeviceActive)
                         {
-                            Quaternion ctrlRot = _heldByLeft ? input.LeftControllerRot : input.RightControllerRot;
-                            _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, ctrlRot, dt * 16f);
+                            hasHoldRay = _heldByLeft
+                                ? input.TryGetLeftPointerRay(out holdRay)
+                                : input.TryGetRightPointerRay(out holdRay);
+                        }
+                        if (hasHoldRay)
+                        {
+                            Vector3 target = holdRay.origin + holdRay.direction * _grabDistance;
+                            Vector3 nextPos = Vector3.Lerp(_heldProp.transform.position, target, dt * 18f);
+                            if (dt > 1e-4f) _propGrabVel = (nextPos - _prevPropPos) / dt;
+                            _prevPropPos = nextPos;
+                            _heldProp.transform.position = nextPos;
+                            if (XRSettings.isDeviceActive)
+                            {
+                                Quaternion ctrlRot = _heldByLeft ? input.LeftControllerRot : input.RightControllerRot;
+                                _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, ctrlRot, dt * 16f);
+                            }
                         }
                     }
-                    bool released = XRSettings.isDeviceActive
-                        ? (_heldByLeft ? input.LeftTriggerReleased : input.RightTriggerReleased)
+
+                    bool released = (XRSettings.isDeviceActive || input.IsGazeSimulationActive)
+                        ? input.IsGrabHandReleased(_heldByLeft)
                         : input.DesktopClickPressed;
                     if (released)
                     {
-                        Vector3 throwVel = XRSettings.isDeviceActive
-                            ? (_heldByLeft ? input.LeftControllerVelocity : input.RightControllerVelocity) * 1.4f
-                            : Vector3.zero;
+                        Vector3 throwVel;
+                        if (_heldViaLookPinchMove)
+                        {
+                            Vector3 headFwd = Camera.main != null ? Camera.main.transform.forward : Vector3.forward;
+                            Vector3 effVel = handVel.sqrMagnitude > _propGrabVel.sqrMagnitude ? handVel : _propGrabVel;
+                            Float3 tv = LookPinchMoveCalculator.ComputeThrowVelocity(
+                                new Float3(effVel.x, effVel.y, effVel.z),
+                                new Float3(headFwd.x, headFwd.y, headFwd.z));
+                            throwVel = new Vector3(tv.X, tv.Y, tv.Z);
+                        }
+                        else
+                        {
+                            throwVel = XRSettings.isDeviceActive
+                                ? (_heldByLeft ? input.LeftControllerVelocity : input.RightControllerVelocity) * 1.4f
+                                : Vector3.zero;
+                        }
                         _heldProp.EndGrab(throwVel);
                         _heldProp = null;
                         _heldByLeft = false;
+                        _heldViaLookPinchMove = false;
                     }
                     return;
                 }
             }
 
-            // Trigger / Click raycast dispatch: Star Core -> Grabbable 3DGS Prop -> Floor Ripple
-            if (!fireAction || !hasRay) return;
+            // Hover & Trigger/Pinch raycast dispatch: Star Core -> Grabbable 3DGS Prop -> Floor Ripple
+            if (!hasRay) return;
 
             if (Physics.Raycast(ray, out RaycastHit hit, 25f))
             {
                 if (inter.AllowIgnite && spectacle != null && spectacle.StarCoreObject != null &&
                     hit.collider.gameObject == spectacle.StarCoreObject)
                 {
-                    spectacle.TryIgniteStarCore(showTime);
+                    input.ReportInteractiveHover("prop:star_core", hit.point, hit.distance);
+                    if (fireAction) spectacle.TryIgniteStarCore(showTime);
                     return;
                 }
 
                 var prop = hit.collider.GetComponentInParent<GrabbableGaussianProp>();
                 if (inter.AllowPropGrab && prop != null && prop.isGrabbable)
                 {
-                    _heldProp = prop;
-                    _heldByLeft = isLeftRay;
-                    _grabDistance = Mathf.Clamp(hit.distance, 0.35f, 3.0f);
-                    _heldProp.BeginGrab();
+                    input.ReportInteractiveHover("prop:" + prop.name, hit.point, hit.distance);
+                    if (fireAction)
+                    {
+                        _heldProp = prop;
+                        _heldByLeft = isLeftRay;
+                        _grabDistance = Mathf.Clamp(hit.distance, 0.35f, 3.0f);
+                        _grabStartObjPos = prop.transform.position;
+                        _prevPropPos = prop.transform.position;
+                        _propGrabVel = Vector3.zero;
+                        bool gazeMode = input.CurrentGazeMode == GazePointerMode.EyeGaze || input.CurrentGazeMode == GazePointerMode.HeadGaze;
+                        _heldViaLookPinchMove = gazeMode && input.TryGetGrabHandPose(_heldByLeft, out _grabStartHandPos, out _, out _);
+                        _heldProp.BeginGrab();
+                    }
                     return;
                 }
 
-                if (inter.AllowWaveRipple && spectacle != null && hit.point.y < 0.25f)
+                if (fireAction && inter.AllowWaveRipple && spectacle != null && hit.point.y < 0.25f)
                 {
                     spectacle.TriggerWaveRipple(hit.point);
                 }

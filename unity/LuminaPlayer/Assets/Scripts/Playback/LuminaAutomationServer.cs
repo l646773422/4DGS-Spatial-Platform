@@ -493,6 +493,16 @@ namespace Lumina.Playback
                 ["xrRefreshRateHz"] = Math.Round(Lumina.XR.LuminaOpenXrHardwareFeature.ActiveRefreshRateHz, 1),
                 ["xrEyeTrackedFoveation"] = Lumina.XR.LuminaOpenXrHardwareFeature.EyeTrackedFoveationAvailable,
                 ["xrEyeGazeEnabled"] = Lumina.XR.LuminaOpenXrHardwareFeature.EyeGazeExtensionEnabled,
+                ["gazeMode"] = ctrl?.GazeModeApiName ?? "desktop",
+                ["eyeTrackingActive"] = ctrl != null && ctrl.EyeTrackingActive,
+                ["eyeTrackingSupported"] = ctrl != null && ctrl.EyeTrackingSupported,
+                ["eyeTrackingAuthorized"] = ctrl == null || ctrl.EyeTrackingAuthorized,
+                ["legacyRayEnabled"] = ctrl != null && ctrl.LegacyRayEnabled,
+                ["visibleRayBeamCount"] = ctrl != null ? ctrl.VisibleRayBeamCount : 0,
+                ["hoveredTargetId"] = ctrl?.HoveredTargetId ?? "",
+                ["reticleVisible"] = ctrl != null && ctrl.ReticleVisible,
+                ["gazeSimulated"] = ctrl != null && ctrl.IsGazeSimulationActive,
+                ["prePinchLocked"] = ctrl != null && ctrl.PrePinchLocked,
                 ["xrCompositionSuperSampling"] = Lumina.XR.LuminaOpenXrHardwareFeature.CompositionSuperSamplingActive,
                 ["inlineToneMap"] = ctrl?.xrBootstrap != null ? Math.Round(ctrl.xrBootstrap.ActiveInlineToneMap, 2) : 0.0,
                 ["globalMipBiasOffset"] = ctrl?.xrBootstrap != null ? Math.Round(ctrl.xrBootstrap.ActiveGlobalMipBiasOffset, 2) : 0.0,
@@ -548,6 +558,7 @@ namespace Lumina.Playback
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
                     "set_dynamic_shadow", "toggle_actor_fusion", "toggle_palm", "set_xray",
                     "set_debug_hud", "toggle_debug_hud",
+                    "set_gaze_sim", "gaze_confirm", "pinch_confirm", "set_legacy_ray", "simulate_eye_fallback",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
                     "toggle_mr", "toggle_lotus",
@@ -901,6 +912,103 @@ namespace Lumina.Playback
                         controller.ToggleDebugHud(persist: true);
                         detail["debugHudVisible"] = controller.DebugHudVisible;
                         detail["worldHudActive"] = controller.WorldHudPanelActive;
+                        break;
+                    }
+                    case "set_legacy_ray":
+                    {
+                        bool want = req.Enabled ?? !controller.LegacyRayEnabled;
+                        controller.SetLegacyRayEnabled(want, persist: true);
+                        detail["legacyRayEnabled"] = controller.LegacyRayEnabled;
+                        detail["gazeMode"] = controller.GazeModeApiName;
+                        detail["visibleRayBeamCount"] = controller.VisibleRayBeamCount;
+                        break;
+                    }
+                    case "set_gaze_sim":
+                    {
+                        bool simEnabled = req.Enabled ?? true;
+                        GazePointerMode? parsedMode = null;
+                        if (!string.IsNullOrWhiteSpace(req.GazeMode) &&
+                            GazePointerConfig.TryParseMode(req.GazeMode, out GazePointerMode gm))
+                        {
+                            if (gm == GazePointerMode.DesktopMouse && !req.Enabled.HasValue)
+                                simEnabled = false;
+                            else
+                                parsedMode = gm;
+                        }
+
+                        Vector3? originWs = req.Origin.HasValue
+                            ? new Vector3(req.Origin.Value.X, req.Origin.Value.Y, req.Origin.Value.Z)
+                            : (Vector3?)null;
+                        Vector3? dirWs = req.GazeDirection.HasValue
+                            ? new Vector3(req.GazeDirection.Value.X, req.GazeDirection.Value.Y, req.GazeDirection.Value.Z)
+                            : (Vector3?)null;
+
+                        if (!string.IsNullOrWhiteSpace(req.TargetId))
+                        {
+                            if (!controller.ResolveGazeTargetWorldPoint(req.TargetId, out Vector3 targetPt))
+                            {
+                                tcs.TrySetResult(JsonError(400, "Bad Request", $"Cannot resolve gaze target '{req.TargetId}'."));
+                                return;
+                            }
+                            Vector3 camPos = originWs ?? (Camera.main != null ? Camera.main.transform.position : new Vector3(0f, 1.55f, -4.2f));
+                            originWs = camPos;
+                            dirWs = (targetPt - camPos).normalized;
+                            detail["resolvedTargetPoint"] = new JArray(Math.Round(targetPt.x, 3), Math.Round(targetPt.y, 3), Math.Round(targetPt.z, 3));
+                        }
+                        else if (req.LookAt.HasValue)
+                        {
+                            Vector3 camPos = originWs ?? (Camera.main != null ? Camera.main.transform.position : new Vector3(0f, 1.55f, -4.2f));
+                            Vector3 lookPt = new Vector3(req.LookAt.Value.X, req.LookAt.Value.Y, req.LookAt.Value.Z);
+                            originWs = camPos;
+                            dirWs = (lookPt - camPos).normalized;
+                        }
+
+                        controller.ConfigureGazeSimulationFromAutomation(
+                            enabled: simEnabled,
+                            mode: parsedMode,
+                            eyeTracked: req.EyeTracked,
+                            forceHeadFallback: parsedMode == GazePointerMode.HeadGaze ? true : (parsedMode == GazePointerMode.EyeGaze ? false : (bool?)null),
+                            originWS: originWs,
+                            directionWS: dirWs,
+                            pinchClose01: req.PinchClose01);
+
+                        if (req.Confirm == true)
+                        {
+                            bool left = string.Equals(req.Hand, "left", StringComparison.OrdinalIgnoreCase);
+                            controller.QueueSimulatedConfirmFromAutomation(leftHand: left);
+                        }
+
+                        detail["gazeSimulated"] = controller.IsGazeSimulationActive;
+                        detail["gazeMode"] = controller.GazeModeApiName;
+                        detail["eyeTrackingActive"] = controller.EyeTrackingActive;
+                        detail["legacyRayEnabled"] = controller.LegacyRayEnabled;
+                        detail["visibleRayBeamCount"] = controller.VisibleRayBeamCount;
+                        detail["hoveredTargetId"] = controller.HoveredTargetId;
+                        detail["reticleVisible"] = controller.ReticleVisible;
+                        break;
+                    }
+                    case "gaze_confirm":
+                    case "pinch_confirm":
+                    {
+                        bool left = string.Equals(req.Hand, "left", StringComparison.OrdinalIgnoreCase);
+                        controller.QueueSimulatedConfirmFromAutomation(leftHand: left);
+                        detail["confirmed"] = true;
+                        detail["hand"] = left ? "left" : "right";
+                        detail["hoveredTargetId"] = controller.HoveredTargetId;
+                        break;
+                    }
+                    case "simulate_eye_fallback":
+                    {
+                        bool fallback = req.Enabled ?? true;
+                        controller.ConfigureGazeSimulationFromAutomation(
+                            enabled: true,
+                            mode: fallback ? GazePointerMode.HeadGaze : GazePointerMode.EyeGaze,
+                            eyeTracked: !fallback,
+                            forceHeadFallback: fallback);
+                        detail["fallbackActive"] = fallback;
+                        detail["gazeMode"] = controller.GazeModeApiName;
+                        detail["eyeTrackingActive"] = controller.EyeTrackingActive;
+                        detail["reticleVisible"] = controller.ReticleVisible;
                         break;
                     }
                     case "click_dock":

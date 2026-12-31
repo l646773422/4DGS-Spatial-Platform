@@ -36,6 +36,19 @@ namespace Lumina.XR
         public float HandPinchDistance { get; private set; } = 1f;
         public Vector3 HandAimVelocity { get; private set; }
 
+        // Independent per-hand bare-hand pinch & 3D anchor (for ambidextrous Eye/Head-Gaze + Look-Pinch-Move)
+        public bool LeftHandPinchHeld { get; private set; }
+        public bool LeftHandPinchOpen { get; private set; } = true;
+        public float LeftHandPinchDistance { get; private set; } = 1f;
+        public Vector3 LeftHandPinchPos { get; private set; }
+        public Vector3 LeftHandVelocity { get; private set; }
+
+        public bool RightHandPinchHeld { get; private set; }
+        public bool RightHandPinchOpen { get; private set; } = true;
+        public float RightHandPinchDistance { get; private set; } = 1f;
+        public Vector3 RightHandPinchPos { get; private set; }
+        public Vector3 RightHandVelocity { get; private set; }
+
         public string ActiveSkinLabel => skinMode switch
         {
             1 => "冰晶磨砂 (Frosted)",
@@ -75,6 +88,8 @@ namespace Lumina.XR
         private bool _hasPrevLeft, _hasPrevRight;
         private bool _loggedSubsystemStatus;
         private bool _prevPinchHeld;
+        private bool _prevLeftPinchHeld;
+        private bool _prevRightPinchHeld;
         private Vector3 _smoothedAimDir = Vector3.forward;
         private bool _hasSmoothedAim;
 
@@ -113,6 +128,14 @@ namespace Lumina.XR
                 HandPinchHeld = false;
                 HandPinchOpen = true;
                 _prevPinchHeld = false;
+                LeftHandPinchHeld = false;
+                LeftHandPinchOpen = true;
+                LeftHandPinchDistance = 1f;
+                RightHandPinchHeld = false;
+                RightHandPinchOpen = true;
+                RightHandPinchDistance = 1f;
+                _prevLeftPinchHeld = false;
+                _prevRightPinchHeld = false;
                 SetVisualActive(_leftVisual, false);
                 SetVisualActive(_rightVisual, false);
                 return;
@@ -227,6 +250,20 @@ namespace Lumina.XR
 
         private void UpdateBareHandAimAndPinch(float dt)
         {
+            EvaluateSingleHandPinch(LeftHand, ref _prevLeftPinchHeld, out bool lHeld, out bool lOpen, out float lDist, out Vector3 lPos, out Vector3 lVel);
+            LeftHandPinchHeld = lHeld;
+            LeftHandPinchOpen = lOpen;
+            LeftHandPinchDistance = lDist;
+            LeftHandPinchPos = lPos;
+            LeftHandVelocity = lVel;
+
+            EvaluateSingleHandPinch(RightHand, ref _prevRightPinchHeld, out bool rHeld, out bool rOpen, out float rDist, out Vector3 rPos, out Vector3 rVel);
+            RightHandPinchHeld = rHeld;
+            RightHandPinchOpen = rOpen;
+            RightHandPinchDistance = rDist;
+            RightHandPinchPos = rPos;
+            RightHandVelocity = rVel;
+
             HandFrame21 primary = RightHand.Tracked ? RightHand : (LeftHand.Tracked ? LeftHand : default);
             if (!primary.Tracked || primary.Joints == null || primary.Joints.Length < 21)
             {
@@ -292,6 +329,41 @@ namespace Lumina.XR
             HandAimOrigin = pinchMid;
             HandAimRotation = Quaternion.LookRotation(_smoothedAimDir, Vector3.up);
             HandAimVelocity = ToVec3(primary.PalmVelocity);
+        }
+
+        private static void EvaluateSingleHandPinch(
+            in HandFrame21 hand,
+            ref bool prevHeld,
+            out bool held,
+            out bool open,
+            out float spread,
+            out Vector3 pinchPos,
+            out Vector3 velocity)
+        {
+            if (!hand.Tracked || hand.Joints == null || hand.Joints.Length < 21)
+            {
+                held = false;
+                open = true;
+                spread = 1f;
+                pinchPos = Vector3.zero;
+                velocity = Vector3.zero;
+                prevHeld = false;
+                return;
+            }
+
+            Vector3 thumbTip = ToVec3(hand.Joints[4]);
+            Vector3 indexTip = ToVec3(hand.Joints[8]);
+            Vector3 middleTip = ToVec3(hand.Joints[12]);
+            pinchPos = (thumbTip + indexTip) * 0.5f;
+            velocity = ToVec3(hand.PalmVelocity);
+            spread = Vector3.Distance(thumbTip, indexTip);
+            float middle = Vector3.Distance(thumbTip, middleTip);
+
+            bool middleContact = middle <= 0.024f && spread >= 0.020f && spread >= middle + 0.004f;
+            bool down = spread < 0.022f && !middleContact;
+            open = spread > 0.038f && middle > 0.031f;
+            held = down || (prevHeld && !open);
+            prevHeld = held;
         }
 
         private void BuildWebSkinnedHands()

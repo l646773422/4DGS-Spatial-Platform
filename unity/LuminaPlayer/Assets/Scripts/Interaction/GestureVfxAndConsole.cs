@@ -201,10 +201,11 @@ namespace Lumina.Interaction
                 }
 
                 if (input != null && input.TryResolveUiPointer(RaycastConsoleDistance, out Ray ray, out bool clicked, out _) &&
-                    _consoleCollider != null && _consoleCollider.Raycast(ray, out _, 6.5f))
+                    _consoleCollider != null && _consoleCollider.Raycast(ray, out RaycastHit consoleHit, 6.5f))
                 {
                     PointerOverConsole = true;
                     hovered = true;
+                    input.ReportInteractiveHover("console:reality", consoleHit.point, consoleHit.distance);
                     if (clicked && Time.realtimeSinceStartup >= _consoleCooldownUntil)
                         PressConsole();
                 }

@@ -43,6 +43,81 @@ namespace Lumina.Playback
         private Vector3 _smoothedHandPos;
         private Quaternion _smoothedHandRot = Quaternion.identity;
         private readonly PointerRayArbitrator _pointerArbitrator = new PointerRayArbitrator();
+        private readonly GazeStabilizer _gazeStabilizer = new GazeStabilizer();
+
+        // Independent bare-hand left/right pinch edge state (for ambidextrous Eye/Head-Gaze confirm)
+        private bool _prevLeftBarePinch;
+        private bool _prevRightBarePinch;
+        private bool _leftBarePinchArmed;
+        private bool _rightBarePinchArmed;
+        private bool _leftBarePinchPressed;
+        private bool _leftBarePinchHeld;
+        private bool _leftBarePinchReleased;
+        private bool _rightBarePinchPressed;
+        private bool _rightBarePinchHeld;
+        private bool _rightBarePinchReleased;
+        private Vector3 _leftBarePinchPos;
+        private Vector3 _leftBareHandVel;
+        private Vector3 _rightBarePinchPos;
+        private Vector3 _rightBareHandVel;
+        private bool _hasLeftBareHand;
+        private bool _hasRightBareHand;
+        private bool _primaryButtonEdgeThisFrame;
+        private bool _uiConsumedPrimaryButtonThisFrame;
+
+        // Per-frame interactive UI/prop hover telemetry (single source of truth for reticle & automation)
+        private string _rawHoveredTargetThisFrame = "";
+        private Vector3 _rawHitPointThisFrame;
+        private float _rawHitDistThisFrame = float.MaxValue;
+        private bool _hasRawHitThisFrame;
+        private string _lastFrameHoveredTargetId = "";
+        private Vector3 _lastFrameHitPointWS;
+        private float _lastFrameHitDist;
+        private bool _lastFrameHadInteractiveHit;
+
+        // PC / Automation gaze simulation state (zero effect unless explicitly enabled)
+        private bool _gazeSimEnabled;
+        private GazePointerMode _gazeSimRequestedMode = GazePointerMode.EyeGaze;
+        private bool _gazeSimForceHeadFallback;
+        private bool _gazeSimEyeTracked = true;
+        private bool _gazeSimHasCustomRay;
+        private Vector3 _gazeSimOriginWS;
+        private Vector3 _gazeSimDirectionWS = Vector3.forward;
+        private float _gazeSimPinchClose01;
+        private bool _gazeSimPendingConfirm;
+        private bool _gazeSimPendingConfirmLeft;
+        private bool _gazeSimConfirmPressedThisFrame;
+        private bool _gazeSimConfirmHeld;
+        private bool _gazeSimConfirmReleasedThisFrame;
+        private Vector3 _gazeSimHandOffset = new Vector3(0.22f, -0.18f, 0.36f);
+        private Vector3 _gazeSimHandVel;
+
+        public GazePointerMode CurrentGazeMode { get; private set; } = GazePointerMode.DesktopMouse;
+        public bool EyeTrackingActive { get; private set; }
+        public bool EyeTrackingSupported { get; private set; }
+        public bool EyeTrackingAuthorized { get; private set; } = true;
+        public bool InBlinkHold { get; private set; }
+        public bool PrePinchLocked { get; private set; }
+        public bool LegacyRayEnabled { get; private set; } = GazePointerConfig.DefaultLegacyRayEnabled;
+        public bool IsGazeSimulationActive => _gazeSimEnabled;
+        public Vector3 CurrentGazeOriginWS { get; private set; }
+        public Vector3 CurrentGazeDirectionWS { get; private set; } = Vector3.forward;
+        public string HoveredTargetId => _hasRawHitThisFrame ? _rawHoveredTargetThisFrame : _lastFrameHoveredTargetId;
+        public bool HasInteractiveHitThisFrame => _hasRawHitThisFrame;
+        public Vector3 LastInteractiveHitPointWS => _hasRawHitThisFrame ? _rawHitPointThisFrame : _lastFrameHitPointWS;
+        public float LastInteractiveHitDistance => _hasRawHitThisFrame ? _rawHitDistThisFrame : _lastFrameHitDist;
+        public bool AnyConfirmPressed =>
+            RightTriggerPressed || LeftTriggerPressed ||
+            _rightBarePinchPressed || _leftBarePinchPressed ||
+            _gazeSimConfirmPressedThisFrame;
+        public bool AnyConfirmHeld =>
+            RightTriggerHeld || LeftTriggerHeld ||
+            _rightBarePinchHeld || _leftBarePinchHeld ||
+            _gazeSimConfirmHeld;
+        public bool AnyConfirmReleased =>
+            RightTriggerReleased || LeftTriggerReleased ||
+            _rightBarePinchReleased || _leftBarePinchReleased ||
+            _gazeSimConfirmReleasedThisFrame;
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -105,6 +180,183 @@ namespace Lumina.Playback
         public string ActivePointerSource => _lastPointerSource;
         public PointerHandSide DominantPointerHand => _pointerArbitrator.DominantHand;
 
+        public void SetLegacyRayEnabled(bool enabled)
+        {
+            LegacyRayEnabled = enabled;
+        }
+
+        public void ConfigureGazeSimulation(
+            bool enabled,
+            GazePointerMode? mode = null,
+            bool? eyeTracked = null,
+            bool? forceHeadFallback = null,
+            Vector3? originWS = null,
+            Vector3? directionWS = null,
+            float? pinchClose01 = null)
+        {
+            _gazeSimEnabled = enabled;
+            if (!enabled)
+            {
+                _gazeSimHasCustomRay = false;
+                _gazeSimPendingConfirm = false;
+                _gazeSimConfirmHeld = false;
+                _gazeSimPinchClose01 = 0f;
+                _gazeSimForceHeadFallback = false;
+                _gazeStabilizer.Reset();
+                return;
+            }
+
+            if (mode.HasValue)
+            {
+                _gazeSimRequestedMode = mode.Value;
+                if (mode.Value == GazePointerMode.HeadGaze)
+                    _gazeSimForceHeadFallback = true;
+                else if (mode.Value == GazePointerMode.EyeGaze)
+                    _gazeSimForceHeadFallback = false;
+            }
+            if (forceHeadFallback.HasValue) _gazeSimForceHeadFallback = forceHeadFallback.Value;
+            if (eyeTracked.HasValue) _gazeSimEyeTracked = eyeTracked.Value;
+            if (originWS.HasValue && directionWS.HasValue && directionWS.Value.sqrMagnitude > 1e-6f)
+            {
+                _gazeSimHasCustomRay = true;
+                _gazeSimOriginWS = originWS.Value;
+                _gazeSimDirectionWS = directionWS.Value.normalized;
+            }
+            if (pinchClose01.HasValue) _gazeSimPinchClose01 = Mathf.Clamp01(pinchClose01.Value);
+        }
+
+        public void QueueSimulatedConfirm(bool leftHand = false)
+        {
+            _gazeSimPendingConfirm = true;
+            _gazeSimPendingConfirmLeft = leftHand;
+        }
+
+        public void SetSimulatedGrabHand(Vector3 offsetFromHead, Vector3 velocity, bool held)
+        {
+            _gazeSimHandOffset = offsetFromHead;
+            _gazeSimHandVel = velocity;
+            if (!held && _gazeSimConfirmHeld) _gazeSimConfirmReleasedThisFrame = true;
+            _gazeSimConfirmHeld = held;
+        }
+
+        /// <summary>
+        /// Called by UI/prop controllers whenever the pointer hits an interactive element this frame.
+        /// Keeps the closest interactive hit as the authoritative hover target for subtle reticle &amp; telemetry.
+        /// </summary>
+        public void ReportInteractiveHover(string targetId, Vector3 hitPointWS, float distance)
+        {
+            if (string.IsNullOrEmpty(targetId)) return;
+            if (!_hasRawHitThisFrame || distance < _rawHitDistThisFrame)
+            {
+                _hasRawHitThisFrame = true;
+                _rawHoveredTargetThisFrame = targetId;
+                _rawHitPointThisFrame = hitPointWS;
+                _rawHitDistThisFrame = distance;
+            }
+        }
+
+        public void FinalizeFrameHover(float dt)
+        {
+            var aimDir = new Float3(CurrentGazeDirectionWS.x, CurrentGazeDirectionWS.y, CurrentGazeDirectionWS.z);
+            string rawId = _hasRawHitThisFrame ? _rawHoveredTargetThisFrame : null;
+            string stable = _gazeStabilizer.ResolveStableTarget(rawId, aimDir, dt, allowInstantDesktop: true);
+            _lastFrameHoveredTargetId = !string.IsNullOrEmpty(rawId) ? rawId : stable;
+            _lastFrameHadInteractiveHit = _hasRawHitThisFrame;
+            if (_hasRawHitThisFrame)
+            {
+                _lastFrameHitPointWS = _rawHitPointThisFrame;
+                _lastFrameHitDist = _rawHitDistThisFrame;
+            }
+        }
+
+        public bool ConsumePrimaryButtonIfUnusedByUi()
+        {
+            if (_primaryButtonEdgeThisFrame && !_uiConsumedPrimaryButtonThisFrame && !_hasRawHitThisFrame)
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Returns 3D hand/controller position, velocity, and rotation for VisionOS Look-Pinch-Move manipulation.
+        /// </summary>
+        public bool TryGetGrabHandPose(bool isLeftHand, out Vector3 pos, out Vector3 vel, out Quaternion rot)
+        {
+            if (XRSettings.isDeviceActive)
+            {
+                if (isLeftHand)
+                {
+                    if (_hasLeftBareHand)
+                    {
+                        pos = _leftBarePinchPos;
+                        vel = _leftBareHandVel;
+                        rot = Quaternion.identity;
+                        return true;
+                    }
+                    if (HasLeftController)
+                    {
+                        pos = LeftControllerPos;
+                        vel = LeftControllerVelocity;
+                        rot = LeftControllerRot;
+                        return true;
+                    }
+                }
+                else
+                {
+                    if (_hasRightBareHand)
+                    {
+                        pos = _rightBarePinchPos;
+                        vel = _rightBareHandVel;
+                        rot = Quaternion.identity;
+                        return true;
+                    }
+                    if (HasRightController)
+                    {
+                        pos = RightControllerPos;
+                        vel = RightControllerVelocity;
+                        rot = RightControllerRot;
+                        return true;
+                    }
+                }
+            }
+            else if (_gazeSimEnabled && Camera.main != null)
+            {
+                Transform ct = Camera.main.transform;
+                pos = ct.position + ct.right * _gazeSimHandOffset.x + ct.up * _gazeSimHandOffset.y + ct.forward * _gazeSimHandOffset.z;
+                vel = _gazeSimHandVel;
+                rot = ct.rotation;
+                return true;
+            }
+
+            pos = Vector3.zero;
+            vel = Vector3.zero;
+            rot = Quaternion.identity;
+            return false;
+        }
+
+        public bool IsGrabHandHeld(bool isLeftHand)
+        {
+            if (XRSettings.isDeviceActive)
+            {
+                return isLeftHand
+                    ? (LeftTriggerHeld || _leftBarePinchHeld)
+                    : (RightTriggerHeld || _rightBarePinchHeld);
+            }
+            if (_gazeSimEnabled) return _gazeSimConfirmHeld;
+            return DesktopLeftClickHeld;
+        }
+
+        public bool IsGrabHandReleased(bool isLeftHand)
+        {
+            if (XRSettings.isDeviceActive)
+            {
+                return isLeftHand
+                    ? (LeftTriggerReleased || _leftBarePinchReleased)
+                    : (RightTriggerReleased || _rightBarePinchReleased);
+            }
+            if (_gazeSimEnabled) return _gazeSimConfirmReleasedThisFrame || !_gazeSimConfirmHeld;
+            return DesktopLeftClickReleased || !DesktopLeftClickHeld;
+        }
+
         /// <summary>
         /// Disarms the pinch/trigger edge detector (matching Web AmbidextrousInputRouter.reset())
         /// so entering Cinema Lobby or Theatre NEVER fires a stray click until the user opens their hand/releases trigger.
@@ -113,12 +365,20 @@ namespace Lumina.Playback
         {
             _rightTriggerArmed = false;
             _leftTriggerArmed = false;
+            _leftBarePinchArmed = false;
+            _rightBarePinchArmed = false;
             _prevRightTrigger = false;
             _prevLeftTrigger = false;
+            _prevLeftBarePinch = false;
+            _prevRightBarePinch = false;
             RightTriggerPressed = false;
             RightTriggerHeld = false;
             LeftTriggerPressed = false;
             LeftTriggerHeld = false;
+            _leftBarePinchPressed = false;
+            _leftBarePinchHeld = false;
+            _rightBarePinchPressed = false;
+            _rightBarePinchHeld = false;
             _pointerArbitrator.Reset();
         }
 
@@ -156,8 +416,10 @@ namespace Lumina.Playback
         }
 
         /// <summary>
-        /// Ambidextrous UI ray resolver: tests both Right (controller or bare-hand aim) and Left controller rays
-        /// via PointerRayArbitrator so either hand can hover and click any UI panel seamlessly without conflicts.
+        /// Unified Wave 5 UI/prop pointer resolver:
+        /// - EyeGaze / HeadGaze (default XR &amp; PC gaze sim): stabilized gaze ray + ANY-hand Pinch / Trigger / A-button confirm (NO dwell-to-click).
+        /// - LegacyRay (debug toggle ON): ambidextrous Left/Right controller or bare-hand ray via PointerRayArbitrator.
+        /// - DesktopMouse (default PC): standard ScreenPointToRay + Left Click.
         /// hitDistanceTester returns hit distance (&gt;= 0) on hit, or negative (&lt; 0) on miss.
         /// </summary>
         public bool TryResolveUiPointer(
@@ -170,11 +432,40 @@ namespace Lumina.Playback
             clicked = false;
             isLeftHand = false;
 
-            if (!XRSettings.isDeviceActive)
+            if (CurrentGazeMode == GazePointerMode.DesktopMouse)
             {
                 if (!TryGetDesktopPointerRay(out Ray deskRay)) return false;
                 activeRay = deskRay;
                 clicked = DesktopLeftClickPressed;
+                return true;
+            }
+
+            if (CurrentGazeMode == GazePointerMode.EyeGaze || CurrentGazeMode == GazePointerMode.HeadGaze)
+            {
+                activeRay = new Ray(CurrentGazeOriginWS, CurrentGazeDirectionWS);
+                float hitDist = hitDistanceTester != null ? hitDistanceTester(activeRay) : -1f;
+                bool hitUi = hitDist >= 0f;
+
+                bool leftConfirm = LeftTriggerPressed || _leftBarePinchPressed || (_gazeSimConfirmPressedThisFrame && _gazeSimPendingConfirmLeft);
+                bool rightConfirm = RightTriggerPressed || _rightBarePinchPressed || (_gazeSimConfirmPressedThisFrame && !_gazeSimPendingConfirmLeft);
+                bool aButtonConfirm = hitUi && _primaryButtonEdgeThisFrame;
+
+                if (aButtonConfirm)
+                {
+                    _uiConsumedPrimaryButtonThisFrame = true;
+                }
+
+                clicked = leftConfirm || rightConfirm || aButtonConfirm;
+                isLeftHand = leftConfirm && !rightConfirm;
+                return true;
+            }
+
+            // LegacyRay debug mode
+            if (!XRSettings.isDeviceActive && _gazeSimEnabled)
+            {
+                activeRay = new Ray(CurrentGazeOriginWS, CurrentGazeDirectionWS);
+                clicked = _gazeSimConfirmPressedThisFrame || DesktopLeftClickPressed;
+                isLeftHand = _gazeSimPendingConfirmLeft;
                 return true;
             }
 
@@ -200,22 +491,36 @@ namespace Lumina.Playback
             if (arb.ActiveSide == PointerHandSide.Left && hasLeft)
             {
                 activeRay = lRay;
-                clicked = arb.Clicked;
+                clicked = arb.Clicked || (lDist >= 0f && _primaryButtonEdgeThisFrame);
+                if (lDist >= 0f && _primaryButtonEdgeThisFrame) _uiConsumedPrimaryButtonThisFrame = true;
                 isLeftHand = true;
                 return true;
             }
             if (arb.ActiveSide == PointerHandSide.Right && hasRight)
             {
                 activeRay = rRay;
-                clicked = arb.Clicked;
+                clicked = arb.Clicked || (rDist >= 0f && _primaryButtonEdgeThisFrame);
+                if (rDist >= 0f && _primaryButtonEdgeThisFrame) _uiConsumedPrimaryButtonThisFrame = true;
                 isLeftHand = false;
                 return true;
             }
             return false;
         }
 
-        public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null)
+        public void Poll(XrOriginRig xrOrigin = null, OpenXrHandsBridge hands = null, OpenXrEyeGazeBridge eyeGaze = null)
         {
+            _hasRawHitThisFrame = false;
+            _rawHoveredTargetThisFrame = "";
+            _rawHitDistThisFrame = float.MaxValue;
+            _primaryButtonEdgeThisFrame = false;
+            _uiConsumedPrimaryButtonThisFrame = false;
+            _gazeSimConfirmPressedThisFrame = false;
+            _gazeSimConfirmReleasedThisFrame = false;
+            _leftBarePinchPressed = false;
+            _leftBarePinchReleased = false;
+            _rightBarePinchPressed = false;
+            _rightBarePinchReleased = false;
+
             PlayPausePressed = false;
             RestartPressed = false;
             NextShowPressed = false;
@@ -352,6 +657,11 @@ namespace Lumina.Playback
             {
                 RightTriggerHeld = false;
                 LeftTriggerHeld = false;
+                _leftBarePinchHeld = false;
+                _rightBarePinchHeld = false;
+                _hasLeftBareHand = false;
+                _hasRightBareHand = false;
+                UpdateGazePipeline(eyeGaze: null, dt: Time.unscaledDeltaTime);
                 return;
             }
 
@@ -621,7 +931,13 @@ namespace Lumina.Playback
                 Debug.Log($"[Lumina.Input] VR Left Click PRESSED origin={LeftControllerPos:F2} dir={(LeftControllerRot * Vector3.forward):F2}");
             }
 
-            if (primary && !_prevPrimary) PlayPausePressed = true;
+            if (primary && !_prevPrimary)
+            {
+                _primaryButtonEdgeThisFrame = true;
+                // In Eye/Head gaze mode, A-button confirms hovered UI; Play/Pause fires only if UI didn't claim it.
+                if (CurrentGazeMode == GazePointerMode.LegacyRay || CurrentGazeMode == GazePointerMode.DesktopMouse)
+                    PlayPausePressed = true;
+            }
             if (secondary && !_prevSecondary) NextShowPressed = true;
             if (leftPrimary && !_prevLeftPrimary) CycleXrayPressed = true;
             if (leftSecondary && !_prevLeftSecondary) SwapActorPressed = true;
@@ -638,6 +954,146 @@ namespace Lumina.Playback
             _prevMenu = menu;
             _prevRightTrigger = nextHeld;
             _prevLeftTrigger = nextLeftHeld;
+
+            UpdatePerHandBarePinch(hands);
+            UpdateGazePipeline(eyeGaze, Time.unscaledDeltaTime);
+        }
+
+        private void UpdatePerHandBarePinch(OpenXrHandsBridge hands)
+        {
+            if (hands == null || !XRSettings.isDeviceActive)
+            {
+                _hasLeftBareHand = false;
+                _hasRightBareHand = false;
+                _leftBarePinchHeld = false;
+                _rightBarePinchHeld = false;
+                _prevLeftBarePinch = false;
+                _prevRightBarePinch = false;
+                return;
+            }
+
+            _hasLeftBareHand = hands.LeftHand.Tracked;
+            _hasRightBareHand = hands.RightHand.Tracked;
+            _leftBarePinchPos = hands.LeftHandPinchPos;
+            _leftBareHandVel = hands.LeftHandVelocity;
+            _rightBarePinchPos = hands.RightHandPinchPos;
+            _rightBareHandVel = hands.RightHandVelocity;
+
+            bool lHeld = _hasLeftBareHand && hands.LeftHandPinchHeld;
+            bool lOpen = !_hasLeftBareHand || hands.LeftHandPinchOpen;
+            _leftBarePinchPressed = _leftBarePinchArmed && lHeld && !_prevLeftBarePinch;
+            _leftBarePinchReleased = !lHeld && _prevLeftBarePinch;
+            _leftBarePinchHeld = lHeld;
+            if (lOpen) _leftBarePinchArmed = true;
+            _prevLeftBarePinch = lHeld;
+
+            bool rHeld = _hasRightBareHand && hands.RightHandPinchHeld;
+            bool rOpen = !_hasRightBareHand || hands.RightHandPinchOpen;
+            _rightBarePinchPressed = _rightBarePinchArmed && rHeld && !_prevRightBarePinch;
+            _rightBarePinchReleased = !rHeld && _prevRightBarePinch;
+            _rightBarePinchHeld = rHeld;
+            if (rOpen) _rightBarePinchArmed = true;
+            _prevRightBarePinch = rHeld;
+
+            float lClose = _hasLeftBareHand ? Mathf.Clamp01(1f - (hands.LeftHandPinchDistance - 0.020f) / 0.048f) : 0f;
+            float rClose = _hasRightBareHand ? Mathf.Clamp01(1f - (hands.RightHandPinchDistance - 0.020f) / 0.048f) : 0f;
+            PinchClose01 = Mathf.Max(PinchClose01, Mathf.Max(lClose, rClose));
+        }
+
+        private void UpdateGazePipeline(OpenXrEyeGazeBridge eyeGaze, float dt)
+        {
+            Camera cam = Camera.main;
+            Vector3 headOrigin = cam != null ? cam.transform.position : new Vector3(0f, 1.55f, -4.2f);
+            Vector3 headDir = cam != null ? cam.transform.forward : Vector3.forward;
+
+            if (!XRSettings.isDeviceActive)
+            {
+                if (_gazeSimPendingConfirm)
+                {
+                    _gazeSimPendingConfirm = false;
+                    _gazeSimConfirmPressedThisFrame = true;
+                    _pinchPulseTimer = 0.26f;
+                }
+
+                if (!_gazeSimEnabled)
+                {
+                    CurrentGazeMode = GazePointerMode.DesktopMouse;
+                    EyeTrackingActive = false;
+                    EyeTrackingSupported = false;
+                    EyeTrackingAuthorized = true;
+                    InBlinkHold = false;
+                    PrePinchLocked = false;
+                    CurrentGazeOriginWS = headOrigin;
+                    CurrentGazeDirectionWS = headDir;
+                    return;
+                }
+
+                Vector3 simOrigin = _gazeSimHasCustomRay ? _gazeSimOriginWS : headOrigin;
+                Vector3 simDir = _gazeSimHasCustomRay ? _gazeSimDirectionWS : headDir;
+                bool simLegacy = LegacyRayEnabled || _gazeSimRequestedMode == GazePointerMode.LegacyRay;
+                bool simForceHead = _gazeSimForceHeadFallback || _gazeSimRequestedMode == GazePointerMode.HeadGaze;
+
+                EyeTrackingSupported = !simForceHead;
+                EyeTrackingAuthorized = !simForceHead;
+                PinchClose01 = Mathf.Max(PinchClose01, _gazeSimPinchClose01);
+
+                GazeFrameOutput simOut = _gazeStabilizer.Step(new GazeFrameInput(
+                    isXrOrSimulated: true,
+                    legacyRayEnabled: simLegacy,
+                    eyeHardwareSupported: EyeTrackingSupported,
+                    eyePermissionAuthorized: EyeTrackingAuthorized,
+                    eyeTracked: _gazeSimEyeTracked,
+                    rawEyeOrigin: new Float3(simOrigin.x, simOrigin.y, simOrigin.z),
+                    rawEyeDirection: new Float3(simDir.x, simDir.y, simDir.z),
+                    headOrigin: new Float3(simOrigin.x, simOrigin.y, simOrigin.z),
+                    headDirection: new Float3(simDir.x, simDir.y, simDir.z),
+                    pinchClose01: PinchClose01,
+                    confirmPressed: _gazeSimConfirmPressedThisFrame,
+                    deltaTime: dt,
+                    forceHeadGazeFallback: simForceHead));
+
+                CurrentGazeMode = simOut.Mode;
+                EyeTrackingActive = simOut.EyeTrackingActive;
+                InBlinkHold = simOut.InBlinkHold;
+                PrePinchLocked = simOut.PrePinchLocked;
+                CurrentGazeOriginWS = new Vector3(simOut.AimOrigin.X, simOut.AimOrigin.Y, simOut.AimOrigin.Z);
+                CurrentGazeDirectionWS = new Vector3(simOut.AimDirection.X, simOut.AimDirection.Y, simOut.AimDirection.Z).normalized;
+                return;
+            }
+
+            // Real XR device (PICO B3110 / PICO 4 Ultra / OpenXR HMD)
+            EyeTrackingSupported = eyeGaze != null && eyeGaze.IsHardwareSupported;
+            EyeTrackingAuthorized = eyeGaze == null || eyeGaze.IsPermissionAuthorized;
+            bool eyeTracked = eyeGaze != null && eyeGaze.IsTracked;
+            Vector3 eyeOrigin = eyeTracked ? eyeGaze.EyeOriginWS : headOrigin;
+            Vector3 eyeDir = eyeTracked ? eyeGaze.EyeDirectionWS : headDir;
+
+            GazeFrameOutput xrOut = _gazeStabilizer.Step(new GazeFrameInput(
+                isXrOrSimulated: true,
+                legacyRayEnabled: LegacyRayEnabled,
+                eyeHardwareSupported: EyeTrackingSupported,
+                eyePermissionAuthorized: EyeTrackingAuthorized,
+                eyeTracked: eyeTracked,
+                rawEyeOrigin: new Float3(eyeOrigin.x, eyeOrigin.y, eyeOrigin.z),
+                rawEyeDirection: new Float3(eyeDir.x, eyeDir.y, eyeDir.z),
+                headOrigin: new Float3(headOrigin.x, headOrigin.y, headOrigin.z),
+                headDirection: new Float3(headDir.x, headDir.y, headDir.z),
+                pinchClose01: PinchClose01,
+                confirmPressed: AnyConfirmPressed || _primaryButtonEdgeThisFrame,
+                deltaTime: dt));
+
+            GazePointerMode prevMode = CurrentGazeMode;
+            CurrentGazeMode = xrOut.Mode;
+            EyeTrackingActive = xrOut.EyeTrackingActive;
+            InBlinkHold = xrOut.InBlinkHold;
+            PrePinchLocked = xrOut.PrePinchLocked;
+            CurrentGazeOriginWS = new Vector3(xrOut.AimOrigin.X, xrOut.AimOrigin.Y, xrOut.AimOrigin.Z);
+            CurrentGazeDirectionWS = new Vector3(xrOut.AimDirection.X, xrOut.AimDirection.Y, xrOut.AimDirection.Z).normalized;
+
+            if (prevMode != CurrentGazeMode)
+            {
+                Debug.Log($"[Lumina.Gaze] Pointer mode switched {prevMode} -> {CurrentGazeMode} (eyeSupported={EyeTrackingSupported}, eyeAuth={EyeTrackingAuthorized}, eyeTracked={eyeTracked}, legacyRay={LegacyRayEnabled})");
+            }
         }
 
         private void ApplyHandRayAntiJitter(Vector3 rawPos, Quaternion rawRot, float pinchClose01, float dt)

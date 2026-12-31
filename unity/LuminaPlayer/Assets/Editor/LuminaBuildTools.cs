@@ -252,6 +252,7 @@ namespace Lumina.Editor
                 "Lumina/XiataFoliage",
                 "Lumina/PanoramaMeadowSky",
                 "Lumina/HybridGrass",
+                "Lumina/PointerRaySoft",
                 "Skybox/6 Sided",
                 "UI/Default"
             };
@@ -578,6 +579,8 @@ namespace Lumina.Editor
 
             var handsBridge = appGo.AddComponent<OpenXrHandsBridge>();
             handsBridge.xrOrigin = xrOrigin;
+            var eyeGazeBridge = appGo.AddComponent<OpenXrEyeGazeBridge>();
+            eyeGazeBridge.xrOrigin = xrOrigin;
             var pointerRay = appGo.AddComponent<XrPointerRayVisual>();
             var nativeAtmosphere = appGo.AddComponent<NativeStageAtmosphere>();
             xrBoot.xrOrigin = xrOrigin;
@@ -606,6 +609,7 @@ namespace Lumina.Editor
             controller.viewingZoneGuide = viewingGuide;
             controller.openingCeremony = openingCeremony;
             controller.handsBridge = handsBridge;
+            controller.eyeGazeBridge = eyeGazeBridge;
             controller.xrOrigin = xrOrigin;
             controller.pointerRay = pointerRay;
             controller.nativeAtmosphere = nativeAtmosphere;

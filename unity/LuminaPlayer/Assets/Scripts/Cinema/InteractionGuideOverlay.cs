@@ -171,18 +171,29 @@ namespace Lumina.Cinema
             UpdateSpriteFrames(Time.unscaledTimeAsDouble);
 
             bool hitClose = false;
+            RaycastHit closeHit = default;
             bool clicked = false;
             if (input != null && input.TryResolveUiPointer(RaycastCloseDistance, out Ray ray, out bool ptrClicked, out _))
             {
-                hitClose = _closeCollider != null && _closeCollider.Raycast(ray, out _, 10f);
+                hitClose = _closeCollider != null && _closeCollider.Raycast(ray, out closeHit, 10f);
                 clicked = ptrClicked;
             }
 
             PointerOverGuide = hitClose;
+            if (hitClose)
+            {
+                input?.ReportInteractiveHover("guide:close", closeHit.point, closeHit.distance);
+            }
             if (hitClose != _closeHovered)
             {
                 _closeHovered = hitClose;
                 if (_closeBtnBg != null) _closeBtnBg.texture = hitClose ? _btnHoverTex : _btnTex;
+            }
+            if (_closeBtnBg != null)
+            {
+                float targetScale = hitClose ? 1.045f : 1.0f;
+                float next = Mathf.Lerp(_closeBtnBg.rectTransform.localScale.x, targetScale, 1f - Mathf.Exp(-Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.1f) * 18f));
+                _closeBtnBg.rectTransform.localScale = new Vector3(next, next, 1f);
             }
 
             if (clicked && hitClose)
@@ -386,7 +397,7 @@ namespace Lumina.Cinema
 
             // Bottom dismiss button + keyboard / left-right controller hint
             LuminaUiHelper.AddUiText(_root.transform, "FooterHint",
-                "左/右手柄射线均可悬停点击 · 键盘 C 换装 · S 快打响指 · Shift+S 蓄力响指 · F1 开关指引",
+                "眼动/头瞄注视按钮 + 任意手捏合或扣扳机/A键确认 · 键盘 C 换装 · S 响指 · F1 开关指引",
                 20, LuminaUiHelper.Hex(0x94A3B8), TextAnchor.MiddleLeft,
                 new Vector2(0.04f, 0.035f), new Vector2(0.67f, 0.115f), Vector2.zero, Vector2.zero);
 

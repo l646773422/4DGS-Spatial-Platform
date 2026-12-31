@@ -31,6 +31,7 @@ namespace Lumina.Cinema
         public event Action<QualityPresetId> OnPresetSelected;
         public event Action<GraphicsQualitySettings> OnSettingsChanged;
         public event Action OnResetDefaults;
+        public event Action<bool> OnLegacyRayToggled;
 
         private sealed class ButtonEntry
         {
@@ -39,6 +40,8 @@ namespace Lumina.Cinema
             public RawImage Bg;
             public Text Label;
         }
+
+        private bool _legacyRayEnabled = GazePointerConfig.DefaultLegacyRayEnabled;
 
         private GameObject _root;
         private readonly List<ButtonEntry> _buttons = new List<ButtonEntry>(24);
@@ -77,6 +80,31 @@ namespace Lumina.Cinema
             RefreshVisuals();
         }
 
+        public void SyncLegacyRayEnabled(bool enabled)
+        {
+            _legacyRayEnabled = enabled;
+            RefreshVisuals();
+        }
+
+        public bool TryGetTargetWorldPoint(string buttonId, out Vector3 worldPoint)
+        {
+            worldPoint = Vector3.zero;
+            if (!IsOpen || string.IsNullOrEmpty(buttonId)) return false;
+            string norm = buttonId.StartsWith("quality:", StringComparison.OrdinalIgnoreCase)
+                ? buttonId.Substring("quality:".Length)
+                : buttonId;
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var btn = _buttons[i];
+                if (btn.Collider != null && string.Equals(btn.Id, norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    worldPoint = btn.Collider.bounds.center;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public void SetOpen(bool open)
         {
             IsOpen = open;
@@ -103,10 +131,11 @@ namespace Lumina.Cinema
             if (!IsOpen || _root == null) return;
 
             string hitId = null;
+            Vector3 hitPointWS = Vector3.zero;
+            float best = 10f;
             bool clicked = false;
             if (input != null && input.TryResolveUiPointer(RaycastPanelDistance, out Ray ray, out bool ptrClicked, out _))
             {
-                float best = 10f;
                 for (int i = 0; i < _buttons.Count; i++)
                 {
                     var btn = _buttons[i];
@@ -114,16 +143,36 @@ namespace Lumina.Cinema
                     {
                         best = hit.distance;
                         hitId = btn.Id;
+                        hitPointWS = hit.point;
                     }
                 }
                 clicked = ptrClicked;
             }
 
             PointerOverPanel = !string.IsNullOrEmpty(hitId);
+            if (PointerOverPanel)
+            {
+                input?.ReportInteractiveHover("quality:" + hitId, hitPointWS, best);
+            }
             if (hitId != HoveredButtonId)
             {
                 HoveredButtonId = hitId;
                 RefreshVisuals();
+            }
+
+            // Smooth spatial micro-scale highlight for hovered buttons (zero-ray gaze clarity)
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.1f);
+            float scaleEase = 1f - Mathf.Exp(-dt * 18f);
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var btn = _buttons[i];
+                if (btn.Bg == null) continue;
+                float targetScale = btn.Id == HoveredButtonId ? 1.045f : 1.0f;
+                Vector3 cur = btn.Bg.rectTransform.localScale;
+                float next = Mathf.Lerp(cur.x, targetScale, scaleEase);
+                btn.Bg.rectTransform.localScale = new Vector3(next, next, 1f);
+                if (btn.Label != null)
+                    btn.Label.rectTransform.localScale = new Vector3(next, next, 1f);
             }
 
             if (clicked && !string.IsNullOrEmpty(hitId))
@@ -173,6 +222,13 @@ namespace Lumina.Cinema
             if (id == "preset:high")
             {
                 OnPresetSelected?.Invoke(QualityPresetId.High);
+                return;
+            }
+            if (id == "debug:legacy_ray")
+            {
+                _legacyRayEnabled = !_legacyRayEnabled;
+                RefreshVisuals();
+                OnLegacyRayToggled?.Invoke(_legacyRayEnabled);
                 return;
             }
 
@@ -298,6 +354,8 @@ namespace Lumina.Cinema
                     btn.Label.text = _current.StageAtmosphere ? "舞台氛围 · 开" : "舞台氛围 · 关";
                 else if (btn.Id == "fx:comfort" && btn.Label != null)
                     btn.Label.text = _current.ReducedMotion ? "低运动 · 开" : "低运动 · 关";
+                else if (btn.Id == "debug:legacy_ray" && btn.Label != null)
+                    btn.Label.text = GazePointerConfig.FormatLegacyRayToggleLabel(_legacyRayEnabled);
             }
         }
 
@@ -325,6 +383,7 @@ namespace Lumina.Cinema
                 case "fx:fusion": return _current.ActorFusion;
                 case "fx:atmo": return _current.StageAtmosphere;
                 case "fx:comfort": return _current.ReducedMotion;
+                case "debug:legacy_ray": return _legacyRayEnabled;
                 default: return false;
             }
         }
@@ -332,9 +391,9 @@ namespace Lumina.Cinema
         private void BuildPanel()
         {
             const float widthM = 1.62f;
-            const float heightM = 1.18f;
+            const float heightM = 1.32f;
             const int pxW = 1620;
-            const int pxH = 1180;
+            const int pxH = 1320;
 
             _panelBgTex = OpeningCeremonyController.CreateHairlineGlassCard(
                 512, 340,
@@ -399,20 +458,20 @@ namespace Lumina.Cinema
             LuminaUiHelper.AddUiText(canvasGo.transform, "Title",
                 "画 质 与 舒 适 设 置   ·   Q U A L I T Y", 38,
                 LuminaUiHelper.Hex(0xFFF3D2), TextAnchor.MiddleLeft,
-                new Vector2(0.036f, 0.896f), new Vector2(0.56f, 0.960f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                new Vector2(0.036f, 0.916f), new Vector2(0.56f, 0.968f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
             _statusSubtitle = LuminaUiHelper.AddUiText(canvasGo.transform, "Subtitle",
                 "当前档位：均衡 · 缩放 100% · MSAA 4× · 阴影 真实动态影 · FFR 低", 21,
                 LuminaUiHelper.Hex(0xB8C8DF), TextAnchor.MiddleLeft,
-                new Vector2(0.036f, 0.840f), new Vector2(0.964f, 0.890f), Vector2.zero, Vector2.zero);
+                new Vector2(0.036f, 0.866f), new Vector2(0.964f, 0.910f), Vector2.zero, Vector2.zero);
 
             // Top-right action buttons: Reset Default + Done/Close
-            AddButton(canvasGo.transform, widthM, heightM, "reset", "恢复默认", 0.695f, 0.898f, 0.822f, 0.958f, 25);
-            AddButton(canvasGo.transform, widthM, heightM, "close", "完成", 0.836f, 0.898f, 0.964f, 0.958f, 27);
+            AddButton(canvasGo.transform, widthM, heightM, "reset", "恢复默认", 0.695f, 0.916f, 0.822f, 0.968f, 25);
+            AddButton(canvasGo.transform, widthM, heightM, "close", "完成", 0.836f, 0.916f, 0.964f, 0.968f, 27);
 
             // Row 0: 3 One-Click Presets
-            BuildRowHeader(canvasGo.transform, "一键画质预设", "快速在流畅、均衡与高清之间切换", 0.716f, 0.822f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.716f, 0.822f, new[]
+            BuildRowHeader(canvasGo.transform, "一键画质预设", "快速在流畅、均衡与高清之间切换", 0.750f, 0.848f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.750f, 0.848f, new[]
             {
                 ("preset:low", "流畅 · 性能优先"),
                 ("preset:balanced", "均衡 · 默认推荐"),
@@ -420,8 +479,8 @@ namespace Lumina.Cinema
             }, 25);
 
             // Row 1: Render Scale
-            BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.580f, 0.686f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.580f, 0.686f, new[]
+            BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.630f, 0.728f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.630f, 0.728f, new[]
             {
                 ("scale:75", "75%"),
                 ("scale:85", "85%"),
@@ -430,8 +489,8 @@ namespace Lumina.Cinema
             }, 26);
 
             // Row 2: MSAA
-            BuildRowHeader(canvasGo.transform, "抗锯齿 MSAA", "硬件多重采样边缘平滑", 0.444f, 0.550f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.444f, 0.550f, new[]
+            BuildRowHeader(canvasGo.transform, "抗锯齿 MSAA", "硬件多重采样边缘平滑", 0.510f, 0.608f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.510f, 0.608f, new[]
             {
                 ("msaa:1", "关闭"),
                 ("msaa:2", "2× MSAA"),
@@ -439,8 +498,8 @@ namespace Lumina.Cinema
             }, 26);
 
             // Row 3: PICO FFR
-            BuildRowHeader(canvasGo.transform, "PICO 注视点 FFR", "仅 VR 头显生效（桌面端自动保存偏好）", 0.308f, 0.414f, out _ffrHintLabel);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.308f, 0.414f, new[]
+            BuildRowHeader(canvasGo.transform, "PICO 注视点 FFR", "仅 VR 头显生效（桌面端自动保存偏好）", 0.390f, 0.488f, out _ffrHintLabel);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.390f, 0.488f, new[]
             {
                 ("ffr:low", "低 · 边缘清晰"),
                 ("ffr:medium", "中 · 均衡推荐"),
@@ -448,8 +507,8 @@ namespace Lumina.Cinema
             }, 25);
 
             // Row 4: Dynamic 4DGS Shadow Mode (Independent zero-cost switch requested by boss)
-            BuildRowHeader(canvasGo.transform, "动态阴影模式", "4DGS 实时投射软影 · 关闭释放全部显存 (0ms)", 0.172f, 0.278f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.172f, 0.278f, new[]
+            BuildRowHeader(canvasGo.transform, "动态阴影模式", "4DGS 实时投射软影 · 关闭释放全部显存 (0ms)", 0.270f, 0.368f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.270f, 0.368f, new[]
             {
                 ("shadow:realistic", "真实动态影 (默认)"),
                 ("shadow:eco", "轻量剪影 Eco"),
@@ -457,14 +516,21 @@ namespace Lumina.Cinema
             }, 25);
 
             // Row 5: Visual FX & Comfort switches
-            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.036f, 0.142f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.036f, 0.142f, new[]
+            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.150f, 0.248f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.150f, 0.248f, new[]
             {
                 ("fx:water", "水面倒影 · 关"),
                 ("fx:fusion", "脚底融合 · 开"),
                 ("fx:atmo", "舞台氛围 · 开"),
                 ("fx:comfort", "低运动 · 关")
             }, 23);
+
+            // Row 6 (Bottom Debug Fallback): Legacy Ray Debug Toggle (default OFF, persisted in PlayerPrefs)
+            BuildRowHeader(canvasGo.transform, "传统射线（调试）", "默认零射线眼动交互 · 仅调试/展会兜底开启柔和细线", 0.030f, 0.128f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.030f, 0.128f, new[]
+            {
+                ("debug:legacy_ray", GazePointerConfig.FormatLegacyRayToggleLabel(_legacyRayEnabled))
+            }, 25);
 
             RefreshVisuals();
             _root.SetActive(false);

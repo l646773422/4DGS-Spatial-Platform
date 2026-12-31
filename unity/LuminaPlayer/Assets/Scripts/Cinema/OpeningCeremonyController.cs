@@ -235,7 +235,7 @@ namespace Lumina.Cinema
                 ? bp.OpeningPages[1].Title : "舞 美 与 演 员";
             string p1Body = bp?.OpeningPages != null && bp.OpeningPages.Count > 1 && !string.IsNullOrWhiteSpace(bp.OpeningPages[1].Body)
                 ? bp.OpeningPages[1].Body
-                : $"领衔演出：{artist}\n场景代码：{subUpper}\n\n支持 6DoF 自由移步观演、裸手手势与手柄射线交互。";
+                : $"领衔演出：{artist}\n场景代码：{subUpper}\n\n支持 6DoF 自由移步观演、零射线眼动交互与裸手手势操控。";
 
             (string fEye, string fTit, string fBody, string bEye, string bTit, string bBody)[] spreads =
             {
@@ -373,9 +373,12 @@ namespace Lumina.Cinema
                     if (_plaqueStarGlow != null)
                         _plaqueStarGlow.color = new Color(1.0f, 0.72f, 0.34f, 0.28f + 0.35f * breath);
 
-                    if (st.InStandby && hasRay && _plaqueCollider != null && _plaqueCollider.Raycast(ray, out _, 8f))
+                    if (st.InStandby && hasRay && _plaqueCollider != null && _plaqueCollider.Raycast(ray, out RaycastHit plaqueHit, 8f))
                     {
                         PointerOverInteractiveOpening = true;
+                        input?.ReportInteractiveHover("opening:plaque", plaqueHit.point, plaqueHit.distance);
+                        if (_plaqueCta != null)
+                            _plaqueCta.color = new Color(1.0f, 0.92f, 0.68f, 1.0f);
                         if (clicked) OnPlaqueIgnited?.Invoke();
                     }
                 }
@@ -469,7 +472,7 @@ namespace Lumina.Cinema
             }
 
             // 7. Prominent One-Click "跳过序章" Floating Pill Button (visible throughout 18s wormhole prologue)
-            UpdateSkipPrologueButton(st, hasRay, ray, clicked);
+            UpdateSkipPrologueButton(st, hasRay, ray, clicked, input);
         }
 
         private void UpdateAntigravityTunnelAndGrotto(in AntigravityGrottoRig.TimelineSample tl, Vector3 vrAnchorOffset)
@@ -676,14 +679,15 @@ namespace Lumina.Cinema
                     : $"L U M I N A  星 穹 画 册  ·  {pageTxt}";
             }
 
-            if (st.CanTurnCard && hasRay && _folioCollider != null && _folioCollider.Raycast(ray, out _, 8f))
+            if (st.CanTurnCard && hasRay && _folioCollider != null && _folioCollider.Raycast(ray, out RaycastHit folioHit, 8f))
             {
                 PointerOverInteractiveOpening = true;
+                input?.ReportInteractiveHover("opening:folio", folioHit.point, folioHit.distance);
                 if (clicked) FlipBookNext();
             }
         }
 
-        private void UpdateSkipPrologueButton(OpeningFrameState st, bool hasRay, Ray ray, bool clicked)
+        private void UpdateSkipPrologueButton(OpeningFrameState st, bool hasRay, Ray ray, bool clicked, XrInputAdapter input = null)
         {
             if (_skipBtnGo == null) return;
             bool showSkip = st.IsPrologueSkippable && Camera.main != null;
@@ -707,7 +711,8 @@ namespace Lumina.Cinema
                     : $"跳过序章 ({remSec:F0}s)  [Enter]";
             }
 
-            bool hit = hasRay && _skipBtnCollider != null && _skipBtnCollider.Raycast(ray, out _, 5f);
+            RaycastHit skipHit = default;
+            bool hit = hasRay && _skipBtnCollider != null && _skipBtnCollider.Raycast(ray, out skipHit, 5f);
             if (hit != _skipBtnHovered)
             {
                 _skipBtnHovered = hit;
@@ -725,9 +730,19 @@ namespace Lumina.Cinema
                 }
             }
 
+            if (_skipBtnBg != null)
+            {
+                float targetScale = hit ? 1.06f : 1.0f;
+                float next = Mathf.Lerp(_skipBtnBg.rectTransform.localScale.x, targetScale, 1f - Mathf.Exp(-Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.1f) * 18f));
+                _skipBtnBg.rectTransform.localScale = new Vector3(next, next, 1f);
+                if (_skipBtnLabel != null)
+                    _skipBtnLabel.rectTransform.localScale = new Vector3(next, next, 1f);
+            }
+
             if (hit)
             {
                 PointerOverInteractiveOpening = true;
+                input?.ReportInteractiveHover("opening:skip", skipHit.point, skipHit.distance);
                 if (clicked)
                 {
                     OnSkipPrologueRequested?.Invoke();

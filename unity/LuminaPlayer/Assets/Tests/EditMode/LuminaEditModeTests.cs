@@ -75,7 +75,8 @@ namespace Lumina.Tests
                 "Assets/Shaders/LuminaXiataTerrain.shader",
                 "Assets/Shaders/LuminaXiataFoliage.shader",
                 "Assets/Shaders/LuminaPanoramaMeadowSky.shader",
-                "Assets/Shaders/LuminaHybridGrass.shader"
+                "Assets/Shaders/LuminaHybridGrass.shader",
+                "Assets/Shaders/LuminaPointerRaySoft.shader"
             };
 
             Assert.IsNotNull(pre, "GaussianPreprocess.compute missing");

@@ -37,6 +37,7 @@ namespace Lumina.Playback
         public ViewingZoneGuide viewingZoneGuide;
         public OpeningCeremonyController openingCeremony;
         public OpenXrHandsBridge handsBridge;
+        public OpenXrEyeGazeBridge eyeGazeBridge;
         public XrOriginRig xrOrigin;
         public XrPointerRayVisual pointerRay;
         public NativeStageAtmosphere nativeAtmosphere;
@@ -138,6 +139,17 @@ namespace Lumina.Playback
         public bool IsMuted => _muted;
         public bool DebugHudVisible => showDebugHud;
         public bool WorldHudPanelActive => worldHud != null && worldHud.IsPanelActive;
+        public GazePointerMode CurrentGazeMode => _input.CurrentGazeMode;
+        public string GazeModeApiName => GazePointerConfig.ToApiString(_input.CurrentGazeMode);
+        public bool EyeTrackingActive => _input.EyeTrackingActive;
+        public bool EyeTrackingSupported => _input.EyeTrackingSupported;
+        public bool EyeTrackingAuthorized => _input.EyeTrackingAuthorized;
+        public bool LegacyRayEnabled => _input.LegacyRayEnabled;
+        public bool IsGazeSimulationActive => _input.IsGazeSimulationActive;
+        public bool PrePinchLocked => _input.PrePinchLocked;
+        public int VisibleRayBeamCount => pointerRay != null ? pointerRay.VisibleRayBeamCount : 0;
+        public string HoveredTargetId => _input.HoveredTargetId ?? "";
+        public bool ReticleVisible => pointerRay != null && pointerRay.ReticleVisible;
         public LuminaBuildInfoData BuildInfo => _buildInfo;
         public string BuildVersionLobbyBanner => LuminaBuildInfo.FormatLobbyBanner(_buildInfo, _assetStore?.Manifest);
         public string EffectiveBundleSummary => LuminaBuildInfo.ResolveEffectiveBundleSummary(_buildInfo, _assetStore?.Manifest);
@@ -247,6 +259,10 @@ namespace Lumina.Playback
                 xrOrigin = FindFirstObjectByType<XrOriginRig>();
             if (handsBridge != null && handsBridge.xrOrigin == null)
                 handsBridge.xrOrigin = xrOrigin;
+            if (eyeGazeBridge == null)
+                eyeGazeBridge = GetComponent<OpenXrEyeGazeBridge>() ?? gameObject.AddComponent<OpenXrEyeGazeBridge>();
+            if (eyeGazeBridge != null && eyeGazeBridge.xrOrigin == null)
+                eyeGazeBridge.xrOrigin = xrOrigin;
             if (xrBootstrap != null)
             {
                 if (xrBootstrap.xrOrigin == null) xrBootstrap.xrOrigin = xrOrigin;
@@ -321,6 +337,7 @@ namespace Lumina.Playback
                 qualitySettingsPanel.OnPresetSelected += preset => ApplyQualityPreset(preset, persist: true);
                 qualitySettingsPanel.OnSettingsChanged += settings => ApplyQualitySettings(settings, persist: true);
                 qualitySettingsPanel.OnResetDefaults += () => ResetQualityDefaults(persist: true);
+                qualitySettingsPanel.OnLegacyRayToggled += enabled => SetLegacyRayEnabled(enabled, persist: true);
             }
 
             if (openingCeremony != null)
@@ -762,7 +779,82 @@ namespace Lumina.Playback
                 PlayerPrefs.HasKey(DebugHudConfig.PlayerPrefsKey),
                 PlayerPrefs.GetInt(DebugHudConfig.PlayerPrefsKey, 0));
             SetDebugHudVisible(persisted, persist: false);
-            Debug.Log($"[Lumina.Build] {BuildVersionLobbyBanner} | DebugHud={(showDebugHud ? "ON" : "OFF")}");
+            bool persistedLegacyRay = GazePointerConfig.ResolvePersistedLegacyRay(
+                PlayerPrefs.HasKey(GazePointerConfig.LegacyRayPlayerPrefsKey),
+                PlayerPrefs.GetInt(GazePointerConfig.LegacyRayPlayerPrefsKey, 0));
+            SetLegacyRayEnabled(persistedLegacyRay, persist: false);
+            Debug.Log($"[Lumina.Build] {BuildVersionLobbyBanner} | DebugHud={(showDebugHud ? "ON" : "OFF")} | LegacyRay={(persistedLegacyRay ? "ON" : "OFF")}");
+        }
+
+        public void SetLegacyRayEnabled(bool enabled, bool persist = true)
+        {
+            _input.SetLegacyRayEnabled(enabled);
+            if (persist)
+            {
+                PlayerPrefs.SetInt(GazePointerConfig.LegacyRayPlayerPrefsKey, GazePointerConfig.EncodePersistedLegacyRay(enabled));
+                PlayerPrefs.Save();
+            }
+            qualitySettingsPanel?.SyncLegacyRayEnabled(enabled);
+            Debug.Log($"[Lumina.Gaze] LegacyRay debug switch -> {(enabled ? "ON" : "OFF")} (persisted={persist})");
+        }
+
+        public void ConfigureGazeSimulationFromAutomation(
+            bool enabled,
+            GazePointerMode? mode = null,
+            bool? eyeTracked = null,
+            bool? forceHeadFallback = null,
+            Vector3? originWS = null,
+            Vector3? directionWS = null,
+            float? pinchClose01 = null)
+        {
+            _input.ConfigureGazeSimulation(enabled, mode, eyeTracked, forceHeadFallback, originWS, directionWS, pinchClose01);
+        }
+
+        public void QueueSimulatedConfirmFromAutomation(bool leftHand = false)
+        {
+            _input.QueueSimulatedConfirm(leftHand);
+        }
+
+        public bool ResolveGazeTargetWorldPoint(string targetId, out Vector3 worldPoint)
+        {
+            worldPoint = Vector3.zero;
+            if (string.IsNullOrWhiteSpace(targetId)) return false;
+            string t = targetId.Trim();
+
+            if (string.Equals(t, "stage_empty", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t, "stage", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t, "dancer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t, "sky", StringComparison.OrdinalIgnoreCase))
+            {
+                worldPoint = actorRenderer != null
+                    ? actorRenderer.transform.position + Vector3.up * 1.1f
+                    : new Vector3(0f, 1.2f, 0f);
+                return true;
+            }
+
+            if (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen &&
+                qualitySettingsPanel.TryGetTargetWorldPoint(t, out worldPoint))
+                return true;
+
+            if (_inCinemaLobby && cinemaLobby != null &&
+                cinemaLobby.TryGetTargetWorldPoint(t, out worldPoint))
+                return true;
+
+            if (!_inCinemaLobby && stageDock != null &&
+                stageDock.TryGetTargetWorldPoint(t, out worldPoint))
+                return true;
+
+            if (string.Equals(t, "prop:lotus", StringComparison.OrdinalIgnoreCase) && lotusRelic != null && lotusRelic.IsActive)
+            {
+                var col = lotusRelic.GetComponentInChildren<SphereCollider>();
+                if (col != null)
+                {
+                    worldPoint = col.bounds.center;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void SetDebugHudVisible(bool visible, bool persist = true)
@@ -2049,10 +2141,10 @@ namespace Lumina.Playback
             float dt = Time.deltaTime;
             if (dt > 1e-5f) _smoothedFps = Mathf.Lerp(_smoothedFps, 1f / dt, 0.08f);
 
-            // Poll OpenXR 21-joint hands first (in XR Origin world space) so bare-hand pinch aim feeds XrInputAdapter
+            // Poll OpenXR 21-joint hands and OpenXR Eye Gaze first (in XR Origin world space)
             handsBridge?.PollHands(dt);
-            _input.Poll(xrOrigin, handsBridge);
-            pointerRay?.UpdateRay(_input);
+            eyeGazeBridge?.PollEyeGaze();
+            _input.Poll(xrOrigin, handsBridge, eyeGazeBridge);
 
             if (_input.ToggleHudPressed)
             {
@@ -2073,6 +2165,8 @@ namespace Lumina.Playback
                 stageDock?.UpdateDock(activeInTheatre: false, _input, default);
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
                 nativeAtmosphere?.SetVisible(false);
+                _input.FinalizeFrameHover(dt);
+                pointerRay?.UpdateRay(_input, inLobbyOrModal: true);
                 return;
             }
 
@@ -2337,6 +2431,15 @@ namespace Lumina.Playback
             {
                 interactionController?.UpdateInteractions(_input, _blueprint, _playbackClock, dt);
             }
+            if (_input.ConsumePrimaryButtonIfUnusedByUi())
+            {
+                if (_standby) IgniteFromStandby();
+                else _playing = !_playing;
+            }
+            _input.FinalizeFrameHover(dt);
+            bool anyModalOpen = (interactionGuide != null && interactionGuide.IsOpen)
+                                || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen);
+            pointerRay?.UpdateRay(_input, inLobbyOrModal: anyModalOpen);
             bool palmActive = (interactionController != null && interactionController.PalmModeActive) || handActions.ApplyJoinedPalms;
             audioController?.SetPalmAcousticMode(palmActive);
 

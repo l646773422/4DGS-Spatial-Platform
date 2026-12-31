@@ -488,9 +488,10 @@ namespace Lumina.Cinema
 
             string hitId = null;
             PosterCardEntry hoveredCard = null;
+            Vector3 hitPointWS = Vector3.zero;
+            float bestDist = 12f;
             if (hasRay && string.IsNullOrEmpty(_loadingShowId))
             {
-                float bestDist = 12f;
                 for (int i = 0; i < _cards.Count; i++)
                 {
                     var card = _cards[i];
@@ -499,6 +500,7 @@ namespace Lumina.Cinema
                         bestDist = hit.distance;
                         hitId = "show:" + card.Show.Id;
                         hoveredCard = card;
+                        hitPointWS = hit.point;
                     }
                 }
                 for (int i = 0; i < _utilCells.Count; i++)
@@ -510,8 +512,14 @@ namespace Lumina.Cinema
                         bestDist = hit.distance;
                         hitId = u.Id;
                         hoveredCard = null;
+                        hitPointWS = hit.point;
                     }
                 }
+            }
+
+            if (!string.IsNullOrEmpty(hitId))
+            {
+                input?.ReportInteractiveHover(hitId, hitPointWS, bestDist);
             }
 
             if (hitId != HoveredItemId)
@@ -554,6 +562,19 @@ namespace Lumina.Cinema
                     float alpha = 0.14f + 0.58f * c.Hover * pulse;
                     c.Halo.color = new Color(1f, 0.80f, 0.38f, alpha);
                 }
+            }
+
+            // Smooth spatial hover micro-scale on utility bar & pagination buttons (zero-ray gaze clarity)
+            float utilScaleEase = _reducedMotion ? 1f : (1f - Mathf.Exp(-dt * 18f));
+            for (int i = 0; i < _utilCells.Count; i++)
+            {
+                var u = _utilCells[i];
+                if (u.Bg == null) continue;
+                float targetScale = HoveredItemId == u.Id ? 1.055f : 1.0f;
+                float next = Mathf.Lerp(u.Bg.rectTransform.localScale.x, targetScale, utilScaleEase);
+                u.Bg.rectTransform.localScale = new Vector3(next, next, 1f);
+                if (u.Label != null)
+                    u.Label.rectTransform.localScale = new Vector3(next, next, 1f);
             }
 
             float wantAngle = hoveredCard != null ? hoveredCard.ThetaRad : 0f;
@@ -604,6 +625,43 @@ namespace Lumina.Cinema
                     }
                 }
             }
+        }
+
+        public bool TryGetTargetWorldPoint(string targetId, out Vector3 worldPoint)
+        {
+            worldPoint = Vector3.zero;
+            if (!IsOpen || string.IsNullOrEmpty(targetId)) return false;
+
+            if (targetId.StartsWith("show:", StringComparison.OrdinalIgnoreCase))
+            {
+                string showId = targetId.Substring(5);
+                for (int i = 0; i < _cards.Count; i++)
+                {
+                    var c = _cards[i];
+                    if (c.Collider != null && c.Show != null &&
+                        string.Equals(c.Show.Id, showId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        worldPoint = c.Collider.bounds.center;
+                        return true;
+                    }
+                }
+                if (int.TryParse(showId, out int idx) && idx >= 0 && idx < _cards.Count && _cards[idx].Collider != null)
+                {
+                    worldPoint = _cards[idx].Collider.bounds.center;
+                    return true;
+                }
+            }
+            for (int i = 0; i < _utilCells.Count; i++)
+            {
+                var u = _utilCells[i];
+                if (u.Collider != null && u.Collider.gameObject.activeInHierarchy &&
+                    string.Equals(u.Id, targetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    worldPoint = u.Collider.bounds.center;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void SimulateHoverCardIndex(int index)
@@ -1008,7 +1066,7 @@ namespace Lumina.Cinema
                 LuminaUiHelper.Hex(0xFFFAF0), TextAnchor.MiddleCenter,
                 new Vector2(0.10f, 0.34f), new Vector2(0.90f, 0.70f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
-            _marqueeSub = LuminaUiHelper.AddUiText(go.transform, "Hint", "点击或用射线指向海报 · 选择剧目进入剧场", 28,
+            _marqueeSub = LuminaUiHelper.AddUiText(go.transform, "Hint", "点击或注视海报 · 选择剧目进入剧场", 28,
                 LuminaUiHelper.Hex(0xC6D5EB), TextAnchor.MiddleCenter,
                 new Vector2(0.10f, 0.10f), new Vector2(0.90f, 0.34f), Vector2.zero, Vector2.zero);
         }
@@ -1308,7 +1366,7 @@ namespace Lumina.Cinema
                     ? $"共 {_pagination.TotalItems} 套剧目 · 第 {_pagination.CurrentPageNumber}/{_pagination.TotalPages} 页"
                     : $"离线 {_pagination.TotalItems} 套旗舰已就绪";
                 _marqueeSub.text = XRSettings.isDeviceActive
-                    ? $"射线指向海报并捏合/扣扳机进入剧场 · {pageSummary}"
+                    ? $"注视海报并捏合或扣扳机进入剧场 · {pageSummary}"
                     : $"左键点击海报进入剧场 · 右键环视 · ←/→ 翻页 · {pageSummary}";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xC6D5EB);
             }

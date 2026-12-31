@@ -335,10 +335,50 @@ namespace Lumina.XR
             try
             {
                 const string handPerm = "com.picovr.permission.HAND_TRACKING";
+                const string eyePerm = OpenXrEyeGazeBridge.PicoEyeTrackingPermission;
+                var toRequest = new List<string>(2);
                 if (!Permission.HasUserAuthorizedPermission(handPerm))
+                    toRequest.Add(handPerm);
+                // Only request EYE_TRACKING on headsets that advertise XR_EXT_eye_gaze_interaction
+                // (skips cleanly on PICO 4 Ultra which lacks eye-tracking cameras).
+                if (LuminaOpenXrHardwareFeature.EyeGazeExtensionEnabled &&
+                    !Permission.HasUserAuthorizedPermission(eyePerm))
                 {
-                    Permission.RequestUserPermission(handPerm);
-                    Debug.Log($"[Lumina.XR] Requested Android runtime permission: {handPerm}");
+                    toRequest.Add(eyePerm);
+                }
+
+                if (toRequest.Count > 0)
+                {
+                    var callbacks = new PermissionCallbacks();
+                    callbacks.PermissionGranted += perm =>
+                    {
+                        Debug.Log($"[Lumina.XR] Runtime permission GRANTED: {perm}");
+                        if (perm == eyePerm)
+                        {
+                            var bridge = FindFirstObjectByType<OpenXrEyeGazeBridge>();
+                            bridge?.OnPermissionResult(true);
+                        }
+                    };
+                    callbacks.PermissionDenied += perm =>
+                    {
+                        Debug.LogWarning($"[Lumina.XR] Runtime permission DENIED: {perm}");
+                        if (perm == eyePerm)
+                        {
+                            var bridge = FindFirstObjectByType<OpenXrEyeGazeBridge>();
+                            bridge?.OnPermissionResult(false);
+                        }
+                    };
+                    callbacks.PermissionDeniedAndDontAskAgain += perm =>
+                    {
+                        Debug.LogWarning($"[Lumina.XR] Runtime permission DENIED (dont-ask): {perm}");
+                        if (perm == eyePerm)
+                        {
+                            var bridge = FindFirstObjectByType<OpenXrEyeGazeBridge>();
+                            bridge?.OnPermissionResult(false);
+                        }
+                    };
+                    Permission.RequestUserPermissions(toRequest.ToArray(), callbacks);
+                    Debug.Log($"[Lumina.XR] Requested Android runtime permissions batch: {string.Join(", ", toRequest)}");
                 }
             }
             catch (System.Exception ex)
