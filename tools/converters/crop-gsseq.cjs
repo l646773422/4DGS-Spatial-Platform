@@ -24,6 +24,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('node:worker_th
 const { mortonOrder, packFrameTo4dv1 } = require('./pack-gs4d-gsseq-v4.cjs');
 const { pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
 const { mergeGaussiansToBudget } = require('./merge-gaussians.cjs');
+const { createGpuSession } = require('./moment-merge-gpu.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
 const SOG2_MAGIC = 0x32474F53;
@@ -329,12 +330,12 @@ function buildCropKeepMask({ count, pos, scale = null, logScale = null, alpha, v
   };
 }
 
-function mergePlyFrame(raw, opts, frameCtx) {
+function decodePlyForMerge(raw, opts) {
   const meta = parsePlyMeta(raw);
   const { count, dataStart, stride, props, headerText, eol } = meta;
   const cap = Math.floor(Number(opts.maxPoints) || 0);
   if (!(cap > 0) || count <= cap) {
-    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    return { untouched: true, count };
   }
 
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
@@ -395,17 +396,13 @@ function mergePlyFrame(raw, opts, frameCtx) {
   }
 
   if (visibleCount <= cap) {
-    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    return { untouched: true, count };
   }
+  return { untouched: false, count, cap, headerText, eol, shDim, shCoeffs, pos, logScale, quat, rgb, alpha, shN };
+}
 
-  const merged = mergeGaussiansToBudget({
-    count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: cap, ...(opts.mergeOpts || {}),
-  });
-  if (merged.count <= 0) {
-    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
-  }
-
-  // Write canonical float32 binary little-endian PLY preserving antialiased comment & SH bands
+function encodePlyMerged(merged, dec) {
+  const { headerText, eol, shDim, shCoeffs } = dec;
   const hasAntialiased = /^comment\s+antialiased\s+1\b/mi.test(headerText);
   const fields = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2'];
   for (let k = 0; k < shDim; k++) fields.push(`f_rest_${k}`);
@@ -446,7 +443,41 @@ function mergePlyFrame(raw, opts, frameCtx) {
     outView.setFloat32(off, merged.quat[p4 + 2], true); off += 4;
     outView.setFloat32(off, merged.quat[p4 + 3], true);
   }
-  return { frameBuf: outBuf, inPoints: count, outPoints: merged.count, pruned: merged.count < count };
+  return outBuf;
+}
+
+function mergePlyFrame(raw, opts, frameCtx) {
+  const dec = decodePlyForMerge(raw, opts);
+  if (dec.untouched) {
+    return { frameBuf: raw, inPoints: dec.count, outPoints: dec.count, pruned: false };
+  }
+  const merged = mergeGaussiansToBudget({
+    count: dec.count, pos: dec.pos, logScale: dec.logScale, quat: dec.quat,
+    rgb: dec.rgb, alpha: dec.alpha, shN: dec.shN, shDim: dec.shDim,
+    maxPoints: dec.cap, ...(opts.mergeOpts || {}),
+  });
+  if (merged.count <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+  const outBuf = encodePlyMerged(merged, dec);
+  return { frameBuf: outBuf, inPoints: dec.count, outPoints: merged.count, pruned: merged.count < dec.count };
+}
+
+async function mergePlyFrameGpu(raw, opts, frameCtx, gpuSession) {
+  const dec = decodePlyForMerge(raw, opts);
+  if (dec.untouched) {
+    return { frameBuf: raw, inPoints: dec.count, outPoints: dec.count, pruned: false, gpuStats: null };
+  }
+  const merged = await gpuSession.mergeSoaFrame({
+    count: dec.count, pos: dec.pos, logScale: dec.logScale, quat: dec.quat,
+    rgb: dec.rgb, alpha: dec.alpha, shN: dec.shN, shDim: dec.shDim,
+    maxPoints: dec.cap, ...(opts.mergeOpts || {}),
+  });
+  if (merged.count <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+  const outBuf = encodePlyMerged(merged, dec);
+  return { frameBuf: outBuf, inPoints: dec.count, outPoints: merged.count, pruned: merged.count < dec.count, gpuStats: merged.stats };
 }
 
 function cropPlyFrame(raw, opts, frameCtx) {
@@ -562,7 +593,7 @@ function occupiedSogCells(count, meansLabel, sh0, lut) {
   return rejected > 0 && rejected <= visible * 0.005 ? keep : null;
 }
 
-function mergeSog2Frame(raw, opts, frameCtx) {
+function decodeSog2ForMerge(raw, opts, frameCtx) {
   if (raw.length < 48) throw new CropError('INVALID_INPUT', 'SOG2 帧长度不足。');
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   if (view.getUint32(0, true) !== SOG2_MAGIC) throw new CropError('INVALID_INPUT', '无效的 SOG2 帧头。');
@@ -583,7 +614,7 @@ function mergeSog2Frame(raw, opts, frameCtx) {
 
   const cap = Math.floor(Number(opts.maxPoints) || 0);
   if (!(cap > 0) && !opts.filterIsolated) {
-    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    return { untouched: true, count };
   }
 
   const min0 = view.getFloat32(16, true), min1 = view.getFloat32(20, true), min2 = view.getFloat32(24, true);
@@ -634,22 +665,21 @@ function mergeSog2Frame(raw, opts, frameCtx) {
   }
 
   if (cap > 0 && visibleCount <= cap && !occupied) {
-    return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    return { untouched: true, count };
   }
   const effCap = cap > 0 ? cap : visibleCount;
   if (effCap <= 0) {
     throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
   }
+  return {
+    untouched: false, raw, count, effCap, hasShN, shNCount, shRowBytes,
+    quatEncoding, flags, lut, shNCentroids, pos, scale, quat, rgb, alpha, shLabels,
+  };
+}
 
-  const merged = mergeGaussiansToBudget({
-    count, pos, scale, quat, rgb, alpha, shLabels, maxPoints: effCap, ...(opts.mergeOpts || {}),
-  });
+function encodeSog2Merged(merged, dec) {
+  const { raw, hasShN, shNCount, shRowBytes, quatEncoding, flags, lut, shNCentroids } = dec;
   const M = merged.count;
-  if (M <= 0) {
-    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
-  }
-
-  // Re-encode merged Gaussians into SOG2 format with adaptive LUTs & compacted SHN codebook
   let newShNCount = 0;
   let labelRemap = null;
   let usedOldLabels = null;
@@ -677,7 +707,6 @@ function mergeSog2Frame(raw, opts, frameCtx) {
   outView.setUint32(8, hasShN ? newShNCount : 0, true);
   outView.setUint8(14, newFlags);
 
-  // Recompute signed-log1p means range, logScale range, and RGB range
   const slog1p = v => (v >= 0 ? Math.log1p(v) : -Math.log1p(-v));
   let mMin0 = Infinity, mMin1 = Infinity, mMin2 = Infinity;
   let mMax0 = -Infinity, mMax1 = -Infinity, mMax2 = -Infinity;
@@ -711,7 +740,6 @@ function mergeSog2Frame(raw, opts, frameCtx) {
     const t = i / 255;
     outLut[i * 4 + 0] = Math.exp(sMin + t * (sMax - sMin));
     outLut[i * 4 + 1] = cMin + t * (cMax - cMin);
-    // Keep original SHN LUT channel (.b) intact for shNCentroids
     outLut[i * 4 + 2] = lut[i * 4 + 2];
     outLut[i * 4 + 3] = t;
   }
@@ -762,8 +790,41 @@ function mergeSog2Frame(raw, opts, frameCtx) {
       outShC.set(shNCentroids.subarray(srcBase, srcBase + shRowBytes), dstBase);
     }
   }
+  return outBuf;
+}
 
-  return { frameBuf: outBuf, inPoints: count, outPoints: M, pruned: M < count };
+function mergeSog2Frame(raw, opts, frameCtx) {
+  const dec = decodeSog2ForMerge(raw, opts, frameCtx);
+  if (dec.untouched) {
+    return { frameBuf: raw, inPoints: dec.count, outPoints: dec.count, pruned: false };
+  }
+  const merged = mergeGaussiansToBudget({
+    count: dec.count, pos: dec.pos, scale: dec.scale, quat: dec.quat,
+    rgb: dec.rgb, alpha: dec.alpha, shLabels: dec.shLabels,
+    maxPoints: dec.effCap, ...(opts.mergeOpts || {}),
+  });
+  if (merged.count <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+  const outBuf = encodeSog2Merged(merged, dec);
+  return { frameBuf: outBuf, inPoints: dec.count, outPoints: merged.count, pruned: merged.count < dec.count };
+}
+
+async function mergeSog2FrameGpu(raw, opts, frameCtx, gpuSession) {
+  const dec = decodeSog2ForMerge(raw, opts, frameCtx);
+  if (dec.untouched) {
+    return { frameBuf: raw, inPoints: dec.count, outPoints: dec.count, pruned: false, gpuStats: null };
+  }
+  const merged = await gpuSession.mergeSoaFrame({
+    count: dec.count, pos: dec.pos, scale: dec.scale, quat: dec.quat,
+    rgb: dec.rgb, alpha: dec.alpha, shLabels: dec.shLabels,
+    maxPoints: dec.effCap, ...(opts.mergeOpts || {}),
+  });
+  if (merged.count <= 0) {
+    throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+  }
+  const outBuf = encodeSog2Merged(merged, dec);
+  return { frameBuf: outBuf, inPoints: dec.count, outPoints: merged.count, pruned: merged.count < dec.count, gpuStats: merged.stats };
 }
 
 function cropSog2Frame(raw, opts, frameCtx) {
@@ -1141,6 +1202,10 @@ function normalizeCropOptions(opts = {}) {
     }
     jobs = parsedJobs;
   }
+  const rawBackend = opts.backend == null || opts.backend === '' ? 'auto' : String(opts.backend).toLowerCase();
+  if (!['auto', 'gpu', 'cpu'].includes(rawBackend)) {
+    throw new CropError('INVALID_PARAMS', `不支持的计算后端 (--backend): ${opts.backend}（仅支持 auto、gpu 或 cpu）。`);
+  }
   return {
     mode,
     maxPoints,
@@ -1151,6 +1216,7 @@ function normalizeCropOptions(opts = {}) {
     name: typeof opts.name === 'string' && opts.name.trim() ? opts.name.trim() : null,
     overwrite: Boolean(opts.overwrite),
     jobs,
+    backend: rawBackend,
     mergeOpts: opts.mergeOpts && typeof opts.mergeOpts === 'object' ? opts.mergeOpts : null,
   };
 }
@@ -1287,7 +1353,7 @@ function createOrderedFrameWriter(outFd, reservedDataStart) {
   };
 }
 
-function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJobs }) {
+function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJobs, backendInfo = null }) {
   const { hdr, outName, outFps, reservedHeaderLen, resolvedOut, inStat, startIdx, endIdx, totalSourceFrames } = ctx;
   const stats = writer.getStats();
   const outHdr = {
@@ -1308,17 +1374,20 @@ function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJ
   const lenBuf = Buffer.allocUnsafe(4);
   lenBuf.writeUInt32LE(reservedHeaderLen, 0);
 
+  const tFsync0 = performance.now();
   writeAll(outFd, GSEQ_MAGIC, 0);
   writeAll(outFd, lenBuf, 4);
   writeAll(outFd, headerBuf, 8);
   fs.fsyncSync(outFd);
   fs.closeSync(outFd);
+  const headerFsyncMs = +(performance.now() - tFsync0).toFixed(2);
 
   if (!opts.overwrite && fs.existsSync(resolvedOut)) {
     throw new CropError('TARGET_EXISTS', `目标文件已存在，为防误覆盖已拒绝写入: ${path.basename(resolvedOut)}`);
   }
   fs.renameSync(tmpPath, resolvedOut);
 
+  const tHash0 = performance.now();
   const sha256 = crypto.createHash('sha256');
   const outStat = fs.statSync(resolvedOut);
   const hashFd = fs.openSync(resolvedOut, 'r');
@@ -1334,13 +1403,14 @@ function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJ
   } finally {
     fs.closeSync(hashFd);
   }
+  const sha256Ms = +(performance.now() - tHash0).toFixed(2);
 
   const prunedPoints = Math.max(0, stats.sourceTotalPoints - stats.croppedTotalPoints);
   const prunedRatio = stats.sourceTotalPoints > 0 ? +(prunedPoints / stats.sourceTotalPoints).toFixed(6) : 0;
   const prunedPct = stats.sourceTotalPoints > 0 ? +((prunedPoints * 100) / stats.sourceTotalPoints).toFixed(2) : 0;
   const elapsedMs = Date.now() - t0;
 
-  return {
+  const summary = {
     ok: true,
     version: hdr.version,
     codec: hdr.codec,
@@ -1348,6 +1418,8 @@ function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJ
     fps: outFps,
     outputPath: resolvedOut,
     mode: opts.mode,
+    backendRequested: opts.backend,
+    backendUsed: backendInfo?.backendUsed || 'cpu',
     jobs: effectiveJobs,
     maxPoints: opts.maxPoints,
     minAlpha: opts.minAlpha,
@@ -1375,6 +1447,20 @@ function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJ
     elapsedSec: +(elapsedMs / 1000).toFixed(2),
     sha256: sha256.digest('hex'),
   };
+  if (backendInfo?.backendFallbackReason) {
+    summary.backendFallbackReason = backendInfo.backendFallbackReason;
+  }
+  if (backendInfo?.gpuDevice) {
+    summary.gpuDevice = backendInfo.gpuDevice;
+  }
+  if (backendInfo?.gpuTimings) {
+    summary.gpuTimings = {
+      ...backendInfo.gpuTimings,
+      headerFsyncMs,
+      sha256Ms,
+    };
+  }
+  return summary;
 }
 
 function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
@@ -1408,12 +1494,188 @@ function cropGsseqFile(inputPath, outputPath, rawOpts = {}) {
   }
 }
 
+async function runGpuMergeCrop(ctx, opts, t0) {
+  const tStartup0 = performance.now();
+  const gpuSession = await createGpuSession({ allowAutoBuild: true });
+  const startupMs = +(performance.now() - tStartup0).toFixed(2);
+  const tmpPath = `${ctx.resolvedOut}.${crypto.randomUUID()}.tmp`;
+  let outFd = null;
+
+  try {
+    fs.mkdirSync(path.dirname(ctx.resolvedOut), { recursive: true });
+
+    if (ctx.hdr.codec === 'chunk-4dv') {
+      // Create temp file atomically via exclusive open, then close so CUDA C++ pipelined I/O can write frames directly.
+      fs.closeSync(fs.openSync(tmpPath, 'wx'));
+      const sliceRes = await gpuSession.processV4Slice({
+        inputPath: ctx.resolvedIn,
+        outputTmpPath: tmpPath,
+        reservedDataStart: ctx.reservedDataStart,
+        frames: ctx.selectedFrames,
+        maxPoints: opts.maxPoints,
+        mergeOpts: opts.mergeOpts || {},
+      });
+
+      const outFrames = [];
+      let sourceTotalPoints = 0;
+      let croppedTotalPoints = 0;
+      let sourceFirstFramePoints = 0;
+      let croppedFirstFramePoints = 0;
+      let sourcePeakPoints = 0;
+      let croppedPeakPoints = 0;
+      let prunedFrames = 0;
+
+      for (let i = 0; i < sliceRes.results.length; i++) {
+        const r = sliceRes.results[i];
+        const f = ctx.selectedFrames[i];
+        const sourceFrame = f.sourceFrame ?? (ctx.startIdx + i);
+        outFrames.push({
+          sourceFrame,
+          offset: r.outOffset,
+          byteLength: r.outByteLength,
+          points: r.outPoints,
+        });
+        sourceTotalPoints += r.inPoints;
+        croppedTotalPoints += r.outPoints;
+        if (i === 0) {
+          sourceFirstFramePoints = r.inPoints;
+          croppedFirstFramePoints = r.outPoints;
+        }
+        if (r.inPoints > sourcePeakPoints) sourcePeakPoints = r.inPoints;
+        if (r.outPoints > croppedPeakPoints) croppedPeakPoints = r.outPoints;
+        if (r.pruned) prunedFrames++;
+      }
+
+      const sliceWriter = {
+        getStats: () => ({
+          outFrames,
+          sourceTotalPoints,
+          croppedTotalPoints,
+          sourceFirstFramePoints,
+          croppedFirstFramePoints,
+          sourcePeakPoints,
+          croppedPeakPoints,
+          prunedFrames,
+        }),
+      };
+
+      outFd = fs.openSync(tmpPath, 'r+');
+      const fdToClose = outFd;
+      outFd = null;
+      const gt = sliceRes.timings;
+      return commitCroppedOutput({
+        ctx,
+        opts,
+        outFd: fdToClose,
+        tmpPath,
+        writer: sliceWriter,
+        t0,
+        effectiveJobs: 1,
+        backendInfo: {
+          backendUsed: 'gpu',
+          gpuDevice: gpuSession.deviceInfo?.device || 'CUDA GPU',
+          gpuTimings: {
+            startupMs,
+            diskReadMs: +gt.diskReadMs.toFixed(2),
+            h2dMs: +gt.h2dMs.toFixed(2),
+            decodeMs: +gt.decodeMs.toFixed(2),
+            mergeMs: +gt.mergeMs.toFixed(2),
+            repackMs: +gt.repackMs.toFixed(2),
+            d2hMs: +gt.d2hMs.toFixed(2),
+            diskWriteMs: +gt.diskWriteMs.toFixed(2),
+            peakVramMiB: +(gt.peakVramBytes / 1048576).toFixed(1),
+          },
+        },
+      });
+    }
+
+    // v1 PLY & v2 SOG2: reuse the single persistent GPU session across all frames
+    outFd = fs.openSync(tmpPath, 'wx');
+    const writer = createOrderedFrameWriter(outFd, ctx.reservedDataStart);
+    let h2dMs = 0, decodeMs = 0, mergeMs = 0, repackMs = 0, d2hMs = 0, peakVramBytes = 0;
+
+    for (let i = 0; i < ctx.selectedFrames.length; i++) {
+      const f = ctx.selectedFrames[i];
+      const raw = readExact(ctx.inFd, f.byteLength, f.offset);
+      const frameCtx = { frameNumber: ctx.startIdx + i + 1, sourceFrame: f.sourceFrame ?? (ctx.startIdx + i) };
+      const cropped = ctx.hdr.codec === 'ply'
+        ? await mergePlyFrameGpu(raw, opts, frameCtx, gpuSession)
+        : await mergeSog2FrameGpu(raw, opts, frameCtx, gpuSession);
+      writer.writeFrame(i, frameCtx, cropped.frameBuf, cropped.inPoints, cropped.outPoints, cropped.pruned);
+      if (cropped.gpuStats) {
+        h2dMs += cropped.gpuStats.h2dMs || 0;
+        decodeMs += cropped.gpuStats.decodeMs || 0;
+        mergeMs += cropped.gpuStats.mergeMs || 0;
+        repackMs += cropped.gpuStats.repackMs || 0;
+        d2hMs += cropped.gpuStats.d2hMs || 0;
+        if ((cropped.gpuStats.peakVramBytes || 0) > peakVramBytes) peakVramBytes = cropped.gpuStats.peakVramBytes;
+      }
+    }
+
+    const fdToClose = outFd;
+    outFd = null;
+    return commitCroppedOutput({
+      ctx,
+      opts,
+      outFd: fdToClose,
+      tmpPath,
+      writer,
+      t0,
+      effectiveJobs: 1,
+      backendInfo: {
+        backendUsed: 'gpu',
+        gpuDevice: gpuSession.deviceInfo?.device || 'CUDA GPU',
+        gpuTimings: {
+          startupMs,
+          h2dMs: +h2dMs.toFixed(2),
+          decodeMs: +decodeMs.toFixed(2),
+          mergeMs: +mergeMs.toFixed(2),
+          repackMs: +repackMs.toFixed(2),
+          d2hMs: +d2hMs.toFixed(2),
+          peakVramMiB: +(peakVramBytes / 1048576).toFixed(1),
+        },
+      },
+    });
+  } finally {
+    await gpuSession.close();
+    if (outFd !== null) try { fs.closeSync(outFd); } catch {}
+    if (fs.existsSync(tmpPath)) try { fs.unlinkSync(tmpPath); } catch {}
+  }
+}
+
 async function cropGsseqFileAsync(inputPath, outputPath, rawOpts = {}) {
   const opts = normalizeCropOptions(rawOpts);
   const t0 = Date.now();
   const ctx = prepareCropContext(inputPath, outputPath, opts);
   const totalFrames = ctx.selectedFrames.length;
+  let backendFallbackReason = null;
+
+  // Attempt CUDA GPU backend for --mode merge when --backend is auto or gpu
+  if (opts.mode === 'merge' && opts.backend !== 'cpu') {
+    try {
+      const gpuResult = await runGpuMergeCrop(ctx, opts, t0);
+      try { fs.closeSync(ctx.inFd); } catch {}
+      return gpuResult;
+    } catch (err) {
+      if (err instanceof CropError && ['EMPTY_CROP', 'INVALID_INPUT', 'TARGET_EXISTS'].includes(err.code)) {
+        try { fs.closeSync(ctx.inFd); } catch {}
+        throw err;
+      }
+      if (err?.code === 'EMPTY_CROP') {
+        try { fs.closeSync(ctx.inFd); } catch {}
+        throw new CropError('EMPTY_CROP', err.message || '合并后剩余 0 个点。');
+      }
+      if (opts.backend === 'gpu') {
+        try { fs.closeSync(ctx.inFd); } catch {}
+        throw new CropError('GPU_UNAVAILABLE', `GPU 加速后端不可用或执行失败: ${err?.message || err}`);
+      }
+      backendFallbackReason = err?.message || String(err);
+      process.stderr.write(`[crop-gsseq] GPU 加速不可用，已自动回退至 CPU 后端: ${backendFallbackReason}\n`);
+    }
+  }
+
   const effectiveJobs = resolveEffectiveJobs(totalFrames, opts);
+  const cpuBackendInfo = { backendUsed: 'cpu', backendFallbackReason };
 
   // Zero-overhead synchronous main-thread path for single-frame or --jobs 1
   if (effectiveJobs <= 1) {
@@ -1433,7 +1695,7 @@ async function cropGsseqFileAsync(inputPath, outputPath, rawOpts = {}) {
       }
       const fdToClose = outFd;
       outFd = null;
-      return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs: 1 });
+      return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs: 1, backendInfo: cpuBackendInfo });
     } finally {
       try { fs.closeSync(ctx.inFd); } catch {}
       if (outFd !== null) try { fs.closeSync(outFd); } catch {}
@@ -1555,7 +1817,7 @@ async function cropGsseqFileAsync(inputPath, outputPath, rawOpts = {}) {
 
     const fdToClose = outFd;
     outFd = null;
-    return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs });
+    return commitCroppedOutput({ ctx, opts, outFd: fdToClose, tmpPath, writer, t0, effectiveJobs, backendInfo: cpuBackendInfo });
   } finally {
     if (workers.length > 0) {
       await Promise.allSettled(workers.map(w => w.terminate()));
@@ -1610,6 +1872,7 @@ async function main() {
   let name = null;
   let overwrite = false;
   let jobs = null;
+  let backend = 'auto';
   let jsonOut = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -1624,6 +1887,7 @@ async function main() {
     else if (a === '--name') name = args[++i];
     else if (a === '--overwrite') overwrite = true;
     else if (a === '-j' || a === '--jobs') jobs = Number(args[++i]);
+    else if (a === '--backend') backend = args[++i];
     else if (a === '--json') jsonOut = true;
     else if (!inputPath && !a.startsWith('-')) inputPath = a;
     else throw new CropError('INVALID_PARAMS', `未知参数: ${a}`);
@@ -1632,7 +1896,7 @@ async function main() {
   if (!inputPath) {
     console.error(
       'Usage: node tools/converters/crop-gsseq.cjs <in.gsseq> -o <out.gsseq> ' +
-      '[--mode budget|merge|alpha] [--max-points N] [--min-alpha A] [--filter-isolated] ' +
+      '[--mode budget|merge|alpha] [--backend auto|gpu|cpu] [--max-points N] [--min-alpha A] [--filter-isolated] ' +
       '[--start-frame N] [--end-frame N] [--jobs N] [--name <name>] [--overwrite] [--json]'
     );
     process.exit(2);
@@ -1640,7 +1904,7 @@ async function main() {
   const resolvedIn = path.resolve(inputPath);
   const defaultOut = resolvedIn.replace(/\.(gsseq|gseq)$/i, '') + '_cropped.gsseq';
   const summary = await cropGsseqFileAsync(resolvedIn, outputPath || defaultOut, {
-    mode, maxPoints, minAlpha, filterIsolated, startFrame, endFrame, name, overwrite, jobs,
+    mode, maxPoints, minAlpha, filterIsolated, startFrame, endFrame, name, overwrite, jobs, backend,
   });
   console.log(JSON.stringify(summary, null, jsonOut ? 0 : 2));
 }

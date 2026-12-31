@@ -41,6 +41,7 @@ NODE_ERROR_STATUS = {
     "SAME_PATH": 400,
     "EMPTY_CROP": 400,
     "UNSUPPORTED_CODEC": 400,
+    "GPU_UNAVAILABLE": 503,
     "NOT_FOUND": 404,
     "TARGET_EXISTS": 409,
 }
@@ -225,6 +226,14 @@ def validate_crop_params(cfg: dict) -> dict:
             raise CropApiError(400, "INVALID_PARAMS", "jobs 必须为 1 到 64 之间的整数。")
         jobs = int(raw_jobs)
 
+    raw_backend = cfg.get("backend", "auto")
+    if raw_backend is None or raw_backend == "":
+        backend = "auto"
+    elif isinstance(raw_backend, str) and raw_backend.strip().lower() in ("auto", "gpu", "cpu"):
+        backend = raw_backend.strip().lower()
+    else:
+        raise CropApiError(400, "INVALID_PARAMS", f"不支持的计算后端: {raw_backend}（仅支持 auto、gpu 或 cpu）。")
+
     return {
         "mode": mode,
         "maxPoints": max_points,
@@ -233,6 +242,7 @@ def validate_crop_params(cfg: dict) -> dict:
         "startFrame": start_frame,
         "endFrame": end_frame,
         "jobs": jobs,
+        "backend": backend,
         "outputTarget": output_target,
         "outputDir": cfg.get("outputDir"),
         "outputName": cfg.get("outputName"),
@@ -266,6 +276,8 @@ def run_node_crop(input_path: Path, output_path: Path, params: dict, display_nam
         cmd.extend(["--end-frame", str(params["endFrame"])])
     if params.get("jobs") is not None:
         cmd.extend(["--jobs", str(params["jobs"])])
+    if params.get("backend"):
+        cmd.extend(["--backend", str(params["backend"])])
     if display_name:
         cmd.extend(["--name", display_name])
     if params["overwrite"]:
