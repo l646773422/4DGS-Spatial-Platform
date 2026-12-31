@@ -27,6 +27,12 @@ tmp/
 web-slam/
 
 # Optional large runtime asset packs (kept locally on disk, excluded from public Git)
+# Compiled local CUDA moment-merge GPU binaries and intermediate linker files
+tools/converters/gpu/bin/
+tools/converters/gpu/*.exp
+tools/converters/gpu/*.lib
+tools/converters/gpu/*.obj
+
 ar/content/menggu-dance/
 ar/content/objects/human_100k/
 ar/content/environments/alps-peak/
