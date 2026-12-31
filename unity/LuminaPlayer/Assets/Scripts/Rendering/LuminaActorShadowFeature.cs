@@ -28,6 +28,7 @@ namespace Lumina.Rendering
         // Shared runtime state driven by ShowPlayerController / StageManager
         public static StageFusionLightingRig ActiveRig { get; private set; } = StageFusionLightingRigRegistry.GetRig("yangshuo-karst");
         public static ActorShadowQualityProfile ActiveProfile { get; private set; } = ActorShadowQualityProfile.Off;
+        public static Phase2FusionRuntimeProfile ActivePhase2Profile { get; private set; } = Phase2FusionRuntimeProfile.Off;
         public static bool ActorFusionMasterEnabled { get; private set; } = true;
         public static float StageShadowWeight { get; private set; } = 1.0f;
         public static float GroundY { get; private set; }
@@ -41,6 +42,17 @@ namespace Lumina.Rendering
         public static long AllocatedVramBytes { get; private set; }
         public static int AllocatedSunMapSize { get; private set; }
         public static int AllocatedContactAoSize { get; private set; }
+        public static ActorFusionMode ActiveFusionMode => ActivePhase2Profile.FusionMode;
+        public static bool Sh9Active => InTheatreActive && ActivePhase2Profile.Sh9Active && (ActiveRig?.Phase2?.RelightStrength ?? 0f) > 0.001f;
+        public static bool RimActive => InTheatreActive && ActivePhase2Profile.RimActive && (ActiveRig?.Phase2?.FresnelRimStrength ?? 0f) > 0.001f;
+        public static ShadowVolumeEvolutionMode ActiveVolumeMode => ActiveProfile.VolumeMode;
+
+        // Bidirectional stage flipbook shadow state (e.g. Seychelles animated 4x4 palm leaf shadow on actor)
+        private static Texture _stageFlipbookTex;
+        private static Vector4 _stageFlipbookParams;
+        private static Vector4 _stageFlipbookBounds;
+        private static Vector4 _stageFlipbookST = new Vector4(1f, 1f, 0f, 0f);
+        public static bool HasStageFlipbook => _stageFlipbookTex != null && _stageFlipbookParams.x >= 1f;
 
         private LuminaActorShadowPass _pass;
 
@@ -61,12 +73,37 @@ namespace Lumina.Rendering
         private static readonly int IdSunFadeParams = Shader.PropertyToID("_LuminaSunFadeParams");
         private static readonly int IdGroundBounce = Shader.PropertyToID("_LuminaGroundBounce");
         private static readonly int IdIrradianceSH9 = Shader.PropertyToID("_LuminaIrradianceSH9");
+        private static readonly int IdStudioBaseSH9 = Shader.PropertyToID("_LuminaStudioBaseSH9");
+        private static readonly int IdRelightParams = Shader.PropertyToID("_LuminaRelightParams");
         private static readonly int IdFresnelRim = Shader.PropertyToID("_LuminaFresnelRim");
         private static readonly int IdPhase2Params = Shader.PropertyToID("_LuminaPhase2Params");
+        private static readonly int IdStageFlipbookTex = Shader.PropertyToID("_LuminaStageFlipbookTex");
+        private static readonly int IdStageFlipbookParams = Shader.PropertyToID("_LuminaStageFlipbookParams");
+        private static readonly int IdStageFlipbookBounds = Shader.PropertyToID("_LuminaStageFlipbookBounds");
+        private static readonly int IdStageFlipbookST = Shader.PropertyToID("_LuminaStageFlipbookST");
         private static readonly int IdGlobalLensMode = Shader.PropertyToID("_LuminaGlobalLensMode");
         private static readonly int IdGlobalLensCenterRadius = Shader.PropertyToID("_LuminaGlobalLensCenterRadius");
 
         private static readonly Vector4[] Sh9Scratch = new Vector4[Phase2RelightingReserve.ShBandCount];
+        private static readonly Vector4[] StudioSh9Scratch = new Vector4[Phase2RelightingReserve.ShBandCount];
+
+        public static void SetStageFlipbook(Texture tex, Vector4 colsRowsRateClock, Vector4 boundsMinXZInvSizeXZ, Vector4 uvST)
+        {
+            _stageFlipbookTex = tex;
+            _stageFlipbookParams = colsRowsRateClock;
+            _stageFlipbookBounds = boundsMinXZInvSizeXZ;
+            _stageFlipbookST = uvST;
+        }
+
+        public static void ClearStageFlipbook()
+        {
+            _stageFlipbookTex = null;
+            _stageFlipbookParams = Vector4.zero;
+            _stageFlipbookBounds = Vector4.zero;
+            _stageFlipbookST = new Vector4(1f, 1f, 0f, 0f);
+            Shader.SetGlobalTexture(IdStageFlipbookTex, Texture2D.whiteTexture);
+            Shader.SetGlobalVector(IdStageFlipbookParams, Vector4.zero);
+        }
 
         public static void ConfigureRuntime(
             string stageId,
@@ -81,6 +118,9 @@ namespace Lumina.Rendering
         {
             ActiveRig = StageFusionLightingRigRegistry.GetRig(stageId, mrPassthroughMode);
             ActorFusionMasterEnabled = qualitySettings.ActorFusion;
+            ActivePhase2Profile = inTheatreActive
+                ? StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(qualitySettings, isMobileOrXr)
+                : Phase2FusionRuntimeProfile.Off;
             ActiveProfile = inTheatreActive
                 ? StageFusionLightingRigRegistry.ResolveQualityProfile(qualitySettings, isMobileOrXr)
                 : ActorShadowQualityProfile.Off;
@@ -97,9 +137,11 @@ namespace Lumina.Rendering
         {
             InTheatreActive = false;
             ActiveProfile = ActorShadowQualityProfile.Off;
+            ActivePhase2Profile = Phase2FusionRuntimeProfile.Off;
             StageShadowWeight = 0f;
             LastFramePassExecuted = false;
             LastFrameCasterCount = 0;
+            ClearStageFlipbook();
             PublishDisabledGlobals();
         }
 
@@ -113,6 +155,9 @@ namespace Lumina.Rendering
                 GaussianSplatRenderer.GlobalLensRadius));
 
             var rig = ActiveRig ?? StageFusionLightingRigRegistry.GetRig("default");
+            Float3 sunDir = rig.ResolveSunDirUnity();
+            Shader.SetGlobalVector(IdSunDirWS, new Vector4(sunDir.X, sunDir.Y, sunDir.Z, GroundY));
+
             float bounceStrength = (InTheatreActive && ActorFusionMasterEnabled)
                 ? rig.GroundBounceStrength * Mathf.Clamp01(StageShadowWeight)
                 : 0f;
@@ -122,8 +167,17 @@ namespace Lumina.Rendering
                 rig.GroundBounceColor.Z,
                 bounceStrength));
 
-            // Publish Phase 2 reserved constants (neutral identity in Phase 1 -> zero visual/perf impact)
+            // Publish Wave 6B Phase 2 TranSplat 9-SH, Fresnel Rim, Ribbon Soft Curve, VSM, and Bidirectional Flipbook globals
+            var studioSh = StageFusionLightingRigRegistry.StudioBaseSH9;
+            for (int i = 0; i < StudioSh9Scratch.Length; i++)
+            {
+                var sc = studioSh[i];
+                StudioSh9Scratch[i] = new Vector4(sc.X, sc.Y, sc.Z, sc.W);
+            }
+            Shader.SetGlobalVectorArray(IdStudioBaseSH9, StudioSh9Scratch);
+
             var p2 = rig.Phase2;
+            var p2Prof = ActivePhase2Profile;
             if (p2 != null && p2.IrradianceSH9 != null)
             {
                 int n = Math.Min(Sh9Scratch.Length, p2.IrradianceSH9.Length);
@@ -133,13 +187,45 @@ namespace Lumina.Rendering
                     Sh9Scratch[i] = new Vector4(c.X, c.Y, c.Z, c.W);
                 }
                 Shader.SetGlobalVectorArray(IdIrradianceSH9, Sh9Scratch);
+
+                float effRelight = (InTheatreActive && p2Prof.Sh9Active)
+                    ? p2.RelightStrength * p2Prof.Sh9StrengthScale
+                    : 0f;
+                Shader.SetGlobalVector(IdRelightParams, new Vector4(
+                    effRelight,
+                    p2.RelightClampMin,
+                    p2.RelightClampMax,
+                    p2.NormalSmoothMix));
+
+                float effRim = (InTheatreActive && p2Prof.RimActive)
+                    ? p2.FresnelRimStrength * p2Prof.RimStrengthScale
+                    : 0f;
                 Shader.SetGlobalVector(IdFresnelRim, new Vector4(
-                    p2.FresnelRimColor.X, p2.FresnelRimColor.Y, p2.FresnelRimColor.Z, p2.FresnelRimStrength));
+                    p2.FresnelRimColor.X, p2.FresnelRimColor.Y, p2.FresnelRimColor.Z, effRim));
+
+                bool enableBidir = InTheatreActive
+                    && p2Prof.BidirectionalShadowEnabled
+                    && p2.BidirectionalMeshShadowEnabled
+                    && HasStageFlipbook;
+                float effBidir = enableBidir ? p2.BidirectionalShadowStrength : 0f;
                 Shader.SetGlobalVector(IdPhase2Params, new Vector4(
                     p2.FresnelRimPower,
-                    p2.EsmExponent,
+                    p2Prof.RibbonSoftCurveEnabled ? 1f : 0f,
                     (float)ActiveProfile.VolumeMode,
-                    p2.BidirectionalMeshShadowEnabled ? 1f : 0f));
+                    effBidir));
+
+                Shader.SetGlobalTexture(IdStageFlipbookTex, enableBidir ? _stageFlipbookTex : Texture2D.whiteTexture);
+                Shader.SetGlobalVector(IdStageFlipbookParams, enableBidir ? _stageFlipbookParams : Vector4.zero);
+                Shader.SetGlobalVector(IdStageFlipbookBounds, enableBidir ? _stageFlipbookBounds : Vector4.zero);
+                Shader.SetGlobalVector(IdStageFlipbookST, _stageFlipbookST);
+            }
+            else
+            {
+                Shader.SetGlobalVector(IdRelightParams, Vector4.zero);
+                Shader.SetGlobalVector(IdFresnelRim, Vector4.zero);
+                Shader.SetGlobalVector(IdPhase2Params, Vector4.zero);
+                Shader.SetGlobalTexture(IdStageFlipbookTex, Texture2D.whiteTexture);
+                Shader.SetGlobalVector(IdStageFlipbookParams, Vector4.zero);
             }
         }
 
@@ -149,6 +235,11 @@ namespace Lumina.Rendering
             Shader.SetGlobalVector(IdShadowParams, new Vector4(0f, 0f, 1f, -100f));
             Shader.SetGlobalVector(IdNadirBounds, new Vector4(0f, 0f, 0.25f, 0f));
             Shader.SetGlobalVector(IdGroundBounce, Vector4.zero);
+            Shader.SetGlobalVector(IdRelightParams, Vector4.zero);
+            Shader.SetGlobalVector(IdFresnelRim, Vector4.zero);
+            Shader.SetGlobalVector(IdPhase2Params, Vector4.zero);
+            Shader.SetGlobalTexture(IdStageFlipbookTex, Texture2D.whiteTexture);
+            Shader.SetGlobalVector(IdStageFlipbookParams, Vector4.zero);
             Shader.SetGlobalTexture(IdSunMap0, Texture2D.blackTexture);
             Shader.SetGlobalTexture(IdSunMap1, Texture2D.blackTexture);
             Shader.SetGlobalTexture(IdSunMap2, Texture2D.blackTexture);

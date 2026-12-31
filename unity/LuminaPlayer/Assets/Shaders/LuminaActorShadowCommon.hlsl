@@ -12,6 +12,8 @@ TEXTURE2D(_LuminaActorShadowMap2);
 TEXTURE2D(_LuminaActorShadowMap3);
 TEXTURE2D(_LuminaContactAoMap);
 SAMPLER(sampler_LuminaContactAoMap);
+TEXTURE2D(_LuminaStageFlipbookTex);
+SAMPLER(sampler_LuminaStageFlipbookTex);
 
 // Unified StageFusionLightingRig GPU constant layout (global shader properties set once per frame)
 float4 _LuminaSunProjU;            // xyz = BasisX / spanX, w = offsetU
@@ -24,10 +26,15 @@ float4 _LuminaNadirBounds;         // xy = actorCenterXZ, z = invDiameter, w = h
 float4 _LuminaSunFadeParams;       // xy = anchorXZ, z = invMaxFadeDist, w = actorHeightMeters
 float4 _LuminaGroundBounce;        // rgb = Linear ground bounce color, w = strength [0..1]
 
-// Phase 2 zero-refactor reserved slots (TranSplat 9-SH + Fresnel Rim + ESM/VSM)
+// Wave 6B Phase 2 real-time fusion globals (TranSplat 9-SH + Fresnel Rim + Ribbon Soft Curve + VSM + Bidirectional Flipbook)
 float4 _LuminaIrradianceSH9[9];
-float4 _LuminaFresnelRim;          // rgb = rim color, w = strength (0 in Phase 1)
-float4 _LuminaPhase2Params;        // x = fresnelPower, y = esmExponent, z = volumeMode, w = bidirShadowStrength
+float4 _LuminaStudioBaseSH9[9];
+float4 _LuminaRelightParams;        // x = relightStrength, y = clampMin, z = clampMax, w = normalSmoothMix
+float4 _LuminaFresnelRim;           // rgb = rim color, w = strength (0 when OFF/Phase1/Low)
+float4 _LuminaPhase2Params;         // x = fresnelPower, y = ribbonSoftCurve (0/1), z = volumeMode (0=RG16F,1=RGBA16F VSM), w = bidirShadowStrength
+float4 _LuminaStageFlipbookParams;  // x = cols, y = rows, z = rate, w = clock
+float4 _LuminaStageFlipbookBounds;  // x = minX, y = minZ, z = invSizeX, w = invSizeZ
+float4 _LuminaStageFlipbookST;      // xy = scale, zw = offset
 
 static const float2 LuminaVogel6[6] =
 {
@@ -57,18 +64,30 @@ float2 LuminaSampleSunMip0(float2 uv)
     return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap0, sampler_LuminaActorShadowMap0, uv, 0.0).rg;
 }
 
-float LuminaSampleSunMip(float2 uv, int mipIdx)
+float4 LuminaSampleSunMipRgba(float2 uv, int mipIdx)
 {
     if (mipIdx <= 0)
-        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap0, sampler_LuminaActorShadowMap0, uv, 0.0).r;
+        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap0, sampler_LuminaActorShadowMap0, uv, 0.0);
     if (mipIdx == 1)
-        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap1, sampler_LuminaActorShadowMap0, uv, 0.0).r;
+        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap1, sampler_LuminaActorShadowMap0, uv, 0.0);
     if (mipIdx == 2)
-        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap2, sampler_LuminaActorShadowMap0, uv, 0.0).r;
-    return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap3, sampler_LuminaActorShadowMap0, uv, 0.0).r;
+        return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap2, sampler_LuminaActorShadowMap0, uv, 0.0);
+    return SAMPLE_TEXTURE2D_LOD(_LuminaActorShadowMap3, sampler_LuminaActorShadowMap0, uv, 0.0);
 }
 
-float LuminaSampleSunFiltered(float2 uv, float mipLevel, float3 worldPos)
+float LuminaSampleSunMip(float2 uv, int mipIdx)
+{
+    return LuminaSampleSunMipRgba(uv, mipIdx).r;
+}
+
+float LuminaComputeLightDepthNorm(float3 worldPos)
+{
+    float3 origin = float3(_LuminaSunFadeParams.x, _LuminaSunDirWS.w, _LuminaSunFadeParams.y);
+    float lightZ = dot(worldPos - origin, _LuminaSunDirWS.xyz);
+    return saturate((lightZ + 6.5) * (1.0 / 11.0));
+}
+
+float4 LuminaSampleSunFilteredRgba(float2 uv, float mipLevel, float3 worldPos)
 {
     float maxMip = max(1.0, _LuminaShadowFilterParams.x);
     float clampedMip = clamp(mipLevel, 0.0, maxMip);
@@ -77,7 +96,7 @@ float LuminaSampleSunFiltered(float2 uv, float mipLevel, float3 worldPos)
     float fracMip = clampedMip - (float)lo;
 
     float invTex = max(_LuminaShadowFilterParams.z, 1.0 / 512.0);
-    float tauLo;
+    float4 valLo;
     if (_LuminaShadowFilterParams.y > 0.5)
     {
         // High tier: 6-tap spatially rotated Vogel disk on lower mip for smooth PCSS transitions
@@ -86,36 +105,36 @@ float LuminaSampleSunFiltered(float2 uv, float mipLevel, float3 worldPos)
         float ca = cos(ang);
         float sa = sin(ang);
         float radius = invTex * (1.1 + clampedMip * 1.15);
-        float sum = 0.0;
+        float4 sum = float4(0.0, 0.0, 0.0, 0.0);
         [unroll]
         for (int i = 0; i < 6; i++)
         {
             float2 o = LuminaVogel6[i];
             float2 rot = float2(o.x * ca - o.y * sa, o.x * sa + o.y * ca) * radius;
-            sum += LuminaSampleSunMip(clamp(uv + rot, 0.002, 0.998), lo);
+            sum += LuminaSampleSunMipRgba(clamp(uv + rot, 0.002, 0.998), lo);
         }
-        tauLo = sum * (1.0 / 6.0);
+        valLo = sum * (1.0 / 6.0);
     }
     else if (lo == 0)
     {
         // Eco / Balanced crisp contact tier: 4-tap tight diamond PCF removes texel stair-stepping
         float r = invTex * 0.85;
-        tauLo = 0.25 * (
-            LuminaSampleSunMip(clamp(uv + float2( r,  r * 0.5), 0.002, 0.998), 0) +
-            LuminaSampleSunMip(clamp(uv + float2(-r, -r * 0.5), 0.002, 0.998), 0) +
-            LuminaSampleSunMip(clamp(uv + float2(-r * 0.5,  r), 0.002, 0.998), 0) +
-            LuminaSampleSunMip(clamp(uv + float2( r * 0.5, -r), 0.002, 0.998), 0));
+        valLo = 0.25 * (
+            LuminaSampleSunMipRgba(clamp(uv + float2( r,  r * 0.5), 0.002, 0.998), 0) +
+            LuminaSampleSunMipRgba(clamp(uv + float2(-r, -r * 0.5), 0.002, 0.998), 0) +
+            LuminaSampleSunMipRgba(clamp(uv + float2(-r * 0.5,  r), 0.002, 0.998), 0) +
+            LuminaSampleSunMipRgba(clamp(uv + float2( r * 0.5, -r), 0.002, 0.998), 0));
     }
     else
     {
-        tauLo = LuminaSampleSunMip(uv, lo);
+        valLo = LuminaSampleSunMipRgba(uv, lo);
     }
 
     if (hi == lo || fracMip <= 1e-3)
-        return tauLo;
+        return valLo;
 
-    float tauHi = LuminaSampleSunMip(uv, hi);
-    return lerp(tauLo, tauHi, fracMip);
+    float4 valHi = LuminaSampleSunMipRgba(uv, hi);
+    return lerp(valLo, valHi, fracMip);
 }
 
 float LuminaSampleNadirAo(float3 worldPos, float fallbackNearTau)
@@ -180,8 +199,27 @@ void EvaluateLuminaActorShadow(
         float penumbra = saturate((1.0 - effectiveContact) * _LuminaShadowParams.z);
         float mipLevel = penumbra * min(maxMip, 1.80);
 
-        float tauSoft = LuminaSampleSunFiltered(sunUv, mipLevel, worldPos);
-        float rawOcc = 1.0 - exp(-max(0.0, tauSoft));
+        float4 rgbaSoft = LuminaSampleSunFilteredRgba(sunUv, mipLevel, worldPos);
+        float tauSoft = max(0.0, rgbaSoft.r);
+        float rawOcc = 1.0 - exp(-tauSoft);
+
+        // PC High Phase 2 (RGBA16F Beer-Lambert + VSM depth moments): Chebyshev upper bound prevents
+        // casters behind elevated surfaces (e.g. coastal-retreat coffee table) from bleeding upward shadow.
+        if (_LuminaPhase2Params.z > 0.5 && tauSoft > 1e-4)
+        {
+            float invTau = 1.0 / tauSoft;
+            float meanZ = rgbaSoft.b * invTau;
+            float meanZ2 = rgbaSoft.a * invTau;
+            float variance = max(meanZ2 - meanZ * meanZ, 0.00025);
+            float zRecv = LuminaComputeLightDepthNorm(worldPos);
+            float dz = zRecv - meanZ;
+            if (dz > 0.0)
+            {
+                float pMax = variance / (variance + dz * dz);
+                pMax = smoothstep(0.12, 1.0, pMax);
+                rawOcc *= pMax;
+            }
+        }
 
         // Airborne altitude fade preserves crisp flying silhouette while keeping it naturally lighter than grounded contact
         float airFade = lerp(0.75, 1.0, effectiveContact);
@@ -230,6 +268,42 @@ float3 ApplyLuminaGroundBounce(float3 linearRgb, float3 worldPos)
     float h = max(0.0, worldPos.y - _LuminaSunDirWS.w);
     float lowMask = exp(-h / 0.65);
     return linearRgb + _LuminaGroundBounce.rgb * (_LuminaGroundBounce.w * lowMask * 0.32);
+}
+
+// Wave 6B Bidirectional Stage -> 3DGS shadow (e.g. Seychelles animated 4x4 palm leaf flipbook cast onto actor).
+// Vertex-shader safe via SAMPLE_TEXTURE2D_LOD; zero cost when _LuminaPhase2Params.w <= 0.001.
+float3 ApplyLuminaBidirectionalStageShadow(float3 linearRgb, float3 worldPos, float maskScale)
+{
+    float strength = _LuminaPhase2Params.w * maskScale;
+    if (strength <= 0.001 || _LuminaStageFlipbookParams.x < 0.5) return linearRgb;
+
+    float h = max(0.0, worldPos.y - _LuminaSunDirWS.w);
+    float sunY = max(_LuminaSunDirWS.y, 0.25);
+    float2 projXZ = worldPos.xz - _LuminaSunDirWS.xz * (h / sunY);
+    float2 uvLocal = (projXZ - _LuminaStageFlipbookBounds.xy) * _LuminaStageFlipbookBounds.zw;
+    float edgeMask = LuminaUvEdgeMask(uvLocal);
+    if (edgeMask <= 1e-4) return linearRgb;
+
+    float cols = max(_LuminaStageFlipbookParams.x, 1.0);
+    float rows = max(_LuminaStageFlipbookParams.y, 1.0);
+    float totalF = cols * rows;
+    float fPos = frac(_LuminaStageFlipbookParams.w * _LuminaStageFlipbookParams.z) * totalF;
+    float f0 = floor(fPos);
+    float f1 = fmod(f0 + 1.0, totalF);
+    float fMix = frac(fPos);
+
+    float2 cellUv = clamp(float2(uvLocal.x, 1.0 - uvLocal.y), float2(0.006, 0.006), float2(0.994, 0.994));
+    float2 g0 = (float2(fmod(f0, cols), floor(f0 / cols)) + cellUv) / float2(cols, rows);
+    float2 g1 = (float2(fmod(f1, cols), floor(f1 / cols)) + cellUv) / float2(cols, rows);
+
+    float2 uv0 = float2(g0.x, 1.0 - g0.y) * _LuminaStageFlipbookST.xy + _LuminaStageFlipbookST.zw;
+    float2 uv1 = float2(g1.x, 1.0 - g1.y) * _LuminaStageFlipbookST.xy + _LuminaStageFlipbookST.zw;
+
+    float s0 = SAMPLE_TEXTURE2D_LOD(_LuminaStageFlipbookTex, sampler_LuminaStageFlipbookTex, uv0, 0.0).r;
+    float s1 = SAMPLE_TEXTURE2D_LOD(_LuminaStageFlipbookTex, sampler_LuminaStageFlipbookTex, uv1, 0.0).r;
+    float shMask = saturate(1.0 - lerp(s0, s1, fMix)) * edgeMask * strength;
+    float3 tint = lerp(float3(1.0, 1.0, 1.0), max(_LuminaShadowAmbientTint.rgb, float3(0.35, 0.42, 0.50)), shMask);
+    return linearRgb * tint;
 }
 
 #endif

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Lumina.Core;
+using Lumina.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.XR;
@@ -40,6 +41,10 @@ namespace Lumina.Stages
         private readonly List<(Transform tr, Vector3 baseLocalPos, float phaseOffset, float driftAmp)> _cloudNodes =
             new List<(Transform, Vector3, float, float)>();
         private readonly List<Material> _ownedMaterials = new List<Material>();
+        private Texture _flipbookAtlasTex;
+        private Vector3 _flipbookColsRowsRate;
+        private Vector4 _flipbookBoundsXZ;
+        private Vector4 _flipbookST = new Vector4(1f, 1f, 0f, 0f);
 
         private static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int IdBaseMap = Shader.PropertyToID("_BaseMap");
@@ -89,6 +94,11 @@ namespace Lumina.Stages
             _waterMaterials.Clear();
             _cloudMaterials.Clear();
             _cloudNodes.Clear();
+            _flipbookAtlasTex = null;
+            _flipbookColsRowsRate = Vector3.zero;
+            _flipbookBoundsXZ = Vector4.zero;
+            _flipbookST = new Vector4(1f, 1f, 0f, 0f);
+            LuminaActorShadowFeature.ClearStageFlipbook();
             ReleaseReflectionResources();
             for (int i = 0; i < _ownedMaterials.Count; i++)
             {
@@ -251,7 +261,27 @@ namespace Lumina.Stages
                             (matMeta == null && src.renderQueue >= (int)RenderQueue.Transparent));
                         if (isMatTrans) anyTransparent = true;
                         if (matMeta != null && matMeta.Flipbook != null)
+                        {
                             anySoftOverlay = true;
+                            Texture fbTex = dst.HasProperty(IdBaseMap) ? dst.GetTexture(IdBaseMap) : null;
+                            if (fbTex != null && _flipbookAtlasTex == null)
+                            {
+                                Bounds b = mr.bounds;
+                                float sx = Mathf.Max(0.5f, b.size.x);
+                                float sz = Mathf.Max(0.5f, b.size.z);
+                                _flipbookAtlasTex = fbTex;
+                                _flipbookColsRowsRate = new Vector3(matMeta.Flipbook.Cols, matMeta.Flipbook.Rows, matMeta.Flipbook.Rate);
+                                _flipbookBoundsXZ = new Vector4(b.min.x, b.min.z, 1f / sx, 1f / sz);
+                                Vector2 stScale = dst.GetTextureScale(IdBaseMap);
+                                Vector2 stOff = dst.GetTextureOffset(IdBaseMap);
+                                _flipbookST = new Vector4(stScale.x, stScale.y, stOff.x, stOff.y);
+                                LuminaActorShadowFeature.SetStageFlipbook(
+                                    _flipbookAtlasTex,
+                                    new Vector4(_flipbookColsRowsRate.x, _flipbookColsRowsRate.y, _flipbookColsRowsRate.z, 0f),
+                                    _flipbookBoundsXZ,
+                                    _flipbookST);
+                            }
+                        }
                     }
                 }
 
@@ -350,6 +380,15 @@ namespace Lumina.Stages
             float g = Mathf.Max(0.02f, gain);
             float cloudClock = SpatialCloudMotion.ComputeCloudClock(clock, reducedMotion);
             LastCloudClock = cloudClock;
+
+            if (_flipbookAtlasTex != null)
+            {
+                LuminaActorShadowFeature.SetStageFlipbook(
+                    _flipbookAtlasTex,
+                    new Vector4(_flipbookColsRowsRate.x, _flipbookColsRowsRate.y, _flipbookColsRowsRate.z, clock),
+                    _flipbookBoundsXZ,
+                    _flipbookST);
+            }
 
             for (int i = 0; i < _stageMaterials.Count; i++)
             {

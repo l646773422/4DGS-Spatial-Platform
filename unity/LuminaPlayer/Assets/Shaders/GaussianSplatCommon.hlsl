@@ -106,6 +106,91 @@ float3 SrgbToLinearExact(float3 c)
     return lerp(lo, hi, step(0.04045, c));
 }
 
+// Wave 6B (Clean-Room MIT): Branchless shortest-scale-axis world normal estimation for 3DGS/4DGS splats.
+// Reuses already-decoded rotM and sc from GaussianSplatRender.shader with view-facing flip and radial smoothing.
+float3 ComputeGaussianWorldNormal(
+    float3x3 rotM,
+    float3 sc,
+    float4x4 modelToWorld,
+    float3 viewDirWS,
+    float3 radialWS,
+    float smoothMix)
+{
+    float isX = step(sc.x, sc.y) * step(sc.x, sc.z);
+    float isY = (1.0 - isX) * step(sc.y, sc.z);
+    float isZ = 1.0 - isX - isY;
+    float3 nLocal = float3(rotM[0][0], rotM[1][0], rotM[2][0]) * isX
+                  + float3(rotM[0][1], rotM[1][1], rotM[2][1]) * isY
+                  + float3(rotM[0][2], rotM[1][2], rotM[2][2]) * isZ;
+    float3 nWS = mul((float3x3)modelToWorld, nLocal);
+    float nLen = length(nWS);
+    nWS = nLen > 1e-5 ? (nWS / nLen) : radialWS;
+    nWS = (dot(nWS, viewDirWS) < 0.0) ? -nWS : nWS;
+    float3 blended = lerp(nWS, radialWS, saturate(smoothMix));
+    float bLen = length(blended);
+    return bLen > 1e-5 ? (blended / bLen) : nWS;
+}
+
+// Wave 6B (Clean-Room MIT): Pre-convolved 2nd-order (9-band) spherical harmonics diffuse irradiance evaluation.
+float3 EvalSH9Irradiance(float4 sh[9], float3 n)
+{
+    float3 e = sh[0].rgb
+        + sh[1].rgb * n.y
+        + sh[2].rgb * n.z
+        + sh[3].rgb * n.x
+        + sh[4].rgb * (n.x * n.y)
+        + sh[5].rgb * (n.y * n.z)
+        + sh[6].rgb * (3.0 * n.z * n.z - 1.0)
+        + sh[7].rgb * (n.x * n.z)
+        + sh[8].rgb * (n.x * n.x - n.y * n.y);
+    return max(float3(0.02, 0.02, 0.02), e);
+}
+
+// Wave 6B (Clean-Room MIT TranSplat): BRDF-Free 9-SH irradiance transfer ratio with soft-knee highlight
+// compression and double-shading guard. Zero cost when relightParams.x <= 0.001.
+float3 ApplyLuminaTranSplatSH9(
+    float3 linearRgb,
+    float3 nWS,
+    float4 targetSH9[9],
+    float4 studioSH9[9],
+    float4 relightParams)
+{
+    if (relightParams.x <= 0.001) return linearRgb;
+    float3 eTarget = EvalSH9Irradiance(targetSH9, nWS);
+    float3 eStudio = max(EvalSH9Irradiance(studioSH9, nWS), float3(0.08, 0.08, 0.08));
+    float3 rawRatio = eTarget / eStudio;
+
+    float cMin = max(0.15, relightParams.y);
+    float cMax = max(cMin + 0.1, relightParams.z);
+    float kneeStart = cMax * 0.80;
+    float3 over = max(rawRatio - kneeStart, 0.0);
+    float kneeSpan = max(cMax - kneeStart, 1e-3);
+    float3 softHi = kneeStart + kneeSpan * (over / (over + kneeSpan));
+    float3 clampedRatio = clamp(min(rawRatio, softHi), float3(cMin, cMin, cMin), float3(cMax, cMax, cMax));
+    float3 ratio = lerp(float3(1.0, 1.0, 1.0), clampedRatio, saturate(relightParams.x));
+    return linearRgb * ratio;
+}
+
+// Wave 6B (Clean-Room MIT): Vertex-inline view-dependent Fresnel backlight rim with head guard & highlight headroom.
+// Avoids _CameraDepthTexture completely so PICO 4x MSAA memoryless NativeRenderPass stays 100% unbroken.
+float3 ApplyLuminaFresnelRim(
+    float3 linearRgb,
+    float3 nWS,
+    float3 viewDirWS,
+    float localY,
+    float4 fresnelRim,
+    float fresnelPower,
+    float3 sunDirWS)
+{
+    if (fresnelRim.w <= 0.001) return linearRgb;
+    float ndotv = saturate(dot(nWS, viewDirWS));
+    float fres = pow(max(1.0 - ndotv, 1e-4), max(1.0, fresnelPower));
+    float backWrap = lerp(0.45, 1.0, saturate(dot(-viewDirWS, sunDirWS) * 0.5 + 0.5));
+    float headGuard = 1.0 - 0.65 * smoothstep(0.62, 0.85, localY);
+    float3 headroom = saturate(1.0 - linearRgb * 0.75);
+    return linearRgb + fresnelRim.rgb * (fresnelRim.w * fres * backWrap * headGuard) * headroom;
+}
+
 float3 MarbleTone(float3 baseRgb, float y, float4 seed)
 {
     float luma = saturate(dot(baseRgb, float3(0.299, 0.587, 0.114)));

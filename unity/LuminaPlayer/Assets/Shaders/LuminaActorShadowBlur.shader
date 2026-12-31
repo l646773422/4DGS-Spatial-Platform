@@ -61,12 +61,11 @@ Shader "Lumina/ActorShadowBlur"
             {
                 float2 o = _BlurTexelOffset.xy;
                 float2 uv = input.uv;
-                float2 s0 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2(-o.x, -o.y), 0.001, 0.999), 0.0).rg;
-                float2 s1 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2( o.x, -o.y), 0.001, 0.999), 0.0).rg;
-                float2 s2 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2(-o.x,  o.y), 0.001, 0.999), 0.0).rg;
-                float2 s3 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2( o.x,  o.y), 0.001, 0.999), 0.0).rg;
-                float2 avg = (s0 + s1 + s2 + s3) * 0.25;
-                return half4(avg.x, avg.y, 0.0, 0.0);
+                float4 s0 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2(-o.x, -o.y), 0.001, 0.999), 0.0);
+                float4 s1 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2( o.x, -o.y), 0.001, 0.999), 0.0);
+                float4 s2 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2(-o.x,  o.y), 0.001, 0.999), 0.0);
+                float4 s3 = SAMPLE_TEXTURE2D_LOD(_SourceTex, sampler_SourceTex, clamp(uv + float2( o.x,  o.y), 0.001, 0.999), 0.0);
+                return (half4)((s0 + s1 + s2 + s3) * 0.25);
             }
             ENDHLSL
         }

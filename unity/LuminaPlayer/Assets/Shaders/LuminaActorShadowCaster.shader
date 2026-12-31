@@ -52,10 +52,12 @@ Shader "Lumina/ActorShadowCaster"
             float _ShadowOpticalScale;
             float _ShadowInvTexSize;
 
-            // Global projection rows set by LuminaActorShadowFeature
+            // Global projection rows & Phase 2 flags set by LuminaActorShadowFeature
             float4 _LuminaSunProjU;
             float4 _LuminaSunProjV;
             float4 _LuminaSunDirWS;
+            float4 _LuminaSunFadeParams;
+            float4 _LuminaPhase2Params;
 
             struct Attributes
             {
@@ -65,9 +67,9 @@ Shader "Lumina/ActorShadowCaster"
 
             struct Varyings
             {
-                float4 positionCS : SV_POSITION;
-                float2 uv         : TEXCOORD0;
-                float2 weightNear : TEXCOORD1; // x = optical weight, y = exp(-h / h0)
+                float4 positionCS  : SV_POSITION;
+                float2 uv          : TEXCOORD0;
+                float3 weightNearZ : TEXCOORD1; // x = optical weight, y = exp(-h / h0), z = normalized light depth [0,1]
             };
 
             static const float2 QuadCorners[6] =
@@ -85,7 +87,7 @@ Shader "Lumina/ActorShadowCaster"
                 Varyings output;
                 output.positionCS = float4(2.0, 2.0, 2.0, 1.0);
                 output.uv = float2(0.0, 0.0);
-                output.weightNear = float2(0.0, 0.0);
+                output.weightNearZ = float3(0.0, 0.0, 0.0);
 
                 uint stride = max(1u, _ShadowStride);
                 uint splatIdx = input.instanceID * stride;
@@ -187,18 +189,37 @@ Shader "Lumina/ActorShadowCaster"
                 float heightAboveGround = max(0.0, worldPos.y - _LuminaSunDirWS.w);
                 float nearWeight = exp(-heightAboveGround / 0.45);
 
+                // Wave 6B: Anisotropic ribbon/hair soft-transmission curve (attenuates elongated semi-transparent splats)
+                float ribbonWeight = 1.0;
+                if (_LuminaPhase2Params.y > 0.5)
+                {
+                    float maxS = max(sc.x, max(sc.y, sc.z));
+                    float minS = max(1e-5, min(sc.x, min(sc.y, sc.z)));
+                    float aniso = maxS / minS;
+                    float thinMask = smoothstep(3.2, 11.0, aniso);
+                    float semiAlphaMask = 1.0 - smoothstep(0.35, 0.88, alpha);
+                    float softFactor = lerp(1.0, 0.42, thinMask * (0.45 + 0.55 * semiAlphaMask));
+                    ribbonWeight = softFactor * lerp(0.82, 1.0, smoothstep(0.08, 0.45, alpha));
+                }
+
+                // Normalized light-space depth along sun ray for PC High RGBA16F VSM moments (ignored by RG16F hardware)
+                float3 lightOrigin = float3(_LuminaSunFadeParams.x, _LuminaSunDirWS.w, _LuminaSunFadeParams.y);
+                float lightZ = dot(worldPos - lightOrigin, _LuminaSunDirWS.xyz);
+                float zNorm = saturate((lightZ + 6.5) * (1.0 / 11.0));
+
                 output.positionCS = float4(ndc, 0.0, 1.0);
                 output.uv = corner;
-                output.weightNear = float2(alpha * _ShadowOpticalScale, nearWeight);
+                output.weightNearZ = float3(alpha * _ShadowOpticalScale * ribbonWeight, nearWeight, zNorm);
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
                 float g = exp(-dot(input.uv, input.uv));
-                float w = g * input.weightNear.x;
+                float w = g * input.weightNearZ.x;
                 if (w < 1e-4) discard;
-                return half4(w, w * input.weightNear.y, 0.0, 0.0);
+                float z = input.weightNearZ.z;
+                return half4(w, w * input.weightNearZ.y, w * z, w * z * z);
             }
             ENDHLSL
         }

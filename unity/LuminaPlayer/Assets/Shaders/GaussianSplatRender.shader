@@ -273,8 +273,50 @@ Shader "Lumina/GaussianSplatRender"
                 {
                     rgb = SrgbToLinearExact(rgb);
                 }
+
+                // Wave 6B Phase 2 Vertex-Inline Fusion Chain (0 extra passes, 0 _CameraDepthTexture):
+                // 1) MIT TranSplat 9-SH Relighting -> 2) Wave 4.5 Ground Bounce -> 3) Fresnel Rim -> 4) Bidirectional Stage Shadow
+                float vfxMask = 1.0 - saturate(max(effectTint.a, lensTint.a));
+                bool needPhase2Normal = (_LuminaRelightParams.x > 0.001 || _LuminaFresnelRim.w > 0.001) && (vfxMask > 0.01);
+                float3 nWS = float3(0.0, 1.0, 0.0);
+                float3 viewDirWS = float3(0.0, 0.0, -1.0);
+                float actorLocalY = 0.5;
+                if (needPhase2Normal)
+                {
+                    float3 toEyeWS = _WorldSpaceCameraPos - worldPos;
+                    float eyeLenWS = length(toEyeWS);
+                    viewDirWS = eyeLenWS > 1e-4 ? (toEyeWS / eyeLenWS) : float3(0.0, 0.0, -1.0);
+
+                    float3 actorLocal = SourceToActorLocal(pos, _RevealPivot, _RevealRight, _RevealUp, _RevealFront, _RevealHeight);
+                    actorLocalY = saturate(actorLocal.y);
+                    float rLen = length(actorLocal.xz);
+                    float3 radialLocal = rLen > 1e-4
+                        ? normalize(float3(actorLocal.x / rLen, 0.14 * (actorLocalY - 0.45), actorLocal.z / rLen))
+                        : float3(0.0, 1.0, 0.0);
+                    float3 radialSrc = _RevealRight * radialLocal.x + _RevealUp * radialLocal.y + _RevealFront * radialLocal.z;
+                    float3 radialWS = mul((float3x3)_ModelToWorld, radialSrc);
+                    float rWsLen = length(radialWS);
+                    radialWS = rWsLen > 1e-4 ? (radialWS / rWsLen) : viewDirWS;
+
+                    nWS = ComputeGaussianWorldNormal(rotM, sc, _ModelToWorld, viewDirWS, radialWS, _LuminaRelightParams.w);
+
+                    float4 effRelight = float4(_LuminaRelightParams.x * vfxMask, _LuminaRelightParams.yzw);
+                    rgb = ApplyLuminaTranSplatSH9(rgb, nWS, _LuminaIrradianceSH9, _LuminaStudioBaseSH9, effRelight);
+                }
+
                 // Phase 1 Ground Bounce in Scene-Referred Linear space (zero cost when ActorFusion OFF)
                 rgb = ApplyLuminaGroundBounce(rgb, worldPos);
+
+                if (needPhase2Normal && _LuminaFresnelRim.w > 0.001)
+                {
+                    float4 effRim = float4(_LuminaFresnelRim.rgb, _LuminaFresnelRim.w * vfxMask);
+                    rgb = ApplyLuminaFresnelRim(rgb, nWS, viewDirWS, actorLocalY, effRim, _LuminaPhase2Params.x, _LuminaSunDirWS.xyz);
+                }
+
+                if (_LuminaPhase2Params.w > 0.001 && vfxMask > 0.01)
+                {
+                    rgb = ApplyLuminaBidirectionalStageShadow(rgb, worldPos, vfxMask);
+                }
 
                 output.color = float4(rgb, alpha);
                 return output;
