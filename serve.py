@@ -684,6 +684,37 @@ class Handler(show_store.CloseWriteRequests, BaseHTTPRequestHandler):
                 self.close_connection = True
 
 
+def check_cos_assets_startup_notice(root=ROOT):
+    """Return a friendly one-line notice if externalized COS assets are missing, else None."""
+    manifest_path = Path(root) / "tools" / "assets" / "cos-assets.manifest.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        files = manifest.get("files") or []
+    except (OSError, ValueError):
+        return None
+    wanted = [e for e in files if isinstance(e, dict) and e.get("profile") in ("flagship", "web")]
+    if not wanted:
+        return None
+    missing = 0
+    root_path = Path(root)
+    for entry in wanted:
+        rel = entry.get("path")
+        expected = entry.get("bytes")
+        if not isinstance(rel, str) or not isinstance(expected, int):
+            continue
+        target = root_path / rel
+        if not target.is_file() or target.stat().st_size != expected:
+            missing += 1
+    if missing:
+        return (
+            f"[cos-assets] Notice: {missing}/{len(wanted)} external assets missing locally. "
+            "Run: python tools/assets/sync-cos-assets.py pull --profile full"
+        )
+    return None
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="0.0.0.0")
@@ -740,6 +771,9 @@ if __name__ == "__main__":
     if not args.editor_session_only:
         print(f"Local Show Editor: {url}", flush=True)
     print(f"Upload storage: {upload_storage.kind}", flush=True)
+    cos_notice = check_cos_assets_startup_notice(ROOT)
+    if cos_notice:
+        print(cos_notice, flush=True)
     for address in sorted(set(socket.gethostbyname_ex(socket.gethostname())[2])):
         if args.host in ("0.0.0.0", "", address) and not address.startswith(("127.", "169.254.")):
             print(f"LAN: http://{address}:{server.server_port}/", flush=True)

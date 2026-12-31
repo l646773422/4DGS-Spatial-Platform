@@ -1,7 +1,8 @@
 ﻿param(
     [string]$RepoRoot = "",
     [string]$OutputDir = "",
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$AutoSyncCos
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,11 +58,47 @@ function Resolve-OptionalAssetRepoRoot {
 
 $OptionalAssetRoot = Resolve-OptionalAssetRepoRoot
 
+if ($AutoSyncCos) {
+    $cosSyncScript = Join-Path $RepoRoot "tools\assets\sync-cos-assets.py"
+    if (-not (Test-Path -LiteralPath $cosSyncScript -PathType Leaf) -and $OptionalAssetRoot) {
+        $cosSyncScript = Join-Path $OptionalAssetRoot "tools\assets\sync-cos-assets.py"
+    }
+    if (-not (Test-Path -LiteralPath $cosSyncScript -PathType Leaf)) {
+        throw "COS asset sync script missing: tools/assets/sync-cos-assets.py"
+    }
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+    if (-not $pyCmd) { throw "Python interpreter not found for -AutoSyncCos." }
+    $syncArgs = @($cosSyncScript, "--repo-root", $RepoRoot, "pull", "--profile", "flagship")
+    if ($OptionalAssetRoot) { $syncArgs += "--common-repo" }
+    Write-Host "[LuminaBundle] Auto-syncing COS flagship assets..." -ForegroundColor Cyan
+    & $pyCmd.Source @syncArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "COS flagship asset sync failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Resolve-BundleRelFilePath([string]$rel) {
+    $norm = $rel.Replace('\', '/').TrimStart('/')
+    $local = Join-Path $RepoRoot ($norm.Replace('/', '\'))
+    if (Test-Path -LiteralPath $local -PathType Leaf) {
+        return $local
+    }
+    if ($OptionalAssetRoot) {
+        $fallback = Join-Path $OptionalAssetRoot ($norm.Replace('/', '\'))
+        if (Test-Path -LiteralPath $fallback -PathType Leaf) {
+            return $fallback
+        }
+    }
+    return $null
+}
+
 function Add-BundleRelFile([string]$rel) {
     $norm = $rel.Replace('\', '/').TrimStart('/')
-    $src = Join-Path $RepoRoot ($norm.Replace('/', '\'))
-    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
-        throw "Required offline bundle asset missing: $src"
+    $src = Resolve-BundleRelFilePath $norm
+    if (-not $src) {
+        $checked = if ($OptionalAssetRoot) { "$RepoRoot and $OptionalAssetRoot" } else { $RepoRoot }
+        throw "Required offline bundle asset missing: $norm (checked: $checked). Run: python tools/assets/sync-cos-assets.py pull --profile flagship"
     }
     if ($seenPaths.Add($norm)) {
         $filesToSync.Add($norm)
@@ -165,21 +202,23 @@ foreach ($stageId in $flagshipShows) {
     }
     [void]$audioStages.Add($audioSrc)
 
-    # Prefer premiere/stage.glb + premiere/house.hdr, fall back to root stage.glb/house.hdr
+    # Prefer premiere/stage.glb + premiere/house.hdr (with common-repo fallback), fall back to root stage.glb/house.hdr
     $premGlb = "ar/content/stages/$stageId/premiere/stage.glb"
     $rootGlb = "ar/content/stages/$stageId/stage.glb"
-    if (Test-Path -LiteralPath (Join-Path $RepoRoot ($premGlb.Replace('/', '\')))) {
+    if (Resolve-BundleRelFilePath $premGlb) {
         Add-BundleRelFile $premGlb
-    } else {
+    } elseif (Resolve-BundleRelFilePath $rootGlb) {
         Add-BundleRelFile $rootGlb
+    } else {
+        Add-BundleRelFile $premGlb
     }
 
     $premHdr = "ar/content/stages/$stageId/premiere/house.hdr"
     $rootHdr = "ar/content/stages/$stageId/house.hdr"
-    if (Test-Path -LiteralPath (Join-Path $RepoRoot ($premHdr.Replace('/', '\')))) {
+    if (Resolve-BundleRelFilePath $premHdr) {
         Add-BundleRelFile $premHdr
     } else {
-        [void](Add-OptionalBundleRelFile $rootHdr)
+        [void](Add-OptionalBundleRelFile $rootHdr -AllowCommonRepoFallback)
     }
 
     # Lobby cover photo

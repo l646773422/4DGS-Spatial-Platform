@@ -1,0 +1,1238 @@
+{
+  "schemaVersion": 1,
+  "cosPrefix": "4d-editing/repo-assets",
+  "profiles": {
+    "flagship": "Unity 8 Flagship stages premiere/stage.glb and premiere/house.hdr",
+    "web": "Non-flagship Web stages, 16K environments, MediaPipe vendor, and id01 demo model",
+    "sources": "Build-time authoring sources (NotoSerifSC TTF font and Blender .blend sources)",
+    "full": [
+      "flagship",
+      "web"
+    ],
+    "all": [
+      "flagship",
+      "web",
+      "sources"
+    ]
+  },
+  "files": [
+    {
+      "path": "ar/content/stages/celestial-pavilion/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 3017346,
+      "sha256": "a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637",
+      "cosKey": "4d-editing/repo-assets/sha256/a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/celestial-pavilion/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 7784896,
+      "sha256": "4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c",
+      "cosKey": "4d-editing/repo-assets/sha256/4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/coastal-retreat/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 1145280,
+      "sha256": "b9c20a16b2a1c0856f6f80a756505be333c71e3df28cc829a43a52d688d27d61",
+      "cosKey": "4d-editing/repo-assets/sha256/b9c20a16b2a1c0856f6f80a756505be333c71e3df28cc829a43a52d688d27d61/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/coastal-retreat/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 20393328,
+      "sha256": "81e0acc71aa761959e23d7efa97ff3dc71a70d9de20bae21f294606633062554",
+      "cosKey": "4d-editing/repo-assets/sha256/81e0acc71aa761959e23d7efa97ff3dc71a70d9de20bae21f294606633062554/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/dunhuang-grotto/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 3286282,
+      "sha256": "3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6",
+      "cosKey": "4d-editing/repo-assets/sha256/3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/dunhuang-grotto/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 6672408,
+      "sha256": "87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00",
+      "cosKey": "4d-editing/repo-assets/sha256/87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/heidu-mountain/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 989288,
+      "sha256": "684fbbf160826a742332e8a0faeba9e3dd87096b2c0a1d3bd063999b0580d7c1",
+      "cosKey": "4d-editing/repo-assets/sha256/684fbbf160826a742332e8a0faeba9e3dd87096b2c0a1d3bd063999b0580d7c1/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/heidu-mountain/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 14892900,
+      "sha256": "bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b",
+      "cosKey": "4d-editing/repo-assets/sha256/bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/madagascar-island/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 1063320,
+      "sha256": "a3f0d1409e7099838e9bea5e585123f36cd1aca26a0146af2e402305bf1eb7e5",
+      "cosKey": "4d-editing/repo-assets/sha256/a3f0d1409e7099838e9bea5e585123f36cd1aca26a0146af2e402305bf1eb7e5/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/madagascar-island/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 36556940,
+      "sha256": "89a534528648b8a78f0d402d881a525125594f4aa9d0c0ee792bd83dabdcefb5",
+      "cosKey": "4d-editing/repo-assets/sha256/89a534528648b8a78f0d402d881a525125594f4aa9d0c0ee792bd83dabdcefb5/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/seychelles-beach/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 1176176,
+      "sha256": "d2f100d26bf289cdf401d95359a8721b8ce974b7b3512d9f5f9a095212e81543",
+      "cosKey": "4d-editing/repo-assets/sha256/d2f100d26bf289cdf401d95359a8721b8ce974b7b3512d9f5f9a095212e81543/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/seychelles-beach/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 29348200,
+      "sha256": "6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36",
+      "cosKey": "4d-editing/repo-assets/sha256/6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/xiata-ancient-path/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 1420336,
+      "sha256": "3c12b0361a68a32cbda383d6bc291542759536c81d0ee8071aa999da78ac77a6",
+      "cosKey": "4d-editing/repo-assets/sha256/3c12b0361a68a32cbda383d6bc291542759536c81d0ee8071aa999da78ac77a6/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/xiata-ancient-path/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 22985084,
+      "sha256": "118cab17740068eebe4969a6a9ca571e31f9a9609212a3c639a316b2342f318b",
+      "cosKey": "4d-editing/repo-assets/sha256/118cab17740068eebe4969a6a9ca571e31f9a9609212a3c639a316b2342f318b/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/yangshuo-karst/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 1204616,
+      "sha256": "c8be92f501ded5729d6a8b1c38bfd6b3ca825903bac6e35033963289c22c414f",
+      "cosKey": "4d-editing/repo-assets/sha256/c8be92f501ded5729d6a8b1c38bfd6b3ca825903bac6e35033963289c22c414f/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/yangshuo-karst/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 15468908,
+      "sha256": "9e37242b6a9c5d7fc819d8918f21fbbcf2dce209fa5474d350a585f8527efb97",
+      "cosKey": "4d-editing/repo-assets/sha256/9e37242b6a9c5d7fc819d8918f21fbbcf2dce209fa5474d350a585f8527efb97/stage.glb"
+    },
+    {
+      "path": "tools/stages/font-source/NotoSerifSC[wght].ttf",
+      "profile": "sources",
+      "bytes": 25125512,
+      "sha256": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9",
+      "cosKey": "4d-editing/repo-assets/sha256/050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9/NotoSerifSC[wght].ttf"
+    },
+    {
+      "path": "tools/stages/sources/abyssal-aurora/abyssal-aurora.blend",
+      "profile": "sources",
+      "bytes": 8078081,
+      "sha256": "d90037f192fc0213ff730501f219462a8a87c8a16a1f67238c831dbf650cd9fa",
+      "cosKey": "4d-editing/repo-assets/sha256/d90037f192fc0213ff730501f219462a8a87c8a16a1f67238c831dbf650cd9fa/abyssal-aurora.blend"
+    },
+    {
+      "path": "tools/stages/sources/celestial-pavilion/celestial-pavilion.blend",
+      "profile": "sources",
+      "bytes": 6987249,
+      "sha256": "7f09b92d33d0242b073dc64994b9656c3df868cb13871fb944cc7b6fa573025c",
+      "cosKey": "4d-editing/repo-assets/sha256/7f09b92d33d0242b073dc64994b9656c3df868cb13871fb944cc7b6fa573025c/celestial-pavilion.blend"
+    },
+    {
+      "path": "tools/stages/sources/cyber-observatory/cyber-observatory.blend",
+      "profile": "sources",
+      "bytes": 2737404,
+      "sha256": "1c25aa5cec798b0bd807c8a515838a867062c2b7f66cf348b91445f5dfc34be3",
+      "cosKey": "4d-editing/repo-assets/sha256/1c25aa5cec798b0bd807c8a515838a867062c2b7f66cf348b91445f5dfc34be3/cyber-observatory.blend"
+    },
+    {
+      "path": "tools/stages/sources/prism-nova/prism-nova.blend",
+      "profile": "sources",
+      "bytes": 4368427,
+      "sha256": "b16a0f464c8c69640f4abeec3e2e81cb2e764c6793fa4c59459c5de4406ad1a6",
+      "cosKey": "4d-editing/repo-assets/sha256/b16a0f464c8c69640f4abeec3e2e81cb2e764c6793fa4c59459c5de4406ad1a6/prism-nova.blend"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/nx.jpg",
+      "profile": "web",
+      "bytes": 2169569,
+      "sha256": "9f5fefe8035d0c08fe844c4f44b45d4c3f31a9c5862a8d5ea5c1dafa5740ae7c",
+      "cosKey": "4d-editing/repo-assets/sha256/9f5fefe8035d0c08fe844c4f44b45d4c3f31a9c5862a8d5ea5c1dafa5740ae7c/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/ny.jpg",
+      "profile": "web",
+      "bytes": 428381,
+      "sha256": "ca1756132f949ff9ba0e032bf9def1c97243ca747e102dc63980df018af80a02",
+      "cosKey": "4d-editing/repo-assets/sha256/ca1756132f949ff9ba0e032bf9def1c97243ca747e102dc63980df018af80a02/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/nz.jpg",
+      "profile": "web",
+      "bytes": 1615742,
+      "sha256": "ac952c3296d6071a0f8266b0868cd3c39fe9f3909a1d98cc6247248b9ae5b1eb",
+      "cosKey": "4d-editing/repo-assets/sha256/ac952c3296d6071a0f8266b0868cd3c39fe9f3909a1d98cc6247248b9ae5b1eb/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/px.jpg",
+      "profile": "web",
+      "bytes": 2317538,
+      "sha256": "644c6d395f0af62c8733d958be0649b2dc753c1de243b321b185d66c2a1d747a",
+      "cosKey": "4d-editing/repo-assets/sha256/644c6d395f0af62c8733d958be0649b2dc753c1de243b321b185d66c2a1d747a/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/py.jpg",
+      "profile": "web",
+      "bytes": 341493,
+      "sha256": "4f27aa1263f3bbad6140afd2276a7abb0a6dcb3f0e466252ac0ccc2d1f632b8d",
+      "cosKey": "4d-editing/repo-assets/sha256/4f27aa1263f3bbad6140afd2276a7abb0a6dcb3f0e466252ac0ccc2d1f632b8d/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/cycles-vista/pz.jpg",
+      "profile": "web",
+      "bytes": 2612019,
+      "sha256": "37cf5c21204fe28b5f43bba8e3691575b494ebea3361108ae8f6785b2e868ad2",
+      "cosKey": "4d-editing/repo-assets/sha256/37cf5c21204fe28b5f43bba8e3691575b494ebea3361108ae8f6785b2e868ad2/pz.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/nx.jpg",
+      "profile": "web",
+      "bytes": 2424777,
+      "sha256": "e40790b69212fe8ddfc65d50747157a0c34406d56ffb9b8f86d52d90043be585",
+      "cosKey": "4d-editing/repo-assets/sha256/e40790b69212fe8ddfc65d50747157a0c34406d56ffb9b8f86d52d90043be585/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/ny.jpg",
+      "profile": "web",
+      "bytes": 3807819,
+      "sha256": "59a87cd2523bb79b8959b8eb4cafd62674320cf82a9eaabc26784ee14c4d3372",
+      "cosKey": "4d-editing/repo-assets/sha256/59a87cd2523bb79b8959b8eb4cafd62674320cf82a9eaabc26784ee14c4d3372/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/nz.jpg",
+      "profile": "web",
+      "bytes": 2339155,
+      "sha256": "89a68aee0b09260b4839531477e2250bc9ee0136eb62d1acd0f95fe3ce5f6b4c",
+      "cosKey": "4d-editing/repo-assets/sha256/89a68aee0b09260b4839531477e2250bc9ee0136eb62d1acd0f95fe3ce5f6b4c/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/px.jpg",
+      "profile": "web",
+      "bytes": 2177979,
+      "sha256": "c27b8c9a567d03ff105a9e354bdd06a99762e01f320ffc2fbc4d2e923047190b",
+      "cosKey": "4d-editing/repo-assets/sha256/c27b8c9a567d03ff105a9e354bdd06a99762e01f320ffc2fbc4d2e923047190b/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/py.jpg",
+      "profile": "web",
+      "bytes": 607378,
+      "sha256": "f8911e5569c450fae0ebae843a5e8d6a24996cce68fd5478df6945352e4b1197",
+      "cosKey": "4d-editing/repo-assets/sha256/f8911e5569c450fae0ebae843a5e8d6a24996cce68fd5478df6945352e4b1197/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/grasslands-sunset/pz.jpg",
+      "profile": "web",
+      "bytes": 2263124,
+      "sha256": "98f67c7209abc58851f2a1035e4e4e9c463e6a470461e7506441a186f0804967",
+      "cosKey": "4d-editing/repo-assets/sha256/98f67c7209abc58851f2a1035e4e4e9c463e6a470461e7506441a186f0804967/pz.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/nx.jpg",
+      "profile": "web",
+      "bytes": 5135709,
+      "sha256": "0072910fa1d50759169534dd1e279bb5483d399e8d68c7ac852f540c168dcbf6",
+      "cosKey": "4d-editing/repo-assets/sha256/0072910fa1d50759169534dd1e279bb5483d399e8d68c7ac852f540c168dcbf6/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/ny.jpg",
+      "profile": "web",
+      "bytes": 6740377,
+      "sha256": "fce45dd77a1f8da0d3242e37973d5fb7dce280c67573369405d006e4d3f4006b",
+      "cosKey": "4d-editing/repo-assets/sha256/fce45dd77a1f8da0d3242e37973d5fb7dce280c67573369405d006e4d3f4006b/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/nz.jpg",
+      "profile": "web",
+      "bytes": 4374655,
+      "sha256": "33ee5791fc0e2994a927c147c79280dfbe9ad82337f1b3211102af14a5b49963",
+      "cosKey": "4d-editing/repo-assets/sha256/33ee5791fc0e2994a927c147c79280dfbe9ad82337f1b3211102af14a5b49963/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/px.jpg",
+      "profile": "web",
+      "bytes": 3649599,
+      "sha256": "7fac183f66b22ffb6e18e6957783054674c564f2f8357a2c0242a93a404abf0d",
+      "cosKey": "4d-editing/repo-assets/sha256/7fac183f66b22ffb6e18e6957783054674c564f2f8357a2c0242a93a404abf0d/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/py.jpg",
+      "profile": "web",
+      "bytes": 467522,
+      "sha256": "36c119a986576132c7b99280361215e93fdc6bab07d9bb835340bfcccedf73b9",
+      "cosKey": "4d-editing/repo-assets/sha256/36c119a986576132c7b99280361215e93fdc6bab07d9bb835340bfcccedf73b9/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/lilienstein/pz.jpg",
+      "profile": "web",
+      "bytes": 4218784,
+      "sha256": "6bb86db94a6c9640d723fda0e8781d5e107575401071b9c0288b39059aef4100",
+      "cosKey": "4d-editing/repo-assets/sha256/6bb86db94a6c9640d723fda0e8781d5e107575401071b9c0288b39059aef4100/pz.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/nx.jpg",
+      "profile": "web",
+      "bytes": 2364000,
+      "sha256": "ef5b0d6b3a3f59a7ef02a58a2b2eaba9f1a05696b30dfdea2222ec36e40760a7",
+      "cosKey": "4d-editing/repo-assets/sha256/ef5b0d6b3a3f59a7ef02a58a2b2eaba9f1a05696b30dfdea2222ec36e40760a7/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/ny.jpg",
+      "profile": "web",
+      "bytes": 4316921,
+      "sha256": "4cd71ac9171f416e2b9f3257aad36942794b3779871658488f49beed4cf3a80c",
+      "cosKey": "4d-editing/repo-assets/sha256/4cd71ac9171f416e2b9f3257aad36942794b3779871658488f49beed4cf3a80c/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/nz.jpg",
+      "profile": "web",
+      "bytes": 2426698,
+      "sha256": "f09a908429f65afb4e88cdbfc983b35affe06ef6263dd517800d6b9f308b7b65",
+      "cosKey": "4d-editing/repo-assets/sha256/f09a908429f65afb4e88cdbfc983b35affe06ef6263dd517800d6b9f308b7b65/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/px.jpg",
+      "profile": "web",
+      "bytes": 2093998,
+      "sha256": "c8e3801f18a47b1440963f20ab5f1893e931da807e3cff43a08ec1e2a6c26c98",
+      "cosKey": "4d-editing/repo-assets/sha256/c8e3801f18a47b1440963f20ab5f1893e931da807e3cff43a08ec1e2a6c26c98/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/py.jpg",
+      "profile": "web",
+      "bytes": 2046528,
+      "sha256": "05a7e6d99ca20a6b709b3abefc3f5e9ae8861199b9ac0498200ab51de84f3440",
+      "cosKey": "4d-editing/repo-assets/sha256/05a7e6d99ca20a6b709b3abefc3f5e9ae8861199b9ac0498200ab51de84f3440/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/mirrored-hall/pz.jpg",
+      "profile": "web",
+      "bytes": 2186912,
+      "sha256": "11fa27ef7dc8dc0af722e1f9faa859501753daba08a667aa1cb9dbc68b90f5d7",
+      "cosKey": "4d-editing/repo-assets/sha256/11fa27ef7dc8dc0af722e1f9faa859501753daba08a667aa1cb9dbc68b90f5d7/pz.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/nx.jpg",
+      "profile": "web",
+      "bytes": 2703059,
+      "sha256": "1fa2bcd7d3ba661048f79493c45308c731d2c27496974a20d5b01c3e8c7f83ac",
+      "cosKey": "4d-editing/repo-assets/sha256/1fa2bcd7d3ba661048f79493c45308c731d2c27496974a20d5b01c3e8c7f83ac/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/ny.jpg",
+      "profile": "web",
+      "bytes": 3477820,
+      "sha256": "a18641a2ae1f93251427e368b5ddb6d82d6f83700aa0bfb3648a2b6ed4679d56",
+      "cosKey": "4d-editing/repo-assets/sha256/a18641a2ae1f93251427e368b5ddb6d82d6f83700aa0bfb3648a2b6ed4679d56/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/nz.jpg",
+      "profile": "web",
+      "bytes": 2038816,
+      "sha256": "bd99532bb2a85d38af5fc147b15010d0ea47ab8c0a553b87bd4af06e6f18867a",
+      "cosKey": "4d-editing/repo-assets/sha256/bd99532bb2a85d38af5fc147b15010d0ea47ab8c0a553b87bd4af06e6f18867a/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/px.jpg",
+      "profile": "web",
+      "bytes": 2365677,
+      "sha256": "a714de4b36195db4e10fe0bde717a7d18d87e2571a93746a1717eaf21c3c644b",
+      "cosKey": "4d-editing/repo-assets/sha256/a714de4b36195db4e10fe0bde717a7d18d87e2571a93746a1717eaf21c3c644b/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/py.jpg",
+      "profile": "web",
+      "bytes": 382752,
+      "sha256": "9bbabffcb11a87be1f4aa44c4b48479770de0c036b36bcce660feab221413692",
+      "cosKey": "4d-editing/repo-assets/sha256/9bbabffcb11a87be1f4aa44c4b48479770de0c036b36bcce660feab221413692/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/royal-palace/pz.jpg",
+      "profile": "web",
+      "bytes": 2195851,
+      "sha256": "2ad9d3d2d39f57d5d3fda84ba39f5a4df3f158827976cc399674c532c9580f68",
+      "cosKey": "4d-editing/repo-assets/sha256/2ad9d3d2d39f57d5d3fda84ba39f5a4df3f158827976cc399674c532c9580f68/pz.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/nx.jpg",
+      "profile": "web",
+      "bytes": 3304033,
+      "sha256": "e10d988bd279ef44e69fd7495c54c02a17ca9c9f6d77bbe29d5455967971c6fa",
+      "cosKey": "4d-editing/repo-assets/sha256/e10d988bd279ef44e69fd7495c54c02a17ca9c9f6d77bbe29d5455967971c6fa/nx.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/ny.jpg",
+      "profile": "web",
+      "bytes": 3536505,
+      "sha256": "792bd6c68c1e8cf24ad38aa57633043a0fafe760ba30364298cdef51d721cb1b",
+      "cosKey": "4d-editing/repo-assets/sha256/792bd6c68c1e8cf24ad38aa57633043a0fafe760ba30364298cdef51d721cb1b/ny.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/nz.jpg",
+      "profile": "web",
+      "bytes": 3515431,
+      "sha256": "27cf95f352ae2bbb1f93395618053e54244053a609cc974b0584c8fa0e6e6ae1",
+      "cosKey": "4d-editing/repo-assets/sha256/27cf95f352ae2bbb1f93395618053e54244053a609cc974b0584c8fa0e6e6ae1/nz.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/px.jpg",
+      "profile": "web",
+      "bytes": 3949278,
+      "sha256": "044c207c0e518e8d50f8919a5e015303dc0b82b62d7411d4690ed511886f70a8",
+      "cosKey": "4d-editing/repo-assets/sha256/044c207c0e518e8d50f8919a5e015303dc0b82b62d7411d4690ed511886f70a8/px.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/py.jpg",
+      "profile": "web",
+      "bytes": 588989,
+      "sha256": "524e2292b044e57419c8b6e6914589015be07501e41f0bee4dcd2ef5ce05e09e",
+      "cosKey": "4d-editing/repo-assets/sha256/524e2292b044e57419c8b6e6914589015be07501e41f0bee4dcd2ef5ce05e09e/py.jpg"
+    },
+    {
+      "path": "ar/content/environments/snow-sunrise/pz.jpg",
+      "profile": "web",
+      "bytes": 3312133,
+      "sha256": "3f72bb6d90b26b62f5e50af5c97608c747942b3b9b48220c23936b0ffa40e185",
+      "cosKey": "4d-editing/repo-assets/sha256/3f72bb6d90b26b62f5e50af5c97608c747942b3b9b48220c23936b0ffa40e185/pz.jpg"
+    },
+    {
+      "path": "ar/content/id01/model.ftc",
+      "profile": "web",
+      "bytes": 23470898,
+      "sha256": "79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5",
+      "cosKey": "4d-editing/repo-assets/sha256/79dca167a08a88ca03d5a8270b41a846b8df6e090f92096721499a552e2d03d5/model.ftc"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/main.m4a",
+      "profile": "web",
+      "bytes": 790070,
+      "sha256": "0539332c5d8c607b96612e84af222cd8eb28e3b88a275856a00e19c0d80a7b20",
+      "cosKey": "4d-editing/repo-assets/sha256/0539332c5d8c607b96612e84af222cd8eb28e3b88a275856a00e19c0d80a7b20/main.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/main.ogg",
+      "profile": "web",
+      "bytes": 716685,
+      "sha256": "940a928179cf7cd85c1dbabc9e181be48d8819a094d09ddb837e7ccfe6b27160",
+      "cosKey": "4d-editing/repo-assets/sha256/940a928179cf7cd85c1dbabc9e181be48d8819a094d09ddb837e7ccfe6b27160/main.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-01.m4a",
+      "profile": "web",
+      "bytes": 41102,
+      "sha256": "5bd1c0cbe895e949c5386b7ab48a847c2c7fd4f426c3ab194f0d8f3b9da23a61",
+      "cosKey": "4d-editing/repo-assets/sha256/5bd1c0cbe895e949c5386b7ab48a847c2c7fd4f426c3ab194f0d8f3b9da23a61/phrase-01.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-01.ogg",
+      "profile": "web",
+      "bytes": 38329,
+      "sha256": "245014fbaec2314be90916c2a6edc9cfee04a89d535072a5253f7317354cbfe7",
+      "cosKey": "4d-editing/repo-assets/sha256/245014fbaec2314be90916c2a6edc9cfee04a89d535072a5253f7317354cbfe7/phrase-01.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-02.m4a",
+      "profile": "web",
+      "bytes": 41072,
+      "sha256": "1c743200b24c9b0778658efecbe45726f845558c577bb45d3be8c8036d64a994",
+      "cosKey": "4d-editing/repo-assets/sha256/1c743200b24c9b0778658efecbe45726f845558c577bb45d3be8c8036d64a994/phrase-02.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-02.ogg",
+      "profile": "web",
+      "bytes": 35895,
+      "sha256": "0f968cb8a88bcc330e2e0afe72c1e2213d2d3e1f3abfa32dfa9e545a9061463c",
+      "cosKey": "4d-editing/repo-assets/sha256/0f968cb8a88bcc330e2e0afe72c1e2213d2d3e1f3abfa32dfa9e545a9061463c/phrase-02.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-03.m4a",
+      "profile": "web",
+      "bytes": 41049,
+      "sha256": "efaaa5cf5753cc67c7a28e5f93c0135f559795d85d9f37f57ff2974701f8cfc9",
+      "cosKey": "4d-editing/repo-assets/sha256/efaaa5cf5753cc67c7a28e5f93c0135f559795d85d9f37f57ff2974701f8cfc9/phrase-03.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-03.ogg",
+      "profile": "web",
+      "bytes": 36097,
+      "sha256": "cd603597aa6e45e3974cd1ca6fd9ef50b41f78c6358ce3b2314948801bdd01c4",
+      "cosKey": "4d-editing/repo-assets/sha256/cd603597aa6e45e3974cd1ca6fd9ef50b41f78c6358ce3b2314948801bdd01c4/phrase-03.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-04.m4a",
+      "profile": "web",
+      "bytes": 41100,
+      "sha256": "a43db6b4951f41628bc74e346eb5919b7300da6d551ae94811de2361abf99f90",
+      "cosKey": "4d-editing/repo-assets/sha256/a43db6b4951f41628bc74e346eb5919b7300da6d551ae94811de2361abf99f90/phrase-04.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-04.ogg",
+      "profile": "web",
+      "bytes": 35633,
+      "sha256": "0977c1df2989094fef6eb5351c15cac79b5a5edac51ec01e02a7bd1c5371ad54",
+      "cosKey": "4d-editing/repo-assets/sha256/0977c1df2989094fef6eb5351c15cac79b5a5edac51ec01e02a7bd1c5371ad54/phrase-04.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-05.m4a",
+      "profile": "web",
+      "bytes": 42299,
+      "sha256": "21a1311ebb0f991fe82e0098e7e12d01191b64a940b86c29c4af8dcd32f91864",
+      "cosKey": "4d-editing/repo-assets/sha256/21a1311ebb0f991fe82e0098e7e12d01191b64a940b86c29c4af8dcd32f91864/phrase-05.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-05.ogg",
+      "profile": "web",
+      "bytes": 36363,
+      "sha256": "6582800e51d934a91f3fa76ea8511eb333e3a81503301b8c4683850db872a5f3",
+      "cosKey": "4d-editing/repo-assets/sha256/6582800e51d934a91f3fa76ea8511eb333e3a81503301b8c4683850db872a5f3/phrase-05.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-06.m4a",
+      "profile": "web",
+      "bytes": 42238,
+      "sha256": "79e76274e40b4e93c311bba4b55bad2841ef4fdbc42fb3374053eeb0cdaef776",
+      "cosKey": "4d-editing/repo-assets/sha256/79e76274e40b4e93c311bba4b55bad2841ef4fdbc42fb3374053eeb0cdaef776/phrase-06.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-06.ogg",
+      "profile": "web",
+      "bytes": 36858,
+      "sha256": "0ce1e7d701ef03aeaba6ec01511e31cb401b814f7b00e947ea11efe42d7546ec",
+      "cosKey": "4d-editing/repo-assets/sha256/0ce1e7d701ef03aeaba6ec01511e31cb401b814f7b00e947ea11efe42d7546ec/phrase-06.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-07.m4a",
+      "profile": "web",
+      "bytes": 41073,
+      "sha256": "fdd98583ca1eb7b77df75bd1ae62b02a20fd147ba1014e278a85ed8d20eddfee",
+      "cosKey": "4d-editing/repo-assets/sha256/fdd98583ca1eb7b77df75bd1ae62b02a20fd147ba1014e278a85ed8d20eddfee/phrase-07.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-07.ogg",
+      "profile": "web",
+      "bytes": 35515,
+      "sha256": "d33fbcb5c6f9e1ebe565afd8a504ca182373dbf88fbb4944a139dbf56c00cbd2",
+      "cosKey": "4d-editing/repo-assets/sha256/d33fbcb5c6f9e1ebe565afd8a504ca182373dbf88fbb4944a139dbf56c00cbd2/phrase-07.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-08.m4a",
+      "profile": "web",
+      "bytes": 41110,
+      "sha256": "8cbc731cdd2fbe4edfe21f9060420403fe8430e84eed66fe1946da8673ae0a8f",
+      "cosKey": "4d-editing/repo-assets/sha256/8cbc731cdd2fbe4edfe21f9060420403fe8430e84eed66fe1946da8673ae0a8f/phrase-08.m4a"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/phrase-08.ogg",
+      "profile": "web",
+      "bytes": 34898,
+      "sha256": "8c22a852f2a8df94fe816ff72cf876e4ad8855e6f830ae0ea3170390ed850140",
+      "cosKey": "4d-editing/repo-assets/sha256/8c22a852f2a8df94fe816ff72cf876e4ad8855e6f830ae0ea3170390ed850140/phrase-08.ogg"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/audio/space.wav",
+      "profile": "web",
+      "bytes": 301484,
+      "sha256": "9753255892a20698c4203ef2ff50b2202ab77f4f7ea40c671ffbad89f85d54b9",
+      "cosKey": "4d-editing/repo-assets/sha256/9753255892a20698c4203ef2ff50b2202ab77f4f7ea40c671ffbad89f85d54b9/space.wav"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 4612716,
+      "sha256": "5b06daf5b58ed44734dd884b674033513ff26e9d458ecdb8e838ca444c59c41b",
+      "cosKey": "4d-editing/repo-assets/sha256/5b06daf5b58ed44734dd884b674033513ff26e9d458ecdb8e838ca444c59c41b/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 7692428,
+      "sha256": "0cd5314e1b3895cd53a6c19d13e2bd9ac1a09fcfc37d95bd216c4f7def7d12a6",
+      "cosKey": "4d-editing/repo-assets/sha256/0cd5314e1b3895cd53a6c19d13e2bd9ac1a09fcfc37d95bd216c4f7def7d12a6/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/art-gallery/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 1269760,
+      "sha256": "3da5194c5daea51fe7f97e2aa781b4cc78cfe7c760324df9ed7d1b8140fa6d61",
+      "cosKey": "4d-editing/repo-assets/sha256/3da5194c5daea51fe7f97e2aa781b4cc78cfe7c760324df9ed7d1b8140fa6d61/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/art-gallery/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 4654092,
+      "sha256": "e5d6d7a40be2b6f193166c8ef3bcc2da799182bcec3fc2656c43fc009595f657",
+      "cosKey": "4d-editing/repo-assets/sha256/e5d6d7a40be2b6f193166c8ef3bcc2da799182bcec3fc2656c43fc009595f657/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 3658936,
+      "sha256": "d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550",
+      "cosKey": "4d-editing/repo-assets/sha256/d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/beachfront-cinema/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 942304,
+      "sha256": "a8ac565146345ccd942e2e5a5da65341020c65a53adb9690cd9c3dfc1542dfc1",
+      "cosKey": "4d-editing/repo-assets/sha256/a8ac565146345ccd942e2e5a5da65341020c65a53adb9690cd9c3dfc1542dfc1/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/beachfront-cinema/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 2898416,
+      "sha256": "e1a872e1b0509582582842da43a0fee5de94d3e0f525331fa3ba5e864ee291b4",
+      "cosKey": "4d-editing/repo-assets/sha256/e1a872e1b0509582582842da43a0fee5de94d3e0f525331fa3ba5e864ee291b4/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/bistro-plaza/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 4429634,
+      "sha256": "d1c4d610811b7b94328d67fa48fc107078af21318197e5b937310c825d72074d",
+      "cosKey": "4d-editing/repo-assets/sha256/d1c4d610811b7b94328d67fa48fc107078af21318197e5b937310c825d72074d/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/bistro-plaza/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 12769228,
+      "sha256": "4cc93dc1864a203b47752a42133d2642b13d02eacda60ba7ace8fe7a415c8138",
+      "cosKey": "4d-editing/repo-assets/sha256/4cc93dc1864a203b47752a42133d2642b13d02eacda60ba7ace8fe7a415c8138/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/cinema-dome/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 5745370,
+      "sha256": "059fd1bce7a28a8cffdba9080d963e020d75a5b949a10f454588d574e2cde971",
+      "cosKey": "4d-editing/repo-assets/sha256/059fd1bce7a28a8cffdba9080d963e020d75a5b949a10f454588d574e2cde971/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/cinema-dome/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 4609724,
+      "sha256": "1ea9803d61bfde144408c11772adcc29a9220431fa4af41e1645171a0d993d56",
+      "cosKey": "4d-editing/repo-assets/sha256/1ea9803d61bfde144408c11772adcc29a9220431fa4af41e1645171a0d993d56/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/main.m4a",
+      "profile": "web",
+      "bytes": 789965,
+      "sha256": "c1bdee7362eb875498c6d1613374cbf1b09892f7630a21bf319d2fc58c4f5d50",
+      "cosKey": "4d-editing/repo-assets/sha256/c1bdee7362eb875498c6d1613374cbf1b09892f7630a21bf319d2fc58c4f5d50/main.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/main.ogg",
+      "profile": "web",
+      "bytes": 845367,
+      "sha256": "8d9def76bcd0bc3dcb1f5ccc327fac40cb9201321c55751df92e7e689abe0621",
+      "cosKey": "4d-editing/repo-assets/sha256/8d9def76bcd0bc3dcb1f5ccc327fac40cb9201321c55751df92e7e689abe0621/main.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-01.m4a",
+      "profile": "web",
+      "bytes": 23058,
+      "sha256": "6ec6f95bc339b3e20d188455c0c33829e6ace8711ff6fdcf6e97c1b7e8c4215a",
+      "cosKey": "4d-editing/repo-assets/sha256/6ec6f95bc339b3e20d188455c0c33829e6ace8711ff6fdcf6e97c1b7e8c4215a/phrase-01.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-01.ogg",
+      "profile": "web",
+      "bytes": 43504,
+      "sha256": "8472b1f248d2d1ab9c0466bf2d5f00219423c48fa2bee03d374f17c1f9ac01fc",
+      "cosKey": "4d-editing/repo-assets/sha256/8472b1f248d2d1ab9c0466bf2d5f00219423c48fa2bee03d374f17c1f9ac01fc/phrase-01.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-02.m4a",
+      "profile": "web",
+      "bytes": 18510,
+      "sha256": "49c3cfacff5e2cb0c79a8c50ffe1c83bdae3255d1dc11bb88d92c4c513cde280",
+      "cosKey": "4d-editing/repo-assets/sha256/49c3cfacff5e2cb0c79a8c50ffe1c83bdae3255d1dc11bb88d92c4c513cde280/phrase-02.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-02.ogg",
+      "profile": "web",
+      "bytes": 41089,
+      "sha256": "ce56e3414f8c47cd9781f78b9611e347a73c136b3253c05a59831f5a1cee81b8",
+      "cosKey": "4d-editing/repo-assets/sha256/ce56e3414f8c47cd9781f78b9611e347a73c136b3253c05a59831f5a1cee81b8/phrase-02.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-03.m4a",
+      "profile": "web",
+      "bytes": 17858,
+      "sha256": "41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46",
+      "cosKey": "4d-editing/repo-assets/sha256/41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46/phrase-03.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-03.ogg",
+      "profile": "web",
+      "bytes": 43675,
+      "sha256": "a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8",
+      "cosKey": "4d-editing/repo-assets/sha256/a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8/phrase-03.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-04.m4a",
+      "profile": "web",
+      "bytes": 17810,
+      "sha256": "33284835ca5fb11e3475a166b789fcd3942e78c21ce0081f8f054c19e44d0d04",
+      "cosKey": "4d-editing/repo-assets/sha256/33284835ca5fb11e3475a166b789fcd3942e78c21ce0081f8f054c19e44d0d04/phrase-04.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-04.ogg",
+      "profile": "web",
+      "bytes": 54795,
+      "sha256": "34c86c0f52a9de73f35283fb01a64f6e6c17f8416d3bf6a1e1da8343a17a640c",
+      "cosKey": "4d-editing/repo-assets/sha256/34c86c0f52a9de73f35283fb01a64f6e6c17f8416d3bf6a1e1da8343a17a640c/phrase-04.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-05.m4a",
+      "profile": "web",
+      "bytes": 27703,
+      "sha256": "a5a402480e50613100da85838df2aaec7e004318b86ff9e5c39ae0575ab8697d",
+      "cosKey": "4d-editing/repo-assets/sha256/a5a402480e50613100da85838df2aaec7e004318b86ff9e5c39ae0575ab8697d/phrase-05.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-05.ogg",
+      "profile": "web",
+      "bytes": 42033,
+      "sha256": "01cedd5253914a48659e42eb26949acd433ba32d9db10d8558b89b98485f2cdf",
+      "cosKey": "4d-editing/repo-assets/sha256/01cedd5253914a48659e42eb26949acd433ba32d9db10d8558b89b98485f2cdf/phrase-05.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-06.m4a",
+      "profile": "web",
+      "bytes": 32793,
+      "sha256": "1b5e9fa96529128f1d7d82c720339eb5ac7736ce426a6d664e9900473b86e51b",
+      "cosKey": "4d-editing/repo-assets/sha256/1b5e9fa96529128f1d7d82c720339eb5ac7736ce426a6d664e9900473b86e51b/phrase-06.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-06.ogg",
+      "profile": "web",
+      "bytes": 41757,
+      "sha256": "3f049ea8a876bff021d7cecf05747b6ade243e5070cb6b60c333b86b535341aa",
+      "cosKey": "4d-editing/repo-assets/sha256/3f049ea8a876bff021d7cecf05747b6ade243e5070cb6b60c333b86b535341aa/phrase-06.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-07.m4a",
+      "profile": "web",
+      "bytes": 17858,
+      "sha256": "41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46",
+      "cosKey": "4d-editing/repo-assets/sha256/41ccd176708ed88a662c8386f84d46155521d02d6da61d68d44c2a07062c7c46/phrase-07.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-07.ogg",
+      "profile": "web",
+      "bytes": 43675,
+      "sha256": "a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8",
+      "cosKey": "4d-editing/repo-assets/sha256/a4e76cded9b9b89452ee1636abb5e459238488836f4f0ac919e69181e5c8ecf8/phrase-07.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-08.m4a",
+      "profile": "web",
+      "bytes": 16140,
+      "sha256": "d7402f4e18a22d46d238a56f6b71ff518e5eacf38f05554db8cff2465ae69534",
+      "cosKey": "4d-editing/repo-assets/sha256/d7402f4e18a22d46d238a56f6b71ff518e5eacf38f05554db8cff2465ae69534/phrase-08.m4a"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/phrase-08.ogg",
+      "profile": "web",
+      "bytes": 67435,
+      "sha256": "f8b12dd73199ab2ab31843372d6ac21fa8eec3266e6525b039ac409d7aac1352",
+      "cosKey": "4d-editing/repo-assets/sha256/f8b12dd73199ab2ab31843372d6ac21fa8eec3266e6525b039ac409d7aac1352/phrase-08.ogg"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/audio/space.wav",
+      "profile": "web",
+      "bytes": 163820,
+      "sha256": "6ecff241e7ce31114b095f5de5437bb5c44c930cc1dbdf418c79620e5d70a144",
+      "cosKey": "4d-editing/repo-assets/sha256/6ecff241e7ce31114b095f5de5437bb5c44c930cc1dbdf418c79620e5d70a144/space.wav"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 3630378,
+      "sha256": "4c89b451b6db76f86e48ec861a47d38598b4ec7ffa402fff0879667b143ac33c",
+      "cosKey": "4d-editing/repo-assets/sha256/4c89b451b6db76f86e48ec861a47d38598b4ec7ffa402fff0879667b143ac33c/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 4568412,
+      "sha256": "bf505352415703ae4c5da018ad5e07af32f7d495cf104f56d3563436e9aa4011",
+      "cosKey": "4d-editing/repo-assets/sha256/bf505352415703ae4c5da018ad5e07af32f7d495cf104f56d3563436e9aa4011/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/cycles-alpine/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 5451493,
+      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+      "cosKey": "4d-editing/repo-assets/sha256/5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/cycles-alpine/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 6331980,
+      "sha256": "9161b234007b32db50f2fc2838064e020f8acc104921f1f2b8044d894af0aec9",
+      "cosKey": "4d-editing/repo-assets/sha256/9161b234007b32db50f2fc2838064e020f8acc104921f1f2b8044d894af0aec9/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/minimalist-black/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 1108336,
+      "sha256": "20dfa332dfef2b9218a016b67cfe42bd2b20410731f084e8924f58d0c08ba752",
+      "cosKey": "4d-editing/repo-assets/sha256/20dfa332dfef2b9218a016b67cfe42bd2b20410731f084e8924f58d0c08ba752/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/minimalist-black/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 349992,
+      "sha256": "f74e928f5d7e12ddbe86b39a811cce8a4cdea23f6898dbb95bd4bbb8adc3b1af",
+      "cosKey": "4d-editing/repo-assets/sha256/f74e928f5d7e12ddbe86b39a811cce8a4cdea23f6898dbb95bd4bbb8adc3b1af/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/mirrored-hall-3d/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 6920238,
+      "sha256": "5e61502eed04239b3466ef05131e6db4d7c3b08ab7476ff66240632e1014d6c9",
+      "cosKey": "4d-editing/repo-assets/sha256/5e61502eed04239b3466ef05131e6db4d7c3b08ab7476ff66240632e1014d6c9/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/mirrored-hall-3d/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 138844,
+      "sha256": "eabaafde93e0eccdbac5d1e2a3729d4fd23cc0165d21ef7b170e5bb4690b35d3",
+      "cosKey": "4d-editing/repo-assets/sha256/eabaafde93e0eccdbac5d1e2a3729d4fd23cc0165d21ef7b170e5bb4690b35d3/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/main.m4a",
+      "profile": "web",
+      "bytes": 787784,
+      "sha256": "9b89124d9c8b20ba0f40f87b7f82d15d6c5f10d6734b80747578994c222c6329",
+      "cosKey": "4d-editing/repo-assets/sha256/9b89124d9c8b20ba0f40f87b7f82d15d6c5f10d6734b80747578994c222c6329/main.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/main.ogg",
+      "profile": "web",
+      "bytes": 762744,
+      "sha256": "0387f70b740e4f534e5fa5f6c6068fd4601b0e075cea1334de7985f956f6791b",
+      "cosKey": "4d-editing/repo-assets/sha256/0387f70b740e4f534e5fa5f6c6068fd4601b0e075cea1334de7985f956f6791b/main.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-01.m4a",
+      "profile": "web",
+      "bytes": 14847,
+      "sha256": "1df6338a81d3cd38b9a7d3339618d117de546b1db8e8653af5272ac6ae063e76",
+      "cosKey": "4d-editing/repo-assets/sha256/1df6338a81d3cd38b9a7d3339618d117de546b1db8e8653af5272ac6ae063e76/phrase-01.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-01.ogg",
+      "profile": "web",
+      "bytes": 42373,
+      "sha256": "1fc2133202b136b40ae1073a04912b0f6f870f61b13385095ffaccf5e337523f",
+      "cosKey": "4d-editing/repo-assets/sha256/1fc2133202b136b40ae1073a04912b0f6f870f61b13385095ffaccf5e337523f/phrase-01.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-02.m4a",
+      "profile": "web",
+      "bytes": 14225,
+      "sha256": "329d76ce576f9c587894ac52fc84218521cc0a0de92cd806430db9a349284852",
+      "cosKey": "4d-editing/repo-assets/sha256/329d76ce576f9c587894ac52fc84218521cc0a0de92cd806430db9a349284852/phrase-02.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-02.ogg",
+      "profile": "web",
+      "bytes": 40794,
+      "sha256": "1710321947062d4f8ec8af20354208e4b6a873f53adb7a1e52b08a1a7f76d580",
+      "cosKey": "4d-editing/repo-assets/sha256/1710321947062d4f8ec8af20354208e4b6a873f53adb7a1e52b08a1a7f76d580/phrase-02.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-03.m4a",
+      "profile": "web",
+      "bytes": 15740,
+      "sha256": "b6c392b2c056fdca3defb56fd03b126fdcd651a097733cb63c46886ebb5f1ce6",
+      "cosKey": "4d-editing/repo-assets/sha256/b6c392b2c056fdca3defb56fd03b126fdcd651a097733cb63c46886ebb5f1ce6/phrase-03.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-03.ogg",
+      "profile": "web",
+      "bytes": 40142,
+      "sha256": "f135816a8b3c6bb16c41be5117f46d1120c39af2d013cf041a56d134798b77d8",
+      "cosKey": "4d-editing/repo-assets/sha256/f135816a8b3c6bb16c41be5117f46d1120c39af2d013cf041a56d134798b77d8/phrase-03.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-04.m4a",
+      "profile": "web",
+      "bytes": 13930,
+      "sha256": "c4752ddfc986c97c42ae11bdb2114f5fe91090923b5495a501740b31e3cc2b29",
+      "cosKey": "4d-editing/repo-assets/sha256/c4752ddfc986c97c42ae11bdb2114f5fe91090923b5495a501740b31e3cc2b29/phrase-04.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-04.ogg",
+      "profile": "web",
+      "bytes": 39446,
+      "sha256": "3dbf99d6a6b1625347e281d636ea205e8fee4587d0a58b4fe53070be04f7d14c",
+      "cosKey": "4d-editing/repo-assets/sha256/3dbf99d6a6b1625347e281d636ea205e8fee4587d0a58b4fe53070be04f7d14c/phrase-04.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-05.m4a",
+      "profile": "web",
+      "bytes": 23326,
+      "sha256": "f7c87eb6eea45383ff721d5c79a7c747d5b2967e101533f30d969440cb33a3f8",
+      "cosKey": "4d-editing/repo-assets/sha256/f7c87eb6eea45383ff721d5c79a7c747d5b2967e101533f30d969440cb33a3f8/phrase-05.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-05.ogg",
+      "profile": "web",
+      "bytes": 44096,
+      "sha256": "d82336bd5a69b78af3541ca362b9809320aed9522ecbf9b8f8120c18b270e496",
+      "cosKey": "4d-editing/repo-assets/sha256/d82336bd5a69b78af3541ca362b9809320aed9522ecbf9b8f8120c18b270e496/phrase-05.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-06.m4a",
+      "profile": "web",
+      "bytes": 25750,
+      "sha256": "707f9bd838859ff407e74af563e95e1ca49ea4af9666218470e103b7acefb68b",
+      "cosKey": "4d-editing/repo-assets/sha256/707f9bd838859ff407e74af563e95e1ca49ea4af9666218470e103b7acefb68b/phrase-06.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-06.ogg",
+      "profile": "web",
+      "bytes": 45656,
+      "sha256": "2691c42f7d1c5e0bcd35847680791956ef4861839d1bbef27392e6b5856244ea",
+      "cosKey": "4d-editing/repo-assets/sha256/2691c42f7d1c5e0bcd35847680791956ef4861839d1bbef27392e6b5856244ea/phrase-06.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-07.m4a",
+      "profile": "web",
+      "bytes": 15358,
+      "sha256": "33a208dabc0c6776138d2679babd1fd3c895066f91d5f73fade5d107bfe6a5ab",
+      "cosKey": "4d-editing/repo-assets/sha256/33a208dabc0c6776138d2679babd1fd3c895066f91d5f73fade5d107bfe6a5ab/phrase-07.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-07.ogg",
+      "profile": "web",
+      "bytes": 40860,
+      "sha256": "ae67fa1604388d45da613be1e1602974f37f9d14102ff5ec81c5c66f92c01291",
+      "cosKey": "4d-editing/repo-assets/sha256/ae67fa1604388d45da613be1e1602974f37f9d14102ff5ec81c5c66f92c01291/phrase-07.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-08.m4a",
+      "profile": "web",
+      "bytes": 15029,
+      "sha256": "7796d160a36209f9cc1937990c66205032e43608317f901c8012e07be69755f8",
+      "cosKey": "4d-editing/repo-assets/sha256/7796d160a36209f9cc1937990c66205032e43608317f901c8012e07be69755f8/phrase-08.m4a"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/phrase-08.ogg",
+      "profile": "web",
+      "bytes": 40517,
+      "sha256": "6ec034f1c74ad518f7398c1e23a4f58b5123d84fa325a6453730a7518e0384a8",
+      "cosKey": "4d-editing/repo-assets/sha256/6ec034f1c74ad518f7398c1e23a4f58b5123d84fa325a6453730a7518e0384a8/phrase-08.ogg"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/audio/space.wav",
+      "profile": "web",
+      "bytes": 205484,
+      "sha256": "e56fcaadbde07945412ef144e21e89886d27bf1e3e759b08feec1a16cee0b73e",
+      "cosKey": "4d-editing/repo-assets/sha256/e56fcaadbde07945412ef144e21e89886d27bf1e3e759b08feec1a16cee0b73e/space.wav"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 4315729,
+      "sha256": "029bd7013a5ac1eb652ffbd327f31af689102efb41d564eedbdffc33cb2a90c6",
+      "cosKey": "4d-editing/repo-assets/sha256/029bd7013a5ac1eb652ffbd327f31af689102efb41d564eedbdffc33cb2a90c6/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 4434592,
+      "sha256": "7d49d71e4613b987ffd38701759d731012a7ea76c13b25fd9ed5deb004eff707",
+      "cosKey": "4d-editing/repo-assets/sha256/7d49d71e4613b987ffd38701759d731012a7ea76c13b25fd9ed5deb004eff707/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/royal-palace-3d/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 5947210,
+      "sha256": "44c2b9619e217483338a577c114e9065e1d4c1949f20b71136741d72fb0a4de4",
+      "cosKey": "4d-editing/repo-assets/sha256/44c2b9619e217483338a577c114e9065e1d4c1949f20b71136741d72fb0a4de4/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/royal-palace-3d/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 138000,
+      "sha256": "1a19310826f061f934eaedb52de7a9fdb4cd8a124f0156deac8af62a0d862d1b",
+      "cosKey": "4d-editing/repo-assets/sha256/1a19310826f061f934eaedb52de7a9fdb4cd8a124f0156deac8af62a0d862d1b/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/snowfield-sunrise/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 2492130,
+      "sha256": "b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8",
+      "cosKey": "4d-editing/repo-assets/sha256/b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/snowfield-sunrise/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 6406120,
+      "sha256": "40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e",
+      "cosKey": "4d-editing/repo-assets/sha256/40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/splat-stage/premiere/scene.4dv",
+      "profile": "web",
+      "bytes": 6075072,
+      "sha256": "d599ada7a0e590751f4690aa11ef594213c818b29c1d1398fad41f26a8976f2b",
+      "cosKey": "4d-editing/repo-assets/sha256/d599ada7a0e590751f4690aa11ef594213c818b29c1d1398fad41f26a8976f2b/scene.4dv"
+    },
+    {
+      "path": "ar/content/stages/sponza-courtyard/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 9810552,
+      "sha256": "fddf25ee81890a20df7de7cffb924e3157b0be8ca22ed345ab717555d3ad7ada",
+      "cosKey": "4d-editing/repo-assets/sha256/fddf25ee81890a20df7de7cffb924e3157b0be8ca22ed345ab717555d3ad7ada/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/steppe-horizon/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 3739167,
+      "sha256": "1571a69218e54831cb0296dc97dac5a290530ee7a00d11db951095ea65163486",
+      "cosKey": "4d-editing/repo-assets/sha256/1571a69218e54831cb0296dc97dac5a290530ee7a00d11db951095ea65163486/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/steppe-horizon/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 6563320,
+      "sha256": "66970458e0905ffad90566060fae9085ddd42c2f193ea8e803dcc60d3716a531",
+      "cosKey": "4d-editing/repo-assets/sha256/66970458e0905ffad90566060fae9085ddd42c2f193ea8e803dcc60d3716a531/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/xiata-valley/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 12045864,
+      "sha256": "0c4f8a2a6d68fd3c1d602ff6d60548e45bd1d51a0bba2c8133baf36754f45b0a",
+      "cosKey": "4d-editing/repo-assets/sha256/0c4f8a2a6d68fd3c1d602ff6d60548e45bd1d51a0bba2c8133baf36754f45b0a/stage.glb"
+    },
+    {
+      "path": "ar/vendor/objects/hand_landmarker.task",
+      "profile": "web",
+      "bytes": 7819105,
+      "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "cosKey": "4d-editing/repo-assets/sha256/fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1/hand_landmarker.task"
+    },
+    {
+      "path": "ar/vendor/objects/wasm/vision_wasm_internal.wasm",
+      "profile": "web",
+      "bytes": 9574032,
+      "sha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7",
+      "cosKey": "4d-editing/repo-assets/sha256/f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7/vision_wasm_internal.wasm"
+    },
+    {
+      "path": "ar/vendor/objects/wasm/vision_wasm_nosimd_internal.wasm",
+      "profile": "web",
+      "bytes": 9448638,
+      "sha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4",
+      "cosKey": "4d-editing/repo-assets/sha256/3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4/vision_wasm_nosimd_internal.wasm"
+    }
+  ],
+  "step2RedundantPaths": [
+    {
+      "path": "ar/content/stages/abyssal-aurora/house.hdr",
+      "reason": "v1_root_legacy",
+      "bytes": 242818,
+      "replacement": "ar/content/stages/abyssal-aurora/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/abyssal-aurora/stage.glb",
+      "reason": "v1_root_legacy",
+      "bytes": 5056128,
+      "replacement": "ar/content/stages/abyssal-aurora/premiere/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/main.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 791477,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/main.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/main.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 766266,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/main.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-01.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 19776,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-01.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-01.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 34824,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-01.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-02.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 18862,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-02.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-02.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 36284,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-02.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-03.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 16966,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-03.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-03.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 34070,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-03.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-04.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 17408,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-04.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-04.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 33761,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-04.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-05.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 24960,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-05.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-05.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 39934,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-05.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-06.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 27444,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-06.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-06.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 38463,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-06.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-07.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 11833,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-07.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-07.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 28919,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-07.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-08.m4a",
+      "reason": "duplicate_stage_audio",
+      "bytes": 17631,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-08.m4a"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/phrase-08.ogg",
+      "reason": "duplicate_stage_audio",
+      "bytes": 33873,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-08.ogg"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/audio/space.wav",
+      "reason": "duplicate_stage_audio",
+      "bytes": 345644,
+      "replacement": "ar/content/stages/dunhuang-grotto/audio/space.wav"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/premiere/house.hdr",
+      "reason": "duplicate_stage_hdr",
+      "bytes": 3286282,
+      "replacement": "ar/content/stages/dunhuang-grotto/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/celestial-pavilion/house.hdr",
+      "reason": "v1_root_legacy",
+      "bytes": 115838,
+      "replacement": "ar/content/stages/celestial-pavilion/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/celestial-pavilion/stage.glb",
+      "reason": "v1_root_legacy",
+      "bytes": 4577656,
+      "replacement": "ar/content/stages/celestial-pavilion/premiere/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/house.hdr",
+      "reason": "v1_root_legacy",
+      "bytes": 217663,
+      "replacement": "ar/content/stages/cyber-observatory/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/cyber-observatory/stage.glb",
+      "reason": "v1_root_legacy",
+      "bytes": 1804880,
+      "replacement": "ar/content/stages/cyber-observatory/premiere/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/house.hdr",
+      "reason": "v1_root_legacy",
+      "bytes": 116274,
+      "replacement": "ar/content/stages/prism-nova/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/prism-nova/stage.glb",
+      "reason": "v1_root_legacy",
+      "bytes": 2827520,
+      "replacement": "ar/content/stages/prism-nova/premiere/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/sponza-courtyard/premiere/house.hdr",
+      "reason": "duplicate_stage_hdr",
+      "bytes": 5451493,
+      "replacement": "ar/content/stages/cycles-alpine/premiere/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/xiata-valley/premiere/house.hdr",
+      "reason": "duplicate_stage_hdr",
+      "bytes": 5451493,
+      "replacement": "ar/content/stages/cycles-alpine/premiere/house.hdr"
+    }
+  ]
+}

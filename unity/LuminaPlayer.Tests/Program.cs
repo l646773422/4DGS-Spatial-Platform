@@ -132,21 +132,87 @@ namespace Lumina.Tests
                 throw new Exception($"{label}: expected {expected} +- {tol}, got {actual}");
         }
 
+        private static string _cachedCommonRepoRoot;
+        private static bool _commonRepoRootResolved;
+
         private static string FindRepoRoot()
         {
             string dir = Directory.GetCurrentDirectory();
             while (dir != null)
             {
-                if (File.Exists(Path.Combine(dir, "ar", "content", "id01", "model.ftc")))
+                if (File.Exists(Path.Combine(dir, "ar", "content", "catalog.json")) &&
+                    Directory.Exists(Path.Combine(dir, "unity", "LuminaPlayer")))
                     return dir;
                 dir = Directory.GetParent(dir)?.FullName;
             }
-            throw new DirectoryNotFoundException("Could not locate repo root containing ar/content/id01/model.ftc");
+            throw new DirectoryNotFoundException("Could not locate repo root containing ar/content/catalog.json and unity/LuminaPlayer");
+        }
+
+        private static string ResolveCommonRepoRoot(string repoRoot)
+        {
+            if (_commonRepoRootResolved)
+                return _cachedCommonRepoRoot;
+            _commonRepoRootResolved = true;
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "git",
+                    Arguments = $"-C \"{repoRoot}\" rev-parse --git-common-dir",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    string raw = proc.StandardOutput.ReadToEnd().Trim();
+                    proc.WaitForExit(5000);
+                    if (proc.ExitCode == 0 && !string.IsNullOrEmpty(raw))
+                    {
+                        string gitCommon = Path.IsPathRooted(raw)
+                            ? Path.GetFullPath(raw)
+                            : Path.GetFullPath(Path.Combine(repoRoot, raw));
+                        if (string.Equals(Path.GetFileName(gitCommon.TrimEnd('\\', '/')), ".git", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string candidate = Directory.GetParent(gitCommon)?.FullName;
+                            if (!string.IsNullOrEmpty(candidate) &&
+                                !string.Equals(Path.GetFullPath(candidate), Path.GetFullPath(repoRoot), StringComparison.OrdinalIgnoreCase))
+                            {
+                                _cachedCommonRepoRoot = candidate;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return _cachedCommonRepoRoot;
+        }
+
+        private static string ResolveAssetPath(string repoRoot, string relPath, string cosProfile = "full")
+        {
+            string normalized = relPath.Replace('/', Path.DirectorySeparatorChar);
+            string local = Path.Combine(repoRoot, normalized);
+            if (File.Exists(local))
+                return local;
+            string commonRoot = ResolveCommonRepoRoot(repoRoot);
+            if (!string.IsNullOrEmpty(commonRoot))
+            {
+                string fallback = Path.Combine(commonRoot, normalized);
+                if (File.Exists(fallback))
+                    return fallback;
+            }
+            throw new FileNotFoundException(
+                $"Missing externalized asset: {relPath} (checked {repoRoot}" +
+                (string.IsNullOrEmpty(commonRoot) ? "" : $" and {commonRoot}") +
+                $"). Run: python tools/assets/sync-cos-assets.py pull --profile {cosProfile}",
+                local);
         }
 
         private static void TestRealFtcId01(string repoRoot)
         {
-            string ftcPath = Path.Combine(repoRoot, "ar", "content", "id01", "model.ftc");
+            string ftcPath = ResolveAssetPath(repoRoot, "ar/content/id01/model.ftc", "web");
             string cfgPath = Path.Combine(repoRoot, "ar", "content", "id01", "config.json");
             byte[] bytes = File.ReadAllBytes(ftcPath);
             var cal = GsseqContainer.ParseCalibrationObject(JObject.Parse(File.ReadAllText(cfgPath)));
@@ -368,7 +434,7 @@ namespace Lumina.Tests
 
         private static void TestRealHdrDecode(string repoRoot)
         {
-            string hdrPath = Path.Combine(repoRoot, "ar", "content", "stages", "celestial-pavilion", "premiere", "house.hdr");
+            string hdrPath = ResolveAssetPath(repoRoot, "ar/content/stages/celestial-pavilion/premiere/house.hdr", "flagship");
             byte[] bytes = File.ReadAllBytes(hdrPath);
             HdrImage img = HdrReader.Decode(bytes, flipY: true);
             Assert(img.Width > 64 && img.Height > 32, $"Unexpected HDR dimensions: {img.Width}x{img.Height}");
@@ -1108,7 +1174,7 @@ namespace Lumina.Tests
                 Assert(SpatialEnvStageRegistry.TryGetRig(stageId, out var rig), $"Rig missing {stageId}");
                 Assert(rig.IsHero, $"Expected hero flag for {stageId}");
 
-                string glbPath = Path.Combine(repoRoot, "ar", "content", "stages", stageId, "premiere", "stage.glb");
+                string glbPath = ResolveAssetPath(repoRoot, $"ar/content/stages/{stageId}/premiere/stage.glb", "flagship");
                 Assert(File.Exists(glbPath), $"Missing stage.glb: {glbPath}");
                 byte[] glb = File.ReadAllBytes(glbPath);
                 var meta = SpatialEnvGlbMetadata.Parse(glb);
@@ -1999,7 +2065,7 @@ namespace Lumina.Tests
             }
 
             // 2. Real Sponza Courtyard GLB extras.albedoGain extraction
-            string sponzaGlb = Path.Combine(repoRoot, "ar", "content", "stages", "sponza-courtyard", "premiere", "stage.glb");
+            string sponzaGlb = ResolveAssetPath(repoRoot, "ar/content/stages/sponza-courtyard/premiere/stage.glb", "web");
             var gains = Stage4StageRegistry.ReadMaterialAlbedoGains(File.ReadAllBytes(sponzaGlb));
             Assert(gains.Count >= 10, $"Expected >=10 Sponza albedoGain entries, got {gains.Count}");
             AssertNear(gains["Sponza_VaultPlaster_Upper"], 1.30f, 0.01f, "Sponza_VaultPlaster_Upper albedoGain");
@@ -2111,7 +2177,7 @@ namespace Lumina.Tests
 
         private static void TestSpatialCloudAndYangshuoParity(string repoRoot)
         {
-            string ysGlbPath = Path.Combine(repoRoot, "ar", "content", "stages", "yangshuo-karst", "premiere", "stage.glb");
+            string ysGlbPath = ResolveAssetPath(repoRoot, "ar/content/stages/yangshuo-karst/premiere/stage.glb", "flagship");
             byte[] glbBytes = File.ReadAllBytes(ysGlbPath);
             SpatialEnvGlbMetadata meta = SpatialEnvGlbMetadata.Parse(glbBytes);
 
