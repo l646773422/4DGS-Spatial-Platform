@@ -34,10 +34,10 @@ export class PremiereTarget extends DesktopTarget{
   shaders.extract??=makeProgram(gl,extract.replace('xy)*4','xy)*2').replace('y<4','y<2').replace('x<4','x<2'),['threshold','knee']);
   shaders.down??=makeProgram(gl,filter,[]);
   shaders.up??=makeProgram(gl,filter.replace('precision highp float;','#define UPSAMPLE\nprecision highp float;'),[]);
-  shaders.tone??=makeProgram(gl,tone,['glow','exposure','strength']);
+  shaders.tone??=makeProgram(gl,tone,['glow','exposure','strength','whiteBalance']);
   return true;
  }
- finishStage({bloom=true,bloomStrength=.34,exposure=1,threshold=.67,knee=.38}={}){
+ finishStage({bloom=true,bloomStrength=.34,exposure=1,threshold=.67,knee=.38,whiteBalance=[1,1,1],scissor=null}={}){
   this.lightWrap=null;
   if(!this.hdr)return;
   const {gl,linear,pyramid:p,shaders}=this;
@@ -54,9 +54,13 @@ export class PremiereTarget extends DesktopTarget{
    this.lightWrap={texture:p[0].texture,strength:.29};
   }
   const u=this.pass(this.display,linear,shaders.tone);
+  if(scissor){gl.enable(gl.SCISSOR_TEST);gl.scissor(scissor.x,scissor.y,scissor.width,scissor.height);}
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,p[0].texture);
   gl.uniform1i(u.glow,1);gl.uniform1f(u.strength,bloom?bloomStrength:0);gl.uniform1f(u.exposure,exposure);
-  draw();this.endPasses();
+  if(u.whiteBalance)gl.uniform3fv(u.whiteBalance,whiteBalance);
+  draw();
+  if(scissor)gl.disable(gl.SCISSOR_TEST);
+  this.endPasses();
  }
  releaseHDR(){
   for(const b of this.pyramid??[])this.deleteBuffer(b);

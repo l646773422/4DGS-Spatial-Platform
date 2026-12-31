@@ -22,6 +22,7 @@ import {WIDTH,HEIGHT,paintHud} from './panel.js';
 import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
 import {FX_MODE_GATHER,FX_MODE_ASCEND,FX_MODE_STATUE,FX_MODE_AWAKEN,FX_MODE_SPREAD} from '../../gaussian-effects.js';
 import {portalRenderInstances} from './portals.js';
+import {getStageFusionRig,buildStageSH9,STUDIO_BASE_SH9} from './stage/stage-fusion-rig.js';
 
 const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
 
@@ -124,6 +125,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.vrEnvironment=new XRVREnvironmentRenderer(this);
   }catch(error){this.consoles?.dispose();this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
+  this.fusionMode=0;this.fusionSplitX=null;this.activeFusionMode=0;this.activeFusionPacket=null;this._stageFinishedInBg=false;
   this.overlaysPrimed=false;this.primedOverlayCount=0;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
    stageLoading:()=>this.stagePending||this.loadingMotions>0,
@@ -158,6 +160,52 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.prefetch={content,source};
   };
   this.api.setSplatCutoff=value=>this.setSplatCutoff(value);
+  this.fusionMode=this.desktopTarget&&!this.picoPreview?2:0;
+ }
+
+ setFusionMode(mode){
+  const m=typeof mode==='string'?({baseline:0,off:0,phase1:1,phase2:2,'phase1+2':2}[mode.toLowerCase()]??0):(Number(mode)|0);
+  this.fusionMode=Math.max(0,Math.min(2,m));
+  return this.fusionMode;
+ }
+
+ _resolveFusionMode(scene){
+  if(!this.premiere||this.stage?.id==='empty')return 0;
+  if(scene?.stageState?.opticsV2?.actorFusion===false)return 0;
+  return this.fusionMode|0;
+ }
+
+ _buildFusionPacket(view,scene,mode,linearOutput){
+  if(mode<=0)return null;
+  const stageId=this.stage?.id??scene?.stageState?.id;
+  const mr=!this.stage||(scene?.isInVr===false&&!this.desktopTarget);
+  const rig=getStageFusionRig(stageId,{mrPassthrough:mr});
+  const m=view.matrix;
+  const eyeWorld=new Float32Array([m[12],m[13],m[14]]);
+  const root=scene?.stageRoot;
+  const stageGroundY=root?.center?.[1]??0;
+  const lift=rig.blackLevelLift??0;
+  return {
+   mode,
+   rig,
+   outputSdr:!linearOutput,
+   eyeWorld,
+   stageGroundY,
+   exposure:rig.actorExposure??1,
+   whiteBalance:new Float32Array(rig.whiteBalance??[1,1,1]),
+   blackLevelLift:new Float32Array([lift,lift,lift]),
+   fogColor:new Float32Array(rig.fogColor??[0,0,0]),
+   fogParams:new Float32Array(rig.fogParams??[0,0,0,0]),
+   groundBounce:new Float32Array([...(rig.groundBounceColor??[0,0,0]),rig.groundBounceStrength??0]),
+   targetSH9:buildStageSH9(rig),
+   studioBaseSH9:STUDIO_BASE_SH9
+  };
+ }
+
+ _desktopFinishOptions(scene,scissor=null){
+  const base=scene.stageState?.effects?.bloom===false?{...this.desktopOptions,bloom:false}:{...this.desktopOptions};
+  if(scissor)base.scissor=scissor;
+  return base;
  }
 
  enableReflection(optics){
@@ -522,23 +570,30 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(!this.overlaysPrimed&&view?.viewport?.width>0&&view?.viewport?.height>0){
    this.prewarmOverlays(fb,view);
   }
+  this.activeFusionMode=this._resolveFusionMode(scene);
+  this._stageFinishedInBg=false;
   if(!this.stage){
    if(!this.stagePending)this.vrEnvironment.draw(view,scene.environment,frame.time,this.blendMode==='alpha-blend'?scene.lens:null);
    return;
   }
   const target=this.desktopTarget;
+  const unifiedHdr=!!(target?.hdr&&this.activeFusionMode>=1);
   if(this.reflectionOptics&&this.stage.active&&this.stage.warmed&&this.stage.box.setReflection){
    const tex=this.eyeReflections?.get(view);
    this.stage.box.setReflection(tex?this.stage.borrowReflection(tex):null);
   }
-  this.stage.draw('A',view,target?.stageFramebuffer??fb,!!target?.hdr);
+  const stageFb=target?.stageFramebuffer??fb;
+  this.stage.draw('A',view,stageFb,!!target?.hdr);
   frame.evidence?.step('A');
-  target?.finishStage(scene.stageState?.effects?.bloom===false?
-   {...this.desktopOptions,bloom:false}:this.desktopOptions);
-  this.stage.native(1,fb,view,this.vao);
+  if(!unifiedHdr){
+   target?.finishStage(this._desktopFinishOptions(scene,view._fusionScissor));
+   this._stageFinishedInBg=true;
+  }
+  const activeFb=unifiedHdr?stageFb:fb;
+  this.stage.native(1,activeFb,view,this.vao);
   if(this.stage.active&&this.stage.warmed&&this.stage.box?.drawNativeBackground){
-   this.stage.box.drawNativeBackground(this.gl,view,fb);
-   this.stage.native(1,fb,view,this.vao);
+   this.stage.box.drawNativeBackground(this.gl,view,activeFb);
+   this.stage.native(1,activeFb,view,this.vao);
   }
  }
 
@@ -550,6 +605,12 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  }
 
  renderContent(view,frame,scene,target){
+  const unifiedHdr=!!(this.stage&&this.desktopTarget?.hdr&&this.activeFusionMode>=1&&!this._stageFinishedInBg);
+  const contentTarget=unifiedHdr?{...target,framebuffer:this.desktopTarget.stageFramebuffer,linearOutput:true,
+   sceneDepthTexture:this.desktopTarget.depthTexture,scissor:view._fusionScissor??target.viewport}:
+   (view._fusionScissor?{...target,scissor:view._fusionScissor}:target);
+  this.activeFusionPacket=this._buildFusionPacket(view,scene,this.activeFusionMode,unifiedHdr);
+  if(this.activeFusionPacket)contentTarget.fusion=this.activeFusionPacket;
   const vp=multiply(view.projection,view.viewMatrix);
   if(!this.stage)this.stageLighting.drawFloor(vp,scene.motions,scene.stageLight);
   this.overlayDrawCalls=this.stageEffects.timedDecal(vp,scene.motions[0]?.transform,scene.timedDecal);
@@ -561,39 +622,40 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const visibleProps=progress>0?portalRenderInstances(scene.instances,scene.portals):[];
   const instances=[...scene.tables,...visibleProps];
   if(scene.tablePreview)instances.push(scene.tablePreview);
-  target.accumulation=scene.stageState?.accumulation??this.accumulation;
-  if(this.desktopTarget?.msaaFb&&target.accumulation==='float')target.resolveDepth=true;
-  if(this.budget&&target.accumulation!=='direct')target.actorScale=this.actorScale;
+  contentTarget.accumulation=scene.stageState?.accumulation??this.accumulation;
+  if(this.desktopTarget?.msaaFb&&contentTarget.accumulation==='float')contentTarget.resolveDepth=true;
+  if(this.budget&&contentTarget.accumulation!=='direct')contentTarget.actorScale=this.actorScale;
   const layer=this.propLayer;
-  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,target,progress,scene.lens,this.spreadEffect,layer);
+  const drawProps=(items,joints)=>this.objects.draw(view.projection,view.viewMatrix,items,joints,contentTarget,progress,scene.lens,this.spreadEffect,layer);
   if(!this.motionFrames.length)drawProps(instances,hand);
   else if(layer&&this.motionFrames.length===1&&instances.length){
    const {position:[x,y,z]}=this.motionFrames[0],m=layer.viewer;
    layer.depth=m[2]*x+m[6]*y+m[10]*z+m[14];
    layer.behind=true;drawProps(instances,hand);
-   this.drawActor(view,this.motionFrames[0],target,frame.evidence);
+   this.drawActor(view,this.motionFrames[0],contentTarget,frame.evidence);
    layer.behind=false;drawProps(instances,hand);
-  }else this.drawLayers(view,instances,hand,target,drawProps,frame.evidence);
+  }else this.drawLayers(view,instances,hand,contentTarget,drawProps,frame.evidence);
   if(this.stage){
    const primary=this.motionFrames[0],state=scene.stageState;
    if(this.premiere&&primary?.primary&&state?.opticsV2?.coreDepth&&(this.stage.box?.wrapParticles||!this.stage.primed)&&
       ((this.desktopTarget&&!this.picoPreview)||primary.actor.renderer.lastDrawStats.floatAccum)){
-    primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...target,pass:'depth'});
+    primary.actor.drawView(view.projection,view.viewMatrix,primary.animation,{...contentTarget,pass:'depth'});
    }
-   this.stage.draw('C',view,target.framebuffer);
+   this.stage.draw('C',view,contentTarget.framebuffer,unifiedHdr);
    frame.evidence?.step('C');
-   this.stage.native(3,target.framebuffer,view,this.vao);
+   this.stage.native(3,contentTarget.framebuffer,view,this.vao);
   }
   const dust=this.stage?scene.ambientDust:scene.stageLight;
   const drawDust=dust?.enabled&&scene.motions.length>0&&!(scene.stageState?.adaptive?.level>=2);
   const drawConsoles=scene.consoles?.length>0||!!scene.consolePreview;
   if(drawDust||scene.lens?.mode>0||drawConsoles){
    const gl=this.gl,v=view.viewport;
-   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,contentTarget?.framebuffer??null);
    gl.viewport(v.x,v.y,v.width,v.height);
+   if(contentTarget.scissor){gl.enable(gl.SCISSOR_TEST);gl.scissor(contentTarget.scissor.x,contentTarget.scissor.y,contentTarget.scissor.width,contentTarget.scissor.height);}
    gl.bindVertexArray(this.vao);gl.depthMask(false);gl.enable(gl.BLEND);
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-   if(target?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+   if(contentTarget?.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
    if(drawConsoles)this.consoles.drawOverlay(vp,frame.viewerMatrix,scene,frame.time);
    if(drawDust){
     const playing=(scene.display.phase==='visible'||scene.display.phase==='awakening')&&scene.playbackRate!==0;
@@ -603,6 +665,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    if(scene.lens?.mode>0)this.lensOverlay.draw(vp,scene.lens);
   }
   if(this.virtualHands.transparent)this.virtualHands.draw(view,true);
+  if(unifiedHdr){
+   this.desktopTarget.finishStage(this._desktopFinishOptions(scene,view._fusionScissor));
+  }
  }
 
  drawActor(view,layer,target,evidence){

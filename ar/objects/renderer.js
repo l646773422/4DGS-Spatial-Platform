@@ -103,7 +103,7 @@ export class ObjectRenderer {
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS)){
       const error=gl.getProgramInfoLog(this.program);gl.deleteProgram(this.program);throw new Error(error);
     }
-    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uObjectGrade','uProjection','uSize','uNearClamp','uSHStride','uAntialiased','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx']
+    this.uniforms=Object.fromEntries([...channels.map(([,name])=>name),'uObjectPoses','uObjectGrade','uProjection','uSize','uNearClamp','uSHStride','uAntialiased','uOpacity','uRevealProgress','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uFusionMode','uFusionOutputSdr','uWhiteBalance','uFusionExposure']
       .map(name=>[name,gl.getUniformLocation(this.program,name)]));
     this.atlas=[];this.poses=gl.createTexture();
     this.orderRing=Array.from({length:ORDER_RING_SIZE},()=>{
@@ -502,6 +502,11 @@ export class ObjectRenderer {
     gl.uniform1f(u.uOpacity,1);
     const grade=layer?.grade;
     gl.uniform4f(u.uObjectGrade,...(grade?.tint??[1,1,1]),grade?.exposure??1);
+    const fusion=target?.fusion;
+    if(u.uFusionMode!=null)gl.uniform1i(u.uFusionMode,fusion?.mode|0);
+    if(u.uFusionOutputSdr!=null)gl.uniform1i(u.uFusionOutputSdr,fusion?.outputSdr?1:0);
+    if(u.uWhiteBalance!=null)gl.uniform3fv(u.uWhiteBalance,fusion?.whiteBalance??[1,1,1]);
+    if(u.uFusionExposure!=null)gl.uniform1f(u.uFusionExposure,fusion?.exposure??1);
     const viewSpread=viewSpaceSpread(view,spread);
     gl.uniform1f(u.uRevealProgress,viewSpread?1:revealProgress);
     gl.uniform1f(u.uSpreadProgress,viewSpread?viewSpread.progress:1);

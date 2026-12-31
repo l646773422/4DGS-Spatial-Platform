@@ -61,6 +61,7 @@ void main(){
 export const tone=header+`
 uniform sampler2D glow;
 uniform float strength, exposure;
+uniform vec3 whiteBalance;
 vec3 acesFilm(vec3 x){
  return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
@@ -75,7 +76,7 @@ void main(){
  vec3 radiance=max(src.rgb,vec3(0.))/coverage;
  if(strength>0.&&src.a>0.)radiance+=strength*texture(glow,uv).rgb;
  float ign=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
- vec3 c=srgb(acesFilm(radiance*exposure))+ign/255.;
+ vec3 c=srgb(acesFilm(radiance*exposure*whiteBalance))+ign/255.;
  result=vec4(c*coverage,src.a);
 }`;
 
@@ -299,6 +300,7 @@ export class DesktopTarget{
 
  get framebuffer(){return this.msaaFb??this.display?.fb??null;}
  get stageFramebuffer(){return this.linear?.fb??this.framebuffer;}
+ get depthTexture(){return this.depth??null;}
 
  get ledger(){
   const pixels=this.width*this.height;
@@ -325,11 +327,15 @@ export class DesktopTarget{
   this.width=width;this.height=height;
   this.requestedSamples=samples;
   try{
-   this.depth=gl.createRenderbuffer();
+   this.depth=gl.createTexture();
    if(!this.depth)throw Error('Desktop depth allocation failed');
-   gl.bindRenderbuffer(gl.RENDERBUFFER,this.depth);
-   gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,width,height);
    gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_2D,this.depth);
+   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,width,height);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
    this.display=this.makeBuffer(width,height,gl.RGBA8,this.depth);
    if(!this.display)throw Error('Incomplete desktop display framebuffer');
    if(samples)this.allocateMSAA(Math.min(samples,gl.getParameter(gl.MAX_SAMPLES)));
@@ -346,7 +352,7 @@ export class DesktopTarget{
     if(this.hdr){
      this.shaders.extract??=makeProgram(gl,extract,['threshold','knee']);
      this.shaders.blur??=makeProgram(gl,blur,['stepUV']);
-     this.shaders.tone??=makeProgram(gl,tone,['glow','exposure','strength']);
+     this.shaders.tone??=makeProgram(gl,tone,['glow','exposure','strength','whiteBalance']);
     }else{
      this.hdrFallback='RGBA16F framebuffer incomplete';
      this.releaseHDR();
@@ -406,7 +412,7 @@ export class DesktopTarget{
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.bindFramebuffer(gl.FRAMEBUFFER,buffer.fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,buffer.texture,0);
-  if(depth)gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+  if(depth)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE)return buffer;
   this.deleteBuffer(buffer);
   return null;
@@ -443,7 +449,7 @@ export class DesktopTarget{
 
  // The scene host clears stageFramebuffer once. Its depth is shared with
  // framebuffer, so this fullscreen resolve never blits or clears depth.
- finishStage({bloom=this.bloom,exposure=1,bloomStrength=.22,threshold=1,knee=.45}={}){
+ finishStage({bloom=this.bloom,exposure=1,bloomStrength=.22,threshold=1,knee=.45,whiteBalance=[1,1,1],scissor=null}={}){
   if(!this.hdr)return;
   const {gl,linear,ping,pong,shaders}=this;
   this.prepare();
@@ -458,9 +464,12 @@ export class DesktopTarget{
    gl.uniform2f(v.stepUV,0,1/ping.height);gl.drawArrays(gl.TRIANGLES,0,3);
   }
   const u=this.pass(this.display,linear,shaders.tone);
+  if(scissor){gl.enable(gl.SCISSOR_TEST);gl.scissor(scissor.x,scissor.y,scissor.width,scissor.height);}
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,ping.texture);
   gl.uniform1i(u.glow,1);gl.uniform1f(u.strength,strength);gl.uniform1f(u.exposure,Math.max(0,exposure));
+  if(u.whiteBalance)gl.uniform3fv(u.whiteBalance,whiteBalance);
   gl.drawArrays(gl.TRIANGLES,0,3);
+  if(scissor)gl.disable(gl.SCISSOR_TEST);
   this.endPasses();
  }
 
@@ -504,7 +513,7 @@ export class DesktopTarget{
   this.releaseHDR();
   this.deleteBuffer(this.display);
   this.display=null;
-  if(this.depth)this.gl.deleteRenderbuffer(this.depth);
+  if(this.depth)this.gl.deleteTexture(this.depth);
   this.depth=null;
   this.width=this.height=0;
  }
