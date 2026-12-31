@@ -70,6 +70,10 @@ namespace Lumina.Playback
         private readonly XrInputAdapter _input = new XrInputAdapter();
         private readonly HandGestureRecognizer _gestureRecognizer = new HandGestureRecognizer();
         private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
+        private readonly PalmDancerTransitionStateMachine _palmTransition = new PalmDancerTransitionStateMachine();
+        private PalmDancerTransitionOutput _lastPalmOutput = new PalmDancerTransitionOutput { IsVisible = true, OpacityMultiplier = 1f, TargetHeightMeters = 1.6f };
+        private Vector3 _lastPalmAnchorPos = new Vector3(0f, 1.15f, -3.5f);
+        private bool _hasLastPalmAnchor;
         private readonly ActorSwapStateMachine _actorSwap = new ActorSwapStateMachine();
         private readonly OpeningReadinessGate _openingReadinessGate = new OpeningReadinessGate();
         private readonly UiFeedbackGate _uiFeedback = new UiFeedbackGate();
@@ -207,7 +211,6 @@ namespace Lumina.Playback
         public QualityPresetId ActiveQualityPreset => GraphicsQualityConfig.MatchPreset(_qualitySettings);
         public DynamicShadowMode ActiveDynamicShadowMode => _qualitySettings.DynamicShadow;
         public float StageShadowWeight => _stageShadowWeight;
-        public bool PalmModeActive => interactionController != null && interactionController.PalmModeActive;
         public int XrayMode => interactionController != null ? interactionController.XrayMode : GaussianSplatRenderer.GlobalLensMode;
         public bool StageAtmosphereEnabled => _qualitySettings.StageAtmosphere;
         public bool StageAtmosphereActive => nativeAtmosphere != null && nativeAtmosphere.IsVisible;
@@ -237,6 +240,19 @@ namespace Lumina.Playback
         public string LastSnapAction => _lastSnapAction;
         public float LastSnapStrength => _lastSnapStrength;
         public int SnapTriggerCount => _snapTriggerCount;
+        public int EffectiveXrayMode => interactionController != null ? interactionController.EffectiveXrayMode : 0;
+        public string ActiveXraySource => interactionController?.ActiveXraySource ?? "off";
+        public string ActiveXrayLabel => interactionController?.ActiveXrayLabel ?? "Off";
+        public bool XrayRingVisible => interactionController != null && interactionController.LensRingVisible;
+        public float XrayLensRadius => interactionController != null ? interactionController.EffectiveLensRadius : 0f;
+        public bool PalmModeActive => _palmTransition.IsPalmModeEngaged;
+        public string PalmPhaseName => _palmTransition.Phase.ToString();
+        public float PalmPhaseProgress => _palmTransition.PhaseProgress;
+        public float PalmOpacity => _lastPalmOutput.OpacityMultiplier;
+        public bool PalmAtHand => _palmTransition.IsAtPalm;
+        public bool PalmVisible => _lastPalmOutput.IsVisible;
+        public Vector3 ActorWorldPosition => actorRenderer != null ? actorRenderer.transform.position : Vector3.zero;
+        public float ActorTargetHeight => actorRenderer != null ? actorRenderer.targetHeightMeters : 0f;
 
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
@@ -478,7 +494,7 @@ namespace Lumina.Playback
 
         public void SetPalmMode(bool active)
         {
-            interactionController?.SetPalmMode(active);
+            SetPalmModeFromAutomation(active);
         }
 
         public void SetXrayMode(int mode)
@@ -661,6 +677,23 @@ namespace Lumina.Playback
         public void SetSwapDebugHold(float? scanProgress)
         {
             _actorSwap.SetDebugHoldScanProgress(scanProgress);
+        }
+
+        public void SetPalmModeFromAutomation(bool enabled)
+        {
+            if (_blueprint?.Interactions != null && !_blueprint.Interactions.AllowPalmMode && enabled) return;
+            interactionController?.SetManualPalmMode(enabled);
+        }
+
+        public void SetPalmDebugHold(PalmDancerPhase? phase, float? progress)
+        {
+            _palmTransition.SetDebugHold(phase, progress);
+        }
+
+        public void SetXrayLensFromAutomation(int mode, string source = null, Vector3? centerWS = null, float? radius = null)
+        {
+            if (_blueprint?.Interactions != null && !_blueprint.Interactions.AllowXrayLens && mode > 0) return;
+            interactionController?.SetAutomationLensOverride(mode, source, centerWS, null, radius);
         }
 
         public async Task<int> SeekToFrameAsync(int frameIndex, bool? pauseAfterSeek = null)
@@ -1036,16 +1069,41 @@ namespace Lumina.Playback
         {
             int controllerLensMode = interactionController != null ? interactionController.XrayMode : 0;
             BareHandGestureActions resetActions = _bareHandSession.Reset(controllerLensMode, restoreActorPose);
+            interactionController?.SetBareHandLensOverride(false, 0, Vector3.zero, new Vector3(0f, 0f, -1f), 0.12f);
             if (resetActions.RestoreLensMode)
             {
                 GaussianSplatRenderer.GlobalLensMode = resetActions.RestoredLensMode;
             }
-            if (resetActions.RestoreActorPose && actorRenderer != null)
+
+            PalmDancerTransitionOutput palmReset = _palmTransition.Reset(restoreActorPose);
+            _lastPalmOutput = palmReset;
+            _hasLastPalmAnchor = false;
+            interactionController?.SyncExternalPalmState(false);
+            interactionController?.UpdatePalmArrivalHalo(false, Vector3.zero, 0f, false, 0f);
+
+            if (actorRenderer != null)
             {
-                var p = resetActions.RestoredActorPose;
-                actorRenderer.targetHeightMeters = p.TargetHeightMeters;
-                actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
-                actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
+                if (palmReset.RestoreToStageNow)
+                {
+                    var p = palmReset.SavedStagePose;
+                    actorRenderer.targetHeightMeters = p.TargetHeightMeters;
+                    actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                    actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
+                }
+                else if (resetActions.RestoreActorPose)
+                {
+                    var p = resetActions.RestoredActorPose;
+                    actorRenderer.targetHeightMeters = p.TargetHeightMeters;
+                    actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                    actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
+                }
+                if (actorRenderer.fxMode == PalmDancerTransitionStateMachine.FxModeVanish ||
+                    actorRenderer.fxMode == PalmDancerTransitionStateMachine.FxModeAppear)
+                {
+                    actorRenderer.fxMode = 0;
+                    actorRenderer.fxProgress = 1f;
+                }
+                actorRenderer.globalOpacity = 1f;
             }
         }
 
@@ -2229,20 +2287,22 @@ namespace Lumina.Playback
             Vector3 eyeFwd = camT.forward;
             Vector3 eyeRight = camT.right;
 
-            bool extClaimed = (interactionGuide != null && interactionGuide.IsOpen)
-                              || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen)
-                              || (stageDock != null && stageDock.PointerOverDock)
-                              || (gestureVfx != null && gestureVfx.PointerOverConsole)
-                              || (lotusRelic != null && (lotusRelic.PointerOverRelic || lotusRelic.IsHeld));
+            bool modalOrPropClaimed = (interactionGuide != null && interactionGuide.IsOpen)
+                                      || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen)
+                                      || (lotusRelic != null && lotusRelic.IsHeld);
+            bool passiveUiHover = (stageDock != null && stageDock.PointerOverDock)
+                                  || (gestureVfx != null && gestureVfx.PointerOverConsole)
+                                  || (lotusRelic != null && lotusRelic.PointerOverRelic);
             HandGestureResult gestures = _gestureRecognizer.Update(
                 leftHand, rightHand,
                 new Float3(eyePos.x, eyePos.y, eyePos.z),
                 new Float3(eyeFwd.x, eyeFwd.y, eyeFwd.z),
                 new Float3(eyeRight.x, eyeRight.y, eyeRight.z),
                 Time.realtimeSinceStartupAsDouble, dt,
-                externalUiOrPropClaimed: extClaimed,
+                externalUiOrPropClaimed: modalOrPropClaimed || passiveUiHover,
                 inStandby: _standby,
-                allowActorSwap: CanSwapActor);
+                allowActorSwap: CanSwapActor,
+                allowTwoHandDuringUiHover: !modalOrPropClaimed);
 
             if (_input.EscapePressed && cinemaLobby != null)
             {
@@ -2305,33 +2365,18 @@ namespace Lumina.Playback
             }
             if (handActions.ApplyTwoHandLens && actorRenderer != null)
             {
-                GaussianSplatRenderer.GlobalLensMode = handActions.LensModeToApply;
-                GaussianSplatRenderer.GlobalLensCenterWS = new Vector3(handActions.LensCenter.X, handActions.LensCenter.Y, handActions.LensCenter.Z);
-                GaussianSplatRenderer.GlobalLensRadius = handActions.LensRadius;
-                GaussianSplatRenderer.GlobalLensClock = (float)_playbackClock;
+                interactionController?.SetBareHandLensOverride(
+                    true,
+                    handActions.LensModeToApply,
+                    new Vector3(handActions.LensCenter.X, handActions.LensCenter.Y, handActions.LensCenter.Z),
+                    new Vector3(handActions.LensNormal.X, handActions.LensNormal.Y, handActions.LensNormal.Z),
+                    handActions.LensRadius);
             }
-            else if (handActions.RestoreLensMode)
+            else if (handActions.RestoreLensMode || !handActions.ApplyTwoHandLens)
             {
-                GaussianSplatRenderer.GlobalLensMode = handActions.RestoredLensMode;
+                interactionController?.SetBareHandLensOverride(false, 0, Vector3.zero, new Vector3(0f, 0f, -1f), 0.12f);
             }
-            if (handActions.ApplyJoinedPalms && actorRenderer != null)
-            {
-                actorRenderer.targetHeightMeters = handActions.PalmTargetHeightMeters;
-                Vector3 anchor = new Vector3(handActions.PalmAnchorPos.X, handActions.PalmAnchorPos.Y, handActions.PalmAnchorPos.Z);
-                actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, anchor, 1f - Mathf.Exp(-dt / 0.045f));
-                Vector3 toEye = eyePos - actorRenderer.transform.position;
-                toEye.y = 0f;
-                if (toEye.sqrMagnitude > 1e-4f)
-                    actorRenderer.transform.rotation = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
-            }
-            else if (handActions.RestoreActorPose && actorRenderer != null)
-            {
-                var p = handActions.RestoredActorPose;
-                actorRenderer.targetHeightMeters = p.TargetHeightMeters;
-                actorRenderer.transform.position = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
-                actorRenderer.transform.rotation = new Quaternion(p.Rotation.X, p.Rotation.Y, p.Rotation.Z, p.Rotation.W);
-            }
-            if (handActions.ApplyTelekinesis && actorRenderer != null)
+            if (handActions.ApplyTelekinesis && actorRenderer != null && !_palmTransition.IsAtPalm && !_palmTransition.IsTransitioning)
             {
                 Vector3 nextPos = actorRenderer.transform.position + new Vector3(handActions.TelekinesisDeltaXZ.X, 0f, handActions.TelekinesisDeltaXZ.Z);
                 Vector2 flat = new Vector2(nextPos.x, nextPos.z);
@@ -2442,8 +2487,8 @@ namespace Lumina.Playback
                     DurationSec = _line?.Duration ?? 28.0,
                     Muted = _muted,
                     InVr = _inVrMode,
-                    Palm = interactionController != null && interactionController.PalmModeActive,
-                    Lens = interactionController != null && interactionController.XrayMode != 0,
+                    Palm = _palmTransition.IsPalmModeEngaged,
+                    Lens = interactionController != null && interactionController.EffectiveXrayMode != 0,
                     ReducedMotion = _reducedMotion,
                     SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive),
                     WaterReflection = waterReflectionEnabled,
@@ -2490,8 +2535,103 @@ namespace Lumina.Playback
             bool anyModalOpen = (interactionGuide != null && interactionGuide.IsOpen)
                                 || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen);
             pointerRay?.UpdateRay(_input, inLobbyOrModal: anyModalOpen);
-            bool palmActive = (interactionController != null && interactionController.PalmModeActive) || handActions.ApplyJoinedPalms;
-            audioController?.SetPalmAcousticMode(palmActive);
+
+            // Always update X-Ray Lens shader uniforms & holographic reticle (including immediately on Dock click & bare-hand ring)
+            interactionController?.UpdateLensSystem(_input, _blueprint, allowPointerAim: !uiClaimed, _playbackClock, dt);
+
+            // Unified Palm Dancer multi-phase choreography: Stage Vanish -> Invisible Gap -> Palm Materialize (and symmetric exit)
+            bool allowPalmMode = _blueprint?.Interactions == null || _blueprint.Interactions.AllowPalmMode;
+            bool manualPalmWant = interactionController != null && interactionController.ManualPalmRequested;
+            bool bareHandPalmWant = handActions.ApplyJoinedPalms;
+            bool wantPalmNow = !_standby && allowPalmMode && (manualPalmWant || bareHandPalmWant);
+            float palmTargetH = bareHandPalmWant
+                ? BareHandGestureSession.JoinedPalmsTargetHeightMeters
+                : PalmDancerTransitionStateMachine.DefaultPalmHeightMeters;
+
+            Vector3 palmAnchorWS;
+            if (bareHandPalmWant)
+            {
+                palmAnchorWS = new Vector3(handActions.PalmAnchorPos.X, handActions.PalmAnchorPos.Y, handActions.PalmAnchorPos.Z);
+                _lastPalmAnchorPos = palmAnchorWS;
+                _hasLastPalmAnchor = true;
+            }
+            else if (UnityEngine.XR.XRSettings.isDeviceActive && _input.HasLeftController)
+            {
+                palmAnchorWS = _input.LeftControllerPos + Vector3.up * 0.06f;
+                _lastPalmAnchorPos = palmAnchorWS;
+                _hasLastPalmAnchor = true;
+            }
+            else if (!manualPalmWant && _hasLastPalmAnchor)
+            {
+                // Keep dissolving in place at the hand's last palm position during ExitingVanish
+                palmAnchorWS = _lastPalmAnchorPos;
+            }
+            else if (Camera.main != null)
+            {
+                var ct = Camera.main.transform;
+                palmAnchorWS = ct.position + ct.forward * 0.72f - ct.up * 0.16f;
+                _lastPalmAnchorPos = palmAnchorWS;
+                _hasLastPalmAnchor = true;
+            }
+            else
+            {
+                palmAnchorWS = new Vector3(0f, 1.1f, -0.8f);
+                _lastPalmAnchorPos = palmAnchorWS;
+                _hasLastPalmAnchor = true;
+            }
+
+            _lastPalmOutput = _palmTransition.Update(wantPalmNow, dt, currentActorPose, palmTargetH);
+            interactionController?.SyncExternalPalmState(_palmTransition.IsPalmModeEngaged);
+            if (actorRenderer != null)
+            {
+                if (_lastPalmOutput.RelocateToPalmNow)
+                {
+                    // Actor is 100% invisible inside EnteringGap -> snap cleanly onto palm with zero mid-air flight
+                    actorRenderer.targetHeightMeters = _lastPalmOutput.TargetHeightMeters;
+                    actorRenderer.transform.position = palmAnchorWS + Vector3.up * _lastPalmOutput.PalmVerticalSettleOffsetMeters;
+                    Vector3 toEye = eyePos - actorRenderer.transform.position;
+                    toEye.y = 0f;
+                    if (toEye.sqrMagnitude > 1e-4f)
+                        actorRenderer.transform.rotation = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
+                }
+                else if (_lastPalmOutput.RestoreToStageNow)
+                {
+                    // Actor is 100% invisible inside ExitingGap -> restore exact saved stage pose cleanly
+                    var saved = _lastPalmOutput.SavedStagePose;
+                    actorRenderer.targetHeightMeters = saved.TargetHeightMeters;
+                    actorRenderer.transform.position = new Vector3(saved.Position.X, saved.Position.Y, saved.Position.Z);
+                    actorRenderer.transform.rotation = new Quaternion(saved.Rotation.X, saved.Rotation.Y, saved.Rotation.Z, saved.Rotation.W);
+                }
+                else if (_lastPalmOutput.IsAtPalm)
+                {
+                    actorRenderer.targetHeightMeters = _lastPalmOutput.TargetHeightMeters;
+                    Vector3 desiredPalmPos = palmAnchorWS + Vector3.up * _lastPalmOutput.PalmVerticalSettleOffsetMeters;
+                    if (!_lastPalmOutput.IsVisible)
+                    {
+                        actorRenderer.transform.position = desiredPalmPos;
+                    }
+                    else
+                    {
+                        actorRenderer.transform.position = Vector3.Lerp(actorRenderer.transform.position, desiredPalmPos, 1f - Mathf.Exp(-dt / 0.045f));
+                    }
+                    Vector3 toEye = eyePos - actorRenderer.transform.position;
+                    toEye.y = 0f;
+                    if (toEye.sqrMagnitude > 1e-4f)
+                        actorRenderer.transform.rotation = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
+                }
+            }
+
+            Vector3 haloPos = _lastPalmOutput.ArrivalHaloAtPalm
+                ? palmAnchorWS
+                : new Vector3(_lastPalmOutput.SavedStagePose.Position.X, _lastPalmOutput.SavedStagePose.Position.Y, _lastPalmOutput.SavedStagePose.Position.Z);
+            interactionController?.UpdatePalmArrivalHalo(
+                _lastPalmOutput.ShowArrivalHalo,
+                haloPos,
+                _lastPalmOutput.ArrivalHaloProgress,
+                _lastPalmOutput.ArrivalHaloAtPalm,
+                (float)_playbackClock);
+            audioController?.SetPalmAcousticMode(_lastPalmOutput.AcousticPalmMode);
+            bool palmActive = _palmTransition.IsPalmModeEngaged || _lastPalmOutput.IsAtPalm || !_lastPalmOutput.IsVisible;
 
             // Advance Wave 2 three-phase frame-synced bottom-to-top dual-actor scan state machine
             ActorSwapStepResult swapStep = _actorSwap.Update(dt);
@@ -2622,6 +2762,15 @@ namespace Lumina.Playback
                     actorRenderer.fxMode = interactionController.ManualFxOverrideMode;
                     actorRenderer.fxProgress = Mathf.Clamp01(interactionController.ManualFxProgress);
                 }
+            }
+
+            // Apply Palm Dancer Vanish -> Invisible Gap -> Materialize shader effect (never overrides active DualScan)
+            if (actorRenderer != null && _lastPalmOutput.IsTransitioning && _actorSwap.Phase != ActorSwapPhase.DualScan)
+            {
+                actorRenderer.fxMode = _lastPalmOutput.ShaderFxMode;
+                actorRenderer.fxProgress = _lastPalmOutput.ShaderFxProgress;
+                actorRenderer.revealProgress = 1f;
+                actorRenderer.globalOpacity = _lastOpening.ActorOpacity * _lastPalmOutput.OpacityMultiplier;
             }
 
             // Update 3DGS props AppearSec/DissolveSec time windows (fade-in/out, scrub/loop consistency, auto-drop)

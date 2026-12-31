@@ -71,6 +71,7 @@ Shader "Lumina/GaussianSplatRender"
 
             uint _LensMode;
             float3 _LensCenterWS;
+            float3 _LensNormalWS;
             float _LensRadius;
             float _LensClock;
 
@@ -156,7 +157,7 @@ Shader "Lumina/GaussianSplatRender"
                 {
                     float modelScale = max(1e-4, length(float3(_ModelToWorld[0][0], _ModelToWorld[1][0], _ModelToWorld[2][0])));
                     ApplyXRayLensWorld(
-                        splatIdx, _LensMode, _LensCenterWS, _LensRadius, _LensClock, modelScale,
+                        splatIdx, _LensMode, _LensCenterWS, _LensNormalWS, _WorldSpaceCameraPos, _LensRadius, _LensClock, modelScale,
                         worldPos, sc, alpha, lensTint);
                     if (alpha < (1.0 / 255.0)) return output;
                 }

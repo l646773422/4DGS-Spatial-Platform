@@ -47,6 +47,7 @@ namespace Lumina.Rendering
         [Header("Shared X-Ray Lens (Global)")]
         public static int GlobalLensMode; // 0=off, 1=core, 2=spectral, 3=cyber
         public static Vector3 GlobalLensCenterWS;
+        public static Vector3 GlobalLensNormalWS = new Vector3(0f, 0f, -1f);
         public static float GlobalLensRadius = 0.38f;
         public static float GlobalLensClock;
 
@@ -111,6 +112,7 @@ namespace Lumina.Rendering
         private static readonly int IdStageGold = Shader.PropertyToID("_StageGold");
         private static readonly int IdLensMode = Shader.PropertyToID("_LensMode");
         private static readonly int IdLensCenterWS = Shader.PropertyToID("_LensCenterWS");
+        private static readonly int IdLensNormalWS = Shader.PropertyToID("_LensNormalWS");
         private static readonly int IdLensRadius = Shader.PropertyToID("_LensRadius");
         private static readonly int IdLensClock = Shader.PropertyToID("_LensClock");
         private static readonly int IdModelToWorld = Shader.PropertyToID("_ModelToWorld");
@@ -330,6 +332,7 @@ namespace Lumina.Rendering
             _material.SetVector(IdStageGold, new Vector4(stageGold.r, stageGold.g, stageGold.b, 1f));
             _material.SetInt(IdLensMode, GlobalLensMode);
             _material.SetVector(IdLensCenterWS, new Vector4(GlobalLensCenterWS.x, GlobalLensCenterWS.y, GlobalLensCenterWS.z, 0f));
+            _material.SetVector(IdLensNormalWS, new Vector4(GlobalLensNormalWS.x, GlobalLensNormalWS.y, GlobalLensNormalWS.z, 0f));
             _material.SetFloat(IdLensRadius, GlobalLensRadius);
             _material.SetFloat(IdLensClock, GlobalLensClock);
         }

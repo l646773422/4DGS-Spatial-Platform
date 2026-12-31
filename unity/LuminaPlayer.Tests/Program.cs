@@ -93,6 +93,9 @@ namespace Lumina.Tests
             Run("Wave 5 Phase 2: DockErgonomicsSpec 2-row expanded layout (>=5.8 deg) & hit-slop geometry", TestWave5Phase2DockErgonomicsAndHitSlop);
             Run("Wave 5 Phase 2: Procedural UI audio clips, 80ms hover anti-spam cooldown, mute gate & haptics", TestWave5Phase2ProceduralUiAudioAndFeedbackGate);
             Run("Wave 5 Phase 2: LookPinchScrubStateMachine timeline drag, clamping & scrub_timeline parser", TestWave5Phase2LookPinchScrubAndParser);
+            Run("VFX Polish: X-Ray Lens PICO trigger tolerances, hysteresis, zero-conflict & Joined Palms cupped pose", TestXrayLensAndPalmGestureTolerances);
+            Run("VFX Polish: PalmDancerTransitionStateMachine vanish->gap->appear enter/exit, mid-reversal & clean reset", TestPalmDancerTransitionStateMachine);
+            Run("VFX Polish: AutomationCommandParser set_xray_lens, set_palm_mode & freeze_palm_at", TestAutomationVfxLensPalmParsing);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3170,6 +3173,236 @@ namespace Lumina.Tests
             AssertNear(req.StartFraction ?? 0f, 0.15f, 0.001f, "StartFraction");
             AssertNear(req.TargetFraction ?? 0f, 0.72f, 0.001f, "TargetFraction");
             Assert(req.Steps == 10, "Steps mismatch");
+        }
+
+        private static void TestXrayLensAndPalmGestureTolerances()
+        {
+            var rec = new HandGestureRecognizer();
+            var eye = new Float3(0f, 1.55f, -4.2f);
+            var fwd = new Float3(0f, 0f, 1f);
+            var rightAxis = new Float3(1f, 0f, 0f);
+            var empty = default(HandFrame21);
+
+            // 1. Relaxed PICO optical aperture (tips ~10.5cm apart, knuckles 20cm apart) triggers cleanly
+            var lRelax = MakeSyntheticHand(false, new Float3(-0.10f, 1.46f, -3.72f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            var rRelax = MakeSyntheticHand(true, new Float3(0.10f, 1.46f, -3.72f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            lRelax.Joints[4] = new Float3(-0.052f, 1.38f, -3.72f);
+            rRelax.Joints[4] = new Float3(0.052f, 1.38f, -3.72f);
+            lRelax.Joints[3] = new Float3(-0.068f, 1.37f, -3.72f);
+            rRelax.Joints[3] = new Float3(0.068f, 1.37f, -3.72f);
+            lRelax.Joints[8] = new Float3(-0.052f, 1.56f, -3.72f);
+            rRelax.Joints[8] = new Float3(0.052f, 1.56f, -3.72f);
+            lRelax.Joints[7] = new Float3(-0.070f, 1.54f, -3.72f);
+            rRelax.Joints[7] = new Float3(0.070f, 1.54f, -3.72f);
+            lRelax.Joints[5] = new Float3(-0.105f, 1.47f, -3.72f);
+            rRelax.Joints[5] = new Float3(0.105f, 1.47f, -3.72f);
+
+            var r1 = rec.Update(lRelax, rRelax, eye, fwd, rightAxis, 10.00, 0.016f);
+            Assert(r1.TwoHandLensActive && r1.OwnerPriority == 4, "Relaxed PICO 10.4cm aperture must trigger TwoHandLensActive");
+            Assert(r1.LensNormal.Z < -0.5f, "Lens normal must face viewer (-Z)");
+            Assert(r1.LensRadius >= 0.06f && r1.LensRadius <= 0.185f, $"Lens radius out of expected range: {r1.LensRadius}");
+
+            // 2. Hold hysteresis keeps lens locked at 13.4cm bridge and survives a 220ms optical dropout
+            lRelax.Joints[8] = new Float3(-0.067f, 1.56f, -3.72f);
+            rRelax.Joints[8] = new Float3(0.067f, 1.56f, -3.72f);
+            lRelax.Joints[7] = new Float3(-0.080f, 1.54f, -3.72f);
+            rRelax.Joints[7] = new Float3(0.080f, 1.54f, -3.72f);
+            var rHold = rec.Update(lRelax, rRelax, eye, fwd, rightAxis, 10.05, 0.05f);
+            Assert(rHold.TwoHandLensActive, "Hold hysteresis must keep lens active up to 13.4cm gap");
+
+            var rGrace = rec.Update(empty, empty, eye, fwd, rightAxis, 10.27, 0.22f);
+            Assert(rGrace.TwoHandLensActive, "300ms tracking grace must survive brief 220ms optical occlusion");
+
+            var rExit = rec.Update(empty, empty, eye, fwd, rightAxis, 10.40, 0.13f);
+            Assert(!rExit.TwoHandLensActive, "Lens must exit cleanly after 300ms grace expires");
+
+            // 3. Zero false conflict with upright flat palms (Reality Rip prime pose, 9cm apart facing each other)
+            rec.Reset();
+            var lRip = MakeSyntheticHand(false, new Float3(-0.045f, 1.45f, -3.70f), new Float3(1, 0, 0), new Float3(0, 1, 0));
+            var rRip = MakeSyntheticHand(true, new Float3(0.045f, 1.45f, -3.70f), new Float3(-1, 0, 0), new Float3(0, 1, 0));
+            // Force tips to 9cm apart (same width as knuckles) simulating real vertical prayer/rip hands
+            lRip.Joints[4] = new Float3(-0.045f, 1.42f, -3.72f);
+            rRip.Joints[4] = new Float3(0.045f, 1.42f, -3.72f);
+            lRip.Joints[8] = new Float3(-0.045f, 1.56f, -3.70f);
+            rRip.Joints[8] = new Float3(0.045f, 1.56f, -3.70f);
+            lRip.Joints[5] = new Float3(-0.045f, 1.48f, -3.70f);
+            rRip.Joints[5] = new Float3(0.045f, 1.48f, -3.70f);
+            var ripNoLens = rec.Update(lRip, rRip, eye, fwd, rightAxis, 20.00, 0.08f);
+            Assert(!ripNoLens.TwoHandLensActive, "Flat upright Reality Rip prime palms must NEVER falsely trigger X-Ray Lens");
+            rec.Update(lRip, rRip, eye, fwd, rightAxis, 20.16, 0.16f);
+            var lRipPull = MakeSyntheticHand(false, new Float3(-0.27f, 1.45f, -3.70f), new Float3(1, 0, 0), new Float3(0, 1, 0));
+            var rRipPull = MakeSyntheticHand(true, new Float3(0.27f, 1.45f, -3.70f), new Float3(-1, 0, 0), new Float3(0, 1, 0));
+            var ripDone = rec.Update(lRipPull, rRipPull, eye, fwd, rightAxis, 20.34, 0.18f);
+            Assert(ripDone.RipTriggered, "Reality Rip must still trigger cleanly without X-Ray Lens interference");
+
+            // 4. Natural cupped Joined Palms (slightly curled fingers ext~0.70, pinky edge 6.2cm, waist height eye.Y-0.62)
+            rec.Reset();
+            var lPalm = MakeSyntheticHand(false, new Float3(-0.085f, 0.93f, -3.70f), new Float3(0.25f, 0.96f, 0f).Normalized(), fwd, fingerCurl: 0.42f);
+            var rPalm = MakeSyntheticHand(true, new Float3(0.085f, 0.93f, -3.70f), new Float3(-0.25f, 0.96f, 0f).Normalized(), fwd, fingerCurl: 0.42f);
+            // Bring pinky edges within 6.2cm (natural cupped bowl) while thumbs sit outward ~22cm apart
+            lPalm.Joints[17] = new Float3(-0.031f, 0.93f, -3.68f);
+            rPalm.Joints[17] = new Float3(0.031f, 0.93f, -3.68f);
+            lPalm.Joints[4] = new Float3(-0.14f, 0.95f, -3.65f);
+            rPalm.Joints[4] = new Float3(0.14f, 0.95f, -3.65f);
+            var jp0 = rec.Update(lPalm, rPalm, eye, fwd, rightAxis, 30.00, 0.12f);
+            Assert(!jp0.TwoHandLensActive && !jp0.JoinedPalmsActive, "Joined Palms requires 240ms dwell before activating and never triggers Lens");
+            var jp1 = rec.Update(lPalm, rPalm, eye, fwd, rightAxis, 30.15, 0.15f);
+            Assert(jp1.JoinedPalmsActive && jp1.OwnerPriority == 4, "Cupped Joined Palms must activate after >=240ms dwell");
+
+            // 5. Passive UI hover (allowTwoHandDuringUiHover=true) allows Two-Hand Lens but blocks single-hand Snap/Wave
+            rec.Reset();
+            var lHoverLens = MakeSyntheticHand(false, new Float3(-0.09f, 1.45f, -3.70f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            var rHoverLens = MakeSyntheticHand(true, new Float3(0.09f, 1.45f, -3.70f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            lHoverLens.Joints[4] = new Float3(-0.015f, 1.38f, -3.70f);
+            rHoverLens.Joints[4] = new Float3(0.015f, 1.38f, -3.70f);
+            lHoverLens.Joints[8] = new Float3(-0.015f, 1.54f, -3.70f);
+            rHoverLens.Joints[8] = new Float3(0.015f, 1.54f, -3.70f);
+            lHoverLens.Joints[5] = new Float3(-0.095f, 1.46f, -3.70f);
+            rHoverLens.Joints[5] = new Float3(0.095f, 1.46f, -3.70f);
+            var passHover = rec.Update(lHoverLens, rHoverLens, eye, fwd, rightAxis, 40.00, 0.02f,
+                externalUiOrPropClaimed: true, inStandby: false, allowActorSwap: true, allowTwoHandDuringUiHover: true);
+            Assert(passHover.TwoHandLensActive, "Passive dock hover must NOT kill deliberate Two-Hand X-Ray Lens");
+            var modalBlock = rec.Update(lHoverLens, rHoverLens, eye, fwd, rightAxis, 40.04, 0.02f,
+                externalUiOrPropClaimed: true, inStandby: false, allowActorSwap: true, allowTwoHandDuringUiHover: false);
+            Assert(!modalBlock.TwoHandLensActive && modalBlock.OwnerPriority == 1, "Open modal must still block Two-Hand X-Ray Lens");
+
+            // Single-hand wave while hovering dock must stay blocked
+            rec.Reset();
+            var rWave = MakeSyntheticHand(true, new Float3(0.2f, 1.4f, -3.7f), new Float3(0, 0, -1), new Float3(0, 1, 0));
+            rWave.PalmVelocity = new Float3(3.5f, 0f, 0f);
+            var blockedWave = rec.Update(empty, rWave, eye, fwd, rightAxis, 41.00, 0.02f,
+                externalUiOrPropClaimed: true, inStandby: false, allowActorSwap: true, allowTwoHandDuringUiHover: true);
+            Assert(!blockedWave.WaveRippleTriggered && blockedWave.OwnerPriority == 1, "Passive dock hover must still block single-hand Wave");
+
+            // 6. BareHandGestureSession forwards LensNormal cleanly
+            var sess = new BareHandGestureSession();
+            var rawLens = new HandGestureResult
+            {
+                TwoHandLensActive = true,
+                LensCenter = new Float3(0f, 1.45f, -3.7f),
+                LensNormal = new Float3(0f, 0.1f, -0.995f),
+                LensRadius = 0.11f
+            };
+            var act = sess.Evaluate(rawLens, new ShowInteractionsConfig(), false, 0, new ActorPoseSnapshot(default, new Float4(0, 0, 0, 1), 1.6f));
+            Assert(act.ApplyTwoHandLens && act.LensNormal.Z < -0.9f, "BareHandGestureSession must forward LensNormal");
+        }
+
+        private static void TestPalmDancerTransitionStateMachine()
+        {
+            var sm = new PalmDancerTransitionStateMachine();
+            var stagePose = new ActorPoseSnapshot(
+                new Float3(0.15f, 0f, -0.25f),
+                new Float4(0f, 0.258819f, 0f, 0.9659258f),
+                1.62f);
+
+            // 0. Initial idle state
+            var s0 = sm.Update(wantPalm: false, dtSec: 0.016, stagePose, 0.28f);
+            Assert(s0.Phase == PalmDancerPhase.StageIdle && !s0.IsAtPalm && s0.IsVisible && s0.OpacityMultiplier == 1f && s0.ShaderFxMode == 0,
+                "Initial state must be StageIdle full opacity");
+
+            // 1. Enter -> EnteringVanish (0.36s): stays on STAGE (never moves toward palm!), dissolves 1->0
+            var ev1 = sm.Update(wantPalm: true, dtSec: 0.18, stagePose, 0.28f);
+            Assert(ev1.Phase == PalmDancerPhase.EnteringVanish, $"Expected EnteringVanish, got {ev1.Phase}");
+            Assert(!ev1.IsAtPalm && !ev1.RelocateToPalmNow && ev1.IsVisible, "EnteringVanish must keep dancer on stage while dissolving");
+            Assert(ev1.ShaderFxMode == PalmDancerTransitionStateMachine.FxModeVanish, "EnteringVanish must use vanish shader mode 16");
+            Assert(ev1.OpacityMultiplier > 0.1f && ev1.OpacityMultiplier < 0.95f, $"Mid-vanish opacity unexpected: {ev1.OpacityMultiplier}");
+            AssertNear(ev1.TargetHeightMeters, 1.62f, 1e-4f, "Stage height preserved during EnteringVanish");
+
+            // 2. Cross 0.36s -> EnteringGap (0.10s): invisible beat + exact single-frame relocate onto palm!
+            var eg1 = sm.Update(wantPalm: true, dtSec: 0.20, stagePose, 0.28f);
+            Assert(eg1.Phase == PalmDancerPhase.EnteringGap, $"Expected EnteringGap, got {eg1.Phase}");
+            Assert(eg1.RelocateToPalmNow && eg1.IsAtPalm && !eg1.IsVisible && eg1.OpacityMultiplier == 0f,
+                "RelocateToPalmNow must happen strictly during invisible EnteringGap with opacity=0");
+            AssertNear(eg1.TargetHeightMeters, 0.28f, 1e-4f, "Palm target height applied during invisible gap");
+            Assert(eg1.ShowArrivalHalo && eg1.ArrivalHaloAtPalm, "Palm arrival halo should shimmer during EnteringGap");
+
+            // 3. Cross 0.10s gap -> EnteringAppear (0.40s): materializes on palm from 0->1 with landing settle
+            var shrunkPose = new ActorPoseSnapshot(new Float3(0f, 1.25f, -3.5f), new Float4(0, 1, 0, 0), 0.28f);
+            var ea1 = sm.Update(wantPalm: true, dtSec: 0.22, shrunkPose, 0.28f);
+            Assert(ea1.Phase == PalmDancerPhase.EnteringAppear, $"Expected EnteringAppear, got {ea1.Phase}");
+            Assert(ea1.IsAtPalm && ea1.IsVisible && !ea1.RelocateToPalmNow, "EnteringAppear must render visibly on palm");
+            Assert(ea1.ShaderFxMode == PalmDancerTransitionStateMachine.FxModeAppear, "EnteringAppear must use materialize shader mode 17");
+            Assert(ea1.OpacityMultiplier > 0.1f && ea1.OpacityMultiplier < 1f, $"Mid-appear opacity unexpected: {ea1.OpacityMultiplier}");
+            Assert(ea1.PalmVerticalSettleOffsetMeters > 0f, "EnteringAppear should include subtle vertical landing settle");
+
+            // 4. Finish EnteringAppear -> PalmActive
+            var pa = sm.Update(wantPalm: true, dtSec: 0.35, shrunkPose, 0.28f);
+            Assert(pa.Phase == PalmDancerPhase.PalmActive && pa.IsAtPalm && pa.IsVisible && !pa.IsTransitioning,
+                "Must settle cleanly in PalmActive");
+            Assert(pa.OpacityMultiplier == 1f && pa.ShaderFxMode == 0 && pa.AcousticPalmMode, "PalmActive full opacity & acoustic palm mode");
+
+            // 5. Symmetric Exit: PalmActive -> ExitingVanish (0.34s, stays on palm!)
+            var xv1 = sm.Update(wantPalm: false, dtSec: 0.17, shrunkPose, 0.28f);
+            Assert(xv1.Phase == PalmDancerPhase.ExitingVanish && xv1.IsAtPalm && !xv1.RestoreToStageNow && xv1.IsVisible,
+                "ExitingVanish must dissolve IN PLACE on palm");
+            Assert(xv1.ShaderFxMode == PalmDancerTransitionStateMachine.FxModeVanish && xv1.OpacityMultiplier < 0.95f,
+                "ExitingVanish must use vanish shader mode 16");
+
+            // 6. Cross 0.34s -> ExitingGap (0.10s): invisible beat + exact single-frame restore to saved stage pose!
+            var xg1 = sm.Update(wantPalm: false, dtSec: 0.19, shrunkPose, 0.28f);
+            Assert(xg1.Phase == PalmDancerPhase.ExitingGap && !xg1.IsAtPalm && !xg1.IsVisible && xg1.OpacityMultiplier == 0f,
+                "ExitingGap must be completely invisible off palm");
+            Assert(xg1.RestoreToStageNow, "RestoreToStageNow must fire strictly on entering invisible ExitingGap");
+            AssertNear(xg1.SavedStagePose.Position.X, 0.15f, 1e-5f, "Restored stage pos X");
+            AssertNear(xg1.SavedStagePose.Position.Z, -0.25f, 1e-5f, "Restored stage pos Z");
+            AssertNear(xg1.SavedStagePose.TargetHeightMeters, 1.62f, 1e-5f, "Restored stage height");
+            Assert(xg1.ShowArrivalHalo && !xg1.ArrivalHaloAtPalm, "Stage floor halo should shimmer during ExitingGap");
+
+            // 7. Cross 0.10s -> ExitingAppear (0.38s) -> StageIdle
+            var xa1 = sm.Update(wantPalm: false, dtSec: 0.20, stagePose, 0.28f);
+            Assert(xa1.Phase == PalmDancerPhase.ExitingAppear && !xa1.IsAtPalm && xa1.IsVisible && xa1.ShaderFxMode == PalmDancerTransitionStateMachine.FxModeAppear,
+                "ExitingAppear must materialize back on stage");
+            var done = sm.Update(wantPalm: false, dtSec: 0.35, stagePose, 0.28f);
+            Assert(done.Phase == PalmDancerPhase.StageIdle && !done.IsTransitioning && done.OpacityMultiplier == 1f && !sm.HasSavedStagePose,
+                "ExitingAppear must finish cleanly in StageIdle and clear saved pose cache");
+
+            // 8. Mid-transition reversal: cancel halfway through EnteringVanish -> smoothly re-materializes on stage (never teleports)
+            sm.Update(wantPalm: true, dtSec: 0.18, stagePose, 0.28f);
+            Assert(sm.Phase == PalmDancerPhase.EnteringVanish, "Should be in EnteringVanish before cancel");
+            var revStage = sm.Update(wantPalm: false, dtSec: 0.02, stagePose, 0.28f);
+            Assert(revStage.Phase == PalmDancerPhase.ExitingAppear && !revStage.IsAtPalm && !revStage.RelocateToPalmNow,
+                "Cancelling mid-EnteringVanish must reverse smoothly into ExitingAppear on stage");
+            sm.Update(wantPalm: false, dtSec: 0.50, stagePose, 0.28f);
+            Assert(sm.Phase == PalmDancerPhase.StageIdle, "Reversed vanish must settle back to StageIdle");
+
+            // 9. DebugHold deterministic E2E freeze + clean Reset on stage switch / return to standby
+            sm.SetDebugHold(PalmDancerPhase.EnteringVanish, 0.55f);
+            var held1 = sm.Update(wantPalm: true, dtSec: 1.0, stagePose, 0.28f);
+            Assert(held1.Phase == PalmDancerPhase.EnteringVanish && MathF.Abs(held1.PhaseProgress - 0.55f) < 1e-3f,
+                "DebugHold must freeze deterministically at EnteringVanish@0.55");
+            sm.SetDebugHold(PalmDancerPhase.EnteringGap, 0.50f);
+            var heldGap = sm.Update(wantPalm: true, dtSec: 1.0, stagePose, 0.28f);
+            Assert(heldGap.Phase == PalmDancerPhase.EnteringGap && !heldGap.IsVisible && heldGap.OpacityMultiplier == 0f,
+                "DebugHold must freeze deterministically inside invisible EnteringGap");
+
+            var resetNoRestore = sm.Reset(restoreSavedStagePose: false);
+            Assert(resetNoRestore.Phase == PalmDancerPhase.StageIdle && !resetNoRestore.RestoreToStageNow && !sm.HasSavedStagePose,
+                "Stage-switch Reset(false) must drop saved pose cleanly without cross-show leakage");
+
+            sm.Update(wantPalm: true, dtSec: 1.0, stagePose, 0.28f);
+            Assert(sm.Phase == PalmDancerPhase.PalmActive, "Should reach PalmActive");
+            var resetRestore = sm.Reset(restoreSavedStagePose: true);
+            Assert(resetRestore.Phase == PalmDancerPhase.StageIdle && resetRestore.RestoreToStageNow &&
+                   MathF.Abs(resetRestore.SavedStagePose.TargetHeightMeters - 1.62f) < 1e-5f && !sm.HasSavedStagePose,
+                "Same-show Reset(true) must restore saved stage pose immediately and clear cache");
+        }
+
+        private static void TestAutomationVfxLensPalmParsing()
+        {
+            var rLens = AutomationCommandParser.ParseActionJson("{\"action\":\"set_xray_lens\",\"lensMode\":1,\"source\":\"hand\",\"radius\":0.095}");
+            Assert(rLens.Action == "set_xray_lens" && rLens.XrayMode == 1 && rLens.Source == "hand" && MathF.Abs(rLens.Radius.Value - 0.095f) < 1e-5f,
+                "set_xray_lens JSON parse failed");
+
+            var rPalm = AutomationCommandParser.ParseActionJson("{\"action\":\"set_palm_mode\",\"enabled\":true}");
+            Assert(rPalm.Action == "set_palm_mode" && rPalm.Enabled == true, "set_palm_mode JSON parse failed");
+
+            var rFreeze = AutomationCommandParser.ParseActionJson("{\"action\":\"freeze_palm_at\",\"phase\":\"EnteringVanish\",\"holdProgress\":0.55}");
+            Assert(rFreeze.Action == "freeze_palm_at" && rFreeze.HoldPhase == "EnteringVanish" && MathF.Abs(rFreeze.HoldProgress.Value - 0.55f) < 1e-5f,
+                "freeze_palm_at JSON parse failed");
+
+            Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringVanish", out var p1) && p1 == PalmDancerPhase.EnteringVanish, "TryParsePhase EnteringVanish");
+            Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringGap", out var p2) && p2 == PalmDancerPhase.EnteringGap, "TryParsePhase EnteringGap");
+            Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringAppear", out var p3) && p3 == PalmDancerPhase.EnteringAppear, "TryParsePhase EnteringAppear");
         }
     }
 }

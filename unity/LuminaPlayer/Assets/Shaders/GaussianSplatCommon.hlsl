@@ -290,6 +290,33 @@ void ApplyActorEffect(
         energyCol = lerp(energyCol, float3(1.55, 1.52, 1.40), coreLine * 0.65);
         tint = float4(energyCol * shimmer, saturate(band * 0.78 + coreLine * 0.42));
     }
+    else if (fxMode == 16u || fxMode == 17u) // Palm Dancer Transition: 16=Vanish (1->0), 17=Materialize (0->1)
+    {
+        bool vanishing = (fxMode == 16u);
+        float h = saturate(p.y);
+        float delay = (vanishing ? (1.0 - h) : h) * 0.30 + 0.22 * seed.z;
+        float localT = smoothstep(delay, delay + 0.44, t);
+        float dust = vanishing ? localT : (1.0 - localT);
+
+        float spin = 6.2831853 * seed.y + (vanishing ? 2.4 : -2.6) * dust;
+        float radialSpread = (0.06 + 0.24 * seed.w) * dust;
+        float lift = dust * (vanishing ? (0.14 + 0.34 * seed.y) : (0.10 + 0.24 * (1.0 - seed.y)));
+        p.xz *= lerp(1.0, 0.72, dust * 0.65);
+        p += float3(cos(spin) * radialSpread, lift, sin(spin) * radialSpread);
+
+        float shimmer = 0.60 + 0.40 * sin(7.0 * fxClock + 19.0 * seed.w);
+        float keepSparkle = lerp(1.0, 0.45 + 0.55 * smoothstep(0.30, 0.85, seed.x), dust);
+        float masterEnv = vanishing
+            ? (1.0 - smoothstep(0.68, 0.98, t))
+            : smoothstep(0.02, 0.32, t);
+        alpha *= keepSparkle * lerp(1.0, 0.42 + 0.58 * shimmer, dust) * masterEnv;
+
+        float moteScale = height * (0.0022 + 0.0038 * seed.w);
+        scale = lerp(scale, min(scale, float3(moteScale, moteScale, moteScale)), dust * 0.85);
+
+        float3 goldGlow = lerp(float3(1.28, 0.82, 0.26), float3(1.42, 1.24, 0.78), seed.y);
+        tint = float4(goldGlow * shimmer, dust * 0.72);
+    }
 
     if (fxMode < 7u)
     {
@@ -315,11 +342,14 @@ float3 SpectralPalette(float v)
     return lerp(c2, c3, (v - 0.66) / 0.34);
 }
 
-// World-space X-Ray Lens (works consistently across both eyes in Single-Pass Stereo!)
+// World-space X-Ray Lens with per-eye view-ray aperture projection (Single-Pass Stereo safe).
+// Supports both close bare-hand ring looking through at a distant stage actor AND controller/stage-placed lens.
 void ApplyXRayLensWorld(
     uint splatIdx,
     uint lensMode,
     float3 lensCenterWS,
+    float3 lensNormalWS,
+    float3 eyeWS,
     float lensRadius,
     float lensClock,
     float modelScale,
@@ -331,9 +361,40 @@ void ApplyXRayLensWorld(
     lensTint = float4(0.0, 0.0, 0.0, 0.0);
     if (lensMode == 0u || lensRadius <= 1e-4) return;
 
-    float radial = length(worldPos - lensCenterWS) / lensRadius;
+    float3 n = lensNormalWS;
+    float nLen = length(n);
+    if (nLen < 1e-4)
+    {
+        float3 toEye = eyeWS - lensCenterWS;
+        float teLen = length(toEye);
+        n = teLen > 1e-4 ? toEye / teLen : float3(0.0, 0.0, -1.0);
+    }
+    else
+    {
+        n /= nLen;
+    }
+
+    float3 rayVec = worldPos - eyeWS;
+    float denom = dot(rayVec, n);
+    float rayRadial = 1e6;
+    float hitT = 1.0;
+    if (abs(denom) > 1e-5)
+    {
+        float t = dot(lensCenterWS - eyeWS, n) / denom;
+        if (t > 0.0 && t <= 1.14)
+        {
+            float3 hitWS = eyeWS + rayVec * t;
+            rayRadial = length(hitWS - lensCenterWS) / lensRadius;
+            hitT = t;
+        }
+    }
+
+    float directRadial = length(worldPos - lensCenterWS) / lensRadius;
+    bool usedRay = rayRadial < directRadial;
+    float radial = usedRay ? rayRadial : directRadial;
     if (radial > 1.09) return;
 
+    float effRadius = usedRay ? clamp(lensRadius / max(hitT, 0.14), lensRadius, 0.65) : lensRadius;
     float inside = 1.0 - smoothstep(0.84, 0.98, radial);
     float rim = 1.0 - smoothstep(0.0, 0.09, abs(radial - 0.95));
     float4 seed = EffectSeed(SplatHash(splatIdx));
@@ -344,27 +405,29 @@ void ApplyXRayLensWorld(
         {
             float maxS = max(scale.x, max(scale.y, scale.z));
             float minS = max(1e-5, min(scale.x, min(scale.y, scale.z)));
-            float aniso = saturate((maxS / minS - 1.0) * 0.22);
-            float floorS = lensRadius * 0.009 / max(modelScale, 1e-4);
-            scale = lerp(scale, max(scale * 0.26, float3(floorS, floorS, floorS)), inside);
-            alpha = min(1.0, alpha * lerp(1.0, 1.25, inside));
-            float3 kernelTint = lerp(float3(0.22, 0.88, 1.18), float3(1.16, 0.54, 1.08), aniso);
-            lensTint = float4(kernelTint, inside * 0.46);
+            float aniso = saturate((maxS / minS - 1.0) * 0.24);
+            float floorS = effRadius * 0.009 / max(modelScale, 1e-4);
+            scale = lerp(scale, max(scale * 0.24, float3(floorS, floorS, floorS)), inside);
+            alpha = min(1.0, alpha * lerp(1.0, 1.28, inside));
+            float3 kernelTint = lerp(float3(0.20, 0.92, 1.24), float3(1.20, 0.52, 1.12), aniso);
+            lensTint = float4(kernelTint, inside * 0.54);
         }
         else if (lensMode == 2u) // Spectral Depth
         {
             float d = saturate(radial);
-            float contour = smoothstep(0.72, 0.96, sin(42.0 * d - 4.5 * lensClock));
-            scale = lerp(scale, scale * 0.40, inside);
-            float3 thermal = SpectralPalette(1.0 - d) + float3(0.28, 0.35, 0.42) * contour;
-            lensTint = float4(thermal, inside * 0.88);
+            float depthFrac = saturate(length(rayVec) / max(length(lensCenterWS - eyeWS) * 1.85, effRadius * 4.5));
+            float metric = lerp(d, depthFrac, 0.45);
+            float contour = smoothstep(0.72, 0.96, sin(46.0 * metric - 4.5 * lensClock));
+            scale = lerp(scale, scale * 0.38, inside);
+            float3 thermal = SpectralPalette(1.0 - metric) + float3(0.28, 0.35, 0.42) * contour;
+            lensTint = float4(thermal, inside * 0.90);
         }
         else if (lensMode == 3u) // Cyber Micro-Voxel Grid
         {
-            float pitch = max(1e-4, lensRadius * 0.09);
+            float pitch = max(1e-4, effRadius * 0.09);
             float3 snapped = round((worldPos - lensCenterWS) / pitch) * pitch + lensCenterWS;
             worldPos = lerp(worldPos, snapped, inside * 0.72);
-            float vs = lensRadius * 0.016 / max(modelScale, 1e-4);
+            float vs = effRadius * 0.016 / max(modelScale, 1e-4);
             scale = lerp(scale, float3(vs, vs, vs), inside);
             float pulse = 0.5 + 0.5 * sin(18.0 * radial - 6.5 * lensClock + seed.x * 3.14);
             float3 cyber = lerp(float3(0.12, 0.92, 1.25), float3(1.22, 0.28, 0.96), pulse);
@@ -374,11 +437,11 @@ void ApplyXRayLensWorld(
 
     if (rim > 0.0)
     {
-        float3 rimColor = lensMode == 2u ? float3(1.25, 0.88, 0.34)
-                        : lensMode == 3u ? float3(1.18, 0.42, 1.22)
-                                         : float3(0.32, 0.98, 1.32);
-        lensTint = float4(lerp(lensTint.rgb, rimColor, saturate(rim * 1.2)), max(lensTint.a, rim * 0.88));
-        alpha = min(1.0, alpha + rim * 0.2);
+        float3 rimColor = lensMode == 2u ? float3(1.28, 0.90, 0.36)
+                        : lensMode == 3u ? float3(1.22, 0.44, 1.26)
+                                         : float3(0.36, 1.02, 1.38);
+        lensTint = float4(lerp(lensTint.rgb, rimColor, saturate(rim * 1.25)), max(lensTint.a, rim * 0.90));
+        alpha = min(1.0, alpha + rim * 0.22);
     }
 }
 

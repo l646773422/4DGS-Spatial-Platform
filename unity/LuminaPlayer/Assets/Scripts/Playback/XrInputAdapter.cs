@@ -758,41 +758,63 @@ namespace Lumina.Playback
                 }
             }
 
-            // 1A. Physical Controllers (when hands are NOT currently overriding them, or when physical controller is tracked)
+            // 1A. Physical Controllers:
+            // On PICO, XRHandSubsystem can remain transiently tracked while the user holds/presses controllers.
+            // Always inspect physical controller buttons when a controller device is tracked so Left X (X-Ray Lens),
+            // Left Y (Actor Swap), and Left Grip (Palm Dancer) are NEVER silently dropped!
             bool physRightTracked = rightPhysCtrl != null && TryReadControllerAimPose(rightPhysCtrl, out Vector3 prPos, out Quaternion prRot);
             bool physLeftTracked = leftPhysCtrl != null && TryReadControllerAimPose(leftPhysCtrl, out Vector3 plPos, out Quaternion plRot);
 
-            // On PICO, when bare hands are active (XRHandSubsystem tracking hands), OculusTouchController may still report stale state.
-            // Prefer physical controller if its isTracked is true AND bare hands are NOT actively tracked (or if controller trigger/buttons are pressed).
-            bool handsTrackedNow = hands != null && hands.AnyHandTracked;
+            bool pPrimary = false, pSecondary = false, pLeftPrimary = false, pLeftSecondary = false;
+            bool pRGrip = false, pLGrip = false, pMenu = false, pRTrig = false, pLTrig = false;
+            if (physLeftTracked)
+                ReadControllerButtons(leftPhysCtrl, isRight: false, ref pPrimary, ref pSecondary, ref pLeftPrimary, ref pLeftSecondary, ref pRGrip, ref pLGrip, ref pMenu, ref pRTrig, ref pLTrig);
+            if (physRightTracked)
+                ReadControllerButtons(rightPhysCtrl, isRight: true, ref pPrimary, ref pSecondary, ref pLeftPrimary, ref pLeftSecondary, ref pRGrip, ref pLGrip, ref pMenu, ref pRTrig, ref pLTrig);
 
-            if (physLeftTracked && !handsTrackedNow)
+            bool anyPhysButtonPressed = pPrimary || pSecondary || pLeftPrimary || pLeftSecondary || pRGrip || pLGrip || pMenu || pRTrig || pLTrig;
+            bool handsTrackedNow = hands != null && hands.AnyHandTracked;
+            bool usePhysicalControllers = !handsTrackedNow || anyPhysButtonPressed;
+
+            // Always forward physical controller action buttons even while bare hands are visible
+            if (physLeftTracked || physRightTracked)
+            {
+                primary |= pPrimary;
+                secondary |= pSecondary;
+                leftPrimary |= pLeftPrimary;
+                leftSecondary |= pLeftSecondary;
+                rGrip |= pRGrip;
+                lGrip |= pLGrip;
+                menu |= pMenu;
+            }
+
+            if (physLeftTracked && usePhysicalControllers)
             {
                 HasLeftController = true;
                 LeftControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(plPos) : plPos;
                 LeftControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(plRot) : plRot;
+                lTriggerActive = pLTrig;
                 var velCtrl = leftPhysCtrl.TryGetChildControl<Vector3Control>("deviceVelocity");
                 if (velCtrl != null)
                 {
                     Vector3 lv = velCtrl.ReadValue();
                     LeftControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(lv) : lv;
                 }
-                ReadControllerButtons(leftPhysCtrl, isRight: false, ref primary, ref secondary, ref leftPrimary, ref leftSecondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
             }
 
-            if (physRightTracked && !handsTrackedNow)
+            if (physRightTracked && usePhysicalControllers)
             {
                 HasRightController = true;
                 RightPointerIsHandAim = false;
                 RightControllerPos = xrOrigin != null ? xrOrigin.TransformPointFromTrackingSpace(prPos) : prPos;
                 RightControllerRot = xrOrigin != null ? xrOrigin.TransformRotationFromTrackingSpace(prRot) : prRot;
+                rTriggerActive = pRTrig;
                 var velCtrl = rightPhysCtrl.TryGetChildControl<Vector3Control>("deviceVelocity");
                 if (velCtrl != null)
                 {
                     Vector3 rv = velCtrl.ReadValue();
                     RightControllerVelocity = xrOrigin != null ? xrOrigin.TransformDirectionFromTrackingSpace(rv) : rv;
                 }
-                ReadControllerButtons(rightPhysCtrl, isRight: true, ref primary, ref secondary, ref leftPrimary, ref leftSecondary, ref rGrip, ref lGrip, ref menu, ref rTriggerActive, ref lTriggerActive);
                 sourceLabel = $"Controller({rightPhysCtrl.layout}:aimPose)";
             }
 

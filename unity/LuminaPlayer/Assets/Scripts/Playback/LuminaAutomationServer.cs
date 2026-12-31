@@ -550,6 +550,21 @@ namespace Lumina.Playback
                 ["lastSnapAction"] = ctrl?.LastSnapAction ?? "none",
                 ["lastSnapStrength"] = ctrl != null ? Math.Round(ctrl.LastSnapStrength, 3) : 0.0,
                 ["snapTriggerCount"] = ctrl != null ? ctrl.SnapTriggerCount : 0,
+                ["xrayMode"] = ctrl != null ? ctrl.EffectiveXrayMode : 0,
+                ["xrayLabel"] = ctrl?.ActiveXrayLabel ?? "Off",
+                ["xraySource"] = ctrl?.ActiveXraySource ?? "off",
+                ["xrayRingVisible"] = ctrl != null && ctrl.XrayRingVisible,
+                ["xrayLensRadius"] = ctrl != null ? Math.Round(ctrl.XrayLensRadius, 4) : 0.0,
+                ["palmModeActive"] = ctrl != null && ctrl.PalmModeActive,
+                ["palmPhase"] = ctrl?.PalmPhaseName ?? "StageIdle",
+                ["palmPhaseProgress"] = ctrl != null ? Math.Round(ctrl.PalmPhaseProgress, 3) : 1.0,
+                ["palmOpacity"] = ctrl != null ? Math.Round(ctrl.PalmOpacity, 3) : 1.0,
+                ["palmAtHand"] = ctrl != null && ctrl.PalmAtHand,
+                ["palmVisible"] = ctrl == null || ctrl.PalmVisible,
+                ["actorTargetHeight"] = ctrl != null ? Math.Round(ctrl.ActorTargetHeight, 3) : 1.6,
+                ["actorPos"] = ctrl != null
+                    ? new JArray(Math.Round(ctrl.ActorWorldPosition.x, 3), Math.Round(ctrl.ActorWorldPosition.y, 3), Math.Round(ctrl.ActorWorldPosition.z, 3))
+                    : new JArray(0.0, 0.0, 0.0),
                 ["lotusActive"] = ctrl?.lotusRelic != null && ctrl.lotusRelic.IsActive,
                 ["audioLoaded"] = audio != null && audio.IsMainLoaded,
                 ["audioPlaying"] = audio != null && audio.IsPlaying,
@@ -572,6 +587,7 @@ namespace Lumina.Playback
                     "scrub_timeline", "set_mute", "reset_ui_feedback_counters",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
+                    "set_xray_lens", "set_palm_mode", "freeze_palm_at",
                     "toggle_mr", "toggle_lotus",
                     "click_dock", "back_to_lobby", "set_camera", "set_head_pose", "seek", "quit"),
                 ["clickableElements"] = clickable
@@ -894,6 +910,52 @@ namespace Lumina.Playback
                         detail["snapAction"] = decision.Action.ToString();
                         detail["strength"] = Math.Round(decision.Strength, 3);
                         detail["standby"] = controller.IsStandby;
+                        break;
+                    }
+                    case "set_xray_lens":
+                    {
+                        int mode = req.XrayMode ?? (req.Enabled.HasValue ? (req.Enabled.Value ? 1 : 0) : 1);
+                        Vector3? center = req.Position.HasValue
+                            ? new Vector3(req.Position.Value.X, req.Position.Value.Y, req.Position.Value.Z)
+                            : (Vector3?)null;
+                        controller.SetXrayLensFromAutomation(mode, req.Source, center, req.Radius);
+                        detail["xrayMode"] = controller.EffectiveXrayMode;
+                        detail["xraySource"] = controller.ActiveXraySource;
+                        detail["xrayLabel"] = controller.ActiveXrayLabel;
+                        break;
+                    }
+                    case "set_palm_mode":
+                    {
+                        bool want = req.Enabled ?? !controller.PalmModeActive;
+                        controller.SetPalmModeFromAutomation(want);
+                        detail["palmModeActive"] = want;
+                        detail["palmPhase"] = controller.PalmPhaseName;
+                        detail["palmPhaseProgress"] = Math.Round(controller.PalmPhaseProgress, 3);
+                        break;
+                    }
+                    case "freeze_palm_at":
+                    {
+                        if (string.IsNullOrWhiteSpace(req.HoldPhase) ||
+                            string.Equals(req.HoldPhase, "none", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(req.HoldPhase, "clear", StringComparison.OrdinalIgnoreCase))
+                        {
+                            controller.SetPalmDebugHold(null, null);
+                            detail["holdPhase"] = JValue.CreateNull();
+                        }
+                        else if (PalmDancerTransitionStateMachine.TryParsePhase(req.HoldPhase, out PalmDancerPhase parsedPhase))
+                        {
+                            float prog = req.HoldProgress ?? req.ScanProgress ?? 0.5f;
+                            controller.SetPalmDebugHold(parsedPhase, prog);
+                            detail["holdPhase"] = parsedPhase.ToString();
+                            detail["holdProgress"] = Math.Round(prog, 3);
+                        }
+                        else
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown palm holdPhase '{req.HoldPhase}'."));
+                            return;
+                        }
+                        detail["palmPhase"] = controller.PalmPhaseName;
+                        detail["palmPhaseProgress"] = Math.Round(controller.PalmPhaseProgress, 3);
                         break;
                     }
                     case "toggle_mr":

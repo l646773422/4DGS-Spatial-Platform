@@ -27,6 +27,7 @@ namespace Lumina.Core
         public bool ApplyTwoHandLens;
         public int LensModeToApply;
         public Float3 LensCenter;
+        public Float3 LensNormal;
         public float LensRadius;
 
         public bool RestoreLensMode;
@@ -122,6 +123,7 @@ namespace Lumina.Core
                 actions.ApplyTwoHandLens = true;
                 actions.LensModeToApply = 1;
                 actions.LensCenter = filtered.LensCenter;
+                actions.LensNormal = filtered.LensNormal;
                 actions.LensRadius = filtered.LensRadius;
             }
             else if (_twoHandLensActive)

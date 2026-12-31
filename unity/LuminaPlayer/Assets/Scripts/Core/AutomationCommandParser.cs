@@ -52,6 +52,10 @@ namespace Lumina.Core
         public float? TargetFraction;
         public float? DeltaMeters;
         public int? Steps;
+        public string Source;
+        public float? Radius;
+        public string HoldPhase;
+        public float? HoldProgress;
     }
 
     /// <summary>
@@ -162,7 +166,7 @@ namespace Lumina.Core
                 FrameIndex = obj.Value<int?>("frame") ?? obj.Value<int?>("frameIndex"),
                 Pause = obj.Value<bool?>("pause"),
                 ScanProgress = obj.Value<float?>("scanProgress") ?? obj.Value<float?>("progress"),
-                XrayMode = obj.Value<int?>("xrayMode"),
+                XrayMode = obj.Value<int?>("xrayMode") ?? obj.Value<int?>("lensMode"),
                 GazeMode = obj.Value<string>("gazeMode") ?? obj.Value<string>("mode"),
                 TargetId = obj.Value<string>("target") ?? obj.Value<string>("targetId"),
                 EyeTracked = obj.Value<bool?>("eyeTracked") ?? obj.Value<bool?>("tracked"),
@@ -172,7 +176,11 @@ namespace Lumina.Core
                 StartFraction = obj.Value<float?>("startFraction") ?? obj.Value<float?>("fromFraction"),
                 TargetFraction = obj.Value<float?>("targetFraction") ?? obj.Value<float?>("toFraction"),
                 DeltaMeters = obj.Value<float?>("deltaMeters") ?? obj.Value<float?>("handDeltaMeters"),
-                Steps = obj.Value<int?>("steps")
+                Steps = obj.Value<int?>("steps"),
+                Source = obj.Value<string>("source"),
+                Radius = obj.Value<float?>("radius"),
+                HoldPhase = obj.Value<string>("holdPhase") ?? obj.Value<string>("phase"),
+                HoldProgress = obj.Value<float?>("holdProgress")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

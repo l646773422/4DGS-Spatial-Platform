@@ -199,7 +199,8 @@ namespace Lumina.Core
             float dt,
             bool externalUiOrPropClaimed = false,
             bool inStandby = false,
-            bool allowActorSwap = true)
+            bool allowActorSwap = true,
+            bool allowTwoHandDuringUiHover = false)
         {
             var res = new HandGestureResult();
 
@@ -227,7 +228,7 @@ namespace Lumina.Core
                 _prevRightPinch = false;
             }
 
-            if (externalUiOrPropClaimed)
+            if (externalUiOrPropClaimed && !allowTwoHandDuringUiHover)
             {
                 res.OwnerPriority = 1;
                 return res;
@@ -237,23 +238,49 @@ namespace Lumina.Core
                                left.Joints != null && right.Joints != null &&
                                left.Joints.Length >= 21 && right.Joints.Length >= 21;
 
-            // --- Priority 4A: Two-Hand X-Ray Lens Aperture (0.088m bridges, 650ms post-lockout) ---
+            // --- Priority 4A: Two-Hand X-Ray Lens Aperture ---
+            // Real PICO optical hand tracking tolerance:
+            // - Check both tip-to-tip and tip-to-distal bridges so slight fingertip overlap/curl stays locked.
+            // - Entry bridge <= 0.115m, hold hysteresis <= 0.145m, 300ms tracking grace, 550ms post-lockout.
+            // - Geometric aperture convergence guard prevents false triggers from flat upright palms (Reality Rip)
+            //   or palm-up tray poses (Joined Palms).
             if (bothTracked && !inStandby)
             {
-                float thumbBridge = Dist(left.Joints[4], right.Joints[4]);
-                float indexBridge = Dist(left.Joints[8], right.Joints[8]);
-                if (thumbBridge <= 0.088f && indexBridge <= 0.088f)
+                float thumbBridge = ComputeBridgeDist(left.Joints[4], left.Joints[3], right.Joints[4], right.Joints[3]);
+                float indexBridge = ComputeBridgeDist(left.Joints[8], left.Joints[7], right.Joints[8], right.Joints[7]);
+                float maxBridge = _lensActive ? 0.145f : 0.115f;
+
+                if (thumbBridge <= maxBridge && indexBridge <= maxBridge)
                 {
                     Float3 bottom = (left.Joints[4] + right.Joints[4]) * 0.5f;
                     Float3 top = (left.Joints[8] + right.Joints[8]) * 0.5f;
                     float dV = Dist(top, bottom);
                     float dH = Dist(right.Joints[5], left.Joints[5]);
-                    if (dV >= 0.04f && dV <= 0.34f && dH >= 0.045f && dH <= 0.38f)
+
+                    // Guard against upright parallel prayer palms (Reality Rip prime) where knuckles are no wider than tips
+                    float bridgeMaxNow = MathF.Max(thumbBridge, indexBridge);
+                    bool apertureConverges = _lensActive || bridgeMaxNow <= 0.055f || dH >= bridgeMaxNow + 0.022f;
+
+                    Float3 palmDiff = right.PalmCenter - left.PalmCenter;
+                    float palmSep = palmDiff.Length;
+                    Float3 toRight = palmSep > 1e-4f ? palmDiff * (1f / palmSep) : viewerRight;
+                    bool flatRipPrime = !_lensActive
+                        && palmSep < 0.13f
+                        && Float3.Dot(left.PalmNormal, toRight) >= 0.55f
+                        && Float3.Dot(right.PalmNormal, new Float3(-toRight.X, -toRight.Y, -toRight.Z)) >= 0.55f
+                        && left.PalmForward.Y >= 0.55f && right.PalmForward.Y >= 0.55f
+                        && ComputeGraspExtension(left.Joints) >= 0.80f
+                        && ComputeGraspExtension(right.Joints) >= 0.80f;
+
+                    if (apertureConverges && !flatRipPrime &&
+                        dV >= 0.035f && dV <= 0.36f && dH >= 0.042f && dH <= 0.42f)
                     {
                         Float3 center = (top + bottom + left.Joints[5] + right.Joints[5]) * 0.25f;
-                        float radius = MathUtil.Clamp(0.5f * (0.55f * dV + 0.45f * dH), 0.045f, 0.175f);
-                        Float3 n = Float3.Cross((right.Joints[5] - left.Joints[5]).Normalized(), (top - bottom).Normalized()).Normalized();
-                        if (Float3.Dot(n, viewerPos - center) < 0f) n = new Float3(-n.X, -n.Y, -n.Z);
+                        float radius = MathUtil.Clamp(0.5f * (0.55f * dV + 0.45f * dH), 0.045f, 0.185f);
+                        Float3 rawN = Float3.Cross((right.Joints[5] - left.Joints[5]).Normalized(), (top - bottom).Normalized());
+                        Float3 fallbackN = (viewerPos - center).Normalized();
+                        Float3 n = rawN.Length > 1e-4f ? rawN.Normalized() : fallbackN;
+                        if (Float3.Dot(n, fallbackN) < 0f) n = new Float3(-n.X, -n.Y, -n.Z);
 
                         if (!_lensActive)
                         {
@@ -269,8 +296,8 @@ namespace Lumina.Core
                         }
 
                         _lensActive = true;
-                        _lensGraceUntilSec = nowSec + 0.18;
-                        _postLensLockoutUntilSec = nowSec + 0.65;
+                        _lensGraceUntilSec = nowSec + 0.30;
+                        _postLensLockoutUntilSec = nowSec + 0.55;
                     }
                 }
             }
@@ -291,22 +318,30 @@ namespace Lumina.Core
                 }
             }
 
-            // --- Priority 4B: Two-Hand Joined-Palms Miniature (280ms dwell, 220ms grace) ---
+            // --- Priority 4B: Two-Hand Joined-Palms Miniature (240ms dwell, 320ms grace, cupped-palm hysteresis) ---
             if (bothTracked && !inStandby)
             {
                 float lExt = ComputeGraspExtension(left.Joints);
                 float rExt = ComputeGraspExtension(right.Joints);
-                float pinkyGap = Dist(left.Joints[17], right.Joints[17]);
+                float pinkyGap = ComputePinkyEdgeGap(left.Joints, right.Joints);
                 float centerDist = Dist(left.PalmCenter, right.PalmCenter);
-                bool pose = lExt >= 0.78f && rExt >= 0.78f
-                            && left.PalmNormal.Y >= 0.48f && right.PalmNormal.Y >= 0.48f
-                            && pinkyGap <= 0.045f && centerDist < 0.20f
-                            && left.PalmCenter.Y > viewerPos.Y - 0.55f;
+
+                float minExt = _palmsActive ? 0.56f : 0.64f;
+                float minUpDot = _palmsActive ? 0.30f : 0.42f;
+                float maxPinkyGap = _palmsActive ? 0.105f : 0.075f;
+                float maxCenterDist = _palmsActive ? 0.27f : 0.23f;
+
+                bool pose = lExt >= minExt && rExt >= minExt
+                            && left.PalmNormal.Y >= minUpDot && right.PalmNormal.Y >= minUpDot
+                            && pinkyGap <= maxPinkyGap && centerDist < maxCenterDist
+                            && left.PalmCenter.Y > viewerPos.Y - 0.72f
+                            && right.PalmCenter.Y > viewerPos.Y - 0.72f
+                            && MathF.Abs(left.PalmCenter.Y - right.PalmCenter.Y) <= 0.14f;
                 if (pose)
                 {
                     _palmsDwellSec += dt;
-                    _palmsGraceUntilSec = nowSec + 0.22;
-                    if (_palmsDwellSec >= 0.28) _palmsActive = true;
+                    _palmsGraceUntilSec = nowSec + 0.32;
+                    if (_palmsDwellSec >= 0.24) _palmsActive = true;
                 }
                 else if (nowSec > _palmsGraceUntilSec)
                 {
@@ -329,6 +364,12 @@ namespace Lumina.Core
             {
                 _palmsActive = false;
                 _palmsDwellSec = 0;
+            }
+
+            if (externalUiOrPropClaimed)
+            {
+                res.OwnerPriority = 1;
+                return res;
             }
 
             // --- Priority 4C: Two-Hand Reality Rip (MR <-> VR) ---
@@ -627,6 +668,26 @@ namespace Lumina.Core
                 _tkPrevForward = right.PalmForward;
                 _tkHasPrev = true;
             }
+        }
+
+        private static float ComputeBridgeDist(Float3 leftTip, Float3 leftDistal, Float3 rightTip, Float3 rightDistal)
+        {
+            float dTip = Dist(leftTip, rightTip);
+            float dCrossA = Dist(leftTip, rightDistal) + 0.012f;
+            float dCrossB = Dist(leftDistal, rightTip) + 0.012f;
+            float dDistal = Dist(leftDistal, rightDistal) + 0.018f;
+            return MathF.Min(MathF.Min(dTip, dCrossA), MathF.Min(dCrossB, dDistal));
+        }
+
+        private static float ComputePinkyEdgeGap(Float3[] leftJoints, Float3[] rightJoints)
+        {
+            float minGap = Dist(leftJoints[17], rightJoints[17]);
+            for (int i = 18; i <= 20; i++)
+            {
+                float d = Dist(leftJoints[i], rightJoints[i]);
+                if (d < minGap) minGap = d;
+            }
+            return minGap;
         }
 
         private static float Dist(Float3 a, Float3 b) => (a - b).Length;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Lumina.Core;
 using UnityEngine;
@@ -84,6 +85,8 @@ namespace Lumina.XR
         private XRHandSubsystem _subsystem;
         private readonly Float3[] _leftJoints = new Float3[21];
         private readonly Float3[] _rightJoints = new Float3[21];
+        private readonly bool[] _leftJointValid = new bool[21];
+        private readonly bool[] _rightJointValid = new bool[21];
         private Vector3 _prevLeftPalm, _prevRightPalm;
         private bool _hasPrevLeft, _hasPrevRight;
         private bool _loggedSubsystemStatus;
@@ -173,35 +176,54 @@ namespace Lumina.XR
                 return;
             }
 
-            LeftHand = ReadHand(_subsystem.leftHand, isRight: false, _leftJoints, ref _prevLeftPalm, ref _hasPrevLeft, dt);
-            RightHand = ReadHand(_subsystem.rightHand, isRight: true, _rightJoints, ref _prevRightPalm, ref _hasPrevRight, dt);
+            LeftHand = ReadHand(_subsystem.leftHand, isRight: false, _leftJoints, _leftJointValid, ref _prevLeftPalm, ref _hasPrevLeft, dt);
+            RightHand = ReadHand(_subsystem.rightHand, isRight: true, _rightJoints, _rightJointValid, ref _prevRightPalm, ref _hasPrevRight, dt);
 
             UpdateBareHandAimAndPinch(dt);
             UpdateSkinnedHand(_leftVisual, _subsystem.leftHand, LeftHand.Tracked);
             UpdateSkinnedHand(_rightVisual, _subsystem.rightHand, RightHand.Tracked);
         }
 
-        private HandFrame21 ReadHand(XRHand hand, bool isRight, Float3[] jointsBuf,
+        private static bool IsCoreHandJoint(int idx) =>
+            idx == 0 || idx == 4 || idx == 5 || idx == 8 || idx == 9 || idx == 12;
+
+        private HandFrame21 ReadHand(XRHand hand, bool isRight, Float3[] jointsBuf, bool[] jointValidBuf,
             ref Vector3 prevPalm, ref bool hasPrev, float dt)
         {
             if (!hand.isTracked)
             {
                 hasPrev = false;
+                Array.Clear(jointValidBuf, 0, jointValidBuf.Length);
                 return default;
             }
 
+            // On PICO optical hand tracking, peripheral joints (e.g. ring/little tips) can briefly occlude
+            // when both hands touch in an X-Ray ring or Joined Palms pose. Require core anchor joints to track
+            // and gracefully retain/interpolate occluded peripheral joints instead of dropping the whole hand.
             for (int i = 0; i < 21; i++)
             {
                 var joint = hand.GetJoint(Map21[i]);
-                if (!joint.TryGetPose(out Pose pose))
+                if (joint.TryGetPose(out Pose pose))
                 {
-                    hasPrev = false;
-                    return default;
+                    Vector3 p = xrOrigin != null
+                        ? xrOrigin.TransformPointFromTrackingSpace(pose.position)
+                        : pose.position;
+                    jointsBuf[i] = new Float3(p.x, p.y, p.z);
+                    jointValidBuf[i] = true;
                 }
-                Vector3 p = xrOrigin != null
-                    ? xrOrigin.TransformPointFromTrackingSpace(pose.position)
-                    : pose.position;
-                jointsBuf[i] = new Float3(p.x, p.y, p.z);
+                else
+                {
+                    if (IsCoreHandJoint(i))
+                    {
+                        hasPrev = false;
+                        return default;
+                    }
+                    if (!jointValidBuf[i])
+                    {
+                        int fallbackIdx = (i == 1 || i == 5 || i == 9 || i == 13 || i == 17) ? 0 : Math.Max(0, i - 1);
+                        jointsBuf[i] = jointsBuf[fallbackIdx];
+                    }
+                }
             }
 
             Vector3 wrist = ToVec3(jointsBuf[0]);
