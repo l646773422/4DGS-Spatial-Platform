@@ -422,20 +422,25 @@ namespace Lumina.Stages
 
         private async Task LoadStageHdrAsync(string stageId, LuminaAssetStore assetStore, LuminaLanClient lanClient, string localRepoRoot, int gen, CancellationToken ct)
         {
+            string hdrStageId = Stage4StageRegistry.ResolveDefaultHdrSourceStageId(stageId);
+            if (string.IsNullOrEmpty(hdrStageId)) hdrStageId = stageId;
             byte[] hdrBytes = null;
             if (assetStore != null)
             {
-                hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{stageId}/premiere/house.hdr", lanClient, ct);
+                hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{hdrStageId}/premiere/house.hdr", lanClient, ct);
+                if (hdrBytes == null && !string.Equals(hdrStageId, stageId, StringComparison.OrdinalIgnoreCase) && !IsStale(gen, ct))
+                    hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{stageId}/premiere/house.hdr", lanClient, ct);
                 if (hdrBytes == null && !IsStale(gen, ct))
-                    hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{stageId}/house.hdr", lanClient, ct);
+                    hdrBytes = await assetStore.ReadBytesAsync($"ar/content/stages/{hdrStageId}/house.hdr", lanClient, ct);
             }
             else
             {
                 if (!string.IsNullOrEmpty(localRepoRoot))
                 {
-                    string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "house.hdr");
-                    string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "house.hdr");
-                    string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : null);
+                    string p1 = Path.Combine(localRepoRoot, "ar", "content", "stages", hdrStageId, "premiere", "house.hdr");
+                    string p2 = Path.Combine(localRepoRoot, "ar", "content", "stages", stageId, "premiere", "house.hdr");
+                    string p3 = Path.Combine(localRepoRoot, "ar", "content", "stages", hdrStageId, "house.hdr");
+                    string chosen = File.Exists(p1) ? p1 : (File.Exists(p2) ? p2 : (File.Exists(p3) ? p3 : null));
                     if (chosen != null)
                     {
                         try { hdrBytes = await Task.Run(() => File.ReadAllBytes(chosen), ct); }
@@ -444,12 +449,12 @@ namespace Lumina.Stages
                 }
                 if (hdrBytes == null && lanClient != null && lanClient.IsReachable && !IsStale(gen, ct))
                 {
-                    try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/premiere/house.hdr", ct); }
+                    try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(hdrStageId)}/premiere/house.hdr", ct); }
                     catch (OperationCanceledException) { return; }
                     catch
                     {
                         if (IsStale(gen, ct)) return;
-                        try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(stageId)}/house.hdr", ct); }
+                        try { hdrBytes = await lanClient.GetBytesAsync($"/ar/content/stages/{Uri.EscapeDataString(hdrStageId)}/house.hdr", ct); }
                         catch (OperationCanceledException) { return; }
                         catch { }
                     }

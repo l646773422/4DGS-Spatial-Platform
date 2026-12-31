@@ -213,8 +213,14 @@ foreach ($stageId in $flagshipShows) {
         Add-BundleRelFile $premGlb
     }
 
-    $premHdr = "ar/content/stages/$stageId/premiere/house.hdr"
-    $rootHdr = "ar/content/stages/$stageId/house.hdr"
+    $hdrStageId = switch ($stageId) {
+        "basketball-arena" { "dunhuang-grotto" }
+        "sponza-courtyard" { "cycles-alpine" }
+        "xiata-valley"     { "cycles-alpine" }
+        default            { $stageId }
+    }
+    $premHdr = "ar/content/stages/$hdrStageId/premiere/house.hdr"
+    $rootHdr = "ar/content/stages/$hdrStageId/house.hdr"
     if (Resolve-BundleRelFilePath $premHdr) {
         Add-BundleRelFile $premHdr
     } else {

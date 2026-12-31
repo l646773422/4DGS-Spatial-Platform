@@ -68,9 +68,9 @@
     {
       "path": "ar/content/stages/heidu-mountain/premiere/stage.glb",
       "profile": "flagship",
-      "bytes": 14892900,
-      "sha256": "bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b",
-      "cosKey": "4d-editing/repo-assets/sha256/bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b/stage.glb"
+      "bytes": 45580760,
+      "sha256": "d145c9a74c88d19d4832f63d1c74dc2f85ca511de7e7c18e58968bea34bc7356",
+      "cosKey": "4d-editing/repo-assets/sha256/d145c9a74c88d19d4832f63d1c74dc2f85ca511de7e7c18e58968bea34bc7356/stage.glb"
     },
     {
       "path": "ar/content/stages/madagascar-island/premiere/house.hdr",
@@ -124,9 +124,9 @@
     {
       "path": "ar/content/stages/yangshuo-karst/premiere/stage.glb",
       "profile": "flagship",
-      "bytes": 15468908,
-      "sha256": "9e37242b6a9c5d7fc819d8918f21fbbcf2dce209fa5474d350a585f8527efb97",
-      "cosKey": "4d-editing/repo-assets/sha256/9e37242b6a9c5d7fc819d8918f21fbbcf2dce209fa5474d350a585f8527efb97/stage.glb"
+      "bytes": 44607136,
+      "sha256": "030b086d20c4b5bfc7f77ef233840d63fe31036158ef8189670722d262e6780c",
+      "cosKey": "4d-editing/repo-assets/sha256/030b086d20c4b5bfc7f77ef233840d63fe31036158ef8189670722d262e6780c/stage.glb"
     },
     {
       "path": "tools/stages/font-source/NotoSerifSC[wght].ttf",
@@ -1053,186 +1053,5 @@
       "cosKey": "4d-editing/repo-assets/sha256/3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4/vision_wasm_nosimd_internal.wasm"
     }
   ],
-  "step2RedundantPaths": [
-    {
-      "path": "ar/content/stages/abyssal-aurora/house.hdr",
-      "reason": "v1_root_legacy",
-      "bytes": 242818,
-      "replacement": "ar/content/stages/abyssal-aurora/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/abyssal-aurora/stage.glb",
-      "reason": "v1_root_legacy",
-      "bytes": 5056128,
-      "replacement": "ar/content/stages/abyssal-aurora/premiere/stage.glb"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/main.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 791477,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/main.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/main.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 766266,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/main.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-01.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 19776,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-01.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-01.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 34824,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-01.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-02.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 18862,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-02.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-02.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 36284,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-02.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-03.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 16966,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-03.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-03.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 34070,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-03.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-04.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 17408,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-04.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-04.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 33761,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-04.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-05.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 24960,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-05.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-05.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 39934,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-05.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-06.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 27444,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-06.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-06.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 38463,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-06.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-07.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 11833,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-07.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-07.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 28919,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-07.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-08.m4a",
-      "reason": "duplicate_stage_audio",
-      "bytes": 17631,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-08.m4a"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/phrase-08.ogg",
-      "reason": "duplicate_stage_audio",
-      "bytes": 33873,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/phrase-08.ogg"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/audio/space.wav",
-      "reason": "duplicate_stage_audio",
-      "bytes": 345644,
-      "replacement": "ar/content/stages/dunhuang-grotto/audio/space.wav"
-    },
-    {
-      "path": "ar/content/stages/basketball-arena/premiere/house.hdr",
-      "reason": "duplicate_stage_hdr",
-      "bytes": 3286282,
-      "replacement": "ar/content/stages/dunhuang-grotto/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/celestial-pavilion/house.hdr",
-      "reason": "v1_root_legacy",
-      "bytes": 115838,
-      "replacement": "ar/content/stages/celestial-pavilion/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/celestial-pavilion/stage.glb",
-      "reason": "v1_root_legacy",
-      "bytes": 4577656,
-      "replacement": "ar/content/stages/celestial-pavilion/premiere/stage.glb"
-    },
-    {
-      "path": "ar/content/stages/cyber-observatory/house.hdr",
-      "reason": "v1_root_legacy",
-      "bytes": 217663,
-      "replacement": "ar/content/stages/cyber-observatory/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/cyber-observatory/stage.glb",
-      "reason": "v1_root_legacy",
-      "bytes": 1804880,
-      "replacement": "ar/content/stages/cyber-observatory/premiere/stage.glb"
-    },
-    {
-      "path": "ar/content/stages/prism-nova/house.hdr",
-      "reason": "v1_root_legacy",
-      "bytes": 116274,
-      "replacement": "ar/content/stages/prism-nova/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/prism-nova/stage.glb",
-      "reason": "v1_root_legacy",
-      "bytes": 2827520,
-      "replacement": "ar/content/stages/prism-nova/premiere/stage.glb"
-    },
-    {
-      "path": "ar/content/stages/sponza-courtyard/premiere/house.hdr",
-      "reason": "duplicate_stage_hdr",
-      "bytes": 5451493,
-      "replacement": "ar/content/stages/cycles-alpine/premiere/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/xiata-valley/premiere/house.hdr",
-      "reason": "duplicate_stage_hdr",
-      "bytes": 5451493,
-      "replacement": "ar/content/stages/cycles-alpine/premiere/house.hdr"
-    }
-  ]
+  "step2RedundantPaths": []
 }

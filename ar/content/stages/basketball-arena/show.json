@@ -39,6 +39,7 @@
     "continuous": true
   },
   "audio": {
+    "sourceStageId": "dunhuang-grotto",
     "main": "main",
     "duration": 28,
     "stingers": [

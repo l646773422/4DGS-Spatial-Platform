@@ -4,11 +4,9 @@
     {
       "id": "prism-nova",
       "name": "星穹棱镜竞技场",
-      "model": "prism-nova/stage.glb",
-      "environment": "prism-nova/house.hdr",
+      "model": "prism-nova/premiere/stage.glb",
+      "environment": "prism-nova/premiere/house.hdr",
       "resources": [
-        "prism-nova/stage.glb",
-        "prism-nova/house.hdr",
         "prism-nova/premiere/stage.glb",
         "prism-nova/premiere/house.hdr",
         "prism-nova/show.json",
@@ -32,7 +30,7 @@
         "prism-nova/audio/phrase-08.ogg",
         "prism-nova/audio/space.wav"
       ],
-      "triangles": 54304,
+      "triangles": 57952,
       "premiere": {
         "model": "prism-nova/premiere/stage.glb",
         "environment": "prism-nova/premiere/house.hdr",
@@ -43,11 +41,11 @@
     {
       "id": "celestial-pavilion",
       "name": "天宫镜水·流金浮台",
-      "model": "celestial-pavilion/stage.glb",
-      "environment": "celestial-pavilion/house.hdr",
+      "model": "celestial-pavilion/premiere/stage.glb",
+      "environment": "celestial-pavilion/premiere/house.hdr",
       "resources": [
-        "celestial-pavilion/stage.glb",
-        "celestial-pavilion/house.hdr",
+        "celestial-pavilion/premiere/stage.glb",
+        "celestial-pavilion/premiere/house.hdr",
         "celestial-pavilion/show.json",
         "celestial-pavilion/audio/main.m4a",
         "celestial-pavilion/audio/main.ogg",
@@ -67,9 +65,7 @@
         "celestial-pavilion/audio/phrase-07.ogg",
         "celestial-pavilion/audio/phrase-08.m4a",
         "celestial-pavilion/audio/phrase-08.ogg",
-        "celestial-pavilion/audio/space.wav",
-        "celestial-pavilion/premiere/stage.glb",
-        "celestial-pavilion/premiere/house.hdr"
+        "celestial-pavilion/audio/space.wav"
       ],
       "triangles": 49660,
       "show": "celestial-pavilion/show.json",
@@ -82,11 +78,9 @@
     {
       "id": "abyssal-aurora",
       "name": "深渊极光圣殿",
-      "model": "abyssal-aurora/stage.glb",
-      "environment": "abyssal-aurora/house.hdr",
+      "model": "abyssal-aurora/premiere/stage.glb",
+      "environment": "abyssal-aurora/premiere/house.hdr",
       "resources": [
-        "abyssal-aurora/stage.glb",
-        "abyssal-aurora/house.hdr",
         "abyssal-aurora/premiere/stage.glb",
         "abyssal-aurora/premiere/house.hdr",
         "abyssal-aurora/show.json",
@@ -110,7 +104,7 @@
         "abyssal-aurora/audio/phrase-08.ogg",
         "abyssal-aurora/audio/space.wav"
       ],
-      "triangles": 31230,
+      "triangles": 34182,
       "premiere": {
         "model": "abyssal-aurora/premiere/stage.glb",
         "environment": "abyssal-aurora/premiere/house.hdr",
@@ -121,11 +115,9 @@
     {
       "id": "cyber-observatory",
       "name": "赛博星轨天文台",
-      "model": "cyber-observatory/stage.glb",
-      "environment": "cyber-observatory/house.hdr",
+      "model": "cyber-observatory/premiere/stage.glb",
+      "environment": "cyber-observatory/premiere/house.hdr",
       "resources": [
-        "cyber-observatory/stage.glb",
-        "cyber-observatory/house.hdr",
         "cyber-observatory/premiere/stage.glb",
         "cyber-observatory/premiere/house.hdr",
         "cyber-observatory/show.json",
@@ -149,7 +141,7 @@
         "cyber-observatory/audio/phrase-08.ogg",
         "cyber-observatory/audio/space.wav"
       ],
-      "triangles": 44112,
+      "triangles": 53520,
       "premiere": {
         "model": "cyber-observatory/premiere/stage.glb",
         "environment": "cyber-observatory/premiere/house.hdr",
@@ -365,37 +357,37 @@
       "id": "basketball-arena",
       "name": "鹏城篮球场",
       "resources": [
-        "basketball-arena/audio/main.ogg",
-        "basketball-arena/audio/main.m4a",
-        "basketball-arena/audio/phrase-01.ogg",
-        "basketball-arena/audio/phrase-01.m4a",
-        "basketball-arena/audio/phrase-02.ogg",
-        "basketball-arena/audio/phrase-02.m4a",
-        "basketball-arena/audio/phrase-03.ogg",
-        "basketball-arena/audio/phrase-03.m4a",
-        "basketball-arena/audio/phrase-04.ogg",
-        "basketball-arena/audio/phrase-04.m4a",
-        "basketball-arena/audio/phrase-05.ogg",
-        "basketball-arena/audio/phrase-05.m4a",
-        "basketball-arena/audio/phrase-06.ogg",
-        "basketball-arena/audio/phrase-06.m4a",
-        "basketball-arena/audio/phrase-07.ogg",
-        "basketball-arena/audio/phrase-07.m4a",
-        "basketball-arena/audio/phrase-08.ogg",
-        "basketball-arena/audio/phrase-08.m4a",
-        "basketball-arena/audio/space.wav",
+        "dunhuang-grotto/audio/main.ogg",
+        "dunhuang-grotto/audio/main.m4a",
+        "dunhuang-grotto/audio/phrase-01.ogg",
+        "dunhuang-grotto/audio/phrase-01.m4a",
+        "dunhuang-grotto/audio/phrase-02.ogg",
+        "dunhuang-grotto/audio/phrase-02.m4a",
+        "dunhuang-grotto/audio/phrase-03.ogg",
+        "dunhuang-grotto/audio/phrase-03.m4a",
+        "dunhuang-grotto/audio/phrase-04.ogg",
+        "dunhuang-grotto/audio/phrase-04.m4a",
+        "dunhuang-grotto/audio/phrase-05.ogg",
+        "dunhuang-grotto/audio/phrase-05.m4a",
+        "dunhuang-grotto/audio/phrase-06.ogg",
+        "dunhuang-grotto/audio/phrase-06.m4a",
+        "dunhuang-grotto/audio/phrase-07.ogg",
+        "dunhuang-grotto/audio/phrase-07.m4a",
+        "dunhuang-grotto/audio/phrase-08.ogg",
+        "dunhuang-grotto/audio/phrase-08.m4a",
+        "dunhuang-grotto/audio/space.wav",
         "basketball-arena/show.json",
         "basketball-arena/premiere/stage.glb",
-        "basketball-arena/premiere/house.hdr"
+        "dunhuang-grotto/premiere/house.hdr"
       ],
       "show": "basketball-arena/show.json",
       "premiere": {
         "model": "basketball-arena/premiere/stage.glb",
-        "environment": "basketball-arena/premiere/house.hdr",
+        "environment": "dunhuang-grotto/premiere/house.hdr",
         "triangles": 126084
       },
       "model": "basketball-arena/premiere/stage.glb",
-      "environment": "basketball-arena/premiere/house.hdr",
+      "environment": "dunhuang-grotto/premiere/house.hdr",
       "triangles": 126084
     },
     {
@@ -975,16 +967,16 @@
         "steppe-horizon/audio/space.wav",
         "sponza-courtyard/show.json",
         "sponza-courtyard/premiere/stage.glb",
-        "sponza-courtyard/premiere/house.hdr"
+        "cycles-alpine/premiere/house.hdr"
       ],
       "show": "sponza-courtyard/show.json",
       "premiere": {
         "model": "sponza-courtyard/premiere/stage.glb",
-        "environment": "sponza-courtyard/premiere/house.hdr",
+        "environment": "cycles-alpine/premiere/house.hdr",
         "triangles": 122174
       },
       "model": "sponza-courtyard/premiere/stage.glb",
-      "environment": "sponza-courtyard/premiere/house.hdr",
+      "environment": "cycles-alpine/premiere/house.hdr",
       "triangles": 122174
     },
     {
@@ -1012,33 +1004,21 @@
         "steppe-horizon/audio/space.wav",
         "xiata-valley/show.json",
         "xiata-valley/premiere/stage.glb",
-        "xiata-valley/premiere/house.hdr"
+        "cycles-alpine/premiere/house.hdr"
       ],
       "show": "xiata-valley/show.json",
       "premiere": {
         "model": "xiata-valley/premiere/stage.glb",
-        "environment": "xiata-valley/premiere/house.hdr",
+        "environment": "cycles-alpine/premiere/house.hdr",
         "triangles": 59124,
         "cubemap": "alps-peak"
       },
       "model": "xiata-valley/premiere/stage.glb",
-      "environment": "xiata-valley/premiere/house.hdr",
+      "environment": "cycles-alpine/premiere/house.hdr",
       "triangles": 59124
     }
   ],
   "files": [
-    {
-      "path": "prism-nova/stage.glb",
-      "bytes": 2827520,
-      "sha256": "029f2e173408b1988cd0d33e0ffcf84e06c76dfc79519d87461257c1d9cbf0bc",
-      "license": "prism-nova/LICENSE.txt"
-    },
-    {
-      "path": "prism-nova/house.hdr",
-      "bytes": 116274,
-      "sha256": "a1ccc75bdb402a4550f5267e2117ee44a6de9805213e882202197c073633812e",
-      "license": "prism-nova/LICENSE.txt"
-    },
     {
       "path": "prism-nova/LICENSE.txt",
       "bytes": 554,
@@ -1058,52 +1038,16 @@
       "license": "_shared/OFL.txt"
     },
     {
-      "path": "celestial-pavilion/stage.glb",
-      "bytes": 4577656,
-      "sha256": "bd3b3981789e7795d4dbb0ebf430d1c41d7da16bbbe352daf4c40481f9ce54b8",
-      "license": "celestial-pavilion/LICENSE.txt"
-    },
-    {
-      "path": "celestial-pavilion/house.hdr",
-      "bytes": 115838,
-      "sha256": "3b0bf75aee360edbb865965411dbadc1fc8084fe936b10b1fd100733d1b53624",
-      "license": "celestial-pavilion/LICENSE.txt"
-    },
-    {
       "path": "celestial-pavilion/LICENSE.txt",
       "bytes": 570,
       "sha256": "21fe9d674894404a414df250fd62cb578cfe6172aa6c051cc65560571bfb4d7b",
       "license": "celestial-pavilion/LICENSE.txt"
     },
     {
-      "path": "abyssal-aurora/stage.glb",
-      "bytes": 5056128,
-      "sha256": "6e82e689d60f15d00ce90b2d4b4c908763954b857926f3ecb4a6b004062b9571",
-      "license": "abyssal-aurora/LICENSE.txt"
-    },
-    {
-      "path": "abyssal-aurora/house.hdr",
-      "bytes": 242818,
-      "sha256": "c54c2b76338f7261f58285141c4db9faf902191095e689269db091ce8984c451",
-      "license": "abyssal-aurora/LICENSE.txt"
-    },
-    {
       "path": "abyssal-aurora/LICENSE.txt",
       "bytes": 562,
       "sha256": "04995b629dcd3cd05682b3dff51dde9afb570031b5f1bff5e121ee599bb71f04",
       "license": "abyssal-aurora/LICENSE.txt"
-    },
-    {
-      "path": "cyber-observatory/stage.glb",
-      "bytes": 1804880,
-      "sha256": "a40085125c82e48278a37c8f69a561a98332a355824be506c2d5049c6911faf9",
-      "license": "cyber-observatory/LICENSE.txt"
-    },
-    {
-      "path": "cyber-observatory/house.hdr",
-      "bytes": 217663,
-      "sha256": "4d93b0e4021c95d0d000aac90021c5f18a53820436abc56dd921fc1b86f4a0d6",
-      "license": "cyber-observatory/LICENSE.txt"
     },
     {
       "path": "cyber-observatory/LICENSE.txt",
@@ -2084,135 +2028,15 @@
       "license": "steppe-horizon/LICENSE.txt"
     },
     {
-      "path": "basketball-arena/audio/main.ogg",
-      "bytes": 766266,
-      "sha256": "814bc03d2b0a44e91be6e816a96c11775a923111827af1138ff7436d76c8477f",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/main.m4a",
-      "bytes": 791477,
-      "sha256": "3a60936d2c78dde6345c2f88cde94a1f34a9cdd08fd7f177e913c2c7bc67fa5b",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-01.ogg",
-      "bytes": 34824,
-      "sha256": "6a37b0d159dae776bf33205b74f591e5187a3da4d4c3ffb005198890893c42c5",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-01.m4a",
-      "bytes": 19776,
-      "sha256": "9d562b41d106dccfd0c67dbf17a600a72eaab710211caceb740d0dcdf9386397",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-02.ogg",
-      "bytes": 36284,
-      "sha256": "481160f3e6fa1e1847cffdf88982c429730e9651b1a9c4a10f731a2abc387d69",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-02.m4a",
-      "bytes": 18862,
-      "sha256": "1c750cf2bd7db4fdf5eb110f9e2222d3e2360ee7bd999b3dc4ffa986dd40d160",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-03.ogg",
-      "bytes": 34070,
-      "sha256": "74d387dcbae2afc633932dc449826aff016ecf4b341f98b341947a96a3823231",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-03.m4a",
-      "bytes": 16966,
-      "sha256": "0c8f93617e5f7075a58d9a3dc1491f05a4c4cc50acbf0f9aa9e183e7470c1fb9",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-04.ogg",
-      "bytes": 33761,
-      "sha256": "4ab972a4c364929d7e9bd98220c283b062342c58f24a6220678224db88cd0932",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-04.m4a",
-      "bytes": 17408,
-      "sha256": "6d562ee0cc4a83bc9037bf282b478957d0bf84bdb5e2c70342d8e6df0aa00cb1",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-05.ogg",
-      "bytes": 39934,
-      "sha256": "df6fa293aba67888d6a5375bafd64c7648278daf56d73c45f31ecccd31dcb6cb",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-05.m4a",
-      "bytes": 24960,
-      "sha256": "60b58398b3b07c7ef47a452a28b63439293c150b9ca1f6e5991a7b19c1ea730f",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-06.ogg",
-      "bytes": 38463,
-      "sha256": "b3321841d35de54e75e69e3acb11a87543d9db1ae8d9ac4f6d915b7a77b9486d",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-06.m4a",
-      "bytes": 27444,
-      "sha256": "0c810a4601355645cb9094e1bc1ec76fbf5675f09ede6b23aa350df32984d0d9",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-07.ogg",
-      "bytes": 28919,
-      "sha256": "57e9f3f012dbb0efad0872fac2e48293ff18a4c2e02b096d2eaa0d3ca84d5ad7",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-07.m4a",
-      "bytes": 11833,
-      "sha256": "e018b2f0f8ba5bc3f3359413dfe4310d7ce2c1df8efe738bd9c7125739d2ea7a",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-08.ogg",
-      "bytes": 33873,
-      "sha256": "48b115c2fb9846b3f09046c45d09b50ed9873dc15c0a8ba567e8d8e6b938eea8",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/phrase-08.m4a",
-      "bytes": 17631,
-      "sha256": "9be1b0103e43b58a1cd740819bee669004ab001c1328e9b76005fd118888e96f",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/audio/space.wav",
-      "bytes": 345644,
-      "sha256": "515bb291263f8a40768c2b909cc9104d97bfa8b57678c6bd26dca5c889f68045",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
       "path": "basketball-arena/show.json",
-      "bytes": 1411,
-      "sha256": "adf63fe328c7dbb6850ae4dc5c118fc7f665522bf9a28b8be1c93d07335ad004",
+      "bytes": 1451,
+      "sha256": "636fff35b73443e707626bee1e38d09df55900f7e1b8bd956dcdc29487597fa2",
       "license": "basketball-arena/LICENSE.txt"
     },
     {
       "path": "basketball-arena/premiere/stage.glb",
       "bytes": 3658936,
       "sha256": "d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550",
-      "license": "basketball-arena/LICENSE.txt"
-    },
-    {
-      "path": "basketball-arena/premiere/house.hdr",
-      "bytes": 3286282,
-      "sha256": "3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6",
       "license": "basketball-arena/LICENSE.txt"
     },
     {
@@ -2588,12 +2412,6 @@
       "license": "sponza-courtyard/LICENSE.txt"
     },
     {
-      "path": "sponza-courtyard/premiere/house.hdr",
-      "bytes": 5451493,
-      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
-      "license": "sponza-courtyard/LICENSE.txt"
-    },
-    {
       "path": "sponza-courtyard/LICENSE.txt",
       "bytes": 1784,
       "sha256": "2b89dd27052c5e752ee9c66de04bab4eca96d137e28b809a877afc642fb082e0",
@@ -2609,12 +2427,6 @@
       "path": "xiata-valley/premiere/stage.glb",
       "bytes": 12045864,
       "sha256": "0c4f8a2a6d68fd3c1d602ff6d60548e45bd1d51a0bba2c8133baf36754f45b0a",
-      "license": "xiata-valley/LICENSE.txt"
-    },
-    {
-      "path": "xiata-valley/premiere/house.hdr",
-      "bytes": 5451493,
-      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
       "license": "xiata-valley/LICENSE.txt"
     },
     {

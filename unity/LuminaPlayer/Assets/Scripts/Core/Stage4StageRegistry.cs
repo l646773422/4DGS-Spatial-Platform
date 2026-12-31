@@ -157,8 +157,29 @@ namespace Lumina.Core
                 case "art-gallery":
                 case "neon-arena":
                     return "prism-nova";
+                case "basketball-arena":
+                    return "dunhuang-grotto";
                 case "minimalist-black":
                     return "celestial-pavilion";
+                default:
+                    return stageId.Trim();
+            }
+        }
+
+        /// <summary>
+        /// Resolves shared premiere/house.hdr source stage IDs for stages whose HDR was deduplicated
+        /// in COS Step 2 (matching ar/content/stages/catalog.json).
+        /// </summary>
+        public static string ResolveDefaultHdrSourceStageId(string stageId)
+        {
+            if (string.IsNullOrWhiteSpace(stageId)) return "";
+            switch (stageId.Trim().ToLowerInvariant())
+            {
+                case "basketball-arena":
+                    return "dunhuang-grotto";
+                case "sponza-courtyard":
+                case "xiata-valley":
+                    return "cycles-alpine";
                 default:
                     return stageId.Trim();
             }

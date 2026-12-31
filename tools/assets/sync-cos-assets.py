@@ -246,10 +246,23 @@ def validate_rel_path(rel_path: str) -> str:
     return "/".join(parts)
 
 
+def _strip_win_extended_prefix(path: Path) -> Path:
+    raw = str(path)
+    if raw.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + raw[8:])
+    if raw.startswith("\\\\?\\"):
+        return Path(raw[4:])
+    if raw.startswith("//?/UNC/"):
+        return Path("//" + raw[8:])
+    if raw.startswith("//?/"):
+        return Path(raw[4:])
+    return path
+
+
 def resolve_safe_dest(dest_root: Path, rel_path: str) -> Path:
     norm = validate_rel_path(rel_path)
-    root_resolved = dest_root.resolve()
-    target = (root_resolved / norm).resolve()
+    root_resolved = _strip_win_extended_prefix(dest_root.resolve())
+    target = _strip_win_extended_prefix((root_resolved / norm).resolve())
     if not target.is_relative_to(root_resolved):
         raise AssetSyncError(f"Path escapes destination root: {rel_path!r}")
     return target
@@ -734,6 +747,11 @@ def pull_assets(
     }
     lock = threading.Lock()
     max_workers = max(1, min(workers, len(entries) or 1))
+
+    # Pre-validate destination paths and create parent directories on the main thread
+    # to avoid Windows Path.resolve() + concurrent mkdir() extended-prefix races.
+    for entry in entries:
+        resolve_safe_dest(dest_root, entry["path"]).parent.mkdir(parents=True, exist_ok=True)
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         future_map = {

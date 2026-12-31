@@ -248,7 +248,7 @@ def validate_premiere(base, item):
         p=item["premiere"]
         model,env=p["model"],p["environment"]
         if (not {model,env}.issubset(resources) or model!=stage+"/premiere/stage.glb"
-                or env!=stage+"/premiere/house.hdr"):
+                or not (env.endswith("/premiere/house.hdr") or (env.startswith("_shared/") and env.endswith(".hdr")))):
             raise ValueError("Invalid Premiere model reference")
         data=validate_stage_model(base/model,p["triangles"])
         if stage in TRIPTYCH:
@@ -267,11 +267,19 @@ def validate_premiere(base, item):
                     raise ValueError(f"Invalid cubemap environment for {stage}")
                 catalog = json.loads((base.parent / "environments/catalog.json").read_bytes())
                 sky = next((env for env in catalog["items"] if env["id"] == expected_env), None)
+                optional_path = base.parent / "optional-assets.manifest.json"
+                optional_envs = set()
+                if optional_path.is_file():
+                    opt_data = json.loads(optional_path.read_bytes())
+                    optional_envs = {e.get("id") for e in opt_data.get("environments", []) if isinstance(e, dict)}
+                env_dir_exists = (base.parent / "environments" / expected_env).is_dir()
                 for face in ("px", "nx", "py", "ny", "pz", "nz"):
                     entry = sky and sky["resources"]["faces"].get(face)
                     path = f"{expected_env}/{face}.jpg"
                     if not entry or entry["path"] != path or entry["size"] != 4096:
                         raise ValueError(f"Invalid cubemap face for {stage}")
+                    if expected_env in optional_envs and not env_dir_exists:
+                        continue
                     image = resolve_asset(base.parent / "environments", path)
                     if image.stat().st_size != entry["bytes"] or sha256(image) != entry["sha256"]:
                         raise ValueError(f"Cubemap integrity error for {stage}")
@@ -315,6 +323,7 @@ def validate_premiere(base, item):
         bank = {
             "neon-arena": "prism-nova", "snow-sunrise-16k": "snowfield-sunrise",
             "panorama-meadow": "steppe-horizon", "cycles-alpine": "steppe-horizon",
+            "basketball-arena": "dunhuang-grotto",
             "splat-stage": "steppe-horizon", "cinema-dome": "steppe-horizon",
             "bistro-plaza": "steppe-horizon", "royal-palace-3d": "steppe-horizon",
             "mirrored-hall-3d": "steppe-horizon", "sponza-courtyard": "steppe-horizon",
@@ -355,7 +364,8 @@ def validate_stages():
             continue
         if (model not in resources or environment not in resources
                 or not model.startswith(stage + "/") or not model.endswith(".glb")
-                or not environment.startswith(stage + "/") or not environment.endswith(".hdr")):
+                or not (environment.startswith(stage + "/") or environment.endswith("/premiere/house.hdr") or environment.startswith("_shared/"))
+                or not environment.endswith(".hdr")):
             raise ValueError(f"Missing stage resources: {stage}")
         validate_stage_model(base / model, item.get("triangles"))
         validate_premiere(base,item)

@@ -137,6 +137,18 @@ Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子
 - **转换工具 / 蓝图校验 / 自动化测试**：Node.js（推荐 Node.js 24，支持 JSON 模块导入）；可选 NVIDIA CUDA Toolkit（`nvcc`）用于 CLI CUDA GPU 矩匹配加速。
 - **Unity Native Player（按需）**：Unity 6 LTS（`6000.0.85f2`，Windows Standalone 与 Android IL2CPP 模块）、.NET SDK（运行 C# 单测），以及 Android Platform Tools（`adb`，用于 PICO 部署）。
 
+### 0. 同步外置重资产（腾讯云 COS）
+
+为保持 Git 仓库轻量，舞台 GLB/HDR/4DV、16K 天空盒、MediaPipe 模型与源工程文件由腾讯云 COS 按内容寻址分发（清单见 `tools/assets/cos-assets.manifest.json`）。首次克隆后按需一键拉取：
+
+```powershell
+# 仅拉取 Unity 8 套旗舰舞台资产（推荐 Unity 开发 / 打包）
+python tools/assets/sync-cos-assets.py pull --profile flagship
+
+# 拉取全部 Web 舞台、16K 天空盒、MediaPipe 与源工程文件（完整离线运行与回归验证）
+python tools/assets/sync-cos-assets.py pull --profile all
+```
+
 ### 1. 纯静态打开 GSSEQ 查看器与清理工作台（零后端依赖）
 
 如果只需要查看、简化（WebGPU 矩匹配合并）或清理编辑本地 `.gsseq / .ply / .ftc / .sog / .spz / .splat` 资产，任意静态文件服务器即可启动：

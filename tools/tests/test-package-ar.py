@@ -110,7 +110,7 @@ def main():
     rejects(lambda: package_ar.validate_premiere(base, dict(snow, premiere={"cubemap": "unknown"})))
     rejects(lambda: package_ar.validate_premiere(base, dict(snow, resources=[snow["show"]])))
     package_ar.validate_entries()
-    rejects(lambda: package_ar.validate_stage_model(ROOT / "ar/content/stages/prism-nova/stage.glb", 1))
+    rejects(lambda: package_ar.validate_stage_model(ROOT / "ar/content/stages/prism-nova/premiere/stage.glb", 1))
     config = json.loads((ROOT / "ar/content/id01/config.json").read_text(encoding="utf-8"))
     package_ar.validate_calibration(config, "id01")
     for changes in ({"referenceHeight": 0}, {"pivot": [0, float("nan"), 0]},

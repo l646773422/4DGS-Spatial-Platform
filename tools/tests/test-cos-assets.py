@@ -117,7 +117,7 @@ class CosAssetsTests(unittest.TestCase):
         self.assertEqual(by_profile["flagship"], 16)
         self.assertGreaterEqual(by_profile["web"], 120)
         self.assertEqual(by_profile["sources"], 5)
-        self.assertGreaterEqual(len(manifest.get("step2RedundantPaths", [])), 30)
+        self.assertEqual(manifest.get("step2RedundantPaths", []), [])
         # Ensure manifest text never embeds secret-like keys.
         raw_text = manifest_path.read_text(encoding="utf-8")
         self.assertNotIn("COS_SECRET_KEY", raw_text)

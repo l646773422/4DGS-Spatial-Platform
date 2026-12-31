@@ -115,3 +115,24 @@ unity/**/crashlytics-build.properties
 unity/*.log
 unity/*-results.xml
 !unity/LuminaPlayer.Tests/LuminaPlayer.Tests.csproj
+
+# Externalized heavy binary assets synced via tools/assets/sync-cos-assets.py (Tencent COS)
+ar/content/stages/*/premiere/*.glb
+ar/content/stages/*/premiere/*.hdr
+ar/content/stages/*/premiere/*.4dv
+ar/content/stages/abyssal-aurora/audio/*.ogg
+ar/content/stages/abyssal-aurora/audio/*.m4a
+ar/content/stages/abyssal-aurora/audio/*.wav
+ar/content/stages/cyber-observatory/audio/*.ogg
+ar/content/stages/cyber-observatory/audio/*.m4a
+ar/content/stages/cyber-observatory/audio/*.wav
+ar/content/stages/prism-nova/audio/*.ogg
+ar/content/stages/prism-nova/audio/*.m4a
+ar/content/stages/prism-nova/audio/*.wav
+ar/content/environments/*/*.jpg
+ar/vendor/objects/hand_landmarker.task
+ar/vendor/objects/wasm/vision_wasm_internal.wasm
+ar/vendor/objects/wasm/vision_wasm_nosimd_internal.wasm
+ar/content/id01/model.ftc
+tools/stages/font-source/NotoSerifSC\[wght\].ttf
+tools/stages/sources/*/*.blend

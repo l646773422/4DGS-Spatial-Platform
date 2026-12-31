@@ -1280,7 +1280,7 @@ namespace Lumina.Tests
                 Assert(real.ContainsFile("ar/content/objects/display-table.ply"), "Bundle missing display-table.ply");
                 Assert(real.ContainsFile("ar/content/stages/steppe-horizon/audio/main.ogg"), "Bundle missing steppe-horizon audio");
                 Assert(real.ContainsFile("ar/content/stages/snowfield-sunrise/audio/main.ogg"), "Bundle missing snowfield-sunrise audio");
-                Assert(real.ContainsFile("ar/content/stages/basketball-arena/audio/main.ogg"), "Bundle missing basketball-arena audio");
+                Assert(real.ContainsFile("ar/content/stages/dunhuang-grotto/audio/main.ogg"), "Bundle missing dunhuang-grotto audio (shared by basketball-arena)");
                 foreach (var s in real.Shows)
                 {
                     Assert(real.ContainsFile($"ar/xr/review/{s.StageId}.jpg"), $"Bundle missing cover for {s.StageId}");
@@ -2072,7 +2072,10 @@ namespace Lumina.Tests
             AssertNear(gains["Sponza_CourtyardBrick_Main"], 1.22f, 0.01f, "Sponza_CourtyardBrick_Main albedoGain");
 
             // 3. Shared audio.sourceStageId resolution for all 6 Stage 4A stages (prevents LAN 404s)
-            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("basketball-arena") == "basketball-arena", "basketball-arena audio");
+            Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("basketball-arena") == "dunhuang-grotto", "basketball-arena audio");
+            Assert(Stage4StageRegistry.ResolveDefaultHdrSourceStageId("basketball-arena") == "dunhuang-grotto", "basketball-arena hdr");
+            Assert(Stage4StageRegistry.ResolveDefaultHdrSourceStageId("sponza-courtyard") == "cycles-alpine", "sponza-courtyard hdr");
+            Assert(Stage4StageRegistry.ResolveDefaultHdrSourceStageId("xiata-valley") == "cycles-alpine", "xiata-valley hdr");
             Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("sponza-courtyard") == "steppe-horizon", "sponza-courtyard audio");
             Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("xiata-valley") == "steppe-horizon", "xiata-valley audio");
             Assert(Stage4StageRegistry.ResolveDefaultAudioSourceStageId("bistro-plaza") == "steppe-horizon", "bistro-plaza audio");
