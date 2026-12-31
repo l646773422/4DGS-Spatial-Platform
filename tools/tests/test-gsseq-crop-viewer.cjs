@@ -102,7 +102,9 @@ async function run() {
     await page.locator('#budgetInput').dispatchEvent('change');
     await page.waitForFunction(() => document.getElementById('alphaKept')?.textContent === '400');
 
-    // Verify default export target is local-media and filename auto-filled
+    // Verify default export target is pure-Web 'browser', while serve.py makes 'local-media' available
+    assert.equal(await page.locator('#exportTarget').inputValue(), 'browser');
+    await page.selectOption('#exportTarget', 'local-media');
     assert.equal(await page.locator('#exportTarget').inputValue(), 'local-media');
     const autoName = await page.locator('#exportName').inputValue();
     assert.ok(autoName.includes('helix-demo') && autoName.includes('max400'), 'Unexpected autoName: ' + autoName);
@@ -139,7 +141,8 @@ async function run() {
     assert.equal(await value('max'), 400);
     assert.equal(await text('alphaValue'), '不限');
 
-    // 2. Test empty crop (alpha=0.999) readable Chinese error message
+    // 2. Test empty crop (alpha=0.999) readable Chinese error message (via local-media target)
+    await page.selectOption('#exportTarget', 'local-media');
     await page.click('#filterModeAlpha');
     await page.fill('#alphaInput', '0.999');
     await page.locator('#alphaInput').dispatchEvent('change');
@@ -152,6 +155,8 @@ async function run() {
     await page.setInputFiles('#file', localFile);
     await waitReady(1);
     assert.equal(await value('points'), 600);
+    assert.equal(await page.locator('#exportTarget').inputValue(), 'browser');
+    await page.selectOption('#exportTarget', 'dist');
     assert.equal(await page.locator('#exportTarget').inputValue(), 'dist');
     await page.click('#filterModeAlpha');
     await page.click('#alphaPresets button[data-alpha="0.12"]');
@@ -177,15 +182,17 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('max')?.textContent === '450');
     assert.equal(await value('max'), 450);
 
-    // 4. Read-only / unsupported host (TheatreHandler wifi) shows clear Chinese error
+    // 4. Read-only / unsupported host (TheatreHandler wifi) defaults to browser save; picking server target shows clear Chinese guidance
     await page.goto(wifi + '/ar/viewer/?media=helix-demo');
     await waitReady(1);
+    assert.equal(await page.locator('#exportTarget').inputValue(), 'browser');
+    await page.selectOption('#exportTarget', 'local-media');
     await page.fill('#budgetInput', '400');
     await page.locator('#budgetInput').dispatchEvent('change');
     await page.click('#exportBtn');
     await page.waitForFunction(() => document.getElementById('exportStatus')?.classList.contains('err'));
     const errText = await text('exportStatusText');
-    assert.ok(errText.includes('serve.py') || errText.includes('未提供') || errText.includes('失败'), errText);
+    assert.ok(errText.includes('浏览器本地保存') || errText.includes('serve.py') || errText.includes('未提供') || errText.includes('失败'), errText);
 
     assert.deepEqual(pageErrors, []);
     console.log('PASS: test-gsseq-crop-viewer.cjs (local-media export, conflict guard, empty guard, local upload -> dist export, one-click preview, read-only host error)');
