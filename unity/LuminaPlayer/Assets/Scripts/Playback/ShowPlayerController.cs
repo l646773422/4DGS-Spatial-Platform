@@ -54,7 +54,15 @@ namespace Lumina.Playback
         public string lanServerUrl = "http://127.0.0.1:8765";
         public bool autoLoadOnStart = true;
         public bool startInCinemaLobby = true;
-        public bool showDebugHud = false;
+        public bool showDebugHud = DebugHudConfig.DefaultVisible;
+        public bool showLegacyOnGui = false;
+
+        private LuminaBuildInfoData _buildInfo = new LuminaBuildInfoData();
+        private string _activeActorSourceFile = "";
+        private string _activeActorSourceStrategy = "";
+        private bool _activeActorIsFallback;
+        private string _activeActorFallbackReason = "";
+        private string _incomingActorSourceStrategy = "";
 
         private LuminaLanClient _lanClient;
         private LuminaAssetStore _assetStore;
@@ -126,6 +134,16 @@ namespace Lumina.Playback
         public bool IsStandby => _standby;
         public bool IsPlaying => _playing;
         public bool IsMuted => _muted;
+        public bool DebugHudVisible => showDebugHud;
+        public bool WorldHudPanelActive => worldHud != null && worldHud.IsPanelActive;
+        public LuminaBuildInfoData BuildInfo => _buildInfo;
+        public string BuildVersionLobbyBanner => LuminaBuildInfo.FormatLobbyBanner(_buildInfo, _assetStore?.Manifest);
+        public string EffectiveBundleSummary => LuminaBuildInfo.ResolveEffectiveBundleSummary(_buildInfo, _assetStore?.Manifest);
+        public bool BuildBundleHealthy => LuminaBuildInfo.IsBundleHealthy(_buildInfo, _assetStore?.Manifest);
+        public string ActiveActorSourceSummary => DebugHudConfig.FormatActorSourceLine(
+            _activeActorSourceFile, _activeActorSourceStrategy, _activeActorIsFallback, _activeActorFallbackReason);
+        public bool ActiveActorIsFallback => _activeActorIsFallback;
+        public string ActiveActorFallbackReason => _activeActorFallbackReason;
         public bool DirectorConnected => directorClient != null && directorClient.IsConnected;
         public string DirectorClientId => directorClient?.ClientId ?? "";
         public string DirectorDeviceName => directorClient?.DeviceName ?? "";
@@ -254,6 +272,7 @@ namespace Lumina.Playback
             }
 
             WireCinemaAndDockEvents();
+            LoadBuildInfoAndDebugHudPreference();
             LoadPersistedQualitySettings();
 
             string visualOutDir = GetCommandLineArg("-lumina-visual-test");
@@ -282,6 +301,7 @@ namespace Lumina.Playback
                 cinemaLobby.OnShowSelected += showId => _ = EnterTheatreShowAsync(showId);
                 cinemaLobby.OnToggleGuide += ToggleGestureGuide;
                 cinemaLobby.OnToggleQuality += ToggleQualityPanel;
+                cinemaLobby.OnToggleDebugHud += () => ToggleDebugHud(persist: true);
                 cinemaLobby.OnToggleMute += ToggleMute;
                 cinemaLobby.OnToggleComfort += ToggleComfort;
                 cinemaLobby.OnExitCinema += ExitApplicationCleanly;
@@ -374,6 +394,7 @@ namespace Lumina.Playback
                 stageDock.OnToggleWaterReflection += ToggleWaterReflection;
                 stageDock.OnToggleActorFusion += ToggleActorFusion;
                 stageDock.OnToggleQuality += ToggleQualityPanel;
+                stageDock.OnToggleDebugHud += () => ToggleDebugHud(persist: true);
                 stageDock.OnToggleGuide += ToggleGestureGuide;
                 stageDock.OnToggleSandbox += () =>
                 {
@@ -699,7 +720,36 @@ namespace Lumina.Playback
             if (_muted == muted) return;
             _muted = muted;
             audioController?.SetMuted(_muted);
-            cinemaLobby?.SyncSettings(_muted, _reducedMotion);
+            cinemaLobby?.SyncSettings(_muted, _reducedMotion, showDebugHud);
+        }
+
+        private void LoadBuildInfoAndDebugHudPreference()
+        {
+            TextAsset ta = Resources.Load<TextAsset>(LuminaBuildInfo.ResourceName);
+            _buildInfo = LuminaBuildInfo.ParseJson(ta != null ? ta.text : null);
+            bool persisted = DebugHudConfig.ResolvePersistedState(
+                PlayerPrefs.HasKey(DebugHudConfig.PlayerPrefsKey),
+                PlayerPrefs.GetInt(DebugHudConfig.PlayerPrefsKey, 0));
+            SetDebugHudVisible(persisted, persist: false);
+            Debug.Log($"[Lumina.Build] {BuildVersionLobbyBanner} | DebugHud={(showDebugHud ? "ON" : "OFF")}");
+        }
+
+        public void SetDebugHudVisible(bool visible, bool persist = true)
+        {
+            showDebugHud = visible;
+            if (persist)
+            {
+                PlayerPrefs.SetInt(DebugHudConfig.PlayerPrefsKey, DebugHudConfig.EncodePersistedState(visible));
+                PlayerPrefs.Save();
+            }
+            worldHud?.SetVisibility(showDebugHud, !_inCinemaLobby);
+            cinemaLobby?.SyncSettings(_muted, _reducedMotion, showDebugHud);
+        }
+
+        public void ToggleDebugHud(bool persist = true)
+        {
+            SetDebugHudVisible(!showDebugHud, persist);
+            Debug.Log($"[Lumina.DebugHud] Toggled -> {(showDebugHud ? "ON" : "OFF")}");
         }
 
         public void DirectorPlay()
@@ -862,7 +912,9 @@ namespace Lumina.Playback
             }
 
             orbitCamera?.ResetToPremiereSeat(inCinemaLobby: true);
-            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion, _lanClient, _localRepoRoot, _cts.Token, _assetStore);
+            worldHud?.SetVisibility(showDebugHud, inTheatre: false);
+            cinemaLobby?.SetBuildVersionBanner(BuildVersionLobbyBanner, BuildBundleHealthy);
+            cinemaLobby?.OpenLobby(_availableShows, _defaultShowId, _muted, _reducedMotion, _lanClient, _localRepoRoot, _cts.Token, _assetStore, debugHudVisible: showDebugHud);
             UpdateLobbyLanStatusUi();
             _statusText = "星穹影院大厅 · 请选择剧目";
         }
@@ -922,6 +974,7 @@ namespace Lumina.Playback
                     cinemaLobby?.CloseLobby();
                     interactionGuide?.SetOpen(false);
                     qualitySettingsPanel?.SetOpen(false);
+                    worldHud?.SetVisibility(showDebugHud, inTheatre: true);
                     _input.ResetPinchArmed();
                     if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
                         xrOrigin.RecenterToPremiereSeat();
@@ -1039,6 +1092,7 @@ namespace Lumina.Playback
             CancellationToken ct = _actorSwapCts.Token;
 
             SequenceStreamer incomingStreamer = null;
+            string incomingStrategy = "remote-lan";
             try
             {
                 bool filterIso = _blueprint != null && _blueprint.Cast.Count > 0 && _blueprint.Cast[0].FilterIsolatedSplats;
@@ -1055,6 +1109,7 @@ namespace Lumina.Playback
                         _actorSwap.NotifyLoadFailed(swapGen);
                         return;
                     }
+                    incomingStrategy = src.Strategy;
 
                     GsseqManifest manifest = await Task.Run(() =>
                     {
@@ -1126,6 +1181,7 @@ namespace Lumina.Playback
                 _incomingGsseqStreamer = incomingStreamer;
                 incomingStreamer = null;
                 _incomingSwapFrame = inFrame;
+                _incomingActorSourceStrategy = incomingStrategy;
                 _incomingAlignedLocalPos = baseLocalPos + rotatedOffset;
                 _incomingLocalRot = baseLocalRot;
                 _incomingTargetHeight = targetH;
@@ -1210,6 +1266,10 @@ namespace Lumina.Playback
             }
 
             audioController?.PlayStageStinger(6, 0.30f);
+            _activeActorSourceFile = StageActorCasting.ResolveFileName(_actorSwap.CurrentSource);
+            _activeActorSourceStrategy = _incomingActorSourceStrategy;
+            _activeActorIsFallback = false;
+            _activeActorFallbackReason = "";
             _statusText = $"换装就绪: {ActiveActorName} (第 {lockedFrame} 帧)";
             Debug.Log($"[Lumina.Swap] Promoted incoming actor -> {ActiveActorId} ({ActiveActorName}) locked at frame {lockedFrame}/{CurrentActorTotalFrames} (splats={nextFrame.Count:N0})");
         }
@@ -1579,20 +1639,35 @@ namespace Lumina.Playback
                 if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
                 if (!loaded)
                 {
-                    Debug.LogWarning($"[Lumina.Actor] Authoritative bundle GSSEQ '{cast.Source.SourceId}' unavailable; falling back to catalog actor.");
+                    string reason = !string.IsNullOrWhiteSpace(_assetStore?.LastGsseqResolveFailureReason)
+                        ? _assetStore.LastGsseqResolveFailureReason
+                        : $"missing-{StageActorCasting.ResolveFileName(cast.Source)}";
+                    _activeActorSourceFile = "FTC1 (id01)";
+                    _activeActorSourceStrategy = "fallback";
+                    _activeActorIsFallback = true;
+                    _activeActorFallbackReason = reason;
+                    Debug.LogWarning($"[Lumina.Actor] Authoritative bundle GSSEQ '{cast.Source.SourceId}' unavailable ({reason}); falling back to catalog actor FTC1 (id01).");
                     var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync("id01", ct);
                     if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
                     if (bytes != null && bytes.Length > 8)
-                        await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FTC1 Fallback", ct);
+                        await LoadFtcBytesAsync(bytes, cal, $"Show: {_blueprint.Title} | FALLBACK: FTC1 (id01) [{reason}]", ct);
                 }
             }
             else if (cast.Source.Kind == "local-media" && !string.IsNullOrEmpty(cast.Source.MediaId) && _lanClient != null && _lanClient.IsReachable)
             {
+                _activeActorSourceFile = cast.Source.MediaId;
+                _activeActorSourceStrategy = "remote-lan";
+                _activeActorIsFallback = false;
+                _activeActorFallbackReason = "";
                 await LoadRemoteSequenceAsync(cast.Source.MediaId, cast.FilterIsolatedSplats, $"Show: {_blueprint.Title}", ct);
             }
             else
             {
                 string assetId = cast.Source.AssetId ?? "id01";
+                _activeActorSourceFile = $"FTC1 ({assetId})";
+                _activeActorSourceStrategy = "catalog-ftc";
+                _activeActorIsFallback = false;
+                _activeActorFallbackReason = "";
                 var (bytes, cal) = await LoadCatalogActorOfflineFirstAsync(assetId, ct);
                 if (gen != _showLoadGeneration || ct.IsCancellationRequested) return;
                 if (bytes != null && bytes.Length > 8)
@@ -1674,7 +1749,11 @@ namespace Lumina.Playback
                 _lastUploadedGsseqFrame = 0;
                 _actorAnimClockSec = 0.0;
                 _gsseqStreamer.SchedulePrefetch(0);
-                Debug.Log($"[Lumina.Actor] Loaded Wave 2 GSSEQ '{fileName}' via {gsseqSrc.Strategy} (v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, f0={f0.Count:N0} pts, offset={gsseqSrc.BaseOffset})");
+                _activeActorSourceFile = fileName;
+                _activeActorSourceStrategy = gsseqSrc.Strategy;
+                _activeActorIsFallback = false;
+                _activeActorFallbackReason = "";
+                Debug.Log($"[Lumina.Actor] Loaded Wave 3 GSSEQ '{fileName}' via {gsseqSrc.Strategy} (v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f @ {manifest.Fps:F1}fps, f0={f0.Count:N0} pts, offset={gsseqSrc.BaseOffset})");
                 _statusText = $"{labelPrefix} | {StageActorCasting.FormatDisplayName(source)} (v{manifest.Version}, {f0.Count:N0} pts)";
                 return true;
             }
@@ -1911,8 +1990,7 @@ namespace Lumina.Playback
 
             if (_input.ToggleHudPressed)
             {
-                showDebugHud = !showDebugHud;
-                if (worldHud != null) worldHud.visibleInXr = !worldHud.visibleInXr;
+                ToggleDebugHud(persist: true);
             }
             if (_input.MutePressed) ToggleMute();
             if (_input.ToggleGuidePressed) ToggleGestureGuide();
@@ -2162,6 +2240,7 @@ namespace Lumina.Playback
                     SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive),
                     WaterReflection = waterReflectionEnabled,
                     ActorFusion = actorFusionEnabled,
+                    DebugHudVisible = showDebugHud,
                     CanSwapActor = HasSwapRoster,
                     IsSwappingActor = _actorSwap.IsSwapping,
                     SwapActorName = _actorSwap.CurrentActorDisplayName,
@@ -2431,7 +2510,7 @@ namespace Lumina.Playback
                 }
             }
 
-            if (worldHud != null && worldHud.visibleInXr)
+            if (worldHud != null && showDebugHud && !_inCinemaLobby)
             {
                 int splats = actorRenderer != null ? actorRenderer.SplatCount : 0;
                 string rec = benchRecorder != null && benchRecorder.IsRecording ? " [REC]" : "";
@@ -2440,17 +2519,20 @@ namespace Lumina.Playback
                     : "";
                 string xray = interactionController != null ? interactionController.ActiveXrayLabel : "Off";
                 string palm = interactionController != null && interactionController.PalmModeActive ? "Palm" : "Stage";
+                string header = LuminaBuildInfo.FormatDebugHeader(_buildInfo, _assetStore?.Manifest);
+                string showTitle = _blueprint != null && !string.IsNullOrWhiteSpace(_blueprint.Title) ? _blueprint.Title : "LUMINA";
+                string actorLine = ActiveActorSourceSummary;
                 worldHud.SetText(
-                    $"Lumina Native{rec}\n{_statusText}\n" +
+                    $"{header}{rec}\n" +
+                    $"Show: {showTitle} | {actorLine}\n" +
                     $"FPS: {_smoothedFps:F1} | Splats: {splats:N0} | {timing}\n" +
-                    $"X-Ray: {xray} | Scale: {palm} | Props: {(propManager != null ? propManager.ActivePropCount : 0)}\n" +
-                    $"A:Play B:Show LTrig:XRay LGrip:Palm RTrig:Ignite/Grab");
+                    $"X-Ray: {xray} | Scale: {palm} | Props: {(propManager != null ? propManager.ActivePropCount : 0)} | F3/影院可关");
             }
         }
 
         private void OnGUI()
         {
-            if (!showDebugHud) return;
+            if (!showLegacyOnGui) return;
             GUILayout.BeginArea(new Rect(14, 14, 540, 320), GUI.skin.box);
             GUILayout.Label("<b>Lumina Native Player (Unity 6 + Stages + VFX + Interactions)</b>");
             GUILayout.Label($"Status: {_statusText}");

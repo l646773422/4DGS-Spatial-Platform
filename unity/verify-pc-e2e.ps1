@@ -150,7 +150,10 @@ try {
         $expectedOrder = @("yangshuo-karst", "xiata-ancient-path", "heidu-mountain", "coastal-retreat", "madagascar-island", "seychelles-beach", "snowfield-sunrise", "basketball-arena")
         $actualOrder = @($readyState.shows | ForEach-Object { $_.id })
         Assert-True (($actualOrder -join ",") -eq ($expectedOrder -join ",")) "Wave 3 Page 1 Flagship 8 order matches spec (got: $($actualOrder -join ', '))"
+        Assert-True ($null -ne $readyState.buildInfo -and -not [string]::IsNullOrWhiteSpace($readyState.buildInfo.commit) -and $readyState.buildInfo.commit -ne "0000000" -and -not [string]::IsNullOrWhiteSpace($readyState.buildInfo.builtAt) -and $readyState.buildInfo.bundleSummary -match "离线8套") "Wave 3b BuildInfo stamped in lobby (banner=$($readyState.buildInfo.lobbyBanner))"
+        Assert-True ($readyState.debugHudVisible -eq $false -and $readyState.worldHudActive -eq $false) "Wave 3b Debug HUD defaults to OFF on startup (debugHudVisible=$($readyState.debugHudVisible), worldHudActive=$($readyState.worldHudActive))"
         Start-Sleep -Milliseconds 350
+        Save-AutoScreenshot "wave3b_lobby_version_and_debug_toggle.png" | Out-Null
         Save-AutoScreenshot "wave3_lobby_new_page1.png" | Out-Null
         Save-AutoScreenshot "01_lobby_offline.png" | Out-Null
     }
@@ -281,7 +284,21 @@ try {
     Start-Sleep -Milliseconds 300
     $atmoOn = Invoke-AutoGet "/state" 5
     Assert-True ($atmoOn.atmosphereEnabled -eq $true -and $atmoOn.atmosphereActive -eq $true) "NativeStageAtmosphere cleanly toggled ON"
+    Assert-True ($atmoOn.debugHudVisible -eq $false -and $atmoOn.worldHudActive -eq $false -and $atmoOn.activeActorIsFallback -eq $false -and $atmoOn.activeActorSource -match "DH_Solo_PCG_gold_SH0_v4\.gsseq") "Wave 3b clean stage: Debug HUD hidden & real Gold GSSEQ loaded ($($atmoOn.activeActorSource))"
+    Save-AutoScreenshot "wave3b_stage_clean_hud_hidden.png" | Out-Null
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
+
+    # Wave 3b: Toggle Debug HUD ON -> verify floating panel with version + real .gsseq source -> toggle back OFF
+    $rHudOn = Invoke-AutoAction @{ action = "set_debug_hud"; enabled = $true }
+    Assert-True ($rHudOn.ok -eq $true -and $rHudOn.debugHudVisible -eq $true) "Wave 3b toggled Debug HUD ON"
+    Start-Sleep -Milliseconds 450
+    $hudOnSt = Invoke-AutoGet "/state" 5
+    Assert-True ($hudOnSt.debugHudVisible -eq $true -and $hudOnSt.worldHudActive -eq $true) "Wave 3b floating WorldSpaceHud active with build stamp & actor source (worldHudActive=$($hudOnSt.worldHudActive), actor=$($hudOnSt.activeActorSource))"
+    Save-AutoScreenshot "wave3b_stage_debug_hud_shown_with_version.png" | Out-Null
+    $rHudOff = Invoke-AutoAction @{ action = "set_debug_hud"; enabled = $false }
+    Start-Sleep -Milliseconds 250
+    $hudOffSt = Invoke-AutoGet "/state" 5
+    Assert-True ($rHudOff.ok -eq $true -and $hudOffSt.debugHudVisible -eq $false -and $hudOffSt.worldHudActive -eq $false) "Wave 3b toggled Debug HUD back OFF cleanly"
 
     # Step 3A-Wave1: Yangshuo Boat + Cormorant Bird Close-Up (Boss Fig 2) & Drifting Clouds t0 -> t4 (4s delta)
     Write-Host "`n[Step 3A] Wave 1: Yangshuo Boat/Duck Close-Up (Boss Fig 2) & Drifting Clouds (t0 -> t4)" -ForegroundColor Yellow

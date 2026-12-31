@@ -52,6 +52,7 @@ namespace Lumina.Cinema
         public event Action OnToggleComfort;
         public event Action OnToggleGuide;
         public event Action OnToggleQuality;
+        public event Action OnToggleDebugHud;
         public event Action OnExitCinema;
         public event Action OnScanLanRequested;
 
@@ -130,22 +131,27 @@ namespace Lumina.Cinema
         private Transform _paginationBarTransform;
         private Transform _utilityBarTransform;
         private Transform _lanBarTransform;
+        private Transform _versionBarTransform;
         private Text _marqueeTitle;
         private Text _marqueeSub;
         private Text _pageIndicatorText;
         private Text _lanStatusText;
+        private Text _versionBannerText;
         private float _focusAngle;
         private float _focusStrength;
         private string _loadingShowId;
         private string _loadingTitle;
         private bool _muted;
         private bool _reducedMotion;
+        private bool _debugHudVisible = DebugHudConfig.DefaultVisible;
         private float _lobbyOpenedAt;
         private float _hoverDwellSec;
         private float _cardHeight = 0.59f;
         private float _lastAppliedEyeY = -999f;
         private string _lanStatusLabel = "离线旗舰模式 · 8 套剧目就绪";
         private bool _lanConnected;
+        private string _buildVersionBanner = "构建版本：dev@0000000";
+        private bool _buildBundleHealthy = true;
 
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
@@ -211,6 +217,19 @@ namespace Lumina.Cinema
             }
         }
 
+        public void SetBuildVersionBanner(string banner, bool bundleHealthy = true)
+        {
+            _buildVersionBanner = string.IsNullOrWhiteSpace(banner) ? "构建版本：dev@0000000" : banner.Trim();
+            _buildBundleHealthy = bundleHealthy;
+            if (_versionBannerText != null)
+            {
+                _versionBannerText.text = _buildVersionBanner;
+                _versionBannerText.color = _buildBundleHealthy
+                    ? LuminaUiHelper.Hex(0xDCE6F7)
+                    : LuminaUiHelper.Hex(0xFF9E9E);
+            }
+        }
+
         public void OpenLobby(
             IReadOnlyList<RemoteShowSummary> shows,
             string defaultShowId,
@@ -219,11 +238,13 @@ namespace Lumina.Cinema
             LuminaLanClient lanClient = null,
             string localRepoRoot = null,
             CancellationToken ct = default,
-            LuminaAssetStore assetStore = null)
+            LuminaAssetStore assetStore = null,
+            bool debugHudVisible = false)
         {
             ClearLobby();
             _muted = muted;
             _reducedMotion = reducedMotion;
+            _debugHudVisible = debugHudVisible;
             _loadingShowId = null;
             _loadingTitle = null;
             HoveredItemId = null;
@@ -257,6 +278,7 @@ namespace Lumina.Cinema
             BuildPaginationBar();
             BuildUtilityBar();
             BuildLanStatusBar();
+            BuildVersionBar();
             ApplyEyeHeightLayout(ResolveCurrentEyeY());
             RefreshPaginationVisuals();
             RefreshUtilityLabels();
@@ -387,6 +409,12 @@ namespace Lumina.Cinema
                 Vector3 lp = _lanBarTransform.localPosition;
                 _lanBarTransform.localPosition = new Vector3(lp.x, layout.LanBadgeY, lp.z);
             }
+            if (_versionBarTransform != null)
+            {
+                Vector3 vp = _versionBarTransform.localPosition;
+                float vy = Mathf.Max(0.08f, layout.LanBadgeY - 0.115f);
+                _versionBarTransform.localPosition = new Vector3(vp.x, vy, vp.z);
+            }
         }
 
         public void CloseLobby()
@@ -407,9 +435,15 @@ namespace Lumina.Cinema
 
         public void SyncSettings(bool muted, bool reducedMotion)
         {
-            if (_muted == muted && _reducedMotion == reducedMotion) return;
+            SyncSettings(muted, reducedMotion, _debugHudVisible);
+        }
+
+        public void SyncSettings(bool muted, bool reducedMotion, bool debugHudVisible)
+        {
+            if (_muted == muted && _reducedMotion == reducedMotion && _debugHudVisible == debugHudVisible) return;
             _muted = muted;
             _reducedMotion = reducedMotion;
+            _debugHudVisible = debugHudVisible;
             RefreshUtilityLabels();
         }
 
@@ -552,6 +586,7 @@ namespace Lumina.Cinema
                 else if (hitId == "mute") OnToggleMute?.Invoke();
                 else if (hitId == "guide") OnToggleGuide?.Invoke();
                 else if (hitId == "quality") OnToggleQuality?.Invoke();
+                else if (hitId == "debug_hud") OnToggleDebugHud?.Invoke();
                 else if (hitId == "comfort") OnToggleComfort?.Invoke();
                 else if (hitId == "scan_lan") OnScanLanRequested?.Invoke();
                 else if (hitId == "page_prev") PreviousPage();
@@ -1068,9 +1103,9 @@ namespace Lumina.Cinema
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1680f, 152f);
-            float barWidth = UtilityW * 1.42f;
-            rt.localScale = Vector3.one * (barWidth / 1680f);
+            rt.sizeDelta = new Vector2(1920f, 152f);
+            float barWidth = UtilityW * 1.58f;
+            rt.localScale = Vector3.one * (barWidth / 1920f);
 
             Texture2D barTex = LuminaUiHelper.CreateRoundedPillTexture(
                 512, 96,
@@ -1085,7 +1120,7 @@ namespace Lumina.Cinema
                 256, 80, Color.white, Color.white, Color.white, 0.46f);
             _ownedTextures.Add(cellTex);
 
-            string[] ids = { "guide", "quality", "mute", "comfort", "exit" };
+            string[] ids = { "guide", "quality", "debug_hud", "mute", "comfort", "exit" };
             float cellW = barWidth / ids.Length;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -1094,8 +1129,8 @@ namespace Lumina.Cinema
 
                 var bg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"CellBg_{ids[i]}", cellTex,
                     new Color(1f, 1f, 1f, 0f),
-                    new Vector2(x0 + 0.010f, 0.14f), new Vector2(x1 - 0.010f, 0.86f), Vector2.zero, Vector2.zero);
-                var lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"CellLbl_{ids[i]}", ids[i], 34,
+                    new Vector2(x0 + 0.008f, 0.14f), new Vector2(x1 - 0.008f, 0.86f), Vector2.zero, Vector2.zero);
+                var lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"CellLbl_{ids[i]}", ids[i], 31,
                     LuminaUiHelper.Hex(0xEEF3FC), TextAnchor.MiddleCenter,
                     new Vector2(x0, 0f), new Vector2(x1, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
@@ -1161,6 +1196,41 @@ namespace Lumina.Cinema
             _utilCells.Add(new UtilityCellEntry { Id = "scan_lan", Collider = col, Bg = scanBg, Label = scanLbl });
         }
 
+        private void BuildVersionBar()
+        {
+            var barRoot = new GameObject("CinemaBuildVersionBar");
+            barRoot.transform.SetParent(_lobbyRoot.transform, false);
+            barRoot.transform.localPosition = new Vector3(0f, UtilityY - 0.275f, UtilityZUnity);
+            barRoot.transform.localRotation = Quaternion.Euler(UtilityTiltDeg, 0f, 0f);
+            _versionBarTransform = barRoot.transform;
+
+            const float barW = 1.66f;
+            const int pxW = 1660;
+            const int pxH = 84;
+
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(barRoot.transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(pxW, pxH);
+            rt.localScale = Vector3.one * (barW / pxW);
+
+            Texture2D pillTex = LuminaUiHelper.CreateRoundedPillTexture(
+                512, 64,
+                LuminaUiHelper.Hex(0x0B1324, 0.82f),
+                LuminaUiHelper.Hex(0x060A15, 0.88f),
+                LuminaUiHelper.Hex(0xA6C4E8, 0.36f), 0.46f);
+            _ownedTextures.Add(pillTex);
+            LuminaUiHelper.AddUiRawImage(canvasGo.transform, "VersionBg", pillTex, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            _versionBannerText = LuminaUiHelper.AddUiText(canvasGo.transform, "VersionText", _buildVersionBanner, 26,
+                _buildBundleHealthy ? LuminaUiHelper.Hex(0xDCE6F7) : LuminaUiHelper.Hex(0xFF9E9E),
+                TextAnchor.MiddleCenter,
+                new Vector2(0.025f, 0f), new Vector2(0.975f, 1f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+        }
+
         private void RefreshMarqueeText(PosterCardEntry hoveredCard)
         {
             if (_marqueeTitle == null || _marqueeSub == null) return;
@@ -1209,6 +1279,13 @@ namespace Lumina.Cinema
                 _marqueeSub.text = "一键切换流畅/均衡/高清，实时调节缩放、MSAA、FFR 与舞台特效";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
             }
+            else if (HoveredItemId == "debug_hud")
+            {
+                _marqueeTitle.text = _debugHudVisible ? "关闭调试信息浮窗" : "开启调试信息浮窗";
+                _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
+                _marqueeSub.text = "控制演出内左上角帧率、构建版本与演员数据源面板（默认关闭）";
+                _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
+            }
             else if (HoveredItemId == "page_prev" || HoveredItemId == "page_next")
             {
                 _marqueeTitle.text = HoveredItemId == "page_prev" ? "浏览上一页剧目" : "浏览下一页剧目";
@@ -1245,6 +1322,7 @@ namespace Lumina.Cinema
                 bool focused = HoveredItemId == u.Id;
                 if (u.Id == "guide") u.Label.text = "交互指引";
                 else if (u.Id == "quality") u.Label.text = "画质设置";
+                else if (u.Id == "debug_hud") u.Label.text = DebugHudConfig.FormatLobbyToggleLabel(_debugHudVisible);
                 else if (u.Id == "mute") u.Label.text = _muted ? "声音已静音" : "声音开启";
                 else if (u.Id == "comfort") u.Label.text = _reducedMotion ? "低运动模式" : "标准动效";
                 else if (u.Id == "exit") u.Label.text = _exitConfirm.IsArmed ? "再次点击确认退出" : "退出影院";
@@ -1282,8 +1360,16 @@ namespace Lumina.Cinema
                 }
                 else
                 {
-                    u.Bg.color = u.Id == "scan_lan" ? new Color(1f, 1f, 1f, 0.14f) : new Color(1f, 1f, 1f, 0f);
-                    u.Label.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xFFB8C2) : LuminaUiHelper.Hex(0xEEF3FC);
+                    if (u.Id == "debug_hud" && _debugHudVisible)
+                    {
+                        u.Bg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.28f);
+                        u.Label.color = LuminaUiHelper.Hex(0xFFE7B3);
+                    }
+                    else
+                    {
+                        u.Bg.color = u.Id == "scan_lan" ? new Color(1f, 1f, 1f, 0.14f) : new Color(1f, 1f, 1f, 0f);
+                        u.Label.color = u.Id == "exit" ? LuminaUiHelper.Hex(0xFFB8C2) : LuminaUiHelper.Hex(0xEEF3FC);
+                    }
                 }
             }
         }
@@ -1524,10 +1610,12 @@ namespace Lumina.Cinema
             _paginationBarTransform = null;
             _utilityBarTransform = null;
             _lanBarTransform = null;
+            _versionBarTransform = null;
             _marqueeTitle = null;
             _marqueeSub = null;
             _pageIndicatorText = null;
             _lanStatusText = null;
+            _versionBannerText = null;
             if (_lobbyRoot != null) Destroy(_lobbyRoot);
             _lobbyRoot = null;
             if (_domeMat != null) Destroy(_domeMat);

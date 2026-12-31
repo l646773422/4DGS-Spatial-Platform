@@ -26,6 +26,7 @@ namespace Lumina.Cinema
         public bool SandboxProps;
         public bool WaterReflection;
         public bool ActorFusion;
+        public bool DebugHudVisible;
         public bool CanSwapActor;
         public bool IsSwappingActor;
         public string SwapActorName;
@@ -69,6 +70,7 @@ namespace Lumina.Cinema
         public event Action OnToggleQuality;
         public event Action OnToggleWaterReflection;
         public event Action OnToggleActorFusion;
+        public event Action OnToggleDebugHud;
         public event Action OnSwapActor;
 
         private sealed class DockCell
@@ -155,6 +157,7 @@ namespace Lumina.Cinema
             ("fusion",   0.102f),
             ("sandbox",  0.108f),
             ("quality",  0.084f),
+            ("debug",    0.088f),
             ("guide",    0.080f)
         };
 
@@ -356,6 +359,7 @@ namespace Lumina.Cinema
                 case "fusion":
                 case "sandbox":
                 case "quality":
+                case "debug":
                 case "guide":
                     DispatchAction(norm, seekFraction);
                     return true;
@@ -454,6 +458,7 @@ namespace Lumina.Cinema
                 case "fusion":   OnToggleActorFusion?.Invoke(); break;
                 case "sandbox":  OnToggleSandbox?.Invoke(); break;
                 case "quality":  OnToggleQuality?.Invoke(); break;
+                case "debug":    OnToggleDebugHud?.Invoke(); break;
                 case "guide":    OnToggleGuide?.Invoke(); break;
             }
         }
@@ -504,6 +509,7 @@ namespace Lumina.Cinema
                         case "fusion":   c.Label.text = st.ActorFusion ? "融合·开" : "融合·关"; break;
                         case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
                         case "quality":  c.Label.text = "画质"; break;
+                        case "debug":    c.Label.text = DebugHudConfig.FormatDockToggleLabel(st.DebugHudVisible); break;
                         case "guide":    c.Label.text = "指引"; break;
                     }
                 }
@@ -514,7 +520,7 @@ namespace Lumina.Cinema
                     else if (c.Id == "play") c.FocusBg.color = new Color(1f, 1f, 1f, 0.58f);
                     else if ((c.Id == "palm" && st.Palm) || (c.Id == "lens" && st.Lens) || (c.Id == "comfort" && st.ReducedMotion) ||
                              (c.Id == "sandbox" && st.SandboxProps) || (c.Id == "refl" && st.WaterReflection) || (c.Id == "fusion" && st.ActorFusion) ||
-                             (c.Id == "swap" && st.IsSwappingActor))
+                             (c.Id == "debug" && st.DebugHudVisible) || (c.Id == "swap" && st.IsSwappingActor))
                         c.FocusBg.color = LuminaUiHelper.Hex(0xF4D6A1, 0.72f);
                     else c.FocusBg.color = new Color(1f, 1f, 1f, 0f);
                 }

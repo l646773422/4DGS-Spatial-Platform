@@ -79,6 +79,9 @@ namespace Lumina.Tests
             Run("Wave 3: Page 1 Flagship 8 show order (yangshuo default, snowfield-sunrise #7, basketball-arena #8)", () => TestWave3FlagshipPage1Order(repoRoot));
             Run("Wave 3: Coastal Retreat forward anchor (zero table clip) & Xiata soft cloud opacity/crease removal", TestWave3CoastalRetreatAnchorAndXiataClouds);
             Run("Wave 3: UiFollowSmoothSolver frame-rate independence, zero reverse bounce & monotonic settle", TestWave3UiFollowSmoothSolver);
+            Run("Wave 3b: LuminaBuildInfo JSON round-trip, branch/bundle summary & missing-bundle warnings", TestWave3bBuildInfoAndFormatters);
+            Run("Wave 3b: DebugHudConfig default OFF, PlayerPrefs persistence & loud fallback actor formatting", TestWave3bDebugHudDefaultsAndActorSourceFormatting);
+            Run("Wave 3b: GsseqApkSliceResolver Android jar URI extraction & real 1.58 GiB APK STORED decode", TestWave3bGsseqApkRealAndAndroidUri);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -2395,6 +2398,116 @@ namespace Lumina.Tests
             sB.Step(camPos, DirForYaw(20f), targetDist, up, 1f / 120f, 16f);
             var pB = sB.Step(camPos, DirForYaw(20f), targetDist, up, 1f / 120f, 16f);
             AssertNear(pA.AngularErrorDeg, pB.AngularErrorDeg, 0.02f, "frame-rate independence");
+        }
+
+        private static void TestWave3bBuildInfoAndFormatters()
+        {
+            var src = new LuminaBuildInfoData
+            {
+                Version = "0.4.0",
+                Branch = "letumoon/unity-native-player",
+                Commit = "34786c1",
+                Dirty = false,
+                BuiltAt = "2026-12-31 11:45",
+                Platform = "PICO",
+                BundleShowCount = 8,
+                BundleGsseqCount = 3,
+                BundleHash = "ed0782a63006",
+                BundleSummary = LuminaBuildInfo.BuildBundleSummary(8, 3, "ed0782a63006")
+            };
+            string json = "\uFEFF" + LuminaBuildInfo.ToJson(src);
+            var parsed = LuminaBuildInfo.ParseJson(json);
+            Assert(parsed.Version == "0.4.0", "Version mismatch");
+            Assert(parsed.ShortBranch == "unity-native-player", $"ShortBranch expected unity-native-player, got '{parsed.ShortBranch}'");
+            Assert(parsed.Commit == "34786c1" && !parsed.Dirty && parsed.CommitBadge == "34786c1", "Commit badge mismatch");
+            Assert(parsed.BundleSummary == "离线8套 · ed0782a6", $"BundleSummary mismatch: '{parsed.BundleSummary}'");
+
+            string banner = LuminaBuildInfo.FormatLobbyBanner(parsed);
+            Assert(banner.Contains("unity-native-player@34786c1"), $"Banner missing branch@commit: {banner}");
+            Assert(banner.Contains("2026-12-31 11:45"), $"Banner missing timestamp: {banner}");
+            Assert(banner.Contains("离线8套 · ed0782a6"), $"Banner missing bundle summary: {banner}");
+            Assert(LuminaBuildInfo.IsBundleHealthy(parsed), "Healthy 8-show 3-gsseq bundle must report healthy");
+
+            string header = LuminaBuildInfo.FormatDebugHeader(parsed);
+            Assert(header.Contains("v0.4.0") && header.Contains("PICO") && header.Contains("34786c1"), $"Debug header mismatch: {header}");
+
+            // Missing .gsseq offline bundle (e.g. old Stage 3 APK or direct Editor build without sync-lumina-bundle.ps1)
+            string missingGsseqSummary = LuminaBuildInfo.BuildBundleSummary(8, 0, "abc12345");
+            Assert(missingGsseqSummary.Contains("缺离线.gsseq包"), $"Expected missing gsseq warning, got '{missingGsseqSummary}'");
+            string missingAllSummary = LuminaBuildInfo.BuildBundleSummary(0, 0, "");
+            Assert(missingAllSummary == "缺离线包", $"Expected '缺离线包', got '{missingAllSummary}'");
+
+            var emptyData = LuminaBuildInfo.ParseJson(null);
+            Assert(!LuminaBuildInfo.IsBundleHealthy(emptyData), "Missing build info must not report healthy");
+        }
+
+        private static void TestWave3bDebugHudDefaultsAndActorSourceFormatting()
+        {
+            Assert(DebugHudConfig.DefaultVisible == false, "Debug HUD must default to OFF (false)");
+            Assert(!DebugHudConfig.ResolvePersistedState(hasKey: false, storedValue: 1), "Fresh install (no key) must be OFF");
+            Assert(DebugHudConfig.ResolvePersistedState(hasKey: true, storedValue: 1), "Persisted ON must restore true");
+            Assert(!DebugHudConfig.ResolvePersistedState(hasKey: true, storedValue: 0), "Persisted OFF must restore false");
+            Assert(DebugHudConfig.FormatLobbyToggleLabel(false) == "调试信息: 关", "Lobby OFF label mismatch");
+            Assert(DebugHudConfig.FormatLobbyToggleLabel(true) == "调试信息: 开", "Lobby ON label mismatch");
+            Assert(DebugHudConfig.FormatDockToggleLabel(false) == "调试·关", "Dock OFF label mismatch");
+            Assert(DebugHudConfig.FormatDockToggleLabel(true) == "调试·开", "Dock ON label mismatch");
+
+            string apkLine = DebugHudConfig.FormatActorSourceLine("DH_Solo_PCG_gold_SH0_v4.gsseq", "android-apk-stored-slice", false);
+            Assert(apkLine == "Actor: DH_Solo_PCG_gold_SH0_v4.gsseq (APK)", $"APK actor line mismatch: {apkLine}");
+
+            string diskLine = DebugHudConfig.FormatActorSourceLine("LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq", "streaming-assets-disk", false);
+            Assert(diskLine == "Actor: LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq (OfflineBundle)", $"Disk actor line mismatch: {diskLine}");
+
+            string fbLine = DebugHudConfig.FormatActorSourceLine("FTC1 (id01)", "fallback", true, "missing-offline-bundle-manifest");
+            Assert(fbLine == "FALLBACK: FTC1 (id01) [missing-offline-bundle-manifest]", $"Fallback line mismatch: {fbLine}");
+        }
+
+        private static void TestWave3bGsseqApkRealAndAndroidUri()
+        {
+            // 1. Android jar:file:// URI extraction fallback
+            Assert(GsseqApkSliceResolver.TryExtractApkPathFromStreamingAssetsUri(
+                "jar:file:///data/app/~~MIOub/com.i3dv.luminaplayer-abc/base.apk!/assets", out string extractedApk),
+                "Failed to extract APK path from Android StreamingAssets URI");
+            Assert(extractedApk == "/data/app/~~MIOub/com.i3dv.luminaplayer-abc/base.apk", $"Unexpected APK path: {extractedApk}");
+            Assert(!GsseqApkSliceResolver.TryExtractApkPathFromStreamingAssetsUri("C:\\StreamingAssets", out _),
+                "Desktop path must not parse as jar:file:// URI");
+
+            // 2. Real 1.58 GiB Wave 3 PICO APK zero-copy STORED slice + live Frame 0 decode check
+            string picoDir = @"D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pico";
+            string apkPath = Path.Combine(picoDir, "LuminaPlayer-wave3-34786c1.apk");
+            if (File.Exists(apkPath))
+            {
+                using var fs = new FileStream(apkPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                Assert(fs.Length > 1_500_000_000L, $"Expected >1.5 GB APK, got {fs.Length}");
+
+                foreach (string rel in StageActorCasting.AuthoritativeGsseqBundleRelPaths)
+                {
+                    string apkEntry = "assets/LuminaBundle/" + rel;
+                    bool ok = GsseqApkSliceResolver.TryResolveStoredEntrySlice(fs, apkEntry, out long dataOffset, out long dataLen);
+                    Assert(ok, $"Failed to resolve STORED entry in real 1.58 GiB APK: {apkEntry}");
+                    Assert(dataOffset > 1_000_000L && dataLen > 100_000_000L,
+                        $"Invalid slice bounds for {apkEntry}: off={dataOffset}, len={dataLen}");
+
+                    var manifest = GsseqContainer.ParseFromStream(fs, Path.GetFileName(rel), dataOffset, dataLen);
+                    Assert(manifest.Version == 4 && manifest.Codec == "chunk-4dv" && manifest.Frames.Length >= 250,
+                        $"Unexpected manifest inside APK for {rel}: v{manifest.Version} {manifest.Codec} {manifest.Frames.Length}f");
+
+                    // Decode frame 0 straight from the raw APK byte offset (proving zero-copy Android playback end-to-end!)
+                    var f0Entry = manifest.Frames[0];
+                    byte[] payload = new byte[f0Entry.ByteLength];
+                    fs.Position = dataOffset + f0Entry.Offset;
+                    int read = 0;
+                    while (read < payload.Length)
+                    {
+                        int r = fs.Read(payload, read, payload.Length - read);
+                        Assert(r > 0, "Truncated frame 0 read inside APK");
+                        read += r;
+                    }
+                    using var decoded = GsseqContainer.DecodeFrame(manifest.Codec, payload, computeCalibration: true, usePool: true);
+                    Assert(decoded.Count > 20000 && decoded.Count <= 120000,
+                        $"Decoded frame 0 splat count out of range for {rel}: {decoded.Count}");
+                }
+            }
         }
     }
 }

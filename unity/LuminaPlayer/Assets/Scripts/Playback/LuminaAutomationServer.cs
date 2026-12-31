@@ -334,6 +334,7 @@ namespace Lumina.Playback
                 }
                 clickable.Add("guide");
                 clickable.Add("quality");
+                clickable.Add("debug_hud");
                 clickable.Add("mute");
                 clickable.Add("comfort");
                 clickable.Add("scan_lan");
@@ -353,6 +354,7 @@ namespace Lumina.Playback
                 clickable.Add("dock:fusion");
                 clickable.Add("dock:swap");
                 clickable.Add("dock:quality");
+                clickable.Add("dock:debug");
                 clickable.Add("dock:guide");
                 clickable.Add("dock:sandbox");
             }
@@ -378,10 +380,33 @@ namespace Lumina.Playback
                 }
             }
 
+            LuminaBuildInfoData bi = ctrl?.BuildInfo ?? new LuminaBuildInfoData();
+            var buildInfoObj = new JObject
+            {
+                ["version"] = bi.Version ?? LuminaBuildInfo.DefaultVersion,
+                ["branch"] = bi.Branch ?? "dev",
+                ["shortBranch"] = bi.ShortBranch,
+                ["commit"] = bi.Commit ?? "0000000",
+                ["dirty"] = bi.Dirty,
+                ["builtAt"] = bi.BuiltAt ?? "",
+                ["platform"] = bi.Platform ?? "PC",
+                ["bundleShowCount"] = bi.BundleShowCount,
+                ["bundleGsseqCount"] = bi.BundleGsseqCount,
+                ["bundleHash"] = bi.BundleHash ?? "",
+                ["bundleSummary"] = ctrl?.EffectiveBundleSummary ?? (bi.BundleSummary ?? ""),
+                ["lobbyBanner"] = ctrl?.BuildVersionLobbyBanner ?? LuminaBuildInfo.FormatLobbyBanner(bi)
+            };
+
             return new JObject
             {
                 ["ok"] = true,
                 ["mode"] = mode,
+                ["buildInfo"] = buildInfoObj,
+                ["debugHudVisible"] = ctrl != null && ctrl.DebugHudVisible,
+                ["worldHudActive"] = ctrl != null && ctrl.WorldHudPanelActive,
+                ["activeActorSource"] = ctrl?.ActiveActorSourceSummary ?? "",
+                ["activeActorIsFallback"] = ctrl != null && ctrl.ActiveActorIsFallback,
+                ["activeActorFallbackReason"] = ctrl?.ActiveActorFallbackReason ?? "",
                 ["inCinemaLobby"] = ctrl != null && ctrl.InCinemaLobby,
                 ["inVrMode"] = ctrl == null || ctrl.InVrMode,
                 ["mrDesktopHintVisible"] = dock != null && dock.DesktopMrHintVisible,
@@ -494,6 +519,7 @@ namespace Lumina.Playback
                     "open_show", "start_show", "skip_opening", "set_opening_variant", "flip_book_page",
                     "switch_stage", "lobby_page", "connect_lan",
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
+                    "set_debug_hud", "toggle_debug_hud",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
                     "toggle_mr", "toggle_lotus",
@@ -793,6 +819,21 @@ namespace Lumina.Playback
                         bool want = req.Enabled ?? !(controller.lotusRelic != null && controller.lotusRelic.IsActive);
                         controller.SetLotusActive(want);
                         detail["lotusActive"] = controller.lotusRelic != null && controller.lotusRelic.IsActive;
+                        break;
+                    }
+                    case "set_debug_hud":
+                    {
+                        bool want = req.Enabled ?? true;
+                        controller.SetDebugHudVisible(want, persist: true);
+                        detail["debugHudVisible"] = controller.DebugHudVisible;
+                        detail["worldHudActive"] = controller.WorldHudPanelActive;
+                        break;
+                    }
+                    case "toggle_debug_hud":
+                    {
+                        controller.ToggleDebugHud(persist: true);
+                        detail["debugHudVisible"] = controller.DebugHudVisible;
+                        detail["worldHudActive"] = controller.WorldHudPanelActive;
                         break;
                     }
                     case "click_dock":

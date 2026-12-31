@@ -259,7 +259,7 @@ namespace Lumina.Playback
                 if (kb.spaceKey.wasPressedThisFrame) PlayPausePressed = true;
                 if (kb.rKey.wasPressedThisFrame) RestartPressed = true;
                 if (kb.nKey.wasPressedThisFrame) NextShowPressed = true;
-                if (kb.hKey.wasPressedThisFrame) ToggleHudPressed = true;
+                if (kb.hKey.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame) ToggleHudPressed = true;
                 if (kb.bKey.wasPressedThisFrame) ToggleBenchPressed = true;
                 if (kb.fKey.wasPressedThisFrame) CycleFfrPressed = true;
                 if (kb.iKey.wasPressedThisFrame) IgnitePressed = true;
@@ -306,7 +306,7 @@ namespace Lumina.Playback
             if (Input.GetKeyDown(KeyCode.Space)) PlayPausePressed = true;
             if (Input.GetKeyDown(KeyCode.R)) RestartPressed = true;
             if (Input.GetKeyDown(KeyCode.N)) NextShowPressed = true;
-            if (Input.GetKeyDown(KeyCode.H)) ToggleHudPressed = true;
+            if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.F3)) ToggleHudPressed = true;
             if (Input.GetKeyDown(KeyCode.B)) ToggleBenchPressed = true;
             if (Input.GetKeyDown(KeyCode.F)) CycleFfrPressed = true;
             if (Input.GetKeyDown(KeyCode.I)) IgnitePressed = true;
