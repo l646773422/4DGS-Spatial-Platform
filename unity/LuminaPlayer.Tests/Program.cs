@@ -2737,8 +2737,10 @@ namespace Lumina.Tests
                 Assert(rig.GroundBounceStrength > 0.05f && rig.GroundBounceStrength <= 0.30f, $"Invalid GroundBounceStrength on '{sid}'");
                 Assert(rig.Phase2 != null && rig.Phase2.IrradianceSH9 != null && rig.Phase2.IrradianceSH9.Length == 9,
                     $"Phase 2 SH9 reserve missing on '{sid}'");
-                AssertNear(rig.Phase2.IrradianceSH9[0].X, 1.0f, 1e-4f, $"Phase 2 SH9 L0 neutral on '{sid}'");
-                AssertNear(rig.Phase2.FresnelRimStrength, 0.0f, 1e-4f, $"Phase 2 Fresnel must be 0 in Phase 1 on '{sid}'");
+                Assert(rig.Phase2.IrradianceSH9[0].X > 0.35f && rig.Phase2.IrradianceSH9[0].X < 1.35f,
+                    $"Phase 2 SH9 L0 calibrated out of range on '{sid}': {rig.Phase2.IrradianceSH9[0].X}");
+                Assert(rig.Phase2.FresnelRimStrength > 0.10f && rig.Phase2.FresnelRimStrength <= 0.60f,
+                    $"Phase 2 Fresnel rim calibrated out of range on '{sid}': {rig.Phase2.FresnelRimStrength}");
 
                 // Geometric proof: head point (anchor + (0, H, 0)) and its exact ground shadow ray hit must map to identical Sun UV!
                 var anchor = new Float3(0.35f, 0f, -0.42f);

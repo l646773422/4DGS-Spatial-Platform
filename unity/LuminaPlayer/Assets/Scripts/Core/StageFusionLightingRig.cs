@@ -26,9 +26,9 @@ namespace Lumina.Core
     }
 
     /// <summary>
-    /// Reserved Phase 2 relighting and volumetric shadow slots inside StageFusionLightingRig.
-    /// Zero runtime cost in Phase 1; enables zero-refactor upgrade to MIT TranSplat 9-SH
-    /// irradiance transfer, Fresnel rim lighting, bidirectional Mesh->3DGS shadow, and ESM/VSM.
+    /// Phase 2 relighting, Fresnel rim, bidirectional shadow, and volumetric shadow parameters inside StageFusionLightingRig.
+    /// Zero runtime cost when FusionMode is Off or Phase1; activates MIT TranSplat 9-SH irradiance transfer,
+    /// Fresnel rim light, anisotropic ribbon soft shadow, and PC High RGBA16F Beer-Lambert+VSM in Phase1And2.
     /// </summary>
     public sealed class Phase2RelightingReserve
     {
@@ -38,7 +38,12 @@ namespace Lumina.Core
         public Float3 FresnelRimColor = new Float3(1f, 1f, 1f);
         public float FresnelRimPower = 3.0f;
         public float FresnelRimStrength;
+        public float RelightStrength;
+        public float RelightClampMin = 0.35f;
+        public float RelightClampMax = 2.20f;
+        public float NormalSmoothMix = 0.25f;
         public bool BidirectionalMeshShadowEnabled;
+        public float BidirectionalShadowStrength;
         public float EsmExponent = 40.0f;
 
         public Phase2RelightingReserve()
@@ -49,10 +54,62 @@ namespace Lumina.Core
         public static Float4[] CreateNeutralSH9()
         {
             var sh = new Float4[ShBandCount];
-            // L0 neutral DC irradiance = (1, 1, 1); L1/L2 = 0 (identity in Phase 1)
+            // L0 neutral DC irradiance = (1, 1, 1); L1/L2 = 0 (identity when uncalibrated)
             sh[0] = new Float4(1f, 1f, 1f, 0f);
             return sh;
         }
+    }
+
+    /// <summary>
+    /// Resolved runtime Phase 2 feature activation tied to ActorFusionMode, quality tier, and platform.
+    /// Guarantees PICO 72 FPS budget (Balanced stays on RG16F; Low disables Rim; Off skips everything at 0.00 ms).
+    /// </summary>
+    public readonly struct Phase2FusionRuntimeProfile : IEquatable<Phase2FusionRuntimeProfile>
+    {
+        public readonly ActorFusionMode FusionMode;
+        public readonly bool Sh9Active;
+        public readonly float Sh9StrengthScale;
+        public readonly bool RimActive;
+        public readonly float RimStrengthScale;
+        public readonly bool RibbonSoftCurveEnabled;
+        public readonly bool BidirectionalShadowEnabled;
+        public readonly ShadowVolumeEvolutionMode VolumeMode;
+
+        public Phase2FusionRuntimeProfile(
+            ActorFusionMode fusionMode,
+            bool sh9Active,
+            float sh9StrengthScale,
+            bool rimActive,
+            float rimStrengthScale,
+            bool ribbonSoftCurveEnabled,
+            bool bidirectionalShadowEnabled,
+            ShadowVolumeEvolutionMode volumeMode)
+        {
+            FusionMode = fusionMode;
+            Sh9Active = sh9Active;
+            Sh9StrengthScale = sh9StrengthScale;
+            RimActive = rimActive;
+            RimStrengthScale = rimStrengthScale;
+            RibbonSoftCurveEnabled = ribbonSoftCurveEnabled;
+            BidirectionalShadowEnabled = bidirectionalShadowEnabled;
+            VolumeMode = volumeMode;
+        }
+
+        public static Phase2FusionRuntimeProfile Off => new Phase2FusionRuntimeProfile(
+            ActorFusionMode.Off, false, 0f, false, 0f, false, false, ShadowVolumeEvolutionMode.Phase1DualChannelRg16F);
+
+        public bool Equals(Phase2FusionRuntimeProfile other) =>
+            FusionMode == other.FusionMode &&
+            Sh9Active == other.Sh9Active &&
+            MathF.Abs(Sh9StrengthScale - other.Sh9StrengthScale) < 1e-4f &&
+            RimActive == other.RimActive &&
+            MathF.Abs(RimStrengthScale - other.RimStrengthScale) < 1e-4f &&
+            RibbonSoftCurveEnabled == other.RibbonSoftCurveEnabled &&
+            BidirectionalShadowEnabled == other.BidirectionalShadowEnabled &&
+            VolumeMode == other.VolumeMode;
+
+        public override bool Equals(object obj) => obj is Phase2FusionRuntimeProfile o && Equals(o);
+        public override int GetHashCode() => HashCode.Combine(FusionMode, Sh9Active, RimActive, RibbonSoftCurveEnabled, BidirectionalShadowEnabled, VolumeMode);
     }
 
     /// <summary>
@@ -249,7 +306,43 @@ namespace Lumina.Core
         public const float DefaultShadowTransitionSec = 0.25f;
         public const float ShadowSkipWeightThreshold = 0.001f;
 
+        /// <summary>
+        /// Global studio-capture reference irradiance baseline (Unity LH) for TranSplat 9-SH ratio relighting.
+        /// </summary>
+        public static readonly Float4[] StudioBaseSH9 = SphericalHarmonicsBuilder.CreateStudioBaseSH9(unityLeftHanded: true);
+
         private static readonly Dictionary<string, StageFusionLightingRig> Rigs = BuildRegistry();
+
+        private static Phase2RelightingReserve BuildPhase2(
+            Float3 sunDirRh,
+            Float3 sunColor,
+            Float3 skyColor,
+            Float3 groundColor,
+            Float3 targetL0,
+            float relightStrength,
+            float clampMin,
+            float clampMax,
+            Float3 rimColor,
+            float rimPower,
+            float rimStrength,
+            bool bidirShadow = false,
+            float bidirStrength = 0f)
+        {
+            return new Phase2RelightingReserve
+            {
+                IrradianceSH9 = SphericalHarmonicsBuilder.BuildStageSH9Calibrated(
+                    sunDirRh, sunColor, skyColor, groundColor, targetL0, convertRhToUnityLh: true),
+                RelightStrength = relightStrength,
+                RelightClampMin = clampMin,
+                RelightClampMax = clampMax,
+                NormalSmoothMix = 0.25f,
+                FresnelRimColor = rimColor,
+                FresnelRimPower = rimPower,
+                FresnelRimStrength = rimStrength,
+                BidirectionalMeshShadowEnabled = bidirShadow,
+                BidirectionalShadowStrength = bidirShadow ? bidirStrength : 0f
+            };
+        }
 
         private static Dictionary<string, StageFusionLightingRig> BuildRegistry()
         {
@@ -271,7 +364,15 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.35f,
                     SunBoxBackExtent = 2.0f,
                     SunBoxForwardExtent = 2.8f,
-                    SunBoxMaxFadeDist = 3.2f
+                    SunBoxMaxFadeDist = 3.2f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.42f, 0.80f, 0.42f),
+                        sunColor: new Float3(0.72f, 0.68f, 0.56f),
+                        skyColor: new Float3(0.52f, 0.68f, 0.82f),
+                        groundColor: new Float3(0.42f, 0.31f, 0.22f),
+                        targetL0: new Float3(0.86f, 0.90f, 0.88f),
+                        relightStrength: 0.65f, clampMin: 0.45f, clampMax: 1.75f,
+                        rimColor: new Float3(0.85f, 0.94f, 1.00f), rimPower: 3.2f, rimStrength: 0.24f)
                 },
                 // 2. Xiata Ancient Path (57 deg, high-altitude crisp sunlight, cool alpine azure shadow, meadow green bounce)
                 ["xiata-ancient-path"] = new StageFusionLightingRig
@@ -289,7 +390,15 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.25f,
                     SunBoxBackExtent = 1.9f,
                     SunBoxForwardExtent = 2.6f,
-                    SunBoxMaxFadeDist = 3.0f
+                    SunBoxMaxFadeDist = 3.0f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.42f, 0.84f, 0.34f),
+                        sunColor: new Float3(0.88f, 0.84f, 0.72f),
+                        skyColor: new Float3(0.46f, 0.66f, 0.94f),
+                        groundColor: new Float3(0.34f, 0.42f, 0.24f),
+                        targetL0: new Float3(0.90f, 0.94f, 0.96f),
+                        relightStrength: 0.68f, clampMin: 0.42f, clampMax: 1.85f,
+                        rimColor: new Float3(0.88f, 0.95f, 1.04f), rimPower: 3.1f, rimStrength: 0.26f)
                 },
                 // 3. Heidu Mountain (46 deg, dark volcanic basalt gravel -> strong litGuard + subtle black-level lift)
                 ["heidu-mountain"] = new StageFusionLightingRig
@@ -307,7 +416,15 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.35f,
                     SunBoxBackExtent = 2.0f,
                     SunBoxForwardExtent = 3.0f,
-                    SunBoxMaxFadeDist = 3.4f
+                    SunBoxMaxFadeDist = 3.4f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.46f, 0.72f, 0.52f),
+                        sunColor: new Float3(0.82f, 0.74f, 0.64f),
+                        skyColor: new Float3(0.44f, 0.48f, 0.60f),
+                        groundColor: new Float3(0.22f, 0.21f, 0.23f),
+                        targetL0: new Float3(0.66f, 0.66f, 0.72f),
+                        relightStrength: 0.74f, clampMin: 0.38f, clampMax: 1.85f,
+                        rimColor: new Float3(0.92f, 0.86f, 0.78f), rimPower: 3.0f, rimStrength: 0.30f)
                 },
                 // 4. Coastal Retreat (60 deg, panoramic glass interior soft penumbra, carpet + round coffee table, ocean cutoff)
                 ["coastal-retreat"] = new StageFusionLightingRig
@@ -325,7 +442,15 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.25f,
                     SunBoxBackExtent = 2.0f,
                     SunBoxForwardExtent = 2.5f,
-                    SunBoxMaxFadeDist = 2.9f
+                    SunBoxMaxFadeDist = 2.9f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.30f, 0.86f, 0.40f),
+                        sunColor: new Float3(0.62f, 0.60f, 0.55f),
+                        skyColor: new Float3(0.64f, 0.68f, 0.72f),
+                        groundColor: new Float3(0.52f, 0.48f, 0.42f),
+                        targetL0: new Float3(0.88f, 0.86f, 0.82f),
+                        relightStrength: 0.55f, clampMin: 0.50f, clampMax: 1.55f,
+                        rimColor: new Float3(0.96f, 0.92f, 0.84f), rimPower: 3.6f, rimStrength: 0.18f)
                 },
                 // 5. Madagascar Island (38 deg sunset, long indigo-violet shadow, warm sunset red-sand bounce, lagoon cutoff)
                 ["madagascar-island"] = new StageFusionLightingRig
@@ -343,9 +468,17 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.45f,
                     SunBoxBackExtent = 1.8f,
                     SunBoxForwardExtent = 3.5f,
-                    SunBoxMaxFadeDist = 3.8f
+                    SunBoxMaxFadeDist = 3.8f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.52f, 0.58f, 0.54f),
+                        sunColor: new Float3(1.12f, 0.62f, 0.28f),
+                        skyColor: new Float3(0.48f, 0.44f, 0.68f),
+                        groundColor: new Float3(0.62f, 0.38f, 0.20f),
+                        targetL0: new Float3(0.86f, 0.72f, 0.64f),
+                        relightStrength: 0.80f, clampMin: 0.40f, clampMax: 2.05f,
+                        rimColor: new Float3(1.18f, 0.72f, 0.36f), rimPower: 2.8f, rimStrength: 0.38f)
                 },
-                // 6. Seychelles Beach (62 deg, bright coral sand, tropical cyan shadow aligned with palm flipbook, litGuard avoids double black)
+                // 6. Seychelles Beach (62 deg, bright coral sand, tropical cyan shadow + bidirectional palm flipbook on actor)
                 ["seychelles-beach"] = new StageFusionLightingRig
                 {
                     StageId = "seychelles-beach",
@@ -361,9 +494,18 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.25f,
                     SunBoxBackExtent = 1.9f,
                     SunBoxForwardExtent = 2.5f,
-                    SunBoxMaxFadeDist = 2.9f
+                    SunBoxMaxFadeDist = 2.9f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.36f, 0.88f, 0.30f),
+                        sunColor: new Float3(1.05f, 0.98f, 0.82f),
+                        skyColor: new Float3(0.54f, 0.80f, 0.98f),
+                        groundColor: new Float3(0.68f, 0.64f, 0.52f),
+                        targetL0: new Float3(1.04f, 1.06f, 1.02f),
+                        relightStrength: 0.72f, clampMin: 0.45f, clampMax: 2.00f,
+                        rimColor: new Float3(0.84f, 0.98f, 1.05f), rimPower: 3.0f, rimStrength: 0.28f,
+                        bidirShadow: true, bidirStrength: 0.42f)
                 },
-                // 7. Snowfield Sunrise (4.1 deg real sunrise -> clamped to 13 deg projection, elongated [-1.2, +6.0] box, cuts sunGold in SnowSurface)
+                // 7. Snowfield Sunrise (4.1 deg real sunrise -> clamped to 13 deg shadow projection; real 4.1 deg drives warm SH9 + golden rim!)
                 ["snowfield-sunrise"] = new StageFusionLightingRig
                 {
                     StageId = "snowfield-sunrise",
@@ -380,7 +522,15 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.35f,
                     SunBoxBackExtent = 1.2f,
                     SunBoxForwardExtent = 6.0f,
-                    SunBoxMaxFadeDist = 5.6f
+                    SunBoxMaxFadeDist = 5.6f,
+                    Phase2 = BuildPhase2(
+                        new Float3(-0.173f, 0.071f, -0.982f),
+                        sunColor: new Float3(1.18f, 0.58f, 0.24f),
+                        skyColor: new Float3(0.32f, 0.52f, 0.88f),
+                        groundColor: new Float3(0.42f, 0.56f, 0.78f),
+                        targetL0: new Float3(0.68f, 0.74f, 0.92f),
+                        relightStrength: 0.82f, clampMin: 0.38f, clampMax: 2.15f,
+                        rimColor: new Float3(1.25f, 0.68f, 0.30f), rimPower: 2.6f, rimStrength: 0.46f)
                 },
                 // 8. Basketball Arena (74 deg overhead multi-LED arena rig, ultra-soft penumbra, warm maple bounce)
                 ["basketball-arena"] = new StageFusionLightingRig
@@ -398,9 +548,17 @@ namespace Lumina.Core
                     SunBoxHalfWidth = 2.15f,
                     SunBoxBackExtent = 2.0f,
                     SunBoxForwardExtent = 2.2f,
-                    SunBoxMaxFadeDist = 2.6f
+                    SunBoxMaxFadeDist = 2.6f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.16f, 0.96f, 0.22f),
+                        sunColor: new Float3(0.74f, 0.70f, 0.62f),
+                        skyColor: new Float3(0.78f, 0.76f, 0.74f),
+                        groundColor: new Float3(0.58f, 0.44f, 0.26f),
+                        targetL0: new Float3(0.96f, 0.93f, 0.88f),
+                        relightStrength: 0.58f, clampMin: 0.52f, clampMax: 1.60f,
+                        rimColor: new Float3(1.00f, 0.94f, 0.84f), rimPower: 3.8f, rimStrength: 0.20f)
                 },
-                // 9. MR Passthrough (67 deg neutral indoor ceiling, transparent shadow catcher with soft radial edge fade)
+                // 9. MR Passthrough (67 deg neutral indoor ceiling, transparent shadow catcher + gentle neutral SH9)
                 [MrPassthroughRigId] = new StageFusionLightingRig
                 {
                     StageId = MrPassthroughRigId,
@@ -418,7 +576,15 @@ namespace Lumina.Core
                     SunBoxForwardExtent = 2.4f,
                     SunBoxMaxFadeDist = 2.2f,
                     UseTransparentCatcher = true,
-                    CatcherMaxAlpha = 0.48f
+                    CatcherMaxAlpha = 0.48f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.22f, 0.92f, 0.32f),
+                        sunColor: new Float3(0.45f, 0.45f, 0.45f),
+                        skyColor: new Float3(0.68f, 0.68f, 0.70f),
+                        groundColor: new Float3(0.32f, 0.32f, 0.34f),
+                        targetL0: new Float3(0.90f, 0.90f, 0.90f),
+                        relightStrength: 0.35f, clampMin: 0.60f, clampMax: 1.40f,
+                        rimColor: new Float3(0.90f, 0.92f, 0.96f), rimPower: 3.6f, rimStrength: 0.12f)
                 },
                 // Extra SpatialEnv & Stage 4A stages
                 ["art-gallery"] = new StageFusionLightingRig
@@ -430,7 +596,15 @@ namespace Lumina.Core
                     ContactAoOpacity = 0.55f,
                     PenumbraScale = 1.80f,
                     GroundBounceColor = new Float3(0.44f, 0.45f, 0.48f),
-                    GroundBounceStrength = 0.12f
+                    GroundBounceStrength = 0.12f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.22f, 0.90f, 0.36f),
+                        sunColor: new Float3(0.60f, 0.60f, 0.58f),
+                        skyColor: new Float3(0.72f, 0.72f, 0.74f),
+                        groundColor: new Float3(0.44f, 0.45f, 0.48f),
+                        targetL0: new Float3(0.90f, 0.90f, 0.91f),
+                        relightStrength: 0.50f, clampMin: 0.55f, clampMax: 1.50f,
+                        rimColor: new Float3(0.94f, 0.95f, 0.98f), rimPower: 3.6f, rimStrength: 0.16f)
                 },
                 ["beachfront-cinema"] = new StageFusionLightingRig
                 {
@@ -441,7 +615,15 @@ namespace Lumina.Core
                     ContactAoOpacity = 0.52f,
                     PenumbraScale = 1.25f,
                     GroundBounceColor = new Float3(0.46f, 0.42f, 0.38f),
-                    GroundBounceStrength = 0.14f
+                    GroundBounceStrength = 0.14f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.44f, 0.72f, 0.52f),
+                        sunColor: new Float3(0.62f, 0.58f, 0.52f),
+                        skyColor: new Float3(0.22f, 0.28f, 0.42f),
+                        groundColor: new Float3(0.16f, 0.17f, 0.20f),
+                        targetL0: new Float3(0.46f, 0.48f, 0.56f),
+                        relightStrength: 0.78f, clampMin: 0.35f, clampMax: 1.90f,
+                        rimColor: new Float3(0.76f, 0.88f, 1.12f), rimPower: 2.5f, rimStrength: 0.42f)
                 },
                 ["minimalist-black"] = new StageFusionLightingRig
                 {
@@ -451,9 +633,17 @@ namespace Lumina.Core
                     MaxCastOpacity = 0.38f,
                     ContactAoOpacity = 0.50f,
                     PenumbraScale = 1.80f,
-                    BlackLevelLift = 0.004f,
-                    GroundBounceColor = new Float3(0.20f, 0.20f, 0.22f),
-                    GroundBounceStrength = 0.06f
+                    BlackLevelLift = 0.0045f,
+                    GroundBounceColor = new Float3(0.20f, 0.22f, 0.28f),
+                    GroundBounceStrength = 0.08f,
+                    Phase2 = BuildPhase2(
+                        new Float3(0.18f, 0.94f, 0.28f),
+                        sunColor: new Float3(0.62f, 0.58f, 0.52f),
+                        skyColor: new Float3(0.22f, 0.28f, 0.42f),
+                        groundColor: new Float3(0.16f, 0.17f, 0.20f),
+                        targetL0: new Float3(0.46f, 0.48f, 0.56f),
+                        relightStrength: 0.78f, clampMin: 0.35f, clampMax: 1.90f,
+                        rimColor: new Float3(0.76f, 0.88f, 1.12f), rimPower: 2.5f, rimStrength: 0.42f)
                 },
                 ["steppe-horizon"] = new StageFusionLightingRig
                 {
@@ -600,14 +790,87 @@ namespace Lumina.Core
         }
 
         /// <summary>
+        /// Resolves quality-linked Phase 2 runtime profile:
+        /// - Off / Phase1: all Phase 2 relighting & volumetric upgrades OFF (0ms / RG16F).
+        /// - Phase1And2 + Low: Eco shadow (RG16F) + lightweight 9-SH relight ON + Rim OFF.
+        /// - Phase1And2 + Balanced (PICO default): Balanced shadow (256^2 RG16F) + ribbon soft curve + 9-SH ON + light Rim ON.
+        /// - Phase1And2 + High: PC 512^2 RGBA16F Beer-Lambert+VSM (PICO stays 384^2 RG16F) + full 9-SH + full Rim + bidirectional shadow.
+        /// </summary>
+        public static Phase2FusionRuntimeProfile ResolvePhase2RuntimeProfile(
+            GraphicsQualitySettings settings,
+            bool isMobileOrXr)
+        {
+            settings = GraphicsQualityConfig.Normalize(settings);
+            if (settings.FusionMode == ActorFusionMode.Off)
+                return Phase2FusionRuntimeProfile.Off;
+
+            if (settings.FusionMode == ActorFusionMode.Phase1)
+            {
+                return new Phase2FusionRuntimeProfile(
+                    ActorFusionMode.Phase1,
+                    sh9Active: false, sh9StrengthScale: 0f,
+                    rimActive: false, rimStrengthScale: 0f,
+                    ribbonSoftCurveEnabled: false,
+                    bidirectionalShadowEnabled: false,
+                    volumeMode: ShadowVolumeEvolutionMode.Phase1DualChannelRg16F);
+            }
+
+            QualityPresetId tierPreset = ResolveEffectiveQualityTier(settings);
+            switch (tierPreset)
+            {
+                case QualityPresetId.Low:
+                    return new Phase2FusionRuntimeProfile(
+                        ActorFusionMode.Phase1And2,
+                        sh9Active: true, sh9StrengthScale: 0.78f,
+                        rimActive: false, rimStrengthScale: 0f,
+                        ribbonSoftCurveEnabled: false,
+                        bidirectionalShadowEnabled: false,
+                        volumeMode: ShadowVolumeEvolutionMode.Phase1DualChannelRg16F);
+
+                case QualityPresetId.High:
+                    return new Phase2FusionRuntimeProfile(
+                        ActorFusionMode.Phase1And2,
+                        sh9Active: true, sh9StrengthScale: 1.0f,
+                        rimActive: true, rimStrengthScale: 1.0f,
+                        ribbonSoftCurveEnabled: true,
+                        bidirectionalShadowEnabled: true,
+                        volumeMode: isMobileOrXr
+                            ? ShadowVolumeEvolutionMode.Phase1DualChannelRg16F
+                            : ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F);
+
+                default: // Balanced (PICO default, locked 72 FPS)
+                    return new Phase2FusionRuntimeProfile(
+                        ActorFusionMode.Phase1And2,
+                        sh9Active: true, sh9StrengthScale: 1.0f,
+                        rimActive: true, rimStrengthScale: 0.68f,
+                        ribbonSoftCurveEnabled: true,
+                        bidirectionalShadowEnabled: false,
+                        volumeMode: ShadowVolumeEvolutionMode.Phase1DualChannelRg16F);
+            }
+        }
+
+        private static QualityPresetId ResolveEffectiveQualityTier(GraphicsQualitySettings settings)
+        {
+            QualityPresetId matched = GraphicsQualityConfig.MatchPreset(settings);
+            if (matched == QualityPresetId.Low || matched == QualityPresetId.Balanced || matched == QualityPresetId.High)
+                return matched;
+
+            if (settings.RenderScale <= 0.85f && settings.MsaaSamples <= 2)
+                return QualityPresetId.Low;
+            if (settings.RenderScale >= 1.05f)
+                return QualityPresetId.High;
+            return QualityPresetId.Balanced;
+        }
+
+        /// <summary>
         /// Resolves the active shadow quality profile from the dual-layer switches:
-        /// Layer 1: ActorFusion master toggle (Dock "融合·开/关") — when false, forces Off (0ms / 0B).
-        /// Layer 2: DynamicShadowMode (QualitySettingsPanel "真实动态影 / 轻量 Eco / 关闭") — allows explicit Off/Eco override.
+        /// Layer 1: ActorFusionMode master switch (Off / Phase1 / Phase1And2) — Off forces 0ms / 0B.
+        /// Layer 2: DynamicShadowMode (Realistic / Eco / Off) — allows explicit Off/Eco override.
         /// </summary>
         public static ActorShadowQualityProfile ResolveQualityProfile(
             GraphicsQualitySettings settings,
             bool isMobileOrXr,
-            ShadowVolumeEvolutionMode volumeMode = ShadowVolumeEvolutionMode.Phase1DualChannelRg16F)
+            ShadowVolumeEvolutionMode? volumeModeOverride = null)
         {
             settings = GraphicsQualityConfig.Normalize(settings);
             if (!settings.ActorFusion || settings.DynamicShadow == DynamicShadowMode.Off)
@@ -620,24 +883,18 @@ namespace Lumina.Core
             }
             else
             {
-                QualityPresetId matched = GraphicsQualityConfig.MatchPreset(settings);
+                QualityPresetId matched = ResolveEffectiveQualityTier(settings);
                 if (matched == QualityPresetId.Low)
                     tier = ActorShadowTier.Eco;
                 else if (matched == QualityPresetId.High)
                     tier = ActorShadowTier.High;
-                else if (matched == QualityPresetId.Balanced)
-                    tier = ActorShadowTier.Balanced;
                 else
-                {
-                    // Custom settings: infer tier from RenderScale / MSAA
-                    if (settings.RenderScale <= 0.85f && settings.MsaaSamples <= 2)
-                        tier = ActorShadowTier.Eco;
-                    else if (settings.RenderScale >= 1.05f)
-                        tier = ActorShadowTier.High;
-                    else
-                        tier = ActorShadowTier.Balanced;
-                }
+                    tier = ActorShadowTier.Balanced;
             }
+
+            Phase2FusionRuntimeProfile p2Profile = ResolvePhase2RuntimeProfile(settings, isMobileOrXr);
+            ShadowVolumeEvolutionMode volumeMode = volumeModeOverride ??
+                (tier == ActorShadowTier.High ? p2Profile.VolumeMode : ShadowVolumeEvolutionMode.Phase1DualChannelRg16F);
 
             switch (tier)
             {
