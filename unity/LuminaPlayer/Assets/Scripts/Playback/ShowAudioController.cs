@@ -32,6 +32,9 @@ namespace Lumina.Playback
         private AudioClip _consoleVrClip;
         private AudioClip _consoleMrClip;
         private AudioClip _shieldClip;
+        private AudioClip _uiHoverClip;
+        private AudioClip _uiConfirmClip;
+        private AudioClip _uiScrubTickClip;
         private readonly List<AudioClip> _stageStingers = new List<AudioClip>();
 
         private ShowAudioConfig _config;
@@ -73,6 +76,9 @@ namespace Lumina.Playback
             _consoleVrClip = CreateClipFromPcm("proc-console-vr", OggOpusDecoder.SynthesizeConsolePress(enteringVr: true));
             _consoleMrClip = CreateClipFromPcm("proc-console-mr", OggOpusDecoder.SynthesizeConsolePress(enteringVr: false));
             _shieldClip = CreateClipFromPcm("proc-shield-bell", OggOpusDecoder.SynthesizeShieldBell());
+            _uiHoverClip = CreateClipFromPcm("proc-ui-hover", OggOpusDecoder.SynthesizeUiHoverTick());
+            _uiConfirmClip = CreateClipFromPcm("proc-ui-confirm", OggOpusDecoder.SynthesizeUiConfirmClick());
+            _uiScrubTickClip = CreateClipFromPcm("proc-ui-scrub-tick", OggOpusDecoder.SynthesizeUiScrubTick());
         }
 
         private void OnDestroy()
@@ -85,6 +91,9 @@ namespace Lumina.Playback
             DestroyIfNotNull(_consoleVrClip);
             DestroyIfNotNull(_consoleMrClip);
             DestroyIfNotNull(_shieldClip);
+            DestroyIfNotNull(_uiHoverClip);
+            DestroyIfNotNull(_uiConfirmClip);
+            DestroyIfNotNull(_uiScrubTickClip);
         }
 
         public void SetMuted(bool muted)
@@ -133,6 +142,24 @@ namespace Lumina.Playback
         {
             if (_muted || _sfxSource == null || _shieldClip == null) return;
             _sfxSource.PlayOneShot(_shieldClip, 0.68f);
+        }
+
+        public void PlayUiHoverTick()
+        {
+            if (_muted || _sfxSource == null || _uiHoverClip == null) return;
+            _sfxSource.PlayOneShot(_uiHoverClip, 0.18f);
+        }
+
+        public void PlayUiConfirmClick()
+        {
+            if (_muted || _sfxSource == null || _uiConfirmClip == null) return;
+            _sfxSource.PlayOneShot(_uiConfirmClip, 0.36f);
+        }
+
+        public void PlayUiScrubTick()
+        {
+            if (_muted || _sfxSource == null || _uiScrubTickClip == null) return;
+            _sfxSource.PlayOneShot(_uiScrubTickClip, 0.14f);
         }
 
         public void PlayStageStinger(int index, float volume = 0.55f)

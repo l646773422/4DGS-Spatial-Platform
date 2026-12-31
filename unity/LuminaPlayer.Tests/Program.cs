@@ -90,6 +90,9 @@ namespace Lumina.Tests
             Run("Wave 5: GazeStabilizer pre-pinch 110ms focus lock, 100ms lookback & target hysteresis", TestWave5PrePinchFocusLockAndHysteresis);
             Run("Wave 5: GazePointerMode Eye<->Head fallback, 3-frame recovery, LegacyRay default OFF & zero-ray reticle policy", TestWave5GazeModeFallbackAndZeroRayPolicy);
             Run("Wave 5: LookPinchMoveCalculator indirect prop manipulation & Wave 5 AutomationCommandParser", TestWave5LookPinchMoveAndAutomationParser);
+            Run("Wave 5 Phase 2: DockErgonomicsSpec 2-row expanded layout (>=5.8 deg) & hit-slop geometry", TestWave5Phase2DockErgonomicsAndHitSlop);
+            Run("Wave 5 Phase 2: Procedural UI audio clips, 80ms hover anti-spam cooldown, mute gate & haptics", TestWave5Phase2ProceduralUiAudioAndFeedbackGate);
+            Run("Wave 5 Phase 2: LookPinchScrubStateMachine timeline drag, clamping & scrub_timeline parser", TestWave5Phase2LookPinchScrubAndParser);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3025,6 +3028,148 @@ namespace Lumina.Tests
             Assert(req.EyeTracked == true, "EyeTracked mismatch");
             AssertNear(req.PinchClose01 ?? 0f, 0.42f, 0.001f, "PinchClose01");
             Assert(req.Confirm == true && req.Hand == "left", "Confirm/Hand mismatch");
+        }
+
+        private static void TestWave5Phase2DockErgonomicsAndHitSlop()
+        {
+            // Verify all 3 rows have balanced total width (~1.03m - 1.06m) so 16:9 PC and VR FOV stay clean
+            float w0 = DockErgonomicsSpec.SumRowWidth(DockErgonomicsSpec.Row0);
+            float w1 = DockErgonomicsSpec.SumRowWidth(DockErgonomicsSpec.Row1);
+            float w2 = DockErgonomicsSpec.SumRowWidth(DockErgonomicsSpec.Row2);
+            Assert(w0 >= 1.00f && w0 <= 1.08f, $"Row0 width out of balance: {w0:F3}m");
+            Assert(w1 >= 1.00f && w1 <= 1.08f, $"Row1 width out of balance: {w1:F3}m");
+            Assert(w2 >= 1.00f && w2 <= 1.08f, $"Row2 width out of balance: {w2:F3}m");
+            Assert(DockErgonomicsSpec.Row1.Length + DockErgonomicsSpec.Row2.Length == 13,
+                "All 13 expanded Dock buttons must be preserved across Row1 + Row2");
+
+            // Every interactive button across Row0, Row1, Row2 must guarantee >= 5.8 deg effective angular width at 0.98m
+            var allRows = new[] { (0, DockErgonomicsSpec.Row0), (1, DockErgonomicsSpec.Row1), (2, DockErgonomicsSpec.Row2) };
+            int interactiveCount = 0;
+            foreach (var (rowIdx, cells) in allRows)
+            {
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    var c = cells[i];
+                    if (c.Id == "title") continue;
+                    interactiveCount++;
+                    float visualDeg = DockErgonomicsSpec.ComputeAngularWidthDeg(c.WidthMeters);
+                    float colW = DockErgonomicsSpec.ComputeEffectiveColliderWidth(c.WidthMeters, rowIdx);
+                    float colDeg = DockErgonomicsSpec.ComputeAngularWidthDeg(colW);
+                    float gapMeters = c.WidthMeters - colW;
+
+                    Assert(visualDeg >= DockErgonomicsSpec.MinComfortableAngularWidthDeg,
+                        $"Cell '{c.Id}' visual width {visualDeg:F2} deg < 5.8 deg");
+                    Assert(colDeg >= DockErgonomicsSpec.MinComfortableAngularWidthDeg,
+                        $"Cell '{c.Id}' collider width {colDeg:F2} deg < 5.8 deg");
+                    Assert(gapMeters >= 0.006f,
+                        $"Cell '{c.Id}' anti-crosstalk gap too small: {gapMeters * 1000f:F1}mm");
+                }
+            }
+            Assert(interactiveCount == 19, $"Expected 19 interactive Dock cells, got {interactiveCount}");
+            Assert(DockErgonomicsSpec.ComputeEffectiveColliderHeight("seek") >= 0.13f,
+                "Seek bar must have >= 0.13m ergonomic vertical hit-slop");
+            Assert(DockErgonomicsSpec.ComputeEffectiveColliderHeight("play") > DockErgonomicsSpec.RowVisualHeightMeters,
+                "Buttons must have invisible vertical hit-slop taller than visual pill");
+        }
+
+        private static void TestWave5Phase2ProceduralUiAudioAndFeedbackGate()
+        {
+            // 1. Procedural UI audio clips are valid non-silent bounded 48kHz stereo PCM
+            var clips = new[]
+            {
+                ("hover", OggOpusDecoder.SynthesizeUiHoverTick()),
+                ("confirm", OggOpusDecoder.SynthesizeUiConfirmClick()),
+                ("scrub", OggOpusDecoder.SynthesizeUiScrubTick())
+            };
+            foreach (var (name, pcm) in clips)
+            {
+                Assert(pcm.SampleRate == 48000 && pcm.Channels == 2 && pcm.Samples != null && pcm.Samples.Length > 200,
+                    $"Invalid procedural PCM for {name}");
+                float peak = 0f;
+                for (int i = 0; i < pcm.Samples.Length; i++)
+                {
+                    float a = MathF.Abs(pcm.Samples[i]);
+                    if (a > peak) peak = a;
+                }
+                Assert(peak > 0.05f && peak <= 0.90f, $"Procedural PCM '{name}' peak out of range: {peak:F3}");
+            }
+
+            // 2. UiFeedbackGate cooldown, target-dedup, mute suppression & controller haptics
+            var gate = new UiFeedbackGate();
+            var e1 = gate.EvaluateHover("dock:play", nowSec: 1.000, muted: false, hapticsAvailable: true);
+            Assert(e1.PlayAudio && e1.TriggerHaptic, "First hover must emit audio + light haptic");
+            Assert(e1.HapticAmplitude >= 0.08f && e1.HapticAmplitude <= 0.12f, "Hover haptic amplitude out of [0.08,0.12]");
+            Assert(e1.HapticDurationSec >= 0.012f && e1.HapticDurationSec <= 0.018f, "Hover haptic duration out of [12,18ms]");
+
+            // Staying on same button must NOT re-fire
+            var eSame = gate.EvaluateHover("dock:play", nowSec: 1.500, muted: false, hapticsAvailable: true);
+            Assert(!eSame.PlayAudio && !eSame.TriggerHaptic, "Staying on same target must not re-fire hover feedback");
+
+            // Fast saccade within 80ms cooldown (1.040s) must be suppressed
+            var eFast = gate.EvaluateHover("dock:mute", nowSec: 1.040, muted: false, hapticsAvailable: true);
+            Assert(!eFast.PlayAudio && !eFast.TriggerHaptic, "Saccade inside 80ms cooldown must be suppressed");
+
+            // New button after cooldown (>80ms) fires cleanly
+            var eNext = gate.EvaluateHover("dock:more", nowSec: 1.120, muted: false, hapticsAvailable: true);
+            Assert(eNext.PlayAudio && gate.HoverSoundCount == 2, "Hover after cooldown should fire");
+
+            // Confirm feedback + controller haptic range
+            var c1 = gate.EvaluateConfirm(nowSec: 1.130, muted: false, hapticsAvailable: true);
+            Assert(c1.PlayAudio && c1.TriggerHaptic && gate.ConfirmSoundCount == 1, "Confirm must fire audio + haptic");
+            Assert(c1.HapticAmplitude >= 0.22f && c1.HapticAmplitude <= 0.28f, "Confirm haptic amplitude out of [0.22,0.28]");
+            Assert(c1.HapticDurationSec >= 0.025f && c1.HapticDurationSec <= 0.035f, "Confirm haptic duration out of [25,35ms]");
+
+            // Muted state MUST strictly block audio (0 sounds emitted, mutedSuppressed increments)
+            int prevHover = gate.HoverSoundCount;
+            int prevConfirm = gate.ConfirmSoundCount;
+            var mHover = gate.EvaluateHover("dock:exit", nowSec: 1.500, muted: true, hapticsAvailable: false);
+            var mConfirm = gate.EvaluateConfirm(nowSec: 1.520, muted: true, hapticsAvailable: false);
+            Assert(!mHover.PlayAudio && !mConfirm.PlayAudio, "Muted state must silence UI hover & confirm audio");
+            Assert(gate.HoverSoundCount == prevHover && gate.ConfirmSoundCount == prevConfirm, "Muted state must not increment sound counts");
+            Assert(gate.MutedSuppressedCount == 2, $"Expected 2 muted suppressions, got {gate.MutedSuppressedCount}");
+
+            // Scrub detent ticks respect 2.5% step & cooldown
+            gate.EvaluateScrubStep(0.20f, 2.000, muted: false, hapticsAvailable: false);
+            var sSmall = gate.EvaluateScrubStep(0.21f, 2.100, muted: false, hapticsAvailable: false);
+            Assert(!sSmall.PlayAudio, "Tiny scrub delta (<2.5%) must not tick");
+            var sStep = gate.EvaluateScrubStep(0.26f, 2.120, muted: false, hapticsAvailable: false);
+            Assert(sStep.PlayAudio && gate.ScrubTickSoundCount == 1, "Scrub delta >= 2.5% must emit scrub tick");
+        }
+
+        private static void TestWave5Phase2LookPinchScrubAndParser()
+        {
+            var scrub = new LookPinchScrubStateMachine();
+            Assert(!scrub.IsScrubbing, "Should start Idle");
+
+            // Begin scrub at 20% with right hand at x=0, horizontal axis +X
+            scrub.BeginScrub(0.20f, heldByLeftHand: false, hasHandPose: true,
+                handStartPos: new Float3(0f, 1.1f, -3.7f),
+                horizontalAxis: new Float3(1f, 0f, 0f));
+            Assert(scrub.IsScrubbing && scrub.UsedHandDisplacement, "Scrub must enter active hand-displacement state");
+
+            // Move hand +0.21m right (= half of 0.42m full bar -> +50% -> 0.70)
+            float mid = scrub.UpdateHandScrub(new Float3(0.21f, 1.15f, -3.68f));
+            AssertNear(mid, 0.70f, 0.005f, "Look-Pinch-Scrub +0.21m fraction");
+
+            // Overshoot clamped cleanly to MaxSeekFraction (0.995) and lower bound 0.0
+            float hi = scrub.UpdateHandScrub(new Float3(1.50f, 1.1f, -3.7f));
+            AssertNear(hi, LookPinchScrubStateMachine.MaxSeekFraction, 0.001f, "Upper scrub clamp");
+            float lo = scrub.UpdateHandScrub(new Float3(-1.50f, 1.1f, -3.7f));
+            AssertNear(lo, 0f, 0.001f, "Lower scrub clamp");
+
+            // Return to 0.62 and release
+            scrub.UpdateHandScrub(new Float3(0.42f * 0.42f, 1.1f, -3.7f));
+            float committed = scrub.EndScrub();
+            Assert(!scrub.IsScrubbing, "EndScrub must exit Scrubbing state");
+            AssertNear(committed, 0.62f, 0.005f, "Committed scrub fraction");
+
+            // AutomationCommandParser scrub_timeline JSON
+            var req = AutomationCommandParser.ParseActionJson(
+                "{\"action\":\"scrub_timeline\",\"startFraction\":0.15,\"targetFraction\":0.72,\"steps\":10}");
+            Assert(req.Action == "scrub_timeline", "Action mismatch");
+            AssertNear(req.StartFraction ?? 0f, 0.15f, 0.001f, "StartFraction");
+            AssertNear(req.TargetFraction ?? 0f, 0.72f, 0.001f, "TargetFraction");
+            Assert(req.Steps == 10, "Steps mismatch");
         }
     }
 }

@@ -72,6 +72,7 @@ namespace Lumina.Playback
         private readonly BareHandGestureSession _bareHandSession = new BareHandGestureSession();
         private readonly ActorSwapStateMachine _actorSwap = new ActorSwapStateMachine();
         private readonly OpeningReadinessGate _openingReadinessGate = new OpeningReadinessGate();
+        private readonly UiFeedbackGate _uiFeedback = new UiFeedbackGate();
         private int _savedWindowWidth = DesktopWindowPolicy.FallbackWidth;
         private int _savedWindowHeight = DesktopWindowPolicy.FallbackHeight;
         private CancellationTokenSource _actorSwapCts;
@@ -150,6 +151,15 @@ namespace Lumina.Playback
         public int VisibleRayBeamCount => pointerRay != null ? pointerRay.VisibleRayBeamCount : 0;
         public string HoveredTargetId => _input.HoveredTargetId ?? "";
         public bool ReticleVisible => pointerRay != null && pointerRay.ReticleVisible;
+        public int UiHoverSoundCount => _uiFeedback.HoverSoundCount;
+        public int UiConfirmSoundCount => _uiFeedback.ConfirmSoundCount;
+        public int UiScrubTickSoundCount => _uiFeedback.ScrubTickSoundCount;
+        public int UiMutedSuppressedCount => _uiFeedback.MutedSuppressedCount;
+        public int UiHoverHapticCount => _uiFeedback.HoverHapticCount;
+        public int UiConfirmHapticCount => _uiFeedback.ConfirmHapticCount;
+        public bool DockExpanded => stageDock != null && stageDock.Expanded;
+        public bool DockScrubbing => stageDock != null && stageDock.IsScrubbing;
+        public float DockScrubFraction => stageDock != null ? stageDock.ScrubFraction : 0f;
         public LuminaBuildInfoData BuildInfo => _buildInfo;
         public string BuildVersionLobbyBanner => LuminaBuildInfo.FormatLobbyBanner(_buildInfo, _assetStore?.Manifest);
         public string EffectiveBundleSummary => LuminaBuildInfo.ResolveEffectiveBundleSummary(_buildInfo, _assetStore?.Manifest);
@@ -374,6 +384,7 @@ namespace Lumina.Playback
                         propManager?.UpdateAtTime(_line, _playbackClock, _standby);
                     }
                 };
+                stageDock.OnScrubTick += OnDockScrubTick;
                 stageDock.OnToggleMute += ToggleMute;
                 stageDock.OnToggleReality += ToggleRealityMode;
                 stageDock.OnExitToCinema += EnterCinemaLobby;
@@ -813,6 +824,42 @@ namespace Lumina.Playback
         public void QueueSimulatedConfirmFromAutomation(bool leftHand = false)
         {
             _input.QueueSimulatedConfirm(leftHand);
+        }
+
+        public void ResetUiFeedbackCounters()
+        {
+            _uiFeedback.ResetCounters();
+        }
+
+        public float RunDockScrubFromAutomation(float startFraction, float handDeltaRightMeters, int steps = 8)
+        {
+            if (stageDock == null) return startFraction;
+            _uiFeedback.ClearScrubAnchor();
+            return stageDock.RunLookPinchScrubFromAutomation(startFraction, handDeltaRightMeters, steps);
+        }
+
+        private void OnDockScrubTick(float frac)
+        {
+            UiFeedbackEmission em = _uiFeedback.EvaluateScrubStep(frac, Time.unscaledTimeAsDouble, _muted, _input.CanSendControllerHaptics);
+            if (em.PlayAudio) audioController?.PlayUiScrubTick();
+            if (em.TriggerHaptic) _input.TrySendLightHaptic(_input.DominantPointerHand == PointerHandSide.Left, em.HapticAmplitude, em.HapticDurationSec);
+        }
+
+        private void DispatchUiHoverAndConfirmFeedback()
+        {
+            double now = Time.unscaledTimeAsDouble;
+            bool haptics = _input.CanSendControllerHaptics;
+
+            UiFeedbackEmission hoverEm = _uiFeedback.EvaluateHover(_input.HoveredTargetId, now, _muted, haptics);
+            if (hoverEm.PlayAudio) audioController?.PlayUiHoverTick();
+            if (hoverEm.TriggerHaptic) _input.TrySendLightHaptic(_input.DominantPointerHand == PointerHandSide.Left, hoverEm.HapticAmplitude, hoverEm.HapticDurationSec);
+
+            if (_input.AnyUiConfirmClickedThisFrame)
+            {
+                UiFeedbackEmission confirmEm = _uiFeedback.EvaluateConfirm(now, _muted, haptics);
+                if (confirmEm.PlayAudio) audioController?.PlayUiConfirmClick();
+                if (confirmEm.TriggerHaptic) _input.TrySendLightHaptic(_input.LastConfirmWasLeftHand, confirmEm.HapticAmplitude, confirmEm.HapticDurationSec);
+            }
         }
 
         public bool ResolveGazeTargetWorldPoint(string targetId, out Vector3 worldPoint)
@@ -2166,6 +2213,7 @@ namespace Lumina.Playback
                 viewingZoneGuide?.UpdateZone(activeInTheatre: false, dt);
                 nativeAtmosphere?.SetVisible(false);
                 _input.FinalizeFrameHover(dt);
+                DispatchUiHoverAndConfirmFeedback();
                 pointerRay?.UpdateRay(_input, inLobbyOrModal: true);
                 return;
             }
@@ -2437,6 +2485,8 @@ namespace Lumina.Playback
                 else _playing = !_playing;
             }
             _input.FinalizeFrameHover(dt);
+            if (stageDock == null || !stageDock.IsScrubbing) _uiFeedback.ClearScrubAnchor();
+            DispatchUiHoverAndConfirmFeedback();
             bool anyModalOpen = (interactionGuide != null && interactionGuide.IsOpen)
                                 || (qualitySettingsPanel != null && qualitySettingsPanel.IsOpen);
             pointerRay?.UpdateRay(_input, inLobbyOrModal: anyModalOpen);

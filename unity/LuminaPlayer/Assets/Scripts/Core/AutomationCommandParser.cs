@@ -48,6 +48,10 @@ namespace Lumina.Core
         public string Hand;
         public Float3? Origin;
         public Float3? GazeDirection;
+        public float? StartFraction;
+        public float? TargetFraction;
+        public float? DeltaMeters;
+        public int? Steps;
     }
 
     /// <summary>
@@ -164,7 +168,11 @@ namespace Lumina.Core
                 EyeTracked = obj.Value<bool?>("eyeTracked") ?? obj.Value<bool?>("tracked"),
                 PinchClose01 = obj.Value<float?>("pinchClose") ?? obj.Value<float?>("pinchClose01"),
                 Confirm = obj.Value<bool?>("confirm"),
-                Hand = obj.Value<string>("hand")
+                Hand = obj.Value<string>("hand"),
+                StartFraction = obj.Value<float?>("startFraction") ?? obj.Value<float?>("fromFraction"),
+                TargetFraction = obj.Value<float?>("targetFraction") ?? obj.Value<float?>("toFraction"),
+                DeltaMeters = obj.Value<float?>("deltaMeters") ?? obj.Value<float?>("handDeltaMeters"),
+                Steps = obj.Value<int?>("steps")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

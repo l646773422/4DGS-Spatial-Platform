@@ -46,6 +46,8 @@ namespace Lumina.Cinema
         public bool Expanded { get; private set; }
         public bool IsVisible { get; private set; }
         public bool PointerOverDock { get; private set; }
+        public bool IsScrubbing => _scrub.IsScrubbing;
+        public float ScrubFraction => _scrub.CurrentFraction;
         public bool DesktopMrHintVisible { get; private set; }
         public bool LiveGestureStripVisible { get; private set; }
         public int LiveGestureStripItemCount { get; private set; }
@@ -56,6 +58,7 @@ namespace Lumina.Cinema
 
         public event Action OnPlayPause;
         public event Action<float> OnSeek;
+        public event Action<float> OnScrubTick;
         public event Action OnToggleMute;
         public event Action OnToggleReality;
         public event Action OnExitToCinema;
@@ -87,6 +90,10 @@ namespace Lumina.Cinema
         private GameObject _dockRoot;
         private GameObject _row0Go;
         private GameObject _row1Go;
+        private GameObject _row2Go;
+        private DockCell _seekCell;
+        private readonly LookPinchScrubStateMachine _scrub = new LookPinchScrubStateMachine();
+        private bool _automationScrubActive;
         private RectTransform _seekFillRt;
         private RectTransform _seekKnobRt;
         private Texture2D _texPlay;
@@ -133,34 +140,6 @@ namespace Lumina.Cinema
         private string _lastGestureStripKey = "";
         private GameObject _desktopMrHintGo;
 
-        private static readonly (string Id, float Width)[] Row0Spec =
-        {
-            ("title",   0.206f),
-            ("play",    0.112f),
-            ("seek",    0.265f),
-            ("mute",    0.112f),
-            ("reality", 0.133f),
-            ("more",    0.112f),
-            ("exit",    0.112f)
-        };
-
-        private static readonly (string Id, float Width)[] Row1Spec =
-        {
-            ("replay",   0.098f),
-            ("venue",    0.090f),
-            ("recenter", 0.080f),
-            ("swap",     0.094f),
-            ("palm",     0.078f),
-            ("lens",     0.090f),
-            ("comfort",  0.090f),
-            ("refl",     0.102f),
-            ("fusion",   0.102f),
-            ("sandbox",  0.108f),
-            ("quality",  0.084f),
-            ("debug",    0.088f),
-            ("guide",    0.080f)
-        };
-
         private void Awake()
         {
             BuildDockVisuals();
@@ -199,12 +178,14 @@ namespace Lumina.Cinema
         {
             Expanded = expanded;
             if (_row1Go != null) _row1Go.SetActive(Expanded);
+            if (_row2Go != null) _row2Go.SetActive(Expanded);
         }
 
         public void ResetAnchor()
         {
             _xrAnchored = false;
             _xrGazeOpen = false;
+            _scrub.Cancel();
             _desktopFollow.Reset();
             _xrFollow.Reset();
             _mrHintFollow.Reset();
@@ -285,6 +266,7 @@ namespace Lumina.Cinema
 
             if (!_dockRoot.activeSelf) _dockRoot.SetActive(true);
             if (_row1Go != null && _row1Go.activeSelf != Expanded) _row1Go.SetActive(Expanded);
+            if (_row2Go != null && _row2Go.activeSelf != Expanded) _row2Go.SetActive(Expanded);
 
             _hoveredId = null;
             float seekFraction = 0f;
@@ -292,14 +274,75 @@ namespace Lumina.Cinema
             float bestDist = 4.0f;
             Ray ray = default;
             bool clicked = false;
-            bool hasRay = input != null && input.TryResolveUiPointer(RaycastDockDistance, out ray, out clicked, out _);
+            bool isLeftHand = false;
+            bool hasRay = input != null && input.TryResolveUiPointer(RaycastDockDistance, out ray, out clicked, out isLeftHand);
+
+            // Active VisionOS Look-Pinch-Scrub session: lock seek bar so viewer can look freely back at dancer
+            if (_scrub.IsScrubbing)
+            {
+                _hoveredId = "seek";
+                PointerOverDock = true;
+                if (_automationScrubActive)
+                {
+                    if (_seekCell != null && _seekCell.Collider != null)
+                    {
+                        Vector3 scrubPt = _seekCell.Collider.bounds.center;
+                        input?.ReportInteractiveHover("dock:seek", scrubPt, Vector3.Distance(camT.position, scrubPt));
+                    }
+                    RefreshVisuals(state);
+                    RefreshLiveGestureStrip(state);
+                    return;
+                }
+                float prevFrac = _scrub.CurrentFraction;
+                float nextFrac = prevFrac;
+
+                if (_scrub.UsedHandDisplacement && input != null &&
+                    input.TryGetGrabHandPose(_scrub.HeldByLeftHand, out Vector3 handPos, out _, out _))
+                {
+                    nextFrac = _scrub.UpdateHandScrub(new Float3(handPos.x, handPos.y, handPos.z));
+                }
+                else if (hasRay && _seekCell != null && _seekCell.Collider != null && _dockRoot != null)
+                {
+                    var dockPlane = new Plane(-_dockRoot.transform.forward, _seekCell.Collider.transform.position);
+                    if (dockPlane.Raycast(ray, out float enter) && enter > 0.05f && enter < 6f)
+                    {
+                        Vector3 planePt = ray.GetPoint(enter);
+                        Vector3 localHit = _seekCell.Collider.transform.InverseTransformPoint(planePt);
+                        float raw = (localHit.x / _seekCell.Width) + 0.5f;
+                        nextFrac = _scrub.UpdateDirectFraction(Mathf.Clamp01((raw - 0.055f) / 0.89f));
+                    }
+                }
+
+                if (_seekCell != null && _seekCell.Collider != null)
+                {
+                    Vector3 scrubPt = _seekCell.Collider.bounds.center;
+                    input?.ReportInteractiveHover("dock:seek", scrubPt, Vector3.Distance(camT.position, scrubPt));
+                }
+
+                if (Mathf.Abs(nextFrac - prevFrac) > 0.002f)
+                {
+                    OnSeek?.Invoke(nextFrac);
+                    OnScrubTick?.Invoke(nextFrac);
+                }
+
+                bool released = input == null || input.IsGrabHandReleased(_scrub.HeldByLeftHand) || !input.IsGrabHandHeld(_scrub.HeldByLeftHand);
+                if (released)
+                {
+                    float finalFrac = _scrub.EndScrub();
+                    OnSeek?.Invoke(finalFrac);
+                }
+
+                RefreshVisuals(state);
+                RefreshLiveGestureStrip(state);
+                return;
+            }
 
             if (hasRay)
             {
                 for (int i = 0; i < _cells.Count; i++)
                 {
                     var cell = _cells[i];
-                    if (cell.Row == 1 && !Expanded) continue;
+                    if (cell.Row > 0 && !Expanded) continue;
                     if (cell.Id == "title") continue;
                     if (cell.Collider != null && cell.Collider.Raycast(ray, out RaycastHit hit, bestDist))
                     {
@@ -340,8 +383,68 @@ namespace Lumina.Cinema
 
             if (clicked && !string.IsNullOrEmpty(_hoveredId))
             {
-                DispatchAction(_hoveredId, seekFraction);
+                if (_hoveredId == "seek")
+                {
+                    bool gazeMode = input != null &&
+                                    (input.CurrentGazeMode == GazePointerMode.EyeGaze || input.CurrentGazeMode == GazePointerMode.HeadGaze);
+                    Vector3 handStartPos = Vector3.zero;
+                    bool hasHandPose = gazeMode && input.TryGetGrabHandPose(isLeftHand, out handStartPos, out _, out _);
+                    Vector3 hAxis = camT != null ? camT.right : Vector3.right;
+                    _scrub.BeginScrub(
+                        seekFraction,
+                        isLeftHand,
+                        hasHandPose,
+                        new Float3(handStartPos.x, handStartPos.y, handStartPos.z),
+                        new Float3(hAxis.x, hAxis.y, hAxis.z));
+                    OnSeek?.Invoke(seekFraction);
+                    OnScrubTick?.Invoke(seekFraction);
+                }
+                else
+                {
+                    DispatchAction(_hoveredId, seekFraction);
+                }
             }
+        }
+
+        public void BeginLookPinchScrubFromAutomation(float startFraction)
+        {
+            _automationScrubActive = true;
+            var hStart = new Float3(0f, 1.15f, -3.7f);
+            var hAxis = new Float3(1f, 0f, 0f);
+            _scrub.BeginScrub(startFraction, heldByLeftHand: false, hasHandPose: true, hStart, hAxis);
+            OnSeek?.Invoke(_scrub.CurrentFraction);
+            OnScrubTick?.Invoke(_scrub.CurrentFraction);
+        }
+
+        public float StepLookPinchScrubFromAutomation(float handDeltaRightMeters)
+        {
+            float f = _scrub.UpdateHandScrub(new Float3(handDeltaRightMeters, 1.15f, -3.7f));
+            OnSeek?.Invoke(f);
+            OnScrubTick?.Invoke(f);
+            return f;
+        }
+
+        public float EndLookPinchScrubFromAutomation()
+        {
+            _automationScrubActive = false;
+            float finalFrac = _scrub.EndScrub();
+            OnSeek?.Invoke(finalFrac);
+            return finalFrac;
+        }
+
+        /// <summary>
+        /// Deterministic Look-Pinch-Scrub runner for automated PC/VR E2E verification.
+        /// Exercises BeginScrub -> stepped hand displacement UpdateHandScrub -> OnSeek + OnScrubTick -> EndScrub.
+        /// </summary>
+        public float RunLookPinchScrubFromAutomation(float startFraction, float handDeltaRightMeters, int steps = 8)
+        {
+            int n = Mathf.Clamp(steps, 2, 32);
+            BeginLookPinchScrubFromAutomation(startFraction);
+            for (int i = 1; i <= n; i++)
+            {
+                StepLookPinchScrubFromAutomation(handDeltaRightMeters * (i / (float)n));
+            }
+            return EndLookPinchScrubFromAutomation();
         }
 
         public bool TryGetTargetWorldPoint(string dockId, out Vector3 worldPoint)
@@ -354,7 +457,7 @@ namespace Lumina.Cinema
             for (int i = 0; i < _cells.Count; i++)
             {
                 var cell = _cells[i];
-                if (cell.Row == 1 && !Expanded) continue;
+                if (cell.Row > 0 && !Expanded) continue;
                 if (cell.Collider != null && string.Equals(cell.Id, norm, StringComparison.OrdinalIgnoreCase))
                 {
                     worldPoint = cell.Collider.bounds.center;
@@ -507,8 +610,10 @@ namespace Lumina.Cinema
             }
             if (_seekKnobRt != null)
             {
-                _seekKnobRt.anchorMin = new Vector2(x - 0.022f, 0.545f);
-                _seekKnobRt.anchorMax = new Vector2(x + 0.022f, 0.680f);
+                float halfW = _scrub.IsScrubbing ? 0.030f : 0.022f;
+                float padY = _scrub.IsScrubbing ? 0.018f : 0f;
+                _seekKnobRt.anchorMin = new Vector2(x - halfW, 0.545f - padY);
+                _seekKnobRt.anchorMax = new Vector2(x + halfW, 0.680f + padY);
             }
 
             string timeStr = $"{FormatTime(st.TimeSec)} / {(st.Continuous ? "∞" : FormatTime(st.DurationSec))}";
@@ -595,11 +700,13 @@ namespace Lumina.Cinema
             _ownedTextures.Add(_texMore);
             _ownedTextures.Add(_texClose);
 
-            _row0Go = BuildRow("Row0", 0, 0f, Row0Spec, focusPillTex, knobTex);
-            _row1Go = BuildRow("Row1", 1, 0.122f, Row1Spec, focusPillTex, knobTex);
+            _row0Go = BuildRow("Row0", 0, 0f, DockErgonomicsSpec.Row0, focusPillTex, knobTex);
+            _row1Go = BuildRow("Row1", 1, DockErgonomicsSpec.Row1OffsetYMeters, DockErgonomicsSpec.Row1, focusPillTex, knobTex);
+            _row2Go = BuildRow("Row2", 2, DockErgonomicsSpec.Row2OffsetYMeters, DockErgonomicsSpec.Row2, focusPillTex, knobTex);
             BuildGestureHintStrip();
             BuildDesktopMrHintBanner();
             _row1Go.SetActive(false);
+            _row2Go.SetActive(false);
             _dockRoot.SetActive(false);
         }
 
@@ -820,12 +927,10 @@ namespace Lumina.Cinema
             }
         }
 
-        private GameObject BuildRow(string name, int rowIndex, float yMeters, (string Id, float Width)[] spec,
+        private GameObject BuildRow(string name, int rowIndex, float yMeters, DockCellSpec[] spec,
             Texture2D focusPillTex, Texture2D knobTex)
         {
-            float totalW = 0f;
-            for (int i = 0; i < spec.Length; i++) totalW += spec[i].Width;
-            const float rowH = 0.098f;
+            float totalW = DockErgonomicsSpec.SumRowWidth(spec);
             const int pxH = 138;
             int pxW = Mathf.RoundToInt(totalW * 1400f);
 
@@ -859,16 +964,17 @@ namespace Lumina.Cinema
             for (int i = 0; i < spec.Length; i++)
             {
                 string id = spec[i].Id;
-                float w = spec[i].Width;
+                float w = spec[i].WidthMeters;
                 float u0 = (left + totalW * 0.5f) / totalW;
                 float u1 = (left + w + totalW * 0.5f) / totalW;
 
                 RawImage focusBg = null;
                 if (id != "title")
                 {
-                    // Inset focus capsule strictly inside outer r=69px pill (extra outer-edge margin on first/last cells)
-                    float padL = (i == 0 ? 14f : 8f) / pxW;
-                    float padR = (i == spec.Length - 1 ? 14f : 8f) / pxW;
+                    // Inset focus capsule strictly inside outer r=69px pill with clear anti-crosstalk visual separation
+                    float innerGapPx = rowIndex == 0 ? 8f : 11f;
+                    float padL = (i == 0 ? 14f : innerGapPx) / pxW;
+                    float padR = (i == spec.Length - 1 ? 14f : innerGapPx) / pxW;
                     focusBg = LuminaUiHelper.AddUiRawImage(canvasGo.transform, $"Focus_{id}", focusPillTex,
                         new Color(1f, 1f, 1f, 0f),
                         new Vector2(u0 + padL, 14f / pxH), new Vector2(u1 - padR, 1f - 14f / pxH),
@@ -917,7 +1023,8 @@ namespace Lumina.Cinema
                 }
                 else
                 {
-                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"Lbl_{id}", id, 30,
+                    int fontSize = rowIndex == 0 ? 30 : 32;
+                    lbl = LuminaUiHelper.AddUiText(canvasGo.transform, $"Lbl_{id}", id, fontSize,
                         tint, TextAnchor.MiddleCenter,
                         new Vector2(u0 + (id == "title" ? 0.01f : 0f), 0f), new Vector2(u1, 1f),
                         Vector2.zero, Vector2.zero, FontStyle.Bold);
@@ -927,9 +1034,11 @@ namespace Lumina.Cinema
                 hitGo.transform.SetParent(rowGo.transform, false);
                 hitGo.transform.localPosition = new Vector3(left + w * 0.5f, 0f, 0f);
                 var col = hitGo.AddComponent<BoxCollider>();
-                col.size = new Vector3(w * 0.96f, rowH, 0.03f);
+                float hitW = DockErgonomicsSpec.ComputeEffectiveColliderWidth(w, rowIndex);
+                float hitH = DockErgonomicsSpec.ComputeEffectiveColliderHeight(id);
+                col.size = new Vector3(hitW, hitH, 0.045f);
 
-                _cells.Add(new DockCell
+                var entry = new DockCell
                 {
                     Id = id,
                     Row = rowIndex,
@@ -938,7 +1047,9 @@ namespace Lumina.Cinema
                     FocusBg = focusBg,
                     IconImg = iconImg,
                     Label = lbl
-                });
+                };
+                _cells.Add(entry);
+                if (id == "seek") _seekCell = entry;
 
                 left += w;
             }
@@ -1051,7 +1162,7 @@ namespace Lumina.Cinema
             for (int i = 0; i < _cells.Count; i++)
             {
                 var cell = _cells[i];
-                if (cell.Row == 1 && !Expanded) continue;
+                if (cell.Row > 0 && !Expanded) continue;
                 if (cell.Id == "title") continue;
                 if (cell.Collider != null && cell.Collider.Raycast(ray, out RaycastHit hit, best))
                 {

@@ -920,7 +920,8 @@ namespace Lumina.Cinema
             var skipCanvas = _skipBtnGo.GetComponent<Canvas>();
             if (skipCanvas != null) skipCanvas.sortingOrder = 40;
             _skipBtnCollider = _skipBtnGo.AddComponent<BoxCollider>();
-            _skipBtnCollider.size = new Vector3(580f, 168f, 24f);
+            // Ergonomic invisible hit-slop (+16% W, +24% H) for effortless eye-gaze targeting
+            _skipBtnCollider.size = new Vector3(672f, 208f, 48f);
             _skipBtnBg = LuminaUiHelper.AddUiRawImage(_skipBtnGo.transform, "SkipBg", skipPillTex, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _skipBtnLabel = LuminaUiHelper.AddUiText(_skipBtnGo.transform, "SkipLabel", "跳过序章  ⏭", 38,

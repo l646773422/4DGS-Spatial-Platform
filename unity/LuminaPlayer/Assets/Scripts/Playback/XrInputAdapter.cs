@@ -118,6 +118,37 @@ namespace Lumina.Playback
             RightTriggerReleased || LeftTriggerReleased ||
             _rightBarePinchReleased || _leftBarePinchReleased ||
             _gazeSimConfirmReleasedThisFrame;
+        public bool AnyUiConfirmClickedThisFrame { get; private set; }
+        public bool LastConfirmWasLeftHand { get; private set; }
+        public bool CanSendControllerHaptics =>
+            XRSettings.isDeviceActive && !RightPointerIsHandAim && (HasRightController || HasLeftController);
+
+        /// <summary>
+        /// Sends a gentle OpenXR controller haptic impulse (amplitude 0..1, duration in seconds).
+        /// Safely no-ops on bare-hand tracking or devices without impulse haptic support.
+        /// </summary>
+        public bool TrySendLightHaptic(bool preferLeft, float amplitude, float durationSec)
+        {
+            if (!CanSendControllerHaptics) return false;
+            float amp = Mathf.Clamp01(amplitude);
+            float dur = Mathf.Clamp(durationSec, 0.005f, 0.10f);
+            try
+            {
+                XRNode node = (preferLeft && HasLeftController) ? XRNode.LeftHand
+                    : (HasRightController ? XRNode.RightHand : XRNode.LeftHand);
+                UnityEngine.XR.InputDevice dev = InputDevices.GetDeviceAtXRNode(node);
+                if (!dev.isValid) return false;
+                if (dev.TryGetHapticCapabilities(out HapticCapabilities caps) && caps.supportsImpulse)
+                {
+                    return dev.SendHapticImpulse(0u, amp, dur);
+                }
+            }
+            catch
+            {
+                // Graceful no-op on runtimes/devices that decline haptic calls
+            }
+            return false;
+        }
 
         public bool PlayPausePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -437,6 +468,11 @@ namespace Lumina.Playback
                 if (!TryGetDesktopPointerRay(out Ray deskRay)) return false;
                 activeRay = deskRay;
                 clicked = DesktopLeftClickPressed;
+                if (clicked && hitDistanceTester != null && hitDistanceTester(deskRay) >= 0f)
+                {
+                    AnyUiConfirmClickedThisFrame = true;
+                    LastConfirmWasLeftHand = false;
+                }
                 return true;
             }
 
@@ -457,6 +493,11 @@ namespace Lumina.Playback
 
                 clicked = leftConfirm || rightConfirm || aButtonConfirm;
                 isLeftHand = leftConfirm && !rightConfirm;
+                if (clicked && hitUi)
+                {
+                    AnyUiConfirmClickedThisFrame = true;
+                    LastConfirmWasLeftHand = isLeftHand;
+                }
                 return true;
             }
 
@@ -466,6 +507,11 @@ namespace Lumina.Playback
                 activeRay = new Ray(CurrentGazeOriginWS, CurrentGazeDirectionWS);
                 clicked = _gazeSimConfirmPressedThisFrame || DesktopLeftClickPressed;
                 isLeftHand = _gazeSimPendingConfirmLeft;
+                if (clicked && hitDistanceTester != null && hitDistanceTester(activeRay) >= 0f)
+                {
+                    AnyUiConfirmClickedThisFrame = true;
+                    LastConfirmWasLeftHand = isLeftHand;
+                }
                 return true;
             }
 
@@ -494,6 +540,7 @@ namespace Lumina.Playback
                 clicked = arb.Clicked || (lDist >= 0f && _primaryButtonEdgeThisFrame);
                 if (lDist >= 0f && _primaryButtonEdgeThisFrame) _uiConsumedPrimaryButtonThisFrame = true;
                 isLeftHand = true;
+                if (clicked && lDist >= 0f) { AnyUiConfirmClickedThisFrame = true; LastConfirmWasLeftHand = true; }
                 return true;
             }
             if (arb.ActiveSide == PointerHandSide.Right && hasRight)
@@ -502,6 +549,7 @@ namespace Lumina.Playback
                 clicked = arb.Clicked || (rDist >= 0f && _primaryButtonEdgeThisFrame);
                 if (rDist >= 0f && _primaryButtonEdgeThisFrame) _uiConsumedPrimaryButtonThisFrame = true;
                 isLeftHand = false;
+                if (clicked && rDist >= 0f) { AnyUiConfirmClickedThisFrame = true; LastConfirmWasLeftHand = false; }
                 return true;
             }
             return false;
@@ -512,6 +560,7 @@ namespace Lumina.Playback
             _hasRawHitThisFrame = false;
             _rawHoveredTargetThisFrame = "";
             _rawHitDistThisFrame = float.MaxValue;
+            AnyUiConfirmClickedThisFrame = false;
             _primaryButtonEdgeThisFrame = false;
             _uiConsumedPrimaryButtonThisFrame = false;
             _gazeSimConfirmPressedThisFrame = false;

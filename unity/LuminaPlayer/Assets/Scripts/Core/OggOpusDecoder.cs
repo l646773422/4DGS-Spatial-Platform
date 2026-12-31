@@ -257,5 +257,67 @@ namespace Lumina.Core
             }
             return new DecodedPcmAudio { SampleRate = SampleRate, Channels = 2, Samples = samples };
         }
+
+        /// <summary>
+        /// Wave 5 Phase 2: ultra-light 20ms warm glass/wood hover tap for gaze/head UI focus changes.
+        /// Pre-baked once at startup (zero runtime allocations).
+        /// </summary>
+        public static DecodedPcmAudio SynthesizeUiHoverTick()
+        {
+            const float dur = 0.024f;
+            int frames = (int)(SampleRate * dur);
+            var samples = new float[frames * 2];
+            for (int i = 0; i < frames; i++)
+            {
+                float t = i / (float)SampleRate;
+                float env = MathF.Min(1f, t / 0.002f) * MathF.Exp(-t * 170f);
+                float v = (MathF.Sin(2f * MathF.PI * 1244.5f * t) * 0.65f +
+                           MathF.Sin(2f * MathF.PI * 2489.0f * t) * 0.25f) * env * 0.32f;
+                samples[i * 2] = v;
+                samples[i * 2 + 1] = v;
+            }
+            return new DecodedPcmAudio { SampleRate = SampleRate, Channels = 2, Samples = samples };
+        }
+
+        /// <summary>
+        /// Wave 5 Phase 2: gentle crisp 48ms tactile click + soft chime for pinch/trigger/A confirm.
+        /// </summary>
+        public static DecodedPcmAudio SynthesizeUiConfirmClick()
+        {
+            const float dur = 0.055f;
+            int frames = (int)(SampleRate * dur);
+            var samples = new float[frames * 2];
+            for (int i = 0; i < frames; i++)
+            {
+                float t = i / (float)SampleRate;
+                float transient = MathF.Sin(2f * MathF.PI * 2200f * t) * MathF.Exp(-t * 320f) * 0.28f;
+                float env = MathF.Min(1f, t / 0.0025f) * MathF.Exp(-t * 78f);
+                float tone = (MathF.Sin(2f * MathF.PI * 987.77f * t) * 0.52f +
+                              MathF.Sin(2f * MathF.PI * 1479.98f * t) * 0.34f) * env * 0.48f;
+                float v = MathUtil.Clamp(transient + tone, -0.85f, 0.85f);
+                samples[i * 2] = v;
+                samples[i * 2 + 1] = v;
+            }
+            return new DecodedPcmAudio { SampleRate = SampleRate, Channels = 2, Samples = samples };
+        }
+
+        /// <summary>
+        /// Wave 5 Phase 2: whisper-quiet 14ms detent tick emitted during Look-Pinch-Scrub timeline drag.
+        /// </summary>
+        public static DecodedPcmAudio SynthesizeUiScrubTick()
+        {
+            const float dur = 0.015f;
+            int frames = (int)(SampleRate * dur);
+            var samples = new float[frames * 2];
+            for (int i = 0; i < frames; i++)
+            {
+                float t = i / (float)SampleRate;
+                float env = MathF.Min(1f, t / 0.0012f) * MathF.Exp(-t * 260f);
+                float v = MathF.Sin(2f * MathF.PI * 1760f * t) * env * 0.22f;
+                samples[i * 2] = v;
+                samples[i * 2 + 1] = v;
+            }
+            return new DecodedPcmAudio { SampleRate = SampleRate, Channels = 2, Samples = samples };
+        }
     }
 }

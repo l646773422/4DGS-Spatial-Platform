@@ -601,7 +601,8 @@ namespace Lumina.Cinema
             float cy = ((y0 + y1) * 0.5f - 0.5f) * panelH;
             hitGo.transform.localPosition = new Vector3(cx, cy, -0.005f);
             var col = hitGo.AddComponent<BoxCollider>();
-            col.size = new Vector3((x1 - x0) * panelW, (y1 - y0) * panelH, 0.04f);
+            // Invisible ergonomic hit-slop (+18% vertical, +3% horizontal) prevents gaze edge drop-off
+            col.size = new Vector3((x1 - x0) * panelW * 1.03f, (y1 - y0) * panelH * 1.18f, 0.055f);
 
             _buttons.Add(new ButtonEntry
             {

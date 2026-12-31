@@ -503,6 +503,16 @@ namespace Lumina.Playback
                 ["reticleVisible"] = ctrl != null && ctrl.ReticleVisible,
                 ["gazeSimulated"] = ctrl != null && ctrl.IsGazeSimulationActive,
                 ["prePinchLocked"] = ctrl != null && ctrl.PrePinchLocked,
+                ["muted"] = ctrl != null && ctrl.IsMuted,
+                ["uiHoverSoundCount"] = ctrl != null ? ctrl.UiHoverSoundCount : 0,
+                ["uiConfirmSoundCount"] = ctrl != null ? ctrl.UiConfirmSoundCount : 0,
+                ["uiScrubTickSoundCount"] = ctrl != null ? ctrl.UiScrubTickSoundCount : 0,
+                ["uiMutedSuppressedCount"] = ctrl != null ? ctrl.UiMutedSuppressedCount : 0,
+                ["uiHoverHapticCount"] = ctrl != null ? ctrl.UiHoverHapticCount : 0,
+                ["uiConfirmHapticCount"] = ctrl != null ? ctrl.UiConfirmHapticCount : 0,
+                ["dockExpanded"] = ctrl != null && ctrl.DockExpanded,
+                ["dockScrubbing"] = ctrl != null && ctrl.DockScrubbing,
+                ["dockScrubFraction"] = ctrl != null ? Math.Round(ctrl.DockScrubFraction, 3) : 0.0,
                 ["xrCompositionSuperSampling"] = Lumina.XR.LuminaOpenXrHardwareFeature.CompositionSuperSamplingActive,
                 ["inlineToneMap"] = ctrl?.xrBootstrap != null ? Math.Round(ctrl.xrBootstrap.ActiveInlineToneMap, 2) : 0.0,
                 ["globalMipBiasOffset"] = ctrl?.xrBootstrap != null ? Math.Round(ctrl.xrBootstrap.ActiveGlobalMipBiasOffset, 2) : 0.0,
@@ -559,6 +569,7 @@ namespace Lumina.Playback
                     "set_dynamic_shadow", "toggle_actor_fusion", "toggle_palm", "set_xray",
                     "set_debug_hud", "toggle_debug_hud",
                     "set_gaze_sim", "gaze_confirm", "pinch_confirm", "set_legacy_ray", "simulate_eye_fallback",
+                    "scrub_timeline", "set_mute", "reset_ui_feedback_counters",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
                     "toggle_mr", "toggle_lotus",
@@ -1011,6 +1022,31 @@ namespace Lumina.Playback
                         detail["reticleVisible"] = controller.ReticleVisible;
                         break;
                     }
+                    case "scrub_timeline":
+                    {
+                        float startF = req.StartFraction ?? (controller.ActiveDurationSec > 0.1
+                            ? (float)(controller.PlaybackClock / controller.ActiveDurationSec)
+                            : 0.15f);
+                        float deltaM = req.DeltaMeters ?? (req.TargetFraction.HasValue
+                            ? (req.TargetFraction.Value - startF) * LookPinchScrubStateMachine.DefaultFullBarHandTravelMeters
+                            : 0.18f);
+                        int steps = Mathf.Clamp(req.Steps ?? 6, 2, 20);
+                        StartCoroutine(ScrubTimelineCoroutine(startF, deltaM, steps, tcs));
+                        return;
+                    }
+                    case "set_mute":
+                    {
+                        bool wantMute = req.Enabled ?? !controller.IsMuted;
+                        controller.SetMuted(wantMute);
+                        detail["muted"] = controller.IsMuted;
+                        break;
+                    }
+                    case "reset_ui_feedback_counters":
+                    {
+                        controller.ResetUiFeedbackCounters();
+                        detail["reset"] = true;
+                        break;
+                    }
                     case "click_dock":
                     {
                         bool ok = controller.stageDock != null && controller.stageDock.TriggerActionById(req.DockId, req.Fraction ?? 0f);
@@ -1094,6 +1130,37 @@ namespace Lumina.Playback
         {
             yield return new WaitForSecondsRealtime(0.15f);
             controller?.TriggerQuitCleanly();
+        }
+
+        private IEnumerator ScrubTimelineCoroutine(float startFraction, float deltaMeters, int steps, TaskCompletionSource<HttpResponsePayload> tcs)
+        {
+            var dock = controller?.stageDock;
+            if (dock == null)
+            {
+                tcs.TrySetResult(JsonError(400, "Bad Request", "StageDockController unavailable."));
+                yield break;
+            }
+
+            int ticksBefore = controller.UiScrubTickSoundCount;
+            dock.BeginLookPinchScrubFromAutomation(startFraction);
+            for (int i = 1; i <= steps; i++)
+            {
+                yield return new WaitForSecondsRealtime(0.06f);
+                dock.StepLookPinchScrubFromAutomation(deltaMeters * (i / (float)steps));
+            }
+            float finalFrac = dock.EndLookPinchScrubFromAutomation();
+            int ticksAfter = controller.UiScrubTickSoundCount;
+
+            tcs.TrySetResult(JsonOk(new JObject
+            {
+                ["ok"] = true,
+                ["action"] = "scrub_timeline",
+                ["startFraction"] = Math.Round(startFraction, 3),
+                ["finalFraction"] = Math.Round(finalFrac, 3),
+                ["playbackClock"] = Math.Round(controller.PlaybackClock, 3),
+                ["scrubTicksEmitted"] = ticksAfter - ticksBefore,
+                ["uiScrubTickSoundCount"] = ticksAfter
+            }));
         }
 
         private IEnumerator UiFollowSmoothnessProbeCoroutine(TaskCompletionSource<HttpResponsePayload> tcs)

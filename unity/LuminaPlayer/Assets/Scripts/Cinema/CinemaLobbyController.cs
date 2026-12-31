@@ -1126,14 +1126,14 @@ namespace Lumina.Cinema
             prevHitGo.transform.SetParent(barRoot.transform, false);
             prevHitGo.transform.localPosition = new Vector3(-barW * 0.34f, 0f, 0f);
             var prevCol = prevHitGo.AddComponent<BoxCollider>();
-            prevCol.size = new Vector3(barW * 0.30f, barH + 0.03f, 0.06f);
+            prevCol.size = new Vector3(barW * 0.31f, barH + 0.048f, 0.07f);
             _utilCells.Add(new UtilityCellEntry { Id = "page_prev", Collider = prevCol, Bg = prevBg, Label = prevLbl });
 
             var nextHitGo = new GameObject("UtilHit_page_next");
             nextHitGo.transform.SetParent(barRoot.transform, false);
             nextHitGo.transform.localPosition = new Vector3(barW * 0.34f, 0f, 0f);
             var nextCol = nextHitGo.AddComponent<BoxCollider>();
-            nextCol.size = new Vector3(barW * 0.30f, barH + 0.03f, 0.06f);
+            nextCol.size = new Vector3(barW * 0.31f, barH + 0.048f, 0.07f);
             _utilCells.Add(new UtilityCellEntry { Id = "page_next", Collider = nextCol, Bg = nextBg, Label = nextLbl });
         }
 
@@ -1196,7 +1196,7 @@ namespace Lumina.Cinema
                 hitGo.transform.SetParent(barRoot.transform, false);
                 hitGo.transform.localPosition = new Vector3(-barWidth * 0.5f + (i + 0.5f) * cellW, 0f, 0f);
                 var col = hitGo.AddComponent<BoxCollider>();
-                col.size = new Vector3(cellW * 0.96f, UtilityH + 0.03f, 0.06f);
+                col.size = new Vector3(cellW * 0.94f, UtilityH + 0.052f, 0.07f);
 
                 _utilCells.Add(new UtilityCellEntry { Id = ids[i], Collider = col, Bg = bg, Label = lbl });
             }
@@ -1250,7 +1250,7 @@ namespace Lumina.Cinema
             hitGo.transform.SetParent(barRoot.transform, false);
             hitGo.transform.localPosition = new Vector3(barW * 0.35f, 0f, 0f);
             var col = hitGo.AddComponent<BoxCollider>();
-            col.size = new Vector3(barW * 0.28f, barH + 0.03f, 0.06f);
+            col.size = new Vector3(barW * 0.30f, barH + 0.048f, 0.07f);
             _utilCells.Add(new UtilityCellEntry { Id = "scan_lan", Collider = col, Bg = scanBg, Label = scanLbl });
         }
 
@@ -1304,7 +1304,9 @@ namespace Lumina.Cinema
             {
                 _marqueeTitle.text = $"《{hoveredCard.Show.Title}》";
                 _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
-                _marqueeSub.text = "已对准剧目 · 点击或扣动扳机进入剧场";
+                _marqueeSub.text = XRSettings.isDeviceActive
+                    ? "已注视剧目 · 捏合或扣动扳机/按 A 键进入剧场"
+                    : "已对准剧目 · 点击进入剧场";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
             }
             else if (HoveredItemId == "exit" || _exitConfirm.IsArmed)
@@ -1355,7 +1357,9 @@ namespace Lumina.Cinema
             {
                 _marqueeTitle.text = HoveredItemId == "mute" ? (_muted ? "开启剧场声音" : "静音剧场声音") : (_reducedMotion ? "切换标准动效" : "切换低运动模式");
                 _marqueeTitle.color = LuminaUiHelper.Hex(0xFFEFC8);
-                _marqueeSub.text = "已对准设置按钮 · 点击切换";
+                _marqueeSub.text = XRSettings.isDeviceActive
+                    ? "已注视设置按钮 · 捏合或扣扳机切换"
+                    : "已对准设置按钮 · 点击切换";
                 _marqueeSub.color = LuminaUiHelper.Hex(0xF4D6A1);
             }
             else

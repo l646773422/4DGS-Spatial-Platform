@@ -69,7 +69,7 @@ namespace Lumina.Core
             (4, "palm",   "掌上舞者", "双掌合捧 / 左握 · 掌心观赏", false),
             (5, "wave",   "挥手音浪", "挥手 / 点击地面 · 涟漪波纹", false),
             (6, "grab",   "抓取道具", "捏合 / 左右扳机 · 抓取抛掷", false),
-            (7, "ignite", "点亮星核", "指向星核 / 序章画册点击", false)
+            (7, "ignite", "点亮星核", "注视星核 / 画册并捏合确认", false)
         };
 
         // Dock bottom strip display order aligned with ar/xr/premiere/dock-guide.js buildInteractionItems()
