@@ -104,6 +104,8 @@ SCENE_SPECS: list[dict] = [
         "useKtx2": True,
         "maxOpaqueTex": 4096,
         "maxAlphaTex": 2048,
+        "hero4kTokens": ["shan_06"],
+        "heroUastcTokens": ["shan_06", "shan_07", "shitou", "youanzhibei", "zuoanzhibei", "dibiao", "ground"],
         "maxSkyTex": 2048,
         "skyCodec": "uastc",
         "simplifyRatio": None,
@@ -171,6 +173,7 @@ SCENE_SPECS: list[dict] = [
         "useKtx2": True,
         "maxOpaqueTex": 4096,
         "maxAlphaTex": 2048,
+        "heroUastcTokens": ["rock_01", "shan_01", "shan_03", "shan_05", "shan_06"],
         "maxSkyTex": 2048,
         "skyCodec": "uastc",
         "simplifyRatio": None,
@@ -612,19 +615,20 @@ def _resize_max(im: Image.Image, max_dim: int, align4: bool = False) -> Image.Im
     if align4:
         w, h = _round4(w), _round4(h)
     if (w, h) != im.size:
-        im = im.resize((w, h), Image.Resampling.LANCZOS)
+        # Use non-ringing triangle (BILINEAR) prefilter instead of LANCZOS to prevent rock edge overshoot.
+        im = im.resize((w, h), Image.Resampling.BILINEAR)
     return im
 
 
 def _ktx2_opts(kind: str) -> list[str]:
     if kind == "etc1s":
-        return ["-ktx2", "-mipmap", "-mip_srgb", "-q", "225", "-comp_level", "2"]
+        return ["-ktx2", "-mipmap", "-mip_srgb", "-mip_filter", "tent", "-q", "225", "-comp_level", "2"]
     if kind == "uastc_srgb":
-        return ["-ktx2", "-mipmap", "-mip_srgb", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "1.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+        return ["-ktx2", "-mipmap", "-mip_srgb", "-mip_filter", "tent", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "1.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
     if kind == "uastc_nomip_srgb":
         return ["-ktx2", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "1.2", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
     if kind == "uastc_linear":
-        return ["-ktx2", "-mipmap", "-linear", "-mip_linear", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "2.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
+        return ["-ktx2", "-mipmap", "-linear", "-mip_linear", "-mip_filter", "tent", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "2.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
     if kind == "uastc_normal":
         return ["-ktx2", "-mipmap", "-linear", "-mip_linear", "-normal_map", "-mip_renorm", "-uastc", "-uastc_level", "1", "-uastc_rdo_l", "2.0", "-uastc_rdo_b", "1.6", "-ktx2_zstandard_level", "9"]
     raise ValueError(f"Unknown KTX2 profile: {kind}")
@@ -685,7 +689,7 @@ def prepare_image_pil(
         im = im.convert("RGBA")
         op = Image.open(opacity_path).convert("L")
         if op.size != im.size:
-            op = op.resize(im.size, Image.Resampling.LANCZOS)
+            op = op.resize(im.size, Image.Resampling.BILINEAR)
         r, g, b, _ = im.split()
         im = Image.merge("RGBA", (r, g, b, op))
         need_alpha = True
@@ -1405,12 +1409,13 @@ def build_raw_glb(spec: dict, raw_glb: Path) -> dict:
                     ktx_kind = ("uastc_srgb" if spec.get("skyCodec") == "uastc" else "etc1s") if use_ktx2 else None
                 else:
                     max_dim = spec["maxAlphaTex"] if use_alpha_tex else spec["maxOpaqueTex"]
+                    tname = (base_entry.get("name") or "").lower()
                     hero_tokens = spec.get("hero4kTokens")
-                    if (not use_alpha_tex) and hero_tokens:
-                        tname = (base_entry.get("name") or "").lower()
-                        if any(tok in tname or tok in ml for tok in hero_tokens):
-                            max_dim = max(max_dim, 4096)
-                    ktx_kind = "etc1s" if use_ktx2 else None
+                    if hero_tokens and any(tok in tname or tok in ml for tok in hero_tokens):
+                        max_dim = max(max_dim, 4096)
+                    uastc_tokens = spec.get("heroUastcTokens")
+                    use_uastc = bool(uastc_tokens and any(tok in tname or tok in ml for tok in uastc_tokens))
+                    ktx_kind = ("uastc_srgb" if use_uastc else "etc1s") if use_ktx2 else None
                 cache_key = (base_entry["guid"], opacity_entry["guid"] if opacity_entry else None, use_alpha_tex, max_dim, is_shadow_decal, ktx_kind)
                 ti = add_texture_deferred(
                     cache_key,

@@ -2367,8 +2367,8 @@
     },
     {
       "path": "yangshuo-karst/premiere/stage.glb",
-      "bytes": 15468908,
-      "sha256": "9e37242b6a9c5d7fc819d8918f21fbbcf2dce209fa5474d350a585f8527efb97",
+      "bytes": 44607136,
+      "sha256": "030b086d20c4b5bfc7f77ef233840d63fe31036158ef8189670722d262e6780c",
       "license": "yangshuo-karst/LICENSE.txt"
     },
     {
@@ -2439,8 +2439,8 @@
     },
     {
       "path": "heidu-mountain/premiere/stage.glb",
-      "bytes": 14892900,
-      "sha256": "bd505f826ad0918c2207cd1377f99a5fced8e691064a48057de42a62f528e97b",
+      "bytes": 45580760,
+      "sha256": "d145c9a74c88d19d4832f63d1c74dc2f85ca511de7e7c18e58968bea34bc7356",
       "license": "heidu-mountain/LICENSE.txt"
     },
     {
