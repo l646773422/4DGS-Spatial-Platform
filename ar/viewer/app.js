@@ -6,6 +6,7 @@ import {ground, orbit} from './viewport.js';
 import {clearPanel, computeImageMetrics, distribution, filterSummary, formatBudgetLabel, frameInfo, renderImageMetrics, resolveFilterUniforms, sequenceInfo} from './inspect.js';
 import {getWebGpuMergeEngine, isWebGpuSupported, sortDepthsFast} from './moment-merge-webgpu.js';
 import {exportGsseqInBrowser, pickBrowserSaveTarget} from './gsseq-browser-exporter.js';
+import {createCleanupWorkbench} from './cleanup/workbench-ui.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view');
@@ -45,7 +46,12 @@ const webgpuSortScratch = {};
 let metricTimer = null, metricDirty = false, refReadBuf = null, testReadBuf = null;
 let sampleStart = 0, samples = 0;
 const fps = () => Number($('rate').value) || seq.fps;
-const camera = orbit(canvas, () => { scheduleMetrics(160); invalidate(); });
+let cleanupWorkbench = null;
+const camera = orbit(canvas, () => { scheduleMetrics(160); invalidate(); }, {
+ shouldBypassPointer: e => Boolean(cleanupWorkbench?.shouldBypassOrbit?.(e)),
+ shouldBypassDblClick: () => Boolean(cleanupWorkbench?.isActive?.()),
+ onWheel: e => Boolean(cleanupWorkbench?.onWheel?.(e)),
+});
 const LEFT_IDS = {value:'leftAlphaValue', kept:'leftAlphaKept', ratio:'leftAlphaRatio'};
 const RIGHT_IDS = {value:'rightAlphaValue', kept:'rightAlphaKept', ratio:'rightAlphaRatio'};
 
@@ -671,6 +677,11 @@ function render(now) {
   }
   if (frame) {
    lastFrame = frame;
+   if (seq?.kind === 'ftc-file') {
+    const idx = Math.min(seq.frames.length - 1, Math.max(0, Math.floor((actor.time || 0) * seq.fps)));
+    actor.metrics.currentFrame = idx;
+   }
+   cleanupWorkbench?.syncCurrentFrame();
    const accumulation = $('path').value;
    if (splitCompare) {
     const W = canvas.width, H = canvas.height;
@@ -692,6 +703,7 @@ function render(now) {
     applyFilterToRenderer(singleCfg, comparingAlpha);
     actor.drawView(projection, view, frame, {accumulation}, activeSlot);
    }
+   cleanupWorkbench?.drawOverlay3D(projection, view);
    const m = actor.metrics, draw = actor.renderer.lastDrawStats;
    if (m.currentFrame === pending) pending = null;
    if (lastIndex !== m.currentFrame) {
@@ -766,6 +778,7 @@ function release() {
  }
  updateExportProgress(null);
  disposeMergeState();
+ cleanupWorkbench?.onAssetClosed();
  session?.abort();
  session = null;
  actor?.dispose();
@@ -820,7 +833,11 @@ async function loadPlayer(signal, index = 0, resume = false) {
  const player = new ActorPlayer(gl);
  actor = player;
  player.playing = false;
- await player.load({id:'viewer', name:seq.name, type:'4dgs', localSequence:seq});
+ if (seq.kind === 'ftc-file') {
+  await player.load({id:'viewer', name:seq.name, type:'4dgs', localFile:seq.file, localMetadata:seq.ftcMetadata});
+ } else {
+  await player.load({id:'viewer', name:seq.name, type:'4dgs', localSequence:seq});
+ }
  if (signal.aborted || player !== actor) return;
  if (!player.metrics.ready) throw Error(player.metrics.error || '无法加载序列');
  player.playbackRate = fps() / seq.fps;
@@ -830,6 +847,7 @@ async function loadPlayer(signal, index = 0, resume = false) {
  setAlphaControlsDisabled(false);
  syncAlphaUi();
  seek(pending ?? index);
+ cleanupWorkbench?.onAssetLoaded(seq);
  if (resume) play(true);
  notice();
  invalidate();
@@ -1399,6 +1417,7 @@ $('exportUseSuggestedBtn').onclick = () => {
 };
 
 window.onkeydown = e => {
+ if (cleanupWorkbench?.handleKeyDown(e)) return;
  if (!actor?.metrics.ready || e.target.matches('select, input[type=checkbox], input[type=number], input[type=text], textarea') || e.altKey || e.ctrlKey || e.metaKey) return;
  if (e.code === 'Space') play(!actor.playing);
  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.matches('#alphaSlider, #budgetSlider, #leftAlphaSlider, #rightAlphaSlider, #leftBudgetSlider, #rightBudgetSlider, #splitDivider')) step(e.key === 'ArrowRight' ? 1 : -1);
@@ -1441,6 +1460,7 @@ canvas.onwebglcontextlost = e => {
 };
 canvas.onwebglcontextrestored = invalidate;
 window.addEventListener('pagehide', () => {
+ cleanupWorkbench?.dispose();
  release();
  cancelAnimationFrame(request);
  request = null;
@@ -1452,5 +1472,18 @@ window.addEventListener('pageshow', e => {
  invalidate();
 });
 if (!gl) notice('此设备无法使用 WebGL2');
+else {
+ cleanupWorkbench = createCleanupWorkbench({
+  gl,
+  canvas,
+  camera,
+  getContext: () => ({actor, seq, lastFrame, currentAsset, background}),
+  onInvalidate: invalidate,
+  onReplayFile: file => {
+   cleanupWorkbench?.setActive(false);
+   localFiles([file]);
+  },
+ });
+}
 syncAlphaUi();
 listMedia();

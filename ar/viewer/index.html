@@ -15,14 +15,65 @@
   <span id="name">未载入素材</span>
   <button id="close" hidden title="卸载素材" aria-label="卸载素材">×</button>
   <select id="media" aria-label="切换本机素材" hidden><option value="">本机素材</option></select>
+  <button id="cleanupToggle" type="button" aria-pressed="false" disabled title="打开 3DGS / 4DGS 清理编辑工作台">清理工作台</button>
   <button id="folder">打开文件夹</button>
   <button class="primary" id="open">＋ 打开文件</button>
-  <input hidden type="file" multiple accept=".gsseq,.gseq,.ply,.sog,.spz,.splat,.i3dv" id="file">
+  <input hidden type="file" multiple accept=".gsseq,.gseq,.ply,.ftc,.sog,.spz,.splat,.i3dv" id="file">
   <input hidden type="file" multiple webkitdirectory id="directory">
  </header>
  <main>
   <div id="stage">
    <canvas id="view" aria-label="三维视口，拖动旋转，右键平移，滚轮缩放，双击复位"></canvas>
+   <canvas id="cleanupOverlay" hidden aria-hidden="true"></canvas>
+   <div id="cleanupTopBar" hidden>
+    <div id="cwTimeScopeBar" class="cw-bar-row">
+     <span class="cw-bar-label">4D 作用域</span>
+     <div id="cwTimeModeButtons" class="mode-pills" role="group" aria-label="4D 时间作用域模式">
+      <button type="button" data-tmode="all" aria-pressed="true">全序列</button>
+      <button type="button" data-tmode="window" aria-pressed="false">时间窗</button>
+     </div>
+     <div id="cwTimeWindowInputs" class="cw-inline" hidden>
+      <div id="cwTimeFrameInputs" class="cw-inline">
+       <span class="cw-tiny">帧</span>
+       <input id="cwTimeFStart" class="num-input cw-mini-num" type="number" min="1" value="1" aria-label="窗口起始帧">
+       <span class="cw-tiny">–</span>
+       <input id="cwTimeFEnd" class="num-input cw-mini-num" type="number" min="1" value="1" aria-label="窗口结束帧">
+      </div>
+      <div id="cwTimeSecInputs" class="cw-inline" hidden>
+       <span class="cw-tiny">秒</span>
+       <input id="cwTimeTStart" class="num-input cw-mini-num" type="number" min="0" step="0.05" value="0" aria-label="窗口起始秒">
+       <span class="cw-tiny">–</span>
+       <input id="cwTimeTEnd" class="num-input cw-mini-num" type="number" min="0" step="0.05" value="1" aria-label="窗口结束秒">
+      </div>
+     </div>
+     <button id="cwTimeSyncCurrent" type="button" class="cw-sm-btn" title="将时间窗对齐到当前帧/时刻">对齐当前</button>
+     <span id="cwTimeScopeHint" class="cw-scope-hint">全序列</span>
+    </div>
+    <div class="cw-bar-row">
+     <div id="cwToolButtons" class="mode-pills" role="group" aria-label="选区工具">
+      <button type="button" data-tool="view" aria-pressed="true" title="浏览视角 (V)">浏览</button>
+      <button type="button" data-tool="rect" aria-pressed="false" title="矩形框选 (R)">框选</button>
+      <button type="button" data-tool="brush" aria-pressed="false" title="圆形笔刷 (B，滚轮/[ ]调半径)">笔刷</button>
+      <button type="button" data-tool="lasso" aria-pressed="false" title="自由套索 (L)">套索</button>
+      <button type="button" data-tool="polygon" aria-pressed="false" title="多边形选区 (P，双击或Enter闭合)">多边形</button>
+      <button type="button" data-tool="volume" aria-pressed="false" title="3D 空间体 Gizmo (G)">3D体</button>
+     </div>
+     <div id="cwSetOpButtons" class="mode-pills" role="group" aria-label="集合运算">
+      <button type="button" data-op="set" aria-pressed="true" title="默认替换">替换</button>
+      <button type="button" data-op="add" aria-pressed="false" title="Shift 加选">+加选</button>
+      <button type="button" data-op="remove" aria-pressed="false" title="Ctrl 减选">-减选</button>
+      <button type="button" data-op="intersect" aria-pressed="false" title="Alt 交集">∩交集</button>
+     </div>
+     <div id="cwBrushRow" class="cw-inline" hidden>
+      <span class="cw-tiny">半径</span>
+      <input id="cwBrushRadius" type="range" min="6" max="180" value="36" aria-label="笔刷半径">
+      <span id="cwBrushRadiusVal" class="cw-tiny">36px</span>
+     </div>
+     <button id="cwToolDelete" type="button" class="cw-sm-btn cw-danger" disabled title="软删除选中点 (Delete)">删除</button>
+     <button id="cwToolUndo" type="button" class="cw-sm-btn" disabled title="撤销 (Ctrl+Z)">撤销</button>
+     <button id="cwToolRedo" type="button" class="cw-sm-btn" disabled title="重做 (Ctrl+Y)">重做</button>
+    </div>
+   </div>
    <div class="tools">
     <div class="group" id="angles">
      <button data-view="front">前</button><button data-view="side">侧</button>
@@ -127,7 +178,7 @@
      <path stroke-dasharray="2 4" d="M40 6V40L10 57M40 40 70 57 M25 15 55 32V66 M55 15 25 32V66 M10 40 40 57 70 40"/>
      <circle cx="40" cy="40" r="3" fill="currentColor"/>
     </svg>
-    <strong>拖入 .gsseq / .ply / .sog 或点击打开</strong>
+    <strong>拖入 .gsseq / .ply / .ftc / .sog 或点击打开</strong>
     <span>也支持 .compressed.ply / .spz / .splat / .i3dv 文件与序列文件夹</span>
     <small>仅在浏览器内读取，文件不会上传</small>
    </button>
@@ -156,6 +207,120 @@
   </fieldset>
  </main>
  <aside>
+  <section id="cleanupPanel" hidden>
+   <h2>清理工作台 <span id="cwHistoryBadge">撤销 0 · 重做 0</span></h2>
+   <div class="cw-stat-grid">
+    <span>总点<b id="cwStatTotal">—</b></span>
+    <span>有效<b id="cwStatActive">—</b></span>
+    <span>已选<b id="cwStatSelected" class="cw-accent">—</b></span>
+    <span>锁定<b id="cwStatLocked">—</b></span>
+    <span>隐藏<b id="cwStatHidden">—</b></span>
+    <span>已删<b id="cwStatDeleted" class="cw-warn">—</b></span>
+   </div>
+   <div class="row cw-perf-row">
+    <span>GPU 状态同步 <b id="cwGpuUploadMs">0.00 ms</b></span>
+    <span>选区耗时 <b id="cwSelMs">0.00 ms</b></span>
+   </div>
+   <div class="cw-btn-grid">
+    <button id="cwSelectAll" type="button" title="全选 (A)">全选</button>
+    <button id="cwSelectInvert" type="button" title="反选 (I)">反选</button>
+    <button id="cwSelectClear" type="button" title="清空选区 (Esc)">清空</button>
+    <button id="cwLockSel" type="button" disabled>锁定</button>
+    <button id="cwUnlockAll" type="button" disabled>全解锁</button>
+    <button id="cwHideSel" type="button" disabled title="隐藏选中 (H)">隐藏</button>
+    <button id="cwUnhideAll" type="button" disabled>全显示</button>
+    <button id="cwDelSel" type="button" class="cw-danger" disabled title="删除选中 (Del)">删除</button>
+    <button id="cwUndo" type="button" disabled title="Ctrl+Z">撤销</button>
+    <button id="cwRedo" type="button" disabled title="Ctrl+Y">重做</button>
+    <button id="cwResetEdits" type="button">重置</button>
+   </div>
+
+   <div class="cw-card">
+    <div class="row cw-card-head">
+     <strong>3D 空间体选区与裁剪</strong>
+     <label class="cw-check"><input id="cwVolShow" type="checkbox">显示 Gizmo</label>
+    </div>
+    <div class="cw-inline-row">
+     <div id="cwVolTypeButtons" class="mode-pills" role="group" aria-label="3D 空间体形状">
+      <button type="button" data-vtype="box" aria-pressed="true">3D Box</button>
+      <button type="button" data-vtype="sphere" aria-pressed="false">3D Sphere</button>
+     </div>
+     <button id="cwVolFit" type="button" class="cw-sm-btn">贴合主体包围盒</button>
+    </div>
+    <div class="cw-vec-row"><span>中心</span><input id="cwVolCx" class="num-input" type="number" step="0.05" value="0" aria-label="中心X"><input id="cwVolCy" class="num-input" type="number" step="0.05" value="0.8" aria-label="中心Y"><input id="cwVolCz" class="num-input" type="number" step="0.05" value="0" aria-label="中心Z"></div>
+    <div id="cwVolBoxSizeRow" class="cw-vec-row"><span>尺寸</span><input id="cwVolSx" class="num-input" type="number" min="0.05" step="0.05" value="1.2" aria-label="尺寸X"><input id="cwVolSy" class="num-input" type="number" min="0.05" step="0.05" value="1.8" aria-label="尺寸Y"><input id="cwVolSz" class="num-input" type="number" min="0.05" step="0.05" value="1.2" aria-label="尺寸Z"></div>
+    <div id="cwVolSphereRadiusRow" class="cw-vec-row" hidden><span>半径</span><input id="cwVolRadius" class="num-input" type="number" min="0.05" step="0.05" value="0.9" aria-label="球体半径"></div>
+    <div class="cw-vec-row"><span>旋转°</span><input id="cwVolRx" class="num-input" type="number" step="5" value="0" aria-label="旋转X"><input id="cwVolRy" class="num-input" type="number" step="5" value="0" aria-label="旋转Y"><input id="cwVolRz" class="num-input" type="number" step="5" value="0" aria-label="旋转Z"></div>
+    <div class="cw-vol-actions">
+     <button id="cwVolSelectIn" type="button">选体内</button>
+     <button id="cwVolSelectOut" type="button">选体外</button>
+     <button id="cwVolCropOut" type="button" class="cw-danger">一键裁剪外部</button>
+     <button id="cwVolCropWindow" type="button" title="将 3D 外部裁剪应用到当前 4D 时间窗所有帧">裁剪窗口全帧</button>
+    </div>
+   </div>
+
+   <div class="cw-card">
+    <div class="row cw-card-head">
+     <strong>1D 属性直方图筛选</strong>
+     <label class="cw-check"><input id="cwHist1DLog" type="checkbox" checked>Log Counts</label>
+    </div>
+    <div class="cw-inline-row">
+     <select id="cwHist1DMetric" aria-label="1D 直方图属性">
+      <option value="opacity">Opacity（不透明度）</option>
+      <option value="maxScale">Max Scale（最大尺度）</option>
+      <option value="volume">Volume（等效体积）</option>
+      <option value="aspectRatio">Aspect Ratio（扁平拉丝比）</option>
+      <option value="luminance">Luminance（亮度）</option>
+      <option value="distance">Distance（中心距离）</option>
+     </select>
+     <select id="cwHist1DScope" aria-label="直方图统计范围">
+      <option value="all">全场景</option>
+      <option value="selected">当前选区</option>
+      <option value="frustum">视锥内</option>
+     </select>
+    </div>
+    <canvas id="cwHist1DCanvas" class="cw-plot-canvas" width="280" height="92" aria-label="1D 属性直方图，拖动刷选区间"></canvas>
+    <div class="row cw-plot-foot">
+     <span id="cwHist1DRangeText" class="cw-tiny">—</span>
+     <div class="cw-inline">
+      <button id="cwHist1DApply" type="button" class="cw-sm-btn">应用选区</button>
+      <button id="cwHist1DDelete" type="button" class="cw-sm-btn cw-danger">直删</button>
+     </div>
+    </div>
+   </div>
+
+   <div class="cw-card">
+    <div class="row cw-card-head">
+     <strong>2D Max Scale × Opacity 热力图</strong>
+     <button id="cwHeatmapFloaterPreset" type="button" class="cw-sm-btn" title="快速框选大尺度半透明漂浮物">抓漂浮物</button>
+    </div>
+    <canvas id="cwHeatmapCanvas" class="cw-plot-canvas cw-heatmap-canvas" width="280" height="128" aria-label="2D Max Scale 与 Opacity 联合热力图，鼠标拉框筛选"></canvas>
+    <div class="row cw-plot-foot">
+     <span id="cwHeatmapRangeText" class="cw-tiny">—</span>
+     <div class="cw-inline">
+      <button id="cwHeatmapApply" type="button" class="cw-sm-btn">应用框选</button>
+      <button id="cwHeatmapDelete" type="button" class="cw-sm-btn cw-danger">直删</button>
+     </div>
+    </div>
+   </div>
+
+   <div class="cw-card">
+    <div class="row cw-card-head">
+     <strong>纯 Web Clean Export</strong>
+     <span id="cwCleanExportFmt" class="cw-tiny">—</span>
+    </div>
+    <div id="cwCleanExportDelInfo" class="cw-tiny">当前尚无已删除点</div>
+    <input id="cwCleanExportName" class="text-input" type="text" placeholder="cleaned.gsseq" aria-label="清理导出文件名" spellcheck="false" autocomplete="off">
+    <button id="cwCleanExportBtn" class="primary cw-full-btn" type="button" disabled>Clean Export（纯 Web 落盘）</button>
+    <div id="cwCleanExportStatus" class="export-status" role="status" aria-live="polite" hidden>
+     <div id="cwCleanExportStatusText"></div>
+     <div id="cwCleanExportDetail" class="export-detail" hidden></div>
+     <div class="export-status-actions">
+      <button id="cwCleanReplayBtn" type="button" hidden>一键回放验证导出文件</button>
+     </div>
+    </div>
+   </div>
+  </section>
   <section>
    <h2>当前帧点数 <span id="budget">PICO · 3–15 万</span></h2>
    <div id="points">—</div>

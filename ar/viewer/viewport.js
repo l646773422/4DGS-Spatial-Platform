@@ -4,7 +4,7 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const fov = 38;
 const tangent = Math.tan(fov * Math.PI / 360);
 
-export function orbit(canvas, invalidate) {
+export function orbit(canvas, invalidate, hooks = {}) {
  const pointers = new Map();
  let yaw, pitch, center, distance, height = 1.6;
  function reset(angle = 'reset', h = height) {
@@ -28,12 +28,17 @@ export function orbit(canvas, invalidate) {
   center = center.map((v, i) => v + (dy * m[i * 4 + 1] - dx * m[i * 4]) * scale);
  }
  canvas.oncontextmenu = e => e.preventDefault();
- canvas.ondblclick = () => reset();
+ canvas.ondblclick = () => {
+  if (hooks.shouldBypassDblClick?.()) return;
+  reset();
+ };
  canvas.onwheel = e => {
+  if (hooks.onWheel?.(e)) return;
   e.preventDefault();
   zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? .03 : .001), -.5, .5)));
  };
  canvas.onpointerdown = e => {
+  if (hooks.shouldBypassPointer?.(e)) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
  };

@@ -1,4 +1,5 @@
 import {extractFrameNumber, inspectGsseqFile, inspectLocalPlySequence} from '../ply-sequence-source.js';
+import {inspectLocalFtc} from '../generated/ftc-core.js';
 
 const GSEQ_MAGIC = 0x51455347; // 'GSEQ'
 const SOG2_MAGIC = 0x32474F53; // 'SOG2'
@@ -1261,7 +1262,50 @@ async function openPlyFiles(matched, ctx) {
   return inspectLocalPlySequence(ctx.allFiles, {fps: ctx.fps});
 }
 
+async function openFtcFile(matched, ctx) {
+  const file = matched[0];
+  ctx.signal?.throwIfAborted();
+  const meta = await inspectLocalFtc(file);
+  ctx.signal?.throwIfAborted();
+  const fps = 30;
+  const duration = meta.sequence.duration;
+  const frameCount = Math.max(1, Math.round(duration * fps));
+  const avgPts = Math.round(meta.totalPoints / Math.max(1, meta.sequence.segments.length));
+  const avgBytes = Math.round(file.size / frameCount);
+  const frames = Array.from({length: frameCount}, (_, index) => ({
+    index,
+    sourceFrame: index,
+    codec: 'ftc1',
+    file,
+    offset: 0,
+    byteLength: avgBytes,
+    points: avgPts,
+    name: `t=${(index / fps).toFixed(2)}s`,
+  }));
+  return {
+    kind: 'ftc-file',
+    version: 1,
+    codec: 'ftc1',
+    formatLabel: `FTC1 · ${meta.sequence.segments.length} 段 4D`,
+    name: (file.name || 'model.ftc').replace(/\.ftc$/i, ''),
+    file,
+    ftcMetadata: meta,
+    duration,
+    fps,
+    totalBytes: file.size,
+    minSourceFrame: 0,
+    maxSourceFrame: frameCount - 1,
+    frameStep: 1,
+    frames,
+  };
+}
+
 const FORMAT_REGISTRY = [
+  {
+    id: 'ftc',
+    select: files => files.filter(f => /\.ftc$/i.test(f.name || '')),
+    open: openFtcFile,
+  },
   {
     id: 'ply',
     select: files => files.filter(f => /\.ply$/i.test(f.name || '')),
