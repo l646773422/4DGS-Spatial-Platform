@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet("test", "setup", "sync-bundle", "pc", "windows", "pico", "deploy-pico")]
     [string]$Action = "setup",
     [string]$UnityPath = "",
@@ -91,8 +91,75 @@ if ($Action -eq "sync-bundle") {
     exit 0
 }
 
+function Write-LuminaBuildInfo {
+    param([string]$PlatformLabel)
+
+    $branch = "unknown"
+    $commit = "0000000"
+    $dirty = $false
+    try {
+        Push-Location $RepoRoot
+        $b = (git rev-parse --abbrev-ref HEAD 2>$null)
+        if ($b) { $branch = $b.Trim() }
+        $c = (git rev-parse --short=7 HEAD 2>$null)
+        if ($c) { $commit = $c.Trim() }
+        $st = @(git status --porcelain 2>$null | Where-Object { $_ -and ($_ -notmatch "LuminaBuildInfo\.json") })
+        $dirty = ($st.Count -gt 0)
+    } catch { } finally {
+        Pop-Location
+    }
+
+    $manifestPath = Join-Path $ProjectPath "Assets\StreamingAssets\LuminaBundle\bundle-manifest.json"
+    $showCount = 0
+    $gsseqCount = 0
+    $bundleHash = ""
+    if (Test-Path -LiteralPath $manifestPath) {
+        try {
+            $m = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+            if ($m.shows) { $showCount = @($m.shows).Count }
+            if ($m.files) {
+                $gsseqCount = @($m.files | Where-Object { $_.path -and $_.path.ToLowerInvariant().EndsWith(".gsseq") }).Count
+            }
+            if ($m.manifestHash) {
+                $h = [string]$m.manifestHash
+                $bundleHash = if ($h.Length -gt 8) { $h.Substring(0, 8) } else { $h }
+            }
+        } catch { }
+    }
+
+    $bundleSummary = if ($showCount -le 0 -or $gsseqCount -le 0) {
+        if ($showCount -gt 0) { "缺离线.gsseq包 ($showCount套无演员)" } else { "缺离线包" }
+    } elseif ($bundleHash) {
+        "离线${showCount}套 · $bundleHash"
+    } else {
+        "离线${showCount}套"
+    }
+
+    $resDir = Join-Path $ProjectPath "Assets\Resources"
+    New-Item -ItemType Directory -Force -Path $resDir | Out-Null
+    $outFile = Join-Path $resDir "LuminaBuildInfo.json"
+    $payload = [ordered]@{
+        version          = "0.4.0"
+        branch           = $branch
+        commit           = $commit
+        dirty            = $dirty
+        builtAt          = (Get-Date).ToString("yyyy-MM-dd HH:mm")
+        platform         = $PlatformLabel
+        bundleShowCount  = $showCount
+        bundleGsseqCount = $gsseqCount
+        bundleHash       = $bundleHash
+        bundleSummary    = $bundleSummary
+    } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($outFile, $payload, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "[LuminaBuildInfo] Stamped $branch@$commit ($PlatformLabel) | $bundleSummary -> $outFile" -ForegroundColor Cyan
+}
+
 if ($Action -in @("pc", "windows", "pico", "deploy-pico")) {
     Invoke-BundleSync
+    $plat = if ($Action -in @("pico", "deploy-pico")) { "PICO" } else { "PC" }
+    Write-LuminaBuildInfo -PlatformLabel $plat
+} elseif ($Action -eq "setup") {
+    Write-LuminaBuildInfo -PlatformLabel "Editor"
 }
 
 $unity = Find-UnityEditor

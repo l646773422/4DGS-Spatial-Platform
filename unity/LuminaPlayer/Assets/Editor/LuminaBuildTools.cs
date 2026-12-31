@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Lumina.Cinema;
+using Lumina.Core;
 using Lumina.Interaction;
 using Lumina.Playback;
 using Lumina.Rendering;
@@ -48,6 +49,7 @@ namespace Lumina.Editor
         public static void BuildWindowsPlayer()
         {
             SyncFlagshipOfflineBundle();
+            StampBuildInfo(BuildTarget.StandaloneWindows64);
             ConfigurePlayerAndGraphics();
             EnsureUrpPipelineWithGaussianFeature(enableHdr: true);
             CreateMainScene(defaultLanUrl: "http://127.0.0.1:8765", mobileProfile: false);
@@ -72,6 +74,7 @@ namespace Lumina.Editor
         public static void BuildPicoApk()
         {
             SyncFlagshipOfflineBundle();
+            StampBuildInfo(BuildTarget.Android);
             ConfigurePlayerAndGraphics();
             ConfigureOpenXrForAndroid();
             EnsureUrpPipelineWithGaussianFeature(enableHdr: false);
@@ -615,6 +618,97 @@ namespace Lumina.Editor
             return null;
         }
 
+        public static void StampBuildInfo(BuildTarget target)
+        {
+            string unityDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
+            string repoRoot = Path.GetFullPath(Path.Combine(unityDir, ".."));
+
+            string branch = RunGitCapture(repoRoot, "rev-parse --abbrev-ref HEAD") ?? "unknown";
+            string commit = RunGitCapture(repoRoot, "rev-parse --short=7 HEAD") ?? "0000000";
+            string porcelain = RunGitCapture(repoRoot, "status --porcelain") ?? "";
+            bool dirty = false;
+            foreach (string rawLine in porcelain.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (rawLine.IndexOf("LuminaBuildInfo.json", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+                dirty = true;
+                break;
+            }
+
+            string manifestPath = Path.Combine(Application.streamingAssetsPath, LuminaBundleManifest.BundleFolderName, LuminaBundleManifest.ManifestFileName);
+            int showCount = 0;
+            int gsseqCount = 0;
+            string bundleHash = "";
+            if (File.Exists(manifestPath))
+            {
+                try
+                {
+                    var manifest = LuminaBundleManifest.ParseJson(File.ReadAllText(manifestPath));
+                    showCount = manifest.Shows != null ? manifest.Shows.Count : 0;
+                    gsseqCount = LuminaBuildInfo.CountGsseqFiles(manifest);
+                    bundleHash = LuminaBuildInfo.FormatShortHash(manifest.ManifestHash);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[LuminaBuildTools] Failed to parse offline bundle-manifest.json for build stamp: {ex.Message}");
+                }
+            }
+
+            string platformLabel = target == BuildTarget.Android ? "PICO"
+                : (target == BuildTarget.StandaloneWindows64 || target == BuildTarget.StandaloneWindows ? "PC" : target.ToString());
+
+            var info = new LuminaBuildInfoData
+            {
+                Version = LuminaBuildInfo.DefaultVersion,
+                Branch = branch,
+                Commit = commit,
+                Dirty = dirty,
+                BuiltAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                Platform = platformLabel,
+                BundleShowCount = showCount,
+                BundleGsseqCount = gsseqCount,
+                BundleHash = bundleHash,
+                BundleSummary = LuminaBuildInfo.BuildBundleSummary(showCount, gsseqCount, bundleHash)
+            };
+
+            string resDir = Path.Combine(Application.dataPath, "Resources");
+            Directory.CreateDirectory(resDir);
+            string outFile = Path.Combine(resDir, "LuminaBuildInfo.json");
+            File.WriteAllText(outFile, LuminaBuildInfo.ToJson(info), new System.Text.UTF8Encoding(false));
+            AssetDatabase.ImportAsset(LuminaBuildInfo.AssetRelPath, ImportAssetOptions.ForceSynchronousImport);
+
+            if (showCount <= 0 || gsseqCount <= 0)
+            {
+                Debug.LogWarning($"[LuminaBuildTools] WARNING: Build stamped WITHOUT complete offline .gsseq bundle ({info.BundleSummary}). Run unity/sync-lumina-bundle.ps1 before building!");
+            }
+            Debug.Log($"[LuminaBuildTools] Stamped {LuminaBuildInfo.AssetRelPath}: {LuminaBuildInfo.FormatLobbyBanner(info)}");
+        }
+
+        private static string RunGitCapture(string workingDir, string args)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "git",
+                    Arguments = args,
+                    WorkingDirectory = workingDir,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using var proc = System.Diagnostics.Process.Start(psi);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(5000);
+                return proc.ExitCode == 0 ? stdout.Trim() : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static void ReportBuildResult(string label, string outPath, BuildReport report)
         {
             if (report.summary.result == BuildResult.Succeeded)
@@ -626,6 +720,20 @@ namespace Lumina.Editor
                 Debug.LogError($"[LuminaBuildTools] {label} build FAILED: {report.summary.result} (errors={report.summary.totalErrors})");
                 if (Application.isBatchMode) EditorApplication.Exit(1);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ensures direct Unity Editor builds (File -> Build Settings -> Build) ALSO auto-refresh
+    /// Resources/LuminaBuildInfo.json with current git branch, commit, timestamp, and offline bundle status.
+    /// </summary>
+    public sealed class LuminaBuildInfoPreprocessor : IPreprocessBuildWithReport
+    {
+        public int callbackOrder => -100;
+
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            LuminaBuildTools.StampBuildInfo(report.summary.platform);
         }
     }
 }

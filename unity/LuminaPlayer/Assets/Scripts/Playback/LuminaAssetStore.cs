@@ -45,6 +45,7 @@ namespace Lumina.Playback
         public string BundleRootUri { get; }
         public string AndroidCacheRoot { get; private set; }
         public bool UsesJarStreamingAssets { get; }
+        public string LastGsseqResolveFailureReason { get; private set; } = "";
 
         private readonly ConcurrentDictionary<string, Task<string>> _extractInFlight =
             new ConcurrentDictionary<string, Task<string>>(StringComparer.OrdinalIgnoreCase);
@@ -257,8 +258,11 @@ namespace Lumina.Playback
         /// </summary>
         public async Task<GsseqLocalSource> ResolveGsseqSourceAsync(string relPath, string distFileName, CancellationToken ct = default)
         {
+            LastGsseqResolveFailureReason = "";
             string norm = LuminaBundleManifest.NormalizeRelPath(relPath);
-            if (!string.IsNullOrEmpty(norm) && Manifest != null && Manifest.TryGetFile(norm, out var entry))
+            LuminaBundleFileEntry entry = null;
+            bool inManifest = !string.IsNullOrEmpty(norm) && Manifest != null && Manifest.TryGetFile(norm, out entry);
+            if (inManifest)
             {
                 if (!UsesJarStreamingAssets)
                 {
@@ -268,6 +272,7 @@ namespace Lumina.Playback
                         long len = new FileInfo(diskPath).Length;
                         return new GsseqLocalSource(diskPath, 0L, len, "streaming-assets-disk");
                     }
+                    LastGsseqResolveFailureReason = $"bundle-disk-missing:{norm}";
                 }
                 else
                 {
@@ -281,9 +286,10 @@ namespace Lumina.Playback
                         }
                     }
 
-                    // Android APK fast path 2: direct zero-copy FileStream slice on uncompressed (STORED) APK entry
-                    string apkPath = Application.dataPath;
+                    // Android APK fast path 2: direct zero-copy FileStream slice on uncompressed (STORED) APK entry.
+                    // Check both Application.dataPath and the APK path embedded in jar:file://.../base.apk!/assets.
                     string apkEntry = $"assets/{LuminaBundleManifest.BundleFolderName}/{norm}";
+                    string apkPath = ResolveAndroidApkPath();
                     if (!string.IsNullOrEmpty(apkPath) && File.Exists(apkPath))
                     {
                         var slice = await Task.Run(() =>
@@ -318,7 +324,17 @@ namespace Lumina.Playback
                             return new GsseqLocalSource(downloaded, 0L, new FileInfo(downloaded).Length, "android-download-handler-file");
                         }
                     }
+
+                    LastGsseqResolveFailureReason = string.IsNullOrEmpty(apkPath)
+                        ? "android-apk-path-unavailable"
+                        : $"android-apk-entry-unreadable:{apkEntry}";
                 }
+            }
+            else
+            {
+                LastGsseqResolveFailureReason = Manifest == null
+                    ? "missing-offline-bundle-manifest"
+                    : $"gsseq-missing-in-bundle-manifest:{norm}";
             }
 
             // Dev/Editor PC fallback: local repo root or main dist/ directory
@@ -328,17 +344,34 @@ namespace Lumina.Playback
                 {
                     string p1 = Path.Combine(LocalRepoRoot, norm.Replace('/', Path.DirectorySeparatorChar));
                     if (File.Exists(p1))
+                    {
+                        LastGsseqResolveFailureReason = "";
                         return new GsseqLocalSource(p1, 0L, new FileInfo(p1).Length, "local-repo-rel");
+                    }
                 }
                 if (!string.IsNullOrWhiteSpace(distFileName))
                 {
                     string p2 = Path.Combine(LocalRepoRoot, "dist", distFileName);
                     if (File.Exists(p2))
+                    {
+                        LastGsseqResolveFailureReason = "";
                         return new GsseqLocalSource(p2, 0L, new FileInfo(p2).Length, "local-repo-dist");
+                    }
                 }
             }
 
             return default;
+        }
+
+        private static string ResolveAndroidApkPath()
+        {
+            string dataPath = Application.dataPath;
+            if (!string.IsNullOrEmpty(dataPath) && File.Exists(dataPath))
+                return dataPath;
+            if (GsseqApkSliceResolver.TryExtractApkPathFromStreamingAssetsUri(Application.streamingAssetsPath, out string uriApk) &&
+                File.Exists(uriApk))
+                return uriApk;
+            return dataPath;
         }
 
         private Task<string> EnsureAndroidStreamedFileAsync(

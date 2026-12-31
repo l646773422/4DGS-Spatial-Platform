@@ -42,6 +42,7 @@ namespace Lumina.Core
                 return false;
 
             string target = NormalizeZipEntryName(entryPath);
+            int targetByteLen = Encoding.UTF8.GetByteCount(target);
             long fileLen = zipStream.Length;
             if (fileLen < 22) return false;
 
@@ -112,7 +113,7 @@ namespace Lumina.Core
                     long localHeaderOff = BinaryPrimitives.ReadUInt32LittleEndian(hdr.AsSpan(42, 4));
 
                     long nextCur = cur + 46 + nameLen + extraLen + commentLen;
-                    if (nameLen == target.Length)
+                    if (nameLen == targetByteLen)
                     {
                         byte[] nameBytes = new byte[nameLen];
                         ReadExact(zipStream, nameBytes, 0, nameLen);
@@ -224,6 +225,25 @@ namespace Lumina.Core
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
             }, ct);
+        }
+
+        /// <summary>
+        /// Extracts the underlying Android APK file path from Unity's jar:file:///.../base.apk!/assets URI.
+        /// Used as a secondary fallback when Application.dataPath differs or split APKs are present.
+        /// </summary>
+        public static bool TryExtractApkPathFromStreamingAssetsUri(string streamingAssetsPath, out string apkPath)
+        {
+            apkPath = null;
+            if (string.IsNullOrWhiteSpace(streamingAssetsPath)) return false;
+            string s = streamingAssetsPath.Trim();
+            const string prefix = "jar:file://";
+            if (!s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+            int bang = s.IndexOf("!/", prefix.Length, StringComparison.Ordinal);
+            if (bang <= prefix.Length) return false;
+            string rawPath = s.Substring(prefix.Length, bang - prefix.Length);
+            if (string.IsNullOrWhiteSpace(rawPath)) return false;
+            apkPath = Uri.UnescapeDataString(rawPath);
+            return !string.IsNullOrWhiteSpace(apkPath);
         }
 
         private static string NormalizeZipEntryName(string name)
