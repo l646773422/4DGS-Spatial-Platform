@@ -2,6 +2,7 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {displayGLSL} from './display.js';
 import {createGrounding} from './grounding.js';
 import {lensGLSL} from './lens.js';
+import {actorShadowGLSL} from './actor-shadow-glsl.js';
 
 // Data-driven lighting & grounding presets for all 9 SpatialSystemEnv reused stages.
 export const SPATIAL_ENV_RIGS=Object.freeze({
@@ -28,7 +29,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
  uniform vec2 base,uCastDir;
  uniform vec4 uContactBody;
  uniform vec3 uContactLeft,uContactRight,uShadowTint;
- uniform float gain,uShadowAlpha,uShadowFallback,uCastStrength;
+ uniform float gain,uShadowAlpha,uShadowFallback,uCastStrength,uActorShadowEnabled;
  float footSpot(vec2 p,vec3 foot){
   if(foot.z<=0.)return 0.;
   vec2 d=(p-foot.xy)*uContactBody.z;
@@ -36,7 +37,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
   return foot.z*exp2(-dot(q,q));
  }
  void main(){
-  if(insideLens())discard;
+  if(insideLens()||uActorShadowEnabled>.5)discard;
   vec2 p=base+vLocal;
   float alpha=0.;
   if(uContactBody.w>.001){
@@ -66,10 +67,12 @@ const SHADOW_FRAGMENT=lensGLSL+`
  }`;
 
 function patchUnlitMaterial(material,uniforms,{
- isTransparent,isAdditive,water,flipbook,uStageInv,
+ isTransparent,isAdditive,isSky,water,flipbook,uStageInv,
  bump1,bump2,envPano,waterMask,waterTint
 }){
  const waterMode=water&&typeof water==='object'?water.mode:null;
+ const receiveShadow=!isSky&&!isAdditive&&!flipbook;
+ const hasStagePos=waterMode==='box-pano'||waterMode==='twilight-sea';
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,{
    gain:uniforms.gain,
@@ -84,6 +87,21 @@ function patchUnlitMaterial(material,uniforms,{
    uWaterReflTint:{value:new T.Vector3(...(waterTint||[.84,.88,.90]))},
    uStageInv
   });
+  if(receiveShadow){
+   Object.assign(shader.uniforms,{
+    uActorShadowEnabled:uniforms.uActorShadowEnabled,
+    uActorShadowSunTex:uniforms.uActorShadowSunTex,
+    uActorShadowBlur1:uniforms.uActorShadowBlur1,
+    uActorShadowBlur2:uniforms.uActorShadowBlur2,
+    uActorAoTex:uniforms.uActorAoTex,
+    uActorShadowVP:uniforms.uActorShadowVP,
+    uActorShadowNadirBounds:uniforms.uActorShadowNadirBounds,
+    uActorShadowFadeParams:uniforms.uActorShadowFadeParams,
+    uActorShadowTint:uniforms.uActorShadowTint,
+    uActorShadowParams:uniforms.uActorShadowParams,
+    uActorShadowGroundY:uniforms.uActorShadowGroundY
+   });
+  }
 
   if(flipbook){
    shader.uniforms.uFlipTiles={value:new T.Vector2(flipbook.cols||4,flipbook.rows||4)};
@@ -103,9 +121,9 @@ function patchUnlitMaterial(material,uniforms,{
     Number(water.baseNoise??0.02),
     Number(water.atten??500.0)
    )};
-   shader.vertexShader=`attribute vec2 uv1;\nvarying vec2 vWaterUv1;\nvarying float vViewDepth;\n`+shader.vertexShader
+   shader.vertexShader=`attribute vec2 uv1;\nvarying vec2 vWaterUv1;\nvarying float vViewDepth;\n${receiveShadow?'uniform mat4 uStageInv;\nvarying vec3 vStagePos;\n':''}`+shader.vertexShader
     .replace('#include <begin_vertex>',`#include <begin_vertex>\nvWaterUv1=uv1;`)
-    .replace('#include <project_vertex>',`#include <project_vertex>\nvViewDepth=-mvPosition.z;`);
+    .replace('#include <project_vertex>',`#include <project_vertex>\nvViewDepth=-mvPosition.z;${receiveShadow?'\nvStagePos=(uStageInv*(modelMatrix*vec4(transformed,1.))).xyz;':''}`);
   }else if(waterMode==='box-pano'||waterMode==='twilight-sea'){
    shader.vertexShader=`uniform mat4 uStageInv;\nvarying vec3 vStagePos;\nvarying vec3 vStageCam;\n`+shader.vertexShader
     .replace('#include <project_vertex>',`#include <project_vertex>
@@ -130,9 +148,13 @@ function patchUnlitMaterial(material,uniforms,{
     shader.uniforms.uBoxMin={value:new T.Vector3(...(water.boxMin||[-100,-98.15,-208]))};
     shader.uniforms.uBoxMax={value:new T.Vector3(...(water.boxMax||[100,101.85,118]))};
    }
+  }else if(receiveShadow){
+   shader.vertexShader=`uniform mat4 uStageInv;\nvarying vec3 vStagePos;\n`+shader.vertexShader
+    .replace('#include <project_vertex>',`#include <project_vertex>\nvStagePos=(uStageInv*(modelMatrix*vec4(transformed,1.))).xyz;`);
   }
 
   let decls='uniform float gain;\nuniform float clock;\n';
+  if(receiveShadow&&!hasStagePos)decls+='varying vec3 vStagePos;\n';
   if(flipbook){
    decls+='uniform vec2 uFlipTiles;\nuniform float uFlipRate;\nuniform vec4 uFlipColor;\n';
   }
@@ -182,7 +204,7 @@ function patchUnlitMaterial(material,uniforms,{
    `;
   }
 
-  let frag=decls+lensGLSL+displayGLSL+shader.fragmentShader;
+  let frag=decls+lensGLSL+displayGLSL+(receiveShadow?actorShadowGLSL:'')+shader.fragmentShader;
 
   if(flipbook&&material.map){
    // Exact port of Seychelles 37.shader_origin_mtlx.data animated flipbook palm shadow
@@ -326,6 +348,7 @@ function patchUnlitMaterial(material,uniforms,{
     vec3 c0=clamp(outgoingLight,vec3(0.),vec3(.96));
     vec3 ac=2.51-2.43*c0,bc=.59*c0-.03;
     vec3 scene=(bc+sqrt(max(vec3(0.),bc*bc+.56*ac*c0)))/(2.*ac);
+    ${receiveShadow?'scene=applyLuminaActorShadow(scene,vStagePos);':''}
     outgoingLight=displayLinear(scene*gain);
     ${isAdditive?'outgoingLight*=diffuseColor.a;diffuseColor.a=1.;':''}
     #include <opaque_fragment>`)
@@ -335,7 +358,7 @@ function patchUnlitMaterial(material,uniforms,{
  };
  const wKey=waterMode?`-w_${waterMode}${water.seToU3D?'_u3d':''}${water.panoForwardNegZ?'_nz':''}${water.hasEnv?'_env':''}${water.hasProxy?'_prx':''}`:'';
  const fKey=flipbook?'-flip':'';
- const key=`spatial-env-${isAdditive?'add':isTransparent?'blend':'opaque'}${wKey}${fKey}${material.map?'-map':''}`;
+ const key=`spatial-env-${isAdditive?'add':isTransparent?'blend':'opaque'}${wKey}${fKey}${receiveShadow?'-sh':''}${material.map?'-map':''}`;
  material.customProgramCacheKey=()=>key;
  material.needsUpdate=true;
 }
@@ -382,6 +405,7 @@ export function createSpatialEnvBuilder(id){
 
   const maxAniso=Math.min(8,renderer?.capabilities?.getMaxAnisotropy?.()||1);
   const replaced=new Map();
+  let flipbookCapture=null;
 
   // Sort meshes deterministically so sky draws first (-10/-9), opaque draws normally (0),
   // and transparent/feathered backdrop layers draw strictly far-to-near (10..99).
@@ -481,6 +505,7 @@ export function createSpatialEnvBuilder(id){
     patchUnlitMaterial(fresh,uniforms,{
      isTransparent:opts.transparent,
      isAdditive,
+     isSky,
      water,
      flipbook,
      uStageInv,
@@ -490,6 +515,18 @@ export function createSpatialEnvBuilder(id){
      waterMask,
      waterTint:rig.waterTint
     });
+    if(flipbook&&mat.map&&!flipbookCapture){
+     const box3=new T.Box3().setFromObject(obj);
+     const spanX=Math.max(0.5,box3.max.x-box3.min.x);
+     const spanZ=Math.max(0.5,box3.max.z-box3.min.z);
+     flipbookCapture={
+      threeTexture:mat.map,
+      cols:flipbook.cols||4,
+      rows:flipbook.rows||4,
+      rate:Number(flipbook.rate??0.1),
+      bounds:new Float32Array([box3.min.x,box3.min.z,1/spanX,1/spanZ])
+     };
+    }
     replaced.set(cacheKey,fresh);
     return fresh;
    });
@@ -529,8 +566,26 @@ export function createSpatialEnvBuilder(id){
   shadowMesh.frustumCulled=false;
   back.add(shadowMesh);
 
+  const stageShadowSource=flipbookCapture?{
+   getFlipbook(threeRenderer,clock){
+    const glTex=threeRenderer?.properties?.get(flipbookCapture.threeTexture)?.__webglTexture??null;
+    if(!glTex)return null;
+    return {
+     texture:glTex,
+     params:new Float32Array([flipbookCapture.cols,flipbookCapture.rows,flipbookCapture.rate,clock||0]),
+     bounds:flipbookCapture.bounds,
+     stageInv:new Float32Array(uStageInv.value.elements)
+    };
+   }
+  }:null;
+
   return {
    grounding,
+   stageShadowSource,
+   onActorShadowActive(active){
+    if(active)shadowMesh.visible=false;
+    else shadowMesh.visible=fusionEnabled&&uShadowAlpha.value>0.5&&back.visible;
+   },
    eye(){},
    update(state,scene,blend){
     grounding.reset();
@@ -542,10 +597,11 @@ export function createSpatialEnvBuilder(id){
     const additive=blend==='additive';
     const optFusion=state?.opticsV2?.actorFusion;
     fusionEnabled=optFusion!==undefined?!!optFusion:true;
-    shadowMesh.visible=fusionEnabled&&!additive&&reveal>.001;
-    uShadowAlpha.value=(fusionEnabled&&!additive)?1:0;
+    const dynamicShadowActive=(uniforms.uActorShadowEnabled?.value??0)>0.5;
+    shadowMesh.visible=fusionEnabled&&!additive&&!dynamicShadowActive&&reveal>.001;
+    uShadowAlpha.value=(fusionEnabled&&!additive&&!dynamicShadowActive)?1:0;
     const hasRuntime=Array.isArray(scene?.motions);
-    uShadowFallback.value=(!fusionEnabled||hasRuntime||additive)?0:Math.min(1,reveal);
+    uShadowFallback.value=(!fusionEnabled||dynamicShadowActive||hasRuntime||additive)?0:Math.min(1,reveal);
     shadowMesh.position.set(uniforms.base.value.x,.004,uniforms.base.value.y);
    },
    dispose(){

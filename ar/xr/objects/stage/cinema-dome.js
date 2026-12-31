@@ -3,6 +3,7 @@ import {upload} from './assets.js';
 import {displayGLSL} from './display.js';
 import {createGrounding} from './grounding.js';
 import {lensGLSL} from './lens.js';
+import {actorShadowGLSL} from './actor-shadow-glsl.js';
 
 // Explicit literal URLs keep offline PICO bundling deterministic and load
 // native 4096x4096 faces directly with zero downsampling.
@@ -64,7 +65,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
  uniform vec2 base;
  uniform vec4 uContactBody;
  uniform vec3 uContactLeft,uContactRight;
- uniform float gain,uShadowAlpha,uShadowFallback;
+ uniform float gain,uShadowAlpha,uShadowFallback,uActorShadowEnabled;
  float footSpot(vec2 p,vec3 foot){
   if(foot.z<=0.)return 0.;
   vec2 d=(p-foot.xy)*uContactBody.z;
@@ -72,7 +73,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
   return foot.z*exp2(-dot(q,q));
  }
  void main(){
-  if(insideLens())discard;
+  if(insideLens()||uActorShadowEnabled>.5)discard;
   vec2 p=base+vLocal;
   float alpha=0.;
   if(uContactBody.w>.001){
@@ -137,19 +138,29 @@ function patchForegroundMaterial(material,uniforms,isShoreFade){
    inverseProjection:uniforms.inverseProjection,
    center:uniforms.center,
    axis:uniforms.axis,
-   radius:uniforms.radius
+   radius:uniforms.radius,
+   uActorShadowEnabled:uniforms.uActorShadowEnabled,
+   uActorShadowSunTex:uniforms.uActorShadowSunTex,
+   uActorShadowBlur1:uniforms.uActorShadowBlur1,
+   uActorShadowBlur2:uniforms.uActorShadowBlur2,
+   uActorAoTex:uniforms.uActorAoTex,
+   uActorShadowVP:uniforms.uActorShadowVP,
+   uActorShadowNadirBounds:uniforms.uActorShadowNadirBounds,
+   uActorShadowFadeParams:uniforms.uActorShadowFadeParams,
+   uActorShadowTint:uniforms.uActorShadowTint,
+   uActorShadowParams:uniforms.uActorShadowParams,
+   uActorShadowGroundY:uniforms.uActorShadowGroundY
   });
-  if(isShoreFade){
-   shader.vertexShader='uniform mat4 stageInverse;\nvarying vec3 vStagePos;\n'+shader.vertexShader
-    .replace('#include <begin_vertex>','#include <begin_vertex>\n vStagePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;');
-  }
-  shader.fragmentShader=(isShoreFade?'varying vec3 vStagePos;\n'+SHORE_FADE_GLSL:'')+
-   'uniform float gain;\n'+lensGLSL+displayGLSL+shader.fragmentShader
+  shader.vertexShader='uniform mat4 stageInverse;\nvarying vec3 vStagePos;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>','#include <begin_vertex>\n vStagePos=(stageInverse*modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader='varying vec3 vStagePos;\n'+(isShoreFade?SHORE_FADE_GLSL:'')+
+   'uniform float gain;\n'+lensGLSL+displayGLSL+actorShadowGLSL+shader.fragmentShader
     .replace('#include <opaque_fragment>',`
      if(insideLens())discard;
      vec3 c0=clamp(outgoingLight,vec3(0.),vec3(.96));
      vec3 ac=2.51-2.43*c0,bc=.59*c0-.03;
      vec3 scene=max(vec3(0.),(bc+sqrt(max(vec3(0.),bc*bc+.56*ac*c0)))/(2.*ac));
+     scene=applyLuminaActorShadow(scene,vStagePos);
      outgoingLight=displayLinear(scene*gain);
      ${isShoreFade?`
      float sr=length(vStagePos.xz)/shoreRadiusFactor(vStagePos.xz);
@@ -160,7 +171,7 @@ function patchForegroundMaterial(material,uniforms,isShoreFade){
     .replace('#include <dithering_fragment>',`
      gl_FragColor.rgb+=displayNoise()*step(.0001,gain)*mix(1./1800.,1./255.,stageSDR());`);
  };
- material.customProgramCacheKey=()=>isShoreFade?'cinema-dome-shore-fade':'cinema-dome-opaque';
+ material.customProgramCacheKey=()=>isShoreFade?'cinema-dome-shore-fade-sh':'cinema-dome-opaque-sh';
  material.needsUpdate=true;
 }
 
@@ -292,6 +303,10 @@ export async function buildCinemaDome(layers,assets={},signal){
 
  return {
   grounding,
+  onActorShadowActive(active){
+   if(active)shadowMesh.visible=false;
+   else shadowMesh.visible=uShadowAlpha.value>0.5&&back.visible;
+  },
   update(state,scene,blend){
    grounding.reset();
    const stageRoot=scene?.stageRoot;
@@ -301,9 +316,11 @@ export async function buildCinemaDome(layers,assets={},signal){
    back.visible=reveal>.001;
    uniforms.gain.value*=reveal;
    const additive=blend==='additive';
-   uShadowAlpha.value=additive?0:1;
+   const dynamicShadowActive=(uniforms.uActorShadowEnabled?.value??0)>0.5;
+   shadowMesh.visible=!additive&&!dynamicShadowActive&&reveal>.001;
+   uShadowAlpha.value=(additive||dynamicShadowActive)?0:1;
    const hasRuntime=Array.isArray(scene?.motions);
-   uShadowFallback.value=hasRuntime||additive?0:Math.min(1,reveal);
+   uShadowFallback.value=(hasRuntime||additive||dynamicShadowActive)?0:Math.min(1,reveal);
    shadowMesh.position.set(uniforms.base.value.x,.004,uniforms.base.value.y);
   },
   dispose(){

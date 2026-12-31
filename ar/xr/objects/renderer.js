@@ -23,6 +23,7 @@ import {OPENING_SIZE,openingSize,paintOpening} from './curtain.js';
 import {FX_MODE_GATHER,FX_MODE_ASCEND,FX_MODE_STATUE,FX_MODE_AWAKEN,FX_MODE_SPREAD} from '../../gaussian-effects.js';
 import {portalRenderInstances} from './portals.js';
 import {getStageFusionRig,buildStageSH9,STUDIO_BASE_SH9} from './stage/stage-fusion-rig.js';
+import {ActorShadowEngine} from './stage/actor-shadow-engine.js';
 
 const PALM_SCAN_MODE=effectFor('entrance','scan').mode;
 
@@ -126,6 +127,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   }catch(error){this.consoles?.dispose();this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
   this.fusionMode=0;this.fusionSplitX=null;this.activeFusionMode=0;this.activeFusionPacket=null;this._stageFinishedInBg=false;
+  this.actorShadowEngine=null;this.actorShadowPayload=null;
   this.overlaysPrimed=false;this.primedOverlayCount=0;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
    stageLoading:()=>this.stagePending||this.loadingMotions>0,
@@ -185,6 +187,18 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const root=scene?.stageRoot;
   const stageGroundY=root?.center?.[1]??0;
   const lift=rig.blackLevelLift??0;
+  let stageShadowStrength=0,stageShadowOcclusion=1,flipbook=null;
+  const src=this.stage?.box?.stageShadowSource;
+  if(src){
+   if(typeof src.getFlipbook==='function'){
+    flipbook=src.getFlipbook(this.stage.renderer,scene?.clock?.time??0);
+    if(flipbook)stageShadowStrength=0.85;
+   }
+   if(typeof src.getOcclusion==='function'){
+    stageShadowOcclusion=src.getOcclusion();
+    stageShadowStrength=Math.max(stageShadowStrength,0.75);
+   }
+  }
   return {
    mode,
    rig,
@@ -197,6 +211,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    fogColor:new Float32Array(rig.fogColor??[0,0,0]),
    fogParams:new Float32Array(rig.fogParams??[0,0,0,0]),
    groundBounce:new Float32Array([...(rig.groundBounceColor??[0,0,0]),rig.groundBounceStrength??0]),
+   stageShadowStrength,
+   stageShadowOcclusion,
+   flipbook,
    targetSH9:buildStageSH9(rig),
    studioBaseSH9:STUDIO_BASE_SH9
   };
@@ -351,18 +368,36 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  afterPrepare(frame,fb){
   this.eyeReflections=null;
+  this.actorShadowPayload=null;
   if(this.stage){
    const view=frame.views.find(v=>v.viewport);
    if(view)this.stage.native(0,fb,view,this.vao);
   }
-  // Render both eyes' actor reflections BEFORE binding/clearing the XR swapchain
-  // framebuffer so mobile tile-based GPUs (Adreno) never flush mid-stereo-pass.
+  // Render both eyes' actor reflections and proxy-free 3DGS shadow map BEFORE
+  // binding/clearing the XR swapchain framebuffer so tile GPUs never flush mid-pass.
   const scene=this.renderScene;
   const primary=this.motionFrames[0],optics=scene?.stageState?.opticsV2;
   const reflOpt=this.reflectionOptics;
   if(reflOpt&&primary?.primary&&this.stage?.active&&this.stage.warmed){
    const {actor,animation}=primary;
    actor.renderer.optics?.releaseShadow();
+   const desiredFusion=this._resolveFusionMode(scene);
+   if(desiredFusion>=1&&(scene.stageState?.reveal??1)>0&&(animation.opacity??1)>0.01){
+    this.actorShadowEngine??=new ActorShadowEngine(this.gl,{desktop:!!this.desktopTarget&&!scene.picoPreview});
+    const rig=getStageFusionRig(this.stage.id);
+    const root=scene.stageRoot;
+    const anchor=scene.motions?.[0]?.transform?.anchor;
+    const actorHeight=scene.motions?.[0]?.transform?.height??1.65;
+    let lx=0,ly=0,lz=0;
+    if(anchor&&root){
+     const dx=anchor.x-root.center[0],dz=anchor.z-root.center[2];
+     const c=Math.cos(root.yaw),s=Math.sin(root.yaw);
+     lx=dx*c-dz*s;ly=anchor.y-root.center[1];lz=dx*s+dz*c;
+    }
+    this.actorShadowPayload=this.actorShadowEngine.render({
+     actor,animation,rootMatrix:root?.matrix,rig,actorLocalPos:[lx,ly,lz],actorHeight,fusionMode:desiredFusion
+    });
+   }
    const h=reflOpt.mirrorHeights[this.stage.id];
    if(optics?.reflection&&scene.stageState.reveal>0&&Number.isFinite(h)&&this.stage.box.setReflection){
     const size=this.desktopTarget&&!scene.picoPreview?512:192;
@@ -581,6 +616,9 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(this.reflectionOptics&&this.stage.active&&this.stage.warmed&&this.stage.box.setReflection){
    const tex=this.eyeReflections?.get(view);
    this.stage.box.setReflection(tex?this.stage.borrowReflection(tex):null);
+  }
+  if(this.stage.active&&this.stage.warmed&&this.stage.borrowActorShadow){
+   this.stage.borrowActorShadow(this.activeFusionMode>=1?this.actorShadowPayload:null);
   }
   const stageFb=target?.stageFramebuffer??fb;
   this.stage.draw('A',view,stageFb,!!target?.hdr);
@@ -844,6 +882,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
  dispose(){
   this.disposed=true;
   this.prefetch?.source.abort();this.prefetch=null;
+  this.actorShadowEngine?.dispose();this.actorShadowEngine=null;this.actorShadowPayload=null;
   this.unloadStage();
   for(const id of this.motions?.keys()??[])this.releaseMotion(id);
   this.consoles?.dispose();this.vrEnvironment?.dispose();this.virtualHands?.dispose();this.objects?.dispose();

@@ -84,13 +84,29 @@ export class ThreeStageHost {
  borrowShadow(texture){
   this.box.shadow.bind(this.borrowTexture(texture,'shadowView'));
  }
+ borrowActorShadow(payload){
+  if(!this.box?.setActorShadow)return;
+  if(!payload){this.box.setActorShadow(null);return;}
+  this.box.setActorShadow({
+   ...payload,
+   sunMap:this.borrowTexture(payload.sunTex,'actorShadowSunView'),
+   blur1Map:this.borrowTexture(payload.blur1Tex,'actorShadowBlur1View'),
+   blur2Map:this.borrowTexture(payload.blur2Tex,'actorShadowBlur2View'),
+   aoMap:this.borrowTexture(payload.aoTex,'actorShadowAoView')
+  });
+ }
  detachBorrowedTextures(){
   if(!this.borrowing)return;
   this.borrowing=false;
   if(this.reflectionView)this.renderer.properties.remove(this.reflectionView);
   if(this.shadowView)this.renderer.properties.remove(this.shadowView);
+  if(this.actorShadowSunView)this.renderer.properties.remove(this.actorShadowSunView);
+  if(this.actorShadowBlur1View)this.renderer.properties.remove(this.actorShadowBlur1View);
+  if(this.actorShadowBlur2View)this.renderer.properties.remove(this.actorShadowBlur2View);
+  if(this.actorShadowAoView)this.renderer.properties.remove(this.actorShadowAoView);
   this.box?.shadow?.bind(null);
   this.box?.setReflection?.(null);
+  this.box?.setActorShadow?.(null);
  }
 
  shaderError(ctx,program,vertex,fragment){
@@ -350,6 +366,7 @@ export class ThreeStageHost {
   this.detachBorrowedTextures();
   if(this.detachOnLoss)this.gl.canvas.removeEventListener('webglcontextlost',this.detachOnLoss);
   this.shadowView=this.reflectionView=null;
+  this.actorShadowSunView=this.actorShadowBlur1View=this.actorShadowBlur2View=this.actorShadowAoView=null;
   // Include variants created outside the warm-up passes.
   if(!this.gl.isContextLost())for(const entry of this.renderer.info.programs)releaseShaders(this.gl,entry);
   this.box?.dispose();this.warmups?.clear();

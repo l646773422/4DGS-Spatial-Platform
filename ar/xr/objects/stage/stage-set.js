@@ -6,6 +6,7 @@ import {buildCinemaHall} from './cinema-hall.js';
 import {stageDetail} from './detail.js';
 import {stageExperiments} from './experiments.js';
 import {writeRitual} from './opening-rituals.js';
+import {createActorShadowUniforms} from './actor-shadow-glsl.js';
 
 export const BUILDERS=Object.freeze({
  'prism-nova':async()=>(await import('./prism-nova.js')).buildNova,
@@ -102,7 +103,8 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   theatreCues:{value:new T.Vector4(1,1,1,1)},stageDetail:{value:1},
   clock:{value:0},beat:{value:0},gain:{value:1},base:{value:new T.Vector2()},
   uRitual:{value:new T.Vector4(0,0,0,0)},
-  dancerMap:{value:null},dancerGain:{value:0}
+  dancerMap:{value:null},dancerGain:{value:0},
+  ...createActorShadowUniforms(T)
  };
  if(id==='prism-nova'||id==='cyber-observatory')uniforms.pointCaps=pointCaps(desktop?null:renderer.getContext());
  const punch=punchPass(uniforms);
@@ -176,6 +178,30 @@ export async function buildSet(id,renderer,signal,{desktop=false,config}={}){
   setReflection(map){
    uniforms.dancerMap.value=map;uniforms.dancerGain.value=map?1:0;
   },
+  setActorShadow(payload){
+   if(!payload){
+    uniforms.uActorShadowEnabled.value=0;
+    uniforms.uActorShadowSunTex.value=null;
+    uniforms.uActorShadowBlur1.value=null;
+    uniforms.uActorShadowBlur2.value=null;
+    uniforms.uActorAoTex.value=null;
+    set.onActorShadowActive?.(false);
+    return;
+   }
+   uniforms.uActorShadowEnabled.value=payload.enabled||0;
+   uniforms.uActorShadowSunTex.value=payload.sunMap;
+   uniforms.uActorShadowBlur1.value=payload.blur1Map;
+   uniforms.uActorShadowBlur2.value=payload.blur2Map;
+   uniforms.uActorAoTex.value=payload.aoMap;
+   uniforms.uActorShadowVP.value.fromArray(payload.sunVpLocal);
+   uniforms.uActorShadowNadirBounds.value.fromArray(payload.nadirBounds);
+   uniforms.uActorShadowFadeParams.value.fromArray(payload.fadeParams);
+   uniforms.uActorShadowTint.value.fromArray(payload.tint);
+   uniforms.uActorShadowParams.value.fromArray(payload.params);
+   uniforms.uActorShadowGroundY.value=payload.groundY??0;
+   set.onActorShadowActive?.((payload.enabled||0)>0.5);
+  },
+  stageShadowSource:set.stageShadowSource??null,
   ...(premiere?{mixer,spectacle,widgets}:{}),
   compileRoot:premiere?back:null,A,C,punch,name:assets?.entry?.name??(id==='cinema-lobby'?'星穹影院':id),cardInput:opening?.cardInput,cinemaLayout:set.cinemaLayout??null,grounding:set.grounding,shadow:set.shadow,drawNativeBackground:set.drawNativeBackground??null,hasOpaqueDepth:true,
   ledger:{get geometryBytes(){return geometryBytes+(spectacle?.bytes??0)+(widgets?.bytes??0);},textureBytes,environmentBytes,ktx2Bytes:resources.ktx2Bytes,textureAllocations:resources.textureAllocations,

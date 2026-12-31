@@ -2,6 +2,7 @@ import * as T from '../../../vendor/three/build/three.module.min.js';
 import {displayGLSL} from './display.js';
 import {createGrounding} from './grounding.js';
 import {lensGLSL} from './lens.js';
+import {actorShadowGLSL} from './actor-shadow-glsl.js';
 
 // Calibrated Z-up -> Y-up leveling transform from scene-transform.mjs,
 // post-leveling floorCenter zeroing, court-axis yaw alignment (u -> +X, v -> -Z),
@@ -54,7 +55,7 @@ const SHADOW_FRAGMENT=lensGLSL+`
   gl_FragColor=vec4(.016,.015,.013,alpha);
  }`;
 
-function patchUnlitMaterial(material,uniforms,isTransparent){
+function patchUnlitMaterial(material,uniforms,isTransparent,uStageInv){
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,{
    gain:uniforms.gain,
@@ -62,21 +63,47 @@ function patchUnlitMaterial(material,uniforms,isTransparent){
    inverseProjection:uniforms.inverseProjection,
    center:uniforms.center,
    axis:uniforms.axis,
-   radius:uniforms.radius
+   radius:uniforms.radius,
+   dancerMap:uniforms.dancerMap??{value:null},
+   dancerGain:uniforms.dancerGain??{value:0},
+   uStageInv,
+   uActorShadowEnabled:uniforms.uActorShadowEnabled,
+   uActorShadowSunTex:uniforms.uActorShadowSunTex,
+   uActorShadowBlur1:uniforms.uActorShadowBlur1,
+   uActorShadowBlur2:uniforms.uActorShadowBlur2,
+   uActorAoTex:uniforms.uActorAoTex,
+   uActorShadowVP:uniforms.uActorShadowVP,
+   uActorShadowNadirBounds:uniforms.uActorShadowNadirBounds,
+   uActorShadowFadeParams:uniforms.uActorShadowFadeParams,
+   uActorShadowTint:uniforms.uActorShadowTint,
+   uActorShadowParams:uniforms.uActorShadowParams,
+   uActorShadowGroundY:uniforms.uActorShadowGroundY
   });
-  shader.fragmentShader='uniform float gain;\n'+lensGLSL+displayGLSL+shader.fragmentShader
+  shader.vertexShader='uniform mat4 uStageInv;\nvarying vec3 vStagePos;\n'+shader.vertexShader
+   .replace('#include <project_vertex>',`#include <project_vertex>\nvStagePos=(uStageInv*(modelMatrix*vec4(transformed,1.))).xyz;`);
+  shader.fragmentShader='uniform float gain,dancerGain;\nuniform sampler2D dancerMap;\nvarying vec3 vStagePos;\n'+lensGLSL+displayGLSL+actorShadowGLSL+shader.fragmentShader
    .replace('#include <opaque_fragment>',`
     if(insideLens())discard;
     vec3 c0=clamp(outgoingLight,vec3(0.),vec3(.96));
     vec3 ac=2.51-2.43*c0,bc=.59*c0-.03;
     vec3 scene=(bc+sqrt(max(vec3(0.),bc*bc+.56*ac*c0)))/(2.*ac);
+    ${!isTransparent?`
+    if(dancerGain>.001&&abs(vStagePos.y)<.045){
+     vec2 rUv=(gl_FragCoord.xy-viewport.xy)/max(viewport.zw,vec2(1.));
+     vec4 ghost=texture2D(dancerMap,clamp(rUv,vec2(.002),vec2(.998)));
+     vec3 gRgb=ghost.rgb/max(ghost.a,.002);
+     vec3 reflCol=pow(clamp(gRgb,vec3(0.),vec3(1.)),vec3(2.2))*vec3(.96,.88,.78);
+     float floorFade=1.-smoothstep(.015,.045,abs(vStagePos.y));
+     scene=mix(scene,reflCol,clamp(ghost.a*.20*dancerGain*floorFade,0.,.26));
+    }`:''}
+    scene=applyLuminaActorShadow(scene,vStagePos);
     outgoingLight=displayLinear(scene*gain);
     ${isTransparent?'diffuseColor.a*=clamp(gain,0.,1.);':''}
     #include <opaque_fragment>`)
    .replace('#include <dithering_fragment>',`
     gl_FragColor.rgb+=displayNoise()*step(.0001,gain)*mix(1./1800.,1./255.,stageSDR());`);
  };
- material.customProgramCacheKey=()=>isTransparent?'basketball-arena-blend':'basketball-arena-opaque';
+ material.customProgramCacheKey=()=>isTransparent?'basketball-arena-blend-sh':'basketball-arena-opaque-sh';
  material.needsUpdate=true;
 }
 
@@ -92,6 +119,7 @@ export async function buildBasketballArena(layers,assets,signal){
  });
  const uShadowAlpha={value:1};
  const uShadowFallback={value:0};
+ const uStageInv={value:new T.Matrix4()};
  Object.assign(uniforms,grounding.uniforms);
 
  const yawQuat=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),COURT_YAW);
@@ -125,7 +153,7 @@ export async function buildBasketballArena(layers,assets,signal){
    if(mat.map)mat.map.anisotropy=maxAniso;
    if(!patched.has(mat)){
     patched.add(mat);
-    patchUnlitMaterial(mat,uniforms,isTransparent);
+    patchUnlitMaterial(mat,uniforms,isTransparent,uStageInv);
    }
   }
  });
@@ -136,6 +164,8 @@ export async function buildBasketballArena(layers,assets,signal){
    grounding.reset();
    const reveal=state?.reveal??1;
    back.visible=reveal>.001;
+   back.updateMatrixWorld(false);
+   uStageInv.value.copy(back.matrixWorld).invert();
    uniforms.gain.value*=reveal;
   },
   dispose(){}

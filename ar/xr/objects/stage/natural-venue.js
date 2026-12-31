@@ -6,6 +6,7 @@ import {windGLSL} from './wind-field.js';
 import {displayGLSL,reliefGLSL} from './display.js';
 import {noiseGLSL,noiseTile} from './noise-lut.js';
 import {shadowReceiver,shadowGLSL} from './sun-shadow.js';
+import {actorShadowGLSL} from './actor-shadow-glsl.js';
 import {naturalLightGLSL,prepareSky,skySlice,skyViewLUT,ridgeHeights,updateRidgeSun} from './natural-light.js';
 
 const unit=value=>({value});
@@ -109,7 +110,7 @@ const surface=`
   return smoothstep(-.006,.006,atan(sun.y,length(sun.xz))-atlas.b*horizonRange);
  }
  float schlick(float f0,float nv){return f0+(1.-f0)*pow(1.-clamp(nv,0.,1.),5.);}
-`+groundingGLSL+shadowGLSL;
+`+groundingGLSL+shadowGLSL+actorShadowGLSL;
 const output=`
  void main(){
   vec3 eye=(stageInverse*vec4(cameraPosition,1.)).xyz;
@@ -260,5 +261,10 @@ export async function naturalVenue(layers,assets,signal,style){
  });
  for(const bind of bindFields)bind();
  venue.animationTime=style.animationTime??(clock=>clock.stageTime??clock.time);
+ if(style.incident&&style.profile){
+  venue.stageShadowSource={
+   getOcclusion:()=>Math.max(0.24,Math.min(1,style.incident(u,style.profile)))
+  };
+ }
  return venue;
 }

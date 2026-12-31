@@ -80,7 +80,15 @@ uniform int uFusionMode,uFusionOutputSdr;
 uniform float uStageGroundY,uFusionExposure;
 uniform vec3 uWhiteBalance,uBlackLevelLift,uFogColor;
 uniform vec4 uFogParams,uGroundBounce;
+uniform float uStageShadowStrength,uStageShadowOcclusion;
+uniform int uStageFlipbookActive;
+uniform sampler2D uStageFlipbookTex;
+uniform vec4 uStageFlipbookParams,uStageFlipbookBounds;
+uniform mat4 uStageInvMatrix;
 out vec2 vUV;out vec4 vColor;out float vSupport;
+#ifdef ACTOR_SHADOW_CASTER
+out vec2 vShadowData;
+#endif
 vec3 srgbToLinearExact(vec3 c){
  vec3 cl=max(c,vec3(0.));
  return mix(pow((cl+.055)/1.055,vec3(2.4)),cl/12.92,lessThanEqual(cl,vec3(.04045)));
@@ -248,6 +256,9 @@ ${gaussianEffectShader}
 #endif
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);vSupport=1.;gl_Position=vec4(2.,2.,2.,1.);
+#ifdef ACTOR_SHADOW_CASTER
+ vShadowData=vec2(0.);
+#endif
 #if !defined(STATIC_INSTANCES) && defined(PICK_ID)
  vSplatId=0u;
 #endif
@@ -361,7 +372,10 @@ void main(){
   if(alpha*sqrt(rCap)<uPruneScore.x)return;
  }
 #ifndef STATIC_INSTANCES
-#ifdef SUN_SHADOW
+#if defined(SUN_SHADOW) || defined(ACTOR_SHADOW_CASTER)
+#ifdef ACTOR_SHADOW_AO
+ if(((uModel*vec4(pos,1.)).y-uStageGroundY)>=.55)return;
+#endif
  ss.xyz*=uMirrorScale;
 #else
  if(uMirrorScale>0.){
@@ -488,6 +502,10 @@ void main(){
 #endif
  vec2 offset=pixelOffset/uSize*2.;
  gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;vSupport=max(support,1e-4);
+#ifdef ACTOR_SHADOW_CASTER
+ vec3 shWorldPos=(uModel*vec4(pos,1.)).xyz;
+ vShadowData=vec2(max(0.,shWorldPos.y-uStageGroundY),clamp(clip.z/max(clip.w,1e-5)*.5+.5,0.,1.));
+#endif
 #if !defined(STATIC_INSTANCES) && defined(PICK_ID)
  vSplatId=aId+1u;
 #endif
@@ -529,6 +547,27 @@ void main(){
  if(uFusionMode>=1&&uInspectVizMode==0){
   vec3 worldPos=(uModel*vec4(pos,1.)).xyz;
   rgb=srgbToLinearExact(rgb);
+  if(uStageShadowStrength>0.001){
+   float stageShade=mix(1.,clamp(uStageShadowOcclusion,0.,1.),uStageShadowStrength);
+   if(uStageFlipbookActive!=0){
+    vec3 sp=(uStageInvMatrix*vec4(worldPos,1.)).xyz;
+    vec2 fUv=(sp.xz-uStageFlipbookBounds.xy)*uStageFlipbookBounds.zw;
+    if(fUv.x>=0.&&fUv.x<=1.&&fUv.y>=0.&&fUv.y<=1.){
+     vec2 tiles=max(uStageFlipbookParams.xy,vec2(1.));
+     float totalF=tiles.x*tiles.y;
+     float fPos=fract(uStageFlipbookParams.w*uStageFlipbookParams.z)*totalF;
+     float f0=floor(fPos),f1=mod(f0+1.,totalF),fMix=fract(fPos);
+     vec2 cell=clamp(fUv,vec2(.006),vec2(.994));
+     vec2 uv0=(vec2(mod(f0,tiles.x),floor(f0/tiles.x))+cell)/tiles;
+     vec2 uv1=(vec2(mod(f1,tiles.x),floor(f1/tiles.x))+cell)/tiles;
+     float s0=textureLod(uStageFlipbookTex,uv0,0.).r;
+     float s1=textureLod(uStageFlipbookTex,uv1,0.).r;
+     float palmMask=1.-mix(s0,s1,fMix);
+     stageShade*=(1.-palmMask*.46*uStageShadowStrength);
+    }
+   }
+   rgb*=stageShade;
+  }
   rgb*=uWhiteBalance*uFusionExposure;
   float hGround=max(0.,worldPos.y-uStageGroundY);
   rgb+=uGroundBounce.rgb*(uGroundBounce.w*exp(-hGround/.65)*.32);
@@ -609,7 +648,7 @@ void main(){
  }
  outId=vSplatId;
 }`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uModel','uEye','uEyeWorld','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor','uInspectVizMode','uInspectPointSize','uInspectXrayBoost','uPickAlphaCutoff','uFusionMode','uFusionOutputSdr','uStageGroundY','uFusionExposure','uWhiteBalance','uBlackLevelLift','uFogColor','uFogParams','uGroundBounce'];
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uModel','uEye','uEyeWorld','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor','uInspectVizMode','uInspectPointSize','uInspectXrayBoost','uPickAlphaCutoff','uFusionMode','uFusionOutputSdr','uStageGroundY','uFusionExposure','uWhiteBalance','uBlackLevelLift','uFogColor','uFogParams','uGroundBounce','uStageShadowStrength','uStageShadowOcclusion','uStageFlipbookActive','uStageFlipbookTex','uStageFlipbookParams','uStageFlipbookBounds','uStageInvMatrix'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -954,7 +993,7 @@ export class ActorGpuSlot extends TextureOwner{
   this.controller=new AbortController();this.pending=new Set();this.residents=new Set();
   this.staticSlots=new Set();this.staticVelGate=null;this.staticVelGateRows=0;
   this.anchorSlots=new Set();this.anchorEngine=null;
-  this.splatStateTex=null;this.splatStateRows=0;this.splatStateDummyTex=null;
+  this.splatStateTex=null;this.splatStateRows=0;this.splatStateDummyTex=null;this.whiteDummyTex=null;
   this.splatStateEnabled=false;this.splatStateRowScratch=null;this.lastStateUploadMs=0;
   this.splatSelectColor=new Float32Array([1.0,0.84,0.12,0.72]);
   this.splatLockColor=new Float32Array([0.28,0.82,1.0,0.28]);
@@ -1648,6 +1687,16 @@ export class ActorGpuSlot extends TextureOwner{
  clearSplatState(){
   this.splatStateEnabled=false;
  }
+ _ensureWhiteDummy(){
+  if(this.whiteDummyTex)return this.whiteDummyTex;
+  const gl=this.gl;
+  gl.activeTexture(gl.TEXTURE7);resetUnpackState(gl);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  const tex=this.allocTexture(1,1,gl.RGBA8,4);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  this.whiteDummyTex=tex;
+  return tex;
+ }
  _bindSplatStateUniforms(gl,u){
   if(u.uSplatState!=null){
    const active=this.splatStateEnabled&&!!this.splatStateTex;
@@ -1878,10 +1927,17 @@ export class ActorGpuSlot extends TextureOwner{
  }
  _submit(r,projection,view,model,eye,time,opacity,target,reveal,ash,fx,lens,stage){
   const depth=target?.pass==='depth',mirror=target?.pass==='reflection',shadow=target?.pass==='shadow';
-  const subset=mirror||shadow;
+  const actorShadowSun=target?.pass==='actor-shadow-sun',actorShadowAo=target?.pass==='actor-shadow-ao';
+  const actorShadow=actorShadowSun||actorShadowAo;
+  const subset=mirror||shadow||actorShadow;
   const gl=this.gl,ashProgress=ash?.progress??0,ds=depth||subset?{}:this.lastDrawStats;
   ds.drawn=false;ds.points=0;ds.orderMeta=null;ds.submitMs=0;
   if(!r?.active||ashProgress>=1)return;
+  let shadowVaoInfo=null;
+  if(actorShadow){
+   shadowVaoInfo=this.optics?.shadowStrideVao?.(gl,r,target.stride??2);
+   if(!shadowVaoInfo?.count)return;
+  }
   const fxMode=Number.isInteger(fx?.mode)&&fx.mode>=1&&fx.mode<=FX_MODE_ASCEND?fx.mode:0;
   const fxProgress=fx?.progress??0,fxExits=fxMode===7||fxMode===8||fxMode===FX_MODE_ASCEND,fxSteady=fxMode===9,fxAwaken=fxMode===10;
   // Keep the visible endpoints identical to the original Gaussian draw.
@@ -1906,10 +1962,12 @@ export class ActorGpuSlot extends TextureOwner{
   let prog=isChunk4dv?this.ensureChunk4dvProgram():(isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program));
   let u=isChunk4dv?this.chunk4dvUniforms:(isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms));
   const texNames=isChunk4dv?CHUNK4DV_TEXTURES:(isSog?SOG_TEXTURES:FLOAT_TEXTURES);
-  if(depth||shadow){
+  if(depth||shadow||actorShadow){
    const variant=isChunk4dv?'CHUNK_4DV':isSog?'SOG_QUANTIZED':isAnchor?'ANCHOR_COLOR_ALPHA':'';
-   ({program:prog,uniforms:u}=this.optics.coverageProgram(this.device,variant,gaussianVertex,Object.keys(u),shadow));
-   if(shadow)gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);
+   const mode=actorShadowAo?'ACTOR_SHADOW_AO':actorShadowSun?(target.vsm?'ACTOR_SHADOW_VSM':'ACTOR_SHADOW_SUN'):shadow;
+   ({program:prog,uniforms:u}=this.optics.coverageProgram(this.device,variant,gaussianVertex,Object.keys(u),mode));
+   if(actorShadow)gl.blendFunc(gl.ONE,gl.ONE);
+   else if(shadow)gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);
    else{
     gl.colorMask(false,false,false,false);gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);gl.depthMask(true);gl.disable(gl.BLEND);
@@ -1932,13 +1990,27 @@ export class ActorGpuSlot extends TextureOwner{
   if(u.uEyeWorld!=null)gl.uniform3fv(u.uEyeWorld,fusion?.eyeWorld??ZERO3);
   if(u.uFusionMode!=null)gl.uniform1i(u.uFusionMode,fusionMode);
   if(u.uFusionOutputSdr!=null)gl.uniform1i(u.uFusionOutputSdr,fusion?.outputSdr?1:0);
-  if(u.uStageGroundY!=null)gl.uniform1f(u.uStageGroundY,fusion?.stageGroundY??0);
+  if(u.uStageGroundY!=null)gl.uniform1f(u.uStageGroundY,actorShadow?(target.stageGroundY??0):(fusion?.stageGroundY??0));
   if(u.uFusionExposure!=null)gl.uniform1f(u.uFusionExposure,fusion?.exposure??1);
   if(u.uWhiteBalance!=null)gl.uniform3fv(u.uWhiteBalance,fusion?.whiteBalance??NEUTRAL);
   if(u.uBlackLevelLift!=null)gl.uniform3fv(u.uBlackLevelLift,fusion?.blackLevelLift??ZERO3);
   if(u.uFogColor!=null)gl.uniform3fv(u.uFogColor,fusion?.fogColor??ZERO3);
   if(u.uFogParams!=null)gl.uniform4fv(u.uFogParams,fusion?.fogParams??ZERO4);
   if(u.uGroundBounce!=null)gl.uniform4fv(u.uGroundBounce,fusion?.groundBounce??ZERO4);
+  if(u.uStageShadowStrength!=null)gl.uniform1f(u.uStageShadowStrength,fusion?.stageShadowStrength??0);
+  if(u.uStageShadowOcclusion!=null)gl.uniform1f(u.uStageShadowOcclusion,fusion?.stageShadowOcclusion??1);
+  if(u.uStageFlipbookTex!=null){
+   const fb=fusion?.flipbook;
+   const fbActive=!!(fusionMode>=1&&fb?.texture);
+   gl.activeTexture(gl.TEXTURE7);gl.bindSampler(7,null);
+   gl.bindTexture(gl.TEXTURE_2D,fbActive?fb.texture:this._ensureWhiteDummy());
+   gl.uniform1i(u.uStageFlipbookTex,7);
+   if(u.uStageFlipbookActive!=null)gl.uniform1i(u.uStageFlipbookActive,fbActive?1:0);
+   if(u.uStageFlipbookParams!=null)gl.uniform4fv(u.uStageFlipbookParams,fbActive?fb.params:ZERO4);
+   if(u.uStageFlipbookBounds!=null)gl.uniform4fv(u.uStageFlipbookBounds,fbActive?fb.bounds:ZERO4);
+   if(u.uStageInvMatrix!=null)gl.uniformMatrix4fv(u.uStageInvMatrix,false,fbActive?fb.stageInv:IDENTITY);
+   gl.activeTexture(gl.TEXTURE0);
+  }
   gl.uniform2f(u.uSize,usedFloatAccum?this.device.rasterW:viewport.width,usedFloatAccum?this.device.rasterH:viewport.height);
   gl.uniform1f(u.uTime,time);
   gl.uniform1i(u.uSHCoeffs,r.shCoeffs);gl.uniform1i(u.uSHStride,r.shStride);
@@ -1950,7 +2022,7 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform1f(u.uOpacity,opacity);
   // Programs are shared, so explicitly reset dormant effects and axes, too.
   gl.uniform4fv(u.uMirrorPlane,mirror?target.plane:ZERO4);
-  gl.uniform1f(u.uMirrorScale,shadow?target.scale:mirror?target.energy:0);
+  gl.uniform1f(u.uMirrorScale,(shadow||actorShadow)?target.scale:mirror?target.energy:0);
   gl.uniform1f(u.uRevealProgress,reveal?.progress??1);
   gl.uniform1f(u.uRevealHeight,reveal?.height??1);
   gl.uniform3fv(u.uRevealUp,reveal?.up??ZERO3);gl.uniform3fv(u.uRevealPivot,reveal?.pivot??ZERO3);
@@ -2014,8 +2086,8 @@ export class ActorGpuSlot extends TextureOwner{
   gl.uniform3fv(u.uLensNormal,viewLens?.normal??ZERO3);
   gl.uniform1f(u.uLensRadius,viewLens?.radius??0);
   gl.uniform1f(u.uLensClock,viewLens?.clock??0);
-  const vao=depth?this.optics.depthVao(gl,r):subset?target.vao:r.vao;
-  const count=depth?Math.ceil(r.active/4):subset?target.count:r.active;
+  const vao=depth?this.optics.depthVao(gl,r):actorShadow?shadowVaoInfo.vao:subset?target.vao:r.vao;
+  const count=depth?Math.ceil(r.active/4):actorShadow?shadowVaoInfo.count:subset?target.count:r.active;
   gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
   if(depth||subset)return target;
   this.drawnFrames++;
@@ -2035,6 +2107,7 @@ export class ActorGpuSlot extends TextureOwner{
   if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}
   if(this.splatStateTex){this.deleteOwnedTexture(this.splatStateTex);this.splatStateTex=null;this.splatStateRows=0;}
   if(this.splatStateDummyTex){this.deleteOwnedTexture(this.splatStateDummyTex);this.splatStateDummyTex=null;}
+  if(this.whiteDummyTex){this.deleteOwnedTexture(this.whiteDummyTex);this.whiteDummyTex=null;}
   this._disposePickTarget();this.pickPrograms.clear();
   this.splatStateEnabled=false;this.splatStateRowScratch=null;
   this.resource=this.program=this.uniforms=this.sogProgram=this.sogUniforms=null;

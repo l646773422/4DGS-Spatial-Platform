@@ -3,6 +3,7 @@ import {multiply,identity} from '../../../gl-renderer.js';
 import {inverse4} from '../../../ground.js';
 import {anchorLoop} from '../../../sequence-layout.js';
 import {shadowFragment} from './sun-shadow.js';
+import {actorShadowSunFragment,actorShadowAoFragment} from './actor-shadow-engine.js';
 import {lensGLSL} from './lens.js';
 
 const WHITE=new Float32Array([1,1,1,1]);
@@ -14,7 +15,8 @@ export const mirrorHeights=Object.freeze({
  'snowfield-sunrise':0,
  'yangshuo-karst':-1.338,
  'madagascar-island':-.87,
- 'coastal-retreat':-.663
+ 'coastal-retreat':-.663,
+ 'basketball-arena':0
 });
 
 export function mirrorView(view,root,h){
@@ -126,6 +128,10 @@ export class ActorOptics{
   this.sorter=new MirrorSort();
   this.stampVaos=new Map();
   this.coverageVariants=new Map();
+  this.strideShadowVao=null;
+  this.strideShadowBuf=null;
+  this.strideShadowCap=0;
+  this.strideShadowStride=0;
   this.indices=null;
   this.vaos=null;
   this.bufSlot=0;
@@ -225,14 +231,49 @@ export class ActorOptics{
   return {...rt,pass:'reflection',vao:this.vao,count,plane,energy:.78*Math.min(1,subset.stride/(2.65*2.65))};
  }
  coverageProgram(device,variant,vertex,uniforms,shadow){
-  const mode=shadow?'SUN_SHADOW':'CORE_STAMP',key=mode+variant;
+  const mode=shadow===true?'SUN_SHADOW':typeof shadow==='string'?shadow:'CORE_STAMP',key=mode+'|'+variant;
   if(!this.coverageVariants.has(key)){
-   const defines='#define '+mode+'\n'+(variant?'#define '+variant+'\n':'');
+   const extraDefs=mode==='ACTOR_SHADOW_VSM'?'#define ACTOR_SHADOW_CASTER\n#define ACTOR_SHADOW_VSM\n'
+    :mode==='ACTOR_SHADOW_SUN'?'#define ACTOR_SHADOW_CASTER\n'
+    :mode==='ACTOR_SHADOW_AO'?'#define ACTOR_SHADOW_CASTER\n#define ACTOR_SHADOW_AO\n'
+    :'#define '+mode+'\n';
+   const defines=extraDefs+(variant?'#define '+variant+'\n':'');
    const source=vertex.replace('\n','\n'+defines);
-   const compiled=device._compileProgram(source,[...uniforms,'viewport','inverseProjection','center','axis','radius'],shadow?shadowFragment:stampFragment);
+   const fs=mode==='ACTOR_SHADOW_VSM'?actorShadowSunFragment.replace('#version 300 es\n','#version 300 es\n#define ACTOR_SHADOW_VSM\n')
+    :mode==='ACTOR_SHADOW_SUN'?actorShadowSunFragment
+    :mode==='ACTOR_SHADOW_AO'?actorShadowAoFragment
+    :mode==='SUN_SHADOW'?shadowFragment:stampFragment;
+   const compiled=device._compileProgram(source,[...uniforms,'viewport','inverseProjection','center','axis','radius'],fs);
    this.coverageVariants.set(key,compiled);
   }
   return this.coverageVariants.get(key);
+ }
+ // Stride-decimated sequential VAO for unordered Beer-Lambert shadow maps
+ // (breaks past MAX_REFLECTION=8192 cap, covers ~50k-60k splats at stride=2 with zero sorting).
+ shadowStrideVao(gl,r,stride=2){
+  const s=Math.max(1,stride|0);
+  const total=Math.max(0,r?.count||r?.active||0);
+  const count=Math.min(total,Math.ceil(total/s));
+  if(!count)return null;
+  if(!this.strideShadowBuf||this.strideShadowCap<count||this.strideShadowStride!==s){
+   const cap=Math.max(count,this.strideShadowCap);
+   const ids=new Uint32Array(cap);
+   for(let i=0;i<cap;i++)ids[i]=i*s;
+   if(!this.strideShadowBuf){
+    this.strideShadowBuf=gl.createBuffer();
+    this.strideShadowVao=makeVao(gl,this.strideShadowBuf,4);
+   }else{
+    this.actor.bufferBytes=Math.max(0,this.actor.bufferBytes-this.strideShadowCap*4);
+   }
+   gl.bindBuffer(gl.ARRAY_BUFFER,this.strideShadowBuf);
+   gl.bufferData(gl.ARRAY_BUFFER,ids,gl.STATIC_DRAW);
+   gl.bindBuffer(gl.ARRAY_BUFFER,null);
+   this.strideShadowCap=cap;
+   this.strideShadowStride=s;
+   this.actor.bufferBytes+=cap*4;
+   this.actor._updatePeakGpuBytes();
+  }
+  return {vao:this.strideShadowVao,count};
  }
  depthVao(gl,r){
   if(!this.stampVaos.has(r.index))this.stampVaos.set(r.index,makeVao(gl,r.index,16));
@@ -261,6 +302,12 @@ export class ActorOptics{
    this.indices=this.vaos=this.index=this.vao=null;
   }
   this.lastSortKey=null;
+  if(this.strideShadowBuf){
+   gl.deleteBuffer(this.strideShadowBuf);
+   gl.deleteVertexArray(this.strideShadowVao);
+   this.actor.bufferBytes=Math.max(0,this.actor.bufferBytes-this.strideShadowCap*4);
+   this.strideShadowBuf=this.strideShadowVao=null;this.strideShadowCap=0;this.strideShadowStride=0;
+  }
   for(const vao of this.stampVaos.values())gl.deleteVertexArray(vao);
   this.stampVaos.clear();this.coverageVariants.clear();
  }

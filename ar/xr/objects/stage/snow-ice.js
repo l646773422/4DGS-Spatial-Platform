@@ -165,7 +165,8 @@ export const deck={colourNoise:true,steadyGeometry:icePlane,fields:{iceField:'IC
  fragment:'#define ICE_DECK\n'+frozen+`
  vec3 finishSurface(vec3 v,vec3 atlas){
   float r=length(p.xz);
-  float shade=actorShade(p,sun,7.5);
+  vec2 luminaOcc=sampleLuminaShadowOcc(p);
+  float shade=uActorShadowEnabled>.5?clamp(luminaOcc.x*uActorShadowParams.x,0.,1.):actorShade(p,sun,7.5);
   float direct=bankSun(atlas,r)*(1.-shade);
   mediump vec3 fine=texture2D(powder,tile).rgb;
   // Even all three noise maxima cannot reach the snow threshold inside 1.35 m.
@@ -189,7 +190,7 @@ export const deck={colourNoise:true,steadyGeometry:icePlane,fields:{iceField:'IC
    snow=smoothstep(.26,.82,rim+.28*fine.r-.10);
   }
   vec3 c=frozenBank(v,atlas,fine,r,direct,snow,1.,dye);
-  return groundDancer(c,p.xz);
+  return uActorShadowEnabled>.5?applyLuminaActorShadow(c,p):groundDancer(c,p.xz);
  }`};
 
 // Continuous sunlit snowfield around the central glacial deck (no disconnected far ice channel).
@@ -201,10 +202,13 @@ export const drifts={fields:{morningMap:'ICE_AIR'},fragment:frozen+`
   // The old ice wall is still occluded in the baked AO and local horizon.
   // Fade those channels outside the pillars, retaining live ridge shadows.
   atlas=mix(atlas,vec3(1.,1.,0.),smoothstep(11.5,15.,r));
-  float direct=bankSun(atlas,r)*(1.-actorShade(p,sun,7.5));
+  vec2 luminaOcc=sampleLuminaShadowOcc(p);
+  float shade=uActorShadowEnabled>.5?clamp(luminaOcc.x*uActorShadowParams.x,0.,1.):actorShade(p,sun,7.5);
+  float direct=bankSun(atlas,r)*(1.-shade);
   float tint=mix(1.,.71+.36*drift.r+.23*drift.b,smoothstep(2.3,3.,r));
   vec3 bank=bankNormal(texture2D(grainMap,tile).rgb,r);
   vec3 c=powderLight(v,bank,fine,atlas,direct,normalVariance(bank))*tint;
+  if(uActorShadowEnabled>.5)c=applyLuminaActorShadow(c,p);
   if(r>13.6)c=mix(c,snowHorizon(-v),smoothstep(13.6,21.7,r));
   return c;
  }`};
