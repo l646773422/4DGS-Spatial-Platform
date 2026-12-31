@@ -214,10 +214,11 @@ class ViewerCropApiTest(unittest.TestCase):
         self.assertEqual(res_up["croppedFirstFramePoints"], 150)
         self.assertTrue((self.root / "dist" / "cropped" / "uploaded_cropped.gsseq").is_file())
 
-        # 3. Moment-matching merge mode via JSON API (with explicit jobs passthrough)
+        # 3. Moment-matching merge mode via JSON API (explicit CPU jobs passthrough + auto GPU backend)
         st_m, _, body_m = self.post_json({
             "sourcePath": "dist/sample_dist.gsseq",
             "mode": "merge",
+            "backend": "cpu",
             "maxPoints": 160,
             "jobs": 2,
             "outputTarget": "dist",
@@ -226,10 +227,39 @@ class ViewerCropApiTest(unittest.TestCase):
         self.assertEqual(st_m, 201, body_m)
         res_m = json.loads(body_m)
         self.assertEqual(res_m["mode"], "merge")
+        self.assertEqual(res_m["backendUsed"], "cpu")
         self.assertEqual(res_m["jobs"], 2)
         self.assertEqual(res_m["croppedFirstFramePoints"], 160)
         self.assertEqual(res_m["croppedTotalPoints"], 160 + 140)
         self.assertTrue((self.root / "dist" / "cropped" / "sample_dist_merge160.gsseq").is_file())
+
+        # Default backend=auto automatically uses GPU when available (or gracefully falls back to CPU)
+        st_auto, _, body_auto = self.post_json({
+            "sourcePath": "dist/sample_dist.gsseq",
+            "mode": "merge",
+            "maxPoints": 160,
+            "outputTarget": "dist",
+            "outputName": "sample_dist_merge160_auto.gsseq",
+        })
+        self.assertEqual(st_auto, 201, body_auto)
+        res_auto = json.loads(body_auto)
+        self.assertEqual(res_auto["backendRequested"], "auto")
+        self.assertIn(res_auto["backendUsed"], ("gpu", "cpu"))
+        self.assertEqual(res_auto["croppedFirstFramePoints"], 160)
+        self.assertEqual(res_auto["croppedTotalPoints"], 160 + 140)
+        self.assertTrue((self.root / "dist" / "cropped" / "sample_dist_merge160_auto.gsseq").is_file())
+
+        # Invalid backend rejected with 400
+        for bad_backend in ("tpu", "metal", 123):
+            st_bb, _, _ = self.post_json({
+                "sourcePath": "dist/sample_dist.gsseq",
+                "mode": "merge",
+                "backend": bad_backend,
+                "maxPoints": 160,
+                "outputTarget": "dist",
+                "outputName": "bad_backend.gsseq",
+            })
+            self.assertEqual(st_bb, 400)
 
         # Invalid jobs rejected with 400
         for bad_jobs in (0, -2, 65, True, "abc"):

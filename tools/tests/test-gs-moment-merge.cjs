@@ -16,6 +16,7 @@ const {
   mergeGaussiansToBudget,
 } = require('../converters/merge-gaussians.cjs');
 const { cropGsseqFile, cropGsseqFileAsync, resolveEffectiveJobs, CropError } = require('../converters/crop-gsseq.cjs');
+const { probeGpuBackend, createGpuSession } = require('../converters/moment-merge-gpu.cjs');
 const v4 = require('../converters/pack-gs4d-gsseq-v4.cjs');
 const worker = require('../../ar/ply-sequence-worker.js');
 
@@ -483,10 +484,12 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
     for (const mode of ['merge', 'budget']) {
       const outJ1 = path.join(tmpDir, `v4_12f_${mode}_j1.gsseq`);
       const outJ3 = path.join(tmpDir, `v4_12f_${mode}_j3.gsseq`);
-      const r1 = await cropGsseqFileAsync(v4MultiIn, outJ1, { mode, maxPoints: 240, jobs: 1, name: 'det-v4' });
-      const r3 = await cropGsseqFileAsync(v4MultiIn, outJ3, { mode, maxPoints: 240, jobs: 3, name: 'det-v4' });
+      const r1 = await cropGsseqFileAsync(v4MultiIn, outJ1, { mode, backend: 'cpu', maxPoints: 240, jobs: 1, name: 'det-v4' });
+      const r3 = await cropGsseqFileAsync(v4MultiIn, outJ3, { mode, backend: 'cpu', maxPoints: 240, jobs: 3, name: 'det-v4' });
       assert.equal(r1.jobs, 1);
       assert.equal(r3.jobs, 3);
+      assert.equal(r1.backendUsed, 'cpu');
+      assert.equal(r3.backendUsed, 'cpu');
       assert.equal(r3.sha256, r1.sha256, `v4 ${mode} parallel SHA-256 mismatch vs --jobs 1`);
       assert.equal(r3.outputBytes, r1.outputBytes);
       assert.equal(Buffer.compare(fs.readFileSync(outJ1), fs.readFileSync(outJ3)), 0);
@@ -494,7 +497,7 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
 
     // Single-frame edge case (must report jobs=1 and match sync)
     const out1f = path.join(tmpDir, 'v4_1f_merge.gsseq');
-    const r1f = await cropGsseqFileAsync(v4MultiIn, out1f, { mode: 'merge', maxPoints: 200, startFrame: 2, endFrame: 2 });
+    const r1f = await cropGsseqFileAsync(v4MultiIn, out1f, { mode: 'merge', backend: 'cpu', maxPoints: 200, startFrame: 2, endFrame: 2 });
     assert.equal(r1f.jobs, 1);
     assert.equal(r1f.frameCount, 1);
     assert.equal(r1f.croppedFirstFramePoints, 200);
@@ -502,8 +505,8 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
     // 2-frame edge case (auto multi-core on merge)
     const out2fJ1 = path.join(tmpDir, 'v4_2f_j1.gsseq');
     const out2fAuto = path.join(tmpDir, 'v4_2f_auto.gsseq');
-    const r2f1 = await cropGsseqFileAsync(v4MultiIn, out2fJ1, { mode: 'merge', maxPoints: 200, startFrame: 1, endFrame: 2, jobs: 1, name: 'two' });
-    const r2fA = await cropGsseqFileAsync(v4MultiIn, out2fAuto, { mode: 'merge', maxPoints: 200, startFrame: 1, endFrame: 2, name: 'two' });
+    const r2f1 = await cropGsseqFileAsync(v4MultiIn, out2fJ1, { mode: 'merge', backend: 'cpu', maxPoints: 200, startFrame: 1, endFrame: 2, jobs: 1, name: 'two' });
+    const r2fA = await cropGsseqFileAsync(v4MultiIn, out2fAuto, { mode: 'merge', backend: 'cpu', maxPoints: 200, startFrame: 1, endFrame: 2, name: 'two' });
     assert.equal(r2fA.sha256, r2f1.sha256);
 
     // 8-frame v1 PLY and 6-frame v2 SOG2 parallel vs --jobs 1 bit-exact match
@@ -513,8 +516,8 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
       frames: Array.from({ length: 8 }, (_, i) => ({ sourceFrame: i, points: 360 + (i % 3) * 40 })),
       frameBuffers: Array.from({ length: 8 }, (_, i) => buildPlyFrame(360 + (i % 3) * 40, { shBands: 1, antialiased: true })),
     }));
-    const v1J1 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j1.gsseq'), { mode: 'merge', maxPoints: 200, jobs: 1, name: 'det-v1' });
-    const v1J4 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j4.gsseq'), { mode: 'merge', maxPoints: 200, jobs: 4, name: 'det-v1' });
+    const v1J1 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j1.gsseq'), { mode: 'merge', backend: 'cpu', maxPoints: 200, jobs: 1, name: 'det-v1' });
+    const v1J4 = await cropGsseqFileAsync(v1MultiIn, path.join(tmpDir, 'v1_8f_j4.gsseq'), { mode: 'merge', backend: 'cpu', maxPoints: 200, jobs: 4, name: 'det-v1' });
     assert.equal(v1J4.sha256, v1J1.sha256, 'v1 PLY parallel SHA-256 mismatch');
 
     const v2MultiIn = path.join(tmpDir, 'in_v2_6f.gsseq');
@@ -523,8 +526,8 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
       frames: Array.from({ length: 6 }, (_, i) => ({ sourceFrame: i, points: 420 + (i % 2) * 80 })),
       frameBuffers: Array.from({ length: 6 }, (_, i) => buildSog2Frame({ count: 420 + (i % 2) * 80, shBands: 3, quatEncoding: 1, shNCount: 16 })),
     }));
-    const v2J1 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j1.gsseq'), { mode: 'merge', maxPoints: 220, jobs: 1, name: 'det-v2' });
-    const v2J3 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j3.gsseq'), { mode: 'merge', maxPoints: 220, jobs: 3, name: 'det-v2' });
+    const v2J1 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j1.gsseq'), { mode: 'merge', backend: 'cpu', maxPoints: 220, jobs: 1, name: 'det-v2' });
+    const v2J3 = await cropGsseqFileAsync(v2MultiIn, path.join(tmpDir, 'v2_6f_j3.gsseq'), { mode: 'merge', backend: 'cpu', maxPoints: 220, jobs: 3, name: 'det-v2' });
     assert.equal(v2J3.sha256, v2J1.sha256, 'v2 SOG2 parallel SHA-256 mismatch');
 
     // CLI --jobs 1 vs --jobs 4 exact match
@@ -532,11 +535,11 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
     const cliOut4 = path.join(tmpDir, 'cli_j4.gsseq');
     const cli1 = JSON.parse(execFileSync(process.execPath, [
       path.join(ROOT, 'tools/converters/crop-gsseq.cjs'), v4MultiIn, '-o', cliOut1,
-      '--mode', 'merge', '--max-points', '240', '--jobs', '1', '--name', 'cli-det', '--json',
+      '--mode', 'merge', '--backend', 'cpu', '--max-points', '240', '--jobs', '1', '--name', 'cli-det', '--json',
     ], { encoding: 'utf8' }));
     const cli4 = JSON.parse(execFileSync(process.execPath, [
       path.join(ROOT, 'tools/converters/crop-gsseq.cjs'), v4MultiIn, '-o', cliOut4,
-      '--mode', 'merge', '--max-points', '240', '--jobs', '4', '--name', 'cli-det', '--json',
+      '--mode', 'merge', '--backend', 'cpu', '--max-points', '240', '--jobs', '4', '--name', 'cli-det', '--json',
     ], { encoding: 'utf8' }));
     assert.equal(cli4.sha256, cli1.sha256, 'CLI --jobs 4 SHA-256 must equal --jobs 1');
     assert.equal(cli4.jobs, 4);
@@ -550,7 +553,171 @@ function build4dv1Frame(count, { shBands = 1, antialiased = true } = {}) {
     assert.equal(fs.existsSync(errOut), false, 'Failed parallel crop must not write output');
     assert.equal(fs.readdirSync(tmpDir).some(n => n.endsWith('.tmp')), false, 'Failed parallel crop must clean up .tmp');
 
-    console.log('PASS: test-gs-moment-merge.cjs (Jacobi 3x3 precision/RH, 2-Gaussian moment & optical-mass invariants, dirty stress, v1/v2/v4 --mode merge CLI & multi-core worker_threads SHA-256 determinism)');
+    // -------------------------------------------------------------------------
+    // 6. GPU Backend Verification (math invariants, v1/v2/v4 round-trip, determinism, & graceful fallback)
+    // -------------------------------------------------------------------------
+    // Invalid --backend rejected
+    await assert.rejects(
+      () => cropGsseqFileAsync(v4MultiIn, path.join(tmpDir, 'bad_backend.gsseq'), { mode: 'merge', backend: 'tpu', maxPoints: 200 }),
+      err => err instanceof CropError && err.code === 'INVALID_PARAMS'
+    );
+
+    // Simulated no-GPU environment: --backend auto falls back gracefully to CPU; --backend gpu rejects cleanly
+    const prevDisableGpu = process.env.GS_MOMENT_MERGE_DISABLE_GPU;
+    process.env.GS_MOMENT_MERGE_DISABLE_GPU = '1';
+    try {
+      const fbOut = path.join(tmpDir, 'v4_fallback_auto.gsseq');
+      const fbRes = await cropGsseqFileAsync(v4MultiIn, fbOut, { mode: 'merge', backend: 'auto', maxPoints: 240, name: 'cli-det' });
+      assert.equal(fbRes.backendRequested, 'auto');
+      assert.equal(fbRes.backendUsed, 'cpu');
+      assert.ok(fbRes.backendFallbackReason, 'Fallback reason must be reported');
+      assert.equal(fbRes.croppedFirstFramePoints, 240);
+      assert.equal(fbRes.sha256, cli1.sha256, 'Fallback CPU output must match CPU baseline');
+
+      const gpuFailOut = path.join(tmpDir, 'v4_gpu_disabled.gsseq');
+      await assert.rejects(
+        () => cropGsseqFileAsync(v4MultiIn, gpuFailOut, { mode: 'merge', backend: 'gpu', maxPoints: 240 }),
+        err => err instanceof CropError && err.code === 'GPU_UNAVAILABLE'
+      );
+      assert.equal(fs.existsSync(gpuFailOut), false);
+      assert.equal(fs.readdirSync(tmpDir).some(n => n.endsWith('.tmp')), false);
+    } finally {
+      if (prevDisableGpu === undefined) delete process.env.GS_MOMENT_MERGE_DISABLE_GPU;
+      else process.env.GS_MOMENT_MERGE_DISABLE_GPU = prevDisableGpu;
+    }
+
+    const gpuProbe = await probeGpuBackend({ refresh: true });
+    let gpuTested = false;
+    if (gpuProbe.available) {
+      gpuTested = true;
+      const sess = await createGpuSession();
+      try {
+        // 6a. Exact 2-Gaussian GPU moment-matching & right-handed Jacobi invariants
+        const pos = new Float32Array([0.0, 0.0, 0.0,  0.02, 0.01, -0.005]);
+        const scale = new Float32Array([0.01, 0.008, 0.004,  0.015, 0.006, 0.005]);
+        const q1 = [0.9238795, 0.3826834, 0, 0];
+        const q2 = [0.8660254, 0, 0.5, 0];
+        const quat = new Float32Array([...q1, ...q2]);
+        const rgb = new Float32Array([0.2, 0.8, 0.4,  0.6, 0.2, 0.9]);
+        const alpha = new Float32Array([0.3, 0.5]);
+        const shN = new Float32Array([
+          0.1, -0.2, 0.3, 0.05, 0.0, -0.05, 0.2, 0.1, -0.1,
+          -0.1, 0.4, 0.1, 0.15, 0.2, 0.05, -0.2, 0.3, 0.2,
+        ]);
+        const gRes = await sess.mergeSoaFrame({
+          count: 2, pos, scale, quat, rgb, alpha, shN, shDim: 9,
+          maxPoints: 1, stage1MaxPruneFrac: 0, opacityMode: 'optical-area',
+        });
+        assert.equal(gRes.count, 1);
+        const w1 = computeMassWeight(alpha[0], scale[0], scale[1], scale[2], 'optical-area');
+        const w2 = computeMassWeight(alpha[1], scale[3], scale[4], scale[5], 'optical-area');
+        const f1 = w1 / (w1 + w2), f2 = w2 / (w1 + w2);
+        for (let k = 0; k < 3; k++) assert.ok(Math.abs(gRes.pos[k] - (f1 * pos[k] + f2 * pos[3 + k])) < 1e-6);
+        const gqNorm = Math.hypot(gRes.quat[0], gRes.quat[1], gRes.quat[2], gRes.quat[3]);
+        assert.ok(Math.abs(gqNorm - 1) < 1e-6, `GPU non-unit quat: ${gqNorm}`);
+        const gDet = det3(quatToMat3(gRes.quat[0], gRes.quat[1], gRes.quat[2], gRes.quat[3]));
+        assert.ok(Math.abs(gDet - 1) < 1e-5, `GPU non-right-handed det(R): ${gDet}`);
+        const c1 = new Float64Array(6), c2 = new Float64Array(6), cOut = new Float64Array(6);
+        quatScaleToCov(q1[0], q1[1], q1[2], q1[3], scale[0], scale[1], scale[2], c1, 0);
+        quatScaleToCov(q2[0], q2[1], q2[2], q2[3], scale[3], scale[4], scale[5], c2, 0);
+        quatScaleToCov(gRes.quat[0], gRes.quat[1], gRes.quat[2], gRes.quat[3], gRes.scale[0], gRes.scale[1], gRes.scale[2], cOut, 0);
+        const dm = [pos[0] - pos[3], pos[1] - pos[4], pos[2] - pos[5]];
+        const expC = [
+          f1 * c1[0] + f2 * c2[0] + f1 * f2 * dm[0] * dm[0],
+          f1 * c1[1] + f2 * c2[1] + f1 * f2 * dm[0] * dm[1],
+          f1 * c1[2] + f2 * c2[2] + f1 * f2 * dm[0] * dm[2],
+          f1 * c1[3] + f2 * c2[3] + f1 * f2 * dm[1] * dm[1],
+          f1 * c1[4] + f2 * c2[4] + f1 * f2 * dm[1] * dm[2],
+          f1 * c1[5] + f2 * c2[5] + f1 * f2 * dm[2] * dm[2],
+        ];
+        for (let k = 0; k < 6; k++) assert.ok(Math.abs(cOut[k] - expC[k]) < 1e-6, `GPU 2nd moment cov[${k}]`);
+        for (let k = 0; k < 3; k++) assert.ok(Math.abs(gRes.rgb[k] - (f1 * rgb[k] + f2 * rgb[3 + k])) < 1e-6);
+        for (let k = 0; k < 9; k++) assert.ok(Math.abs(gRes.shN[k] - (f1 * shN[k] + f2 * shN[9 + k])) < 1e-6);
+        const mIn = opticalDepth(alpha[0]) * projectedArea(scale[0], scale[1], scale[2]) +
+                    opticalDepth(alpha[1]) * projectedArea(scale[3], scale[4], scale[5]);
+        const mOut = opticalDepth(gRes.alpha[0]) * projectedArea(gRes.scale[0], gRes.scale[1], gRes.scale[2]);
+        assert.ok(Math.abs(mOut - mIn) / mIn < 1e-5, `GPU optical mass drift: ${mOut} vs ${mIn}`);
+
+        // 6b. GPU dirty input stress test (NaN, zero-quat, giant floater, outlier) + exact budgets
+        const N = 1200;
+        const dPos = new Float32Array(N * 3), dLogS = new Float32Array(N * 3), dQuat = new Float32Array(N * 4);
+        const dRgb = new Float32Array(N * 3), dAlpha = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          dPos[i * 3] = ((i % 30) - 15) * 0.03;
+          dPos[i * 3 + 1] = Math.floor(i / 30) * 0.03;
+          dPos[i * 3 + 2] = ((i * 7) % 11) * 0.02;
+          const ls = Math.log(0.008 + (i % 5) * 0.003);
+          dLogS[i * 3] = ls; dLogS[i * 3 + 1] = ls; dLogS[i * 3 + 2] = ls;
+          dQuat[i * 4] = 1;
+          dRgb[i * 3] = (i % 10) / 10; dRgb[i * 3 + 1] = 0.5; dRgb[i * 3 + 2] = 1 - (i % 10) / 10;
+          dAlpha[i] = i < 120 ? 0.004 : 0.4 + 0.4 * ((i % 5) / 5);
+        }
+        dPos[0] = NaN;
+        dQuat[4] = 0; dQuat[5] = 0; dQuat[6] = 0; dQuat[7] = 0;
+        dLogS[6] = Math.log(2.0);
+        dPos[9] = 50.0; dAlpha[3] = 0.1;
+        for (const budget of [600, 450, 300, 120]) {
+          const r = await sess.mergeSoaFrame({ count: N, pos: dPos, logScale: dLogS, quat: dQuat, rgb: dRgb, alpha: dAlpha, maxPoints: budget });
+          assert.equal(r.count, budget, `GPU expected exact budget ${budget}, got ${r.count}`);
+          for (let i = 0; i < r.count * 3; i++) {
+            assert.ok(Number.isFinite(r.pos[i]) && Number.isFinite(r.scale[i]) && Number.isFinite(r.logScale[i]) && Number.isFinite(r.rgb[i]));
+            assert.ok(r.scale[i] > 0);
+          }
+          for (let i = 0; i < r.count; i++) {
+            const q4 = i * 4;
+            const qn = Math.hypot(r.quat[q4], r.quat[q4 + 1], r.quat[q4 + 2], r.quat[q4 + 3]);
+            assert.ok(Math.abs(qn - 1) < 1e-5);
+            assert.ok(Number.isFinite(r.alpha[i]) && r.alpha[i] > 0 && r.alpha[i] < 1);
+          }
+        }
+      } finally {
+        await sess.close();
+      }
+
+      // 6c. End-to-end GPU v1 PLY, v2 SOG2, v4 4DV1 round-trip + bit-exact determinism
+      const v1GpuOut = path.join(tmpDir, 'v1_8f_gpu.gsseq');
+      const v1G = await cropGsseqFileAsync(v1MultiIn, v1GpuOut, { mode: 'merge', backend: 'gpu', maxPoints: 200, name: 'gpu-v1' });
+      assert.equal(v1G.backendUsed, 'gpu');
+      assert.equal(v1G.croppedFirstFramePoints, 200);
+      const fv1g = makeNodeFile(v1GpuOut);
+      const pv1g = await inspectGsseqFile(fv1g);
+      const dv1g = worker.parsePlyFrame(await fv1g.slice(pv1g.frames[0].offset, pv1g.frames[0].offset + pv1g.frames[0].byteLength).arrayBuffer());
+      assert.equal(dv1g.count, 200);
+      assert.equal(dv1g.shCoeffs, 3);
+      assert.equal(dv1g.antialiased, true);
+
+      const v2GpuOut = path.join(tmpDir, 'v2_6f_gpu.gsseq');
+      const v2G = await cropGsseqFileAsync(v2MultiIn, v2GpuOut, { mode: 'merge', backend: 'gpu', maxPoints: 220, name: 'gpu-v2' });
+      assert.equal(v2G.backendUsed, 'gpu');
+      assert.equal(v2G.croppedFirstFramePoints, 220);
+      const fv2g = makeNodeFile(v2GpuOut);
+      const pv2g = await inspectGsseqFile(fv2g);
+      const dv2g = worker.parseSogQuantizedFrame(await fv2g.slice(pv2g.frames[0].offset, pv2g.frames[0].offset + pv2g.frames[0].byteLength).arrayBuffer());
+      assert.equal(dv2g.count, 220);
+      assert.equal(dv2g.shCoeffs, 15);
+      assert.equal(dv2g.antialiased, true);
+
+      const v4GpuOutA = path.join(tmpDir, 'v4_12f_gpu_a.gsseq');
+      const v4GpuOutB = path.join(tmpDir, 'v4_12f_gpu_b.gsseq');
+      const v4Ga = await cropGsseqFileAsync(v4MultiIn, v4GpuOutA, { mode: 'merge', backend: 'gpu', maxPoints: 240, name: 'gpu-v4' });
+      const v4Gb = JSON.parse(execFileSync(process.execPath, [
+        path.join(ROOT, 'tools/converters/crop-gsseq.cjs'), v4MultiIn, '-o', v4GpuOutB,
+        '--mode', 'merge', '--backend', 'gpu', '--max-points', '240', '--name', 'gpu-v4', '--json',
+      ], { encoding: 'utf8' }));
+      assert.equal(v4Ga.backendUsed, 'gpu');
+      assert.equal(v4Gb.backendUsed, 'gpu');
+      assert.equal(v4Ga.croppedFirstFramePoints, 240);
+      assert.equal(v4Gb.sha256, v4Ga.sha256, 'GPU v4 runs must be bit-exact deterministic');
+      const fv4g = makeNodeFile(v4GpuOutA);
+      const pv4g = await inspectGsseqFile(fv4g);
+      const dv4g = worker.parseChunk4dvFrame(await fv4g.slice(pv4g.frames[0].offset, pv4g.frames[0].offset + pv4g.frames[0].byteLength).arrayBuffer());
+      assert.equal(dv4g.count, 240);
+      assert.equal(dv4g.visibleCount, 240);
+      assert.equal(dv4g.shCoeffs, 3);
+      assert.equal(dv4g.antialiased, true);
+    }
+
+    console.log(`PASS: test-gs-moment-merge.cjs (Jacobi 3x3 precision/RH, 2-Gaussian moment & optical-mass invariants, dirty stress, v1/v2/v4 --mode merge CLI, multi-core CPU determinism, GPU=${gpuTested ? gpuProbe.device : 'skipped/fallback-verified'})`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
