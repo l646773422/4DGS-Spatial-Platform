@@ -1072,7 +1072,6 @@ namespace Lumina.Playback
                 yield break;
             }
 
-            Shader blitSh = Shader.Find("Lumina/StereoSliceBlit");
             int eyeW = Math.Max(64, XRSettings.eyeTextureWidth);
             int eyeH = Math.Max(64, XRSettings.eyeTextureHeight);
             int outW = 1024;
@@ -1089,24 +1088,11 @@ namespace Lumina.Playback
             var dstRt = new RenderTexture(dstDesc) { name = "LuminaAutomationStereoReadbackRT" };
             dstRt.Create();
 
-            var stageDesc = new RenderTextureDescriptor(eyeW, eyeH)
-            {
-                graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
-                depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.None,
-                msaaSamples = 1,
-                useMipMap = false,
-                autoGenerateMips = false
-            };
-            var staging2D = new RenderTexture(stageDesc) { name = "LuminaAutomationStereoStaging2D" };
-            staging2D.Create();
-
-            Material mat = blitSh != null ? new Material(blitSh) : null;
+            RTHandle dstHandle = RTHandles.Alloc(dstRt);
             var req = new Lumina.Rendering.GaussianSplatRenderFeature.StereoCaptureRequest
             {
                 TargetCamera = mainCam,
-                Destination = dstRt,
-                Staging2D = staging2D,
-                BlitMaterial = mat,
+                DestRTHandle = dstHandle,
                 Completed = false,
                 Diag = "pending"
             };
@@ -1150,12 +1136,7 @@ namespace Lumina.Playback
             finally
             {
                 RenderTexture.active = prevActive;
-                if (mat != null) Destroy(mat);
-                if (staging2D != null)
-                {
-                    staging2D.Release();
-                    Destroy(staging2D);
-                }
+                dstHandle?.Release();
                 if (dstRt != null)
                 {
                     dstRt.Release();

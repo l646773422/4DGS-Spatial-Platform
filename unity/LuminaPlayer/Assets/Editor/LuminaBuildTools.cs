@@ -249,7 +249,6 @@ namespace Lumina.Editor
                 "Lumina/XiataFoliage",
                 "Lumina/PanoramaMeadowSky",
                 "Lumina/HybridGrass",
-                "Lumina/StereoSliceBlit",
                 "Skybox/6 Sided",
                 "UI/Default"
             };

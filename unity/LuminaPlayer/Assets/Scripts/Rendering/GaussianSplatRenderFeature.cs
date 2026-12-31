@@ -26,9 +26,7 @@ namespace Lumina.Rendering
         public sealed class StereoCaptureRequest
         {
             public Camera TargetCamera;
-            public RenderTexture Destination;
-            public RenderTexture Staging2D;
-            public Material BlitMaterial;
+            public RTHandle DestRTHandle;
             public volatile bool Completed;
             public string Diag;
         }
@@ -211,14 +209,15 @@ namespace Lumina.Rendering
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
                 var req = Request;
-                if (req == null || req.Completed || req.Destination == null) return;
+                if (req == null || req.Completed || req.DestRTHandle == null) return;
 
                 var resourceData = frameData.Get<UniversalResourceData>();
                 var cameraData = frameData.Get<UniversalCameraData>();
                 TextureHandle src = resourceData.activeColorTexture;
                 if (!src.IsValid()) return;
 
-                using (var builder = renderGraph.AddUnsafePass<CapturePassData>("LuminaStereoEyeCapture", out var data))
+                TextureHandle dstHandle = renderGraph.ImportTexture(req.DestRTHandle);
+                using (var builder = renderGraph.AddRasterRenderPass<CapturePassData>("LuminaStereoEyeCapture", out var data))
                 {
                     data.SourceColor = src;
                     data.Request = req;
@@ -230,41 +229,20 @@ namespace Lumina.Rendering
                     data.IsBackBuffer = resourceData.isActiveTargetBackBuffer;
 
                     builder.UseTexture(src, AccessFlags.Read);
+                    builder.SetRenderAttachment(dstHandle, 0, AccessFlags.WriteAll);
                     builder.AllowPassCulling(false);
-                    builder.SetRenderFunc(static (CapturePassData d, UnsafeGraphContext ctx) =>
+                    builder.SetRenderFunc(static (CapturePassData d, RasterGraphContext ctx) =>
                     {
                         var r = d.Request;
                         if (r == null || r.Completed) return;
                         try
                         {
-                            var cmd = CommandBufferHelpers.GetNativeCommandBuffer(ctx.cmd);
-                            RTHandle srcRt = d.SourceColor;
-                            if (r.BlitMaterial != null)
-                            {
-                                bool isArr = d.SrcSlices > 1;
-                                if (isArr) r.BlitMaterial.SetTexture("_SourceTex", srcRt);
-                                else r.BlitMaterial.SetTexture("_SourceTex2D", srcRt);
-                                r.BlitMaterial.SetFloat("_UseArray", isArr ? 1f : 0f);
-                                r.BlitMaterial.SetFloat("_SourceTexArraySlice", 0f);
-                                r.BlitMaterial.SetFloat("_FlipY", 0f);
-                                r.BlitMaterial.SetVector("_ScaleBias", new Vector4(1f, 1f, 0f, 0f));
-                                cmd.SetRenderTarget(r.Destination);
-                                cmd.ClearRenderTarget(false, true, Color.black);
-                                cmd.DrawProcedural(Matrix4x4.identity, r.BlitMaterial, 0, MeshTopology.Triangles, 3, 1);
-                                r.Diag = $"rg-blit {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
-                            }
-                            else if (r.Staging2D != null &&
-                                r.Staging2D.width == d.SrcWidth &&
-                                r.Staging2D.height == d.SrcHeight)
-                            {
-                                cmd.CopyTexture(srcRt, 0, 0, r.Staging2D, 0, 0);
-                                cmd.Blit(r.Staging2D, r.Destination);
-                                r.Diag = $"rg-copy {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
-                            }
+                            Blitter.BlitTexture(ctx.cmd, (RTHandle)d.SourceColor, new Vector4(1f, 1f, 0f, 0f), 0f, true);
+                            r.Diag = $"rg-blitter {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
                         }
                         catch (Exception ex)
                         {
-                            r.Diag = $"rg-capture-err: {ex.Message}";
+                            r.Diag = $"rg-blitter-err: {ex.Message}";
                         }
                         finally
                         {
