@@ -483,18 +483,20 @@ namespace Lumina.XR
 
         protected override void OnSessionEnd(ulong xrSession)
         {
-            ShutdownPassthroughResources(resetDesired: false);
+            ShutdownPassthroughResources(resetDesired: false, allowBlendModeReset: true);
         }
 
         protected override void OnSessionDestroy(ulong xrSession)
         {
-            ShutdownPassthroughResources(resetDesired: true);
+            // Never call SetEnvironmentBlendMode during session teardown — NativeConfig_SetEnvironmentBlendMode
+            // dereferences the already-released native session pointer (SIGSEGV fault addr 0x1b4 on PICO exit).
+            ShutdownPassthroughResources(resetDesired: true, allowBlendModeReset: false);
             _session = 0;
         }
 
         protected override void OnInstanceDestroy(ulong xrInstance)
         {
-            ShutdownPassthroughResources(resetDesired: true);
+            ShutdownPassthroughResources(resetDesired: true, allowBlendModeReset: false);
             if (_activeInstance == this) _activeInstance = null;
             _instance = 0;
             _systemId = 0;
@@ -689,8 +691,9 @@ namespace Lumina.XR
             }
         }
 
-        private void ShutdownPassthroughResources(bool resetDesired)
+        private void ShutdownPassthroughResources(bool resetDesired, bool allowBlendModeReset)
         {
+            bool wasActive = PassthroughActive;
             Volatile.Write(ref _injectPassthroughLayer, 0);
             Volatile.Write(ref _passthroughLayerHandleStatic, 0L);
 
@@ -718,7 +721,7 @@ namespace Lumina.XR
                 _passthroughHandle = 0;
                 _passthroughStarted = false;
             }
-            if (AlphaBlendSupported)
+            if (allowBlendModeReset && wasActive && AlphaBlendSupported && _session != 0)
             {
                 try { SetEnvironmentBlendMode(XrEnvironmentBlendMode.Opaque); }
                 catch { }

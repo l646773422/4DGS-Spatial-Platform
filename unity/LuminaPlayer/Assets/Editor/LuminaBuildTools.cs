@@ -249,6 +249,7 @@ namespace Lumina.Editor
                 "Lumina/XiataFoliage",
                 "Lumina/PanoramaMeadowSky",
                 "Lumina/HybridGrass",
+                "Lumina/StereoSliceBlit",
                 "Skybox/6 Sided",
                 "UI/Default"
             };
@@ -320,9 +321,11 @@ namespace Lumina.Editor
                 {
                     openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
                     openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
-                    // Upgrade to SRPFoveation (Vulkan Fragment Density Map) + optimizeBufferDiscards for URP tile GPU efficiency
-                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.SRPFoveation;
-                    openXrSettings.optimizeBufferDiscards = true;
+                    // Use Legacy OpenXR Vulkan swapchain foveation on PICO to eliminate "FoveatedRenderingInfo struct platform mismatch"
+                    // warnings (SRPFoveation fails FDM struct match on PICO B3110 runtime) and keep optimizeBufferDiscards=false so
+                    // 4x MSAA eye attachments are never memoryless-discarded if any pass splits a Vulkan RenderPass.
+                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.Legacy;
+                    openXrSettings.optimizeBufferDiscards = false;
                     openXrSettings.spacewarpMotionVectorTextureFormat = OpenXRSettings.SpaceWarpMotionVectorTextureFormat.RGBA16f;
 
                     // Filter by exact CLR type name so MicrosoftHandInteraction (which shares featureId with XR Hands!)

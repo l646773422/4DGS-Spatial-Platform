@@ -620,9 +620,9 @@ MonoBehaviour:
     m_List: 00000000
   m_depthSubmissionMode: 2
   m_spacewarpMotionVectorTextureFormat: 0
-  m_optimizeBufferDiscards: 1
+  m_optimizeBufferDiscards: 0
   m_symmetricProjection: 0
-  m_foveatedRenderingApi: 1
+  m_foveatedRenderingApi: 0
 --- !u!114 &2209752897656714064
 MonoBehaviour:
   m_ObjectHideFlags: 0

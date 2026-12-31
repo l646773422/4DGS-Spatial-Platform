@@ -82,6 +82,7 @@ namespace Lumina.Tests
             Run("Wave 3b: LuminaBuildInfo JSON round-trip, branch/bundle summary & missing-bundle warnings", TestWave3bBuildInfoAndFormatters);
             Run("Wave 3b: DebugHudConfig default OFF, PlayerPrefs persistence & loud fallback actor formatting", TestWave3bDebugHudDefaultsAndActorSourceFormatting);
             Run("Wave 3b: GsseqApkSliceResolver Android jar URI extraction & real 1.58 GiB APK STORED decode", TestWave3bGsseqApkRealAndAndroidUri);
+            Run("Wave 4b: PICO Vulkan single-NativeRenderPass, safe OpenXR settings & exit-crash guards", () => TestWave4bPicoStereoBlackScreenPrevention(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -2548,6 +2549,33 @@ namespace Lumina.Tests
                         $"Decoded frame 0 splat count out of range for {rel}: {decoded.Count}");
                 }
             }
+        }
+
+        private static void TestWave4bPicoStereoBlackScreenPrevention(string repoRoot)
+        {
+            string splatFeaturePath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "Rendering", "GaussianSplatRenderFeature.cs");
+            string splatFeature = File.ReadAllText(splatFeaturePath);
+            Assert(splatFeature.Contains("RenderPassEvent.BeforeRenderingOpaques"),
+                "GaussianSplatRenderFeature must schedule GPU compute sort at BeforeRenderingOpaques to keep Opaques+Splats+Transparents in a single Vulkan NativeRenderPass");
+            Assert(splatFeature.Contains("GaussianSplatSortPass") && splatFeature.Contains("GaussianSplatDrawPass"),
+                "GaussianSplatRenderFeature must split Compute sort pass from Raster draw pass");
+
+            string openXrAssetPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "XR", "Settings", "OpenXRPackageSettings.asset");
+            string openXrAsset = File.ReadAllText(openXrAssetPath);
+            Assert(openXrAsset.Contains("m_optimizeBufferDiscards: 0"),
+                "OpenXRPackageSettings.asset must keep m_optimizeBufferDiscards: 0 so 4x MSAA eye attachments are never memoryless-wiped on Vulkan");
+            Assert(openXrAsset.Contains("m_foveatedRenderingApi: 0"),
+                "OpenXRPackageSettings.asset must keep m_foveatedRenderingApi: 0 (Legacy) to prevent PICO B3110 FoveatedRenderingInfo struct platform mismatch");
+
+            string urpRendererPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Settings", "LuminaURPRenderer.asset");
+            string urpRenderer = File.ReadAllText(urpRendererPath);
+            Assert(urpRenderer.Contains("m_UseNativeRenderPass: 1") && urpRenderer.Contains("m_IntermediateTextureMode: 0"),
+                "LuminaURPRenderer.asset must keep NativeRenderPass=1 and IntermediateTextureMode=Auto(0) for Adreno tile-GPU single-pass efficiency");
+
+            string hwFeaturePath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "XR", "LuminaOpenXrHardwareFeature.cs");
+            string hwFeature = File.ReadAllText(hwFeaturePath);
+            Assert(hwFeature.Contains("allowBlendModeReset: false"),
+                "LuminaOpenXrHardwareFeature must suppress SetEnvironmentBlendMode during OnSessionDestroy/OnInstanceDestroy to avoid SIGSEGV in NativeConfig_SetEnvironmentBlendMode");
         }
     }
 }

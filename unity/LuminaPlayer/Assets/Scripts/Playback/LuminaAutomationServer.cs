@@ -12,6 +12,7 @@ using Lumina.Core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.XR;
 
@@ -1061,29 +1062,191 @@ namespace Lumina.Playback
             return false;
         }
 
+        private IEnumerator TryCaptureRealXrStereoEyeCoroutine(
+            Action<Texture2D, int, int, double, double, string> onDone)
+        {
+            Camera mainCam = Camera.main;
+            if (mainCam == null)
+            {
+                onDone(null, 0, 0, 0.0, 0.0, "Camera.main is null");
+                yield break;
+            }
+
+            Shader blitSh = Shader.Find("Lumina/StereoSliceBlit");
+            int eyeW = Math.Max(64, XRSettings.eyeTextureWidth);
+            int eyeH = Math.Max(64, XRSettings.eyeTextureHeight);
+            int outW = 1024;
+            int outH = Math.Max(256, (int)Math.Round(1024.0 * eyeH / Math.Max(1, eyeW)));
+
+            var dstDesc = new RenderTextureDescriptor(outW, outH)
+            {
+                graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
+                depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.None,
+                msaaSamples = 1,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+            var dstRt = new RenderTexture(dstDesc) { name = "LuminaAutomationStereoReadbackRT" };
+            dstRt.Create();
+
+            var stageDesc = new RenderTextureDescriptor(eyeW, eyeH)
+            {
+                graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
+                depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.None,
+                msaaSamples = 1,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+            var staging2D = new RenderTexture(stageDesc) { name = "LuminaAutomationStereoStaging2D" };
+            staging2D.Create();
+
+            Material mat = blitSh != null ? new Material(blitSh) : null;
+            var req = new Lumina.Rendering.GaussianSplatRenderFeature.StereoCaptureRequest
+            {
+                TargetCamera = mainCam,
+                Destination = dstRt,
+                Staging2D = staging2D,
+                BlitMaterial = mat,
+                Completed = false,
+                Diag = "pending"
+            };
+
+            Lumina.Rendering.GaussianSplatRenderFeature.PendingStereoCapture = req;
+            int waitFrames = 0;
+            while (!req.Completed && waitFrames < 12)
+            {
+                waitFrames++;
+                yield return new WaitForEndOfFrame();
+            }
+            if (ReferenceEquals(Lumina.Rendering.GaussianSplatRenderFeature.PendingStereoCapture, req))
+            {
+                Lumina.Rendering.GaussianSplatRenderFeature.PendingStereoCapture = null;
+            }
+
+            RenderTexture prevActive = RenderTexture.active;
+            try
+            {
+                if (!req.Completed)
+                {
+                    onDone(null, 0, 0, 0.0, 0.0, $"stereo pass did not fire within {waitFrames} frames");
+                    yield break;
+                }
+
+                RenderTexture.active = dstRt;
+                var tex = new Texture2D(outW, outH, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, outW, outH), 0, 0);
+                tex.Apply(false, false);
+                RenderTexture.active = prevActive;
+
+                ComputeBrightnessStats(tex, out double meanLuma, out double nonBlackPct);
+                string diag = $"{req.Diag} meanLuma={meanLuma:F1} nonBlack={nonBlackPct:F1}%";
+                Debug.Log($"[Lumina.Automation] StereoEyeCapture: {diag}");
+                onDone(tex, outW, outH, meanLuma, nonBlackPct, diag);
+            }
+            catch (Exception ex)
+            {
+                onDone(null, 0, 0, 0.0, 0.0, $"stereo readback exception: {ex.Message}");
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                if (mat != null) Destroy(mat);
+                if (staging2D != null)
+                {
+                    staging2D.Release();
+                    Destroy(staging2D);
+                }
+                if (dstRt != null)
+                {
+                    dstRt.Release();
+                    Destroy(dstRt);
+                }
+            }
+        }
+
+        private static void ComputeBrightnessStats(Texture2D tex, out double meanLuma, out double nonBlackPct)
+        {
+            meanLuma = 0.0;
+            nonBlackPct = 0.0;
+            if (tex == null) return;
+            Color32[] px = tex.GetPixels32();
+            if (px == null || px.Length == 0) return;
+            double sum = 0.0;
+            int nb = 0;
+            for (int i = 0; i < px.Length; i++)
+            {
+                int r = px[i].r, g = px[i].g, b = px[i].b;
+                sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                if (r > 8 || g > 8 || b > 8) nb++;
+            }
+            meanLuma = sum / px.Length;
+            nonBlackPct = 100.0 * nb / px.Length;
+        }
+
         private IEnumerator CaptureScreenshotCoroutine(string outPath, bool wantJson, Dictionary<string, string> query, TaskCompletionSource<HttpResponsePayload> tcs)
         {
-            yield return new WaitForEndOfFrame();
             Texture2D tex = null;
             RenderTexture xrRt = null;
             GameObject xrCamGo = null;
             RenderTexture prevActive = RenderTexture.active;
+            string captureModeUsed = "screen";
+            string captureDiag = "";
+            double meanLuma = 0.0;
+            double nonBlackPct = 0.0;
+
+            string reqMode = (query != null && query.TryGetValue("mode", out string mVal) && !string.IsNullOrWhiteSpace(mVal))
+                ? mVal.Trim().ToLowerInvariant()
+                : "";
+            bool hasPoseOverride = TryParseVec3Csv(query, "pos", out Vector3 qPos);
+            bool wantStereo = XRSettings.isDeviceActive &&
+                              (reqMode == "stereo" || (string.IsNullOrEmpty(reqMode) && !hasPoseOverride));
+
+            int w = Screen.width;
+            int h = Screen.height;
+
+            if (wantStereo)
+            {
+                yield return TryCaptureRealXrStereoEyeCoroutine((capturedTex, cw, ch, luma, nbPct, diag) =>
+                {
+                    tex = capturedTex;
+                    w = cw;
+                    h = ch;
+                    meanLuma = luma;
+                    nonBlackPct = nbPct;
+                    captureDiag = diag;
+                });
+                if (tex != null)
+                {
+                    captureModeUsed = "xr-stereo-rendergraph";
+                }
+            }
+            else
+            {
+                yield return new WaitForEndOfFrame();
+            }
+
             try
             {
-                int w = Screen.width;
-                int h = Screen.height;
-                if (XRSettings.isDeviceActive && Camera.main != null)
+                if (tex != null)
                 {
-                    // On OpenXR headsets (PICO Vulkan), rendering targets the XR stereo swapchain rather
-                    // than the 2D Android SurfaceView. Render a one-shot non-XR camera on the live GPU
-                    // pipeline (exact same shaders, textures, 4DGS actors & URP settings) into an sRGB RT.
+                    // Already captured via real XR stereo RenderGraph pass
+                }
+                else if (XRSettings.isDeviceActive && Camera.main != null && reqMode != "stereo")
+                {
+                    // Fallback / explicit pose-override monocular capture on live GPU
+                    int reqMsaa = 1;
+                    if (query != null && query.TryGetValue("msaa", out string msaaRaw) && int.TryParse(msaaRaw, out int parsedMsaa))
+                    {
+                        if (parsedMsaa == 2 || parsedMsaa == 4) reqMsaa = parsedMsaa;
+                    }
+                    captureModeUsed = reqMsaa > 1 ? $"xr-monocular-msaa{reqMsaa}x" : "xr-monocular-camera";
                     w = 1280;
                     h = 720;
                     var desc = new RenderTextureDescriptor(w, h)
                     {
                         graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
                         depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.D24_UNorm,
-                        msaaSamples = 1,
+                        msaaSamples = reqMsaa,
                         useMipMap = false,
                         autoGenerateMips = false
                     };
@@ -1101,8 +1264,7 @@ namespace Lumina.Playback
                     shotCam.farClipPlane = mainCam.farClipPlane;
                     shotCam.fieldOfView = 55f;
                     shotCam.allowHDR = false;
-                    shotCam.allowMSAA = false;
-                    shotCam.stereoTargetEye = StereoTargetEyeMask.None;
+                    shotCam.allowMSAA = reqMsaa > 1;
                     shotCam.targetTexture = xrRt;
 
                     var camData = xrCamGo.AddComponent<UniversalAdditionalCameraData>();
@@ -1111,7 +1273,7 @@ namespace Lumina.Playback
                     camData.allowXRRendering = false;
                     camData.renderShadows = false;
 
-                    if (TryParseVec3Csv(query, "pos", out Vector3 qPos))
+                    if (hasPoseOverride)
                     {
                         xrCamGo.transform.position = qPos;
                         if (TryParseVec3Csv(query, "lookAt", out Vector3 qLook))
@@ -1130,12 +1292,20 @@ namespace Lumina.Playback
                     tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
                     tex.Apply(false, false);
                     RenderTexture.active = prevActive;
+                    ComputeBrightnessStats(tex, out meanLuma, out nonBlackPct);
+                    captureDiag = $"camera msaa={reqMsaa}x meanLuma={meanLuma:F1} nonBlack={nonBlackPct:F1}%";
+                }
+                else if (wantStereo)
+                {
+                    tcs.TrySetResult(JsonError(500, "Internal Server Error", $"Real XR stereo capture failed: {captureDiag}"));
+                    yield break;
                 }
                 else
                 {
                     tex = new Texture2D(w, h, TextureFormat.RGB24, false);
                     tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
                     tex.Apply(false, false);
+                    ComputeBrightnessStats(tex, out meanLuma, out nonBlackPct);
                 }
 
                 byte[] png = tex.EncodeToPNG();
@@ -1152,6 +1322,10 @@ namespace Lumina.Playback
                     tcs.TrySetResult(JsonOk(new JObject
                     {
                         ["ok"] = true,
+                        ["mode"] = captureModeUsed,
+                        ["diag"] = captureDiag,
+                        ["meanLuma"] = Math.Round(meanLuma, 2),
+                        ["nonBlackPct"] = Math.Round(nonBlackPct, 2),
                         ["path"] = outPath ?? "",
                         ["width"] = w,
                         ["height"] = h,
