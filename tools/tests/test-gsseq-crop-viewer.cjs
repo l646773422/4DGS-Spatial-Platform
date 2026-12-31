@@ -98,6 +98,7 @@ async function run() {
     await page.goto(origin + '/ar/viewer/?media=helix-demo');
     await waitReady(1);
     assert.equal(await value('points'), 600);
+    assert.equal(await page.locator('#filterRow').isVisible(), true, 'Isolated speck filter toggle must be visible for v1/v2/v4');
     await page.fill('#budgetInput', '400');
     await page.locator('#budgetInput').dispatchEvent('change');
     await page.waitForFunction(() => document.getElementById('alphaKept')?.textContent === '400');

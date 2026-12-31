@@ -354,6 +354,7 @@ self.onmessage = ({ data }) => {
       const merged = self.MomentMergeCore.mergeGaussiansToBudget({
         ...decoded,
         maxPoints,
+        filterIsolated: Boolean(filterIsolated),
         ...(mergeOpts || {}),
       });
 

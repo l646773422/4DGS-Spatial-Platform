@@ -53,6 +53,7 @@ function packMergeParams(maxPoints, opts = {}) {
   buf.writeFloatLE(Number(cfg.massPower), 72);
   buf.writeFloatLE(Number(cfg.maxMergedScaleRatio), 76);
   buf.writeFloatLE(Number(cfg.klRegScaleRatio), 80);
+  buf.writeUInt32LE(cfg.filterIsolated ? 1 : 0, 84);
   return buf;
 }
 

@@ -71,8 +71,10 @@ let mergeReqSeq = 0;
 const mergeCache = new Map(); // slotKey -> { status:'pending'|'ready'|'error', slot, count, elapsedMs, sortedBack, sorting, error, lastUsed }
 let mergeGpuSlots = [];
 
+const FILTER_ISOLATED_CODECS = new Set(['ply', 'sog-quantized', 'chunk-4dv']);
+
 function mergeSlotKey(frameIndex, maxPoints) {
- const iso = seq?.codec === 'sog-quantized' && $('filter').checked ? 1 : 0;
+ const iso = seq && FILTER_ISOLATED_CODECS.has(seq.codec) && $('filter').checked ? 1 : 0;
  return frameIndex + ':' + maxPoints + ':' + iso;
 }
 
@@ -203,7 +205,7 @@ function getMergeEntryForCfg(cfg, comparing = false) {
  };
  mergeCache.set(key, entry);
  const codec = seq.codec;
- const filterIsolated = codec === 'sog-quantized' && $('filter').checked;
+ const filterIsolated = FILTER_ISOLATED_CODECS.has(codec) && $('filter').checked;
 
  (async () => {
   try {
@@ -882,7 +884,9 @@ async function openAsset(read, name, mediaId = '', assetSource = null, {keepExpo
   $('exportStartFrame').max = $('exportEndFrame').max = String(seq.frames.length);
   $('exportTarget').value = 'browser';
   $('rate').options[0].text = '默认 ' + seq.fps + ' fps';
-  $('filterRow').hidden = seq.codec !== 'sog-quantized';
+  const canFilter = FILTER_ISOLATED_CODECS.has(seq.codec);
+  $('filterRow').hidden = !canFilter;
+  seq.filterIsolated = canFilter && $('filter').checked;
   $('filter').disabled = true;
   sequenceInfo(seq, fps());
   distribution(seq, signal).then(index => {
@@ -1179,7 +1183,7 @@ async function runCropExport() {
  const outputTarget = $('exportTarget').value;
  const outputName = $('exportName').value.trim() || buildDefaultExportName();
  const overwrite = $('exportOverwrite').checked;
- const filterIsolated = seq.codec === 'sog-quantized' && $('filter').checked;
+ const filterIsolated = FILTER_ISOLATED_CODECS.has(seq.codec) && $('filter').checked;
 
  // Pure-Web zero-backend streaming save (default path)
  if (outputTarget === 'browser') {

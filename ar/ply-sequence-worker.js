@@ -221,7 +221,129 @@ function pruneVisiblePoints(visibleIds, sortPositions, visibleCount, getAlphaSca
   return out;
 }
 
-function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false, pruneFloaters = false) {
+// Unified 3D Bounded-Voxel 26-Connected-Component Outlier Filter (matches moment-merge-core.js).
+// Strips disconnected peripheral floor blobs / floating specks for v1 PLY, v2 SOG2, and v4 4DV1.
+function filterIsolatedVisiblePoints(visibleIds, sortPositions, visibleCount, getAlpha) {
+  if (visibleCount < 64) return visibleCount;
+  const xs = [], ys = [], zs = [];
+  const stride = Math.max(1, Math.ceil(visibleCount / 8192));
+  const collect = minA => {
+    xs.length = ys.length = zs.length = 0;
+    for (let j = 0; j < visibleCount; j += stride) {
+      if (getAlpha(visibleIds[j]) < minA) continue;
+      const p3 = j * 3;
+      const x = sortPositions[p3], y = sortPositions[p3 + 1], z = sortPositions[p3 + 2];
+      if (!Number.isFinite(x + y + z)) continue;
+      xs.push(x); ys.push(y); zs.push(z);
+    }
+  };
+  collect(0.15);
+  if (xs.length < 32) collect(1 / 255);
+  if (xs.length < 16) return visibleCount;
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
+  const qLo = Math.floor((xs.length - 1) * 0.005);
+  const qHi = Math.floor((xs.length - 1) * 0.995);
+  const loX = xs[qLo], hiX = xs[qHi];
+  const loY = ys[qLo], hiY = ys[qHi];
+  const loZ = zs[qLo], hiZ = zs[qHi];
+  const coreSpan = Math.max(hiX - loX, hiY - loY, hiZ - loZ);
+  if (!(coreSpan > 1e-4)) return visibleCount;
+
+  const voxel = coreSpan * (visibleCount < 4096 ? 0.06 : 0.038);
+  const invV = 1 / voxel;
+  const pad = coreSpan * 0.75;
+  const gMinX = loX - pad, gMinY = loY - pad, gMinZ = loZ - pad;
+  const nx = Math.min(96, Math.max(1, Math.ceil((hiX - loX + 2 * pad) * invV) + 1));
+  const ny = Math.min(96, Math.max(1, Math.ceil((hiY - loY + 2 * pad) * invV) + 1));
+  const nz = Math.min(96, Math.max(1, Math.ceil((hiZ - loZ + 2 * pad) * invV) + 1));
+  const nxy = nx * ny;
+  const totalCells = nxy * nz;
+  const counts = new Uint32Array(totalCells);
+  const occupied = [];
+
+  for (let j = 0; j < visibleCount; j++) {
+    const p3 = j * 3;
+    const gx = Math.floor((sortPositions[p3] - gMinX) * invV);
+    const gy = Math.floor((sortPositions[p3 + 1] - gMinY) * invV);
+    const gz = Math.floor((sortPositions[p3 + 2] - gMinZ) * invV);
+    if (gx < 0 || gx >= nx || gy < 0 || gy >= ny || gz < 0 || gz >= nz) continue;
+    const cell = gx + gy * nx + gz * nxy;
+    if (counts[cell] === 0) occupied.push(cell);
+    counts[cell]++;
+  }
+  if (occupied.length === 0) return visibleCount;
+
+  const compId = new Int32Array(totalCells);
+  const compSizes = [0];
+  const queue = new Int32Array(occupied.length);
+  let curComp = 0;
+  let maxCompPts = 0;
+
+  for (let idx = 0; idx < occupied.length; idx++) {
+    const startCell = occupied[idx];
+    if (compId[startCell] !== 0) continue;
+    curComp++;
+    let head = 0, tail = 0;
+    queue[tail++] = startCell;
+    compId[startCell] = curComp;
+    let pts = 0;
+    while (head < tail) {
+      const c = queue[head++];
+      pts += counts[c];
+      const gz = (c / nxy) | 0;
+      const rem = c - gz * nxy;
+      const gy = (rem / nx) | 0;
+      const gx = rem - gy * nx;
+      const x0 = gx > 0 ? gx - 1 : 0, x1 = gx + 1 < nx ? gx + 1 : nx - 1;
+      const y0 = gy > 0 ? gy - 1 : 0, y1 = gy + 1 < ny ? gy + 1 : ny - 1;
+      const z0 = gz > 0 ? gz - 1 : 0, z1 = gz + 1 < nz ? gz + 1 : nz - 1;
+      for (let z = z0; z <= z1; z++) {
+        const zOff = z * nxy;
+        for (let y = y0; y <= y1; y++) {
+          const yzOff = zOff + y * nx;
+          for (let x = x0; x <= x1; x++) {
+            const nb = yzOff + x;
+            if (counts[nb] > 0 && compId[nb] === 0) {
+              compId[nb] = curComp;
+              queue[tail++] = nb;
+            }
+          }
+        }
+      }
+    }
+    compSizes.push(pts);
+    if (pts > maxCompPts) maxCompPts = pts;
+  }
+
+  if (maxCompPts < visibleCount * 0.35) return visibleCount;
+  const keepThresh = Math.max(64, Math.floor(maxCompPts * 0.02));
+  const keepCell = new Uint8Array(totalCells);
+  for (let idx = 0; idx < occupied.length; idx++) {
+    const c = occupied[idx];
+    if (compSizes[compId[c]] >= keepThresh) keepCell[c] = 1;
+  }
+
+  let out = 0;
+  for (let j = 0; j < visibleCount; j++) {
+    const s3 = j * 3;
+    const gx = Math.floor((sortPositions[s3] - gMinX) * invV);
+    const gy = Math.floor((sortPositions[s3 + 1] - gMinY) * invV);
+    const gz = Math.floor((sortPositions[s3 + 2] - gMinZ) * invV);
+    if (gx < 0 || gx >= nx || gy < 0 || gy >= ny || gz < 0 || gz >= nz) continue;
+    if (!keepCell[gx + gy * nx + gz * nxy]) continue;
+    if (out !== j) {
+      visibleIds[out] = visibleIds[j];
+      const d3 = out * 3;
+      sortPositions[d3] = sortPositions[s3];
+      sortPositions[d3 + 1] = sortPositions[s3 + 1];
+      sortPositions[d3 + 2] = sortPositions[s3 + 2];
+    }
+    out++;
+  }
+  return out > 0 ? out : visibleCount;
+}
+
+function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, forceFloat32 = false, pruneFloaters = false, filterIsolated = false) {
   const t0 = performance.now();
   const meta = format.parsePlyHeader(buffer);
   const { count, start, stride, numProps, allFloat32, shCoeffs, shStride } = meta;
@@ -436,6 +558,9 @@ function parsePlyFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, 
     }
   }
 
+  if (filterIsolated && visibleCount > 0) {
+    visibleCount = filterIsolatedVisiblePoints(visibleIds, sortPositions, visibleCount, id => posOpa[id * 4 + 3]);
+  }
   if (pruneFloaters && visibleCount > 0) {
     visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
       const p4 = id * 4;
@@ -734,6 +859,9 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
     }
   }
 
+  if (filterIsolated && visibleCount > 0) {
+    visibleCount = filterIsolatedVisiblePoints(visibleIds, sortPositions, visibleCount, id => lut[sh0[id * 4 + 3] * 4 + 3]);
+  }
   if (pruneFloaters && visibleCount > 0) {
     visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
       const p4 = id * 4;
@@ -809,7 +937,7 @@ function parseSogQuantizedFrame(buffer, cameraBack = [0, 0, 1], needCalibration 
   };
 }
 
-function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, pruneFloaters = false) {
+function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = false, pruneFloaters = false, filterIsolated = false) {
   const t0 = performance.now();
   const { count, chunkCount, flags, shCoeffs, shDim, chunksBytes, packedBytes, rawShBytes } = format.parseChunkHeader(buffer);
 
@@ -866,6 +994,9 @@ function parseChunk4dvFrame(buffer, cameraBack = [0, 0, 1], needCalibration = fa
     visibleCount++;
   }
 
+  if (filterIsolated && visibleCount > 0) {
+    visibleCount = filterIsolatedVisiblePoints(visibleIds, sortPositions, visibleCount, id => (packed[id * 4 + 3] & 255) * inv255);
+  }
   if (pruneFloaters && visibleCount > 0) {
     visibleCount = pruneVisiblePoints(visibleIds, sortPositions, visibleCount, id => {
       const p4 = id * 4;
@@ -954,7 +1085,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           throw new Error('Invalid frame extent');
         }
         if (codec === 'chunk-4dv') {
-          const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration, data.pruneFloaters);
+          const result = parseChunk4dvFrame(buffer, cameraBack, needCalibration, data.pruneFloaters, data.filterIsolated);
           self.postMessage(
             { type: 'decoded', requestId, frameIndex, ...result },
             [
@@ -994,7 +1125,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           );
           return;
         }
-        const result = parsePlyFrame(buffer, cameraBack, needCalibration, data.forceFloat32, data.pruneFloaters);
+        const result = parsePlyFrame(buffer, cameraBack, needCalibration, data.forceFloat32, data.pruneFloaters, data.filterIsolated);
         const quatBuf = result.quat.buffer;
         const scaleBuf = result.scaleSigma.buffer;
         const colorBuf = result.colorCenter.buffer;

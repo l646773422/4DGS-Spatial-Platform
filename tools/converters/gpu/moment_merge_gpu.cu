@@ -96,7 +96,8 @@ struct MergeParamsBin {
   float massPower;
   float maxMergedScaleRatio;
   float klRegScaleRatio;
-  uint32_t reserved[3];
+  uint32_t filterIsolated;
+  uint32_t reserved[2];
 };
 static_assert(sizeof(MergeParamsBin) == 96, "MergeParamsBin must be 96 bytes");
 
@@ -625,6 +626,53 @@ __global__ void sampleBoundsKernel(
   samplePos[s * 3 + 1] = pos[i * 3 + 1];
   samplePos[s * 3 + 2] = pos[i * 3 + 2];
   sampleAlpha[s] = alpha[i];
+}
+
+__global__ void countIsolatedVoxelsKernel(
+    uint32_t count,
+    float gMinX, float gMinY, float gMinZ,
+    float invV,
+    int nx, int ny, int nz,
+    const float* __restrict__ pos,
+    const float* __restrict__ alpha,
+    uint32_t* __restrict__ voxelCounts,
+    uint32_t* __restrict__ visCounter) {
+  uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= count) return;
+  float a = alpha[i];
+  if (!(a >= MIN_VISIBLE_ALPHA)) return;
+  float x = pos[i * 3 + 0], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+  if (!isfinite(x + y + z)) return;
+  atomicAdd(visCounter, 1u);
+  int gx = static_cast<int>(floorf((x - gMinX) * invV));
+  int gy = static_cast<int>(floorf((y - gMinY) * invV));
+  int gz = static_cast<int>(floorf((z - gMinZ) * invV));
+  if (gx >= 0 && gx < nx && gy >= 0 && gy < ny && gz >= 0 && gz < nz) {
+    atomicAdd(&voxelCounts[gx + gy * nx + gz * nx * ny], 1u);
+  }
+}
+
+__global__ void applyIsolatedVoxelMaskKernel(
+    uint32_t count,
+    float gMinX, float gMinY, float gMinZ,
+    float invV,
+    int nx, int ny, int nz,
+    const float* __restrict__ pos,
+    const uint8_t* __restrict__ voxelKeep,
+    float* __restrict__ alpha) {
+  uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= count) return;
+  float a = alpha[i];
+  if (!(a >= MIN_VISIBLE_ALPHA)) return;
+  float x = pos[i * 3 + 0], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+  if (!isfinite(x + y + z)) { alpha[i] = 0.0f; return; }
+  int gx = static_cast<int>(floorf((x - gMinX) * invV));
+  int gy = static_cast<int>(floorf((y - gMinY) * invV));
+  int gz = static_cast<int>(floorf((z - gMinZ) * invV));
+  if (gx < 0 || gx >= nx || gy < 0 || gy >= ny || gz < 0 || gz >= nz ||
+      voxelKeep[gx + gy * nx + gz * nx * ny] == 0u) {
+    alpha[i] = 0.0f;
+  }
 }
 
 // counters[0]=hardRemoved, [1]=stage1Floater, [2]=stage1Outlier, [3]=validCount, [4]=lowAlphaCount
@@ -1600,6 +1648,8 @@ struct GpuMomentMergeEngine {
 
   // Stage 1 buffers
   DevBuf<uint8_t> dKeepMask;
+  DevBuf<uint32_t> dVoxelCounts;
+  DevBuf<uint8_t> dVoxelKeep;
   DevBuf<uint32_t> dIota, dSurvivorSrcIdx, dLowAlphaIdx, dLowAlphaIdxSorted, dCounters;
   DevBuf<uint64_t> dLowAlphaKey, dLowAlphaKeySorted;
   DevBuf<float> dSamplePos, dSampleAlpha, dSampleRadii;
@@ -1656,7 +1706,8 @@ struct GpuMomentMergeEngine {
     dRawIn.release(curVram); dRawOut.release(curVram);
     dInPos.release(curVram); dInScale.release(curVram); dInQuat.release(curVram);
     dInRgb.release(curVram); dInAlpha.release(curVram); dInShN.release(curVram); dInShLabels.release(curVram);
-    dKeepMask.release(curVram); dIota.release(curVram); dSurvivorSrcIdx.release(curVram);
+    dKeepMask.release(curVram); dVoxelCounts.release(curVram); dVoxelKeep.release(curVram);
+    dIota.release(curVram); dSurvivorSrcIdx.release(curVram);
     dLowAlphaIdx.release(curVram); dLowAlphaIdxSorted.release(curVram); dCounters.release(curVram);
     dLowAlphaKey.release(curVram); dLowAlphaKeySorted.release(curVram);
     dSamplePos.release(curVram); dSampleAlpha.release(curVram); dSampleRadii.release(curVram);
@@ -1704,7 +1755,7 @@ struct GpuMomentMergeEngine {
       uint32_t& outStage3Merges,
       uint32_t& outRounds,
       std::string& errOut) {
-    uint32_t budget = cfg.maxPoints;
+    uint32_t budget = cfg.maxPoints > 0u ? cfg.maxPoints : count;
     uint32_t gridCount = (count + BLOCK_SIZE - 1u) / BLOCK_SIZE;
 
     // 1. Sample core bounds (<= 8192 points)
@@ -1756,6 +1807,102 @@ struct GpuMomentMergeEngine {
     float outHiY = coreSpan > 1e-4f ? hiY + boxPad : 1e30f;
     float outLoZ = coreSpan > 1e-4f ? loZ - boxPad : -1e30f;
     float outHiZ = coreSpan > 1e-4f ? hiZ + boxPad : 1e30f;
+
+    // 1b. Optional 3D Bounded-Voxel 26-Connected-Component Outlier Filter
+    if (cfg.filterIsolated != 0u && coreSpan > 1e-4f && count >= 64u) {
+      float voxelRatio = count < 4096u ? 0.06f : 0.038f;
+      float voxel = coreSpan * voxelRatio;
+      float invV = 1.0f / voxel;
+      float pad = coreSpan * 0.75f;
+      float gMinX = loX - pad, gMinY = loY - pad, gMinZ = loZ - pad;
+      int nx = std::min(96, std::max(1, static_cast<int>(std::ceil((hiX - loX + 2.0f * pad) * invV)) + 1));
+      int ny = std::min(96, std::max(1, static_cast<int>(std::ceil((hiY - loY + 2.0f * pad) * invV)) + 1));
+      int nz = std::min(96, std::max(1, static_cast<int>(std::ceil((hiZ - loZ + 2.0f * pad) * invV)) + 1));
+      int nxy = nx * ny;
+      int totalCells = nxy * nz;
+      if (!dVoxelCounts.ensure(static_cast<size_t>(totalCells), curVram, peakVram, errOut)) return false;
+      if (!dVoxelKeep.ensure(static_cast<size_t>(totalCells), curVram, peakVram, errOut)) return false;
+      if (!dCounters.ensure(8, curVram, peakVram, errOut)) return false;
+      CUDA_CHECK(cudaMemsetAsync(dVoxelCounts.ptr, 0, static_cast<size_t>(totalCells) * sizeof(uint32_t), stream));
+      CUDA_CHECK(cudaMemsetAsync(dCounters.ptr, 0, sizeof(uint32_t), stream));
+
+      countIsolatedVoxelsKernel<<<gridCount, BLOCK_SIZE, 0, stream>>>(
+          count, gMinX, gMinY, gMinZ, invV, nx, ny, nz,
+          dInPos.ptr, dInAlpha.ptr, dVoxelCounts.ptr, dCounters.ptr);
+
+      std::vector<uint32_t> hCounts(static_cast<size_t>(totalCells));
+      CUDA_CHECK(cudaMemcpyAsync(hCounts.data(), dVoxelCounts.ptr, static_cast<size_t>(totalCells) * sizeof(uint32_t), cudaMemcpyDeviceToHost, stream));
+      CUDA_CHECK(cudaMemcpyAsync(hSmallU32, dCounters.ptr, sizeof(uint32_t), cudaMemcpyDeviceToHost, stream));
+      CUDA_CHECK(cudaStreamSynchronize(stream));
+
+      uint32_t visPts = hSmallU32[0];
+      if (visPts >= 64u) {
+        std::vector<int> occupied;
+        occupied.reserve(4096);
+        for (int c = 0; c < totalCells; ++c) {
+          if (hCounts[c] > 0u) occupied.push_back(c);
+        }
+        if (!occupied.empty()) {
+          std::vector<int> compId(static_cast<size_t>(totalCells), 0);
+          std::vector<uint32_t> compSizes;
+          compSizes.push_back(0u);
+          std::vector<int> q(occupied.size());
+          int curComp = 0;
+          uint32_t maxCompPts = 0u;
+          for (int startCell : occupied) {
+            if (compId[startCell] != 0) continue;
+            ++curComp;
+            size_t head = 0, tail = 0;
+            q[tail++] = startCell;
+            compId[startCell] = curComp;
+            uint32_t pts = 0u;
+            while (head < tail) {
+              int c = q[head++];
+              pts += hCounts[c];
+              int gz = c / nxy;
+              int rem = c - gz * nxy;
+              int gy = rem / nx;
+              int gx = rem - gy * nx;
+              int x0 = gx > 0 ? gx - 1 : 0, x1 = gx + 1 < nx ? gx + 1 : nx - 1;
+              int y0 = gy > 0 ? gy - 1 : 0, y1 = gy + 1 < ny ? gy + 1 : ny - 1;
+              int z0 = gz > 0 ? gz - 1 : 0, z1 = gz + 1 < nz ? gz + 1 : nz - 1;
+              for (int z = z0; z <= z1; ++z) {
+                int zOff = z * nxy;
+                for (int y = y0; y <= y1; ++y) {
+                  int yzOff = zOff + y * nx;
+                  for (int x = x0; x <= x1; ++x) {
+                    int nb = yzOff + x;
+                    if (hCounts[nb] > 0u && compId[nb] == 0) {
+                      compId[nb] = curComp;
+                      q[tail++] = nb;
+                    }
+                  }
+                }
+              }
+            }
+            compSizes.push_back(pts);
+            if (pts > maxCompPts) maxCompPts = pts;
+          }
+          if (maxCompPts >= static_cast<uint32_t>(std::floor((double)visPts * 0.35))) {
+            uint32_t keepThresh = std::max<uint32_t>(64u, static_cast<uint32_t>(std::floor((double)maxCompPts * 0.02)));
+            std::vector<uint8_t> hKeep(static_cast<size_t>(totalCells), 0u);
+            uint32_t keptInGrid = 0u;
+            for (int c : occupied) {
+              if (compSizes[compId[c]] >= keepThresh) {
+                hKeep[c] = 1u;
+                keptInGrid += hCounts[c];
+              }
+            }
+            if (keptInGrid > 0u && keptInGrid < visPts) {
+              CUDA_CHECK(cudaMemcpyAsync(dVoxelKeep.ptr, hKeep.data(), static_cast<size_t>(totalCells), cudaMemcpyHostToDevice, stream));
+              applyIsolatedVoxelMaskKernel<<<gridCount, BLOCK_SIZE, 0, stream>>>(
+                  count, gMinX, gMinY, gMinZ, invV, nx, ny, nz,
+                  dInPos.ptr, dVoxelKeep.ptr, dInAlpha.ptr);
+            }
+          }
+        }
+      }
+    }
 
     // 2. Stage 1 classification
     if (!dKeepMask.ensure(count, curVram, peakVram, errOut)) return false;
@@ -2073,7 +2220,7 @@ struct GpuMomentMergeEngine {
     if (rawInBytes < expected) { errOut = "4DV1 frame truncated"; return false; }
 
     resHdr.inPoints = count;
-    if (cfg.maxPoints == 0u) {
+    if (cfg.maxPoints == 0u && cfg.filterIsolated == 0u) {
       // Untouched pass-through
       resHdr.outPoints = count;
       resHdr.pruned = 0u;
@@ -2118,7 +2265,7 @@ struct GpuMomentMergeEngine {
     resHdr.decodeMs = msDec;
 
     uint32_t visibleCount = hSmallU32[0];
-    if (visibleCount <= cfg.maxPoints) {
+    if (cfg.filterIsolated == 0u && visibleCount <= cfg.maxPoints) {
       resHdr.outPoints = count;
       resHdr.pruned = 0u;
       resHdr.outBytes = rawInBytes;

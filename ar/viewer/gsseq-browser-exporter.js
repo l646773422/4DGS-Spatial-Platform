@@ -13,7 +13,7 @@
  *     preview via `FileSystemFileHandle.getFile()` or in-memory `File`.
  */
 
-import { getWebGpuMergeEngine } from './moment-merge-webgpu.js';
+import { getWebGpuMergeEngine, buildIsolatedOutlierMask } from './moment-merge-webgpu.js';
 
 const GSEQ_MAGIC_BYTES = new Uint8Array([0x47, 0x53, 0x45, 0x51]); // 'GSEQ'
 const SOG2_MAGIC = 0x32474F53;
@@ -390,8 +390,9 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
   const meta = parsePlyMeta(rawBytes);
   const { count, dataStart, stride, props, headerText, eol } = meta;
 
-  if (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
-      (opts.mode === 'alpha' && !(opts.minAlpha > 0))) {
+  if (!opts.filterIsolated &&
+      (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
+       (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
     return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
   }
 
@@ -403,7 +404,7 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
 
   if (opts.mode === 'merge') {
     const cap = Math.floor(Number(opts.maxPoints) || 0);
-    if (count <= cap) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    if (!opts.filterIsolated && count <= cap) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
     const pdc0 = props.get('f_dc_0'), pdc1 = props.get('f_dc_1'), pdc2 = props.get('f_dc_2');
     const shRest = [];
     for (let k = 0; k < 45; k++) { const p = props.get(`f_rest_${k}`); if (!p) break; shRest.push(p); }
@@ -449,9 +450,23 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
         }
       }
     }
-    if (visibleCount <= cap) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    let isoRemoved = 0;
+    if (opts.filterIsolated) {
+      const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+      if (iso) {
+        isoRemoved = iso.removed;
+        visibleCount = 0;
+        for (let i = 0; i < count; i++) {
+          if (!iso.keepMask[i]) alpha[i] = 0;
+          else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+        }
+      }
+    }
+    if (cap > 0 && visibleCount <= cap && isoRemoved === 0) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    const effCap = cap > 0 ? cap : visibleCount;
+    if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const merged = await mergeEngine.mergeSoaFrame({
-      count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: cap, ...(opts.mergeOpts || {}),
+      count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: effCap, ...(opts.mergeOpts || {}),
     });
     if (merged.count <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const outBuf = encodePlyMerged(merged, headerText, eol, shDim, shCoeffs);
@@ -480,6 +495,12 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
     logScale[p3] = ls0; logScale[p3 + 1] = ls1; logScale[p3 + 2] = ls2;
     alpha[i] = a;
     if (rotOk && Number.isFinite(x + y + z + ls0 + ls1 + ls2 + a)) validMask[i] = 1;
+  }
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
+    }
   }
   const res = buildCropKeepMask({ count, pos, logScale, alpha, validMask, mode: opts.mode, maxPoints: opts.maxPoints, minAlpha: opts.minAlpha });
   if (res.keptCount <= 0) {
@@ -768,7 +789,19 @@ async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
       decodeSogQuat(quatMeta[p4], quatMeta[p4 + 1], quatMeta[p4 + 2], quatMeta[p4 + 3], quatEncoding, quat, p4);
       if (shLabels) shLabels[i] = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
     }
-    if (cap > 0 && visibleCount <= cap && !occupied) {
+    let isoRemoved = 0;
+    if (opts.filterIsolated) {
+      const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+      if (iso) {
+        isoRemoved = iso.removed;
+        visibleCount = 0;
+        for (let i = 0; i < count; i++) {
+          if (!iso.keepMask[i]) alpha[i] = 0;
+          else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+        }
+      }
+    }
+    if (cap > 0 && visibleCount <= cap && !occupied && isoRemoved === 0) {
       return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
     }
     const effCap = cap > 0 ? cap : visibleCount;
@@ -798,6 +831,12 @@ async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
     alpha[i] = a;
     if ((!occupied || occupied[sogCell(meansLabel, p4)]) && Number.isFinite(x + y + z + sx + sy + sz + a)) {
       validMask[i] = 1;
+    }
+  }
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
     }
   }
   const res = buildCropKeepMask({ count, pos, scale, alpha, validMask, mode: opts.mode, maxPoints: opts.maxPoints, minAlpha: opts.minAlpha });
@@ -1078,8 +1117,9 @@ function pack4dv1Cpu({ count, pos, logScale, quat, rgb, alpha, shN, shBands, shD
 }
 
 async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorker, mortonScratch) {
-  if (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
-      (opts.mode === 'alpha' && !(opts.minAlpha > 0))) {
+  if (!opts.filterIsolated &&
+      (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
+       (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
     const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
     const count = view.getUint32(4, true);
     return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
@@ -1089,6 +1129,7 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
   if (opts.mode === 'merge' && webgpuEngine && !webgpuEngine.lost) {
     return await webgpuEngine.merge4dv1Frame(rawBytes, {
       maxPoints: opts.maxPoints,
+      filterIsolated: Boolean(opts.filterIsolated),
       ...(opts.mergeOpts || {}),
     });
   }
@@ -1099,10 +1140,20 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
   if (opts.mode === 'merge') {
     const cap = Math.floor(Number(opts.maxPoints) || 0);
     let visibleCount = 0;
+    let isoRemoved = 0;
+    if (opts.filterIsolated) {
+      const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+      if (iso) {
+        isoRemoved = iso.removed;
+        for (let i = 0; i < count; i++) if (!iso.keepMask[i]) alpha[i] = 0;
+      }
+    }
     for (let i = 0; i < count; i++) if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
-    if (visibleCount <= cap) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    if (cap > 0 && visibleCount <= cap && isoRemoved === 0) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    const effCap = cap > 0 ? cap : visibleCount;
+    if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const merged = await cpuWorker.mergeSoaFrame({
-      count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: cap, ...(opts.mergeOpts || {}),
+      count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: effCap, ...(opts.mergeOpts || {}),
     });
     if (merged.count <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const order = mortonOrder(merged.pos, merged.count, mortonScratch);
@@ -1126,6 +1177,12 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
   for (let i = 0; i < count; i++) {
     const p3 = i * 3;
     if (Number.isFinite(pos[p3] + pos[p3 + 1] + pos[p3 + 2] + alpha[i])) validMask[i] = 1;
+  }
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
+    }
   }
   const res = buildCropKeepMask({ count, pos, logScale, alpha, validMask, mode: opts.mode, maxPoints: opts.maxPoints, minAlpha: opts.minAlpha });
   if (res.keptCount <= 0) {

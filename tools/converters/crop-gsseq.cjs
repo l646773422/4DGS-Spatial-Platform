@@ -23,7 +23,7 @@ const path = require('node:path');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { mortonOrder, packFrameTo4dv1 } = require('./pack-gs4d-gsseq-v4.cjs');
 const { pruneToBudget, compactEvaluatedFrame } = require('./prune-gaussians.cjs');
-const { mergeGaussiansToBudget } = require('./merge-gaussians.cjs');
+const { mergeGaussiansToBudget, buildIsolatedOutlierMask } = require('./merge-gaussians.cjs');
 const { createGpuSession } = require('./moment-merge-gpu.cjs');
 
 const GSEQ_MAGIC = Buffer.from('GSEQ', 'ascii');
@@ -334,7 +334,7 @@ function decodePlyForMerge(raw, opts) {
   const meta = parsePlyMeta(raw);
   const { count, dataStart, stride, props, headerText, eol } = meta;
   const cap = Math.floor(Number(opts.maxPoints) || 0);
-  if (!(cap > 0) || count <= cap) {
+  if (!opts.filterIsolated && (!(cap > 0) || count <= cap)) {
     return { untouched: true, count };
   }
 
@@ -395,10 +395,23 @@ function decodePlyForMerge(raw, opts) {
     }
   }
 
-  if (visibleCount <= cap) {
+  let isoRemoved = 0;
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+    if (iso) {
+      isoRemoved = iso.removed;
+      visibleCount = 0;
+      for (let i = 0; i < count; i++) {
+        if (!iso.keepMask[i]) alpha[i] = 0;
+        else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+      }
+    }
+  }
+  if (cap > 0 && visibleCount <= cap && isoRemoved === 0) {
     return { untouched: true, count };
   }
-  return { untouched: false, count, cap, headerText, eol, shDim, shCoeffs, pos, logScale, quat, rgb, alpha, shN };
+  const effCap = cap > 0 ? cap : visibleCount;
+  return { untouched: false, count, cap: effCap, headerText, eol, shDim, shCoeffs, pos, logScale, quat, rgb, alpha, shN };
 }
 
 function encodePlyMerged(merged, dec) {
@@ -485,10 +498,10 @@ function cropPlyFrame(raw, opts, frameCtx) {
   const meta = parsePlyMeta(raw);
   const { count, dataStart, stride, props, headerText, eol } = meta;
 
-  if (opts.mode === 'budget' && !(opts.maxPoints > 0)) {
+  if (!opts.filterIsolated && opts.mode === 'budget' && !(opts.maxPoints > 0)) {
     return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
   }
-  if (opts.mode === 'alpha' && !(opts.minAlpha > 0)) {
+  if (!opts.filterIsolated && opts.mode === 'alpha' && !(opts.minAlpha > 0)) {
     return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
   }
 
@@ -526,6 +539,13 @@ function cropPlyFrame(raw, opts, frameCtx) {
     alpha[i] = a;
     if (rotOk && Number.isFinite(x + y + z + ls0 + ls1 + ls2 + a)) {
       validMask[i] = 1;
+    }
+  }
+
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
     }
   }
 
@@ -664,7 +684,20 @@ function decodeSog2ForMerge(raw, opts, frameCtx) {
     }
   }
 
-  if (cap > 0 && visibleCount <= cap && !occupied) {
+  let isoRemoved = 0;
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+    if (iso) {
+      isoRemoved = iso.removed;
+      visibleCount = 0;
+      for (let i = 0; i < count; i++) {
+        if (!iso.keepMask[i]) alpha[i] = 0;
+        else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+      }
+    }
+  }
+
+  if (cap > 0 && visibleCount <= cap && !occupied && isoRemoved === 0) {
     return { untouched: true, count };
   }
   const effCap = cap > 0 ? cap : visibleCount;
@@ -893,6 +926,13 @@ function cropSog2Frame(raw, opts, frameCtx) {
     }
   }
 
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
+    }
+  }
+
   const res = buildCropKeepMask({
     count,
     pos,
@@ -1081,18 +1121,32 @@ function crop4dv1Frame(raw, opts, frameCtx, mortonScratch) {
   const { evaluated, shNFull, shBands, antialiased } = dec;
   const count = evaluated.count;
 
-  if (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) || (opts.mode === 'alpha' && !(opts.minAlpha > 0))) {
+  if (!opts.filterIsolated &&
+      (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
+       (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
     return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
   }
 
   if (opts.mode === 'merge') {
     const cap = Math.floor(Number(opts.maxPoints) || 0);
+    let isoRemoved = 0;
+    if (opts.filterIsolated) {
+      const iso = buildIsolatedOutlierMask({ count, pos: evaluated.pos, alpha: evaluated.alpha });
+      if (iso) {
+        isoRemoved = iso.removed;
+        for (let i = 0; i < count; i++) if (!iso.keepMask[i]) evaluated.alpha[i] = 0;
+      }
+    }
     let visibleCount = 0;
     for (let i = 0; i < count; i++) {
       if (evaluated.alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
     }
-    if (visibleCount <= cap) {
+    if (cap > 0 && visibleCount <= cap && isoRemoved === 0) {
       return { frameBuf: raw, inPoints: count, outPoints: count, pruned: false };
+    }
+    const effCap = cap > 0 ? cap : visibleCount;
+    if (effCap <= 0) {
+      throw new CropError('EMPTY_CROP', `第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     }
     const shDim = SH_BAND_COEFFS[shBands] * 3;
     const merged = mergeGaussiansToBudget({
@@ -1105,7 +1159,7 @@ function crop4dv1Frame(raw, opts, frameCtx, mortonScratch) {
       shN: shNFull,
       shDim,
       shStride: shDim > 0 ? 45 : 0,
-      maxPoints: cap,
+      maxPoints: effCap,
       ...(opts.mergeOpts || {}),
     });
     if (merged.count <= 0) {
@@ -1138,6 +1192,12 @@ function crop4dv1Frame(raw, opts, frameCtx, mortonScratch) {
     const p3 = i * 3;
     if (Number.isFinite(evaluated.pos[p3] + evaluated.pos[p3 + 1] + evaluated.pos[p3 + 2] + evaluated.alpha[i])) {
       validMask[i] = 1;
+    }
+  }
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos: evaluated.pos, alpha: evaluated.alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
     }
   }
 
@@ -1423,7 +1483,7 @@ function commitCroppedOutput({ ctx, opts, outFd, tmpPath, writer, t0, effectiveJ
     jobs: effectiveJobs,
     maxPoints: opts.maxPoints,
     minAlpha: opts.minAlpha,
-    filterIsolated: hdr.codec === 'sog-quantized' ? opts.filterIsolated : false,
+    filterIsolated: Boolean(opts.filterIsolated),
     frameRange: {
       startFrame: startIdx + 1,
       endFrame: endIdx + 1,
@@ -1513,7 +1573,7 @@ async function runGpuMergeCrop(ctx, opts, t0) {
         reservedDataStart: ctx.reservedDataStart,
         frames: ctx.selectedFrames,
         maxPoints: opts.maxPoints,
-        mergeOpts: opts.mergeOpts || {},
+        mergeOpts: { ...(opts.mergeOpts || {}), filterIsolated: Boolean(opts.filterIsolated) },
       });
 
       const outFrames = [];

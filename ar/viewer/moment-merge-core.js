@@ -34,6 +34,7 @@
     hardScaleRatio: 0.30,
     outlierBoxMargin: 1.0,
     outlierMaxAlpha: 0.15,
+    filterIsolated: false,
     // Stage 2 spatial hash & local neighborhood
     cellScaleFactor: 2.0,
     cellGrowthFactor: 1.5,
@@ -438,9 +439,11 @@
     const budget = Math.floor(Number(maxPoints) || 0);
     const activeShDim = shN && shDim > 0 ? shDim : 0;
     const inShStride = activeShDim > 0 ? (shStride > 0 ? shStride : activeShDim) : 0;
+    const isolatedRes = cfg.filterIsolated ? buildIsolatedOutlierMask({ count, pos, alpha }) : null;
+    const isolatedMask = isolatedRes && isolatedRes.removed > 0 ? isolatedRes.keepMask : null;
 
-    // Fast path: no simplification needed (budget disabled or count <= budget)
-    if (!(budget > 0) || count <= budget) {
+    // Fast path: no simplification needed (budget disabled or count <= budget) and no isolated outliers stripped
+    if ((!(budget > 0) || count <= budget) && !isolatedMask) {
       const outPos = new Float32Array(count * 3);
       const outScale = new Float32Array(count * 3);
       const outLogScale = new Float32Array(count * 3);
@@ -538,6 +541,10 @@
         stage1Floater++;
         continue;
       }
+      if (isolatedMask && !isolatedMask[i]) {
+        stage1Outlier++;
+        continue;
+      }
       if (a < cfg.outlierMaxAlpha && (x < outLoX || x > outHiX || y < outLoY || y > outHiY || z < outLoZ || z > outHiZ)) {
         stage1Outlier++;
         continue;
@@ -550,11 +557,12 @@
     }
 
     // Cap low-alpha Stage 1 pruning so it never exceeds stage1MaxPruneFrac or cuts below budget
+    const effBudget = budget > 0 ? budget : validCount;
     const maxStage1LowAlpha = Math.max(
       0,
       Math.min(
         Math.floor(count * cfg.stage1MaxPruneFrac) - (hardRemoved + stage1Floater + stage1Outlier),
-        validCount - budget
+        validCount - effBudget
       )
     );
     let stage1LowAlpha = 0;
@@ -1001,9 +1009,134 @@
     };
   }
 
+  /**
+   * 3D Bounded-Voxel 26-Connected-Component Outlier Filter (format-agnostic: v1 PLY / v2 SOG2 / v4 4DV1).
+   * Retains all major connected subject components (>= max(64, 2% of largest component)) while cleanly
+   * stripping disconnected peripheral floor blobs and floating capture specks around the subject.
+   */
+  function buildIsolatedOutlierMask({ count, pos, alpha, validMask = null }) {
+    let visible = 0;
+    for (let i = 0; i < count; i++) {
+      if (validMask && !validMask[i]) continue;
+      if (alpha[i] >= MIN_VISIBLE_ALPHA) visible++;
+    }
+    if (visible < 64) return null;
+
+    const bounds = estimateCoreBounds(count, pos, alpha);
+    const coreSpan = bounds.span;
+    if (!(coreSpan > 1e-4)) return null;
+
+    const voxelRatio = visible < 4096 ? 0.06 : 0.038;
+    const voxel = coreSpan * voxelRatio;
+    const invV = 1 / voxel;
+    const pad = coreSpan * 0.75;
+    const gMinX = bounds.loX - pad;
+    const gMinY = bounds.loY - pad;
+    const gMinZ = bounds.loZ - pad;
+    const nx = Math.min(96, Math.max(1, Math.ceil((bounds.hiX - bounds.loX + 2 * pad) * invV) + 1));
+    const ny = Math.min(96, Math.max(1, Math.ceil((bounds.hiY - bounds.loY + 2 * pad) * invV) + 1));
+    const nz = Math.min(96, Math.max(1, Math.ceil((bounds.hiZ - bounds.loZ + 2 * pad) * invV) + 1));
+    const nxy = nx * ny;
+    const totalCells = nxy * nz;
+    const counts = new Uint32Array(totalCells);
+    const occupied = [];
+
+    for (let i = 0; i < count; i++) {
+      if (validMask && !validMask[i]) continue;
+      if (!(alpha[i] >= MIN_VISIBLE_ALPHA)) continue;
+      const p3 = i * 3;
+      const x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2];
+      if (!Number.isFinite(x + y + z)) continue;
+      const gx = Math.floor((x - gMinX) * invV);
+      const gy = Math.floor((y - gMinY) * invV);
+      const gz = Math.floor((z - gMinZ) * invV);
+      if (gx < 0 || gx >= nx || gy < 0 || gy >= ny || gz < 0 || gz >= nz) continue;
+      const cell = gx + gy * nx + gz * nxy;
+      if (counts[cell] === 0) occupied.push(cell);
+      counts[cell]++;
+    }
+
+    if (occupied.length === 0) return null;
+
+    const compId = new Int32Array(totalCells);
+    const compSizes = [0];
+    const queue = new Int32Array(occupied.length);
+    let curComp = 0;
+    let maxCompPts = 0;
+
+    for (let idx = 0; idx < occupied.length; idx++) {
+      const startCell = occupied[idx];
+      if (compId[startCell] !== 0) continue;
+      curComp++;
+      let head = 0, tail = 0;
+      queue[tail++] = startCell;
+      compId[startCell] = curComp;
+      let pts = 0;
+      while (head < tail) {
+        const c = queue[head++];
+        pts += counts[c];
+        const gz = (c / nxy) | 0;
+        const rem = c - gz * nxy;
+        const gy = (rem / nx) | 0;
+        const gx = rem - gy * nx;
+        const x0 = gx > 0 ? gx - 1 : 0, x1 = gx + 1 < nx ? gx + 1 : nx - 1;
+        const y0 = gy > 0 ? gy - 1 : 0, y1 = gy + 1 < ny ? gy + 1 : ny - 1;
+        const z0 = gz > 0 ? gz - 1 : 0, z1 = gz + 1 < nz ? gz + 1 : nz - 1;
+        for (let z = z0; z <= z1; z++) {
+          const zOff = z * nxy;
+          for (let y = y0; y <= y1; y++) {
+            const yzOff = zOff + y * nx;
+            for (let x = x0; x <= x1; x++) {
+              const nb = yzOff + x;
+              if (counts[nb] > 0 && compId[nb] === 0) {
+                compId[nb] = curComp;
+                queue[tail++] = nb;
+              }
+            }
+          }
+        }
+      }
+      compSizes.push(pts);
+      if (pts > maxCompPts) maxCompPts = pts;
+    }
+
+    // Sparse/unstructured point-cloud safety guard: never wipe out a scattered cloud
+    if (maxCompPts < visible * 0.35) return null;
+
+    const keepThresh = Math.max(64, Math.floor(maxCompPts * 0.02));
+    const keepCell = new Uint8Array(totalCells);
+    for (let idx = 0; idx < occupied.length; idx++) {
+      const c = occupied[idx];
+      if (compSizes[compId[c]] >= keepThresh) keepCell[c] = 1;
+    }
+
+    const keepMask = new Uint8Array(count);
+    let kept = 0;
+    let removed = 0;
+    for (let i = 0; i < count; i++) {
+      if (validMask && !validMask[i]) continue;
+      if (!(alpha[i] >= MIN_VISIBLE_ALPHA)) continue;
+      const p3 = i * 3;
+      const x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2];
+      const gx = Math.floor((x - gMinX) * invV);
+      const gy = Math.floor((y - gMinY) * invV);
+      const gz = Math.floor((z - gMinZ) * invV);
+      if (gx >= 0 && gx < nx && gy >= 0 && gy < ny && gz >= 0 && gz < nz && keepCell[gx + gy * nx + gz * nxy]) {
+        keepMask[i] = 1;
+        kept++;
+      } else {
+        removed++;
+      }
+    }
+
+    if (removed <= 0 || kept <= 0) return null;
+    return { keepMask, kept, removed, visible, comps: curComp, maxCompPts };
+  }
+
   const api = {
     DEFAULTS,
     estimateCoreBounds,
+    buildIsolatedOutlierMask,
     quatScaleToCov,
     rotMatrixToQuat,
     decomposeSym3x3ToQuatScale,

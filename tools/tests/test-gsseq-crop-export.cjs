@@ -364,6 +364,78 @@ function computeBBoxFromDecoded(codec, dec) {
     }
 
     // -------------------------------------------------------------------------
+    // 3b. v4 4DV1 & v1 PLY unified 3D connected-component isolated-outlier filter
+    // -------------------------------------------------------------------------
+    {
+      const bodyN = 1200;
+      const outlierN = 18;
+      const totalN = bodyN + outlierN;
+      const srcIdx = Uint32Array.from({ length: totalN }, (_, i) => i);
+      const pos = new Float32Array(totalN * 3);
+      const logScale = new Float32Array(totalN * 3);
+      const quat = new Float32Array(totalN * 4);
+      const rgb = new Float32Array(totalN * 3);
+      const alpha = new Float32Array(totalN);
+      for (let i = 0; i < bodyN; i++) {
+        const ix = i % 10, iy = Math.floor(i / 10) % 24, iz = Math.floor(i / 240);
+        pos[i * 3] = -0.15 + ix * 0.03;
+        pos[i * 3 + 1] = -1.6 + iy * 0.065;
+        pos[i * 3 + 2] = -0.10 + iz * 0.04;
+        logScale[i * 3] = logScale[i * 3 + 1] = logScale[i * 3 + 2] = Math.log(0.012);
+        quat[i * 4] = 1;
+        rgb[i * 3] = 0.7; rgb[i * 3 + 1] = 0.5; rgb[i * 3 + 2] = 0.4;
+        alpha[i] = 0.85;
+      }
+      // 6 peripheral floor blobs (3 points each) ~0.75m away from the body
+      const blobOffsets = [[-0.8, 0.2], [-0.7, -0.35], [0.75, 0.4], [0.65, -0.45], [0.5, 0.6], [-0.55, -0.65]];
+      for (let b = 0; b < 6; b++) {
+        for (let k = 0; k < 3; k++) {
+          const i = bodyN + b * 3 + k;
+          pos[i * 3] = blobOffsets[b][0] + k * 0.01;
+          pos[i * 3 + 1] = -0.06;
+          pos[i * 3 + 2] = blobOffsets[b][1] + k * 0.01;
+          logScale[i * 3] = logScale[i * 3 + 1] = logScale[i * 3 + 2] = Math.log(0.025);
+          quat[i * 4] = 1;
+          rgb[i * 3] = 0.5; rgb[i * 3 + 1] = 0.5; rgb[i * 3 + 2] = 0.5;
+          alpha[i] = 0.55; // high alpha so alpha thresholding alone would miss them
+        }
+      }
+      const order = v4.mortonOrder(pos, totalN, {});
+      const v4IsoFrame = v4.packFrameTo4dv1({ count: totalN, srcIdx, pos, logScale, quat, rgb, alpha }, order, null, 0);
+      const v4IsoIn = path.join(tmpDir, 'seq_v4_iso.gsseq');
+      fs.writeFileSync(v4IsoIn, packGsseqContainer({
+        version: 4, codec: 'chunk-4dv', fps: 25, name: 'v4_iso',
+        frames: [{ sourceFrame: 172, points: totalN }],
+        frameBuffers: [v4IsoFrame],
+      }));
+
+      // Live viewer worker filterIsolated=true on v4 strips all 18 floor outliers
+      const decIsoOff = worker.parseChunk4dvFrame(v4IsoFrame.buffer.slice(v4IsoFrame.byteOffset, v4IsoFrame.byteOffset + v4IsoFrame.byteLength), [0, 0, 1], false, false, false);
+      const decIsoOn = worker.parseChunk4dvFrame(v4IsoFrame.buffer.slice(v4IsoFrame.byteOffset, v4IsoFrame.byteOffset + v4IsoFrame.byteLength), [0, 0, 1], false, false, true);
+      assert.equal(decIsoOff.visibleCount, totalN);
+      assert.equal(decIsoOn.visibleCount, bodyN, 'Live worker filterIsolated=true must strip all 6 peripheral floor blobs on v4');
+
+      // CLI crop (budget=0 + filterIsolated=true) strips all 18 floor outliers while preserving 100% of body
+      const v4IsoOut = path.join(tmpDir, 'seq_v4_iso_clean.gsseq');
+      const sIso = cropGsseqFile(v4IsoIn, v4IsoOut, { mode: 'budget', maxPoints: 0, filterIsolated: true });
+      assert.equal(sIso.filterIsolated, true);
+      assert.equal(sIso.croppedFirstFramePoints, bodyN);
+
+      // CLI merge (CPU) with filterIsolated=true strips outliers and merges cleanly
+      const v4IsoMergeOut = path.join(tmpDir, 'seq_v4_iso_merge.gsseq');
+      const sIsoM = cropGsseqFile(v4IsoIn, v4IsoMergeOut, { mode: 'merge', maxPoints: 400, filterIsolated: true });
+      assert.equal(sIsoM.filterIsolated, true);
+      assert.ok(sIsoM.croppedFirstFramePoints <= 400 && sIsoM.croppedFirstFramePoints > 0);
+      const fIsoM = makeNodeFile(v4IsoMergeOut);
+      const pIsoM = await inspectGsseqFile(fIsoM);
+      const decIsoM = worker.parseChunk4dvFrame(await fIsoM.slice(pIsoM.frames[0].offset, pIsoM.frames[0].offset + pIsoM.frames[0].byteLength).arrayBuffer());
+      for (let i = 0; i < decIsoM.visibleCount; i++) {
+        const x = decIsoM.sortPositions[i * 3], z = decIsoM.sortPositions[i * 3 + 2];
+        assert.ok(Math.hypot(x, z) < 0.35, `Peripheral outlier leaked into merged v4 output at (${x}, ${z})`);
+      }
+    }
+
+    // -------------------------------------------------------------------------
     // 4. Safety guards: empty crop, source self-overwrite, target exists, overwrite=true
     // -------------------------------------------------------------------------
     const emptyOut = path.join(tmpDir, 'should_not_exist.gsseq');
