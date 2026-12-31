@@ -326,3 +326,16 @@ dd { margin:0; text-align:right; overflow-wrap:anywhere }
 .cw-full-btn { width:100%; min-height:30px; font-size:12px }
 #cwCleanReplayBtn { color:#151b10; background:var(--sage); border:none; font-weight:600 }
 #cwCleanReplayBtn:hover:enabled { background:#edff99; color:#151b10 }
+.cw-seed-row { display:flex; align-items:center; gap:8px; min-width:0 }
+.cw-swatch {
+ width:24px; height:24px; flex:0 0 24px; border-radius:6px;
+ background:#1b2632; border:1.5px solid #596b7c; box-shadow:inset 0 0 0 1px #00000066;
+}
+.cw-seed-info { display:grid; gap:2px; min-width:0; flex:1 }
+.cw-seed-info strong { font:600 11px var(--mono); color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cw-seed-info .cw-tiny { overflow:hidden; text-overflow:ellipsis }
+.cw-slider-row { display:flex; align-items:center; gap:6px; min-width:0 }
+.cw-slider-row input[type=range] { flex:1; min-width:0 }
+.cw-island-row { margin-bottom:0; flex-wrap:wrap }
+.cw-mini-select { min-height:22px !important; padding:0 5px !important; font-size:10.5px !important }
+#cwWandResultText, #cwEyeResultText { overflow:hidden; text-overflow:ellipsis; white-space:normal; line-height:1.35 }

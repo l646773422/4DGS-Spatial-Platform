@@ -51,12 +51,20 @@
     </div>
     <div class="cw-bar-row">
      <div id="cwToolButtons" class="mode-pills" role="group" aria-label="选区工具">
-      <button type="button" data-tool="view" aria-pressed="true" title="浏览视角 (V)">浏览</button>
+      <button type="button" data-tool="view" aria-pressed="true" title="浏览视角 (Q)">浏览</button>
       <button type="button" data-tool="rect" aria-pressed="false" title="矩形框选 (R)">框选</button>
       <button type="button" data-tool="brush" aria-pressed="false" title="圆形笔刷 (B，滚轮/[ ]调半径)">笔刷</button>
       <button type="button" data-tool="lasso" aria-pressed="false" title="自由套索 (L)">套索</button>
       <button type="button" data-tool="polygon" aria-pressed="false" title="多边形选区 (P，双击或Enter闭合)">多边形</button>
       <button type="button" data-tool="volume" aria-pressed="false" title="3D 空间体 Gizmo (G)">3D体</button>
+      <button type="button" data-tool="wand" aria-pressed="false" title="3D 空间连通魔棒 Flood Fill (O)">魔棒</button>
+      <button type="button" data-tool="eyedropper" aria-pressed="false" title="颜色容差吸色器 Eyedropper (Ctrl+E)">吸色</button>
+     </div>
+     <div id="cwVizButtons" class="mode-pills" role="group" aria-label="精修视图模式 (V 循环切换)">
+      <button type="button" data-viz="0" aria-pressed="true" title="常规渲染 (V)">常规</button>
+      <button type="button" data-viz="1" aria-pressed="false" title="Centers 中心点视图 (V)">中心点</button>
+      <button type="button" data-viz="2" aria-pressed="false" title="Rings 轮廓环视图 (V)">轮廓环</button>
+      <button type="button" data-viz="3" aria-pressed="false" title="X-Ray 幽灵透视视图 (V)">X-Ray</button>
      </div>
      <div id="cwSetOpButtons" class="mode-pills" role="group" aria-label="集合运算">
       <button type="button" data-op="set" aria-pressed="true" title="默认替换">替换</button>
@@ -233,6 +241,87 @@
     <button id="cwUndo" type="button" disabled title="Ctrl+Z">撤销</button>
     <button id="cwRedo" type="button" disabled title="Ctrl+Y">重做</button>
     <button id="cwResetEdits" type="button">重置</button>
+   </div>
+
+   <div class="cw-card" id="cwSeedCard">
+    <div class="cw-seed-row">
+     <span id="cwSeedSwatch" class="cw-swatch" aria-hidden="true"></span>
+     <div class="cw-seed-info">
+      <strong id="cwSeedId">未拾取种子点</strong>
+      <span id="cwSeedMeta" class="cw-tiny">使用魔棒(O)或吸色器(Ctrl+E)点击画布拾取</span>
+     </div>
+    </div>
+   </div>
+
+   <div class="cw-card" id="cwWandCard">
+    <div class="row cw-card-head">
+     <strong>3D 魔棒 (O) &amp; 孤立漂浮岛</strong>
+     <span class="cw-tiny">Flood Fill</span>
+    </div>
+    <div class="cw-slider-row">
+     <span class="cw-tiny">连通半径</span>
+     <input id="cwWandRadius" type="range" min="0.01" max="0.30" step="0.01" value="0.06" aria-label="魔棒空间连通半径">
+     <span id="cwWandRadiusVal" class="cw-tiny">0.06m</span>
+    </div>
+    <div class="cw-slider-row">
+     <label class="cw-check"><input id="cwWandColorEnable" type="checkbox" checked>色差</label>
+     <input id="cwWandColorTol" type="range" min="2" max="100" step="1" value="24" aria-label="魔棒颜色容差">
+     <span id="cwWandColorTolVal" class="cw-tiny">ΔE 24</span>
+    </div>
+    <div class="cw-slider-row">
+     <label class="cw-check"><input id="cwWandOpaEnable" type="checkbox" checked>透明</label>
+     <input id="cwWandOpaTol" type="range" min="0.02" max="1.00" step="0.02" value="0.25" aria-label="魔棒不透明度容差">
+     <span id="cwWandOpaTolVal" class="cw-tiny">0.25</span>
+    </div>
+    <div class="cw-inline-row cw-island-row">
+     <span class="cw-tiny">岛半径</span>
+     <input id="cwIslandRadius" class="num-input cw-mini-num" type="number" min="0.01" max="0.50" step="0.01" value="0.06" aria-label="孤立岛连通半径">
+     <span class="cw-tiny">上限点数</span>
+     <input id="cwIslandMaxSize" class="num-input cw-mini-num" type="number" min="1" max="50000" step="50" value="300" aria-label="孤立岛最大点数">
+    </div>
+    <div class="cw-vol-actions">
+     <button id="cwIslandSelect" type="button">选中孤立漂浮岛</button>
+     <button id="cwIslandDelete" type="button" class="cw-danger">直删孤立岛</button>
+    </div>
+    <div id="cwWandResultText" class="cw-tiny">点击画布飞点执行 3D 连通生长</div>
+   </div>
+
+   <div class="cw-card" id="cwEyedropperCard">
+    <div class="row cw-card-head">
+     <strong>吸色器 Eyedropper (Ctrl+E)</strong>
+     <select id="cwEyeSpace" class="cw-mini-select" aria-label="颜色空间">
+      <option value="lab">CIE Lab ΔE</option>
+      <option value="rgb">加权 RGB</option>
+     </select>
+    </div>
+    <div class="cw-seed-row">
+     <span id="cwEyeSwatch" class="cw-swatch" aria-hidden="true"></span>
+     <span id="cwEyeColorText" class="cw-tiny">点击画布吸取目标颜色</span>
+    </div>
+    <div class="cw-slider-row">
+     <span class="cw-tiny">颜色容差</span>
+     <input id="cwEyeTol" type="range" min="1" max="100" step="1" value="20" aria-label="吸色颜色容差">
+     <span id="cwEyeTolVal" class="cw-tiny">ΔE 20</span>
+    </div>
+    <div class="cw-inline-row cw-island-row">
+     <label class="cw-check"><input id="cwEyeMaxOpaEnable" type="checkbox">α≤</label>
+     <input id="cwEyeMaxOpa" class="num-input cw-mini-num" type="number" min="0.01" max="1" step="0.05" value="0.45" aria-label="不透明度上限">
+     <label class="cw-check"><input id="cwEyeMinScaleEnable" type="checkbox">s≥</label>
+     <input id="cwEyeMinScale" class="num-input cw-mini-num" type="number" min="0.001" max="1" step="0.005" value="0.015" aria-label="最小尺度">
+    </div>
+    <div class="cw-inline-row">
+     <span class="cw-tiny">空间范围</span>
+     <select id="cwEyeScope" aria-label="吸色空间范围">
+      <option value="all">全场景（自动跳过锁定点）</option>
+      <option value="outside-volume">仅 3D 空间体外</option>
+      <option value="frustum">仅当前视锥内</option>
+     </select>
+    </div>
+    <div class="cw-vol-actions">
+     <button id="cwEyedropperApply" type="button" disabled>应用吸色选区</button>
+     <button id="cwEyedropperDelete" type="button" class="cw-danger" disabled>直删同色点</button>
+    </div>
+    <div id="cwEyeResultText" class="cw-tiny">提示：可先用 3D 盒锁定主体再吸色清背景</div>
    </div>
 
    <div class="cw-card">

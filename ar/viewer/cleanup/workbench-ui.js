@@ -10,6 +10,7 @@
  */
 
 import { multiply } from '../../gl-renderer.js';
+import { localCamera } from '../../actor.js';
 import {
   CleanupSessionStore,
   SPLAT_DELETED,
@@ -42,6 +43,15 @@ import {
   cleanExportInBrowser,
   pickCleanSaveTarget,
 } from './clean-exporter.js';
+import {
+  findIsolatedIslands,
+  floodFillFromSeed,
+  pickSplatByRayCpu,
+} from './magic-wand.js';
+import {
+  sampleSplatAttributes,
+  selectByEyedropper,
+} from './eyedropper.js';
 
 const $ = id => document.getElementById(id);
 const fmtInt = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
@@ -58,7 +68,8 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   let gizmoRenderer = null;
 
   let active = false;
-  let tool = 'view'; // 'view' | 'rect' | 'brush' | 'lasso' | 'polygon' | 'volume'
+  let tool = 'view'; // 'view' | 'rect' | 'brush' | 'lasso' | 'polygon' | 'volume' | 'wand' | 'eyedropper'
+  let vizMode = 0; // 0=Normal, 1=Centers, 2=Rings, 3=X-Ray
   let setOpOverride = 'set'; // UI default set-op; Shift/Ctrl/Alt modifiers dynamically override
   let brushRadius = 36;
   let spaceHeld = false;
@@ -69,6 +80,35 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   let lastSyncedCount = 0;
   let lastStateUploadMs = 0;
   let lastSelectionMs = 0;
+
+  // Phase 2: Seed Pick + Flood Fill Magic Wand + Eyedropper state
+  let lastSeed = null;
+  let lastPickMs = 0;
+  let lastWandInfo = null;
+  let lastIslandInfo = null;
+  let lastEyedropperInfo = null;
+  let cachedGridKey = '';
+  let cachedGrid = null;
+  const wandCfg = {
+    radius: 0.06,
+    scaleMultiplier: 1.5,
+    useColorTolerance: true,
+    colorTolerance: 24,
+    useOpacityTolerance: true,
+    opacityTolerance: 0.25,
+    maxSplats: 120000,
+    islandRadius: 0.06,
+    maxIslandSize: 300,
+  };
+  const eyedropperCfg = {
+    colorSpace: 'lab',
+    tolerance: 20,
+    useMaxOpacity: false,
+    maxOpacity: 0.45,
+    useMinScale: false,
+    minMaxScale: 0.015,
+    spatialScope: 'all',
+  };
 
   // 2D Interactive drawing state
   let pointerState = null; // { kind, pointerId, startX, startY, curX, curY, points, mode, handle }
@@ -269,14 +309,87 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     for (const btn of $('cwToolButtons').querySelectorAll('button[data-tool]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
     }
+    for (const btn of $('cwVizButtons').querySelectorAll('button[data-viz]')) {
+      btn.setAttribute('aria-pressed', String(Number(btn.dataset.viz) === vizMode));
+    }
     for (const btn of $('cwSetOpButtons').querySelectorAll('button[data-op]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.op === setOpOverride));
     }
     $('cwBrushRow').hidden = tool !== 'brush';
     $('cwBrushRadiusVal').textContent = brushRadius + 'px';
     $('cwBrushRadius').value = String(brushRadius);
-    canvas.classList.toggle('cw-cursor-crosshair', active && (tool === 'rect' || tool === 'lasso' || tool === 'polygon'));
+    const crosshairTool = tool === 'rect' || tool === 'lasso' || tool === 'polygon' || tool === 'wand' || tool === 'eyedropper';
+    canvas.classList.toggle('cw-cursor-crosshair', active && crosshairTool);
     canvas.classList.toggle('cw-cursor-none', active && tool === 'brush' && !spaceHeld);
+  }
+
+  function setVizMode(mode) {
+    vizMode = ((Number(mode) | 0) % 4 + 4) % 4;
+    const { actor } = getContext();
+    if (actor?.renderer) {
+      actor.renderer.inspectVizMode = active ? vizMode : 0;
+    }
+    syncToolbarUi();
+    onInvalidate();
+  }
+
+  function syncSeedUi() {
+    const swatch = $('cwSeedSwatch');
+    const idEl = $('cwSeedId');
+    const metaEl = $('cwSeedMeta');
+    const eyeSwatch = $('cwEyeSwatch');
+    const eyeMeta = $('cwEyeColorText');
+    if (!lastSeed) {
+      if (swatch) swatch.style.background = '#1b2632';
+      if (eyeSwatch) eyeSwatch.style.background = '#1b2632';
+      if (idEl) idEl.textContent = '未拾取种子点';
+      if (metaEl) metaEl.textContent = '使用魔棒(O)或吸色器(Ctrl+E)点击画布拾取';
+      if (eyeMeta) eyeMeta.textContent = '点击画布吸取目标颜色';
+      $('cwEyedropperApply').disabled = true;
+      $('cwEyedropperDelete').disabled = true;
+      return;
+    }
+    if (swatch) swatch.style.background = lastSeed.hex;
+    if (eyeSwatch) eyeSwatch.style.background = lastSeed.hex;
+    const [r, g, b] = lastSeed.rgb.map(v => Math.round(v * 255));
+    const [L, a, bb] = lastSeed.lab;
+    const [px, py, pz] = lastSeed.pos;
+    if (idEl) idEl.textContent = `#${lastSeed.index.toLocaleString('en-US')} · ${lastSeed.hex.toUpperCase()} (${lastPickMs.toFixed(2)}ms)`;
+    if (metaEl) {
+      metaEl.textContent = `α=${lastSeed.alpha.toFixed(3)} · sMax=${lastSeed.maxScale.toFixed(4)}m · (${px.toFixed(2)}, ${py.toFixed(2)}, ${pz.toFixed(2)})`;
+    }
+    if (eyeMeta) {
+      eyeMeta.textContent = `RGB(${r},${g},${b}) · Lab(${L.toFixed(0)},${a.toFixed(0)},${bb.toFixed(0)})`;
+    }
+    $('cwEyedropperApply').disabled = false;
+    $('cwEyedropperDelete').disabled = false;
+  }
+
+  function syncPhase2ControlInputs() {
+    $('cwWandRadius').value = String(wandCfg.radius);
+    $('cwWandRadiusVal').textContent = wandCfg.radius.toFixed(2) + 'm';
+    $('cwWandColorEnable').checked = wandCfg.useColorTolerance;
+    $('cwWandColorTol').value = String(wandCfg.colorTolerance);
+    $('cwWandColorTolVal').textContent = 'ΔE ' + Math.round(wandCfg.colorTolerance);
+    $('cwWandOpaEnable').checked = wandCfg.useOpacityTolerance;
+    $('cwWandOpaTol').value = String(wandCfg.opacityTolerance);
+    $('cwWandOpaTolVal').textContent = wandCfg.opacityTolerance.toFixed(2);
+    $('cwIslandRadius').value = String(wandCfg.islandRadius);
+    $('cwIslandMaxSize').value = String(wandCfg.maxIslandSize);
+
+    $('cwEyeSpace').value = eyedropperCfg.colorSpace;
+    $('cwEyeTol').max = eyedropperCfg.colorSpace === 'lab' ? '100' : '1';
+    $('cwEyeTol').step = eyedropperCfg.colorSpace === 'lab' ? '1' : '0.01';
+    $('cwEyeTol').value = String(eyedropperCfg.tolerance);
+    $('cwEyeTolVal').textContent = eyedropperCfg.colorSpace === 'lab'
+      ? ('ΔE ' + Math.round(eyedropperCfg.tolerance))
+      : eyedropperCfg.tolerance.toFixed(2);
+    $('cwEyeMaxOpaEnable').checked = eyedropperCfg.useMaxOpacity;
+    $('cwEyeMaxOpa').value = String(eyedropperCfg.maxOpacity);
+    $('cwEyeMinScaleEnable').checked = eyedropperCfg.useMinScale;
+    $('cwEyeMinScale').value = String(eyedropperCfg.minMaxScale);
+    $('cwEyeScope').value = eyedropperCfg.spatialScope;
+    syncSeedUi();
   }
 
   function syncVolumeInputs() {
@@ -741,6 +854,198 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   }
 
   // -------------------------------------------------------------------------
+  // Phase 2: GPU ID Pick + 3D Flood Fill Magic Wand + Isolated Islands + Eyedropper
+  // -------------------------------------------------------------------------
+
+  async function pickAtNormalized(normX, normY) {
+    const { actor, lastFrame } = getContext();
+    const key = currentFrameKey();
+    if (!actor?.metrics?.ready || !lastFrame?.slot || !lastFrame?.model || key < 0) {
+      return { index: -1, source: 'none', pickMs: 0, sample: null };
+    }
+    const soa = await getSoaForKey(key);
+    if (!soa) return { index: -1, source: 'none', pickMs: 0, sample: null };
+    const buf = store.ensureFrame(key, soa.count);
+    uploadStateToGpu(false);
+    const { view, projection } = camera.matrices();
+    const eye = localCamera(lastFrame.model, view).eye;
+
+    let idx = -1;
+    let source = 'gpu';
+    const t0 = performance.now();
+    if (typeof actor.renderer?.pickSplatAt === 'function') {
+      idx = actor.renderer.pickSplatAt(
+        lastFrame.slot, projection, view, lastFrame.model, eye,
+        lastFrame.local || 0, normX, normY, canvas.width, canvas.height
+      );
+      lastPickMs = actor.renderer.lastPickMs || (performance.now() - t0);
+    }
+    // CPU ray fallback only if GPU pick wasn't available
+    if (idx < 0 && typeof actor.renderer?.pickSplatAt !== 'function') {
+      source = 'cpu';
+      const pos = getActivePositions(soa);
+      const mvp = multiply(projection, multiply(view, lastFrame.model));
+      idx = pickSplatByRayCpu(
+        pos, soa.scale, soa.alpha, buf.data, soa.count, mvp,
+        canvas.clientWidth, canvas.clientHeight,
+        normX * canvas.clientWidth, normY * canvas.clientHeight
+      );
+      lastPickMs = performance.now() - t0;
+    }
+
+    if (idx >= 0 && idx < soa.count) {
+      const pos = getActivePositions(soa);
+      lastSeed = sampleSplatAttributes(soa, idx, pos);
+      syncSeedUi();
+      return { index: idx, source, pickMs: lastPickMs, sample: lastSeed };
+    }
+    return { index: -1, source, pickMs: lastPickMs, sample: null };
+  }
+
+  async function runMagicWandAtSeed(seedIndex, mode = setOpOverride) {
+    const key = currentFrameKey();
+    if (key < 0 || seedIndex < 0) return null;
+    const soa = await getSoaForKey(key);
+    if (!soa || seedIndex >= soa.count) return null;
+    const buf = store.ensureFrame(key, soa.count);
+    const pos = getActivePositions(soa);
+    const timeMask = getCurrentTimeMask(soa, key);
+    lastSeed = sampleSplatAttributes(soa, seedIndex, pos);
+
+    const gridKey = `${key}:${wandCfg.radius.toFixed(4)}:${wandCfg.scaleMultiplier.toFixed(2)}`;
+    const reuseGrid = cachedGridKey === gridKey ? cachedGrid : null;
+
+    const res = floodFillFromSeed(soa, buf.data, seedIndex, {
+      pos,
+      radius: wandCfg.radius,
+      scaleMultiplier: wandCfg.scaleMultiplier,
+      useColorTolerance: wandCfg.useColorTolerance,
+      colorTolerance: wandCfg.colorTolerance,
+      useOpacityTolerance: wandCfg.useOpacityTolerance,
+      opacityTolerance: wandCfg.opacityTolerance,
+      maxSplats: wandCfg.maxSplats,
+      timeMask,
+      grid: reuseGrid,
+    });
+    if (res.grid) {
+      cachedGrid = res.grid;
+      cachedGridKey = gridKey;
+    }
+    lastSelectionMs = res.elapsedMs;
+    lastWandInfo = {
+      seedIndex,
+      matchedCount: res.count,
+      hitLimit: res.hitLimit,
+      elapsedMs: +res.elapsedMs.toFixed(2),
+      gridBuildMs: +res.gridBuildMs.toFixed(2),
+    };
+    $('cwWandResultText').textContent =
+      `魔棒命中 ${fmtInt(res.count)} 点${res.hitLimit ? '（达上限）' : ''} · ${res.elapsedMs.toFixed(1)} ms`;
+    const diff = buf.applySelection(res.indices, mode, timeMask);
+    syncSeedUi();
+    commitAndSync('3D Magic Wand Flood Fill', key, diff);
+    return lastWandInfo;
+  }
+
+  async function runIsolatedIslands(mode = setOpOverride, directDelete = false) {
+    const key = currentFrameKey();
+    if (key < 0) return null;
+    const soa = await getSoaForKey(key);
+    if (!soa) return null;
+    const buf = store.ensureFrame(key, soa.count);
+    const pos = getActivePositions(soa);
+    const timeMask = getCurrentTimeMask(soa, key);
+
+    const res = findIsolatedIslands(soa, buf.data, {
+      pos,
+      radius: wandCfg.islandRadius,
+      maxIslandSize: wandCfg.maxIslandSize,
+      timeMask,
+    });
+    lastSelectionMs = res.elapsedMs;
+    lastIslandInfo = {
+      islandCount: res.islandCount,
+      totalIslandsPoints: res.totalIslandsPoints,
+      mainComponentSize: res.mainComponentSize,
+      componentCount: res.componentCount,
+      elapsedMs: +res.elapsedMs.toFixed(2),
+    };
+    $('cwWandResultText').textContent =
+      `孤立岛 ${fmtInt(res.islandCount)} 个（共 ${fmtInt(res.totalIslandsPoints)} 点，主体 ${fmtInt(res.mainComponentSize)}）· ${res.elapsedMs.toFixed(1)} ms`;
+
+    let diff;
+    if (directDelete) {
+      const hitSet = new Uint8Array(soa.count);
+      for (let k = 0; k < res.indices.length; k++) hitSet[res.indices[k]] = 1;
+      diff = buf.deleteWhere(i => hitSet[i] !== 0, timeMask);
+    } else {
+      diff = buf.applySelection(res.indices, mode, timeMask);
+    }
+    commitAndSync(directDelete ? 'Delete Isolated Islands' : 'Select Isolated Islands', key, diff);
+    return lastIslandInfo;
+  }
+
+  async function runEyedropperAtSeed(seedOrIndex = null, mode = setOpOverride, directDelete = false) {
+    const key = currentFrameKey();
+    if (key < 0) return null;
+    const soa = await getSoaForKey(key);
+    if (!soa) return null;
+    const buf = store.ensureFrame(key, soa.count);
+    const pos = getActivePositions(soa);
+    const timeMask = getCurrentTimeMask(soa, key);
+
+    let sample = lastSeed;
+    if (typeof seedOrIndex === 'number' && seedOrIndex >= 0 && seedOrIndex < soa.count) {
+      sample = sampleSplatAttributes(soa, seedOrIndex, pos);
+      lastSeed = sample;
+    } else if (seedOrIndex && typeof seedOrIndex === 'object') {
+      sample = seedOrIndex;
+      lastSeed = sample;
+    }
+    if (!sample) return null;
+
+    const { lastFrame } = getContext();
+    const { view, projection } = camera.matrices();
+    const mvp = lastFrame?.model ? multiply(projection, multiply(view, lastFrame.model)) : null;
+
+    const res = selectByEyedropper(soa, buf.data, sample, {
+      colorSpace: eyedropperCfg.colorSpace,
+      tolerance: eyedropperCfg.tolerance,
+      useMaxOpacity: eyedropperCfg.useMaxOpacity,
+      maxOpacity: eyedropperCfg.maxOpacity,
+      useMinScale: eyedropperCfg.useMinScale,
+      minMaxScale: eyedropperCfg.minMaxScale,
+      spatialScope: eyedropperCfg.spatialScope,
+      volume,
+      modelMatrix: lastFrame?.model || null,
+      mvp,
+      pos,
+      timeMask,
+    });
+    lastSelectionMs = res.elapsedMs;
+    lastEyedropperInfo = {
+      seedIndex: sample.index,
+      hex: sample.hex,
+      matchedCount: res.count,
+      elapsedMs: +res.elapsedMs.toFixed(2),
+    };
+    $('cwEyeResultText').textContent =
+      `吸色命中 ${fmtInt(res.count)} 点（已跳过锁定/隐藏点）· ${res.elapsedMs.toFixed(1)} ms`;
+
+    let diff;
+    if (directDelete) {
+      const hitSet = new Uint8Array(soa.count);
+      for (let k = 0; k < res.indices.length; k++) hitSet[res.indices[k]] = 1;
+      diff = buf.deleteWhere(i => hitSet[i] !== 0, timeMask);
+    } else {
+      diff = buf.applySelection(res.indices, mode, timeMask);
+    }
+    syncSeedUi();
+    commitAndSync(directDelete ? 'Eyedropper Delete' : 'Eyedropper Select', key, diff);
+    return lastEyedropperInfo;
+  }
+
+  // -------------------------------------------------------------------------
   // Pure-Web Clean Export
   // -------------------------------------------------------------------------
 
@@ -880,6 +1185,24 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     if (tool === 'view' || tool === 'volume') return;
     const mode = resolveEffectiveSetOp(e);
 
+    if (tool === 'wand' || tool === 'eyedropper') {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      const activeTool = tool;
+      pickAtNormalized(normX, normY).then(hit => {
+        if (hit.index < 0) {
+          if (activeTool === 'wand') $('cwWandResultText').textContent = '未命中可见点（点击背景）';
+          else $('cwEyeResultText').textContent = '未命中可见点（点击背景）';
+          return;
+        }
+        if (activeTool === 'wand') runMagicWandAtSeed(hit.index, mode);
+        else runEyedropperAtSeed(hit.sample, mode, false);
+      });
+      return;
+    }
+
     if (tool === 'polygon') {
       e.preventDefault();
       if (polygonPoints.length >= 3 && Math.hypot(pt.x - polygonPoints[0].x, pt.y - polygonPoints[0].y) <= 12) {
@@ -1013,15 +1336,22 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     if (!active) {
       polygonPoints = [];
       pointerState = null;
-      getContext().actor?.renderer?.clearSplatState?.();
+      const renderer = getContext().actor?.renderer;
+      if (renderer) {
+        renderer.clearSplatState?.();
+        renderer.inspectVizMode = 0;
+      }
       redraw2DOverlay();
       onInvalidate();
       return;
     }
     $('cwCleanExportName').value = defaultCleanExportName();
+    const renderer = getContext().actor?.renderer;
+    if (renderer) renderer.inspectVizMode = vizMode;
     syncToolbarUi();
     syncVolumeInputs();
     syncTimeScopeUi();
+    syncPhase2ControlInputs();
     uploadStateToGpu(true);
     syncStatsUi();
     refreshDataPanel();
@@ -1043,6 +1373,60 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     redraw2DOverlay();
     onInvalidate();
   };
+
+  $('cwVizButtons').onclick = e => {
+    const btn = e.target.closest('button[data-viz]');
+    if (!btn) return;
+    setVizMode(Number(btn.dataset.viz));
+  };
+
+  // Phase 2: Magic Wand & Isolated Islands controls
+  $('cwWandRadius').oninput = () => {
+    wandCfg.radius = Math.max(0.005, Number($('cwWandRadius').value) || 0.06);
+    $('cwWandRadiusVal').textContent = wandCfg.radius.toFixed(2) + 'm';
+  };
+  $('cwWandColorEnable').onchange = () => { wandCfg.useColorTolerance = $('cwWandColorEnable').checked; };
+  $('cwWandColorTol').oninput = () => {
+    wandCfg.colorTolerance = Math.max(0, Number($('cwWandColorTol').value) || 24);
+    $('cwWandColorTolVal').textContent = 'ΔE ' + Math.round(wandCfg.colorTolerance);
+  };
+  $('cwWandOpaEnable').onchange = () => { wandCfg.useOpacityTolerance = $('cwWandOpaEnable').checked; };
+  $('cwWandOpaTol').oninput = () => {
+    wandCfg.opacityTolerance = Math.max(0, Math.min(1, Number($('cwWandOpaTol').value) || 0.25));
+    $('cwWandOpaTolVal').textContent = wandCfg.opacityTolerance.toFixed(2);
+  };
+  $('cwIslandRadius').onchange = () => {
+    wandCfg.islandRadius = Math.max(0.005, Number($('cwIslandRadius').value) || 0.06);
+  };
+  $('cwIslandMaxSize').onchange = () => {
+    wandCfg.maxIslandSize = Math.max(1, Math.floor(Number($('cwIslandMaxSize').value) || 300));
+  };
+  $('cwIslandSelect').onclick = e => runIsolatedIslands(resolveEffectiveSetOp(e), false);
+  $('cwIslandDelete').onclick = () => runIsolatedIslands('set', true);
+
+  // Phase 2: Eyedropper controls
+  $('cwEyeSpace').onchange = () => {
+    eyedropperCfg.colorSpace = $('cwEyeSpace').value;
+    eyedropperCfg.tolerance = eyedropperCfg.colorSpace === 'lab' ? 20 : 0.16;
+    syncPhase2ControlInputs();
+  };
+  $('cwEyeTol').oninput = () => {
+    eyedropperCfg.tolerance = Math.max(0, Number($('cwEyeTol').value) || 0);
+    $('cwEyeTolVal').textContent = eyedropperCfg.colorSpace === 'lab'
+      ? ('ΔE ' + Math.round(eyedropperCfg.tolerance))
+      : eyedropperCfg.tolerance.toFixed(2);
+  };
+  $('cwEyeMaxOpaEnable').onchange = () => { eyedropperCfg.useMaxOpacity = $('cwEyeMaxOpaEnable').checked; };
+  $('cwEyeMaxOpa').onchange = () => {
+    eyedropperCfg.maxOpacity = Math.max(0, Math.min(1, Number($('cwEyeMaxOpa').value) || 0.45));
+  };
+  $('cwEyeMinScaleEnable').onchange = () => { eyedropperCfg.useMinScale = $('cwEyeMinScaleEnable').checked; };
+  $('cwEyeMinScale').onchange = () => {
+    eyedropperCfg.minMaxScale = Math.max(0, Number($('cwEyeMinScale').value) || 0.015);
+  };
+  $('cwEyeScope').onchange = () => { eyedropperCfg.spatialScope = $('cwEyeScope').value; };
+  $('cwEyedropperApply').onclick = e => runEyedropperAtSeed(lastSeed, resolveEffectiveSetOp(e), false);
+  $('cwEyedropperDelete').onclick = () => runEyedropperAtSeed(lastSeed, 'set', true);
 
   $('cwSetOpButtons').onclick = e => {
     const btn = e.target.closest('button[data-op]');
@@ -1282,6 +1666,14 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       runStateCommand('redo');
       return true;
     }
+    if ((e.ctrlKey || e.metaKey) && key === 'e') {
+      e.preventDefault();
+      tool = 'eyedropper';
+      polygonPoints = [];
+      syncToolbarUi();
+      redraw2DOverlay();
+      return true;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1307,7 +1699,12 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       apply2DPolygonSelection(pts, setOpOverride, '2D Polygon Select');
       return true;
     }
-    const toolMap = { v: 'view', r: 'rect', b: 'brush', l: 'lasso', p: 'polygon', g: 'volume' };
+    if (key === 'v') {
+      e.preventDefault();
+      setVizMode((vizMode + 1) % 4);
+      return true;
+    }
+    const toolMap = { q: 'view', r: 'rect', b: 'brush', l: 'lasso', p: 'polygon', g: 'volume', o: 'wand' };
     if (toolMap[key]) {
       e.preventDefault();
       tool = toolMap[key];
@@ -1355,6 +1752,10 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     handleKeyDown,
     onAssetLoaded(seq) {
       soaCache.clear();
+      cachedGrid = null;
+      cachedGridKey = '';
+      lastSeed = null;
+      lastWandInfo = lastIslandInfo = lastEyedropperInfo = null;
       lastSyncedKey = null;
       lastSyncedCount = 0;
       lastCleanExport = null;
@@ -1363,7 +1764,10 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       $('cleanupToggle').disabled = false;
       $('cwCleanExportName').value = defaultCleanExportName();
       syncTimeScopeUi();
+      syncSeedUi();
       if (active) {
+        const renderer = getContext().actor?.renderer;
+        if (renderer) renderer.inspectVizMode = vizMode;
         uploadStateToGpu(true);
         syncStatsUi();
         refreshDataPanel();
@@ -1371,6 +1775,10 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     },
     onAssetClosed() {
       soaCache.clear();
+      cachedGrid = null;
+      cachedGridKey = '';
+      lastSeed = null;
+      vizMode = 0;
       store.reset(1, 1);
       lastSyncedKey = null;
       lastSyncedCount = 0;
@@ -1380,6 +1788,7 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       volume.visible = false;
       $('cleanupToggle').disabled = true;
       setCleanExportStatus('', '');
+      syncSeedUi();
       if (active) setActive(false);
     },
     syncCurrentFrame() {
@@ -1422,12 +1831,18 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       return {
         active,
         tool,
+        vizMode,
         setOpOverride,
         brushRadius,
         frameKey: key,
         counts: buf ? buf.getCounts() : null,
         lastStateUploadMs,
         lastSelectionMs,
+        lastPickMs,
+        lastSeed,
+        lastWandInfo,
+        lastIslandInfo,
+        lastEyedropperInfo,
         undoDepth: store.history.undoDepth,
         redoDepth: store.history.redoDepth,
         historyBytes: store.history.memoryBytes(),
@@ -1450,13 +1865,20 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     // Direct helpers for automated E2E precision & performance benchmarking
     store,
     volume,
+    wandCfg,
+    eyedropperCfg,
     setTool: t => { tool = t; syncToolbarUi(); redraw2DOverlay(); },
+    setVizMode,
     setSetOp: op => { setOpOverride = op; syncToolbarUi(); },
     fitVolumeToSubject,
     runVolumeAction,
     runStateCommand,
     apply1DSelection,
     apply2DHeatmapSelection,
+    pickAtNormalized,
+    runMagicWandAtSeed,
+    runIsolatedIslands,
+    runEyedropperAtSeed,
     runCleanExport,
     replayCleanExport,
     refreshDataPanel,
