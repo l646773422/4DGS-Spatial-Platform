@@ -115,5 +115,49 @@ namespace Lumina.Core
             float t = ComputeCloudClock(clockSec, reducedMotion);
             return (t * p.DriftSpeedU, t * p.DriftSpeedV);
         }
+
+        /// <summary>
+        /// Resolves natural per-stage / per-layer cloud opacity so alpine and karst clouds read as soft,
+        /// translucent atmospheric mist rather than opaque white cutouts.
+        /// In xiata-ancient-path, the central mountain ridge layer (m_Flowmapyun_2 / cloud_02) is softened
+        /// heavily to eliminate the harsh white creased strip across the valley peaks.
+        /// </summary>
+        public static float ResolveCloudOpacity(string stageId, string matName, string nodeName)
+        {
+            string stg = (stageId ?? "").Trim().ToLowerInvariant();
+            string mn = (matName ?? "").Trim().ToLowerInvariant();
+            string nn = (nodeName ?? "").Trim().ToLowerInvariant();
+
+            if (stg == "xiata-ancient-path")
+            {
+                if (mn.Contains("flowmapyun_2") || nn.Contains("cloud_02"))
+                    return 0.16f;
+                return 0.26f;
+            }
+            if (stg == "yangshuo-karst")
+            {
+                return 0.48f;
+            }
+            if (stg == "seychelles-beach")
+            {
+                return 0.52f;
+            }
+            return 0.50f;
+        }
+
+        /// <summary>
+        /// Suppresses overlapping duplicate cloud cards that intersect at oblique angles and create
+        /// diagonal white crease lines (specifically the second cloud_02 card on xiata-ancient-path's
+        /// central mountain ridge).
+        /// </summary>
+        public static bool ShouldHideOverlappingCloudNode(string stageId, string nodeName, int sameNameIndex)
+        {
+            if (sameNameIndex < 1) return false;
+            string stg = (stageId ?? "").Trim().ToLowerInvariant();
+            string nn = (nodeName ?? "").Trim().ToLowerInvariant();
+            if (stg == "xiata-ancient-path" && nn.Contains("cloud_02"))
+                return true;
+            return false;
+        }
     }
 }

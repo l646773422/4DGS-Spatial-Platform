@@ -14,6 +14,7 @@ Shader "Lumina/SpatialEnvUnlit"
         _IsTransparent ("Is Transparent", Float) = 0.0
         _UseVertexColor ("Use Vertex Color", Float) = 0.0
         _CloudClock ("Cloud Clock", Float) = 0.0
+        _CloudOpacity ("Cloud Opacity", Range(0, 1)) = 0.50
         _CloudParams ("Cloud (Enabled, DriftU, DriftV, FlowStrength)", Vector) = (0, 0, 0, 0)
         _CloudFlowParams ("Cloud Flow (TimeScale, FlowOffset, FlowDirX, FlowDirY)", Vector) = (0.05, 0.5, 2.0, 1.0)
         _HasCloudFlowMap ("Has Cloud Flow Map", Float) = 0.0
@@ -65,6 +66,7 @@ Shader "Lumina/SpatialEnvUnlit"
                 float _IsTransparent;
                 float _UseVertexColor;
                 float _CloudClock;
+                float _CloudOpacity;
                 float4 _CloudParams;
                 float4 _CloudFlowParams;
                 float _HasCloudFlowMap;
@@ -148,13 +150,17 @@ Shader "Lumina/SpatialEnvUnlit"
                     float4 s1 = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, uv1, 0.0);
                     float4 flowTex = lerp(s1, s0, blendW);
 
-                    // Soft static silhouette envelope guarantees 0.0 alpha at mesh edges (zero paper-card cuts)
+                    // Soft static silhouette envelope + smooth UV border vignette guarantee 0.0 alpha at mesh
+                    // borders (eliminating diagonal geometric creases and paper-card seams completely).
                     float staticA = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, IN.uv, 1.5).a;
-                    float envMask = smoothstep(0.01, 0.24, staticA);
+                    float envMask = smoothstep(0.04, 0.42, staticA);
+                    float2 edgeDist = min(rawUv, 1.0 - rawUv);
+                    float uvFeather = smoothstep(0.0, 0.16, edgeDist.x) * smoothstep(0.0, 0.16, edgeDist.y);
 
-                    // Soft morning-mist luminance matching MaterialX cloud_color=(1,1,1) without dark grey fringes
-                    float3 mistRgb = lerp(flowTex.rgb, float3(0.94, 0.95, 0.97), 0.78);
-                    tex = float4(mistRgb, flowTex.a * maskEdge * envMask * 0.92);
+                    // Airy wispy atmospheric mist without blown-out flat white cardboard patches
+                    float3 mistRgb = lerp(flowTex.rgb, float3(0.89, 0.92, 0.96), 0.52);
+                    float wispyA = pow(saturate(flowTex.a), 1.35) * maskEdge * envMask * uvFeather * saturate(_CloudOpacity);
+                    tex = float4(mistRgb, wispyA);
                 }
                 else
                 {

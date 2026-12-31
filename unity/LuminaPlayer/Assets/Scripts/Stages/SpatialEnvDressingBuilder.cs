@@ -52,6 +52,7 @@ namespace Lumina.Stages
         private static readonly int IdGain = Shader.PropertyToID("_Gain");
         private static readonly int IdClock = Shader.PropertyToID("_Clock");
         private static readonly int IdCloudClock = Shader.PropertyToID("_CloudClock");
+        private static readonly int IdCloudOpacity = Shader.PropertyToID("_CloudOpacity");
         private static readonly int IdCloudParams = Shader.PropertyToID("_CloudParams");
         private static readonly int IdCloudFlowParams = Shader.PropertyToID("_CloudFlowParams");
         private static readonly int IdHasCloudFlowMap = Shader.PropertyToID("_HasCloudFlowMap");
@@ -180,6 +181,7 @@ namespace Lumina.Stages
 
             SpatialEnvGlbMetadata meta = SpatialEnvGlbMetadata.Parse(glbBytes);
             var replacedCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var cloudNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var transparentRenderers = new List<(MeshRenderer renderer, float dist, int? drawOrder, bool softOverlay)>();
 
             // Enforce crisp hardware anisotropic filtering globally while SpatialEnv stage is active
@@ -215,7 +217,13 @@ namespace Lumina.Stages
                     bool isSky = anySky || (matMeta != null && matMeta.SpatialSky);
                     if (isSky && matMeta != null) skyLayer = Math.Max(skyLayer, matMeta.SpatialSkyLayer);
 
-                    string cacheKey = $"{src.GetInstanceID()}|{(isSky ? 1 : 0)}";
+                    bool isCloudCandidate = !isSky && (matMeta?.Cloud != null
+                        || SpatialCloudMotion.IsCloudMaterialName(matMeta?.Name)
+                        || SpatialCloudMotion.IsCloudMaterialName(matName)
+                        || SpatialCloudMotion.IsCloudMaterialName(objName));
+                    string cacheKey = isCloudCandidate
+                        ? $"{src.GetInstanceID()}|0|{objName}"
+                        : $"{src.GetInstanceID()}|{(isSky ? 1 : 0)}";
                     if (!replacedCache.TryGetValue(cacheKey, out Material dst))
                     {
                         dst = BuildMaterial(src, matMeta, objName, rig, isSky, unlitSh, waterSh, flipSh, out bool isAnimatedCloud);
@@ -258,6 +266,13 @@ namespace Lumina.Stages
 
                 if (anyCloudOnRenderer && !anySky)
                 {
+                    cloudNameCounts.TryGetValue(objName, out int sameIdx);
+                    cloudNameCounts[objName] = sameIdx + 1;
+                    if (SpatialCloudMotion.ShouldHideOverlappingCloudNode(stageId, objName, sameIdx))
+                    {
+                        mr.enabled = false;
+                        continue;
+                    }
                     float phaseOff = (_cloudNodes.Count * 1.13f);
                     float amp = 2.6f + (_cloudNodes.Count % 3) * 0.9f;
                     _cloudNodes.Add((mr.transform, mr.transform.localPosition, phaseOff, amp));
@@ -638,6 +653,7 @@ namespace Lumina.Stages
                     dst.SetVector(IdCloudParams, new Vector4(1f, cloudParams.DriftSpeedU, cloudParams.DriftSpeedV, cloudParams.FlowStrength));
                     dst.SetVector(IdCloudFlowParams, new Vector4(cloudParams.TimeScale, cloudParams.FlowOffset, cloudParams.FlowDirX, cloudParams.FlowDirY));
                     dst.SetFloat(IdCloudClock, 0f);
+                    dst.SetFloat(IdCloudOpacity, SpatialCloudMotion.ResolveCloudOpacity(rig?.Id, src.name, nodeName));
 
                     Texture flowTex = src.HasProperty(IdGltfEmissive) ? src.GetTexture(IdGltfEmissive) : null;
                     if (flowTex != null && cloudParams.HasFlowMap)
