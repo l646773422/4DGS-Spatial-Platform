@@ -39,13 +39,16 @@ namespace Lumina.XR
         public TrackingOriginModeFlags ActiveTrackingOrigin { get; private set; } = TrackingOriginModeFlags.Unknown;
         public Vector3 LastHmdLocalPos { get; private set; }
         public Quaternion LastHmdLocalRot { get; private set; } = Quaternion.identity;
-        public Vector3 WorldEyePosition => xrCamera != null ? xrCamera.transform.position : (PremiereSeatFloorPos + Vector3.up * DeviceOriginFallbackEyeHeight);
+        public Vector3 ActiveSeatFloorPos => _activeSeatFloorPos;
+        public Vector3 WorldEyePosition => xrCamera != null ? xrCamera.transform.position : (_activeSeatFloorPos + Vector3.up * _activeDeviceFallbackEyeHeight);
 
         private readonly List<XRInputSubsystem> _inputSubsystems = new List<XRInputSubsystem>();
         private readonly List<InputDevice> _headDevices = new List<InputDevice>();
         private bool _xrInitialized;
         private bool _recenteredOnce;
         private float _originRetryTimer;
+        private Vector3 _activeSeatFloorPos = PremiereSeatFloorPos;
+        private float _activeDeviceFallbackEyeHeight = DeviceOriginFallbackEyeHeight;
 
         private void Awake()
         {
@@ -173,7 +176,7 @@ namespace Lumina.XR
             }
 
             _xrInitialized = true;
-            transform.SetPositionAndRotation(PremiereSeatFloorPos, Quaternion.identity);
+            transform.SetPositionAndRotation(_activeSeatFloorPos, Quaternion.identity);
             TryConfigureFloorOrigin();
             ApplyHmdPose();
         }
@@ -202,7 +205,7 @@ namespace Lumina.XR
             if (cameraOffset != null)
             {
                 bool isFloor = ActiveTrackingOrigin == TrackingOriginModeFlags.Floor;
-                cameraOffset.localPosition = isFloor ? Vector3.zero : new Vector3(0f, DeviceOriginFallbackEyeHeight, 0f);
+                cameraOffset.localPosition = isFloor ? Vector3.zero : new Vector3(0f, _activeDeviceFallbackEyeHeight, 0f);
                 cameraOffset.localRotation = Quaternion.identity;
             }
         }
@@ -245,10 +248,20 @@ namespace Lumina.XR
 
         /// <summary>
         /// Aligns the user's current 6DoF HMD horizontal position and facing yaw back onto
-        /// the Web Premiere audience seat (0, floor, -4.2) looking +Z toward the dancer.
+        /// the active stage audience seat (default (0, floor, -4.2), or seated sofa on coastal-retreat)
+        /// looking +Z toward the dancer.
         /// </summary>
-        public void RecenterToPremiereSeat()
+        public void RecenterToPremiereSeat(Vector3? seatFloorOverride = null, float? deviceFallbackEyeHeightOverride = null)
         {
+            _activeSeatFloorPos = seatFloorOverride ?? PremiereSeatFloorPos;
+            _activeDeviceFallbackEyeHeight = deviceFallbackEyeHeightOverride ?? DeviceOriginFallbackEyeHeight;
+
+            if (cameraOffset != null && XRSettings.isDeviceActive)
+            {
+                bool isFloor = ActiveTrackingOrigin == TrackingOriginModeFlags.Floor;
+                cameraOffset.localPosition = isFloor ? Vector3.zero : new Vector3(0f, _activeDeviceFallbackEyeHeight, 0f);
+            }
+
             if (!XRSettings.isDeviceActive) return;
             ApplyHmdPose();
 
@@ -257,8 +270,8 @@ namespace Lumina.XR
             Vector3 rotatedHeadXZ = rigRot * new Vector3(LastHmdLocalPos.x, 0f, LastHmdLocalPos.z);
 
             transform.rotation = rigRot;
-            transform.position = PremiereSeatFloorPos - rotatedHeadXZ;
-            Debug.Log($"[Lumina.XR] Recentered 6DoF rig -> rigPos={transform.position:F2}, rigYaw={-headYaw:F1} deg, hmdLocal={LastHmdLocalPos:F2}");
+            transform.position = _activeSeatFloorPos - rotatedHeadXZ;
+            Debug.Log($"[Lumina.XR] Recentered 6DoF rig -> seat={_activeSeatFloorPos:F2}, rigPos={transform.position:F2}, rigYaw={-headYaw:F1} deg, hmdLocal={LastHmdLocalPos:F2}");
         }
 
         /// <summary>

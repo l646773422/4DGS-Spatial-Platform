@@ -1,7 +1,7 @@
 import {isNaturalReveal} from '../show-timing.js';
 import {CameraRig} from '../studio/camera.js';
 import {smooth} from './score.js';
-import {SEAT,FOCUS,SEAT_RADIUS} from './viewing-zone.js';
+import {SEAT,FOCUS,SEAT_RADIUS,seatForStage} from './viewing-zone.js';
 
 const BASE_FOV=49;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -24,10 +24,11 @@ export class TheatreCamera extends CameraRig{
   return true;
  }
  cut(){
+  const {seat,focus}=seatForStage(this.stage);
   this.yaw=this.pitch=0;
   this.mode=0;this.returning=null;
-  this.camera.position.fromArray(SEAT);
-  this.focus.fromArray(FOCUS);
+  this.camera.position.fromArray(seat);
+  this.focus.fromArray(this.stage==='cinema-lobby'?[0,1.48,0]:focus);
   this.camera.fov=BASE_FOV;
   this.notify(0,'观影位');
  }
@@ -56,9 +57,10 @@ export class TheatreCamera extends CameraRig{
  }
  view(w,h,time,line){
   const c=this.camera,still=this.reduced;
+  const {seat,focus}=seatForStage(this.stage);
   if(this.picoExact){
    const {yaw,pitch}=this;
-   c.position.fromArray(SEAT);
+   c.position.fromArray(seat);
    this.focus.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(c.position);
    c.fov=this.headsetFov?clamp(92-6*Math.max(0,w/h-2),88,92):BASE_FOV;
    return super.view(w,h,time);
@@ -66,15 +68,15 @@ export class TheatreCamera extends CameraRig{
   if(!this.editor&&time<line?.introDuration&&this.mode!==0)this.cut();
   if(this.returning){
    const {time:at,eye,target}=this.returning,k=smooth(0,450,performance.now()-at);
-   c.position.fromArray(SEAT).lerp(eye,1-k);
-   this.focus.fromArray(FOCUS).lerp(target,1-k);
+   c.position.fromArray(seat).lerp(eye,1-k);
+   this.focus.fromArray(this.stage==='cinema-lobby'?[0,1.48,0]:focus).lerp(target,1-k);
    if(k===1)this.cut();
   }
   if(this.mode!==0)return super.view(w,h,time);
   const narrow=Math.min(1,w/h/1.2);
-  c.position.fromArray(SEAT);
+  c.position.fromArray(seat);
   if(this.stage==='cinema-lobby')this.focus.set(0,1.48,0);
-  else this.focus.fromArray(FOCUS);
+  else this.focus.fromArray(focus);
   c.fov=BASE_FOV;
   // Gentle silky cinema FOV breath during the nebula traversal, rock-steady
   // framing during the grotto/folio hover, then soft transition into the main stage.

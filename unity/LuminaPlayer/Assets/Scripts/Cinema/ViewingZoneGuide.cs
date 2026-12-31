@@ -21,6 +21,22 @@ namespace Lumina.Cinema
         private GameObject _arcRoot;
         private Material _arcMat;
         private float _opacity;
+        private Vector3 _seatCenterUnity = new Vector3(0f, 0f, SeatZUnity);
+        private float _seatRadius = SeatRadius;
+        private float _maxZUnity = MinZUnity;
+
+        public void ConfigureForSeat(Vector3 seatCenterUnity, float radius, float maxZUnity)
+        {
+            _seatCenterUnity = seatCenterUnity;
+            _seatRadius = Mathf.Max(0.5f, radius);
+            _maxZUnity = maxZUnity;
+            if (_arcRoot != null)
+            {
+                _arcRoot.transform.localPosition = new Vector3(_seatCenterUnity.x, _seatCenterUnity.y + 0.012f, _seatCenterUnity.z);
+                float scale = _seatRadius / SeatRadius;
+                _arcRoot.transform.localScale = new Vector3(scale, 1f, scale);
+            }
+        }
 
         private void Awake()
         {
@@ -42,8 +58,10 @@ namespace Lumina.Cinema
             }
 
             Vector3 p = Camera.main.transform.position;
-            float radial = Mathf.Sqrt(p.x * p.x + (p.z - SeatZUnity) * (p.z - SeatZUnity));
-            IsOutsideZone = radial > SeatRadius || p.z > MinZUnity || p.y < MinY || p.y > MaxY;
+            float dx = p.x - _seatCenterUnity.x;
+            float dz = p.z - _seatCenterUnity.z;
+            float radial = Mathf.Sqrt(dx * dx + dz * dz);
+            IsOutsideZone = radial > _seatRadius || p.z > _maxZUnity || p.y < MinY || p.y > MaxY;
 
             float rate = IsOutsideZone ? (dt / 0.34f) : (-dt / 0.43f);
             _opacity = Mathf.Clamp01(_opacity + rate);

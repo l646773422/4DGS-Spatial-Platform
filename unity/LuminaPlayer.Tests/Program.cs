@@ -2373,15 +2373,69 @@ namespace Lumina.Tests
 
         private static void TestWave3CoastalRetreatAnchorAndXiataClouds()
         {
+            // Measured GLB geometry for ar/content/stages/coastal-retreat/premiere/stage.glb (Unity LH):
+            //   Back sofa (m_hbbs_shafa_2): X in [-2.653, +1.911], seat cushion Y=+0.372, backrest Z <= -3.00, front edge Z=-2.310
+            //   Round coffee table (m_hbbs_chaji_1): X in [-0.767, +0.405] (ctr -0.181), Y in [0.008, 0.483] (top 0.341), Z in [-0.931, +0.257]
+            //   Upper terrace deck (m_hbbs_kuangjia_1): Y=-0.008, Z in [+1.430, +2.618] (drops to -0.277 beyond +2.618)
+            //   LatinSolo 550-frame measured lower-body envelope: local Z in [-0.671, +0.540]
             var coastal = StageActorCasting.ResolveForStage("coastal-retreat");
             Float3 coastalUnity = MathUtil.StageRhToUnityLh(coastal.DefaultAnchorRh);
-            Assert(coastalUnity.Z <= -1.25f && coastalUnity.Z >= -1.80f,
-                $"coastal-retreat Unity anchor Z ({coastalUnity.Z:F2}) must sit cleanly between sofa (-2.31) and coffee table (-0.93)");
-            AssertNear(coastalUnity.X, 0f, 0.01f, "coastal-retreat anchor X");
-            AssertNear(coastalUnity.Y, 0f, 0.01f, "coastal-retreat anchor Y");
+            StageAudienceSeatSpec coastalSeat = StageActorCasting.ResolveAudienceSeat("coastal-retreat");
 
+            // 1. Audience must sit centrally on the back sofa (clear of backrest Z=-3.00 and behind sofa front Z=-2.31)
+            Assert(coastalSeat.DesktopEyePosUnity.Z > -3.00f && coastalSeat.DesktopEyePosUnity.Z < -2.31f,
+                $"coastal-retreat desktop eye Z ({coastalSeat.DesktopEyePosUnity.Z:F2}) must sit on main sofa cushion [-3.00, -2.31]");
+            Assert(coastalSeat.DesktopEyePosUnity.X > -1.20f && coastalSeat.DesktopEyePosUnity.X < 0.80f,
+                $"coastal-retreat desktop eye X ({coastalSeat.DesktopEyePosUnity.X:F2}) must sit centrally on back sofa");
+            Assert(coastalSeat.DesktopEyePosUnity.Y >= 1.10f && coastalSeat.DesktopEyePosUnity.Y <= 1.35f,
+                $"coastal-retreat seated eye Y ({coastalSeat.DesktopEyePosUnity.Y:F2}) must be natural seated height above 0.372m cushion");
+            AssertNear(coastalSeat.XrSeatFloorPosUnity.X, coastalSeat.DesktopEyePosUnity.X, 0.01f, "coastal XR seat X");
+            AssertNear(coastalSeat.XrSeatFloorPosUnity.Z, coastalSeat.DesktopEyePosUnity.Z, 0.01f, "coastal XR seat Z");
+            AssertNear(coastalSeat.XrSeatFloorPosUnity.Y, 0.008f, 0.01f, "coastal XR seat carpet Y");
+
+            // 2. Dancer must perform on the outer side of the round coffee table (Z > +0.257) with >= 0.45m worst-case 550-frame clearance
+            const float tableOuterZ = 0.257f;
+            const float terraceDropZ = 2.618f;
+            const float latinWorstNegZ = -0.671f; // frame 214 table-level reach toward -Z
+            const float latinWorstPosZ = 0.540f;  // frame 358 full-body reach toward +Z
+            float minClearanceToTable = (coastalUnity.Z + latinWorstNegZ) - tableOuterZ;
+            float minMarginToTerraceEdge = terraceDropZ - (coastalUnity.Z + latinWorstPosZ);
+            Assert(coastalUnity.Z > tableOuterZ + 0.80f,
+                $"coastal-retreat dancer Unity Z ({coastalUnity.Z:F2}) must stand cleanly outside coffee table (+0.257)");
+            Assert(minClearanceToTable >= 0.45f,
+                $"coastal-retreat 550-frame worst-case coffee-table clearance ({minClearanceToTable:F3}m) must be >= 0.45m");
+            Assert(minMarginToTerraceEdge >= 0.45f,
+                $"coastal-retreat 550-frame terrace drop-off margin ({minMarginToTerraceEdge:F3}m) must be >= 0.45m");
+            AssertNear(coastalUnity.X, -0.18f, 0.05f, "coastal-retreat dancer X aligned to coffee table axis");
+            AssertNear(coastalUnity.Y, -0.008f, 0.015f, "coastal-retreat dancer grounded on terrace/carpet Y");
+
+            // 3. Four-layer depth ordering: Sofa (Audience) < Coffee Table < Dancer < Terrace Edge
+            Assert(coastalSeat.DesktopEyePosUnity.Z < -0.931f && -0.931f < tableOuterZ && tableOuterZ < coastalUnity.Z && coastalUnity.Z < terraceDropZ,
+                "coastal-retreat must preserve strict 4-layer depth: sofa -> coffee table -> dancer -> terrace edge");
+
+            // 4. Sightline from seated sofa eye over coffee table outer rim (+0.257, Y=0.341) must clear dancer's feet!
+            float slopeOverTable = (0.341f - coastalSeat.DesktopEyePosUnity.Y) / (tableOuterZ - coastalSeat.DesktopEyePosUnity.Z);
+            float sightlineYAtDancer = coastalSeat.DesktopEyePosUnity.Y + slopeOverTable * (coastalUnity.Z - coastalSeat.DesktopEyePosUnity.Z);
+            Assert(sightlineYAtDancer <= 0.05f,
+                $"Seated sightline over coffee table must reveal dancer shoes (Y at dancer = {sightlineYAtDancer:F3}m)");
+
+            // 5. Reality Console desktop pose must stay clear of right chaise sofa (X >= 1.895, Z <= -0.440) and coffee table
+            Assert(coastalSeat.RealityConsoleDesktopPosUnity.X < 1.85f || coastalSeat.RealityConsoleDesktopPosUnity.Z > -0.30f,
+                "coastal-retreat desktop Reality Console must not clip right chaise sofa m_hbbs_shafa_3");
+
+            // 6. Shadow receiver coverage on outer terrace slab (m_hbbs_kuangjia_1) and carpet (m_hbbs_ditan_1) + WaterCutoffY safety
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("coastal-retreat", "m_hbbs_kuangjia_1", "OpaqueWorld", false, false, false, false, false),
+                "coastal-retreat outer terrace slab m_hbbs_kuangjia_1 must receive dynamic actor shadow");
+            var coastalRig = StageFusionLightingRigRegistry.GetRig("coastal-retreat");
+            Assert(coastalUnity.Y > coastalRig.WaterCutoffY + 0.25f,
+                $"coastal-retreat dancer floor Y ({coastalUnity.Y:F3}) must stay well above WaterCutoffY ({coastalRig.WaterCutoffY:F3})");
+
+            // 7. Non-coastal stages preserve standard Premiere seat (0, 1.55, -4.2) and origin anchor (0, 0, 0)
             var yangshuo = StageActorCasting.ResolveForStage("yangshuo-karst");
             AssertNear(yangshuo.DefaultAnchorRh.Z, 0f, 0.001f, "yangshuo anchor Z");
+            var defaultSeat = StageActorCasting.ResolveAudienceSeat("yangshuo-karst");
+            AssertNear(defaultSeat.DesktopEyePosUnity.Z, -4.2f, 0.001f, "default stage desktop seat Z");
+            AssertNear(defaultSeat.XrSeatFloorPosUnity.Z, -4.2f, 0.001f, "default stage XR seat Z");
 
             float xiataCloud2 = SpatialCloudMotion.ResolveCloudOpacity("xiata-ancient-path", "m_Flowmapyun_2", "cloud_02");
             float xiataCloud1 = SpatialCloudMotion.ResolveCloudOpacity("xiata-ancient-path", "m_Flowmapyun_1", "cloud_01");

@@ -382,10 +382,7 @@ namespace Lumina.Playback
                 stageDock.OnNextVenue += AdvanceToNextShow;
                 stageDock.OnRecenter += () =>
                 {
-                    if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
-                        xrOrigin.RecenterToPremiereSeat();
-                    else
-                        ResetDesktopCameraForStage(_blueprint?.StageId);
+                    ApplyStageAudienceSeat(_blueprint?.StageId);
                 };
                 stageDock.OnSwapActor += () => TriggerActorSwap();
                 stageDock.OnTogglePalm += () =>
@@ -947,6 +944,21 @@ namespace Lumina.Playback
                 propManager.ClearProps();
             }
 
+            StageAudienceSeatSpec lobbySeat = StageActorCasting.ResolveAudienceSeat(null);
+            viewingZoneGuide?.ConfigureForSeat(
+                new Vector3(lobbySeat.ViewingZoneCenterUnity.X, lobbySeat.ViewingZoneCenterUnity.Y, lobbySeat.ViewingZoneCenterUnity.Z),
+                lobbySeat.ViewingZoneRadius,
+                lobbySeat.ViewingZoneMaxZUnity);
+            gestureVfx?.SetStageConsoleLayout(
+                new Vector3(lobbySeat.RealityConsoleDesktopPosUnity.X, lobbySeat.RealityConsoleDesktopPosUnity.Y, lobbySeat.RealityConsoleDesktopPosUnity.Z),
+                new Vector3(lobbySeat.RealityConsoleXrPosUnity.X, lobbySeat.RealityConsoleXrPosUnity.Y, lobbySeat.RealityConsoleXrPosUnity.Z),
+                new Vector3(lobbySeat.XrSeatFloorPosUnity.X, lobbySeat.XrSeatFloorPosUnity.Y, lobbySeat.XrSeatFloorPosUnity.Z));
+            if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
+            {
+                xrOrigin.RecenterToPremiereSeat(
+                    new Vector3(lobbySeat.XrSeatFloorPosUnity.X, lobbySeat.XrSeatFloorPosUnity.Y, lobbySeat.XrSeatFloorPosUnity.Z),
+                    lobbySeat.XrDeviceFallbackEyeHeight);
+            }
             orbitCamera?.ResetToPremiereSeat(inCinemaLobby: true);
             worldHud?.SetVisibility(showDebugHud, inTheatre: false);
             cinemaLobby?.SetBuildVersionBanner(BuildVersionLobbyBanner, BuildBundleHealthy);
@@ -1012,10 +1024,7 @@ namespace Lumina.Playback
                     qualitySettingsPanel?.SetOpen(false);
                     worldHud?.SetVisibility(showDebugHud, inTheatre: true);
                     _input.ResetPinchArmed();
-                    if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
-                        xrOrigin.RecenterToPremiereSeat();
-                    else
-                        ResetDesktopCameraForStage(_blueprint?.StageId);
+                    ApplyStageAudienceSeat(_blueprint?.StageId);
                     nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
                     stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
                     xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
@@ -1976,21 +1985,38 @@ namespace Lumina.Playback
             _stageShadowWeight = 1.0f;
         }
 
-        public void ResetDesktopCameraForStage(string stageId)
+        public void ApplyStageAudienceSeat(string stageId)
         {
-            if (orbitCamera == null) return;
-            Float3 anchorRh = StageActorCasting.ResolveDefaultAnchorRh(stageId);
-            Float3 anchorUnity = MathUtil.StageRhToUnityLh(anchorRh);
-            if (anchorUnity.Z < -0.5f)
+            StageAudienceSeatSpec seat = StageActorCasting.ResolveAudienceSeat(stageId);
+            viewingZoneGuide?.ConfigureForSeat(
+                new Vector3(seat.ViewingZoneCenterUnity.X, seat.ViewingZoneCenterUnity.Y, seat.ViewingZoneCenterUnity.Z),
+                seat.ViewingZoneRadius,
+                seat.ViewingZoneMaxZUnity);
+            gestureVfx?.SetStageConsoleLayout(
+                new Vector3(seat.RealityConsoleDesktopPosUnity.X, seat.RealityConsoleDesktopPosUnity.Y, seat.RealityConsoleDesktopPosUnity.Z),
+                new Vector3(seat.RealityConsoleXrPosUnity.X, seat.RealityConsoleXrPosUnity.Y, seat.RealityConsoleXrPosUnity.Z),
+                new Vector3(seat.XrSeatFloorPosUnity.X, seat.XrSeatFloorPosUnity.Y, seat.XrSeatFloorPosUnity.Z));
+
+            if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
             {
-                // Forward terrace actor (e.g. coastal-retreat at Unity Z = -1.38 in front of round coffee table):
-                // aim slightly lower so full shoes + legs stand cleanly above the bottom dock with zero table clipping.
-                orbitCamera.ResetToPremiereSeat(inCinemaLobby: false, focusOverride: new Vector3(anchorUnity.X, 0.80f, anchorUnity.Z));
+                xrOrigin.RecenterToPremiereSeat(
+                    new Vector3(seat.XrSeatFloorPosUnity.X, seat.XrSeatFloorPosUnity.Y, seat.XrSeatFloorPosUnity.Z),
+                    seat.XrDeviceFallbackEyeHeight);
             }
             else
             {
-                orbitCamera.ResetToPremiereSeat(inCinemaLobby: false);
+                ResetDesktopCameraForStage(stageId);
             }
+        }
+
+        public void ResetDesktopCameraForStage(string stageId)
+        {
+            if (orbitCamera == null) return;
+            StageAudienceSeatSpec seat = StageActorCasting.ResolveAudienceSeat(stageId);
+            orbitCamera.ResetToPremiereSeat(
+                inCinemaLobby: false,
+                focusOverride: new Vector3(seat.DesktopFocusPosUnity.X, seat.DesktopFocusPosUnity.Y, seat.DesktopFocusPosUnity.Z),
+                seatOverride: new Vector3(seat.DesktopEyePosUnity.X, seat.DesktopEyePosUnity.Y, seat.DesktopEyePosUnity.Z));
         }
 
         private void SwitchToGsseq(SequenceStreamer streamer)
@@ -2475,7 +2501,8 @@ namespace Lumina.Playback
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
 
             // Wave 4.5: Smoothly fade stage shadow out in Palm Mode (0.25s) and skip pass completely at <= 0.001
-            float groundY = stageContainer != null ? stageContainer.position.y : 0f;
+            StageAudienceSeatSpec activeSeat = StageActorCasting.ResolveAudienceSeat(_blueprint?.StageId);
+            float groundY = (stageContainer != null ? stageContainer.position.y : 0f) + activeSeat.GroundY;
             float currentActorH = actorRenderer != null ? actorRenderer.targetHeightMeters : _stageActorReferenceHeight;
             float actorOpacityNow = actorRenderer != null ? actorRenderer.globalOpacity : 0f;
             bool inLiveStageShadow = !_inCinemaLobby && (!_lastOpening.HasPrologue || _lastOpening.StageReveal > 0.05f);

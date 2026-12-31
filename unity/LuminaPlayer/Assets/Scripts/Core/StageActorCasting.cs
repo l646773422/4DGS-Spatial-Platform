@@ -3,6 +3,47 @@ using System.Collections.Generic;
 
 namespace Lumina.Core
 {
+    public readonly struct StageAudienceSeatSpec
+    {
+        public readonly string StageId;
+        public readonly Float3 DesktopEyePosUnity;
+        public readonly Float3 DesktopFocusPosUnity;
+        public readonly Float3 XrSeatFloorPosUnity;
+        public readonly float XrDeviceFallbackEyeHeight;
+        public readonly Float3 ViewingZoneCenterUnity;
+        public readonly float ViewingZoneRadius;
+        public readonly float ViewingZoneMaxZUnity;
+        public readonly Float3 RealityConsoleDesktopPosUnity;
+        public readonly Float3 RealityConsoleXrPosUnity;
+        public readonly float GroundY;
+
+        public StageAudienceSeatSpec(
+            string stageId,
+            Float3 desktopEyePosUnity,
+            Float3 desktopFocusPosUnity,
+            Float3 xrSeatFloorPosUnity,
+            float xrDeviceFallbackEyeHeight,
+            Float3 viewingZoneCenterUnity,
+            float viewingZoneRadius,
+            float viewingZoneMaxZUnity,
+            Float3 realityConsoleDesktopPosUnity,
+            Float3 realityConsoleXrPosUnity,
+            float groundY)
+        {
+            StageId = stageId;
+            DesktopEyePosUnity = desktopEyePosUnity;
+            DesktopFocusPosUnity = desktopFocusPosUnity;
+            XrSeatFloorPosUnity = xrSeatFloorPosUnity;
+            XrDeviceFallbackEyeHeight = xrDeviceFallbackEyeHeight;
+            ViewingZoneCenterUnity = viewingZoneCenterUnity;
+            ViewingZoneRadius = viewingZoneRadius;
+            ViewingZoneMaxZUnity = viewingZoneMaxZUnity;
+            RealityConsoleDesktopPosUnity = realityConsoleDesktopPosUnity;
+            RealityConsoleXrPosUnity = realityConsoleXrPosUnity;
+            GroundY = groundY;
+        }
+    }
+
     public sealed class StageActorCastingPlan
     {
         public string StageId = "";
@@ -90,18 +131,64 @@ namespace Lumina.Core
 
         /// <summary>
         /// Stage-specific default actor anchor in Web RH coordinates (Unity LH negates Z).
-        /// For coastal-retreat, the round coffee table (m_hbbs_chaji_1) spans Unity LH Z in [-0.931, +0.257]
-        /// while the back sofa (m_hbbs_shafa_2) begins at Z = -2.310. Placing the dancer at RH (0, 0, +1.38)
-        /// -> Unity LH (0, 0, -1.38) places her 45cm clear in front of the coffee table and 93cm clear of the sofa,
-        /// eliminating lower-leg table clipping across all 550 dance frames.
+        /// For coastal-retreat (measured directly from ar/content/stages/coastal-retreat/premiere/stage.glb):
+        ///   - Main back sofa (m_hbbs_shafa_2): Unity X in [-2.653, +1.911], seat Y=+0.372, Z in [-3.372, -2.310]
+        ///   - Round coffee table (m_hbbs_chaji_1): Unity X in [-0.767, +0.405] (ctr -0.181),
+        ///     Y in [+0.008, +0.483] (tabletop 0.341, bowl rim 0.483), Z in [-0.931, +0.257] (ctr -0.337, r=0.596m)
+        ///   - Carpet (m_hbbs_ditan_1): Unity Y=+0.008, Z in [-3.593, +1.430]
+        ///   - Upper terrace deck (m_hbbs_kuangjia_1): Unity Y=-0.008, Z in [+1.430, +2.618] (drops to -0.277 at Z>2.618)
+        /// Placing the dancer at Web RH (-0.18, -0.008, -1.50) -> Unity LH (-0.18, -0.008, +1.50) centers her on
+        /// the coffee-table / ocean axis on the outer side of the coffee table:
+        ///   - >= 0.57m worst-case clearance from coffee table outer edge (+0.257) across all 550 LatinSolo frames
+        ///   - >= 0.57m safety margin inside upper terrace drop-off (+2.618) across all 550 frames
+        ///   - Exact 4.20m Premiere viewing distance from the seated sofa audience at Unity (-0.18, 1.24, -2.70).
         /// </summary>
         public static Float3 ResolveDefaultAnchorRh(string stageId)
         {
             if (string.Equals(stageId?.Trim(), "coastal-retreat", StringComparison.OrdinalIgnoreCase))
             {
-                return new Float3(0f, 0f, 1.38f);
+                return new Float3(-0.18f, -0.008f, -1.50f);
             }
             return new Float3(0f, 0f, 0f);
+        }
+
+        /// <summary>
+        /// Stage-specific audience seating, XR floor origin, viewing zone, reality console layout, and nominal ground Y.
+        /// Default stages use standard Premiere seat (0, 1.55, -4.2) looking at (0, 1.25, 0).
+        /// coastal-retreat seats the audience centrally on the main back sofa (m_hbbs_shafa_2, seat Z in [-3.00, -2.31],
+        /// backrest Z <= -3.00, cushion Y=+0.372) looking across the round coffee table toward the dancer on the outer terrace.
+        /// </summary>
+        public static StageAudienceSeatSpec ResolveAudienceSeat(string stageId)
+        {
+            string norm = stageId?.Trim() ?? "";
+            if (string.Equals(norm, "coastal-retreat", StringComparison.OrdinalIgnoreCase))
+            {
+                return new StageAudienceSeatSpec(
+                    stageId: "coastal-retreat",
+                    desktopEyePosUnity: new Float3(-0.18f, 1.24f, -2.70f),
+                    desktopFocusPosUnity: new Float3(-0.18f, 0.84f, 1.50f),
+                    xrSeatFloorPosUnity: new Float3(-0.18f, 0.008f, -2.70f),
+                    xrDeviceFallbackEyeHeight: 1.24f,
+                    viewingZoneCenterUnity: new Float3(-0.18f, 0.008f, -2.70f),
+                    viewingZoneRadius: 1.45f,
+                    viewingZoneMaxZUnity: -1.10f,
+                    realityConsoleDesktopPosUnity: new Float3(1.58f, 0.008f, 0.35f),
+                    realityConsoleXrPosUnity: new Float3(0.36f, 0.008f, -2.18f),
+                    groundY: -0.008f);
+            }
+
+            return new StageAudienceSeatSpec(
+                stageId: string.IsNullOrEmpty(norm) ? "default" : norm,
+                desktopEyePosUnity: new Float3(0f, 1.55f, -4.2f),
+                desktopFocusPosUnity: new Float3(0f, 1.25f, 0f),
+                xrSeatFloorPosUnity: new Float3(0f, 0f, -4.2f),
+                xrDeviceFallbackEyeHeight: 1.55f,
+                viewingZoneCenterUnity: new Float3(0f, 0f, -4.2f),
+                viewingZoneRadius: 1.35f,
+                viewingZoneMaxZUnity: -2.25f,
+                realityConsoleDesktopPosUnity: new Float3(2.05f, 0f, -1.25f),
+                realityConsoleXrPosUnity: new Float3(0.53f, 0f, -3.75f),
+                groundY: 0f);
         }
 
         public static StageActorCastingPlan ResolveForStage(string stageId)

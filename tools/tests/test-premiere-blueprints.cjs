@@ -113,7 +113,8 @@ run('premiere-blueprints',async({origin,wifi,token,page,screenshot,frame,ranges}
   cameras.push(await page.evaluate(()=>premiere.session.rig.camera.position.toArray()));
   stages.push(info.stage);await screenshot(id);
  }
- assert.deepEqual(cameras,stages.map(()=>[0,1.55,4.2]));
+ const {seatForStage}=await import('../../ar/xr/premiere/viewing-zone.js');
+ assert.deepEqual(cameras,stages.map(id=>[...seatForStage(id).seat]));
  await page.evaluate(()=>premiere.scene.command({action:'exit'}));
  await page.waitForSelector('#enter:enabled');
  await page.addInitScript(mockXR);

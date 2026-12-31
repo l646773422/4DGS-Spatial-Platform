@@ -35,6 +35,9 @@ export function deriveBlueprint({stage:id,programme,shortForm,audio,widgets=[],o
   for(const effect of base.effects)effect.enabled=false;
  }
  for(const fx of base.effects)if(fx.motif)fx.motif=motif;
+ if(id==='coastal-retreat'&&base.cast?.[0]){
+  base.cast[0].position=[-0.18,-0.008,-1.50];
+ }
  return {schemaVersion:2,id,revision:0,title,subtitle,description,notes:'',
   entryMode,...(dawn?{opening:base.opening}:{}),actionCues:base.actionCues,curves:base.curves,
   meta:{baseStageId:id,author:'ai',tags:[]},

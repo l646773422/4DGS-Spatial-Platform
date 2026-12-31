@@ -1084,7 +1084,7 @@ export class PremiereScene extends XRObjectScene{
   const interaction={relic,touch,origin,viewer:m,core:this.core,ignitedAt:this.ignitedAt,
    lastCue:this.lastCue?.revision===timecode.revision?this.lastCue:null,palm:this.palmAnchor,owners:user.owners};
   const zone=!this.editor&&!arriving&&!this.standby&&timecode.time>=line.awakenAtSec?
-   viewingZone(state.stageRoot,m):null;
+   viewingZone(state.stageRoot,m,this.stageConfig?.id):null;
   const blackout=this.blackStandby&&this.standby&&!arriving;
   const handInputs=this.preview&&this.spectatorHands?.length?this.spectatorHands:frame.inputs;
   const rays=this.preview&&this.spectatorRays?.length?this.spectatorRays:user.rays;

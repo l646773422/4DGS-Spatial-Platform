@@ -41,6 +41,16 @@ namespace Lumina.Interaction
         private float _consolePressVisual;
         private float _consoleShockAge = 99f;
         private double _consoleCooldownUntil;
+        private Vector3 _desktopConsolePos = new Vector3(2.05f, 0f, -1.25f);
+        private Vector3 _xrConsolePos = new Vector3(0.53f, 0f, -3.75f);
+        private Vector3 _consoleLookSeatPos = new Vector3(0f, 0f, -4.2f);
+
+        public void SetStageConsoleLayout(Vector3 desktopPosUnity, Vector3 xrPosUnity, Vector3 lookSeatPosUnity)
+        {
+            _desktopConsolePos = desktopPosUnity;
+            _xrConsolePos = xrPosUnity;
+            _consoleLookSeatPos = lookSeatPosUnity;
+        }
 
         private GameObject _snapOrbGo;
         private Material _snapOrbMat;
@@ -159,13 +169,14 @@ namespace Lumina.Interaction
             if (activeInTheatre && showConsole && _consoleRoot != null)
             {
                 Vector3 desiredPos = XRSettings.isDeviceActive
-                    ? new Vector3(0.53f, 0f, -3.75f)
-                    : new Vector3(2.05f, 0f, -1.25f);
+                    ? _xrConsolePos
+                    : _desktopConsolePos;
                 float scale = XRSettings.isDeviceActive ? 0.96f : 0.68f;
                 _consoleRoot.transform.localPosition = desiredPos;
                 _consoleRoot.transform.localScale = Vector3.one * scale;
 
-                Vector3 toSeat = new Vector3(0f, 0f, -4.2f) - desiredPos;
+                Vector3 toSeat = _consoleLookSeatPos - desiredPos;
+                toSeat.y = 0f;
                 if (toSeat.sqrMagnitude > 1e-4f)
                     _consoleRoot.transform.localRotation = Quaternion.LookRotation(toSeat.normalized, Vector3.up);
 

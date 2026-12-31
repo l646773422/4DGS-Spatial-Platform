@@ -53,13 +53,15 @@ namespace Lumina.Playback
             ResetToPremiereSeat(inCinemaLobby: false);
         }
 
-        public void ResetToPremiereSeat(bool inCinemaLobby, Vector3? focusOverride = null)
+        public void ResetToPremiereSeat(bool inCinemaLobby, Vector3? focusOverride = null, Vector3? seatOverride = null)
         {
             seatLookMode = inCinemaLobby;
             _headPoseOverrideActive = false;
             _breathPosOffset = Vector3.zero;
             _breathFovDeltaDeg = 0f;
-            Vector3 seat = PremiereSeatPos;
+            Vector3 seat = inCinemaLobby
+                ? PremiereSeatPos
+                : (seatOverride ?? PremiereSeatPos);
             Vector3 focus = inCinemaLobby
                 ? CinemaLobbyFocusPos
                 : (focusOverride ?? PremiereFocusPos);

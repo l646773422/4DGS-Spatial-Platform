@@ -116,7 +116,7 @@ function telemetry(app,fps,lastError){
  if(clock)for(const key of beats)clock[key]=c.line[key]??0;
  const invRoot=root?inverseRigid(root.matrix):null;
  const viewer=root&&m?{matrix:Array.from(multiply(invRoot,m),round),
-  inZone:!viewingZone(root,m).outside}:null;
+  inZone:!viewingZone(root,m,s?.stageConfig?.id).outside}:null;
  const p=s?.loadProgress,cue=snap?.interaction?.lastCue;
  const palmAnchor=s?.palmAnchor&&invRoot?toLocalPoint(invRoot,s.palmAnchor):null;
  const hands=packHands(invRoot,snap?.handInputs);
