@@ -201,6 +201,8 @@ async function run() {
   const selMod = await import(toUrl('ar/viewer/cleanup/selection-tools.js'));
   const dataMod = await import(toUrl('ar/viewer/cleanup/data-panel.js'));
   const exportMod = await import(toUrl('ar/viewer/cleanup/clean-exporter.js'));
+  const wandMod = await import(toUrl('ar/viewer/cleanup/magic-wand.js'));
+  const eyeMod = await import(toUrl('ar/viewer/cleanup/eyedropper.js'));
   const gsseqSrc = await import(toUrl('ar/ply-sequence-source.js'));
   const glMod = await import(toUrl('ar/gl-renderer.js'));
   const ftcCore = await import(toUrl('ar/generated/ftc-core.js'));
@@ -586,6 +588,219 @@ async function run() {
     assert.ok(boxMs < 100 && selMs < 100 && delMs < 100 && undoMs < 50 && hmMs < 150,
       `400k perf exceeded threshold: box=${boxMs.toFixed(1)}ms sel=${selMs.toFixed(1)}ms del=${delMs.toFixed(1)}ms undo=${undoMs.toFixed(1)}ms hm=${hmMs.toFixed(1)}ms`);
     console.log(`PASS [7]: 400k-splat perf -> 3D Box=${boxMs.toFixed(2)}ms, applySelection=${selMs.toFixed(2)}ms, delete=${delMs.toFixed(2)}ms, undo=${undoMs.toFixed(2)}ms, 2D heatmap=${hmMs.toFixed(2)}ms`);
+
+    // 400k SpatialHashGrid build + localized floater Flood Fill benchmark
+    // Place a 500-splat detached floating cluster at x=5.0 so Flood Fill grows cleanly over a realistic floater island
+    for (let k = 0; k < 500; k++) {
+      const idx = N - 500 + k;
+      const p3 = idx * 3;
+      pos[p3] = 5.0 + (k % 10) * 0.015;
+      pos[p3 + 1] = 1.0 + Math.floor(k / 50) * 0.015;
+      pos[p3 + 2] = (Math.floor(k / 10) % 5) * 0.015;
+      rgb[p3] = 0.85; rgb[p3 + 1] = 0.85; rgb[p3 + 2] = 0.85;
+      alpha[idx] = 0.2;
+    }
+    const ff400k = wandMod.floodFillFromSeed(soa, null, N - 500, {
+      radius: 0.03,
+      useColorTolerance: true,
+      colorTolerance: 20,
+      useOpacityTolerance: true,
+      opacityTolerance: 0.2,
+    });
+    assert.equal(ff400k.count, 500);
+    assert.ok(ff400k.elapsedMs < 250, `400k Flood Fill too slow: ${ff400k.elapsedMs.toFixed(1)}ms`);
+    console.log(`PASS [7b]: 400k SpatialHashGrid build=${ff400k.gridBuildMs.toFixed(2)}ms + 500-pt floater Flood Fill total=${ff400k.elapsedMs.toFixed(2)}ms`);
+  }
+
+  // =========================================================================
+  // 8. Phase 2: 3D Flood Fill Magic Wand, Joint Tolerances, Lock/Time Guards & Isolated Islands
+  // =========================================================================
+  {
+    // Build 3 spatial clusters:
+    //   - Main subject cluster A (0..199): 200 dense red opaque points around origin
+    //   - Floating fog island B (200..229): 30 gray semi-transparent points at x=2.0 (with 5 blue outliers at 225..229)
+    //   - Tiny stray speck island C (230..239): 10 points at x=-2.0
+    const N = 240;
+    const pos = new Float32Array(N * 3);
+    const scale = new Float32Array(N * 3);
+    const rgb = new Float32Array(N * 3);
+    const alpha = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const p3 = i * 3;
+      scale[p3] = scale[p3 + 1] = scale[p3 + 2] = 0.01;
+      if (i < 200) {
+        pos[p3] = (i % 10) * 0.02;
+        pos[p3 + 1] = Math.floor(i / 20) * 0.02;
+        pos[p3 + 2] = (Math.floor(i / 10) % 2) * 0.02;
+        rgb[p3] = 0.85; rgb[p3 + 1] = 0.15; rgb[p3 + 2] = 0.15;
+        alpha[i] = 0.9;
+      } else if (i < 230) {
+        const k = i - 200;
+        pos[p3] = 2.0 + (k % 6) * 0.02;
+        pos[p3 + 1] = Math.floor(k / 6) * 0.02;
+        pos[p3 + 2] = 0;
+        if (i < 225) {
+          rgb[p3] = 0.75; rgb[p3 + 1] = 0.75; rgb[p3 + 2] = 0.75;
+          alpha[i] = 0.22;
+        } else {
+          // Different color (vivid blue) & opaque
+          rgb[p3] = 0.05; rgb[p3 + 1] = 0.15; rgb[p3 + 2] = 0.95;
+          alpha[i] = 0.92;
+        }
+      } else {
+        const k = i - 230;
+        pos[p3] = -2.0 + k * 0.015;
+        pos[p3 + 1] = 0.5;
+        pos[p3 + 2] = 0;
+        rgb[p3] = 0.75; rgb[p3 + 1] = 0.75; rgb[p3 + 2] = 0.75;
+        alpha[i] = 0.2;
+      }
+    }
+    const soa = adapterMod.createSoaEnvelope({ codec: 'ply', count: N, pos, scale, rgb, alpha });
+    const state = new stateMod.SplatStateBuffer(N);
+
+    // 8a. Spatial-only Flood Fill from island B seed 200 -> grabs all 30 pts of island B, 0 from A or C
+    const ffSpatial = wandMod.floodFillFromSeed(soa, state.data, 200, {
+      radius: 0.035, useColorTolerance: false, useOpacityTolerance: false,
+    });
+    assert.equal(ffSpatial.count, 30);
+
+    // 8b. Joint Color + Opacity Flood Fill from seed 200 -> grabs only the 25 gray low-alpha pts, excludes the 5 blue opaque pts
+    const ffJoint = wandMod.floodFillFromSeed(soa, state.data, 200, {
+      radius: 0.035, useColorTolerance: true, colorTolerance: 20, useOpacityTolerance: true, opacityTolerance: 0.2,
+    });
+    assert.equal(ffJoint.count, 25);
+
+    // 8c. LOCKED protection & 4D Time Scope gating in Flood Fill
+    state.data[201] = stateMod.SPLAT_LOCKED;
+    state.data[202] = stateMod.SPLAT_DELETED;
+    const timeMask = new Uint8Array(N).fill(1);
+    timeMask[203] = 0; // outside active 4D time window
+    const ffGuarded = wandMod.floodFillFromSeed(soa, state.data, 200, {
+      radius: 0.05, useColorTolerance: true, colorTolerance: 20, useOpacityTolerance: true, opacityTolerance: 0.2, timeMask,
+    });
+    assert.equal(ffGuarded.count, 22);
+    assert.ok(!ffGuarded.indices.includes(201));
+    assert.ok(!ffGuarded.indices.includes(202));
+    assert.ok(!ffGuarded.indices.includes(203));
+
+    // 8d. One-Click Isolated Floating Island Detection (maxIslandSize=40)
+    const cleanState = new stateMod.SplatStateBuffer(N);
+    const islands = wandMod.findIsolatedIslands(soa, cleanState.data, { radius: 0.04, maxIslandSize: 40 });
+    assert.equal(islands.mainComponentSize, 200);
+    assert.equal(islands.islandCount, 2);
+    assert.equal(islands.totalIslandsPoints, 40); // 30 (island B) + 10 (island C)
+    assert.equal(islands.indices.length, 40);
+    for (const idx of islands.indices) assert.ok(idx >= 200, 'Main subject cluster A must never be selected as island');
+
+    console.log('PASS [8]: 3D Flood Fill Magic Wand (spatial/color/opacity, Lock/Time guards) & Isolated Island Detection');
+  }
+
+  // =========================================================================
+  // 9. Phase 2: Color-Tolerance Eyedropper (CIE Lab Delta-E / RGB) + Lock Protection + Undo/Redo
+  // =========================================================================
+  {
+    // Verify CIE Lab conversion sanity
+    const whiteLab = eyeMod.rgbToLab(1, 1, 1);
+    const blackLab = eyeMod.rgbToLab(0, 0, 0);
+    assert.ok(Math.abs(whiteLab[0] - 100) < 0.2);
+    assert.ok(Math.abs(blackLab[0] - 0) < 0.2);
+    assert.ok(eyeMod.deltaE76(whiteLab, blackLab) > 99);
+
+    // 60 points:
+    //   0..29: Subject points (same gray color as fog, locked!)
+    //   30..44: Same-color semi-transparent outer fog (15 pts, alpha=0.25, scale=0.05)
+    //   45..59: Different vivid green points (15 pts, alpha=0.9)
+    const N = 60;
+    const pos = new Float32Array(N * 3);
+    const scale = new Float32Array(N * 3);
+    const rgb = new Float32Array(N * 3);
+    const alpha = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const p3 = i * 3;
+      if (i < 30) {
+        pos[p3] = 0; pos[p3 + 1] = 0.5; pos[p3 + 2] = 0;
+        scale[p3] = scale[p3 + 1] = scale[p3 + 2] = 0.01;
+        rgb[p3] = 0.72; rgb[p3 + 1] = 0.70; rgb[p3 + 2] = 0.68;
+        alpha[i] = 0.85;
+      } else if (i < 45) {
+        pos[p3] = 2.0; pos[p3 + 1] = 0.5; pos[p3 + 2] = 0;
+        scale[p3] = scale[p3 + 1] = scale[p3 + 2] = 0.05;
+        rgb[p3] = 0.73; rgb[p3 + 1] = 0.70; rgb[p3 + 2] = 0.69;
+        alpha[i] = 0.25;
+      } else {
+        pos[p3] = 2.0; pos[p3 + 1] = 1.0; pos[p3 + 2] = 0;
+        scale[p3] = scale[p3 + 1] = scale[p3 + 2] = 0.01;
+        rgb[p3] = 0.10; rgb[p3 + 1] = 0.85; rgb[p3 + 2] = 0.20;
+        alpha[i] = 0.90;
+      }
+    }
+    const soa = adapterMod.createSoaEnvelope({ codec: 'ply', count: N, pos, scale, rgb, alpha });
+    const store = new stateMod.CleanupSessionStore();
+    store.reset(1, 1);
+    const buf = store.ensureFrame(0, N);
+
+    // Lock subject [0..29]
+    store.commitFrameDiff('sel-subj', 0, buf.applySelection(i => i < 30, 'set'));
+    store.commitFrameDiff('lock-subj', 0, buf.lockSelected());
+    assert.equal(buf.locked, 30);
+
+    // Eyedropper sample seed 30 (outer fog) -> Lab tolerance 15 -> must hit ONLY [30..44] (15 pts), 0 subject pts!
+    const seed = eyeMod.sampleSplatAttributes(soa, 30);
+    assert.equal(seed.index, 30);
+    const resLab = eyeMod.selectByEyedropper(soa, buf.data, seed, { colorSpace: 'lab', tolerance: 15 });
+    assert.equal(resLab.count, 15);
+    for (const idx of resLab.indices) assert.ok(idx >= 30 && idx < 45);
+
+    // Apply selection + delete -> subject stays 100% locked & intact -> Undo restores byte-for-byte
+    const snapBefore = buf.data.slice();
+    store.commitFrameDiff('eye-sel', 0, buf.applySelection(resLab.indices, 'set'));
+    store.commitFrameDiff('eye-del', 0, buf.deleteSelected());
+    assert.equal(buf.deleted, 15);
+    assert.equal(buf.locked, 30);
+    for (let i = 0; i < 30; i++) assert.equal(buf.data[i], stateMod.SPLAT_LOCKED);
+
+    store.undo();
+    store.undo();
+    assert.deepEqual(buf.data, snapBefore);
+
+    // Also test RGB mode + maxOpacity + minMaxScale + outside-volume
+    const unlocked = new Uint8Array(N);
+    const box = { type: 'box', visible: true, center: [0, 0.5, 0], size: [1, 1, 1], radius: 0.5, rotationDeg: [0, 0, 0] };
+    const resCombo = eyeMod.selectByEyedropper(soa, unlocked, seed, {
+      colorSpace: 'rgb',
+      tolerance: 0.12,
+      useMaxOpacity: true,
+      maxOpacity: 0.4,
+      useMinScale: true,
+      minMaxScale: 0.03,
+      spatialScope: 'outside-volume',
+      volume: box,
+    });
+    assert.equal(resCombo.count, 15);
+    console.log('PASS [9]: Eyedropper (CIE Lab / RGB + opacity/scale/volume constraints + Lock immunity + Undo)');
+  }
+
+  // =========================================================================
+  // 10. Phase 2: CPU Ray Picker Fallback (Front-most Depth & Hidden/Deleted Skip)
+  // =========================================================================
+  {
+    const view = glMod.lookAt([0, 0, 4], [0, 0, 0]);
+    const proj = glMod.perspective(1.0, 45);
+    const mvp = glMod.multiply(proj, view);
+    // Two splats aligned along center ray: idx 0 at z=0 (closer), idx 1 at z=-1 (farther)
+    const pos = new Float32Array([0, 0, 0, 0, 0, -1]);
+    const scale = new Float32Array([0.05, 0.05, 0.05, 0.05, 0.05, 0.05]);
+    const alpha = new Float32Array([0.9, 0.9]);
+    const st = new Uint8Array([0, 0]);
+
+    assert.equal(wandMod.pickSplatByRayCpu(pos, scale, alpha, st, 2, mvp, 400, 400, 200, 200), 0);
+    // Delete front splat 0 -> picker must now skip 0 and hit back splat 1!
+    st[0] = stateMod.SPLAT_DELETED;
+    assert.equal(wandMod.pickSplatByRayCpu(pos, scale, alpha, st, 2, mvp, 400, 400, 200, 200), 1);
+    // Background click misses both
+    assert.equal(wandMod.pickSplatByRayCpu(pos, scale, alpha, st, 2, mvp, 400, 400, 10, 10), -1);
+    console.log('PASS [10]: CPU ray picker fallback (depth priority + DELETED skip + background miss)');
   }
 
   console.log('ALL UNIT TESTS PASSED: test-gs-cleanup-workbench.cjs');
