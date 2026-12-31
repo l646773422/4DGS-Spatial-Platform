@@ -83,6 +83,8 @@ namespace Lumina.Tests
             Run("Wave 3b: DebugHudConfig default OFF, PlayerPrefs persistence & loud fallback actor formatting", TestWave3bDebugHudDefaultsAndActorSourceFormatting);
             Run("Wave 3b: GsseqApkSliceResolver Android jar URI extraction & real 1.58 GiB APK STORED decode", TestWave3bGsseqApkRealAndAndroidUri);
             Run("Wave 4b: PICO Vulkan single-NativeRenderPass, safe OpenXR settings & exit-crash guards", () => TestWave4bPicoStereoBlackScreenPrevention(repoRoot));
+            Run("Wave 4.5: StageFusionLightingRig 8 flagship stages + MR, projection UV math & Phase 2 reserve", TestWave45StageFusionLightingRigAndProjection);
+            Run("Wave 4.5: Dual-layer shadow switches, Low=Eco default, Palm fade, DualScan conservation & receiver filter", TestWave45ShadowQualitySwitchesAndBoundaries);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -2582,6 +2584,169 @@ namespace Lumina.Tests
             string hwFeature = File.ReadAllText(hwFeaturePath);
             Assert(hwFeature.Contains("allowBlendModeReset: false"),
                 "LuminaOpenXrHardwareFeature must suppress SetEnvironmentBlendMode during OnSessionDestroy/OnInstanceDestroy to avoid SIGSEGV in NativeConfig_SetEnvironmentBlendMode");
+        }
+
+        private static void TestWave45StageFusionLightingRigAndProjection()
+        {
+            string[] flagships =
+            {
+                "yangshuo-karst", "xiata-ancient-path", "heidu-mountain", "coastal-retreat",
+                "madagascar-island", "seychelles-beach", "snowfield-sunrise", "basketball-arena"
+            };
+
+            foreach (string sid in flagships)
+            {
+                Assert(StageFusionLightingRigRegistry.HasDedicatedRig(sid), $"Missing StageFusionLightingRig for '{sid}'");
+                var rig = StageFusionLightingRigRegistry.GetRig(sid, mrPassthroughMode: false);
+                Assert(!rig.UseTransparentCatcher, $"Flagship '{sid}' must use inline shadow shading, not transparent catcher");
+                Assert(rig.GroundBounceStrength > 0.05f && rig.GroundBounceStrength <= 0.30f, $"Invalid GroundBounceStrength on '{sid}'");
+                Assert(rig.Phase2 != null && rig.Phase2.IrradianceSH9 != null && rig.Phase2.IrradianceSH9.Length == 9,
+                    $"Phase 2 SH9 reserve missing on '{sid}'");
+                AssertNear(rig.Phase2.IrradianceSH9[0].X, 1.0f, 1e-4f, $"Phase 2 SH9 L0 neutral on '{sid}'");
+                AssertNear(rig.Phase2.FresnelRimStrength, 0.0f, 1e-4f, $"Phase 2 Fresnel must be 0 in Phase 1 on '{sid}'");
+
+                // Geometric proof: head point (anchor + (0, H, 0)) and its exact ground shadow ray hit must map to identical Sun UV!
+                var anchor = new Float3(0.35f, 0f, -0.42f);
+                const float height = 1.62f;
+                var frame = StageFusionLightingRigRegistry.ComputeProjectionFrame(anchor, 0f, height, rig, contactAoEnabled: true);
+                AssertNear(frame.SunDirUnity.Length, 1.0f, 1e-4f, $"SunDirUnity unit length on '{sid}'");
+                Assert(frame.SunDirUnity.Y > 0.20f, $"SunDirUnity elevation too grazing on '{sid}': y={frame.SunDirUnity.Y}");
+
+                Float3 headPos = new Float3(anchor.X, height, anchor.Z);
+                float rayT = height / frame.SunDirUnity.Y;
+                Float3 groundShadowHit = new Float3(
+                    headPos.X - frame.SunDirUnity.X * rayT,
+                    0f,
+                    headPos.Z - frame.SunDirUnity.Z * rayT);
+
+                Float2 uvHead = frame.ProjectWorldToSunUv(headPos);
+                Float2 uvGround = frame.ProjectWorldToSunUv(groundShadowHit);
+                AssertNear(uvHead.X, uvGround.X, 1e-4f, $"Sun UV.u alignment on '{sid}'");
+                AssertNear(uvHead.Y, uvGround.Y, 1e-4f, $"Sun UV.v alignment on '{sid}'");
+                Assert(uvHead.X > 0.05f && uvHead.X < 0.95f && uvHead.Y > 0.05f && uvHead.Y < 0.95f,
+                    $"Head shadow UV out of bounds on '{sid}': ({uvHead.X:F3}, {uvHead.Y:F3})");
+
+                // Nadir AO center must map to (0.5, 0.5)
+                Float2 uvNadir = frame.ProjectWorldToNadirUv(anchor);
+                AssertNear(uvNadir.X, 0.5f, 1e-4f, $"Nadir center u on '{sid}'");
+                AssertNear(uvNadir.Y, 0.5f, 1e-4f, $"Nadir center v on '{sid}'");
+            }
+
+            // Snowfield 4.1 deg sunrise must clamp to 13 deg projection elevation while preserving azimuth
+            var snowRig = StageFusionLightingRigRegistry.GetRig("snowfield-sunrise");
+            Float3 snowSun = snowRig.ResolveSunDirUnity();
+            float snowElevDeg = MathF.Asin(snowSun.Y) * (180f / MathF.PI);
+            AssertNear(snowElevDeg, 13.0f, 0.1f, "Snowfield clamped elevation");
+            Assert(snowRig.SunBoxForwardExtent >= 5.5f, "Snowfield must use elongated forward projection box");
+
+            // Water cutoff Y verification on river/ocean stages
+            AssertNear(StageFusionLightingRigRegistry.GetRig("yangshuo-karst").WaterCutoffY, -0.35f, 1e-3f, "Yangshuo WaterCutoffY");
+            AssertNear(StageFusionLightingRigRegistry.GetRig("madagascar-island").WaterCutoffY, -0.30f, 1e-3f, "Madagascar WaterCutoffY");
+
+            // MR Passthrough dedicated rig must activate transparent catcher
+            var mrRig = StageFusionLightingRigRegistry.GetRig("yangshuo-karst", mrPassthroughMode: true);
+            Assert(mrRig.StageId == StageFusionLightingRigRegistry.MrPassthroughRigId && mrRig.UseTransparentCatcher,
+                "MR passthrough must resolve to transparent shadow catcher rig");
+        }
+
+        private static void TestWave45ShadowQualitySwitchesAndBoundaries()
+        {
+            // 1. Low preset defaults to ActorFusion=true + Eco shadow (192^2, stride=6, 1 blur, no Layer B)
+            var low = GraphicsQualityConfig.GetPreset(QualityPresetId.Low);
+            var bal = GraphicsQualityConfig.GetPreset(QualityPresetId.Balanced);
+            var high = GraphicsQualityConfig.GetPreset(QualityPresetId.High);
+            Assert(low.ActorFusion && low.DynamicShadow == DynamicShadowMode.Realistic,
+                "Wave 4.5 Low preset must default to ActorFusion=true with Eco auto-scaling");
+
+            var pLow = StageFusionLightingRigRegistry.ResolveQualityProfile(low, isMobileOrXr: true);
+            Assert(pLow.Tier == ActorShadowTier.Eco && pLow.SunMapSize == 192 && pLow.SunStride == 6 &&
+                   pLow.BlurLevels == 1 && !pLow.EnableContactAo && !pLow.CastProps,
+                "Low preset must resolve to Eco shadow profile");
+
+            var pBal = StageFusionLightingRigRegistry.ResolveQualityProfile(bal, isMobileOrXr: true);
+            Assert(pBal.Tier == ActorShadowTier.Balanced && pBal.SunMapSize == 256 && pBal.SunStride == 3 &&
+                   pBal.BlurLevels == 2 && pBal.EnableContactAo && pBal.ContactAoSize == 128 && !pBal.CastProps,
+                "Balanced preset must resolve to 256^2 + 2 Kawase + 128^2 Contact AO");
+            Assert(pBal.EstimateVramBytes() > 300_000 && pBal.EstimateVramBytes() < 420_000,
+                $"Balanced VRAM footprint expected ~0.35 MB, got {pBal.EstimateVramBytes()} B");
+
+            var pHighPc = StageFusionLightingRigRegistry.ResolveQualityProfile(high, isMobileOrXr: false);
+            var pHighPico = StageFusionLightingRigRegistry.ResolveQualityProfile(high, isMobileOrXr: true);
+            Assert(pHighPc.Tier == ActorShadowTier.High && pHighPc.SunMapSize == 512 && pHighPc.SunStride == 2 &&
+                   pHighPc.BlurLevels == 3 && pHighPc.UseRotatedVogel && pHighPc.ContactAoSize == 192 && pHighPc.CastProps,
+                "High PC profile mismatch");
+            Assert(pHighPico.SunMapSize == 384 && pHighPico.CastProps, "High PICO profile must use 384^2");
+
+            // Phase 2 ESM/VSM RGBA16F evolution hook doubles Sun RT memory cleanly
+            var pBalP2 = StageFusionLightingRigRegistry.ResolveQualityProfile(bal, isMobileOrXr: true, ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F);
+            Assert(pBalP2.EstimateVramBytes() > pBal.EstimateVramBytes(), "Phase 2 RGBA16F hook must scale VRAM cleanly");
+
+            // 2. Dual-layer zero-cost switches: Dock ActorFusion=false OR QualityPanel DynamicShadow=Off -> 0 B VRAM
+            var fusionOff = bal;
+            fusionOff.ActorFusion = false;
+            var pFusionOff = StageFusionLightingRigRegistry.ResolveQualityProfile(fusionOff, isMobileOrXr: true);
+            Assert(!pFusionOff.IsEnabled && pFusionOff.EstimateVramBytes() == 0L, "ActorFusion=false must yield 0 B VRAM");
+
+            var shadowOff = high;
+            shadowOff.DynamicShadow = DynamicShadowMode.Off;
+            var pShadowOff = StageFusionLightingRigRegistry.ResolveQualityProfile(shadowOff, isMobileOrXr: false);
+            Assert(!pShadowOff.IsEnabled && pShadowOff.EstimateVramBytes() == 0L, "DynamicShadow=Off must yield 0 B VRAM");
+
+            var forcedEco = high;
+            forcedEco.DynamicShadow = DynamicShadowMode.Eco;
+            var pForcedEco = StageFusionLightingRigRegistry.ResolveQualityProfile(forcedEco, isMobileOrXr: false);
+            Assert(pForcedEco.Tier == ActorShadowTier.Eco && pForcedEco.SunMapSize == 192, "DynamicShadow=Eco override must force Eco");
+
+            // JSON round-trip + legacy JSON without dynamicShadow upgrades to Realistic
+            string sJson = GraphicsQualityConfig.SerializeToJson(shadowOff);
+            var sRestored = GraphicsQualityConfig.DeserializeFromJson(sJson);
+            Assert(sRestored.DynamicShadow == DynamicShadowMode.Off, "DynamicShadow JSON round-trip failed");
+            var legacyRestored = GraphicsQualityConfig.DeserializeFromJson("{\"renderScale\":1.0,\"msaa\":4,\"foveation\":\"low\",\"actorFusion\":true}");
+            Assert(legacyRestored.DynamicShadow == DynamicShadowMode.Realistic, "Legacy JSON must default DynamicShadow to Realistic");
+
+            // 3. Palm Mode smooth fade & zero-cost skip
+            float wStage = StageFusionLightingRigRegistry.ComputeTargetStageShadowWeight(1.62f, 1.62f, 0f, 0f, palmModeActive: false);
+            AssertNear(wStage, 1.0f, 1e-4f, "Full stage actor shadow weight must be 1.0");
+            float wPalm = StageFusionLightingRigRegistry.ComputeTargetStageShadowWeight(0.28f, 1.62f, 1.1f, 0f, palmModeActive: true);
+            AssertNear(wPalm, 0.0f, 1e-4f, "Palm mode target shadow weight must be 0.0");
+            float wStep = 1.0f;
+            for (int i = 0; i < 20; i++)
+                wStep = StageFusionLightingRigRegistry.StepStageShadowWeight(wStep, 0f, 0.016f, 0.25f);
+            Assert(wStep == 0f, $"Palm fade should reach exact 0.0 within 0.32s, got {wStep}");
+
+            // 4. Dual-actor swap (fxMode 14/15) complementary optical depth conservation
+            for (int pi = 0; pi <= 10; pi++)
+            {
+                float prog = pi * 0.1f;
+                for (int yi = 0; yi <= 10; yi++)
+                {
+                    float y = yi * 0.1f;
+                    float vOut = StageFusionLightingRigRegistry.EvaluateDualScanShadowVisibility(14, y, prog);
+                    float vIn = StageFusionLightingRigRegistry.EvaluateDualScanShadowVisibility(15, y, prog);
+                    AssertNear(vOut + vIn, 1.0f, 1e-4f, $"DualScan conservation at y={y:F1}, p={prog:F1}");
+                }
+            }
+
+            // 5. Material receiver classifier on real GLB material names
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("yangshuo-karst", "g_yangshuo_ground_06_m", "ground", false, false, false, false, false), "Yangshuo ground must receive shadow");
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("yangshuo-karst", "r_yangshuo_shitou_01_m", "rock", false, false, false, false, false), "Yangshuo pebble rock must receive shadow");
+            Assert(!StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("yangshuo-karst", "m_yangshuo_shan_07", "h_yangshuo_shan_07", false, false, false, false, false), "Yangshuo distant mountain must NOT receive shadow");
+            Assert(!StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("yangshuo-karst", "h_yangshuo_sky_02_m", "sky", true, false, false, false, false), "Sky dome must NOT receive shadow");
+            Assert(!StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("yangshuo-karst", "m_yangshuo_water_02", "water", false, true, false, false, false), "Water must NOT receive shadow");
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("coastal-retreat", "m_hbbs_chaji_1", "chaji", false, false, false, false, false), "Coastal Retreat coffee table must receive shadow");
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("coastal-retreat", "m_hbbs_ditan_1", "ditan", false, false, false, false, false), "Coastal Retreat carpet must receive shadow");
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("seychelles-beach", "m_saisheer_dibiao_1", "sand", false, false, false, false, false), "Seychelles sand must receive shadow");
+            Assert(!StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("seychelles-beach", "m_saisheer_shadow", "dibiao_shadow1", false, false, true, false, false), "Seychelles palm flipbook must NOT receive shadow");
+            Assert(StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("basketball-arena", "Maple", "Maple", false, false, false, false, false), "Basketball Maple floor must receive shadow");
+            Assert(!StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow("basketball-arena", "Truss North", "Truss North", false, false, false, false, false), "Basketball ceiling truss must NOT receive shadow");
+
+            // 6. AutomationCommandParser Wave 4.5 actions
+            var reqShadow = AutomationCommandParser.ParseActionJson("{\"action\":\"set_dynamic_shadow\",\"dynamicShadow\":\"off\"}");
+            Assert(reqShadow.Action == "set_dynamic_shadow" && reqShadow.DynamicShadow == "off", "Parse set_dynamic_shadow failed");
+            var reqQ = AutomationCommandParser.ParseActionJson("{\"action\":\"set_quality_option\",\"dynamicShadow\":\"eco\",\"actorFusion\":true}");
+            Assert(reqQ.DynamicShadow == "eco" && reqQ.ActorFusion == true, "Parse set_quality_option dynamicShadow failed");
+            var reqXray = AutomationCommandParser.ParseActionJson("{\"action\":\"set_xray\",\"xrayMode\":2}");
+            Assert(reqXray.Action == "set_xray" && reqXray.XrayMode == 2, "Parse set_xray failed");
         }
     }
 }

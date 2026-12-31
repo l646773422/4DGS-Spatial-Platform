@@ -53,6 +53,10 @@ float4x4 UNITY_MATRIX_V;
 float4x4 UNITY_MATRIX_P;
 float4 _ScreenParams;
 float3 _WorldSpaceCameraPos;
+#define TEXTURE2D(name) Texture2D name
+#define SAMPLER(name) SamplerState name
+#define SAMPLE_TEXTURE2D(tex, samp, uv) tex.Sample(samp, uv)
+#define SAMPLE_TEXTURE2D_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)
 #define UNITY_VERTEX_INPUT_INSTANCE_ID
 #define UNITY_VERTEX_OUTPUT_STEREO
 #define UNITY_SETUP_INSTANCE_ID(x)
@@ -81,6 +85,7 @@ float3 _WorldSpaceCameraPos;
 #define SAMPLE_TEXTURE2D(tex, samp, uv) tex.Sample(samp, uv)
 #define SAMPLE_TEXTURE2D_BIAS(tex, samp, uv, bias) tex.SampleBias(samp, uv, bias)
 #define SAMPLE_TEXTURE2D_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)
+#define SAMPLE_TEXTURE2D_GRAD(tex, samp, uv, ddxv, ddyv) tex.SampleGrad(samp, uv, ddxv, ddyv)
 #define SAMPLE_TEXTURECUBE(tex, samp, dir) tex.Sample(samp, dir)
 #define SAMPLE_TEXTURECUBE_LOD(tex, samp, dir, lod) tex.SampleLevel(samp, dir, lod)
 #define CBUFFER_START(name) cbuffer name {
@@ -91,13 +96,15 @@ float3 _WorldSpaceCameraPos;
 #define UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(x)
 #define UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(x)
 float3 TransformObjectToWorld(float3 p) { return mul(unity_ObjectToWorld, float4(p, 1.0)).xyz; }
+float3 TransformObjectToWorldNormal(float3 n) { return normalize(mul((float3x3)unity_ObjectToWorld, n)); }
+float3 TransformObjectToWorldDir(float3 d) { return normalize(mul((float3x3)unity_ObjectToWorld, d)); }
 float4 TransformObjectToHClip(float3 p) { return mul(unity_MatrixVP, float4(TransformObjectToWorld(p), 1.0)); }
 float4 TransformWorldToHClip(float3 p) { return mul(unity_MatrixVP, float4(p, 1.0)); }
 float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)).xyz; }
 float3 GetCameraPositionWS() { return _WorldSpaceCameraPos; }
 float4 ComputeScreenPos(float4 pos) { float4 o = pos * 0.5; o.xy = float2(o.x, o.y) + o.w; o.zw = pos.zw; return o; }
 "@
-foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow", "LuminaAmbientMote", "LuminaSponzaDualUv", "LuminaXiataTerrain", "LuminaXiataFoliage", "LuminaPanoramaMeadowSky", "LuminaHybridGrass")) {
+foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaSpatialEnvFlipbook", "LuminaSpatialEnvContactShadow", "LuminaActorShadowCatcher", "LuminaSnowSurface", "LuminaSteppeSurface", "LuminaDunhuangSurface", "LuminaAmbientMote", "LuminaSponzaDualUv", "LuminaXiataTerrain", "LuminaXiataFoliage", "LuminaPanoramaMeadowSky", "LuminaHybridGrass")) {
     $src = Get-Content -Raw "$shDir\$shName.shader"
     if ($src -notmatch "(?s)HLSLPROGRAM(.*?)ENDHLSL") {
         throw "Could not extract HLSLPROGRAM from $shName.shader"
@@ -110,6 +117,38 @@ foreach ($shName in @("LuminaSpatialEnvUnlit", "LuminaSpatialEnvWater", "LuminaS
     if ($dxc) {
         Invoke-Check "DXC vs_6_0 ${shName}::vert" $dxc @("-T", "vs_6_0", "-E", "vert", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${shName}_vs.dxil")
         Invoke-Check "DXC ps_6_0 ${shName}::frag" $dxc @("-T", "ps_6_0", "-E", "frag", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${shName}_ps.dxil")
+    }
+}
+
+# 3b. Verify LuminaSpatialEnvUnlit with _LUMINA_ACTOR_SHADOW local keyword enabled
+$unlitSrc = Get-Content -Raw "$shDir\LuminaSpatialEnvUnlit.shader"
+if ($unlitSrc -match "(?s)HLSLPROGRAM(.*?)ENDHLSL") {
+    $unlitBody = $Matches[1] -replace '#include\s+"Packages/com\.unity\.render-pipelines\.universal/ShaderLibrary/Core\.hlsl"', ''
+    $unlitShadowHlsl = Join-Path $tmpDir "LuminaSpatialEnvUnlit_Shadow_extracted.hlsl"
+    [System.IO.File]::WriteAllText($unlitShadowHlsl, ("#define _LUMINA_ACTOR_SHADOW 1`n" + $urpStub + "`n" + $unlitBody), [System.Text.UTF8Encoding]::new($false))
+    Invoke-Check "FXC vs_5_0 LuminaSpatialEnvUnlit[_LUMINA_ACTOR_SHADOW]::vert" $fxc @("/nologo", "/T", "vs_5_0", "/E", "vert", "/I", $shDir, $unlitShadowHlsl, "/Fo", "$tmpDir\unlit_sh_vs.cso")
+    Invoke-Check "FXC ps_5_0 LuminaSpatialEnvUnlit[_LUMINA_ACTOR_SHADOW]::frag" $fxc @("/nologo", "/T", "ps_5_0", "/E", "frag", "/I", $shDir, $unlitShadowHlsl, "/Fo", "$tmpDir\unlit_sh_ps.cso")
+    if ($dxc) {
+        Invoke-Check "DXC vs_6_0 LuminaSpatialEnvUnlit[_LUMINA_ACTOR_SHADOW]::vert" $dxc @("-T", "vs_6_0", "-E", "vert", "-I", $shDir, $unlitShadowHlsl, "-Fo", "$tmpDir\unlit_sh_vs.dxil")
+        Invoke-Check "DXC ps_6_0 LuminaSpatialEnvUnlit[_LUMINA_ACTOR_SHADOW]::frag" $dxc @("-T", "ps_6_0", "-E", "frag", "-I", $shDir, $unlitShadowHlsl, "-Fo", "$tmpDir\unlit_sh_ps.dxil")
+    }
+}
+
+# 4. Verify multi-pass Wave 4.5 shadow caster (Sun RG16F + Nadir R8) & Kawase blur shaders
+foreach ($multiSh in @("LuminaActorShadowCaster", "LuminaActorShadowBlur")) {
+    $src = Get-Content -Raw "$shDir\$multiSh.shader"
+    $passMatches = [regex]::Matches($src, "(?s)HLSLPROGRAM(.*?)ENDHLSL")
+    if ($passMatches.Count -lt 2) { throw "Expected >=2 HLSLPROGRAM passes in $multiSh.shader" }
+    for ($pi = 0; $pi -lt $passMatches.Count; $pi++) {
+        $pBody = $passMatches[$pi].Groups[1].Value -replace '#include\s+"Packages/com\.unity\.render-pipelines\.universal/ShaderLibrary/Core\.hlsl"', ''
+        $outHlsl = Join-Path $tmpDir "${multiSh}_pass${pi}.hlsl"
+        [System.IO.File]::WriteAllText($outHlsl, ("#define UNITY_UV_STARTS_AT_TOP 1`n" + $urpStub + "`n" + $pBody), [System.Text.UTF8Encoding]::new($false))
+        Invoke-Check "FXC vs_5_0 ${multiSh}[pass$pi]::vert" $fxc @("/nologo", "/T", "vs_5_0", "/E", "vert", "/I", $shDir, $outHlsl, "/Fo", "$tmpDir\${multiSh}_p${pi}_vs.cso")
+        Invoke-Check "FXC ps_5_0 ${multiSh}[pass$pi]::frag" $fxc @("/nologo", "/T", "ps_5_0", "/E", "frag", "/I", $shDir, $outHlsl, "/Fo", "$tmpDir\${multiSh}_p${pi}_ps.cso")
+        if ($dxc) {
+            Invoke-Check "DXC vs_6_0 ${multiSh}[pass$pi]::vert" $dxc @("-T", "vs_6_0", "-E", "vert", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${multiSh}_p${pi}_vs.dxil")
+            Invoke-Check "DXC ps_6_0 ${multiSh}[pass$pi]::frag" $dxc @("-T", "ps_6_0", "-E", "frag", "-I", $shDir, $outHlsl, "-Fo", "$tmpDir\${multiSh}_p${pi}_ps.dxil")
+        }
     }
 }
 

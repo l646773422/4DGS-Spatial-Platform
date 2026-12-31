@@ -1,8 +1,10 @@
 using System;
 using Lumina.Core;
+using Lumina.Rendering;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Lumina.Tests
 {
@@ -66,6 +68,9 @@ namespace Lumina.Tests
                 "Assets/Shaders/LuminaSpatialEnvWater.shader",
                 "Assets/Shaders/LuminaSpatialEnvFlipbook.shader",
                 "Assets/Shaders/LuminaSpatialEnvContactShadow.shader",
+                "Assets/Shaders/LuminaActorShadowCaster.shader",
+                "Assets/Shaders/LuminaActorShadowBlur.shader",
+                "Assets/Shaders/LuminaActorShadowCatcher.shader",
                 "Assets/Shaders/LuminaSponzaDualUv.shader",
                 "Assets/Shaders/LuminaXiataTerrain.shader",
                 "Assets/Shaders/LuminaXiataFoliage.shader",
@@ -111,6 +116,29 @@ namespace Lumina.Tests
                 Assert.GreaterOrEqual(depths[vals[i - 1]], depths[vals[i]],
                     $"Back-to-front order violated at index {i}");
             }
+        }
+
+        [Test]
+        public void UrpRendererPreservesWave4NativeRenderPassAndHasActorShadowFeature()
+        {
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/LuminaURPRenderer.asset");
+            var urpAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/LuminaURPAsset.asset");
+            Assert.IsNotNull(rendererData, "LuminaURPRenderer.asset missing");
+            Assert.IsNotNull(urpAsset, "LuminaURPAsset.asset missing");
+            Assert.IsTrue(rendererData.useNativeRenderPass, "Wave 4 UseNativeRenderPass must stay enabled");
+            Assert.AreEqual(IntermediateTextureMode.Auto, rendererData.intermediateTextureMode, "Wave 4 IntermediateTextureMode must stay Auto");
+            Assert.IsFalse(urpAsset.supportsCameraDepthTexture, "RequireDepthTexture must stay disabled (0)");
+            Assert.AreEqual(0f, urpAsset.shadowDistance, 1e-4f, "URP main shadowDistance must stay 0");
+
+            bool hasShadow = false;
+            bool hasGaussian = false;
+            foreach (var f in rendererData.rendererFeatures)
+            {
+                if (f is LuminaActorShadowFeature) hasShadow = true;
+                if (f is GaussianSplatRenderFeature) hasGaussian = true;
+            }
+            Assert.IsTrue(hasShadow, "LuminaActorShadowFeature must be registered in LuminaURPRenderer.asset");
+            Assert.IsTrue(hasGaussian, "GaussianSplatRenderFeature must remain registered in LuminaURPRenderer.asset");
         }
     }
 }
