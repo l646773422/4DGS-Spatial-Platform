@@ -321,11 +321,11 @@ namespace Lumina.Editor
                 {
                     openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
                     openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
-                    // Use Legacy OpenXR Vulkan swapchain foveation on PICO to eliminate "FoveatedRenderingInfo struct platform mismatch"
-                    // warnings (SRPFoveation fails FDM struct match on PICO B3110 runtime) and keep optimizeBufferDiscards=false so
-                    // 4x MSAA eye attachments are never memoryless-discarded if any pass splits a Vulkan RenderPass.
-                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.Legacy;
-                    openXrSettings.optimizeBufferDiscards = false;
+                    // Keep SRPFoveation + optimizeBufferDiscards=true for locked 72Hz on PICO Adreno Vulkan (~7.5ms/frame faster
+                    // than non-memoryless 4x MSAA). Safe because GaussianSplatRenderFeature schedules Compute sort at
+                    // BeforeRenderingOpaques so Opaques+Skybox+Splats+Transparents stay inside one unbroken NativeRenderPass.
+                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.SRPFoveation;
+                    openXrSettings.optimizeBufferDiscards = true;
                     openXrSettings.spacewarpMotionVectorTextureFormat = OpenXRSettings.SpaceWarpMotionVectorTextureFormat.RGBA16f;
 
                     // Filter by exact CLR type name so MicrosoftHandInteraction (which shares featureId with XR Hands!)

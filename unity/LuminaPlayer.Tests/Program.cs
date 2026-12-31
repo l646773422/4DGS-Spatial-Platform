@@ -2562,10 +2562,10 @@ namespace Lumina.Tests
 
             string openXrAssetPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "XR", "Settings", "OpenXRPackageSettings.asset");
             string openXrAsset = File.ReadAllText(openXrAssetPath);
-            Assert(openXrAsset.Contains("m_optimizeBufferDiscards: 0"),
-                "OpenXRPackageSettings.asset must keep m_optimizeBufferDiscards: 0 so 4x MSAA eye attachments are never memoryless-wiped on Vulkan");
-            Assert(openXrAsset.Contains("m_foveatedRenderingApi: 0"),
-                "OpenXRPackageSettings.asset must keep m_foveatedRenderingApi: 0 (Legacy) to prevent PICO B3110 FoveatedRenderingInfo struct platform mismatch");
+            Assert(openXrAsset.Contains("m_optimizeBufferDiscards: 1"),
+                "OpenXRPackageSettings.asset must keep m_optimizeBufferDiscards: 1 (paired with PreOpaqueSort single NativeRenderPass) for locked 72Hz on PICO Adreno");
+            Assert(openXrAsset.Contains("m_foveatedRenderingApi: 1"),
+                "OpenXRPackageSettings.asset must keep m_foveatedRenderingApi: 1 (SRPFoveation) for Adreno tile-GPU foveation efficiency");
 
             string urpRendererPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Settings", "LuminaURPRenderer.asset");
             string urpRenderer = File.ReadAllText(urpRendererPath);

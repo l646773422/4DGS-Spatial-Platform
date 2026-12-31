@@ -51,7 +51,8 @@ namespace Lumina.Rendering
             };
             _stereoCapturePass = new StereoEyeCapturePass
             {
-                renderPassEvent = RenderPassEvent.AfterRendering
+                renderPassEvent = RenderPassEvent.AfterRenderingTransparents,
+                requiresIntermediateTexture = true
             };
         }
 
@@ -238,16 +239,7 @@ namespace Lumina.Rendering
                         {
                             var cmd = CommandBufferHelpers.GetNativeCommandBuffer(ctx.cmd);
                             RTHandle srcRt = d.SourceColor;
-                            if (r.Staging2D != null &&
-                                r.Staging2D.width == d.SrcWidth &&
-                                r.Staging2D.height == d.SrcHeight)
-                            {
-                                // vkCmdCopyImage (TRANSFER_SRC_BIT) works even when OpenXR swapchain lacks SAMPLED_BIT
-                                cmd.CopyTexture(srcRt, 0, 0, r.Staging2D, 0, 0);
-                                cmd.Blit(r.Staging2D, r.Destination);
-                                r.Diag = $"rg-copy {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
-                            }
-                            else if (r.BlitMaterial != null)
+                            if (r.BlitMaterial != null)
                             {
                                 bool isArr = d.SrcSlices > 1;
                                 if (isArr) r.BlitMaterial.SetTexture("_SourceTex", srcRt);
@@ -260,6 +252,14 @@ namespace Lumina.Rendering
                                 cmd.ClearRenderTarget(false, true, Color.black);
                                 cmd.DrawProcedural(Matrix4x4.identity, r.BlitMaterial, 0, MeshTopology.Triangles, 3, 1);
                                 r.Diag = $"rg-blit {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
+                            }
+                            else if (r.Staging2D != null &&
+                                r.Staging2D.width == d.SrcWidth &&
+                                r.Staging2D.height == d.SrcHeight)
+                            {
+                                cmd.CopyTexture(srcRt, 0, 0, r.Staging2D, 0, 0);
+                                cmd.Blit(r.Staging2D, r.Destination);
+                                r.Diag = $"rg-copy {d.SrcWidth}x{d.SrcHeight} slices={d.SrcSlices} msaa={d.SrcMsaa} fmt={d.SrcFormat} bb={d.IsBackBuffer}";
                             }
                         }
                         catch (Exception ex)
