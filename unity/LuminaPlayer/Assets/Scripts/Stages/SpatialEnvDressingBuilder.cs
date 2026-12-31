@@ -31,8 +31,6 @@ namespace Lumina.Stages
         private SpatialEnvStageRig _activeRig;
         private Transform _dressingRoot;
         private bool _isVisible = true;
-        private GameObject _shadowQuad;
-        private Material _shadowMat;
         private GameObject _reflCamGo;
         private Camera _reflCam;
         private RenderTexture _reflRt;
@@ -74,7 +72,6 @@ namespace Lumina.Stages
         private static readonly int IdDancerReflGain = Shader.PropertyToID("_DancerReflGain");
         private static readonly int IdDancerReflTex = Shader.PropertyToID("_DancerReflTex");
         private static readonly int IdReflVP = Shader.PropertyToID("_ReflVP");
-        private static readonly int IdShadowAlpha = Shader.PropertyToID("_ShadowAlpha");
 
         public void SetVisible(bool visible)
         {
@@ -93,9 +90,6 @@ namespace Lumina.Stages
             _cloudMaterials.Clear();
             _cloudNodes.Clear();
             ReleaseReflectionResources();
-            if (_shadowQuad != null) UnityEngine.Object.Destroy(_shadowQuad);
-            _shadowQuad = null;
-            _shadowMat = null;
             for (int i = 0; i < _ownedMaterials.Count; i++)
             {
                 if (_ownedMaterials[i] != null) UnityEngine.Object.Destroy(_ownedMaterials[i]);
@@ -174,7 +168,6 @@ namespace Lumina.Stages
             Shader unlitSh = Shader.Find("Lumina/SpatialEnvUnlit");
             Shader waterSh = Shader.Find("Lumina/SpatialEnvWater");
             Shader flipSh = Shader.Find("Lumina/SpatialEnvFlipbook");
-            Shader shadowSh = Shader.Find("Lumina/SpatialEnvContactShadow");
             if (unlitSh == null)
             {
                 Debug.LogWarning($"[Lumina.SpatialEnv] Missing shader Lumina/SpatialEnvUnlit for '{stageId}'.");
@@ -339,33 +332,8 @@ namespace Lumina.Stages
                 if (changed) mr.sharedMaterials = mats;
             }
 
-            // Configurable Actor Contact + Directional Sun-Cast Shadow quad (0 draw calls when ActorFusionEnabled=false)
-            if (shadowSh != null && dressingRoot != null)
-            {
-                _shadowMat = new Material(shadowSh) { name = $"SpatialShadow_{stageId}" };
-                float keyLen = Mathf.Max(1e-4f, Mathf.Sqrt(rig.KeyDirRh.X * rig.KeyDirRh.X + rig.KeyDirRh.Z * rig.KeyDirRh.Z));
-                // Convert RH shadow cast direction (-key.x, -key.z) to Unity LH quad local XZ (-key.x, +key.z)
-                _shadowMat.SetVector("_CastDir", new Vector4(-rig.KeyDirRh.X / keyLen, rig.KeyDirRh.Z / keyLen, 0f, 0f));
-                _shadowMat.SetColor("_ShadowTint", new Color(rig.ShadowTint.X, rig.ShadowTint.Y, rig.ShadowTint.Z, 1f));
-                _shadowMat.SetFloat("_CastStrength", rig.CastStrength);
-                _shadowMat.SetFloat(IdShadowAlpha, 1f);
-                _shadowMat.SetFloat(IdGain, 1f);
-                _shadowMat.renderQueue = 2495;
-                _ownedMaterials.Add(_shadowMat);
-
-                _shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                _shadowQuad.name = "SpatialEnvActorContactShadow";
-                UnityEngine.Object.Destroy(_shadowQuad.GetComponent<Collider>());
-                _shadowQuad.transform.SetParent(dressingRoot, false);
-                _shadowQuad.transform.localPosition = new Vector3(0f, 0.005f, 0f);
-                _shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                _shadowQuad.transform.localScale = new Vector3(5.0f, 5.0f, 1f);
-                var sr = _shadowQuad.GetComponent<MeshRenderer>();
-                sr.sharedMaterial = _shadowMat;
-                sr.shadowCastingMode = ShadowCastingMode.Off;
-                sr.receiveShadows = false;
-            }
-
+            // Legacy 3-blob floating _shadowQuad retired in Wave 4.5: real 4DGS dynamic soft shadows are now
+            // inlined directly into ground & foreground furniture materials via _LUMINA_ACTOR_SHADOW.
             Active = true;
             ApplyOpticsState();
             Debug.Log($"[Lumina.SpatialEnv] Dressed '{stageId}' ({_stageMaterials.Count} mats, {_waterMaterials.Count} water, {_cloudMaterials.Count} animated clouds, {transparentRenderers.Count} sorted transparents, fusion={ActorFusionEnabled}, waterRefl={WaterReflectionEnabled}).");
@@ -474,22 +442,10 @@ namespace Lumina.Stages
                     if (hasReflVP) wm.SetMatrix(IdReflVP, reflVP);
                 }
             }
-
-            if (_shadowQuad != null && _shadowMat != null)
-            {
-                bool showShadow = ActorFusionEnabled && g > 0.03f;
-                if (_shadowQuad.activeSelf != showShadow) _shadowQuad.SetActive(showShadow);
-                if (showShadow)
-                {
-                    _shadowQuad.transform.localPosition = new Vector3(actorPosUnity.x, 0.005f, actorPosUnity.z);
-                    _shadowMat.SetFloat(IdGain, g);
-                }
-            }
         }
 
         private void ApplyOpticsState()
         {
-            if (_shadowQuad != null) _shadowQuad.SetActive(ActorFusionEnabled);
             if (!WaterReflectionEnabled)
             {
                 ReleaseReflectionResources();
@@ -677,6 +633,16 @@ namespace Lumina.Stages
                     {
                         dst.SetFloat(IdHasCloudFlowMap, 0f);
                     }
+                }
+
+                // Wave 4.5: Enable local _LUMINA_ACTOR_SHADOW strictly on ground & foreground furniture materials
+                // (sky domes, distant mountains, clouds, water, and distant foliage pay literally ZERO ALU cost).
+                if (StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow(
+                    rig?.Id, meta?.Name ?? src.name, nodeName,
+                    isSky: isSky, isWater: false, isFlipbook: false,
+                    isAnimatedCloud: isAnimatedCloud, isAdditive: isAdditive))
+                {
+                    dst.EnableKeyword("_LUMINA_ACTOR_SHADOW");
                 }
 
                 if (isSky)

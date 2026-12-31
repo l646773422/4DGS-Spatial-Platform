@@ -38,6 +38,7 @@ Shader "Lumina/HybridGrass"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "LuminaActorShadowCommon.hlsl"
 
             TEXTURECUBE(_LandscapeCube); SAMPLER(sampler_LandscapeCube);
 
@@ -205,10 +206,10 @@ Shader "Lumina/HybridGrass"
                 float sway = IN.style.z;
                 float r = IN.style.w;
 
-                float2 dDancer = IN.posRH.xz - float2(_ContactBody.x, -_ContactBody.z);
-                float footShadow = exp(-dot(dDancer, dDancer) * 4.4) * 0.45 * saturate(_ContactBody.w);
-
                 float3 c;
+                float3 posWS = float3(IN.posRH.x, IN.posRH.y, -IN.posRH.z);
+                float3 nWS = normalize(float3(N.x, N.y, -N.z));
+                float grassShadowScale = lerp(0.85, 0.45, smoothstep(0.15, 0.85, tip));
                 if (_GrassMode < 0.5)
                 {
                     // Mode 0: Steppe Horizon sunlit alpine meadow (steppe-hybrid-grass.js 1:1)
@@ -234,7 +235,7 @@ Shader "Lumina/HybridGrass"
                     float rootAO = lerp(baseAO, 1.0, smoothstep(0.0, 0.46, tip));
                     c = (albedo * (skyDiff + sunlit) + translucency) * rootAO + float3(1.0, 0.96, 0.84) * spec;
                     c *= 0.95 + 0.07 * sway * _AirMotion;
-                    c *= 1.0 - footShadow * (1.0 - 0.55 * smoothstep(0.15, 0.85, tip));
+                    c = ApplyLuminaActorShadow(c, posWS, nWS, grassShadowScale);
                 }
                 else
                 {
@@ -253,7 +254,7 @@ Shader "Lumina/HybridGrass"
                     c = baseCol * (0.82 + 0.34 * wrap);
                     c += baseCol * _SunColor.rgb * (0.62 * sss + spec);
                     c += IN.skyRad * 0.055 * tip * max(0.0, N.y);
-                    c *= 1.0 - footShadow * (1.0 - 0.35 * tip);
+                    c = ApplyLuminaActorShadow(c, posWS, nWS, grassShadowScale);
 
                     float blendOut = smoothstep(6.2, 9.4, r);
                     c = lerp(c, IN.groundRad, blendOut * 0.55);

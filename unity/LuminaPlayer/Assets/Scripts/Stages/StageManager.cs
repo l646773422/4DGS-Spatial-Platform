@@ -33,6 +33,8 @@ namespace Lumina.Stages
         private readonly List<Material> _stageOwnedMaterials = new List<Material>();
         private GameObject _skyDome;
         private Material _skyMaterial;
+        private GameObject _shadowCatcherQuad;
+        private Material _shadowCatcherMat;
         private Texture2D _hdrTexture;
         private Material _cubemapSkyboxMat;
         private Texture2D[] _cubemapFaces;
@@ -55,8 +57,13 @@ namespace Lumina.Stages
         public bool IsStageReady => _stageReady && !_stageLoading && _loadedStageInstance != null;
         public bool IsStageLoading => _stageLoading;
         public string CurrentStageId => _currentStageId;
+        public bool MrPassthroughMode => _mrPassthroughMode;
+        public bool ShadowCatcherActive => _shadowCatcherQuad != null && _shadowCatcherQuad.activeSelf;
 
         private static readonly int IdHue = Shader.PropertyToID("_Hue");
+        private static readonly int IdCatcherShadowColor = Shader.PropertyToID("_ShadowColor");
+        private static readonly int IdCatcherMaxAlpha = Shader.PropertyToID("_MaxAlpha");
+        private static readonly int IdCatcherGain = Shader.PropertyToID("_Gain");
         private static readonly int IdIntensity = Shader.PropertyToID("_Intensity");
         private static readonly int IdAlpha = Shader.PropertyToID("_Alpha");
         private static readonly int IdScoreTime = Shader.PropertyToID("_ScoreTime");
@@ -88,6 +95,8 @@ namespace Lumina.Stages
                 LuminaOpenXrHardwareFeature.SetPassthroughEnabled(false);
             }
             ClearStageObjects();
+            if (_shadowCatcherQuad != null) Destroy(_shadowCatcherQuad);
+            if (_shadowCatcherMat != null) Destroy(_shadowCatcherMat);
             if (_skyMaterial != null) Destroy(_skyMaterial);
             if (_cubemapSkyboxMat != null) Destroy(_cubemapSkyboxMat);
             if (_hdrTexture != null) Destroy(_hdrTexture);
@@ -908,9 +917,72 @@ namespace Lumina.Stages
             }
         }
 
+        public void UpdateShadowCatcher(
+            bool inTheatreActive,
+            bool shadowEnabled,
+            float stageShadowWeight,
+            float lightingGain,
+            Vector3 actorPosUnity,
+            StageFusionLightingRig rig)
+        {
+            bool wantsCatcher = inTheatreActive
+                && shadowEnabled
+                && stageShadowWeight > StageFusionLightingRigRegistry.ShadowSkipWeightThreshold
+                && (_mrPassthroughMode || (rig != null && rig.UseTransparentCatcher));
+
+            if (!wantsCatcher)
+            {
+                if (_shadowCatcherQuad != null && _shadowCatcherQuad.activeSelf)
+                    _shadowCatcherQuad.SetActive(false);
+                return;
+            }
+
+            EnsureShadowCatcherQuad();
+            if (_shadowCatcherQuad == null || _shadowCatcherMat == null) return;
+
+            if (!_shadowCatcherQuad.activeSelf) _shadowCatcherQuad.SetActive(true);
+            float groundY = stageRoot != null ? stageRoot.position.y : 0f;
+            _shadowCatcherQuad.transform.position = new Vector3(actorPosUnity.x, groundY + 0.002f, actorPosUnity.z);
+            if (rig != null)
+            {
+                var tint = _mrPassthroughMode
+                    ? new Color(0.02f, 0.025f, 0.035f, 1f)
+                    : new Color(rig.ShadowAmbientTint.X * 0.14f, rig.ShadowAmbientTint.Y * 0.14f, rig.ShadowAmbientTint.Z * 0.14f, 1f);
+                _shadowCatcherMat.SetColor(IdCatcherShadowColor, tint);
+                _shadowCatcherMat.SetFloat(IdCatcherMaxAlpha, Mathf.Clamp01(rig.CatcherMaxAlpha));
+            }
+            _shadowCatcherMat.SetFloat(IdCatcherGain, Mathf.Clamp01(lightingGain));
+        }
+
+        private void EnsureShadowCatcherQuad()
+        {
+            if (_shadowCatcherQuad != null) return;
+            Shader sh = Shader.Find("Lumina/ActorShadowCatcher");
+            if (sh == null) return;
+
+            _shadowCatcherMat = new Material(sh) { name = "LuminaActorShadowCatcherMat" };
+            _shadowCatcherMat.renderQueue = 2494;
+
+            _shadowCatcherQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            _shadowCatcherQuad.name = "LuminaMrActorShadowCatcher";
+            Destroy(_shadowCatcherQuad.GetComponent<Collider>());
+            // Parent directly under StageManager (NOT _loadedStageInstance / _dressingRoot) so MR passthrough keeps it active
+            _shadowCatcherQuad.transform.SetParent(transform, false);
+            _shadowCatcherQuad.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+            _shadowCatcherQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            _shadowCatcherQuad.transform.localScale = new Vector3(4.6f, 4.6f, 1f);
+            var mr = _shadowCatcherQuad.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = _shadowCatcherMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _shadowCatcherQuad.SetActive(false);
+        }
+
         public void ClearForLobby()
         {
             CancelActiveLoad();
+            if (_shadowCatcherQuad != null && _shadowCatcherQuad.activeSelf)
+                _shadowCatcherQuad.SetActive(false);
             if (_mrPassthroughMode)
             {
                 _mrPassthroughMode = false;

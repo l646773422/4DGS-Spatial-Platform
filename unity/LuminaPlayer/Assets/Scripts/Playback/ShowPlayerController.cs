@@ -97,6 +97,8 @@ namespace Lumina.Playback
         public bool waterReflectionEnabled = false;
         public bool actorFusionEnabled = true;
         public bool stageAtmosphereEnabled = true;
+        private float _stageShadowWeight = 1.0f;
+        private float _stageActorReferenceHeight = 1.62f;
 
         private ShowBlueprintModel _blueprint;
         private PresentationLine _line;
@@ -181,6 +183,10 @@ namespace Lumina.Playback
         public bool QualityPanelOpen => qualitySettingsPanel != null && qualitySettingsPanel.IsOpen;
         public GraphicsQualitySettings CurrentQualitySettings => _qualitySettings;
         public QualityPresetId ActiveQualityPreset => GraphicsQualityConfig.MatchPreset(_qualitySettings);
+        public DynamicShadowMode ActiveDynamicShadowMode => _qualitySettings.DynamicShadow;
+        public float StageShadowWeight => _stageShadowWeight;
+        public bool PalmModeActive => interactionController != null && interactionController.PalmModeActive;
+        public int XrayMode => interactionController != null ? interactionController.XrayMode : GaussianSplatRenderer.GlobalLensMode;
         public bool StageAtmosphereEnabled => _qualitySettings.StageAtmosphere;
         public bool StageAtmosphereActive => nativeAtmosphere != null && nativeAtmosphere.IsVisible;
         public bool ReducedMotion => _reducedMotion;
@@ -235,6 +241,8 @@ namespace Lumina.Playback
             _lanClient = new LuminaLanClient(lanServerUrl);
             if (orbitCamera == null && Camera.main != null)
                 orbitCamera = Camera.main.GetComponent<DesktopOrbitCamera>();
+            if (actorRenderer != null)
+                actorRenderer.shadowCasterRole = ShadowCasterRole.PrimaryActor;
             if (xrOrigin == null)
                 xrOrigin = FindFirstObjectByType<XrOriginRig>();
             if (handsBridge != null && handsBridge.xrOrigin == null)
@@ -425,6 +433,32 @@ namespace Lumina.Playback
         {
             if (waterReflectionEnabled == enabled) return;
             ToggleWaterReflection();
+        }
+
+        public void SetActorFusion(bool enabled, bool persist = true)
+        {
+            if (_qualitySettings.ActorFusion == enabled) return;
+            var next = _qualitySettings;
+            next.ActorFusion = enabled;
+            ApplyQualitySettings(next, persist);
+        }
+
+        public void SetDynamicShadowMode(DynamicShadowMode mode, bool persist = true)
+        {
+            if (_qualitySettings.DynamicShadow == mode) return;
+            var next = _qualitySettings;
+            next.DynamicShadow = mode;
+            ApplyQualitySettings(next, persist);
+        }
+
+        public void SetPalmMode(bool active)
+        {
+            interactionController?.SetPalmMode(active);
+        }
+
+        public void SetXrayMode(int mode)
+        {
+            interactionController?.SetXrayMode(mode);
         }
 
         public void SetRealityMode(bool vrMode)
@@ -891,6 +925,8 @@ namespace Lumina.Playback
             audioController?.StopAndClear();
             propManager?.ClearProps();
             stageManager?.ClearForLobby();
+            LuminaActorShadowFeature.ResetForLobby();
+            _stageShadowWeight = 0f;
             spectacleController?.SetVisible(false);
             nativeAtmosphere?.SetVisible(false);
             openingCeremony?.HideAll();
@@ -1064,6 +1100,7 @@ namespace Lumina.Playback
             go.SetActive(false);
 
             var r = go.AddComponent<GaussianSplatRenderer>();
+            r.shadowCasterRole = ShadowCasterRole.TransitionActor;
             r.preprocessShader = actorRenderer.preprocessShader;
             r.radixSortShader = actorRenderer.radixSortShader;
             r.renderShader = actorRenderer.renderShader;
@@ -1934,6 +1971,9 @@ namespace Lumina.Playback
             actorRenderer.transform.localPosition = new Vector3(posUnity.X, posUnity.Y, posUnity.Z);
             actorRenderer.transform.localRotation = Quaternion.Euler(0f, yawDeg + extraYaw, 0f);
             actorRenderer.targetHeightMeters = height;
+            actorRenderer.shadowCasterRole = ShadowCasterRole.PrimaryActor;
+            _stageActorReferenceHeight = Mathf.Max(0.4f, height);
+            _stageShadowWeight = 1.0f;
         }
 
         public void ResetDesktopCameraForStage(string stageId)
@@ -2433,6 +2473,40 @@ namespace Lumina.Playback
 
             // Update Stage Atmosphere, Widgets, Restored Quality-Gated NativeStageAtmosphere & Show Spectacle VFX
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
+
+            // Wave 4.5: Smoothly fade stage shadow out in Palm Mode (0.25s) and skip pass completely at <= 0.001
+            float groundY = stageContainer != null ? stageContainer.position.y : 0f;
+            float currentActorH = actorRenderer != null ? actorRenderer.targetHeightMeters : _stageActorReferenceHeight;
+            float actorOpacityNow = actorRenderer != null ? actorRenderer.globalOpacity : 0f;
+            bool inLiveStageShadow = !_inCinemaLobby && (!_lastOpening.HasPrologue || _lastOpening.StageReveal > 0.05f);
+            float targetShadowWeight = inLiveStageShadow
+                ? StageFusionLightingRigRegistry.ComputeTargetStageShadowWeight(
+                    currentActorH, _stageActorReferenceHeight, actorP.y, groundY, palmActive, actorOpacityNow)
+                : 0f;
+            _stageShadowWeight = StageFusionLightingRigRegistry.StepStageShadowWeight(
+                _stageShadowWeight, targetShadowWeight, dt);
+
+            bool isMobileOrXr = Application.isMobilePlatform || UnityEngine.XR.XRSettings.isDeviceActive;
+            bool mrMode = !_inVrMode;
+            LuminaActorShadowFeature.ConfigureRuntime(
+                _blueprint?.StageId ?? "",
+                mrMode,
+                _qualitySettings,
+                isMobileOrXr,
+                inTheatreActive: inLiveStageShadow,
+                actorAnchorWS: actorP,
+                groundY: groundY,
+                actorHeightMeters: _stageActorReferenceHeight,
+                stageShadowWeight: _stageShadowWeight);
+
+            stageManager?.UpdateShadowCatcher(
+                inTheatreActive: inLiveStageShadow,
+                shadowEnabled: LuminaActorShadowFeature.ActiveProfile.IsEnabled,
+                stageShadowWeight: _stageShadowWeight,
+                lightingGain: _lastOpening.LightingGain,
+                actorPosUnity: actorP,
+                rig: LuminaActorShadowFeature.ActiveRig);
+
             stageManager?.UpdateAtmosphereAtTime(
                 _blueprint, _playbackClock,
                 spectacleController != null ? spectacleController.TwilightSkyAlpha : 0f,

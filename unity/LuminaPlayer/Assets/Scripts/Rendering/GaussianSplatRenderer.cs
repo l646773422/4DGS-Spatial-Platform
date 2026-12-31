@@ -21,6 +21,7 @@ namespace Lumina.Rendering
         public Shader renderShader;
 
         [Header("Actor Settings")]
+        public ShadowCasterRole shadowCasterRole = ShadowCasterRole.None;
         public float targetHeightMeters = 1.6f;
         [Range(0f, 1f)] public float globalOpacity = 1f;
         [Range(0f, 1f)] public float revealProgress = 1f;
@@ -335,6 +336,57 @@ namespace Lumina.Rendering
 
         public Material RenderMaterial => _material;
         public ComputeBuffer IndirectDrawArgs => _drawArgs;
+        public ComputeBuffer ActiveSplatBuffer => _splatBuffers[_activeSlot];
+        public ComputeBuffer ActiveTemporalBuffer => _temporalBuffers[_activeSlot];
+
+        private static readonly int IdShadowStride = Shader.PropertyToID("_ShadowStride");
+        private static readonly int IdShadowOpticalScale = Shader.PropertyToID("_ShadowOpticalScale");
+        private static readonly int IdShadowAoScale = Shader.PropertyToID("_ShadowAoScale");
+        private static readonly int IdShadowInvTexSize = Shader.PropertyToID("_ShadowInvTexSize");
+
+        /// <summary>
+        /// Zero-copy binding of the active _Splats + _Temporal GPU buffers and actor state into a
+        /// reusable MaterialPropertyBlock for LuminaActorShadowFeature (no sorting, no CPU readback).
+        /// </summary>
+        public bool PopulateShadowPropertyBlock(
+            MaterialPropertyBlock mpb,
+            int stride,
+            float opticalScale,
+            float aoScale,
+            float invTexSize)
+        {
+            if (mpb == null || !HasData) return false;
+            var splatBuf = _splatBuffers[_activeSlot];
+            var tempBuf = _temporalBuffers[_activeSlot];
+            if (splatBuf == null) return false;
+
+            Matrix4x4 modelToWorld = ComputeModelToWorldMatrix();
+            mpb.Clear();
+            mpb.SetBuffer(IdSplats, splatBuf);
+            if (tempBuf != null) mpb.SetBuffer(IdTemporal, tempBuf);
+            mpb.SetMatrix(IdModelToWorld, modelToWorld);
+            mpb.SetInt(IdSplatCount, SplatCount);
+            mpb.SetInt(IdIsDynamicFtc, IsDynamicFtc ? 1 : 0);
+            mpb.SetInt(IdShadowStride, Math.Max(1, stride));
+            mpb.SetFloat(IdTimeSec, ftcPlaybackTime);
+            mpb.SetFloat(IdOpacity, globalOpacity);
+            mpb.SetFloat(IdRevealProgress, revealProgress);
+            mpb.SetFloat(IdRevealHeight, _calibration.ReferenceHeight);
+            mpb.SetVector(IdRevealUp, new Vector4(_calibration.SourceUp.X, _calibration.SourceUp.Y, _calibration.SourceUp.Z, 0f));
+            mpb.SetVector(IdRevealRight, new Vector4(_calibration.SourceRight.X, _calibration.SourceRight.Y, _calibration.SourceRight.Z, 0f));
+            mpb.SetVector(IdRevealFront, new Vector4(_calibration.SourceFront.X, _calibration.SourceFront.Y, _calibration.SourceFront.Z, 0f));
+            mpb.SetVector(IdRevealPivot, new Vector4(_calibration.Pivot.X, _calibration.Pivot.Y, _calibration.Pivot.Z, 0f));
+            mpb.SetInt(IdFxMode, fxMode);
+            mpb.SetFloat(IdFxProgress, fxProgress);
+            mpb.SetFloat(IdFxClock, fxClock);
+            mpb.SetFloat(IdFxPull, fxPull);
+            mpb.SetVector(IdFxOriginLocal, new Vector4(fxOriginLocal.x, fxOriginLocal.y, fxOriginLocal.z, 0f));
+            mpb.SetVector(IdTouchLocal, touchLocal);
+            mpb.SetFloat(IdShadowOpticalScale, opticalScale);
+            mpb.SetFloat(IdShadowAoScale, aoScale);
+            mpb.SetFloat(IdShadowInvTexSize, invTexSize);
+            return true;
+        }
 
         /// <summary>
         /// Clears active splat data and frees large GPU buffers (e.g. when hiding the dual-scan transition slot)

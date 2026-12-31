@@ -584,6 +584,7 @@ namespace Lumina.Interaction
         private GaussianSplatRenderer AttachRenderer(GameObject go)
         {
             var r = go.AddComponent<GaussianSplatRenderer>();
+            r.shadowCasterRole = ShadowCasterRole.Prop;
             r.preprocessShader = preprocessShader;
             r.radixSortShader = radixSortShader;
             r.renderShader = renderShader;

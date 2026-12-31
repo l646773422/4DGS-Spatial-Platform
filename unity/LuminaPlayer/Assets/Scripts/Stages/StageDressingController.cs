@@ -1074,6 +1074,12 @@ namespace Lumina.Stages
                         var dst = CreateUnlitCopyFromGltf(unlitSh, src, isTransparent, doubleSidedOverride: isGlass, isSkyDome: false);
                         if (hasVertexColor) dst.SetFloat("_UseVertexColor", 1f);
                         if (isGlass) dst.renderQueue = (int)RenderQueue.Transparent + 3;
+                        if (!isTransparent && StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow(
+                            "basketball-arena", mn, nodeName,
+                            isSky: false, isWater: false, isFlipbook: false, isAnimatedCloud: false, isAdditive: false))
+                        {
+                            dst.EnableKeyword("_LUMINA_ACTOR_SHADOW");
+                        }
                         _ownedMaterials.Add(dst);
                         replaced[src] = dst;
                         mats[m] = dst;
@@ -1203,6 +1209,12 @@ namespace Lumina.Stages
                         bool isTransparent = !matIsSky && src.renderQueue >= (int)RenderQueue.Transparent;
                         bool alphaTest = src.HasProperty(IdGltfAlphaTest) && src.GetFloat(IdGltfAlphaTest) > 0.5f;
                         var dst = CreateUnlitCopyFromGltf(unlitSh, src, isTransparent, doubleSidedOverride: matIsSky || alphaTest, isSkyDome: matIsSky);
+                        if (!matIsSky && !isTransparent && StageFusionLightingRigRegistry.ShouldMaterialReceiveActorShadow(
+                            "bistro-plaza", src.name, r.gameObject.name,
+                            isSky: false, isWater: false, isFlipbook: false, isAnimatedCloud: false, isAdditive: false))
+                        {
+                            dst.EnableKeyword("_LUMINA_ACTOR_SHADOW");
+                        }
                         _ownedMaterials.Add(dst);
                         replaced[src] = dst;
                         mats[m] = dst;

@@ -32,6 +32,7 @@ Shader "Lumina/GaussianSplatRender"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "GaussianSplatCommon.hlsl"
+            #include "LuminaActorShadowCommon.hlsl"
 
             StructuredBuffer<GaussianSplatGpu> _Splats;
             StructuredBuffer<FtcTemporalGpu> _Temporal;
@@ -271,6 +272,8 @@ Shader "Lumina/GaussianSplatRender"
                 {
                     rgb = SrgbToLinearExact(rgb);
                 }
+                // Phase 1 Ground Bounce in Scene-Referred Linear space (zero cost when ActorFusion OFF)
+                rgb = ApplyLuminaGroundBounce(rgb, worldPos);
 
                 output.color = float4(rgb, alpha);
                 return output;

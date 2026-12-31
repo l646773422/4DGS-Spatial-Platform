@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Lumina.Core;
+using Lumina.Rendering;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -467,6 +468,17 @@ namespace Lumina.Playback
                 ["splatCount"] = ctrl?.actorRenderer != null ? ctrl.actorRenderer.SplatCount : 0,
                 ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
                 ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
+                ["dynamicShadowMode"] = ctrl != null ? GraphicsQualityConfig.GetDynamicShadowKey(ctrl.ActiveDynamicShadowMode) : "realistic",
+                ["shadowEffectiveTier"] = LuminaActorShadowFeature.ActiveProfile.Tier.ToString().ToLowerInvariant(),
+                ["shadowPassActive"] = LuminaActorShadowFeature.LastFramePassExecuted,
+                ["shadowSunMapSize"] = LuminaActorShadowFeature.AllocatedSunMapSize,
+                ["shadowContactAoSize"] = LuminaActorShadowFeature.AllocatedContactAoSize,
+                ["shadowVramBytes"] = LuminaActorShadowFeature.AllocatedVramBytes,
+                ["shadowWeight"] = ctrl != null ? Math.Round(ctrl.StageShadowWeight, 3) : 0.0,
+                ["shadowActiveCasters"] = LuminaActorShadowFeature.LastFrameCasterCount,
+                ["shadowCatcherActive"] = stage != null && stage.ShadowCatcherActive,
+                ["palmMode"] = ctrl != null && ctrl.PalmModeActive,
+                ["xrayMode"] = ctrl != null ? ctrl.XrayMode : 0,
                 ["atmosphereEnabled"] = ctrl != null && ctrl.StageAtmosphereEnabled,
                 ["atmosphereActive"] = ctrl != null && ctrl.StageAtmosphereActive,
                 ["reducedMotion"] = ctrl != null && ctrl.ReducedMotion,
@@ -534,6 +546,7 @@ namespace Lumina.Playback
                     "open_show", "start_show", "skip_opening", "set_opening_variant", "flip_book_page",
                     "switch_stage", "lobby_page", "connect_lan",
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
+                    "set_dynamic_shadow", "toggle_actor_fusion", "toggle_palm", "set_xray",
                     "set_debug_hud", "toggle_debug_hud",
                     "toggle_water_reflection", "toggle_props", "load_timed_props_demo",
                     "toggle_gesture_guide", "trigger_slap_swipe", "swap_cast", "seek_frame", "freeze_swap_at", "trigger_snap",
@@ -682,6 +695,7 @@ namespace Lumina.Playback
                         detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(qs.Foveation);
                         detail["waterReflection"] = qs.WaterReflection;
                         detail["actorFusion"] = qs.ActorFusion;
+                        detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(qs.DynamicShadow);
                         detail["atmosphereEnabled"] = qs.StageAtmosphere;
                         detail["reducedMotion"] = qs.ReducedMotion;
                         break;
@@ -695,6 +709,8 @@ namespace Lumina.Playback
                             qs.Foveation = fTier;
                         if (req.WaterReflection.HasValue) qs.WaterReflection = req.WaterReflection.Value;
                         if (req.ActorFusion.HasValue) qs.ActorFusion = req.ActorFusion.Value;
+                        if (!string.IsNullOrWhiteSpace(req.DynamicShadow) && GraphicsQualityConfig.TryParseDynamicShadow(req.DynamicShadow, out DynamicShadowMode dsMode))
+                            qs.DynamicShadow = dsMode;
                         if (req.StageAtmosphere.HasValue) qs.StageAtmosphere = req.StageAtmosphere.Value;
                         if (req.ReducedMotion.HasValue) qs.ReducedMotion = req.ReducedMotion.Value;
                         controller.ApplyQualitySettings(qs, persist: true);
@@ -705,8 +721,44 @@ namespace Lumina.Playback
                         detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(applied.Foveation);
                         detail["waterReflection"] = applied.WaterReflection;
                         detail["actorFusion"] = applied.ActorFusion;
+                        detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(applied.DynamicShadow);
                         detail["atmosphereEnabled"] = applied.StageAtmosphere;
                         detail["reducedMotion"] = applied.ReducedMotion;
+                        break;
+                    }
+                    case "set_dynamic_shadow":
+                    {
+                        string rawMode = !string.IsNullOrWhiteSpace(req.DynamicShadow) ? req.DynamicShadow : req.SnapMode;
+                        if (!GraphicsQualityConfig.TryParseDynamicShadow(rawMode, out DynamicShadowMode dsMode))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown dynamic shadow mode '{rawMode}'. Use realistic, eco, or off."));
+                            return;
+                        }
+                        controller.SetDynamicShadowMode(dsMode, persist: true);
+                        detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(controller.ActiveDynamicShadowMode);
+                        detail["actorFusion"] = controller.actorFusionEnabled;
+                        break;
+                    }
+                    case "toggle_actor_fusion":
+                    {
+                        bool want = req.Enabled ?? !controller.actorFusionEnabled;
+                        controller.SetActorFusion(want, persist: true);
+                        detail["actorFusion"] = controller.actorFusionEnabled;
+                        detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(controller.ActiveDynamicShadowMode);
+                        break;
+                    }
+                    case "toggle_palm":
+                    {
+                        bool want = req.Enabled ?? !controller.PalmModeActive;
+                        controller.SetPalmMode(want);
+                        detail["palmMode"] = controller.PalmModeActive;
+                        break;
+                    }
+                    case "set_xray":
+                    {
+                        int targetMode = req.XrayMode ?? req.Index ?? 0;
+                        controller.SetXrayMode(targetMode);
+                        detail["xrayMode"] = controller.XrayMode;
                         break;
                     }
                     case "reset_quality_defaults":

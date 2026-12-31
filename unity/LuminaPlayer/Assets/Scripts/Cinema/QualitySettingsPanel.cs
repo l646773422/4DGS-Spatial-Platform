@@ -189,6 +189,9 @@ namespace Lumina.Cinema
                 case "ffr:low": next.Foveation = FoveationTier.Low; break;
                 case "ffr:medium": next.Foveation = FoveationTier.Medium; break;
                 case "ffr:high": next.Foveation = FoveationTier.High; break;
+                case "shadow:realistic": next.DynamicShadow = DynamicShadowMode.Realistic; next.ActorFusion = true; break;
+                case "shadow:eco": next.DynamicShadow = DynamicShadowMode.Eco; next.ActorFusion = true; break;
+                case "shadow:off": next.DynamicShadow = DynamicShadowMode.Off; break;
                 case "fx:water": next.WaterReflection = !next.WaterReflection; break;
                 case "fx:fusion": next.ActorFusion = !next.ActorFusion; break;
                 case "fx:atmo": next.StageAtmosphere = !next.StageAtmosphere; break;
@@ -247,10 +250,13 @@ namespace Lumina.Cinema
             {
                 string msaaStr = _current.MsaaSamples <= 1 ? "关闭" : $"{_current.MsaaSamples}×";
                 string ffrStr = GraphicsQualityConfig.GetFoveationDisplayName(_current.Foveation);
+                string shadowStr = _current.ActorFusion
+                    ? GraphicsQualityConfig.GetDynamicShadowDisplayName(_current.DynamicShadow)
+                    : "融合已关 (0ms)";
                 string presetName = GraphicsQualityConfig.GetPresetDisplayName(activePreset);
                 _statusSubtitle.text =
-                    $"当前档位：{presetName}  ·  缩放 {Mathf.RoundToInt(_current.RenderScale * 100f)}%  ·  MSAA {msaaStr}  ·  FFR {ffrStr}" +
-                    (isVr ? " (VR 实时生效)" : " (桌面实时缩放 · FFR 仅 VR 生效)");
+                    $"当前档位：{presetName}  ·  缩放 {Mathf.RoundToInt(_current.RenderScale * 100f)}%  ·  MSAA {msaaStr}  ·  阴影 {shadowStr}  ·  FFR {ffrStr}" +
+                    (isVr ? " (VR 实时生效)" : " (桌面实时生效)");
             }
 
             if (_ffrHintLabel != null)
@@ -312,6 +318,9 @@ namespace Lumina.Cinema
                 case "ffr:low": return _current.Foveation == FoveationTier.Low;
                 case "ffr:medium": return _current.Foveation == FoveationTier.Medium;
                 case "ffr:high": return _current.Foveation == FoveationTier.High;
+                case "shadow:realistic": return _current.ActorFusion && _current.DynamicShadow == DynamicShadowMode.Realistic;
+                case "shadow:eco": return _current.ActorFusion && _current.DynamicShadow == DynamicShadowMode.Eco;
+                case "shadow:off": return !_current.ActorFusion || _current.DynamicShadow == DynamicShadowMode.Off;
                 case "fx:water": return _current.WaterReflection;
                 case "fx:fusion": return _current.ActorFusion;
                 case "fx:atmo": return _current.StageAtmosphere;
@@ -323,9 +332,9 @@ namespace Lumina.Cinema
         private void BuildPanel()
         {
             const float widthM = 1.62f;
-            const float heightM = 1.06f;
+            const float heightM = 1.18f;
             const int pxW = 1620;
-            const int pxH = 1060;
+            const int pxH = 1180;
 
             _panelBgTex = OpeningCeremonyController.CreateHairlineGlassCard(
                 512, 340,
@@ -390,63 +399,72 @@ namespace Lumina.Cinema
             LuminaUiHelper.AddUiText(canvasGo.transform, "Title",
                 "画 质 与 舒 适 设 置   ·   Q U A L I T Y", 38,
                 LuminaUiHelper.Hex(0xFFF3D2), TextAnchor.MiddleLeft,
-                new Vector2(0.036f, 0.885f), new Vector2(0.56f, 0.955f), Vector2.zero, Vector2.zero, FontStyle.Bold);
+                new Vector2(0.036f, 0.896f), new Vector2(0.56f, 0.960f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
             _statusSubtitle = LuminaUiHelper.AddUiText(canvasGo.transform, "Subtitle",
-                "当前档位：均衡 · 缩放 100% · MSAA 4× · FFR 低", 22,
+                "当前档位：均衡 · 缩放 100% · MSAA 4× · 阴影 真实动态影 · FFR 低", 21,
                 LuminaUiHelper.Hex(0xB8C8DF), TextAnchor.MiddleLeft,
-                new Vector2(0.036f, 0.822f), new Vector2(0.964f, 0.878f), Vector2.zero, Vector2.zero);
+                new Vector2(0.036f, 0.840f), new Vector2(0.964f, 0.890f), Vector2.zero, Vector2.zero);
 
             // Top-right action buttons: Reset Default + Done/Close
-            AddButton(canvasGo.transform, widthM, heightM, "reset", "恢复默认", 0.695f, 0.888f, 0.822f, 0.954f, 25);
-            AddButton(canvasGo.transform, widthM, heightM, "close", "完成", 0.836f, 0.888f, 0.964f, 0.954f, 27);
+            AddButton(canvasGo.transform, widthM, heightM, "reset", "恢复默认", 0.695f, 0.898f, 0.822f, 0.958f, 25);
+            AddButton(canvasGo.transform, widthM, heightM, "close", "完成", 0.836f, 0.898f, 0.964f, 0.958f, 27);
 
             // Row 0: 3 One-Click Presets
-            BuildRowHeader(canvasGo.transform, "一键画质预设", "快速在流畅、均衡与高清之间切换", 0.682f, 0.800f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.682f, 0.800f, new[]
+            BuildRowHeader(canvasGo.transform, "一键画质预设", "快速在流畅、均衡与高清之间切换", 0.716f, 0.822f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.716f, 0.822f, new[]
             {
                 ("preset:low", "流畅 · 性能优先"),
                 ("preset:balanced", "均衡 · 默认推荐"),
                 ("preset:high", "高清 · 极致画质")
-            }, 26);
+            }, 25);
 
             // Row 1: Render Scale
-            BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.526f, 0.644f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.526f, 0.644f, new[]
+            BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.580f, 0.686f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.580f, 0.686f, new[]
             {
                 ("scale:75", "75%"),
                 ("scale:85", "85%"),
                 ("scale:100", "100%"),
                 ("scale:110", "110%")
-            }, 27);
+            }, 26);
 
             // Row 2: MSAA
-            BuildRowHeader(canvasGo.transform, "抗锯齿 MSAA", "硬件多重采样边缘平滑", 0.370f, 0.488f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.370f, 0.488f, new[]
+            BuildRowHeader(canvasGo.transform, "抗锯齿 MSAA", "硬件多重采样边缘平滑", 0.444f, 0.550f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.444f, 0.550f, new[]
             {
                 ("msaa:1", "关闭"),
                 ("msaa:2", "2× MSAA"),
                 ("msaa:4", "4× MSAA")
-            }, 27);
+            }, 26);
 
             // Row 3: PICO FFR
-            BuildRowHeader(canvasGo.transform, "PICO 注视点 FFR", "仅 VR 头显生效（桌面端自动保存偏好）", 0.214f, 0.332f, out _ffrHintLabel);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.214f, 0.332f, new[]
+            BuildRowHeader(canvasGo.transform, "PICO 注视点 FFR", "仅 VR 头显生效（桌面端自动保存偏好）", 0.308f, 0.414f, out _ffrHintLabel);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.308f, 0.414f, new[]
             {
                 ("ffr:low", "低 · 边缘清晰"),
                 ("ffr:medium", "中 · 均衡推荐"),
                 ("ffr:high", "高 · 强力降载")
-            }, 26);
+            }, 25);
 
-            // Row 4: Visual FX & Comfort switches
-            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.056f, 0.176f, out _);
-            AddOptionRow(canvasGo.transform, widthM, heightM, 0.056f, 0.176f, new[]
+            // Row 4: Dynamic 4DGS Shadow Mode (Independent zero-cost switch requested by boss)
+            BuildRowHeader(canvasGo.transform, "动态阴影模式", "4DGS 实时投射软影 · 关闭释放全部显存 (0ms)", 0.172f, 0.278f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.172f, 0.278f, new[]
+            {
+                ("shadow:realistic", "真实动态影 (默认)"),
+                ("shadow:eco", "轻量剪影 Eco"),
+                ("shadow:off", "关闭 (0ms)")
+            }, 25);
+
+            // Row 5: Visual FX & Comfort switches
+            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.036f, 0.142f, out _);
+            AddOptionRow(canvasGo.transform, widthM, heightM, 0.036f, 0.142f, new[]
             {
                 ("fx:water", "水面倒影 · 关"),
                 ("fx:fusion", "脚底融合 · 开"),
                 ("fx:atmo", "舞台氛围 · 开"),
                 ("fx:comfort", "低运动 · 关")
-            }, 24);
+            }, 23);
 
             RefreshVisuals();
             _root.SetActive(false);

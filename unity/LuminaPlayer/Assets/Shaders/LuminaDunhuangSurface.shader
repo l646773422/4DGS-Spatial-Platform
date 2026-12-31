@@ -29,6 +29,7 @@ Shader "Lumina/DunhuangSurface"
             #pragma fragment frag
             #pragma multi_compile _ UNITY_SINGLE_PASS_STEREO STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "LuminaActorShadowCommon.hlsl"
 
             TEXTURE2D(_BaseMap);      SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);      SAMPLER(sampler_BumpMap);
@@ -302,8 +303,9 @@ Shader "Lumina/DunhuangSurface"
                     float3 pool = sunPool(n, win);
                     float refl = 0.025 * pow(max(0.0, dot(n, normalize(v + sun))), 12.0);
                     c = ((amb + pool) * colour + daylight * refl * pool) * contact;
-                    float2 dDancer = p.xz - float2(_ContactBody.x, -_ContactBody.z);
-                    c *= 1.0 - 0.36 * exp(-dot(dDancer, dDancer) * 4.5);
+                    float3 posWS = float3(p.x, p.y, -p.z);
+                    float3 nWS = normalize(float3(n.x, n.y, -n.z));
+                    c = ApplyLuminaActorShadow(c, posWS, nWS, 1.0);
                 }
                 else if (_SurfaceMode < 1.5)
                 {

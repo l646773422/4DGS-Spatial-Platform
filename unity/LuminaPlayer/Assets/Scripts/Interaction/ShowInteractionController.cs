@@ -59,7 +59,12 @@ namespace Lumina.Interaction
 
         public void CycleXrayMode()
         {
-            XrayMode = (XrayMode + 1) % 4;
+            SetXrayMode((XrayMode + 1) % 4);
+        }
+
+        public void SetXrayMode(int mode)
+        {
+            XrayMode = ((mode % 4) + 4) % 4;
             GaussianSplatRenderer.GlobalLensMode = XrayMode;
             if (_lensRingRoot != null) _lensRingRoot.gameObject.SetActive(XrayMode > 0);
             if (_lensRingMat != null)
@@ -72,8 +77,13 @@ namespace Lumina.Interaction
 
         public void TogglePalmMode()
         {
-            if (actorRenderer == null) return;
-            PalmModeActive = !PalmModeActive;
+            SetPalmMode(!PalmModeActive);
+        }
+
+        public void SetPalmMode(bool active)
+        {
+            if (actorRenderer == null || PalmModeActive == active) return;
+            PalmModeActive = active;
             if (PalmModeActive)
             {
                 _savedStageActorPos = actorRenderer.transform.position;

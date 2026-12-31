@@ -244,6 +244,9 @@ namespace Lumina.Editor
                 "Lumina/SpatialEnvWater",
                 "Lumina/SpatialEnvFlipbook",
                 "Lumina/SpatialEnvContactShadow",
+                "Lumina/ActorShadowCaster",
+                "Lumina/ActorShadowBlur",
+                "Lumina/ActorShadowCatcher",
                 "Lumina/SponzaDualUv",
                 "Lumina/XiataTerrain",
                 "Lumina/XiataFoliage",
@@ -377,16 +380,24 @@ namespace Lumina.Editor
                 AssetDatabase.CreateAsset(rendererData, UrpRendererPath);
             }
 
-            bool hasFeature = false;
+            bool hasGaussianFeature = false;
+            bool hasActorShadowFeature = false;
             foreach (var f in rendererData.rendererFeatures)
             {
-                if (f is GaussianSplatRenderFeature)
-                {
-                    hasFeature = true;
-                    break;
-                }
+                if (f is GaussianSplatRenderFeature) hasGaussianFeature = true;
+                if (f is LuminaActorShadowFeature) hasActorShadowFeature = true;
             }
-            if (!hasFeature)
+            if (!hasActorShadowFeature)
+            {
+                var shadowFeature = ScriptableObject.CreateInstance<LuminaActorShadowFeature>();
+                shadowFeature.name = "LuminaActorShadowFeature";
+                shadowFeature.injectionPoint = RenderPassEvent.BeforeRenderingOpaques;
+                AssetDatabase.AddObjectToAsset(shadowFeature, rendererData);
+                rendererData.rendererFeatures.Insert(0, shadowFeature);
+                rendererData.SetDirty();
+                EditorUtility.SetDirty(rendererData);
+            }
+            if (!hasGaussianFeature)
             {
                 var feature = ScriptableObject.CreateInstance<GaussianSplatRenderFeature>();
                 feature.name = "GaussianSplatRenderFeature";
@@ -514,6 +525,7 @@ namespace Lumina.Editor
             var wormholeSh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/LuminaWormholeTunnel.shader");
 
             var splatRenderer = actorGo.AddComponent<GaussianSplatRenderer>();
+            splatRenderer.shadowCasterRole = ShadowCasterRole.PrimaryActor;
             splatRenderer.preprocessShader = preCs;
             splatRenderer.radixSortShader = radixCs;
             splatRenderer.renderShader = renderSh;

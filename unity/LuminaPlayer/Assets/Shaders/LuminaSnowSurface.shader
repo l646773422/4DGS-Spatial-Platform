@@ -35,6 +35,7 @@ Shader "Lumina/SnowSurface"
             #pragma fragment frag
             #pragma multi_compile _ UNITY_SINGLE_PASS_STEREO STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "LuminaActorShadowCommon.hlsl"
 
             TEXTURE2D(_BaseMap);      SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);      SAMPLER(sampler_BumpMap);
@@ -310,6 +311,16 @@ Shader "Lumina/SnowSurface"
                     // 0 = Deck (frozen clear glacier pond with real fissureMap & feathered snow rim)
                     float r = length(p.xz);
                     float direct = bankSun(p, atlas, r);
+                    float3 posWS = float3(p.x, p.y, -p.z);
+                    float3 nWS = normalize(float3(IN.n0.x, IN.n0.y, -IN.n0.z));
+                    float castOcc;
+                    float aoOcc;
+                    float planeMask;
+                    EvaluateLuminaActorShadow(posWS, nWS, castOcc, aoOcc, planeMask);
+                    float shadowMask = planeMask * _LuminaShadowAmbientTint.w;
+                    // Physically cut direct sunGold specular & highlight so polar ice-blue skyFill naturally shines through!
+                    direct *= saturate(1.0 - castOcc * shadowMask);
+
                     float3 fine = SAMPLE_TEXTURE2D(_PowderMap, sampler_PowderMap, tile).rgb;
                     float snow = 0.0;
                     if (r > 1.35)
@@ -322,8 +333,9 @@ Shader "Lumina/SnowSurface"
                         snow = smoothstep(0.38, 0.79, rim + 0.27 * fine.r - 0.12);
                     }
                     c = frozenBank(p, IN.n0, IN.tan0, tile, v, atlas, fine, r, direct, snow, 1.0, true);
-                    float2 dDancer = p.xz - float2(_ContactBody.x, -_ContactBody.z);
-                    c *= 1.0 - 0.32 * exp(-dot(dDancer, dDancer) * 4.5);
+                    // Polar ice-blue ambient shadow tint + nadir boot contact AO
+                    c *= lerp(float3(1.0, 1.0, 1.0), float3(0.48, 0.66, 0.88), saturate(castOcc * shadowMask * 0.55));
+                    c *= 1.0 - saturate(aoOcc * shadowMask * 0.62);
                 }
                 else if (_SurfaceMode < 1.5)
                 {
@@ -333,11 +345,22 @@ Shader "Lumina/SnowSurface"
                     float3 drift = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.xz * 0.096).rgb;
                     atlas = lerp(atlas, float3(1.0, 1.0, 0.0), smoothstep(11.5, 15.0, r));
                     float direct = bankSun(p, atlas, r);
+                    float3 posWS = float3(p.x, p.y, -p.z);
+                    float3 nWS = normalize(float3(IN.n0.x, IN.n0.y, -IN.n0.z));
+                    float castOcc;
+                    float aoOcc;
+                    float planeMask;
+                    EvaluateLuminaActorShadow(posWS, nWS, castOcc, aoOcc, planeMask);
+                    float shadowMask = planeMask * _LuminaShadowAmbientTint.w;
+                    direct *= saturate(1.0 - castOcc * shadowMask);
+
                     float tint = lerp(1.0, 0.71 + 0.36 * drift.r + 0.23 * drift.b, smoothstep(2.3, 3.0, r));
                     float groove = abs(p.x - 0.174 * p.z + 0.23 * sin(p.z * 2.0));
                     float band = smoothstep(2.3, 3.4, -p.z) * (1.0 - smoothstep(1.55 - 0.115 * p.z, 2.54 - 0.152 * p.z, groove + 0.27 * fine.r + 0.38 * drift.b));
                     float snow = 1.0 - band * 0.94;
                     c = frozenBank(p, IN.n0, IN.tan0, tile, v, atlas, fine, r, direct, snow, tint, false);
+                    c *= lerp(float3(1.0, 1.0, 1.0), float3(0.46, 0.65, 0.88), saturate(castOcc * shadowMask * 0.48));
+                    c *= 1.0 - saturate(aoOcc * shadowMask * 0.58);
                     if (r > 13.6) c = lerp(c, snowHorizon(-v), smoothstep(13.6, 21.7, r));
                 }
                 else if (_SurfaceMode < 2.5)

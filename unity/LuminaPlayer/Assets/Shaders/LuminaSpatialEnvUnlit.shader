@@ -45,7 +45,11 @@ Shader "Lumina/SpatialEnvUnlit"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ _LUMINA_ACTOR_SHADOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #if defined(_LUMINA_ACTOR_SHADOW)
+            #include "LuminaActorShadowCommon.hlsl"
+            #endif
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -89,6 +93,9 @@ Shader "Lumina/SpatialEnvUnlit"
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
                 float2 rawUv      : TEXCOORD1;
+                #if defined(_LUMINA_ACTOR_SHADOW)
+                float3 posWS      : TEXCOORD2;
+                #endif
                 float4 color      : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -98,7 +105,13 @@ Shader "Lumina/SpatialEnvUnlit"
                 Varyings OUT;
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
+                #if defined(_LUMINA_ACTOR_SHADOW)
+                float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(posWS);
+                OUT.posWS = posWS;
+                #else
                 OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                #endif
                 OUT.uv = IN.uv * _BaseMap_ST.xy + _BaseMap_ST.zw;
                 OUT.rawUv = IN.uv;
                 OUT.color = IN.color;
@@ -234,6 +247,19 @@ Shader "Lumina/SpatialEnvUnlit"
                 }
                 else
                 {
+                    #if defined(_LUMINA_ACTOR_SHADOW)
+                    // Scene-Referred Linear dynamic 4DGS shadow strictly BEFORE Fog / Black-Level Lift & Tone Mapping.
+                    // SpatialSystemEnv GLBs omit vertex NORMAL, so derive geometric normal from worldPos derivatives.
+                    float3 dpdx = ddx(IN.posWS);
+                    float3 dpdy = ddy(IN.posWS);
+                    float3 faceN = cross(dpdy, dpdx);
+                    float nLenSq = dot(faceN, faceN);
+                    float3 geomNormal = nLenSq > 1e-10 ? faceN * rsqrt(nLenSq) : float3(0.0, 1.0, 0.0);
+                    float3 toCam = GetCameraPositionWS() - IN.posWS;
+                    if (dot(geomNormal, toCam) < 0.0) geomNormal = -geomNormal;
+                    rgb = ApplyLuminaActorShadow(rgb, IN.posWS, geomNormal, 1.0);
+                    #endif
+
                     // Lightweight inline Filmic highlight soft-shoulder (~4 ALU, zero extra RT/bandwidth).
                     // Original SpatialSystemEnv.apk YangShuo.bundle enables applyPostProcessToneMap=True
                     // on 28/28 materials; when PICO disables HDR PostProcess Volume, this C1-continuous

@@ -36,6 +36,7 @@ Shader "Lumina/SteppeSurface"
             #pragma fragment frag
             #pragma multi_compile _ UNITY_SINGLE_PASS_STEREO STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "LuminaActorShadowCommon.hlsl"
 
             TEXTURE2D(_BaseMap);     SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);     SAMPLER(sampler_BumpMap);
@@ -286,12 +287,13 @@ Shader "Lumina/SteppeSurface"
                     float rim = pow(1.0 - max(0.0, dot(n, v)), 3.0) * max(0.0, dot(-v, sun));
                     c += float3(0.16, 0.19, 0.05) * rim * direct * 0.20;
 
+                    // Real 4DGS dynamic shadow in Linear space strictly before distance haze & ACES tone mapping
+                    float3 posWS = float3(p.x, p.y, -p.z);
+                    float3 nWS = normalize(float3(n.x, n.y, -n.z));
+                    c = ApplyLuminaActorShadow(c, posWS, nWS, 1.0);
+
                     float3 haze = lerp(float3(0.062, 0.107, 0.15), float3(0.24, 0.31, 0.22), _LightLevel);
                     c = lerp(c, haze, 0.28 * smoothstep(10.0, 22.0, r));
-
-                    // Soft dancer grounding contact shadow
-                    float2 dDancer = p.xz - float2(_ContactBody.x, -_ContactBody.z);
-                    c *= 1.0 - 0.34 * exp(-dot(dDancer, dDancer) * 4.5);
                 }
                 else if (_SurfaceMode < 2.5)
                 {
