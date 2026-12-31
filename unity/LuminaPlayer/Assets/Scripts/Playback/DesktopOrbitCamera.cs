@@ -12,7 +12,9 @@ namespace Lumina.Playback
     /// Right-drag orbits, Middle-drag pans, Scroll zooms — leaving Left-click free for
     /// 3D Cinema Lobby posters, World-Space Dock, Star Core ignition, and 3DGS props.
     /// Automatically yields when an OpenXR HMD is active.
+    /// Executes at order -50 so all camera-following UIs (order +200) read this frame's finalized camera pose.
     /// </summary>
+    [DefaultExecutionOrder(-50)]
     public sealed class DesktopOrbitCamera : MonoBehaviour
     {
         public static readonly Vector3 PremiereSeatPos = new Vector3(0f, 1.55f, -4.2f);
@@ -51,14 +53,16 @@ namespace Lumina.Playback
             ResetToPremiereSeat(inCinemaLobby: false);
         }
 
-        public void ResetToPremiereSeat(bool inCinemaLobby)
+        public void ResetToPremiereSeat(bool inCinemaLobby, Vector3? focusOverride = null)
         {
             seatLookMode = inCinemaLobby;
             _headPoseOverrideActive = false;
             _breathPosOffset = Vector3.zero;
             _breathFovDeltaDeg = 0f;
             Vector3 seat = PremiereSeatPos;
-            Vector3 focus = inCinemaLobby ? CinemaLobbyFocusPos : PremiereFocusPos;
+            Vector3 focus = inCinemaLobby
+                ? CinemaLobbyFocusPos
+                : (focusOverride ?? PremiereFocusPos);
 
             _baseFovDeg = inCinemaLobby ? CinemaLobbyFovDeg : PremiereFovDeg;
             if (_cam != null && !XRSettings.isDeviceActive)
@@ -78,6 +82,7 @@ namespace Lumina.Playback
 
         /// <summary>
         /// Applies gentle desktop camera breathing offsets (strictly ignored when XR HMD is active).
+        /// Applied cleanly on the single authoritative LateUpdate(-50) camera write to prevent mid-frame pose churn.
         /// </summary>
         public void SetBreathingOffset(Vector3 posOffset, float fovDeltaDeg)
         {
@@ -89,7 +94,6 @@ namespace Lumina.Playback
             }
             _breathPosOffset = posOffset;
             _breathFovDeltaDeg = Mathf.Clamp(fovDeltaDeg, -14f, 14f);
-            ApplyPose();
         }
 
         public void SetHeadPoseFromAutomation(Vector3? headPos, float? yaw, float? pitch)

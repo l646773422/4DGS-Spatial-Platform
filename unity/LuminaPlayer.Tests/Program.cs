@@ -76,6 +76,9 @@ namespace Lumina.Tests
             Run("Wave 2: StageActorCasting 3 authoritative .gsseq stage assignments (Latin solo vs Dunhuang gold/blue)", TestWave2StageActorCasting);
             Run("Wave 2: Real 3 authoritative .gsseq actors decode at frame 0 & random seek frame 143 + alignment", () => TestWave2RealGsseqActorsAndFrame143(repoRoot));
             Run("Wave 2: GsseqApkSliceResolver zero-copy STORED ZIP slice & 1 MiB streaming DEFLATED fallback", TestWave2GsseqApkSliceResolver);
+            Run("Wave 3: Page 1 Flagship 8 show order (yangshuo default, snowfield-sunrise #7, basketball-arena #8)", () => TestWave3FlagshipPage1Order(repoRoot));
+            Run("Wave 3: Coastal Retreat forward anchor (zero table clip) & Xiata soft cloud opacity/crease removal", TestWave3CoastalRetreatAnchorAndXiataClouds);
+            Run("Wave 3: UiFollowSmoothSolver frame-rate independence, zero reverse bounce & monotonic settle", TestWave3UiFollowSmoothSolver);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -1183,14 +1186,17 @@ namespace Lumina.Tests
             {
                 var real = LuminaBundleManifest.ParseJson(File.ReadAllText(realManifestPath, Encoding.UTF8));
                 Assert(real.Shows.Count == 8, $"Expected 8 flagship shows in real bundle-manifest.json, got {real.Shows.Count}");
-                Assert(real.ContainsFile(StageActorCasting.LatinSoloBundleRelPath), "Bundle missing LatinSolo_Cropped_v2.gsseq");
+                Assert(real.DefaultShowId == "yangshuo-karst", $"Expected defaultShowId='yangshuo-karst', got '{real.DefaultShowId}'");
+                Assert(real.ContainsFile(StageActorCasting.LatinSoloBundleRelPath), "Bundle missing LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq");
+                Assert(!real.ContainsFile("ar/content/actors/LatinSolo_Cropped_v2.gsseq"), "Old 1061 MiB LatinSolo_Cropped_v2.gsseq must be removed from Wave 3 bundle");
                 Assert(real.ContainsFile(StageActorCasting.DunhuangGoldBundleRelPath), "Bundle missing DH_Solo_PCG_gold_SH0_v4.gsseq");
                 Assert(real.ContainsFile(StageActorCasting.DunhuangBlueBundleRelPath), "Bundle missing DH_Solo_PCG_blue_SH0_v4.gsseq");
-                Assert(!real.ContainsFile("ar/content/id01/model.ftc"), "Old placeholder id01/model.ftc must be removed from Wave 2 bundle");
-                Assert(!real.ContainsFile("ar/content/menggu-dance/model.ftc"), "Old placeholder menggu-dance/model.ftc must be removed from Wave 2 bundle");
+                Assert(!real.ContainsFile("ar/content/id01/model.ftc"), "Old placeholder id01/model.ftc must be removed from bundle");
+                Assert(!real.ContainsFile("ar/content/menggu-dance/model.ftc"), "Old placeholder menggu-dance/model.ftc must be removed from bundle");
                 Assert(real.ContainsFile("ar/content/objects/display-table.ply"), "Bundle missing display-table.ply");
                 Assert(real.ContainsFile("ar/content/stages/steppe-horizon/audio/main.ogg"), "Bundle missing steppe-horizon audio");
                 Assert(real.ContainsFile("ar/content/stages/snowfield-sunrise/audio/main.ogg"), "Bundle missing snowfield-sunrise audio");
+                Assert(real.ContainsFile("ar/content/stages/basketball-arena/audio/main.ogg"), "Bundle missing basketball-arena audio");
                 foreach (var s in real.Shows)
                 {
                     Assert(real.ContainsFile($"ar/xr/review/{s.StageId}.jpg"), $"Bundle missing cover for {s.StageId}");
@@ -1642,11 +1648,11 @@ namespace Lumina.Tests
                 string sid = LuminaBundleManifest.FlagshipShowIds[i];
                 offline8.Add((sid, sid));
             }
-            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: true);
+            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, LuminaBundleManifest.DefaultShowIdFallback, LuminaBundleManifest.FlagshipShowIds, resetPageToZero: true);
             Assert(pager.TotalItems == 8 && pager.TotalPages == 1 && !pager.HasMultiplePages, "Offline 8 shows must fit on 1 page");
             Assert(!pager.CanGoPrevious && !pager.CanGoNext && !pager.NextPage(), "Single-page mode must block Next/Prev");
 
-            // 2. Full 28-show catalog -> 4 pages (8 + 8 + 8 + 4), page 1 preserves featured default + 6 hero stages
+            // 2. Full 28-show catalog -> 4 pages (8 + 8 + 8 + 4), page 1 preserves featured default + 8 flagship stages
             var online28 = new System.Collections.Generic.List<(string Id, string StageId)>(offline8);
             for (int i = 0; i < 20; i++)
             {
@@ -1654,11 +1660,12 @@ namespace Lumina.Tests
             }
             // Add a duplicate to verify deduplication
             online28.Add(("yangshuo-karst", "yangshuo-karst"));
-            pager.SetCatalog(online28, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: true);
+            pager.SetCatalog(online28, s => s.Id, s => s.StageId, LuminaBundleManifest.DefaultShowIdFallback, LuminaBundleManifest.FlagshipShowIds, resetPageToZero: true);
             Assert(pager.TotalItems == 28 && pager.TotalPages == 4 && pager.HasMultiplePages, $"Expected 28 items / 4 pages, got {pager.TotalItems}/{pager.TotalPages}");
             var p1 = pager.GetCurrentPageItems();
-            Assert(p1.Count == 8 && p1[0].Id == "celestial-pavilion", "Page 1 must start with defaultShowId");
-            Assert(p1[1].Id == "yangshuo-karst", "Page 1 must preserve HeroStageIds priority");
+            Assert(p1.Count == 8 && p1[0].Id == "yangshuo-karst", "Page 1 must start with defaultShowId (yangshuo-karst)");
+            Assert(p1[1].Id == "xiata-ancient-path", "Page 1 must preserve FlagshipShowIds priority");
+            Assert(p1[6].Id == "snowfield-sunrise" && p1[7].Id == "basketball-arena", "Page 1 slots 7-8 must be snowfield-sunrise and basketball-arena");
 
             // 3. Page navigation through all 4 pages + boundary guards
             Assert(pager.NextPage() && pager.CurrentPageNumber == 2 && pager.GetCurrentPageItems().Count == 8, "Page 2 mismatch");
@@ -1669,7 +1676,7 @@ namespace Lumina.Tests
             Assert(pager.FormatPageIndicator() == "3 / 4", $"Unexpected indicator: {pager.FormatPageIndicator()}");
 
             // 4. Shrinking catalog clamps CurrentPageIndex safely
-            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, "celestial-pavilion", SpatialEnvStageRegistry.HeroStageIds, resetPageToZero: false);
+            pager.SetCatalog(offline8, s => s.Id, s => s.StageId, LuminaBundleManifest.DefaultShowIdFallback, LuminaBundleManifest.FlagshipShowIds, resetPageToZero: false);
             Assert(pager.CurrentPageIndex == 0 && pager.TotalPages == 1, "Shrinking catalog must clamp page index to 0");
         }
 
@@ -2123,7 +2130,7 @@ namespace Lumina.Tests
                 Assert(p.IsLatinSoloStage && !p.AllowActorSwap && p.SwapRoster.Count == 1,
                     $"{s} must be Latin solo with swap disabled");
                 Assert(StageActorCasting.ResolveFileName(p.PrimarySource) == StageActorCasting.LatinSoloFileName,
-                    $"{s} must map to LatinSolo_Cropped_v2.gsseq");
+                    $"{s} must map to LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq");
                 Assert(StageActorCasting.ResolveBundleRelPath(p.PrimarySource) == StageActorCasting.LatinSoloBundleRelPath,
                     $"{s} bundle rel path mismatch");
             }
@@ -2166,19 +2173,20 @@ namespace Lumina.Tests
             Assert(latinPath != null && goldPath != null && bluePath != null,
                 "All 3 authoritative .gsseq files must be accessible for Wave 2 verification");
 
-            // 1. LatinSolo_Cropped_v2.gsseq (v2 sog-quantized, 250f @ 25fps, yDown upright)
+            // 1. LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq (v4 chunk-4dv, 550f @ 25fps, <= 120,000 pts, yDown upright)
             using (var fs = File.OpenRead(latinPath))
             {
                 var manifest = GsseqContainer.ParseFromStream(fs, StageActorCasting.LatinSoloFileName);
-                Assert(manifest.Version == 2 && manifest.Codec == "sog-quantized" && manifest.Frames.Length == 250,
+                Assert(manifest.Version == 4 && manifest.Codec == "chunk-4dv" && manifest.Frames.Length == 550,
                     $"LatinSolo manifest mismatch: v{manifest.Version} {manifest.Codec} {manifest.Frames.Length}f");
                 using var streamer = new Lumina.Playback.SequenceStreamer(manifest, latinPath, prefetchAhead: 4);
                 var f0 = streamer.LoadFrameImmediateAsync(0).GetAwaiter().GetResult();
-                var f143 = streamer.LoadFrameImmediateAsync(143).GetAwaiter().GetResult();
-                Assert(f0.Count > 100000 && f143.Count > 100000, $"LatinSolo point counts unexpected: f0={f0.Count}, f143={f143.Count}");
+                var f171 = streamer.LoadFrameImmediateAsync(171).GetAwaiter().GetResult();
+                Assert(f0.Count > 80000 && f0.Count <= 120000 && f171.Count > 80000 && f171.Count <= 120000,
+                    $"LatinSolo 120k point counts unexpected: f0={f0.Count}, f172={f171.Count}");
                 Assert(streamer.Calibration != null && streamer.Calibration.SourceUp.Y < -0.5f && streamer.Calibration.ReferenceHeight > 1.2f,
                     $"LatinSolo calibration must detect yDown upright (up={streamer.Calibration?.SourceUp.Y}, h={streamer.Calibration?.ReferenceHeight})");
-                Console.WriteLine($"         LatinSolo_Cropped_v2: v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f@{manifest.Fps}fps, f0={f0.Count:N0}, f143={f143.Count:N0}, refH={streamer.Calibration.ReferenceHeight:F3}");
+                Console.WriteLine($"         LatinSolo_120k_clean_v4: v{manifest.Version} {manifest.Codec}, {manifest.Frames.Length}f@{manifest.Fps}fps, f0={f0.Count:N0}, f172={f171.Count:N0}, refH={streamer.Calibration.ReferenceHeight:F3}");
             }
 
             // 2. DH_Solo_PCG_gold_SH0_v4.gsseq & DH_Solo_PCG_blue_SH0_v4.gsseq direct seek to frame 143 + alignment
@@ -2265,6 +2273,128 @@ namespace Lumina.Tests
             {
                 try { Directory.Delete(tmpDir, recursive: true); } catch { }
             }
+        }
+
+        private static void TestWave3FlagshipPage1Order(string repoRoot)
+        {
+            string[] expected =
+            {
+                "yangshuo-karst",
+                "xiata-ancient-path",
+                "heidu-mountain",
+                "coastal-retreat",
+                "madagascar-island",
+                "seychelles-beach",
+                "snowfield-sunrise",
+                "basketball-arena"
+            };
+            Assert(LuminaBundleManifest.DefaultShowIdFallback == "yangshuo-karst", "Default flagship must be yangshuo-karst");
+            Assert(LuminaBundleManifest.FlagshipShowIds.Length == 8, "Expected exactly 8 flagship shows");
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert(LuminaBundleManifest.FlagshipShowIds[i] == expected[i],
+                    $"Flagship[{i}] expected '{expected[i]}', got '{LuminaBundleManifest.FlagshipShowIds[i]}'");
+            }
+
+            var mixed = new System.Collections.Generic.List<string>
+            {
+                "art-gallery", "basketball-arena", "celestial-pavilion", "seychelles-beach",
+                "dunhuang-grotto", "snowfield-sunrise", "heidu-mountain", "coastal-retreat",
+                "madagascar-island", "xiata-ancient-path", "yangshuo-karst", "neon-arena"
+            };
+            var pager = new LobbyPaginationStateMachine<string>(8);
+            pager.SetCatalog(mixed, id => id, id => id, LuminaBundleManifest.DefaultShowIdFallback, LuminaBundleManifest.FlagshipShowIds, resetPageToZero: true);
+            var page1 = pager.GetCurrentPageItems();
+            Assert(page1.Count == 8, $"Expected 8 items on page 1, got {page1.Count}");
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert(page1[i] == expected[i], $"Lobby Page 1[{i}] expected '{expected[i]}', got '{page1[i]}'");
+            }
+
+            string realManifestPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "StreamingAssets", "LuminaBundle", "bundle-manifest.json");
+            if (File.Exists(realManifestPath))
+            {
+                var real = LuminaBundleManifest.ParseJson(File.ReadAllText(realManifestPath, Encoding.UTF8));
+                Assert(real.Shows.Count == 8, $"Real bundle expected 8 shows, got {real.Shows.Count}");
+                for (int i = 0; i < expected.Length; i++)
+                {
+                    Assert(real.Shows[i].Id == expected[i], $"Bundle show[{i}] expected '{expected[i]}', got '{real.Shows[i].Id}'");
+                    Assert(real.ContainsFile($"ar/content/stages/{expected[i]}/premiere/stage.glb"), $"Missing GLB for {expected[i]}");
+                    Assert(real.ContainsFile($"ar/xr/review/{expected[i]}.jpg"), $"Missing cover for {expected[i]}");
+                }
+            }
+        }
+
+        private static void TestWave3CoastalRetreatAnchorAndXiataClouds()
+        {
+            var coastal = StageActorCasting.ResolveForStage("coastal-retreat");
+            Float3 coastalUnity = MathUtil.StageRhToUnityLh(coastal.DefaultAnchorRh);
+            Assert(coastalUnity.Z <= -1.25f && coastalUnity.Z >= -1.80f,
+                $"coastal-retreat Unity anchor Z ({coastalUnity.Z:F2}) must sit cleanly between sofa (-2.31) and coffee table (-0.93)");
+            AssertNear(coastalUnity.X, 0f, 0.01f, "coastal-retreat anchor X");
+            AssertNear(coastalUnity.Y, 0f, 0.01f, "coastal-retreat anchor Y");
+
+            var yangshuo = StageActorCasting.ResolveForStage("yangshuo-karst");
+            AssertNear(yangshuo.DefaultAnchorRh.Z, 0f, 0.001f, "yangshuo anchor Z");
+
+            float xiataCloud2 = SpatialCloudMotion.ResolveCloudOpacity("xiata-ancient-path", "m_Flowmapyun_2", "cloud_02");
+            float xiataCloud1 = SpatialCloudMotion.ResolveCloudOpacity("xiata-ancient-path", "m_Flowmapyun_1", "cloud_01");
+            float yangshuoCloud = SpatialCloudMotion.ResolveCloudOpacity("yangshuo-karst", "m_yangshuo_yun", "e_yangshuo_yun_01");
+            Assert(xiataCloud2 > 0.05f && xiataCloud2 <= 0.22f, $"Xiata cloud_02 opacity ({xiataCloud2}) must be heavily softened");
+            Assert(xiataCloud1 > xiataCloud2 && xiataCloud1 <= 0.35f, $"Xiata cloud_01 opacity ({xiataCloud1}) must be airy and soft");
+            Assert(yangshuoCloud >= 0.40f && yangshuoCloud <= 0.60f, $"Yangshuo cloud opacity ({yangshuoCloud}) must remain natural");
+            Assert(!SpatialCloudMotion.ShouldHideOverlappingCloudNode("xiata-ancient-path", "cloud_02", 0), "First cloud_02 stays visible");
+            Assert(SpatialCloudMotion.ShouldHideOverlappingCloudNode("xiata-ancient-path", "cloud_02", 1), "Second overlapping cloud_02 must be hidden");
+            Assert(!SpatialCloudMotion.ShouldHideOverlappingCloudNode("yangshuo-karst", "e_yangshuo_yun_01", 1), "Yangshuo clouds stay visible");
+        }
+
+        private static void TestWave3UiFollowSmoothSolver()
+        {
+            var solver = new UiFollowSmoothSolver();
+            var camPos = new Float3(0f, 1.55f, -4.2f);
+            var up = new Float3(0f, 1f, 0f);
+
+            Float3 DirForYaw(float yawDeg)
+            {
+                float rad = yawDeg * (MathF.PI / 180f);
+                var raw = new Float3(MathF.Sin(rad) * 1.36f, -0.405f, MathF.Cos(rad) * 1.36f);
+                float len = MathF.Sqrt(raw.X * raw.X + raw.Y * raw.Y + raw.Z * raw.Z);
+                return new Float3(raw.X / len, raw.Y / len, raw.Z / len);
+            }
+
+            float targetDist = MathF.Sqrt(1.36f * 1.36f + 0.405f * 0.405f);
+            var initPose = solver.Snap(camPos, DirForYaw(-16f), targetDist, up);
+            AssertNear(initPose.AngularErrorDeg, 0f, 0.01f, "initial snap error");
+
+            float prevAz = -16f;
+            for (int i = 0; i < 20; i++)
+            {
+                float yaw = -16f + (32f * i / 19f);
+                var pose = solver.Step(camPos, DirForYaw(yaw), targetDist, up, 1f / 60f, UiFollowSmoothSolver.DefaultDesktopStiffness);
+                float az = MathF.Atan2(pose.Forward.X, pose.Forward.Z) * (180f / MathF.PI);
+                Assert(az >= prevAz - 1e-3f, $"Reverse bounce detected at sweep frame {i}: prevAz={prevAz:F3}, az={az:F3}");
+                prevAz = az;
+            }
+
+            float prevErr = float.MaxValue;
+            float finalErr = 999f;
+            for (int i = 0; i < 25; i++)
+            {
+                var pose = solver.Step(camPos, DirForYaw(16f), targetDist, up, 1f / 60f, UiFollowSmoothSolver.DefaultDesktopStiffness);
+                Assert(pose.AngularErrorDeg <= prevErr + 1e-4f, $"Non-monotonic settle at frame {i}: prev={prevErr:F4}, cur={pose.AngularErrorDeg:F4}");
+                prevErr = pose.AngularErrorDeg;
+                finalErr = pose.AngularErrorDeg;
+            }
+            Assert(finalErr < 0.05f, $"Expected settle convergence < 0.05 deg, got {finalErr:F4}");
+
+            var sA = new UiFollowSmoothSolver();
+            var sB = new UiFollowSmoothSolver();
+            sA.Snap(camPos, DirForYaw(0f), targetDist, up);
+            sB.Snap(camPos, DirForYaw(0f), targetDist, up);
+            var pA = sA.Step(camPos, DirForYaw(20f), targetDist, up, 1f / 60f, 16f);
+            sB.Step(camPos, DirForYaw(20f), targetDist, up, 1f / 120f, 16f);
+            var pB = sB.Step(camPos, DirForYaw(20f), targetDist, up, 1f / 120f, 16f);
+            AssertNear(pA.AngularErrorDeg, pB.AngularErrorDeg, 0.02f, "frame-rate independence");
         }
     }
 }

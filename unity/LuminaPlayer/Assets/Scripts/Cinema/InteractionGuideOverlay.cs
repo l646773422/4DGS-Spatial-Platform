@@ -17,7 +17,9 @@ namespace Lumina.Cinema
     /// - Zero-network offline sprite-sheet playback via LuminaAssetStore
     /// - Ambidextrous Left + Right controller ray, bare-hand pinch, and desktop mouse close interaction
     /// - Zero per-frame texture allocations; full disposal on destroy.
+    /// Executes at order +200 so smooth modal anchoring always reads this frame's finalized camera pose.
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class InteractionGuideOverlay : MonoBehaviour
     {
         public bool IsOpen { get; private set; }
@@ -50,6 +52,7 @@ namespace Lumina.Cinema
         private Texture2D _atlasTex;
         private bool _closeHovered;
         private bool _atlasLoadInFlight;
+        private readonly UiFollowSmoothSolver _panelFollow = new UiFollowSmoothSolver();
 
         private readonly List<GestureCardVisual> _cards = new List<GestureCardVisual>(GestureGuideAtlas.RowCount);
         private string _lastStyleKey = "";
@@ -142,11 +145,13 @@ namespace Lumina.Cinema
             {
                 PointerOverGuide = false;
                 _closeHovered = false;
+                _panelFollow.Reset();
                 if (_closeBtnBg != null && _btnTex != null) _closeBtnBg.texture = _btnTex;
             }
             else
             {
-                AnchorInFrontOfViewer();
+                _panelFollow.Reset();
+                AnchorInFrontOfViewer(snap: true);
                 UpdateSpriteFrames(Time.unscaledTimeAsDouble);
             }
         }
@@ -229,7 +234,15 @@ namespace Lumina.Cinema
             }
         }
 
-        private void AnchorInFrontOfViewer()
+        private void LateUpdate()
+        {
+            if (IsOpen && _root != null && _root.activeSelf && !XRSettings.isDeviceActive)
+            {
+                AnchorInFrontOfViewer(snap: false);
+            }
+        }
+
+        private void AnchorInFrontOfViewer(bool snap = false)
         {
             if (_root == null) return;
             if (Camera.main != null)
@@ -239,10 +252,20 @@ namespace Lumina.Cinema
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
                 fwd.Normalize();
                 float dist = XRSettings.isDeviceActive ? 1.50f : 1.72f;
-                Vector3 pos = cam.position + fwd * dist;
-                pos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
-                _root.transform.position = pos;
-                _root.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+                Vector3 targetPos = cam.position + fwd * dist;
+                targetPos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
+                Vector3 offset = targetPos - cam.position;
+                float len = offset.magnitude;
+                Vector3 dir = offset / Mathf.Max(1e-4f, len);
+                var camPos = new Float3(cam.position.x, cam.position.y, cam.position.z);
+                var tDir = new Float3(dir.x, dir.y, dir.z);
+                UiFollowPose pose = snap
+                    ? _panelFollow.Snap(camPos, tDir, len, new Float3(0f, 1f, 0f))
+                    : _panelFollow.Step(camPos, tDir, len, new Float3(0f, 1f, 0f), Time.unscaledDeltaTime, 12f);
+                _root.transform.position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z);
+                Vector3 flatDir = new Vector3(pose.Forward.X, 0f, pose.Forward.Z);
+                if (flatDir.sqrMagnitude < 1e-4f) flatDir = fwd;
+                _root.transform.rotation = Quaternion.LookRotation(flatDir.normalized, Vector3.up);
             }
             else
             {

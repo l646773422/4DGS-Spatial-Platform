@@ -7,7 +7,9 @@ namespace Lumina.Playback
     /// <summary>
     /// Programmatic world-space HUD visible inside PICO/OpenXR headsets where OnGUI() does not render.
     /// Floats cleanly to the upper-left of the viewer's comfortable gaze band.
+    /// Executes at order +200 so it always follows this frame's finalized camera pose without jitter.
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class WorldSpaceHud : MonoBehaviour
     {
         public bool visibleInXr = true;
@@ -84,7 +86,9 @@ namespace Lumina.Playback
             Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
 
             Vector3 targetPos = _camTransform.position + fwd * distanceMeters - right * 0.55f + Vector3.up * 0.25f;
-            _canvas.transform.position = Vector3.Lerp(_canvas.transform.position, targetPos, Time.deltaTime * 4f);
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
+            float alpha = 1f - Mathf.Exp(-6f * dt);
+            _canvas.transform.position = Vector3.Lerp(_canvas.transform.position, targetPos, alpha);
             _canvas.transform.rotation = Quaternion.LookRotation(_canvas.transform.position - _camTransform.position, Vector3.up);
         }
     }

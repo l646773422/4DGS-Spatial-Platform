@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ExePath = "",
-    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-wave2",
+    [string]$OutDir = "D:\Projects\i3DV\4D-Editing-Results\test-results\unity-pc-e2e-wave3",
     [int]$Port = 18765,
     [int]$LanSmokePort = 18789,
     [int]$Width = 1280,
@@ -107,7 +107,7 @@ function Test-PngNotSolid([string]$pngPath) {
     }
 }
 
-Write-Host "=== Lumina Native Player PC Wave 2 + Full Regression E2E Verification ===" -ForegroundColor Cyan
+Write-Host "=== Lumina Native Player PC Wave 3 + Full Regression E2E Verification ===" -ForegroundColor Cyan
 Write-Host "  Exe:     $ExePath"
 Write-Host "  OutDir:  $OutDir"
 Write-Host "  CWD:     $isolatedCwd (isolated outside repo)"
@@ -147,7 +147,11 @@ try {
         Assert-True ($readyState.shows.Count -eq 8 -and $readyState.lobbyTotalPages -eq 1 -and $readyState.totalShowCount -eq 8) "Offline single-page lobby ready (page=$($readyState.lobbyPage)/$($readyState.lobbyTotalPages), total=$($readyState.totalShowCount))"
         $loadedCovers = @($readyState.shows | Where-Object { $_.coverLoaded -eq $true }).Count
         Assert-True ($loadedCovers -eq 8) "All 8 lobby cover photos loaded offline ($loadedCovers/8)"
+        $expectedOrder = @("yangshuo-karst", "xiata-ancient-path", "heidu-mountain", "coastal-retreat", "madagascar-island", "seychelles-beach", "snowfield-sunrise", "basketball-arena")
+        $actualOrder = @($readyState.shows | ForEach-Object { $_.id })
+        Assert-True (($actualOrder -join ",") -eq ($expectedOrder -join ",")) "Wave 3 Page 1 Flagship 8 order matches spec (got: $($actualOrder -join ', '))"
         Start-Sleep -Milliseconds 350
+        Save-AutoScreenshot "wave3_lobby_new_page1.png" | Out-Null
         Save-AutoScreenshot "01_lobby_offline.png" | Out-Null
     }
 
@@ -299,6 +303,13 @@ try {
     Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
     Start-Sleep -Milliseconds 250
 
+    # Step 3A-UI: Wave 3 — 20-Frame Continuous Camera Sweep UI Follow Smoothness & Anti-Jitter Verification
+    Write-Host "`n[Step 3A-UI] Wave 3: 20-Frame Continuous Camera Sweep UI Follow Smoothness Probe" -ForegroundColor Yellow
+    $probeRes = Invoke-AutoGet "/ui-follow-probe" 25
+    $probeJsonPath = Join-Path $OutDir "wave3_ui_follow_smoothness.json"
+    ($probeRes | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $probeJsonPath -Encoding UTF8
+    Assert-True ($probeRes.ok -eq $true -and $probeRes.passed -eq $true -and $probeRes.reverseBounceCount -eq 0 -and $probeRes.monotonicSettle -eq $true) "UI follow 20-frame sweep smooth & jitter-free (reverseBounces=$($probeRes.reverseBounceCount), monotonicSettle=$($probeRes.monotonicSettle), maxErr=$($probeRes.maxAngularErrorDeg) deg, finalErr=$($probeRes.finalAngularErrorDeg) deg, maxScreenJump=$($probeRes.maxScreenXJump))"
+
     # Step 3B: Stage 2 Regression - 8-Group Animated Gesture Guide Tray
     Write-Host "`n[Step 3B] Regression: 8-Group Animated Gesture Guide Tray" -ForegroundColor Yellow
     $rGuideOpen = Invoke-AutoAction @{ action = "toggle_gesture_guide"; enabled = $true }
@@ -362,29 +373,64 @@ try {
     Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
     Start-Sleep -Milliseconds 200
 
-    # Step 3D: Wave 2 — 3 Tropical/Coastal Stages Cast LatinSolo_Cropped_v2.gsseq (Single-Actor, Swap Safely Ignored)
-    Write-Host "`n[Step 3D] Wave 2: 3 Tropical/Coastal Stages -> LatinSolo_Cropped_v2.gsseq (Single-Actor Protection)" -ForegroundColor Yellow
+    # Step 3D: Wave 3 — Xiata Soft Clouds + 3 Latin Stages (120k Clean v4 + Coastal Retreat Anti-Clip) + New Page 1 Flagship Offline Stages
+    Write-Host "`n[Step 3D] Wave 3: Xiata Soft Clouds + 120k Clean Latin (Coastal No-Clip) + Snowfield & Basketball Offline" -ForegroundColor Yellow
+    # 1. Xiata Ancient Path (Boss Fig 1 comparison — soft natural ridge clouds, zero harsh diagonal white crease)
+    $rXiata = Invoke-AutoAction @{ action = "switch_stage"; stageId = "xiata-ancient-path"; autoStart = $true }
+    Assert-True ($rXiata.ok -eq $true) "Switched offline to xiata-ancient-path"
+    Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
+    $xiataSt = Wait-Until {
+        $st = Invoke-AutoGet "/state" 5
+        if (-not $st.inOpening -and $st.currentStageId -eq "xiata-ancient-path" -and $st.splatCount -gt 20000 -and $st.audioLoaded) { return $st }
+        return $null
+    } 15000 200
+    if ($null -eq $xiataSt) { $xiataSt = Invoke-AutoGet "/state" 5 }
+    Assert-True ($xiataSt.currentStageId -eq "xiata-ancient-path" -and $xiataSt.splatCount -gt 20000 -and $xiataSt.audioLoaded -eq $true) "Xiata Ancient Path live offline (splats=$($xiataSt.splatCount), clouds=$($xiataSt.cloudMaterialCount))"
+    # Frame the green mountain ridge from Boss Fig 1 (yaw=68, pitch=-5) to verify soft natural mist with zero diagonal white crease
+    Invoke-AutoAction @{ action = "set_camera"; yaw = 68; pitch = -5; distance = 4.2 } | Out-Null
+    Start-Sleep -Milliseconds 500
+    Save-AutoScreenshot "wave3_xiata_soft_clouds.png" | Out-Null
+
+    # 2. 3 Latin Stages -> LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq (550f, <=120k pts, single-actor swap protection)
     $latinStages = @(
-        @{ id = "madagascar-island"; png = "wave2_madagascar_latin.png" },
-        @{ id = "coastal-retreat";   png = "wave2_coastal_latin.png" },
-        @{ id = "seychelles-beach";  png = "wave2_seychelles_latin.png" }
+        @{ id = "coastal-retreat";   png = "wave3_coastal_retreat_no_clip.png" },
+        @{ id = "madagascar-island"; png = "wave3_madagascar_latin120k.png" },
+        @{ id = "seychelles-beach";  png = "wave3_seychelles_latin120k.png" }
     )
     foreach ($ls in $latinStages) {
         $rL = Invoke-AutoAction @{ action = "switch_stage"; stageId = $ls.id; autoStart = $true }
-        Assert-True ($rL.ok -eq $true) "Switched to tropical stage $($ls.id)"
+        Assert-True ($rL.ok -eq $true) "Switched offline to Latin stage $($ls.id)"
         Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
         $lState = Wait-Until {
             $st = Invoke-AutoGet "/state" 5
-            if (-not $st.inOpening -and $st.currentStageId -eq $ls.id -and $st.actorId -eq "latin-solo-cropped" -and $st.splatCount -gt 100000) { return $st }
+            if (-not $st.inOpening -and $st.currentStageId -eq $ls.id -and $st.actorId -eq "latin-solo-merge120k-clean" -and $st.splatCount -gt 80000 -and $st.splatCount -le 120000) { return $st }
             return $null
         } 15000 200
         if ($null -eq $lState) { $lState = Invoke-AutoGet "/state" 5 }
-        Assert-True ($lState.actorId -eq "latin-solo-cropped" -and $lState.actorTotalFrames -eq 250 -and $lState.splatCount -gt 100000 -and $lState.hasSwapRoster -eq $false) "Stage $($ls.id) cast LatinSolo_Cropped_v2 (splats=$($lState.splatCount), swapRoster=$($lState.hasSwapRoster))"
-        # Trigger slap swipe on Latin solo -> must safely ignore with 0 errors
+        Assert-True ($lState.actorId -eq "latin-solo-merge120k-clean" -and $lState.actorTotalFrames -eq 550 -and $lState.splatCount -gt 80000 -and $lState.splatCount -le 120000 -and $lState.hasSwapRoster -eq $false) "Stage $($ls.id) cast LatinSolo 120k clean v4 (splats=$($lState.splatCount), frames=$($lState.actorTotalFrames), swapRoster=$($lState.hasSwapRoster))"
         $rNoSwap = Invoke-AutoAction @{ action = "trigger_slap_swipe" }
         Assert-True ($rNoSwap.ok -eq $true -and $rNoSwap.triggered -eq $false -and $rNoSwap.isActorSwapping -eq $false) "Single-actor $($ls.id) safely ignored slap swipe"
-        Start-Sleep -Milliseconds 450
+        Start-Sleep -Milliseconds 500
         Save-AutoScreenshot $ls.png | Out-Null
+    }
+
+    # 3. New Page 1 Flagships #7 (snowfield-sunrise) & #8 (basketball-arena) Pure-Offline Verification
+    foreach ($np in @(
+        @{ id = "snowfield-sunrise"; png = "wave3_snowfield_sunrise.png" },
+        @{ id = "basketball-arena";  png = "wave3_basketball_arena.png" }
+    )) {
+        $rNp = Invoke-AutoAction @{ action = "switch_stage"; stageId = $np.id; autoStart = $true }
+        Assert-True ($rNp.ok -eq $true) "Switched offline to new Page 1 flagship $($np.id)"
+        Invoke-AutoAction @{ action = "skip_opening" } | Out-Null
+        $npSt = Wait-Until {
+            $st = Invoke-AutoGet "/state" 5
+            if (-not $st.inOpening -and $st.currentStageId -eq $np.id -and $st.splatCount -gt 20000 -and $st.audioLoaded) { return $st }
+            return $null
+        } 15000 200
+        if ($null -eq $npSt) { $npSt = Invoke-AutoGet "/state" 5 }
+        Assert-True ($npSt.currentStageId -eq $np.id -and $npSt.actorId -eq "dh-solo-gold" -and $npSt.splatCount -gt 20000 -and $npSt.audioLoaded -eq $true -and [string]::IsNullOrEmpty($npSt.audioError)) "Offline flagship $($np.id) live with audio (splats=$($npSt.splatCount), audio=$($npSt.audioSourceStageId))"
+        Start-Sleep -Milliseconds 550
+        Save-AutoScreenshot $np.png | Out-Null
     }
 
     # Return to Yangshuo for Step 4 water reflection + props regression (and test water reflection during active DualScan too!)
@@ -408,15 +454,15 @@ try {
     Assert-True ($reflState.hasWaterPlane -eq $true -and $reflState.renderGraphErrorCount -eq 0) "Yangshuo water reflection active with 0 RenderGraph errors"
     Save-AutoScreenshot "04_yangshuo_water_refl_props.png" | Out-Null
 
-    # Step 5: Regression - Traditional Stage + Timed Props + Quick/Charged Snap + MR Hint
-    Write-Host "`n[Step 5] Regression: Traditional Stage + Timed Props + Snap + MR Hint" -ForegroundColor Yellow
+    # Step 5: Regression - Offline Snowfield Stage + Timed Props + Quick/Charged Snap + MR Hint
+    Write-Host "`n[Step 5] Regression: Offline Snowfield Stage + Timed Props + Snap + MR Hint" -ForegroundColor Yellow
     Invoke-AutoAction @{ action = "toggle_props"; enabled = $false } | Out-Null
-    $rCel = Invoke-AutoAction @{ action = "switch_stage"; stageId = "celestial-pavilion"; autoStart = $true }
-    Assert-True ($rCel.ok -eq $true) "Switched to celestial-pavilion"
+    $rCel = Invoke-AutoAction @{ action = "switch_stage"; stageId = "snowfield-sunrise"; autoStart = $true }
+    Assert-True ($rCel.ok -eq $true) "Switched to snowfield-sunrise"
     Invoke-AutoAction @{ action = "seek"; timeSec = 8.0 } | Out-Null
     Start-Sleep -Milliseconds 700
     $celState = Invoke-AutoGet "/state" 5
-    Assert-True ($celState.currentStageId -eq "celestial-pavilion" -and $celState.audioLoaded -eq $true -and $celState.atmosphereActive -eq $true) "Celestial Pavilion live with audio & firefly atmosphere"
+    Assert-True ($celState.currentStageId -eq "snowfield-sunrise" -and $celState.audioLoaded -eq $true -and $celState.atmosphereActive -eq $true) "Snowfield Sunrise live offline with audio & snow atmosphere"
     Save-AutoScreenshot "06_traditional_stage.png" | Out-Null
 
     $rTimed = Invoke-AutoAction @{ action = "load_timed_props_demo"; appearSec = 12.0; dissolveSec = 19.0 }
@@ -676,12 +722,12 @@ foreach ($png in $capturedFiles) {
     Assert-True ($fi.Length -gt 10240 -and $chk.ok) "PNG $(Split-Path -Leaf $png): $($fi.Length) B, avgLuma=$($chk.avgLuma), span=$($chk.lumaSpan), colors=$($chk.distinctColors)"
 }
 
-Write-Host "`n=== PC Wave 2 E2E Verification Summary ===" -ForegroundColor Cyan
+Write-Host "`n=== PC Wave 3 E2E Verification Summary ===" -ForegroundColor Cyan
 if ($failures.Count -gt 0) {
     Write-Host "FAILED ($($failures.Count) assertion(s)):" -ForegroundColor Red
     foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
     exit 1
 } else {
-    Write-Host "ALL PC WAVE 2 E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
+    Write-Host "ALL PC WAVE 3 E2E ASSERTIONS PASSED! Screenshots saved in $OutDir" -ForegroundColor Green
     exit 0
 }

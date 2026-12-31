@@ -75,7 +75,7 @@ namespace Lumina.Playback
         private readonly List<RemoteShowSummary> _availableShows = new List<RemoteShowSummary>();
         private readonly List<RemoteSequenceSummary> _availableSequences = new List<RemoteSequenceSummary>();
         private Dictionary<string, ActorCatalogEntry> _actorCatalog = new Dictionary<string, ActorCatalogEntry>(StringComparer.OrdinalIgnoreCase);
-        private string _defaultShowId = "celestial-pavilion";
+        private string _defaultShowId = LuminaBundleManifest.DefaultShowIdFallback;
         private int _currentShowIdx = -1;
         private string _localRepoRoot;
         private bool _inCinemaLobby;
@@ -195,9 +195,10 @@ namespace Lumina.Playback
         private static readonly string[] BuiltinStages = {
             "yangshuo-karst", "xiata-ancient-path", "heidu-mountain",
             "coastal-retreat", "madagascar-island", "seychelles-beach",
-            "basketball-arena", "sponza-courtyard", "xiata-valley", "bistro-plaza", "panorama-meadow",
+            "snowfield-sunrise", "basketball-arena",
+            "sponza-courtyard", "xiata-valley", "bistro-plaza", "panorama-meadow",
             "celestial-pavilion", "prism-nova", "abyssal-aurora", "cyber-observatory",
-            "neon-arena", "dunhuang-grotto", "snowfield-sunrise", "steppe-horizon", "snow-sunrise-16k"
+            "neon-arena", "dunhuang-grotto", "steppe-horizon", "snow-sunrise-16k"
         };
         private int _stageCycleIdx;
 
@@ -356,7 +357,7 @@ namespace Lumina.Playback
                     if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
                         xrOrigin.RecenterToPremiereSeat();
                     else
-                        orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                        ResetDesktopCameraForStage(_blueprint?.StageId);
                 };
                 stageDock.OnSwapActor += () => TriggerActorSwap();
                 stageDock.OnTogglePalm += () =>
@@ -925,7 +926,7 @@ namespace Lumina.Playback
                     if (UnityEngine.XR.XRSettings.isDeviceActive && xrOrigin != null)
                         xrOrigin.RecenterToPremiereSeat();
                     else
-                        orbitCamera?.ResetToPremiereSeat(inCinemaLobby: false);
+                        ResetDesktopCameraForStage(_blueprint?.StageId);
                     nativeAtmosphere?.ConfigureForStage(_blueprint?.StageId ?? "celestial-pavilion");
                     stageManager?.SetOpticsOptions(waterReflectionEnabled, actorFusionEnabled);
                     xrBootstrap?.SetStageRenderProfile(SpatialEnvStageRegistry.IsSpatialEnvStage(_blueprint?.StageId));
@@ -1628,6 +1629,10 @@ namespace Lumina.Playback
                 cast.SwapCast = new List<ShowActorSource>(plan.SwapRoster);
                 cast.Height = plan.DefaultHeightMeters;
                 cast.FilterIsolatedSplats = plan.FilterIsolatedSplats;
+                if (Mathf.Abs(cast.Position.X) < 1e-4f && Mathf.Abs(cast.Position.Y) < 1e-4f && Mathf.Abs(cast.Position.Z) < 1e-4f)
+                {
+                    cast.Position = plan.DefaultAnchorRh;
+                }
                 if (bp.Interactions != null)
                 {
                     bp.Interactions.AllowActorSwap = plan.AllowActorSwap;
@@ -1850,6 +1855,23 @@ namespace Lumina.Playback
             actorRenderer.transform.localPosition = new Vector3(posUnity.X, posUnity.Y, posUnity.Z);
             actorRenderer.transform.localRotation = Quaternion.Euler(0f, yawDeg + extraYaw, 0f);
             actorRenderer.targetHeightMeters = height;
+        }
+
+        public void ResetDesktopCameraForStage(string stageId)
+        {
+            if (orbitCamera == null) return;
+            Float3 anchorRh = StageActorCasting.ResolveDefaultAnchorRh(stageId);
+            Float3 anchorUnity = MathUtil.StageRhToUnityLh(anchorRh);
+            if (anchorUnity.Z < -0.5f)
+            {
+                // Forward terrace actor (e.g. coastal-retreat at Unity Z = -1.38 in front of round coffee table):
+                // aim slightly lower so full shoes + legs stand cleanly above the bottom dock with zero table clipping.
+                orbitCamera.ResetToPremiereSeat(inCinemaLobby: false, focusOverride: new Vector3(anchorUnity.X, 0.80f, anchorUnity.Z));
+            }
+            else
+            {
+                orbitCamera.ResetToPremiereSeat(inCinemaLobby: false);
+            }
         }
 
         private void SwitchToGsseq(SequenceStreamer streamer)

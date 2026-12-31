@@ -18,7 +18,9 @@ namespace Lumina.XR
     /// - Transforms OpenXR tracking-space hands and controllers into world space right in front of the user's eyes.
     /// - Supports 6DoF thumbstick locomotion, smooth yaw turn, and clean Recenter back to (0, 0, -4.2).
     /// - Yields completely to DesktopOrbitCamera when no XR HMD is active.
+    /// Executes at order -50 so all camera-following UIs (order +200) read this frame's finalized HMD pose.
     /// </summary>
+    [DefaultExecutionOrder(-50)]
     public sealed class XrOriginRig : MonoBehaviour
     {
         public static readonly Vector3 PremiereSeatFloorPos = new Vector3(0f, 0f, -4.2f);

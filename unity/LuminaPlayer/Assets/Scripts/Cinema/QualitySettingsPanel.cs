@@ -19,7 +19,9 @@ namespace Lumina.Cinema
     ///     4. 视觉与舒适开关 (水面倒影 / 脚底融合 / 舞台氛围 / 低运动舒适)
     /// - Supports ambidextrous Left & Right OpenXR controller rays, bare-hand pinch, and PC mouse clicks.
     /// - Zero per-frame texture allocations; releases all Texture2D resources cleanly on OnDestroy.
+    /// Executes at order +200 so smooth modal anchoring always reads this frame's finalized camera pose.
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class QualitySettingsPanel : MonoBehaviour
     {
         public bool IsOpen { get; private set; }
@@ -53,6 +55,7 @@ namespace Lumina.Cinema
         private Text _statusSubtitle;
         private Text _ffrHintLabel;
         private GraphicsQualitySettings _current = GraphicsQualityConfig.Default;
+        private readonly UiFollowSmoothSolver _panelFollow = new UiFollowSmoothSolver();
 
         private void Awake()
         {
@@ -82,10 +85,12 @@ namespace Lumina.Cinema
             {
                 PointerOverPanel = false;
                 HoveredButtonId = null;
+                _panelFollow.Reset();
             }
             else
             {
-                AnchorInFrontOfViewer();
+                _panelFollow.Reset();
+                AnchorInFrontOfViewer(snap: true);
                 RefreshVisuals();
             }
         }
@@ -193,7 +198,15 @@ namespace Lumina.Cinema
             OnSettingsChanged?.Invoke(GraphicsQualityConfig.Normalize(next));
         }
 
-        private void AnchorInFrontOfViewer()
+        private void LateUpdate()
+        {
+            if (IsOpen && _root != null && _root.activeSelf && !XRSettings.isDeviceActive)
+            {
+                AnchorInFrontOfViewer(snap: false);
+            }
+        }
+
+        private void AnchorInFrontOfViewer(bool snap = false)
         {
             if (_root == null) return;
             if (Camera.main != null)
@@ -203,10 +216,20 @@ namespace Lumina.Cinema
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
                 fwd.Normalize();
                 float dist = XRSettings.isDeviceActive ? 1.52f : 1.72f;
-                Vector3 pos = cam.position + fwd * dist;
-                pos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
-                _root.transform.position = pos;
-                _root.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+                Vector3 targetPos = cam.position + fwd * dist;
+                targetPos.y = Mathf.Clamp(cam.position.y - 0.02f, 0.95f, 1.80f);
+                Vector3 offset = targetPos - cam.position;
+                float len = offset.magnitude;
+                Vector3 dir = offset / Mathf.Max(1e-4f, len);
+                var camPos = new Float3(cam.position.x, cam.position.y, cam.position.z);
+                var tDir = new Float3(dir.x, dir.y, dir.z);
+                UiFollowPose pose = snap
+                    ? _panelFollow.Snap(camPos, tDir, len, new Float3(0f, 1f, 0f))
+                    : _panelFollow.Step(camPos, tDir, len, new Float3(0f, 1f, 0f), Time.unscaledDeltaTime, 12f);
+                _root.transform.position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z);
+                Vector3 flatDir = new Vector3(pose.Forward.X, 0f, pose.Forward.Z);
+                if (flatDir.sqrMagnitude < 1e-4f) flatDir = fwd;
+                _root.transform.rotation = Quaternion.LookRotation(flatDir.normalized, Vector3.up);
             }
             else
             {

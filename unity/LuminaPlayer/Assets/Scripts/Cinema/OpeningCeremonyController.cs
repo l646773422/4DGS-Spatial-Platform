@@ -20,7 +20,10 @@ namespace Lumina.Cinema
     ///     Layer 4: 320 crisp pinpoint starlight dust + central vanishing-point beacon star
     /// - Refined thin-hairline dark-glass Holographic Artist Folio Card (flips 180 deg on click/trigger)
     /// - Calligraphic Prologue Title overlay & Opening Jade Sign
+    /// Executes at order +200 so camera-following elements (Skip button, Standby Plaque, Blackout Veil)
+    /// always update in LateUpdate AFTER DesktopOrbitCamera / XrOriginRig (-50).
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class OpeningCeremonyController : MonoBehaviour
     {
         public Shader wormholeShader;
@@ -96,6 +99,9 @@ namespace Lumina.Cinema
         private readonly List<FolioLeafEntry> _folioLeaves = new List<FolioLeafEntry>(FlipbookStateMachine.DefaultLeafCount);
         private readonly FlipbookStateMachine _flipbook = new FlipbookStateMachine(FlipbookStateMachine.DefaultLeafCount);
         private readonly StandbyPlaqueFollowSolver _plaqueFollow = new StandbyPlaqueFollowSolver();
+        private readonly UiFollowSmoothSolver _skipBtnFollow = new UiFollowSmoothSolver();
+        private OpeningFrameState _lastOpeningState;
+        private bool _hasOpeningState;
         private bool _wasInStandby;
         private bool _reducedMotion;
 
@@ -325,14 +331,15 @@ namespace Lumina.Cinema
 
         public void UpdateOpening(OpeningFrameState st, XrInputAdapter input, float dt)
         {
+            _lastOpeningState = st;
+            _hasOpeningState = true;
             PointerOverInteractiveOpening = false;
             Ray ray = default;
             bool clicked = false;
             bool hasRay = input != null && input.TryResolveUiPointer(
                 r => RaycastOpeningDistance(r, st), out ray, out clicked, out _);
 
-            // 1. Deep Cosmic Void / Theater Blackout Veil (renders at queue 2950 behind additive wormhole layers;
-            //    yields smoothly to StarVaultSanctuaryDome during 20s default & 24s vault sanctuary so stars shine!)
+            // 1. Deep Cosmic Void / Theater Blackout Veil (position finalized in LateUpdate(+200) post-camera)
             if (_blackoutVeil != null && _blackoutMat != null)
             {
                 float targetDark = Mathf.Max(st.Darkness, st.TunnelAlpha * 0.96f);
@@ -344,39 +351,18 @@ namespace Lumina.Cinema
                 if (_blackoutVeil.activeSelf != showVeil) _blackoutVeil.SetActive(showVeil);
                 if (showVeil)
                 {
-                    if (Camera.main != null) _blackoutVeil.transform.position = Camera.main.transform.position;
                     float alpha = st.InStandby ? Mathf.Clamp01(targetDark * 0.62f) : Mathf.Clamp01(targetDark * 0.96f);
                     _blackoutMat.color = new Color(0.006f, 0.008f, 0.022f, alpha);
                 }
             }
 
-            // 2. Borderless Luminous Calligraphic Standby Plaque with 6DoF smooth follow
+            // 2. Borderless Luminous Calligraphic Standby Plaque (6DoF pose finalized in LateUpdate(+200) post-camera)
             if (_plaqueGo != null)
             {
                 bool showPlaque = st.PlaqueVisible && st.PlaqueOpacity > 0.01f;
                 if (_plaqueGo.activeSelf != showPlaque) _plaqueGo.SetActive(showPlaque);
                 if (showPlaque)
                 {
-                    if (Camera.main != null)
-                    {
-                        Transform camT = Camera.main.transform;
-                        var headP = new Float3(camT.position.x, camT.position.y, camT.position.z);
-                        var headF = new Float3(camT.forward.x, camT.forward.y, camT.forward.z);
-                        if (st.InStandby && !_wasInStandby)
-                        {
-                            _plaqueFollow.Reset(headP, headF);
-                        }
-                        StandbyPlaquePose pose = _plaqueFollow.Update(headP, headF, dt, _reducedMotion);
-                        float lift = st.PlaqueDissolve * 0.35f;
-                        _plaqueGo.transform.position = new Vector3(pose.Position.X, pose.Position.Y + lift, pose.Position.Z);
-                        _plaqueGo.transform.rotation = Quaternion.Euler(1.7f, pose.YawDeg, 0f);
-                    }
-                    else
-                    {
-                        float lift = st.PlaqueDissolve * 0.35f;
-                        _plaqueGo.transform.localPosition = new Vector3(0f, 1.46f + lift, -1.78f);
-                        _plaqueGo.transform.localRotation = Quaternion.Euler(1.7f, 0f, 0f);
-                    }
                     float baseScale = 2.66f / 1400f;
                     _plaqueGo.transform.localScale = Vector3.one * (baseScale * (1f + st.PlaqueDissolve * 0.08f));
                     if (_plaqueGroup != null) _plaqueGroup.alpha = st.PlaqueOpacity;
@@ -397,7 +383,6 @@ namespace Lumina.Cinema
                 {
                     _plaqueFollow.Invalidate();
                 }
-                _wasInStandby = st.InStandby;
             }
 
             // 3. Prologue Variants:
@@ -703,21 +688,16 @@ namespace Lumina.Cinema
             if (_skipBtnGo == null) return;
             bool showSkip = st.IsPrologueSkippable && Camera.main != null;
             SkipButtonVisible = showSkip;
-            if (_skipBtnGo.activeSelf != showSkip) _skipBtnGo.SetActive(showSkip);
+            if (_skipBtnGo.activeSelf != showSkip)
+            {
+                _skipBtnGo.SetActive(showSkip);
+                if (!showSkip) _skipBtnFollow.Reset();
+            }
             if (!showSkip)
             {
                 _skipBtnHovered = false;
                 return;
             }
-
-            Transform camT = Camera.main.transform;
-            // Place prominently in lower-right foreground so it is unmistakably readable and clickable on both PC & VR
-            float dist = XRSettings.isDeviceActive ? 1.15f : 1.20f;
-            Vector3 rightOff = camT.right * (XRSettings.isDeviceActive ? 0.28f : 0.36f);
-            Vector3 downOff = -camT.up * (XRSettings.isDeviceActive ? 0.20f : 0.22f);
-            Vector3 btnPos = camT.position + camT.forward * dist + rightOff + downOff;
-            _skipBtnGo.transform.position = btnPos;
-            _skipBtnGo.transform.rotation = camT.rotation;
 
             float remSec = Mathf.Max(1f, Mathf.Ceil(st.PrologueDurationSec - st.PrologueTimeSec));
             if (_skipBtnLabel != null)
@@ -752,6 +732,63 @@ namespace Lumina.Cinema
                 {
                     OnSkipPrologueRequested?.Invoke();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Post-camera LateUpdate(+200): finalizes BlackoutVeil, StandbyPlaque, and SkipPrologue button poses
+        /// strictly AFTER DesktopOrbitCamera / XrOriginRig (-50) update Camera.main, eliminating 1-frame jitter.
+        /// </summary>
+        private void LateUpdate()
+        {
+            if (!_hasOpeningState || Camera.main == null) return;
+            Transform camT = Camera.main.transform;
+            float dt = Time.unscaledDeltaTime;
+
+            if (_blackoutVeil != null && _blackoutVeil.activeSelf)
+            {
+                _blackoutVeil.transform.position = camT.position;
+            }
+
+            if (_plaqueGo != null && _plaqueGo.activeSelf)
+            {
+                var headP = new Float3(camT.position.x, camT.position.y, camT.position.z);
+                var headF = new Float3(camT.forward.x, camT.forward.y, camT.forward.z);
+                if (_lastOpeningState.InStandby && !_wasInStandby)
+                {
+                    _plaqueFollow.Reset(headP, headF);
+                }
+                StandbyPlaquePose pose = _plaqueFollow.Update(headP, headF, dt, _reducedMotion);
+                float lift = _lastOpeningState.PlaqueDissolve * 0.35f;
+                _plaqueGo.transform.position = new Vector3(pose.Position.X, pose.Position.Y + lift, pose.Position.Z);
+                _plaqueGo.transform.rotation = Quaternion.Euler(1.7f, pose.YawDeg, 0f);
+                _wasInStandby = _lastOpeningState.InStandby;
+            }
+            else
+            {
+                _wasInStandby = _lastOpeningState.InStandby;
+            }
+
+            if (SkipButtonVisible && _skipBtnGo != null && _skipBtnGo.activeSelf)
+            {
+                float dist = XRSettings.isDeviceActive ? 1.15f : 1.20f;
+                Vector3 off = camT.forward * dist
+                    + camT.right * (XRSettings.isDeviceActive ? 0.28f : 0.36f)
+                    - camT.up * (XRSettings.isDeviceActive ? 0.20f : 0.22f);
+                float targetDist = off.magnitude;
+                Vector3 dir = off / Mathf.Max(1e-4f, targetDist);
+                UiFollowPose pose = _skipBtnFollow.Step(
+                    new Float3(camT.position.x, camT.position.y, camT.position.z),
+                    new Float3(dir.x, dir.y, dir.z),
+                    targetDist,
+                    new Float3(camT.up.x, camT.up.y, camT.up.z),
+                    dt,
+                    XRSettings.isDeviceActive ? UiFollowSmoothSolver.DefaultVrStiffness : UiFollowSmoothSolver.DefaultDesktopStiffness,
+                    _reducedMotion);
+                _skipBtnGo.transform.position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z);
+                _skipBtnGo.transform.rotation = Quaternion.LookRotation(
+                    new Vector3(pose.Forward.X, pose.Forward.Y, pose.Forward.Z),
+                    new Vector3(pose.Up.X, pose.Up.Y, pose.Up.Z));
             }
         }
 

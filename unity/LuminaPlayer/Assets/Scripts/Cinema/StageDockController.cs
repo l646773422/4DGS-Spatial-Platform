@@ -37,7 +37,9 @@ namespace Lumina.Cinema
     /// Crisp frosted-ice glass 2-row control pill with anti-aliased SDF vector icons
     /// (Play/Pause, Speaker/Muted, More dots, Close X), exact thin seek track + circular knob,
     /// VR gaze-down hysteresis (>18.7 deg open / >8 deg hold), and sleek compact desktop bottom dock.
+    /// Executes at order +200 so camera-following pose ALWAYS runs in LateUpdate AFTER DesktopOrbitCamera / XrOriginRig (-50).
     /// </summary>
+    [DefaultExecutionOrder(200)]
     public sealed class StageDockController : MonoBehaviour
     {
         public bool Expanded { get; private set; }
@@ -48,6 +50,8 @@ namespace Lumina.Cinema
         public int LiveGestureStripItemCount { get; private set; }
         public bool LiveGestureStripAtlasReady => _sharedGestureAtlas != null;
         public int LiveGestureStripFrameIndex { get; private set; }
+        public Vector3 DockWorldPosition => _dockRoot != null ? _dockRoot.transform.position : Vector3.zero;
+        public float LastDockAngularErrorDeg { get; private set; }
 
         public event Action OnPlayPause;
         public event Action<float> OnSeek;
@@ -107,6 +111,13 @@ namespace Lumina.Cinema
         private bool _xrAnchored;
         private Vector3 _xrAnchorEye;
         private Vector3 _xrAnchorFlatFwd = Vector3.forward;
+        private Vector3 _xrTargetTowardDock = Vector3.forward;
+        private readonly UiFollowSmoothSolver _desktopFollow = new UiFollowSmoothSolver();
+        private readonly UiFollowSmoothSolver _xrFollow = new UiFollowSmoothSolver();
+        private readonly UiFollowSmoothSolver _mrHintFollow = new UiFollowSmoothSolver();
+        private bool _lastActiveInTheatre;
+        private bool _lastReducedMotion;
+        private bool _lastShowDesktopMrHint;
         private string _hoveredId;
         private GameObject _gestureStripGo;
         private RectTransform _gestureStripBgRt;
@@ -191,24 +202,41 @@ namespace Lumina.Cinema
         {
             _xrAnchored = false;
             _xrGazeOpen = false;
+            _desktopFollow.Reset();
+            _xrFollow.Reset();
+            _mrHintFollow.Reset();
+            LastDockAngularErrorDeg = 0f;
             SetExpanded(false);
         }
 
         public void UpdateDock(bool activeInTheatre, XrInputAdapter input, StageDockState state)
         {
+            _lastActiveInTheatre = activeInTheatre;
+            _lastReducedMotion = state.ReducedMotion;
+
             if (!activeInTheatre || Camera.main == null)
             {
                 IsVisible = false;
                 PointerOverDock = false;
                 DesktopMrHintVisible = false;
                 LiveGestureStripVisible = false;
+                _lastShowDesktopMrHint = false;
+                _desktopFollow.Reset();
+                _xrFollow.Reset();
+                _mrHintFollow.Reset();
                 if (_dockRoot != null && _dockRoot.activeSelf) _dockRoot.SetActive(false);
                 if (_desktopMrHintGo != null && _desktopMrHintGo.activeSelf) _desktopMrHintGo.SetActive(false);
                 return;
             }
 
             Transform camT = Camera.main.transform;
-            UpdateDesktopMrHint(camT, !state.InVr && !XRSettings.isDeviceActive);
+            _lastShowDesktopMrHint = !state.InVr && !XRSettings.isDeviceActive;
+            DesktopMrHintVisible = _lastShowDesktopMrHint;
+            if (_desktopMrHintGo != null && _desktopMrHintGo.activeSelf != _lastShowDesktopMrHint)
+            {
+                _desktopMrHintGo.SetActive(_lastShowDesktopMrHint);
+                if (!_lastShowDesktopMrHint) _mrHintFollow.Reset();
+            }
 
             if (XRSettings.isDeviceActive)
             {
@@ -222,6 +250,7 @@ namespace Lumina.Cinema
                 if (!IsVisible)
                 {
                     _xrAnchored = false;
+                    _xrFollow.Reset();
                     PointerOverDock = false;
                     LiveGestureStripVisible = false;
                     if (_dockRoot != null && _dockRoot.activeSelf) _dockRoot.SetActive(false);
@@ -236,26 +265,19 @@ namespace Lumina.Cinema
                 bool turnedFar = _xrAnchored && Vector3.Dot(flatFwd, _xrAnchorFlatFwd) < 0.74f && !Expanded && string.IsNullOrEmpty(_hoveredId);
                 if (!wasVisible || !_xrAnchored || movedFar || turnedFar)
                 {
+                    bool firstSnap = !wasVisible || !_xrAnchored;
                     _xrAnchored = true;
                     _xrAnchorEye = camT.position;
                     _xrAnchorFlatFwd = flatFwd;
-
                     // Comfortable chest-height gaze angle (-24 deg pitch, 0.98m away) so Dock + Gesture Guide are always crisp
-                    Vector3 towardDock = (flatFwd * 0.9135f - Vector3.up * 0.4067f).normalized;
-                    _dockRoot.transform.position = camT.position + towardDock * 0.98f;
-                    _dockRoot.transform.rotation = Quaternion.LookRotation(towardDock, Vector3.up);
-                    _dockRoot.transform.localScale = Vector3.one;
+                    _xrTargetTowardDock = (flatFwd * 0.9135f - Vector3.up * 0.4067f).normalized;
+                    if (firstSnap) _xrFollow.Reset();
                 }
             }
             else
             {
                 // Sleek compact bottom-center pill + live animated gesture strip matching Web dock-guide.js proportions
                 IsVisible = true;
-                float dist = 1.36f;
-                Vector3 pos = camT.position + camT.forward * dist - camT.up * 0.405f;
-                _dockRoot.transform.position = pos;
-                _dockRoot.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
-                _dockRoot.transform.localScale = Vector3.one * 0.59f;
             }
 
             if (!_dockRoot.activeSelf) _dockRoot.SetActive(true);
@@ -342,15 +364,73 @@ namespace Lumina.Cinema
             }
         }
 
-        private void UpdateDesktopMrHint(Transform camT, bool show)
+        /// <summary>
+        /// Post-camera LateUpdate(+200): computes final smoothed world pose of StageDock + Live Gesture Strip
+        /// + Desktop MR hint strictly AFTER DesktopOrbitCamera / XrOriginRig (-50) finalize Camera.main,
+        /// completely eliminating 1-frame lag jitter and hard VR anchor teleports.
+        /// </summary>
+        private void LateUpdate()
         {
-            DesktopMrHintVisible = show;
-            if (_desktopMrHintGo == null) return;
-            if (_desktopMrHintGo.activeSelf != show) _desktopMrHintGo.SetActive(show);
-            if (!show) return;
-            Vector3 pos = camT.position + camT.forward * 1.45f + camT.up * 0.47f;
-            _desktopMrHintGo.transform.position = pos;
-            _desktopMrHintGo.transform.rotation = Quaternion.LookRotation((pos - camT.position).normalized, camT.up);
+            if (!_lastActiveInTheatre || Camera.main == null) return;
+            Transform camT = Camera.main.transform;
+            float dt = Time.unscaledDeltaTime;
+            var camPos = new Float3(camT.position.x, camT.position.y, camT.position.z);
+
+            if (IsVisible && _dockRoot != null && _dockRoot.activeSelf)
+            {
+                if (XRSettings.isDeviceActive)
+                {
+                    var targetDir = new Float3(_xrTargetTowardDock.x, _xrTargetTowardDock.y, _xrTargetTowardDock.z);
+                    UiFollowPose pose = _xrFollow.Step(
+                        camPos, targetDir, 0.98f, new Float3(0f, 1f, 0f), dt,
+                        UiFollowSmoothSolver.DefaultVrStiffness, _lastReducedMotion);
+                    _dockRoot.transform.position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z);
+                    _dockRoot.transform.rotation = Quaternion.LookRotation(
+                        new Vector3(pose.Forward.X, pose.Forward.Y, pose.Forward.Z),
+                        new Vector3(pose.Up.X, pose.Up.Y, pose.Up.Z));
+                    _dockRoot.transform.localScale = Vector3.one;
+                    LastDockAngularErrorDeg = pose.AngularErrorDeg;
+                }
+                else
+                {
+                    Vector3 offset = camT.forward * 1.36f - camT.up * 0.405f;
+                    float targetDist = offset.magnitude;
+                    Vector3 dir = offset / Mathf.Max(1e-4f, targetDist);
+                    UiFollowPose pose = _desktopFollow.Step(
+                        camPos,
+                        new Float3(dir.x, dir.y, dir.z),
+                        targetDist,
+                        new Float3(camT.up.x, camT.up.y, camT.up.z),
+                        dt,
+                        UiFollowSmoothSolver.DefaultDesktopStiffness,
+                        _lastReducedMotion);
+                    _dockRoot.transform.position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z);
+                    _dockRoot.transform.rotation = Quaternion.LookRotation(
+                        new Vector3(pose.Forward.X, pose.Forward.Y, pose.Forward.Z),
+                        new Vector3(pose.Up.X, pose.Up.Y, pose.Up.Z));
+                    _dockRoot.transform.localScale = Vector3.one * 0.59f;
+                    LastDockAngularErrorDeg = pose.AngularErrorDeg;
+                }
+            }
+
+            if (_lastShowDesktopMrHint && _desktopMrHintGo != null && _desktopMrHintGo.activeSelf)
+            {
+                Vector3 hintOff = camT.forward * 1.45f + camT.up * 0.47f;
+                float hintDist = hintOff.magnitude;
+                Vector3 hintDir = hintOff / Mathf.Max(1e-4f, hintDist);
+                UiFollowPose hPose = _mrHintFollow.Step(
+                    camPos,
+                    new Float3(hintDir.x, hintDir.y, hintDir.z),
+                    hintDist,
+                    new Float3(camT.up.x, camT.up.y, camT.up.z),
+                    dt,
+                    UiFollowSmoothSolver.DefaultDesktopStiffness,
+                    _lastReducedMotion);
+                _desktopMrHintGo.transform.position = new Vector3(hPose.Position.X, hPose.Position.Y, hPose.Position.Z);
+                _desktopMrHintGo.transform.rotation = Quaternion.LookRotation(
+                    new Vector3(hPose.Forward.X, hPose.Forward.Y, hPose.Forward.Z),
+                    new Vector3(hPose.Up.X, hPose.Up.Y, hPose.Up.Z));
+            }
         }
 
         private void DispatchAction(string id, float seekFraction)

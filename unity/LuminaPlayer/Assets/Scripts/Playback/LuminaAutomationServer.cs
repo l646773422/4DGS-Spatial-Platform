@@ -237,6 +237,12 @@ namespace Lumina.Playback
                     return;
                 }
 
+                if (item.Method == "GET" && item.Path == "/ui-follow-probe")
+                {
+                    StartCoroutine(UiFollowSmoothnessProbeCoroutine(item.Tcs));
+                    return;
+                }
+
                 if (item.Method == "POST" && item.Path == "/action")
                 {
                     _ = ExecuteActionAsync(item.BodyText, item.Tcs);
@@ -872,6 +878,115 @@ namespace Lumina.Playback
         {
             yield return new WaitForSecondsRealtime(0.15f);
             controller?.TriggerQuitCleanly();
+        }
+
+        private IEnumerator UiFollowSmoothnessProbeCoroutine(TaskCompletionSource<HttpResponsePayload> tcs)
+        {
+            var ctrl = controller;
+            var cam = ctrl?.orbitCamera;
+            var dock = ctrl?.stageDock;
+            if (ctrl == null || cam == null || dock == null || Camera.main == null)
+            {
+                tcs.TrySetResult(JsonError(400, "Bad Request", "Camera or StageDock unavailable for UI follow probe."));
+                yield break;
+            }
+
+            const int sweepFrames = 20;
+            const int settleFrames = 12;
+            const float startYaw = -16f;
+            const float endYaw = 16f;
+
+            // Snap to start yaw and allow a few frames to settle cleanly
+            cam.SetPoseFromAutomation(startYaw, null, null, null, null);
+            for (int w = 0; w < 10; w++)
+                yield return new WaitForEndOfFrame();
+
+            var samples = new JArray();
+            int reverseBounceCount = 0;
+            bool monotonicSettle = true;
+            float maxAngularErrDeg = 0f;
+            float maxScreenXJump = 0f;
+            float prevScreenX = -1f;
+            float prevSettleErr = float.MaxValue;
+            float prevWorldAzimuth = float.NaN;
+            int totalFrames = sweepFrames + settleFrames;
+
+            for (int i = 0; i < totalFrames; i++)
+            {
+                bool inSweep = i < sweepFrames;
+                float t = inSweep ? (i / (float)(sweepFrames - 1)) : 1f;
+                float targetYaw = Mathf.Lerp(startYaw, endYaw, t);
+                cam.SetPoseFromAutomation(targetYaw, null, null, null, null);
+
+                // Wait until DesktopOrbitCamera.LateUpdate(-50) and StageDockController.LateUpdate(+200) complete
+                yield return new WaitForEndOfFrame();
+
+                Camera mainCam = Camera.main;
+                Transform camT = mainCam.transform;
+                Vector3 dockPos = dock.DockWorldPosition;
+                Vector3 vp = mainCam.WorldToViewportPoint(dockPos);
+                Vector3 toDock = dockPos - camT.position;
+                float angleToFwd = Vector3.Angle(toDock, camT.forward);
+                float angErr = dock.LastDockAngularErrorDeg;
+                float dockAzimuth = Mathf.Atan2(toDock.x, toDock.z) * Mathf.Rad2Deg;
+
+                if (angErr > maxAngularErrDeg) maxAngularErrDeg = angErr;
+                float dxScreen = prevScreenX >= 0f ? Mathf.Abs(vp.x - prevScreenX) : 0f;
+                if (dxScreen > maxScreenXJump) maxScreenXJump = dxScreen;
+                prevScreenX = vp.x;
+
+                // During positive yaw sweep (-16 -> +16 deg), dock azimuth must advance monotonically without reverse bounce
+                if (inSweep && !float.IsNaN(prevWorldAzimuth))
+                {
+                    float dAz = Mathf.DeltaAngle(prevWorldAzimuth, dockAzimuth);
+                    if (dAz < -0.05f)
+                    {
+                        reverseBounceCount++;
+                    }
+                }
+                prevWorldAzimuth = dockAzimuth;
+
+                // During settle phase, angular error to target must decay monotonically
+                if (!inSweep)
+                {
+                    if (angErr > prevSettleErr + 0.05f)
+                    {
+                        monotonicSettle = false;
+                    }
+                    prevSettleErr = angErr;
+                }
+
+                samples.Add(new JObject
+                {
+                    ["frame"] = i,
+                    ["phase"] = inSweep ? "sweep" : "settle",
+                    ["camYawDeg"] = Math.Round(cam.yawDeg, 3),
+                    ["dockPos"] = new JArray(Math.Round(dockPos.x, 4), Math.Round(dockPos.y, 4), Math.Round(dockPos.z, 4)),
+                    ["dockViewport"] = new JArray(Math.Round(vp.x, 4), Math.Round(vp.y, 4), Math.Round(vp.z, 4)),
+                    ["dockAzimuthDeg"] = Math.Round(dockAzimuth, 3),
+                    ["angleToCamFwdDeg"] = Math.Round(angleToFwd, 3),
+                    ["angularErrorDeg"] = Math.Round(angErr, 3)
+                });
+            }
+
+            float finalErr = dock.LastDockAngularErrorDeg;
+            // Restore camera cleanly to stage default seat
+            ctrl.ResetDesktopCameraForStage(ctrl.CurrentStageId);
+
+            bool passed = reverseBounceCount == 0 && monotonicSettle && finalErr < 1.5f && maxScreenXJump < 0.08f;
+            tcs.TrySetResult(JsonOk(new JObject
+            {
+                ["ok"] = true,
+                ["passed"] = passed,
+                ["sweepFrames"] = sweepFrames,
+                ["settleFrames"] = settleFrames,
+                ["reverseBounceCount"] = reverseBounceCount,
+                ["monotonicSettle"] = monotonicSettle,
+                ["maxAngularErrorDeg"] = Math.Round(maxAngularErrDeg, 3),
+                ["finalAngularErrorDeg"] = Math.Round(finalErr, 3),
+                ["maxScreenXJump"] = Math.Round(maxScreenXJump, 4),
+                ["frames"] = samples
+            }));
         }
 
         private IEnumerator CaptureScreenshotCoroutine(string outPath, bool wantJson, TaskCompletionSource<HttpResponsePayload> tcs)
