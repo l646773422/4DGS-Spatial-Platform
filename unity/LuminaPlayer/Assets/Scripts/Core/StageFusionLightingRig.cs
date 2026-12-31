@@ -815,6 +815,43 @@ namespace Lumina.Core
         }
 
         /// <summary>
+        /// Unified Palm Dancer <-> Wave 4.5 Dynamic Shadow weight solver.
+        /// - StageIdle / ExitingAppear: smooth transition toward targetStageWeight.
+        /// - EnteringVanish: smooth fade out synchronized with stardust vanish progress.
+        /// - EnteringGap / EnteringAppear / PalmActive / ExitingVanish / ExitingGap:
+        ///   immediate 0.0f so the offscreen shadow pass is skipped (0.00 ms / 0 B) with zero floor shadow.
+        /// </summary>
+        public static float StepPalmLinkedStageShadowWeight(
+            float currentWeight,
+            float targetStageWeight,
+            PalmDancerPhase palmPhase,
+            float palmPhaseProgress,
+            float deltaTimeSec,
+            float transitionSec = DefaultShadowTransitionSec)
+        {
+            switch (palmPhase)
+            {
+                case PalmDancerPhase.EnteringGap:
+                case PalmDancerPhase.EnteringAppear:
+                case PalmDancerPhase.PalmActive:
+                case PalmDancerPhase.ExitingVanish:
+                case PalmDancerPhase.ExitingGap:
+                    return 0f;
+
+                case PalmDancerPhase.EnteringVanish:
+                {
+                    float stepped = StepStageShadowWeight(currentWeight, 0f, deltaTimeSec, transitionSec);
+                    float vanishCap = MathUtil.Clamp(1f - palmPhaseProgress, 0f, 1f);
+                    float w = MathF.Min(stepped, vanishCap);
+                    return w <= ShadowSkipWeightThreshold ? 0f : w;
+                }
+
+                default:
+                    return StepStageShadowWeight(currentWeight, targetStageWeight, deltaTimeSec, transitionSec);
+            }
+        }
+
+        /// <summary>
         /// Classifies whether a baked unlit stage material should enable the local _LUMINA_ACTOR_SHADOW
         /// shader keyword. Sky domes, distant mountains, clouds, water, and distant foliage return false
         /// so they incur literally ZERO extra shader cost.

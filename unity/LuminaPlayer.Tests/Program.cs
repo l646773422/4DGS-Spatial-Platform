@@ -96,6 +96,7 @@ namespace Lumina.Tests
             Run("VFX Polish: X-Ray Lens PICO trigger tolerances, hysteresis, zero-conflict & Joined Palms cupped pose", TestXrayLensAndPalmGestureTolerances);
             Run("VFX Polish: PalmDancerTransitionStateMachine vanish->gap->appear enter/exit, mid-reversal & clean reset", TestPalmDancerTransitionStateMachine);
             Run("VFX Polish: AutomationCommandParser set_xray_lens, set_palm_mode & freeze_palm_at", TestAutomationVfxLensPalmParsing);
+            Run("Unified Integration: Palm<->Shadow 0ms skip linkage, QualityPanel coexistence & shader/NativeRenderPass invariants", () => TestUnifiedIntegrationRedlines(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3403,6 +3404,52 @@ namespace Lumina.Tests
             Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringVanish", out var p1) && p1 == PalmDancerPhase.EnteringVanish, "TryParsePhase EnteringVanish");
             Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringGap", out var p2) && p2 == PalmDancerPhase.EnteringGap, "TryParsePhase EnteringGap");
             Assert(PalmDancerTransitionStateMachine.TryParsePhase("EnteringAppear", out var p3) && p3 == PalmDancerPhase.EnteringAppear, "TryParsePhase EnteringAppear");
+        }
+
+        private static void TestUnifiedIntegrationRedlines(string repoRoot)
+        {
+            // 1. Palm Dancer <-> Wave 4.5 Dynamic Shadow linkage across all 8 phases
+            float w = 1f;
+            w = StageFusionLightingRigRegistry.StepPalmLinkedStageShadowWeight(w, 0f, PalmDancerPhase.EnteringVanish, 0.50f, 0.05f);
+            Assert(w > 0f && w <= 0.501f, $"EnteringVanish mid-progress must smoothly fade shadow <= 0.50, got {w:F3}");
+            w = StageFusionLightingRigRegistry.StepPalmLinkedStageShadowWeight(w, 0f, PalmDancerPhase.EnteringVanish, 1.0f, 0.05f);
+            Assert(w == 0f, $"EnteringVanish completion must reach 0 shadow weight, got {w:F4}");
+
+            foreach (PalmDancerPhase zeroPhase in new[]
+            {
+                PalmDancerPhase.EnteringGap,
+                PalmDancerPhase.EnteringAppear,
+                PalmDancerPhase.PalmActive,
+                PalmDancerPhase.ExitingVanish,
+                PalmDancerPhase.ExitingGap
+            })
+            {
+                float zw = StageFusionLightingRigRegistry.StepPalmLinkedStageShadowWeight(0.85f, 1.0f, zeroPhase, 0.5f, 0.016f);
+                Assert(zw == 0f, $"Phase {zeroPhase} must force stageShadowWeight=0f (0.00ms shadow pass skip), got {zw:F4}");
+            }
+
+            float restoreW = StageFusionLightingRigRegistry.StepPalmLinkedStageShadowWeight(0f, 0.7f, PalmDancerPhase.ExitingAppear, 0.7f, 0.10f);
+            Assert(restoreW > 0.1f && restoreW <= 0.7f, $"ExitingAppear must smoothly restore stage shadow, got {restoreW:F3}");
+
+            // 2. QualitySettingsPanel coexistence: Dynamic Shadow row + Bottom Legacy Ray toggle
+            string qPanel = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "Cinema", "QualitySettingsPanel.cs"));
+            Assert(qPanel.Contains("shadow:realistic") && qPanel.Contains("shadow:eco") && qPanel.Contains("shadow:off"),
+                "QualitySettingsPanel must retain Wave 4.5 Dynamic Shadow mode controls");
+            Assert(qPanel.Contains("debug:legacy_ray") && qPanel.Contains("传统射线（调试）"),
+                "QualitySettingsPanel must retain Wave 5 Legacy Ray debug toggle at bottom");
+
+            // 3. GaussianSplatRender.shader + Common coexistence: Ground Bounce + _LensNormalWS + fxMode 16/17
+            string gsShader = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Shaders", "GaussianSplatRender.shader"));
+            string gsCommon = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Shaders", "GaussianSplatCommon.hlsl"));
+            Assert(gsShader.Contains("ApplyLuminaGroundBounce") && gsShader.Contains("_LensNormalWS"),
+                "GaussianSplatRender.shader must keep BOTH Wave 4.5 Ground Bounce and VFX _LensNormalWS");
+            Assert(gsCommon.Contains("fxMode == 16u || fxMode == 17u"),
+                "GaussianSplatCommon.hlsl must keep Palm Dancer fxMode 16/17 stardust transition");
+
+            // 4. LuminaActorShadowFeature single-NativeRenderPass guard
+            string shadowFeat = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "Rendering", "LuminaActorShadowFeature.cs"));
+            Assert(shadowFeat.Contains("RenderPassEvent.BeforeRenderingOpaques") && !shadowFeat.Contains("requiresIntermediateTexture = true"),
+                "LuminaActorShadowFeature must remain BeforeRenderingOpaques mono offscreen without requiresIntermediateTexture");
         }
     }
 }

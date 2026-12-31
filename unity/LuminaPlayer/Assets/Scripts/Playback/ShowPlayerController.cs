@@ -2631,7 +2631,6 @@ namespace Lumina.Playback
                 _lastPalmOutput.ArrivalHaloAtPalm,
                 (float)_playbackClock);
             audioController?.SetPalmAcousticMode(_lastPalmOutput.AcousticPalmMode);
-            bool palmActive = _palmTransition.IsPalmModeEngaged || _lastPalmOutput.IsAtPalm || !_lastPalmOutput.IsVisible;
 
             // Advance Wave 2 three-phase frame-synced bottom-to-top dual-actor scan state machine
             ActorSwapStepResult swapStep = _actorSwap.Update(dt);
@@ -2802,18 +2801,22 @@ namespace Lumina.Playback
             // Update Stage Atmosphere, Widgets, Restored Quality-Gated NativeStageAtmosphere & Show Spectacle VFX
             spectacleController?.UpdateSpectacle(_blueprint, _line, cue, _playbackClock, dt, _lastOpening, coupling);
 
-            // Wave 4.5: Smoothly fade stage shadow out in Palm Mode (0.25s) and skip pass completely at <= 0.001
+            // Wave 4.5 + VFX Polish: Smoothly fade stage shadow out during EnteringVanish and skip pass (0.00ms/0B) during EnteringGap..PalmActive
             StageAudienceSeatSpec activeSeat = StageActorCasting.ResolveAudienceSeat(_blueprint?.StageId);
             float groundY = (stageContainer != null ? stageContainer.position.y : 0f) + activeSeat.GroundY;
             float currentActorH = actorRenderer != null ? actorRenderer.targetHeightMeters : _stageActorReferenceHeight;
             float actorOpacityNow = actorRenderer != null ? actorRenderer.globalOpacity : 0f;
             bool inLiveStageShadow = !_inCinemaLobby && (!_lastOpening.HasPrologue || _lastOpening.StageReveal > 0.05f);
+            bool palmBlocksStageShadow = _lastPalmOutput.Phase != PalmDancerPhase.StageIdle
+                                         && _lastPalmOutput.Phase != PalmDancerPhase.ExitingAppear;
             float targetShadowWeight = inLiveStageShadow
                 ? StageFusionLightingRigRegistry.ComputeTargetStageShadowWeight(
-                    currentActorH, _stageActorReferenceHeight, actorP.y, groundY, palmActive, actorOpacityNow)
+                    currentActorH, _stageActorReferenceHeight, actorP.y, groundY, palmBlocksStageShadow, actorOpacityNow)
                 : 0f;
-            _stageShadowWeight = StageFusionLightingRigRegistry.StepStageShadowWeight(
-                _stageShadowWeight, targetShadowWeight, dt);
+            _stageShadowWeight = inLiveStageShadow
+                ? StageFusionLightingRigRegistry.StepPalmLinkedStageShadowWeight(
+                    _stageShadowWeight, targetShadowWeight, _lastPalmOutput.Phase, _lastPalmOutput.PhaseProgress, dt)
+                : StageFusionLightingRigRegistry.StepStageShadowWeight(_stageShadowWeight, 0f, dt);
 
             bool isMobileOrXr = Application.isMobilePlatform || UnityEngine.XR.XRSettings.isDeviceActive;
             bool mrMode = !_inVrMode;

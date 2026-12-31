@@ -478,7 +478,6 @@ namespace Lumina.Playback
                 ["shadowActiveCasters"] = LuminaActorShadowFeature.LastFrameCasterCount,
                 ["shadowCatcherActive"] = stage != null && stage.ShadowCatcherActive,
                 ["palmMode"] = ctrl != null && ctrl.PalmModeActive,
-                ["xrayMode"] = ctrl != null ? ctrl.XrayMode : 0,
                 ["atmosphereEnabled"] = ctrl != null && ctrl.StageAtmosphereEnabled,
                 ["atmosphereActive"] = ctrl != null && ctrl.StageAtmosphereActive,
                 ["reducedMotion"] = ctrl != null && ctrl.ReducedMotion,
