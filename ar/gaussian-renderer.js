@@ -85,10 +85,23 @@ uniform int uStageFlipbookActive;
 uniform sampler2D uStageFlipbookTex;
 uniform vec4 uStageFlipbookParams,uStageFlipbookBounds;
 uniform mat4 uStageInvMatrix;
+uniform vec3 uTargetSH9[9],uStudioBaseSH9[9];
+uniform vec4 uRelightParams,uActorWorldBounds;
 out vec2 vUV;out vec4 vColor;out float vSupport;
+#ifdef FUSION_MRT
+out vec4 vNormalDepth;
+#endif
 #ifdef ACTOR_SHADOW_CASTER
 out vec2 vShadowData;
 #endif
+vec3 evalIrradianceSH9(vec3 sh[9],vec3 n){
+ return max(vec3(.02),
+  sh[0]
+  +sh[1]*n.y+sh[2]*n.z+sh[3]*n.x
+  +sh[4]*(n.x*n.y)+sh[5]*(n.y*n.z)
+  +sh[6]*(3.*n.z*n.z-1.)+sh[7]*(n.x*n.z)
+  +sh[8]*(n.x*n.x-n.y*n.y));
+}
 vec3 srgbToLinearExact(vec3 c){
  vec3 cl=max(c,vec3(0.));
  return mix(pow((cl+.055)/1.055,vec3(2.4)),cl/12.92,lessThanEqual(cl,vec3(.04045)));
@@ -256,6 +269,9 @@ ${gaussianEffectShader}
 #endif
 void main(){
  vUV=vec2(0.);vColor=vec4(0.);vSupport=1.;gl_Position=vec4(2.,2.,2.,1.);
+#ifdef FUSION_MRT
+ vNormalDepth=vec4(0.,1.,0.,1.);
+#endif
 #ifdef ACTOR_SHADOW_CASTER
  vShadowData=vec2(0.);
 #endif
@@ -547,6 +563,23 @@ void main(){
  if(uFusionMode>=1&&uInspectVizMode==0){
   vec3 worldPos=(uModel*vec4(pos,1.)).xyz;
   rgb=srgbToLinearExact(rgb);
+  if(uFusionMode>=2){
+   vec3 nLocal=(ss.x<=ss.y&&ss.x<=ss.z)?r[0]:((ss.y<=ss.z)?r[1]:r[2]);
+   vec3 nWS=normalize(mat3(uModel)*nLocal);
+   vec3 viewDirWS=normalize(uEyeWorld-worldPos);
+   if(dot(nWS,viewDirWS)<0.)nWS=-nWS;
+   vec3 relCenter=worldPos-uActorWorldBounds.xyz;
+   float radLen=length(relCenter.xz);
+   vec3 radialWS=radLen>1e-4?normalize(vec3(relCenter.x/radLen,clamp((relCenter.y/max(uActorWorldBounds.w,.2)-.45)*.25,-.35,.35),relCenter.z/radLen)):vec3(0.,1.,0.);
+   nWS=normalize(mix(nWS,radialWS,uRelightParams.w));
+   vec3 eTarget=evalIrradianceSH9(uTargetSH9,nWS);
+   vec3 eStudio=max(evalIrradianceSH9(uStudioBaseSH9,nWS),vec3(.08));
+   vec3 ratio=clamp(eTarget/eStudio,vec3(uRelightParams.y),vec3(uRelightParams.z));
+   rgb*=mix(vec3(1.),ratio,uRelightParams.x);
+#ifdef FUSION_MRT
+   vNormalDepth=vec4(nWS,max(.01,-p.z));
+#endif
+  }
   if(uStageShadowStrength>0.001){
    float stageShade=mix(1.,clamp(uStageShadowOcclusion,0.,1.),uStageShadowStrength);
    if(uStageFlipbookActive!=0){
@@ -630,6 +663,19 @@ void main(){
  if(a<max(1./255.,uCutoff))discard;
  outColor=vec4(vColor.rgb*a,a);
 }`;
+const gaussianFragmentMRT=`#version 300 es
+precision mediump float;
+in vec2 vUV;in vec4 vColor;in float vSupport;in highp vec4 vNormalDepth;
+uniform highp float uOpacity,uCutoff;
+uniform highp int uInspectVizMode;
+layout(location=0) out vec4 outColor;
+layout(location=1) out vec4 outNormalDepth;
+void main(){
+ float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;
+ if(a<max(1./255.,uCutoff))discard;
+ outColor=vec4(vColor.rgb*a,a);
+ outNormalDepth=vec4(vNormalDepth.xyz*a,vNormalDepth.w*a);
+}`;
 const pickFragment=`#version 300 es
 precision highp float;precision highp int;
 in vec2 vUV;in vec4 vColor;in float vSupport;
@@ -648,7 +694,7 @@ void main(){
  }
  outId=vSplatId;
 }`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uModel','uEye','uEyeWorld','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor','uInspectVizMode','uInspectPointSize','uInspectXrayBoost','uPickAlphaCutoff','uFusionMode','uFusionOutputSdr','uStageGroundY','uFusionExposure','uWhiteBalance','uBlackLevelLift','uFogColor','uFogParams','uGroundBounce','uStageShadowStrength','uStageShadowOcclusion','uStageFlipbookActive','uStageFlipbookTex','uStageFlipbookParams','uStageFlipbookBounds','uStageInvMatrix'];
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uModel','uEye','uEyeWorld','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor','uInspectVizMode','uInspectPointSize','uInspectXrayBoost','uPickAlphaCutoff','uFusionMode','uFusionOutputSdr','uStageGroundY','uFusionExposure','uWhiteBalance','uBlackLevelLift','uFogColor','uFogParams','uGroundBounce','uStageShadowStrength','uStageShadowOcclusion','uStageFlipbookActive','uStageFlipbookTex','uStageFlipbookParams','uStageFlipbookBounds','uStageInvMatrix','uTargetSH9','uStudioBaseSH9','uRelightParams','uActorWorldBounds'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -659,23 +705,29 @@ void main(){
 }`;
 const accumCompositeFragment=`#version 300 es
 precision highp float;
-uniform highp sampler2D uAccum,uGlow;
+uniform highp sampler2D uAccum,uGlow,uAccumNormalDepth,uSceneDepthTex;
 uniform vec4 uRaster;
 uniform float uWrap;
 uniform ivec2 uOrigin;
-uniform int uLinearOutput;
+uniform int uLinearOutput,uPhase2Enabled,uHasSceneDepth;
+uniform mat4 uInvProjection,uCamWorld;
+uniform vec3 uSunDirWS,uFresnelRimColor;
+uniform vec4 uFresnelRimParams,uProjDepthParams;
 out vec4 outColor;
 void main(){
  ivec2 p=ivec2(gl_FragCoord.xy)-uOrigin;
+ ivec2 dim=textureSize(uAccum,0);
+ vec2 uv=(vec2(p)+.5)/vec2(dim);
  // The classic XR budget may use only a subrect of the shared eye.
  // Clamp to texel centers so a smaller eye never samples stale padding.
  vec4 c;
  if(uRaster.x>0.){
   vec2 q=clamp((vec2(p)+.5)*uRaster.xy,vec2(.5),uRaster.zw-.5);
-  c=texture(uAccum,q/vec2(textureSize(uAccum,0)));
+  uv=q/vec2(dim);
+  c=texture(uAccum,uv);
  }else c=texelFetch(uAccum,p,0);
  if(uLinearOutput==0&&uWrap>0.&&c.a<.999){
-  ivec2 dim=textureSize(uAccum,0),edge=dim-1;
+  ivec2 edge=dim-1;
   float x=texelFetch(uAccum,min(edge,p+ivec2(1,0)),0).a;
   float y=texelFetch(uAccum,min(edge,p+ivec2(0,1)),0).a;
   float z=texelFetch(uAccum,min(edge,p+ivec2(1,1)),0).a;
@@ -686,6 +738,67 @@ void main(){
   c.rgb+=uWrap*g*display;
  }
  if(c.a<=0.)discard;
+ if(uPhase2Enabled!=0&&c.a>.015){
+  vec2 texel=1./vec2(dim);
+  vec4 nd0=texture(uAccumNormalDepth,uv);
+  float z0=nd0.a/max(c.a,1e-3);
+  vec3 nAccum=nd0.rgb/max(c.a,1e-3)*c.a;
+  float wSum=c.a;
+  // 5-tap depth-aware bilateral normal smoothing (+-1.5px cross)
+  vec2 offs[4]=vec2[4](vec2(1.5,0.),vec2(-1.5,0.),vec2(0.,1.5),vec2(0.,-1.5));
+  for(int i=0;i<4;i++){
+   vec2 suv=clamp(uv+offs[i]*texel,vec2(.001),vec2(.999));
+   float ca=texture(uAccum,suv).a;
+   if(ca>.02){
+    vec4 ndT=texture(uAccumNormalDepth,suv);
+    float zT=ndT.a/ca;
+    float w=exp(-abs(zT-z0)*22.)*ca;
+    nAccum+=(ndT.rgb/ca)*w;
+    wSum+=w;
+   }
+  }
+  vec3 N=normalize(nAccum/max(wSum,1e-4));
+  vec2 ndcXY=uv*2.-1.;
+  vec4 viewRayH=uInvProjection*vec4(ndcXY,-1.,1.);
+  vec3 viewRay=viewRayH.xyz/max(abs(viewRayH.w),1e-5);
+  vec3 viewPos=viewRay*(z0/max(-viewRay.z,1e-4));
+  vec3 worldPos=(uCamWorld*vec4(viewPos,1.)).xyz;
+  vec3 V=normalize(uCamWorld[3].xyz-worldPos);
+  // Fresnel Rim Light with backlight wrap and head overexposure guard
+  if(uFresnelRimParams.y>.001){
+   float ndotv=clamp(dot(N,V),0.,1.);
+   float fres=pow(max(1.-ndotv,1e-4),max(1.,uFresnelRimParams.x));
+   float backWrap=mix(.45,1.,clamp(dot(-V,uSunDirWS)*.5+.5,0.,1.));
+   float normY=clamp((worldPos.y-uFresnelRimParams.z)/max(uFresnelRimParams.w,.2),0.,1.);
+   float headGuard=1.-.6*smoothstep(.65,.88,normY);
+   vec3 baseLin=c.rgb/max(c.a,1e-3);
+   vec3 headroom=clamp(1.25-baseLin*.65,.15,1.);
+   c.rgb+=uFresnelRimColor*(uFresnelRimParams.y*fres*backWrap*headGuard)*headroom*c.a;
+  }
+  // 6-tap rotated Vogel Light SSAO against scene depth
+  if(uHasSceneDepth!=0&&z0>.05){
+   float phi=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+   float radUv=clamp(.12*abs(uProjDepthParams.w)/max(z0,.25)*.5,.003,.032);
+   float aspect=float(dim.y)/max(float(dim.x),1.);
+   float occ=0.;
+   for(int i=0;i<6;i++){
+    float r=sqrt((float(i)+.5)/6.);
+    float ang=float(i)*2.3999632+phi;
+    vec2 sUv=clamp(uv+vec2(cos(ang)*aspect,sin(ang))*(r*radUv),vec2(.001),vec2(.999));
+    float dSample=texture(uSceneDepthTex,sUv).r;
+    if(dSample<.9999){
+     float ndcZ=dSample*2.-1.;
+     float zScene=uProjDepthParams.y/min(ndcZ+uProjDepthParams.x,-1e-5);
+     float diff=z0-zScene;
+     if(diff>.008&&diff<.24){
+      occ+=smoothstep(.008,.04,diff)*(1.-smoothstep(.14,.24,diff));
+     }
+    }
+   }
+   float ssao=mix(1.,.78,clamp(occ*(1.4/6.),0.,1.));
+   c.rgb*=ssao;
+  }
+ }
  vec3 outRgb=uLinearOutput!=0?max(c.rgb,vec3(0.)):clamp(c.rgb,0.,1.);
  outColor=vec4(outRgb,clamp(c.a,0.,1.));
 }`;
@@ -733,7 +846,8 @@ export class GaussianSharedDevice extends TextureOwner{
   this.onLoss=()=>this.retire(true);
   gl.canvas?.addEventListener?.('webglcontextlost',this.onLoss);
   this.floatAccumSupported=null;this.floatAccumDepthSupported=null;
-  this.accumFbo=null;this.accumTex=null;this.accumDepth=null;this.accumDepthAtt=0;this.accumDepthFmt=0;this.accumW=0;this.accumH=0;
+  this.accumFbo=null;this.accumTex=null;this.accumNormalTex=null;this.accumMrtActive=false;this.accumMrtSupported=null;
+  this.accumDepth=null;this.accumDepthIsTex=false;this.accumDepthAtt=0;this.accumDepthFmt=0;this.accumW=0;this.accumH=0;
   this.compositeProgram=null;this.compositeUniforms=null;this.compositeVao=null;
  }
  get sharedDeviceBytes(){return this.gpuBytes+this.depthStorageBytes;}
@@ -815,7 +929,7 @@ export class GaussianSharedDevice extends TextureOwner{
   }
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)){const error=gl.getProgramInfoLog(program);gl.deleteProgram(program);throw new Error(error);}
-  const uniforms=Object.fromEntries(uniformNames.map(k=>[k,gl.getUniformLocation(program,k)]));
+  const uniforms=Object.fromEntries(uniformNames.map(k=>[k,gl.getUniformLocation(program,k)??gl.getUniformLocation(program,k+'[0]')]));
   const compiled=Object.freeze({program,uniforms:Object.freeze(uniforms)});
   this.programs.set(key,compiled);
   return compiled;
@@ -844,20 +958,42 @@ export class GaussianSharedDevice extends TextureOwner{
    depth===16?gl.DEPTH_COMPONENT16:depth===32?gl.DEPTH_COMPONENT32F:gl.DEPTH_COMPONENT24;
   this.accumDepthAtt=stencil?gl.DEPTH_STENCIL_ATTACHMENT:gl.DEPTH_ATTACHMENT;
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
-  this.accumDepth=gl.createRenderbuffer();
-  gl.bindRenderbuffer(gl.RENDERBUFFER,this.accumDepth);
-  gl.renderbufferStorage(gl.RENDERBUFFER,this.accumDepthFmt,this.accumW,this.accumH);
+  const useDepthTex=!stencil&&this.accumDepthFmt===gl.DEPTH_COMPONENT24&&!!target?.sceneDepthTexture;
+  if(useDepthTex){
+   this.accumDepth=gl.createTexture();
+   this.accumDepthIsTex=true;
+   gl.activeTexture(gl.TEXTURE0);
+   gl.bindTexture(gl.TEXTURE_2D,this.accumDepth);
+   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,this.accumW,this.accumH);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,this.accumDepth,0);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+  }else{
+   this.accumDepth=gl.createRenderbuffer();
+   this.accumDepthIsTex=false;
+   gl.bindRenderbuffer(gl.RENDERBUFFER,this.accumDepth);
+   gl.renderbufferStorage(gl.RENDERBUFFER,this.accumDepthFmt,this.accumW,this.accumH);
+   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,this.accumDepth);
+   gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+  }
   this._updatePeakGpuBytes();
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,this.accumDepth);
-  gl.bindRenderbuffer(gl.RENDERBUFFER,null);
   info.status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   if(info.status===gl.FRAMEBUFFER_COMPLETE)this._blitEyeDepth(target,v);
   info.error=gl.getError();
   info.supported=info.status===gl.FRAMEBUFFER_COMPLETE&&info.error===gl.NO_ERROR;
   if(!info.supported){
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
-   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,null);
-   gl.deleteRenderbuffer(this.accumDepth);this.accumDepth=null;
+   if(this.accumDepthIsTex){
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,null,0);
+    gl.deleteTexture(this.accumDepth);
+   }else{
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,null);
+    gl.deleteRenderbuffer(this.accumDepth);
+   }
+   this.accumDepth=null;this.accumDepthIsTex=false;
   }
   return info.supported;
  }
@@ -883,7 +1019,7 @@ export class GaussianSharedDevice extends TextureOwner{
    const ext=gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float');
    if(!ext){this.floatAccumSupported=false;return false;}
    try{
-    const {program,uniforms}=this._compileProgram(accumCompositeVertex,['uAccum','uOrigin','uGlow','uWrap','uRaster','uLinearOutput'],accumCompositeFragment);
+    const {program,uniforms}=this._compileProgram(accumCompositeVertex,['uAccum','uOrigin','uGlow','uWrap','uRaster','uLinearOutput','uAccumNormalDepth','uSceneDepthTex','uPhase2Enabled','uHasSceneDepth','uInvProjection','uCamWorld','uSunDirWS','uFresnelRimColor','uFresnelRimParams','uProjDepthParams'],accumCompositeFragment);
     this.compositeProgram=program;this.compositeUniforms=uniforms;
     this.compositeVao=gl.createVertexArray();
     this.accumFbo=gl.createFramebuffer();
@@ -903,9 +1039,19 @@ export class GaussianSharedDevice extends TextureOwner{
    gl.bindTexture(gl.TEXTURE_2D,null);
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.accumTex,0);
+   if(this.accumNormalTex){
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,null,0);
+    this.deleteOwnedTexture(this.accumNormalTex);this.accumNormalTex=null;
+   }
    if(this.accumDepth){
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,null);
-    gl.deleteRenderbuffer(this.accumDepth);this.accumDepth=null;this.accumDepthAtt=0;this.accumDepthFmt=0;
+    if(this.accumDepthIsTex){
+     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,null,0);
+     gl.deleteTexture(this.accumDepth);
+    }else{
+     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,this.accumDepthAtt,gl.RENDERBUFFER,null);
+     gl.deleteRenderbuffer(this.accumDepth);
+    }
+    this.accumDepth=null;this.accumDepthIsTex=false;this.accumDepthAtt=0;this.accumDepthFmt=0;
    }
    this.accumW=w;this.accumH=h;this.floatAccumDepthSupported=null;
    this.accumAllocations=(this.accumAllocations??0)+1;
@@ -919,6 +1065,25 @@ export class GaussianSharedDevice extends TextureOwner{
     this.floatAccumSupported=true;
    }
   }
+  const wantMrt=!!(target?.fusion?.mode>=2&&target?.linearOutput)&&this.accumMrtSupported!==false;
+  if(wantMrt&&!this.accumNormalTex){
+   this.restoreUnpack();
+   const normTex=this.allocTexture(w,h,gl.RGBA16F,8);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.bindTexture(gl.TEXTURE_2D,null);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,normTex,0);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE){
+    this.accumNormalTex=normTex;
+    this.accumMrtSupported=true;
+   }else{
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,null,0);
+    this.deleteOwnedTexture(normTex);
+    this.accumMrtSupported=false;
+   }
+  }
+  this.accumMrtActive=!!(wantMrt&&this.accumNormalTex);
   const scale=target?.actorScale??1;
   this.rasterW=Math.max(1,Math.round(viewport.width*scale));
   this.rasterH=Math.max(1,Math.round(viewport.height*scale));
@@ -932,15 +1097,16 @@ export class GaussianSharedDevice extends TextureOwner{
    }
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.accumFbo);
+  gl.drawBuffers(this.accumMrtActive?[gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]:[gl.COLOR_ATTACHMENT0]);
   gl.viewport(0,0,this.rasterW,this.rasterH);
   gl.disable(gl.SCISSOR_TEST);
   gl.colorMask(true,true,true,true);
-  gl.clearColor(0,0,0,0);
-  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.clearBufferfv(gl.COLOR,0,ZERO4);
+  if(this.accumMrtActive)gl.clearBufferfv(gl.COLOR,1,ZERO4);
   return true;
  }
  _compositeFloatAccum(target,viewport){
-  const gl=this.gl;
+  const gl=this.gl,u=this.compositeUniforms;
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
   gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
   if(target){const sc=target.scissor??viewport;gl.enable(gl.SCISSOR_TEST);gl.scissor(sc.x,sc.y,sc.width,sc.height);}else gl.disable(gl.SCISSOR_TEST);
@@ -948,28 +1114,59 @@ export class GaussianSharedDevice extends TextureOwner{
   gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.compositeProgram);
   gl.activeTexture(gl.TEXTURE0);gl.bindSampler(0,null);gl.bindTexture(gl.TEXTURE_2D,this.accumTex);
-  gl.uniform1i(this.compositeUniforms.uAccum,0);
-  gl.uniform1f(this.compositeUniforms.uWrap,target?.wrap?.strength??0);
-  gl.uniform1i(this.compositeUniforms.uGlow,target?.wrap?1:0);
+  gl.uniform1i(u.uAccum,0);
+  gl.uniform1f(u.uWrap,target?.wrap?.strength??0);
+  gl.uniform1i(u.uGlow,target?.wrap?1:0);
   if(target?.wrap){
    gl.activeTexture(gl.TEXTURE1);gl.bindSampler(1,null);gl.bindTexture(gl.TEXTURE_2D,target.wrap.texture);
    gl.activeTexture(gl.TEXTURE0);
   }
-  gl.uniform2i(this.compositeUniforms.uOrigin,viewport.x,viewport.y);
-  if(this.compositeUniforms.uLinearOutput!=null)gl.uniform1i(this.compositeUniforms.uLinearOutput,target?.linearOutput?1:0);
+  const fusion=target?.fusion;
+  const phase2Active=!!(this.accumMrtActive&&this.accumNormalTex&&fusion?.mode>=2);
+  if(u.uPhase2Enabled!=null)gl.uniform1i(u.uPhase2Enabled,phase2Active?1:0);
+  const hasDepth=!!(phase2Active&&this.accumDepthIsTex&&this.accumDepth&&fusion?.projDepthParams);
+  if(u.uHasSceneDepth!=null)gl.uniform1i(u.uHasSceneDepth,hasDepth?1:0);
+  if(u.uAccumNormalDepth!=null){
+   gl.activeTexture(gl.TEXTURE2);gl.bindSampler(2,null);
+   gl.bindTexture(gl.TEXTURE_2D,phase2Active?this.accumNormalTex:this.accumTex);
+   gl.uniform1i(u.uAccumNormalDepth,2);
+  }
+  if(u.uSceneDepthTex!=null){
+   gl.activeTexture(gl.TEXTURE3);gl.bindSampler(3,null);
+   gl.bindTexture(gl.TEXTURE_2D,hasDepth?this.accumDepth:this.accumTex);
+   gl.uniform1i(u.uSceneDepthTex,3);
+  }
+  if(phase2Active){
+   if(u.uInvProjection!=null)gl.uniformMatrix4fv(u.uInvProjection,false,fusion.invProjection??IDENTITY);
+   if(u.uCamWorld!=null)gl.uniformMatrix4fv(u.uCamWorld,false,fusion.camWorld??IDENTITY);
+   if(u.uSunDirWS!=null)gl.uniform3fv(u.uSunDirWS,fusion.sunDirWS??[0.3,0.85,0.4]);
+   if(u.uFresnelRimColor!=null)gl.uniform3fv(u.uFresnelRimColor,fusion.fresnelRimColor??NEUTRAL);
+   if(u.uFresnelRimParams!=null)gl.uniform4fv(u.uFresnelRimParams,fusion.fresnelRimParams??[3,0.25,0,1.65]);
+   if(u.uProjDepthParams!=null)gl.uniform4fv(u.uProjDepthParams,fusion.projDepthParams??ZERO4);
+  }
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform2i(u.uOrigin,viewport.x,viewport.y);
+  if(u.uLinearOutput!=null)gl.uniform1i(u.uLinearOutput,target?.linearOutput?1:0);
   const scaled=this.rasterW!==viewport.width||this.rasterH!==viewport.height;
-  gl.uniform4f(this.compositeUniforms.uRaster,scaled?this.rasterW/viewport.width:0,
+  gl.uniform4f(u.uRaster,scaled?this.rasterW/viewport.width:0,
    this.rasterH/viewport.height,this.rasterW,this.rasterH);
   gl.bindVertexArray(this.compositeVao);
   gl.drawArrays(gl.TRIANGLES,0,3);
-  if(target?.wrap){
-   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
-  }
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,null);
+  if(target?.wrap){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);}
+  gl.activeTexture(gl.TEXTURE0);
  }
  _disposeFloatAccum(){
   const gl=this.gl;
   if(this.accumTex){this.deleteOwnedTexture(this.accumTex);this.accumTex=null;}
-  if(this.accumDepth){gl.deleteRenderbuffer(this.accumDepth);this.accumDepth=null;this.accumDepthAtt=0;this.accumDepthFmt=0;}
+  if(this.accumNormalTex){this.deleteOwnedTexture(this.accumNormalTex);this.accumNormalTex=null;}
+  this.accumMrtActive=false;
+  if(this.accumDepth){
+   if(this.accumDepthIsTex)gl.deleteTexture(this.accumDepth);
+   else gl.deleteRenderbuffer(this.accumDepth);
+   this.accumDepth=null;this.accumDepthIsTex=false;this.accumDepthAtt=0;this.accumDepthFmt=0;
+  }
   if(this.accumFbo){gl.deleteFramebuffer(this.accumFbo);this.accumFbo=null;}
   if(this.compositeProgram){this.compositeProgram=null;this.compositeUniforms=null;}
   if(this.compositeVao){gl.deleteVertexArray(this.compositeVao);this.compositeVao=null;}
@@ -1001,7 +1198,7 @@ export class ActorGpuSlot extends TextureOwner{
   this.inspectPointSize=3.2;
   this.inspectXrayBoost=1.8;
   this.pickFbo=null;this.pickColorTex=null;this.pickDepthRbo=null;this.pickSize=0;this.pickRboBytes=0;
-  this.pickPrograms=new Map();this.lastPickMs=0;
+  this.pickPrograms=new Map();this.mrtPrograms=new Map();this.lastPickMs=0;
   this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.chunk4dvProgram=null;this.chunk4dvUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;
   this.floatAccum=true;
   this.device=GaussianSharedDevice.acquire(gl);
@@ -1043,6 +1240,19 @@ export class ActorGpuSlot extends TextureOwner{
   const {program,uniforms}=this._compileProgram(vertexSource,[...FLOAT_TEXTURES,...SHARED_UNIFORMS]);
   this.anchorProgram=program;this.anchorUniforms=uniforms;
   return program;
+ }
+ _ensureMrtProgram(r){
+  const variant=r.chunk4dv?'CHUNK_4DV':(r.quantized?'SOG_QUANTIZED':(r.anchorColorAlpha?'ANCHOR_COLOR_ALPHA':'FLOAT'));
+  const cached=this.mrtPrograms.get(variant);
+  if(cached)return cached;
+  const defs=['#define FUSION_MRT'];
+  if(variant!=='FLOAT')defs.push('#define '+variant);
+  const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,`#version 300 es\n${defs.join('\n')}\n`);
+  const extra=variant==='SOG_QUANTIZED'?[...SOG_TEXTURES,'uSogMeansMin','uSogMeansMax','uSogQuatEncoding','uSogFlags']
+   :(variant==='CHUNK_4DV'?CHUNK4DV_TEXTURES:FLOAT_TEXTURES);
+  const compiled=this._compileProgram(vertexSource,[...extra,...SHARED_UNIFORMS],gaussianFragmentMRT);
+  this.mrtPrograms.set(variant,compiled);
+  return compiled;
  }
  ensureAnchorEngine(){
   if(this.anchorEngine){
@@ -1962,6 +2172,9 @@ export class ActorGpuSlot extends TextureOwner{
   let prog=isChunk4dv?this.ensureChunk4dvProgram():(isSog?this.ensureSogProgram():(isAnchor?this.ensureAnchorProgram():this.program));
   let u=isChunk4dv?this.chunk4dvUniforms:(isSog?this.sogUniforms:(isAnchor?this.anchorUniforms:this.uniforms));
   const texNames=isChunk4dv?CHUNK4DV_TEXTURES:(isSog?SOG_TEXTURES:FLOAT_TEXTURES);
+  if(usedFloatAccum&&this.device.accumMrtActive&&!depth&&!subset&&this.inspectVizMode===0){
+   ({program:prog,uniforms:u}=this._ensureMrtProgram(r));
+  }
   if(depth||shadow||actorShadow){
    const variant=isChunk4dv?'CHUNK_4DV':isSog?'SOG_QUANTIZED':isAnchor?'ANCHOR_COLOR_ALPHA':'';
    const mode=actorShadowAo?'ACTOR_SHADOW_AO':actorShadowSun?(target.vsm?'ACTOR_SHADOW_VSM':'ACTOR_SHADOW_SUN'):shadow;
@@ -1999,6 +2212,10 @@ export class ActorGpuSlot extends TextureOwner{
   if(u.uGroundBounce!=null)gl.uniform4fv(u.uGroundBounce,fusion?.groundBounce??ZERO4);
   if(u.uStageShadowStrength!=null)gl.uniform1f(u.uStageShadowStrength,fusion?.stageShadowStrength??0);
   if(u.uStageShadowOcclusion!=null)gl.uniform1f(u.uStageShadowOcclusion,fusion?.stageShadowOcclusion??1);
+  if(u.uTargetSH9!=null&&fusion?.targetSH9)gl.uniform3fv(u.uTargetSH9,fusion.targetSH9);
+  if(u.uStudioBaseSH9!=null&&fusion?.studioBaseSH9)gl.uniform3fv(u.uStudioBaseSH9,fusion.studioBaseSH9);
+  if(u.uRelightParams!=null)gl.uniform4fv(u.uRelightParams,fusion?.relightParams??[0,0.35,2.2,0.25]);
+  if(u.uActorWorldBounds!=null)gl.uniform4fv(u.uActorWorldBounds,fusion?.actorWorldBounds??[0,0.8,0,1.65]);
   if(u.uStageFlipbookTex!=null){
    const fb=fusion?.flipbook;
    const fbActive=!!(fusionMode>=1&&fb?.texture);
@@ -2108,7 +2325,7 @@ export class ActorGpuSlot extends TextureOwner{
   if(this.splatStateTex){this.deleteOwnedTexture(this.splatStateTex);this.splatStateTex=null;this.splatStateRows=0;}
   if(this.splatStateDummyTex){this.deleteOwnedTexture(this.splatStateDummyTex);this.splatStateDummyTex=null;}
   if(this.whiteDummyTex){this.deleteOwnedTexture(this.whiteDummyTex);this.whiteDummyTex=null;}
-  this._disposePickTarget();this.pickPrograms.clear();
+  this._disposePickTarget();this.pickPrograms.clear();this.mrtPrograms.clear();
   this.splatStateEnabled=false;this.splatStateRowScratch=null;
   this.resource=this.program=this.uniforms=this.sogProgram=this.sogUniforms=null;
   this.chunk4dvProgram=this.chunk4dvUniforms=this.anchorProgram=this.anchorUniforms=null;

@@ -2,6 +2,7 @@ import {SpatialOverlayRenderer} from '../../spatial/webgl-scene.js';
 import {bindNative} from '../../spatial/gl-state.js';
 import {ObjectRenderer} from '../../objects/renderer.js';
 import {inverseRigid,multiply,translated,scaled} from '../../spatial/math.js';
+import {inverse4} from '../../ground.js';
 import {sampleAshGeometry,estimateAshOrigin} from './ash-origin.js';
 import {effectFor,effectProgress} from './effects.js';
 import {XRStageEffects} from './stage-effects.js';
@@ -187,6 +188,22 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const root=scene?.stageRoot;
   const stageGroundY=root?.center?.[1]??0;
   const lift=rig.blackLevelLift??0;
+  const primaryMotion=scene?.motions?.[0]?.transform;
+  const actorH=primaryMotion?.height??1.65;
+  const actorCenter=primaryMotion?.anchor?[primaryMotion.anchor.x,primaryMotion.anchor.y+actorH*0.5,primaryMotion.anchor.z]:[0,stageGroundY+actorH*0.5,0];
+  const sunLocal=rig.sunDirRh??[0.3,0.85,0.4];
+  const rm=root?.matrix;
+  let sx=sunLocal[0],sy=sunLocal[1],sz=sunLocal[2];
+  if(rm){
+   sx=rm[0]*sunLocal[0]+rm[4]*sunLocal[1]+rm[8]*sunLocal[2];
+   sy=rm[1]*sunLocal[0]+rm[5]*sunLocal[1]+rm[9]*sunLocal[2];
+   sz=rm[2]*sunLocal[0]+rm[6]*sunLocal[1]+rm[10]*sunLocal[2];
+  }
+  const sLen=Math.hypot(sx,sy,sz)||1;
+  const sunDirWS=new Float32Array([sx/sLen,sy/sLen,sz/sLen]);
+  const proj=view.projection;
+  const invProj=inverse4(proj)??new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  const projDepthParams=new Float32Array([proj[10],proj[14],proj[0],proj[5]]);
   let stageShadowStrength=0,stageShadowOcclusion=1,flipbook=null;
   const src=this.stage?.box?.stageShadowSource;
   if(src){
@@ -199,6 +216,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
     stageShadowStrength=Math.max(stageShadowStrength,0.75);
    }
   }
+  const clampRange=rig.relightClamp??[0.35,2.2];
   return {
    mode,
    rig,
@@ -215,7 +233,15 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    stageShadowOcclusion,
    flipbook,
    targetSH9:buildStageSH9(rig),
-   studioBaseSH9:STUDIO_BASE_SH9
+   studioBaseSH9:STUDIO_BASE_SH9,
+   relightParams:new Float32Array([rig.relightStrength??0.65,clampRange[0],clampRange[1],rig.normalSmoothMix??0.25]),
+   actorWorldBounds:new Float32Array([actorCenter[0],actorCenter[1],actorCenter[2],actorH]),
+   invProjection:invProj,
+   camWorld:m,
+   sunDirWS,
+   fresnelRimColor:new Float32Array(rig.fresnelRimColor??[0.9,0.94,1]),
+   fresnelRimParams:new Float32Array([rig.fresnelRimPower??3.0,rig.fresnelRimStrength??0.25,stageGroundY,actorH]),
+   projDepthParams
   };
  }
 
@@ -646,7 +672,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const unifiedHdr=!!(this.stage&&this.desktopTarget?.hdr&&this.activeFusionMode>=1&&!this._stageFinishedInBg);
   const contentTarget=unifiedHdr?{...target,framebuffer:this.desktopTarget.stageFramebuffer,linearOutput:true,
    sceneDepthTexture:this.desktopTarget.depthTexture,scissor:view._fusionScissor??target.viewport}:
-   (view._fusionScissor?{...target,scissor:view._fusionScissor}:target);
+   {...target,sceneDepthTexture:this.desktopTarget?.depthTexture??null,...(view._fusionScissor?{scissor:view._fusionScissor}:{})};
   this.activeFusionPacket=this._buildFusionPacket(view,scene,this.activeFusionMode,unifiedHdr);
   if(this.activeFusionPacket)contentTarget.fusion=this.activeFusionPacket;
   const vp=multiply(view.projection,view.viewMatrix);
