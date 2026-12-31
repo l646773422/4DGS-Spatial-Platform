@@ -47,10 +47,11 @@ namespace Lumina.Rendering
             {
                 renderPassEvent = injectionPoint
             };
+            // Never force an intermediate RT here: changing URP's memoryless NativeRenderPass
+            // or foveation path during capture causes Heisenberg false-positive screenshots.
             _stereoCapturePass = new StereoEyeCapturePass
             {
-                renderPassEvent = RenderPassEvent.AfterRenderingTransparents,
-                requiresIntermediateTexture = true
+                renderPassEvent = RenderPassEvent.AfterRenderingTransparents
             };
         }
 
@@ -66,6 +67,7 @@ namespace Lumina.Rendering
 
             var capReq = PendingStereoCapture;
             if (capReq != null && !capReq.Completed &&
+                !renderingData.cameraData.xr.enabled &&
                 (capReq.TargetCamera == null || renderingData.cameraData.camera == capReq.TargetCamera))
             {
                 _stereoCapturePass.Request = capReq;
@@ -140,11 +142,27 @@ namespace Lumina.Rendering
                 if (GaussianSplatRenderer.ActiveRenderers.Count == 0) return;
 
                 var resourceData = frameData.Get<UniversalResourceData>();
+                var cameraData = frameData.Get<UniversalCameraData>();
                 using (var builder = renderGraph.AddRasterRenderPass<RasterPassData>(PassName, out _))
                 {
                     builder.SetRenderAttachment(resourceData.activeColorTexture, 0, AccessFlags.Write);
-                    builder.SetRenderAttachmentDepth(resourceData.activeDepthTexture, AccessFlags.Read);
+                    // Match URP DrawObjectsPass / DrawSkyboxPass (AccessFlags.Write -> SubPassFlags.None)
+                    // so NativePassCompiler merges Opaque + Skybox + 4DGS + Transparent into one subpass.
+                    // The 4DGS shader itself uses ZWrite Off / ZTest LEqual so depth contents are preserved.
+                    builder.SetRenderAttachmentDepth(resourceData.activeDepthTexture, AccessFlags.Write);
                     builder.AllowPassCulling(false);
+                    // CRITICAL: Match URP DrawObjectsPass / DrawSkyboxPass foveated rasterization state!
+                    // Without EnableFoveatedRasterization, NativePassData.CanMerge breaks the NativeRenderPass
+                    // with PassBreakReason.FRStateMismatch, causing memoryless 4x MSAA eye attachments
+                    // (optimizeBufferDiscards=1) to be discarded black before DrawTransparentObjects!
+                    if (cameraData.xr.enabled)
+                    {
+                        Rect camRect = cameraData.camera != null ? cameraData.camera.rect : new Rect(0f, 0f, 1f, 1f);
+                        bool isDefaultViewport = Mathf.Approximately(camRect.x, 0f) && Mathf.Approximately(camRect.y, 0f) &&
+                                                 Mathf.Approximately(camRect.width, 1f) && Mathf.Approximately(camRect.height, 1f);
+                        bool passSupportsFoveation = resourceData.isActiveTargetBackBuffer || isDefaultViewport;
+                        builder.EnableFoveatedRasterization(cameraData.xr.supportsFoveatedRendering && passSupportsFoveation);
+                    }
                     builder.SetRenderFunc(static (RasterPassData _, RasterGraphContext ctx) =>
                     {
                         var renderers = GaussianSplatRenderer.ActiveRenderers;

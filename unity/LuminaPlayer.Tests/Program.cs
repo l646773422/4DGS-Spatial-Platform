@@ -2559,6 +2559,12 @@ namespace Lumina.Tests
                 "GaussianSplatRenderFeature must schedule GPU compute sort at BeforeRenderingOpaques to keep Opaques+Splats+Transparents in a single Vulkan NativeRenderPass");
             Assert(splatFeature.Contains("GaussianSplatSortPass") && splatFeature.Contains("GaussianSplatDrawPass"),
                 "GaussianSplatRenderFeature must split Compute sort pass from Raster draw pass");
+            Assert(splatFeature.Contains("builder.EnableFoveatedRasterization("),
+                "GaussianSplatDrawPass must match URP DrawObjectsPass EnableFoveatedRasterization to prevent PassBreakReason.FRStateMismatch splitting the memoryless NativeRenderPass");
+            Assert(splatFeature.Contains("builder.SetRenderAttachmentDepth(resourceData.activeDepthTexture, AccessFlags.Write)"),
+                "GaussianSplatDrawPass must use AccessFlags.Write on activeDepthTexture to match DrawObjectsPass/DrawSkyboxPass SubPassFlags.None");
+            Assert(!splatFeature.Contains("requiresIntermediateTexture = true"),
+                "GaussianSplatRenderFeature must never force requiresIntermediateTexture = true (Heisenberg capture trap)");
 
             string openXrAssetPath = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "XR", "Settings", "OpenXRPackageSettings.asset");
             string openXrAsset = File.ReadAllText(openXrAssetPath);
