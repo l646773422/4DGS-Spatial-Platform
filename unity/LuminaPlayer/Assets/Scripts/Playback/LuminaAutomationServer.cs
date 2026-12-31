@@ -468,6 +468,15 @@ namespace Lumina.Playback
                 ["splatCount"] = ctrl?.actorRenderer != null ? ctrl.actorRenderer.SplatCount : 0,
                 ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
                 ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
+                ["fusionMode"] = ctrl != null ? GraphicsQualityConfig.GetFusionModeKey(ctrl.ActiveFusionMode) : "phase2",
+                ["sh9Active"] = LuminaActorShadowFeature.Sh9Active,
+                ["rimActive"] = LuminaActorShadowFeature.RimActive,
+                ["shadowVolumeMode"] = LuminaActorShadowFeature.ActiveVolumeMode == ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F ? "rgba16f_vsm" : "rg16f",
+                ["ribbonSoftCurveActive"] = LuminaActorShadowFeature.InTheatreActive && LuminaActorShadowFeature.ActivePhase2Profile.RibbonSoftCurveEnabled,
+                ["bidirectionalShadowActive"] = LuminaActorShadowFeature.InTheatreActive
+                    && LuminaActorShadowFeature.ActivePhase2Profile.BidirectionalShadowEnabled
+                    && (LuminaActorShadowFeature.ActiveRig?.Phase2?.BidirectionalMeshShadowEnabled ?? false)
+                    && LuminaActorShadowFeature.HasStageFlipbook,
                 ["dynamicShadowMode"] = ctrl != null ? GraphicsQualityConfig.GetDynamicShadowKey(ctrl.ActiveDynamicShadowMode) : "realistic",
                 ["shadowEffectiveTier"] = LuminaActorShadowFeature.ActiveProfile.Tier.ToString().ToLowerInvariant(),
                 ["shadowPassActive"] = LuminaActorShadowFeature.LastFramePassExecuted,
@@ -580,7 +589,7 @@ namespace Lumina.Playback
                     "open_show", "start_show", "skip_opening", "set_opening_variant", "flip_book_page",
                     "switch_stage", "lobby_page", "connect_lan",
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
-                    "set_dynamic_shadow", "toggle_actor_fusion", "toggle_palm", "set_xray",
+                    "set_dynamic_shadow", "set_fusion_mode", "toggle_actor_fusion", "toggle_palm", "set_xray",
                     "set_debug_hud", "toggle_debug_hud",
                     "set_gaze_sim", "gaze_confirm", "pinch_confirm", "set_legacy_ray", "simulate_eye_fallback",
                     "scrub_timeline", "set_mute", "reset_ui_feedback_counters",
@@ -732,6 +741,7 @@ namespace Lumina.Playback
                         detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(qs.Foveation);
                         detail["waterReflection"] = qs.WaterReflection;
                         detail["actorFusion"] = qs.ActorFusion;
+                        detail["fusionMode"] = GraphicsQualityConfig.GetFusionModeKey(qs.FusionMode);
                         detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(qs.DynamicShadow);
                         detail["atmosphereEnabled"] = qs.StageAtmosphere;
                         detail["reducedMotion"] = qs.ReducedMotion;
@@ -745,7 +755,9 @@ namespace Lumina.Playback
                         if (!string.IsNullOrWhiteSpace(req.Foveation) && GraphicsQualityConfig.TryParseFoveation(req.Foveation, out FoveationTier fTier))
                             qs.Foveation = fTier;
                         if (req.WaterReflection.HasValue) qs.WaterReflection = req.WaterReflection.Value;
-                        if (req.ActorFusion.HasValue) qs.ActorFusion = req.ActorFusion.Value;
+                        if (!string.IsNullOrWhiteSpace(req.FusionMode) && GraphicsQualityConfig.TryParseFusionMode(req.FusionMode, out ActorFusionMode optFMode))
+                            qs.FusionMode = optFMode;
+                        else if (req.ActorFusion.HasValue) qs.ActorFusion = req.ActorFusion.Value;
                         if (!string.IsNullOrWhiteSpace(req.DynamicShadow) && GraphicsQualityConfig.TryParseDynamicShadow(req.DynamicShadow, out DynamicShadowMode dsMode))
                             qs.DynamicShadow = dsMode;
                         if (req.StageAtmosphere.HasValue) qs.StageAtmosphere = req.StageAtmosphere.Value;
@@ -758,9 +770,27 @@ namespace Lumina.Playback
                         detail["foveation"] = GraphicsQualityConfig.GetFoveationKey(applied.Foveation);
                         detail["waterReflection"] = applied.WaterReflection;
                         detail["actorFusion"] = applied.ActorFusion;
+                        detail["fusionMode"] = GraphicsQualityConfig.GetFusionModeKey(applied.FusionMode);
                         detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(applied.DynamicShadow);
                         detail["atmosphereEnabled"] = applied.StageAtmosphere;
                         detail["reducedMotion"] = applied.ReducedMotion;
+                        break;
+                    }
+                    case "set_fusion_mode":
+                    {
+                        string rawMode = !string.IsNullOrWhiteSpace(req.FusionMode) ? req.FusionMode : req.SnapMode;
+                        if (!GraphicsQualityConfig.TryParseFusionMode(rawMode, out ActorFusionMode fMode))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown fusion mode '{rawMode}'. Use off, phase1, or phase2."));
+                            return;
+                        }
+                        controller.SetFusionMode(fMode, persist: true);
+                        detail["fusionMode"] = GraphicsQualityConfig.GetFusionModeKey(controller.ActiveFusionMode);
+                        detail["actorFusion"] = controller.actorFusionEnabled;
+                        detail["dynamicShadowMode"] = GraphicsQualityConfig.GetDynamicShadowKey(controller.ActiveDynamicShadowMode);
+                        detail["sh9Active"] = LuminaActorShadowFeature.Sh9Active;
+                        detail["rimActive"] = LuminaActorShadowFeature.RimActive;
+                        detail["shadowVolumeMode"] = LuminaActorShadowFeature.ActiveVolumeMode == ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F ? "rgba16f_vsm" : "rg16f";
                         break;
                     }
                     case "set_dynamic_shadow":

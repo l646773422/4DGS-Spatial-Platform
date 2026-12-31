@@ -209,6 +209,7 @@ namespace Lumina.Playback
         public bool QualityPanelOpen => qualitySettingsPanel != null && qualitySettingsPanel.IsOpen;
         public GraphicsQualitySettings CurrentQualitySettings => _qualitySettings;
         public QualityPresetId ActiveQualityPreset => GraphicsQualityConfig.MatchPreset(_qualitySettings);
+        public ActorFusionMode ActiveFusionMode => _qualitySettings.FusionMode;
         public DynamicShadowMode ActiveDynamicShadowMode => _qualitySettings.DynamicShadow;
         public float StageShadowWeight => _stageShadowWeight;
         public int XrayMode => interactionController != null ? interactionController.XrayMode : GaussianSplatRenderer.GlobalLensMode;
@@ -481,6 +482,14 @@ namespace Lumina.Playback
             if (_qualitySettings.ActorFusion == enabled) return;
             var next = _qualitySettings;
             next.ActorFusion = enabled;
+            ApplyQualitySettings(next, persist);
+        }
+
+        public void SetFusionMode(ActorFusionMode mode, bool persist = true)
+        {
+            if (_qualitySettings.FusionMode == mode) return;
+            var next = _qualitySettings;
+            next.FusionMode = mode;
             ApplyQualitySettings(next, persist);
         }
 
@@ -1021,9 +1030,9 @@ namespace Lumina.Playback
         private void ToggleActorFusion()
         {
             var next = _qualitySettings;
-            next.ActorFusion = !next.ActorFusion;
+            next.FusionMode = GraphicsQualityConfig.CycleFusionMode(next.FusionMode);
             ApplyQualitySettings(next, persist: true);
-            Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | ActorFusion={(actorFusionEnabled ? "ON" : "OFF")}");
+            Debug.Log($"[Lumina.Optics] WaterReflection={(waterReflectionEnabled ? "ON" : "OFF")} | FusionMode={GraphicsQualityConfig.GetFusionModeKey(_qualitySettings.FusionMode)}");
         }
 
         private void AdvanceToNextShow()
@@ -2493,6 +2502,7 @@ namespace Lumina.Playback
                     SandboxProps = (lotusRelic != null && lotusRelic.IsActive) || (propManager != null && propManager.ShowcaseTableActive),
                     WaterReflection = waterReflectionEnabled,
                     ActorFusion = actorFusionEnabled,
+                    FusionMode = _qualitySettings.FusionMode,
                     DebugHudVisible = showDebugHud,
                     CanSwapActor = HasSwapRoster,
                     IsSwappingActor = _actorSwap.IsSwapping,

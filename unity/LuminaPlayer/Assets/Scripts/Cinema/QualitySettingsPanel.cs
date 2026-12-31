@@ -245,11 +245,24 @@ namespace Lumina.Cinema
                 case "ffr:low": next.Foveation = FoveationTier.Low; break;
                 case "ffr:medium": next.Foveation = FoveationTier.Medium; break;
                 case "ffr:high": next.Foveation = FoveationTier.High; break;
+                case "fusion:off": next.FusionMode = ActorFusionMode.Off; break;
+                case "fusion:phase1": next.FusionMode = ActorFusionMode.Phase1; break;
+                case "fusion:phase2": next.FusionMode = ActorFusionMode.Phase1And2; break;
                 case "shadow:realistic": next.DynamicShadow = DynamicShadowMode.Realistic; next.ActorFusion = true; break;
                 case "shadow:eco": next.DynamicShadow = DynamicShadowMode.Eco; next.ActorFusion = true; break;
                 case "shadow:off": next.DynamicShadow = DynamicShadowMode.Off; break;
+                case "fx:shadow_cycle":
+                    next.DynamicShadow = next.DynamicShadow switch
+                    {
+                        DynamicShadowMode.Realistic => DynamicShadowMode.Eco,
+                        DynamicShadowMode.Eco => DynamicShadowMode.Off,
+                        _ => DynamicShadowMode.Realistic
+                    };
+                    if (next.DynamicShadow != DynamicShadowMode.Off && !next.ActorFusion)
+                        next.FusionMode = ActorFusionMode.Phase1And2;
+                    break;
                 case "fx:water": next.WaterReflection = !next.WaterReflection; break;
-                case "fx:fusion": next.ActorFusion = !next.ActorFusion; break;
+                case "fx:fusion": next.FusionMode = GraphicsQualityConfig.CycleFusionMode(next.FusionMode); break;
                 case "fx:atmo": next.StageAtmosphere = !next.StageAtmosphere; break;
                 case "fx:comfort": next.ReducedMotion = !next.ReducedMotion; break;
                 default: return;
@@ -306,13 +319,14 @@ namespace Lumina.Cinema
             {
                 string msaaStr = _current.MsaaSamples <= 1 ? "关闭" : $"{_current.MsaaSamples}×";
                 string ffrStr = GraphicsQualityConfig.GetFoveationDisplayName(_current.Foveation);
+                string fusionStr = GraphicsQualityConfig.GetFusionModeDisplayName(_current.FusionMode);
                 string shadowStr = _current.ActorFusion
                     ? GraphicsQualityConfig.GetDynamicShadowDisplayName(_current.DynamicShadow)
-                    : "融合已关 (0ms)";
+                    : "已关 (0ms)";
                 string presetName = GraphicsQualityConfig.GetPresetDisplayName(activePreset);
                 _statusSubtitle.text =
-                    $"当前档位：{presetName}  ·  缩放 {Mathf.RoundToInt(_current.RenderScale * 100f)}%  ·  MSAA {msaaStr}  ·  阴影 {shadowStr}  ·  FFR {ffrStr}" +
-                    (isVr ? " (VR 实时生效)" : " (桌面实时生效)");
+                    $"当前档位：{presetName} · 缩放 {Mathf.RoundToInt(_current.RenderScale * 100f)}% · MSAA {msaaStr} · 融合 {fusionStr} · 阴影 {shadowStr} · FFR {ffrStr}" +
+                    (isVr ? " (VR)" : " (桌面)");
             }
 
             if (_ffrHintLabel != null)
@@ -346,10 +360,16 @@ namespace Lumina.Cinema
                         : (hover ? LuminaUiHelper.Hex(0xFFF6DE) : LuminaUiHelper.Hex(0xD8E2F2));
                 }
 
-                if (btn.Id == "fx:water" && btn.Label != null)
+                if (btn.Id == "fx:shadow_cycle" && btn.Label != null)
+                {
+                    btn.Label.text = !_current.ActorFusion || _current.DynamicShadow == DynamicShadowMode.Off
+                        ? "动态影 · 关"
+                        : (_current.DynamicShadow == DynamicShadowMode.Eco ? "动态影 · Eco" : "动态影 · 真实");
+                }
+                else if (btn.Id == "fx:water" && btn.Label != null)
                     btn.Label.text = _current.WaterReflection ? "水面倒影 · 开" : "水面倒影 · 关";
                 else if (btn.Id == "fx:fusion" && btn.Label != null)
-                    btn.Label.text = _current.ActorFusion ? "脚底融合 · 开" : "脚底融合 · 关";
+                    btn.Label.text = GraphicsQualityConfig.GetFusionModeDockLabel(_current.FusionMode);
                 else if (btn.Id == "fx:atmo" && btn.Label != null)
                     btn.Label.text = _current.StageAtmosphere ? "舞台氛围 · 开" : "舞台氛围 · 关";
                 else if (btn.Id == "fx:comfort" && btn.Label != null)
@@ -376,9 +396,13 @@ namespace Lumina.Cinema
                 case "ffr:low": return _current.Foveation == FoveationTier.Low;
                 case "ffr:medium": return _current.Foveation == FoveationTier.Medium;
                 case "ffr:high": return _current.Foveation == FoveationTier.High;
+                case "fusion:off": return _current.FusionMode == ActorFusionMode.Off;
+                case "fusion:phase1": return _current.FusionMode == ActorFusionMode.Phase1;
+                case "fusion:phase2": return _current.FusionMode == ActorFusionMode.Phase1And2;
                 case "shadow:realistic": return _current.ActorFusion && _current.DynamicShadow == DynamicShadowMode.Realistic;
                 case "shadow:eco": return _current.ActorFusion && _current.DynamicShadow == DynamicShadowMode.Eco;
                 case "shadow:off": return !_current.ActorFusion || _current.DynamicShadow == DynamicShadowMode.Off;
+                case "fx:shadow_cycle": return _current.ActorFusion && _current.DynamicShadow != DynamicShadowMode.Off;
                 case "fx:water": return _current.WaterReflection;
                 case "fx:fusion": return _current.ActorFusion;
                 case "fx:atmo": return _current.StageAtmosphere;
@@ -506,21 +530,21 @@ namespace Lumina.Cinema
                 ("ffr:high", "高 · 强力降载")
             }, 25);
 
-            // Row 4: Dynamic 4DGS Shadow Mode (Independent zero-cost switch requested by boss)
-            BuildRowHeader(canvasGo.transform, "动态阴影模式", "4DGS 实时投射软影 · 关闭释放全部显存 (0ms)", 0.270f, 0.368f, out _);
+            // Row 4: 3-tier Actor Fusion Mode (Wave 6B: Off 0ms / Phase 1 Basic Shadow+Bounce / Phase 1+2 Full SH9+Rim+SoftShadow)
+            BuildRowHeader(canvasGo.transform, "人物融合模式", "三档切换 · 关闭 0ms · 基础光影 · 9-SH 重打光+逆光轮廓", 0.270f, 0.368f, out _);
             AddOptionRow(canvasGo.transform, widthM, heightM, 0.270f, 0.368f, new[]
             {
-                ("shadow:realistic", "真实动态影 (默认)"),
-                ("shadow:eco", "轻量剪影 Eco"),
-                ("shadow:off", "关闭 (0ms)")
+                ("fusion:off", "关闭 (0ms)"),
+                ("fusion:phase1", "基础光影 (P1)"),
+                ("fusion:phase2", "全景融合 (P1+2)")
             }, 25);
 
-            // Row 5: Visual FX & Comfort switches
-            BuildRowHeader(canvasGo.transform, "视觉特效与舒适", "水面倒影 · 脚底融合 · 舞台氛围 · 低运动", 0.150f, 0.248f, out _);
+            // Row 5: Dynamic Shadow fine-tune & Visual FX / Comfort switches
+            BuildRowHeader(canvasGo.transform, "阴影与视觉特效", "动态阴影细调 · 水面倒影 · 舞台氛围 · 低运动", 0.150f, 0.248f, out _);
             AddOptionRow(canvasGo.transform, widthM, heightM, 0.150f, 0.248f, new[]
             {
+                ("fx:shadow_cycle", "动态影 · 真实"),
                 ("fx:water", "水面倒影 · 关"),
-                ("fx:fusion", "脚底融合 · 开"),
                 ("fx:atmo", "舞台氛围 · 开"),
                 ("fx:comfort", "低运动 · 关")
             }, 23);

@@ -26,6 +26,7 @@ namespace Lumina.Cinema
         public bool SandboxProps;
         public bool WaterReflection;
         public bool ActorFusion;
+        public ActorFusionMode FusionMode;
         public bool DebugHudVisible;
         public bool CanSwapActor;
         public bool IsSwappingActor;
@@ -645,7 +646,7 @@ namespace Lumina.Cinema
                         case "lens":     c.Label.text = st.Lens ? "收镜" : "透视镜"; break;
                         case "comfort":  c.Label.text = st.ReducedMotion ? "标准" : "低运动"; break;
                         case "refl":     c.Label.text = st.WaterReflection ? "倒影·开" : "倒影·关"; break;
-                        case "fusion":   c.Label.text = st.ActorFusion ? "融合·开" : "融合·关"; break;
+                        case "fusion":   c.Label.text = GraphicsQualityConfig.GetFusionModeDockLabel(st.ActorFusion ? (st.FusionMode == ActorFusionMode.Off ? ActorFusionMode.Phase1And2 : st.FusionMode) : ActorFusionMode.Off); break;
                         case "sandbox":  c.Label.text = st.SandboxProps ? "收回莲灯" : "流金莲灯"; break;
                         case "quality":  c.Label.text = "画质"; break;
                         case "debug":    c.Label.text = DebugHudConfig.FormatDockToggleLabel(st.DebugHudVisible); break;

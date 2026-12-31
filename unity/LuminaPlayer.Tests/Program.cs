@@ -97,6 +97,8 @@ namespace Lumina.Tests
             Run("VFX Polish: PalmDancerTransitionStateMachine vanish->gap->appear enter/exit, mid-reversal & clean reset", TestPalmDancerTransitionStateMachine);
             Run("VFX Polish: AutomationCommandParser set_xray_lens, set_palm_mode & freeze_palm_at", TestAutomationVfxLensPalmParsing);
             Run("Unified Integration: Palm<->Shadow 0ms skip linkage, QualityPanel coexistence & shader/NativeRenderPass invariants", () => TestUnifiedIntegrationRedlines(repoRoot));
+            Run("Wave 6B: Analytical 9-SH builder, energy/positivity, 8 flagship + MR presets & 3-tier fusion mapping", TestWave6bSphericalHarmonicsAndFusionPresets);
+            Run("Wave 6B: Wave 4c NativeRenderPass 4-redline static integrity & zero _CameraDepthTexture guard", () => TestWave6bNativeRenderPassIntegrity(repoRoot));
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3521,6 +3523,243 @@ namespace Lumina.Tests
             string shadowFeat = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "Rendering", "LuminaActorShadowFeature.cs"));
             Assert(shadowFeat.Contains("RenderPassEvent.BeforeRenderingOpaques") && !shadowFeat.Contains("requiresIntermediateTexture = true"),
                 "LuminaActorShadowFeature must remain BeforeRenderingOpaques mono offscreen without requiresIntermediateTexture");
+        }
+
+        private static void TestWave6bSphericalHarmonicsAndFusionPresets()
+        {
+            // 1. StudioBaseSH9 positivity across 26 sphere directions (axes, edge diagonals, corners)
+            var dirs = new System.Collections.Generic.List<Float3>(26);
+            for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                    for (int z = -1; z <= 1; z++)
+                    {
+                        if (x == 0 && y == 0 && z == 0) continue;
+                        dirs.Add(new Float3(x, y, z).Normalized());
+                    }
+
+            var studioLh = StageFusionLightingRigRegistry.StudioBaseSH9;
+            Assert(studioLh != null && studioLh.Length == SphericalHarmonicsBuilder.BandCount, "StudioBaseSH9 must have 9 bands");
+            AssertNear(studioLh[0].X, 0.88f, 1e-4f, "StudioBaseSH9 L0.r");
+            AssertNear(studioLh[0].Y, 0.87f, 1e-4f, "StudioBaseSH9 L0.g");
+            AssertNear(studioLh[0].Z, 0.86f, 1e-4f, "StudioBaseSH9 L0.b");
+            AssertNear(studioLh[1].X, 0.14f, 1e-4f, "StudioBaseSH9 L1_y.r");
+            AssertNear(studioLh[2].X, -0.08f, 1e-4f, "StudioBaseSH9 LH L1_z flips sign for Unity camera-facing -Z");
+            AssertNear(studioLh[6].X, 0.04f, 1e-4f, "StudioBaseSH9 L2_0.r");
+
+            foreach (var d in dirs)
+            {
+                Float3 e = SphericalHarmonicsBuilder.EvalIrradiance(studioLh, d);
+                Assert(e.X >= 0.50f && e.Y >= 0.50f && e.Z >= 0.50f,
+                    $"StudioBaseSH9 must stay strictly positive & smooth across sphere: dir=({d.X:F2},{d.Y:F2},{d.Z:F2}) -> ({e.X:F3},{e.Y:F3},{e.Z:F3})");
+            }
+
+            // 2. All 8 flagship stages + MR + minimalist-black: exact L0 table parity, positivity, directionality & soft clamp
+            var expectedL0 = new (string Id, Float3 L0, float Relight, float CMin, float CMax, float RimStr)[]
+            {
+                ("yangshuo-karst",    new Float3(0.86f, 0.90f, 0.88f), 0.65f, 0.45f, 1.75f, 0.24f),
+                ("snowfield-sunrise", new Float3(0.68f, 0.74f, 0.92f), 0.82f, 0.38f, 2.15f, 0.46f),
+                ("coastal-retreat",   new Float3(0.88f, 0.86f, 0.82f), 0.55f, 0.50f, 1.55f, 0.18f),
+                ("seychelles-beach",  new Float3(1.04f, 1.06f, 1.02f), 0.72f, 0.45f, 2.00f, 0.28f),
+                ("heidu-mountain",    new Float3(0.66f, 0.66f, 0.72f), 0.74f, 0.38f, 1.85f, 0.30f),
+                ("xiata-ancient-path",new Float3(0.90f, 0.94f, 0.96f), 0.68f, 0.42f, 1.85f, 0.26f),
+                ("madagascar-island", new Float3(0.86f, 0.72f, 0.64f), 0.80f, 0.40f, 2.05f, 0.38f),
+                ("basketball-arena",  new Float3(0.96f, 0.93f, 0.88f), 0.58f, 0.52f, 1.60f, 0.20f),
+                ("minimalist-black",  new Float3(0.46f, 0.48f, 0.56f), 0.78f, 0.35f, 1.90f, 0.42f)
+            };
+
+            foreach (var spec in expectedL0)
+            {
+                var rig = StageFusionLightingRigRegistry.GetRig(spec.Id, mrPassthroughMode: false);
+                var p2 = rig.Phase2;
+                Assert(p2 != null && p2.IrradianceSH9 != null && p2.IrradianceSH9.Length == 9, $"Missing SH9 on {spec.Id}");
+                AssertNear(p2.IrradianceSH9[0].X, spec.L0.X, 1e-3f, $"{spec.Id} SH9 L0.r");
+                AssertNear(p2.IrradianceSH9[0].Y, spec.L0.Y, 1e-3f, $"{spec.Id} SH9 L0.g");
+                AssertNear(p2.IrradianceSH9[0].Z, spec.L0.Z, 1e-3f, $"{spec.Id} SH9 L0.b");
+                AssertNear(p2.RelightStrength, spec.Relight, 1e-3f, $"{spec.Id} RelightStrength");
+                AssertNear(p2.RelightClampMin, spec.CMin, 1e-3f, $"{spec.Id} RelightClampMin");
+                AssertNear(p2.RelightClampMax, spec.CMax, 1e-3f, $"{spec.Id} RelightClampMax");
+                AssertNear(p2.FresnelRimStrength, spec.RimStr, 1e-3f, $"{spec.Id} FresnelRimStrength");
+
+                // Positive-definiteness & clamped ratio conservation over the entire unit sphere
+                foreach (var d in dirs)
+                {
+                    Float3 e = SphericalHarmonicsBuilder.EvalIrradiance(p2.IrradianceSH9, d);
+                    Assert(e.X >= 0.02f && e.Y >= 0.02f && e.Z >= 0.02f, $"{spec.Id} negative SH9 irradiance");
+                    Float3 ratio = SphericalHarmonicsBuilder.EvaluateRelightRatio(
+                        p2.IrradianceSH9, studioLh, d, p2.RelightStrength, p2.RelightClampMin, p2.RelightClampMax);
+                    Assert(ratio.X >= p2.RelightClampMin - 1e-3f && ratio.X <= p2.RelightClampMax + 1e-3f,
+                        $"{spec.Id} relight ratio.r out of clamp [{p2.RelightClampMin},{p2.RelightClampMax}]: {ratio.X}");
+                    Assert(ratio.Y >= p2.RelightClampMin - 1e-3f && ratio.Y <= p2.RelightClampMax + 1e-3f,
+                        $"{spec.Id} relight ratio.g out of clamp");
+                    Assert(ratio.Z >= p2.RelightClampMin - 1e-3f && ratio.Z <= p2.RelightClampMax + 1e-3f,
+                        $"{spec.Id} relight ratio.b out of clamp");
+                }
+
+                // Directional consistency: normal pointing toward Unity LH sun receives strictly more energy than opposite side
+                Float3 sunLh = SphericalHarmonicsBuilder.ConvertDirectionRhToUnityLh(rig.SunDirRh);
+                Float3 eSun = SphericalHarmonicsBuilder.EvalIrradiance(p2.IrradianceSH9, sunLh);
+                Float3 eOpp = SphericalHarmonicsBuilder.EvalIrradiance(p2.IrradianceSH9, new Float3(-sunLh.X, -sunLh.Y, -sunLh.Z));
+                float lumaSun = eSun.X * 0.2126f + eSun.Y * 0.7152f + eSun.Z * 0.0722f;
+                float lumaOpp = eOpp.X * 0.2126f + eOpp.Y * 0.7152f + eOpp.Z * 0.0722f;
+                Assert(lumaSun > lumaOpp, $"{spec.Id} SH9 directional peak mismatch (sun={lumaSun:F3} <= opp={lumaOpp:F3})");
+            }
+
+            // Snowfield Sunrise RH->LH Z-flip check: sun is at RH (-0.173, 0.071, -0.982) -> Unity LH (+Z)
+            var snowP2 = StageFusionLightingRigRegistry.GetRig("snowfield-sunrise").Phase2;
+            Float3 eSnowPosZ = SphericalHarmonicsBuilder.EvalIrradiance(snowP2.IrradianceSH9, new Float3(0f, 0f, 1f));
+            Float3 eSnowNegZ = SphericalHarmonicsBuilder.EvalIrradiance(snowP2.IrradianceSH9, new Float3(0f, 0f, -1f));
+            Assert(eSnowPosZ.X > eSnowNegZ.X + 0.35f,
+                $"Snowfield Sunrise warm red sunrise must peak on Unity +Z (LH flipped from RH -Z): +Z.r={eSnowPosZ.X:F3}, -Z.r={eSnowNegZ.X:F3}");
+
+            // Seychelles bidirectional palm shadow must be enabled
+            var seyP2 = StageFusionLightingRigRegistry.GetRig("seychelles-beach").Phase2;
+            Assert(seyP2.BidirectionalMeshShadowEnabled && seyP2.BidirectionalShadowStrength > 0.2f,
+                "Seychelles Beach must enable bidirectional palm flipbook shadow");
+
+            // MR Passthrough calibrated neutral SH9
+            var mrP2 = StageFusionLightingRigRegistry.GetRig("yangshuo-karst", mrPassthroughMode: true).Phase2;
+            Assert(mrP2.RelightStrength > 0.2f && mrP2.FresnelRimStrength > 0.05f, "MR Passthrough Phase 2 rig must be populated");
+
+            // 3. Three-tier ActorFusionMode quality linkage (PC vs PICO 72 FPS budget)
+            var low = GraphicsQualityConfig.GetPreset(QualityPresetId.Low);
+            var bal = GraphicsQualityConfig.GetPreset(QualityPresetId.Balanced);
+            var high = GraphicsQualityConfig.GetPreset(QualityPresetId.High);
+
+            Assert(low.FusionMode == ActorFusionMode.Phase1And2 && bal.FusionMode == ActorFusionMode.Phase1And2 && high.FusionMode == ActorFusionMode.Phase1And2,
+                "All 3 quality presets must default to Phase1And2 with tier-appropriate feature scaling");
+
+            var rLow = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(low, isMobileOrXr: true);
+            Assert(rLow.Sh9Active && !rLow.RimActive && !rLow.RibbonSoftCurveEnabled && rLow.VolumeMode == ShadowVolumeEvolutionMode.Phase1DualChannelRg16F,
+                "Low preset: light 9-SH ON, Rim OFF, RG16F");
+
+            var rBalPico = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(bal, isMobileOrXr: true);
+            Assert(rBalPico.Sh9Active && rBalPico.RimActive && rBalPico.RimStrengthScale < 0.85f &&
+                   rBalPico.RibbonSoftCurveEnabled && !rBalPico.BidirectionalShadowEnabled &&
+                   rBalPico.VolumeMode == ShadowVolumeEvolutionMode.Phase1DualChannelRg16F,
+                "Balanced (PICO default): 9-SH ON, light Rim ON, ribbon curve ON, strictly RG16F for 72 FPS");
+
+            var rHighPc = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(high, isMobileOrXr: false);
+            var rHighPico = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(high, isMobileOrXr: true);
+            Assert(rHighPc.Sh9Active && rHighPc.RimActive && rHighPc.RimStrengthScale == 1.0f &&
+                   rHighPc.RibbonSoftCurveEnabled && rHighPc.BidirectionalShadowEnabled &&
+                   rHighPc.VolumeMode == ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F,
+                "High PC: full 9-SH + full Rim + ribbon + bidirectional + RGBA16F Beer-Lambert+VSM");
+            Assert(rHighPico.VolumeMode == ShadowVolumeEvolutionMode.Phase1DualChannelRg16F,
+                "High PICO must remain on RG16F (zero 2x RT bandwidth hit on Adreno TBDR)");
+
+            var pHighPc = StageFusionLightingRigRegistry.ResolveQualityProfile(high, isMobileOrXr: false);
+            var pHighPico = StageFusionLightingRigRegistry.ResolveQualityProfile(high, isMobileOrXr: true);
+            Assert(pHighPc.VolumeMode == ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F && pHighPc.SunMapSize == 512,
+                "High PC auto-resolves 512^2 RGBA16F VSM");
+            Assert(pHighPico.VolumeMode == ShadowVolumeEvolutionMode.Phase1DualChannelRg16F && pHighPico.SunMapSize == 384,
+                "High PICO auto-resolves 384^2 RG16F");
+
+            // Phase 1 mode disables SH9/Rim/Ribbon/VSM while keeping Phase 1 dynamic shadows ON
+            var p1Settings = high;
+            p1Settings.FusionMode = ActorFusionMode.Phase1;
+            var rP1 = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(p1Settings, isMobileOrXr: false);
+            var sP1 = StageFusionLightingRigRegistry.ResolveQualityProfile(p1Settings, isMobileOrXr: false);
+            Assert(!rP1.Sh9Active && !rP1.RimActive && !rP1.RibbonSoftCurveEnabled && !rP1.BidirectionalShadowEnabled &&
+                   sP1.IsEnabled && sP1.VolumeMode == ShadowVolumeEvolutionMode.Phase1DualChannelRg16F,
+                "Phase 1 mode must run RG16F shadow+bounce only with Phase 2 relighting OFF");
+
+            // Off mode guarantees 0.00 ms / 0 B VRAM
+            var offSettings = high;
+            offSettings.FusionMode = ActorFusionMode.Off;
+            var rOff = StageFusionLightingRigRegistry.ResolvePhase2RuntimeProfile(offSettings, isMobileOrXr: false);
+            var sOff = StageFusionLightingRigRegistry.ResolveQualityProfile(offSettings, isMobileOrXr: false);
+            Assert(!offSettings.ActorFusion && !rOff.Sh9Active && !rOff.RimActive && !sOff.IsEnabled && sOff.EstimateVramBytes() == 0L,
+                "Off mode must guarantee ActorFusion=false, SH9/Rim OFF, and 0 B shadow VRAM");
+
+            // 4. Persistence & backward compatibility + Dock labels & cycle + Automation parser
+            string p1Json = GraphicsQualityConfig.SerializeToJson(p1Settings);
+            Assert(p1Json.Contains("\"fusionMode\":\"phase1\""), $"Serialized JSON missing fusionMode: {p1Json}");
+            var p1Restored = GraphicsQualityConfig.DeserializeFromJson(p1Json);
+            Assert(p1Restored.FusionMode == ActorFusionMode.Phase1 && p1Restored.ActorFusion, "fusionMode JSON round-trip failed");
+
+            var legacyFalse = GraphicsQualityConfig.DeserializeFromJson("{\"renderScale\":1.0,\"msaa\":4,\"actorFusion\":false}");
+            Assert(legacyFalse.FusionMode == ActorFusionMode.Off && !legacyFalse.ActorFusion, "Legacy actorFusion=false must map to Off");
+            var legacyTrue = GraphicsQualityConfig.DeserializeFromJson("{\"renderScale\":1.0,\"msaa\":4,\"actorFusion\":true}");
+            Assert(legacyTrue.FusionMode == ActorFusionMode.Phase1And2 && legacyTrue.ActorFusion, "Legacy actorFusion=true must map to Phase1And2");
+
+            Assert(GraphicsQualityConfig.CycleFusionMode(ActorFusionMode.Phase1And2) == ActorFusionMode.Off, "Cycle Phase1And2->Off");
+            Assert(GraphicsQualityConfig.CycleFusionMode(ActorFusionMode.Off) == ActorFusionMode.Phase1, "Cycle Off->Phase1");
+            Assert(GraphicsQualityConfig.CycleFusionMode(ActorFusionMode.Phase1) == ActorFusionMode.Phase1And2, "Cycle Phase1->Phase1And2");
+            Assert(GraphicsQualityConfig.GetFusionModeDockLabel(ActorFusionMode.Phase1And2) == "融合·全" &&
+                   GraphicsQualityConfig.GetFusionModeDockLabel(ActorFusionMode.Phase1) == "融合·影" &&
+                   GraphicsQualityConfig.GetFusionModeDockLabel(ActorFusionMode.Off) == "融合·关",
+                "Dock fusion labels mismatch");
+
+            var reqF = AutomationCommandParser.ParseActionJson("{\"action\":\"set_fusion_mode\",\"fusionMode\":\"phase1\"}");
+            Assert(reqF.Action == "set_fusion_mode" && reqF.FusionMode == "phase1", "Parse set_fusion_mode failed");
+            var reqF2 = AutomationCommandParser.ParseActionJson("{\"action\":\"set_fusion_mode\",\"mode\":\"off\"}");
+            Assert(reqF2.Action == "set_fusion_mode" && reqF2.SnapMode == "off", "Parse set_fusion_mode(mode) failed");
+        }
+
+        private static void TestWave6bNativeRenderPassIntegrity(string repoRoot)
+        {
+            string renderingDir = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "Rendering");
+            string shadersDir = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Shaders");
+            string settingsDir = Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Settings");
+
+            // Redline 1 (FRStateMismatch prevention): GaussianSplatDrawPass MUST keep EnableFoveatedRasterization & AccessFlags.Write depth
+            string gsFeat = File.ReadAllText(Path.Combine(renderingDir, "GaussianSplatRenderFeature.cs"));
+            Assert(gsFeat.Contains("builder.EnableFoveatedRasterization("),
+                "Redline 1: GaussianSplatDrawPass must call builder.EnableFoveatedRasterization(...)");
+            Assert(gsFeat.Contains("builder.SetRenderAttachmentDepth(resourceData.activeDepthTexture, AccessFlags.Write)"),
+                "Redline 1: GaussianSplatDrawPass must bind activeDepthTexture with AccessFlags.Write");
+
+            // Redline 2 (Zero split of stereo main pass): SortPass & ShadowFeature at BeforeRenderingOpaques; no offscreen feature after opaques
+            string shadowFeat = File.ReadAllText(Path.Combine(renderingDir, "LuminaActorShadowFeature.cs"));
+            Assert(gsFeat.Contains("renderPassEvent = RenderPassEvent.BeforeRenderingOpaques"),
+                "Redline 2: GaussianSplatSortPass must stay at BeforeRenderingOpaques");
+            Assert(shadowFeat.Contains("injectionPoint = RenderPassEvent.BeforeRenderingOpaques"),
+                "Redline 2: LuminaActorShadowFeature must stay at BeforeRenderingOpaques");
+
+            string urpRenderer = File.ReadAllText(Path.Combine(settingsDir, "LuminaURPRenderer.asset"));
+            Assert(urpRenderer.Contains("m_Name: LuminaActorShadowFeature") && urpRenderer.Contains("injectionPoint: 250"),
+                "Redline 2: LuminaURPRenderer.asset must keep LuminaActorShadowFeature at BeforeRenderingOpaques (250)");
+            Assert(urpRenderer.Contains("m_Name: GaussianSplatRenderFeature") && urpRenderer.Contains("injectionPoint: 450"),
+                "Redline 2: LuminaURPRenderer.asset must keep GaussianSplatRenderFeature at BeforeRenderingTransparents (450)");
+
+            // Redline 3 (Zero Memoryless 4x MSAA destruction): URP Asset + Renderer settings + zero requiresIntermediateTexture=true
+            string urpAsset = File.ReadAllText(Path.Combine(settingsDir, "LuminaURPAsset.asset"));
+            Assert(urpAsset.Contains("m_RequireDepthTexture: 0"), "Redline 3: LuminaURPAsset must keep m_RequireDepthTexture: 0");
+            Assert(urpAsset.Contains("m_RequireOpaqueTexture: 0"), "Redline 3: LuminaURPAsset must keep m_RequireOpaqueTexture: 0");
+            Assert(urpAsset.Contains("m_ShadowDistance: 0"), "Redline 3: LuminaURPAsset must keep m_ShadowDistance: 0");
+            Assert(urpAsset.Contains("m_MSAA: 4"), "Redline 3: LuminaURPAsset must keep m_MSAA: 4");
+            Assert(urpRenderer.Contains("m_UseNativeRenderPass: 1") && urpRenderer.Contains("m_IntermediateTextureMode: 0"),
+                "Redline 3: LuminaURPRenderer must keep m_UseNativeRenderPass: 1 and m_IntermediateTextureMode: 0");
+
+            foreach (string csFile in Directory.GetFiles(renderingDir, "*.cs"))
+            {
+                string src = File.ReadAllText(csFile);
+                Assert(!src.Contains("requiresIntermediateTexture = true"),
+                    $"Redline 3: {Path.GetFileName(csFile)} must NEVER set requiresIntermediateTexture = true");
+            }
+
+            // Redline 4 (Phase 2 ZERO _CameraDepthTexture sampling): forbids depth resolve back to DDR on PICO Memoryless MSAA
+            foreach (string shFile in new[] { "GaussianSplatRender.shader", "GaussianSplatCommon.hlsl", "LuminaActorShadowCommon.hlsl" })
+            {
+                string shSrc = File.ReadAllText(Path.Combine(shadersDir, shFile));
+                // Strip comment lines before checking so explanatory comments don't trigger false positives
+                var codeLines = new StringBuilder();
+                foreach (string line in shSrc.Split('\n'))
+                {
+                    int idx = line.IndexOf("//", StringComparison.Ordinal);
+                    codeLines.AppendLine(idx >= 0 ? line.Substring(0, idx) : line);
+                }
+                string codeOnly = codeLines.ToString();
+                Assert(!codeOnly.Contains("_CameraDepthTexture") &&
+                       !codeOnly.Contains("DeclareDepthTexture") &&
+                       !codeOnly.Contains("SampleSceneDepth"),
+                    $"Redline 4: {shFile} must NEVER include or sample _CameraDepthTexture");
+            }
+
+            // Bonus Wave 4c exit-crash guard
+            string hwFeat = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "XR", "LuminaOpenXrHardwareFeature.cs"));
+            Assert(hwFeat.Contains("allowBlendModeReset: false"),
+                "Wave 4c exit guard: LuminaOpenXrHardwareFeature must preserve allowBlendModeReset: false (0 SIGSEGV)");
         }
     }
 }

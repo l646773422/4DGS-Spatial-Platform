@@ -32,6 +32,7 @@ namespace Lumina.Core
         public string Foveation;
         public bool? WaterReflection;
         public bool? ActorFusion;
+        public string FusionMode;
         public string DynamicShadow;
         public bool? StageAtmosphere;
         public bool? ReducedMotion;
@@ -159,6 +160,7 @@ namespace Lumina.Core
                 Foveation = obj.Value<string>("foveation") ?? obj.Value<string>("ffr"),
                 WaterReflection = obj.Value<bool?>("waterReflection"),
                 ActorFusion = obj.Value<bool?>("actorFusion"),
+                FusionMode = obj.Value<string>("fusionMode") ?? obj.Value<string>("fusion_mode"),
                 DynamicShadow = obj.Value<string>("dynamicShadow") ?? obj.Value<string>("shadowMode"),
                 StageAtmosphere = obj.Value<bool?>("stageAtmosphere") ?? obj.Value<bool?>("atmosphere"),
                 ReducedMotion = obj.Value<bool?>("reducedMotion") ?? obj.Value<bool?>("comfort"),
