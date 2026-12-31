@@ -12,6 +12,8 @@ using Lumina.Core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.XR;
 
 namespace Lumina.Playback
 {
@@ -233,7 +235,7 @@ namespace Lumina.Playback
                     string outPath = item.Query != null && item.Query.TryGetValue("path", out var p) ? p : null;
                     bool wantJson = item.Query != null && item.Query.TryGetValue("format", out var fmt) &&
                                     string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase);
-                    StartCoroutine(CaptureScreenshotCoroutine(outPath, wantJson, item.Tcs));
+                    StartCoroutine(CaptureScreenshotCoroutine(outPath, wantJson, item.Query, item.Tcs));
                     return;
                 }
 
@@ -1042,17 +1044,100 @@ namespace Lumina.Playback
             }));
         }
 
-        private IEnumerator CaptureScreenshotCoroutine(string outPath, bool wantJson, TaskCompletionSource<HttpResponsePayload> tcs)
+        private static bool TryParseVec3Csv(Dictionary<string, string> query, string key, out Vector3 v)
+        {
+            v = Vector3.zero;
+            if (query == null || !query.TryGetValue(key, out string raw) || string.IsNullOrWhiteSpace(raw))
+                return false;
+            string[] parts = raw.Split(',');
+            if (parts.Length != 3) return false;
+            if (float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) &&
+                float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y) &&
+                float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+            {
+                v = new Vector3(x, y, z);
+                return true;
+            }
+            return false;
+        }
+
+        private IEnumerator CaptureScreenshotCoroutine(string outPath, bool wantJson, Dictionary<string, string> query, TaskCompletionSource<HttpResponsePayload> tcs)
         {
             yield return new WaitForEndOfFrame();
             Texture2D tex = null;
+            RenderTexture xrRt = null;
+            GameObject xrCamGo = null;
+            RenderTexture prevActive = RenderTexture.active;
             try
             {
                 int w = Screen.width;
                 int h = Screen.height;
-                tex = new Texture2D(w, h, TextureFormat.RGB24, false);
-                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-                tex.Apply(false, false);
+                if (XRSettings.isDeviceActive && Camera.main != null)
+                {
+                    // On OpenXR headsets (PICO Vulkan), rendering targets the XR stereo swapchain rather
+                    // than the 2D Android SurfaceView. Render a one-shot non-XR camera on the live GPU
+                    // pipeline (exact same shaders, textures, 4DGS actors & URP settings) into an sRGB RT.
+                    w = 1280;
+                    h = 720;
+                    var desc = new RenderTextureDescriptor(w, h)
+                    {
+                        graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
+                        depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.D24_UNorm,
+                        msaaSamples = 1,
+                        useMipMap = false,
+                        autoGenerateMips = false
+                    };
+                    xrRt = new RenderTexture(desc) { name = "LuminaAutomationXrCaptureRT" };
+                    xrRt.Create();
+
+                    Camera mainCam = Camera.main;
+                    xrCamGo = new GameObject("LuminaAutomationXrCaptureCam");
+                    var shotCam = xrCamGo.AddComponent<Camera>();
+                    shotCam.enabled = false;
+                    shotCam.clearFlags = mainCam.clearFlags;
+                    shotCam.backgroundColor = mainCam.backgroundColor;
+                    shotCam.cullingMask = mainCam.cullingMask;
+                    shotCam.nearClipPlane = mainCam.nearClipPlane;
+                    shotCam.farClipPlane = mainCam.farClipPlane;
+                    shotCam.fieldOfView = 55f;
+                    shotCam.allowHDR = false;
+                    shotCam.allowMSAA = false;
+                    shotCam.stereoTargetEye = StereoTargetEyeMask.None;
+                    shotCam.targetTexture = xrRt;
+
+                    var camData = xrCamGo.AddComponent<UniversalAdditionalCameraData>();
+                    camData.renderPostProcessing = false;
+                    camData.antialiasing = AntialiasingMode.None;
+                    camData.allowXRRendering = false;
+                    camData.renderShadows = false;
+
+                    if (TryParseVec3Csv(query, "pos", out Vector3 qPos))
+                    {
+                        xrCamGo.transform.position = qPos;
+                        if (TryParseVec3Csv(query, "lookAt", out Vector3 qLook))
+                            xrCamGo.transform.LookAt(qLook, Vector3.up);
+                        else
+                            xrCamGo.transform.rotation = mainCam.transform.rotation;
+                    }
+                    else
+                    {
+                        xrCamGo.transform.SetPositionAndRotation(mainCam.transform.position, mainCam.transform.rotation);
+                    }
+
+                    shotCam.Render();
+                    RenderTexture.active = xrRt;
+                    tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                    tex.Apply(false, false);
+                    RenderTexture.active = prevActive;
+                }
+                else
+                {
+                    tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                    tex.Apply(false, false);
+                }
+
                 byte[] png = tex.EncodeToPNG();
 
                 if (!string.IsNullOrWhiteSpace(outPath))
@@ -1090,6 +1175,13 @@ namespace Lumina.Playback
             }
             finally
             {
+                RenderTexture.active = prevActive;
+                if (xrCamGo != null) Destroy(xrCamGo);
+                if (xrRt != null)
+                {
+                    xrRt.Release();
+                    Destroy(xrRt);
+                }
                 if (tex != null) Destroy(tex);
             }
         }
