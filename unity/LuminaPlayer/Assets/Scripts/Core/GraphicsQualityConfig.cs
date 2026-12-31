@@ -14,9 +14,9 @@ namespace Lumina.Core
 
     public enum FoveationTier
     {
-        Low = 0,    // Gentler foveation (0.35), sharpest periphery (High preset)
-        Medium = 1, // Balanced foveation (0.65) (Balanced preset)
-        High = 2    // Strong foveation (0.90), max PICO FPS headroom (Low preset)
+        Low = 0,    // Gentle foveation (0.25), sharpest periphery (Balanced & High presets)
+        Medium = 1, // Moderate foveation (0.40)
+        High = 2    // Stronger foveation (0.65), extra PICO FPS headroom (Low preset)
     }
 
     public struct GraphicsQualitySettings : IEquatable<GraphicsQualitySettings>
@@ -65,9 +65,9 @@ namespace Lumina.Core
     /// </summary>
     public static class GraphicsQualityConfig
     {
-        public const string PlayerPrefsKey = "Lumina.GraphicsQuality.v1";
+        public const string PlayerPrefsKey = "Lumina.GraphicsQuality.v2";
 
-        public static readonly float[] RenderScaleSteps = { 0.65f, 0.75f, 0.85f, 1.00f };
+        public static readonly float[] RenderScaleSteps = { 0.75f, 0.85f, 1.00f, 1.10f };
         public static readonly int[] MsaaSteps = { 1, 2, 4 };
 
         public static GraphicsQualitySettings Default => GetPreset(QualityPresetId.Balanced);
@@ -79,8 +79,8 @@ namespace Lumina.Core
                 case QualityPresetId.Low:
                     return new GraphicsQualitySettings
                     {
-                        RenderScale = 0.75f,
-                        MsaaSamples = 1,
+                        RenderScale = 0.85f,
+                        MsaaSamples = 2,
                         Foveation = FoveationTier.High,
                         WaterReflection = false,
                         ActorFusion = false,
@@ -91,7 +91,7 @@ namespace Lumina.Core
                 case QualityPresetId.High:
                     return new GraphicsQualitySettings
                     {
-                        RenderScale = 1.00f,
+                        RenderScale = 1.10f,
                         MsaaSamples = 4,
                         Foveation = FoveationTier.Low,
                         WaterReflection = true,
@@ -103,9 +103,9 @@ namespace Lumina.Core
                 default: // Balanced
                     return new GraphicsQualitySettings
                     {
-                        RenderScale = 0.85f,
+                        RenderScale = 1.00f,
                         MsaaSamples = 4,
-                        Foveation = FoveationTier.Medium,
+                        Foveation = FoveationTier.Low,
                         WaterReflection = false,
                         ActorFusion = true,
                         StageAtmosphere = true,
@@ -119,13 +119,13 @@ namespace Lumina.Core
             raw.RenderScale = SnapRenderScale(raw.RenderScale);
             raw.MsaaSamples = SnapMsaa(raw.MsaaSamples);
             if (!Enum.IsDefined(typeof(FoveationTier), raw.Foveation))
-                raw.Foveation = FoveationTier.Medium;
+                raw.Foveation = FoveationTier.Low;
             return raw;
         }
 
         public static float SnapRenderScale(float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value)) return 0.85f;
+            if (float.IsNaN(value) || float.IsInfinity(value)) return 1.00f;
             float best = RenderScaleSteps[0];
             float bestDiff = float.MaxValue;
             for (int i = 0; i < RenderScaleSteps.Length; i++)
@@ -151,16 +151,16 @@ namespace Lumina.Core
         {
             return tier switch
             {
-                FoveationTier.Low => 0.35f,
-                FoveationTier.High => 0.90f,
-                _ => 0.65f
+                FoveationTier.Low => 0.25f,
+                FoveationTier.High => 0.65f,
+                _ => 0.40f
             };
         }
 
         public static FoveationTier LevelToFoveationTier(float level)
         {
-            if (level < 0.50f) return FoveationTier.Low;
-            if (level > 0.78f) return FoveationTier.High;
+            if (level < 0.325f) return FoveationTier.Low;
+            if (level > 0.525f) return FoveationTier.High;
             return FoveationTier.Medium;
         }
 
@@ -321,6 +321,54 @@ namespace Lumina.Core
             {
                 return Default;
             }
+        }
+    }
+
+    /// <summary>
+    /// Pure C# OpenXR compositor & display policy shared by LuminaOpenXrHardwareFeature,
+    /// PicoOpenXrBootstrap, and unit tests. Enforces NORMAL_SUPER_SAMPLING without sharpening,
+    /// 72Hz stable refresh rate preference on PICO, and 0.10m camera near clip plane.
+    /// </summary>
+    public static class OpenXrCompositionPolicy
+    {
+        public const string ExtCompositionLayerSettings = "XR_FB_composition_layer_settings";
+        public const uint XrTypeCompositionLayerSettingsFb = 1000204000u;
+
+        // XrCompositionLayerSettingsFlagsFB bit definitions from Khronos openxr.h
+        public const ulong NormalSuperSamplingBit = 1UL << 0;
+        public const ulong QualitySuperSamplingBit = 1UL << 1;
+        public const ulong NormalSharpeningBit = 1UL << 2;
+        public const ulong QualitySharpeningBit = 1UL << 3;
+        public const ulong ForbiddenSharpeningMask = NormalSharpeningBit | QualitySharpeningBit;
+
+        public const float PreferredMobileRefreshRateHz = 72f;
+        public const float MainCameraNearClipPlaneMeters = 0.10f;
+
+        /// <summary>
+        /// Returns XR_FB_composition_layer_settings flags for stereo projection layers.
+        /// Sharpening bits are unconditionally masked out to prevent subpixel rock shimmering.
+        /// </summary>
+        public static ulong ResolveProjectionLayerSettingsFlags(bool extensionEnabled, bool enableSuperSampling = true)
+        {
+            if (!extensionEnabled || !enableSuperSampling) return 0UL;
+            return NormalSuperSamplingBit & ~ForbiddenSharpeningMask;
+        }
+
+        public static float SelectPreferredRefreshRate(float[] supportedRates, float preferredHz = PreferredMobileRefreshRateHz)
+        {
+            if (supportedRates == null || supportedRates.Length == 0) return preferredHz;
+            float chosen = supportedRates[0];
+            float bestDiff = MathF.Abs(chosen - preferredHz);
+            for (int i = 1; i < supportedRates.Length; i++)
+            {
+                float diff = MathF.Abs(supportedRates[i] - preferredHz);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    chosen = supportedRates[i];
+                }
+            }
+            return chosen;
         }
     }
 }

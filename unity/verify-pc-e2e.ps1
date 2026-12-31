@@ -163,14 +163,14 @@ try {
     $rQOpen = Invoke-AutoAction @{ action = "toggle_quality_panel"; enabled = $true }
     Assert-True ($rQOpen.ok -eq $true -and $rQOpen.qualityPanelOpen -eq $true) "Opened Real-Time Quality Settings Panel in Lobby"
     $rLow = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "low" }
-    Assert-True ($rLow.ok -eq $true -and $rLow.qualityPreset -eq "low" -and $rLow.msaa -eq 1 -and $rLow.atmosphereEnabled -eq $false) "Switched preset -> Low (scale=$($rLow.renderScale), msaa=$($rLow.msaa), atmo=$($rLow.atmosphereEnabled))"
+    Assert-True ($rLow.ok -eq $true -and $rLow.qualityPreset -eq "low" -and $rLow.renderScale -eq 0.85 -and $rLow.msaa -eq 2 -and $rLow.foveation -eq "high" -and $rLow.atmosphereEnabled -eq $false) "Switched preset -> Low (scale=$($rLow.renderScale), msaa=$($rLow.msaa), ffr=$($rLow.foveation), atmo=$($rLow.atmosphereEnabled))"
     Start-Sleep -Milliseconds 250
     $rHigh = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "high" }
-    Assert-True ($rHigh.ok -eq $true -and $rHigh.qualityPreset -eq "high" -and $rHigh.renderScale -eq 1.0 -and $rHigh.msaa -eq 4 -and $rHigh.waterReflection -eq $true -and $rHigh.atmosphereEnabled -eq $true) "Switched preset -> High (scale=$($rHigh.renderScale), msaa=$($rHigh.msaa), refl=$($rHigh.waterReflection), atmo=$($rHigh.atmosphereEnabled))"
+    Assert-True ($rHigh.ok -eq $true -and $rHigh.qualityPreset -eq "high" -and $rHigh.renderScale -eq 1.1 -and $rHigh.msaa -eq 4 -and $rHigh.foveation -eq "low" -and $rHigh.waterReflection -eq $true -and $rHigh.atmosphereEnabled -eq $true) "Switched preset -> High (scale=$($rHigh.renderScale), msaa=$($rHigh.msaa), ffr=$($rHigh.foveation), refl=$($rHigh.waterReflection), atmo=$($rHigh.atmosphereEnabled))"
     Start-Sleep -Milliseconds 350
     Save-AutoScreenshot "01b_quality_settings_panel.png" | Out-Null
     $rBal = Invoke-AutoAction @{ action = "set_quality_preset"; preset = "balanced" }
-    Assert-True ($rBal.ok -eq $true -and $rBal.qualityPreset -eq "balanced" -and $rBal.atmosphereEnabled -eq $true) "Restored Balanced preset (scale=$($rBal.renderScale), msaa=$($rBal.msaa), atmo=$($rBal.atmosphereEnabled))"
+    Assert-True ($rBal.ok -eq $true -and $rBal.qualityPreset -eq "balanced" -and $rBal.renderScale -eq 1.0 -and $rBal.msaa -eq 4 -and $rBal.foveation -eq "low" -and $rBal.atmosphereEnabled -eq $true) "Restored Wave 4 Balanced preset (scale=$($rBal.renderScale), msaa=$($rBal.msaa), ffr=$($rBal.foveation), atmo=$($rBal.atmosphereEnabled))"
     $rQClose = Invoke-AutoAction @{ action = "toggle_quality_panel"; enabled = $false }
     Assert-True ($rQClose.ok -eq $true -and $rQClose.qualityPanelOpen -eq $false) "Closed Quality Settings Panel cleanly"
     $qCheckState = Invoke-AutoGet "/state" 5
@@ -285,8 +285,16 @@ try {
     $atmoOn = Invoke-AutoGet "/state" 5
     Assert-True ($atmoOn.atmosphereEnabled -eq $true -and $atmoOn.atmosphereActive -eq $true) "NativeStageAtmosphere cleanly toggled ON"
     Assert-True ($atmoOn.debugHudVisible -eq $false -and $atmoOn.worldHudActive -eq $false -and $atmoOn.activeActorIsFallback -eq $false -and $atmoOn.activeActorSource -match "DH_Solo_PCG_gold_SH0_v4\.gsseq") "Wave 3b clean stage: Debug HUD hidden & real Gold GSSEQ loaded ($($atmoOn.activeActorSource))"
+    Assert-True ([double]$atmoOn.spatialEnvRockMipBias -ge 0.0 -and [Math]::Abs([double]$atmoOn.cameraNearClipPlane - 0.1) -lt 0.01) "Wave 4 anti-shimmer active on Yangshuo (rockMipBias=$($atmoOn.spatialEnvRockMipBias), nearClip=$($atmoOn.cameraNearClipPlane)m, inlineToneMap=$($atmoOn.inlineToneMap))"
     Save-AutoScreenshot "wave3b_stage_clean_hud_hidden.png" | Out-Null
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
+
+    # Wave 4: Close-up of the sunlit karst rock cliff (shan_07 / shan_06, right-side azimuth ~+50 deg)
+    Invoke-AutoAction @{ action = "set_camera"; pos = @(0.0, 1.55, -4.2); lookAt = @(28.0, 10.5, 22.0) } | Out-Null
+    Start-Sleep -Milliseconds 350
+    Save-AutoScreenshot "wave4_yangshuo_sunlit_cliff.png" | Out-Null
+    Invoke-AutoAction @{ action = "click_dock"; id = "recenter" } | Out-Null
+    Start-Sleep -Milliseconds 200
 
     # Wave 3b: Toggle Debug HUD ON -> verify floating panel with version + real .gsseq source -> toggle back OFF
     $rHudOn = Invoke-AutoAction @{ action = "set_debug_hud"; enabled = $true }

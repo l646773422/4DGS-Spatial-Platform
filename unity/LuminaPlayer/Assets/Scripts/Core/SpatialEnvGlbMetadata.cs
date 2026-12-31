@@ -418,27 +418,54 @@ namespace Lumina.Core
         }
 
         /// <summary>
-        /// Resolves per-material MipmapBias aligned with SpatialSystemEnv.apk's MaterialX MipmapBiasImage:
-        /// - Sky domes & water stay near 0.0 (avoiding horizon shimmer)
-        /// - Foreground ground / rock / sofa / foliage cards use negative bias (-0.5..-1.0) paired with 8x Aniso + 4x MSAA
-        /// - Distant peaks use moderate -0.35..-0.5 to maximize clarity without subpixel sparkle.
+        /// Resolves per-material MipmapBias calibrated against Nyquist limits per platform:
+        /// - Sky domes, water, and drifting clouds stay at 0.0.
+        /// - On PICO / Mobile / XR, negative MipBias is strictly prohibited because undersampled
+        ///   VR lenses + oblique rock surfaces amplify high-frequency temporal shimmering; mountains
+        ///   and foliage use +0.15 and foreground floors use 0.0.
+        /// - On Desktop PC, mountains/rocks stay at 0.0 (sharp without subpixel crawl) and foreground
+        ///   floors allow a mild -0.10 bias when renderScale >= 0.95.
         /// </summary>
-        public static float ResolveMaterialMipBias(SpatialEnvMaterialMeta meta, bool isSky)
+        public static float ResolveMaterialMipBias(
+            SpatialEnvMaterialMeta meta,
+            bool isSky,
+            bool isMobileOrXr = false,
+            float renderScale = 1.0f)
         {
             if (isSky) return 0.0f;
-            if (meta != null && meta.ExplicitMipBias.HasValue)
-                return MathUtil.Clamp(meta.ExplicitMipBias.Value, -0.65f, 0.0f);
 
             string nl = (meta?.Name ?? "").ToLowerInvariant();
             if (nl.Contains("sky") || nl.Contains("water") || nl.Contains("yun") || nl.Contains("cloud"))
                 return 0.0f;
-            if (nl.Contains("ground") || nl.Contains("groung") || nl.Contains("dibiao") || nl.Contains("ditan") || nl.Contains("shafa") || nl.Contains("dimian"))
-                return -0.45f;
-            if (nl.Contains("shitou") || nl.Contains("rock") || nl.Contains("guanmu"))
-                return -0.40f;
-            if (nl.Contains("zhuzi") || nl.Contains("zhibei") || nl.Contains("yezishu") || nl.Contains("mianbaoshu") || nl.Contains("zacao"))
-                return -0.30f;
-            return -0.25f;
+
+            bool isGroundOrInterior =
+                nl.Contains("ground") || nl.Contains("groung") || nl.Contains("dibiao") ||
+                nl.Contains("ditan") || nl.Contains("shafa") || nl.Contains("dimian");
+
+            if (isMobileOrXr)
+            {
+                if (meta != null && meta.ExplicitMipBias.HasValue)
+                    return MathUtil.Clamp(meta.ExplicitMipBias.Value, 0.0f, 0.35f);
+                return isGroundOrInterior ? 0.0f : 0.15f;
+            }
+
+            if (meta != null && meta.ExplicitMipBias.HasValue)
+                return MathUtil.Clamp(meta.ExplicitMipBias.Value, -0.10f, 0.25f);
+            if (isGroundOrInterior && renderScale >= 0.95f)
+                return -0.10f;
+            return 0.0f;
+        }
+
+        /// <summary>
+        /// Dynamic global shader MipBias cushion when mobile/VR renderScale is lowered below 0.95x
+        /// (e.g. Low 0.85x preset adds +0.10 so rock surfaces safely reach +0.25 total bias).
+        /// </summary>
+        public static float ResolveDynamicMipBiasOffset(bool isMobileOrXr, float renderScale)
+        {
+            if (!isMobileOrXr) return 0.0f;
+            if (renderScale < 0.80f) return 0.15f;
+            if (renderScale < 0.95f) return 0.10f;
+            return 0.0f;
         }
     }
 }

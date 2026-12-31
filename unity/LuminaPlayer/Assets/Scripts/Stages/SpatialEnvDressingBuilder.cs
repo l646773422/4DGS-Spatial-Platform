@@ -10,8 +10,8 @@ namespace Lumina.Stages
     /// <summary>
     /// Native Unity 6 URP runtime for all 9 SpatialSystemEnv.apk reused stages (6 hero flagship venues + 3 extra).
     /// Aligns rendering 1:1 with SpatialSystemEnv.apk:
-    /// - Zero double ACES tonemapping (applyPostProcessToneMap=false parity via Lumina/SpatialEnvUnlit)
-    /// - Per-material MipmapBias + 8x Anisotropic Filtering + Trilinear on terrain/rocks/foliage
+    /// - Inline Filmic highlight soft-shoulder parity on mobile PICO (applyPostProcessToneMap=True in YangShuo.bundle)
+    /// - Nyquist-safe per-material MipmapBias + 16x Anisotropic Filtering + Trilinear on terrain/rocks/foliage
     /// - 4x MSAA Alpha-to-Coverage (AlphaToMask On) on masked foliage + YangShuo two-pass core/edge foliage
     /// - Native MaterialX water shaders (yangshuo masked dual-bump, madagascar/coastal box-projected pano, twilight sea)
     /// - Seychelles 4x4 animated palm shadow flipbook
@@ -26,6 +26,7 @@ namespace Lumina.Stages
         public bool HasWaterPlane => _activeRig != null && _activeRig.WaterPlaneY.HasValue && _waterMaterials.Count > 0;
         public int CloudMaterialCount => _cloudMaterials.Count;
         public float LastCloudClock { get; private set; }
+        public float LastAppliedRockMipBias { get; private set; }
 
         private SpatialEnvStageRig _activeRig;
         private Transform _dressingRoot;
@@ -86,6 +87,7 @@ namespace Lumina.Stages
             _activeRig = null;
             _dressingRoot = null;
             LastCloudClock = 0f;
+            LastAppliedRockMipBias = 0f;
             _stageMaterials.Clear();
             _waterMaterials.Clear();
             _cloudMaterials.Clear();
@@ -226,13 +228,15 @@ namespace Lumina.Stages
                         : $"{src.GetInstanceID()}|{(isSky ? 1 : 0)}";
                     if (!replacedCache.TryGetValue(cacheKey, out Material dst))
                     {
-                        dst = BuildMaterial(src, matMeta, objName, rig, isSky, unlitSh, waterSh, flipSh, out bool isAnimatedCloud);
+                        dst = BuildMaterial(src, matMeta, objName, rig, isSky, unlitSh, waterSh, flipSh, out bool isAnimatedCloud, out float appliedBias);
                         if (dst != null)
                         {
                             replacedCache[cacheKey] = dst;
                             _ownedMaterials.Add(dst);
                             _stageMaterials.Add(dst);
                             if (matMeta?.Water != null) _waterMaterials.Add(dst);
+                            if (!isSky && matMeta?.Water == null && matMeta?.Flipbook == null && !isAnimatedCloud)
+                                LastAppliedRockMipBias = appliedBias;
                             if (isAnimatedCloud)
                             {
                                 _cloudMaterials.Add(dst);
@@ -506,9 +510,11 @@ namespace Lumina.Stages
             Shader unlitSh,
             Shader waterSh,
             Shader flipSh,
-            out bool isAnimatedCloud)
+            out bool isAnimatedCloud,
+            out float appliedMipBias)
         {
             isAnimatedCloud = false;
+            appliedMipBias = 0f;
             Texture baseTex = src.HasProperty(IdGltfBase) ? src.GetTexture(IdGltfBase) : null;
             Vector2 baseScale = src.HasProperty(IdGltfBase) ? src.GetTextureScale(IdGltfBase) : Vector2.one;
             Vector2 baseOffset = src.HasProperty(IdGltfBase) ? src.GetTextureOffset(IdGltfBase) : Vector2.zero;
@@ -631,7 +637,10 @@ namespace Lumina.Stages
                 bool isMasked = !isSky && meta != null && meta.AlphaMode == "MASK";
                 bool isBlend = !isSky && (isAdditive || (meta != null && meta.AlphaMode == "BLEND"));
                 int passRole = meta != null ? meta.TwoPassRole : 0;
-                float mipBias = SpatialEnvStageRegistry.ResolveMaterialMipBias(meta, isSky);
+                bool isMobileOrXr = Application.isMobilePlatform || XRSettings.isDeviceActive;
+                float currentScale = XRSettings.isDeviceActive ? XRSettings.eyeTextureResolutionScale : 1.0f;
+                float mipBias = SpatialEnvStageRegistry.ResolveMaterialMipBias(meta, isSky, isMobileOrXr, currentScale);
+                appliedMipBias = mipBias;
 
                 dst.SetFloat(IdGain, 1f);
                 dst.SetFloat(IdMipBias, mipBias);

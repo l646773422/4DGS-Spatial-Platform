@@ -11,26 +11,33 @@ namespace Lumina.XR
 {
     /// <summary>
     /// Configures OpenXR hardware acceleration on PICO (B3110 Space Pro / PICO 4 Ultra) and Quest,
-    /// aligned with SpatialSystemEnv.apk visual sharpness:
-    /// - 4x MSAA + hardware AlphaToMask (Alpha-to-Coverage) + ForceEnable 8x Anisotropic Filtering
-    /// - Native 1.0x eyeTextureResolutionScale (configurable up to 1.25x) + gentle 0.35 Eye-Tracked Foveation (GazeAllowed)
-    /// - Disables mobile HDR + full-screen Bloom to save FP16 RT + Resolve + Bloom GPU ms
+    /// aligned with SpatialSystemEnv.apk visual stability & sharpness:
+    /// - 4x MSAA + hardware AlphaToMask (Alpha-to-Coverage) + ForceEnable 16x Anisotropic Filtering
+    /// - Native 1.00x eyeTextureResolutionScale + gentle 0.25 SRPFoveation (GazeAllowed when eye tracking available)
+    /// - Disables mobile HDR + full-screen Bloom and activates lightweight inline Filmic highlight soft-shoulder
     /// - GPU/CPU SustainedHigh Performance Hints (XR_EXT_performance_settings)
-    /// - 90Hz Display Refresh Rate (XR_FB_display_refresh_rate) + Display P3 Color Space (XR_FB_color_space)
+    /// - 72Hz stable Display Refresh Rate (XR_FB_display_refresh_rate) + Display P3 Color Space + Compositor SS
     /// - Live rolling P50/P95 CPU/GPU & 6DoF/HandTracking telemetry for ADB profiling
     /// </summary>
     public sealed class PicoOpenXrBootstrap : MonoBehaviour
     {
         [Range(0f, 1f)]
-        public float foveationLevel = 0.45f;
+        public float foveationLevel = 0.25f;
         [Range(0.6f, 1.25f)]
-        public float xrEyeResolutionScale = 0.88f;
+        public float xrEyeResolutionScale = 1.00f;
         public bool useNonUniformFoveation = true;
 
         public XrOriginRig xrOrigin;
         public OpenXrHandsBridge handsBridge;
 
         public string StatusSummary { get; private set; } = "Desktop (Non-XR)";
+        public float ActiveInlineToneMap { get; private set; }
+        public float ActiveGlobalMipBiasOffset { get; private set; }
+        public string ActiveFoveationApiName { get; private set; } = "None";
+        public float ActiveNearClipPlane => Camera.main != null ? Camera.main.nearClipPlane : OpenXrCompositionPolicy.MainCameraNearClipPlaneMeters;
+
+        private static readonly int IdLuminaInlineToneMap = Shader.PropertyToID("_LuminaInlineToneMap");
+        private static readonly int IdLuminaGlobalMipBiasOffset = Shader.PropertyToID("_LuminaGlobalMipBiasOffset");
 
         private readonly List<XRDisplaySubsystem> _displays = new List<XRDisplaySubsystem>();
         private readonly FrameTiming[] _timings = new FrameTiming[2];
@@ -80,7 +87,7 @@ namespace Lumina.XR
                 bool handsRun = handsBridge != null && handsBridge.HandSubsystemRunning;
                 bool handsTrk = handsBridge != null && handsBridge.AnyHandTracked;
                 string perf = FormatPerfWindow();
-                Debug.Log($"[Lumina.Telemetry] FPS={_fpsSmooth:F1} | Hz={LuminaOpenXrHardwareFeature.ActiveRefreshRateHz:F0} | {perf} | 6DoF={hmdOk} ({originMode}) eyeWorld={eyeWorld:F2} | Hands(run={handsRun},trk={handsTrk}) | Scale={XRSettings.eyeTextureResolutionScale:F2} FFR={foveationLevel:F2}");
+                Debug.Log($"[Lumina.Telemetry] FPS={_fpsSmooth:F1} | Hz={LuminaOpenXrHardwareFeature.ActiveRefreshRateHz:F0} | {perf} | 6DoF={hmdOk} ({originMode}) eyeWorld={eyeWorld:F2} | Hands(run={handsRun},trk={handsTrk}) | Scale={XRSettings.eyeTextureResolutionScale:F2} FFR={foveationLevel:F2} FovAPI={ActiveFoveationApiName} CompSS={LuminaOpenXrHardwareFeature.CompositionSuperSamplingActive} ToneMap={ActiveInlineToneMap:F0} MipOff={ActiveGlobalMipBiasOffset:+0.00;-0.00;0.00}");
             }
         }
 
@@ -106,9 +113,23 @@ namespace Lumina.XR
         private void ApplyMobileGraphicsProfile()
         {
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
-            if (!Application.isMobilePlatform && !XRSettings.isDeviceActive) return;
+            if (Camera.main != null)
+            {
+                Camera.main.nearClipPlane = OpenXrCompositionPolicy.MainCameraNearClipPlaneMeters;
+                if (Camera.main.farClipPlane < 220f) Camera.main.farClipPlane = 220f;
+            }
 
-            // Keep user-configured MSAA (default 4x), disable mobile HDR + full-screen Bloom + unused shadow map
+            if (!Application.isMobilePlatform && !XRSettings.isDeviceActive)
+            {
+                ActiveInlineToneMap = 0f;
+                ActiveGlobalMipBiasOffset = 0f;
+                Shader.SetGlobalFloat(IdLuminaInlineToneMap, 0f);
+                Shader.SetGlobalFloat(IdLuminaGlobalMipBiasOffset, 0f);
+                return;
+            }
+
+            // Keep user-configured MSAA (default 4x), disable mobile HDR + full-screen Bloom + unused shadow map,
+            // and activate lightweight inline Filmic highlight soft-shoulder in Lumina/SpatialEnvUnlit.
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.msaaSampleCount = _configuredMsaaSamples;
@@ -118,15 +139,23 @@ namespace Lumina.XR
             if (Camera.main != null)
             {
                 Camera.main.allowHDR = false;
-                if (Camera.main.farClipPlane < 220f) Camera.main.farClipPlane = 220f;
                 var camData = Camera.main.GetComponent<UniversalAdditionalCameraData>();
-                if (camData != null) camData.renderPostProcessing = false;
+                if (camData != null)
+                {
+                    camData.renderPostProcessing = false;
+                    camData.antialiasing = AntialiasingMode.None;
+                }
             }
             var volumes = FindObjectsByType<Volume>(FindObjectsSortMode.None);
             for (int i = 0; i < volumes.Length; i++)
             {
                 if (volumes[i] != null) volumes[i].enabled = false;
             }
+
+            ActiveInlineToneMap = 1f;
+            ActiveGlobalMipBiasOffset = SpatialEnvStageRegistry.ResolveDynamicMipBiasOffset(true, xrEyeResolutionScale);
+            Shader.SetGlobalFloat(IdLuminaInlineToneMap, ActiveInlineToneMap);
+            Shader.SetGlobalFloat(IdLuminaGlobalMipBiasOffset, ActiveGlobalMipBiasOffset);
         }
 
         private bool _hasExplicitQualityOverride;
@@ -170,9 +199,9 @@ namespace Lumina.XR
         public void SetStageRenderProfile(bool isSpatialEnvUnlit)
         {
             if (_hasExplicitQualityOverride) return;
-            // Keep PICO 90Hz headroom with 4x MSAA: 0.88x for baked SpatialSystemEnv, 0.85x for standard shader stages
-            float targetScale = isSpatialEnvUnlit ? 0.88f : 0.85f;
-            float targetFfr = isSpatialEnvUnlit ? 0.45f : 0.55f;
+            // Keep PICO 72Hz sharp & anti-shimmer at native 1.00x + gentle 0.25 foveation
+            float targetScale = 1.00f;
+            float targetFfr = isSpatialEnvUnlit ? 0.25f : 0.30f;
             if (Mathf.Abs(xrEyeResolutionScale - targetScale) > 0.01f || Mathf.Abs(foveationLevel - targetFfr) > 0.01f)
             {
                 xrEyeResolutionScale = targetScale;
@@ -183,7 +212,7 @@ namespace Lumina.XR
 
         public void CycleFoveationLevel()
         {
-            foveationLevel = foveationLevel < 0.1f ? 0.25f : (foveationLevel < 0.30f ? 0.35f : (foveationLevel < 0.50f ? 0.55f : 0f));
+            foveationLevel = foveationLevel < 0.1f ? 0.25f : (foveationLevel < 0.30f ? 0.40f : (foveationLevel < 0.50f ? 0.65f : 0f));
             ApplyXrSettings();
         }
 
@@ -193,6 +222,7 @@ namespace Lumina.XR
             SubsystemManager.GetSubsystems(_displays);
             if (_displays.Count == 0 || !_displays[0].running)
             {
+                ApplyMobileGraphicsProfile();
                 StatusSummary = $"Desktop | {SystemInfo.graphicsDeviceType} ({SystemInfo.graphicsDeviceName})";
                 return;
             }
@@ -221,8 +251,12 @@ namespace Lumina.XR
             var hwFeat = OpenXRSettings.Instance != null
                 ? OpenXRSettings.Instance.GetFeature<LuminaOpenXrHardwareFeature>()
                 : null;
-            hwFeat?.TryRequestBestRefreshRate(90f);
+            hwFeat?.TryRequestBestRefreshRate(OpenXrCompositionPolicy.PreferredMobileRefreshRateHz);
             hwFeat?.TryRequestWideColorSpace();
+
+            ActiveFoveationApiName = OpenXRSettings.Instance != null
+                ? OpenXRSettings.Instance.foveatedRenderingApi.ToString()
+                : "None";
 
             string stereo = XRSettings.stereoRenderingMode.ToString();
             float hz = LuminaOpenXrHardwareFeature.ActiveRefreshRateHz;
@@ -230,9 +264,11 @@ namespace Lumina.XR
             bool hdr = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset u2 && u2.supportsHDR;
             string cs = LuminaOpenXrHardwareFeature.ActiveColorSpaceName;
             bool etfr = LuminaOpenXrHardwareFeature.EyeTrackedFoveationAvailable;
+            bool eyeGaze = LuminaOpenXrHardwareFeature.EyeGazeExtensionEnabled;
+            bool compSs = LuminaOpenXrHardwareFeature.CompositionSuperSamplingActive;
             bool ptExt = LuminaOpenXrHardwareFeature.PassthroughExtensionEnabled;
             bool ptAb = LuminaOpenXrHardwareFeature.AlphaBlendSupported;
-            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | Scale={XRSettings.eyeTextureResolutionScale:F2} MSAA={msaa}x HDR={hdr} FFR={foveationLevel:F2}(ETFR={etfr}) CS={cs} PT(fb={ptExt},ab={ptAb}) | Perf(GPU={gpuHigh},CPU={cpuHigh})";
+            StatusSummary = $"OpenXR {stereo} | {SystemInfo.graphicsDeviceType} | {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}@{hz:F0}Hz | Scale={XRSettings.eyeTextureResolutionScale:F2} MSAA={msaa}x HDR={hdr} InlineTM={ActiveInlineToneMap:F0} MipOff={ActiveGlobalMipBiasOffset:+0.00;-0.00;0.00} Near={ActiveNearClipPlane:F2} | FFR={foveationLevel:F2}({ActiveFoveationApiName},ETFR={etfr},EyeGaze={eyeGaze}) CompSS={compSs} CS={cs} PT(fb={ptExt},ab={ptAb}) | Perf(GPU={gpuHigh},CPU={cpuHigh})";
             Debug.Log($"[Lumina.XR] {StatusSummary}");
         }
     }

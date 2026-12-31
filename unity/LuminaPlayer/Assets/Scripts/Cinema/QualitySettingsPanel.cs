@@ -179,10 +179,10 @@ namespace Lumina.Cinema
             var next = _current;
             switch (id)
             {
-                case "scale:65": next.RenderScale = 0.65f; break;
                 case "scale:75": next.RenderScale = 0.75f; break;
                 case "scale:85": next.RenderScale = 0.85f; break;
                 case "scale:100": next.RenderScale = 1.00f; break;
+                case "scale:110": next.RenderScale = 1.10f; break;
                 case "msaa:1": next.MsaaSamples = 1; break;
                 case "msaa:2": next.MsaaSamples = 2; break;
                 case "msaa:4": next.MsaaSamples = 4; break;
@@ -302,10 +302,10 @@ namespace Lumina.Cinema
                 case "preset:low": return activePreset == QualityPresetId.Low;
                 case "preset:balanced": return activePreset == QualityPresetId.Balanced;
                 case "preset:high": return activePreset == QualityPresetId.High;
-                case "scale:65": return Mathf.Abs(_current.RenderScale - 0.65f) < 0.01f;
                 case "scale:75": return Mathf.Abs(_current.RenderScale - 0.75f) < 0.01f;
                 case "scale:85": return Mathf.Abs(_current.RenderScale - 0.85f) < 0.01f;
                 case "scale:100": return Mathf.Abs(_current.RenderScale - 1.00f) < 0.01f;
+                case "scale:110": return Mathf.Abs(_current.RenderScale - 1.10f) < 0.01f;
                 case "msaa:1": return _current.MsaaSamples <= 1;
                 case "msaa:2": return _current.MsaaSamples == 2;
                 case "msaa:4": return _current.MsaaSamples >= 4;
@@ -393,7 +393,7 @@ namespace Lumina.Cinema
                 new Vector2(0.036f, 0.885f), new Vector2(0.56f, 0.955f), Vector2.zero, Vector2.zero, FontStyle.Bold);
 
             _statusSubtitle = LuminaUiHelper.AddUiText(canvasGo.transform, "Subtitle",
-                "当前档位：均衡 · 缩放 85% · MSAA 4× · FFR 中", 22,
+                "当前档位：均衡 · 缩放 100% · MSAA 4× · FFR 低", 22,
                 LuminaUiHelper.Hex(0xB8C8DF), TextAnchor.MiddleLeft,
                 new Vector2(0.036f, 0.822f), new Vector2(0.964f, 0.878f), Vector2.zero, Vector2.zero);
 
@@ -414,10 +414,10 @@ namespace Lumina.Cinema
             BuildRowHeader(canvasGo.transform, "渲染分辨率缩放", "实时调节渲染倍率（桌面 / VR 双端生效）", 0.526f, 0.644f, out _);
             AddOptionRow(canvasGo.transform, widthM, heightM, 0.526f, 0.644f, new[]
             {
-                ("scale:65", "65%"),
                 ("scale:75", "75%"),
                 ("scale:85", "85%"),
-                ("scale:100", "100%")
+                ("scale:100", "100%"),
+                ("scale:110", "110%")
             }, 27);
 
             // Row 2: MSAA

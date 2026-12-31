@@ -5,7 +5,7 @@ Shader "Lumina/SpatialEnvUnlit"
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
         _BaseMap ("Base Map", 2D) = "white" {}
         _Gain ("Stage Gain", Float) = 1.0
-        _MipBias ("Mipmap Bias", Range(-2.0, 0.5)) = -0.25
+        _MipBias ("Mipmap Bias", Range(-1.0, 1.0)) = 0.0
         _AlphaCutoff ("Alpha Cutoff", Range(0, 1)) = 0.0
         _AlphaTest ("Alpha Test", Float) = 0.0
         _PassMode ("TwoPass Mode (0=normal, 1=pass1 core, 2=pass2 edge)", Float) = 0.0
@@ -51,6 +51,9 @@ Shader "Lumina/SpatialEnvUnlit"
             SAMPLER(sampler_BaseMap);
             TEXTURE2D(_CloudFlowMap);
             SAMPLER(sampler_CloudFlowMap);
+
+            float _LuminaGlobalMipBiasOffset;
+            float _LuminaInlineToneMap;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -164,9 +167,9 @@ Shader "Lumina/SpatialEnvUnlit"
                 }
                 else
                 {
-                    // Exact MaterialX MipmapBiasImage sampling without double ACES tonemapping
-                    // (SpatialSystemEnv.apk has applyPostProcessToneMap=false on all 6 hero scenes).
-                    tex = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, IN.uv, _MipBias);
+                    // SpatialSystemEnv.apk MaterialX MipmapBiasImage sampling with Nyquist-safe bias
+                    // (plus dynamic platform offset when mobile/VR renderScale drops below 0.95x).
+                    tex = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, IN.uv, _MipBias + _LuminaGlobalMipBiasOffset);
                 }
                 float4 vCol = (_UseVertexColor > 0.5) ? IN.color : float4(1.0, 1.0, 1.0, 1.0);
                 float4 col = tex * _BaseColor * vCol;
@@ -228,6 +231,18 @@ Shader "Lumina/SpatialEnvUnlit"
                 {
                     rgb *= a;
                     a = 1.0;
+                }
+                else
+                {
+                    // Lightweight inline Filmic highlight soft-shoulder (~4 ALU, zero extra RT/bandwidth).
+                    // Original SpatialSystemEnv.apk YangShuo.bundle enables applyPostProcessToneMap=True
+                    // on 28/28 materials; when PICO disables HDR PostProcess Volume, this C1-continuous
+                    // shoulder above 0.72 prevents harsh linear highlight clipping on sunlit rock ridges.
+                    const float k = 0.72;
+                    const float head = 0.28;
+                    float3 over = max(rgb - k, 0.0);
+                    float3 shoulder = min(rgb, k) + (over * head) / (over + head);
+                    rgb = lerp(rgb, shoulder, saturate(_LuminaInlineToneMap));
                 }
                 // Note: NEVER multiply transparent scenery alpha by saturate(g)!
                 // Exact linear exposure scaling is (F*a + B*(1-a))*g = (F*g)*a + (B*g)*(1-a), which keeps

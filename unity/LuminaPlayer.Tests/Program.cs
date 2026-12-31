@@ -1689,11 +1689,22 @@ namespace Lumina.Tests
             var bal = GraphicsQualityConfig.GetPreset(QualityPresetId.Balanced);
             var high = GraphicsQualityConfig.GetPreset(QualityPresetId.High);
 
+            Assert(GraphicsQualityConfig.PlayerPrefsKey == "Lumina.GraphicsQuality.v2", "Wave 4 must migrate PlayerPrefsKey to v2");
             Assert(GraphicsQualityConfig.MatchPreset(low) == QualityPresetId.Low, "Low preset must match Low");
             Assert(GraphicsQualityConfig.MatchPreset(bal) == QualityPresetId.Balanced, "Balanced preset must match Balanced");
             Assert(GraphicsQualityConfig.MatchPreset(high) == QualityPresetId.High, "High preset must match High");
             Assert(!low.StageAtmosphere && bal.StageAtmosphere && high.StageAtmosphere, "Atmosphere must be off in Low, on in Balanced/High");
-            Assert(low.MsaaSamples == 1 && bal.MsaaSamples == 4 && high.MsaaSamples == 4, "Preset MSAA mismatch");
+            AssertNear(low.RenderScale, 0.85f, 1e-4f, "Low RenderScale must be 0.85");
+            AssertNear(bal.RenderScale, 1.00f, 1e-4f, "Balanced RenderScale must be 1.00 (no undersampling)");
+            AssertNear(high.RenderScale, 1.10f, 1e-4f, "High RenderScale must be 1.10");
+            Assert(low.MsaaSamples == 2 && bal.MsaaSamples == 4 && high.MsaaSamples == 4, "Preset MSAA mismatch");
+            Assert(bal.Foveation == FoveationTier.Low && high.Foveation == FoveationTier.Low && low.Foveation == FoveationTier.High, "Wave 4 FFR tier presets mismatch");
+            AssertNear(GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.Low), 0.25f, 1e-4f, "Low FFR must be 0.25");
+            AssertNear(GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.Medium), 0.40f, 1e-4f, "Medium FFR must be 0.40");
+            AssertNear(GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.High), 0.65f, 1e-4f, "High FFR must be 0.65");
+            Assert(GraphicsQualityConfig.LevelToFoveationTier(0.25f) == FoveationTier.Low, "0.25 -> Low");
+            Assert(GraphicsQualityConfig.LevelToFoveationTier(0.40f) == FoveationTier.Medium, "0.40 -> Medium");
+            Assert(GraphicsQualityConfig.LevelToFoveationTier(0.65f) == FoveationTier.High, "0.65 -> High");
             Assert(high.WaterReflection && !bal.WaterReflection && !low.WaterReflection, "Preset WaterReflection mismatch");
 
             // ReducedMotion comfort toggle does not break preset matching
@@ -1708,7 +1719,8 @@ namespace Lumina.Tests
 
             // Snapping & FFR tier conversions
             AssertNear(GraphicsQualityConfig.SnapRenderScale(0.79f), 0.75f, 1e-4f, "SnapRenderScale 0.79->0.75");
-            AssertNear(GraphicsQualityConfig.SnapRenderScale(1.40f), 1.00f, 1e-4f, "SnapRenderScale clamp high");
+            AssertNear(GraphicsQualityConfig.SnapRenderScale(1.40f), 1.10f, 1e-4f, "SnapRenderScale clamp high -> 1.10");
+            AssertNear(GraphicsQualityConfig.SnapRenderScale(float.NaN), 1.00f, 1e-4f, "SnapRenderScale NaN -> 1.00");
             Assert(GraphicsQualityConfig.SnapMsaa(3) == 4 && GraphicsQualityConfig.SnapMsaa(0) == 1, "SnapMsaa mismatch");
             Assert(GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.Low) < GraphicsQualityConfig.FoveationTierToLevel(FoveationTier.High), "FFR tier monotonicity");
 
@@ -1721,6 +1733,34 @@ namespace Lumina.Tests
 
             Assert(GraphicsQualityConfig.TryParsePreset("流畅", out var pLow) && pLow == QualityPresetId.Low, "Parse preset 流畅 failed");
             Assert(GraphicsQualityConfig.TryParsePreset("high", out var pHigh) && pHigh == QualityPresetId.High, "Parse preset high failed");
+
+            // Wave 4: Nyquist-safe SpatialEnv MipBias policy (never negative on PICO/XR!)
+            var shan07 = new SpatialEnvMaterialMeta { Name = "m_yangshuo_shan_07" };
+            var shan06 = new SpatialEnvMaterialMeta { Name = "m_yangshuo_shan_06", ExplicitMipBias = -0.50f };
+            var shitou = new SpatialEnvMaterialMeta { Name = "r_yangshuo_shitou_01_m" };
+            var ground = new SpatialEnvMaterialMeta { Name = "g_yangshuo_ground_06_m" };
+            var sky = new SpatialEnvMaterialMeta { Name = "h_yangshuo_sky_02_m" };
+
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(shan07, false, isMobileOrXr: true, renderScale: 1.0f), 0.15f, 1e-4f, "PICO shan_07 must be +0.15");
+            Assert(SpatialEnvStageRegistry.ResolveMaterialMipBias(shan06, false, isMobileOrXr: true, renderScale: 1.0f) >= 0.0f, "PICO explicit negative mipBias must be clamped >= 0");
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(shitou, false, isMobileOrXr: true, renderScale: 1.0f), 0.15f, 1e-4f, "PICO rock must be +0.15");
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(ground, false, isMobileOrXr: true, renderScale: 1.0f), 0.0f, 1e-4f, "PICO ground must be 0.0");
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(sky, true, isMobileOrXr: true, renderScale: 1.0f), 0.0f, 1e-4f, "Sky must be 0.0");
+            AssertNear(SpatialEnvStageRegistry.ResolveDynamicMipBiasOffset(true, 1.00f), 0.0f, 1e-4f, "PICO 1.00x dynamic offset 0.0");
+            AssertNear(SpatialEnvStageRegistry.ResolveDynamicMipBiasOffset(true, 0.85f), 0.10f, 1e-4f, "PICO 0.85x dynamic offset +0.10");
+            AssertNear(SpatialEnvStageRegistry.ResolveDynamicMipBiasOffset(false, 0.85f), 0.0f, 1e-4f, "PC dynamic offset 0.0");
+
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(shan07, false, isMobileOrXr: false, renderScale: 1.0f), 0.0f, 1e-4f, "PC mountain rock must be 0.0 (no shimmer)");
+            AssertNear(SpatialEnvStageRegistry.ResolveMaterialMipBias(ground, false, isMobileOrXr: false, renderScale: 1.0f), -0.10f, 1e-4f, "PC ground 1.00x mild -0.10");
+
+            // Wave 4: OpenXR compositor supersampling (no sharpening!), 72Hz lock, and 0.10m near clip
+            Assert(OpenXrCompositionPolicy.XrTypeCompositionLayerSettingsFb == 1000204000u, "XR_TYPE_COMPOSITION_LAYER_SETTINGS_FB must be 1000204000");
+            ulong ssOn = OpenXrCompositionPolicy.ResolveProjectionLayerSettingsFlags(extensionEnabled: true, enableSuperSampling: true);
+            Assert(ssOn == OpenXrCompositionPolicy.NormalSuperSamplingBit, "Compositor must request NORMAL_SUPER_SAMPLING");
+            Assert((ssOn & OpenXrCompositionPolicy.ForbiddenSharpeningMask) == 0UL, "Compositor sharpening bits MUST NEVER be set");
+            Assert(OpenXrCompositionPolicy.ResolveProjectionLayerSettingsFlags(extensionEnabled: false, enableSuperSampling: true) == 0UL, "Disabled extension must return 0 flags");
+            AssertNear(OpenXrCompositionPolicy.SelectPreferredRefreshRate(new[] { 60f, 72f, 90f }), 72f, 1e-4f, "PICO preferred refresh rate must pick 72Hz");
+            AssertNear(OpenXrCompositionPolicy.MainCameraNearClipPlaneMeters, 0.10f, 1e-4f, "Main camera near clip plane must be 0.10m");
         }
 
         private static void TestOpeningVariantsAndFlipbook()

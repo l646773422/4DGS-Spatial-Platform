@@ -8,6 +8,7 @@
   <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
   <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
   <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+  <uses-permission android:name="com.picovr.permission.EYE_TRACKING" />
   <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
 
   <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
@@ -31,7 +32,7 @@
 
     <!-- PICO OS Immersive VR / OpenXR declarations (fixes 2D AndroidApp window black screen) -->
     <meta-data android:name="pvr.app.type" android:value="vr" />
-    <meta-data android:name="pvr.display.refresh_rate" android:value="90" />
+    <meta-data android:name="pvr.display.refresh_rate" android:value="72" />
     <meta-data android:name="handtracking" android:value="1" />
     <meta-data android:name="pvr.app.splash" android:value="0" />
     <meta-data android:name="enable_vst" android:value="1" />

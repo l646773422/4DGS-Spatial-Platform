@@ -320,8 +320,9 @@ namespace Lumina.Editor
                 {
                     openXrSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
                     openXrSettings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.Depth24Bit;
-                    // Use Legacy OpenXR Vulkan swapchain foveation on PICO to eliminate "FoveatedRenderingInfo struct platform mismatch" warnings
-                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.Legacy;
+                    // Upgrade to SRPFoveation (Vulkan Fragment Density Map) + optimizeBufferDiscards for URP tile GPU efficiency
+                    openXrSettings.foveatedRenderingApi = OpenXRSettings.BackendFovationApi.SRPFoveation;
+                    openXrSettings.optimizeBufferDiscards = true;
                     openXrSettings.spacewarpMotionVectorTextureFormat = OpenXRSettings.SpaceWarpMotionVectorTextureFormat.RGBA16f;
 
                     // Filter by exact CLR type name so MicrosoftHandInteraction (which shares featureId with XR Hands!)
@@ -332,6 +333,7 @@ namespace Lumina.Editor
                         "UnityEngine.XR.OpenXR.Features.Interactions.KHRSimpleControllerProfile",
                         "UnityEngine.XR.OpenXR.Features.Interactions.HandInteractionProfile",
                         "UnityEngine.XR.OpenXR.Features.Interactions.HandCommonPosesInteraction",
+                        "UnityEngine.XR.OpenXR.Features.Interactions.EyeGazeInteraction",
                         "UnityEngine.XR.Hands.OpenXR.HandTracking",
                         "UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature",
                         "UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings.XrPerformanceSettingsFeature",
@@ -393,6 +395,15 @@ namespace Lumina.Editor
                 EditorUtility.SetDirty(rendererData);
             }
 
+            // Eliminate redundant URP tile-GPU offscreen MSAA resolve + blit
+            if (!rendererData.useNativeRenderPass || rendererData.intermediateTextureMode != IntermediateTextureMode.Auto)
+            {
+                rendererData.useNativeRenderPass = true;
+                rendererData.intermediateTextureMode = IntermediateTextureMode.Auto;
+                rendererData.SetDirty();
+                EditorUtility.SetDirty(rendererData);
+            }
+
             var pipelineAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(UrpAssetPath);
             if (pipelineAsset == null)
             {
@@ -436,7 +447,7 @@ namespace Lumina.Editor
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.Skybox;
             cam.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
-            cam.nearClipPlane = 0.04f;
+            cam.nearClipPlane = OpenXrCompositionPolicy.MainCameraNearClipPlaneMeters;
             cam.farClipPlane = 220f;
             cam.fieldOfView = 49f;
             camGo.transform.position = new Vector3(0f, 1.55f, -4.2f);

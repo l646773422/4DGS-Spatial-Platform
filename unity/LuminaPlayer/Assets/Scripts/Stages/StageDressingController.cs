@@ -32,6 +32,7 @@ namespace Lumina.Stages
         public bool HasWaterPlane => _spatialEnv.HasWaterPlane;
         public int CloudMaterialCount => _spatialEnv.CloudMaterialCount;
         public float CloudAnimationPhase => _spatialEnv.LastCloudClock;
+        public float SpatialEnvRockMipBias => _spatialEnv.LastAppliedRockMipBias;
         public bool WaterReflectionEnabled { get; private set; }
         public bool ActorFusionEnabled { get; private set; } = true;
         public bool HasHybridGrass => _hybridGrass.IsActive;

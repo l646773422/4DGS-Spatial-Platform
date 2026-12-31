@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Lumina.Core;
 using UnityEngine;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features;
@@ -14,19 +15,20 @@ namespace Lumina.XR
 {
     /// <summary>
     /// Enables optional PICO / Meta OpenXR hardware extensions:
-    /// - XR_FB_display_refresh_rate (90Hz display refresh rate lock)
+    /// - XR_FB_display_refresh_rate (72Hz stable refresh rate lock to prevent ATW shimmer)
     /// - XR_FB_color_space (Display P3 color gamut matching SpatialSystemEnv.apk)
-    /// - XR_FB_passthrough + XrEnvironmentBlendMode.AlphaBlend (real VST MR passthrough on PICO 4 Ultra / Space Pro & Quest)
+    /// - XR_FB_passthrough + XrEnvironmentBlendMode.AlphaBlend (real VST MR passthrough)
+    /// - XR_FB_composition_layer_settings (NORMAL_SUPER_SAMPLING only, sharpening strictly off)
     /// Safe no-op on runtimes or desktop hosts that do not advertise these extensions.
     /// </summary>
 #if UNITY_EDITOR
     [OpenXRFeature(
-        UiName = "Lumina PICO Hardware Refresh Rate, Color Space & Passthrough",
+        UiName = "Lumina PICO Hardware Refresh Rate, Color Space, Passthrough & Compositor SS",
         BuildTargetGroups = new[] { BuildTargetGroup.Android },
         Company = "i3DV",
-        Desc = "Requests 90Hz refresh rate (XR_FB_display_refresh_rate), Display P3 gamut (XR_FB_color_space), and MR VST passthrough (XR_FB_passthrough + AlphaBlend) on PICO / Meta OpenXR runtimes.",
-        OpenxrExtensionStrings = "XR_FB_display_refresh_rate XR_FB_color_space XR_FB_passthrough",
-        Version = "1.2.0",
+        Desc = "Requests 72Hz stable refresh rate (XR_FB_display_refresh_rate), Display P3 gamut (XR_FB_color_space), MR VST passthrough (XR_FB_passthrough), and NORMAL_SUPER_SAMPLING compositor filtering (XR_FB_composition_layer_settings) on PICO / Meta OpenXR runtimes.",
+        OpenxrExtensionStrings = "XR_FB_display_refresh_rate XR_FB_color_space XR_FB_passthrough XR_FB_composition_layer_settings",
+        Version = "1.3.0",
         Required = false,
         FeatureId = featureId
     )]
@@ -37,16 +39,18 @@ namespace Lumina.XR
         private const string ExtDisplayRefreshRate = "XR_FB_display_refresh_rate";
         private const string ExtColorSpace = "XR_FB_color_space";
         private const string ExtPassthrough = "XR_FB_passthrough";
+        private const string ExtCompositionLayerSettings = OpenXrCompositionPolicy.ExtCompositionLayerSettings;
 
         // XrColorSpaceFB enum values from Khronos OpenXR specification
         private const int XrColorSpaceRec709Fb = 2;
         private const int XrColorSpaceP3Fb = 6;
 
-        // Khronos OpenXR core & XR_FB_passthrough constants
+        // Khronos OpenXR core, XR_FB_passthrough & XR_FB_composition_layer_settings constants
         private const uint XrTypeCompositionLayerProjection = 35u;
         private const uint XrTypePassthroughCreateInfoFb = 1000118001u;
         private const uint XrTypePassthroughLayerCreateInfoFb = 1000118002u;
         private const uint XrTypeCompositionLayerPassthroughFb = 1000118003u;
+        private const uint XrTypeCompositionLayerSettingsFb = OpenXrCompositionPolicy.XrTypeCompositionLayerSettingsFb;
         private const int XrPassthroughLayerPurposeReconstructionFb = 0;
         private const ulong XrCompositionLayerBlendTextureSourceAlphaBit = 1UL << 1;
         private const int XrViewConfigurationPrimaryStereo = 2;
@@ -62,6 +66,12 @@ namespace Lumina.XR
         public static string PassthroughModeSummary { get; private set; } = "Off";
         public static bool SpaceWarpExtensionAvailable { get; private set; }
         public static bool EyeTrackedFoveationAvailable { get; private set; }
+        public static bool EyeGazeExtensionEnabled { get; private set; }
+        public static bool CompositionLayerSettingsExtensionEnabled { get; private set; }
+        public static bool CompositionSuperSamplingActive =>
+            CompositionLayerSettingsExtensionEnabled &&
+            Volatile.Read(ref _injectCompLayerSettings) != 0 &&
+            Volatile.Read(ref _compLayerSettingsFailed) == 0;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct XrPassthroughCreateInfoFB
@@ -109,6 +119,14 @@ namespace Lumina.XR
             public ulong Flags;
             public ulong Space;
             public ulong LayerHandle;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct XrCompositionLayerSettingsFB
+        {
+            public uint Type;
+            public IntPtr Next;
+            public ulong LayerFlags;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -206,10 +224,13 @@ namespace Lumina.XR
         private static PfnXrEndFrame _origEndFrame;
         private static IntPtr _hookedEndFramePtr;
 
-        // Render-thread shared passthrough composition state (accessed via Volatile)
+        // Render-thread shared passthrough & compositor supersampling state (accessed via Volatile)
         private static int _injectPassthroughLayer;
         private static int _passthroughLayerInjectFailed;
         private static long _passthroughLayerHandleStatic;
+        private static int _injectCompLayerSettings;
+        private static int _compLayerSettingsFailed;
+        private static long _compLayerSettingsFlagsStatic;
 
         private static LuminaOpenXrHardwareFeature _activeInstance;
 
@@ -280,28 +301,33 @@ namespace Lumina.XR
         {
             var orig = _origEndFrame;
             if (orig == null) return -7;
+            if (frameEndInfoPtr == IntPtr.Zero) return orig(session, frameEndInfoPtr);
 
-            if (Volatile.Read(ref _injectPassthroughLayer) == 0 ||
-                Volatile.Read(ref _passthroughLayerInjectFailed) != 0 ||
-                frameEndInfoPtr == IntPtr.Zero)
-            {
-                return orig(session, frameEndInfoPtr);
-            }
+            bool wantPt = Volatile.Read(ref _injectPassthroughLayer) != 0 &&
+                          Volatile.Read(ref _passthroughLayerInjectFailed) == 0;
+            ulong ptLayerHandle = wantPt ? (ulong)Volatile.Read(ref _passthroughLayerHandleStatic) : 0UL;
+            if (ptLayerHandle == 0UL) wantPt = false;
 
-            ulong ptLayerHandle = (ulong)Volatile.Read(ref _passthroughLayerHandleStatic);
-            if (ptLayerHandle == 0)
+            bool wantSs = Volatile.Read(ref _injectCompLayerSettings) != 0 &&
+                          Volatile.Read(ref _compLayerSettingsFailed) == 0;
+            ulong ssFlags = wantSs
+                ? ((ulong)Volatile.Read(ref _compLayerSettingsFlagsStatic) & ~OpenXrCompositionPolicy.ForbiddenSharpeningMask)
+                : 0UL;
+            if (ssFlags == 0UL) wantSs = false;
+
+            if (!wantPt && !wantSs)
             {
                 return orig(session, frameEndInfoPtr);
             }
 
             XrFrameEndInfo* origInfo = (XrFrameEndInfo*)frameEndInfoPtr;
             uint origCount = origInfo->LayerCount;
-            if (origCount > 15u || (origCount > 0u && origInfo->Layers == IntPtr.Zero))
+            uint maxOrig = wantPt ? 15u : 16u;
+            if (origCount > maxOrig || (origCount > 0u && origInfo->Layers == IntPtr.Zero))
             {
                 return orig(session, frameEndInfoPtr);
             }
 
-            // Prepend XrCompositionLayerPassthroughFB as underlay at index 0 and ensure projection layers alpha-blend over it
             XrCompositionLayerPassthroughFB ptLayer = new XrCompositionLayerPassthroughFB
             {
                 Type = XrTypeCompositionLayerPassthroughFb,
@@ -312,39 +338,68 @@ namespace Lumina.XR
             };
 
             IntPtr* layers = stackalloc IntPtr[16];
-            XrCompositionLayerProjection* projCopies = stackalloc XrCompositionLayerProjection[2];
+            XrCompositionLayerProjection* projCopies = stackalloc XrCompositionLayerProjection[4];
+            XrCompositionLayerSettingsFB* ssCopies = stackalloc XrCompositionLayerSettingsFB[4];
             int projCopyCount = 0;
+            int dstIdx = 0;
+            bool anyModified = false;
 
-            layers[0] = (IntPtr)(&ptLayer);
+            if (wantPt)
+            {
+                layers[dstIdx++] = (IntPtr)(&ptLayer);
+                anyModified = true;
+            }
+
             IntPtr* srcLayers = (IntPtr*)origInfo->Layers;
             for (int i = 0; i < (int)origCount; i++)
             {
                 IntPtr srcPtr = srcLayers[i];
-                if (srcPtr != IntPtr.Zero && projCopyCount < 2)
+                if (srcPtr != IntPtr.Zero && projCopyCount < 4)
                 {
                     XrCompositionLayerBaseHeader* hdr = (XrCompositionLayerBaseHeader*)srcPtr;
-                    if (hdr->Type == XrTypeCompositionLayerProjection &&
-                        (hdr->LayerFlags & XrCompositionLayerBlendTextureSourceAlphaBit) == 0)
+                    if (hdr->Type == XrTypeCompositionLayerProjection)
                     {
-                        projCopies[projCopyCount] = *(XrCompositionLayerProjection*)srcPtr;
-                        projCopies[projCopyCount].LayerFlags |= XrCompositionLayerBlendTextureSourceAlphaBit;
-                        layers[i + 1] = (IntPtr)(&projCopies[projCopyCount]);
-                        projCopyCount++;
-                        continue;
+                        bool needAlpha = wantPt && (hdr->LayerFlags & XrCompositionLayerBlendTextureSourceAlphaBit) == 0;
+                        if (needAlpha || wantSs)
+                        {
+                            projCopies[projCopyCount] = *(XrCompositionLayerProjection*)srcPtr;
+                            if (needAlpha)
+                                projCopies[projCopyCount].LayerFlags |= XrCompositionLayerBlendTextureSourceAlphaBit;
+                            if (wantSs)
+                            {
+                                ssCopies[projCopyCount] = new XrCompositionLayerSettingsFB
+                                {
+                                    Type = XrTypeCompositionLayerSettingsFb,
+                                    Next = projCopies[projCopyCount].Next,
+                                    LayerFlags = ssFlags
+                                };
+                                projCopies[projCopyCount].Next = (IntPtr)(&ssCopies[projCopyCount]);
+                            }
+                            layers[dstIdx++] = (IntPtr)(&projCopies[projCopyCount]);
+                            projCopyCount++;
+                            anyModified = true;
+                            continue;
+                        }
                     }
                 }
-                layers[i + 1] = srcPtr;
+                layers[dstIdx++] = srcPtr;
+            }
+
+            if (!anyModified)
+            {
+                return orig(session, frameEndInfoPtr);
             }
 
             XrFrameEndInfo modInfo = *origInfo;
-            modInfo.LayerCount = origCount + 1u;
+            modInfo.LayerCount = (uint)dstIdx;
             modInfo.Layers = (IntPtr)layers;
 
             int result = orig(session, (IntPtr)(&modInfo));
             if (result < 0)
             {
-                // Transparent fallback: if runtime rejects underlay injection, stop injecting and submit unmodified frame
-                Volatile.Write(ref _passthroughLayerInjectFailed, 1);
+                // Transparent fallback: disable rejected layer injection and submit unmodified frame immediately
+                if (wantSs) Volatile.Write(ref _compLayerSettingsFailed, 1);
+                if (wantPt) Volatile.Write(ref _passthroughLayerInjectFailed, 1);
                 return orig(session, frameEndInfoPtr);
             }
             return result;
@@ -361,10 +416,18 @@ namespace Lumina.XR
             DisplayRefreshRateExtensionEnabled = OpenXRRuntime.IsExtensionEnabled(ExtDisplayRefreshRate);
             ColorSpaceExtensionEnabled = OpenXRRuntime.IsExtensionEnabled(ExtColorSpace);
             PassthroughExtensionEnabled = OpenXRRuntime.IsExtensionEnabled(ExtPassthrough);
+            CompositionLayerSettingsExtensionEnabled = OpenXRRuntime.IsExtensionEnabled(ExtCompositionLayerSettings);
             SpaceWarpExtensionAvailable = OpenXRRuntime.IsExtensionEnabled("XR_FB_space_warp");
+            EyeGazeExtensionEnabled = OpenXRRuntime.IsExtensionEnabled("XR_EXT_eye_gaze_interaction");
             EyeTrackedFoveationAvailable =
                 OpenXRRuntime.IsExtensionEnabled("XR_META_foveation_eye_tracked") ||
                 OpenXRRuntime.IsExtensionEnabled("XR_FB_eye_tracking_social");
+
+            ulong ssFlags = OpenXrCompositionPolicy.ResolveProjectionLayerSettingsFlags(
+                CompositionLayerSettingsExtensionEnabled, enableSuperSampling: true);
+            Volatile.Write(ref _compLayerSettingsFlagsStatic, (long)ssFlags);
+            Volatile.Write(ref _compLayerSettingsFailed, 0);
+            Volatile.Write(ref _injectCompLayerSettings, ssFlags != 0UL ? 1 : 0);
 
             _fnEnumBlendModes = GetDelegate<XrEnumerateEnvironmentBlendModes>(xrInstance, "xrEnumerateEnvironmentBlendModes");
 
@@ -391,7 +454,7 @@ namespace Lumina.XR
                 _fnResumePassthroughLayer = GetDelegate<XrPassthroughLayerResumeFB>(xrInstance, "xrPassthroughLayerResumeFB");
             }
 
-            Debug.Log($"[Lumina.XR] Extensions: RefreshRate={DisplayRefreshRateExtensionEnabled}, ColorSpace={ColorSpaceExtensionEnabled}, PassthroughFB={PassthroughExtensionEnabled}, ETFR={EyeTrackedFoveationAvailable}, SpaceWarp={SpaceWarpExtensionAvailable}");
+            Debug.Log($"[Lumina.XR] Extensions: RefreshRate={DisplayRefreshRateExtensionEnabled}, ColorSpace={ColorSpaceExtensionEnabled}, PassthroughFB={PassthroughExtensionEnabled}, CompLayerSettings={CompositionLayerSettingsExtensionEnabled}(SS={ssFlags != 0UL}), EyeGaze={EyeGazeExtensionEnabled}, ETFR={EyeTrackedFoveationAvailable}, SpaceWarp={SpaceWarpExtensionAvailable}");
             return true;
         }
 
@@ -405,14 +468,14 @@ namespace Lumina.XR
         {
             _session = xrSession;
             QuerySupportedBlendModes();
-            TryRequestBestRefreshRate(90f);
+            TryRequestBestRefreshRate(OpenXrCompositionPolicy.PreferredMobileRefreshRateHz);
             TryRequestWideColorSpace();
         }
 
         protected override void OnSessionBegin(ulong xrSession)
         {
             _session = xrSession;
-            TryRequestBestRefreshRate(90f);
+            TryRequestBestRefreshRate(OpenXrCompositionPolicy.PreferredMobileRefreshRateHz);
             TryRequestWideColorSpace();
             if (_desiredPassthrough)
                 ApplyPassthroughState(true);
@@ -440,6 +503,10 @@ namespace Lumina.XR
             AlphaBlendSupported = false;
             PassthroughActive = false;
             PassthroughModeSummary = "Off";
+            CompositionLayerSettingsExtensionEnabled = false;
+            EyeGazeExtensionEnabled = false;
+            Volatile.Write(ref _injectCompLayerSettings, 0);
+            Volatile.Write(ref _compLayerSettingsFlagsStatic, 0L);
         }
 
         /// <summary>
@@ -699,7 +766,7 @@ namespace Lumina.XR
             }
         }
 
-        public void TryRequestBestRefreshRate(float preferredHz = 90f)
+        public void TryRequestBestRefreshRate(float preferredHz = OpenXrCompositionPolicy.PreferredMobileRefreshRateHz)
         {
             if (!DisplayRefreshRateExtensionEnabled || _session == 0 || _fnEnumerate == null || _fnRequest == null)
                 return;
@@ -713,17 +780,7 @@ namespace Lumina.XR
                 if (_fnEnumerate(_session, count, out count, rates) != 0)
                     return;
 
-                float chosen = rates[0];
-                float bestDiff = Mathf.Abs(chosen - preferredHz);
-                for (int i = 1; i < count; i++)
-                {
-                    float diff = Mathf.Abs(rates[i] - preferredHz);
-                    if (diff < bestDiff)
-                    {
-                        bestDiff = diff;
-                        chosen = rates[i];
-                    }
-                }
+                float chosen = OpenXrCompositionPolicy.SelectPreferredRefreshRate(rates, preferredHz);
 
                 int res = _fnRequest(_session, chosen);
                 if (_fnGet != null && _fnGet(_session, out float cur) == 0)

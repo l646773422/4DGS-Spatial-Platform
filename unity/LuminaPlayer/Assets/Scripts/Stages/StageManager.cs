@@ -51,6 +51,7 @@ namespace Lumina.Stages
         public string HybridGrassMode => dressingController != null ? dressingController.HybridGrassMode : "none";
         public int CloudMaterialCount => dressingController != null ? dressingController.CloudMaterialCount : 0;
         public float CloudAnimationPhase => dressingController != null ? dressingController.CloudAnimationPhase : 0f;
+        public float SpatialEnvRockMipBias => dressingController != null ? dressingController.SpatialEnvRockMipBias : 0f;
         public bool IsStageReady => _stageReady && !_stageLoading && _loadedStageInstance != null;
         public bool IsStageLoading => _stageLoading;
         public string CurrentStageId => _currentStageId;
@@ -326,7 +327,7 @@ namespace Lumina.Stages
                     : glbBytes;
                 var matGen = new LuminaGltfMaterialGenerator(gltfPbrShader);
                 gltf = new GltfImport(materialGenerator: matGen, logger: new GLTFast.Logging.ConsoleLogger());
-                var importSettings = new ImportSettings { AnisotropicFilterLevel = 16 };
+                var importSettings = new ImportSettings { AnisotropicFilterLevel = 16, GenerateMipMaps = true };
                 bool ok = await gltf.Load(gltfLoadBytes, new Uri(sourceUri), importSettings);
                 if (IsStale(gen, ct))
                 {
