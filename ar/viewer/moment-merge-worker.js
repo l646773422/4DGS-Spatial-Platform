@@ -456,6 +456,44 @@ self.onmessage = ({ data }) => {
       return;
     }
 
+    if (data.type === 'merge-soa') {
+      const { requestId, count, pos, scale, logScale, quat, rgb, alpha, shN, shDim, shStride, shLabels, maxPoints, mergeOpts } = data;
+      const merged = self.MomentMergeCore.mergeGaussiansToBudget({
+        count,
+        pos,
+        scale: scale || null,
+        logScale: logScale || null,
+        quat,
+        rgb,
+        alpha,
+        shN: shN || null,
+        shDim: shDim || 0,
+        shStride: shStride || 0,
+        shLabels: shLabels || null,
+        maxPoints,
+        ...(mergeOpts || {}),
+      });
+      const transfer = [
+        merged.pos.buffer,
+        merged.scale.buffer,
+        merged.logScale.buffer,
+        merged.quat.buffer,
+        merged.rgb.buffer,
+        merged.alpha.buffer,
+      ];
+      if (merged.shN) transfer.push(merged.shN.buffer);
+      if (merged.shLabels) transfer.push(merged.shLabels.buffer);
+      self.postMessage(
+        {
+          type: 'merged-soa',
+          requestId,
+          merged,
+        },
+        transfer
+      );
+      return;
+    }
+
     if (data.type === 'clear') {
       cachedSortData.clear();
     }
