@@ -56,6 +56,11 @@ uniform vec3 uAshOrigin,uAshWind,uAshUp;
 uniform usampler2D uSplatState;
 uniform int uSplatStateEnabled;
 uniform vec4 uSplatSelectColor,uSplatLockColor;
+uniform int uInspectVizMode;
+uniform float uInspectPointSize,uInspectXrayBoost;
+#ifdef PICK_ID
+flat out uint vSplatId;
+#endif
 #endif
 uniform float uRevealProgress;
 #ifdef SOG_QUANTIZED
@@ -71,7 +76,7 @@ uniform sampler2D uPosOpa,uVelGate,uQuat,uScaleSigma,uColorCenter,uFloatSH;
 #endif
 uniform mat4 uModelView,uProjection;
 uniform vec3 uEye;uniform vec2 uSize;uniform float uTime,uNearClamp,uMinAlpha,uCutoff;uniform vec4 uPruneScore;uniform int uSHCoeffs,uSHStride,uAntialiased;
-out vec2 vUV;out vec4 vColor;
+out vec2 vUV;out vec4 vColor;out float vSupport;
 mat3 axes(vec4 q){
  float w=q.x,x=q.y,y=q.z,z=q.w;
  return mat3(1.-2.*(y*y+z*z),2.*(x*y+w*z),2.*(x*z-w*y),
@@ -226,7 +231,10 @@ void applyAsh(inout vec3 pos,inout vec3 scale,inout float alpha,out vec2 ashColo
 ${gaussianEffectShader}
 #endif
 void main(){
- vUV=vec2(0.);vColor=vec4(0.);gl_Position=vec4(2.,2.,2.,1.);
+ vUV=vec2(0.);vColor=vec4(0.);vSupport=1.;gl_Position=vec4(2.,2.,2.,1.);
+#if !defined(STATIC_INSTANCES) && defined(PICK_ID)
+ vSplatId=0u;
+#endif
  ivec2 uv=ivec2(int(aId%1024u),int(aId/1024u));
 #ifndef STATIC_INSTANCES
  uint splatState=0u;
@@ -444,6 +452,9 @@ void main(){
    axis1*=shrink;axis2*=shrink;
   }
  }
+#ifndef STATIC_INSTANCES
+ if(uInspectVizMode==3&&alpha<.35)support=max(support,1.35);
+#endif
  vec2 corner=vec2((gl_VertexID&1)==0?-support:support,(gl_VertexID&2)==0?-support:support);
  vec2 pixelOffset=corner.x*axis1+corner.y*axis2;
  if(spreadGaussianReveal<1.){
@@ -451,8 +462,19 @@ void main(){
   vec2 pointPixel=(corner.x*basis+corner.y*perp)*(uSpreadPointPx*spreadPointScale/max(support,1e-4));
   pixelOffset=mix(pointPixel,pixelOffset,spreadGaussianReveal);
  }
+#ifndef STATIC_INSTANCES
+ if(uInspectVizMode==1){
+  float ptPx=max(2.,uInspectPointSize);
+  if(uSplatStateEnabled!=0&&(splatState&1u)!=0u)ptPx*=1.35;
+  corner=vec2((gl_VertexID&1)==0?-1.:1.,(gl_VertexID&2)==0?-1.:1.);
+  pixelOffset=corner*ptPx;
+ }
+#endif
  vec2 offset=pixelOffset/uSize*2.;
- gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;
+ gl_Position=vec4(clip.xy+offset*clip.w,clip.zw);vUV=corner;vSupport=max(support,1e-4);
+#if !defined(STATIC_INSTANCES) && defined(PICK_ID)
+ vSplatId=aId+1u;
+#endif
  vec3 rgb=cc.rgb;
 #ifdef SOG_QUANTIZED
  if(uSHCoeffs>0&&ashColor.x<1.&&effectTint.a<1.&&lensTint.a<1.){
@@ -484,10 +506,21 @@ void main(){
  rgb=mix(rgb,lensTint.rgb,lensTint.a);
 #endif
 #ifndef STATIC_INSTANCES
+ if(uInspectVizMode==3){
+  float origA=alpha;
+  if(uSplatStateEnabled==0||(splatState&1u)==0u){
+   float haze=1.-smoothstep(.01,.22,origA);
+   float luma=dot(rgb,vec3(.299,.587,.114));
+   vec3 coreCol=vec3(.14,.46,.72)*(.42+.58*luma);
+   vec3 hazeCol=vec3(1.,.22,.76);
+   rgb=mix(coreCol,hazeCol,haze);
+   alpha=mix(.10,clamp(origA*uInspectXrayBoost+.48,.42,.92),haze);
+  }
+ }
  if(uSplatStateEnabled!=0){
   if((splatState&1u)!=0u){
    rgb=mix(rgb,uSplatSelectColor.rgb,uSplatSelectColor.a);
-   alpha=max(alpha,.62);
+   alpha=max(alpha,.68);
   }else if((splatState&2u)!=0u){
    rgb=mix(rgb,uSplatLockColor.rgb,uSplatLockColor.a);
   }
@@ -497,11 +530,54 @@ void main(){
 }`;
 export const gaussianFragment=`#version 300 es
 precision mediump float;
-in vec2 vUV;in vec4 vColor;
+in vec2 vUV;in vec4 vColor;in float vSupport;
 uniform highp float uOpacity,uCutoff;
+uniform highp int uInspectVizMode;
 out vec4 outColor;
-void main(){float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;if(a<max(1./255.,uCutoff))discard;outColor=vec4(vColor.rgb*a,a);}`;
-const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor'];
+void main(){
+ if(uInspectVizMode==1){
+  float r2=dot(vUV,vUV);
+  if(r2>1.)discard;
+  float edge=1.-smoothstep(.6,1.,r2);
+  float a=max(.78,vColor.a)*edge*uOpacity;
+  if(a<max(1./255.,uCutoff))discard;
+  outColor=vec4(vColor.rgb*a,a);
+  return;
+ }
+ if(uInspectVizMode==2){
+  float rNorm=length(vUV)/max(vSupport,1e-4);
+  if(rNorm>1.)discard;
+  float fw=max(.04,fwidth(rNorm)*1.75);
+  float ring=smoothstep(1.-fw*1.7,1.-fw*.45,rNorm)*(1.-smoothstep(1.-fw*.15,1.,rNorm));
+  float a=max(ring*max(.78,vColor.a),.035*vColor.a)*uOpacity;
+  if(a<max(1./255.,uCutoff))discard;
+  vec3 col=mix(vColor.rgb,vec3(.42,.92,1.),ring*.38);
+  outColor=vec4(col*a,a);
+  return;
+ }
+ float a=exp(-dot(vUV,vUV))*vColor.a*uOpacity;
+ if(a<max(1./255.,uCutoff))discard;
+ outColor=vec4(vColor.rgb*a,a);
+}`;
+const pickFragment=`#version 300 es
+precision highp float;precision highp int;
+in vec2 vUV;in vec4 vColor;in float vSupport;
+flat in uint vSplatId;
+uniform int uInspectVizMode;
+uniform float uPickAlphaCutoff;
+out uint outId;
+void main(){
+ if(uInspectVizMode==1){
+  if(dot(vUV,vUV)>1.)discard;
+ }else if(uInspectVizMode==2){
+  if(length(vUV)/max(vSupport,1e-4)>1.)discard;
+ }else{
+  float a=exp(-dot(vUV,vUV))*vColor.a;
+  if(a<uPickAlphaCutoff)discard;
+ }
+ outId=vSplatId;
+}`;
+const SHARED_UNIFORMS=['uPremiere','uHasGrade','uMirrorPlane','uMirrorScale','uActorExposure','uActorFill','uRimBoost','uStageTint','uTouchCount','uTouch','uModelView','uProjection','uEye','uSize','uTime','uNearClamp','uMinAlpha','uCutoff','uPruneScore','uSHCoeffs','uSHStride','uAntialiased','uOpacity','uRevealProgress','uRevealHeight','uRevealUp','uRevealPivot','uAshProgress','uAshHeight','uAshOrigin','uAshWind','uAshUp','uFxMode','uFxProgress','uFxHeight','uFxPivot','uFxUp','uFxRight','uFxFront','uFxParticleFraction','uFxClock','uFxPull','uFxOrigin','uStageLight','uStageClock','uStagePulse','uStageKey','uStageCenter','uStageRimL','uStageRimR','uLensMode','uLensCenter','uLensNormal','uLensRadius','uLensClock','uSpreadProgress','uSpreadCenter','uSpreadUp','uSpreadRadius','uSpreadRipple','uSpreadPointPx','uSplatState','uSplatStateEnabled','uSplatSelectColor','uSplatLockColor','uInspectVizMode','uInspectPointSize','uInspectXrayBoost','uPickAlphaCutoff'];
 const FLOAT_TEXTURES=['uPosOpa','uVelGate','uQuat','uScaleSigma','uColorCenter','uFloatSH'];
 const SOG_TEXTURES=['uSogMeans','uSogQuat','uSogScale','uSogSh0','uSogShN','uSogLut'];
 const CHUNK4DV_TEXTURES=['u4dvPacked','u4dvChunks','u4dvSh'];
@@ -847,6 +923,11 @@ export class ActorGpuSlot extends TextureOwner{
   this.splatStateEnabled=false;this.splatStateRowScratch=null;this.lastStateUploadMs=0;
   this.splatSelectColor=new Float32Array([1.0,0.84,0.12,0.72]);
   this.splatLockColor=new Float32Array([0.28,0.82,1.0,0.28]);
+  this.inspectVizMode=0;
+  this.inspectPointSize=3.2;
+  this.inspectXrayBoost=1.8;
+  this.pickFbo=null;this.pickColorTex=null;this.pickDepthRbo=null;this.pickSize=0;this.pickRboBytes=0;
+  this.pickPrograms=new Map();this.lastPickMs=0;
   this.program=null;this.uniforms=null;this.sogProgram=null;this.sogUniforms=null;this.chunk4dvProgram=null;this.chunk4dvUniforms=null;this.anchorProgram=null;this.anchorUniforms=null;
   this.floatAccum=true;
   this.device=GaussianSharedDevice.acquire(gl);
@@ -930,7 +1011,7 @@ export class ActorGpuSlot extends TextureOwner{
   // Legacy callers include the eye scratch allocation in a single actor ledger.
   const d=this.device,shared=includeShared&&!this.disposed;
   const allocatedTextureBytes=this.gpuBytes+(shared?d.gpuBytes:0);
-  const allocatedDepthBytes=shared?d.depthStorageBytes:0;
+  const allocatedDepthBytes=this.pickRboBytes+(shared?d.depthStorageBytes:0);
   const totalAllocatedBytes=allocatedTextureBytes+this.bufferBytes+allocatedDepthBytes;
   if(shared)this.legacyPeak=Math.max(this.legacyPeak||0,totalAllocatedBytes);
   return {
@@ -1533,16 +1614,170 @@ export class ActorGpuSlot extends TextureOwner{
   this.splatStateEnabled=false;
  }
  _bindSplatStateUniforms(gl,u){
-  if(u.uSplatState==null)return;
-  const active=this.splatStateEnabled&&!!this.splatStateTex;
-  const tex=active?this.splatStateTex:this._ensureSplatStateDummy();
-  gl.activeTexture(gl.TEXTURE6);gl.bindSampler(6,null);
-  gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.uniform1i(u.uSplatState,6);
-  if(u.uSplatStateEnabled!=null)gl.uniform1i(u.uSplatStateEnabled,active?1:0);
-  if(u.uSplatSelectColor!=null)gl.uniform4fv(u.uSplatSelectColor,this.splatSelectColor);
-  if(u.uSplatLockColor!=null)gl.uniform4fv(u.uSplatLockColor,this.splatLockColor);
-  gl.activeTexture(gl.TEXTURE0);
+  if(u.uSplatState!=null){
+   const active=this.splatStateEnabled&&!!this.splatStateTex;
+   const tex=active?this.splatStateTex:this._ensureSplatStateDummy();
+   gl.activeTexture(gl.TEXTURE6);gl.bindSampler(6,null);
+   gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.uniform1i(u.uSplatState,6);
+   if(u.uSplatStateEnabled!=null)gl.uniform1i(u.uSplatStateEnabled,active?1:0);
+   if(u.uSplatSelectColor!=null)gl.uniform4fv(u.uSplatSelectColor,this.splatSelectColor);
+   if(u.uSplatLockColor!=null)gl.uniform4fv(u.uSplatLockColor,this.splatLockColor);
+   gl.activeTexture(gl.TEXTURE0);
+  }
+  if(u.uInspectVizMode!=null)gl.uniform1i(u.uInspectVizMode,this.inspectVizMode|0);
+  if(u.uInspectPointSize!=null)gl.uniform1f(u.uInspectPointSize,this.inspectPointSize||3.2);
+  if(u.uInspectXrayBoost!=null)gl.uniform1f(u.uInspectXrayBoost,this.inspectXrayBoost||1.8);
+ }
+ _ensurePickProgram(r){
+  const variant=r.chunk4dv?'CHUNK_4DV':(r.quantized?'SOG_QUANTIZED':(r.anchorColorAlpha?'ANCHOR_COLOR_ALPHA':'FLOAT'));
+  const cached=this.pickPrograms.get(variant);
+  if(cached)return cached;
+  const defines=['#define PICK_ID'];
+  if(variant==='CHUNK_4DV')defines.push('#define CHUNK_4DV');
+  else if(variant==='SOG_QUANTIZED')defines.push('#define SOG_QUANTIZED');
+  else if(variant==='ANCHOR_COLOR_ALPHA')defines.push('#define ANCHOR_COLOR_ALPHA');
+  const vertexSource=gaussianVertex.replace(/^#version 300 es\r?\n/,`#version 300 es\n${defines.join('\n')}\n`);
+  const extra=variant==='SOG_QUANTIZED'?[...SOG_TEXTURES,'uSogMeansMin','uSogMeansMax','uSogQuatEncoding','uSogFlags']
+   :(variant==='CHUNK_4DV'?CHUNK4DV_TEXTURES:FLOAT_TEXTURES);
+  const compiled=this._compileProgram(vertexSource,[...extra,...SHARED_UNIFORMS],pickFragment);
+  this.pickPrograms.set(variant,compiled);
+  return compiled;
+ }
+ _ensurePickTarget(size=15){
+  if(this.pickFbo&&this.pickSize===size)return true;
+  const gl=this.gl;
+  this._disposePickTarget();
+  this.restoreUnpack();
+  const colorTex=this.allocTexture(size,size,gl.R32UI,4);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  const depthRbo=gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER,depthRbo);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,size,size);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,colorTex,0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthRbo);
+  const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  if(status!==gl.FRAMEBUFFER_COMPLETE){
+   this.deleteOwnedTexture(colorTex);
+   gl.deleteRenderbuffer(depthRbo);
+   gl.deleteFramebuffer(fbo);
+   return false;
+  }
+  this.pickFbo=fbo;this.pickColorTex=colorTex;this.pickDepthRbo=depthRbo;
+  this.pickSize=size;this.pickRboBytes=size*size*4;
+  return true;
+ }
+ _disposePickTarget(){
+  const gl=this.gl;
+  if(this.pickColorTex){this.deleteOwnedTexture(this.pickColorTex);this.pickColorTex=null;}
+  if(this.pickDepthRbo){gl.deleteRenderbuffer(this.pickDepthRbo);this.pickDepthRbo=null;}
+  if(this.pickFbo){gl.deleteFramebuffer(this.pickFbo);this.pickFbo=null;}
+  this.pickSize=0;this.pickRboBytes=0;
+ }
+ /**
+  * Precision on-demand GPU ID pick around normalized DOM coordinates (normX, normY in [0,1]).
+  * Renders a tiny 15x15 sub-frustum R32UI + DEPTH24 patch at 1:1 pixel resolution so
+  * front-most visible splats win via hardware depth test, skipping HIDDEN|DELETED splats.
+  * Returns 0-based splat index or -1 if background.
+  */
+ pickSplatAt(r,projection,view,model,eye,time,normX,normY,viewW,viewH,pickSize=15){
+  const {device,gl}=this;
+  if(device.retired||this.disposed||!r||r.released||!r.active||device.borrower)return -1;
+  if(!(viewW>0&&viewH>0))return -1;
+  const t0=performance.now();
+  if(!this._ensurePickTarget(pickSize))return -1;
+  const nx=normX*2-1,ny=1-normY*2;
+  const sx=viewW/pickSize,sy=viewH/pickSize;
+  const crop=new Float32Array([sx,0,0,0, 0,sy,0,0, 0,0,1,0, -nx*sx,-ny*sy,0,1]);
+  const pickProj=multiply(crop,projection);
+  const {program,uniforms:u}=this._ensurePickProgram(r);
+  const isSog=!!r.quantized,isChunk4dv=!!r.chunk4dv;
+  const texNames=isChunk4dv?CHUNK4DV_TEXTURES:(isSog?SOG_TEXTURES:FLOAT_TEXTURES);
+  device.borrower=this;
+  try{
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pickFbo);
+   gl.viewport(0,0,pickSize,pickSize);
+   gl.disable(gl.SCISSOR_TEST);
+   gl.disable(gl.BLEND);
+   gl.disable(gl.CULL_FACE);
+   gl.disable(gl.RASTERIZER_DISCARD);
+   gl.enable(gl.DEPTH_TEST);
+   gl.depthFunc(gl.LESS);
+   gl.depthMask(true);
+   gl.colorMask(true,true,true,true);
+   gl.clearBufferuiv(gl.COLOR,0,new Uint32Array([0,0,0,0]));
+   gl.clearDepth(1);
+   gl.clear(gl.DEPTH_BUFFER_BIT);
+   gl.useProgram(program);
+   for(let i=0;i<texNames.length;i++){
+    gl.activeTexture(gl.TEXTURE0+i);gl.bindSampler(i,null);
+    gl.bindTexture(gl.TEXTURE_2D,r.textures[i]);gl.uniform1i(u[texNames[i]],i);
+   }
+   this._bindSplatStateUniforms(gl,u);
+   if(isSog){
+    gl.uniform3fv(u.uSogMeansMin,r.sogMeansMin);gl.uniform3fv(u.uSogMeansMax,r.sogMeansMax);
+    gl.uniform1i(u.uSogQuatEncoding,r.sogQuatEncoding);gl.uniform1i(u.uSogFlags,r.sogFlags);
+   }
+   const modelView=multiply(view,model);
+   gl.uniformMatrix4fv(u.uModelView,false,modelView);
+   gl.uniformMatrix4fv(u.uProjection,false,pickProj);
+   gl.uniform3fv(u.uEye,eye);
+   gl.uniform2f(u.uSize,pickSize,pickSize);
+   gl.uniform1f(u.uTime,time||0);
+   gl.uniform1i(u.uSHCoeffs,0);gl.uniform1i(u.uSHStride,r.shStride||1);
+   gl.uniform1i(u.uAntialiased,(this.antialiasedOverride??!!r.antialiased)?1:0);
+   gl.uniform1f(u.uNearClamp,this.nearClampRatio||0);
+   gl.uniform1f(u.uMinAlpha,this.minAlpha||0);
+   gl.uniform1f(u.uCutoff,this.splatCutoff>0?this.splatCutoff:1/255);
+   gl.uniform4fv(u.uPruneScore,this.pruneScore||ZERO4);
+   gl.uniform1f(u.uOpacity,1);
+   gl.uniform4fv(u.uMirrorPlane,ZERO4);gl.uniform1f(u.uMirrorScale,0);
+   gl.uniform1f(u.uRevealProgress,1);gl.uniform1f(u.uRevealHeight,1);
+   gl.uniform3fv(u.uRevealUp,ZERO3);gl.uniform3fv(u.uRevealPivot,ZERO3);
+   gl.uniform1f(u.uAshProgress,0);gl.uniform1f(u.uAshHeight,1);
+   gl.uniform3fv(u.uAshOrigin,ZERO3);gl.uniform3fv(u.uAshWind,ZERO3);gl.uniform3fv(u.uAshUp,ZERO3);
+   gl.uniform1i(u.uFxMode,0);gl.uniform1f(u.uFxProgress,0);gl.uniform1f(u.uFxHeight,1);
+   gl.uniform3fv(u.uFxPivot,ZERO3);gl.uniform3fv(u.uFxUp,ZERO3);gl.uniform3fv(u.uFxRight,ZERO3);gl.uniform3fv(u.uFxFront,ZERO3);
+   gl.uniform1f(u.uFxClock,0);gl.uniform1f(u.uFxPull,0);gl.uniform3fv(u.uFxOrigin,ZERO3);gl.uniform1f(u.uFxParticleFraction,0);
+   gl.uniform1f(u.uSpreadProgress,1);gl.uniform3fv(u.uSpreadCenter,ZERO3);gl.uniform3fv(u.uSpreadUp,ZERO3);
+   gl.uniform1f(u.uSpreadRadius,0);gl.uniform1f(u.uSpreadRipple,0);gl.uniform1f(u.uSpreadPointPx,0);
+   gl.uniform1f(u.uStageLight,0);gl.uniform1i(u.uHasGrade,1);gl.uniform1i(u.uPremiere,0);
+   gl.uniform1f(u.uActorExposure,1);gl.uniform1f(u.uActorFill,0);gl.uniform1f(u.uRimBoost,1);
+   gl.uniform3fv(u.uStageTint,NEUTRAL);gl.uniform1i(u.uTouchCount,0);gl.uniform4fv(u.uTouch,ZERO4);
+   gl.uniform1f(u.uStageClock,0);gl.uniform1f(u.uStagePulse,0);gl.uniform2f(u.uStageCenter,0,0);
+   gl.uniform4f(u.uStageKey,0,0,0,0);gl.uniform3fv(u.uStageRimL,ZERO3);gl.uniform3fv(u.uStageRimR,ZERO3);
+   gl.uniform1i(u.uLensMode,0);gl.uniform3fv(u.uLensCenter,ZERO3);gl.uniform3fv(u.uLensNormal,ZERO3);
+   gl.uniform1f(u.uLensRadius,0);gl.uniform1f(u.uLensClock,0);
+   if(u.uPickAlphaCutoff!=null)gl.uniform1f(u.uPickAlphaCutoff,this.inspectVizMode===3?.015:.06);
+   gl.bindVertexArray(r.vao);
+   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.active);
+   const buf=new Uint32Array(pickSize*pickSize);
+   gl.readPixels(0,0,pickSize,pickSize,gl.RED_INTEGER,gl.UNSIGNED_INT,buf);
+   const half=pickSize>>1;
+   let bestId=0,bestD2=Infinity;
+   for(let y=0;y<pickSize;y++){
+    const dy=y-half;
+    for(let x=0;x<pickSize;x++){
+     const v=buf[y*pickSize+x];
+     if(!v)continue;
+     const dx=x-half,d2=dx*dx+dy*dy;
+     if(d2<bestD2){bestD2=d2;bestId=v;if(d2===0)break;}
+    }
+    if(bestD2===0)break;
+   }
+   this.lastPickMs=performance.now()-t0;
+   return bestId>0?(bestId-1):-1;
+  }finally{
+   device.borrower=null;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
+   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);
+   gl.colorMask(true,true,true,true);
+  }
  }
  // Commit & tile a newly uploaded static slot's GPU textures with a 1-splat invisible
  // draw during prewarm so mobile GPUs (Adreno/ANGLE) do not stall 50-190 ms on first bind.
@@ -1752,6 +1987,7 @@ export class ActorGpuSlot extends TextureOwner{
   if(this.staticVelGate){this.deleteOwnedTexture(this.staticVelGate);this.staticVelGate=null;this.staticVelGateRows=0;}
   if(this.splatStateTex){this.deleteOwnedTexture(this.splatStateTex);this.splatStateTex=null;this.splatStateRows=0;}
   if(this.splatStateDummyTex){this.deleteOwnedTexture(this.splatStateDummyTex);this.splatStateDummyTex=null;}
+  this._disposePickTarget();this.pickPrograms.clear();
   this.splatStateEnabled=false;this.splatStateRowScratch=null;
   this.resource=this.program=this.uniforms=this.sogProgram=this.sogUniforms=null;
   this.chunk4dvProgram=this.chunk4dvUniforms=this.anchorProgram=this.anchorUniforms=null;
