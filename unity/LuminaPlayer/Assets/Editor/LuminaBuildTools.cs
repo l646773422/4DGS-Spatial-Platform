@@ -629,7 +629,11 @@ namespace Lumina.Editor
             bool dirty = false;
             foreach (string rawLine in porcelain.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (rawLine.IndexOf("LuminaBuildInfo.json", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (rawLine.IndexOf("LuminaBuildInfo.json", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rawLine.IndexOf("Assets/Scenes/LuminaMain.unity", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rawLine.IndexOf("Assets/Settings/LuminaURPAsset.asset", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rawLine.IndexOf("ProjectSettings/GraphicsSettings.asset", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rawLine.IndexOf("ProjectSettings/ProjectSettings.asset", StringComparison.OrdinalIgnoreCase) >= 0)
                     continue;
                 dirty = true;
                 break;

@@ -115,7 +115,7 @@ function Write-LuminaBuildInfo {
     $bundleHash = ""
     if (Test-Path -LiteralPath $manifestPath) {
         try {
-            $m = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+            $m = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
             if ($m.shows) { $showCount = @($m.shows).Count }
             if ($m.files) {
                 $gsseqCount = @($m.files | Where-Object { $_.path -and $_.path.ToLowerInvariant().EndsWith(".gsseq") }).Count
