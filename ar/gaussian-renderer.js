@@ -848,7 +848,7 @@ export class GaussianSharedDevice extends TextureOwner{
   this.floatAccumSupported=null;this.floatAccumDepthSupported=null;
   this.accumFbo=null;this.accumTex=null;this.accumNormalTex=null;this.accumMrtActive=false;this.accumMrtSupported=null;
   this.accumDepth=null;this.accumDepthIsTex=false;this.accumDepthAtt=0;this.accumDepthFmt=0;this.accumW=0;this.accumH=0;
-  this.compositeProgram=null;this.compositeUniforms=null;this.compositeVao=null;
+  this.compositeProgram=null;this.compositeUniforms=null;this.compositeVao=null;this.lastCompositeMs=0;
  }
  get sharedDeviceBytes(){return this.gpuBytes+this.depthStorageBytes;}
  _updatePeakGpuBytes(){this.peakGpuBytes=Math.max(this.peakGpuBytes,this.sharedDeviceBytes);}
@@ -1106,6 +1106,7 @@ export class GaussianSharedDevice extends TextureOwner{
   return true;
  }
  _compositeFloatAccum(target,viewport){
+  const t0=performance.now();
   const gl=this.gl,u=this.compositeUniforms;
   gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);
   gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
@@ -1156,6 +1157,7 @@ export class GaussianSharedDevice extends TextureOwner{
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,null);
   if(target?.wrap){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);}
   gl.activeTexture(gl.TEXTURE0);
+  this.lastCompositeMs=performance.now()-t0;
  }
  _disposeFloatAccum(){
   const gl=this.gl;

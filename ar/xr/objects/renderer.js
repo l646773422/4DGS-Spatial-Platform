@@ -127,7 +127,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.vrEnvironment=new XRVREnvironmentRenderer(this);
   }catch(error){this.consoles?.dispose();this.vrEnvironment?.dispose();this.objects?.dispose();super.dispose();throw error;}
   this.motions=new Map();this.ashOrigins=new WeakMap();this.stageEffects=new XRStageEffects(this);this.stageLighting=new XRStageLighting(this);this.modelQuality=modelQuality;
-  this.fusionMode=0;this.fusionSplitX=null;this.activeFusionMode=0;this.activeFusionPacket=null;this._stageFinishedInBg=false;
+  this.fusionMode=0;this.fusionSplitX=null;this._fusionModeOverride=null;this.activeFusionMode=0;this.activeFusionPacket=null;this._stageFinishedInBg=false;
   this.actorShadowEngine=null;this.actorShadowPayload=null;
   this.overlaysPrimed=false;this.primedOverlayCount=0;
   this.api={install:asset=>this.objects.add(asset),installAll:assets=>this.objects.addAll(assets),virtualHandStatus:()=>this.virtualHands.status,
@@ -168,11 +168,60 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  setFusionMode(mode){
   const m=typeof mode==='string'?({baseline:0,off:0,phase1:1,phase2:2,'phase1+2':2}[mode.toLowerCase()]??0):(Number(mode)|0);
-  this.fusionMode=Math.max(0,Math.min(2,m));
+  const next=Math.max(0,Math.min(2,m));
+  if(next!==this.fusionMode){
+   this.fusionMode=next;
+   this.qualityTimer?.resetSamples?.();
+  }
   return this.fusionMode;
  }
 
+ setFusionSplit(x){
+  if(x==null||x===false||x==='off'||x===''){
+   this.fusionSplitX=null;
+   return null;
+  }
+  const v=Number(x);
+  if(!Number.isFinite(v))return this.fusionSplitX;
+  this.fusionSplitX=Math.max(0.05,Math.min(0.95,v));
+  return this.fusionSplitX;
+ }
+
+ getFusionState(){
+  const names=['baseline','phase1','phase2'];
+  return {
+   mode:names[this.fusionMode]??'baseline',
+   modeIndex:this.fusionMode,
+   splitEnabled:this.fusionSplitX!=null,
+   splitX:this.fusionSplitX,
+   stageId:this.stage?.id??null,
+   hdr:!!this.desktopTarget?.hdr,
+   active:this.fusionMode>0
+  };
+ }
+
+ getFusionMetrics(){
+  const names=['baseline','phase1','phase2'];
+  const primaryDevice=this.motionFrames?.[0]?.actor?.renderer?.device;
+  const mrtBytes=primaryDevice?.accumNormalTex?(primaryDevice.textureBytes.get(primaryDevice.accumNormalTex)??0):0;
+  const shadowBytes=this.fusionMode>=1?(this.actorShadowEngine?.vramBytes??0):0;
+  const stageCalls=this.stage?.renderer?.info?.render?.calls??0;
+  const shadowCalls=this.fusionMode>=1?(this.actorShadowEngine?.lastDrawCalls??0):0;
+  return {
+   mode:names[this.fusionMode]??'baseline',
+   splitX:this.fusionSplitX,
+   gpuFrameMs:this.qualityTimer?.medianMs?.()??this.qualityTimer?.lastMs??null,
+   gpuSamples:this.qualityTimer?.recentMs?.length??0,
+   shadowPassMs:this.fusionMode>=1?(this.actorShadowEngine?.lastCpuMs??0):0,
+   compositeMs:primaryDevice?.lastCompositeMs??0,
+   vramBytes:shadowBytes+mrtBytes,
+   glError:this.gl?.getError?.()??0,
+   drawCalls:stageCalls+shadowCalls+(this.motionFrames?.length??0)+(this.overlayDrawCalls??0)
+  };
+ }
+
  _resolveFusionMode(scene){
+  if(this._fusionModeOverride!=null)return this._fusionModeOverride;
   if(!this.premiere||this.stage?.id==='empty')return 0;
   if(scene?.stageState?.opticsV2?.actorFusion===false)return 0;
   return this.fusionMode|0;
@@ -407,7 +456,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(reflOpt&&primary?.primary&&this.stage?.active&&this.stage.warmed){
    const {actor,animation}=primary;
    actor.renderer.optics?.releaseShadow();
-   const desiredFusion=this._resolveFusionMode(scene);
+   const desiredFusion=this.fusionSplitX!=null?this.fusionMode:this._resolveFusionMode(scene);
    if(desiredFusion>=1&&(scene.stageState?.reveal??1)>0&&(animation.opacity??1)>0.01){
     this.actorShadowEngine??=new ActorShadowEngine(this.gl,{desktop:!!this.desktopTarget&&!scene.picoPreview});
     const rig=getStageFusionRig(this.stage.id);
@@ -466,9 +515,44 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   // A negative epoch is diagnostic only. It can never feed a cold-start
   // timer result into AdaptiveQuality's steady-state policy.
   const epoch=scene.stageState?.adaptive?.sampleEpoch;
-  const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu?-1:0),scene.measureSegment);
+  const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu||this.desktopTarget?-1:0),scene.measureSegment);
   try{
-   const eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
+   const splitActive=!!(this.desktopTarget?.hdr&&this.stage?.warmed&&this.fusionSplitX!=null&&this.fusionMode>=1&&frame.views.length===1&&frame.views[0]?.viewport?.width>4);
+   let eyes;
+   if(splitActive){
+    const view=frame.views[0],v=view.viewport;
+    const splitPx=Math.max(1,Math.min(v.width-1,Math.round(v.width*this.fusionSplitX)));
+    const leftRect={x:v.x,y:v.y,width:splitPx,height:v.height};
+    const rightRect={x:v.x+splitPx,y:v.y,width:v.width-splitPx,height:v.height};
+    const gl=this.gl;
+    // Pass 1: Left half = Baseline (fusionMode = 0)
+    this._fusionModeOverride=0;
+    view._fusionScissor=leftRect;
+    try{
+     eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
+     // Pass 2: Right half = Target Fusion Mode (Phase 1 or Phase 1+2)
+     this._fusionModeOverride=this.fusionMode;
+     view._fusionScissor=rightRect;
+     gl.bindFramebuffer(gl.FRAMEBUFFER,this.desktopTarget.stageFramebuffer);
+     gl.disable(gl.SCISSOR_TEST);
+     gl.colorMask(true,true,true,true);gl.depthMask(true);
+     gl.clearColor(0,0,0,0);
+     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+     gl.viewport(v.x,v.y,v.width,v.height);
+     gl.enable(gl.SCISSOR_TEST);gl.scissor(rightRect.x,rightRect.y,rightRect.width,rightRect.height);
+     this.renderBackground(view,frame,scene,framebuffer);
+     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+     const depthTest=this.renderOpaque(view)===true;
+     const maxEye={width:v.width,height:v.height};
+     this.renderContent(view,frame,scene,{framebuffer,viewport:v,depthTest,maxEye});
+     gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+    }finally{
+     delete view._fusionScissor;
+     this._fusionModeOverride=null;
+    }
+   }else{
+    eyes=super.render({...frame,planes:scene.guides},scene,framebuffer);
+   }
    if(this.premiere&&this.stage?.warmed&&(this.motionFrames[0]?.actor.renderer.lastDrawStats.drawn||scene.cinemaLobby&&this.stage.pipelinePrimedKeys.size>0))
     this.stage.primed=true;
    return eyes;

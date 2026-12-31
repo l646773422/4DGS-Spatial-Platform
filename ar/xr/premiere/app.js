@@ -15,6 +15,7 @@ import {inspectLocalPlySequence,describeSequence} from '../../ply-sequence-sourc
 import {XRCrashRecorder} from '../objects/crash-recorder.js';
 import {loadPremiereCatalog,runPremierePreflight} from './preflight.js';
 import {apiURL,offline,singleShow,diagnosticField} from '../offline/api.js';
+import {mountFusionControls} from './fusion-controls.js';
 
 const $=id=>document.getElementById(id);
 const BUILD='premiere-v2-evidence-2';
@@ -128,6 +129,11 @@ let selected=shows.find(row=>row.id===requestedShow)??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics(BUILD);
 let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement,stressSweep=null,cinemaLaunch=false;
 let focus;
+const fusionControls=mountFusionControls({
+ getSession:()=>session,
+ rootEl:$('theatre'),
+ toolsEl:$('renderTools')
+});
 const cinemaSupported=()=>shows.length>1&&!emptyStageMode&&!stressSweepMode;
 const requestedSeq=params.get('seq');
 const emptyStageMode=params.get('emptyStage')==='1';
@@ -398,7 +404,7 @@ function close(record){
  $('output').style.cursor='';
  $('theatre').hidden=true;$('foyer').hidden=false;
  $('receipt').hidden=!measurement&&!trace?.entries;
- controls();$('credits').hidden=true;
+ controls();fusionControls.sync();$('credits').hidden=true;
  preferences();
  if(sweepSummary){
   const tag=(sweepSummary.sceneKind==='empty'?'空场景':sweepSummary.sceneKind)+' · '+sweepSummary.shLabel;
@@ -453,6 +459,7 @@ function update({clock,stageState,zone}){
  $('theatre').classList.toggle('blackout',!!s.blackStandby&&s.standby);
  remote?.frame();
  controls();
+ fusionControls.sync();
  if(s.inCinemaLobby){
   $('credits').hidden=true;
   const seat=$('seatNotice');
@@ -682,7 +689,7 @@ async function openDesktop(resume){
  const next=await runtime.desktop($('output'),{...options(),picoExact});
  if(!busy||runId!==recorder.runId){next.dispose();return;}
  next.renderer?.setSplatCutoff?.(xrGraphics.splatCutoff);
- session=next;recorder.captureGl(next.gl);
+ session=next;fusionControls.sync();recorder.captureGl(next.gl);
  recorder.startHeartbeat();controls();
  await next.scene.boot;
  if(next!==session||next.done)return;

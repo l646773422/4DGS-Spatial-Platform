@@ -181,13 +181,13 @@ export class FrameGpuMeter{
   this.gl=gl;
   this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
   this.supported=!!this.ext;
-  this.pending=[];this.free=[];
+  this.pending=[];this.free=[];this.recentMs=[];this.lastMs=null;
   this.frame=this.completed=this.disjoint=this.dropped=0;
  }
 
  begin(epoch,segment){
   const {gl,ext}=this;
-  if(!this.supported||!epoch||++this.frame%8!==0)return false;
+  if(!this.supported||!epoch||++this.frame%4!==0)return false;
   if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
    this.disjoint++;
    this.clear();
@@ -198,6 +198,11 @@ export class FrameGpuMeter{
    this.pending.shift();
    const ms=gl.getQueryParameter(old.query,gl.QUERY_RESULT)/1e6;
    this.free.push(old.query);
+   if(Number.isFinite(ms)&&ms>0){
+    this.lastMs=ms;
+    this.recentMs.push(ms);
+    if(this.recentMs.length>24)this.recentMs.shift();
+   }
    if(old.epoch===epoch&&Number.isFinite(ms)&&ms>0){
     this.sample=old.segment===undefined?{epoch,ms}:{epoch,ms,segment:old.segment};this.completed++;
    }else this.dropped++;
@@ -223,6 +228,12 @@ export class FrameGpuMeter{
   this.dropped+=this.pending.length;
   for(const entry of this.pending)this.gl.deleteQuery(entry.query);
   this.pending.length=0;
+ }
+ resetSamples(){this.recentMs.length=0;this.lastMs=null;}
+ medianMs(){
+  if(!this.recentMs.length)return this.lastMs;
+  const sorted=[...this.recentMs].sort((a,b)=>a-b);
+  return sorted[Math.floor(sorted.length/2)];
  }
 
  dispose(){
