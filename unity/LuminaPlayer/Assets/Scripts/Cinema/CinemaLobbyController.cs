@@ -591,11 +591,11 @@ namespace Lumina.Cinema
 
         private static List<string> BuildPriorityShowKeys()
         {
-            var keys = new List<string>(SpatialEnvStageRegistry.HeroStageIds.Length + LuminaBundleManifest.FlagshipShowIds.Length);
-            for (int i = 0; i < SpatialEnvStageRegistry.HeroStageIds.Length; i++)
-                keys.Add(SpatialEnvStageRegistry.HeroStageIds[i]);
+            var keys = new List<string>(LuminaBundleManifest.FlagshipShowIds.Length + SpatialEnvStageRegistry.HeroStageIds.Length);
             for (int i = 0; i < LuminaBundleManifest.FlagshipShowIds.Length; i++)
                 keys.Add(LuminaBundleManifest.FlagshipShowIds[i]);
+            for (int i = 0; i < SpatialEnvStageRegistry.HeroStageIds.Length; i++)
+                keys.Add(SpatialEnvStageRegistry.HeroStageIds[i]);
             return keys;
         }
 
@@ -618,8 +618,8 @@ namespace Lumina.Cinema
                 result.Add(new RemoteShowSummary { Id = "coastal-retreat", Title = "海岸别墅", StageId = "coastal-retreat" });
                 result.Add(new RemoteShowSummary { Id = "madagascar-island", Title = "马达加斯加", StageId = "madagascar-island" });
                 result.Add(new RemoteShowSummary { Id = "seychelles-beach", Title = "塞舌尔海湾", StageId = "seychelles-beach" });
-                result.Add(new RemoteShowSummary { Id = "celestial-pavilion", Title = "水月引", StageId = "celestial-pavilion" });
-                result.Add(new RemoteShowSummary { Id = "dunhuang-grotto", Title = "反弹琵琶", StageId = "dunhuang-grotto" });
+                result.Add(new RemoteShowSummary { Id = "snowfield-sunrise", Title = "雪原日出", StageId = "snowfield-sunrise" });
+                result.Add(new RemoteShowSummary { Id = "basketball-arena", Title = "鹏城篮球场", StageId = "basketball-arena" });
             }
             return result;
         }

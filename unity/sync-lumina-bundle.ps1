@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RepoRoot = "",
     [string]$OutputDir = "",
     [switch]$Clean
@@ -14,17 +14,21 @@ if (-not $OutputDir) {
 }
 
 $flagshipShows = @(
-    "celestial-pavilion",
     "yangshuo-karst",
     "xiata-ancient-path",
     "heidu-mountain",
     "coastal-retreat",
     "madagascar-island",
     "seychelles-beach",
-    "dunhuang-grotto"
+    "snowfield-sunrise",
+    "basketball-arena"
 )
 
-$defaultShowId = "celestial-pavilion"
+$defaultShowId = "yangshuo-karst"
+
+$showTitleOverrides = @{
+    "snowfield-sunrise" = "雪原日出"
+}
 
 $filesToSync = [System.Collections.Generic.List[string]]::new()
 $fileSources = @{}
@@ -110,12 +114,12 @@ function Add-AuthoritativeGsseqFile([string]$fileName, [string]$bundleRel) {
     }
 }
 
-# 1. Actor catalog + 3 authoritative Wave 2 .gsseq actors (read-only copy from dist/; old id01/menggu FTC placeholders removed)
+# 1. Actor catalog + 3 authoritative Wave 3 .gsseq actors (120k clean v4 Latin + Dunhuang Gold/Blue v4)
 Add-BundleRelFile "ar/content/catalog.json"
 $bundledActors = @(
-    @{ file = "LatinSolo_Cropped_v2.gsseq";      rel = "ar/content/actors/LatinSolo_Cropped_v2.gsseq" },
-    @{ file = "DH_Solo_PCG_gold_SH0_v4.gsseq";   rel = "ar/content/actors/DH_Solo_PCG_gold_SH0_v4.gsseq" },
-    @{ file = "DH_Solo_PCG_blue_SH0_v4.gsseq";   rel = "ar/content/actors/DH_Solo_PCG_blue_SH0_v4.gsseq" }
+    @{ file = "LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq"; rel = "ar/content/actors/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq" },
+    @{ file = "DH_Solo_PCG_gold_SH0_v4.gsseq";                   rel = "ar/content/actors/DH_Solo_PCG_gold_SH0_v4.gsseq" },
+    @{ file = "DH_Solo_PCG_blue_SH0_v4.gsseq";                   rel = "ar/content/actors/DH_Solo_PCG_blue_SH0_v4.gsseq" }
 )
 $bundledAltActors = [System.Collections.Generic.List[string]]::new()
 foreach ($a in $bundledActors) {
@@ -148,7 +152,8 @@ foreach ($stageId in $flagshipShows) {
     $showJson = Get-Content -Raw -Encoding UTF8 $showPath | ConvertFrom-Json
 
     $title = $stageId
-    if ($showJson.title) { $title = [string]$showJson.title }
+    if ($showTitleOverrides.ContainsKey($stageId)) { $title = [string]$showTitleOverrides[$stageId] }
+    elseif ($showJson.title) { $title = [string]$showJson.title }
     elseif ($showJson.programme -and $showJson.programme.title) { $title = [string]$showJson.programme.title }
 
     $audioSrc = $stageId

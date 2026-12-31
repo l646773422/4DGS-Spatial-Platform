@@ -27,20 +27,20 @@ namespace Lumina.Core
     public sealed class LuminaBundleManifest
     {
         public const int CurrentSchemaVersion = 1;
-        public const string DefaultShowIdFallback = "celestial-pavilion";
+        public const string DefaultShowIdFallback = "yangshuo-karst";
         public const string BundleFolderName = "LuminaBundle";
         public const string ManifestFileName = "bundle-manifest.json";
 
         public static readonly string[] FlagshipShowIds =
         {
-            "celestial-pavilion",
             "yangshuo-karst",
             "xiata-ancient-path",
             "heidu-mountain",
             "coastal-retreat",
             "madagascar-island",
             "seychelles-beach",
-            "dunhuang-grotto"
+            "snowfield-sunrise",
+            "basketball-arena"
         };
 
         public int SchemaVersion = CurrentSchemaVersion;

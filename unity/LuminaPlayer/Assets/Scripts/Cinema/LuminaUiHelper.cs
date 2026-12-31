@@ -98,7 +98,7 @@ namespace Lumina.Cinema
                 case "cyber-observatory":  return "赛博观象台";
                 case "neon-arena":         return "霓虹竞技场";
                 case "dunhuang-grotto":    return "敦煌莫高窟";
-                case "snowfield-sunrise":  return "冰原晨曦";
+                case "snowfield-sunrise":  return "雪原日出";
                 case "steppe-horizon":     return "苍茫草原";
                 case "snow-sunrise-16k":   return "雪原日出";
                 default:                   return "星穹剧场";

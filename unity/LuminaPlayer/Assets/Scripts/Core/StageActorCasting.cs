@@ -11,25 +11,26 @@ namespace Lumina.Core
         public ShowActorSource PrimarySource;
         public List<ShowActorSource> SwapRoster = new List<ShowActorSource>();
         public float DefaultHeightMeters = 1.6f;
+        public Float3 DefaultAnchorRh = new Float3(0f, 0f, 0f);
         public float ExtraYawDeg;
         public bool FilterIsolatedSplats;
     }
 
     /// <summary>
-    /// Single authoritative Wave 2 casting registry mapping all LUMINA stages to the 3 official .gsseq actors:
-    ///   - Tropical/Coastal stages (madagascar-island, seychelles-beach, coastal-retreat):
-    ///       LatinSolo_Cropped_v2.gsseq (single-actor solo; actor swap disabled)
-    ///   - All other stages (celestial-pavilion, yangshuo-karst, xiata-ancient-path, heidu-mountain,
-    ///     dunhuang-grotto, and every Stage 4A / online stage):
+    /// Single authoritative Wave 3 casting registry mapping all LUMINA stages to the 3 official .gsseq actors:
+    ///   - Tropical/Coastal stages (coastal-retreat, madagascar-island, seychelles-beach):
+    ///       LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq (120k clean single-actor solo; actor swap disabled)
+    ///   - All other stages (yangshuo-karst, xiata-ancient-path, heidu-mountain, snowfield-sunrise,
+    ///     basketball-arena, and every Stage 4A / online stage):
     ///       DH_Solo_PCG_gold_SH0_v4.gsseq <-> DH_Solo_PCG_blue_SH0_v4.gsseq (bidirectional frame-synced swap)
     /// </summary>
     public static class StageActorCasting
     {
         public const string SourceKindBundleGsseq = "bundle-gsseq";
 
-        public const string LatinSoloActorId = "latin-solo-cropped";
-        public const string LatinSoloFileName = "LatinSolo_Cropped_v2.gsseq";
-        public const string LatinSoloBundleRelPath = "ar/content/actors/LatinSolo_Cropped_v2.gsseq";
+        public const string LatinSoloActorId = "latin-solo-merge120k-clean";
+        public const string LatinSoloFileName = "LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq";
+        public const string LatinSoloBundleRelPath = "ar/content/actors/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq";
 
         public const string DunhuangGoldActorId = "dh-solo-gold";
         public const string DunhuangGoldFileName = "DH_Solo_PCG_gold_SH0_v4.gsseq";
@@ -87,9 +88,26 @@ namespace Lumina.Core
             MediaId = DunhuangBlueFileName
         };
 
+        /// <summary>
+        /// Stage-specific default actor anchor in Web RH coordinates (Unity LH negates Z).
+        /// For coastal-retreat, the round coffee table (m_hbbs_chaji_1) spans Unity LH Z in [-0.931, +0.257]
+        /// while the back sofa (m_hbbs_shafa_2) begins at Z = -2.310. Placing the dancer at RH (0, 0, +1.38)
+        /// -> Unity LH (0, 0, -1.38) places her 45cm clear in front of the coffee table and 93cm clear of the sofa,
+        /// eliminating lower-leg table clipping across all 550 dance frames.
+        /// </summary>
+        public static Float3 ResolveDefaultAnchorRh(string stageId)
+        {
+            if (string.Equals(stageId?.Trim(), "coastal-retreat", StringComparison.OrdinalIgnoreCase))
+            {
+                return new Float3(0f, 0f, 1.38f);
+            }
+            return new Float3(0f, 0f, 0f);
+        }
+
         public static StageActorCastingPlan ResolveForStage(string stageId)
         {
-            string normStage = string.IsNullOrWhiteSpace(stageId) ? "celestial-pavilion" : stageId.Trim();
+            string normStage = string.IsNullOrWhiteSpace(stageId) ? LuminaBundleManifest.DefaultShowIdFallback : stageId.Trim();
+            Float3 defaultAnchorRh = ResolveDefaultAnchorRh(normStage);
             if (IsLatinSoloStage(normStage))
             {
                 var latin = CreateLatinSoloSource();
@@ -101,6 +119,7 @@ namespace Lumina.Core
                     PrimarySource = latin,
                     SwapRoster = new List<ShowActorSource> { CreateLatinSoloSource() },
                     DefaultHeightMeters = 1.66f,
+                    DefaultAnchorRh = defaultAnchorRh,
                     ExtraYawDeg = 0f,
                     FilterIsolatedSplats = false
                 };
@@ -116,6 +135,7 @@ namespace Lumina.Core
                 PrimarySource = gold,
                 SwapRoster = new List<ShowActorSource> { CreateDunhuangGoldSource(), blue },
                 DefaultHeightMeters = 1.62f,
+                DefaultAnchorRh = defaultAnchorRh,
                 ExtraYawDeg = 0f,
                 FilterIsolatedSplats = false
             };
