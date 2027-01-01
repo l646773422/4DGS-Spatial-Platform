@@ -2,7 +2,8 @@
     [ValidateSet("test", "setup", "sync-bundle", "pc", "windows", "pico", "deploy-pico")]
     [string]$Action = "setup",
     [string]$UnityPath = "",
-    [switch]$SkipBundleSync
+    [switch]$SkipBundleSync,
+    [switch]$AutoSyncCos
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,8 +69,12 @@ function Invoke-BundleSync {
     if (-not (Test-Path -LiteralPath $SyncBundleScript)) {
         throw "Offline bundle sync script missing: $SyncBundleScript"
     }
+    $syncParams = @{ RepoRoot = $RepoRoot }
+    if ($AutoSyncCos) {
+        $syncParams.AutoSyncCos = $true
+    }
     $global:LASTEXITCODE = 0
-    & $SyncBundleScript -RepoRoot $RepoRoot
+    & $SyncBundleScript @syncParams
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
         throw "sync-lumina-bundle.ps1 failed with exit code $LASTEXITCODE"
     }

@@ -221,6 +221,11 @@ class CosAssetsTests(unittest.TestCase):
         self.assertEqual(actual_flagship, expected_flagship)
         self.assertEqual(actual_actors, expected_actors)
 
+        # build-lumina.ps1 must expose [switch]$AutoSyncCos and pass it through to sync-lumina-bundle.ps1.
+        build_ps1_text = (ROOT / "unity" / "build-lumina.ps1").read_text(encoding="utf-8")
+        self.assertRegex(build_ps1_text, r"\[switch\]\$AutoSyncCos")
+        self.assertIn("AutoSyncCos", build_ps1_text.split("function Invoke-BundleSync", 1)[1].split("if ($Action", 1)[0])
+
     def test_profile_isolation_all_excludes_actors_while_full_includes_actors(self):
         assets = {
             "ar/content/stages/yangshuo-karst/premiere/stage.glb": ("flagship", b"FLAGSHIP_GLB"),
