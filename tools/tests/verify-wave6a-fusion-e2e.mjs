@@ -29,6 +29,8 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
 const OUT_DIR = process.env.WAVE6A_OUT || 'D:/Projects/i3DV/4D-Editing-Results/test-results/wave6a-web-fusion';
+const POLISH_OUT_DIR = process.env.WAVE6_POLISH_OUT || 'D:/Projects/i3DV/4D-Editing-Results/test-results/wave6-polish-fixes';
+const POLISH_ONLY = process.argv.includes('--polish-only');
 const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_MODULE || 'D:/Projects/i3DV/4D-Editing-Results/dist/object-deps/playwright/package';
 const CHROME_PATH = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
@@ -137,6 +139,291 @@ function computeBrightnessStats(rgba) {
   };
 }
 
+function rectIntersectionArea(a, b) {
+  if (!a || !b) return 0;
+  const x = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  const y = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  return +(x * y).toFixed(2);
+}
+
+async function measureUiGeometry(page) {
+  return page.evaluate(() => {
+    const grab = sel => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const hidden = el.hidden || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0;
+      const r = el.getBoundingClientRect();
+      return {
+        sel,
+        hidden,
+        left: +r.left.toFixed(2),
+        top: +r.top.toFixed(2),
+        right: +r.right.toFixed(2),
+        bottom: +r.bottom.toFixed(2),
+        width: +r.width.toFixed(2),
+        height: +r.height.toFixed(2)
+      };
+    };
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      renderTools: grab('#renderTools'),
+      fusionBar: grab('#fusionBar'),
+      seatNotice: grab('#seatNotice'),
+      badgeLeft: grab('.fusion-badge-left'),
+      badgeRight: grab('.fusion-badge-right'),
+      overlayHidden: !!document.querySelector('#fusionSplitOverlay')?.hidden,
+      splitBtnDisabled: !!document.querySelector('#fusionSplitToggle')?.disabled,
+      splitBtnTitle: document.querySelector('#fusionSplitToggle')?.title || ''
+    };
+  });
+}
+
+function assertZeroUiOverlaps(geom, label) {
+  const vw = geom.viewport.width, vh = geom.viewport.height;
+  for (const key of ['renderTools', 'fusionBar', 'seatNotice', 'badgeLeft', 'badgeRight']) {
+    const r = geom[key];
+    assert.ok(r && !r.hidden && r.width > 0 && r.height > 0, `${label}: ${key} must be visible (${JSON.stringify(r)})`);
+    assert.ok(r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1,
+      `${label}: ${key} out of viewport ${vw}x${vh}: ${JSON.stringify(r)}`);
+  }
+  const pairs = [
+    ['badgeLeft', 'renderTools'],
+    ['badgeRight', 'renderTools'],
+    ['badgeLeft', 'seatNotice'],
+    ['badgeRight', 'seatNotice'],
+    ['badgeLeft', 'badgeRight'],
+    ['fusionBar', 'seatNotice']
+  ];
+  const overlaps = {};
+  for (const [a, b] of pairs) {
+    const area = rectIntersectionArea(geom[a], geom[b]);
+    overlaps[`${a}_vs_${b}`] = area;
+    assert.equal(area, 0, `${label}: UI overlap detected between ${a} (${JSON.stringify(geom[a])}) and ${b} (${JSON.stringify(geom[b])}): area=${area}`);
+  }
+  return overlaps;
+}
+
+async function openTheatrePage(context, origin, query) {
+  const page = await context.newPage();
+  const consoleErrors = [];
+  const pageErrors = [];
+  page.on('pageerror', err => pageErrors.push(err.stack || err.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error' || /GL_INVALID|INVALID_(ENUM|VALUE|OPERATION)|WebGL: too many errors|THREE\.WebGLProgram/i.test(msg.text())) {
+      consoleErrors.push(msg.text());
+    }
+  });
+  await page.goto(`${origin}/ar/xr/premiere.html${query}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForFunction(() => {
+    const btn = document.querySelector('#enter') || document.querySelector('#desktop');
+    return btn && !btn.disabled;
+  }, null, { timeout: 45000 });
+  const deskVisible = await page.isVisible('#desktop');
+  await page.click(deskVisible ? '#desktop' : '#enter');
+  await page.waitForFunction(() => {
+    const s = window.premiere?.session;
+    if (!s || s.done) return false;
+    const r = s.renderer;
+    const m = r?.motionFrames?.[0]?.actor?.metrics;
+    return r?.stage?.warmed && r?.stage?.primed && m?.ready && m?.drawnFrames >= 3;
+  }, null, { timeout: 90000 });
+  return { page, consoleErrors, pageErrors };
+}
+
+async function runPolishRegression(browser, origin) {
+  fs.mkdirSync(POLISH_OUT_DIR, { recursive: true });
+  const polishReport = {};
+
+  // A. Desktop 1280x720 HDR playback avoidance + DOM dirty-check + PICO 1:1 SDR guard
+  const deskCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  try {
+    const { page, consoleErrors, pageErrors } = await openTheatrePage(
+      deskCtx, origin, '?stage=yangshuo-karst&all=1&director=0&autoplay=1&fusionMode=phase2&fusionSplit=0.5'
+    );
+    await page.evaluate(() => {
+      const s = window.premiere.session;
+      s.scene.standby = false;
+      const d = s.scene.director;
+      const introEnd = d.clock.line?.introDuration ?? 10.5;
+      d.playing = false;
+      d.seek(introEnd + 3.0);
+      const seat = document.querySelector('#seatNotice');
+      if (seat) {
+        seat.removeAttribute('inert');
+        seat.setAttribute('aria-hidden', 'false');
+        seat.style.transition = 'none';
+        seat.style.opacity = '1';
+        seat.style.visibility = 'visible';
+        seat.style.transform = 'translate(-50%, 0)';
+      }
+    });
+    await waitFrames(page, 18);
+
+    const deskState = await page.evaluate(() => ({
+      state: window.__luminaFusion.getState(),
+      metrics: window.__luminaFusion.getMetrics()
+    }));
+    assert.equal(deskState.metrics.glError, 0, 'Desktop polish glError must be 0');
+    assert.equal(deskState.state.hdr, true);
+    assert.equal(deskState.state.splitSupported, true);
+    assert.equal(deskState.state.splitEnabled, true);
+    assert.equal(deskState.state.isXR, false);
+
+    const deskGeom = await measureUiGeometry(page);
+    assert.equal(deskGeom.overlayHidden, false, 'Desktop HDR split overlay must be visible');
+    assert.equal(deskGeom.splitBtnDisabled, false, 'Desktop HDR split button must be enabled');
+    const deskOverlaps = assertZeroUiOverlaps(deskGeom, 'Desktop 1280x720 playback');
+
+    // Verify 0 redundant DOM mutations across 24 live rendered frames
+    const steadyMutations = await page.evaluate(() => new Promise((resolve, reject) => {
+      const bar = document.querySelector('#fusionBar');
+      const ov = document.querySelector('#fusionSplitOverlay');
+      let count = 0;
+      const obs = new MutationObserver(list => { count += list.length; });
+      const opts = { attributes: true, childList: true, subtree: true, characterData: true };
+      obs.observe(bar, opts);
+      obs.observe(ov, opts);
+      const s = window.premiere.session;
+      const end = s.frameId + 24;
+      let ticks = 0;
+      const tick = () => {
+        if (s.frameId >= end) { obs.disconnect(); return resolve(count); }
+        if (++ticks > 300) { obs.disconnect(); return reject(new Error('MutationObserver wait stalled')); }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    assert.equal(steadyMutations, 0, `Expected 0 steady-state DOM mutations in fusion UI, got ${steadyMutations}`);
+
+    const deskShot = path.join(POLISH_OUT_DIR, 'desktop-1280x720-playback-avoidance.png');
+    await page.screenshot({ path: deskShot });
+
+    // Switch live to PICO 1:1 SDR via #renderMode button -> split overlay MUST hide & button disabled
+    await page.click('#renderMode');
+    await page.waitForFunction(() => {
+      const s = window.premiere?.session;
+      if (!s || s.done || s.target?.hdr !== false) return false;
+      const r = s.renderer;
+      const m = r?.motionFrames?.[0]?.actor?.metrics;
+      return r?.stage?.warmed && r?.stage?.primed && m?.ready && m?.drawnFrames >= 3;
+    }, null, { timeout: 90000 });
+    await waitFrames(page, 12);
+
+    const picoCheck = await page.evaluate(() => ({
+      state: window.__luminaFusion.getState(),
+      metrics: window.__luminaFusion.getMetrics(),
+      overlayHidden: !!document.querySelector('#fusionSplitOverlay')?.hidden,
+      splitBtnDisabled: !!document.querySelector('#fusionSplitToggle')?.disabled,
+      splitBtnTitle: document.querySelector('#fusionSplitToggle')?.title || ''
+    }));
+    assert.equal(picoCheck.metrics.glError, 0, `PICO 1:1 SDR glError=${picoCheck.metrics.glError}`);
+    assert.equal(picoCheck.state.hdr, false, 'PICO 1:1 must report hdr=false');
+    assert.equal(picoCheck.state.splitSupported, false, 'PICO 1:1 must report splitSupported=false');
+    assert.equal(picoCheck.state.splitEnabled, false, 'PICO 1:1 must report splitEnabled=false');
+    assert.equal(picoCheck.overlayHidden, true, 'PICO 1:1 must hide split overlay');
+    assert.equal(picoCheck.splitBtnDisabled, true, 'PICO 1:1 must disable split button');
+    assert.ok(picoCheck.splitBtnTitle.includes('PICO'), `Expected PICO tooltip, got: ${picoCheck.splitBtnTitle}`);
+
+    assert.deepEqual(consoleErrors, [], `Desktop/PICO polish console errors: ${consoleErrors.join('; ')}`);
+    assert.deepEqual(pageErrors, [], `Desktop/PICO polish page errors: ${pageErrors.join('; ')}`);
+
+    polishReport.desktop1280x720 = {
+      state: deskState.state,
+      glError: deskState.metrics.glError,
+      steadyDomMutations24Frames: steadyMutations,
+      geometry: deskGeom,
+      overlaps: deskOverlaps,
+      screenshot: deskShot
+    };
+    polishReport.pico1to1Sdr = picoCheck;
+    await page.close();
+
+    // B. Empty Stage guard (?emptyStage=1&fusionMode=phase2&fusionSplit=0.5)
+    const emptyRes = await openTheatrePage(
+      deskCtx, origin, '?stage=yangshuo-karst&emptyStage=1&all=1&director=0&autoplay=1&fusionMode=phase2&fusionSplit=0.5'
+    );
+    await waitFrames(emptyRes.page, 12);
+    const emptyCheck = await emptyRes.page.evaluate(() => ({
+      state: window.__luminaFusion.getState(),
+      metrics: window.__luminaFusion.getMetrics(),
+      overlayHidden: !!document.querySelector('#fusionSplitOverlay')?.hidden,
+      splitBtnDisabled: !!document.querySelector('#fusionSplitToggle')?.disabled,
+      splitBtnTitle: document.querySelector('#fusionSplitToggle')?.title || ''
+    }));
+    assert.equal(emptyCheck.metrics.glError, 0, `Empty stage glError=${emptyCheck.metrics.glError}`);
+    assert.equal(emptyCheck.state.stageId, 'empty');
+    assert.equal(emptyCheck.state.splitSupported, false, 'Empty stage must report splitSupported=false');
+    assert.equal(emptyCheck.state.splitEnabled, false, 'Empty stage must report splitEnabled=false');
+    assert.equal(emptyCheck.overlayHidden, true, 'Empty stage must hide split overlay');
+    assert.equal(emptyCheck.splitBtnDisabled, true, 'Empty stage must disable split button');
+    assert.ok(emptyCheck.splitBtnTitle.includes('空场景'), `Expected empty-stage tooltip, got: ${emptyCheck.splitBtnTitle}`);
+    assert.deepEqual(emptyRes.consoleErrors, [], `Empty stage console errors: ${emptyRes.consoleErrors.join('; ')}`);
+    assert.deepEqual(emptyRes.pageErrors, [], `Empty stage page errors: ${emptyRes.pageErrors.join('; ')}`);
+    polishReport.emptyStage = emptyCheck;
+    await emptyRes.page.close();
+  } finally {
+    await deskCtx.close();
+  }
+
+  // C. Narrow mobile viewport 390x844 playback avoidance
+  const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  try {
+    const { page, consoleErrors, pageErrors } = await openTheatrePage(
+      mobileCtx, origin, '?stage=yangshuo-karst&all=1&director=0&autoplay=1&fusionMode=phase2&fusionSplit=0.5'
+    );
+    await page.evaluate(() => {
+      const s = window.premiere.session;
+      s.scene.standby = false;
+      const d = s.scene.director;
+      const introEnd = d.clock.line?.introDuration ?? 10.5;
+      d.playing = false;
+      d.seek(introEnd + 3.0);
+      const seat = document.querySelector('#seatNotice');
+      if (seat) {
+        seat.removeAttribute('inert');
+        seat.setAttribute('aria-hidden', 'false');
+        seat.style.transition = 'none';
+        seat.style.opacity = '1';
+        seat.style.visibility = 'visible';
+        seat.style.transform = 'translate(-50%, 0)';
+      }
+    });
+    await waitFrames(page, 18);
+
+    const mobState = await page.evaluate(() => ({
+      state: window.__luminaFusion.getState(),
+      metrics: window.__luminaFusion.getMetrics()
+    }));
+    assert.equal(mobState.metrics.glError, 0, 'Mobile 390x844 glError must be 0');
+    assert.equal(mobState.state.splitSupported, true);
+    assert.equal(mobState.state.splitEnabled, true);
+
+    const mobGeom = await measureUiGeometry(page);
+    assert.equal(mobGeom.overlayHidden, false);
+    const mobOverlaps = assertZeroUiOverlaps(mobGeom, 'Mobile 390x844 playback');
+    assert.deepEqual(consoleErrors, [], `Mobile 390x844 console errors: ${consoleErrors.join('; ')}`);
+    assert.deepEqual(pageErrors, [], `Mobile 390x844 page errors: ${pageErrors.join('; ')}`);
+
+    const mobShot = path.join(POLISH_OUT_DIR, 'mobile-390x844-playback-avoidance.png');
+    await page.screenshot({ path: mobShot });
+    polishReport.mobile390x844 = {
+      state: mobState.state,
+      glError: mobState.metrics.glError,
+      geometry: mobGeom,
+      overlaps: mobOverlaps,
+      screenshot: mobShot
+    };
+    await page.close();
+  } finally {
+    await mobileCtx.close();
+  }
+
+  fs.writeFileSync(path.join(POLISH_OUT_DIR, 'polish-metrics.json'), JSON.stringify(polishReport, null, 2));
+  console.log(`[Wave6 Polish E2E] PASS: desktop 1280x720 (0 overlaps, 0 steady DOM mutations), PICO 1:1 SDR guard, Empty Stage guard, mobile 390x844 (0 overlaps), glError=0`);
+  return polishReport;
+}
+
 (async () => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const port = await findFreePort();
@@ -167,7 +454,7 @@ function computeBrightnessStats(rgba) {
     const results = [];
     let gpuRenderer = 'unknown';
 
-    for (const stage of STAGES) {
+    for (const stage of (POLISH_ONLY ? [] : STAGES)) {
       const page = await context.newPage();
       const consoleErrors = [];
       const pageErrors = [];
@@ -330,14 +617,18 @@ function computeBrightnessStats(rgba) {
         `${stage.id} Phase 1+2 vs Phase 1 diff too small (relighting/rim ineffective?): ${JSON.stringify(diffP2vsP1)}`);
     }
 
+    const polish = await runPolishRegression(browser, origin);
+
     const summary = {
       timestamp: new Date().toISOString(),
       gpuRenderer,
       outDir: OUT_DIR,
-      stages: results
+      polishOutDir: POLISH_OUT_DIR,
+      stages: results,
+      polish
     };
     fs.writeFileSync(path.join(OUT_DIR, 'metrics.json'), JSON.stringify(summary, null, 2));
-    console.log(`PASS: verify-wave6a-fusion-e2e (${results.length} stages, GPU=${gpuRenderer}, metrics saved to ${path.join(OUT_DIR, 'metrics.json')})`);
+    console.log(`PASS: verify-wave6a-fusion-e2e (${results.length} stages + polish suite, GPU=${gpuRenderer}, metrics saved to ${path.join(OUT_DIR, 'metrics.json')})`);
   } finally {
     await browser?.close();
     server.kill();

@@ -162,14 +162,176 @@ function fibonacciSphere(n = 128) {
   const cz = m[2] * 0.1 + m[6] * 0 + m[10] * -0.2 + m[14];
   assert.ok(Math.abs(cx) < 0.8 && Math.abs(cy) < 0.8 && Math.abs(cz) < 0.8, `Actor foot clip out of shadow box: ${[cx, cy, cz]}`);
 
-  // 5. URL parameter parser
+  // 5. Calibrated classic stages (celestial-pavilion & dunhuang-grotto) must NOT fall back to default
+  const pavRig = getStageFusionRig('celestial-pavilion');
+  const grottoRig = getStageFusionRig('dunhuang-grotto');
+  assert.equal(pavRig.stageId, 'celestial-pavilion');
+  assert.equal(pavRig.waterCutoffY, -0.35, 'celestial-pavilion must enable water shadow cutoff');
+  assert.ok(pavRig.fresnelRimColor[2] > pavRig.fresnelRimColor[0], 'celestial-pavilion moonlight rim must be cool-tinted');
+  assert.equal(grottoRig.stageId, 'dunhuang-grotto');
+  assert.ok(grottoRig.sunColor[0] > grottoRig.sunColor[2], 'dunhuang-grotto sandstone/lamp key must be warm-tinted');
+
+  // 6. URL parameter parser
   assert.deepStrictEqual(ctrlMod.parseFusionParams(''), { mode: 'phase2', modeIndex: 2, splitX: null });
   assert.deepStrictEqual(ctrlMod.parseFusionParams('?fusionMode=baseline'), { mode: 'baseline', modeIndex: 0, splitX: null });
   assert.deepStrictEqual(ctrlMod.parseFusionParams('?fusionMode=phase1&fusionSplit=0.5'), { mode: 'phase1', modeIndex: 1, splitX: 0.5 });
   assert.deepStrictEqual(ctrlMod.parseFusionParams('?fusionMode=phase2&fusionSplit=0.99'), { mode: 'phase2', modeIndex: 2, splitX: 0.95 });
   assert.deepStrictEqual(ctrlMod.parseFusionParams('?fusionMode=phase2&fusionSplit=0'), { mode: 'phase2', modeIndex: 2, splitX: null });
 
-  console.log(`PASS: wave6a-fusion-rig (${REQUIRED_STAGES.length} stages, JSON===JS, SH9 positive-definite/clamped, shadow frame orthonormal, params ok)`);
+  // 7. WebXR fusion initialization state, getFusionState().splitSupported contract & DOM dirty-check
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'ar/xr/objects/renderer.js'), 'utf8');
+  assert.ok(!/this\.fusionMode\s*=\s*this\.desktopTarget\s*&&\s*!this\.picoPreview\s*\?\s*2\s*:\s*0/.test(rendererSrc),
+    'enablePremiere must not force WebXR fusionMode=0');
+  assert.ok(rendererSrc.includes('splitSupported=Boolean(hdr&&stageWarmed&&stageId!==\'empty\'&&!isXR)'),
+    'getFusionState must compute exact splitSupported predicate');
+
+  const { XRObjectRenderer } = await import(pathToFileURL(path.join(ROOT, 'ar/xr/objects/renderer.js')).href);
+  const proto = XRObjectRenderer.prototype;
+  const makeRendererStub = ({ desktopTarget = null, picoPreview = false, stage = { id: 'yangshuo-karst', warmed: true } } = {}) => {
+    const stub = Object.create(proto);
+    stub.motions = new Map();
+    stub.stage = null;
+    stub.desktopTarget = desktopTarget;
+    stub.picoPreview = picoPreview;
+    stub.api = {};
+    stub.snapCharge = { ensureProgram() {} };
+    stub.snapImpact = { ensureTextures() {} };
+    stub.realityRip = { ensureProgram() {} };
+    stub.portals = { ensureProgram() {} };
+    stub.palmMenuButton = { ensureTextures() {} };
+    stub.telekinesis = { ensureTextures() {} };
+    stub.fusionMode = 0;
+    stub.fusionSplitX = null;
+    stub._fusionModeOverride = null;
+    stub.enablePremiere({ mirrorHeights: {} });
+    stub.stage = stage;
+    return stub;
+  };
+
+  // 7a. WebXR headset renderer defaults to fusionMode=2, isXR=true, splitSupported=false
+  const xrStub = makeRendererStub({ desktopTarget: null, picoPreview: false, stage: { id: 'yangshuo-karst', warmed: true } });
+  assert.equal(xrStub.fusionMode, 2, 'WebXR renderer must initialize fusionMode=2 after enablePremiere');
+  assert.equal(xrStub._resolveFusionMode({ stageState: { opticsV2: { actorFusion: true } } }), 2);
+  assert.equal(xrStub._resolveFusionMode({ stageState: { opticsV2: { actorFusion: false } } }), 0);
+  xrStub.setFusionSplit(0.5);
+  const xrState = xrStub.getFusionState();
+  assert.deepStrictEqual(
+    { mode: xrState.mode, isXR: xrState.isXR, hdr: xrState.hdr, splitSupported: xrState.splitSupported, splitEnabled: xrState.splitEnabled, splitX: xrState.splitX, stageId: xrState.stageId, active: xrState.active },
+    { mode: 'phase2', isXR: true, hdr: false, splitSupported: false, splitEnabled: false, splitX: null, stageId: 'yangshuo-karst', active: true }
+  );
+
+  // 7b. Desktop HDR vs PICO 1:1 SDR vs Empty Stage splitSupported contract
+  const hdrStub = makeRendererStub({ desktopTarget: { hdr: true }, stage: { id: 'yangshuo-karst', warmed: true } });
+  hdrStub.setFusionSplit(0.5);
+  assert.equal(hdrStub.getFusionState().splitSupported, true);
+  assert.equal(hdrStub.getFusionState().splitEnabled, true);
+  assert.equal(hdrStub.getFusionState().splitX, 0.5);
+
+  const picoStub = makeRendererStub({ desktopTarget: { hdr: false }, picoPreview: true, stage: { id: 'yangshuo-karst', warmed: true } });
+  picoStub.setFusionSplit(0.5);
+  assert.equal(picoStub.getFusionState().hdr, false);
+  assert.equal(picoStub.getFusionState().splitSupported, false);
+  assert.equal(picoStub.getFusionState().splitEnabled, false);
+  assert.equal(picoStub.getFusionState().splitX, null);
+
+  const emptyStub = makeRendererStub({ desktopTarget: { hdr: true }, stage: { id: 'empty', warmed: true } });
+  emptyStub.setFusionSplit(0.5);
+  assert.equal(emptyStub.getFusionState().splitSupported, false);
+  assert.equal(emptyStub.getFusionState().splitEnabled, false);
+  assert.equal(emptyStub.getFusionState().active, false);
+  assert.equal(emptyStub._resolveFusionMode({ stageState: { opticsV2: { actorFusion: true } } }), 0);
+
+  // 7c. fusion-controls WebXR sync + !splitSupported disable + DOM dirty-check (0 writes on repeat sync)
+  let domWrites = 0;
+  const makeEl = (tag = 'div') => {
+    const attrs = new Map();
+    const children = [];
+    let _hidden = false, _disabled = false, _title = '', _text = '', _left = '';
+    const style = {
+      get left() { return _left; },
+      set left(v) { domWrites++; _left = v; }
+    };
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: '', className: '', type: '', dataset: {}, style, children,
+      get hidden() { return _hidden; },
+      set hidden(v) { domWrites++; _hidden = !!v; },
+      get disabled() { return _disabled; },
+      set disabled(v) { domWrites++; _disabled = !!v; },
+      get title() { return _title; },
+      set title(v) { domWrites++; _title = String(v); },
+      get textContent() { return _text; },
+      set textContent(v) { domWrites++; _text = String(v); },
+      set innerHTML(v) { this._html = v; },
+      setAttribute(k, v) { domWrites++; attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { domWrites++; attrs.delete(k); },
+      append(...nodes) { children.push(...nodes); },
+      prepend(...nodes) { children.unshift(...nodes); },
+      addEventListener() {},
+      querySelector(sel) {
+        if (!this._q) this._q = new Map();
+        if (!this._q.has(sel)) this._q.set(sel, makeEl('div'));
+        return this._q.get(sel);
+      }
+    };
+    return el;
+  };
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  try {
+    globalThis.document = { createElement: tag => makeEl(tag), body: makeEl('body') };
+    globalThis.location = { search: '?fusionMode=phase1&fusionSplit=0.5' };
+    let activeRenderer = hdrStub;
+    let actorFusionFlag = true;
+    const rootEl = makeEl('div'), toolsEl = makeEl('div');
+    const ctrl = ctrlMod.mountFusionControls({
+      getSession: () => (activeRenderer === hdrStub || activeRenderer === picoStub ? { renderer: activeRenderer, scene: { inCinemaLobby: false } } : null),
+      getRenderer: () => activeRenderer,
+      getActorFusion: () => actorFusionFlag,
+      rootEl,
+      toolsEl
+    });
+    const overlayEl = rootEl.children[0];
+    const barEl = toolsEl.children[0];
+    const splitBtnEl = barEl.children[barEl.children.length - 1];
+
+    // Desktop HDR: sync attaches renderer, enables split & shows overlay
+    ctrl.sync();
+    assert.equal(hdrStub.fusionMode, 1);
+    assert.equal(overlayEl.hidden, false);
+    assert.equal(splitBtnEl.disabled, false);
+
+    // Dirty-check: 10 repeated sync() calls must perform ZERO DOM writes
+    const writesBefore = domWrites;
+    for (let i = 0; i < 10; i++) ctrl.sync();
+    assert.equal(domWrites, writesBefore, `Repeated sync() caused ${domWrites - writesBefore} redundant DOM writes`);
+
+    // Switch to PICO 1:1 SDR: overlay hidden & split button disabled with explanation
+    activeRenderer = picoStub;
+    ctrl.sync();
+    assert.equal(overlayEl.hidden, true, 'PICO 1:1 SDR must hide split overlay');
+    assert.equal(splitBtnEl.disabled, true, 'PICO 1:1 SDR must disable split button');
+    assert.ok(splitBtnEl.title.includes('PICO'), `Unexpected PICO tooltip: ${splitBtnEl.title}`);
+
+    // Enter WebXR with actorFusion=true: inherits desktop phase1 mode, split disabled
+    activeRenderer = xrStub;
+    ctrl.sync();
+    assert.equal(xrStub.fusionMode, 1, 'WebXR must inherit desktop-selected phase1 fusionMode');
+    assert.equal(xrStub.fusionSplitX, null, 'WebXR must clear fusionSplitX');
+    assert.equal(overlayEl.hidden, true);
+    assert.equal(splitBtnEl.disabled, true);
+
+    // Toggle actorFusion=false in XR graphics settings: drops to baseline (0)
+    actorFusionFlag = false;
+    ctrl.sync();
+    assert.equal(xrStub.fusionMode, 0, 'WebXR actorFusion=false must force fusionMode=0');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.location = prevLoc;
+  }
+
+  console.log(`PASS: wave6a-fusion-rig (${REQUIRED_STAGES.length} stages, JSON===JS, SH9 positive-definite/clamped, shadow frame orthonormal, WebXR sync & DOM dirty-check ok)`);
 })().catch(err => {
   console.error(err);
   process.exitCode = 1;
