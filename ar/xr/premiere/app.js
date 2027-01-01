@@ -128,9 +128,11 @@ const trace=['1','lan'].includes(traceMode)?
 let selected=shows.find(row=>row.id===requestedShow)??shows[0];
 const audio=new PremiereAudio(),diagnostics=new SessionDiagnostics(BUILD);
 let preferred=null,mode=null,session,immersive,runtime,busy=false,measurement,stressSweep=null,cinemaLaunch=false;
-let focus;
+let focus,xrRenderer=null;
 const fusionControls=mountFusionControls({
  getSession:()=>session,
+ getRenderer:()=>xrRenderer??session?.renderer??null,
+ getActorFusion:()=>xrGraphics.actorFusion!==false,
  rootEl:$('theatre'),
  toolsEl:$('renderTools')
 });
@@ -373,7 +375,7 @@ function close(record){
    stageTarget:stage?.stageTarget??null};
  }
  release(record,'desktop-release',()=>session?.dispose(secondary));session=null;
- immersive=null;
+ immersive=null;xrRenderer=null;
  release(record,'audio-release',()=>audio.releaseVenue());
  release(record,'trace-stop',()=>trace?.stop());
  const sweepSummary=stressSweep?stressSweep.report():null;
@@ -552,8 +554,9 @@ function options(){
   getGraphicsStatus:()=>host.getGraphicsStatus(),
   onGraphicsChange(next){
    xrGraphics=saveXrGraphics(next);
-   const r=host.renderer??session?.renderer;
+   const r=xrRenderer??host.renderer??session?.renderer;
    r?.setSplatCutoff?.(xrGraphics.splatCutoff);
+   fusionControls.sync();
    const res=host.reconfigureGraphics({
     renderScale:xrGraphics.renderScale,
     antialias:xrGraphics.msaa,
@@ -636,7 +639,9 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   recorder.startHeartbeat();
   measurement=new XRMeasurement();
   const renderer=host.renderer;
+  xrRenderer=renderer;
   renderer.setSplatCutoff?.(xrGraphics.splatCutoff);
+  fusionControls.sync();
   renderer.resourceEvent=measurement.resource.bind(measurement,renderer);
   diagnostics.current.refreshHz=host.session?.frameRate??null;
   selectCadence(host.session,diagnostics.current);
@@ -650,6 +655,7 @@ const host=new WebXRSessionHost($('immersive'),diagnostics,{
   immersive?.dispose();
  },
  end(record){
+  xrRenderer=null;
   retry.hidden=!focus?.offerRetry;
   focus=null;
   close(record);

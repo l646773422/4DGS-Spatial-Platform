@@ -25,6 +25,8 @@ const REQUIRED_STAGES = [
   'basketball-arena',
   'minimalist-black',
   'beachfront-cinema',
+  'celestial-pavilion',
+  'dunhuang-grotto',
   'mr-passthrough'
 ];
 

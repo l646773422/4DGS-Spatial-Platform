@@ -163,7 +163,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
    this.prefetch={content,source};
   };
   this.api.setSplatCutoff=value=>this.setSplatCutoff(value);
-  this.fusionMode=this.desktopTarget&&!this.picoPreview?2:0;
+  this.fusionMode=2;
  }
 
  setFusionMode(mode){
@@ -189,14 +189,22 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
 
  getFusionState(){
   const names=['baseline','phase1','phase2'];
+  const isXR=!this.desktopTarget;
+  const hdr=!!this.desktopTarget?.hdr;
+  const stageId=this.stage?.id??null;
+  const stageWarmed=!!this.stage?.warmed;
+  const splitSupported=Boolean(hdr&&stageWarmed&&stageId!=='empty'&&!isXR);
+  const splitEnabled=Boolean(splitSupported&&this.fusionSplitX!=null&&this.fusionMode>=1);
   return {
    mode:names[this.fusionMode]??'baseline',
    modeIndex:this.fusionMode,
-   splitEnabled:this.fusionSplitX!=null,
-   splitX:this.fusionSplitX,
-   stageId:this.stage?.id??null,
-   hdr:!!this.desktopTarget?.hdr,
-   active:this.fusionMode>0
+   splitEnabled,
+   splitSupported,
+   splitX:splitEnabled?this.fusionSplitX:null,
+   stageId,
+   hdr,
+   isXR,
+   active:this.fusionMode>0&&stageId!=='empty'
   };
  }
 
@@ -456,7 +464,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   if(reflOpt&&primary?.primary&&this.stage?.active&&this.stage.warmed){
    const {actor,animation}=primary;
    actor.renderer.optics?.releaseShadow();
-   const desiredFusion=this.fusionSplitX!=null?this.fusionMode:this._resolveFusionMode(scene);
+   const desiredFusion=this._resolveFusionMode(scene);
    if(desiredFusion>=1&&(scene.stageState?.reveal??1)>0&&(animation.opacity??1)>0.01){
     this.actorShadowEngine??=new ActorShadowEngine(this.gl,{desktop:!!this.desktopTarget&&!scene.picoPreview});
     const rig=getStageFusionRig(this.stage.id);
@@ -517,7 +525,7 @@ export class XRObjectRenderer extends SpatialOverlayRenderer {
   const epoch=scene.stageState?.adaptive?.sampleEpoch;
   const sampled=this.qualityTimer?.begin(epoch||(this.traceWarmGpu||this.desktopTarget?-1:0),scene.measureSegment);
   try{
-   const splitActive=!!(this.desktopTarget?.hdr&&this.stage?.warmed&&this.fusionSplitX!=null&&this.fusionMode>=1&&frame.views.length===1&&frame.views[0]?.viewport?.width>4);
+   const splitActive=!!(this.desktopTarget?.hdr&&this.stage?.warmed&&this.stage?.id!=='empty'&&this.fusionSplitX!=null&&this.fusionMode>=1&&frame.views.length===1&&frame.views[0]?.viewport?.width>4);
    let eyes;
    if(splitActive){
     const view=frame.views[0],v=view.viewport;
