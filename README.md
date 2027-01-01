@@ -137,16 +137,84 @@ Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子
 - **转换工具 / 蓝图校验 / 自动化测试**：Node.js（推荐 Node.js 24，支持 JSON 模块导入）；可选 NVIDIA CUDA Toolkit（`nvcc`）用于 CLI CUDA GPU 矩匹配加速。
 - **Unity Native Player（按需）**：Unity 6 LTS（`6000.0.85f2`，Windows Standalone 与 Android IL2CPP 模块）、.NET SDK（运行 C# 单测），以及 Android Platform Tools（`adb`，用于 PICO 部署）。
 
-### 0. 同步外置重资产（腾讯云 COS）
+### 0. 重资产更新、同步与回滚手册（COS 工作流）
 
-为保持 Git 仓库轻量，舞台 GLB/HDR/4DV、16K 天空盒、MediaPipe 模型与源工程文件由腾讯云 COS 按内容寻址分发（清单见 `tools/assets/cos-assets.manifest.json`）。首次克隆后按需一键拉取：
+舞台 GLB/HDR/4DV、16K 天空盒、MediaPipe 模型与源工程文件不随 Git 历史分发，由腾讯云 COS 按不可变内容寻址存储（键格式 `4d-editing/repo-assets/sha256/<sha256>/<basename>`，清单位于 [`tools/assets/cos-assets.manifest.json`](tools/assets/cos-assets.manifest.json)）。同步工具位于 [`tools/assets/sync-cos-assets.py`](tools/assets/sync-cos-assets.py)。
+
+#### 新克隆仓库拉取资产
+
+按开发场景选择 profile 或指定单个舞台拉取。在 Git worktree 中执行 `pull` 时，工具会优先从主仓缓存按 SHA-256 本地复制，零公网流量。
 
 ```powershell
-# 仅拉取 Unity 8 套旗舰舞台资产（推荐 Unity 开发 / 打包）
+# 仅拉取 Unity 8 套旗舰舞台资产（Unity 开发与打包）
 python tools/assets/sync-cos-assets.py pull --profile flagship
 
-# 拉取全部 Web 舞台、16K 天空盒、MediaPipe 与源工程文件（完整离线运行与回归验证）
+# 拉取全部重资产（完整 Web 舞台、16K 天空盒、MediaPipe 与源工程文件）
 python tools/assets/sync-cos-assets.py pull --profile all
+
+# 只拉取单个舞台资产
+python tools/assets/sync-cos-assets.py pull --stage yangshuo-karst
+```
+
+#### 更新重资产并发布（单命令原子闭环）
+
+替换或重烘焙本地重资产后，先查看漂移状态，再用 `publish` 一键发布。`publish` 严格按「上传不可变新对象 -> COS 远端 `HEAD` 与字节数核验 -> 原子更新 `cos-assets.manifest.json` -> 自动同步 `ar/content/stages/catalog.json` 等索引」顺序执行。任意一步上传或核验失败都不会改写 manifest，旧版本对象永久保留在 COS。
+
+```powershell
+# 1. 查看本地改动、缺失、新增未纳入资产与 catalog.json 漂移
+python tools/assets/sync-cos-assets.py status --profile all
+
+# 2. 预演发布计划（不写入 COS 与 manifest）
+python tools/assets/sync-cos-assets.py publish --dry-run
+
+# 3. 定向发布单个更新的舞台资产（默认自动同步 catalog.json）
+python tools/assets/sync-cos-assets.py publish ar/content/stages/yangshuo-karst/premiere/stage.glb
+
+# 4. 按终端提示提交清单与目录变更
+git add tools/assets/cos-assets.manifest.json ar/content/stages/catalog.json
+git commit -m "chore(assets): publish updated COS assets"
+```
+
+#### 团队成员同步更新与切历史提交回滚
+
+`git pull` 获取新版 `cos-assets.manifest.json` 或 `git checkout <old-commit>` 切回历史提交后，执行一次 `pull` 即可完成升级或回滚。工具会对比本机状态记录 `.git/cos-synced-state.json` 与 Git 历史清单，自动识别已发布的旧版本并平滑切换，无需加 `--force`。
+
+```powershell
+# 1. 拉取远端提交或切回历史提交
+git pull
+# 或：git checkout <old-commit>
+
+# 2. 自动升级或回滚到当前提交对应的 COS 资产版本
+python tools/assets/sync-cos-assets.py pull --profile all
+```
+
+#### 防误覆盖保护（Safe Pull）
+
+如果本地文件包含尚未 `publish` 的手改内容，默认 `pull` 会拒绝覆盖并返回非零退出码（`CONFLICT_LOCAL_MODIFIED`）。按需要选择以下三种处理方式之一：
+
+```powershell
+# 方式 A（推荐）：先将本地改动发布到 COS
+python tools/assets/sync-cos-assets.py publish
+
+# 方式 B：将本地改动备份为 <文件名>.local-bak.<时间戳> 后再覆盖
+python tools/assets/sync-cos-assets.py pull --profile all --backup
+
+# 方式 C：确认丢弃本地改动，强制以 manifest 版本覆盖
+python tools/assets/sync-cos-assets.py pull --profile all --force
+```
+
+#### 远端审计、断链核验与本地防呆 Git 钩子
+
+```powershell
+# 只读盘点 COS 桶中当前在用对象与历史回滚版本占用（绝不删除任何远端对象）
+python tools/assets/sync-cos-assets.py audit-remote
+
+# 核验当前 manifest（或相对于 origin/main 的变更条目）在 COS 均存在且字节数一致
+python tools/assets/sync-cos-assets.py verify-remote --base-ref origin/main
+
+# 安装本地 Git 钩子（pre-commit 拦截 git add -f 重二进制与非法 manifest；pre-push 拦截未发布修改与 COS 断链）
+python tools/assets/install-git-hooks.py --install
+python tools/assets/install-git-hooks.py --check
 ```
 
 ### 1. 纯静态打开 GSSEQ 查看器与清理工作台（零后端依赖）
