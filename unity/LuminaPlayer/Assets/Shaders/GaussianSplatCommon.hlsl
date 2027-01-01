@@ -99,6 +99,14 @@ float3 EvaluateSh(StructuredBuffer<float> shBuffer, uint splatIdx, float3 d, uin
     return c;
 }
 
+// Wave 7 (Clean-Room): Exact opacity-dependent Gaussian truncation multiplier in sigma units.
+// Returns 0 when effAlpha <= 1/255 (vertex-culled); otherwise min(3.0, sqrt(2 * ln(max(effAlpha * 255, 1.0001)))).
+float ComputeOpacityCutoffSigma(float effAlpha)
+{
+    if (effAlpha <= (1.0 / 255.0)) return 0.0;
+    return min(3.0, sqrt(2.0 * log(max(effAlpha * 255.0, 1.0001))));
+}
+
 float3 SrgbToLinearExact(float3 c)
 {
     float3 lo = c / 12.92;

@@ -213,4 +213,57 @@ namespace Lumina.Core
             }
         }
     }
+
+    /// <summary>
+    /// Wave 7 (Clean-Room): Exact opacity-dependent Gaussian truncation radius (cutoffSigma)
+    /// and tight Oriented Bounding Quad area math, matching GaussianSplatCommon.hlsl and GaussianSplatRender.shader.
+    /// </summary>
+    public static class GaussianOpacityCutoffMath
+    {
+        public const float MinVisibleAlpha = 1f / 255f;
+        public const float MaxCutoffSigma = 3.0f;
+        public const float MinSubpixelHalfExtentPx = 0.05f;
+
+        /// <summary>
+        /// Computes exact sigma-space cutoff radius where alpha * exp(-0.5 * r^2) = 1/255, clamped at 3.0 sigma.
+        /// Returns 0 when alpha &lt;= 1/255 (culled in vertex shader with zero fragment rasterization).
+        /// </summary>
+        public static float ComputeCutoffSigma(float alpha)
+        {
+            if (!float.IsFinite(alpha) || alpha <= MinVisibleAlpha) return 0f;
+            float raw = MathF.Sqrt(2f * MathF.Log(MathF.Max(alpha * 255f, 1.0001f)));
+            return MathF.Min(MaxCutoffSigma, raw);
+        }
+
+        public static bool ShouldCullInVertexShader(float alpha, float majorSigmaPx)
+        {
+            float cutoff = ComputeCutoffSigma(alpha);
+            return cutoff <= 1e-4f || !float.IsFinite(majorSigmaPx) || (cutoff * majorSigmaPx) < MinSubpixelHalfExtentPx;
+        }
+
+        public static float EvaluateGaussianContributionAtSigma(float alpha, float sigmaRadius)
+        {
+            if (alpha <= 0f || !float.IsFinite(sigmaRadius)) return 0f;
+            return alpha * MathF.Exp(-0.5f * sigmaRadius * sigmaRadius);
+        }
+
+        /// <summary>
+        /// Screen pixel area of the tight Oriented Bounding Quad covering +/-cutoffSigma * sqrt(lambda1, lambda2).
+        /// </summary>
+        public static float ComputeTightOrientedQuadAreaPx(float alpha, float lambda1, float lambda2)
+        {
+            float cutoff = ComputeCutoffSigma(alpha);
+            if (cutoff <= 0f || lambda1 <= 0f || lambda2 <= 0f) return 0f;
+            return 4f * cutoff * cutoff * MathF.Sqrt(lambda1 * lambda2);
+        }
+
+        /// <summary>
+        /// Screen pixel area of the legacy fixed 3.0-sigma axis-aligned square AABB covering +/-3 * sqrt(lambda1).
+        /// </summary>
+        public static float ComputeLegacyFixed3SigmaSquareAreaPx(float lambda1)
+        {
+            if (lambda1 <= 0f) return 0f;
+            return 4f * MaxCutoffSigma * MaxCutoffSigma * lambda1;
+        }
+    }
 }

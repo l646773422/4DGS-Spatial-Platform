@@ -100,6 +100,7 @@ namespace Lumina.Tests
             Run("Wave 6B: Analytical 9-SH builder, energy/positivity, 8 flagship + MR presets & 3-tier fusion mapping", TestWave6bSphericalHarmonicsAndFusionPresets);
             Run("Wave 6B: Wave 4c NativeRenderPass 4-redline static integrity & zero _CameraDepthTexture guard", () => TestWave6bNativeRenderPassIntegrity(repoRoot));
             Run("Wave 7: 16-bit nonlinear depth quantization (<0.5mm actor zone) & 2-pass GPU Radix Sort", TestWave7Radix16BitQuantizationAnd2PassSort);
+            Run("Wave 7: Dynamic tight opacity-cutoff radius & oriented quad area reduction math", TestWave7OpacityCutoffRadiusMath);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3850,6 +3851,71 @@ namespace Lumina.Tests
                     }
                 }
             }
+        }
+
+        private static void TestWave7OpacityCutoffRadiusMath()
+        {
+            // 1. Sub-threshold & boundary culling (alpha <= 1/255 -> 0 sigma, culled in VS)
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0f), 0f, 1e-6f, "alpha=0 culled");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(-0.1f), 0f, 1e-6f, "negative alpha culled");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(1f / 255f), 0f, 1e-6f, "alpha=1/255 culled");
+            Assert(GaussianOpacityCutoffMath.ShouldCullInVertexShader(1f / 255f, 10f), "alpha=1/255 must cull in VS");
+            Assert(GaussianOpacityCutoffMath.ShouldCullInVertexShader(0.5f, 0.01f), "subpixel half-extent (<0.05px) must cull in VS");
+            Assert(!GaussianOpacityCutoffMath.ShouldCullInVertexShader(0.5f, 1.0f), "normal visible splat must not cull");
+
+            // 2. Exact analytical values: cutoffSigma = min(3.0, sqrt(2 * ln(255 * alpha)))
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(1.00f), 3.0000f, 1e-4f, "alpha=1.0 -> 3.0 sigma");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0.50f), 3.0000f, 1e-4f, "alpha=0.5 -> clamped 3.0 sigma (raw 3.114)");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0.30f), 2.9453f, 1e-3f, "alpha=0.3 -> ~2.945 sigma");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0.10f), 2.5451f, 1e-3f, "alpha=0.1 -> ~2.545 sigma");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0.05f), 2.2563f, 1e-3f, "alpha=0.05 -> ~2.256 sigma");
+            AssertNear(GaussianOpacityCutoffMath.ComputeCutoffSigma(0.02f), 1.8051f, 1e-3f, "alpha=0.02 -> ~1.805 sigma");
+
+            // 3. Monotonicity & boundary contribution < 1/255 across opacity-limited regime
+            float prevSigma = 0f;
+            for (int step = 2; step <= 255; step++)
+            {
+                float a = step / 255f;
+                float c = GaussianOpacityCutoffMath.ComputeCutoffSigma(a);
+                Assert(c >= prevSigma && c <= 3.0001f, $"Monotonicity/cap violated at alpha={a:F4}: {c} vs {prevSigma}");
+                if (c < 2.9999f)
+                {
+                    float contribJustOutside = GaussianOpacityCutoffMath.EvaluateGaussianContributionAtSigma(a, c + 1e-3f);
+                    Assert(contribJustOutside < (1f / 255f),
+                        $"Contribution outside tight cutoff must be < 1/255 at alpha={a:F4}, c={c:F4}: got {contribJustOutside:F6}");
+                }
+                prevSigma = c;
+            }
+
+            // 4. Tight oriented quad area <= legacy fixed 3-sigma square AABB everywhere, strictly smaller for anisotropic / semi-transparent
+            float[] alphas = { 0.02f, 0.05f, 0.10f, 0.25f, 0.50f, 1.00f };
+            float[] aspects = { 1.0f, 1.5f, 2.5f, 4.0f, 8.0f }; // sigma1 / sigma2
+            double totalTightArea = 0.0;
+            double totalLegacyArea = 0.0;
+            foreach (float a in alphas)
+            {
+                foreach (float aspect in aspects)
+                {
+                    float sigma1 = 6.0f;
+                    float sigma2 = sigma1 / aspect;
+                    float l1 = sigma1 * sigma1;
+                    float l2 = sigma2 * sigma2;
+                    float tightArea = GaussianOpacityCutoffMath.ComputeTightOrientedQuadAreaPx(a, l1, l2);
+                    float legacyArea = GaussianOpacityCutoffMath.ComputeLegacyFixed3SigmaSquareAreaPx(l1);
+                    Assert(tightArea <= legacyArea + 1e-4f,
+                        $"Tight quad area ({tightArea}) exceeded legacy 3-sigma square ({legacyArea}) for alpha={a}, aspect={aspect}");
+                    if (aspect > 1.01f || a < 0.35f)
+                    {
+                        Assert(tightArea < legacyArea,
+                            $"Tight quad must strictly shrink area for alpha={a}, aspect={aspect}: {tightArea} vs {legacyArea}");
+                    }
+                    totalTightArea += tightArea;
+                    totalLegacyArea += legacyArea;
+                }
+            }
+            double reductionPct = (1.0 - totalTightArea / totalLegacyArea) * 100.0;
+            Assert(reductionPct > 50.0, $"Expected >50% screen pixel area reduction across anisotropic/semi-transparent matrix, got {reductionPct:F1}%");
+            Console.WriteLine($"         Tight opacity-cutoff oriented quad matrix area reduction: -{reductionPct:F1}% vs fixed 3-sigma square");
         }
     }
 }

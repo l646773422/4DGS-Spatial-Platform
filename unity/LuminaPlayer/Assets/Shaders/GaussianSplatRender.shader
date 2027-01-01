@@ -54,6 +54,7 @@ Shader "Lumina/GaussianSplatRender"
             uint _ShCoeffs;
             uint _Antialiased;
             uint _ConvertSrgbToLinear;
+            uint _TightOpacityCutoff;
 
             // Actor FX, Stage Lighting & X-Ray Lens uniforms
             uint _FxMode;
@@ -87,8 +88,8 @@ Shader "Lumina/GaussianSplatRender"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 uv : TEXCOORD0;
-                float4 color : COLOR0;
+                float3 uvCutoff : TEXCOORD0; // xy = sigma-space offset, z = cutoffSigma^2
+                float4 color : COLOR0;       // rgb = linear color, a = effective alpha (alpha * _Opacity)
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -109,7 +110,7 @@ Shader "Lumina/GaussianSplatRender"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
                 output.positionCS = float4(2.0, 2.0, 2.0, 1.0);
-                output.uv = float2(0.0, 0.0);
+                output.uvCutoff = float3(0.0, 0.0, 0.0);
                 output.color = float4(0.0, 0.0, 0.0, 0.0);
 
             #if defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_PROCEDURAL_INSTANCING_ENABLED) || defined(UNITY_STEREO_INSTANCING_ENABLED)
@@ -215,14 +216,23 @@ Shader "Lumina/GaussianSplatRender"
                     if (alpha < (1.0 / 255.0)) return output;
                 }
 
-                float support = sqrt(max(0.0, log(255.0 * alpha)));
+                float effAlpha = alpha * _Opacity;
+                if (effAlpha <= (1.0 / 255.0)) return output;
+
                 float2 basis = abs(b) > 1e-6 ? normalize(float2(b, l1 - a)) : (a >= c ? float2(1.0, 0.0) : float2(0.0, 1.0));
-                float2 axis1 = basis * sqrt(2.0 * l1);
-                float2 axis2 = float2(-basis.y, basis.x) * sqrt(2.0 * l2);
+                float2 perp = float2(-basis.y, basis.x);
+                float sigma1 = sqrt(l1);
+                float sigma2 = sqrt(l2);
+
+                float cutoffSigma = (_TightOpacityCutoff != 0u)
+                    ? ComputeOpacityCutoffSigma(effAlpha)
+                    : 3.0;
+                if (cutoffSigma <= 1e-4) return output;
+                if ((_TightOpacityCutoff != 0u) && (cutoffSigma * sigma1 < 0.05)) return output;
 
                 if (_NearClamp > 0.0)
                 {
-                    float splatRadPx = max(length(axis1), length(axis2)) * support;
+                    float splatRadPx = max(sigma1, sigma2) * cutoffSigma;
                     float maxRadPx = _NearClamp * max(screenSize.x, screenSize.y);
                     if (splatRadPx > maxRadPx)
                     {
@@ -231,24 +241,46 @@ Shader "Lumina/GaussianSplatRender"
                         {
                             if (over > 2.2) return output;
                             alpha *= smoothstep(2.2, 1.0, over);
-                            if (alpha < (1.0 / 255.0)) return output;
+                            effAlpha = alpha * _Opacity;
+                            if (effAlpha <= (1.0 / 255.0)) return output;
+                            if (_TightOpacityCutoff != 0u)
+                            {
+                                cutoffSigma = ComputeOpacityCutoffSigma(effAlpha);
+                                if (cutoffSigma <= 1e-4) return output;
+                            }
                         }
                         else if (over > 3.0)
                         {
                             return output;
                         }
                         float shrink = maxRadPx / splatRadPx;
-                        axis1 *= shrink;
-                        axis2 *= shrink;
+                        sigma1 *= shrink;
+                        sigma2 *= shrink;
                     }
                 }
 
-                float2 corner = QuadCorners[input.vertexID] * support;
-                float2 pixelOffset = corner.x * axis1 + corner.y * axis2;
+                float2 pixelOffset;
+                float2 sigmaCoord;
+                if (_TightOpacityCutoff != 0u)
+                {
+                    // Wave 7 Tight Oriented Bounding Quad: covers only +/-cutoffSigma * sqrt(lambda) along principal axes
+                    sigmaCoord = QuadCorners[input.vertexID] * cutoffSigma;
+                    pixelOffset = sigmaCoord.x * (basis * sigma1) + sigmaCoord.y * (perp * sigma2);
+                }
+                else
+                {
+                    // Legacy fixed 3.0-sigma axis-aligned square AABB (baseline for A/B overdraw & PSNR comparison)
+                    float legacyRadPx = max(sigma1, sigma2) * 3.0;
+                    pixelOffset = QuadCorners[input.vertexID] * legacyRadPx;
+                    sigmaCoord = float2(
+                        dot(pixelOffset, basis) / max(sigma1, 1e-5),
+                        dot(pixelOffset, perp) / max(sigma2, 1e-5));
+                }
+
                 float2 ndcOffset = (pixelOffset / screenSize) * 2.0;
 
                 output.positionCS = float4(clip.xy + ndcOffset * clip.w, clip.z, clip.w);
-                output.uv = corner;
+                output.uvCutoff = float3(sigmaCoord, cutoffSigma * cutoffSigma);
 
                 float3 rgb = s.colorFlags.rgb;
                 float3 eyeSource = mul(_WorldToModel, float4(_WorldSpaceCameraPos, 1.0)).xyz;
@@ -318,14 +350,16 @@ Shader "Lumina/GaussianSplatRender"
                     rgb = ApplyLuminaBidirectionalStageShadow(rgb, worldPos, vfxMask);
                 }
 
-                output.color = float4(rgb, alpha);
+                output.color = float4(rgb, effAlpha);
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                float a = exp(-dot(input.uv, input.uv)) * input.color.a * _Opacity;
+                float r2 = dot(input.uvCutoff.xy, input.uvCutoff.xy);
+                if (r2 > input.uvCutoff.z) discard;
+                float a = exp(-0.5 * r2) * input.color.a;
                 if (a < (1.0 / 255.0)) discard;
                 return half4(input.color.rgb * a, a);
             }

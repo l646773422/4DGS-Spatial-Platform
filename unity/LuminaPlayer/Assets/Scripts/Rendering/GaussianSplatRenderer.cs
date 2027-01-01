@@ -53,6 +53,7 @@ namespace Lumina.Rendering
 
         // Wave 7 Mobile Vulkan Performance Controls (shared across all active Gaussian actors & props)
         public static GaussianSortBitMode GlobalSortBitMode = GaussianSortBitMode.Radix16Bit2Pass;
+        public static bool GlobalTightOpacityCutoff = true;
         public static int ActiveSortPassCount => RadixSortReference.GetPassCount(GlobalSortBitMode);
         public static string ActiveSortBitModeKey => RadixSortReference.GetModeKey(GlobalSortBitMode);
 
@@ -95,6 +96,7 @@ namespace Lumina.Rendering
         private static readonly int IdShCoeffs = Shader.PropertyToID("_ShCoeffs");
         private static readonly int IdAntialiased = Shader.PropertyToID("_Antialiased");
         private static readonly int IdConvertSrgb = Shader.PropertyToID("_ConvertSrgbToLinear");
+        private static readonly int IdTightOpacityCutoff = Shader.PropertyToID("_TightOpacityCutoff");
         private static readonly int IdTimeSec = Shader.PropertyToID("_TimeSec");
         private static readonly int IdOpacity = Shader.PropertyToID("_Opacity");
         private static readonly int IdNearClamp = Shader.PropertyToID("_NearClamp");
@@ -326,6 +328,7 @@ namespace Lumina.Rendering
             _material.SetInt(IdShCoeffs, ShCoeffs);
             _material.SetInt(IdAntialiased, Antialiased ? 1 : 0);
             _material.SetInt(IdConvertSrgb, QualitySettings.activeColorSpace == ColorSpace.Linear ? 1 : 0);
+            _material.SetInt(IdTightOpacityCutoff, GlobalTightOpacityCutoff ? 1 : 0);
             _material.SetInt(IdFxMode, fxMode);
             _material.SetFloat(IdFxProgress, fxProgress);
             _material.SetFloat(IdFxClock, fxClock);
