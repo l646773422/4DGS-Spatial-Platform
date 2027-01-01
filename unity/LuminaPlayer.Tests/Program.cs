@@ -99,6 +99,7 @@ namespace Lumina.Tests
             Run("Unified Integration: Palm<->Shadow 0ms skip linkage, QualityPanel coexistence & shader/NativeRenderPass invariants", () => TestUnifiedIntegrationRedlines(repoRoot));
             Run("Wave 6B: Analytical 9-SH builder, energy/positivity, 8 flagship + MR presets & 3-tier fusion mapping", TestWave6bSphericalHarmonicsAndFusionPresets);
             Run("Wave 6B: Wave 4c NativeRenderPass 4-redline static integrity & zero _CameraDepthTexture guard", () => TestWave6bNativeRenderPassIntegrity(repoRoot));
+            Run("Wave 7: 16-bit nonlinear depth quantization (<0.5mm actor zone) & 2-pass GPU Radix Sort", TestWave7Radix16BitQuantizationAnd2PassSort);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3762,6 +3763,93 @@ namespace Lumina.Tests
             string hwFeat = File.ReadAllText(Path.Combine(repoRoot, "unity", "LuminaPlayer", "Assets", "Scripts", "XR", "LuminaOpenXrHardwareFeature.cs"));
             Assert(hwFeat.Contains("allowBlendModeReset: false"),
                 "Wave 4c exit guard: LuminaOpenXrHardwareFeature must preserve allowBlendModeReset: false (0 SIGSEGV)");
+        }
+
+        private static void TestWave7Radix16BitQuantizationAnd2PassSort()
+        {
+            // 1. Mode metadata, pass counts (-50% sort passes vs 4-pass 32-bit) & parser round-trip
+            Assert(RadixSortReference.GetPassCount(GaussianSortBitMode.Radix16Bit2Pass) == 2, "16-bit mode must use 2 passes");
+            Assert(RadixSortReference.GetPassCount(GaussianSortBitMode.Radix32Bit4Pass) == 4, "32-bit mode must use 4 passes");
+            Assert(RadixSortReference.GetModeKey(GaussianSortBitMode.Radix16Bit2Pass) == "16bit", "16-bit mode key mismatch");
+            Assert(RadixSortReference.GetModeKey(GaussianSortBitMode.Radix32Bit4Pass) == "32bit", "32-bit mode key mismatch");
+            Assert(RadixSortReference.TryParseSortBitMode("16bit", out var m16) && m16 == GaussianSortBitMode.Radix16Bit2Pass, "Parse 16bit failed");
+            Assert(RadixSortReference.TryParseSortBitMode("32bit", out var m32) && m32 == GaussianSortBitMode.Radix32Bit4Pass, "Parse 32bit failed");
+            Assert(!RadixSortReference.TryParseSortBitMode("8bit", out _), "Unsupported 8bit mode must be rejected");
+
+            // 2. Boundary endpoints & 16-bit range guarantee
+            Assert(RadixSortReference.EncodeBackToFrontDepthKey16Bit(0.02f) == 65535u, "Near boundary 0.02m must map to 65535 (drawn last)");
+            Assert(RadixSortReference.EncodeBackToFrontDepthKey16Bit(256.0f) == 0u, "Far boundary 256m must map to 0 (drawn first)");
+
+            // 3. Strict back-to-front monotonicity across 0.1m..20.0m (0 inversions) & <0.5mm resolution across 0.1m..12.0m actor zone
+            uint prevKey = RadixSortReference.EncodeBackToFrontDepthKey16Bit(0.10f);
+            for (int step = 1; step <= 39800; step++)
+            {
+                float z = 0.10f + step * 0.0005f; // 0.5mm steps from 0.10m to 20.0m
+                uint k = RadixSortReference.EncodeBackToFrontDepthKey16Bit(z);
+                Assert(k <= 65535u, $"16-bit key overflow at z={z}: {k}");
+                Assert(k <= prevKey, $"Monotonicity inversion at z={z:F4}m: key {k} > prevKey {prevKey}");
+                if (z <= 12.00f)
+                {
+                    Assert(k < prevKey, $"Actor-zone resolution <0.5mm violated at z={z:F4}m: key {k} == prevKey {prevKey}");
+                }
+                prevKey = k;
+            }
+            // Far segment [12m, 20m] also maintains crisp cm-level separation
+            uint prevFarKey = RadixSortReference.EncodeBackToFrontDepthKey16Bit(12.0f);
+            for (int cm = 1; cm <= 800; cm++)
+            {
+                float z = 12.0f + cm * 0.01f;
+                uint k = RadixSortReference.EncodeBackToFrontDepthKey16Bit(z);
+                Assert(k < prevFarKey, $"Far-zone 1cm separation violated at z={z:F2}m: {k} >= {prevFarKey}");
+                prevFarKey = k;
+            }
+
+            // 4. 2-pass 8-bit Radix Sort on 70,000 splats across [0.1m, 20m] matches standard descending sort
+            const int n = 70000;
+            var rng = new Random(707);
+            var depths = new float[n];
+            var keys16 = new uint[n];
+            var vals16 = new uint[n];
+            var refOrder = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                // Concentrate 80% in actor zone [0.1m, 12m] + 20% in [12m, 20m], with deliberate duplicates
+                float d = (i % 40 == 0) ? 3.5f : (i % 5 == 0 ? (12.0f + (float)rng.NextDouble() * 8.0f) : (0.1f + (float)rng.NextDouble() * 11.9f));
+                depths[i] = d;
+                keys16[i] = RadixSortReference.EncodeBackToFrontDepthKey16Bit(d);
+                vals16[i] = (uint)i;
+                refOrder[i] = i;
+            }
+
+            RadixSortReference.Sort2Pass8Bit(keys16, vals16, n);
+
+            // Standard reference sort by ascending 16-bit key (stable by original index)
+            var refKeys = new uint[n];
+            for (int i = 0; i < n; i++) refKeys[i] = RadixSortReference.EncodeBackToFrontDepthKey16Bit(depths[i]);
+            Array.Sort(refOrder, (a, b) =>
+            {
+                int cmp = refKeys[a].CompareTo(refKeys[b]);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+
+            var seen = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                uint idx = vals16[i];
+                Assert(idx < (uint)n && !seen[idx], $"Duplicate or OOB index at {i}: {idx}");
+                seen[idx] = true;
+                Assert(idx == (uint)refOrder[i], $"2-pass stable radix output mismatch at {i}: got {idx}, expected {refOrder[i]}");
+                if (i > 0)
+                {
+                    Assert(keys16[i - 1] <= keys16[i], $"2-pass key order violated at {i}");
+                    // Any two elements with distinct keys must be strictly descending in raw depth
+                    if (keys16[i - 1] < keys16[i])
+                    {
+                        Assert(depths[vals16[i - 1]] > depths[idx],
+                            $"Back-to-front depth order violated at {i}: {depths[vals16[i - 1]]} <= {depths[idx]}");
+                    }
+                }
+            }
         }
     }
 }

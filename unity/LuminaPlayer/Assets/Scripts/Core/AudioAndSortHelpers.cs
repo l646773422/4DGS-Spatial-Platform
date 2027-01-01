@@ -30,18 +30,109 @@ namespace Lumina.Core
     }
 
     /// <summary>
+    /// Configurable GPU Radix Sort precision & pass count mode.
+    /// Radix16Bit2Pass is the Wave 7 default (-50% sort passes & VRAM bandwidth on mobile Vulkan);
+    /// Radix32Bit4Pass is retained for A/B regression comparison and exact IEEE-754 float fallback.
+    /// </summary>
+    public enum GaussianSortBitMode
+    {
+        Radix16Bit2Pass = 0,
+        Radix32Bit4Pass = 1
+    }
+
+    /// <summary>
     /// Exact CPU reference mirror of GaussianPreprocess.compute depth-key encoding
-    /// and GaussianRadixSort.compute 4-pass 8-bit GPU radix sort for unit verification.
+    /// and GaussianRadixSort.compute 2-pass (16-bit) / 4-pass (32-bit) 8-bit GPU radix sort.
     /// </summary>
     public static class RadixSortReference
     {
+        // Piecewise nonlinear 16-bit depth quantization constants (bit-identical to GaussianPreprocess.compute):
+        //   [0.02m,  0.10m] -> 512   linear bins (0.156 mm/bin, palm-dancer close-up headroom)
+        //   [0.10m, 12.00m] -> 56000 linear bins (0.2125 mm/bin < 0.5 mm everywhere in actor activity zone)
+        //   [12.00m, 256.0m] -> 9023 log2 bins   (monotonic far-stage coverage to farClipPlane=220m)
+        public const float Depth16NearMinMeters = 0.02f;
+        public const float Depth16ActorMinMeters = 0.10f;
+        public const float Depth16ActorMaxMeters = 12.0f;
+        public const float Depth16FarMaxMeters = 256.0f;
+        public const float Depth16NearBins = 512f;
+        public const float Depth16ActorBins = 56000f;
+        public const float Depth16FarBins = 9023f;
+        public const float Depth16FarLogSpan = 4.4150375f; // log2(256.0 / 12.0)
+
+        public static int GetPassCount(GaussianSortBitMode mode) =>
+            mode == GaussianSortBitMode.Radix32Bit4Pass ? 4 : 2;
+
+        public static string GetModeKey(GaussianSortBitMode mode) =>
+            mode == GaussianSortBitMode.Radix32Bit4Pass ? "32bit" : "16bit";
+
+        public static bool TryParseSortBitMode(string raw, out GaussianSortBitMode mode)
+        {
+            mode = GaussianSortBitMode.Radix16Bit2Pass;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "16":
+                case "16bit":
+                case "2pass":
+                case "radix16":
+                case "radix16bit2pass":
+                    mode = GaussianSortBitMode.Radix16Bit2Pass;
+                    return true;
+                case "32":
+                case "32bit":
+                case "4pass":
+                case "radix32":
+                case "radix32bit4pass":
+                    mode = GaussianSortBitMode.Radix32Bit4Pass;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static uint EncodeBackToFrontDepthKey(float positiveViewDepth)
         {
             float clamped = MathF.Max(positiveViewDepth, 0.0001f);
             return ~(uint)BitConverter.SingleToInt32Bits(clamped);
         }
 
+        public static uint EncodeBackToFrontDepthKey16Bit(float positiveViewDepth)
+        {
+            float z = Math.Clamp(positiveViewDepth, Depth16NearMinMeters, Depth16FarMaxMeters);
+            float u;
+            if (z <= Depth16ActorMinMeters)
+            {
+                u = (z - Depth16NearMinMeters) * (Depth16NearBins / (Depth16ActorMinMeters - Depth16NearMinMeters));
+            }
+            else if (z <= Depth16ActorMaxMeters)
+            {
+                u = Depth16NearBins + (z - Depth16ActorMinMeters) * (Depth16ActorBins / (Depth16ActorMaxMeters - Depth16ActorMinMeters));
+            }
+            else
+            {
+                float farNorm = Math.Clamp(MathF.Log2(z * (1f / Depth16ActorMaxMeters)) * (1f / Depth16FarLogSpan), 0f, 1f);
+                u = (Depth16NearBins + Depth16ActorBins) + farNorm * Depth16FarBins;
+            }
+            uint q = Math.Min(65535u, (uint)(u + 0.5f));
+            return 65535u - q;
+        }
+
+        public static uint EncodeBackToFrontDepthKey(float positiveViewDepth, GaussianSortBitMode mode) =>
+            mode == GaussianSortBitMode.Radix32Bit4Pass
+                ? EncodeBackToFrontDepthKey(positiveViewDepth)
+                : EncodeBackToFrontDepthKey16Bit(positiveViewDepth);
+
+        public static void Sort2Pass8Bit(uint[] keys, uint[] values, int activeCount)
+        {
+            SortPasses8Bit(keys, values, activeCount, 2);
+        }
+
         public static void Sort4Pass8Bit(uint[] keys, uint[] values, int activeCount)
+        {
+            SortPasses8Bit(keys, values, activeCount, 4);
+        }
+
+        private static void SortPasses8Bit(uint[] keys, uint[] values, int activeCount, int passCount)
         {
             if (activeCount <= 1) return;
             const int blockSize = 256;
@@ -54,7 +145,7 @@ namespace Lumina.Core
             var digitTotals = new uint[radix];
             var digitOffsets = new uint[radix];
 
-            for (int pass = 0; pass < 4; pass++)
+            for (int pass = 0; pass < passCount; pass++)
             {
                 bool even = (pass & 1) == 0;
                 uint[] kIn = even ? keys : keysAlt;

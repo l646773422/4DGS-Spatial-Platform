@@ -51,6 +51,11 @@ namespace Lumina.Rendering
         public static float GlobalLensRadius = 0.38f;
         public static float GlobalLensClock;
 
+        // Wave 7 Mobile Vulkan Performance Controls (shared across all active Gaussian actors & props)
+        public static GaussianSortBitMode GlobalSortBitMode = GaussianSortBitMode.Radix16Bit2Pass;
+        public static int ActiveSortPassCount => RadixSortReference.GetPassCount(GlobalSortBitMode);
+        public static string ActiveSortBitModeKey => RadixSortReference.GetModeKey(GlobalSortBitMode);
+
         public int SplatCount { get; private set; }
         public int ShCoeffs { get; private set; }
         public bool IsDynamicFtc { get; private set; }
@@ -86,6 +91,7 @@ namespace Lumina.Rendering
         private static readonly int IdSortedIndices = Shader.PropertyToID("_SortedIndices");
         private static readonly int IdSplatCount = Shader.PropertyToID("_SplatCount");
         private static readonly int IdIsDynamicFtc = Shader.PropertyToID("_IsDynamicFtc");
+        private static readonly int IdSortBitMode = Shader.PropertyToID("_SortBitMode");
         private static readonly int IdShCoeffs = Shader.PropertyToID("_ShCoeffs");
         private static readonly int IdAntialiased = Shader.PropertyToID("_Antialiased");
         private static readonly int IdConvertSrgb = Shader.PropertyToID("_ConvertSrgbToLinear");
@@ -263,6 +269,7 @@ namespace Lumina.Rendering
             // Preprocess & frustum cull
             cmd.SetComputeIntParam(preprocessShader, IdSplatCount, SplatCount);
             cmd.SetComputeIntParam(preprocessShader, IdIsDynamicFtc, IsDynamicFtc ? 1 : 0);
+            cmd.SetComputeIntParam(preprocessShader, IdSortBitMode, (int)GlobalSortBitMode);
             cmd.SetComputeFloatParam(preprocessShader, IdTimeSec, ftcPlaybackTime);
             cmd.SetComputeFloatParam(preprocessShader, IdRevealProgress, revealProgress);
             cmd.SetComputeFloatParam(preprocessShader, IdRevealHeight, _calibration.ReferenceHeight);
@@ -290,8 +297,8 @@ namespace Lumina.Rendering
             int groups = (SplatCount + 255) / 256;
             cmd.DispatchCompute(preprocessShader, _kPreprocess, groups, 1, 1);
 
-            // GPU 4-pass 8-bit Radix Sort
-            _sorter.EnqueueSort(cmd, _drawArgs, _sortKeys, _sortValues, SplatCount);
+            // Wave 7: Configurable 2-pass (16-bit default) or 4-pass (32-bit fallback) 8-bit GPU Radix Sort
+            _sorter.EnqueueSort(cmd, _drawArgs, _sortKeys, _sortValues, SplatCount, GlobalSortBitMode);
         }
 
         public void PrepareDrawMaterial()

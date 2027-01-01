@@ -1,12 +1,13 @@
 using System;
+using Lumina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Lumina.Rendering
 {
     /// <summary>
-    /// 4-pass 8-bit GPU Radix Sort dispatcher for Gaussian splat depth keys.
-    /// Operates completely on GPU using indirect activeCount in drawArgs[1].
+    /// Configurable 2-pass (16-bit default) or 4-pass (32-bit fallback) 8-bit GPU Radix Sort dispatcher
+    /// for Gaussian splat depth keys. Operates completely on GPU using indirect activeCount in drawArgs[1].
     /// </summary>
     public sealed class GaussianGpuRadixSort : IDisposable
     {
@@ -66,24 +67,26 @@ namespace Lumina.Rendering
         }
 
         /// <summary>
-        /// Enqueues 2 radix passes (16-bit monotonic log-depth keys = 65,536 depth bins,
-        /// 2x faster than 4-pass 32-bit for 500k+ splats on mobile Vulkan).
-        /// Output ends back in keysA / valuesA because 2 is even.
+        /// Enqueues 2 radix passes (16-bit piecewise nonlinear depth keys, -50% mobile Vulkan sort bandwidth)
+        /// or 4 radix passes (32-bit float keys for A/B regression / fallback).
+        /// Output always ends back in keysA / valuesA with zero extra copy because both 2 and 4 are even.
         /// </summary>
         public void EnqueueSort(
             CommandBuffer cmd,
             ComputeBuffer drawArgs,
             ComputeBuffer keysA,
             ComputeBuffer valuesA,
-            int maxSplats)
+            int maxSplats,
+            GaussianSortBitMode sortBitMode = GaussianSortBitMode.Radix16Bit2Pass)
         {
             if (maxSplats <= 0) return;
             EnsureCapacity(maxSplats);
 
             int numBlocks = (maxSplats + BlockSize - 1) / BlockSize;
+            int passCount = RadixSortReference.GetPassCount(sortBitMode);
             cmd.SetComputeIntParam(_shader, IdNumBlocks, numBlocks);
 
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < passCount; pass++)
             {
                 bool even = (pass & 1) == 0;
                 ComputeBuffer kIn = even ? keysA : _keysAlt;

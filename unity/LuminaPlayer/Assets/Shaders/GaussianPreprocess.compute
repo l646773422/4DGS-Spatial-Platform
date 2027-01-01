@@ -12,6 +12,7 @@ RWStructuredBuffer<uint> _SortValues;    // Original splat index
 
 uint _SplatCount;
 uint _IsDynamicFtc;
+uint _SortBitMode; // 0 = 16-bit piecewise nonlinear (2-pass default), 1 = 32-bit float bitwise-NOT (4-pass A/B fallback)
 float _TimeSec;
 float _RevealProgress;
 float _RevealHeight;
@@ -32,6 +33,30 @@ float4 _TouchLocal;
 float4x4 _ModelToWorld;
 float4x4 _CullView;
 float4x4 _CullProj;
+
+// Wave 7 (Clean-Room): Piecewise nonlinear 16-bit back-to-front depth key.
+// Allocates 56,000 linear bins across [0.10m, 12.0m] (0.2125 mm/bin < 0.5 mm everywhere in the actor zone)
+// so distant geometry never degrades intra-actor sorting, plus 512 near bins [0.02m, 0.10m] and 9,023 far log2 bins [12m, 256m].
+uint EncodeBackToFrontDepthKey16Bit(float viewDepth)
+{
+    float z = clamp(viewDepth, 0.02, 256.0);
+    float u;
+    if (z <= 0.10)
+    {
+        u = (z - 0.02) * (512.0 / 0.08);
+    }
+    else if (z <= 12.0)
+    {
+        u = 512.0 + (z - 0.10) * (56000.0 / 11.90);
+    }
+    else
+    {
+        float farNorm = saturate(log2(z * (1.0 / 12.0)) * (1.0 / 4.4150375));
+        u = 56512.0 + farNorm * 9023.0;
+    }
+    uint q = min(65535u, (uint)(u + 0.5));
+    return 65535u - q;
+}
 
 [numthreads(1, 1, 1)]
 void CSResetArgs(uint3 id : SV_DispatchThreadID)
@@ -92,10 +117,9 @@ void CSPreprocess(uint3 tid : SV_DispatchThreadID)
     if (abs(clip.x) > clip.w * pad || abs(clip.y) > clip.w * pad) return;
 
     float viewDepth = max(-viewPos.z, 0.02);
-    // Monotonic 16-bit logarithmic back-to-front key over [0.02m, 256m] (65,536 depth bins = 16x Web 4096-bucket precision).
-    // Enables 2-pass (8-dispatch) GPU radix sort: 2x faster on mobile Vulkan for 500k+ splat headroom.
-    float normLog = saturate((log2(viewDepth) - (-5.643856)) * (1.0 / 13.643856));
-    uint sortKey = 65535u - (uint)(normLog * 65535.0 + 0.5);
+    uint sortKey = (_SortBitMode != 0u)
+        ? ~asuint(viewDepth)
+        : EncodeBackToFrontDepthKey16Bit(viewDepth);
 
     uint outIdx;
     InterlockedAdd(_DrawArgs[1], 1u, outIdx);

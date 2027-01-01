@@ -1,5 +1,5 @@
-// Portable 4-pass 8-bit (256-bucket) GPU Radix Sort.
-// Uses only standard HLSL Compute Shader 5.0 primitives (D3D11, Vulkan/Adreno, Metal).
+// Portable 2-pass (16-bit default) / 4-pass (32-bit fallback) 8-bit (256-bucket) GPU Radix Sort.
+// Uses only standard HLSL Compute Shader 5.0 primitives (D3D11, Vulkan/Adreno, Metal) with zero subgroup dependencies.
 
 #pragma kernel CSRadixHistogram
 #pragma kernel CSRadixScanBlocks
