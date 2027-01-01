@@ -1,83 +1,95 @@
 # 4DGS Spatial Platform (`4D-Editing-Results`)
 
-> **定位**：面向 3D Gaussian Splatting（3DGS）与 4D Gaussian Splatting（4DGS）的实时空间演出与资产工程平台。集 **Web / WebXR 沉浸式剧场与多舞台系统**、**Unity Native Player（PC / PICO OpenXR Vulkan 双端原生播放器）**、**纯 Web 闭环 GSSEQ 资产查看 / 矩匹配简化 / 清理编辑工作台** 以及 **CLI 转换与自动化验证工具链** 于一体，全程支持离线与局域网运行，零外部 CDN 依赖。
+> **定位**：面向 3D Gaussian Splatting（3DGS）与 4D Gaussian Splatting（4DGS）的实时空间演出与资产工程平台。平台包含 **Unity Native Player `0.6.0`（Windows PC / PICO OpenXR Vulkan 原生播放器）**、**Web / WebXR 星穹剧场（Wave 6A 人物场景融合管线）**、**纯 Web 闭环 GSSEQ 资产查看器 / 清理工作台 / WebGPU 矩匹配合并导出**、**腾讯云 COS 不可变重资产工作流** 与 **全仓一键分层回归门禁**，支持离线与局域网运行，零外部 CDN 依赖。
 
 ---
 
 ## 核心入口速览
 
-Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子路径与纯静态托管），所有 Web 入口均由统一主页导航：
+Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子路径与纯静态托管），统一主页汇总全部入口：
 
 | 模块 | 入口 / 路径 | 适用终端 | 说明 |
 |---|---|---|---|
 | **统一空间主页** | `/ar/home/` | 全部设备 | 总导航门户，自动检测设备 WebXR 能力并汇总各体验与辅助工具入口 |
-| **星穹剧场** | `/ar/xr/premiere.html?profile=v2` | WebXR 头显 / 桌面 | 多舞台三维/实景首映大厅，支持 ShowBlueprint v2 剧目、VR/MR 实时切换与多套内置演出 |
-| **GSSEQ 资产查看器与清理工作台** | `/ar/viewer/` | 桌面浏览器 | **纯静态零后端闭环**：多格式 3DGS/4DGS 实时预览、WebGPU 矩匹配合并简化与流式落盘、通用清理编辑工作台与 Clean Export |
-| **演出编排台** | `/ar/xr/editor/` | PC | 实时 3D 视口与多轨时间轴编排舞台、演员、道具、序章、动作曲线、三段音轨与动态舞美，支持 PICO 档预算检查 |
-| **导演后台** | `/ar/xr/director/` | PC / 平板 | 局域网多机实时群控、PICO 1:1 监看与舞台雷达，联动 WebXR 与 Unity 客户端 |
-| **沉浸式交互示例** | `/ar/xr/` | WebXR 头显 / 桌面 | 房间标定原位演出、展示桌与 5 件可抓取静态 3DGS 道具、响指入场退场、雪景 VR 转场与本地序列直读 |
+| **星穹剧场** | `/ar/xr/premiere.html?profile=v2` | WebXR 头显 / 桌面 | 多舞台三维与实景首映大厅，内置 ShowBlueprint v2、VR/MR 实时切换与 Wave 6A 三档光学融合及分屏对比 |
+| **GSSEQ 资产查看器与清理工作台** | `/ar/viewer/` | 桌面浏览器 | 纯静态零后端生产闭环：多格式 3DGS/4DGS 预览、两期通用清理工作台、WebGPU 矩匹配合并降点与流式落盘导出 |
+| **演出编排台** | `/ar/xr/editor/` | PC | 实时 3D 视口与多轨时间轴编排舞台、演员、道具、序章、动作曲线、三段音轨与动态舞美，含 PICO 预算检查 |
+| **导演后台** | `/ar/xr/director/` | PC / 平板 | 局域网多机群控、PICO 1:1 监看与舞台雷达，联动 WebXR 与 Unity 客户端 |
+| **沉浸式交互示例** | `/ar/xr/` | WebXR 头显 / 桌面 | 房间标定原位演出、展示桌与 5 件可抓取静态 3DGS 道具、响指入场退场与本地序列直读 |
 | **普通 AR** | `/ar/?experience=ar` | 手机 / 桌面 | 移动端平面放置 AR 与桌面预览，支持本地 `.ftc / .gsseq / .ply / .i3dv` 直读 |
 | **性能 Bench** | `/ar/bench/` | 头显 / 桌面 | 真机 WebXR 采样、固定轨迹内核基准与逐项性能回溯 |
-| **Unity Native Player** | [`unity/LuminaPlayer/`](unity/LuminaPlayer/) | Windows x64 / PICO OpenXR | Unity 6 LTS GPU Compute 原生播放器，支持离线 `LuminaBundle` 零网络开箱运行与联网导播 |
+| **Unity Native Player `0.6.0`** | [`unity/LuminaPlayer/`](unity/LuminaPlayer/) | Windows x64 / PICO OpenXR | Unity 6 LTS GPU Compute 原生播放器，内置 8 套旗舰离线 `LuminaBundle` 零网络开箱运行与联网导播 |
 
 辅助诊断页面：`/ar/xr/lab.html`（VR 性能实验台）、`/ar/xr-check/`（头显 WebXR 能力诊断）、`/ar/xr/player.html`（播放诊断）、[`4D-Editing-Results.html`](4D-Editing-Results.html)（独立单文件离线 FTC 播放器）。
 
 ---
 
-## 核心特性总览
+## 核心特性总览（`0.6.0` 全栈实况）
 
-### 1. Web / WebXR 沉浸式剧场与多舞台系统
+### 1. Unity Native Player `0.6.0`（`unity/LuminaPlayer`）
 
-- **28 套舞台目录与 SpatialSystemEnv 实景舞台**：
-  - 内置 8 套经典光影舞台（天宫镜水 `celestial-pavilion`、星穹棱镜 `prism-nova`、深渊极光 `abyssal-aurora`、赛博星轨 `cyber-observatory`、程序化心动竞技场 `neon-arena`、雪原日出 `snowfield-sunrise`、辽阔草原 `steppe-horizon`、盛唐敦煌 `dunhuang-grotto`）。
-  - 集成 9 套 `SpatialSystemEnv` 实景复用舞台，其中 **阳朔喀斯特（`yangshuo-karst`）、夏塔古道（`xiata-ancient-path`）、黑独山（`heidu-mountain`）、海滨度假村（`coastal-retreat`）、马达加斯加岛（`madagascar-island`）、塞舌尔海滩（`seychelles-beach`）** 6 套旗舰实景舞台已升级 4K/2K KTX2/ASTC 贴图，并配备可配置水面倒影、接触与定向投射脚底阴影融合及零接缝地形合并。
-  - 另含美术馆、海滨影院、极简黑场、篮球馆、Sponza 庭院、Bistro 广场、3D 皇宫与镜厅、静态 3DGS 舞台及 16K 全景舞台等丰富场景。
-- **ShowBlueprint v2 演出编排体系**：
-  - PC 端可视化编排台（`/ar/xr/editor/`）支持 14 秒长序与多种入场仪式、基于首拍/苏醒/定格/释放等相对锚点的时间轴、`particleDensity`/`lightIntensity` 关键帧曲线、素材动作标点（`actionCues`）、三段音轨（含 48 kHz PCM 重采样与 Tap Tempo）、6 类动态舞美组件，以及 PICO 档点数与绘制预算实时校验。
-  - 剧目与本机素材保存在独立工作区目录 `local-shows/` 与 `local-media/`（不入 Git），支持多机协作冲突检测与只读回退。
-- **多机导播台联动（`director_hub.py` + `/ar/xr/director/`）**：
-  - 局域网内存态指令与遥测中继（HTTP SSE 事件流 + UDP `18765` 自动发现信标），支持单台调试或全场同步启幕、切换剧目与切换舞者。
-- **空间交互与手势体系**：
-  - 支持 VR / MR 透视实时切换、物理质感控制台、响指揭幕/退场、裸手与幽灵手视图、挥手双人切换、流金莲灯与护盾交互、X-Ray 透视镜以及可抓握投掷的静态 3DGS 物理道具。
+- **第一页 8 套旗舰离线剧目（`LuminaBundle`）零网络开箱运行**：
+  - 由 [`unity/sync-lumina-bundle.ps1`](unity/sync-lumina-bundle.ps1) 按固定顺序同步至 `StreamingAssets/LuminaBundle`，默认首秀为 `yangshuo-karst`：
+    1. 阳朔山水（`yangshuo-karst`）
+    2. 夏塔古道（`xiata-ancient-path`）
+    3. 黑独山（`heidu-mountain`）
+    4. 海岸别墅（`coastal-retreat`）
+    5. 马达加斯加（`madagascar-island`）
+    6. 塞舌尔海湾（`seychelles-beach`）
+    7. 雪原日出（`snowfield-sunrise`）
+    8. 鹏城篮球场（`basketball-arena`）
+  - 随包同步展示桌与 5 件静态 3DGS 道具、8 组动态手势引导精灵图集（`gesture-sprites.png`）与原生 Ogg Opus 音频；联网至 `serve.py` 时自动发现并分页浏览完整 28 套剧目目录。
+- **3 套权威 `.gsseq` 零堆直读与同帧扫描换装**：
+  - 内置 3 套权威 v4 演员序列：12 万点矩匹配干净版拉丁舞者（`LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq`）以及敦煌金/蓝双人（`DH_Solo_PCG_gold_SH0_v4.gsseq`、`DH_Solo_PCG_blue_SH0_v4.gsseq`）。
+  - Android APK 通过 `GsseqApkSliceResolver` 实现零堆分配分片直读；`ActorSwapStateMachine` 驱动敦煌金/蓝双人同帧同步、自底向上 3 阶段扫描换装。
+- **Wave 4c PICO 72 FPS 防闪烁与单 `NativeRenderPass` 架构**：
+  - 基于 Unity 6 LTS（`6000.0.85f2`）与 URP 17 RenderGraph，采用 HLSL Compute 预处理与 2-pass 16-bit GPU Radix Sort（65,536 深度桶），以 Single-Pass Instanced Stereo 渲染。
+  - 通过 `PreOpaqueSort` 将排序前置到不透明通道前，将高斯绘制收敛至单一内存无回写（memoryless）`NativeRenderPass`，开启 72 FPS 锁定、Vulkan `SRPFoveation` 与 `optimizeBufferDiscards`，避免 PICO 画面闪烁与多余 RenderPass 切换。
+- **Wave 4.5 + Wave 6B 双层动态软阴影与三档人物场景融合**：
+  - `LuminaActorShadowFeature` 在 URP 17 RenderGraph 中执行无代理 4DGS 动态软阴影投射（含 VSM Moments、模糊核、Contact AO、Ground Bounce 地面回弹光与塞舌尔海湾双向棕榈阴影），并支持舞台与 MR 地面接收。
+  - `SphericalHarmonicsBuilder` 按 8 套旗舰舞台与 MR 光学契约（`StageFusionLightingRig`）构造解析 9-SH 球谐系数，在顶点着色阶段零额外 Pass 内联执行 MIT `TranSplat` 9-SH 重打光与 Fresnel 轮廓光（含丝带柔光透射）。
+  - 面板与 Dock 内置三档融合切换（`Baseline` / `Phase 1` / `Phase 1+2`），并暴露 `set_fusion_mode` 自动化命令与画质档位持久化。
+- **Wave 5 眼动交互零射线、2 排扩容 Dock 与轻音效触觉**：
+  - `OpenXrEyeGazeBridge` + `GazeInteractionCore` 提供眼动注视零射线交互与头动降级回退，支持 Look-Pinch-Move 与 Look-Pinch-Scrub，调试射线默认收起为柔和可选指示。
+  - `StageDockController` 升级为 2 排扩容空间 Dock（单片视靶角 `>= 5.8°` + hit-slop 容错），配套 `GazeErgonomicsAndFeedback` 驱动的程序化 UI 轻音效与手柄触觉反馈。
+- **透视镜、掌上舞者两段式演出与海岸别墅沙发机位**：
+  - X-Ray 透视镜采用视线锥面投影开孔与触发防抖（`Core` / `Spectral Depth` / `Cyber Voxel` 三模式）；掌上舞者（`PalmDancerTransitionStateMachine`）实现“原位消散 → 空档停顿 → 掌心现身”两段式编排，过渡期动态阴影自动 0 ms 跳过。
+  - 海岸别墅（`coastal-retreat`）将观众默认机位与舒适圈落座于沙发，舞者站位自动避让茶几（Web 与 Unity 双端对齐）。
+- **默认隐藏的调试 HUD、`0.6.0` 构建版本戳与本地自动化门禁**：
+  - 调试 HUD 默认隐藏（快捷键 `H` 或控制栏按需展开）；[`unity/build-lumina.ps1`](unity/build-lumina.ps1) 在构建阶段自动生成 `Assets/Resources/LuminaBuildInfo.json`（注入 `0.6.0` 版本号、分支、commit、脏标与离线包摘要）。
+  - 内置 **73 项纯 C# 核心单测**（[`unity/LuminaPlayer.Tests/`](unity/LuminaPlayer.Tests/)）与 `--automation-port <port> --offline` 本地 HTTP 自动化驱动，配套 [`unity/verify-pc-e2e.ps1`](unity/verify-pc-e2e.ps1)、[`unity/verify-wave6b-fusion.ps1`](unity/verify-wave6b-fusion.ps1)、[`unity/verify-wave45-actor-shadow.ps1`](unity/verify-wave45-actor-shadow.ps1)、[`unity/verify-vfx-lens-palm-e2e.ps1`](unity/verify-vfx-lens-palm-e2e.ps1) 与 [`unity/verify-coastal-sofa-staging.ps1`](unity/verify-coastal-sofa-staging.ps1)。
 
-### 2. Unity Native Player（`unity/LuminaPlayer`）
+### 2. Web / WebXR 星穹剧场与 Wave 6A 融合渲染
 
-- **Windows PC & PICO OpenXR Vulkan 双端原生架构**：
-  - 基于 Unity 6 LTS（`6000.0.85f2`）与 URP RenderGraph，使用 HLSL GPU Compute 执行 FTC 连续时间轨迹求值、演员 GPU 特效、视锥剔除与 **2-pass 16-bit GPU Radix Sort**（65,536 深度桶），以 Single-Pass Instanced Stereo 渲染高点数 3DGS/4DGS。
-  - **Windows PC 端**：支持可调整大小的桌面预览窗口（默认屏幕比例自适应）与 `Alt+Enter` / `F11` 全屏切换、鼠标轨道运镜与快捷键控制。
-  - **PICO Android 端**：OpenXR Vulkan 原生集成 90 Hz 刷新率锁定、硬件 Foveated Rendering（FFR）、21 关节裸手手势识别与 VST MR 透视切换。
-- **8 套旗舰离线资产包（`LuminaBundle`）零网络开箱运行**：
-  - 通过 [`unity/sync-lumina-bundle.ps1`](unity/sync-lumina-bundle.ps1) 将 8 套旗舰舞台（`celestial-pavilion`、`yangshuo-karst`、`xiata-ancient-path`、`heidu-mountain`、`coastal-retreat`、`madagascar-island`、`seychelles-beach`、`dunhuang-grotto`）、3 套官方 `.gsseq` 演员资产、展示桌与 5 件静态 3DGS 道具、8 组动态手势引导精灵图集及原生 Ogg Opus 音频同步到 `StreamingAssets/LuminaBundle`。
-  - 内置 `GsseqApkSliceResolver` 支持 Android APK 内零堆分配分片流式读取；联网至 `serve.py` 时自动发现并分页浏览完整 28 套剧目目录。
-- **同帧双人扫描换装、实景增强与原生导播客户端**：
-  - 实现 3 阶段自底向上同帧同步双人扫描换装（`ActorSwapStateMachine`）、阳朔喀斯特双相流云与绑定竹筏/飞鸟、混合草地（`LuminaHybridGrass`）、底栏动态手势指引条、实时画质预设面板（低/均衡/高 + PlayerPrefs 持久化），以及原生 SSE 导播协议客户端（自动响应 `director_hub.py` 的 UDP `18765` 信标）。
-- **内置自动化验收协议（`--automation-port`）**：
-  - 支持通过启动参数 `--automation-port <port> --offline` 暴露本机 HTTP 控制与截图接口（`GET /status`、`POST /action`、`GET /screenshot`），配合 [`unity/verify-pc-e2e.ps1`](unity/verify-pc-e2e.ps1) 在隔离工作目录中完成全离线端到端回归测试。
+- **Wave 6A 人物场景融合管线（WebGL2 + WebXR）**：
+  - **Linear HDR 统一后期链**：通过 `DesktopTarget` 与双端共享光学契约（`ar/xr/objects/stage/stage-fusion-rig.js` / `stage-fusion-rig.json`）将舞台与 4DGS 演员收敛到同一 Linear HDR 缓冲，统一执行 Bloom 与 ACES 色调映射。
+  - **无序 3DGS 动态软阴影与接地光影**：`actor-shadow-engine.js` 与 `actor-shadow-glsl.js` 实现无代理 3DGS 软阴影、Contact AO、地面回弹光与舞台内联阴影接收，并在塞舌尔海湾支持棕榈叶双向阴影。
+  - **MIT `TranSplat` 9-SH 重打光与 MRT 屏幕空间细节**：`ar/gaussian-renderer.js` 执行 9-SH 球谐重打光，并结合 MRT 法线/深度输出双边过滤 Fresnel Rim Light 与 6-tap Vogel 轻 SSAO。
+  - **三档切换、左右分屏滑杆与 WebXR 同步**：`ar/xr/premiere/fusion-controls.js` 提供一键切换 `Baseline` / `Phase 1` / `Phase 1+2`、可拖拽左右分屏滑杆（支持 URL 参数 `?fusionMode=baseline|phase1|phase2&fusionSplit=0.5` 与自动化 API `window.__luminaFusion`），融合档位实时同步至 WebXR 会话，DOM 状态采用脏检查避免每帧重排，窄屏（`390×844`）与桌面（`1280×720`）播放控制栏零重叠。
+- **28 套多舞台目录、ShowBlueprint v2 编排与多机导播**：
+  - 内置 8 套经典光影舞台、9 套 `SpatialSystemEnv` 实景舞台（6 套旗舰实景配备 4K/2K KTX2/ASTC 贴图、水面倒影与零接缝地形）以及美术馆、影院、篮球场、Sponza、Bistro、静态 3DGS 与 16K 全景舞台。
+  - 演出编排台（`/ar/xr/editor/`）支持 ShowBlueprint v2 时间轴、动作标点（`actionCues`）、关键帧曲线、三段音轨与 6 类动态舞美，剧目保存在不入 Git 的 `local-shows/` 与 `local-media/`。
+  - 导演后台（`director_hub.py` + `/ar/xr/director/`）通过 HTTP SSE 与 UDP `18765` 信标联动 WebXR 与 Unity 客户端。
 
-### 3. 纯 Web 闭环 GSSEQ / 3DGS / 4DGS 资产工作台（`ar/viewer/`）
+### 3. 纯 Web GSSEQ 资产查看器生产闭环（`ar/viewer/`）
 
-- **纯静态浏览器闭环**：
-  - 无需启动 `serve.py`，无需本地编译或安装后端依赖，任意静态文件服务器即可打开 `/ar/viewer/` 运行全部预览、简化、清理与导出流程；文件全程在浏览器本地读取，不上传服务器。
-  - 兼容 `.gsseq`（v1 / v2 / v3 / v4）、`.ply`、`.compressed.ply`、`.ftc`、`.sog`、`.spz`、`.splat`、`.i3dv` 及逐帧序列文件夹，提供 Float / Direct（PICO 同款）双渲染路径、逐帧点数曲线与超预算峰值跳转。
-- **Clean-Room 质量守恒 3DGS 矩匹配合并简化（Moment-Matching Merge）**：
-  - 支持 **视觉贡献裁剪（Budget）**、**矩匹配合并（Merge）** 与 **Alpha 阈值（Alpha）** 三种模式实时预览、左右可拖拽分屏对比及前景主体区域（ROI）**PSNR / SSIM** 量化评估。
-  - **WebGPU Compute 实时加速**：纯浏览器 WGSL Compute 管线实现 30-bit Morton 空间网格、4-bit Radix Sort、对角预处理 Runnalls KL 误差上界、3×3 对称 Jacobi 特征分解与 Beer-Lambert 光学面积守恒；无 WebGPU 环境自动平滑回退至 CPU Worker。
-  - **流式直写落盘**：优先通过 File System Access API（`FileSystemWritableFileStream`）按帧 8 字节对齐流式写入磁盘并在结尾回填精确 `GSEQ` 文件头（原生支持 v1 PLY / v2 SOG2 / v4 4DV1，长序列内存占用平稳），不支持该 API 的浏览器自动回退为 Blob 下载，并提供一键回放验证。
-- **通用 3DGS / 4DGS 清理编辑工作台（Cleanup Workbench）**：
-  - **零重建状态位掩码架构**：通过 WebGL2 `R8UI` 状态纹理（`uSplatState`）存储逐点选中/锁定/隐藏/软删除位掩码，结合稀疏撤销/重做栈（`Ctrl+Z` / `Ctrl+Y`）与保护锁（Lock），交互编辑无几何重建卡顿。
-  - **2D / 3D 空间选区与集合运算**：提供 2D 矩形框选（`R`）、圆形笔刷（`B`，支持调半径）、自由套索（`L`）、多边形选区（`P`）以及交互式 3D Box / Sphere 空间体 Gizmo（`G`，支持自动贴合主体包围盒、选体内/选体外、一键裁剪外部与裁剪时间窗全帧）；全部工具支持替换 / `+加选`（`Shift`）/ `-减选`（`Ctrl`）/ `∩交集`（`Alt`）。
-  - **属性数据面板（Data Panel）**：内置 6 维 1D 属性直方图（Opacity、Max Scale、Volume、Aspect Ratio、Luminance、Distance，支持 Log Counts 与全场景/选区/视锥统计范围）与 2D `Max Scale × Opacity` 联合热力图（提供「抓漂浮物」一键框选预设）。
-  - **4D 时间作用域**：面向多帧 `.gsseq` 与连续时间 `.ftc` 资产，支持「全序列」与「时间窗（按帧或按秒）」作用域及一键对齐当前帧。
-  - **GPU ID 拾取、3D 连通魔棒、孤岛清理、吸色器与精修视图**：按需 `R32UI` GPU ID 拾取驱动 **3D 空间连通魔棒（Flood Fill，`O`）** 与 **孤立漂浮岛一键选中/删除**；提供支持 **CIE Lab ΔE** / 加权 RGB、可叠加不透明度与尺度门限及空间范围的 **吸色器（Eyedropper，`Ctrl+E`）**；按 `V` 循环切换常规 / 中心点（Centers）/ 轮廓环（Rings）/ X-Ray 幽灵透视 4 种精修视图。（交互工作流借鉴了如 SuperSplat 等开源工具的优秀理念，底层算法与代码均为 Clean-Room 独立实现。）
-  - **纯 Web Clean Export**：物理剔除已软删除高斯点并忠实重编码导出 `.ply`、`.ftc` 与 `.gsseq`（v1 / v2 / v4），支持流式直写落盘与一键回放验证。
+- **纯静态零后端架构**：
+  - 无需启动 `serve.py` 或后端依赖，任意静态文件服务器即可打开 `/ar/viewer/` 运行预览、清理、合并降点与导出全流程，文件全程在本地浏览器处理。
+  - 原生直读 `.gsseq`（v1 / v2 / v3 / v4）、`.ply`、`.compressed.ply`、`.ftc`、`.sog`、`.spz`、`.splat`、`.i3dv` 与逐帧文件夹，支持 Float / Direct（PICO 同款）双渲染路径、逐帧点数曲线与 ROI 区域 PSNR / SSIM 指标对比。
+- **通用 3DGS / 4DGS 清理编辑工作台（Phase 1 + Phase 2）**：
+  - **Phase 1 基础清理**：基于 WebGL2 `R8UI` 状态纹理（`uSplatState`）存储逐点选中/锁定/隐藏/软删除位掩码，零几何重建；提供 2D 框选（`R`）、笔刷（`B`）、套索（`L`）、多边形（`P`）与交互式 3D Box / Sphere Gizmo（`G`，含替换 / `+加选` / `-减选` / `∩交集`、稀疏撤销/重做与保护锁）、6 维 1D 属性直方图、2D `Max Scale × Opacity` 联合热力图（含「抓漂浮物」预设）以及 4D 全序列/时间窗作用域。
+  - **Phase 2 精细交互**：按需 `R32UI` GPU ID 拾取驱动 **3D 连通魔棒（`O`）** 与 **一键孤立漂浮岛清理**；支持 **CIE Lab ΔE** / 加权 RGB 的 **吸色器（`Ctrl+E`）**（可叠加不透明度、尺度与空间范围约束）；按 `V` 循环切换常规 / 中心点（Centers）/ 轮廓环（Rings）/ X-Ray 幽灵透视 4 种精修视图。
+- **清理工作台 ↔ 纯 Web WebGPU Compute 矩匹配合并联动**：
+  - Clean-Room WGSL Compute 管线在浏览器内完成 30-bit Morton 网格、4-bit Radix Sort、对角预处理 Runnalls KL 合并与 Beer-Lambert 光学面积守恒；无 WebGPU 环境自动回退 CPU Worker。
+  - 软删除位掩码（`SPLAT_DELETED`）实时桥接至 WebGPU/CPU 矩匹配合并预览与主导出栏（显示 `原始 N 点 → 清理后 M 点 → 矩匹配合并 K 点`），撤销（`Ctrl+Z`）与重做（`Ctrl+Y`）自动失效并刷新合并缓存。
+- **File System Access API 零后端流式导出（v1 / v2 / v4）**：
+  - 主导出栏与清理工作台均支持按帧 8 字节对齐流式写入磁盘并在结尾回填 `GSEQ` 文件头（原生输出 `.gsseq` v1 PLY / v2 SOG2 / v4 4DV1，及单帧 `.ply` / 4D `.ftc`），并可在清理工作台勾选「导出时同步矩匹配合并至目标点数」一次完成去飞点与降点；不支持 File System Access API 的浏览器自动回退 Blob 下载，导出后支持一键回放验证。
 
-### 4. CLI 转换、合并与自动化工具链（`tools/`）
+### 4. CLI 转换、合并与离线打包工具链（`tools/`）
 
-- **全格式高斯打包与标定（`tools/converters/`）**：提供零 CUDA 依赖的 `.gsseq` v1 / v2 / v3 / v4 转换器、`.sog` 批处理封装、`FTC1` 标定工具与静态 3DGS 物理道具标定脚本。
-- **高性能 CLI 点云裁剪与矩匹配合并（[`tools/converters/crop-gsseq.cjs`](tools/converters/crop-gsseq.cjs)）**：
-  - 与浏览器查看器算法 1:1 对齐，支持 `--mode budget|merge|alpha`、帧范围切片、`--filter-isolated` 孤立飞点过滤及原子落盘保护。
-  - 支持 `--jobs N` 多核 `worker_threads` 帧级并行与确定性输出，以及可选 **Clean-Room CUDA GPU 加速**（`--backend auto|gpu|cpu`，通过 [`tools/converters/gpu/build-moment-merge-gpu.cjs`](tools/converters/gpu/build-moment-merge-gpu.cjs) 自动探测 `nvcc` 编译 [`moment_merge_gpu.cu`](tools/converters/gpu/moment_merge_gpu.cu)，不可用时平滑回退 CPU）。
-- **舞台重建与离线打包**：提供三联实景舞台烘焙脚本（`tools/stages/triptych.py`）、PICO 离线包构建部署工具（`tools/offline-pico/`）与跨平台性能压测工具（`tools/bench/`）。
+- **全格式打包与标定（`tools/converters/`）**：零 CUDA 依赖的 `.gsseq` v1 / v2 / v3 / v4 打包脚本、`.sog` 批处理封装、`FTC1` 标定与静态 3DGS 物理道具标定脚本。
+- **高性能 CLI 裁剪与矩匹配合并（[`tools/converters/crop-gsseq.cjs`](tools/converters/crop-gsseq.cjs)）**：与浏览器查看器算法 1:1 对齐，支持 `--mode budget|merge|alpha`、`--jobs N` 多核 `worker_threads` 确定性并行、`--filter-isolated` 孤立飞点过滤，以及可选 Clean-Room CUDA GPU 加速（[`tools/converters/gpu/build-moment-merge-gpu.cjs`](tools/converters/gpu/build-moment-merge-gpu.cjs) 自动探测 `nvcc` 编译 [`moment_merge_gpu.cu`](tools/converters/gpu/moment_merge_gpu.cu)，不可用时回退 CPU）。
+- **舞台烘焙、PICO 离线包与真机 Bench**：涵盖三联舞台烘焙（`tools/stages/triptych.py`）、PICO 离线包构建（`tools/offline-pico/`）与性能基准脚本（`tools/bench/`）。
 
 ---
 
@@ -85,8 +97,8 @@ Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子
 
 ```text
 .
-├── README.md                     # 项目总览与快速上手文档
-├── AGENTS.md                     # AI Agent 与协作者规范、二进制格式与工程红线
+├── README.md                     # 项目总览、COS 工作流与快速上手文档
+├── AGENTS.md                     # 协作者与 AI Agent 规范、二进制格式与工程红线
 ├── serve.py                      # 主 HTTP/HTTPS 局域网服务（自动挂载可选扩展资产与本地素材）
 ├── director_hub.py               # 局域网多机导播中继（SSE 指令流 + UDP 18765 自动发现信标）
 ├── viewer_crop.py                # 服务端裁剪/合并桥接接口（纯静态模式下非必需）
@@ -97,33 +109,35 @@ Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子
 ├── 4D-Editing-Results.html       # 独立离线单文件 FTC 播放器
 ├── ar/                           # Web 前端核心应用（可重定位静态站点）
 │   ├── home/                     # 统一空间主页
-│   ├── viewer/                   # GSSEQ 资产查看器、WebGPU 矩匹配合并与 cleanup/ 清理编辑工作台
-│   ├── xr/                       # WebXR 沉浸式交互、premiere/ 星穹剧场、editor/ 编排台、director/ 导演后台
+│   ├── viewer/                   # GSSEQ 资产查看器、WebGPU 矩匹配合并、流式导出与 cleanup/ 清理工作台
+│   ├── xr/                       # WebXR 沉浸式交互、premiere/ 星穹剧场（含 Wave 6A 融合）、editor/ 编排台、director/ 导演后台
 │   ├── spatial/                  # WebXR 会话宿主与状态隔离
 │   ├── bench/                    # 真机与内核性能 Bench
 │   ├── xr-check/                 # 头显 WebXR 能力诊断
 │   ├── content/                  # 内置最小闭环资产（id01、展示桌与道具、28 套舞台目录与可选资产清单）
-│   ├── gaussian-renderer.js      # 核心 WebGL2 3DGS/4DGS 渲染器（含 R8UI 状态纹理、R32UI ID 拾取与精修视图）
+│   ├── gaussian-renderer.js      # 核心 WebGL2 3DGS/4DGS 渲染器（Wave 6A 9-SH/MRT/SSAO、R8UI 状态纹理、R32UI 拾取）
 │   └── vendor/                   # 本地打包运行时（Three.js、Rapier、MediaPipe 等，零外链 CDN）
-├── unity/                        # Unity 6 Native Player 双端工程与验证脚本
+├── unity/                        # Unity 6 Native Player 0.6.0 双端工程与自动化验证脚本
 │   ├── ARCHITECTURE.md           # Unity 原生播放器架构、键位与坐标约定说明
-│   ├── LuminaPlayer/             # Unity 6 LTS 工程（GPU Compute Splatting / URP / OpenXR）
-│   ├── LuminaPlayer.Tests/       # 零 Unity 依赖的纯 C# 核心单元测试工程（50 项套件）
-│   ├── build-lumina.ps1          # 测试、场景初始化、Windows PC 构建、PICO APK 构建与 ADB 部署
-│   ├── sync-lumina-bundle.ps1    # 8 套旗舰离线 LuminaBundle 资产同步脚本
+│   ├── LuminaPlayer/             # Unity 6 LTS 工程（GPU Compute / URP 17 / Wave 4c-6B / OpenXR）
+│   ├── LuminaPlayer.Tests/       # 零 Unity 依赖的纯 C# 核心单元测试工程（73 项套件）
+│   ├── build-lumina.ps1          # 测试、场景初始化、Windows PC / PICO APK 构建、-AutoSyncCos 与版本戳注入
+│   ├── sync-lumina-bundle.ps1    # 8 套旗舰离线 LuminaBundle + 3 套权威 .gsseq 同步脚本
 │   ├── verify-shaders.ps1        # FXC SM 5.0 + DXC SM 6.0 HLSL 编译校验
 │   ├── verify-parity.mjs         # JS <-> C# 跨语言解码与 ShowBlueprint v2 一致性校验
-│   └── verify-pc-e2e.ps1         # Windows PC 离线端到端自动化验收脚本
+│   ├── verify-pc-e2e.ps1         # Windows PC 离线端到端自动化验收脚本（含 0.6.0 融合遥测断言）
+│   └── verify-wave6b-fusion.ps1  # Wave 6B 三档 6 舞台 PC E2E 与像素差值审计（另有 wave45 / vfx / coastal 专项脚本）
 ├── src/                          # FTC1 离线解压与 WASM/SIMD 排序源码（同步输出至 ar/generated/）
 ├── scripts/                      # HTTPS 证书、SOG 打包、ADB 与辅助启动脚本
 ├── tools/
+│   ├── assets/                   # 腾讯云 COS 不可变重资产同步工具、清单与本地防呆 Git 钩子
 │   ├── converters/               # 高斯格式打包、标定、crop-gsseq.cjs 与 gpu/ CUDA 矩匹配引擎
 │   ├── shows/                    # ShowBlueprint 校验（validate-show.cjs）与同步工具
 │   ├── stages/                   # 舞台烘焙、封面生成与专项验证脚本
 │   ├── offline-pico/             # PICO 离线包打包与签名部署工具
 │   ├── bench/                    # 跨平台内核与设备观测基准脚本
 │   ├── build/                    # 前端核心构建与发布打包脚本
-│   └── tests/                    # Node.js / Python / Playwright 自动化测试集
+│   └── tests/                    # verify-all.mjs 分层门禁、resolve-playwright.cjs 与全仓自动化测试集
 └── docs/                         # 架构决策记录（ADR）、设计文档、验收手册与路线图
 ```
 
@@ -161,6 +175,9 @@ python tools/assets/sync-cos-assets.py pull --profile actors
 
 # 或直接一键同步 COS 素材并打包 Unity 离线 LuminaBundle（跨机零硬编码路径）
 .\unity\sync-lumina-bundle.ps1 -AutoSyncCos
+# 也可在构建命令中直接透传 -AutoSyncCos：
+.\unity\build-lumina.ps1 -Action sync-bundle -AutoSyncCos
+.\unity\build-lumina.ps1 -Action pc -AutoSyncCos
 
 # 拉取全部 Web 舞台、16K 天空盒、MediaPipe 与源工程文件（不含 1.44 GB actors）
 python tools/assets/sync-cos-assets.py pull --profile all
@@ -232,7 +249,7 @@ python tools/assets/install-git-hooks.py --check
 
 ### 1. 纯静态打开 GSSEQ 查看器与清理工作台（零后端依赖）
 
-如果只需要查看、简化（WebGPU 矩匹配合并）或清理编辑本地 `.gsseq / .ply / .ftc / .sog / .spz / .splat` 资产，任意静态文件服务器即可启动：
+如果只需要查看、清理编辑或 WebGPU 矩匹配合并导出本地 `.gsseq / .ply / .ftc / .sog / .spz / .splat` 资产，任意静态文件服务器即可启动：
 
 ```bash
 git clone <your-repo-url>
@@ -240,11 +257,11 @@ cd 4D-Editing-Results
 python -m http.server 8000
 ```
 
-在浏览器访问 `http://127.0.0.1:8000/ar/viewer/`，拖入本地文件即可开始预览、分屏对比、WebGPU 流式导出，或点击右上角 **「清理工作台」** 进行选区清理与纯 Web Clean Export。
+在浏览器访问 `http://127.0.0.1:8000/ar/viewer/`，拖入本地文件即可开始预览、分屏对比与 WebGPU 流式导出，或点击右上角 **清理工作台** 进行选区清理、连通魔棒/吸色器精修，并联动矩匹配合并后直接流式落盘与一键回放验证。
 
 ### 2. 启动完整本地剧场、编排台与导演后台（`serve.py`）
 
-需要体验星穹剧场、保存 ShowBlueprint v2 剧目、加载 `local-media/` 素材，或在局域网内通过头显与导演后台联动时，启动主服务：
+需要体验星穹剧场（含 Wave 6A 三档光学融合与分屏对比）、保存 ShowBlueprint v2 剧目、加载 `local-media/` 素材，或在局域网内通过头显与导演后台联动时，启动主服务：
 
 ```powershell
 # Windows PowerShell（默认开启 8765 HTTP，如已生成 .tls 证书则同时开启 8443 HTTPS）
@@ -254,10 +271,10 @@ python -m http.server 8000
 python serve.py --port 8765 --local-storage
 ```
 
-- **本机桌面访问**：`http://127.0.0.1:8765/ar/home/`
-- **可保存的演出编排台**：从控制台输出复制含 `#token=` 的 `Local Show Editor` 链接打开（请仅在本机保留编辑令牌；服务重启会自动轮换令牌）。
+- **本机桌面访问**：`http://127.0.0.1:8765/ar/home/`（星穹剧场直达 `/ar/xr/premiere.html?profile=v2`，可附带 `?fusionMode=phase2&fusionSplit=0.5`）。
+- **可保存的演出编排台**：从控制台输出复制含 `#token=` 的 `Local Show Editor` 链接打开（仅在本机保留编辑令牌；服务重启会自动轮换令牌）。
 - **局域网 HTTPS（头显 / 手机 WebXR 必需）**：首次配置运行 `.\scripts\setup-https.ps1` 生成本机测试证书（详见[证书准备步骤](docs/show-editor/ACCEPTANCE-CHECKLIST.md#为头显准备-https)），随后在头显浏览器打开 `https://<你的局域网IP>:8443/ar/home/`。
-- **PICO Wi-Fi 443 快捷入口（只读）**：运行 `.\Start-PICO-WiFi.cmd`，同局域网头显访问 `https://<你的局域网IP>/` 即可直达统一主页。
+- **PICO Wi-Fi 443 快捷入口（只读）**：运行 `.\Start-PICO-WiFi.cmd`，同局域网头显访问 `https://<你的局域网IP>/` 直达统一主页。
 - **仅本机回环试用 / 局域网协作编辑**：
   ```powershell
   # 仅本机回环隔离测试
@@ -283,23 +300,23 @@ node tools/converters/crop-gsseq.cjs input.gsseq -o output_alpha.gsseq --mode al
 node tools/converters/gpu/build-moment-merge-gpu.cjs
 ```
 
-### 4. 构建与运行 Unity Native Player（Windows PC & PICO）
+### 4. 构建与运行 Unity Native Player `0.6.0`（Windows PC & PICO）
 
-先确保已安装 Unity 6 LTS（`6000.0.85f2`）；若未安装于默认路径，可通过 `-UnityPath "<Unity.exe 路径>"` 或环境变量 `UNITY_EDITOR_PATH` 指定。离线包默认会从工作区 `dist/` 或环境变量 `LUMINA_GSSEQ_DIST_DIR` 查找 3 套官方 `.gsseq` 演员资产。
+先确保已安装 Unity 6 LTS（`6000.0.85f2`）；若未安装于默认路径，通过 `-UnityPath "<Unity.exe 路径>"` 或环境变量 `UNITY_EDITOR_PATH` 指定。离线包默认从工作区 `dist/`、主仓（worktree 自动回退）或 `LUMINA_GSSEQ_DIST_DIR` 查找 3 套权威 `.gsseq` 演员资产，也可直接附加 `-AutoSyncCos` 自动从 COS 拉齐 `flagship + actors`。
 
 ```powershell
-# 1. 仅同步 8 套旗舰离线 LuminaBundle 到 StreamingAssets
-.\unity\build-lumina.ps1 -Action sync-bundle
+# 1. 仅同步 8 套旗舰离线 LuminaBundle 到 StreamingAssets（加 -AutoSyncCos 可自动拉取 COS 资产）
+.\unity\build-lumina.ps1 -Action sync-bundle -AutoSyncCos
 
 # 2. 初始化 Unity 场景与管线配置
 .\unity\build-lumina.ps1 -Action setup
 
-# 3. 构建 Windows x64 播放器（自动同步离线包；加 -SkipBundleSync 可跳过同步）
-.\unity\build-lumina.ps1 -Action pc
+# 3. 构建 Windows x64 播放器（自动同步离线包并写入 0.6.0 LuminaBuildInfo.json；加 -SkipBundleSync 跳过同步）
+.\unity\build-lumina.ps1 -Action pc -AutoSyncCos
 
 # 4. 构建 PICO ARM64 Vulkan APK，或构建并直接通过 adb 安装部署
-.\unity\build-lumina.ps1 -Action pico
-.\unity\build-lumina.ps1 -Action deploy-pico
+.\unity\build-lumina.ps1 -Action pico -AutoSyncCos
+.\unity\build-lumina.ps1 -Action deploy-pico -AutoSyncCos
 ```
 
 更多 Unity 键位、手势对照与坐标约定见 [`unity/ARCHITECTURE.md`](unity/ARCHITECTURE.md)。
@@ -325,55 +342,77 @@ node tools/converters/gpu/build-moment-merge-gpu.cjs
 ### 内置资产与可选扩展包
 
 为保持 Git 仓库轻量、便于快速克隆，仓库内置最小闭环资产：
-- 默认 4DGS 人物示例：`ar/content/id01/`
 - 展示桌与 5 件可抓取静态 3DGS 道具：`ar/content/objects/`
-- VR 16K 雪景天空盒：`ar/content/environments/snow-sunrise/`
-- 28 套舞台目录配置与内置资源：`ar/content/stages/`
+- 28 套舞台目录配置、封面与轻量资源：`ar/content/stages/`、`ar/xr/review/`
+- 其余重型舞台 GLB/HDR、16K 天空盒、MediaPipe 运行时、`ar/content/id01/model.ftc` 与 3 套权威 `.gsseq` 演员统一由 COS 清单 [`tools/assets/cos-assets.manifest.json`](tools/assets/cos-assets.manifest.json) 管理。
 
-体积较大的可选扩展资产（如长序列演员或额外 16K 天空盒）不随 Git 分发；放置到对应目录后，`serve.py` 会依据 [`ar/content/optional-assets.manifest.json`](ar/content/optional-assets.manifest.json) 自动识别并挂载。如需重建雪原、草原、敦煌三座舞台资产，可使用 `tools/stages/triptych.py` 与 `tools/stages/covers.cjs`（音频依赖清单见 [`tools/stages/v2/audio-requirements.txt`](tools/stages/v2/audio-requirements.txt)）。
+可选扩展资产（如额外长序列演员或自定义 16K 天空盒）放置到对应目录后，`serve.py` 会依据 [`ar/content/optional-assets.manifest.json`](ar/content/optional-assets.manifest.json) 自动识别并挂载。如需重建雪原、草原、敦煌三座舞台资产，可使用 `tools/stages/triptych.py` 与 `tools/stages/covers.cjs`（音频依赖清单见 [`tools/stages/v2/audio-requirements.txt`](tools/stages/v2/audio-requirements.txt)）。
 
 ---
 
-## 测试与质量门禁
+## 全仓一键回归门禁与专项测试
 
-### 1. 纯 Web 查看器、矩匹配合并与清理工作台（Node.js）
+### 1. 全仓一键分层回归门禁（`verify-all.mjs`）
+
+[`tools/tests/verify-all.mjs`](tools/tests/verify-all.mjs) 汇总 Python、Node、Unity C#、跨端数值一致性、真 Chrome E2E 与 Unity Shader/PC E2E，按硬件需求分为三档，支持 `--json <path>` 导出结构化报告与 `--fail-fast` 快速止损：
 
 ```bash
-# 清理工作台 Phase 1 & Phase 2 核心单元测试（状态位掩码、选区、直方图、魔棒、吸色器、Clean Export）
+# fast 档（默认，无浏览器/无 GPU 硬件依赖，约 20 秒内完成）：
+# 覆盖 COS/Serve/Package Python 套件 + Node 核心单测 + 73 项 Unity 纯 C# 单测 + JS<->C# parity
+node tools/tests/verify-all.mjs --tier fast
+
+# browser 档（fast + 4 项关键真 Chrome WebGL2/WebGPU E2E；无 Playwright 时自动输出 SKIP 并返回 0）
+node tools/tests/verify-all.mjs --tier browser --json test-results/verify-browser.json
+
+# full 档（browser + Unity FXC/DXC Shader 编译校验 + Windows PC 离线端到端验收）
+node tools/tests/verify-all.mjs --tier full --fail-fast
+```
+
+Playwright 路径由 [`tools/tests/resolve-playwright.cjs`](tools/tests/resolve-playwright.cjs) 自动发现（按 `PLAYWRIGHT_MODULE` → 标准 `node_modules` → 仓库相对 `dist/object-deps/playwright/package` → Git common dir 主仓 `dist/object-deps/playwright/package` 顺序解析），在独立 Git worktree 中无需硬编码本机路径即可运行浏览器测试；缺少 Playwright 时清晰输出 `SKIP` 而不崩溃。
+
+### 2. 分模块专项验证命令
+
+#### 纯 Web 查看器、清理工作台与 Wave 6A 融合
+
+```bash
+# Wave 6A 光学契约、WebXR 同步与 DOM 脏检查单测
+node tools/tests/test-wave6a-fusion-rig.cjs
+
+# 清理工作台 Phase 1/2、清理<->合并流式桥接、矩匹配合并与 .gsseq 裁剪导出单测
 node tools/tests/test-gs-cleanup-workbench.cjs
-
-# Clean-Room 矩匹配合并算法、多核确定性与 GPU/CPU 回退单元测试
+node tools/tests/test-viewer-cleanup-merge-bridge.cjs
 node tools/tests/test-gs-moment-merge.cjs
-
-# .gsseq v1/v2/v4 裁剪导出与多格式打包测试
 node tools/tests/test-gsseq-crop-export.cjs
 node tools/tests/test-gsseq-packers.cjs
 
-# 纯静态浏览器 WebGPU 闭环与清理工作台 WebGL2 E2E 验证（需本机 Chrome + Playwright）
+# 真 Chrome WebGL2/WebGPU E2E 验证（自动通过 resolve-playwright.cjs 查找 Playwright）
+node tools/tests/verify-wave6a-fusion-e2e.mjs
+node tools/tests/test-viewer-cleanup-merge-e2e.cjs
 node tools/tests/test-webgpu-viewer-closed-loop.cjs
 node tools/tests/test-gs-cleanup-workbench-e2e.cjs
 node tools/tests/test-gs-cleanup-workbench-p2-e2e.cjs
 ```
 
-### 2. 服务端、剧目库、导演后台与蓝图校验（Python / Node.js）
+#### 服务端、COS 资产、剧目库、导演后台与蓝图校验
 
 ```bash
-# Python 服务端、剧目库、导演后台与裁剪 API 回归测试
+python tools/tests/test-cos-assets.py
+python tools/tests/test-cos-storage.py
 python tools/tests/test-serve.py
+python tools/tests/test-package-ar.py
 python tools/tests/test-show-store.py
 python tools/tests/test-director-hub.py
 python tools/tests/test-viewer-crop-api.py
 
-# ShowBlueprint v2 蓝图与运行期单测
 node tools/tests/test-show-blueprint.mjs
 node tools/tests/test-blueprint-runtime.mjs
 node tools/shows/validate-show.cjs <draft.json>
 ```
 
-### 3. Unity Native Player 质量门禁（C# / Shader / 跨语言一致性 / PC E2E）
+#### Unity Native Player `0.6.0` 质量门禁
 
 ```powershell
-# 1. 50 项纯 C# 核心单测（解码器、ShowBlueprint v2、手势、Ogg Opus、双人换装、导播 SSE、APK 流式分片等）
+# 1. 73 项纯 C# 核心单测（解码器、ShowBlueprint v2、Wave 4c/4.5/5/6B、眼动/手势、Ogg Opus、双人换装、导播 SSE 等）
 .\unity\build-lumina.ps1 -Action test
 
 # 2. HLSL Compute & URP Shader 编译校验（Windows SDK FXC SM 5.0 + DXC SM 6.0）
@@ -382,11 +421,15 @@ node tools/shows/validate-show.cjs <draft.json>
 # 3. JS <-> C# 跨语言真实资产与 ShowBlueprint v2 一致性校验
 node .\unity\verify-parity.mjs
 
-# 4. Windows PC 离线端到端自动化验收（需先执行 -Action pc 构建）
+# 4. Windows PC 离线端到端验收与专项视觉审计（需先执行 -Action pc 构建）
 .\unity\verify-pc-e2e.ps1
+.\unity\verify-wave6b-fusion.ps1
+.\unity\verify-wave45-actor-shadow.ps1
+.\unity\verify-vfx-lens-palm-e2e.ps1
+.\unity\verify-coastal-sofa-staging.ps1
 ```
 
-### 4. 真机 WebXR 性能 Bench
+#### 真机 WebXR 性能 Bench
 
 性能优化须在目标真机验证。同一 Wi-Fi 下用 PICO Browser 打开局域网 HTTPS 主页，进入 **辅助工具 → 性能 Bench**（`/ar/bench/`）执行头显实测、内核基准或逐项性能回溯，报告将自动写入 `test-results/bench/`。完整验收口径见 [真机验收手册](docs/benchmark/RUNBOOK.md)。
 
