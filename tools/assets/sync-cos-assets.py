@@ -49,14 +49,33 @@ MULTIPART_THRESHOLD_BYTES = 20 * 1024 * 1024
 MAX_KNOWN_SHAS_PER_FILE = 32
 
 FLAGSHIP_STAGES = (
-    "celestial-pavilion",
     "yangshuo-karst",
     "xiata-ancient-path",
     "heidu-mountain",
     "coastal-retreat",
     "madagascar-island",
     "seychelles-beach",
-    "dunhuang-grotto",
+    "snowfield-sunrise",
+    "basketball-arena",
+)
+
+FLAGSHIP_HDR_STAGE_MAP = {
+    "basketball-arena": "dunhuang-grotto",
+}
+
+FLAGSHIP_ASSET_PATHS = frozenset(
+    path
+    for stage in FLAGSHIP_STAGES
+    for path in (
+        f"ar/content/stages/{stage}/premiere/stage.glb",
+        f"ar/content/stages/{FLAGSHIP_HDR_STAGE_MAP.get(stage, stage)}/premiere/house.hdr",
+    )
+)
+
+AUTHORITATIVE_ACTOR_FILES = (
+    "dist/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq",
+    "dist/DH_Solo_PCG_gold_SH0_v4.gsseq",
+    "dist/DH_Solo_PCG_blue_SH0_v4.gsseq",
 )
 
 FLAGSHIP_AUDIO_BANKS = frozenset({
@@ -103,17 +122,20 @@ SOURCE_AUTHORING_FILES = (
 )
 
 PROFILE_DESCRIPTIONS = {
-    "flagship": "Unity 8 Flagship stages premiere/stage.glb and premiere/house.hdr",
+    "flagship": "Unity 8 Flagship stages premiere/stage.glb and premiere/house.hdr (including basketball-arena -> dunhuang-grotto HDR)",
     "web": "Non-flagship Web stages, 16K environments, MediaPipe vendor, and id01 demo model",
     "sources": "Build-time authoring sources (NotoSerifSC TTF font and Blender .blend sources)",
+    "actors": "Unity 3 authoritative .gsseq actors in dist/ (~1.44 GB, opt-in only)",
 }
 
 PROFILE_ALIASES = {
     "flagship": ("flagship",),
     "web": ("web",),
     "sources": ("sources",),
-    "full": ("flagship", "web"),
+    "actors": ("actors",),
+    "runtime": ("flagship", "web"),
     "all": ("flagship", "web", "sources"),
+    "full": ("flagship", "web", "sources", "actors"),
 }
 
 CONTENT_TYPES = {
@@ -121,6 +143,7 @@ CONTENT_TYPES = {
     ".hdr": "application/octet-stream",
     ".4dv": "application/octet-stream",
     ".ftc": "application/octet-stream",
+    ".gsseq": "application/octet-stream",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
@@ -460,15 +483,10 @@ def filter_entries(
 
 def infer_profile_for_path(rel_path: str) -> str:
     norm = validate_rel_path(rel_path)
-    parts = PurePosixPath(norm).parts
-    if (
-        len(parts) == 6
-        and parts[0:3] == ("ar", "content", "stages")
-        and parts[3] in FLAGSHIP_STAGES
-        and parts[4] == "premiere"
-        and parts[5] in ("stage.glb", "house.hdr")
-    ):
+    if norm in FLAGSHIP_ASSET_PATHS:
         return "flagship"
+    if norm in AUTHORITATIVE_ACTOR_FILES:
+        return "actors"
     if norm.startswith("tools/stages/sources/") or norm.startswith("tools/stages/font-source/"):
         return "sources"
     return "web"
@@ -556,6 +574,11 @@ def scan_managed_disk_files(repo_root: Path) -> list[tuple[str, str]]:
             for f in sorted(stage_dir.iterdir()):
                 if f.is_file() and f.suffix.lower() == ".blend":
                     record(f)
+
+    for rel in AUTHORITATIVE_ACTOR_FILES:
+        actor_path = root_resolved / rel
+        if actor_path.is_file():
+            record(actor_path)
 
     return sorted(found.items(), key=lambda item: (item[1], item[0]))
 
@@ -740,10 +763,8 @@ def discover_manifest_data(repo_root: Path, cos_prefix: str = DEFAULT_COS_PREFIX
             "replacement": validate_rel_path(replacement),
         })
 
-    flagship_set = set(FLAGSHIP_STAGES)
-    for stage in FLAGSHIP_STAGES:
-        add_asset(f"ar/content/stages/{stage}/premiere/stage.glb", "flagship")
-        add_asset(f"ar/content/stages/{stage}/premiere/house.hdr", "flagship")
+    for rel in sorted(FLAGSHIP_ASSET_PATHS):
+        add_asset(rel, "flagship")
 
     for stage in V1_LEGACY_ROOT_STAGES:
         for fname in ("stage.glb", "house.hdr"):
@@ -756,7 +777,7 @@ def discover_manifest_data(repo_root: Path, cos_prefix: str = DEFAULT_COS_PREFIX
         raise AssetSyncError(f"Missing stages directory: {stages_root}")
     for stage_dir in sorted(p for p in stages_root.iterdir() if p.is_dir()):
         stage = stage_dir.name
-        if stage in ("_shared",) or stage in flagship_set:
+        if stage in ("_shared",):
             continue
         premiere_dir = stage_dir / "premiere"
         if premiere_dir.is_dir():
@@ -764,6 +785,8 @@ def discover_manifest_data(repo_root: Path, cos_prefix: str = DEFAULT_COS_PREFIX
                 if not f.is_file() or f.suffix.lower() not in (".glb", ".hdr", ".4dv"):
                     continue
                 rel = f"ar/content/stages/{stage}/premiere/{f.name}"
+                if rel in added_paths:
+                    continue
                 if rel in DUPLICATE_STAGE_HDRS:
                     add_redundant(rel, "duplicate_stage_hdr", DUPLICATE_STAGE_HDRS[rel])
                 else:
@@ -790,6 +813,10 @@ def discover_manifest_data(repo_root: Path, cos_prefix: str = DEFAULT_COS_PREFIX
     for rel in SOURCE_AUTHORING_FILES:
         add_asset(rel, "sources")
 
+    for rel in AUTHORITATIVE_ACTOR_FILES:
+        if _resolve_existing_source(repo_root, common_root, rel) is not None:
+            add_asset(rel, "actors")
+
     entries.sort(key=lambda item: (item["profile"], item["path"]))
     redundant.sort(key=lambda item: item["path"])
 
@@ -798,8 +825,9 @@ def discover_manifest_data(repo_root: Path, cos_prefix: str = DEFAULT_COS_PREFIX
         "cosPrefix": cos_prefix.strip("/"),
         "profiles": {
             **PROFILE_DESCRIPTIONS,
-            "full": list(PROFILE_ALIASES["full"]),
+            "runtime": list(PROFILE_ALIASES["runtime"]),
             "all": list(PROFILE_ALIASES["all"]),
+            "full": list(PROFILE_ALIASES["full"]),
         },
         "files": entries,
         "step2RedundantPaths": redundant,
@@ -974,7 +1002,7 @@ def create_cos_client(config: CosAssetConfig):
         SecretId=config.secret_id,
         SecretKey=config.secret_key,
         Scheme="https",
-        Timeout=120,
+        Timeout=180,
     )
     return CosS3Client(cos_cfg)
 
@@ -1075,12 +1103,14 @@ def _upload_file_object(client, bucket: str, src: Path, entry: dict) -> str:
     metadata = {"sha256": entry["sha256"]}
     try:
         if entry["bytes"] >= MULTIPART_THRESHOLD_BYTES and hasattr(client, "upload_file"):
+            part_size = 16 if entry["bytes"] >= 200 * 1024 * 1024 else 8
             client.upload_file(
                 Bucket=bucket,
                 Key=entry["cosKey"],
                 LocalFilePath=str(src),
-                PartSize=8,
+                PartSize=part_size,
                 MAXThread=4,
+                EnableMD5=False,
                 ContentType=ctype,
                 CacheControl=cache_ctrl,
                 Metadata=metadata,
@@ -1673,7 +1703,7 @@ def _pull_one(
 def pull_assets(
     manifest: dict,
     repo_root: Path,
-    profile: str = "full",
+    profile: str = "all",
     dest: Path | None = None,
     use_common_repo: bool = False,
     workers: int = 4,
@@ -2041,7 +2071,7 @@ def audit_remote_assets(
 def check_assets(
     manifest: dict,
     repo_root: Path,
-    profile: str = "full",
+    profile: str = "all",
     dest: Path | None = None,
     allow_common_repo: bool = False,
     verify_hash: bool = True,
@@ -2098,7 +2128,7 @@ def check_assets(
     }
 
 
-def summarize_missing_fast(repo_root: Path, profile: str = "full", allow_common_repo: bool = True) -> dict | None:
+def summarize_missing_fast(repo_root: Path, profile: str = "runtime", allow_common_repo: bool = True) -> dict | None:
     """Fast startup check (size-only, no hashing) safe for serve.py."""
     manifest_path = repo_root / DEFAULT_MANIFEST_REL
     if not manifest_path.is_file():
@@ -2266,7 +2296,7 @@ def main(argv: list[str] | None = None) -> int:
     conflict_grp.add_argument("--backup", action="store_true", help="Backup unpublished local modifications to .local-bak.<ts> before overwriting")
 
     p_chk = sub.add_parser("check", help="Verify local asset presence and SHA-256 digests")
-    p_chk.add_argument("--profile", default="full", choices=list(PROFILE_ALIASES))
+    p_chk.add_argument("--profile", default="all", choices=list(PROFILE_ALIASES))
     p_chk.add_argument("--dest", type=Path, help="Target root directory to inspect")
     p_chk.add_argument("--allow-common-repo", action="store_true", help="Allow fallback to git common-dir main repo")
     p_chk.add_argument("--quick", action="store_true", help="Verify file existence and byte size only (skip SHA-256)")
@@ -2346,7 +2376,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "pull":
-            effective_profile = args.profile or ("all" if (args.stage or args.paths) else "full")
+            effective_profile = args.profile or ("full" if args.paths else "all")
             res = pull_assets(
                 manifest,
                 repo_root,

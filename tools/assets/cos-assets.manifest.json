@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "cosPrefix": "4d-editing/repo-assets",
   "profiles": {
-    "flagship": "Unity 8 Flagship stages premiere/stage.glb and premiere/house.hdr",
+    "flagship": "Unity 8 Flagship stages premiere/stage.glb and premiere/house.hdr (including basketball-arena -> dunhuang-grotto HDR)",
     "web": "Non-flagship Web stages, 16K environments, MediaPipe vendor, and id01 demo model",
     "sources": "Build-time authoring sources (NotoSerifSC TTF font and Blender .blend sources)",
-    "full": [
+    "actors": "Unity 3 authoritative .gsseq actors in dist/ (~1.44 GB, opt-in only)",
+    "runtime": [
       "flagship",
       "web"
     ],
@@ -13,22 +14,42 @@
       "flagship",
       "web",
       "sources"
+    ],
+    "full": [
+      "flagship",
+      "web",
+      "sources",
+      "actors"
     ]
   },
   "files": [
     {
-      "path": "ar/content/stages/celestial-pavilion/premiere/house.hdr",
-      "profile": "flagship",
-      "bytes": 3017346,
-      "sha256": "a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637",
-      "cosKey": "4d-editing/repo-assets/sha256/a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637/house.hdr"
+      "path": "dist/DH_Solo_PCG_blue_SH0_v4.gsseq",
+      "profile": "actors",
+      "bytes": 179696696,
+      "sha256": "510d4fe12129a71810187339854daac080a39eb1d15233ac4ed98a7ceeb755eb",
+      "cosKey": "4d-editing/repo-assets/sha256/510d4fe12129a71810187339854daac080a39eb1d15233ac4ed98a7ceeb755eb/DH_Solo_PCG_blue_SH0_v4.gsseq"
     },
     {
-      "path": "ar/content/stages/celestial-pavilion/premiere/stage.glb",
+      "path": "dist/DH_Solo_PCG_gold_SH0_v4.gsseq",
+      "profile": "actors",
+      "bytes": 188127464,
+      "sha256": "1cf3797c9478652f0a4f030523f7f8f93f4fd474bcc18f7618d9edac92e01f21",
+      "cosKey": "4d-editing/repo-assets/sha256/1cf3797c9478652f0a4f030523f7f8f93f4fd474bcc18f7618d9edac92e01f21/DH_Solo_PCG_gold_SH0_v4.gsseq"
+    },
+    {
+      "path": "dist/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq",
+      "profile": "actors",
+      "bytes": 1076743656,
+      "sha256": "908969f26af5f8659f0ca2a37ec28785682a6601f55eb637621e92dd9ed056e0",
+      "cosKey": "4d-editing/repo-assets/sha256/908969f26af5f8659f0ca2a37ec28785682a6601f55eb637621e92dd9ed056e0/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq"
+    },
+    {
+      "path": "ar/content/stages/basketball-arena/premiere/stage.glb",
       "profile": "flagship",
-      "bytes": 7784896,
-      "sha256": "4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c",
-      "cosKey": "4d-editing/repo-assets/sha256/4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c/stage.glb"
+      "bytes": 3658936,
+      "sha256": "d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550",
+      "cosKey": "4d-editing/repo-assets/sha256/d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550/stage.glb"
     },
     {
       "path": "ar/content/stages/coastal-retreat/premiere/house.hdr",
@@ -50,13 +71,6 @@
       "bytes": 3286282,
       "sha256": "3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6",
       "cosKey": "4d-editing/repo-assets/sha256/3191ed28a49a64ad27b6fbe9e127fbb7714818a342a75125c160e5375d3324d6/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/dunhuang-grotto/premiere/stage.glb",
-      "profile": "flagship",
-      "bytes": 6672408,
-      "sha256": "87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00",
-      "cosKey": "4d-editing/repo-assets/sha256/87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00/stage.glb"
     },
     {
       "path": "ar/content/stages/heidu-mountain/premiere/house.hdr",
@@ -99,6 +113,20 @@
       "bytes": 29348200,
       "sha256": "6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36",
       "cosKey": "4d-editing/repo-assets/sha256/6acace4335917c72297cf8d72855810fb9b1d9959d45d21a98f33071aa1c2e36/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/snowfield-sunrise/premiere/house.hdr",
+      "profile": "flagship",
+      "bytes": 2492130,
+      "sha256": "b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8",
+      "cosKey": "4d-editing/repo-assets/sha256/b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/snowfield-sunrise/premiere/stage.glb",
+      "profile": "flagship",
+      "bytes": 6406120,
+      "sha256": "40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e",
+      "cosKey": "4d-editing/repo-assets/sha256/40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e/stage.glb"
     },
     {
       "path": "ar/content/stages/xiata-ancient-path/premiere/house.hdr",
@@ -584,13 +612,6 @@
       "cosKey": "4d-editing/repo-assets/sha256/e5d6d7a40be2b6f193166c8ef3bcc2da799182bcec3fc2656c43fc009595f657/stage.glb"
     },
     {
-      "path": "ar/content/stages/basketball-arena/premiere/stage.glb",
-      "profile": "web",
-      "bytes": 3658936,
-      "sha256": "d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550",
-      "cosKey": "4d-editing/repo-assets/sha256/d42280c65c8d4a24e5dd9763e1b176b0f50229d0a7bf1f8a2a5b533e366f4550/stage.glb"
-    },
-    {
       "path": "ar/content/stages/beachfront-cinema/premiere/house.hdr",
       "profile": "web",
       "bytes": 942304,
@@ -617,6 +638,20 @@
       "bytes": 12769228,
       "sha256": "4cc93dc1864a203b47752a42133d2642b13d02eacda60ba7ace8fe7a415c8138",
       "cosKey": "4d-editing/repo-assets/sha256/4cc93dc1864a203b47752a42133d2642b13d02eacda60ba7ace8fe7a415c8138/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/celestial-pavilion/premiere/house.hdr",
+      "profile": "web",
+      "bytes": 3017346,
+      "sha256": "a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637",
+      "cosKey": "4d-editing/repo-assets/sha256/a7de66f46965869fcd7debf9fbb1da30429696659b484d9816528e9a8a6e8637/house.hdr"
+    },
+    {
+      "path": "ar/content/stages/celestial-pavilion/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 7784896,
+      "sha256": "4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c",
+      "cosKey": "4d-editing/repo-assets/sha256/4c180b1d74407c36243259ee1d449243c872bcce6ac51d20b9e936b579a6339c/stage.glb"
     },
     {
       "path": "ar/content/stages/cinema-dome/premiere/house.hdr",
@@ -792,6 +827,13 @@
       "bytes": 6331980,
       "sha256": "9161b234007b32db50f2fc2838064e020f8acc104921f1f2b8044d894af0aec9",
       "cosKey": "4d-editing/repo-assets/sha256/9161b234007b32db50f2fc2838064e020f8acc104921f1f2b8044d894af0aec9/stage.glb"
+    },
+    {
+      "path": "ar/content/stages/dunhuang-grotto/premiere/stage.glb",
+      "profile": "web",
+      "bytes": 6672408,
+      "sha256": "87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00",
+      "cosKey": "4d-editing/repo-assets/sha256/87d8359dd31e48436a087583e568dcfc8462118d5845be1108e387428f076e00/stage.glb"
     },
     {
       "path": "ar/content/stages/minimalist-black/premiere/house.hdr",
@@ -981,20 +1023,6 @@
       "bytes": 138000,
       "sha256": "1a19310826f061f934eaedb52de7a9fdb4cd8a124f0156deac8af62a0d862d1b",
       "cosKey": "4d-editing/repo-assets/sha256/1a19310826f061f934eaedb52de7a9fdb4cd8a124f0156deac8af62a0d862d1b/stage.glb"
-    },
-    {
-      "path": "ar/content/stages/snowfield-sunrise/premiere/house.hdr",
-      "profile": "web",
-      "bytes": 2492130,
-      "sha256": "b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8",
-      "cosKey": "4d-editing/repo-assets/sha256/b1488baa01a5e6009c4947a8e5ff4dbb40fa5e7281d0c0c5bcc54e13b22982d8/house.hdr"
-    },
-    {
-      "path": "ar/content/stages/snowfield-sunrise/premiere/stage.glb",
-      "profile": "web",
-      "bytes": 6406120,
-      "sha256": "40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e",
-      "cosKey": "4d-editing/repo-assets/sha256/40bb6fc4bfd6f3e4a3fd2410cedaab37aecedf69a69514e0ef5eb7f72e61798e/stage.glb"
     },
     {
       "path": "ar/content/stages/splat-stage/premiere/scene.4dv",

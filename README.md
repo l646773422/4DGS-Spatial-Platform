@@ -143,13 +143,26 @@ Web 端采用可重定位静态路由结构（默认挂载于 `/ar/`，支持子
 
 #### 新克隆仓库拉取资产
 
-按开发场景选择 profile 或指定单个舞台拉取。在 Git worktree 中执行 `pull` 时，工具会优先从主仓缓存按 SHA-256 本地复制，零公网流量。
+按开发场景选择 profile 或指定单个舞台拉取。`--profile all` 仅拉取 Web 舞台、16K 天空盒、MediaPipe 与源工程（不含 1.44 GB Unity 权威 `.gsseq` 演员），避免拖慢纯 Web 开发。Unity 打包所需的 3 套权威演员通过独立 `--profile actors`（或 `--profile full`）按需拉取。在 Git worktree 中执行 `pull` 时，工具会优先从主仓缓存按 SHA-256 本地复制，零公网流量。
+
+| Profile | 包含资产 | 适用场景 |
+|---|---|---|
+| `flagship` | Unity 8 套旗舰舞台 `stage.glb` / `house.hdr`（含 `basketball-arena` 复用的 `dunhuang-grotto/premiere/house.hdr`，共 16 个） | Unity 开发与离线打包 |
+| `actors` | 3 套权威 `.gsseq` 演员（`dist/LatinSolo_550f_SH0_PCG_merge120k_clean_v4.gsseq`、`DH_Solo_PCG_gold_SH0_v4.gsseq`、`DH_Solo_PCG_blue_SH0_v4.gsseq`，约 1.44 GB） | Unity 离线包构建（按需显式拉取） |
+| `web` | 其余 Web 舞台、16K 天空盒、MediaPipe 运行时与 `id01/model.ftc` | Web / WebXR 剧场 |
+| `sources` | 字体与 Blender `.blend` 源工程 | 舞台重建与烘焙 |
+| `all` | `flagship + web + sources`（148 个文件，570.09 MB，不含 `actors`） | 完整 Web 离线运行与回归验证 |
+| `full` | `flagship + web + sources + actors`（151 个文件，约 2.01 GB） | 全仓库 Web + Unity 完整资产同步 |
 
 ```powershell
-# 仅拉取 Unity 8 套旗舰舞台资产（Unity 开发与打包）
+# 仅拉取 Unity 8 套旗舰舞台资产 + 3 套权威 .gsseq 演员（Unity 开发与打包）
 python tools/assets/sync-cos-assets.py pull --profile flagship
+python tools/assets/sync-cos-assets.py pull --profile actors
 
-# 拉取全部重资产（完整 Web 舞台、16K 天空盒、MediaPipe 与源工程文件）
+# 或直接一键同步 COS 素材并打包 Unity 离线 LuminaBundle（跨机零硬编码路径）
+.\unity\sync-lumina-bundle.ps1 -AutoSyncCos
+
+# 拉取全部 Web 舞台、16K 天空盒、MediaPipe 与源工程文件（不含 1.44 GB actors）
 python tools/assets/sync-cos-assets.py pull --profile all
 
 # 只拉取单个舞台资产

@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -162,17 +163,97 @@ class CosAssetsTests(unittest.TestCase):
         manifest_path = ROOT / "tools" / "assets" / "cos-assets.manifest.json"
         manifest = sync_mod.load_manifest(manifest_path)
         self.assertEqual(manifest["cosPrefix"], "4d-editing/repo-assets")
-        by_profile = {"flagship": 0, "web": 0, "sources": 0}
+        by_profile = {"flagship": 0, "web": 0, "sources": 0, "actors": 0}
         for entry in manifest["files"]:
             by_profile[entry["profile"]] += 1
             self.assertTrue(entry["cosKey"].startswith(f"4d-editing/repo-assets/sha256/{entry['sha256']}/"))
         self.assertEqual(by_profile["flagship"], 16)
         self.assertGreaterEqual(by_profile["web"], 120)
         self.assertEqual(by_profile["sources"], 5)
+        self.assertEqual(by_profile["actors"], 3)
+        self.assertEqual(len(sync_mod.select_entries(manifest, "all")), 148)
+        self.assertEqual(len(sync_mod.select_entries(manifest, "actors")), 3)
+        self.assertEqual(len(sync_mod.select_entries(manifest, "full")), 151)
         self.assertEqual(manifest.get("step2RedundantPaths", []), [])
         raw_text = manifest_path.read_text(encoding="utf-8")
         self.assertNotIn("COS_SECRET_KEY", raw_text)
         self.assertNotIn("COS_SECRET_ID", raw_text)
+
+    def test_unity_sync_script_matches_cos_manifest_and_has_no_hardcoded_drive(self):
+        ps1_path = ROOT / "unity" / "sync-lumina-bundle.ps1"
+        ps1_text = ps1_path.read_text(encoding="utf-8")
+
+        # Must not contain hardcoded local machine drive paths.
+        self.assertNotRegex(ps1_text, r"[A-Za-z]:\\Projects\\i3DV")
+        self.assertNotRegex(ps1_text, r"[A-Za-z]:\\Users\\")
+        # -AutoSyncCos must pull both flagship and actors profiles.
+        self.assertIn('@("flagship", "actors")', ps1_text)
+
+        # Parse $flagshipShows from unity/sync-lumina-bundle.ps1.
+        m_shows = re.search(r"\$flagshipShows\s*=\s*@\((.*?)\)", ps1_text, re.DOTALL)
+        self.assertIsNotNone(m_shows, "Failed to parse $flagshipShows from sync-lumina-bundle.ps1")
+        flagship_shows = re.findall(r'"([a-z0-9-]+)"', m_shows.group(1))
+        self.assertEqual(len(flagship_shows), 8)
+
+        # Parse cross-stage HDR mapping switch ($hdrStageId = switch ($stageId) { ... }).
+        m_hdr = re.search(r"\$hdrStageId\s*=\s*switch\s*\(\$stageId\)\s*\{(.*?)\n\s*\}", ps1_text, re.DOTALL)
+        self.assertIsNotNone(m_hdr, "Failed to parse $hdrStageId switch from sync-lumina-bundle.ps1")
+        hdr_overrides = dict(re.findall(r'"([a-z0-9-]+)"\s*\{\s*"([a-z0-9-]+)"\s*\}', m_hdr.group(1)))
+        self.assertIn("basketball-arena", hdr_overrides)
+
+        expected_flagship = set()
+        for stage in flagship_shows:
+            expected_flagship.add(f"ar/content/stages/{stage}/premiere/stage.glb")
+            hdr_stage = hdr_overrides.get(stage, stage)
+            expected_flagship.add(f"ar/content/stages/{hdr_stage}/premiere/house.hdr")
+
+        # Parse $bundledActors from unity/sync-lumina-bundle.ps1.
+        m_actors = re.search(r"\$bundledActors\s*=\s*@\((.*?)\n\)", ps1_text, re.DOTALL)
+        self.assertIsNotNone(m_actors, "Failed to parse $bundledActors from sync-lumina-bundle.ps1")
+        actor_files = re.findall(r'file\s*=\s*"([^"]+\.gsseq)"', m_actors.group(1))
+        self.assertEqual(len(actor_files), 3)
+        expected_actors = {f"dist/{name}" for name in actor_files}
+
+        manifest = sync_mod.load_manifest(ROOT / "tools" / "assets" / "cos-assets.manifest.json")
+        actual_flagship = {e["path"] for e in sync_mod.select_entries(manifest, "flagship")}
+        actual_actors = {e["path"] for e in sync_mod.select_entries(manifest, "actors")}
+
+        self.assertEqual(actual_flagship, expected_flagship)
+        self.assertEqual(actual_actors, expected_actors)
+
+    def test_profile_isolation_all_excludes_actors_while_full_includes_actors(self):
+        assets = {
+            "ar/content/stages/yangshuo-karst/premiere/stage.glb": ("flagship", b"FLAGSHIP_GLB"),
+            "ar/content/id01/model.ftc": ("web", b"WEB_FTC"),
+            "tools/stages/font-source/test.ttf": ("sources", b"SRC_FONT"),
+            "dist/DH_Solo_PCG_gold_SH0_v4.gsseq": ("actors", b"ACTOR_GSSEQ_HEAVY"),
+        }
+        manifest = _make_manifest(assets)
+        client = FakeCosClient()
+        for e in manifest["files"]:
+            client.objects[e["cosKey"]] = assets[e["path"]][1]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # --profile all pulls flagship + web + sources, NOT actors.
+            r_all = sync_mod.pull_assets(manifest, root, profile="all", client=client, bucket="b-123")
+            self.assertEqual(r_all["downloaded"], 3)
+            self.assertFalse((root / "dist/DH_Solo_PCG_gold_SH0_v4.gsseq").exists())
+
+            # status --profile all is clean even without actors present locally.
+            st_all = sync_mod.status_assets(manifest, root, profile="all")
+            self.assertTrue(st_all["clean"])
+            self.assertEqual(st_all["counts"]["ok"], 3)
+
+            # --profile actors pulls ONLY the opt-in actor.
+            r_actors = sync_mod.pull_assets(manifest, root, profile="actors", client=client, bucket="b-123")
+            self.assertEqual(r_actors["downloaded"], 1)
+            self.assertTrue((root / "dist/DH_Solo_PCG_gold_SH0_v4.gsseq").is_file())
+
+            # check --profile full verifies all 4 entries.
+            chk = sync_mod.check_assets(manifest, root, profile="full")
+            self.assertTrue(chk["ok"])
+            self.assertEqual(chk["total"], 4)
 
     def test_manifest_validation_rejects_bad_keys_and_path_traversal(self):
         payload = b"hello-stage-glb"

@@ -37,12 +37,20 @@ $seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringCom
 
 function Resolve-OptionalAssetRepoRoot {
     try {
+        if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".git"))) {
+            return $null
+        }
         $prevEap = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
-        $raw = & git -C $RepoRoot rev-parse --git-common-dir 2>$null
+        $raw = & git -C $RepoRoot rev-parse --show-toplevel --git-common-dir 2>$null
         $ErrorActionPreference = $prevEap
         if ($LASTEXITCODE -eq 0 -and $raw) {
-            $trimmed = ($raw | Select-Object -First 1).Trim()
+            $lines = @($raw | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            if ($lines.Count -lt 2) { return $null }
+            $topLevel = [System.IO.Path]::GetFullPath($lines[0]).TrimEnd('\', '/')
+            $repoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\', '/')
+            if ($topLevel -ine $repoFull) { return $null }
+            $trimmed = $lines[1]
             $gitCommon = if ([System.IO.Path]::IsPathRooted($trimmed)) {
                 [System.IO.Path]::GetFullPath($trimmed)
             } else {
@@ -69,12 +77,14 @@ if ($AutoSyncCos) {
     $pyCmd = Get-Command python -ErrorAction SilentlyContinue
     if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
     if (-not $pyCmd) { throw "Python interpreter not found for -AutoSyncCos." }
-    $syncArgs = @($cosSyncScript, "--repo-root", $RepoRoot, "pull", "--profile", "flagship")
-    if ($OptionalAssetRoot) { $syncArgs += "--common-repo" }
-    Write-Host "[LuminaBundle] Auto-syncing COS flagship assets..." -ForegroundColor Cyan
-    & $pyCmd.Source @syncArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "COS flagship asset sync failed with exit code $LASTEXITCODE"
+    foreach ($cosProfile in @("flagship", "actors")) {
+        $syncArgs = @($cosSyncScript, "--repo-root", $RepoRoot, "pull", "--profile", $cosProfile)
+        if ($OptionalAssetRoot) { $syncArgs += "--common-repo" }
+        Write-Host "[LuminaBundle] Auto-syncing COS $cosProfile assets..." -ForegroundColor Cyan
+        & $pyCmd.Source @syncArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "COS $cosProfile asset sync failed with exit code $LASTEXITCODE"
+        }
     }
 }
 
@@ -129,11 +139,10 @@ function Add-AuthoritativeGsseqFile([string]$fileName, [string]$bundleRel) {
     if ($env:LUMINA_GSSEQ_DIST_DIR) {
         $candidates.Add((Join-Path $env:LUMINA_GSSEQ_DIST_DIR $fileName))
     }
-    $candidates.Add((Join-Path "D:\Projects\i3DV\4D-Editing-Results\dist" $fileName))
-    if ($OptionalAssetRoot) {
+    $candidates.Add((Join-Path (Join-Path $RepoRoot "dist") $fileName))
+    if ($OptionalAssetRoot -and ([System.IO.Path]::GetFullPath($OptionalAssetRoot) -ine [System.IO.Path]::GetFullPath($RepoRoot))) {
         $candidates.Add((Join-Path (Join-Path $OptionalAssetRoot "dist") $fileName))
     }
-    $candidates.Add((Join-Path (Join-Path $RepoRoot "dist") $fileName))
 
     $src = $null
     foreach ($cand in $candidates) {
@@ -143,7 +152,7 @@ function Add-AuthoritativeGsseqFile([string]$fileName, [string]$bundleRel) {
         }
     }
     if (-not $src) {
-        throw "Required authoritative .gsseq asset missing: $fileName (checked: $($candidates -join '; '))"
+        throw "Required authoritative .gsseq asset missing: $fileName (checked: $($candidates -join '; ')). Run: python tools/assets/sync-cos-assets.py pull --profile actors (or pass -AutoSyncCos)"
     }
     if ($seenPaths.Add($norm)) {
         $filesToSync.Add($norm)
