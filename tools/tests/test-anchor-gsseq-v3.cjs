@@ -10,14 +10,19 @@ const ROOT = path.resolve(__dirname, '../..');
 const DEMO_DIR = path.join(ROOT, 'dist', 'I3DV_Anchor_690_Windows');
 const V3_PATH = path.join(ROOT, 'dist', 'I3DV_Anchor_690_v3.gsseq');
 const OUT_DIR = path.join(ROOT, 'test-results', 'anchor-gsseq-v3');
-const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_MODULE || path.join(ROOT, 'dist', 'object-deps', 'playwright', 'package');
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
 const CHROME_PATH = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 const anchorWorker = require('../../ar/anchor-sequence-worker.js');
 const { packI3dvDirectory, convertI3dvToI3a1 } = require('../converters/pack-i3dv-gsseq-v3.cjs');
 
 function requirePlaywright() {
-  try { return require(PLAYWRIGHT_PATH); } catch { return require('playwright'); }
+  const pw = tryLoadPlaywright();
+  if (!pw.ok) {
+    console.log(`SKIP: test-anchor-gsseq-v3.cjs (${pw.reason})`);
+    process.exit(0);
+  }
+  return pw.playwright;
 }
 
 function makeNodeFile(filePath, relPath = null) {

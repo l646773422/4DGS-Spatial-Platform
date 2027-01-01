@@ -31,12 +31,15 @@ const ROOT = path.resolve(__dirname, '../..');
 const OUT_DIR = process.env.WAVE6A_OUT || 'D:/Projects/i3DV/4D-Editing-Results/test-results/wave6a-web-fusion';
 const POLISH_OUT_DIR = process.env.WAVE6_POLISH_OUT || 'D:/Projects/i3DV/4D-Editing-Results/test-results/wave6-polish-fixes';
 const POLISH_ONLY = process.argv.includes('--polish-only');
-const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_MODULE || 'D:/Projects/i3DV/4D-Editing-Results/dist/object-deps/playwright/package';
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
 const CHROME_PATH = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
-const { chromium } = (() => {
-  try { return require(PLAYWRIGHT_PATH); } catch { return require('playwright'); }
-})();
+const pw = tryLoadPlaywright();
+if (!pw.ok) {
+  console.log(`SKIP: verify-wave6a-fusion-e2e.mjs (${pw.reason})`);
+  process.exit(0);
+}
+const { chromium } = pw;
 
 const STAGES = [
   { id: 'snowfield-sunrise', label: '雪原日出', seekSec: 13.5 },
@@ -431,7 +434,7 @@ async function runPolishRegression(browser, origin) {
   const server = spawn(process.env.PYTHON || 'python', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
     cwd: ROOT,
     windowsHide: true,
-    stdio: ['ignore', 'ignore', 'pipe']
+    stdio: 'ignore'
   });
 
   let browser;

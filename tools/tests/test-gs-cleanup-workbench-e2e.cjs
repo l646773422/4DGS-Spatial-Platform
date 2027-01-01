@@ -20,11 +20,14 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
-const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_MODULE || 'D:/Projects/i3DV/4D-Editing-Results/dist/object-deps/playwright/package';
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
 const CHROME_PATH = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const { chromium } = (() => {
-  try { return require(PLAYWRIGHT_PATH); } catch { return require('playwright'); }
-})();
+const pw = tryLoadPlaywright();
+if (!pw.ok) {
+  console.log(`SKIP: test-gs-cleanup-workbench-e2e.cjs (${pw.reason})`);
+  process.exit(0);
+}
+const { chromium } = pw;
 
 const root = path.resolve(__dirname, '../..');
 const OUT_DIR = 'D:/Projects/i3DV/4D-Editing-Results/test-results/gs-cleanup-workbench-p1';
@@ -66,7 +69,8 @@ async function startPythonStaticServer() {
   const port = await findFreePort();
   const proc = spawn('python', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
     cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'ignore',
+    windowsHide: true,
   });
   const origin = `http://127.0.0.1:${port}`;
   await waitHttpReady(origin + '/ar/viewer/index.html');

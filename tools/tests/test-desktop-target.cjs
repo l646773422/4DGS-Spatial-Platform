@@ -1,6 +1,12 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
+const pw = tryLoadPlaywright();
+if (!pw.ok) {
+  console.log(`SKIP: test-desktop-target.cjs (${pw.reason})`);
+  process.exit(0);
+}
+const { chromium } = pw;
 
 (async()=>{
  const browser=await chromium.launch({headless:true,

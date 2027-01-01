@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { mockSurfaces, tapSurface } = require('./ar-test-helpers.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
-const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_MODULE || path.join(ROOT, 'dist', 'object-deps', 'playwright', 'package');
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
 const CHROME_PATH = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const OUT_DIR = path.join(ROOT, 'test-results', 'mobile-gsseq-ar');
 
@@ -19,7 +19,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleW
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
 function requirePlaywright() {
-  try { return require(PLAYWRIGHT_PATH); } catch { return require('playwright'); }
+  const pw = tryLoadPlaywright();
+  if (!pw.ok) {
+    console.log(`SKIP: test-mobile-gsseq-ar.cjs (${pw.reason})`);
+    process.exit(0);
+  }
+  return pw.playwright;
 }
 
 async function startServer() {

@@ -1,6 +1,9 @@
 // Only touches this project's existing Android tab. Real SDK, no pose injection.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require('C:/Users/123/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
+const pw = tryLoadPlaywright();
+if (!pw.ok) { console.log(`SKIP: test-ar-human-adb.cjs (${pw.reason})`); process.exit(0); }
+const { chromium } = pw;
 const root=path.resolve(__dirname, '../..'),origin='https://192.168.0.100:8443';
 (async()=>{
  const browser=await chromium.connectOverCDP('http://127.0.0.1:19223',{timeout:10000});

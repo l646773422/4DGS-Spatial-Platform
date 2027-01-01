@@ -1,6 +1,13 @@
 // Preserve float accumulation in classic XR, including the PICO near-field budget.
 // Optionally supply a local .gsseq via XR_CLASSIC_SEQUENCE to repeat with real clips.
 const assert=require('node:assert/strict');
+const { resolvePlaywright } = require('./resolve-playwright.cjs');
+const pwResolved = resolvePlaywright();
+if (!pwResolved.ok) {
+ console.log(`SKIP: test-xr-classic-render.cjs (${pwResolved.reason})`);
+ process.exit(0);
+}
+process.env.PLAYWRIGHT_MODULE = pwResolved.path;
 const {run}=require('../stages/studio-test.cjs');
 const {mockXR,checkFrameClears}=require('./test-xr-check-ui.cjs');
 

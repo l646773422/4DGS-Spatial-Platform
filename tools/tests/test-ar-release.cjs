@@ -1,6 +1,9 @@
 // Exercise the actual packaged files, not serve.py's aliases or the source tree.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/123/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { tryLoadPlaywright } = require('./resolve-playwright.cjs');
+const pw = tryLoadPlaywright();
+if (!pw.ok) { console.log(`SKIP: test-ar-release.cjs (${pw.reason})`); process.exit(0); }
+const { chromium } = pw;
 const {createHash}=require('node:crypto');
 const project=path.resolve(__dirname, '../..');
 const arg=(name,fallback)=>process.argv.find(a=>a.startsWith('--'+name+'='))?.slice(name.length+3)??fallback;
