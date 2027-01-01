@@ -399,6 +399,15 @@
      <span id="cwCleanExportFmt" class="cw-tiny">—</span>
     </div>
     <div id="cwCleanExportDelInfo" class="cw-tiny">当前尚无已删除点</div>
+    <label id="cwCleanMergeRow" class="cw-check cw-merge-opt" hidden>
+     <input id="cwCleanMergeEnable" type="checkbox">
+     <span>导出时同步矩匹配合并至目标点数（复用当前合并预算）</span>
+    </label>
+    <div id="cwCleanMergeBudgetRow" class="cw-inline-row" hidden>
+     <span class="cw-tiny">目标点数</span>
+     <input id="cwCleanMergeBudget" class="num-input cw-mini-num cw-merge-num" type="number" min="100" step="1000" value="120000" aria-label="清理导出矩匹配目标点数">
+     <span id="cwCleanMergeHint" class="cw-tiny">WebGPU 优先</span>
+    </div>
     <input id="cwCleanExportName" class="text-input" type="text" placeholder="cleaned.gsseq" aria-label="清理导出文件名" spellcheck="false" autocomplete="off">
     <button id="cwCleanExportBtn" class="primary cw-full-btn" type="button" disabled>Clean Export（纯 Web 落盘）</button>
     <div id="cwCleanExportStatus" class="export-status" role="status" aria-live="polite" hidden>
@@ -454,7 +463,7 @@
       <button type="button" data-alpha="0.12" disabled>0.12</button>
      </div>
     </div>
-    <div class="row">裁剪后 <b id="alphaKept">—</b><span id="alphaRatio">—</span></div>
+    <div class="row alpha-kept-row"><span class="alpha-kept-label">裁剪后 <b id="alphaKept">—</b></span><span id="alphaRatio">—</span></div>
    </div>
    <div id="splitAlphaHint" hidden>分屏对比中：左右面板可各自切换「视觉贡献裁剪」「矩匹配合并」或「Alpha 阈值」</div>
    <div class="alpha-metrics" id="alphaMetrics" title="基于无网格前景主体区域（ROI）对比计算">
@@ -473,6 +482,7 @@
      </div>
      <span id="exportSourceHint">支持 .gsseq</span>
     </div>
+    <div id="exportCleanupBadge" class="export-cleanup-badge" role="status" hidden></div>
     <div class="export-row">
      <select id="exportTarget" aria-label="落盘位置" disabled>
       <option value="browser">浏览器本地保存（纯 Web，无需后端）</option>

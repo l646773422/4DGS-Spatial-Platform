@@ -14,6 +14,7 @@
  */
 
 import { getWebGpuMergeEngine, buildIsolatedOutlierMask } from './moment-merge-webgpu.js';
+import { SPLAT_DELETED } from './cleanup/state-store.js';
 
 const GSEQ_MAGIC_BYTES = new Uint8Array([0x47, 0x53, 0x45, 0x51]); // 'GSEQ'
 const SOG2_MAGIC = 0x32474F53;
@@ -53,6 +54,16 @@ const PLY_TYPES = {
 function align8(v) {
   const rem = v % 8;
   return rem === 0 ? v : v + (8 - rem);
+}
+
+function countDeletedInState(state, count) {
+  if (!state) return 0;
+  const len = Math.min(count, state.length);
+  let del = 0;
+  for (let i = 0; i < len; i++) {
+    if (state[i] & SPLAT_DELETED) del++;
+  }
+  return del;
 }
 
 function sigmoid(x) {
@@ -280,6 +291,26 @@ class CpuMergeWorkerClient {
   }
 }
 
+async function createCpuMergeClient() {
+  if (typeof Worker === 'function') {
+    return new CpuMergeWorkerClient();
+  }
+  // Pure Node.js fallback (for unit tests without Web Worker API)
+  const mod = await import('./moment-merge-core.js');
+  const core = mod?.default?.mergeGaussiansToBudget
+    ? mod.default
+    : (mod?.mergeGaussiansToBudget ? mod : globalThis.MomentMergeCore);
+  if (!core || typeof core.mergeGaussiansToBudget !== 'function') {
+    throw new Error('当前环境缺少 MomentMergeCore，无法执行 CPU 矩匹配合并。');
+  }
+  return {
+    async mergeSoaFrame(payload) {
+      return core.mergeGaussiansToBudget(payload);
+    },
+    dispose() {},
+  };
+}
+
 // ---------------------------------------------------------------------------
 // v1 PLY Encode / Decode / Crop
 // ---------------------------------------------------------------------------
@@ -389,12 +420,33 @@ function encodePlyMerged(merged, headerText, eol, shDim, shCoeffs) {
 async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
   const meta = parsePlyMeta(rawBytes);
   const { count, dataStart, stride, props, headerText, eol } = meta;
+  const rawState = frameCtx.frameState || null;
+  const deletedCount = countDeletedInState(rawState, count);
+  const frameState = deletedCount > 0 ? rawState : null;
+  const cleanedCount = count - deletedCount;
+  if (cleanedCount <= 0) {
+    throw new Error(`第 ${frameCtx.frameNumber} 帧清理后剩余 0 个点，请保留至少 1 个点。`);
+  }
 
-  if (!opts.filterIsolated &&
+  if (!frameState && !opts.filterIsolated &&
       (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
        (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
-    return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
   }
+
+  const compactPlyVerbatim = (keepPredicate, kept) => {
+    const newHdr = buildUpdatedPlyHeader(headerText, eol, kept);
+    const out = new Uint8Array(newHdr.byteLength + kept * stride);
+    out.set(newHdr, 0);
+    let dstOff = newHdr.byteLength;
+    for (let i = 0; i < count; i++) {
+      if (!keepPredicate(i)) continue;
+      const srcOff = dataStart + i * stride;
+      out.set(rawBytes.subarray(srcOff, srcOff + stride), dstOff);
+      dstOff += stride;
+    }
+    return out;
+  };
 
   const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
   const px = props.get('x'), py = props.get('y'), pz = props.get('z');
@@ -404,32 +456,41 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
 
   if (opts.mode === 'merge') {
     const cap = Math.floor(Number(opts.maxPoints) || 0);
-    if (!opts.filterIsolated && count <= cap) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+    if (!opts.filterIsolated && (!(cap > 0) || cleanedCount <= cap)) {
+      if (!frameState) {
+        return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
+      }
+      // Clean-only lossless verbatim vertex compaction (zero float re-quantization loss)
+      const outBuf = compactPlyVerbatim(i => !(frameState[i] & SPLAT_DELETED), cleanedCount);
+      return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: cleanedCount, pruned: true };
+    }
     const pdc0 = props.get('f_dc_0'), pdc1 = props.get('f_dc_1'), pdc2 = props.get('f_dc_2');
     const shRest = [];
     for (let k = 0; k < 45; k++) { const p = props.get(`f_rest_${k}`); if (!p) break; shRest.push(p); }
     const shDim = [0, 9, 24, 45].includes(shRest.length) ? shRest.length : 0;
     const shCoeffs = shDim / 3;
 
-    const pos = new Float32Array(count * 3);
-    const logScale = new Float32Array(count * 3);
-    const quat = new Float32Array(count * 4);
-    const rgb = new Float32Array(count * 3);
-    const alpha = new Float32Array(count);
-    const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+    const pos = new Float32Array(cleanedCount * 3);
+    const logScale = new Float32Array(cleanedCount * 3);
+    const quat = new Float32Array(cleanedCount * 4);
+    const rgb = new Float32Array(cleanedCount * 3);
+    const alpha = new Float32Array(cleanedCount);
+    const shN = shDim > 0 ? new Float32Array(cleanedCount * shDim) : null;
     let visibleCount = 0;
 
+    let dst = 0;
     for (let i = 0; i < count; i++) {
+      if (frameState && (frameState[i] & SPLAT_DELETED)) continue;
       const row = dataStart + i * stride;
-      const p3 = i * 3, p4 = i * 4;
+      const p3 = dst * 3, p4 = dst * 4;
       pos[p3] = readPlyScalar(view, row, px);
       pos[p3 + 1] = readPlyScalar(view, row, py);
       pos[p3 + 2] = readPlyScalar(view, row, pz);
       logScale[p3] = readPlyScalar(view, row, ps0);
       logScale[p3 + 1] = readPlyScalar(view, row, ps1);
       logScale[p3 + 2] = readPlyScalar(view, row, ps2);
-      alpha[i] = sigmoid(readPlyScalar(view, row, pop));
-      if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+      alpha[dst] = sigmoid(readPlyScalar(view, row, pop));
+      if (alpha[dst] >= MIN_VISIBLE_ALPHA) visibleCount++;
       rgb[p3] = pdc0 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc0) : 0.5;
       rgb[p3 + 1] = pdc1 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc1) : 0.5;
       rgb[p3 + 2] = pdc2 ? 0.5 + SH_DC * readPlyScalar(view, row, pdc2) : 0.5;
@@ -442,35 +503,42 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
         quat[p4] = 1;
       }
       if (shN) {
-        const base = i * shDim;
+        const base = dst * shDim;
         for (let k = 0; k < shCoeffs; k++) {
           shN[base + k * 3] = readPlyScalar(view, row, shRest[k]);
           shN[base + k * 3 + 1] = readPlyScalar(view, row, shRest[shCoeffs + k]);
           shN[base + k * 3 + 2] = readPlyScalar(view, row, shRest[shCoeffs * 2 + k]);
         }
       }
+      dst++;
     }
     let isoRemoved = 0;
     if (opts.filterIsolated) {
-      const iso = buildIsolatedOutlierMask({ count, pos, alpha });
+      const iso = buildIsolatedOutlierMask({ count: cleanedCount, pos, alpha });
       if (iso) {
         isoRemoved = iso.removed;
         visibleCount = 0;
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < cleanedCount; i++) {
           if (!iso.keepMask[i]) alpha[i] = 0;
           else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
         }
       }
     }
-    if (cap > 0 && visibleCount <= cap && isoRemoved === 0) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-    const effCap = cap > 0 ? cap : visibleCount;
+    if ((!(cap > 0) || visibleCount <= cap) && isoRemoved === 0) {
+      if (!frameState) {
+        return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
+      }
+      const outBuf = compactPlyVerbatim(i => !(frameState[i] & SPLAT_DELETED), cleanedCount);
+      return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: cleanedCount, pruned: true };
+    }
+    const effCap = cap > 0 ? Math.min(cap, visibleCount) : visibleCount;
     if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const merged = await mergeEngine.mergeSoaFrame({
-      count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: effCap, ...(opts.mergeOpts || {}),
+      count: cleanedCount, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: effCap, ...(opts.mergeOpts || {}),
     });
     if (merged.count <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const outBuf = encodePlyMerged(merged, headerText, eol, shDim, shCoeffs);
-    return { frameBuf: outBuf, inPoints: count, outPoints: merged.count, pruned: merged.count < count };
+    return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: merged.count, pruned: merged.count < count };
   }
 
   // budget or alpha
@@ -479,6 +547,7 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
   const alpha = new Float32Array(count);
   const validMask = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
+    if (frameState && (frameState[i] & SPLAT_DELETED)) continue;
     const row = dataStart + i * stride;
     const p3 = i * 3;
     const x = readPlyScalar(view, row, px), y = readPlyScalar(view, row, py), z = readPlyScalar(view, row, pz);
@@ -506,19 +575,12 @@ async function processPlyFrame(rawBytes, opts, frameCtx, mergeEngine) {
   if (res.keptCount <= 0) {
     throw new Error(`第 ${frameCtx.frameNumber} 帧（sourceFrame=${frameCtx.sourceFrame}）裁剪后剩余 0 个点，请调低阈值或放宽裁剪参数。`);
   }
-  if (res.untouched) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-
-  const newHdr = buildUpdatedPlyHeader(headerText, eol, res.keptCount);
-  const out = new Uint8Array(newHdr.byteLength + res.keptCount * stride);
-  out.set(newHdr, 0);
-  let dstOff = newHdr.byteLength;
-  for (let i = 0; i < count; i++) {
-    if (!res.keepMask[i]) continue;
-    const srcOff = dataStart + i * stride;
-    out.set(rawBytes.subarray(srcOff, srcOff + stride), dstOff);
-    dstOff += stride;
+  if (res.untouched) {
+    return { frameBuf: rawBytes, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: count, pruned: false };
   }
-  return { frameBuf: out, inPoints: count, outPoints: res.keptCount, pruned: res.keptCount < count };
+
+  const out = compactPlyVerbatim(i => res.keepMask[i] !== 0, res.keptCount);
+  return { frameBuf: out, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: res.keptCount, pruned: res.keptCount < count };
 }
 
 // ---------------------------------------------------------------------------
@@ -530,13 +592,14 @@ function sogCell(labels, p4) {
     CELL_LAYER * (1 + (labels[p4 + 2] >>> 12));
 }
 
-function occupiedSogCells(count, meansLabel, sh0, lut) {
+function occupiedSogCells(count, meansLabel, sh0, lut, frameState = null) {
   const totalCells = CELL_LAYER * CELL_ROW;
   const sizes = new Uint32Array(totalCells);
   const solid = new Uint8Array(totalCells);
   const keep = new Uint8Array(totalCells);
   let visible = 0;
-  for (let i = 0; i < count * 4; i += 4) {
+  for (let idx = 0, i = 0; idx < count; idx++, i += 4) {
+    if (frameState && (frameState[idx] & SPLAT_DELETED)) continue;
     const alpha = lut[sh0[i + 3] * 4 + 3];
     if (!(alpha >= MIN_VISIBLE_ALPHA)) continue;
     const cell = sogCell(meansLabel, i);
@@ -718,141 +781,17 @@ function encodeSog2Merged(merged, rawBytes, meta) {
   return outBuf;
 }
 
-async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
-  if (rawBytes.byteLength < 48) throw new Error('SOG2 帧长度不足。');
-  const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
-  if (view.getUint32(0, true) !== SOG2_MAGIC) throw new Error('无效的 SOG2 帧头。');
-  const count = view.getUint32(4, true);
-  const shNCount = view.getUint32(8, true);
-  const shBands = view.getUint8(12);
-  const quatEncoding = view.getUint8(13);
-  const flags = view.getUint8(14);
-  const shCoeffs = SH_BAND_COEFFS[shBands];
-  if (!(count > 0) || shCoeffs === undefined || (quatEncoding !== 0 && quatEncoding !== 1)) {
-    throw new Error('SOG2 帧头字段无效。');
-  }
-  const hasShN = shCoeffs > 0 && shNCount > 0;
-  const rawShStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
-  const shRowBytes = rawShStride * 4;
-  const expectedBytes = 48 + 4096 + count * 20 + (hasShN ? shNCount * shRowBytes : 0);
-  if (rawBytes.byteLength < expectedBytes) throw new Error('SOG2 帧数据被截断。');
-
-  const noFilter = !opts.filterIsolated &&
-    (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
-     (opts.mode === 'alpha' && !(opts.minAlpha > 0)));
-  if (noFilter) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-
-  const min0 = view.getFloat32(16, true), min1 = view.getFloat32(20, true), min2 = view.getFloat32(24, true);
-  const sp0 = view.getFloat32(28, true) - min0;
-  const sp1 = view.getFloat32(32, true) - min1;
-  const sp2 = view.getFloat32(36, true) - min2;
-  const lut = new Float32Array(rawBytes.buffer, rawBytes.byteOffset + 48, 1024);
-
-  let off = 48 + 4096;
-  const meansLabel = new Uint16Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 8;
-  const quatMeta = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
-  const scaleIdx = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
-  const sh0Idx = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
-  const shNCentroids = hasShN ? new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, shNCount * shRowBytes) : null;
-
-  const occupied = opts.filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut) : null;
-  const decAxis = (q, lo, sp) => {
-    const v = lo + (q / 65535) * sp;
-    return v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
-  };
-
-  if (opts.mode === 'merge') {
-    const cap = Math.floor(Number(opts.maxPoints) || 0);
-    const pos = new Float32Array(count * 3);
-    const scale = new Float32Array(count * 3);
-    const quat = new Float32Array(count * 4);
-    const rgb = new Float32Array(count * 3);
-    const alpha = new Float32Array(count);
-    const shLabels = hasShN ? new Uint32Array(count) : null;
-    let visibleCount = 0;
-
-    for (let i = 0; i < count; i++) {
-      const p3 = i * 3, p4 = i * 4;
-      pos[p3] = decAxis(meansLabel[p4], min0, sp0);
-      pos[p3 + 1] = decAxis(meansLabel[p4 + 1], min1, sp1);
-      pos[p3 + 2] = decAxis(meansLabel[p4 + 2], min2, sp2);
-      scale[p3] = lut[scaleIdx[p4] * 4];
-      scale[p3 + 1] = lut[scaleIdx[p4 + 1] * 4];
-      scale[p3 + 2] = lut[scaleIdx[p4 + 2] * 4];
-      rgb[p3] = lut[sh0Idx[p4] * 4 + 1];
-      rgb[p3 + 1] = lut[sh0Idx[p4 + 1] * 4 + 1];
-      rgb[p3 + 2] = lut[sh0Idx[p4 + 2] * 4 + 1];
-      const ok = !occupied || occupied[sogCell(meansLabel, p4)];
-      const a = ok ? lut[sh0Idx[p4 + 3] * 4 + 3] : 0;
-      alpha[i] = a;
-      if (a >= MIN_VISIBLE_ALPHA) visibleCount++;
-      decodeSogQuat(quatMeta[p4], quatMeta[p4 + 1], quatMeta[p4 + 2], quatMeta[p4 + 3], quatEncoding, quat, p4);
-      if (shLabels) shLabels[i] = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
-    }
-    let isoRemoved = 0;
-    if (opts.filterIsolated) {
-      const iso = buildIsolatedOutlierMask({ count, pos, alpha });
-      if (iso) {
-        isoRemoved = iso.removed;
-        visibleCount = 0;
-        for (let i = 0; i < count; i++) {
-          if (!iso.keepMask[i]) alpha[i] = 0;
-          else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
-        }
-      }
-    }
-    if (cap > 0 && visibleCount <= cap && !occupied && isoRemoved === 0) {
-      return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-    }
-    const effCap = cap > 0 ? cap : visibleCount;
-    if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
-    const merged = await mergeEngine.mergeSoaFrame({
-      count, pos, scale, quat, rgb, alpha, shLabels, maxPoints: effCap, ...(opts.mergeOpts || {}),
-    });
-    if (merged.count <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
-    const outBuf = encodeSog2Merged(merged, rawBytes, { hasShN, shNCount, shRowBytes, quatEncoding, flags, lut, shNCentroids });
-    return { frameBuf: outBuf, inPoints: count, outPoints: merged.count, pruned: merged.count < count };
-  }
-
-  // budget or alpha
-  const pos = new Float32Array(count * 3);
-  const scale = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const validMask = new Uint8Array(count);
-  for (let i = 0; i < count; i++) {
-    const p3 = i * 3, p4 = i * 4;
-    const x = decAxis(meansLabel[p4], min0, sp0);
-    const y = decAxis(meansLabel[p4 + 1], min1, sp1);
-    const z = decAxis(meansLabel[p4 + 2], min2, sp2);
-    const sx = lut[scaleIdx[p4] * 4], sy = lut[scaleIdx[p4 + 1] * 4], sz = lut[scaleIdx[p4 + 2] * 4];
-    const a = lut[sh0Idx[p4 + 3] * 4 + 3];
-    pos[p3] = x; pos[p3 + 1] = y; pos[p3 + 2] = z;
-    scale[p3] = sx; scale[p3 + 1] = sy; scale[p3 + 2] = sz;
-    alpha[i] = a;
-    if ((!occupied || occupied[sogCell(meansLabel, p4)]) && Number.isFinite(x + y + z + sx + sy + sz + a)) {
-      validMask[i] = 1;
-    }
-  }
-  if (opts.filterIsolated) {
-    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
-    if (iso) {
-      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
-    }
-  }
-  const res = buildCropKeepMask({ count, pos, scale, alpha, validMask, mode: opts.mode, maxPoints: opts.maxPoints, minAlpha: opts.minAlpha });
-  if (res.keptCount <= 0) {
-    throw new Error(`第 ${frameCtx.frameNumber} 帧（sourceFrame=${frameCtx.sourceFrame}）裁剪后剩余 0 个点，请调低阈值或放宽裁剪参数。`);
-  }
-  if (res.untouched) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-
-  const kept = res.keptCount;
+function compactSog2Lossless(rawBytes, count, keepPredicate, kept, {
+  hasShN, shNCount, shRowBytes, quatEncoding, flags,
+  meansLabel, quatMeta, scaleIdx, sh0Idx, shNCentroids,
+}) {
   let newShNCount = 0;
   let labelRemap = null, usedOldLabels = null;
   if (hasShN) {
     labelRemap = new Int32Array(shNCount).fill(-1);
     usedOldLabels = [];
     for (let i = 0; i < count; i++) {
-      if (!res.keepMask[i]) continue;
+      if (!keepPredicate(i)) continue;
       const p4 = i * 4;
       const oldLabel = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
       if (oldLabel >= shNCount) throw new Error(`SOG2 SH 码本索引越界 (${oldLabel} >= ${shNCount})。`);
@@ -877,7 +816,7 @@ async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
 
   let dst = 0;
   for (let i = 0; i < count; i++) {
-    if (!res.keepMask[i]) continue;
+    if (!keepPredicate(i)) continue;
     const s4 = i * 4, d4 = dst * 4;
     outMeansLabel[d4] = meansLabel[s4]; outMeansLabel[d4 + 1] = meansLabel[s4 + 1]; outMeansLabel[d4 + 2] = meansLabel[s4 + 2];
     outQuatMeta[d4] = quatMeta[s4]; outQuatMeta[d4 + 1] = quatMeta[s4 + 1]; outQuatMeta[d4 + 2] = quatMeta[s4 + 2];
@@ -901,14 +840,173 @@ async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
       outShC.set(shNCentroids.subarray(srcBase, srcBase + shRowBytes), c * shRowBytes);
     }
   }
-  return { frameBuf: outBuf, inPoints: count, outPoints: kept, pruned: kept < count };
+  return outBuf;
+}
+
+async function processSog2Frame(rawBytes, opts, frameCtx, mergeEngine) {
+  if (rawBytes.byteLength < 48) throw new Error('SOG2 帧长度不足。');
+  const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+  if (view.getUint32(0, true) !== SOG2_MAGIC) throw new Error('无效的 SOG2 帧头。');
+  const count = view.getUint32(4, true);
+  const shNCount = view.getUint32(8, true);
+  const shBands = view.getUint8(12);
+  const quatEncoding = view.getUint8(13);
+  const flags = view.getUint8(14);
+  const shCoeffs = SH_BAND_COEFFS[shBands];
+  if (!(count > 0) || shCoeffs === undefined || (quatEncoding !== 0 && quatEncoding !== 1)) {
+    throw new Error('SOG2 帧头字段无效。');
+  }
+  const hasShN = shCoeffs > 0 && shNCount > 0;
+  const rawShStride = shCoeffs > 0 ? Math.ceil((shCoeffs * 3) / 4) : 0;
+  const shRowBytes = rawShStride * 4;
+  const expectedBytes = 48 + 4096 + count * 20 + (hasShN ? shNCount * shRowBytes : 0);
+  if (rawBytes.byteLength < expectedBytes) throw new Error('SOG2 帧数据被截断。');
+
+  const rawState = frameCtx.frameState || null;
+  const deletedCount = countDeletedInState(rawState, count);
+  const frameState = deletedCount > 0 ? rawState : null;
+  const cleanedCount = count - deletedCount;
+  if (cleanedCount <= 0) {
+    throw new Error(`第 ${frameCtx.frameNumber} 帧清理后剩余 0 个点，请保留至少 1 个点。`);
+  }
+
+  const noFilter = !frameState && !opts.filterIsolated &&
+    (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
+     (opts.mode === 'alpha' && !(opts.minAlpha > 0)));
+  if (noFilter) return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
+
+  const min0 = view.getFloat32(16, true), min1 = view.getFloat32(20, true), min2 = view.getFloat32(24, true);
+  const sp0 = view.getFloat32(28, true) - min0;
+  const sp1 = view.getFloat32(32, true) - min1;
+  const sp2 = view.getFloat32(36, true) - min2;
+  const lut = new Float32Array(rawBytes.buffer, rawBytes.byteOffset + 48, 1024);
+
+  let off = 48 + 4096;
+  const meansLabel = new Uint16Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 8;
+  const quatMeta = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
+  const scaleIdx = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
+  const sh0Idx = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 4;
+  const shNCentroids = hasShN ? new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, shNCount * shRowBytes) : null;
+
+  const compactMeta = { hasShN, shNCount, shRowBytes, quatEncoding, flags, meansLabel, quatMeta, scaleIdx, sh0Idx, shNCentroids };
+  const occupied = opts.filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut, frameState) : null;
+  const decAxis = (q, lo, sp) => {
+    const v = lo + (q / 65535) * sp;
+    return v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
+  };
+
+  if (opts.mode === 'merge') {
+    const cap = Math.floor(Number(opts.maxPoints) || 0);
+    if (!opts.filterIsolated && (!(cap > 0) || cleanedCount <= cap)) {
+      if (!frameState) {
+        return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
+      }
+      // Clean-only lossless SOG2 compaction (zero re-quantization loss)
+      const outBuf = compactSog2Lossless(rawBytes, count, i => !(frameState[i] & SPLAT_DELETED), cleanedCount, compactMeta);
+      return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: cleanedCount, pruned: true };
+    }
+
+    const pos = new Float32Array(cleanedCount * 3);
+    const scale = new Float32Array(cleanedCount * 3);
+    const quat = new Float32Array(cleanedCount * 4);
+    const rgb = new Float32Array(cleanedCount * 3);
+    const alpha = new Float32Array(cleanedCount);
+    const shLabels = hasShN ? new Uint32Array(cleanedCount) : null;
+    let visibleCount = 0;
+
+    let dst = 0;
+    for (let i = 0; i < count; i++) {
+      if (frameState && (frameState[i] & SPLAT_DELETED)) continue;
+      const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+      pos[p3] = decAxis(meansLabel[s4], min0, sp0);
+      pos[p3 + 1] = decAxis(meansLabel[s4 + 1], min1, sp1);
+      pos[p3 + 2] = decAxis(meansLabel[s4 + 2], min2, sp2);
+      scale[p3] = lut[scaleIdx[s4] * 4];
+      scale[p3 + 1] = lut[scaleIdx[s4 + 1] * 4];
+      scale[p3 + 2] = lut[scaleIdx[s4 + 2] * 4];
+      rgb[p3] = lut[sh0Idx[s4] * 4 + 1];
+      rgb[p3 + 1] = lut[sh0Idx[s4 + 1] * 4 + 1];
+      rgb[p3 + 2] = lut[sh0Idx[s4 + 2] * 4 + 1];
+      const ok = !occupied || occupied[sogCell(meansLabel, s4)];
+      const a = ok ? lut[sh0Idx[s4 + 3] * 4 + 3] : 0;
+      alpha[dst] = a;
+      if (a >= MIN_VISIBLE_ALPHA) visibleCount++;
+      decodeSogQuat(quatMeta[s4], quatMeta[s4 + 1], quatMeta[s4 + 2], quatMeta[s4 + 3], quatEncoding, quat, p4);
+      if (shLabels) shLabels[dst] = meansLabel[s4 + 3] + ((flags & 1) ? (quatMeta[s4 + 3] << 16) : 0);
+      dst++;
+    }
+    let isoRemoved = 0;
+    if (opts.filterIsolated) {
+      const iso = buildIsolatedOutlierMask({ count: cleanedCount, pos, alpha });
+      if (iso) {
+        isoRemoved = iso.removed;
+        visibleCount = 0;
+        for (let i = 0; i < cleanedCount; i++) {
+          if (!iso.keepMask[i]) alpha[i] = 0;
+          else if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+        }
+      }
+    }
+    if ((!(cap > 0) || visibleCount <= cap) && !occupied && isoRemoved === 0) {
+      if (!frameState) {
+        return { frameBuf: rawBytes, inPoints: count, cleanedPoints: count, deletedPoints: 0, outPoints: count, pruned: false };
+      }
+      const outBuf = compactSog2Lossless(rawBytes, count, i => !(frameState[i] & SPLAT_DELETED), cleanedCount, compactMeta);
+      return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: cleanedCount, pruned: true };
+    }
+    const effCap = cap > 0 ? Math.min(cap, visibleCount) : visibleCount;
+    if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+    const merged = await mergeEngine.mergeSoaFrame({
+      count: cleanedCount, pos, scale, quat, rgb, alpha, shLabels, maxPoints: effCap, ...(opts.mergeOpts || {}),
+    });
+    if (merged.count <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
+    const outBuf = encodeSog2Merged(merged, rawBytes, { hasShN, shNCount, shRowBytes, quatEncoding, flags, lut, shNCentroids });
+    return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: merged.count, pruned: merged.count < count };
+  }
+
+  // budget or alpha
+  const pos = new Float32Array(count * 3);
+  const scale = new Float32Array(count * 3);
+  const alpha = new Float32Array(count);
+  const validMask = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    if (frameState && (frameState[i] & SPLAT_DELETED)) continue;
+    const p3 = i * 3, p4 = i * 4;
+    const x = decAxis(meansLabel[p4], min0, sp0);
+    const y = decAxis(meansLabel[p4 + 1], min1, sp1);
+    const z = decAxis(meansLabel[p4 + 2], min2, sp2);
+    const sx = lut[scaleIdx[p4] * 4], sy = lut[scaleIdx[p4 + 1] * 4], sz = lut[scaleIdx[p4 + 2] * 4];
+    const a = lut[sh0Idx[p4 + 3] * 4 + 3];
+    pos[p3] = x; pos[p3 + 1] = y; pos[p3 + 2] = z;
+    scale[p3] = sx; scale[p3 + 1] = sy; scale[p3 + 2] = sz;
+    alpha[i] = a;
+    if ((!occupied || occupied[sogCell(meansLabel, p4)]) && Number.isFinite(x + y + z + sx + sy + sz + a)) {
+      validMask[i] = 1;
+    }
+  }
+  if (opts.filterIsolated) {
+    const iso = buildIsolatedOutlierMask({ count, pos, alpha, validMask });
+    if (iso) {
+      for (let i = 0; i < count; i++) if (!iso.keepMask[i]) validMask[i] = 0;
+    }
+  }
+  const res = buildCropKeepMask({ count, pos, scale, alpha, validMask, mode: opts.mode, maxPoints: opts.maxPoints, minAlpha: opts.minAlpha });
+  if (res.keptCount <= 0) {
+    throw new Error(`第 ${frameCtx.frameNumber} 帧（sourceFrame=${frameCtx.sourceFrame}）裁剪后剩余 0 个点，请调低阈值或放宽裁剪参数。`);
+  }
+  if (res.untouched) {
+    return { frameBuf: rawBytes, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: count, pruned: false };
+  }
+
+  const outBuf = compactSog2Lossless(rawBytes, count, i => res.keepMask[i] !== 0, res.keptCount, compactMeta);
+  return { frameBuf: outBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: res.keptCount, pruned: res.keptCount < count };
 }
 
 // ---------------------------------------------------------------------------
 // v4 4DV1 Encode / Decode / Crop (with WebGPU direct fast path on merge)
 // ---------------------------------------------------------------------------
 
-function decode4dv1(rawBytes) {
+function decode4dv1(rawBytes, frameState = null) {
   if (rawBytes.byteLength < 32) throw new Error('4DV1 帧长度不足。');
   const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
   if (view.getUint32(0, true) !== CHUNK4DV_MAGIC) throw new Error('无效的 4DV1 帧头。');
@@ -930,27 +1028,31 @@ function decode4dv1(rawBytes) {
   const packed = new Uint32Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 16;
   const rawSh = shDim > 0 ? new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * shDim) : null;
 
-  const pos = new Float32Array(count * 3);
-  const logScale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedInState(frameState, count);
+  const outCount = count - deletedCount;
+  const pos = new Float32Array(outCount * 3);
+  const logScale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = shDim > 0 ? new Float32Array(outCount * shDim) : null;
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
+    if (deletedCount > 0 && (frameState[i] & SPLAT_DELETED)) continue;
     const c = (i >>> 8) * 20;
-    const p3 = i * 3, p4 = i * 4;
-    const pw = packed[p4];
+    const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+    const pw = packed[s4];
     pos[p3] = chunks[c] + (chunks[c + 3] - chunks[c]) * ((pw >>> 21) / 2047);
     pos[p3 + 1] = chunks[c + 1] + (chunks[c + 4] - chunks[c + 1]) * (((pw >>> 11) & 1023) / 1023);
     pos[p3 + 2] = chunks[c + 2] + (chunks[c + 5] - chunks[c + 2]) * ((pw & 2047) / 2047);
 
-    const sw = packed[p4 + 2];
+    const sw = packed[s4 + 2];
     logScale[p3] = chunks[c + 6] + (chunks[c + 9] - chunks[c + 6]) * ((sw >>> 21) / 2047);
     logScale[p3 + 1] = chunks[c + 7] + (chunks[c + 10] - chunks[c + 7]) * (((sw >>> 11) & 1023) / 1023);
     logScale[p3 + 2] = chunks[c + 8] + (chunks[c + 11] - chunks[c + 8]) * ((sw & 2047) / 2047);
 
-    const rw = packed[p4 + 1];
+    const rw = packed[s4 + 1];
     const kMax = rw >>> 30;
     const q0 = (((rw >>> 20) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
     const q1 = (((rw >>> 10) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
@@ -961,20 +1063,21 @@ function decode4dv1(rawBytes) {
     else if (kMax === 2) { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = m; quat[p4 + 3] = q2; }
     else { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = q2; quat[p4 + 3] = m; }
 
-    const cw = packed[p4 + 3];
+    const cw = packed[s4 + 3];
     rgb[p3] = chunks[c + 12] + (chunks[c + 15] - chunks[c + 12]) * ((cw >>> 24) / 255);
     rgb[p3 + 1] = chunks[c + 13] + (chunks[c + 16] - chunks[c + 13]) * (((cw >>> 16) & 255) / 255);
     rgb[p3 + 2] = chunks[c + 14] + (chunks[c + 17] - chunks[c + 14]) * (((cw >>> 8) & 255) / 255);
-    alpha[i] = (cw & 255) / 255;
+    alpha[dst] = (cw & 255) / 255;
 
     if (shN) {
       const shLo = chunks[c + 18];
       const shSc = (chunks[c + 19] - shLo) / 255;
-      const base = i * shDim;
-      for (let k = 0; k < shDim; k++) shN[base + k] = shLo + rawSh[base + k] * shSc;
+      const srcBase = i * shDim, dstBase = dst * shDim;
+      for (let k = 0; k < shDim; k++) shN[dstBase + k] = shLo + rawSh[srcBase + k] * shSc;
     }
+    dst++;
   }
-  return { count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased: (flags & 2) !== 0 };
+  return { count: outCount, origCount: count, deletedCount, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased: (flags & 2) !== 0 };
 }
 
 function pack4dv1Cpu({ count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased }, order) {
@@ -1117,27 +1220,38 @@ function pack4dv1Cpu({ count, pos, logScale, quat, rgb, alpha, shN, shBands, shD
 }
 
 async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorker, mortonScratch) {
-  if (!opts.filterIsolated &&
-      (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
-       (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
-    const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
-    const count = view.getUint32(4, true);
-    return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+  const hdrView = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+  if (rawBytes.byteLength < 32 || hdrView.getUint32(0, true) !== CHUNK4DV_MAGIC) {
+    throw new Error('无效的 4DV1 帧头。');
+  }
+  const origCount = hdrView.getUint32(4, true);
+  const rawState = frameCtx.frameState || null;
+  const deletedCount = countDeletedInState(rawState, origCount);
+  const frameState = deletedCount > 0 ? rawState : null;
+  const cleanedCount = origCount - deletedCount;
+  if (cleanedCount <= 0) {
+    throw new Error(`第 ${frameCtx.frameNumber} 帧清理后剩余 0 个点，请保留至少 1 个点。`);
   }
 
-  // Fast WebGPU end-to-end 4DV1 path for moment-matching merge
+  if (!frameState && !opts.filterIsolated &&
+      (((opts.mode === 'budget' || opts.mode === 'merge') && !(opts.maxPoints > 0)) ||
+       (opts.mode === 'alpha' && !(opts.minAlpha > 0)))) {
+    return { frameBuf: rawBytes, inPoints: origCount, cleanedPoints: origCount, deletedPoints: 0, outPoints: origCount, pruned: false };
+  }
+
+  // Fast WebGPU end-to-end 4DV1 path for moment-matching merge (supports both zero-delete fast path and SPLAT_DELETED stripping)
   if (opts.mode === 'merge' && webgpuEngine && !webgpuEngine.lost) {
     return await webgpuEngine.merge4dv1Frame(rawBytes, {
       maxPoints: opts.maxPoints,
       filterIsolated: Boolean(opts.filterIsolated),
+      deletedState: frameState,
       ...(opts.mergeOpts || {}),
     });
   }
 
-  const dec = decode4dv1(rawBytes);
-  const { count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased } = dec;
-
   if (opts.mode === 'merge') {
+    const dec = decode4dv1(rawBytes, frameState);
+    const { count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased } = dec;
     const cap = Math.floor(Number(opts.maxPoints) || 0);
     let visibleCount = 0;
     let isoRemoved = 0;
@@ -1149,8 +1263,16 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
       }
     }
     for (let i = 0; i < count; i++) if (alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
-    if (cap > 0 && visibleCount <= cap && isoRemoved === 0) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
-    const effCap = cap > 0 ? cap : visibleCount;
+    if ((!(cap > 0) || visibleCount <= cap) && isoRemoved === 0) {
+      if (!frameState) {
+        return { frameBuf: rawBytes, inPoints: origCount, cleanedPoints: origCount, deletedPoints: 0, outPoints: origCount, pruned: false };
+      }
+      // Clean-only without merge: pack surviving points directly
+      const order = mortonOrder(pos, count, mortonScratch);
+      const frameBuf = pack4dv1Cpu({ count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased }, order);
+      return { frameBuf, inPoints: origCount, cleanedPoints: count, deletedPoints: deletedCount, outPoints: count, pruned: true };
+    }
+    const effCap = cap > 0 ? Math.min(cap, visibleCount) : visibleCount;
     if (effCap <= 0) throw new Error(`第 ${frameCtx.frameNumber} 帧合并后剩余 0 个点。`);
     const merged = await cpuWorker.mergeSoaFrame({
       count, pos, logScale, quat, rgb, alpha, shN, shDim, maxPoints: effCap, ...(opts.mergeOpts || {}),
@@ -1169,12 +1291,15 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
       shDim,
       antialiased,
     }, order);
-    return { frameBuf, inPoints: count, outPoints: merged.count, pruned: merged.count < count };
+    return { frameBuf, inPoints: origCount, cleanedPoints: count, deletedPoints: deletedCount, outPoints: merged.count, pruned: merged.count < origCount };
   }
 
   // budget or alpha
+  const dec = decode4dv1(rawBytes, null);
+  const { count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, antialiased } = dec;
   const validMask = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
+    if (frameState && (frameState[i] & SPLAT_DELETED)) continue;
     const p3 = i * 3;
     if (Number.isFinite(pos[p3] + pos[p3 + 1] + pos[p3 + 2] + alpha[i])) validMask[i] = 1;
   }
@@ -1188,7 +1313,9 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
   if (res.keptCount <= 0) {
     throw new Error(`第 ${frameCtx.frameNumber} 帧（sourceFrame=${frameCtx.sourceFrame}）裁剪后剩余 0 个点，请调低阈值或放宽裁剪参数。`);
   }
-  if (res.untouched) return { frameBuf: rawBytes, inPoints: count, outPoints: count, pruned: false };
+  if (res.untouched) {
+    return { frameBuf: rawBytes, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: count, pruned: false };
+  }
 
   const M = res.keptCount;
   const cPos = new Float32Array(M * 3);
@@ -1217,7 +1344,7 @@ async function process4dv1Frame(rawBytes, opts, frameCtx, webgpuEngine, cpuWorke
     count: M, pos: cPos, logScale: cLogScale, quat: cQuat, rgb: cRgb, alpha: cAlpha,
     shN: cShN, shBands, shDim, antialiased,
   }, order);
-  return { frameBuf, inPoints: count, outPoints: M, pruned: M < count };
+  return { frameBuf, inPoints: count, cleanedPoints: cleanedCount, deletedPoints: deletedCount, outPoints: M, pruned: M < count };
 }
 
 // ---------------------------------------------------------------------------
@@ -1309,6 +1436,7 @@ export async function exportGsseqInBrowser({
   maxPoints = 0,
   minAlpha = 0,
   filterIsolated = false,
+  getFrameState = null,
   startFrame = 1,
   endFrame = null,
   fileName = 'cropped.gsseq',
@@ -1351,8 +1479,8 @@ export async function exportGsseqInBrowser({
       backendLabel = webgpuEngine.adapterLabel || 'WebGPU';
       backendId = 'webgpu';
     } else {
-      cpuWorker = new CpuMergeWorkerClient();
-      backendLabel = 'CPU Worker';
+      cpuWorker = await createCpuMergeClient();
+      backendLabel = typeof Worker === 'function' ? 'CPU Worker' : 'Node CPU';
       backendId = 'cpu';
     }
   }
@@ -1380,6 +1508,9 @@ export async function exportGsseqInBrowser({
   let cursor = reservedDataStart;
   const outFrames = [];
   let sourceTotalPoints = 0;
+  let cleanedTotalPoints = 0;
+  let deletedTotalPoints = 0;
+  let deletedFrames = 0;
   let croppedTotalPoints = 0;
   let sourceFirstFramePoints = 0;
   let croppedFirstFramePoints = 0;
@@ -1418,9 +1549,11 @@ export async function exportGsseqInBrowser({
       }
       if (signal?.aborted) throw new DOMException('已取消导出', 'AbortError');
 
+      const frameState = typeof getFrameState === 'function' ? (getFrameState(seqIdx) || null) : null;
       const frameCtx = {
         frameNumber: seqIdx + 1,
         sourceFrame: srcFrame.sourceFrame ?? seqIdx,
+        frameState,
       };
 
       let result;
@@ -1438,7 +1571,7 @@ export async function exportGsseqInBrowser({
         // Automatic graceful fallback if WebGPU device was lost mid-export
         if (mode === 'merge' && webgpuEngine && webgpuEngine.lost) {
           webgpuEngine = null;
-          if (!cpuWorker) cpuWorker = new CpuMergeWorkerClient();
+          if (!cpuWorker) cpuWorker = await createCpuMergeClient();
           backendLabel = 'CPU Worker（WebGPU 回退）';
           backendId = 'cpu';
           if (seq.codec === 'chunk-4dv') {
@@ -1477,6 +1610,12 @@ export async function exportGsseqInBrowser({
       cursor = nextCursor;
 
       sourceTotalPoints += result.inPoints;
+      cleanedTotalPoints += result.cleanedPoints ?? result.inPoints;
+      const frameDeleted = result.deletedPoints ?? 0;
+      if (frameDeleted > 0) {
+        deletedTotalPoints += frameDeleted;
+        deletedFrames++;
+      }
       croppedTotalPoints += result.outPoints;
       if (i === 0) {
         sourceFirstFramePoints = result.inPoints;
@@ -1501,6 +1640,8 @@ export async function exportGsseqInBrowser({
         writeMode: useFsa ? 'fsa' : 'blob',
         bytesWritten: cursor,
         inPoints: result.inPoints,
+        cleanedPoints: result.cleanedPoints ?? result.inPoints,
+        deletedPoints: frameDeleted,
         outPoints: result.outPoints,
         warning: blobMemoryWarning,
       });
@@ -1554,6 +1695,9 @@ export async function exportGsseqInBrowser({
       backendLabel,
       frameCount: outFrames.length,
       sourceTotalPoints,
+      cleanedTotalPoints,
+      deletedTotalPoints,
+      deletedFrames,
       croppedTotalPoints,
       sourceFirstFramePoints,
       croppedFirstFramePoints,

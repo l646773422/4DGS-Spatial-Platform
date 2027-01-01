@@ -43,6 +43,7 @@ import {
   cleanExportInBrowser,
   pickCleanSaveTarget,
 } from './clean-exporter.js';
+import { exportGsseqInBrowser } from '../gsseq-browser-exporter.js';
 import {
   findIsolatedIslands,
   floodFillFromSeed,
@@ -63,7 +64,7 @@ const SET_OP_COLORS = {
   intersect: { stroke: '#54d8ff', fill: 'rgba(84, 216, 255, 0.16)' },
 };
 
-export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInvalidate, onReplayFile }) {
+export function createCleanupWorkbench({ gl, canvas, camera, getContext, getMergeExportConfig, onInvalidate, onReplayFile }) {
   const store = new CleanupSessionStore();
   let gizmoRenderer = null;
 
@@ -137,6 +138,8 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   let cleanExporting = false;
   let cleanExportAbort = null;
   let lastCleanExport = null;
+  let cleanMergeBudgetDirty = false;
+  let cleanExportNameDirty = false;
 
   const overlay = $('cleanupOverlay');
 
@@ -302,6 +305,35 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     $('cwCleanExportDelInfo').textContent = delSummary.totalDeleted > 0
       ? `将物理剔除 ${fmtInt(delSummary.totalDeleted)} 点（${delSummary.editedFrames} 帧/段）`
       : '当前尚无已删除点（仍可导出副本）';
+    const canSyncMerge = Boolean(
+      seq && seq.kind === 'gsseq' &&
+      [1, 2, 4].includes(seq.version) &&
+      ['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)
+    );
+    const mergeRow = $('cwCleanMergeRow');
+    const mergeBudgetRow = $('cwCleanMergeBudgetRow');
+    const mergeCheck = $('cwCleanMergeEnable');
+    const mergeBudgetInput = $('cwCleanMergeBudget');
+    if (mergeRow) mergeRow.hidden = !canSyncMerge;
+    if (mergeCheck) {
+      mergeCheck.disabled = cleanExporting || !canSyncMerge;
+      if (!canSyncMerge && mergeCheck.checked) mergeCheck.checked = false;
+    }
+    const mergeOn = Boolean(canSyncMerge && mergeCheck?.checked);
+    if (mergeBudgetRow) mergeBudgetRow.hidden = !mergeOn;
+    if (mergeBudgetInput) {
+      mergeBudgetInput.disabled = cleanExporting || !mergeOn;
+      if (canSyncMerge && !cleanMergeBudgetDirty && document.activeElement !== mergeBudgetInput) {
+        const cfg = getMergeExportConfig?.();
+        if (cfg?.maxPoints > 0) mergeBudgetInput.value = String(cfg.maxPoints);
+      }
+    }
+    if (!cleanExportNameDirty && document.activeElement !== $('cwCleanExportName')) {
+      $('cwCleanExportName').value = defaultCleanExportName();
+    }
+    $('cwCleanExportBtn').textContent = cleanExporting
+      ? '正在纯 Web 流式导出…'
+      : (mergeOn ? 'Clean + 矩匹配合并导出（纯 Web）' : 'Clean Export（纯 Web 落盘）');
     $('cwCleanExportBtn').disabled = cleanExporting || !seq;
   }
 
@@ -1053,7 +1085,15 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     const { seq, currentAsset } = getContext();
     const base = (currentAsset?.name || seq?.name || 'cleaned').replace(/\.(gsseq|gseq|ply|ftc|sog|spz|splat)$/i, '');
     if (seq?.kind === 'ftc-file') return base + '_cleaned.ftc';
-    if (seq?.kind === 'gsseq' || (seq?.frames?.length || 0) > 1) return base + '_cleaned.gsseq';
+    if (seq?.kind === 'gsseq' || (seq?.frames?.length || 0) > 1) {
+      const mergeOn = Boolean($('cwCleanMergeEnable')?.checked && seq?.kind === 'gsseq');
+      if (mergeOn) {
+        const b = Math.floor(Number($('cwCleanMergeBudget')?.value) || getMergeExportConfig?.()?.maxPoints || 120000);
+        const tag = b >= 1000 && b % 1000 === 0 ? `merge${b / 1000}k` : `merge${b}`;
+        return `${base}_cleaned_${tag}.gsseq`;
+      }
+      return base + '_cleaned.gsseq';
+    }
     return base + '_cleaned.ply';
   }
 
@@ -1074,6 +1114,12 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     if (!seq) return;
     const isFtc = seq.kind === 'ftc-file';
     const isMultiGsseq = seq.kind === 'gsseq' || seq.frames.length > 1;
+    const canSyncMerge = Boolean(
+      seq.kind === 'gsseq' &&
+      [1, 2, 4].includes(seq.version) &&
+      ['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)
+    );
+    const syncMerge = Boolean(canSyncMerge && $('cwCleanMergeEnable')?.checked);
     const ext = isFtc ? '.ftc' : (isMultiGsseq ? '.gsseq' : '.ply');
     const suggested = ($('cwCleanExportName').value || '').trim() || defaultCleanExportName();
 
@@ -1083,34 +1129,82 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
     cleanExportAbort = new AbortController();
     cleanExporting = true;
     syncStatsUi();
-    setCleanExportStatus('', '正在纯浏览器端物理剔除已删除点并封包导出…');
+    setCleanExportStatus('', syncMerge
+      ? '正在纯浏览器端物理剔除删点并执行矩匹配合并流式导出…'
+      : '正在纯浏览器端物理剔除已删除点并封包导出…');
 
     try {
       const [lo, hi] = isMultiGsseq && store.timeScope.mode === 'window'
         ? store.getTargetFrameRange(seq.frames.length)
         : [0, Math.max(0, seq.frames.length - 1)];
 
-      const res = await cleanExportInBrowser({
-        seq,
-        ftcFile: isFtc ? seq.file : null,
-        getFrameState: idx => store.getFrame(idx)?.data || null,
-        startFrame: lo + 1,
-        endFrame: hi + 1,
-        fileName: saveTarget.fileName,
-        fileHandle: saveTarget.fileHandle,
-        signal: cleanExportAbort.signal,
-        onProgress: info => {
-          $('cwCleanExportStatusText').textContent = `${info.stage} (${info.done}/${info.total})`;
-        },
-      });
-      lastCleanExport = res;
-      const modeDesc = res.writeMode === 'fsa' ? '浏览器直写磁盘（零后端）' : '浏览器 Blob 本地下载';
-      const detail = [
-        `保存方式：${modeDesc} · 格式 ${res.format.toUpperCase()}`,
-        `点数：${fmtInt(res.sourceTotalPoints)} → ${fmtInt(res.cleanedTotalPoints)}（已物理剔除 ${fmtInt(res.deletedTotalPoints)} 点）`,
-        `体积：${res.outputMiB.toFixed(2)} MiB · 耗时 ${res.elapsedMs.toFixed(0)} ms`,
-      ].join('\n');
-      setCleanExportStatus('ok', 'Clean Export 成功：' + res.fileName, detail, Boolean(res.fileHandle || res.previewFile));
+      if (syncMerge) {
+        const mergeCfg = getMergeExportConfig?.() || {};
+        const maxPoints = Math.max(100, Math.floor(Number($('cwCleanMergeBudget')?.value) || mergeCfg.maxPoints || 120000));
+        const res = await exportGsseqInBrowser({
+          seq,
+          mode: 'merge',
+          maxPoints,
+          filterIsolated: Boolean(mergeCfg.filterIsolated),
+          getFrameState: idx => store.getFrameState(idx),
+          startFrame: lo + 1,
+          endFrame: hi + 1,
+          fileName: saveTarget.fileName,
+          fileHandle: saveTarget.fileHandle,
+          signal: cleanExportAbort.signal,
+          onProgress: info => {
+            $('cwCleanExportStatusText').textContent = `清理 + 矩匹配合并 (${info.backend}) · ${info.done}/${info.total} 帧`;
+          },
+        });
+        lastCleanExport = {
+          ok: true,
+          format: 'gsseq',
+          merged: true,
+          maxPoints,
+          fileName: res.fileName,
+          fileHandle: res.fileHandle,
+          previewFile: res.previewFile,
+          writeMode: res.writeMode,
+          backendUsed: res.backendUsed,
+          backendLabel: res.backendLabel,
+          sourceTotalPoints: res.sourceTotalPoints,
+          cleanedTotalPoints: res.cleanedTotalPoints,
+          outputTotalPoints: res.croppedTotalPoints,
+          deletedTotalPoints: res.deletedTotalPoints,
+          deletedFrames: res.deletedFrames,
+          outputMiB: res.outputMiB,
+          elapsedMs: res.elapsedMs,
+        };
+        const modeDesc = res.writeMode === 'fsa' ? '浏览器直写磁盘（零后端）' : '浏览器 Blob 本地下载';
+        const detail = [
+          `保存方式：${modeDesc} · 后端 ${res.backendLabel} · 格式 GSSEQ`,
+          `点数：原始 ${fmtInt(res.sourceTotalPoints)} → 清理后 ${fmtInt(res.cleanedTotalPoints)} → 矩匹配合并 ${fmtInt(res.croppedTotalPoints)}（物理剔除 ${fmtInt(res.deletedTotalPoints)} 点）`,
+          `体积：${res.outputMiB.toFixed(2)} MiB · 耗时 ${res.elapsedMs.toFixed(0)} ms`,
+        ].join('\n');
+        setCleanExportStatus('ok', 'Clean + Merge 导出成功：' + res.fileName, detail, Boolean(res.fileHandle || res.previewFile));
+      } else {
+        const res = await cleanExportInBrowser({
+          seq,
+          ftcFile: isFtc ? seq.file : null,
+          getFrameState: idx => store.getFrameState(idx),
+          startFrame: lo + 1,
+          endFrame: hi + 1,
+          fileName: saveTarget.fileName,
+          fileHandle: saveTarget.fileHandle,
+          signal: cleanExportAbort.signal,
+          onProgress: info => {
+            $('cwCleanExportStatusText').textContent = `${info.stage} (${info.done}/${info.total})`;
+          },
+        });
+        lastCleanExport = res;
+        const modeDesc = res.writeMode === 'fsa' ? '浏览器直写磁盘（零后端）' : '浏览器 Blob 本地下载';
+        const detail = [
+          `保存方式：${modeDesc} · 格式 ${res.format.toUpperCase()}`,
+          `点数：${fmtInt(res.sourceTotalPoints)} → ${fmtInt(res.cleanedTotalPoints)}（已物理剔除 ${fmtInt(res.deletedTotalPoints)} 点）`,
+          `体积：${res.outputMiB.toFixed(2)} MiB · 耗时 ${res.elapsedMs.toFixed(0)} ms`,
+        ].join('\n');
+        setCleanExportStatus('ok', 'Clean Export 成功：' + res.fileName, detail, Boolean(res.fileHandle || res.previewFile));
+      }
     } catch (err) {
       if (err?.name === 'AbortError') setCleanExportStatus('', '已取消导出。');
       else setCleanExportStatus('err', err?.message || String(err));
@@ -1639,6 +1733,27 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   $('cwHeatmapDelete').onclick = () => apply2DHeatmapSelection('set', true);
 
   // Clean Export Controls
+  if ($('cwCleanMergeEnable')) {
+    $('cwCleanMergeEnable').onchange = () => {
+      if ($('cwCleanMergeEnable').checked && !cleanMergeBudgetDirty) {
+        const cfg = getMergeExportConfig?.();
+        if (cfg?.maxPoints > 0 && $('cwCleanMergeBudget')) {
+          $('cwCleanMergeBudget').value = String(cfg.maxPoints);
+        }
+      }
+      if (!cleanExportNameDirty) $('cwCleanExportName').value = defaultCleanExportName();
+      syncStatsUi();
+    };
+  }
+  if ($('cwCleanMergeBudget')) {
+    $('cwCleanMergeBudget').oninput = $('cwCleanMergeBudget').onchange = () => {
+      cleanMergeBudgetDirty = true;
+      if (!cleanExportNameDirty) $('cwCleanExportName').value = defaultCleanExportName();
+    };
+  }
+  $('cwCleanExportName').oninput = () => {
+    cleanExportNameDirty = $('cwCleanExportName').value.trim().length > 0;
+  };
   $('cwCleanExportBtn').onclick = () => runCleanExport();
   $('cwCleanReplayBtn').onclick = () => replayCleanExport();
 
@@ -1766,6 +1881,9 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       lastSyncedKey = null;
       lastSyncedCount = 0;
       lastCleanExport = null;
+      cleanMergeBudgetDirty = false;
+      cleanExportNameDirty = false;
+      if ($('cwCleanMergeEnable')) $('cwCleanMergeEnable').checked = false;
       setCleanExportStatus('', '');
       store.reset(seq?.frames?.length || 1, seq?.duration || (seq?.frames?.length || 1) / (seq?.fps || 25));
       $('cleanupToggle').disabled = false;
@@ -1790,6 +1908,9 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
       lastSyncedKey = null;
       lastSyncedCount = 0;
       lastCleanExport = null;
+      cleanMergeBudgetDirty = false;
+      cleanExportNameDirty = false;
+      if ($('cwCleanMergeEnable')) $('cwCleanMergeEnable').checked = false;
       polygonPoints = [];
       pointerState = null;
       volume.visible = false;
@@ -1864,9 +1985,13 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
         lastCleanExport: lastCleanExport ? {
           ok: lastCleanExport.ok,
           format: lastCleanExport.format,
+          merged: Boolean(lastCleanExport.merged),
+          maxPoints: lastCleanExport.maxPoints ?? null,
           fileName: lastCleanExport.fileName,
+          backendUsed: lastCleanExport.backendUsed ?? null,
           sourceTotalPoints: lastCleanExport.sourceTotalPoints,
           cleanedTotalPoints: lastCleanExport.cleanedTotalPoints,
+          outputTotalPoints: lastCleanExport.outputTotalPoints ?? lastCleanExport.cleanedTotalPoints,
           deletedTotalPoints: lastCleanExport.deletedTotalPoints,
           writeMode: lastCleanExport.writeMode,
         } : null,

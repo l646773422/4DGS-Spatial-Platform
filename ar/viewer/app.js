@@ -388,14 +388,15 @@ function exportEligibility() {
 function buildDefaultExportName() {
  const rawBase = (currentAsset?.mediaId || currentAsset?.name || seq?.name || 'sequence').replace(/\.(gsseq|gseq)$/i, '');
  const cfg = activeExportCfg();
- let tag = 'cropped';
+ const hasCleanDel = Boolean(cleanupWorkbench?.hasDeletions?.());
+ let tag = hasCleanDel ? 'clean' : 'cropped';
  if ((cfg.mode === 'budget' || cfg.mode === 'merge') && cfg.maxPoints > 0) {
-  const prefix = cfg.mode === 'merge' ? 'merge' : 'max';
+  const prefix = (hasCleanDel ? 'clean_' : '') + (cfg.mode === 'merge' ? 'merge' : 'max');
   tag = cfg.maxPoints >= 1000 && cfg.maxPoints % 1000 === 0
    ? prefix + (cfg.maxPoints / 1000) + 'k'
    : prefix + cfg.maxPoints;
  } else if (cfg.mode === 'alpha' && cfg.alpha > 0) {
-  tag = 'alpha' + cfg.alpha.toFixed(3).replace('.', '');
+  tag = (hasCleanDel ? 'clean_' : '') + 'alpha' + cfg.alpha.toFixed(3).replace('.', '');
  }
  const total = seq?.frames?.length || 0;
  const s = Math.floor(Number($('exportStartFrame').value) || 1);
@@ -462,6 +463,18 @@ function syncExportUi() {
   b.setAttribute('aria-pressed', String(b.dataset.side === exportSide));
  }
  $('exportSourceHint').textContent = elig.reason;
+ const cleanupBadge = $('exportCleanupBadge');
+ if (cleanupBadge) {
+  const delTotal = cleanupWorkbench?.getTotalDeletedCount?.() ?? 0;
+  const delFrames = cleanupWorkbench?.getTotalDeletedFrames?.() ?? 0;
+  if (elig.ok && delTotal > 0) {
+   cleanupBadge.hidden = false;
+   cleanupBadge.textContent = '已联动清理工作台：本序列已标记删除 ' + fmtInt(delTotal) + ' 点（覆盖 ' + delFrames + ' 帧），导出时自动剔除';
+  } else {
+   cleanupBadge.hidden = true;
+   cleanupBadge.textContent = '';
+  }
+ }
  const localMediaOpt = $('exportTarget').querySelector('option[value="local-media"]');
  const distOpt = $('exportTarget').querySelector('option[value="dist"]');
  if (localMediaOpt) {
@@ -1250,6 +1263,7 @@ async function runCropExport() {
     maxPoints: (cfg.mode === 'budget' || cfg.mode === 'merge') ? cfg.maxPoints : 0,
     minAlpha: cfg.mode === 'alpha' ? cfg.alpha : 0,
     filterIsolated,
+    getFrameState: idx => cleanupWorkbench?.getFrameState?.(idx) ?? null,
     startFrame,
     endFrame,
     fileName: saveTarget.fileName,
@@ -1265,9 +1279,12 @@ async function runCropExport() {
 
    lastExportResult = res;
    const writeDesc = res.writeMode === 'fsa' ? '浏览器直写磁盘（流式零 OOM）' : '浏览器本地下载保存';
+   const totalLine = res.deletedTotalPoints > 0
+    ? ('总点数：原始 ' + fmtInt(res.sourceTotalPoints) + ' → 清理后 ' + fmtInt(res.cleanedTotalPoints) + ' → 导出 ' + fmtInt(res.croppedTotalPoints) + '（剔除 ' + fmtInt(res.deletedTotalPoints) + ' 删点 · 覆盖 ' + res.deletedFrames + ' 帧）')
+    : ('总点数：' + fmtInt(res.sourceTotalPoints) + ' → ' + fmtInt(res.croppedTotalPoints) + '（减 ' + Number(res.prunedPct).toFixed(1) + '%）');
    const detail = [
     '保存方式：' + writeDesc + ' · 后端 ' + res.backendLabel,
-    '总点数：' + fmtInt(res.sourceTotalPoints) + ' → ' + fmtInt(res.croppedTotalPoints) + '（减 ' + Number(res.prunedPct).toFixed(1) + '%）',
+    totalLine,
     '首帧点数：' + fmtInt(res.sourceFirstFramePoints) + ' → ' + fmtInt(res.croppedFirstFramePoints) + ' · ' + res.frameCount + ' 帧',
     '文件大小：' + Number(res.outputMiB).toFixed(2) + ' MiB · 耗时 ' + Number(res.elapsedSec).toFixed(2) + ' s（' + Number(res.avgFps).toFixed(1) + ' fps）',
    ].join('\n');
@@ -1285,6 +1302,11 @@ async function runCropExport() {
    updateExportProgress(null);
    syncExportUi();
   }
+  return;
+ }
+
+ if (cleanupWorkbench?.hasDeletions?.()) {
+  setExportStatus('err', '清理工作台已标记删除点：请使用「浏览器本地保存（纯 Web，无需后端）」导出以确保删点自动剔除。');
   return;
  }
 
@@ -1528,6 +1550,15 @@ else {
   canvas,
   camera,
   getContext: () => ({actor, seq, lastFrame, currentAsset, background}),
+  getMergeExportConfig: () => {
+   const cfg = activeExportCfg();
+   const budgetVal = cfg.maxPoints > 0 ? cfg.maxPoints : (singleCfg.maxPoints > 0 ? singleCfg.maxPoints : 120000);
+   return {
+    maxPoints: budgetVal,
+    mode: cfg.mode,
+    filterIsolated: Boolean(seq && FILTER_ISOLATED_CODECS.has(seq.codec) && $('filter').checked),
+   };
+  },
   onInvalidate: invalidate,
   onReplayFile: file => {
    cleanupWorkbench?.setActive(false);

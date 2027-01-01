@@ -115,6 +115,10 @@ main { display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0 }
 .crop-export { margin-top:10px; padding-top:9px; border-top:1px dashed var(--line); display:grid; gap:6px }
 .export-head { font-size:11px; line-height:1.4; color:var(--ink) }
 #exportSourceHint { font:10px var(--mono); color:var(--muted); margin-left:auto }
+.export-cleanup-badge {
+ background:#192519; border:1px solid #4d672b; border-radius:6px;
+ padding:5px 8px; font:10.5px/1.45 var(--mono); color:var(--sage);
+}
 .export-row { display:flex; align-items:center; gap:6px }
 .export-row select { width:100%; min-height:27px; font-size:11px; padding:0 7px }
 .text-input {
@@ -206,7 +210,9 @@ h2 span, #peak { font-weight:400; font-size:12px; color:var(--sage) }
 .alpha-presets button[aria-pressed=true] { background:var(--sage); color:#151b10; border-color:var(--sage); font-weight:600 }
 #alphaKept.ok { color:var(--sage) }
 #alphaKept.warn { color:var(--gold) }
-#alphaRatio { font:11px var(--mono); color:var(--muted) }
+.alpha-kept-row { flex-wrap:wrap; row-gap:2px }
+.alpha-kept-label { display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap }
+#alphaRatio { font:11px/1.4 var(--mono); color:var(--muted) }
 section .row { justify-content:space-between; line-height:1.9 }
 section b, dd { color:var(--ink); font:13px var(--mono) }
 #peak { background:transparent; border:none; min-height:20px; padding:0 }
@@ -339,3 +345,6 @@ dd { margin:0; text-align:right; overflow-wrap:anywhere }
 .cw-island-row { margin-bottom:0; flex-wrap:wrap }
 .cw-mini-select { min-height:22px !important; padding:0 5px !important; font-size:10.5px !important }
 #cwWandResultText, #cwEyeResultText { overflow:hidden; text-overflow:ellipsis; white-space:normal; line-height:1.35 }
+.cw-merge-opt { align-items:flex-start; line-height:1.35; color:var(--ink) }
+.cw-merge-opt input { margin-top:2px }
+.cw-merge-num { width:76px !important }
