@@ -1743,13 +1743,20 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
   }
   window.addEventListener('keyup', handleKeyUp);
 
-  // Public lifecycle API + diagnostic hook for tests
+  // Public lifecycle API + read-only cleanup state bridge + diagnostic hook for tests
   const api = {
     isActive: () => active,
     setActive,
     shouldBypassOrbit,
     onWheel,
     handleKeyDown,
+    hasDeletions: () => store.hasDeletions(),
+    getDeletedCount: frameIndex => store.getDeletedCount(frameIndex),
+    getTotalDeletedCount: () => store.totalDeletedAcrossFrames().totalDeleted,
+    getTotalDeletedFrames: () => store.getTotalDeletedFrames(),
+    getFrameState: frameIndex => store.getFrameState(frameIndex),
+    getDeletionRevision: () => store.deletionRevision,
+    onMutation: listener => store.onMutation(listener),
     onAssetLoaded(seq) {
       soaCache.clear();
       cachedGrid = null;
@@ -1836,6 +1843,9 @@ export function createCleanupWorkbench({ gl, canvas, camera, getContext, onInval
         brushRadius,
         frameKey: key,
         counts: buf ? buf.getCounts() : null,
+        deletionRevision: store.deletionRevision,
+        totalDeleted: store.totalDeletedAcrossFrames().totalDeleted,
+        totalDeletedFrames: store.getTotalDeletedFrames(),
         lastStateUploadMs,
         lastSelectionMs,
         lastPickMs,

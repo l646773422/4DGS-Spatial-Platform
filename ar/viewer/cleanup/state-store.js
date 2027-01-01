@@ -22,6 +22,18 @@ export const SPLAT_NON_SELECTABLE = SPLAT_LOCKED | SPLAT_HIDDEN | SPLAT_DELETED;
 export const SELECTION_MODES = Object.freeze(['set', 'add', 'remove', 'intersect']);
 
 /**
+ * Returns true if a sparse diff toggles SPLAT_DELETED on at least one splat.
+ */
+export function diffTouchesDeleted(diff) {
+  if (!diff || !diff.indices?.length) return false;
+  const { prev, next } = diff;
+  for (let i = 0; i < prev.length; i++) {
+    if ((prev[i] & SPLAT_DELETED) !== (next[i] & SPLAT_DELETED)) return true;
+  }
+  return false;
+}
+
+/**
  * Evaluate whether an FTC1 4D splat is active inside a time window [tStart, tEnd].
  * A splat is active if its static marginal gate >= 0.5 or its temporal Gaussian
  * support [tCenter - 3*sigma, tCenter + 3*sigma] overlaps [tStart, tEnd].
@@ -528,6 +540,8 @@ export class CleanupSessionStore {
   constructor() {
     this.frames = new Map(); // frameKey (number) -> SplatStateBuffer
     this.history = new EditHistory(128);
+    this.deletionRevision = 0;
+    this._mutationListeners = new Set();
     this.timeScope = {
       mode: 'all', // 'all' | 'window'
       startFrame: 0, // 0-based inclusive for multi-frame GSSEQ
@@ -537,7 +551,29 @@ export class CleanupSessionStore {
     };
   }
 
+  onMutation(listener) {
+    if (typeof listener !== 'function') return () => {};
+    this._mutationListeners.add(listener);
+    return () => { this._mutationListeners.delete(listener); };
+  }
+
+  _emitDeletionMutation(reason, frames = []) {
+    this.deletionRevision++;
+    const summary = this.totalDeletedAcrossFrames();
+    const payload = {
+      revision: this.deletionRevision,
+      reason,
+      frames,
+      totalDeleted: summary.totalDeleted,
+      editedFrames: summary.editedFrames,
+    };
+    for (const fn of this._mutationListeners) {
+      try { fn(payload); } catch {}
+    }
+  }
+
   reset(frameCount = 1, duration = 1) {
+    const hadDeletions = this.hasDeletions();
     this.frames.clear();
     this.history.clear();
     this.timeScope = {
@@ -547,6 +583,9 @@ export class CleanupSessionStore {
       tStart: 0,
       tEnd: Math.max(0.01, Number(duration) || 1),
     };
+    if (hadDeletions) {
+      this._emitDeletionMutation('reset', []);
+    }
   }
 
   setTimeScope(patch) {
@@ -580,23 +619,85 @@ export class CleanupSessionStore {
     return this.frames.get(frameKey) || null;
   }
 
+  /**
+   * Read-only fast-path state accessor: returns the frame's Uint8Array bitmask
+   * only when at least one splat is marked SPLAT_DELETED; otherwise returns null
+   * so downstream merge/export pipelines stay on their zero-overhead fast path.
+   */
+  getFrameState(frameIndex) {
+    const buf = this.frames.get(frameIndex);
+    return buf && buf.deleted > 0 ? buf.data : null;
+  }
+
+  hasDeletions() {
+    for (const buf of this.frames.values()) {
+      if (buf.deleted > 0) return true;
+    }
+    return false;
+  }
+
+  getDeletedCount(frameIndex) {
+    return this.frames.get(frameIndex)?.deleted || 0;
+  }
+
+  getTotalDeletedFrames() {
+    let editedFrames = 0;
+    for (const buf of this.frames.values()) {
+      if (buf.deleted > 0) editedFrames++;
+    }
+    return editedFrames;
+  }
+
   commitFrameDiff(label, frameKey, diff) {
     if (!diff || !diff.indices.length) return false;
     const map = new Map();
     map.set(frameKey, diff);
-    return this.history.push(label, map);
+    const pushed = this.history.push(label, map);
+    if (pushed && diffTouchesDeleted(diff)) {
+      this._emitDeletionMutation(label || 'edit', [frameKey]);
+    }
+    return pushed;
   }
 
   commitMultiFrameDiffs(label, frameDiffsMap) {
-    return this.history.push(label, frameDiffsMap);
+    const map = frameDiffsMap instanceof Map ? frameDiffsMap : new Map(Object.entries(frameDiffsMap));
+    const deletedFrames = [];
+    for (const [k, d] of map.entries()) {
+      if (diffTouchesDeleted(d)) deletedFrames.push(k);
+    }
+    const pushed = this.history.push(label, map);
+    if (pushed && deletedFrames.length > 0) {
+      this._emitDeletionMutation(label || 'multi-edit', deletedFrames);
+    }
+    return pushed;
   }
 
   undo() {
-    return this.history.undo(key => this.frames.get(key));
+    const entry = this.history.undo(key => this.frames.get(key));
+    if (entry) {
+      const deletedFrames = [];
+      for (const [k, d] of entry.frameDiffs.entries()) {
+        if (diffTouchesDeleted(d)) deletedFrames.push(k);
+      }
+      if (deletedFrames.length > 0) {
+        this._emitDeletionMutation('undo', deletedFrames);
+      }
+    }
+    return entry;
   }
 
   redo() {
-    return this.history.redo(key => this.frames.get(key));
+    const entry = this.history.redo(key => this.frames.get(key));
+    if (entry) {
+      const deletedFrames = [];
+      for (const [k, d] of entry.frameDiffs.entries()) {
+        if (diffTouchesDeleted(d)) deletedFrames.push(k);
+      }
+      if (deletedFrames.length > 0) {
+        this._emitDeletionMutation('redo', deletedFrames);
+      }
+    }
+    return entry;
   }
 
   totalDeletedAcrossFrames() {

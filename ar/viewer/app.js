@@ -78,6 +78,14 @@ function mergeSlotKey(frameIndex, maxPoints) {
  return frameIndex + ':' + maxPoints + ':' + iso;
 }
 
+function invalidateMergeCache() {
+ mergeCache.clear();
+ mergeReqSeq++;
+ if (mergeWorker) {
+  try { mergeWorker.postMessage({type:'clear'}); } catch {}
+ }
+}
+
 function disposeMergeState() {
  if (mergeWorker) {
   mergeWorker.terminate();
@@ -92,7 +100,14 @@ async function commitMergedPreviewSlot(slotKey, entry, frame, stats, sortMeta = 
  if (!actor?.metrics.ready || mergeCache.get(slotKey) !== entry) return;
  let slot = entry.slot;
  if (!slot || slot.released) {
-  if (mergeGpuSlots.length < 2) {
+  const inUse = new Set();
+  for (const [k, v] of mergeCache.entries()) {
+   if (k !== slotKey && v.slot && !v.slot.released) inUse.add(v.slot);
+  }
+  const freeSlot = mergeGpuSlots.find(s => s && !s.released && !inUse.has(s));
+  if (freeSlot) {
+   slot = freeSlot;
+  } else if (mergeGpuSlots.length < 2) {
    slot = actor.renderer.createStaticSlot('viewer-merge-' + mergeGpuSlots.length);
    mergeGpuSlots.push(slot);
   } else {
@@ -1487,6 +1502,13 @@ else {
    cleanupWorkbench?.setActive(false);
    localFiles([file]);
   },
+ });
+ cleanupWorkbench.onMutation(() => {
+  invalidateMergeCache();
+  refreshMergeUi();
+  syncExportUi();
+  scheduleMetrics(80);
+  invalidate();
  });
 }
 syncAlphaUi();
